@@ -31,6 +31,16 @@ COMMENT ON SCHEMA "public" IS 'standard public schema';
 
 
 
+CREATE SCHEMA IF NOT EXISTS "web";
+
+
+ALTER SCHEMA "web" OWNER TO "postgres";
+
+
+COMMENT ON SCHEMA "web" IS 'Superficie pública de solo lectura para elimportadordevehiculos.com. Solo vistas, ninguna tabla. Corren como postgres (security_invoker = false), así que su cláusula WHERE es la única frontera de seguridad: NUNCA agregar acá una columna de costo, margen, precio mínimo o dato de lead. Las tablas y RPC que la alimentan viven en public.';
+
+
+
 CREATE EXTENSION IF NOT EXISTS "pg_stat_statements" WITH SCHEMA "extensions";
 
 
@@ -73,13 +83,56 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA "extensions";
 
 
 
+CREATE TYPE "public"."auction_platform" AS ENUM (
+    'copart',
+    'iaai'
+);
+
+
+ALTER TYPE "public"."auction_platform" OWNER TO "postgres";
+
+
+CREATE TYPE "public"."catalog_body_style" AS ENUM (
+    'auto',
+    'crossover',
+    'vagoneta',
+    'vagoneta_grande',
+    'camioneta',
+    'camioneta_grande',
+    'camion',
+    'tracto_camion',
+    'utv',
+    'atv',
+    'motocicleta'
+);
+
+
+ALTER TYPE "public"."catalog_body_style" OWNER TO "postgres";
+
+
+CREATE TYPE "public"."catalog_drivetrain" AS ENUM (
+    'delantera',
+    'trasera',
+    'awd',
+    '4x4',
+    '6x6',
+    'otra'
+);
+
+
+ALTER TYPE "public"."catalog_drivetrain" OWNER TO "postgres";
+
+
 CREATE TYPE "public"."catalog_fuel_type" AS ENUM (
     'gasoline',
     'hybrid',
     'plugin_hybrid',
     'diesel',
     'electric',
-    'other'
+    'other',
+    'gnv',
+    'glp',
+    'hidrogeno'
 );
 
 
@@ -136,21 +189,6 @@ CREATE TYPE "public"."follow_up_visibility" AS ENUM (
 
 
 ALTER TYPE "public"."follow_up_visibility" OWNER TO "postgres";
-
-
-CREATE TYPE "public"."lead_origin" AS ENUM (
-    'facebook',
-    'instagram',
-    'tiktok',
-    'x',
-    'whatsapp',
-    'youtube',
-    'referido',
-    'paracaidista'
-);
-
-
-ALTER TYPE "public"."lead_origin" OWNER TO "postgres";
 
 
 CREATE TYPE "public"."lead_type" AS ENUM (
@@ -212,7 +250,14 @@ CREATE TYPE "public"."log_action" AS ENUM (
     'role_deleted',
     'role_permissions_changed',
     'user_role_granted',
-    'user_role_revoked'
+    'user_role_revoked',
+    'visited_ttl_updated',
+    'web_contact_assigned',
+    'web_contact_confirmed',
+    'web_contact_expired',
+    'portal_access_granted',
+    'portal_access_revoked',
+    'portal_login'
 );
 
 
@@ -232,7 +277,10 @@ CREATE TYPE "public"."notification_type" AS ENUM (
     'expense_over_budget',
     'customs_tax_due',
     'vehicle_stalled',
-    'shipment_eta_due'
+    'shipment_eta_due',
+    'web_contact_assigned',
+    'web_contact_expiring',
+    'web_contact_lost'
 );
 
 
@@ -270,7 +318,9 @@ CREATE TYPE "public"."transmission_type" AS ENUM (
     'automatic',
     'manual',
     'cvt',
-    'other'
+    'other',
+    'robotizada',
+    'secuencial'
 );
 
 
@@ -292,19 +342,27 @@ CREATE OR REPLACE FUNCTION "public"."acquire_inactive_lead"("p_lead_id" "uuid") 
     SET "search_path" TO 'public'
     AS $$
 declare
-  v_lead   public.leads;
-  v_caller uuid := auth.uid();
+  -- Techo por asesor en una ventana móvil de 24 h. No frena a quien reclama un
+  -- lead dormido de verdad (es una acción rara, de a una); sí frena el barrido:
+  -- 60 leads pasan de un minuto a 12 días, dejando 60 notificaciones y 60
+  -- filas de auditoría por el camino. Mismo criterio que el anti-spam de 30
+  -- minutos de notify_duplicate_lead_attempt(): una constante en el cuerpo, no
+  -- una tabla de configuración.
+  c_max_per_day   constant integer := 5;
+  v_lead          public.leads;
+  v_caller        uuid := auth.uid();
+  v_caller_name   text;
+  v_last_activity timestamptz;
+  v_recent        integer;
+  v_previous      uuid[];
+  v_recipient     uuid;
 begin
   perform public.assert_authenticated();
   perform public.assert_not_blocked();
+
   select * into v_lead from public.leads
   where id = p_lead_id and deleted_at is null;
   if not found then raise exception 'Lead no encontrado'; end if;
-
-  if v_lead.last_follow_up_at is not null
-     and v_lead.last_follow_up_at > now() - interval '3 months' then
-    raise exception 'El lead tiene actividad reciente y no está disponible';
-  end if;
 
   if v_lead.created_by = v_caller then
     raise exception 'Eres el creador original de este lead';
@@ -317,18 +375,108 @@ begin
     raise exception 'Ya tienes acceso activo a este lead';
   end if;
 
+  -- ── La regla de los 3 meses, verificada del lado del servidor ─────────────
+  -- Contra follow_ups (la fuente), no contra la columna denormalizada. Y sin
+  -- seguimientos la referencia es leads.created_at: "nunca tuvo actividad" no
+  -- es lo mismo que "está dormido", y un lead recién creado no se toca.
+  select max(happened_at) into v_last_activity
+  from public.follow_ups
+  where lead_id = p_lead_id and deleted_at is null;
+
+  if coalesce(v_last_activity, v_lead.created_at) > now() - interval '3 months' then
+    if v_last_activity is null then
+      -- Mensaje propio: "actividad reciente" sobre un lead que no tuvo NINGUNA
+      -- actividad manda al asesor a buscar un seguimiento que no existe.
+      raise exception 'El lead se creó hace menos de 3 meses y no está disponible';
+    end if;
+    raise exception 'El lead tiene actividad reciente y no está disponible';
+  end if;
+
+  -- ── Freno de volumen ──────────────────────────────────────────────────────
+  -- Se cuenta sobre lead_advisors, que es la fuente de verdad de lo adquirido,
+  -- en vez de sobre audit_logs (donde 'lead_transferred' también lo escriben
+  -- las transferencias reales).
+  select count(*) into v_recent
+  from public.lead_advisors
+  where advisor_id  = v_caller
+    and access_type = 'inactivity'
+    and revoked_at is null
+    and acquired_at > now() - interval '24 hours';
+
+  if v_recent >= c_max_per_day then
+    raise exception
+      'Alcanzaste el límite de % leads adquiridos por inactividad en 24 horas. Pedile el lead a su asesor o a un administrador.',
+      c_max_per_day;
+  end if;
+
+  -- Quiénes dejan de tenerlo en exclusiva — se calcula ANTES de insertar la
+  -- fila del llamante, para no incluirlo a él.
+  select coalesce(array_agg(distinct s.a), '{}'::uuid[])
+    into v_previous
+    from (
+      select v_lead.created_by as a
+      union
+      select la.advisor_id
+        from public.lead_advisors la
+       where la.lead_id = p_lead_id and la.revoked_at is null
+    ) s
+   where s.a is not null and s.a <> v_caller;
+
   insert into public.lead_advisors (lead_id, advisor_id, access_type)
   values (p_lead_id, v_caller, 'inactivity')
   on conflict (lead_id, advisor_id) do update
     set access_type = 'inactivity', revoked_at = null, acquired_at = now();
 
-  insert into public.audit_logs (action, actor_id, target_table, target_id)
-  values ('lead_transferred', v_caller, 'leads', p_lead_id);
+  -- ── Rastro ────────────────────────────────────────────────────────────────
+  -- 'lead_transferred' ya existía; new_data es lo que distingue una
+  -- adquisición por inactividad de una transferencia deliberada, sin tener que
+  -- agregarle un valor al enum log_action.
+  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)
+  values ('lead_transferred', v_caller, 'leads', p_lead_id,
+          jsonb_build_object(
+            'reason',                'inactivity',
+            'previous_advisors',     to_jsonb(v_previous),
+            'inactive_since',        v_last_activity,
+            'lead_created_at',       v_lead.created_at,
+            'acquisitions_last_24h', v_recent + 1
+          ));
+
+  -- ── Aviso, por el mismo canal que el resto del repo ───────────────────────
+  -- type='general' es el precedente de notify_duplicate_lead_attempt() para un
+  -- aviso de lead sin tipo propio. El cuerpo NO lleva el teléfono del lead.
+  select full_name into v_caller_name from public.profiles where id = v_caller;
+
+  foreach v_recipient in array v_previous loop
+    insert into public.notifications
+      (recipient_id, type, title, body, ref_table, ref_id)
+    values (
+      v_recipient,
+      'general',
+      'Te tomaron un lead por inactividad',
+      coalesce(v_caller_name, 'Otro asesor')
+        || ' adquirió el lead "' || v_lead.full_name || '" por falta de seguimiento'
+        || case
+             when v_last_activity is null
+               then ' desde que se creó (' || to_char(v_lead.created_at, 'DD/MM/YYYY') || ').'
+             else ' desde el ' || to_char(v_last_activity, 'DD/MM/YYYY') || '.'
+           end,
+      'leads',
+      p_lead_id
+    );
+  end loop;
 end;
 $$;
 
 
 ALTER FUNCTION "public"."acquire_inactive_lead"("p_lead_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."acquire_inactive_lead"("p_lead_id" "uuid") IS 'Le da acceso al llamante sobre un lead dormido (sin seguimiento vigente en 3 meses, contados contra follow_ups y, si no hay ninguno, contra leads.created_at). Escribe lead_advisors con access_type=inactivity, deja rastro en audit_logs (lead_transferred + new_data.reason=inactivity) y notifica a todos los que lo tenian (creador + asesores vigentes).
+
+REGLA DE SECURITY DEFINER EN ESTE REPO: DEFINER sirve para decidir un permiso, o para operar sobre una fila que el llamante nombro por id. Nunca para devolver un conjunto que el llamante no nombro.
+
+Cae del lado bueno: opera sobre UNA fila que el llamante nombro por id y no devuelve ningun conjunto. Es DEFINER porque tiene que escribir lead_advisors sobre un lead que la RLS del llamante todavia le esconde — ese es justamente el trabajo. Lo que NO puede hacer, y por eso los guardarrailes: pasar inadvertida (notifica y audita) ni correr en volumen (techo de 5 por asesor en 24 h). Un intento rechazado por el techo no deja rastro: el raise aborta la transaccion y con ella cualquier insert; el rastro son las 5 que si entraron.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."assert_authenticated"() RETURNS "void"
@@ -402,7 +550,7 @@ $$;
 ALTER FUNCTION "public"."assert_not_blocked"() OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."assert_not_blocked"() IS 'Lanza 42501 si el llamante tiene profiles.is_blocked = true. NO HACE NADA si auth.uid() es NULL, a proposito: pg_cron, los fan-outs de notificacion y los triggers de semillas corren sin usuario. La comprobacion de autenticacion es de cada funcion, no de este guardia. Ver 20260803170000.';
+COMMENT ON FUNCTION "public"."assert_not_blocked"() IS 'Lanza 42501 si el llamante tiene profiles.is_blocked = true. NO HACE NADA si auth.uid() es NULL, a proposito: pg_cron, los fan-outs de notificacion y los triggers de semillas corren sin usuario. La comprobacion de autenticacion es de cada funcion, no de este guardia. Ver 20260803170000. ADVERTENCIA (20260904110000): el texto exacto que lanza es carga estructural, no redaccion libre -- conversation-actions.ts#BLOCKED_MESSAGE lo compara con === y la asercion CHAT-6 de leak-guardrails-smoke.sql lo compara tambien, textualmente. Cambiarlo sin actualizar esos dos lugares rompe la desambiguacion en silencio.';
 
 
 
@@ -500,6 +648,58 @@ $$;
 ALTER FUNCTION "public"."can_access_contact_person"("p_person_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."can_access_event"("p_event_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select exists (
+    select 1
+    from public.chat_messages m
+    join public.chat_conversation_members cm
+      on cm.conversation_id = m.conversation_id
+     and cm.member_id = auth.uid()
+    join public.events e
+      on e.id = m.event_id
+    join public.profiles sp
+      on sp.id = m.sender_id
+    where m.event_id = p_event_id
+      and m.deleted_at is null
+      and e.deleted_at is null
+      and (
+        e.created_by = m.sender_id
+        or sp.role = any (array['admin', 'owner']::public.user_role[])
+        or e.visibility = 'public'
+        or (
+          e.visibility = 'selected'
+          and exists (
+            select 1 from public.event_recipients er
+            where er.event_id = e.id and er.advisor_id = m.sender_id
+          )
+        )
+      )
+  );
+$$;
+
+
+ALTER FUNCTION "public"."can_access_event"("p_event_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."can_access_event"("p_event_id" "uuid") IS '¿El usuario actual alcanza este evento por el chat? Rama extra de
+  "events: leer" para que un evento posteado en una conversacion sea legible
+  por sus miembros sin importar su visibility/event_recipients -- esos dos
+  siguen gobernando la agenda personal (ver la vista events_agenda,
+  20260904080000), no la ficha del chat.
+  ENDURECIDA (incidente 2026-09-04): ya no alcanza con que EXISTA una ficha.
+  Se exige ademas que EL REMITENTE alcanzara el evento por reglas propias --
+  las mismas cuatro de can_see_event_directly, evaluadas sobre m.sender_id.
+  Sin eso, cualquiera plantaba una ficha en un grupo propio apuntando a un
+  event_id arbitrario (la FK no pasa por RLS) y se autoconcedia lectura.
+  Este chequeo al LEER es el que hace la propiedad retroactiva y revocable;
+  el WITH CHECK de "chat_messages: insertar" es su par al escribir.
+  DEFINER porque cruza cuatro tablas con RLS propia.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."can_access_lead"("p_lead_id" "uuid") RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -516,6 +716,53 @@ $$;
 
 
 ALTER FUNCTION "public"."can_access_lead"("p_lead_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."can_access_task"("p_task_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select exists (
+    select 1
+    from public.chat_messages m
+    join public.chat_conversation_members cm
+      on cm.conversation_id = m.conversation_id
+     and cm.member_id = auth.uid()
+    join public.tasks t
+      on t.id = m.task_id
+    where m.task_id = p_task_id
+      and m.deleted_at is null
+      and t.deleted_at is null
+      and t.created_by = m.sender_id
+  );
+$$;
+
+
+ALTER FUNCTION "public"."can_access_task"("p_task_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."can_access_task"("p_task_id" "uuid") IS '¿El usuario actual alcanza esta tarea por el chat? tasks no tiene
+  conversation_id propio -- su alcance es "puedo ver el mensaje que la lleva",
+  y eso cruza tres tablas con RLS propia, asi que va DEFINER (mismo criterio y
+  mismo nombre que can_access_lead / can_access_vehicle_logistics). Lo usan la
+  policy de SELECT y la de UPDATE de tasks, con el MISMO alcance en las dos: si
+  la de UPDATE fuera mas angosta, cualquier miembro del grupo veria el boton
+  "Marcar hecho" de la ficha y se comeria un error crudo de Postgres al
+  tocarlo.
+  ENDURECIDA (incidente 2026-09-04): se exige que la tarea la haya creado EL
+  REMITENTE de la ficha. Sin eso, cualquiera plantaba una ficha apuntando a un
+  task_id arbitrario y se autoconcedia lectura Y ESCRITURA -- el indice unico
+  parcial de task_id limitaba el alcance a las tareas sin ficha viva, pero no
+  cerraba nada.
+  Sin rama admin/owner del remitente, a proposito: "tasks: leer" tampoco la
+  tiene (el titulo de la tarea precarga el texto de un mensaje directo), y
+  admitirla aca la reintroduciria por la puerta de atras.
+  CORRECCION al texto anterior de este COMMENT, que decia que "ampliar el
+  UPDATE es seguro porque los GRANT de columna dejan created_by y deleted_at
+  fuera de lo escribible": cierto pero incompleto -- assignee_id TAMBIEN
+  otorga permisos (es rama de "tasks: leer") y estaba en ese GRANT. Se le
+  quito en 20260904090000.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."can_access_vehicle_logistics"("p_vehicle_id" "uuid") RETURNS boolean
@@ -553,6 +800,238 @@ Es el SEGUNDO punto de swap del RBAC (§3.1): la fachada has_permission() no tie
 
 Devuelve false, no excepción, para un llamante sin sesión: se evalúa por fila dentro de políticas RLS.';
 
+
+
+CREATE OR REPLACE FUNCTION "public"."can_see_event_directly"("p_event_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select exists (
+    select 1
+    from public.events e
+    where e.id = p_event_id
+      and e.deleted_at is null
+      and (
+        e.created_by = auth.uid()
+        or public.get_my_role() = any (array['admin', 'owner']::public.user_role[])
+        or e.visibility = 'public'
+        or (e.visibility = 'selected' and public.is_event_recipient(e.id))
+      )
+  );
+$$;
+
+
+ALTER FUNCTION "public"."can_see_event_directly"("p_event_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."can_see_event_directly"("p_event_id" "uuid") IS '¿El usuario actual alcanza este evento SIN contar las fichas del chat? Son
+  las cuatro ramas originales de "events: leer" (creador / admin-owner /
+  public / selected+destinatario), a proposito SIN la quinta
+  (can_access_event): es el gate de "chat_messages: insertar", y admitir ahi
+  la rama derivada de la ficha permitiria encadenar el permiso -- A reenvia a
+  B, B reenvia a C -- y borrar la ficha original dejaria de revocar nada.
+  Duplica las ramas de la policy en vez de que la policy llame a este helper,
+  y eso esta medido, no supuesto: al reves cuesta 6,4x. Ver la cabecera del
+  archivo.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."can_see_lead_directly"("p_lead_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select exists (
+    select 1 from public.leads l
+    where l.id = p_lead_id and l.deleted_at is null
+  ) and public.can_access_lead(p_lead_id);
+$$;
+
+
+ALTER FUNCTION "public"."can_see_lead_directly"("p_lead_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."can_see_lead_directly"("p_lead_id" "uuid") IS '¿El remitente puede referenciar este lead? A diferencia de vehicle/quote,
+  leads SÍ tiene scope real: exige can_access_lead(p_lead_id) (admin/owner, o
+  lead_advisors vigente) -- la MISMA función que usa "leads: leer", sin
+  duplicar sus ramas ni tocarla. Sin mitad (C) a propósito: ser miembro de la
+  conversación donde se posteó esta ficha NUNCA da acceso al lead -- quien no
+  tenga su propio can_access_lead ve la tarjeta inerte para siempre, incluso
+  si el remitente sigue teniendo acceso. Es más estricto que event/task,
+  deliberadamente: "el alcance de lectura de un lead es SUYO, no del chat".';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."can_see_quote_directly"("p_quote_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select exists (
+    select 1 from public.quotes q
+    where q.id = p_quote_id
+  );
+$$;
+
+
+ALTER FUNCTION "public"."can_see_quote_directly"("p_quote_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."can_see_quote_directly"("p_quote_id" "uuid") IS '¿El remitente puede referenciar esta cotización? "quotes: leer" es
+  USING (true) -- lectura abierta a cualquier autenticado, sin scope y sin
+  borrado suave (quotes no tiene deleted_at; se borra físico vía
+  delete_quote()). El único gate acá es existencia; la propia FK de
+  chat_messages.quote_id ya la garantiza al insertar, esta función solo hace
+  explícito el mismo idioma (A) que las otras dos.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."can_see_task_directly"("p_task_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select exists (
+    select 1
+    from public.tasks t
+    where t.id = p_task_id
+      and t.deleted_at is null
+      and t.created_by = auth.uid()
+  );
+$$;
+
+
+ALTER FUNCTION "public"."can_see_task_directly"("p_task_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."can_see_task_directly"("p_task_id" "uuid") IS '¿El usuario actual alcanza esta tarea SIN contar la ficha del chat? Solo
+  created_by, deliberadamente mas angosto que "tasks: leer": la rama
+  assignee_id de esa policy NO sirve como gate porque assignee_id es
+  escribible por authenticated (GRANT de columna de 20260904010000), asi que
+  seria un predicado forjable -- quien alcanza la tarea solo por el chat se
+  autoasigna y abre el gate. created_by no esta en ese GRANT.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."can_see_vehicle_directly"("p_vehicle_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select exists (
+    select 1 from public.vehicles v
+    where v.id = p_vehicle_id and v.deleted_at is null
+  );
+$$;
+
+
+ALTER FUNCTION "public"."can_see_vehicle_directly"("p_vehicle_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."can_see_vehicle_directly"("p_vehicle_id" "uuid") IS '¿El remitente puede referenciar este vehículo? "vehicles: leer todos
+  autenticado" es USING (deleted_at IS NULL), sin ningún scope por asesor --
+  cualquier autenticado ve cualquier vehículo no borrado. El único gate real
+  acá es existencia + no borrado; no hace falta nada más, y por eso NO hay
+  can_access_vehicle (C): referenciarlo en un chat no habilita a nadie a ver
+  algo que no pudiera ya ver abriendo /vehiculos.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."can_write_lead"("p_lead_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select
+    exists (
+      select 1 from public.leads
+      where id = p_lead_id and created_by = auth.uid()
+    )
+    or exists (
+      select 1 from public.lead_advisors
+      where lead_id    = p_lead_id
+        and advisor_id = auth.uid()
+        and revoked_at is null
+    );
+$$;
+
+
+ALTER FUNCTION "public"."can_write_lead"("p_lead_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."can_write_lead"("p_lead_id" "uuid") IS 'Predicado de ESCRITURA sobre un lead: creador (leads.created_by) o asesor
+  con acceso vigente en lead_advisors (revoked_at is null). El rol NUNCA
+  entra — a diferencia de can_access_lead() (lectura), que sí bypassea
+  admin/owner. Son predicados hermanos que se bifurcan a propósito: mismo
+  chequeo de lead_advisors, uno con bypass de rol y otro sin él. No editar
+  can_access_lead() para "cerrarla": eso le quitaría también la lectura a
+  admin/owner, que conservan.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."catalog_body_style_label"("p_value" "public"."catalog_body_style") RETURNS "text"
+    LANGUAGE "sql" IMMUTABLE STRICT
+    SET "search_path" TO 'public', 'pg_catalog'
+    AS $$
+  SELECT CASE p_value
+    WHEN 'auto'              THEN 'Auto'
+    WHEN 'crossover'         THEN 'Crossover'
+    WHEN 'vagoneta'          THEN 'Vagoneta'
+    WHEN 'vagoneta_grande'   THEN 'Vagoneta grande'
+    WHEN 'camioneta'         THEN 'Camioneta'
+    WHEN 'camioneta_grande'  THEN 'Camioneta grande'
+    WHEN 'camion'            THEN 'Camión'
+    WHEN 'tracto_camion'     THEN 'Tracto camión'
+    WHEN 'utv'               THEN 'UTV'
+    WHEN 'atv'               THEN 'ATV'
+    WHEN 'motocicleta'       THEN 'Motocicleta'
+    ELSE p_value::text
+  END;
+$$;
+
+
+ALTER FUNCTION "public"."catalog_body_style_label"("p_value" "public"."catalog_body_style") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."catalog_body_style_label"("p_value" "public"."catalog_body_style") IS 'Label en español de catalog_body_style. Debe reflejar CATALOG_BODY_STYLE_LABEL en src/features/cotizaciones/china/lib/catalog-vehicle-options.ts. La reusa web.vehiculos_china para "carroceria" Y "tipo": catalog_vehicles no tiene una columna de tipo de vehículo separada de la carrocería (a diferencia de vehicles.vehicle_type en USA), así que ambas salen con el mismo valor a propósito.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."catalog_drivetrain_label"("p_value" "public"."catalog_drivetrain") RETURNS "text"
+    LANGUAGE "sql" IMMUTABLE STRICT
+    SET "search_path" TO 'public', 'pg_catalog'
+    AS $$
+  SELECT CASE p_value
+    WHEN 'delantera' THEN 'Delantera'
+    WHEN 'trasera'   THEN 'Trasera'
+    WHEN 'awd'       THEN 'AWD'
+    WHEN '4x4'       THEN '4x4'
+    WHEN '6x6'       THEN '6x6'
+    WHEN 'otra'      THEN 'Otra'
+    ELSE p_value::text
+  END;
+$$;
+
+
+ALTER FUNCTION "public"."catalog_drivetrain_label"("p_value" "public"."catalog_drivetrain") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."catalog_drivetrain_label"("p_value" "public"."catalog_drivetrain") IS 'Label en español de catalog_drivetrain. Debe reflejar CATALOG_DRIVETRAIN_LABEL en src/features/cotizaciones/china/lib/catalog-vehicle-options.ts.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."catalog_vehicles_set_public_slug"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if new.public_slug is null then
+    new.public_slug := public.web_unique_slug(
+      'catalog_vehicles',
+      concat_ws('-', new.model, new.year::text, left(new.description, 40))
+    );
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."catalog_vehicles_set_public_slug"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."change_opportunity_stage"("p_opportunity_id" "uuid", "p_to_stage_id" "uuid", "p_note" "text" DEFAULT NULL::"text") RETURNS "void"
@@ -712,6 +1191,36 @@ COMMENT ON FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to
 
 
 
+CREATE OR REPLACE FUNCTION "public"."chat_unread_total"() RETURNS integer
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO 'public'
+    AS $$
+  SELECT COALESCE(SUM(unread.unread_count), 0)::integer
+  FROM public.chat_conversation_members cm
+  JOIN LATERAL (
+    SELECT count(*) AS unread_count
+    FROM public.chat_messages m
+    WHERE m.conversation_id = cm.conversation_id
+      AND m.deleted_at IS NULL
+      AND m.sender_id <> auth.uid()
+      AND (cm.last_read_at IS NULL OR m.created_at > cm.last_read_at)
+  ) unread ON true
+  WHERE cm.member_id = auth.uid();
+$$;
+
+
+ALTER FUNCTION "public"."chat_unread_total"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."chat_unread_total"() IS 'Total de mensajes no leídos de auth.uid() en todas sus conversaciones, en
+  una sola fila -- para el badge del sidebar, que se lee en cada página del
+  dashboard. Mismo criterio de no-leído que chat_conversation_summaries
+  (20260904040000), pero sin sus otras tres LATERAL (contraparte, último
+  mensaje, membresía): el badge no las necesita. SECURITY INVOKER: la RLS de
+  chat_conversation_members/chat_messages sigue aplicando tal cual.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."check_lead_phone"("p_phone" "text") RETURNS "jsonb"
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -744,9 +1253,31 @@ begin
     return jsonb_build_object('available', true);
   end if;
 
-  -- Ocupado: devolver solo lo necesario para el mensaje (sin exponer el teléfono)
   select * into v_creator from public.profiles where id = v_existing.created_by;
 
+  -- ── Ocupado, y el lead está FUERA del alcance del llamante ────────────────
+  -- Lo máximo defendible: que el teléfono ya está tomado y a quién pedírselo.
+  -- Ni el id, ni el nombre, ni el tipo del lead.
+  --
+  -- Por qué el nombre del ASESOR sí se queda: `profiles` es SELECT USING(true),
+  -- así que el nombre no es dato nuevo — cualquier autenticado ya lo lee. Lo
+  -- que esta rama revela es la ASOCIACIÓN teléfono → asesor, y se acepta a
+  -- cambio de que el flujo cierre: sin eso el asesor sabe que el número está
+  -- tomado y no tiene a quién pedírselo.
+  --
+  -- Residuo aceptado y que no se puede quitar sin romper la función: confirmar
+  -- que un teléfono está registrado. Es inseparable de prevenir duplicados.
+  if not public.can_access_lead(v_existing.id) then
+    return jsonb_build_object(
+      'available', false,
+      'reason',    'duplicate',
+      'is_mine',   false,
+      'creator',   jsonb_build_object('full_name', v_creator.full_name)
+    );
+  end if;
+
+  -- ── Ocupado y el llamante ya tiene acceso (o es admin/owner) ──────────────
+  -- Payload completo: nada de esto es dato que no pueda leer de `leads_safe`.
   return jsonb_build_object(
     'available', false,
     'reason', 'duplicate',
@@ -759,13 +1290,20 @@ begin
       'id',        v_creator.id,
       'full_name', v_creator.full_name
     ),
-    -- true si el llamante ya tiene acceso a ese lead (puede abrirlo en vez de recrearlo)
-    'is_mine', public.can_access_lead(v_existing.id)
+    'is_mine', true
   );
 end; $$;
 
 
 ALTER FUNCTION "public"."check_lead_phone"("p_phone" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."check_lead_phone"("p_phone" "text") IS 'Responde si un telefono ya esta tomado por un lead activo, para que el formulario de alta no cree duplicados.
+
+REGLA DE SECURITY DEFINER EN ESTE REPO: DEFINER sirve para decidir un permiso, o para operar sobre una fila que el llamante nombro por id. Nunca para devolver un conjunto que el llamante no nombro.
+
+Esta funcion cae del lado bueno porque decide UN permiso (¿puedo usar este telefono?) sobre una fila que el llamante nombro — el telefono lo escribio el. Es DEFINER porque tiene que mirar leads que la RLS del llamante le esconde; por eso mismo su payload esta acotado por can_access_lead(): para un lead fuera de alcance devuelve solo que el numero esta tomado y el nombre del asesor a cargo, nunca el id, el nombre ni el tipo del lead. Residuo aceptado: confirma la EXISTENCIA de un registro con ese numero, que es exactamente el trabajo que justifica la funcion.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."confirm_reservation"("p_reservation_id" "uuid", "p_create_payment" boolean DEFAULT true) RETURNS "void"
@@ -831,6 +1369,407 @@ end; $$;
 ALTER FUNCTION "public"."confirm_reservation"("p_reservation_id" "uuid", "p_create_payment" boolean) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."confirm_web_contact"("p_ref_code" "text") RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_r  public.web_contact_requests%rowtype;
+  v_me uuid := auth.uid();
+begin
+  select * into v_r from public.web_contact_requests where ref_code = upper(btrim(p_ref_code));
+  if not found then
+    raise exception 'No existe una solicitud con el código %.', p_ref_code using errcode = 'P0002';
+  end if;
+
+  if v_r.advisor_id is distinct from v_me
+     and public.get_my_role() not in ('admin'::public.user_role, 'owner'::public.user_role) then
+    raise exception 'Esa solicitud es de otro asesor.' using errcode = '42501';
+  end if;
+
+  if v_r.status = 'contacted' then
+    return v_r.id;  -- idempotente: tocar dos veces «Contacté» no es un error
+  end if;
+
+  update public.web_contact_requests
+     set status = 'contacted', contacted_at = now(), contacted_by = v_me, contact_signal = 'manual'
+   where id = v_r.id;
+
+  update public.web_advisor_queue
+     set contacted_total = contacted_total + 1
+   where advisor_id = v_r.advisor_id;
+
+  insert into public.audit_logs ("action","actor_id","target_table","target_id","new_data")
+  values ('web_contact_confirmed', v_me, 'web_contact_requests', v_r.id,
+          jsonb_build_object('ref_code', v_r.ref_code, 'signal', 'manual'));
+
+  return v_r.id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."confirm_web_contact"("p_ref_code" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."confirm_web_contact"("p_ref_code" "text") IS 'Señal (a): el asesor toca «Contacté» en la notificación. Idempotente. Un admin u owner puede confirmar por otro (pasa cuando el asesor atendió desde el celular y no entró al CRM).';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."convert_quote_to_sale"("p_quote_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_uid    uuid := auth.uid();
+  v_role   text;
+  v_quote  public.quotes;
+  v_office public.office_vehicles;
+begin
+  perform public.assert_authenticated();
+  perform public.assert_not_blocked();
+
+  select * into v_quote from public.quotes where id = p_quote_id;
+  if not found then
+    raise exception 'Cotización no encontrada';
+  end if;
+
+  select role into v_role from public.profiles where id = v_uid;
+
+  -- (5e) autor o admin/owner — calco de delete_quote (remote_schema.sql:1041-1043)
+  if v_uid <> v_quote.created_by and v_role not in ('owner', 'admin') then
+    raise exception 'Solo el autor o un admin puede convertir esta cotización en venta.';
+  end if;
+
+  -- (5d) status='active' Y reports_count=0 — 'reported' nunca se escribe en
+  -- status (remote_schema.sql:6397 lo permite pero ningún flujo lo asigna); el
+  -- semáforo deriva "reportada" de reports_count > 0 (quote-card-vm.ts:31-33).
+  if v_quote.status <> 'active' or v_quote.reports_count > 0 then
+    raise exception 'Solo una cotización vigente puede convertirse en venta.';
+  end if;
+
+  -- (5a) no-op idempotente: ya es una venta, nada que hacer ni que reportar
+  -- como error (evita el error crudo de doble clic).
+  if v_quote.kind = 'final' then
+    return;
+  end if;
+
+  -- (5f) adelanta el CHECK quotes_final_requires_vehicle (:6394) con un
+  -- mensaje legible en vez del error crudo de constraint. import_source sólo
+  -- tiene tres valores posibles (quotes_import_source_check, :6395).
+  if v_quote.import_source = 'usa' and v_quote.vehicle_id is null then
+    raise exception 'Esta cotización no tiene un vehículo del inventario vinculado.';
+  elsif v_quote.import_source = 'china'
+    and v_quote.catalog_vehicle_id is null
+    and v_quote.office_vehicle_id is null then
+    raise exception 'Esta cotización no tiene un vehículo del catálogo vinculado.';
+  elsif v_quote.import_source = 'office' and v_quote.office_vehicle_id is null then
+    raise exception 'Esta cotización no tiene un vehículo de oficina vinculado.';
+  end if;
+
+  -- (5c) unidad física ya vendida — sólo aplica con office_vehicle_id (Oficina
+  -- o China con unidad). 'reserved' y 'withdrawn' NO bloquean: 'reserved' es
+  -- el paso previo a vender y 'withdrawn' es info vieja si la venta se cerró
+  -- igual; los dos se sobrescriben a 'sold'.
+  if v_quote.office_vehicle_id is not null then
+    select * into v_office from public.office_vehicles where id = v_quote.office_vehicle_id;
+    if not found then
+      raise exception 'El vehículo vinculado ya no existe.';
+    end if;
+
+    if v_office.status = 'sold' then
+      raise exception 'Este vehículo ya figura vendido en el catálogo.';
+    end if;
+  end if;
+
+  -- (5b) ya existe otra final+active para el mismo vehículo físico. Sólo
+  -- aplica con unidad física (vehicle_id u office_vehicle_id): dos finales
+  -- sobre el mismo catalog_vehicle_id (China modelo) son ventas legítimas
+  -- (sold-vehicles.ts:18-25). Las preventas hermanas no se tocan, sólo se
+  -- bloquea esta conversión.
+  if v_quote.vehicle_id is not null or v_quote.office_vehicle_id is not null then
+    if exists (
+      select 1 from public.quotes
+      where id <> p_quote_id
+        and kind = 'final'
+        and status = 'active'
+        and (
+          (v_quote.vehicle_id is not null and vehicle_id = v_quote.vehicle_id)
+          or (v_quote.office_vehicle_id is not null and office_vehicle_id = v_quote.office_vehicle_id)
+        )
+    ) then
+      raise exception 'Este vehículo ya tiene una venta registrada en otra cotización.';
+    end if;
+  end if;
+
+  update public.quotes set kind = 'final', updated_at = now() where id = p_quote_id;
+
+  if v_quote.office_vehicle_id is not null then
+    update public.office_vehicles
+       set status = 'sold',
+           sold_at = coalesce(sold_at, now()),
+           updated_by = v_uid,
+           updated_at = now()
+     where id = v_quote.office_vehicle_id;
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."convert_quote_to_sale"("p_quote_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."convert_quote_to_sale"("p_quote_id" "uuid") IS 'Pasa una cotización de preliminary a final y, si tiene office_vehicle_id, marca esa unidad como sold. SECURITY DEFINER porque "office_vehicles: admin/owner gestionar" excluye a un asesor de escribir esa tabla (no por la trampa de deleted_at de docs/PLAN.md: las SELECT de quotes y office_vehicles son USING (true)) y por atomicidad entre las dos tablas. Gate: autor o admin/owner, calco de delete_quote. No toca vehicles (USA) ni catalog_vehicles (China modelo) ni ninguna fase de logística — decisión registrada en docs/DECISIONES.md, entrada 2026-08-29.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."create_chat_conversation"("p_kind" "text", "p_name" "text", "p_member_ids" "uuid"[], "p_is_everyone" boolean DEFAULT false) RETURNS "uuid"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_me uuid := auth.uid();
+  v_other uuid;
+  v_all_members uuid[];
+  v_conversation_id uuid;
+begin
+  perform public.assert_authenticated();
+  perform public.assert_not_blocked();
+
+  if p_kind not in ('group', 'direct') then
+    raise exception 'kind invalido: %', p_kind;
+  end if;
+
+  if p_kind = 'direct' and coalesce(p_is_everyone, false) then
+    raise exception 'Una conversacion directa no puede marcarse como Equipo completo';
+  end if;
+
+  if p_kind = 'direct' then
+    if array_length(p_member_ids, 1) is distinct from 1 then
+      raise exception 'Una conversacion directa necesita exactamente un destinatario';
+    end if;
+
+    v_other := p_member_ids[1];
+    if v_other = v_me then
+      raise exception 'No podes iniciar una conversacion directa con vos mismo';
+    end if;
+
+    -- Serializa contra el mismo par mientras dure la transaccion.
+    perform pg_advisory_xact_lock(
+      hashtextextended(
+        least(v_me, v_other)::text || '|' || greatest(v_me, v_other)::text,
+        0
+      )
+    );
+
+    select cm1.conversation_id into v_conversation_id
+      from public.chat_conversation_members cm1
+      join public.chat_conversation_members cm2
+        on cm2.conversation_id = cm1.conversation_id
+       and cm2.member_id = v_other
+      join public.chat_conversations c on c.id = cm1.conversation_id
+     where cm1.member_id = v_me
+       and c.kind = 'direct'
+     limit 1;
+
+    if v_conversation_id is not null then
+      return v_conversation_id;
+    end if;
+
+    v_all_members := array[v_me, v_other];
+  else
+    if p_name is null or btrim(p_name) = '' then
+      raise exception 'Un grupo necesita nombre';
+    end if;
+
+    select array_agg(distinct m) into v_all_members
+      from unnest(coalesce(p_member_ids, array[]::uuid[]) || array[v_me]) as m;
+  end if;
+
+  begin
+    insert into public.chat_conversations (kind, name, is_everyone, created_by)
+    values (
+      p_kind,
+      case when p_kind = 'direct' then null else p_name end,
+      coalesce(p_is_everyone, false),
+      v_me
+    )
+    returning id into v_conversation_id;
+  exception when unique_violation then
+    raise exception 'Ya existe la conversacion de Equipo completo' using errcode = '23505';
+  end;
+
+  insert into public.chat_conversation_members (conversation_id, member_id)
+  select v_conversation_id, m from unnest(v_all_members) as m;
+
+  return v_conversation_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."create_chat_conversation"("p_kind" "text", "p_name" "text", "p_member_ids" "uuid"[], "p_is_everyone" boolean) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."create_chat_conversation"("p_kind" "text", "p_name" "text", "p_member_ids" "uuid"[], "p_is_everyone" boolean) IS 'Crea una conversacion y siembra su membresia en una transaccion. SECURITY
+  INVOKER a proposito (ver cabecera del archivo): no hace nada que el
+  llamante no pudiera hacer ya con dos INSERT sueltos, asi que corre con sus
+  mismos permisos -- created_by, el gate de rol de is_everyone y is_blocked
+  los sigue exigiendo la RLS existente, no esta funcion. Para kind = direct,
+  dedupea el par (en los dos sentidos) bajo un advisory lock transaccional y
+  devuelve la conversacion existente en vez de fallar. Para is_everyone =
+  true, traduce el 23505 crudo del indice unico parcial en un mensaje claro.
+  El creador siempre queda como miembro, este o no en p_member_ids.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."create_chat_event"("p_conversation_id" "uuid", "p_title" "text", "p_description" "text", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_location" "text", "p_selected_member_ids" "uuid"[]) RETURNS "uuid"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_me uuid := auth.uid();
+  v_is_everyone boolean;
+  v_member_ids uuid[];   -- miembros de la conversación, sin v_me
+  v_selected uuid[];     -- p_selected_member_ids validado, sin v_me
+  v_all_selected boolean;
+  v_visibility public.event_visibility;
+  v_event_id uuid;
+begin
+  perform public.assert_authenticated();
+  perform public.assert_not_blocked();
+
+  if not public.is_chat_member(p_conversation_id) then
+    raise exception 'No sos miembro de esta conversación.';
+  end if;
+
+  if p_title is null or btrim(p_title) = '' then
+    raise exception 'El evento necesita un título.';
+  end if;
+
+  if p_starts_at is null then
+    raise exception 'La fecha de inicio es obligatoria.';
+  end if;
+
+  select c.is_everyone into v_is_everyone
+    from public.chat_conversations c
+   where c.id = p_conversation_id;
+
+  select array_agg(cm.member_id) into v_member_ids
+    from public.chat_conversation_members cm
+   where cm.conversation_id = p_conversation_id
+     and cm.member_id <> v_me;
+
+  select array_agg(distinct m) into v_selected
+    from unnest(coalesce(p_selected_member_ids, array[]::uuid[])) as m
+   where m <> v_me;
+
+  if v_selected is not null and exists (
+    select 1 from unnest(v_selected) as m
+     where not (m = any (coalesce(v_member_ids, array[]::uuid[])))
+  ) then
+    raise exception 'Uno de los destinatarios seleccionados no es miembro de esta conversación.';
+  end if;
+
+  -- Misma forma que resolveChatEventVisibility() en TS -- ver el comentario
+  -- de cabecera sobre por qué no se puede confiar en un p_visibility del
+  -- cliente en su lugar.
+  v_all_selected := coalesce(array_length(v_member_ids, 1), 0) > 0
+    and not exists (
+      select 1 from unnest(v_member_ids) as m
+       where not (m = any (coalesce(v_selected, array[]::uuid[])))
+    );
+
+  v_visibility := case
+    when v_is_everyone and v_all_selected then 'public'
+    when coalesce(array_length(v_selected, 1), 0) = 0 then 'private'
+    else 'selected'
+  end;
+
+  insert into public.events (
+    title, description, starts_at, ends_at, location, visibility, created_by
+  )
+  values (
+    btrim(p_title), p_description, p_starts_at, p_ends_at, p_location,
+    v_visibility, v_me
+  )
+  returning id into v_event_id;
+
+  if v_visibility = 'selected' then
+    insert into public.event_recipients (event_id, advisor_id)
+    select v_event_id, m from unnest(v_selected) as m;
+  end if;
+
+  insert into public.chat_messages (conversation_id, sender_id, kind, event_id)
+  values (p_conversation_id, v_me, 'event', v_event_id);
+
+  return v_event_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."create_chat_event"("p_conversation_id" "uuid", "p_title" "text", "p_description" "text", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_location" "text", "p_selected_member_ids" "uuid"[]) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."create_chat_event"("p_conversation_id" "uuid", "p_title" "text", "p_description" "text", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_location" "text", "p_selected_member_ids" "uuid"[]) IS 'Crea un evento de agenda + (si corresponde) sus event_recipients + la
+  ficha en chat_messages, en una transacción. SECURITY INVOKER a propósito
+  (ver cabecera del archivo). visibility se recalcula acá siempre a partir
+  de is_everyone real + la cobertura de miembros, nunca se recibe como
+  parámetro del llamante -- es dato sensible a permisos.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."create_chat_task"("p_conversation_id" "uuid", "p_title" "text", "p_description" "text", "p_due_at" timestamp with time zone, "p_assignee_id" "uuid" DEFAULT NULL::"uuid") RETURNS "uuid"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_me uuid := auth.uid();
+  v_assignee uuid;
+  v_task_id uuid;
+begin
+  perform public.assert_authenticated();
+  perform public.assert_not_blocked();
+
+  if not public.is_chat_member(p_conversation_id) then
+    raise exception 'No sos miembro de esta conversación.';
+  end if;
+
+  if p_title is null or btrim(p_title) = '' then
+    raise exception 'La tarea necesita un título.';
+  end if;
+
+  v_assignee := coalesce(p_assignee_id, v_me);
+
+  if v_assignee <> v_me and not exists (
+    select 1 from public.chat_conversation_members cm
+     where cm.conversation_id = p_conversation_id
+       and cm.member_id = v_assignee
+  ) then
+    raise exception 'El responsable tiene que ser miembro de esta conversación.';
+  end if;
+
+  insert into public.tasks (title, description, due_at, assignee_id, created_by)
+  values (btrim(p_title), p_description, p_due_at, v_assignee, v_me)
+  returning id into v_task_id;
+
+  insert into public.chat_messages (conversation_id, sender_id, kind, task_id)
+  values (p_conversation_id, v_me, 'task', v_task_id);
+
+  return v_task_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."create_chat_task"("p_conversation_id" "uuid", "p_title" "text", "p_description" "text", "p_due_at" timestamp with time zone, "p_assignee_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."create_chat_task"("p_conversation_id" "uuid", "p_title" "text", "p_description" "text", "p_due_at" timestamp with time zone, "p_assignee_id" "uuid") IS 'Crea una tarea + su ficha en chat_messages, en una transacción. SECURITY
+  INVOKER (mismo motivo que create_chat_event). Valida que el responsable
+  sea miembro de la conversación (o el propio creador, "Solo yo") -- cierra
+  la fuga anotada en DECISIONES.md sobre tasks.assignee_id, para el único
+  punto de escritura de tasks que existe hoy.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type" DEFAULT 'lead'::"public"."lead_type", "p_address" "text" DEFAULT NULL::"text", "p_age" integer DEFAULT NULL::integer, "p_notes" "text" DEFAULT NULL::"text", "p_city" "text" DEFAULT NULL::"text", "p_country" "text" DEFAULT 'Bolivia'::"text", "p_gender" "text" DEFAULT NULL::"text", "p_origin" "text" DEFAULT NULL::"text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -847,8 +1786,9 @@ begin
   if coalesce(v_caller_p.is_blocked, false) then raise exception 'Usuario bloqueado'; end if;
   if v_caller_p.role not in ('advisor','admin','owner') then raise exception 'Sin permisos'; end if;
 
-  if p_origin is not null and p_origin not in
-     ('facebook','instagram','tiktok','x','whatsapp','youtube','referido','paracaidista') then
+  if p_origin is not null and not exists (
+    select 1 from public.lead_origins where key = p_origin and is_active = true
+  ) then
     raise exception 'Origen inválido: %', p_origin;
   end if;
 
@@ -861,7 +1801,7 @@ begin
       (full_name, primary_phone, type, address, age, notes, city, country, gender, origin, created_by)
     values
       (p_full_name, p_primary_phone, p_type, p_address, p_age, p_notes, p_city, p_country, p_gender,
-       p_origin::public.lead_origin, v_caller)
+       p_origin, v_caller)
     returning * into v_new_lead;
   exception when unique_violation then
     select * into v_existing from public.leads
@@ -944,7 +1884,7 @@ begin
   perform public.assert_authenticated();
   perform public.assert_not_blocked();
   if v_caller is null then raise exception 'No autenticado'; end if;
-  if not public.can_access_lead(p_lead_id) then raise exception 'Sin acceso a este lead'; end if;
+  if not public.can_write_lead(p_lead_id) then raise exception 'Sin acceso a este lead'; end if;
 
   if p_pipeline_id is not null then
     if not exists (select 1 from public.pipelines
@@ -1020,6 +1960,73 @@ end; $$;
 ALTER FUNCTION "public"."create_reservation"("p_vehicle_id" "uuid", "p_lead_id" "uuid", "p_deposit_usd" numeric, "p_deposit_bob" numeric, "p_method" "public"."payment_method", "p_reference" "text", "p_notes" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."delete_chat_message"("p_message_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  perform public.assert_authenticated();
+  perform public.assert_not_blocked();
+
+  if not exists (
+    select 1 from public.chat_messages m
+     where m.id = p_message_id
+       and m.deleted_at is null
+       and (m.sender_id = auth.uid() or public.get_my_role() = any (array['admin','owner']::public.user_role[]))
+  ) then
+    raise exception 'Mensaje no encontrado o sin permiso para eliminarlo';
+  end if;
+
+  update public.chat_messages
+     set deleted_at = now()
+   where id = p_message_id and deleted_at is null;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."delete_chat_message"("p_message_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."delete_chat_message"("p_message_id" "uuid") IS 'Borrado suave de un mensaje. DEFINER porque "chat_messages: leer" exige
+  deleted_at IS NULL y Postgres la aplica tambien a la fila nueva de un UPDATE
+  authenticated: setear deleted_at siempre viola RLS. Mismo patron que
+  delete_event / delete_vehicle_document. Repite el chequeo de
+  "chat_messages: editar" (autor) y le suma admin/owner para moderacion -- que
+  en la policy seria codigo muerto, porque el SELECT es por membresia.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."delete_event"("p_event_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  perform public.assert_authenticated();
+  perform public.assert_not_blocked();
+
+  if not exists (
+    select 1 from public.events e
+     where e.id = p_event_id
+       and e.deleted_at is null
+       and (e.created_by = auth.uid() or public.get_my_role() = any (array['admin','owner']::public.user_role[]))
+  ) then
+    raise exception 'Evento no encontrado o sin permiso para eliminarlo';
+  end if;
+
+  update public.events
+     set deleted_at = now(), updated_by = auth.uid()
+   where id = p_event_id and deleted_at is null;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."delete_event"("p_event_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."delete_event"("p_event_id" "uuid") IS 'Borrado suave de un evento de agenda. DEFINER porque la policy de SELECT de events ("events: leer") exige deleted_at IS NULL y Postgres la aplica también a la fila nueva de un UPDATE authenticated (se combina con AND contra la policy de UPDATE, incluso con su propio WITH CHECK): un UPDATE authenticated que setee deleted_at siempre viola RLS. Repite el mismo chequeo que "events: editar" (creador, o admin/owner); no se afloja nada.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."delete_quote"("p_quote_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -1053,6 +2060,17 @@ BEGIN
       'No se puede eliminar una cotización con comprobantes emitidos.';
   END IF;
 
+  -- Mismo razonamiento que el guard de arriba, para chat_messages.quote_id
+  -- (20260905040000): sin este chequeo, el FK RESTRICT abortaría el DELETE
+  -- con un error crudo de Postgres en vez de un mensaje legible.
+  IF EXISTS (
+    SELECT 1 FROM public.chat_messages
+    WHERE quote_id = p_quote_id AND deleted_at IS NULL
+  ) THEN
+    RAISE EXCEPTION
+      'No se puede eliminar una cotización referenciada en un chat.';
+  END IF;
+
   DELETE FROM quotes WHERE id = p_quote_id;
 END;
 $$;
@@ -1061,7 +2079,7 @@ $$;
 ALTER FUNCTION "public"."delete_quote"("p_quote_id" "uuid") OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."delete_quote"("p_quote_id" "uuid") IS 'Borra una cotización si el llamante es su autor o admin/owner Y no tiene ningún comprobante emitido (vigente o anulado): el FK de quote_invoices es RESTRICT y un comprobante anulado sigue siendo un documento con número entregado.';
+COMMENT ON FUNCTION "public"."delete_quote"("p_quote_id" "uuid") IS 'Borra una cotización si el llamante es su autor o admin/owner Y no tiene ningún comprobante emitido (vigente o anulado) NI está referenciada en un chat vivo: ambos FK (quote_invoices, chat_messages.quote_id) son RESTRICT.';
 
 
 
@@ -1087,6 +2105,49 @@ end; $$;
 
 
 ALTER FUNCTION "public"."delete_quote_comment"("p_comment_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."delete_task"("p_task_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  perform public.assert_authenticated();
+  perform public.assert_not_blocked();
+
+  if not exists (
+    select 1 from public.tasks t
+     where t.id = p_task_id
+       and t.deleted_at is null
+       and (t.created_by = auth.uid() or public.get_my_role() = any (array['admin','owner']::public.user_role[]))
+  ) then
+    raise exception 'Tarea no encontrada o sin permiso para eliminarla';
+  end if;
+
+  -- La ficha se va con la tarea: es el mismo invariante que ya expresa el
+  -- indice unico parcial de chat_messages.task_id (una ficha, una tarea, la
+  -- misma vida). Si no, quedaria una tarjeta en la conversacion apuntando a
+  -- una tarea que ninguna lectura devuelve.
+  update public.chat_messages
+     set deleted_at = now()
+   where task_id = p_task_id and deleted_at is null;
+
+  update public.tasks
+     set deleted_at = now()
+   where id = p_task_id and deleted_at is null;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."delete_task"("p_task_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."delete_task"("p_task_id" "uuid") IS 'Borrado suave de una tarea Y de su ficha en el chat, en una transaccion.
+  DEFINER por la misma trampa que delete_chat_message: "tasks: leer" exige
+  deleted_at IS NULL. Repite el chequeo de "tasks: eliminar" (creador) mas
+  admin/owner. No hace hard delete, asi que el RESTRICT de
+  chat_messages.task_id nunca se dispara por este camino.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") RETURNS "void"
@@ -1121,6 +2182,66 @@ end; $$;
 
 
 ALTER FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."delete_vehicle_document"("p_document_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  perform public.assert_authenticated();
+  perform public.assert_not_blocked();
+
+  if not public.has_permission('logistics.document.write') then
+    raise exception 'Sin permiso para eliminar este documento';
+  end if;
+
+  update public.vehicle_documents
+     set deleted_at = now(), deleted_by = auth.uid()
+   where id = p_document_id and deleted_at is null;
+
+  if not found then
+    raise exception 'Documento no encontrado';
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."delete_vehicle_document"("p_document_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."delete_vehicle_document"("p_document_id" "uuid") IS 'Borrado suave de un documento de vehiculo. DEFINER porque la policy de SELECT de vehicle_documents exige deleted_at IS NULL y Postgres la aplica tambien a la fila nueva de un UPDATE (se combina con AND contra la policy de UPDATE, incluso si esta ya trae su propio WITH CHECK): un UPDATE authenticated que setee deleted_at siempre viola RLS. Repite el mismo chequeo que "vehicle_documents: editar" (has_permission(logistics.document.write)); no se afloja nada. El objeto de Storage no se toca (ver 20260801120001): puede estar compartido por otras filas.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."delete_vehicle_expense"("p_vehicle_id" "uuid", "p_expense_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  perform public.assert_authenticated();
+  perform public.assert_not_blocked();
+
+  if not public.has_permission('logistics.expense.write') then
+    raise exception 'Sin permiso para eliminar este gasto';
+  end if;
+
+  update public.vehicle_expenses
+     set deleted_at = now(), updated_by = auth.uid()
+   where id = p_expense_id and vehicle_id = p_vehicle_id and deleted_at is null;
+
+  if not found then
+    raise exception 'Gasto no encontrado';
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."delete_vehicle_expense"("p_vehicle_id" "uuid", "p_expense_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."delete_vehicle_expense"("p_vehicle_id" "uuid", "p_expense_id" "uuid") IS 'Borrado suave de un gasto de vehiculo. Mismo motivo que delete_vehicle_document(): la policy de SELECT de vehicle_expenses exige deleted_at IS NULL y esa condicion se aplica tambien a la fila nueva de un UPDATE authenticated, sin importar el WITH CHECK propio de "vehicle_expenses: editar". Repite su mismo chequeo (has_permission(logistics.expense.write)).';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."enforce_final_quote_edit"() RETURNS "trigger"
@@ -1474,6 +2595,75 @@ SECURITY DEFINER con chequeo interno: exige has_permission(''logistics.margin.re
 
 
 
+CREATE OR REPLACE FUNCTION "public"."grant_lead_portal_access"("p_lead_id" "uuid", "p_password" "text") RETURNS "text"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'extensions'
+    AS $$
+declare
+  v_me       uuid := auth.uid();
+  v_code     text;
+  v_alfabeto text := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  v_i        int;
+  v_existing text;
+begin
+  if v_me is null then
+    raise exception 'Hace falta estar autenticado.' using errcode = '42501';
+  end if;
+
+  if not exists (select 1 from public.lead_advisors la
+                  where la.lead_id = p_lead_id and la.advisor_id = v_me and la.revoked_at is null)
+     and public.get_my_role() not in ('admin'::public.user_role, 'owner'::public.user_role) then
+    raise exception 'Ese lead no es tuyo.' using errcode = '42501';
+  end if;
+
+  if p_password is null or length(p_password) < 8 then
+    raise exception 'La clave del portal debe tener al menos 8 caracteres.' using errcode = '22023';
+  end if;
+
+  select access_code into v_existing from public.lead_portal_access where lead_id = p_lead_id;
+
+  if v_existing is null then
+    loop
+      v_code := 'IPV-';
+      for v_i in 1..5 loop
+        v_code := v_code || substr(v_alfabeto, 1 + floor(random() * length(v_alfabeto))::int, 1);
+      end loop;
+      exit when not exists (select 1 from public.lead_portal_access where access_code = v_code);
+    end loop;
+  else
+    v_code := v_existing;
+  end if;
+
+  insert into public.lead_portal_access
+    ("lead_id","access_code","password_hash","granted_by","must_change_password","is_enabled")
+  values (p_lead_id, v_code, extensions.crypt(p_password, extensions.gen_salt('bf')), v_me, true, true)
+  on conflict ("lead_id") do update
+    set password_hash        = excluded.password_hash,
+        must_change_password = true,
+        is_enabled           = true,
+        failed_attempts      = 0,
+        locked_until         = null,
+        revoked_at           = null,
+        revoked_by           = null,
+        granted_by           = v_me,
+        granted_at           = now();
+
+  insert into public.audit_logs ("action","actor_id","target_table","target_id","new_data")
+  values ('portal_access_granted', v_me, 'lead_portal_access', p_lead_id,
+          jsonb_build_object('access_code', v_code, 'reset', v_existing is not null));
+
+  return v_code;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."grant_lead_portal_access"("p_lead_id" "uuid", "p_password" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."grant_lead_portal_access"("p_lead_id" "uuid", "p_password" "text") IS 'Da o resetea el acceso al portal. Devuelve el código IPV-XXXXX para que el asesor lo dicte por WhatsApp junto con la clave. Llamarla dos veces sobre el mismo lead NO cambia el código (el cliente ya lo tiene anotado) — solo reemplaza la clave. Exige ser asesor vigente de ese lead, o admin/owner.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."handle_new_user"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -1522,6 +2712,54 @@ Rendimiento: STABLE no memoiza la llamada; en políticas RLS debe invocarse envu
 
 
 
+CREATE OR REPLACE FUNCTION "public"."is_chat_conversation_creator"("p_conversation_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select exists (
+    select 1 from public.chat_conversations
+    where id = p_conversation_id and created_by = auth.uid()
+  );
+$$;
+
+
+ALTER FUNCTION "public"."is_chat_conversation_creator"("p_conversation_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."is_chat_conversation_creator"("p_conversation_id" "uuid") IS 'Calco de is_event_creator, y NO es cosmetico: sin el, sembrar la PRIMERA
+  fila de membresia es imposible. is_chat_member es falso en ese instante
+  (todavia no hay filas), y el fallback escrito como EXISTS inline contra
+  chat_conversations TAMPOCO funciona, porque la RLS SI se aplica a las
+  subconsultas que viven dentro de la expresion de una policy: ese EXISTS
+  pasaria por "chat_conversations: leer", que llama a is_chat_member, tambien
+  falso. Deadlock. Es la misma razon por la que "event_recipients: insertar"
+  llama a is_event_creator en vez de consultar events a mano.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."is_chat_member"("p_conversation_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select exists (
+    select 1 from public.chat_conversation_members
+    where conversation_id = p_conversation_id and member_id = auth.uid()
+  );
+$$;
+
+
+ALTER FUNCTION "public"."is_chat_member"("p_conversation_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."is_chat_member"("p_conversation_id" "uuid") IS '¿El usuario actual es miembro de esta conversacion? Es el eje de toda la
+  RLS del chat. DEFINER porque se lo llama desde la policy de SELECT de
+  chat_conversation_members, o sea de la propia tabla que lee: escrito como un
+  EXISTS inline ahi seria 42P17 (recursion infinita de policy), exactamente el
+  mismo motivo por el que is_lead_owner existe y "lead_advisors: leer" no
+  consulta lead_advisors a mano. Ver la cabecera de la seccion 5.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."is_event_creator"("p_event_id" "uuid") RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -1567,6 +2805,55 @@ $$;
 ALTER FUNCTION "public"."is_lead_owner"("p_lead_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."is_standalone_task"("p_task_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select not exists (
+    select 1 from public.chat_messages m where m.task_id = p_task_id
+  );
+$$;
+
+
+ALTER FUNCTION "public"."is_standalone_task"("p_task_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."is_standalone_task"("p_task_id" "uuid") IS '¿Esta tarea nacio FUERA del chat? True solo si NUNCA existio una ficha
+  (chat_messages.task_id) apuntandola.
+  OJO CON EL deleted_at QUE NO ESTA: a diferencia de can_access_task, este
+  predicado NO filtra por deleted_at, y es deliberado. Si filtrara,
+  delete_chat_message seria un paso de LAVADO -- borrar la ficha convertiria
+  una tarea nacida en el chat en "suelta", y su creador podria pasarle a un
+  tercero un titulo que cita un mensaje directo ajeno. El borrado de fichas es
+  SUAVE (la fila sobrevive con deleted_at seteado), asi que los dos estados
+  son distinguibles para siempre y esta funcion los distingue.
+  SECURITY DEFINER por eso mismo, no por recursion: bajo RLS `authenticated`
+  no ve las fichas borradas ("chat_messages: leer" exige deleted_at IS NULL),
+  asi que sin DEFINER devolveria true justo en el caso que tiene que dar
+  false.
+  Lo usa reassign_task para habilitar la unica rama que puede conceder lectura
+  a un tercero, y por eso su exactitud es carga estructural.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."lead_origins_guard"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if new.key is distinct from old.key then
+    raise exception
+      'No se puede cambiar la clave interna de un origen de lead una vez creado (%). Se puede renombrar la etiqueta visible (label), pero no la clave.',
+      old.key using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."lead_origins_guard"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."link_vehicle_to_lead"("p_vehicle_id" "uuid", "p_lead_id" "uuid", "p_notes" "text" DEFAULT NULL::"text") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -1598,6 +2885,69 @@ end; $$;
 
 
 ALTER FUNCTION "public"."link_vehicle_to_lead"("p_vehicle_id" "uuid", "p_lead_id" "uuid", "p_notes" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."link_web_contact_to_lead"("p_ref_code" "text", "p_lead_id" "uuid") RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_r  public.web_contact_requests%rowtype;
+  v_me uuid := auth.uid();
+begin
+  select * into v_r from public.web_contact_requests where ref_code = upper(btrim(p_ref_code));
+  if not found then
+    raise exception 'No existe una solicitud con el código %.', p_ref_code using errcode = 'P0002';
+  end if;
+
+  if v_r.advisor_id is distinct from v_me
+     and public.get_my_role() not in ('admin'::public.user_role, 'owner'::public.user_role) then
+    raise exception 'Esa solicitud es de otro asesor.' using errcode = '42501';
+  end if;
+
+  update public.web_contact_requests set lead_id = p_lead_id where id = v_r.id;
+
+  -- Si el lead ya tiene seguimientos, el contacto ya ocurrió: se cierra sola.
+  if exists (select 1 from public.follow_ups f where f.lead_id = p_lead_id and f.deleted_at is null) then
+    update public.web_contact_requests
+       set status = 'contacted', contacted_at = coalesce(contacted_at, now()),
+           contacted_by = coalesce(contacted_by, v_me), contact_signal = coalesce(contact_signal, 'lead_creado')
+     where id = v_r.id and status = 'assigned';
+  end if;
+
+  return v_r.id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."link_web_contact_to_lead"("p_ref_code" "text", "p_lead_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."link_web_contact_to_lead"("p_ref_code" "text", "p_lead_id" "uuid") IS 'Une la solicitud web al lead que el asesor creó o encontró en el CRM. Es lo que le da sentido a la métrica (cuántos contactos web terminaron en lead) y lo que arma la señal (b): a partir de acá, el primer seguimiento sobre ese lead confirma solo.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."lock_lead_created_by"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if new.created_by is distinct from old.created_by then
+    raise exception 'leads.created_by es inmutable';
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."lock_lead_created_by"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."lock_lead_created_by"() IS 'Bloquea reescribir leads.created_by por UPDATE. Ahora que created_by es una
+  de las dos patas de can_write_lead(), dejarlo mutable por "leads: editar"
+  (que no tenía WITH CHECK propio) habría permitido a cualquier co-asesor
+  cambiarse a sí mismo el creador y abrir el candado desde adentro.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."log_lead_changes"() RETURNS "trigger"
@@ -1813,6 +3163,43 @@ $$;
 
 
 ALTER FUNCTION "public"."mark_notification_read"("p_notification_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."mark_visited"("p_kind" "text", "p_entity_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql"
+    AS $$
+DECLARE
+  v_ttl_hours integer;
+BEGIN
+  PERFORM public.assert_authenticated();
+  PERFORM public.assert_not_blocked();
+
+  SELECT visited_ttl_hours INTO v_ttl_hours FROM public.app_settings WHERE id = 1;
+
+  INSERT INTO public.visited_items (user_id, kind, entity_id, visited_at)
+  VALUES (auth.uid(), p_kind, p_entity_id, now())
+  ON CONFLICT (user_id, kind, entity_id) DO UPDATE SET visited_at = excluded.visited_at;
+
+  -- Borrado explicito de lo vencido (no solo el filtro de lectura),
+  -- amortizado sobre cada escritura del propio usuario -- sin pg_cron.
+  DELETE FROM public.visited_items
+    WHERE user_id = auth.uid()
+      AND visited_at < now() - make_interval(hours => COALESCE(v_ttl_hours, 36));
+END;
+$$;
+
+
+ALTER FUNCTION "public"."mark_visited"("p_kind" "text", "p_entity_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."mark_visited"("p_kind" "text", "p_entity_id" "uuid") IS 'Marca (kind, entity_id) como visitado por el usuario autenticado y poda
+  sus propias filas vencidas. SECURITY INVOKER: auth.uid() y la RLS de
+  visited_items ya alcanzan, no hace falta bypass. Identidad resuelta
+  integramente en SQL via auth.uid() -- nunca confia en un id que mande el
+  cliente, asi que un admin simulando otro rol con el switcher de
+  perspectiva (una cookie que nunca llega al JWT) sigue marcando sus
+  propios vistos sin logica especial.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."mask_phone"("p_phone" "text") RETURNS "text"
@@ -2226,10 +3613,22 @@ declare
   v_existing  public.leads;
   v_creator   public.profiles;
   v_caller_p  public.profiles;
+  v_is_mine   boolean;
 begin
   select * into v_existing from public.leads   where id = p_existing_lead_id;
   select * into v_creator  from public.profiles where id = v_existing.created_by;
   select * into v_caller_p from public.profiles where id = p_caller;
+
+  -- Mismo predicado que can_access_lead(), pero anclado en p_caller en vez de
+  -- auth.uid(). Se suma created_by como defensa en profundidad (el trigger
+  -- trg_create_lead_owner_advisor ya le crea la fila al creador).
+  v_is_mine :=
+    v_existing.created_by = p_caller
+    or coalesce(v_caller_p.role, 'advisor'::public.user_role) in ('admin', 'owner')
+    or exists (
+      select 1 from public.lead_advisors
+      where lead_id = p_existing_lead_id and advisor_id = p_caller and revoked_at is null
+    );
 
   -- Notificar al creador original (no a uno mismo) con anti-spam de 30 min
   if v_existing.created_by is distinct from p_caller then
@@ -2254,6 +3653,20 @@ begin
         v_existing.id
       );
     end if;
+  end if;
+
+  -- ── Respuesta al llamante, acotada por alcance ────────────────────────────
+  if not v_is_mine then
+    return jsonb_build_object(
+      'success', false,
+      'error',   'duplicate_lead',
+      'message',
+        'Este teléfono ya está registrado por otro asesor'
+        || case when v_creator.full_name is not null
+                then ' (' || v_creator.full_name || ')' else '' end
+        || '. Pedile acceso a ese lead.',
+      'creator', jsonb_build_object('full_name', v_creator.full_name)
+    );
   end if;
 
   return jsonb_build_object(
@@ -2286,7 +3699,11 @@ $$;
 ALTER FUNCTION "public"."notify_duplicate_lead_attempt"("p_existing_lead_id" "uuid", "p_caller" "uuid") OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."notify_duplicate_lead_attempt"("p_existing_lead_id" "uuid", "p_caller" "uuid") IS 'Ayudante INTERNO de create_lead() y update_lead_phone(): arma el payload de lead duplicado y notifica al creador original. Recibe el llamante por parametro (p_caller), no por auth.uid(), asi que invocarla directo permite firmar la notificacion con la identidad de un tercero. Sin EXECUTE para authenticated desde 20260806240000; sus dos llamantes son SECURITY DEFINER de postgres y no lo necesitan. NO concederle EXECUTE a un rol de aplicacion.';
+COMMENT ON FUNCTION "public"."notify_duplicate_lead_attempt"("p_existing_lead_id" "uuid", "p_caller" "uuid") IS 'Ayudante INTERNO de create_lead() y update_lead_phone(): arma el payload de lead duplicado y notifica al creador original. Recibe el llamante por parametro (p_caller), no por auth.uid(), asi que invocarla directo permite firmar la notificacion con la identidad de un tercero. Sin EXECUTE para authenticated desde 20260806240000; sus dos llamantes son SECURITY DEFINER de postgres y no lo necesitan. NO concederle EXECUTE a un rol de aplicacion.
+
+REGLA DE SECURITY DEFINER EN ESTE REPO: DEFINER sirve para decidir un permiso, o para operar sobre una fila que el llamante nombro por id. Nunca para devolver un conjunto que el llamante no nombro.
+
+Cae del lado bueno: opera sobre UNA fila nombrada por id (p_existing_lead_id) y devuelve un solo objeto. Desde 20260828030000 ese objeto esta acotado por alcance (mismo predicado que can_access_lead, anclado en p_caller): si el llamante no tiene acceso al lead en conflicto, la respuesta dice solo que el telefono esta tomado y por quien — sin el nombre del lead y sin el phone/email del asesor. La notificacion al creador original no cambia: va al dueño, que ya ve todo eso.';
 
 
 
@@ -2684,6 +4101,25 @@ COMMENT ON FUNCTION "public"."notify_vehicle_state_change"("p_vehicle_id" "uuid"
 
 
 
+CREATE OR REPLACE FUNCTION "public"."office_vehicles_set_public_slug"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if new.public_slug is null then
+    new.public_slug := public.web_unique_slug(
+      'office_vehicles',
+      concat_ws('-', new.brand, new.model, new.year::text)
+    );
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."office_vehicles_set_public_slug"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."owns_pipeline"("p_pipeline_id" "uuid") RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -2760,6 +4196,261 @@ ALTER FUNCTION "public"."process_ended_auctions"() OWNER TO "postgres";
 
 
 COMMENT ON FUNCTION "public"."process_ended_auctions"() IS 'Trabajo de pg_cron (auctions-process-ended, cada 5 min, username=postgres): cierra las subastas vencidas y dispara notify_auction_ended(). Sin EXECUTE para authenticated desde 20260806290000. NO concederle EXECUTE a un rol de aplicacion.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."quote_formula_discard_draft"("p_draft_id" "uuid", "p_expected_published_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_role user_role := public.get_my_role();
+  v_draft public.quote_formula_versions;
+  v_current_published_id uuid;
+begin
+  perform public.assert_authenticated();
+  perform public.assert_not_blocked();
+  if v_role not in ('admin','owner') then
+    raise exception 'Sin permisos';
+  end if;
+
+  select * into v_draft
+  from public.quote_formula_versions
+  where id = p_draft_id and status = 'draft'
+  for update;
+
+  if not found then
+    raise exception 'Borrador no encontrado: %', p_draft_id;
+  end if;
+
+  select id into v_current_published_id
+  from public.quote_formula_versions
+  where import_source = v_draft.import_source and status = 'published'
+  for update;
+
+  if v_current_published_id is distinct from p_expected_published_id then
+    raise exception 'La versión publicada de % cambió desde que se abrió el borrador (esperada %, vigente %). Recargá antes de descartar.',
+      v_draft.import_source, p_expected_published_id, v_current_published_id;
+  end if;
+
+  delete from public.quote_formula_versions where id = v_draft.id;
+
+  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)
+  values (
+    'quote_constants_updated', auth.uid(), 'quote_formula_versions', v_draft.id,
+    jsonb_build_object('op', 'discard_draft', 'import_source', v_draft.import_source)
+  );
+end;
+$$;
+
+
+ALTER FUNCTION "public"."quote_formula_discard_draft"("p_draft_id" "uuid", "p_expected_published_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."quote_formula_discard_draft"("p_draft_id" "uuid", "p_expected_published_id" "uuid") IS 'Borra el borrador único de un origen (nunca se publicó, ninguna cotización lo referencia — el único borrado que docs/formulas-versionadas.md §6 admite). Optimista, mismo candado que quote_formula_publish. admin/owner.';
+
+
+SET default_tablespace = '';
+
+SET default_table_access_method = "heap";
+
+
+CREATE TABLE IF NOT EXISTS "public"."quote_formula_versions" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "import_source" "text" NOT NULL,
+    "version" integer,
+    "status" "text" DEFAULT 'draft'::"text" NOT NULL,
+    "params" "jsonb" NOT NULL,
+    "flags" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "label" "text",
+    "note" "text",
+    "source_version_id" "uuid",
+    "created_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "published_by" "uuid",
+    "published_at" timestamp with time zone,
+    "superseded_at" timestamp with time zone,
+    CONSTRAINT "qfv_import_source_chk" CHECK (("import_source" = ANY (ARRAY['usa'::"text", 'china'::"text", 'office'::"text"]))),
+    CONSTRAINT "qfv_note_required_chk" CHECK ((("status" = 'draft'::"text") OR (("note" IS NOT NULL) AND ("length"("btrim"("note")) > 0)))),
+    CONSTRAINT "qfv_published_shape_chk" CHECK (((("status" = 'draft'::"text") AND ("version" IS NULL) AND ("published_at" IS NULL)) OR (("status" <> 'draft'::"text") AND ("version" IS NOT NULL) AND ("published_at" IS NOT NULL)))),
+    CONSTRAINT "qfv_status_chk" CHECK (("status" = ANY (ARRAY['draft'::"text", 'published'::"text", 'archived'::"text"])))
+);
+
+
+ALTER TABLE "public"."quote_formula_versions" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."quote_formula_versions" IS 'Versiones de la fórmula de cotización, una serie por import_source (usa | china | office). Append-only: "volver atrás" publica una copia, nunca reactiva una fila vieja. Ver docs/formulas-versionadas.md.';
+
+
+
+COMMENT ON COLUMN "public"."quote_formula_versions"."version" IS 'Número por origen, asignado AL PUBLICAR (nunca al crear el borrador). Nunca se reusa: qfv_source_version_uq.';
+
+
+
+COMMENT ON COLUMN "public"."quote_formula_versions"."params" IS 'Parámetros de la fórmula para este origen, validados contra un allowlist por origen (validate_quote_formula_params). Oficina no tiene ninguno: siempre {}.';
+
+
+
+COMMENT ON COLUMN "public"."quote_formula_versions"."flags" IS 'Reservado para la primera bandera de comportamiento real (no de parámetro). Vacío en v1 — ver docs/formulas-versionadas.md §2.';
+
+
+
+COMMENT ON COLUMN "public"."quote_formula_versions"."source_version_id" IS 'De qué versión salió ésta: el borrador la copia de la publicada vigente al abrirse, y un revert la copia de la versión a la que vuelve.';
+
+
+
+COMMENT ON COLUMN "public"."quote_formula_versions"."created_by" IS 'uuid de auth.users, SIN foreign key a profiles a propósito (ver cabecera de esta migración): así la fila sobrevive al TRUNCATE ... profiles CASCADE de supabase/seed/01_base.sql.';
+
+
+
+COMMENT ON COLUMN "public"."quote_formula_versions"."published_by" IS 'Igual que created_by: sin FK a profiles a propósito.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."quote_formula_publish"("p_draft_id" "uuid", "p_expected_published_id" "uuid", "p_note" "text" DEFAULT NULL::"text") RETURNS "public"."quote_formula_versions"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_role user_role := public.get_my_role();
+  v_draft public.quote_formula_versions;
+  v_current_published_id uuid;
+  v_next_version integer;
+  v_note text;
+begin
+  perform public.assert_authenticated();
+  perform public.assert_not_blocked();
+  if v_role not in ('admin','owner') then
+    raise exception 'Sin permisos';
+  end if;
+
+  select * into v_draft
+  from public.quote_formula_versions
+  where id = p_draft_id and status = 'draft'
+  for update;
+
+  if not found then
+    raise exception 'Borrador no encontrado: %', p_draft_id;
+  end if;
+
+  select id into v_current_published_id
+  from public.quote_formula_versions
+  where import_source = v_draft.import_source and status = 'published'
+  for update;
+
+  if v_current_published_id is distinct from p_expected_published_id then
+    raise exception 'La versión publicada de % cambió desde que se abrió el borrador (esperada %, vigente %). Recargá antes de publicar.',
+      v_draft.import_source, p_expected_published_id, v_current_published_id;
+  end if;
+
+  v_note := coalesce(p_note, v_draft.note);
+  if v_note is null or length(btrim(v_note)) = 0 then
+    raise exception 'Hace falta una nota para publicar';
+  end if;
+
+  select coalesce(max(version), 0) + 1 into v_next_version
+  from public.quote_formula_versions
+  where import_source = v_draft.import_source;
+
+  if v_current_published_id is not null then
+    update public.quote_formula_versions
+    set status = 'archived', superseded_at = now()
+    where id = v_current_published_id;
+  end if;
+
+  update public.quote_formula_versions
+  set status = 'published',
+      version = v_next_version,
+      note = v_note,
+      published_by = auth.uid(),
+      published_at = now()
+  where id = v_draft.id
+  returning * into v_draft;
+
+  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)
+  values (
+    'quote_constants_updated', auth.uid(), 'quote_formula_versions', v_draft.id,
+    jsonb_build_object('op', 'publish', 'import_source', v_draft.import_source, 'version', v_draft.version, 'note', v_note)
+  );
+
+  return v_draft;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."quote_formula_publish"("p_draft_id" "uuid", "p_expected_published_id" "uuid", "p_note" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."quote_formula_publish"("p_draft_id" "uuid", "p_expected_published_id" "uuid", "p_note" "text") IS 'Publica un borrador: archiva la publicada vigente y la reemplaza. Optimista — p_expected_published_id es la versión que el cliente cree vigente; si cambió, falla. admin/owner.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."quote_formula_save_draft"("p_source" "text", "p_params" "jsonb", "p_label" "text" DEFAULT NULL::"text", "p_note" "text" DEFAULT NULL::"text", "p_flags" "jsonb" DEFAULT '{}'::"jsonb", "p_source_version_id" "uuid" DEFAULT NULL::"uuid") RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_role user_role := public.get_my_role();
+  v_err  text;
+  v_id   uuid;
+  v_published_id uuid;
+begin
+  perform public.assert_authenticated();
+  perform public.assert_not_blocked();
+  if v_role not in ('admin','owner') then
+    raise exception 'Sin permisos';
+  end if;
+
+  if p_source not in ('usa','china','office') then
+    raise exception 'Origen desconocido: %', p_source;
+  end if;
+
+  v_err := public.validate_quote_formula_params(p_source, p_params);
+  if v_err is not null then
+    raise exception '%', v_err;
+  end if;
+
+  select id into v_id
+  from public.quote_formula_versions
+  where import_source = p_source and status = 'draft';
+
+  if v_id is not null then
+    update public.quote_formula_versions
+    set params = p_params,
+        flags  = coalesce(p_flags, '{}'::jsonb),
+        label  = p_label,
+        note   = p_note,
+        source_version_id = coalesce(p_source_version_id, source_version_id)
+    where id = v_id;
+  else
+    select id into v_published_id
+    from public.quote_formula_versions
+    where import_source = p_source and status = 'published';
+
+    insert into public.quote_formula_versions
+      (import_source, status, params, flags, label, note, source_version_id, created_by)
+    values
+      (p_source, 'draft', p_params, coalesce(p_flags, '{}'::jsonb), p_label, p_note,
+       coalesce(p_source_version_id, v_published_id), auth.uid())
+    returning id into v_id;
+  end if;
+
+  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)
+  values (
+    'quote_constants_updated', auth.uid(), 'quote_formula_versions', v_id,
+    jsonb_build_object('op', 'save_draft', 'import_source', p_source, 'params', p_params)
+  );
+
+  return v_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."quote_formula_save_draft"("p_source" "text", "p_params" "jsonb", "p_label" "text", "p_note" "text", "p_flags" "jsonb", "p_source_version_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."quote_formula_save_draft"("p_source" "text", "p_params" "jsonb", "p_label" "text", "p_note" "text", "p_flags" "jsonb", "p_source_version_id" "uuid") IS 'Crea o sobreescribe el borrador (a lo sumo uno por origen) de quote_formula_versions. admin/owner, igual que update_quote_constants. p_source_version_id opcional: si se pasa (cargar una versión vieja en el borrador), fija de qué versión salió; si no, se usa la publicada vigente.';
 
 
 
@@ -3817,6 +5508,117 @@ end; $$;
 ALTER FUNCTION "public"."reassign_advisor"("p_advisor_id" "uuid", "p_to_advisor_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."reassign_task"("p_task_id" "uuid", "p_assignee_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_me uuid := auth.uid();
+  v_created_by uuid;
+  v_assignee_id uuid;
+begin
+  perform public.assert_authenticated();
+  perform public.assert_not_blocked();
+
+  if p_assignee_id is null then
+    raise exception 'La tarea necesita un responsable.';
+  end if;
+
+  -- Permiso del llamante: mismo alcance que "tasks: editar". Sin cambios.
+  select t.created_by, t.assignee_id into v_created_by, v_assignee_id
+    from public.tasks t
+   where t.id = p_task_id
+     and t.deleted_at is null
+     and (
+       t.created_by = v_me
+       or t.assignee_id = v_me
+       or public.can_access_task(t.id)
+     );
+
+  if v_created_by is null then
+    raise exception 'Tarea no encontrada o sin permiso para reasignarla'
+      using errcode = '42501';
+  end if;
+
+  -- Regla de no-concesión. El destino que ya alcanza la tarea por creador o
+  -- por responsable actual pasa sin preguntas, igual que antes: ahí no hay
+  -- nada que conceder.
+  if p_assignee_id <> v_created_by and p_assignee_id <> v_assignee_id then
+
+    if public.is_standalone_task(p_task_id) then
+      -- ── Tarea SUELTA (nacida en la agenda, sin ficha, nunca) ────────────
+      -- Único caso en que reasignar SÍ concede lectura, y está acotado a
+      -- quien escribió el contenido: pasarlo es desclasificación de lo
+      -- propio, no bootstrap. Y no agrega capacidad real -- el creador ya
+      -- puede llegar al mismo estado con delete_task + un INSERT nuevo.
+      if v_me <> v_created_by then
+        raise exception 'Solo quien creó la tarea puede pasarla a otra persona.'
+          using errcode = '42501';
+      end if;
+
+      -- El destino, acotado al padrón real. Sólo corre en esta rama, así que
+      -- el chat no se entera: create_chat_task sigue aceptando a cualquier
+      -- miembro de la conversación, bloqueado incluido, como hasta hoy.
+      if not exists (
+        select 1 from public.profiles p
+         where p.id = p_assignee_id
+           and p.is_active
+           and not p.is_blocked
+      ) then
+        raise exception 'El responsable tiene que ser alguien del equipo, activo y no bloqueado.'
+          using errcode = '42501';
+      end if;
+
+    elsif not exists (
+      -- ── Tarea nacida en el CHAT: la regla de 20260904090000, intacta ────
+      select 1
+        from public.chat_messages m
+        join public.chat_conversation_members cm
+          on cm.conversation_id = m.conversation_id
+         and cm.member_id = p_assignee_id
+       where m.task_id = p_task_id
+         and m.deleted_at is null
+    ) then
+      raise exception 'El responsable tiene que ser miembro de la conversación de la tarea.'
+        using errcode = '42501';
+    end if;
+
+  end if;
+
+  update public.tasks
+     set assignee_id = p_assignee_id
+   where id = p_task_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."reassign_task"("p_task_id" "uuid", "p_assignee_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."reassign_task"("p_task_id" "uuid", "p_assignee_id" "uuid") IS 'Cambia el responsable de una tarea. Unico camino de escritura de
+  tasks.assignee_id para authenticated desde 20260904090000: esa columna
+  salio del GRANT UPDATE porque es rama de "tasks: leer" y por lo tanto
+  OTORGA PERMISOS -- escribirla directo era regalarle lectura a cualquiera.
+  DEFINER porque la validacion cruza tasks + chat_messages +
+  chat_conversation_members y necesita la membresia completa para decidir
+  sobre un TERCERO; repite a mano el permiso del llamante ("tasks: editar")
+  porque corre sin RLS.
+  LA REGLA sigue siendo que reasignar NO PUEDE CONCEDER acceso: el destino ya
+  tiene que alcanzar la tarea (creador, responsable actual, o miembro de la
+  conversacion que trae la ficha viva).
+  DESDE 20260905020000 bifurca por ORIGEN, porque una tarea sin conversacion
+  no tiene contra que correr la validacion de membresia y quedaba
+  estructuralmente imposible de pasar a un tercero. La rama del chat es
+  identica a la anterior. La rama nueva -- SOLO para tareas que nunca tuvieron
+  ficha (is_standalone_task) y SOLO para su creador -- es el unico punto donde
+  reasignar concede lectura, y no reabre la regla: el creador redacto ese
+  contenido, y ya podia llegar al mismo estado final con delete_task + un
+  INSERT nuevo (los GRANT de INSERT nunca dejaron de aceptar cualquier
+  assignee_id). Lo que la rama nueva NO permite es que el responsable actual
+  reparta a un tercero algo que no escribio.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."release_reservation"("p_reservation_id" "uuid", "p_notes" "text" DEFAULT NULL::"text") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -3854,6 +5656,31 @@ end; $$;
 
 
 ALTER FUNCTION "public"."release_reservation"("p_reservation_id" "uuid", "p_notes" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."reply_target_in_conversation"("p_reply_to_message_id" "uuid", "p_conversation_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select exists (
+    select 1 from public.chat_messages m
+    where m.id = p_reply_to_message_id
+      and m.conversation_id = p_conversation_id
+  );
+$$;
+
+
+ALTER FUNCTION "public"."reply_target_in_conversation"("p_reply_to_message_id" "uuid", "p_conversation_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."reply_target_in_conversation"("p_reply_to_message_id" "uuid", "p_conversation_id" "uuid") IS '¿El mensaje citado vive en la MISMA conversación que la respuesta? DEFINER
+  para que la respuesta sea un hecho estructural, independiente de cómo
+  evolucione "chat_messages: leer" -- no depende de is_chat_member ni de
+  deleted_at a propósito: citar un mensaje ya borrado en soft-delete sigue
+  siendo estructuralmente válido (la cita degrada a "mensaje eliminado" en
+  la hidratación, no hay nada que filtrar ahí), lo único que no puede pasar
+  es cruzar de conversación.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "text" DEFAULT NULL::"text") RETURNS "void"
@@ -3896,9 +5723,115 @@ end; $$;
 
 ALTER FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "text") OWNER TO "postgres";
 
-SET default_tablespace = '';
 
-SET default_table_access_method = "heap";
+CREATE OR REPLACE FUNCTION "public"."revoke_lead_portal_access"("p_lead_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare v_me uuid := auth.uid();
+begin
+  if not exists (select 1 from public.lead_advisors la
+                  where la.lead_id = p_lead_id and la.advisor_id = v_me and la.revoked_at is null)
+     and public.get_my_role() not in ('admin'::public.user_role, 'owner'::public.user_role) then
+    raise exception 'Ese lead no es tuyo.' using errcode = '42501';
+  end if;
+
+  update public.lead_portal_access
+     set is_enabled = false, revoked_at = now(), revoked_by = v_me
+   where lead_id = p_lead_id;
+
+  insert into public.audit_logs ("action","actor_id","target_table","target_id")
+  values ('portal_access_revoked', v_me, 'lead_portal_access', p_lead_id);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."revoke_lead_portal_access"("p_lead_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."search_catalog_vehicles"("p_q" "text", "p_limit" integer DEFAULT 5) RETURNS TABLE("id" "uuid", "description" "text", "model" "text", "year" integer, "image_url" "text")
+    LANGUAGE "sql" STABLE
+    AS $$
+  with params as (
+    select
+      btrim(coalesce(p_q, ''))   as raw,
+      public.search_pattern(p_q) as q
+  )
+  select
+    c."id",
+    c."description",
+    c."model",
+    c."year",
+    -- Portada. Subconsulta escalar en el target list: se evalua solo para las
+    -- filas que sobreviven al limit, no para todo lo que matchea.
+    (
+      select i."url"
+      from public.catalog_vehicle_images i
+      where i.catalog_vehicle_id = c."id"
+      order by i.sort_order, i.id
+      limit 1
+    )
+  from public.catalog_vehicles c, params p
+  where char_length(p.raw) >= 3
+    and c."is_active"
+    -- UNA expresion concatenada, no dos columnas OReadas. Medido a 50k filas:
+    -- el indice del §9.1 del documento (sobre description || ' ' || model) NO
+    -- sirve para un OR de dos columnas — 172 ms con indice contra 175 ms sin
+    -- el —, y si para esta forma: 0,083 ms. Ademas es 3x mas rapida incluso sin
+    -- indice, porque llama a f_unaccent una vez y no dos. Es la misma forma que
+    -- ya usan `vehicles` (name || ' ' || lot) y quote_picker_vehicles.
+    and public.f_unaccent(lower(c."description" || ' ' || coalesce(c."model", '')))
+          like '%' || p.q || '%' escape '\'
+  order by c."sort_order", c."description", c."id"
+  limit greatest(1, least(coalesce(p_limit, 5), 20));
+$$;
+
+
+ALTER FUNCTION "public"."search_catalog_vehicles"("p_q" "text", "p_limit" integer) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."search_catalog_vehicles"("p_q" "text", "p_limit" integer) IS 'Catalogo China para el buscador global.
+
+SIN purchase_price_china. Ese campo vive en una tabla USING (true) y hoy ya se renderiza sin ninguna condicion de rol en tres lugares (quote-catalog-card, catalog-detail-body y china-quick-drawer/resumen-tab) — o sea que incluirlo aca no violaria el criterio de "nada que no se obtenga hoy". Se excluye igual, por decision explicita: es una asimetria conocida (docs/PLAN.md, F6) y este buscador no va a ser su cuarta puerta. Tampoco va `note`, ni `fob_usd`.
+
+Que la lista de columnas viva en el RETURNS TABLE y no en un `select` de queries/ es a proposito: el §4.3 del documento proponia reusar PUBLIC_COLUMNS de TypeScript, que ademas no es reusable desde SQL. Asi el gate esta en la base y los tipos generados hacen que leer una columna prohibida no compile.
+
+is_active = true FIJO, sin parametro. Es lo minimo que ve cualquiera —/catalogo solo muestra archivados a admin/owner— asi que no hay perilla que un llamante por PostgREST pueda dar vuelta. Costo aceptado de la v1: un admin no encuentra un archivado desde el panel; lo sigue encontrando en /catalogo.
+
+REGLA DE SECURITY DEFINER EN ESTE REPO: DEFINER sirve para decidir un permiso, o para operar sobre una fila que el llamante nombro por id. Nunca para devolver un conjunto que el llamante no nombro. Por eso es SECURITY INVOKER.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."follow_ups" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "lead_id" "uuid" NOT NULL,
+    "advisor_id" "uuid" NOT NULL,
+    "type" "public"."follow_up_type" DEFAULT 'note'::"public"."follow_up_type" NOT NULL,
+    "visibility" "public"."follow_up_visibility" DEFAULT 'private'::"public"."follow_up_visibility" NOT NULL,
+    "status" "public"."follow_up_status" DEFAULT 'pending'::"public"."follow_up_status" NOT NULL,
+    "summary" "text" NOT NULL,
+    "detail" "text",
+    "happened_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "is_reminder" boolean DEFAULT false NOT NULL,
+    "reminder_at" timestamp with time zone,
+    "reminder_sent" boolean DEFAULT false NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "deleted_at" timestamp with time zone,
+    "detail_format" "public"."follow_up_detail_format" DEFAULT 'text'::"public"."follow_up_detail_format" NOT NULL,
+    CONSTRAINT "reminder_needs_date" CHECK (((NOT "is_reminder") OR ("reminder_at" IS NOT NULL)))
+);
+
+
+ALTER TABLE "public"."follow_ups" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."follow_ups" IS 'Seguimientos y recordatorios de leads';
+
+
+
+COMMENT ON COLUMN "public"."follow_ups"."detail_format" IS 'Formato de `detail`: text = texto plano (legacy), html = HTML saneado del editor rico';
+
 
 
 CREATE TABLE IF NOT EXISTS "public"."lead_advisors" (
@@ -3921,6 +5854,89 @@ COMMENT ON TABLE "public"."lead_advisors" IS 'Controla qué asesores tienen acce
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."lead_favorites" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "lead_id" "uuid" NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."lead_favorites" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."lead_favorites" IS 'Favoritos de leads POR USUARIO. Es privado: la RLS sólo deja ver las filas propias, así que el favorito de un asesor no lo ve nadie más aunque compartan el lead. A diferencia de quote_favorites NO tiene contador denormalizado, porque no se muestra ningún total.';
+
+
+
+COMMENT ON COLUMN "public"."lead_favorites"."lead_id" IS 'ON DELETE CASCADE: borrar el lead se lleva los favoritos. Ojo, el borrado de leads es SUAVE (deleted_at), así que en la práctica esto sólo actúa en un borrado duro.';
+
+
+
+COMMENT ON COLUMN "public"."lead_favorites"."user_id" IS 'Dueño del favorito. Lo fija toggle_lead_favorite() con auth.uid(); la policy de INSERT impide escribir el de otro.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."lead_origins" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "key" "text" NOT NULL,
+    "label" "text" NOT NULL,
+    "color" "text" NOT NULL,
+    "icon_name" "text" NOT NULL,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "is_active" boolean DEFAULT true NOT NULL,
+    "created_by" "uuid",
+    "updated_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "lead_origins_color_format_chk" CHECK (("color" ~ '^#[0-9a-fA-F]{6}$'::"text")),
+    CONSTRAINT "lead_origins_key_format_chk" CHECK (("key" ~ '^[a-z][a-z0-9_]*$'::"text")),
+    CONSTRAINT "lead_origins_label_not_blank_chk" CHECK (("btrim"("label") <> ''::"text"))
+);
+
+
+ALTER TABLE "public"."lead_origins" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."lead_origins" IS 'Catálogo gestionable de orígenes de lead (reemplaza el enum public.lead_origin, eliminado en esta misma migración). Gestiona admin/owner; cualquier autenticado lee. "key" es inmutable tras crearse (ver lead_origins_guard()); leads.origin referencia esta columna por FK ON DELETE RESTRICT.';
+
+
+
+COMMENT ON COLUMN "public"."lead_origins"."key" IS 'Clave interna estable, la que queda escrita en leads.origin. Inmutable una vez creada (ver lead_origins_guard()). Formato ^[a-z][a-z0-9_]*$, igual que roles.key.';
+
+
+
+COMMENT ON COLUMN "public"."lead_origins"."icon_name" IS 'Nombre dentro del registro de código LEAD_ORIGIN_ICONS (src/features/leads/lib/lead-origin-icons.ts). Un nombre que no está en el registro cae al ícono por defecto en vez de romper el render — no hay validación en BD de que exista en el registro (el registro puede crecer en código sin migración).';
+
+
+
+COMMENT ON COLUMN "public"."lead_origins"."is_active" IS 'Archivado lógico. false = no se ofrece para leads nuevos ni reasignaciones, pero los leads que YA lo tienen lo conservan (label/color intactos, ver leads_safe). No confundir con borrado: borrar es DELETE real, bloqueado por FK si algún lead lo usa (ON DELETE RESTRICT).';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."lead_strikethroughs" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "lead_id" "uuid" NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."lead_strikethroughs" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."lead_strikethroughs" IS 'Leads tachados/inactivados POR USUARIO. Privado: la RLS sólo deja ver las filas propias, así que tachar un lead compartido no lo tacha para el otro asesor ni para un admin. Mismo motivo que lead_favorites para no ser una columna leads.is_struck: los leads se comparten (lead_advisors), así que una columna sería un flag común a todos los que ven el lead. NO es mutuamente excluyente con lead_favorites — no hay regla de negocio entre ambos.';
+
+
+
+COMMENT ON COLUMN "public"."lead_strikethroughs"."lead_id" IS 'ON DELETE CASCADE: borrar el lead se lleva el tachado. El borrado de leads es SUAVE (deleted_at), así que en la práctica esto sólo actúa en un borrado duro.';
+
+
+
+COMMENT ON COLUMN "public"."lead_strikethroughs"."user_id" IS 'Dueño del tachado. Lo fija toggle_lead_strikethrough() con auth.uid(); la policy de INSERT impide escribir el de otro. Se guarda contra el usuario REAL: la cookie de perspectiva simulada nunca llega a auth.uid().';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."leads" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "full_name" "text" NOT NULL,
@@ -3938,7 +5954,7 @@ CREATE TABLE IF NOT EXISTS "public"."leads" (
     "city" "text",
     "country" "text" DEFAULT 'Bolivia'::"text",
     "gender" "text",
-    "origin" "public"."lead_origin",
+    "origin" "text",
     CONSTRAINT "leads_gender_check" CHECK ((("gender" IS NULL) OR ("gender" = ANY (ARRAY['female'::"text", 'male'::"text", 'other'::"text", 'unspecified'::"text"]))))
 );
 
@@ -3970,52 +5986,86 @@ COMMENT ON COLUMN "public"."leads"."gender" IS 'female | male | other | unspecif
 
 
 
-COMMENT ON COLUMN "public"."leads"."origin" IS 'Red social de origen del lead: facebook | instagram | tiktok | x | whatsapp | youtube. NULL = sin especificar.';
+COMMENT ON COLUMN "public"."leads"."origin" IS 'Clave de origen del lead (public.lead_origins.key). FK ON DELETE RESTRICT: un origen en uso no se puede borrar (solo archivar). NULL = sin especificar.';
 
 
 
 CREATE OR REPLACE VIEW "public"."leads_safe" WITH ("security_invoker"='true') AS
- SELECT "id",
-    "full_name",
-    "public"."get_lead_phone"("id") AS "primary_phone",
+ SELECT "l"."id",
+    "l"."full_name",
+    "public"."get_lead_phone"("l"."id") AS "primary_phone",
     (EXISTS ( SELECT 1
            FROM "public"."lead_advisors" "la"
           WHERE (("la"."lead_id" = "l"."id") AND ("la"."advisor_id" = "auth"."uid"()) AND ("la"."revoked_at" IS NULL)))) AS "phone_visible",
-    "type",
-    "address",
-    "age",
-    "notes",
-    "created_by",
-    "last_follow_up_at",
-    "created_at",
-    "updated_at",
-    "creator_seq",
-    "city",
-    "country",
-    "gender",
-    "origin"
-   FROM "public"."leads" "l"
-  WHERE ("deleted_at" IS NULL);
+    "l"."type",
+    "l"."address",
+    "l"."age",
+    "l"."notes",
+    "l"."created_by",
+    "l"."last_follow_up_at",
+    "l"."created_at",
+    "l"."updated_at",
+    "l"."creator_seq",
+    "l"."city",
+    "l"."country",
+    "l"."gender",
+    "l"."origin",
+    (EXISTS ( SELECT 1
+           FROM "public"."lead_strikethroughs" "st"
+          WHERE (("st"."lead_id" = "l"."id") AND ("st"."user_id" = "auth"."uid"())))) AS "is_struck_by_me",
+    (EXISTS ( SELECT 1
+           FROM "public"."lead_favorites" "fv"
+          WHERE (("fv"."lead_id" = "l"."id") AND ("fv"."user_id" = "auth"."uid"())))) AS "is_favorite_by_me",
+    ( SELECT "f"."summary"
+           FROM "public"."follow_ups" "f"
+          WHERE (("f"."lead_id" = "l"."id") AND ("f"."deleted_at" IS NULL))
+          ORDER BY "f"."happened_at" DESC, "f"."created_at" DESC
+         LIMIT 1) AS "last_follow_up_summary",
+    ( SELECT "f"."type"
+           FROM "public"."follow_ups" "f"
+          WHERE (("f"."lead_id" = "l"."id") AND ("f"."deleted_at" IS NULL))
+          ORDER BY "f"."happened_at" DESC, "f"."created_at" DESC
+         LIMIT 1) AS "last_follow_up_type",
+    "lo"."label" AS "origin_label",
+    "lo"."color" AS "origin_color",
+    "lo"."icon_name" AS "origin_icon_name"
+   FROM ("public"."leads" "l"
+     LEFT JOIN "public"."lead_origins" "lo" ON (("lo"."key" = "l"."origin")))
+  WHERE ("l"."deleted_at" IS NULL);
 
 
 ALTER VIEW "public"."leads_safe" OWNER TO "postgres";
 
 
+COMMENT ON VIEW "public"."leads_safe" IS 'Proyeccion de leads para la app: enmascara el telefono con get_lead_phone(), filtra los borrados y agrega las columnas derivadas de la card. security_invoker: la RLS de leads ("leads: leer") se evalua con la identidad del que consulta.
+
+Todas las columnas derivadas son CORRELACIONADAS, no copias: phone_visible, is_struck_by_me e is_favorite_by_me contra auth.uid(); last_follow_up_summary y last_follow_up_type contra follow_ups, cuya policy "follow_ups: leer" se aplica dentro de la subconsulta porque la vista es security_invoker. Consecuencia buscada (F2, 20260828050000): cada lector ve el ultimo seguimiento que de verdad puede leer — el autor el suyo aunque sea privado, un co-asesor el ultimo publico, admin/owner todos. No hay una segunda definicion de quien ve un seguimiento, y no hay nada que recalcular cuando uno se borra.
+
+Regla general para cualquier denormalizacion futura sobre esta vista: una columna correlacionada conserva la regla de su origen; una columna copiada por un trigger SECURITY DEFINER la pierde.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."search_leads"("p_q" "text", "p_limit" integer DEFAULT 20) RETURNS SETOF "public"."leads_safe"
     LANGUAGE "sql" STABLE
     AS $_$
-  select *
-  from public.leads_safe
-  where p_q is not null and btrim(p_q) <> ''
+  with params as (
+    select
+      btrim(coalesce(p_q, ''))   as raw,
+      public.search_pattern(p_q) as q
+  )
+  select l.*
+  from public.leads_safe l, params p
+  where p.raw <> ''
     and (
-      public.f_unaccent(lower("full_name"))            like '%' || public.f_unaccent(lower(p_q)) || '%'
-      or public.f_unaccent(lower(coalesce("city",''))) like '%' || public.f_unaccent(lower(p_q)) || '%'
+      public.f_unaccent(lower(l."full_name"))            like '%' || p.q || '%' escape '\'
+      or public.f_unaccent(lower(coalesce(l."city",''))) like '%' || p.q || '%' escape '\'
       or (
-        btrim(p_q) ~ '^#?[0-9]+$'
-        and "creator_seq" = ltrim(btrim(p_q), '#')::integer
+        -- Identificador: igualdad exacta, nunca prefijo. No relajar a LIKE.
+        p.raw ~ '^#?[0-9]+$'
+        and l."creator_seq" = ltrim(p.raw, '#')::integer
       )
     )
-  order by "full_name"
+  order by l."full_name"
   limit greatest(1, least(coalesce(p_limit, 20), 100));
 $_$;
 
@@ -4023,15 +6073,185 @@ $_$;
 ALTER FUNCTION "public"."search_leads"("p_q" "text", "p_limit" integer) OWNER TO "postgres";
 
 
+COMMENT ON FUNCTION "public"."search_leads"("p_q" "text", "p_limit" integer) IS 'Busca leads por nombre, ciudad o #creator_seq, sin acentos ni mayusculas. Desde 20260828060000 escapa %, _ y \ del termino antes de armar el patron LIKE (F5): sin eso, un termino de "%" devolvia el ambito entero y eludia cualquier piso de caracteres. Desde 20260828080000 ese escapado lo hace search_pattern(), compartido con search_quote_vehicles y con los cuatro RPC del buscador global — una sola implementacion. La rama de creator_seq es igualdad exacta a proposito — no relajarla a LIKE, o "#312" pasaria a matchear 3120-3129.
+
+NO la usa el buscador global: devuelve SETOF leads_safe (24 columnas, incluidas primary_phone, notes y address) y no acepta el predicado de ambito, asi que el recorte del asesor simulado tendria que aplicarse DESPUES del limit — que es justo la fuga por existencia de docs/buscador-global.md §8.1. Para eso esta search_leads_scoped().
+
+REGLA DE SECURITY DEFINER EN ESTE REPO: DEFINER sirve para decidir un permiso, o para operar sobre una fila que el llamante nombro por id. Nunca para devolver un conjunto que el llamante no nombro.
+
+Por eso esta funcion es SECURITY INVOKER: devuelve un conjunto que el llamante NO nombro. No lo necesita ser de otra forma — corre sobre leads_safe (security_invoker), asi que la policy "leads: leer" se evalua fila por fila con la identidad del que llama y la respuesta ya viene acotada.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."search_leads_scoped"("p_q" "text", "p_own_only" boolean DEFAULT true, "p_limit" integer DEFAULT 5) RETURNS TABLE("id" "uuid", "full_name" "text", "city" "text", "creator_seq" integer, "origin_label" "text", "origin_color" "text", "origin_icon_name" "text")
+    LANGUAGE "sql" STABLE
+    AS $_$
+  with params as (
+    select
+      btrim(coalesce(p_q, ''))   as raw,
+      public.search_pattern(p_q) as q
+  )
+  select
+    l."id",
+    l."full_name",
+    l."city",
+    l."creator_seq",
+    l."origin_label",
+    l."origin_color",
+    l."origin_icon_name"
+  from public.leads_safe l, params p
+  where (
+      (
+        -- Piso de 3 caracteres para texto libre: sin esto el índice trigram
+        -- no se usa (docs/buscador-global.md §8.4). No aplica a la rama de
+        -- identificador de abajo, que busca por igualdad y no paga ese costo.
+        char_length(p.raw) >= 3
+        and (
+          public.f_unaccent(lower(l."full_name"))            like '%' || p.q || '%' escape '\'
+          or public.f_unaccent(lower(coalesce(l."city",''))) like '%' || p.q || '%' escape '\'
+        )
+      )
+      or (
+        -- Identificador: igualdad exacta, nunca prefijo, sin piso de
+        -- longitud (permite `#1`..`#9`). No relajar a LIKE.
+        p.raw ~ '^#?[0-9]+$'
+        and l."creator_seq" = ltrim(p.raw, '#')::integer
+      )
+    )
+    -- El ámbito del asesor simulado, como PREDICADO y no como filtro posterior:
+    -- así "hasta 5" significa siempre lo mismo (docs/buscador-global.md §8.1).
+    -- Paréntesis exteriores arriba: sin ellos este AND solo alcanzaría a la
+    -- rama de identificador por precedencia, no a la de texto libre.
+    and (
+      not coalesce(p_own_only, true)
+      or l."created_by" = auth.uid()
+      or exists (
+        select 1
+        from public.lead_advisors la
+        where la.lead_id = l."id"
+          and la.advisor_id = auth.uid()
+          and la.revoked_at is null
+      )
+    )
+  order by l."full_name"
+  limit greatest(1, least(coalesce(p_limit, 5), 20));
+$_$;
+
+
+ALTER FUNCTION "public"."search_leads_scoped"("p_q" "text", "p_own_only" boolean, "p_limit" integer) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."search_leads_scoped"("p_q" "text", "p_own_only" boolean, "p_limit" integer) IS 'Leads para el buscador global. Mismo WHERE que search_leads (nombre, ciudad, #creator_seq exacto) mas el predicado del ambito del asesor, y devolviendo solo lo necesario para pintar un resultado.
+
+POR QUE UN RPC NUEVO Y NO search_leads: el ambito tiene que aplicarse ANTES del limit. getLeadsList() hoy hace lo contrario —pide 100 y filtra en memoria—, y ahi es tolerable porque hay paginacion detras y total se calcula post-filtro. En un panel de 5 no lo es: si el ambito descarta 3, la seccion muestra 2 y nadie sabe si habia mas. Es la fuga por existencia de docs/buscador-global.md §8.1.
+
+EL AMBITO ES UN BOOLEANO, NO UN uuid — desviacion deliberada del §9.2 del documento, que proponia p_advisor_id uuid argumentando que "solo puede restringir". Restringir si, pero un uuid ajeno convierte este RPC en una SONDA: p_advisor_id = <otro asesor>, AND-eado con la RLS del llamante, devuelve la interseccion, o sea "cuales de mis leads los tiene tambien B". Eso hoy no se puede averiguar — la policy "lead_advisors: leer" solo deja ver la fila propia salvo que uno sea dueño del lead. Y el uuid nunca hace falta: getLeadsListScope() deriva advisorScopeId = isAdmin ? null : profile.id, o sea SIEMPRE el id del propio llamante. Un booleano dice exactamente eso y no mas.
+
+DEFAULT true a proposito: olvidar el parametro recorta de mas, nunca de menos. Un admin veria solo lo suyo — bug visible, no fuga.
+
+El predicado NO usa can_access_lead(): esa funcion trae adentro el bypass de admin/owner, que es justo lo que la perspectiva simulada quiere recortar (la cookie de perspectiva no viaja a la BD y no puede hacerlo). Es el mismo EXISTS crudo sobre lead_advisors que reproduce getOwnedLeadIds() en la capa de consulta — misma regla, no una segunda implementacion. Con esto ademas no hace falta el .in(id, …) sin cota que ese helper marca con un aviso de escala.
+
+NO devuelve primary_phone ni phone_visible (§7.2: el telefono no es buscable ni mostrable acá, para nadie), ni notes/address (texto libre sin clasificar), ni last_follow_up_summary (mostrarlo es mostrar seguimientos, que es otra entidad). Las tres columnas de origen si: salen de un LEFT JOIN a lead_origins, cuya policy es USING (true) — no hay regla de visibilidad que arrastrar.
+
+REGLA DE SECURITY DEFINER EN ESTE REPO: DEFINER sirve para decidir un permiso, o para operar sobre una fila que el llamante nombro por id. Nunca para devolver un conjunto que el llamante no nombro. Por eso es SECURITY INVOKER: corre sobre leads_safe (security_invoker) y la policy "leads: leer" se evalua por fila con la identidad del llamante. El booleano es una SEGUNDA capa sobre esa, nunca la primera.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."search_office_vehicles"("p_q" "text", "p_limit" integer DEFAULT 5) RETURNS TABLE("id" "uuid", "title" "text", "brand" "text", "model" "text", "year" integer, "price_usd" numeric, "status" "text", "image_url" "text")
+    LANGUAGE "sql" STABLE
+    AS $$
+  with params as (
+    select
+      btrim(coalesce(p_q, ''))   as raw,
+      public.search_pattern(p_q) as q
+  )
+  select
+    o."id",
+    o."title",
+    o."brand",
+    o."model",
+    o."year",
+    o."price_usd",
+    o."status",
+    (
+      select i."url"
+      from public.office_vehicle_images i
+      where i.office_vehicle_id = o."id"
+      order by i.sort_order, i.id
+      limit 1
+    )
+  from public.office_vehicles o, params p
+  where char_length(p.raw) >= 3
+    and o."is_active"
+    -- Igual que en search_catalog_vehicles: una sola expresion concatenada, no
+    -- cuatro columnas OReadas. Medido a 50k filas: 4 columnas = 327 ms, y el
+    -- indice del §9.1 no las ayuda (329 ms CON indice); esta forma = 108 ms sin
+    -- indice y 0,143 ms con el.
+    and public.f_unaccent(lower(
+          o."title" || ' ' || o."brand" || ' ' ||
+          coalesce(o."model", '') || ' ' || coalesce(o."plate", '')
+        )) like '%' || p.q || '%' escape '\'
+  order by o."sort_order", o."brand", o."title", o."id"
+  limit greatest(1, least(coalesce(p_limit, 5), 20));
+$$;
+
+
+ALTER FUNCTION "public"."search_office_vehicles"("p_q" "text", "p_limit" integer) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."search_office_vehicles"("p_q" "text", "p_limit" integer) IS 'Catalogo Oficina para el buscador global.
+
+ESTA ES LA SUPERFICIE QUE EL §4.3 DEL DOCUMENTO MANDA DECIR EN VOZ ALTA: min_price_usd (el piso de negociacion) y note (observaciones internas) no tienen ninguna proteccion en la base — office_vehicles es USING (true). Su unica defensa era la lista PUBLIC_COLUMNS de src/features/catalogo/queries/office-vehicles.ts mas el tipo OfficeVehiclePublic. Este RETURNS TABLE agrega la tercera y la pone donde faltaba: ninguna de las dos columnas puede salir de aca, ni con un select(*) mal escrito aguas arriba.
+
+Tampoco sale sold_price_usd: esta en PUBLIC_COLUMNS y por eso se lee hoy, pero es el precio real de una venta cerrada y no hace falta para pintar un resultado de buscador.
+
+price_usd SI sale: es el precio publico de venta, el que ya muestra la card de /catalogo. No es un precio interno.
+
+plate es buscable porque es visible (esta en PUBLIC_COLUMNS): la regla dura del §7.1 es que un campo se puede buscar solo si quien busca puede VER ese campo en el resultado.
+
+is_active = true FIJO, sin parametro — mismo criterio que search_catalog_vehicles.
+
+REGLA DE SECURITY DEFINER EN ESTE REPO: DEFINER sirve para decidir un permiso, o para operar sobre una fila que el llamante nombro por id. Nunca para devolver un conjunto que el llamante no nombro. Por eso es SECURITY INVOKER.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."search_pattern"("p_q" "text") RETURNS "text"
+    LANGUAGE "sql" IMMUTABLE PARALLEL SAFE
+    AS $$
+  -- Escapar el backslash PRIMERO: al revés, el backslash que introduce el
+  -- escapado de % y _ se volvería a escapar y el patrón quedaría mal.
+  -- `nullif` deja NULL cuando el término viene vacío, que es lo que apaga el
+  -- filtro en quien llama.
+  select replace(replace(replace(
+    public.f_unaccent(lower(nullif(btrim(coalesce(p_q, '')), ''))),
+    '\', '\\'), '%', '\%'), '_', '\_')
+$$;
+
+
+ALTER FUNCTION "public"."search_pattern"("p_q" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."search_pattern"("p_q" "text") IS 'Normaliza un termino de busqueda (sin acentos, minusculas, btrim) y le escapa los comodines de LIKE. Devuelve NULL para el termino vacio: quien llama apaga el filtro con eso.
+
+Existe para que el escapado de F5 (20260828060000) tenga UNA sola implementacion. Antes vivia inline y duplicado —el mismo triple replace anidado— en search_leads y en search_quote_vehicles; con cuatro RPC nuevos del buscador global habrian sido seis copias de la misma linea, y la que se olvide de actualizarse no falla ruidosamente: devuelve de mas.
+
+SON TRES CARACTERES ACA, Y CUATRO EN TYPESCRIPT, y no es una inconsistencia. Por RPC el termino llega como parametro ligado, asi que solo hay que escapar los comodines de LIKE: % _ y el propio backslash. El cuarto —el asterisco— no es un comodin de LIKE sino un alias que PostgREST traduce a % en SU sintaxis de filtros, asi que aplica unicamente a un .ilike()/.or() de supabase-js. Para ese camino ya existe escapeLikePattern() en src/features/leads/actions.ts. El buscador global no tiene ni un .ilike: sus cuatro consultas son RPC.
+
+IMMUTABLE porque f_unaccent lo es (y replace/lower/btrim tambien): se puede usar en un indice si algun dia hace falta.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."search_quote_vehicles"("p_q" "text" DEFAULT NULL::"text", "p_orden" "text" DEFAULT 'cierre'::"text", "p_page" integer DEFAULT 1, "p_page_size" integer DEFAULT 12) RETURNS TABLE("id" "uuid", "name" "text", "lot" "text", "image_url" "text", "buy_now_price" numeric, "estimated_retail_value" numeric, "current_state_id" "uuid", "sale_status" "public"."sale_status", "auction_end_at" timestamp with time zone, "auction_end_utc" timestamp with time zone, "yard_time_zone" "text", "auction_sort_at" timestamp with time zone, "last_quoted_at" timestamp with time zone, "total_count" bigint)
     LANGUAGE "sql" STABLE
     AS $$
   with params as (
     select
-      -- Normalizamos el término igual que `search_text` en la vista.
-      public.f_unaccent(lower(nullif(btrim(coalesce(p_q, '')), ''))) as q,
-      greatest(1, least(coalesce(p_page_size, 12), 100))             as page_size,
-      greatest(1, coalesce(p_page, 1))                               as page
+      -- Normaliza igual que `search_text` en la vista y escapa los comodines
+      -- de LIKE (F5). Devuelve NULL con el término vacío, que es lo que apaga
+      -- el filtro más abajo.
+      public.search_pattern(p_q)                                    as q,
+      greatest(1, least(coalesce(p_page_size, 12), 100))            as page_size,
+      greatest(1, coalesce(p_page, 1))                              as page
   ),
   filtered as (
     select v.*
@@ -4043,7 +6263,7 @@ CREATE OR REPLACE FUNCTION "public"."search_quote_vehicles"("p_q" "text" DEFAULT
         or v.sale_status in ('FUTURE', 'PRE_BID')
       )
       -- Búsqueda insensible a acentos y mayúsculas sobre nombre + lote.
-      and (p.q is null or v.search_text like '%' || p.q || '%')
+      and (p.q is null or v.search_text like '%' || p.q || '%' escape '\')
   )
   select
     f.id,
@@ -4076,7 +6296,58 @@ $$;
 ALTER FUNCTION "public"."search_quote_vehicles"("p_q" "text", "p_orden" "text", "p_page" integer, "p_page_size" integer) OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."search_quote_vehicles"("p_q" "text", "p_orden" "text", "p_page" integer, "p_page_size" integer) IS 'Página de vehículos en subasta (abierta o próxima) para el selector del cotizador. Filtra con now() del servidor, busca sin acentos sobre search_text, pagina con desempate estable por id y devuelve total_count por window function. SECURITY INVOKER: respeta el RLS del usuario.';
+COMMENT ON FUNCTION "public"."search_quote_vehicles"("p_q" "text", "p_orden" "text", "p_page" integer, "p_page_size" integer) IS 'Pagina de vehiculos en subasta (abierta o proxima) para el selector del cotizador. Filtra con now() del servidor, busca sin acentos sobre search_text, pagina con desempate estable por id y devuelve total_count por window function. Desde 20260828060000 escapa %, _ y \ del termino (F5); desde 20260828080000 ese escapado lo hace search_pattern(), compartido.
+
+NO la usa el buscador global: acota a subastas abiertas o proximas, que para un buscador general esconderia casi todo el inventario. Para eso esta search_vehicles_global().
+
+REGLA DE SECURITY DEFINER EN ESTE REPO: DEFINER sirve para decidir un permiso, o para operar sobre una fila que el llamante nombro por id. Nunca para devolver un conjunto que el llamante no nombro.
+
+Por eso esta funcion es SECURITY INVOKER: devuelve un conjunto que el llamante NO nombro. Corre sobre quote_picker_vehicles (security_invoker), asi que respeta el RLS del usuario.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."search_vehicles_global"("p_q" "text", "p_limit" integer DEFAULT 5) RETURNS TABLE("id" "uuid", "name" "text", "lot" "text", "year" integer, "image_url" "text", "vin" "text")
+    LANGUAGE "sql" STABLE
+    AS $$
+  with params as (
+    select
+      btrim(coalesce(p_q, ''))   as raw,
+      public.search_pattern(p_q) as q
+  )
+  select v."id", v."name", v."lot", v."year", v."image_url", v."vin"
+  from public.vehicles v, params p
+  where char_length(p.raw) >= 3
+    -- Redundante con la policy "vehicles: leer todos autenticado", y a
+    -- proposito: es lo que deja usar los indices parciales WHERE deleted_at IS
+    -- NULL.
+    and v."deleted_at" is null
+    and (
+      -- Expresion IDENTICA a la de idx_vehicles_search_trgm (y a `search_text`
+      -- de quote_picker_vehicles). Cambiarla —por ejemplo metiendo un
+      -- coalesce— deja el indice inservible sin que nada falle. `lot` es NOT
+      -- NULL, asi que la concatenacion nunca es NULL.
+      public.f_unaccent(lower((v."name" || ' ' || v."lot"))) like '%' || p.q || '%' escape '\'
+      or public.f_unaccent(lower(coalesce(v."vin", ''))) like '%' || p.q || '%' escape '\'
+    )
+  order by v."created_at" desc, v."id"
+  limit greatest(1, least(coalesce(p_limit, 5), 20));
+$$;
+
+
+ALTER FUNCTION "public"."search_vehicles_global"("p_q" "text", "p_limit" integer) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."search_vehicles_global"("p_q" "text", "p_limit" integer) IS 'Vehiculos de subasta para el buscador global: nombre, lote y VIN.
+
+EL VIN ES BUSCABLE Y EL TELEFONO NO, y no es contradictorio (§7.4 del documento): un VIN identifica un bien, no una persona; vehicles es USING (true) y el VIN ya se muestra en el drawer de la cotizacion. La simetria no es "identificador => no buscable", es "campo enmascarado => no buscable".
+
+Devuelve seis columnas contra las ~46 que hoy trae getVehiclesListData con select(*): sin buy_now_price, sin estimated_retail_value, sin auction_note, sin source_url. No es que esos datos esten protegidos —no lo estan, la policy es USING (true) mas deleted_at— es que un resultado de buscador no los necesita.
+
+Desde 20260828090000 el SELECT tambien devuelve "vin" (antes solo participaba del WHERE): lo necesita la promocion de identificador exacto de la UI (§6.3) para confirmar que un resultado matcheo por VIN y no por nombre/lote. La fila normal de un resultado de vehiculo en la UI no muestra el VIN — solo se usa para esa comparacion.
+
+Orden por created_at desc con desempate por id, el mismo criterio que /vehiculos (y con el desempate que a esa lista le falta). El §6.1 del documento decia auction_sort_at, que es el orden del selector del cotizador: en un buscador general esconderia todo lo que ya cerro.
+
+REGLA DE SECURITY DEFINER EN ESTE REPO: DEFINER sirve para decidir un permiso, o para operar sobre una fila que el llamante nombro por id. Nunca para devolver un conjunto que el llamante no nombro. Por eso es SECURITY INVOKER.';
 
 
 
@@ -4204,6 +6475,22 @@ $$;
 ALTER FUNCTION "public"."set_quote_status"("p_quote_id" "uuid", "p_status" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."set_rates_updated_at"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    AS $$
+begin
+  if new.quote_blue_dollar is distinct from old.quote_blue_dollar
+     or new.quote_official_dollar is distinct from old.quote_official_dollar then
+    new.rates_updated_at = now();
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."set_rates_updated_at"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."set_updated_at"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     AS $$
@@ -4259,18 +6546,14 @@ CREATE OR REPLACE FUNCTION "public"."share_lead"("p_lead_id" "uuid", "p_advisor_
     AS $$
 declare
   v_caller      uuid      := auth.uid();
-  v_caller_role user_role := public.get_my_role();
 begin
   perform public.assert_authenticated();
   perform public.assert_not_blocked();
-  if v_caller_role not in ('admin', 'owner') then
-    if not exists (
-      select 1 from public.lead_advisors
-      where lead_id = p_lead_id and advisor_id = v_caller
-        and access_type = 'owner' and revoked_at is null
-    ) then
-      raise exception 'Solo el dueño del lead puede compartirlo';
-    end if;
+
+  -- Solo el dueño real del lead (access_type='owner' vigente). Ni admin ni
+  -- owner del sistema tienen bypass acá: compartir es del dueño del lead.
+  if not public.is_lead_owner(p_lead_id) then
+    raise exception 'Solo el dueño del lead puede compartirlo';
   end if;
 
   if p_advisor_id = v_caller then
@@ -4402,6 +6685,60 @@ COMMENT ON FUNCTION "public"."toggle_lead_favorite"("p_lead_id" "uuid") IS 'Marc
 
 
 
+CREATE OR REPLACE FUNCTION "public"."toggle_lead_strikethrough"("p_lead_id" "uuid") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_uid    uuid := auth.uid();
+  v_owner  uuid;
+  v_exists boolean;
+BEGIN
+  PERFORM public.assert_authenticated();
+  PERFORM public.assert_not_blocked();
+
+  SELECT created_by INTO v_owner
+  FROM public.leads
+  WHERE id = p_lead_id AND deleted_at IS NULL;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Lead no encontrado';
+  END IF;
+
+  IF NOT (
+    public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])
+    OR v_owner = v_uid
+    OR public.can_access_lead(p_lead_id)
+  ) THEN
+    RAISE EXCEPTION 'sin permiso para marcar este lead';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1 FROM public.lead_strikethroughs
+    WHERE lead_id = p_lead_id AND user_id = v_uid
+  ) INTO v_exists;
+
+  IF v_exists THEN
+    DELETE FROM public.lead_strikethroughs
+    WHERE lead_id = p_lead_id AND user_id = v_uid;
+  ELSE
+    INSERT INTO public.lead_strikethroughs (lead_id, user_id)
+    VALUES (p_lead_id, v_uid)
+    ON CONFLICT (lead_id, user_id) DO NOTHING;
+  END IF;
+
+  RETURN jsonb_build_object('struck', NOT v_exists);
+END;
+$$;
+
+
+ALTER FUNCTION "public"."toggle_lead_strikethrough"("p_lead_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."toggle_lead_strikethrough"("p_lead_id" "uuid") IS 'Marca/desmarca el lead como tachado DEL LLAMANTE y devuelve {"struck": bool} con el estado resultante. SECURITY DEFINER: valida el acceso al lead replicando la policy "leads: leer" antes de tocar nada. auth.uid() se resuelve acá adentro, así que es inmune a la perspectiva simulada del switcher.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."toggle_quote_favorite"("p_quote_id" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -4453,15 +6790,9 @@ begin
    where id = p_lead_id and deleted_at is null;
   if not found then raise exception 'Lead no encontrado'; end if;
 
-  -- Permiso: dueño actual del lead, o admin/owner del sistema
-  if v_caller_role not in ('admin','owner') then
-    if not exists (
-      select 1 from public.lead_advisors
-      where lead_id = p_lead_id and advisor_id = v_caller
-        and access_type = 'owner' and revoked_at is null
-    ) then
-      raise exception 'Solo el dueño del lead o un admin/owner puede transferir la propiedad';
-    end if;
+  -- Permiso: dueño actual del lead, o el owner del sistema (no admin).
+  if v_caller_role <> 'owner' and not public.is_lead_owner(p_lead_id) then
+    raise exception 'Solo el dueño del lead o el owner del sistema puede transferir la propiedad';
   end if;
 
   -- Validar asesor destino
@@ -4532,6 +6863,29 @@ end; $$;
 ALTER FUNCTION "public"."transfer_lead_ownership"("p_lead_id" "uuid", "p_to_advisor_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."transmission_type_label"("p_value" "public"."transmission_type") RETURNS "text"
+    LANGUAGE "sql" IMMUTABLE STRICT
+    SET "search_path" TO 'public', 'pg_catalog'
+    AS $$
+  SELECT CASE p_value
+    WHEN 'automatic'  THEN 'Automática'
+    WHEN 'manual'     THEN 'Manual'
+    WHEN 'cvt'        THEN 'CVT'
+    WHEN 'robotizada' THEN 'Robotizada'
+    WHEN 'secuencial' THEN 'Secuencial'
+    WHEN 'other'      THEN 'Otra'
+    ELSE p_value::text
+  END;
+$$;
+
+
+ALTER FUNCTION "public"."transmission_type_label"("p_value" "public"."transmission_type") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."transmission_type_label"("p_value" "public"."transmission_type") IS 'Label en español de transmission_type (enum compartido por vehicles/office_vehicles/catalog_vehicles). Debe reflejar CATALOG_TRANSMISSION_LABEL en src/features/cotizaciones/china/lib/catalog-vehicle-options.ts — no hay forma de compartir código entre Postgres y TS, así que se mantienen a mano en paralelo.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."unlink_vehicle_from_lead"("p_vehicle_id" "uuid", "p_notes" "text" DEFAULT NULL::"text") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -4571,7 +6925,6 @@ CREATE OR REPLACE FUNCTION "public"."unshare_lead"("p_lead_id" "uuid", "p_adviso
     AS $$
 declare
   v_caller      uuid      := auth.uid();
-  v_caller_role user_role := public.get_my_role();
   v_access_type text;
 begin
   perform public.assert_authenticated();
@@ -4586,14 +6939,9 @@ begin
     raise exception 'No se puede revocar un acceso obtenido por inactividad';
   end if;
 
-  if v_caller_role not in ('admin', 'owner') then
-    if not exists (
-      select 1 from public.lead_advisors
-      where lead_id = p_lead_id and advisor_id = v_caller
-        and access_type = 'owner' and revoked_at is null
-    ) then
-      raise exception 'Sin permiso para revocar acceso a este lead';
-    end if;
+  -- Mismo criterio que share_lead(): solo el dueño real del lead.
+  if not public.is_lead_owner(p_lead_id) then
+    raise exception 'Sin permiso para revocar acceso a este lead';
   end if;
 
   update public.lead_advisors
@@ -4627,13 +6975,20 @@ $$;
 ALTER FUNCTION "public"."update_last_follow_up"() OWNER TO "postgres";
 
 
+COMMENT ON FUNCTION "public"."update_last_follow_up"() IS 'Trigger AFTER INSERT sobre follow_ups: adelanta leads.last_follow_up_at si el seguimiento nuevo es posterior al ultimo registrado. Desde 20260828050000 NO copia summary ni type: eso era una copia hecha por un DEFINER que perdia la regla de visibility de su tabla de origen (F2). El preview lo resuelve leads_safe por lector.
+
+REGLA DE SECURITY DEFINER EN ESTE REPO: DEFINER sirve para decidir un permiso, o para operar sobre una fila que el llamante nombro por id. Nunca para devolver un conjunto que el llamante no nombro.
+
+Un trigger DEFINER no devuelve nada al llamante, pero puede ESCRIBIR en un lugar mas visible que el origen — que es la misma fuga por la otra punta, y es exactamente lo que paso aca. Regla derivada: un trigger DEFINER no denormaliza un campo cuya visibilidad depende de una policy.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."update_lead_phone"("p_lead_id" "uuid", "p_new_phone" "text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
 declare
   v_caller      uuid      := auth.uid();
-  v_caller_role user_role := public.get_my_role();
   v_lead        public.leads;
   v_conflict    public.leads;
 begin
@@ -4651,17 +7006,11 @@ begin
     raise exception 'Lead no encontrado';
   end if;
 
-  -- 3. Permiso: owner del lead, admin, owner del sistema
-  --    (mismo criterio que la política RLS de UPDATE en leads)
-  if v_caller_role not in ('admin', 'owner') then
-    if not exists (
-      select 1 from public.lead_advisors
-      where lead_id   = p_lead_id
-        and advisor_id = v_caller
-        and revoked_at is null
-    ) then
-      raise exception 'Sin acceso a este lead';
-    end if;
+  -- 3. Permiso: mismo predicado que "leads: editar" — ver can_write_lead().
+  --    El rol ya no participa: admin/owner pierden el bypass de escritura,
+  --    conservan lectura vía can_access_lead().
+  if not public.can_write_lead(p_lead_id) then
+    raise exception 'Sin acceso a este lead';
   end if;
 
   -- 4. Bloqueo del usuario
@@ -4776,6 +7125,99 @@ end; $$;
 ALTER FUNCTION "public"."update_quote_constants"("p_constants" "jsonb") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."update_visited_ttl"("p_hours" integer) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare v_role user_role := public.get_my_role();
+begin
+  perform public.assert_authenticated();
+  perform public.assert_not_blocked();
+  if v_role not in ('admin','owner') then raise exception 'Sin permisos'; end if;
+
+  -- Validado en SQL, no sólo en TypeScript: PostgREST expone esta RPC
+  -- directo al navegador. 1h a 720h (30 días): fuera de ese rango, mensaje
+  -- claro en vez de un CHECK genérico de la columna.
+  if p_hours is null or p_hours < 1 or p_hours > 720 then
+    raise exception 'La ventana debe ser de 1 a 720 horas (30 días).';
+  end if;
+
+  update public.app_settings set
+    visited_ttl_hours = p_hours,
+    updated_by = auth.uid()
+  where id = 1;
+
+  insert into public.audit_logs (action, actor_id, target_table, new_data)
+  values (
+    'visited_ttl_updated', auth.uid(), 'app_settings',
+    jsonb_build_object('visited_ttl_hours', p_hours)
+  );
+end; $$;
+
+
+ALTER FUNCTION "public"."update_visited_ttl"("p_hours" integer) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."validate_quote_formula_params"("p_source" "text", "p_params" "jsonb") RETURNS "text"
+    LANGUAGE "plpgsql"
+    AS $$
+declare
+  v_allowed text[];
+  v_key text;
+begin
+  if p_source not in ('usa','china','office') then
+    return format('Origen desconocido: %s', p_source);
+  end if;
+
+  if jsonb_typeof(p_params) is distinct from 'object' then
+    return 'params debe ser un objeto jsonb';
+  end if;
+
+  v_allowed := case p_source
+    when 'usa' then array[
+      'quote_commission','quote_documentation','quote_fees_percent',
+      'quote_hybrid_export_cost','quote_special_usa_account','quote_ga_percent',
+      'quote_iva_percent','quote_ice_percent','quote_participation_guarantee_percent',
+      'quote_gasoline_dp_factor','quote_transfer_percent','quote_sure_percent',
+      'quote_flete','quote_gto_pto','quote_gto_garage','quote_utility',
+      'quote_policy_garage_invoice','quote_policy_agencia','quote_policy_gas_and_sao',
+      'quote_policy_sales_invoice','quote_policy_storage'
+    ]
+    when 'china' then array[
+      'quote_china_export_docs','quote_china_crane','quote_china_logistics_commission',
+      'quote_china_entry_docs','quote_china_ga_percent','quote_china_iva_percent',
+      'quote_china_ice_percent',
+      'quote_gasoline_dp_factor','quote_transfer_percent','quote_sure_percent',
+      'quote_flete','quote_gto_pto','quote_gto_garage','quote_utility',
+      'quote_policy_garage_invoice','quote_policy_agencia','quote_policy_gas_and_sao',
+      'quote_policy_sales_invoice','quote_policy_storage'
+    ]
+    -- Oficina: array vacío a propósito. No tiene ningún parámetro versionable
+    -- (una venta en plaza no importa nada) — cualquier clave la rechaza.
+    else array[]::text[]
+  end;
+
+  for v_key in select jsonb_object_keys(p_params) loop
+    if not (v_key = any(v_allowed)) then
+      return format('La clave "%s" no pertenece a la fórmula de %s (o es tipo de cambio / presentación, que no se versiona)', v_key, p_source);
+    end if;
+    if jsonb_typeof(p_params -> v_key) <> 'number' then
+      return format('Valor no numérico para "%s"', v_key);
+    end if;
+  end loop;
+
+  return null;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."validate_quote_formula_params"("p_source" "text", "p_params" "jsonb") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."validate_quote_formula_params"("p_source" "text", "p_params" "jsonb") IS 'Devuelve el mensaje de error, o NULL si params es válido para ese origen. Interno: sin GRANT a authenticated, así que PostgREST no lo expone como RPC (se llama desde dentro de las tres funciones SECURITY DEFINER de abajo, que corren con los privilegios del owner).';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") RETURNS "jsonb"
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -4790,6 +7232,865 @@ $$;
 
 
 ALTER FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."vehicles_set_marca_modelo"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO ''
+    AS $$
+declare p record;
+begin
+  -- Solo si nadie las escribió: una corrección a mano manda sobre la heurística.
+  if new."brand" is null and new."name" is not null then
+    select * into p from "public"."web_partir_nombre_vehiculo"(new."name");
+    new."brand" := p."marca";
+    if new."model" is null then new."model" := p."modelo"; end if;
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."vehicles_set_marca_modelo"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."vehicles_set_public_slug"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if new.public_slug is null then
+    new.public_slug := public.web_unique_slug(
+      'vehicles',
+      concat_ws('-', new.name, new.year::text, 'lote', new.lot)
+    );
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."vehicles_set_public_slug"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."web_advisor_queue_sync"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if new.role = 'advisor' then
+    insert into public.web_advisor_queue (advisor_id)
+    values (new.id)
+    on conflict (advisor_id) do nothing;
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."web_advisor_queue_sync"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."web_contact_confirm_on_follow_up"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  update public.web_contact_requests
+     set status = 'contacted',
+         contacted_at = now(),
+         contacted_by = new.advisor_id,
+         contact_signal = 'follow_up'
+   where lead_id = new.lead_id
+     and advisor_id = new.advisor_id
+     and status = 'assigned';
+
+  if found then
+    update public.web_advisor_queue
+       set contacted_total = contacted_total + 1
+     where advisor_id = new.advisor_id;
+  end if;
+
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."web_contact_confirm_on_follow_up"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."web_expire_stale_requests"("p_limit" integer DEFAULT 25) RETURNS integer
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_settings public.web_settings%rowtype;
+  v_r        public.web_contact_requests%rowtype;
+  v_next     uuid;
+  v_ref      text;
+  v_new_id   uuid;
+  v_n        integer := 0;
+begin
+  select * into v_settings from public.web_settings where id = 1;
+
+  for v_r in
+    select * from public.web_contact_requests
+     where status = 'assigned'
+       and not is_direct
+       and expires_at is not null
+       and expires_at < now()
+     order by expires_at
+     limit greatest(p_limit, 1)
+  loop
+    update public.web_contact_requests
+       set status = 'expired'
+     where id = v_r.id;
+
+    update public.web_advisor_queue
+       set expired_total = expired_total + 1
+     where advisor_id = v_r.advisor_id;
+
+    insert into public.audit_logs ("action", "target_table", "target_id", "new_data")
+    values ('web_contact_expired', 'web_contact_requests', v_r.id,
+            jsonb_build_object('ref_code', v_r.ref_code, 'advisor_id', v_r.advisor_id, 'attempt', v_r.attempt));
+
+    -- Al asesor que la dejó vencer se le avisa. No es un reto: es la única
+    -- forma de que se entere de que perdió un cliente y ajuste su ritmo.
+    if v_r.advisor_id is not null then
+      insert into public.notifications ("recipient_id", "type", "title", "body", "ref_table", "ref_id")
+      values (v_r.advisor_id, 'web_contact_lost',
+              'Contacto web vencido · ' || v_r.ref_code,
+              'Pasó el tiempo sin confirmar el contacto y la solicitud se reasignó a otro asesor.',
+              'web_contact_requests', v_r.id);
+    end if;
+
+    -- Reasignar al siguiente que tenga cupo, salteando a todos los que ya
+    -- pasaron por esta misma cadena (si no, rebota al mismo).
+    if v_r.attempt < 3 then
+      perform pg_advisory_xact_lock(hashtext('web_advisor_queue'));
+
+      with recursive cadena as (
+        select v_r.id as id, v_r.previous_request_id as prev, v_r.advisor_id as advisor_id
+        union all
+        select r.id, r.previous_request_id, r.advisor_id
+          from public.web_contact_requests r
+          join cadena c on r.id = c.prev
+      ),
+      candidatos as (
+        select q.advisor_id,
+               (select count(*) from public.web_contact_requests r2
+                 where r2.advisor_id = q.advisor_id and r2.status = 'assigned' and not r2.is_direct) as abiertas,
+               coalesce(q.max_open_requests, v_settings.max_open_requests_default) as cupo,
+               q.last_assigned_at,
+               q.sort_order
+          from public.web_advisor_queue q
+          join public.profiles p on p.id = q.advisor_id
+         where q.is_enabled and q.is_available
+           and p.is_active and not p.is_blocked
+           and p.role = 'advisor'::public.user_role
+           and p.public_whatsapp is not null
+           and q.advisor_id not in (select c.advisor_id from cadena c where c.advisor_id is not null)
+      )
+      select c.advisor_id into v_next
+        from candidatos c
+       order by (c.abiertas >= c.cupo), c.abiertas, c.last_assigned_at asc nulls first, c.sort_order, c.advisor_id
+       limit 1;
+
+      if v_next is not null then
+        v_ref := public.web_new_ref_code();
+
+        insert into public.web_contact_requests
+          ("ref_code", "visitor_token", "advisor_id", "status", "is_direct",
+           "source", "source_path", "vehicle_id", "catalog_vehicle_id", "office_vehicle_id",
+           "utm", "attempt", "previous_request_id", "expires_at")
+        values (v_ref, v_r.visitor_token, v_next, 'assigned', false,
+                v_r.source, v_r.source_path, v_r.vehicle_id, v_r.catalog_vehicle_id, v_r.office_vehicle_id,
+                v_r.utm, v_r.attempt + 1, v_r.id,
+                now() + make_interval(mins => v_settings.contact_ttl_minutes))
+        returning id into v_new_id;
+
+        update public.web_advisor_queue
+           set last_assigned_at = now(), assigned_total = assigned_total + 1
+         where advisor_id = v_next;
+
+        insert into public.notifications ("recipient_id", "type", "title", "body", "ref_table", "ref_id")
+        values (v_next, 'web_contact_assigned',
+                'Contacto web reasignado · ' || v_ref,
+                'Un visitante quedó sin atender y te tocó a vos. Tenés ' || v_settings.contact_ttl_minutes || ' minutos para confirmar.',
+                'web_contact_requests', v_new_id);
+      end if;
+    end if;
+
+    v_n := v_n + 1;
+  end loop;
+
+  return v_n;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."web_expire_stale_requests"("p_limit" integer) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."web_expire_stale_requests"("p_limit" integer) IS 'Vence las solicitudes sin confirmar y las reasigna al siguiente asesor con cupo, salteando a todos los que ya intervinieron en la misma cadena. Hasta 3 intentos. p_limit acota el trabajo por llamada porque también se invoca en caliente desde web.solicitar_asesor. Los contactos directos (is_direct) nunca entran acá.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."web_new_ref_code"() RETURNS "text"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  -- Sin I, O, 0, 1: el código se dicta por WhatsApp y por teléfono.
+  v_alfabeto text := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  v_code text;
+  v_i int;
+begin
+  loop
+    v_code := 'WEB-';
+    for v_i in 1..4 loop
+      v_code := v_code || substr(v_alfabeto, 1 + floor(random() * length(v_alfabeto))::int, 1);
+    end loop;
+    exit when not exists (select 1 from public.web_contact_requests where ref_code = v_code);
+  end loop;
+  return v_code;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."web_new_ref_code"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."web_new_ref_code"() IS 'WEB-XXXX con alfabeto de 32 símbolos sin caracteres ambiguos. 32^4 = 1.048.576 combinaciones: suficiente holgura para que el bucle de colisión casi nunca dé una segunda vuelta.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."web_partir_nombre_vehiculo"("p_name" "text") RETURNS TABLE("marca" "text", "modelo" "text")
+    LANGUAGE "plpgsql" IMMUTABLE
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_txt    text;
+  v_marca  text;
+  v_modelo text;
+  v_dobles text[] := array[
+    'LAND ROVER','RANGE ROVER','ALFA ROMEO','ASTON MARTIN','GREAT WALL',
+    'MERCEDES BENZ','MERCEDES-BENZ','KING LONG','GOLDEN DRAGON','DONG FENG'
+  ];
+  -- Marcas que se escriben enteras en mayúscula. initcap() las rompe
+  -- («BMW» → «Bmw»), y el CRM ya guarda «BYD»/«JAC» así en office_vehicles y
+  -- catalog_vehicles: sin esta lista, el filtro por marca de web.vehiculos
+  -- —que une los tres orígenes— mostraría «Byd» y «BYD» como dos marcas
+  -- distintas. Solo aplica a la marca; el modelo se deja con initcap.
+  v_siglas text[] := array[
+    'BMW','GMC','BYD','JAC','MG','GAC','FAW','SAIC','DFSK','KTM'
+  ];
+  v_d      text;
+begin
+  if p_name is null or btrim(p_name) = '' then
+    return query select null::text, null::text;
+    return;
+  end if;
+
+  -- Normalizar y quitar el año inicial de cuatro dígitos, si viene.
+  v_txt := upper(btrim(regexp_replace(p_name, '\s+', ' ', 'g')));
+  v_txt := btrim(regexp_replace(v_txt, '^(19|20)\d{2}\s+', ''));
+
+  -- Marcas de dos palabras primero: si no, «LAND» quedaría como marca.
+  foreach v_d in array v_dobles loop
+    if v_txt like v_d || ' %' or v_txt = v_d then
+      v_marca  := v_d;
+      v_modelo := nullif(btrim(substr(v_txt, length(v_d) + 1)), '');
+      exit;
+    end if;
+  end loop;
+
+  if v_marca is null then
+    if position(' ' in v_txt) = 0 then
+      v_marca  := v_txt;
+      v_modelo := null;
+    else
+      v_marca  := split_part(v_txt, ' ', 1);
+      v_modelo := nullif(btrim(substr(v_txt, position(' ' in v_txt) + 1)), '');
+    end if;
+  end if;
+
+  -- El casing va al final, una sola vez, sobre la marca ya elegida.
+  if not (v_marca = any(v_siglas)) then
+    v_marca := initcap(v_marca);
+  end if;
+
+  -- Los remates escriben la misma marca de dos formas. Sin canonizar, el
+  -- filtro por marca del catálogo público lista «Mercedes Benz» y
+  -- «Mercedes-Benz» como dos marcas distintas — el mismo problema que
+  -- resuelve v_siglas, por otra vía. Se elige la forma con guión porque es
+  -- como la escribe el fabricante.
+  if v_marca = 'Mercedes Benz' then
+    v_marca := 'Mercedes-Benz';
+  end if;
+
+  return query select v_marca, nullif(initcap(v_modelo), '');
+end;
+$$;
+
+
+ALTER FUNCTION "public"."web_partir_nombre_vehiculo"("p_name" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."web_slugify"("p_text" "text") RETURNS "text"
+    LANGUAGE "sql" IMMUTABLE
+    SET "search_path" TO 'public', 'pg_catalog'
+    AS $$
+  select nullif(
+    trim(both '-' from
+      regexp_replace(
+        lower(public.unaccent(coalesce(p_text, ''))),
+        '[^a-z0-9]+', '-', 'g'
+      )
+    ),
+    ''
+  );
+$$;
+
+
+ALTER FUNCTION "public"."web_slugify"("p_text" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."web_slugify"("p_text" "text") IS 'Normaliza un texto a slug ASCII. Usa public.unaccent (la extensión ya vive en public, ver remote_schema). Devuelve NULL si no queda nada utilizable — quien la llama decide el fallback.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."web_unique_slug"("p_table" "text", "p_base" "text") RETURNS "text"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $_$
+declare
+  v_base text := coalesce(nullif(public.web_slugify(p_base), ''), 'vehiculo');
+  v_try  text := v_base;
+  v_n    int  := 1;
+  v_hit  bool;
+begin
+  loop
+    execute format('select exists (select 1 from public.%I where public_slug = $1)', p_table)
+      into v_hit using v_try;
+    exit when not v_hit;
+    v_n := v_n + 1;
+    v_try := v_base || '-' || v_n;
+  end loop;
+  return v_try;
+end;
+$_$;
+
+
+ALTER FUNCTION "public"."web_unique_slug"("p_table" "text", "p_base" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."web_unique_slug"("p_table" "text", "p_base" "text") IS 'Devuelve un slug libre en la tabla dada, agregando -2, -3… ante colisión. p_table es un nombre de tabla de public, interpolado con %I (format) — nunca pasarle entrada de usuario.';
+
+
+
+CREATE OR REPLACE FUNCTION "web"."portal_change_password"("p_lead_id" "uuid", "p_current" "text", "p_new" "text") RETURNS boolean
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'extensions'
+    AS $$
+declare v_a public.lead_portal_access%rowtype;
+begin
+  select * into v_a from public.lead_portal_access a where a.lead_id = p_lead_id and a.is_enabled;
+  if not found then return false; end if;
+
+  if v_a.password_hash <> extensions.crypt(coalesce(p_current, ''), v_a.password_hash) then
+    return false;
+  end if;
+
+  if p_new is null or length(p_new) < 8 then
+    raise exception 'La clave nueva debe tener al menos 8 caracteres.' using errcode = '22023';
+  end if;
+
+  update public.lead_portal_access
+     set password_hash = extensions.crypt(p_new, extensions.gen_salt('bf')),
+         must_change_password = false
+   where lead_portal_access.lead_id = p_lead_id;
+
+  insert into public.audit_logs ("action","target_table","target_id")
+  values ('lead_password_changed', 'lead_portal_access', p_lead_id);
+
+  return true;
+end;
+$$;
+
+
+ALTER FUNCTION "web"."portal_change_password"("p_lead_id" "uuid", "p_current" "text", "p_new" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "web"."portal_login"("p_access_code" "text", "p_password" "text") RETURNS TABLE("lead_id" "uuid", "nombre" "text", "debe_cambiar_clave" boolean)
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'extensions'
+    AS $$
+declare
+  v_a    public.lead_portal_access%rowtype;
+  v_code text := upper(btrim(coalesce(p_access_code, '')));
+begin
+  select * into v_a from public.lead_portal_access a where a.access_code = v_code;
+
+  -- Respuesta uniforme: código inexistente, deshabilitado o clave equivocada
+  -- devuelven exactamente lo mismo (cero filas). Distinguirlos le confirmaría
+  -- a un atacante qué códigos existen.
+  if not found or not v_a.is_enabled then
+    return;
+  end if;
+
+  if v_a.locked_until is not null and v_a.locked_until > now() then
+    raise exception 'Acceso bloqueado temporalmente. Intente de nuevo más tarde.' using errcode = '42501';
+  end if;
+
+  if v_a.password_hash <> extensions.crypt(coalesce(p_password, ''), v_a.password_hash) then
+    update public.lead_portal_access
+       set failed_attempts = failed_attempts + 1,
+           locked_until = case when failed_attempts + 1 >= 5 then now() + interval '15 minutes' else null end
+     where lead_portal_access.lead_id = v_a.lead_id;
+    return;
+  end if;
+
+  update public.lead_portal_access
+     set failed_attempts = 0, locked_until = null, last_login_at = now()
+   where lead_portal_access.lead_id = v_a.lead_id;
+
+  insert into public.audit_logs ("action","target_table","target_id")
+  values ('portal_login', 'lead_portal_access', v_a.lead_id);
+
+  return query
+    select l.id, l.full_name, v_a.must_change_password
+      from public.leads l
+     where l.id = v_a.lead_id and l.deleted_at is null;
+end;
+$$;
+
+
+ALTER FUNCTION "web"."portal_login"("p_access_code" "text", "p_password" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "web"."portal_login"("p_access_code" "text", "p_password" "text") IS 'Valida código + clave y devuelve el lead. Devuelve CERO FILAS para código inexistente, acceso revocado o clave incorrecta — indistinguibles a propósito. Solo service_role puede ejecutarla: el navegador nunca la llama directo, la llama el route handler de Next, que después firma su propia cookie con CLIENT_SESSION_SECRET.';
+
+
+
+CREATE OR REPLACE FUNCTION "web"."portal_snapshot"("p_lead_id" "uuid") RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  with mis_vehiculos as (
+    select distinct v.id
+      from public.vehicles v
+     where v.deleted_at is null
+       and (v.current_lead_id = p_lead_id
+            or exists (select 1 from public.vehicle_leads vl
+                        where vl.vehicle_id = v.id and vl.lead_id = p_lead_id
+                          and vl.is_active and vl.unlinked_at is null))
+  )
+  select jsonb_build_object(
+    'cliente', (
+      select jsonb_build_object('nombre', l.full_name, 'ciudad', l.city, 'desde', l.created_at)
+        from public.leads l where l.id = p_lead_id and l.deleted_at is null
+    ),
+    'asesor', (
+      select jsonb_build_object(
+               'nombre', p.full_name, 'avatar', p.avatar_url, 'cargo', p.public_title,
+               'whatsapp', p.public_whatsapp, 'handle', p.handle)
+        from public.lead_advisors la
+        join public.profiles p on p.id = la.advisor_id
+       where la.lead_id = p_lead_id and la.revoked_at is null
+       order by (la.access_type = 'owner') desc, la.acquired_at
+       limit 1
+    ),
+    'vehiculos', coalesce((
+      select jsonb_agg(x order by x->>'titulo')
+        from (
+          select jsonb_build_object(
+            'id',           v.id,
+            'titulo',       v.name,
+            'anio',         v.year,
+            'lote',         v.lot,
+            'color',        v.color,
+            'vin_parcial',  case when v.vin is null or length(v.vin) < 8 then null
+                                 else left(v.vin, 3) || '·····' || right(v.vin, 4) end,
+            'imagenes',     array_remove(array[v.image_url, v.image_url_2, v.image_url_3, v.image_url_4, v.image_url_5], null),
+            'ubicacion',    v.location,
+
+            -- Fase actual, con el nombre que el cliente entiende
+            'fase', (
+              select jsonb_build_object(
+                       'nombre',      coalesce(s.client_label, s.name),
+                       'descripcion', s.client_description,
+                       'color',       s.color,
+                       'orden',       s.sort_order,
+                       'final',       s.is_final)
+                from public.vehicle_states s
+               where s.id = v.current_state_id and s.is_client_visible
+            ),
+
+            -- Línea de tiempo: solo las fases marcadas como visibles
+            'linea_tiempo', coalesce((
+              select jsonb_agg(jsonb_build_object(
+                       'fase',        coalesce(s2.client_label, s2.name),
+                       'descripcion', s2.client_description,
+                       'color',       s2.color,
+                       'fecha',       h.changed_at) order by h.changed_at)
+                from public.vehicle_state_history h
+                join public.vehicle_states s2 on s2.id = h.to_state_id
+               where h.vehicle_id = v.id and s2.is_client_visible
+            ), '[]'::jsonb),
+
+            -- Embarque vigente
+            'embarque', (
+              select jsonb_build_object(
+                       'referencia', sh.reference, 'estado', sh.status,
+                       'zarpe', sh.departure_at, 'eta', sh.eta, 'arribo', sh.arrived_at,
+                       'origen', po.name, 'destino', pd.name)
+                from public.shipment_vehicles sv
+                join public.shipments sh on sh.id = sv.shipment_id
+                left join public.ports po on po.id = sh.origin_port_id
+                left join public.ports pd on pd.id = sh.destination_port_id
+               where sv.vehicle_id = v.id and sv.removed_at is null
+               order by sh.created_at desc limit 1
+            ),
+
+            -- Aduana. Sin notas internas ni el despachante: eso es del CRM.
+            'aduana', (
+              select jsonb_build_object(
+                       'dui', cd.dui_number, 'canal', cd.aforo_channel,
+                       'aceptada', cd.accepted_at, 'vence_impuesto', cd.tax_due_date,
+                       'almacen', cd.customs_warehouse)
+                from public.customs_declaration_vehicles cdv
+                join public.customs_declarations cd on cd.id = cdv.declaration_id
+               where cdv.vehicle_id = v.id and cdv.removed_at is null
+               order by cd.created_at desc limit 1
+            ),
+
+            -- Documentos: nombre, tipo y fecha. NUNCA url ni storage_path —
+            -- los buckets son privados y el archivo se sirve firmado, recién
+            -- después de verificar la cookie del cliente en el servidor.
+            'documentos', coalesce((
+              select jsonb_agg(jsonb_build_object(
+                       'id', d.id, 'tipo', dt.name, 'nombre', d.filename,
+                       'estado', d.status, 'emitido', d.issued_at, 'recibido', d.received_at)
+                     order by dt.sort_order, d.created_at)
+                from public.vehicle_documents d
+                join public.document_types dt on dt.id = d.document_type_id
+               where d.vehicle_id = v.id and d.deleted_at is null and d.is_client_visible
+            ), '[]'::jsonb),
+
+            -- Novedades marcadas para el cliente
+            'notas', coalesce((
+              select jsonb_agg(jsonb_build_object(
+                       'resumen', f.summary, 'detalle', f.detail, 'fecha', f.happened_at)
+                     order by f.happened_at desc)
+                from public.vehicle_follow_ups f
+               where f.vehicle_id = v.id and f.deleted_at is null and f.is_client_visible
+            ), '[]'::jsonb),
+
+            -- Pagos confirmados. La nota interna del pago no sale.
+            'pagos', coalesce((
+              select jsonb_agg(jsonb_build_object(
+                       'concepto', pg.concept, 'usd', pg.amount_usd, 'bob', pg.amount_bob,
+                       'fecha', pg.payment_date, 'medio', pg.payment_method,
+                       'referencia', pg.reference)
+                     order by pg.payment_date)
+                from public.vehicle_payments pg
+               where pg.vehicle_id = v.id and pg.lead_id = p_lead_id
+                 and pg.deleted_at is null and pg.is_confirmed
+            ), '[]'::jsonb)
+          ) as x
+          from public.vehicles v
+          join mis_vehiculos mv on mv.id = v.id
+        ) t
+    ), '[]'::jsonb),
+    'generado_en', now()
+  );
+$$;
+
+
+ALTER FUNCTION "web"."portal_snapshot"("p_lead_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "web"."portal_snapshot"("p_lead_id" "uuid") IS 'Todo el expediente del cliente en un jsonb, ya filtrado por los flags is_client_visible. NO se otorga a anon: recibe el lead_id por parámetro, así que quien pueda llamarla con un uuid ajeno lee el expediente ajeno. La ata a una persona la cookie firmada que verifica el servidor de Next antes de llamarla.';
+
+
+
+CREATE OR REPLACE FUNCTION "web"."registrar_evento"("p_visitor_token" "text", "p_event" "text", "p_path" "text" DEFAULT NULL::"text", "p_origen" "text" DEFAULT NULL::"text", "p_ref_id" "uuid" DEFAULT NULL::"uuid", "p_utm" "jsonb" DEFAULT '{}'::"jsonb") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $_$
+begin
+  if p_visitor_token is not null and p_visitor_token !~ '^[A-Za-z0-9_-]{16,64}$' then
+    return;  -- se descarta en silencio: un evento de medición no rompe una página
+  end if;
+  if p_event not in ('page_view','vehiculo_view','contacto_click','guia_view','filtro_uso','asesor_view') then
+    return;
+  end if;
+  insert into public.web_events ("visitor_token","event","path","origen","ref_id","utm")
+  values (p_visitor_token, p_event, left(coalesce(p_path,''), 300), p_origen, p_ref_id, coalesce(p_utm,'{}'::jsonb));
+end;
+$_$;
+
+
+ALTER FUNCTION "web"."registrar_evento"("p_visitor_token" "text", "p_event" "text", "p_path" "text", "p_origen" "text", "p_ref_id" "uuid", "p_utm" "jsonb") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "web"."registrar_evento"("p_visitor_token" "text", "p_event" "text", "p_path" "text", "p_origen" "text", "p_ref_id" "uuid", "p_utm" "jsonb") IS 'Registra un evento de medición. Descarta en silencio lo inválido en vez de lanzar: si la analítica falla, la página igual funciona. Esa es la jerarquía correcta.';
+
+
+
+CREATE OR REPLACE FUNCTION "web"."solicitar_asesor"("p_visitor_token" "text", "p_source" "text" DEFAULT 'boton_general'::"text", "p_source_path" "text" DEFAULT NULL::"text", "p_origen" "text" DEFAULT NULL::"text", "p_vehiculo_id" "uuid" DEFAULT NULL::"uuid", "p_asesor_handle" "text" DEFAULT NULL::"text", "p_utm" "jsonb" DEFAULT '{}'::"jsonb") RETURNS TABLE("ref" "text", "asesor_id" "uuid", "asesor_handle" "text", "asesor_nombre" "text", "avatar" "text", "cargo" "text", "whatsapp" "text", "mensaje" "text", "expira_en" timestamp with time zone, "es_directo" boolean, "es_respaldo" boolean)
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $_$
+declare
+  v_settings   public.web_settings%rowtype;
+  v_now        timestamptz := now();
+  v_advisor    uuid;
+  v_direct     boolean := false;
+  v_ref        text;
+  v_req_id     uuid;
+  v_expires    timestamptz;
+  v_recent     integer;
+  v_v_id       uuid;
+  v_c_id       uuid;
+  v_o_id       uuid;
+  v_label      text;
+  v_source     text;
+  v_msg        text;
+  v_saludo     text;
+  v_open       public.web_contact_requests%rowtype;
+begin
+  -- 1. El token de visitante es identidad: si viene deforme, no se sigue.
+  if p_visitor_token is null or p_visitor_token !~ '^[A-Za-z0-9_-]{16,64}$' then
+    raise exception 'Token de visitante inválido.' using errcode = '22023';
+  end if;
+
+  v_source := case when p_source in ('boton_general','ficha_vehiculo','perfil_asesor','listado','guia','portal_cliente')
+                   then p_source else 'boton_general' end;
+
+  select * into v_settings from public.web_settings where id = 1;
+
+  -- 2. Barrido en caliente: que el mecanismo no dependa de pg_cron.
+  perform public.web_expire_stale_requests(20);
+
+  -- 3. Resolver el vehículo que estaba mirando (para el texto del mensaje).
+  if p_vehiculo_id is not null then
+    if p_origen = 'usa' then
+      select v.id, v.name into v_v_id, v_label from public.vehicles v where v.id = p_vehiculo_id;
+    elsif p_origen = 'china' then
+      select c.id, coalesce(c.model, c.description) into v_c_id, v_label from public.catalog_vehicles c where c.id = p_vehiculo_id;
+    elsif p_origen = 'oficina' then
+      select o.id, o.title into v_o_id, v_label from public.office_vehicles o where o.id = p_vehiculo_id;
+    end if;
+  end if;
+
+  -- 4. ¿Es contacto directo desde el perfil de un asesor? Entonces no hay
+  --    sorteo: el visitante ya eligió.
+  if p_asesor_handle is not null then
+    select p.id into v_advisor
+      from public.profiles p
+     where p.handle = lower(p_asesor_handle)
+       and p.is_public_profile and p.is_active and not p.is_blocked
+       and p.role = 'advisor'::public.user_role
+       and p.public_whatsapp is not null;
+    v_direct := v_advisor is not null;
+  end if;
+
+  -- 5. Freno de abuso. No bloquea al visitante: le da el número de respaldo
+  --    sin consumir un turno ni ensuciar la métrica del canal.
+  if not v_direct then
+    select count(*) into v_recent
+      from public.web_contact_requests r
+     where r.visitor_token = p_visitor_token
+       and r.assigned_at > v_now - interval '1 hour';
+
+    if v_recent >= 12 then
+      return query select
+        null::text, null::uuid, null::text, null::text, null::text, null::text,
+        v_settings.whatsapp_fallback,
+        'Hola, escribo desde la web de ' || v_settings.site_name || '.',
+        null::timestamptz, false, true;
+      return;
+    end if;
+  end if;
+
+  -- 6. Reusar la solicitud que ya está abierta.
+  --    Un visitante que toca el botón dos veces (porque se le cerró WhatsApp,
+  --    porque volvió atrás, porque sí) NO debe generar dos solicitudes: le
+  --    comería el cupo al asesor con un cliente que es uno solo. Se le
+  --    devuelve la misma, con el reloj puesto en cero — que vuelva a tocar es
+  --    señal de que sigue interesado, no de que el asesor se durmió.
+  select r.* into v_open
+    from public.web_contact_requests r
+    join public.profiles p on p.id = r.advisor_id
+   where r.visitor_token = p_visitor_token
+     and r.status = 'assigned'
+     and p.is_active and not p.is_blocked and p.public_whatsapp is not null
+     and (not v_direct or p.handle = lower(p_asesor_handle))
+   order by r.assigned_at desc
+   limit 1;
+
+  if found then
+    if not v_open.is_direct then
+      update public.web_contact_requests
+         set expires_at = v_now + make_interval(mins => v_settings.contact_ttl_minutes)
+       where id = v_open.id;
+    end if;
+
+    return query
+      select v_open.ref_code, p.id, p.handle, p.full_name, p.avatar_url, p.public_title,
+             p.public_whatsapp,
+             case when v_label is not null
+                  then 'Hola ' || split_part(p.full_name, ' ', 1) || ', vi el ' || v_label || ' en la web de ' || v_settings.site_name || ' y quiero más información. (Ref: ' || v_open.ref_code || ')'
+                  else 'Hola ' || split_part(p.full_name, ' ', 1) || ', escribo desde la web de ' || v_settings.site_name || '. Quiero información para importar un vehículo. (Ref: ' || v_open.ref_code || ')'
+             end,
+             case when v_open.is_direct then null::timestamptz
+                  else v_now + make_interval(mins => v_settings.contact_ttl_minutes) end,
+             v_open.is_direct, false
+        from public.profiles p
+       where p.id = v_open.advisor_id;
+    return;
+  end if;
+
+  -- 7. Pegajosidad: quien vuelve DESPUÉS de que su conversación se cerró cae
+  --    con el mismo asesor. Es lo que evita que un cliente termine hablando
+  --    con tres personas distintas de la misma empresa.
+  if not v_direct and v_settings.sticky_days > 0 then
+    select r.advisor_id into v_advisor
+      from public.web_contact_requests r
+      join public.profiles p on p.id = r.advisor_id
+      join public.web_advisor_queue q on q.advisor_id = r.advisor_id
+     where r.visitor_token = p_visitor_token
+       and r.status in ('assigned','contacted')
+       and r.assigned_at > v_now - make_interval(days => v_settings.sticky_days)
+       and p.is_active and not p.is_blocked and p.public_whatsapp is not null
+       and q.is_enabled
+     order by r.assigned_at desc
+     limit 1;
+  end if;
+
+  -- 8. El turno propiamente dicho.
+  --    Se serializa con un lock de transacción en vez de FOR UPDATE SKIP
+  --    LOCKED: asignar es una operación rarísima (un clic humano) y barata,
+  --    así que pagar serialización total compra una rotación demostrablemente
+  --    correcta en vez de una aproximada.
+  if v_advisor is null and not v_direct and v_settings.queue_enabled then
+    perform pg_advisory_xact_lock(hashtext('web_advisor_queue'));
+
+    select c.advisor_id into v_advisor
+      from (
+        select q.advisor_id,
+               (select count(*) from public.web_contact_requests r2
+                 where r2.advisor_id = q.advisor_id and r2.status = 'assigned' and not r2.is_direct) as abiertas,
+               coalesce(q.max_open_requests, v_settings.max_open_requests_default) as cupo,
+               q.last_assigned_at,
+               q.sort_order
+          from public.web_advisor_queue q
+          join public.profiles p on p.id = q.advisor_id
+         where q.is_enabled and q.is_available
+           and p.is_active and not p.is_blocked
+           and p.role = 'advisor'::public.user_role
+           and p.public_whatsapp is not null
+      ) c
+     order by
+       -- (a) primero los que todavía tienen cupo. Este criterio es el que
+       --     traduce «que atienda al que ya tiene antes de recibir otro»:
+       --     el que está lleno sale de la rueda hasta que confirme.
+       (c.abiertas >= c.cupo),
+       -- (b) entre los que tienen cupo, el menos cargado.
+       c.abiertas,
+       -- (c) y recién ahí el turno circular puro.
+       c.last_assigned_at asc nulls first,
+       c.sort_order, c.advisor_id
+     limit 1;
+    -- Ojo: si TODOS están en el tope, (a) empata en true para todos y gana
+    -- el menos cargado igual. Es deliberado: preferimos un asesor saturado a
+    -- un visitante sin nadie a quien escribir.
+  end if;
+
+  v_saludo := coalesce(
+    (select split_part(p.full_name, ' ', 1) from public.profiles p where p.id = v_advisor),
+    ''
+  );
+
+  v_msg := case
+    when v_label is not null
+      then 'Hola ' || v_saludo || ', vi el ' || v_label || ' en la web de ' || v_settings.site_name || ' y quiero más información.'
+    else 'Hola ' || v_saludo || ', escribo desde la web de ' || v_settings.site_name || '. Quiero información para importar un vehículo.'
+  end;
+  v_msg := regexp_replace(v_msg, '^Hola , ', 'Hola, ');
+
+  -- 9. Nadie disponible: se muestra el número de respaldo, pero la fila se
+  --    escribe igual con status 'unassigned'. Cada una de esas filas es un
+  --    cliente que casi se pierde, y sin registrarlas nadie se enteraría.
+  if v_advisor is null then
+    v_ref := public.web_new_ref_code();
+
+    insert into public.web_contact_requests
+      ("ref_code","visitor_token","advisor_id","status","is_direct","source","source_path",
+       "vehicle_id","catalog_vehicle_id","office_vehicle_id","utm")
+    values (v_ref, p_visitor_token, null, 'unassigned', false, v_source, p_source_path,
+            v_v_id, v_c_id, v_o_id, coalesce(p_utm, '{}'::jsonb));
+
+    return query select
+      v_ref, null::uuid, null::text, null::text, null::text, null::text,
+      v_settings.whatsapp_fallback,
+      v_msg || ' (Ref: ' || v_ref || ')',
+      null::timestamptz, false, true;
+    return;
+  end if;
+
+  -- 10. Asignación normal.
+  v_ref := public.web_new_ref_code();
+  v_expires := case when v_direct then null
+                    else v_now + make_interval(mins => v_settings.contact_ttl_minutes) end;
+
+  insert into public.web_contact_requests
+    ("ref_code","visitor_token","advisor_id","status","is_direct","source","source_path",
+     "vehicle_id","catalog_vehicle_id","office_vehicle_id","utm","expires_at")
+  values (v_ref, p_visitor_token, v_advisor, 'assigned', v_direct, v_source, p_source_path,
+          v_v_id, v_c_id, v_o_id, coalesce(p_utm, '{}'::jsonb), v_expires)
+  returning id into v_req_id;
+
+  -- El puntero de rotación se mueve ACÁ, no al confirmar: es lo que garantiza
+  -- que dos visitantes simultáneos no caigan en la misma persona. Un contacto
+  -- directo no lo toca — el asesor que trae su propio tráfico no paga turno.
+  if not v_direct then
+    update public.web_advisor_queue
+       set last_assigned_at = v_now, assigned_total = assigned_total + 1
+     where advisor_id = v_advisor;
+  end if;
+
+  insert into public.notifications ("recipient_id","type","title","body","ref_table","ref_id")
+  values (v_advisor, 'web_contact_assigned',
+          case when v_direct then 'Contacto directo desde tu perfil · ' || v_ref
+               else 'Te tocó un contacto web · ' || v_ref end,
+          coalesce('Sobre: ' || v_label || '. ', '') ||
+          case when v_direct then 'Entró por tu página de asesor.'
+               else 'Tenés ' || v_settings.contact_ttl_minutes || ' minutos para confirmar que lo contactaste.' end,
+          'web_contact_requests', v_req_id);
+
+  insert into public.audit_logs ("action","target_table","target_id","new_data")
+  values ('web_contact_assigned', 'web_contact_requests', v_req_id,
+          jsonb_build_object('ref_code', v_ref, 'advisor_id', v_advisor,
+                             'is_direct', v_direct, 'source', v_source));
+
+  return query
+    select v_ref, p.id, p.handle, p.full_name, p.avatar_url, p.public_title,
+           p.public_whatsapp, v_msg || ' (Ref: ' || v_ref || ')',
+           v_expires, v_direct, false
+      from public.profiles p
+     where p.id = v_advisor;
+end;
+$_$;
+
+
+ALTER FUNCTION "web"."solicitar_asesor"("p_visitor_token" "text", "p_source" "text", "p_source_path" "text", "p_origen" "text", "p_vehiculo_id" "uuid", "p_asesor_handle" "text", "p_utm" "jsonb") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "web"."solicitar_asesor"("p_visitor_token" "text", "p_source" "text", "p_source_path" "text", "p_origen" "text", "p_vehiculo_id" "uuid", "p_asesor_handle" "text", "p_utm" "jsonb") IS 'El RPC del botón «Contactar asesor disponible». Devuelve UNA fila con el asesor que atiende y el texto sugerido de WhatsApp. NO devuelve una URL wa.me armada: el número y el mensaje van por separado y el front hace encodeURIComponent — codificar URLs en SQL es frágil y acá no hace falta. Si p_asesor_handle viene, es contacto directo (sin turno, sin vencimiento). es_respaldo = true significa que no había nadie con cupo y el número devuelto es el general.';
+
 
 
 CREATE TABLE IF NOT EXISTS "public"."app_settings" (
@@ -4838,7 +8139,9 @@ CREATE TABLE IF NOT EXISTS "public"."app_settings" (
     "company_tax_id" "text",
     "company_address" "text",
     "company_phone" "text",
-    CONSTRAINT "app_settings_exchange_mode_chk" CHECK (("quote_exchange_mode" = ANY (ARRAY['official'::"text", 'blue'::"text", 'both'::"text"]))),
+    "visited_ttl_hours" integer DEFAULT 36 NOT NULL,
+    "rates_updated_at" timestamp with time zone,
+    CONSTRAINT "app_settings_exchange_mode_chk" CHECK (("quote_exchange_mode" = ANY (ARRAY['official'::"text", 'blue'::"text", 'unified'::"text", 'both'::"text"]))),
     CONSTRAINT "app_settings_logistics_alert_days_chk" CHECK ((("logistics_tax_due_warn_days" >= 0) AND ("logistics_eta_warn_days" >= 0) AND ("logistics_stale_days_default" >= 0))),
     CONSTRAINT "singleton" CHECK (("id" = 1))
 );
@@ -4851,7 +8154,79 @@ COMMENT ON TABLE "public"."app_settings" IS 'Configuración global y constantes 
 
 
 
-COMMENT ON COLUMN "public"."app_settings"."quote_hybrid_export_cost" IS 'Costo fijo de exportación adicional para vehículos híbridos (USD)';
+COMMENT ON COLUMN "public"."app_settings"."quote_commission" IS 'Superseded por quote_formula_versions (import_source = usa). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_documentation" IS 'Superseded por quote_formula_versions (import_source = usa). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_fees_percent" IS 'Superseded por quote_formula_versions (import_source = usa). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_transfer_percent" IS 'Superseded por quote_formula_versions (import_source = usa y china, cada uno con su propio valor desde v1). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_gasoline_dp_factor" IS 'Superseded por quote_formula_versions (import_source = usa y china, cada uno con su propio valor desde v1). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_sure_percent" IS 'Superseded por quote_formula_versions (import_source = usa y china, cada uno con su propio valor desde v1). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_flete" IS 'Superseded por quote_formula_versions (import_source = usa y china, cada uno con su propio valor desde v1). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_gto_pto" IS 'Superseded por quote_formula_versions (import_source = usa y china, cada uno con su propio valor desde v1). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_gto_garage" IS 'Superseded por quote_formula_versions (import_source = usa y china, cada uno con su propio valor desde v1). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_utility" IS 'Superseded por quote_formula_versions (import_source = usa y china, cada uno con su propio valor desde v1). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_ga_percent" IS 'Superseded por quote_formula_versions (import_source = usa). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_iva_percent" IS 'Superseded por quote_formula_versions (import_source = usa). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_ice_percent" IS 'Superseded por quote_formula_versions (import_source = usa). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_policy_garage_invoice" IS 'Superseded por quote_formula_versions (import_source = usa y china, cada uno con su propio valor desde v1). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_policy_agencia" IS 'Superseded por quote_formula_versions (import_source = usa y china, cada uno con su propio valor desde v1). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_policy_gas_and_sao" IS 'Superseded por quote_formula_versions (import_source = usa y china, cada uno con su propio valor desde v1). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_policy_sales_invoice" IS 'Superseded por quote_formula_versions (import_source = usa y china, cada uno con su propio valor desde v1). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_policy_storage" IS 'Superseded por quote_formula_versions (import_source = usa y china, cada uno con su propio valor desde v1). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_hybrid_export_cost" IS 'Superseded por quote_formula_versions (import_source = usa). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
 
 
 
@@ -4859,43 +8234,43 @@ COMMENT ON COLUMN "public"."app_settings"."importer_profile_id" IS '"El importad
 
 
 
-COMMENT ON COLUMN "public"."app_settings"."quote_china_export_docs" IS 'China: documentos de exportación (USD). Default 1500.';
+COMMENT ON COLUMN "public"."app_settings"."quote_china_export_docs" IS 'Superseded por quote_formula_versions (import_source = china). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
 
 
 
-COMMENT ON COLUMN "public"."app_settings"."quote_china_crane" IS 'China: grúa / traslado al puerto en China (USD). Default 1000.';
+COMMENT ON COLUMN "public"."app_settings"."quote_china_crane" IS 'Superseded por quote_formula_versions (import_source = china). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
 
 
 
-COMMENT ON COLUMN "public"."app_settings"."quote_china_logistics_commission" IS 'China: comisión por servicio de logística (USD). Default 1000.';
+COMMENT ON COLUMN "public"."app_settings"."quote_china_logistics_commission" IS 'Superseded por quote_formula_versions (import_source = china). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
 
 
 
-COMMENT ON COLUMN "public"."app_settings"."quote_china_entry_docs" IS 'China: documentos de ingreso (USD). Default 700. (Distinto de quote_documentation, que es USA.)';
+COMMENT ON COLUMN "public"."app_settings"."quote_china_entry_docs" IS 'Superseded por quote_formula_versions (import_source = china). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
 
 
 
-COMMENT ON COLUMN "public"."app_settings"."quote_china_ga_percent" IS 'China: Gravamen Arancelario (G.A.) %. Default 0.';
+COMMENT ON COLUMN "public"."app_settings"."quote_china_ga_percent" IS 'Superseded por quote_formula_versions (import_source = china). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
 
 
 
-COMMENT ON COLUMN "public"."app_settings"."quote_china_iva_percent" IS 'China: IVA %. Default 0.1494.';
+COMMENT ON COLUMN "public"."app_settings"."quote_china_iva_percent" IS 'Superseded por quote_formula_versions (import_source = china). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
 
 
 
-COMMENT ON COLUMN "public"."app_settings"."quote_china_ice_percent" IS 'China: ICE %. Default 0.';
+COMMENT ON COLUMN "public"."app_settings"."quote_china_ice_percent" IS 'Superseded por quote_formula_versions (import_source = china). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
 
 
 
-COMMENT ON COLUMN "public"."app_settings"."quote_exchange_mode" IS 'Modo de tipo de cambio de referencia para el frontend: official | blue | both.';
+COMMENT ON COLUMN "public"."app_settings"."quote_exchange_mode" IS 'Modo de tipo de cambio de referencia para el frontend: official | blue | unified | both. unified = un solo dólar (el paralelo/blue_dollar); no distingue oficial de paralelo en el display.';
 
 
 
-COMMENT ON COLUMN "public"."app_settings"."quote_unified_dollar" IS 'Tipo de cambio único (unificado) usado cuando el modo es unified/both.';
+COMMENT ON COLUMN "public"."app_settings"."quote_unified_dollar" IS 'VESTIGIAL (2026-09-05): reservada para una futura tasa "unificada" propia y distinta de quote_blue_dollar. El modo unified actual NO la usa — reutiliza quote_blue_dollar. No se lee ni se escribe en ningún flujo hoy. No dropear: ver docs/PLAN.md.';
 
 
 
-COMMENT ON COLUMN "public"."app_settings"."quote_participation_guarantee_percent" IS 'Porcentaje por defecto de garantía de participación (USA). Base = auction. Default 0.15.';
+COMMENT ON COLUMN "public"."app_settings"."quote_participation_guarantee_percent" IS 'Superseded por quote_formula_versions (import_source = usa). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
 
 
 
@@ -4903,7 +8278,7 @@ COMMENT ON COLUMN "public"."app_settings"."quote_show_bob" IS 'Default: mostrar 
 
 
 
-COMMENT ON COLUMN "public"."app_settings"."quote_special_usa_account" IS 'Cuenta especial USA (USD). Se suma a remate + fees + transferencia USA cuando se habilita en la cotización. Default 1000. Solo aplica a import_source = usa.';
+COMMENT ON COLUMN "public"."app_settings"."quote_special_usa_account" IS 'Superseded por quote_formula_versions (import_source = usa). Columna inerte desde 2026-08-27, nadie la lee. Ver docs/formulas-versionadas.md §5.5.';
 
 
 
@@ -4932,6 +8307,16 @@ COMMENT ON COLUMN "public"."app_settings"."company_address" IS 'Dirección que s
 
 
 COMMENT ON COLUMN "public"."app_settings"."company_phone" IS 'Teléfono de contacto que se imprime en el comprobante.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."visited_ttl_hours" IS 'Horas que dura la marca de "visto" (public.visited_items) antes de
+  expirar. Sin pantalla de edicion todavia -- la SELECT-para-todo-
+  authenticated ya existente sobre app_settings cubre leerla.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."rates_updated_at" IS 'Última vez que quote_blue_dollar u quote_official_dollar cambiaron de valor real (IS DISTINCT FROM). Mantenida por trg_app_settings_rates_updated_at, no por update_quote_constants. NULL = sin cambios registrados desde que se agregó la columna (no hacer backfill).';
 
 
 
@@ -4992,6 +8377,25 @@ COMMENT ON TABLE "public"."catalog_categories" IS 'Categorías del catálogo de 
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."catalog_vehicle_files" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "catalog_vehicle_id" "uuid" NOT NULL,
+    "storage_path" "text" NOT NULL,
+    "filename" "text" NOT NULL,
+    "mime_type" "text" NOT NULL,
+    "size_bytes" bigint NOT NULL,
+    "uploaded_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."catalog_vehicle_files" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."catalog_vehicle_files" IS 'Ficha técnica (imágenes/PDF) de un vehículo del catálogo China. Un archivo = una fila = un objeto en el bucket privado catalog-files, sin dedupe ni borrado suave.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."catalog_vehicle_images" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "catalog_vehicle_id" "uuid" NOT NULL,
@@ -5028,8 +8432,22 @@ CREATE TABLE IF NOT EXISTS "public"."catalog_vehicles" (
     "year" integer,
     "fuel_type" "public"."catalog_fuel_type",
     "custom_fields" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "is_public" boolean DEFAULT false NOT NULL,
+    "public_slug" "text",
+    "public_price_usd" numeric(14,2),
+    "public_price_note" "text",
+    "public_highlight" boolean DEFAULT false NOT NULL,
+    "brand" "text",
+    "displacement_cc" integer,
+    "drivetrain" "public"."catalog_drivetrain",
+    "transmission" "public"."transmission_type",
+    "body_style" "public"."catalog_body_style",
+    "mileage_km" integer,
+    CONSTRAINT "catalog_vehicles_brand_not_blank_chk" CHECK ((("brand" IS NULL) OR ("btrim"("brand") <> ''::"text"))),
     CONSTRAINT "catalog_vehicles_condition_chk" CHECK ((("condition" IS NULL) OR ("condition" = ANY (ARRAY['new'::"text", 'used'::"text"])))),
     CONSTRAINT "catalog_vehicles_desc_not_empty" CHECK (("btrim"("description") <> ''::"text")),
+    CONSTRAINT "catalog_vehicles_displacement_cc_chk" CHECK ((("displacement_cc" IS NULL) OR ("displacement_cc" > 0))),
+    CONSTRAINT "catalog_vehicles_mileage_km_chk" CHECK ((("mileage_km" IS NULL) OR ("mileage_km" >= 0))),
     CONSTRAINT "catalog_vehicles_year_chk" CHECK ((("year" IS NULL) OR (("year" >= 1900) AND ("year" <= 2100))))
 );
 
@@ -5049,11 +8467,278 @@ COMMENT ON COLUMN "public"."catalog_vehicles"."year" IS 'Año del modelo (opcion
 
 
 
-COMMENT ON COLUMN "public"."catalog_vehicles"."fuel_type" IS 'gasoline | hybrid | plugin_hybrid | diesel | electric | other.';
+COMMENT ON COLUMN "public"."catalog_vehicles"."fuel_type" IS 'gasoline | hybrid | plugin_hybrid | diesel | electric | other | gnv | glp | hidrogeno.';
 
 
 
 COMMENT ON COLUMN "public"."catalog_vehicles"."custom_fields" IS 'Campos personalizados libres { etiqueta: valor }.';
+
+
+
+COMMENT ON COLUMN "public"."catalog_vehicles"."is_public" IS 'Default FALSE, al revés que vehicles: el catálogo China arrastra fob_usd y purchase_price_china (costo puro), así que se publica de a uno y a conciencia. Ninguna vista de web expone esas dos columnas, pero el default conservador es la segunda red.';
+
+
+
+COMMENT ON COLUMN "public"."catalog_vehicles"."public_price_usd" IS 'Precio de venta al público en USD. NO confundir con fob_usd ni purchase_price_china, que son costo y jamás salen de public.';
+
+
+
+COMMENT ON COLUMN "public"."catalog_vehicles"."brand" IS 'Marca (ej. BYD, Geely). Nullable: filas viejas no la tienen.';
+
+
+
+COMMENT ON COLUMN "public"."catalog_vehicles"."displacement_cc" IS 'Cilindrada del motor en cc. NULL en eléctricos y en filas sin dato.';
+
+
+
+COMMENT ON COLUMN "public"."catalog_vehicles"."drivetrain" IS 'delantera | trasera | awd | 4x4 | 6x6 | otra.';
+
+
+
+COMMENT ON COLUMN "public"."catalog_vehicles"."transmission" IS 'automatic | manual | cvt | other | robotizada | secuencial. Mismo enum que vehicles.transmission y office_vehicles.transmission.';
+
+
+
+COMMENT ON COLUMN "public"."catalog_vehicles"."body_style" IS 'auto | crossover | vagoneta | vagoneta_grande | camioneta | camioneta_grande | camion | tracto_camion | utv | atv | motocicleta.';
+
+
+
+COMMENT ON COLUMN "public"."catalog_vehicles"."mileage_km" IS 'Kilometraje. "Solo si es usado" es regla de formulario, no CHECK: hay filas usadas viejas que podrían violarlo.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."chat_conversation_members" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "conversation_id" "uuid" NOT NULL,
+    "member_id" "uuid" NOT NULL,
+    "last_read_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."chat_conversation_members" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."chat_conversation_members" IS 'Membresia: es el eje de TODA la RLS del chat. Sin updated_at ni trigger a
+  proposito -- su unica columna mutable ya es un timestamp, igual que
+  event_recipients. Los no-leidos se calculan contra last_read_at (mensajes
+  con created_at > last_read_at y sender_id <> member_id); last_read_at NULL
+  significa que nunca abrio la conversacion.
+  ATENCION: authenticated tiene UPDATE solo sobre last_read_at, por GRANT de
+  columna mas abajo -- no es decorativo, ver el comentario de ese bloque.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."chat_conversations" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "kind" "text" NOT NULL,
+    "name" "text",
+    "is_everyone" boolean DEFAULT false NOT NULL,
+    "created_by" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "chat_conversations_everyone_is_group_chk" CHECK (((NOT "is_everyone") OR ("kind" = 'group'::"text"))),
+    CONSTRAINT "chat_conversations_kind_chk" CHECK (("kind" = ANY (ARRAY['group'::"text", 'direct'::"text"]))),
+    CONSTRAINT "chat_conversations_name_chk" CHECK (((("kind" = 'group'::"text") AND ("name" IS NOT NULL) AND ("btrim"("name") <> ''::"text")) OR (("kind" = 'direct'::"text") AND ("name" IS NULL))))
+);
+
+
+ALTER TABLE "public"."chat_conversations" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."chat_conversations" IS 'Conversaciones del chat interno. kind = group (con nombre) o direct (sin
+  nombre: se rotula con la otra persona). El invariante "direct implica
+  exactamente 2 miembros" NO es expresable como CHECK -- vive en la capa de
+  aplicacion, junto con la dedup de directos. Esta migracion no siembra
+  ninguna conversacion.';
+
+
+
+COMMENT ON COLUMN "public"."chat_conversations"."is_everyone" IS 'La conversacion cuya audiencia ES toda la empresa ("Equipo completo"). El
+  prototipo la resuelve hardcodeando c.id === "equipo" en visib (linea 616), y
+  eso NO es un atajo arbitrario: en esa misma linea, logistica con TODOS sus
+  miembros marcados da selected, no public. Lo que la distingue no es el
+  nombre sino que su audiencia es todo el mundo, y eso no se puede recomputar
+  desde las filas de membresia -- un grupo que hoy contiene a todos no es lo
+  mismo que un grupo que SIGNIFICA todos (manana entra alguien nuevo). Sin
+  esta columna la app tendria que hardcodear un uuid o buscar por name. La
+  regla que habilita, del lado de la app: visibility = is_everyone && todos
+  marcados ? public : selected. A lo sumo una fila la lleva (indice unico
+  parcial), y solo puede ser un grupo.
+  SOLO admin/owner puede dejarla en true, en INSERT o en UPDATE
+  (20260904020000_chat_is_everyone_role_gate.sql) -- si no, el GRANT UPDATE
+  (name, is_everyone) que la vuelve escribible por cualquier authenticated
+  hubiera dejado a cualquier asesor quedarse con el unico slot para siempre.
+  NINGUNA migracion siembra esta fila: la crea una accion futura
+  admin/owner-only (capa de actions/, todavia sin construir), y el gate de
+  rol de esta migracion es lo que protege ese slot mientras tanto.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."chat_messages" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "conversation_id" "uuid" NOT NULL,
+    "sender_id" "uuid" NOT NULL,
+    "kind" "text" DEFAULT 'text'::"text" NOT NULL,
+    "body" "text",
+    "event_id" "uuid",
+    "task_id" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "deleted_at" timestamp with time zone,
+    "vehicle_id" "uuid",
+    "lead_id" "uuid",
+    "quote_id" "uuid",
+    "reply_to_message_id" "uuid",
+    CONSTRAINT "chat_messages_kind_chk" CHECK (("kind" = ANY (ARRAY['text'::"text", 'event'::"text", 'task'::"text", 'vehicle'::"text", 'lead'::"text", 'quote'::"text"]))),
+    CONSTRAINT "chat_messages_payload_chk" CHECK (((("kind" = 'text'::"text") AND ("body" IS NOT NULL) AND ("btrim"("body") <> ''::"text") AND ("event_id" IS NULL) AND ("task_id" IS NULL) AND ("vehicle_id" IS NULL) AND ("lead_id" IS NULL) AND ("quote_id" IS NULL)) OR (("kind" = 'event'::"text") AND ("body" IS NULL) AND ("event_id" IS NOT NULL) AND ("task_id" IS NULL) AND ("vehicle_id" IS NULL) AND ("lead_id" IS NULL) AND ("quote_id" IS NULL)) OR (("kind" = 'task'::"text") AND ("body" IS NULL) AND ("event_id" IS NULL) AND ("task_id" IS NOT NULL) AND ("vehicle_id" IS NULL) AND ("lead_id" IS NULL) AND ("quote_id" IS NULL)) OR (("kind" = 'vehicle'::"text") AND ("body" IS NULL) AND ("event_id" IS NULL) AND ("task_id" IS NULL) AND ("vehicle_id" IS NOT NULL) AND ("lead_id" IS NULL) AND ("quote_id" IS NULL)) OR (("kind" = 'lead'::"text") AND ("body" IS NULL) AND ("event_id" IS NULL) AND ("task_id" IS NULL) AND ("vehicle_id" IS NULL) AND ("lead_id" IS NOT NULL) AND ("quote_id" IS NULL)) OR (("kind" = 'quote'::"text") AND ("body" IS NULL) AND ("event_id" IS NULL) AND ("task_id" IS NULL) AND ("vehicle_id" IS NULL) AND ("lead_id" IS NULL) AND ("quote_id" IS NOT NULL)))),
+    CONSTRAINT "chat_messages_reply_not_self_chk" CHECK ((("reply_to_message_id" IS NULL) OR ("reply_to_message_id" <> "id")))
+);
+
+
+ALTER TABLE "public"."chat_messages" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."chat_messages" IS 'Mensajes. kind = text (body con el texto) o event/task/vehicle/lead/quote
+  (body NULL y la FK correspondiente poblada). chat_messages_payload_chk hace
+  estructural que el tipo se corresponda con cual de las cinco FK esta
+  poblada -- ver el comentario original de 20260904010000 para el porque de
+  body NULL en una ficha, kind NOT NULL, y las FK en RESTRICT.
+  vehicle_id/lead_id/quote_id (20260905040000) NO tienen la mitad (C) que
+  event_id/task_id sí tienen (can_access_event/can_access_task): no existe
+  ningun can_access_vehicle/can_access_lead/can_access_quote derivado de este
+  chat, a proposito -- el alcance de lectura de esos tres dominios es
+  exclusivamente el suyo, nunca el del chat. Solo tienen (A): el WITH CHECK de
+  "chat_messages: insertar" exige que el remitente ya alcance la fila por sus
+  reglas propias. Ver la cabecera de 20260905040000.';
+
+
+
+COMMENT ON COLUMN "public"."chat_messages"."reply_to_message_id" IS 'Mensaje citado por esta respuesta, si la hay. Ortogonal a kind -- NO
+  entra en chat_messages_payload_chk: no forma parte de "cuál de las FK del
+  tipo está poblada", es un puntero aparte que puede acompañar a cualquier
+  kind. Gate estructural: reply_target_in_conversation() en el WITH CHECK de
+  "chat_messages: insertar" (más abajo) exige que la fila citada pertenezca
+  a la MISMA conversación -- sin esto, cualquier miembro de un chat propio
+  podría citar un mensaje de una conversación ajena y filtrar su contenido a
+  su propio grupo, igual que el incidente que cerró 20260904070000 para
+  fichas de evento/tarea. NO se agrega a la lista de columnas de
+  GRANT UPDATE (body) de más abajo (§10 de 20260904010000): una respuesta no
+  se re-apunta a otro mensaje después de enviada, solo se escribe al
+  insertar.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."profiles" (
+    "id" "uuid" NOT NULL,
+    "email" "text" NOT NULL,
+    "full_name" "text" NOT NULL,
+    "avatar_url" "text",
+    "handle" "text",
+    "phone" "text",
+    "role" "public"."user_role" DEFAULT 'advisor'::"public"."user_role" NOT NULL,
+    "is_active" boolean DEFAULT true NOT NULL,
+    "is_blocked" boolean DEFAULT false NOT NULL,
+    "blocked_at" timestamp with time zone,
+    "blocked_by" "uuid",
+    "blocked_reason" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "bio" "text",
+    "address" "text",
+    "social_fb" "text",
+    "social_ig" "text",
+    "social_tiktok" "text",
+    "social_x" "text",
+    "social_wa" "text",
+    "social_yt" "text",
+    "website" "text",
+    "is_public_profile" boolean DEFAULT false NOT NULL,
+    "public_title" "text",
+    "public_whatsapp" "text",
+    "public_specialties" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
+    "public_started_at" "date",
+    "public_sort_order" integer DEFAULT 0 NOT NULL,
+    CONSTRAINT "handle_format" CHECK (("handle" ~ '^[a-z0-9_-]{3,50}$'::"text")),
+    CONSTRAINT "profiles_public_whatsapp_chk" CHECK ((("public_whatsapp" IS NULL) OR ("public_whatsapp" ~ '^\+?[0-9]{8,15}$'::"text")))
+);
+
+
+ALTER TABLE "public"."profiles" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."profiles" IS 'Perfiles de usuarios internos (asesores, admins, dueño)';
+
+
+
+COMMENT ON COLUMN "public"."profiles"."is_public_profile" IS 'Default false: nadie aparece en la web hasta que lo decide. Para salir publicado hace falta ADEMÁS handle no nulo, is_active, no is_blocked y role = advisor (ver web.asesores).';
+
+
+
+COMMENT ON COLUMN "public"."profiles"."public_whatsapp" IS 'Número al que apunta el botón de contacto de la web, en formato internacional. Deliberadamente separado de profiles.phone (interno) y de social_wa (que puede ser una URL): el número que se publica a internet es una decisión distinta del teléfono de contacto interno.';
+
+
+
+COMMENT ON COLUMN "public"."profiles"."public_started_at" IS 'Desde cuándo trabaja en la importadora. Alimenta el "N años acompañando importaciones" de su perfil público. Es prueba social verificable, no un texto libre.';
+
+
+
+CREATE OR REPLACE VIEW "public"."chat_conversation_summaries" WITH ("security_invoker"='true') AS
+ SELECT "c"."id",
+    "c"."kind",
+    "c"."name",
+    "c"."is_everyone",
+    "c"."created_by",
+    "c"."created_at",
+    "counterpart"."member_id" AS "counterpart_id",
+    "counterpart"."full_name" AS "counterpart_name",
+    "last_msg"."id" AS "last_message_id",
+    "last_msg"."kind" AS "last_message_kind",
+    "last_msg"."body" AS "last_message_body",
+    "last_msg"."sender_id" AS "last_message_sender_id",
+    "last_msg"."created_at" AS "last_message_created_at",
+    COALESCE("last_msg"."created_at", "c"."created_at") AS "last_activity_at",
+    COALESCE("unread"."unread_count", (0)::bigint) AS "unread_count"
+   FROM (((("public"."chat_conversations" "c"
+     LEFT JOIN LATERAL ( SELECT "cm"."member_id",
+            "p"."full_name"
+           FROM ("public"."chat_conversation_members" "cm"
+             JOIN "public"."profiles" "p" ON (("p"."id" = "cm"."member_id")))
+          WHERE (("cm"."conversation_id" = "c"."id") AND ("cm"."member_id" <> "auth"."uid"()))
+         LIMIT 1) "counterpart" ON (("c"."kind" = 'direct'::"text")))
+     LEFT JOIN LATERAL ( SELECT "m"."id",
+            "m"."kind",
+            "m"."body",
+            "m"."sender_id",
+            "m"."created_at"
+           FROM "public"."chat_messages" "m"
+          WHERE (("m"."conversation_id" = "c"."id") AND ("m"."deleted_at" IS NULL))
+          ORDER BY "m"."created_at" DESC
+         LIMIT 1) "last_msg" ON (true))
+     JOIN LATERAL ( SELECT "cm"."last_read_at"
+           FROM "public"."chat_conversation_members" "cm"
+          WHERE (("cm"."conversation_id" = "c"."id") AND ("cm"."member_id" = "auth"."uid"()))) "my_membership" ON (true))
+     LEFT JOIN LATERAL ( SELECT "count"(*) AS "unread_count"
+           FROM "public"."chat_messages" "m"
+          WHERE (("m"."conversation_id" = "c"."id") AND ("m"."deleted_at" IS NULL) AND ("m"."sender_id" <> "auth"."uid"()) AND (("my_membership"."last_read_at" IS NULL) OR ("m"."created_at" > "my_membership"."last_read_at")))) "unread" ON (true));
+
+
+ALTER VIEW "public"."chat_conversation_summaries" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "public"."chat_conversation_summaries" IS '"Mis conversaciones" para el sidebar del chat: una fila por conversación
+  donde auth.uid() es miembro ACTUAL (el JOIN LATERAL de my_membership es
+  INNER, no LEFT -- ver 20260904050000). Antes de ese cambio, la rama
+  created_by de "chat_conversations: leer" dejaba ver conversaciones donde
+  el usuario ya no es miembro (las creó y después se fue), vacías para
+  siempre porque el resto de las lecturas sí exige membresía real. Nombre
+  del otro miembro para directos, preview del último mensaje y no-leídos ya
+  calculados. security_invoker = true, mismo molde que leads_safe: un dato
+  de seguimiento que depende de quién lee necesita RLS correlacionada, no
+  una copia DEFINER. Se consulta entera (sin paginar): es la excepción de
+  "vista pre-agregada" que CLAUDE.md documenta frente a la regla de acotar
+  querys de seguimiento a los ids de una página -- acá no hay página, hay un
+  conjunto ya chico por RLS + membresía real.';
 
 
 
@@ -5286,6 +8971,49 @@ COMMENT ON COLUMN "public"."events"."visibility" IS 'private = creador + admin/o
 
 
 
+CREATE OR REPLACE VIEW "public"."events_agenda" WITH ("security_invoker"='true') AS
+ SELECT "id",
+    "title",
+    "description",
+    "starts_at",
+    "ends_at",
+    "location",
+    "status",
+    "created_by",
+    "updated_by",
+    "deleted_at",
+    "created_at",
+    "updated_at",
+    "visibility"
+   FROM "public"."events" "e"
+  WHERE "public"."can_see_event_directly"("id");
+
+
+ALTER VIEW "public"."events_agenda" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "public"."events_agenda" IS 'Los eventos que van en LA AGENDA PERSONAL del usuario actual: las cuatro
+  ramas historicas de "events: leer" (creador / admin-owner / public /
+  selected+destinatario), SIN la quinta (can_access_event, 20260904060000),
+  que existe para que se pueda abrir la ficha de un evento en el chat y no
+  para meter ese evento en el calendario de todos los miembros de la
+  conversacion.
+  security_invoker = true: corre con la RLS y los privilegios de quien
+  consulta, asi que "events: leer" se sigue aplicando debajo y esta vista solo
+  puede QUITAR filas, nunca agregar -- mismo molde que leads_safe y
+  chat_conversation_summaries.
+  Reusa can_see_event_directly (20260904070000) en vez de repetir las cuatro
+  ramas: es la MISMA pregunta que el gate de "chat_messages: insertar", una
+  sola definicion para los dos usos.
+  Quien quiera el alcance completo de lectura (incluida la ficha del chat)
+  consulta `events` directo, como hace chat/queries/chat-messages.ts.
+  OJO con el SELECT e.*: la lista de columnas queda CONGELADA en el CREATE
+  VIEW. Si se agrega una columna a events hay que volver a correr este CREATE
+  OR REPLACE VIEW, o la vista se queda sin ella mientras el tipo generado y el
+  alias AgendaEventRow (src/types/database.ts) siguen diciendo que esta.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."expense_categories" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "name" "text" NOT NULL,
@@ -5304,38 +9032,6 @@ ALTER TABLE "public"."expense_categories" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."expense_categories" IS 'Catálogo de categorías de gasto real del vehículo (grúa, flete, chapería mano de obra/repuestos, despachante, tributos...). Gestionable por admin/owner.';
-
-
-
-CREATE TABLE IF NOT EXISTS "public"."follow_ups" (
-    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
-    "lead_id" "uuid" NOT NULL,
-    "advisor_id" "uuid" NOT NULL,
-    "type" "public"."follow_up_type" DEFAULT 'note'::"public"."follow_up_type" NOT NULL,
-    "visibility" "public"."follow_up_visibility" DEFAULT 'private'::"public"."follow_up_visibility" NOT NULL,
-    "status" "public"."follow_up_status" DEFAULT 'pending'::"public"."follow_up_status" NOT NULL,
-    "summary" "text" NOT NULL,
-    "detail" "text",
-    "happened_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "is_reminder" boolean DEFAULT false NOT NULL,
-    "reminder_at" timestamp with time zone,
-    "reminder_sent" boolean DEFAULT false NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "deleted_at" timestamp with time zone,
-    "detail_format" "public"."follow_up_detail_format" DEFAULT 'text'::"public"."follow_up_detail_format" NOT NULL,
-    CONSTRAINT "reminder_needs_date" CHECK (((NOT "is_reminder") OR ("reminder_at" IS NOT NULL)))
-);
-
-
-ALTER TABLE "public"."follow_ups" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."follow_ups" IS 'Seguimientos y recordatorios de leads';
-
-
-
-COMMENT ON COLUMN "public"."follow_ups"."detail_format" IS 'Formato de `detail`: text = texto plano (legacy), html = HTML saneado del editor rico';
 
 
 
@@ -5391,29 +9087,6 @@ COMMENT ON TABLE "public"."invoice_counters" IS 'Último número emitido por ser
 
 
 
-CREATE TABLE IF NOT EXISTS "public"."lead_favorites" (
-    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
-    "lead_id" "uuid" NOT NULL,
-    "user_id" "uuid" NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
-);
-
-
-ALTER TABLE "public"."lead_favorites" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."lead_favorites" IS 'Favoritos de leads POR USUARIO. Es privado: la RLS sólo deja ver las filas propias, así que el favorito de un asesor no lo ve nadie más aunque compartan el lead. A diferencia de quote_favorites NO tiene contador denormalizado, porque no se muestra ningún total.';
-
-
-
-COMMENT ON COLUMN "public"."lead_favorites"."lead_id" IS 'ON DELETE CASCADE: borrar el lead se lleva los favoritos. Ojo, el borrado de leads es SUAVE (deleted_at), así que en la práctica esto sólo actúa en un borrado duro.';
-
-
-
-COMMENT ON COLUMN "public"."lead_favorites"."user_id" IS 'Dueño del favorito. Lo fija toggle_lead_favorite() con auth.uid(); la policy de INSERT impide escribir el de otro.';
-
-
-
 CREATE TABLE IF NOT EXISTS "public"."lead_phones" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "lead_id" "uuid" NOT NULL,
@@ -5427,6 +9100,45 @@ ALTER TABLE "public"."lead_phones" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."lead_phones" IS 'Teléfonos auxiliares del lead (sin restricción de unicidad)';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."lead_portal_access" (
+    "lead_id" "uuid" NOT NULL,
+    "access_code" "text" NOT NULL,
+    "password_hash" "text" NOT NULL,
+    "is_enabled" boolean DEFAULT true NOT NULL,
+    "must_change_password" boolean DEFAULT true NOT NULL,
+    "failed_attempts" integer DEFAULT 0 NOT NULL,
+    "locked_until" timestamp with time zone,
+    "last_login_at" timestamp with time zone,
+    "granted_by" "uuid",
+    "granted_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "revoked_by" "uuid",
+    "revoked_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "lead_portal_access_attempts_chk" CHECK (("failed_attempts" >= 0)),
+    CONSTRAINT "lead_portal_access_code_format_chk" CHECK (("access_code" ~ '^IPV-[2-9A-HJ-NP-Z]{5}$'::"text"))
+);
+
+
+ALTER TABLE "public"."lead_portal_access" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."lead_portal_access" IS 'Una fila por cliente con acceso al portal. Un lead sin fila acá simplemente no tiene portal — no hay estado intermedio. La clave se guarda con bcrypt (extensions.crypt + gen_salt(''bf'')): ni el dueño de la empresa puede leerla, solo reemplazarla.';
+
+
+
+COMMENT ON COLUMN "public"."lead_portal_access"."access_code" IS 'El "usuario" del cliente: IPV-XXXXX con alfabeto sin I, O, 0 ni 1, porque se dicta por WhatsApp o por teléfono. No es secreto por sí solo — la clave es la que protege.';
+
+
+
+COMMENT ON COLUMN "public"."lead_portal_access"."must_change_password" IS 'true tras el alta y tras cada reseteo: el asesor eligió esa clave y la dictó por WhatsApp, así que la sabe una segunda persona. El portal obliga a cambiarla en el primer ingreso.';
+
+
+
+COMMENT ON COLUMN "public"."lead_portal_access"."locked_until" IS 'Bloqueo temporal tras 5 intentos fallidos. Protege contra fuerza bruta sobre un espacio de códigos que es chico a propósito (se dicta por teléfono). Sin esto, el código corto sería una debilidad real.';
 
 
 
@@ -5530,6 +9242,14 @@ CREATE TABLE IF NOT EXISTS "public"."vehicles" (
     "auction_end_utc" timestamp with time zone,
     "last_scraped_at" timestamp with time zone,
     "vin" "text",
+    "is_public" boolean DEFAULT true NOT NULL,
+    "public_slug" "text",
+    "public_price_usd" numeric(14,2),
+    "public_price_note" "text",
+    "public_highlight" boolean DEFAULT false NOT NULL,
+    "platform" "public"."auction_platform",
+    "brand" "text",
+    "model" "text",
     CONSTRAINT "vehicles_mileage_chk" CHECK ((("mileage" IS NULL) OR ("mileage" >= 0))),
     CONSTRAINT "vehicles_sale_flags_check" CHECK (("sale_flags" <@ ARRAY['BUY_NOW'::"text", 'PRE_BID_OPEN'::"text", 'HAS_RESERVE'::"text", 'PURE_SALE'::"text"]))
 );
@@ -5594,6 +9314,34 @@ COMMENT ON COLUMN "public"."vehicles"."vin" IS 'VIN / número de chasis del veh�
 
 
 
+COMMENT ON COLUMN "public"."vehicles"."is_public" IS 'Default true: el inventario de subasta se publica por defecto y se oculta la excepción. Publicar de verdad exige ADEMÁS que el estado actual del vehículo tenga vehicle_states.is_public_listing = true — así un vehículo que ya es de un cliente desaparece de la web solo con avanzar de estado, sin que nadie tenga que acordarse de despublicarlo.';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."public_slug" IS 'Slug inmutable para la URL pública. Lo genera trg_vehicles_public_slug al insertar y NO se regenera al renombrar: un enlace compartido tiene que seguir vivo.';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."public_price_usd" IS 'Precio "puesto en Bolivia" que se muestra en la web, en USD. NULL = la ficha dice "Cotizar" en vez de un número (que es lo correcto mientras la subasta esté abierta). No se calcula solo: lo escribe un asesor o admin. El enganche con el motor de fórmulas versionadas (quote_formula_versions) queda para una fase 2 — ver docs/web-publica.md.';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."public_highlight" IS 'Lo pone en la franja de destacados de la portada. Es una decisión editorial, no un cálculo.';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."platform" IS 'Plataforma de subasta de origen (copart | iaai). NULL = sin evidencia suficiente para determinarla (fila legada sin source_url reconocible, o alta manual sin link) — deliberado, no se adivina.';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."brand" IS 'Marca. Se llena sola desde `name` con el trigger trg_vehicles_marca_modelo, y se puede corregir a mano: una corrección manual nunca se pisa (el trigger solo escribe cuando la columna está en NULL).';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."model" IS 'Modelo. Mismo criterio que brand.';
+
+
+
 CREATE OR REPLACE VIEW "public"."logistics_state_spans" WITH ("security_invoker"='on') AS
  SELECT "h"."vehicle_id",
     "h"."to_state_id" AS "state_id",
@@ -5631,6 +9379,10 @@ CREATE TABLE IF NOT EXISTS "public"."vehicle_states" (
     "is_active" boolean DEFAULT true NOT NULL,
     "is_logistics_phase" boolean DEFAULT false NOT NULL,
     "stale_after_days" integer,
+    "is_public_listing" boolean DEFAULT false NOT NULL,
+    "is_client_visible" boolean DEFAULT false NOT NULL,
+    "client_label" "text",
+    "client_description" "text",
     CONSTRAINT "vehicle_states_stale_after_days_chk" CHECK ((("stale_after_days" IS NULL) OR ("stale_after_days" >= 0)))
 );
 
@@ -5651,6 +9403,22 @@ COMMENT ON COLUMN "public"."vehicle_states"."is_logistics_phase" IS 'true = el e
 
 
 COMMENT ON COLUMN "public"."vehicle_states"."stale_after_days" IS 'Días que un vehículo puede permanecer en ESTE estado antes de que notify_stalled_logistics_vehicles() lo reporte como trabado. NULL = usar app_settings.logistics_stale_days_default (caso normal). 0 = nunca alertar por este estado (opt-out explícito). N > 0 = umbral propio. Solo tiene efecto sobre estados con is_logistics_phase = true, is_active = true y is_final = false: la alerta no mira los demás.';
+
+
+
+COMMENT ON COLUMN "public"."vehicle_states"."is_public_listing" IS 'true = un vehículo en este estado puede aparecer en la web pública. Default false a propósito: si mañana alguien agrega un estado nuevo, ese estado NO filtra vehículos a internet hasta que alguien lo decida explícitamente.';
+
+
+
+COMMENT ON COLUMN "public"."vehicle_states"."is_client_visible" IS 'true = esta fase aparece en la línea de tiempo del portal. Default false: un estado nuevo no se filtra al cliente hasta que alguien lo decida.';
+
+
+
+COMMENT ON COLUMN "public"."vehicle_states"."client_label" IS 'Cómo se llama esta fase PARA EL CLIENTE. El nombre interno puede ser "En yarda Anai" o "Esperando título ZAC" — jerga que al cliente no le dice nada y que además revela con qué proveedores trabaja la empresa. Acá va "En camino al puerto". NULL = se usa el nombre interno (y conviene revisarlo).';
+
+
+
+COMMENT ON COLUMN "public"."vehicle_states"."client_description" IS 'Una o dos frases explicando qué está pasando y qué sigue. Es la diferencia entre un portal que tranquiliza y uno que genera más llamadas al asesor.';
 
 
 
@@ -5727,6 +9495,7 @@ CREATE TABLE IF NOT EXISTS "public"."vehicle_documents" (
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "deleted_at" timestamp with time zone,
     "deleted_by" "uuid",
+    "is_client_visible" boolean DEFAULT false NOT NULL,
     CONSTRAINT "vehicle_documents_status_chk" CHECK (("status" = ANY (ARRAY['pending'::"text", 'uploaded'::"text", 'approved'::"text", 'rejected'::"text"])))
 );
 
@@ -5751,6 +9520,10 @@ COMMENT ON COLUMN "public"."vehicle_documents"."deleted_at" IS 'Soft delete, mis
 
 
 COMMENT ON COLUMN "public"."vehicle_documents"."deleted_by" IS 'Quién borró la fila. Existe porque vehicle_documents no tiene updated_by donde registrar al actor (uploaded_by y reviewed_by son otros dos), a diferencia de vehicle_expenses.';
+
+
+
+COMMENT ON COLUMN "public"."vehicle_documents"."is_client_visible" IS 'Muestra este documento en el portal. El portal expone nombre, tipo y fecha — NUNCA la URL ni el storage_path: los buckets vehicle-files y quote-files son privados y se sirven con createSignedUrl() desde el servidor, previa verificación de la sesión del cliente.';
 
 
 
@@ -5929,6 +9702,9 @@ CREATE TABLE IF NOT EXISTS "public"."office_vehicles" (
     "updated_by" "uuid",
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "is_public" boolean DEFAULT true NOT NULL,
+    "public_slug" "text",
+    "public_highlight" boolean DEFAULT false NOT NULL,
     CONSTRAINT "office_vehicles_brand_not_empty" CHECK (("btrim"("brand") <> ''::"text")),
     CONSTRAINT "office_vehicles_condition_chk" CHECK ((("condition" IS NULL) OR ("condition" = ANY (ARRAY['new'::"text", 'used'::"text"])))),
     CONSTRAINT "office_vehicles_doors_chk" CHECK ((("doors" IS NULL) OR ("doors" > 0))),
@@ -5981,6 +9757,10 @@ COMMENT ON COLUMN "public"."office_vehicles"."is_active" IS 'Baja lógica / desp
 
 
 COMMENT ON COLUMN "public"."office_vehicles"."custom_fields" IS 'Campos personalizados libres { etiqueta: valor }. Mismo contrato que catalog_vehicles.custom_fields.';
+
+
+
+COMMENT ON COLUMN "public"."office_vehicles"."is_public" IS 'Default true. La vista igual exige status = ''available'' e is_active: un vehículo reservado o vendido sale de la web sin tocar este flag.';
 
 
 
@@ -6149,41 +9929,6 @@ COMMENT ON COLUMN "public"."ports"."is_available" IS 'Si el puerto está disponi
 
 
 COMMENT ON COLUMN "public"."ports"."color" IS 'Color del marcador/zona en el mapa.';
-
-
-
-CREATE TABLE IF NOT EXISTS "public"."profiles" (
-    "id" "uuid" NOT NULL,
-    "email" "text" NOT NULL,
-    "full_name" "text" NOT NULL,
-    "avatar_url" "text",
-    "handle" "text",
-    "phone" "text",
-    "role" "public"."user_role" DEFAULT 'advisor'::"public"."user_role" NOT NULL,
-    "is_active" boolean DEFAULT true NOT NULL,
-    "is_blocked" boolean DEFAULT false NOT NULL,
-    "blocked_at" timestamp with time zone,
-    "blocked_by" "uuid",
-    "blocked_reason" "text",
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "bio" "text",
-    "address" "text",
-    "social_fb" "text",
-    "social_ig" "text",
-    "social_tiktok" "text",
-    "social_x" "text",
-    "social_wa" "text",
-    "social_yt" "text",
-    "website" "text",
-    CONSTRAINT "handle_format" CHECK (("handle" ~ '^[a-z0-9_-]{3,50}$'::"text"))
-);
-
-
-ALTER TABLE "public"."profiles" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."profiles" IS 'Perfiles de usuarios internos (asesores, admins, dueño)';
 
 
 
@@ -6390,7 +10135,8 @@ CREATE TABLE IF NOT EXISTS "public"."quotes" (
     "special_usa_account" numeric(14,2),
     "office_vehicle_id" "uuid",
     "discount_usd" numeric(14,2),
-    CONSTRAINT "quotes_exchange_mode_chk" CHECK ((("exchange_mode" IS NULL) OR ("exchange_mode" = ANY (ARRAY['official'::"text", 'blue'::"text", 'both'::"text"])))),
+    "formula_version_id" "uuid",
+    CONSTRAINT "quotes_exchange_mode_chk" CHECK ((("exchange_mode" IS NULL) OR ("exchange_mode" = ANY (ARRAY['official'::"text", 'blue'::"text", 'unified'::"text", 'both'::"text"])))),
     CONSTRAINT "quotes_final_requires_vehicle" CHECK ((("kind" <> 'final'::"text") OR ((("import_source" = 'usa'::"text") AND ("vehicle_id" IS NOT NULL)) OR (("import_source" = 'china'::"text") AND (("catalog_vehicle_id" IS NOT NULL) OR ("office_vehicle_id" IS NOT NULL))) OR (("import_source" = 'office'::"text") AND ("office_vehicle_id" IS NOT NULL))))),
     CONSTRAINT "quotes_import_source_check" CHECK (("import_source" = ANY (ARRAY['usa'::"text", 'china'::"text", 'office'::"text"]))),
     CONSTRAINT "quotes_kind_check" CHECK (("kind" = ANY (ARRAY['preliminary'::"text", 'final'::"text"]))),
@@ -6441,11 +10187,11 @@ COMMENT ON COLUMN "public"."quotes"."china_snapshot" IS 'Desglose completo de la
 
 
 
-COMMENT ON COLUMN "public"."quotes"."unified_dollar" IS 'Tipo de cambio unificado snapshot al crear la cotización.';
+COMMENT ON COLUMN "public"."quotes"."unified_dollar" IS 'VESTIGIAL (2026-09-05): reservada para una futura tasa "unificada" propia y distinta de blue_dollar. exchange_mode = ''unified'' NO la usa — reutiliza blue_dollar. No se lee ni se escribe en ningún flujo hoy. No dropear: ver docs/PLAN.md.';
 
 
 
-COMMENT ON COLUMN "public"."quotes"."computed_total_unified" IS 'Total estimado en bolivianos usando el TC unificado.';
+COMMENT ON COLUMN "public"."quotes"."computed_total_unified" IS 'VESTIGIAL (2026-09-05): pensada para el total calculado con una futura tasa unificada propia. exchange_mode = ''unified'' NO la usa — el total mostrado en ese modo es computed_total_usd_blue. No se lee ni se escribe en ningún flujo hoy. No dropear: ver docs/PLAN.md.';
 
 
 
@@ -6469,7 +10215,7 @@ COMMENT ON COLUMN "public"."quotes"."show_bob" IS 'Si se muestra el total en bol
 
 
 
-COMMENT ON COLUMN "public"."quotes"."exchange_mode" IS 'Modo de cambio a mostrar: official | blue | both. NULL = usar app_settings.quote_exchange_mode.';
+COMMENT ON COLUMN "public"."quotes"."exchange_mode" IS 'Modo de cambio a mostrar: official | blue | unified | both. NULL = usar app_settings.quote_exchange_mode. unified = un solo dólar (el paralelo); no muestra columna oficial.';
 
 
 
@@ -6486,6 +10232,10 @@ COMMENT ON COLUMN "public"."quotes"."office_vehicle_id" IS 'Vehículo del catál
 
 
 COMMENT ON COLUMN "public"."quotes"."discount_usd" IS 'Descuento en USD sobre el precio acordado (`fob_or_msrp`). Solo lo escribe import_source=office; NULL en los otros orígenes.';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."formula_version_id" IS 'De qué quote_formula_versions salieron los parámetros por defecto de esta cotización. NULL = anterior al versionado (sin backfill). NO hace falta para reproducir el total — eso ya está en constants_snapshot/china_snapshot — es para explicar y auditar. FK compuesta con import_source: no puede apuntar a la fórmula de otro origen. on delete restrict: una versión referenciada no se puede borrar (tampoco hay política de DELETE).';
 
 
 
@@ -6643,6 +10393,37 @@ COMMENT ON TABLE "public"."sales" IS 'Ventas registradas por admin/owner. Vincul
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."share_templates" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "name" "text" NOT NULL,
+    "doc" "jsonb" NOT NULL,
+    "thumbnail" "text",
+    "visibility" "text" DEFAULT 'private'::"text" NOT NULL,
+    "owner_id" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "share_templates_name_not_empty" CHECK (("btrim"("name") <> ''::"text")),
+    CONSTRAINT "share_templates_visibility_chk" CHECK (("visibility" = ANY (ARRAY['private'::"text", 'shared'::"text"])))
+);
+
+
+ALTER TABLE "public"."share_templates" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."share_templates" IS 'Plantillas guardadas del editor de artes (share/editor). doc = un EditorDoc
+  completo (editor/types.ts), tal cual lo produce serializeDoc/parseDoc -- sin
+  reescribir esa validacion aca. thumbnail = data URL chico en la misma fila,
+  no Storage (no es un upload de usuario, no aplican las 4 capas contra
+  huerfanos de CLAUDE.md). visibility: private = solo owner_id; shared =
+  cualquier usuario autenticado puede leerla, sin gate de rol -- a diferencia
+  de contact_companies, cualquiera puede compartir una plantilla, no solo
+  admin/owner. Editar/eliminar exigen owner_id = auth.uid() sin importar la
+  visibilidad, y esa misma condicion en el WITH CHECK del UPDATE bloquea de
+  paso reasignar owner_id (transferir una plantilla no es una funcion que
+  exista hoy).';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."shipments" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "reference" "text",
@@ -6666,6 +10447,62 @@ ALTER TABLE "public"."shipments" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."shipments" IS 'Consolidados de embarque (booking/contenedor). Un embarque agrupa varios vehículos; un vehículo está activo en un solo embarque a la vez.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."tasks" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "title" "text" NOT NULL,
+    "description" "text",
+    "due_at" timestamp with time zone,
+    "assignee_id" "uuid" NOT NULL,
+    "status" "public"."follow_up_status" DEFAULT 'pending'::"public"."follow_up_status" NOT NULL,
+    "created_by" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "deleted_at" timestamp with time zone,
+    CONSTRAINT "tasks_title_not_empty" CHECK (("btrim"("title") <> ''::"text"))
+);
+
+
+ALTER TABLE "public"."tasks" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."tasks" IS 'Tareas con responsable y vencimiento. DOS ORIGENES desde 20260905020000:
+  nacidas en el chat (un chat_messages con kind = task las apunta, via
+  create_chat_task) o SUELTAS, creadas desde la agenda con un INSERT normal y
+  sin conversacion ninguna. La tabla nunca exigio la ficha; lo que faltaba era
+  la regla de reasignacion para el segundo caso.
+  La diferencia entre los dos origenes NO es cosmetica: gobierna quien puede
+  reasignar la tarea (ver is_standalone_task y reassign_task), y se deriva de
+  chat_messages.task_id SIN filtrar deleted_at, para que borrar la ficha no
+  convierta una tarea de chat en suelta.
+  Quien la ve: su responsable y su creador (dos ramas de "tasks: leer"), mas
+  -- solo si tiene ficha viva -- los miembros de esa conversacion
+  (can_access_task). Para una tarea suelta la tercera rama es false siempre,
+  asi que son exactamente responsable + creador.
+  status reusa follow_up_status, el mismo tipo que events.status -- no hay
+  enum nuevo. El link con el chat vive SOLO en chat_messages.task_id: no hay
+  source_message_id aca, porque dos FK mutuas obligarian a que ninguna de las
+  dos sea NOT NULL (hay que insertar una fila primero) y porque el CHECK que
+  exige que un mensaje kind = task tenga tarea solo es expresable del lado que
+  apunta -- un CHECK no ve mas que su propia fila. La pregunta inversa (de que
+  mensaje salio esta tarea) es un lookup por el indice unico parcial de
+  chat_messages.task_id.';
+
+
+
+COMMENT ON COLUMN "public"."tasks"."assignee_id" IS 'NOT NULL a proposito: el caso "Solo yo" del prototipo apunta al creador, no
+  a NULL. Cuando el modal se abre trae a todos los miembros ya marcados (linea
+  521), asi que asignados.length === 0 es un estado al que el usuario llega
+  desmarcando a todos, y ahi la app contesta literalmente "Solo yo" (linea
+  775), no vacio -- la UI ya colapso la distincion entre "asignado a mi" y
+  "sin asignar". El events.visibility = private que ese mismo caso produce no
+  dice nada del asignado: decide quien VE el evento, no quien HACE la tarea.
+  El modal es multi-select y alimenta los dos caminos; para eventos eso es
+  event_recipients (N), para tareas es un solo responsable, asi que "3
+  personas" en una tarea no tiene donde ir. Si el producto lo pide: tabla
+  task_assignees, con esta columna como responsable principal.';
 
 
 
@@ -6701,7 +10538,9 @@ CREATE TABLE IF NOT EXISTS "public"."tax_vehicle_types" (
     "created_by" "uuid",
     "updated_by" "uuid",
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "body_styles" "public"."catalog_body_style"[] DEFAULT '{}'::"public"."catalog_body_style"[] NOT NULL,
+    "fuel_types" "public"."catalog_fuel_type"[] DEFAULT '{}'::"public"."catalog_fuel_type"[] NOT NULL
 );
 
 
@@ -6709,6 +10548,14 @@ ALTER TABLE "public"."tax_vehicle_types" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."tax_vehicle_types" IS 'Impuestos por tipo de vehículo (GA, IVA, ICE). ice null = variable. Gestionable por admin/owner.';
+
+
+
+COMMENT ON COLUMN "public"."tax_vehicle_types"."body_styles" IS 'Carrocerías que resuelven a este tipo fiscal (resolveTaxVehicleType, configuracion/lib/tax-transport-resolver.ts). Vacío = no participa en la resolución automática.';
+
+
+
+COMMENT ON COLUMN "public"."tax_vehicle_types"."fuel_types" IS 'Combustibles que resuelven a este tipo fiscal, con precedencia sobre body_styles.';
 
 
 
@@ -6721,7 +10568,8 @@ CREATE TABLE IF NOT EXISTS "public"."transport_rates" (
     "sort_order" integer DEFAULT 0 NOT NULL,
     "is_active" boolean DEFAULT true NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "body_styles" "public"."catalog_body_style"[] DEFAULT '{}'::"public"."catalog_body_style"[] NOT NULL
 );
 
 
@@ -6729,6 +10577,10 @@ ALTER TABLE "public"."transport_rates" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."transport_rates" IS 'Tarifas de transporte por categoría de vehículo dentro de una ruta. office_price/client_price null = no disponible.';
+
+
+
+COMMENT ON COLUMN "public"."transport_rates"."body_styles" IS 'Carrocerías que resuelven a esta tarifa dentro de su ruta (resolveTransportRate). Vacío = no participa en la resolución automática.';
 
 
 
@@ -6836,6 +10688,7 @@ CREATE TABLE IF NOT EXISTS "public"."vehicle_follow_ups" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "deleted_at" timestamp with time zone,
+    "is_client_visible" boolean DEFAULT false NOT NULL,
     CONSTRAINT "vehicle_reminder_needs_date" CHECK (((NOT "is_reminder") OR ("reminder_at" IS NOT NULL)))
 );
 
@@ -6844,6 +10697,10 @@ ALTER TABLE "public"."vehicle_follow_ups" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."vehicle_follow_ups" IS 'Seguimientos y recordatorios de vehículos';
+
+
+
+COMMENT ON COLUMN "public"."vehicle_follow_ups"."is_client_visible" IS 'Publica esta nota en el portal del cliente. Default false. Ojo: vehicle_follow_ups.visibility (private/public) es OTRA cosa — regula qué asesores la ven dentro del CRM. Una nota "public" sigue siendo interna.';
 
 
 
@@ -6977,6 +10834,809 @@ COMMENT ON TABLE "public"."vehicle_state_transitions" IS 'Transiciones permitida
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."visited_items" (
+    "user_id" "uuid" NOT NULL,
+    "kind" "text" NOT NULL,
+    "entity_id" "uuid" NOT NULL,
+    "visited_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "visited_items_kind_check" CHECK (("kind" = ANY (ARRAY['lead'::"text", 'quote'::"text", 'vehicle'::"text", 'catalog-office'::"text", 'catalog-china'::"text", 'event'::"text", 'shipment'::"text", 'customs'::"text"])))
+);
+
+
+ALTER TABLE "public"."visited_items" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."visited_items" IS 'Historial de "visto" por usuario, una fila por entidad -- no un log. Sin
+  FK en entity_id: segun kind apunta a leads/quotes/vehicles/events/
+  shipments/customs_declarations, seis tablas distintas; una entidad
+  borrada deja una fila huerfana inofensiva que muere por TTL
+  (app_settings.visited_ttl_hours). Es ayuda de interfaz personal, no dato
+  de negocio: sin excepcion de RLS para admin/owner. Agregar un kind nuevo
+  al vocabulario requiere migracion (actualizar este CHECK) + el
+  VisitedKind de src/lib/visited-store.ts.';
+
+
+
+COMMENT ON COLUMN "public"."visited_items"."entity_id" IS 'Id de la entidad segun kind (lead, quote, vehicle...). Sin FK a proposito:
+  ver comentario de la tabla.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."web_advisor_queue" (
+    "advisor_id" "uuid" NOT NULL,
+    "is_enabled" boolean DEFAULT true NOT NULL,
+    "is_available" boolean DEFAULT true NOT NULL,
+    "max_open_requests" integer,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "last_assigned_at" timestamp with time zone,
+    "assigned_total" integer DEFAULT 0 NOT NULL,
+    "contacted_total" integer DEFAULT 0 NOT NULL,
+    "expired_total" integer DEFAULT 0 NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "web_advisor_queue_max_open_chk" CHECK ((("max_open_requests" IS NULL) OR (("max_open_requests" >= 1) AND ("max_open_requests" <= 50))))
+);
+
+
+ALTER TABLE "public"."web_advisor_queue" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."web_advisor_queue" IS 'Quién está en la rueda de turnos del sitio público y en qué posición. Tabla aparte de profiles a propósito: profiles es la tabla caliente del CRM y esta se escribe en cada clic de un anónimo. Se puebla sola por trigger cuando nace un asesor.';
+
+
+
+COMMENT ON COLUMN "public"."web_advisor_queue"."is_enabled" IS 'Lo decide admin/owner: si el asesor participa o no del reparto automático. Un asesor con is_enabled = false sigue recibiendo contactos DIRECTOS desde su perfil público.';
+
+
+
+COMMENT ON COLUMN "public"."web_advisor_queue"."is_available" IS 'Lo decide el propio asesor (un switch en su perfil del CRM). Para irse a almorzar sin que admin tenga que tocar nada.';
+
+
+
+COMMENT ON COLUMN "public"."web_advisor_queue"."max_open_requests" IS 'Cuántas solicitudes sin confirmar tolera antes de salir de la rueda. NULL = usa web_settings.max_open_requests_default. Es el freno que evita que le llueva a uno solo, no un castigo.';
+
+
+
+COMMENT ON COLUMN "public"."web_advisor_queue"."last_assigned_at" IS 'Timestamp del último turno recibido. Es el puntero del reparto circular: se mueve en el INSTANTE de asignar, no al confirmar, y por eso dos visitantes simultáneos nunca caen en el mismo asesor. Los contactos directos (is_direct) NO lo mueven.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."web_articles" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "slug" "text" NOT NULL,
+    "title" "text" NOT NULL,
+    "excerpt" "text",
+    "body_md" "text" NOT NULL,
+    "cover_url" "text",
+    "category" "text" DEFAULT 'guia'::"text" NOT NULL,
+    "reading_minutes" integer,
+    "seo_title" "text",
+    "seo_description" "text",
+    "is_published" boolean DEFAULT false NOT NULL,
+    "published_at" timestamp with time zone,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "author_id" "uuid",
+    "created_by" "uuid",
+    "updated_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "web_articles_category_chk" CHECK (("category" = ANY (ARRAY['guia'::"text", 'proceso'::"text", 'costos'::"text", 'legal'::"text", 'noticia'::"text"]))),
+    CONSTRAINT "web_articles_publicado_chk" CHECK (((NOT "is_published") OR ("published_at" IS NOT NULL))),
+    CONSTRAINT "web_articles_slug_format_chk" CHECK (("slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::"text")),
+    CONSTRAINT "web_articles_title_not_blank_chk" CHECK (("btrim"("title") <> ''::"text"))
+);
+
+
+ALTER TABLE "public"."web_articles" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."web_articles" IS 'Guías del sitio. body_md es Markdown, se renderiza en el servidor de Next. La categoría no es decorativa: ordena la biblioteca y define en qué momento del embudo aparece cada pieza (costos y proceso convierten, guía y legal educan).';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."web_contact_requests" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "ref_code" "text" NOT NULL,
+    "visitor_token" "text" NOT NULL,
+    "advisor_id" "uuid",
+    "status" "text" DEFAULT 'assigned'::"text" NOT NULL,
+    "is_direct" boolean DEFAULT false NOT NULL,
+    "source" "text" DEFAULT 'boton_general'::"text" NOT NULL,
+    "source_path" "text",
+    "vehicle_id" "uuid",
+    "catalog_vehicle_id" "uuid",
+    "office_vehicle_id" "uuid",
+    "utm" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "attempt" integer DEFAULT 1 NOT NULL,
+    "previous_request_id" "uuid",
+    "assigned_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "expires_at" timestamp with time zone,
+    "contacted_at" timestamp with time zone,
+    "contacted_by" "uuid",
+    "contact_signal" "text",
+    "lead_id" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "web_contact_requests_asesor_chk" CHECK (((("status" = 'unassigned'::"text") AND ("advisor_id" IS NULL)) OR (("status" <> 'unassigned'::"text") AND ("advisor_id" IS NOT NULL)))),
+    CONSTRAINT "web_contact_requests_attempt_chk" CHECK ((("attempt" >= 1) AND ("attempt" <= 10))),
+    CONSTRAINT "web_contact_requests_contacted_chk" CHECK ((("status" <> 'contacted'::"text") OR ("contacted_at" IS NOT NULL))),
+    CONSTRAINT "web_contact_requests_signal_chk" CHECK ((("contact_signal" IS NULL) OR ("contact_signal" = ANY (ARRAY['manual'::"text", 'follow_up'::"text", 'lead_creado'::"text"])))),
+    CONSTRAINT "web_contact_requests_source_chk" CHECK (("source" = ANY (ARRAY['boton_general'::"text", 'ficha_vehiculo'::"text", 'perfil_asesor'::"text", 'listado'::"text", 'guia'::"text", 'portal_cliente'::"text"]))),
+    CONSTRAINT "web_contact_requests_status_chk" CHECK (("status" = ANY (ARRAY['assigned'::"text", 'contacted'::"text", 'expired'::"text", 'unassigned'::"text", 'cancelled'::"text"]))),
+    CONSTRAINT "web_contact_requests_un_solo_vehiculo_chk" CHECK (((((("vehicle_id" IS NOT NULL))::integer + (("catalog_vehicle_id" IS NOT NULL))::integer) + (("office_vehicle_id" IS NOT NULL))::integer) <= 1)),
+    CONSTRAINT "web_contact_requests_visitor_chk" CHECK (("visitor_token" ~ '^[A-Za-z0-9_-]{16,64}$'::"text"))
+);
+
+
+ALTER TABLE "public"."web_contact_requests" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."web_contact_requests" IS 'Una fila por cada vez que un visitante tocó «Contactar asesor». Es a la vez el mecanismo del turno, la bitácora del canal web y la métrica del embudo: cuántos clics, con qué asesor, desde qué página, sobre qué vehículo, y si terminó en contacto real o se venció.';
+
+
+
+COMMENT ON COLUMN "public"."web_contact_requests"."ref_code" IS 'Código corto tipo WEB-4F2K que viaja en el texto de WhatsApp. Es lo que le permite al asesor decir «ya lo contacté» sobre ESTA solicitud y no otra. Alfabeto sin I, O, 0 ni 1: se dicta por teléfono sin ambigüedad.';
+
+
+
+COMMENT ON COLUMN "public"."web_contact_requests"."visitor_token" IS 'Identificador anónimo de primera parte que guarda el navegador. NO es un dato personal: no hay nombre, teléfono ni correo asociado hasta que la persona escribe por WhatsApp. Sostiene la pegajosidad (que quien vuelve caiga con el mismo asesor) y el freno de abuso.';
+
+
+
+COMMENT ON COLUMN "public"."web_contact_requests"."status" IS 'assigned = esperando confirmación · contacted = el asesor confirmó (a mano o por follow_up) · expired = se le pasó el tiempo, ya se reasignó · unassigned = no había ningún asesor con cupo, se mostró el número de respaldo · cancelled = lo cerró un admin. Las filas unassigned son la métrica más importante de la cola: cada una es un cliente que casi se pierde.';
+
+
+
+COMMENT ON COLUMN "public"."web_contact_requests"."is_direct" IS 'true = el visitante entró por el perfil público de ese asesor y lo eligió. No consume turno, no mueve el puntero de rotación y NUNCA vence ni se reasigna: si eligió a esa persona, es de esa persona.';
+
+
+
+COMMENT ON COLUMN "public"."web_contact_requests"."previous_request_id" IS 'Encadena las reasignaciones: si el asesor A dejó vencer, la fila nueva del asesor B apunta acá. Permite reconstruir «este cliente rebotó 2 veces antes de que alguien lo atendiera».';
+
+
+
+COMMENT ON COLUMN "public"."web_contact_requests"."contact_signal" IS 'Cuál de las dos señales cerró la solicitud: manual (el asesor tocó «Contacté») o follow_up (registró el primer seguimiento sobre el lead vinculado). No hay señal automática de WhatsApp — no hay integración con la API de Meta.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."web_events" (
+    "id" bigint NOT NULL,
+    "visitor_token" "text",
+    "event" "text" NOT NULL,
+    "path" "text",
+    "origen" "text",
+    "ref_id" "uuid",
+    "utm" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "web_events_event_chk" CHECK (("event" = ANY (ARRAY['page_view'::"text", 'vehiculo_view'::"text", 'contacto_click'::"text", 'guia_view'::"text", 'filtro_uso'::"text", 'asesor_view'::"text"]))),
+    CONSTRAINT "web_events_visitor_chk" CHECK ((("visitor_token" IS NULL) OR ("visitor_token" ~ '^[A-Za-z0-9_-]{16,64}$'::"text")))
+);
+
+
+ALTER TABLE "public"."web_events" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."web_events" IS 'Eventos del sitio, de primera parte. NO guarda IP, ni user agent, ni nada que identifique a una persona: solo el token anónimo del navegador. Es exactamente lo que declara la política de cookies, y esa coherencia es deliberada — la política describe lo que el código hace, no al revés.';
+
+
+
+ALTER TABLE "public"."web_events" ALTER COLUMN "id" ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME "public"."web_events_id_seq"
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."web_faqs" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "question" "text" NOT NULL,
+    "answer" "text" NOT NULL,
+    "category" "text" DEFAULT 'general'::"text" NOT NULL,
+    "is_published" boolean DEFAULT true NOT NULL,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "web_faqs_category_chk" CHECK (("category" = ANY (ARRAY['general'::"text", 'usa'::"text", 'china'::"text", 'oficina'::"text", 'pagos'::"text", 'legal'::"text"]))),
+    CONSTRAINT "web_faqs_q_not_blank_chk" CHECK (("btrim"("question") <> ''::"text"))
+);
+
+
+ALTER TABLE "public"."web_faqs" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."web_faqs" IS 'Preguntas frecuentes por categoría. Se renderizan además como JSON-LD (schema.org/FAQPage) para que Google las muestre desplegadas — es tráfico gratis para consultas del tipo "cuánto cuesta importar un auto a Bolivia".';
+
+
+
+CREATE OR REPLACE VIEW "public"."web_funnel_diario" WITH ("security_invoker"='true') AS
+ SELECT (("created_at" AT TIME ZONE 'America/La_Paz'::"text"))::"date" AS "dia",
+    "count"(*) FILTER (WHERE ("event" = 'page_view'::"text")) AS "visitas",
+    "count"(DISTINCT "visitor_token") AS "visitantes",
+    "count"(*) FILTER (WHERE ("event" = 'vehiculo_view'::"text")) AS "fichas_vistas",
+    "count"(*) FILTER (WHERE ("event" = 'guia_view'::"text")) AS "guias_leidas",
+    "count"(*) FILTER (WHERE ("event" = 'contacto_click'::"text")) AS "clics_contacto"
+   FROM "public"."web_events" "e"
+  GROUP BY ((("created_at" AT TIME ZONE 'America/La_Paz'::"text"))::"date");
+
+
+ALTER VIEW "public"."web_funnel_diario" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "public"."web_funnel_diario" IS 'Embudo por día en hora de Bolivia. Agrupar en America/La_Paz y no en UTC importa: en UTC-4 un día "cierra" a las 20:00 hora local y los números de la tarde se van al día siguiente.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."web_settings" (
+    "id" integer DEFAULT 1 NOT NULL,
+    "site_name" "text" DEFAULT 'El Importador de Vehículos'::"text" NOT NULL,
+    "site_tagline" "text",
+    "whatsapp_fallback" "text",
+    "office_address" "text",
+    "office_city" "text",
+    "office_hours" "text",
+    "facebook_url" "text" DEFAULT 'https://www.facebook.com/elimportadordevehiculos'::"text",
+    "tiktok_url" "text" DEFAULT 'https://www.tiktok.com/@elimportadorvehiculosbo'::"text",
+    "contact_ttl_minutes" integer DEFAULT 30 NOT NULL,
+    "sticky_days" integer DEFAULT 30 NOT NULL,
+    "max_open_requests_default" integer DEFAULT 3 NOT NULL,
+    "queue_enabled" boolean DEFAULT true NOT NULL,
+    "show_usa" boolean DEFAULT true NOT NULL,
+    "show_china" boolean DEFAULT true NOT NULL,
+    "show_office" boolean DEFAULT true NOT NULL,
+    "show_prices_bob" boolean DEFAULT true NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_by" "uuid",
+    "legal_business_name" "text",
+    "tax_id" "text",
+    CONSTRAINT "web_settings_max_open_chk" CHECK ((("max_open_requests_default" >= 1) AND ("max_open_requests_default" <= 50))),
+    CONSTRAINT "web_settings_singleton" CHECK (("id" = 1)),
+    CONSTRAINT "web_settings_sticky_chk" CHECK ((("sticky_days" >= 0) AND ("sticky_days" <= 365))),
+    CONSTRAINT "web_settings_ttl_chk" CHECK ((("contact_ttl_minutes" >= 5) AND ("contact_ttl_minutes" <= 1440))),
+    CONSTRAINT "web_settings_whatsapp_chk" CHECK ((("whatsapp_fallback" IS NULL) OR ("whatsapp_fallback" ~ '^\+?[0-9]{8,15}$'::"text")))
+);
+
+
+ALTER TABLE "public"."web_settings" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."web_settings" IS 'Ajustes del sitio público, fila única (id = 1), gestionados por admin/owner desde /configuracion. Separado de app_settings a propósito: app_settings es el motor del cotizador y lo tocan las fórmulas versionadas; esto es contenido y política de la web.';
+
+
+
+COMMENT ON COLUMN "public"."web_settings"."whatsapp_fallback" IS 'Número que atiende cuando la cola de asesores no puede asignar a nadie (todos ocupados, todos no disponibles, o queue_enabled = false). Sin él, un visitante en esa situación se queda sin a quién escribir.';
+
+
+
+COMMENT ON COLUMN "public"."web_settings"."contact_ttl_minutes" IS 'Minutos que tiene un asesor para confirmar que contactó, antes de que la solicitud venza y se reasigne al siguiente de la cola. Default 30.';
+
+
+
+COMMENT ON COLUMN "public"."web_settings"."sticky_days" IS 'Días durante los cuales un visitante que vuelve cae con el MISMO asesor en vez de consumir un turno nuevo. 0 desactiva la pegajosidad (cada clic sortea de nuevo). Default 30.';
+
+
+
+COMMENT ON COLUMN "public"."web_settings"."legal_business_name" IS 'Razón social completa, tal como está inscrita. La usan el aviso legal, los términos de uso y la política de privacidad. Es lo único que identifica al responsable del tratamiento de datos.';
+
+
+
+COMMENT ON COLUMN "public"."web_settings"."tax_id" IS 'NIT. Solo para las páginas legales. No es un dato sensible: figura en toda factura que emite la empresa.';
+
+
+
+CREATE OR REPLACE VIEW "public"."web_queue_status" WITH ("security_invoker"='true') AS
+ SELECT "q"."advisor_id",
+    "p"."full_name",
+    "p"."avatar_url",
+    "q"."is_enabled",
+    "q"."is_available",
+    ("p"."public_whatsapp" IS NOT NULL) AS "tiene_whatsapp_publico",
+    "p"."is_public_profile",
+    "q"."last_assigned_at",
+    "q"."assigned_total",
+    "q"."contacted_total",
+    "q"."expired_total",
+    ( SELECT "count"(*) AS "count"
+           FROM "public"."web_contact_requests" "r"
+          WHERE (("r"."advisor_id" = "q"."advisor_id") AND ("r"."status" = 'assigned'::"text") AND (NOT "r"."is_direct"))) AS "abiertas",
+    COALESCE("q"."max_open_requests", ( SELECT "ws"."max_open_requests_default"
+           FROM "public"."web_settings" "ws"
+          WHERE ("ws"."id" = 1))) AS "cupo",
+        CASE
+            WHEN ("q"."assigned_total" = 0) THEN NULL::numeric
+            ELSE "round"(((100.0 * ("q"."contacted_total")::numeric) / ("q"."assigned_total")::numeric), 1)
+        END AS "tasa_contacto_pct"
+   FROM ("public"."web_advisor_queue" "q"
+     JOIN "public"."profiles" "p" ON (("p"."id" = "q"."advisor_id")))
+  WHERE ("p"."is_active" AND (NOT "p"."is_blocked"));
+
+
+ALTER VIEW "public"."web_queue_status" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "public"."web_queue_status" IS 'Tablero de la cola para /configuracion y para el dashboard del dueño. tasa_contacto_pct es la métrica que importa: un asesor con 40 asignados y 12 contactados está dejando ir clientes, y eso no se ve en ninguna otra pantalla del CRM.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."web_testimonials" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "client_name" "text" NOT NULL,
+    "city" "text",
+    "quote" "text" NOT NULL,
+    "vehicle_label" "text",
+    "photo_url" "text",
+    "lead_id" "uuid",
+    "is_published" boolean DEFAULT false NOT NULL,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "created_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "web_testimonials_quote_not_blank_chk" CHECK (("btrim"("quote") <> ''::"text"))
+);
+
+
+ALTER TABLE "public"."web_testimonials" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."web_testimonials" IS 'Testimonios reales de clientes. lead_id es opcional y sirve para poder rastrear de quién salió; is_published arranca en false porque publicar el nombre de un cliente exige su permiso — es dato personal, no material de marketing de libre disposición.';
+
+
+
+CREATE OR REPLACE VIEW "web"."ajustes" AS
+ SELECT "site_name" AS "nombre",
+    "site_tagline" AS "lema",
+    "whatsapp_fallback" AS "whatsapp",
+    "office_address" AS "direccion",
+    "office_city" AS "ciudad",
+    "office_hours" AS "horario",
+    "facebook_url" AS "facebook",
+    "tiktok_url" AS "tiktok",
+    "show_prices_bob" AS "mostrar_bob",
+    "legal_business_name" AS "razon_social",
+    "tax_id" AS "nit"
+   FROM "public"."web_settings" "w"
+  WHERE ("id" = 1);
+
+
+ALTER VIEW "web"."ajustes" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "web"."ajustes" IS 'Subconjunto de web_settings que el sitio puede leer sin autenticarse. Deja afuera los parámetros de la cola (TTL, sticky, cupos): son política interna y no le incumben al navegador.';
+
+
+
+CREATE OR REPLACE VIEW "web"."asesores" AS
+ SELECT "id",
+    "handle",
+    "full_name" AS "nombre",
+    "avatar_url" AS "avatar",
+    "public_title" AS "cargo",
+    "bio",
+    "public_whatsapp" AS "whatsapp",
+    "public_specialties" AS "especialidades",
+    "public_started_at" AS "desde",
+    "social_fb" AS "facebook",
+    "social_tiktok" AS "tiktok",
+    "public_sort_order" AS "orden"
+   FROM "public"."profiles" "p"
+  WHERE ("is_public_profile" AND "is_active" AND (NOT "is_blocked") AND ("handle" IS NOT NULL) AND ("role" = 'advisor'::"public"."user_role"));
+
+
+ALTER VIEW "web"."asesores" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "web"."asesores" IS 'Asesores con ficha pública. Cinco condiciones: opt-in explícito, activo, no bloqueado, con handle (la URL /a/<handle>) y rol advisor. Un dueño o admin NO aparece acá aunque prenda is_public_profile: la web publica a quien vende. Nunca sale email ni profiles.phone.';
+
+
+
+CREATE OR REPLACE VIEW "web"."faqs" AS
+ SELECT "question" AS "pregunta",
+    "answer" AS "respuesta",
+    "category" AS "categoria",
+    "sort_order" AS "orden"
+   FROM "public"."web_faqs" "f"
+  WHERE "is_published";
+
+
+ALTER VIEW "web"."faqs" OWNER TO "postgres";
+
+
+CREATE OR REPLACE VIEW "web"."guias" AS
+ SELECT "a"."slug",
+    "a"."title" AS "titulo",
+    "a"."excerpt" AS "resumen",
+    "a"."body_md" AS "cuerpo",
+    "a"."cover_url" AS "portada",
+    "a"."category" AS "categoria",
+    "a"."reading_minutes" AS "minutos",
+    "a"."seo_title",
+    "a"."seo_description",
+    "a"."published_at" AS "publicado_en",
+    "a"."sort_order" AS "orden",
+    "p"."full_name" AS "autor",
+    "p"."avatar_url" AS "autor_avatar",
+    "p"."handle" AS "autor_handle"
+   FROM ("public"."web_articles" "a"
+     LEFT JOIN "public"."profiles" "p" ON (("p"."id" = "a"."author_id")))
+  WHERE "a"."is_published";
+
+
+ALTER VIEW "web"."guias" OWNER TO "postgres";
+
+
+CREATE OR REPLACE VIEW "web"."testimonios" AS
+ SELECT "client_name" AS "cliente",
+    "city" AS "ciudad",
+    "quote" AS "texto",
+    "vehicle_label" AS "vehiculo",
+    "photo_url" AS "foto",
+    "sort_order" AS "orden"
+   FROM "public"."web_testimonials" "t"
+  WHERE "is_published";
+
+
+ALTER VIEW "web"."testimonios" OWNER TO "postgres";
+
+
+CREATE OR REPLACE VIEW "web"."vehiculos_china" AS
+ SELECT 'china'::"text" AS "origen",
+    "c"."id",
+    "c"."public_slug" AS "slug",
+    COALESCE(
+        CASE
+            WHEN (("c"."brand" IS NOT NULL) AND ("c"."model" IS NOT NULL) AND ("c"."model" ~~* (('%'::"text" || "c"."brand") || '%'::"text"))) THEN "c"."model"
+            WHEN (("c"."brand" IS NOT NULL) AND ("c"."model" IS NOT NULL)) THEN (("c"."brand" || ' '::"text") || "c"."model")
+            ELSE COALESCE("c"."model", "c"."brand")
+        END, "c"."description") AS "titulo",
+    "c"."year" AS "anio",
+    NULL::"text" AS "color",
+        CASE
+            WHEN ("c"."condition" = 'used'::"text") THEN "c"."mileage_km"
+            ELSE NULL::integer
+        END AS "km",
+    "public"."transmission_type_label"("c"."transmission") AS "transmision",
+    ("c"."fuel_type")::"text" AS "combustible",
+    "public"."catalog_body_style_label"("c"."body_style") AS "carroceria",
+    "public"."catalog_drivetrain_label"("c"."drivetrain") AS "traccion",
+        CASE
+            WHEN ("c"."displacement_cc" IS NOT NULL) THEN (("round"((("c"."displacement_cc")::numeric / (1000)::numeric), 1))::"text" || 'L'::"text")
+            ELSE NULL::"text"
+        END AS "motor",
+    NULL::"text" AS "cilindros",
+    "public"."catalog_body_style_label"("c"."body_style") AS "tipo",
+    "c"."public_price_usd" AS "precio_usd",
+    NULL::numeric(14,2) AS "precio_bob",
+    "c"."public_price_note" AS "precio_nota",
+    NULL::numeric(14,2) AS "compra_inmediata_usd",
+    NULL::numeric(14,2) AS "valor_mercado_usa_usd",
+    "c"."public_highlight" AS "destacado",
+    NULL::"text" AS "lote",
+    NULL::"text" AS "ubicacion",
+    NULL::"date" AS "fecha_subasta",
+    NULL::timestamp with time zone AS "fin_subasta_utc",
+    NULL::"text" AS "estado_subasta",
+    NULL::"text"[] AS "banderas_subasta",
+    NULL::"text" AS "dano_principal",
+    NULL::"text" AS "dano_secundario",
+    NULL::"text" AS "codigo_titulo",
+    NULL::boolean AS "enciende_y_anda",
+    NULL::boolean AS "tiene_llave",
+    NULL::"text" AS "nota_subasta",
+    NULL::"text" AS "vin_parcial",
+    ( SELECT "i"."url"
+           FROM "public"."catalog_vehicle_images" "i"
+          WHERE ("i"."catalog_vehicle_id" = "c"."id")
+          ORDER BY "i"."sort_order", "i"."created_at"
+         LIMIT 1) AS "imagen",
+    COALESCE(( SELECT "array_agg"("i"."url" ORDER BY "i"."sort_order", "i"."created_at") AS "array_agg"
+           FROM "public"."catalog_vehicle_images" "i"
+          WHERE ("i"."catalog_vehicle_id" = "c"."id")), '{}'::"text"[]) AS "imagenes",
+    "cc"."name" AS "categoria",
+    "c"."description" AS "descripcion",
+    "c"."condition" AS "condicion",
+    NULL::boolean AS "negociable",
+    NULL::boolean AS "acepta_permuta",
+    "c"."created_at" AS "publicado_en",
+    "c"."updated_at" AS "actualizado_en",
+    "c"."brand" AS "marca",
+    "c"."model" AS "modelo"
+   FROM ("public"."catalog_vehicles" "c"
+     JOIN "public"."catalog_categories" "cc" ON (("cc"."id" = "c"."category_id")))
+  WHERE ("c"."is_public" AND "c"."is_active" AND "cc"."is_active" AND ( SELECT "ws"."show_china"
+           FROM "public"."web_settings" "ws"
+          WHERE ("ws"."id" = 1)));
+
+
+ALTER VIEW "web"."vehiculos_china" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "web"."vehiculos_china" IS 'Catálogo China publicado. Ficha técnica con labels en español, heredada de 20260901070000 (ver esa migración antes de tocar las expresiones). Desde 20260902010000 expone además marca y modelo, al final, para el filtro por marca del catálogo público. NO expone fob_usd ni purchase_price_china: son costo de compra.';
+
+
+
+CREATE OR REPLACE VIEW "web"."vehiculos_oficina" AS
+ SELECT 'oficina'::"text" AS "origen",
+    "id",
+    "public_slug" AS "slug",
+    "title" AS "titulo",
+    "year" AS "anio",
+    "color",
+    "mileage_km" AS "km",
+    ("transmission")::"text" AS "transmision",
+    ("fuel_type")::"text" AS "combustible",
+    "body_style" AS "carroceria",
+    "drivetrain" AS "traccion",
+    "engine_type" AS "motor",
+    NULL::"text" AS "cilindros",
+    NULL::"text" AS "tipo",
+    "price_usd" AS "precio_usd",
+        CASE
+            WHEN ( SELECT "ws"."show_prices_bob"
+               FROM "public"."web_settings" "ws"
+              WHERE ("ws"."id" = 1)) THEN "price_bob"
+            ELSE NULL::numeric(14,2)
+        END AS "precio_bob",
+    NULL::"text" AS "precio_nota",
+    NULL::numeric(14,2) AS "compra_inmediata_usd",
+    NULL::numeric(14,2) AS "valor_mercado_usa_usd",
+    "public_highlight" AS "destacado",
+    NULL::"text" AS "lote",
+    "location" AS "ubicacion",
+    NULL::"date" AS "fecha_subasta",
+    NULL::timestamp with time zone AS "fin_subasta_utc",
+    NULL::"text" AS "estado_subasta",
+    NULL::"text"[] AS "banderas_subasta",
+    NULL::"text" AS "dano_principal",
+    NULL::"text" AS "dano_secundario",
+    NULL::"text" AS "codigo_titulo",
+    NULL::boolean AS "enciende_y_anda",
+    NULL::boolean AS "tiene_llave",
+    NULL::"text" AS "nota_subasta",
+        CASE
+            WHEN (("vin" IS NULL) OR ("length"("vin") < 8)) THEN NULL::"text"
+            ELSE (("left"("vin", 3) || '·····'::"text") || "right"("vin", 4))
+        END AS "vin_parcial",
+    ( SELECT "i"."url"
+           FROM "public"."office_vehicle_images" "i"
+          WHERE ("i"."office_vehicle_id" = "o"."id")
+          ORDER BY "i"."sort_order", "i"."created_at"
+         LIMIT 1) AS "imagen",
+    COALESCE(( SELECT "array_agg"("i"."url" ORDER BY "i"."sort_order", "i"."created_at") AS "array_agg"
+           FROM "public"."office_vehicle_images" "i"
+          WHERE ("i"."office_vehicle_id" = "o"."id")), '{}'::"text"[]) AS "imagenes",
+    NULL::"text" AS "categoria",
+    "description" AS "descripcion",
+    "condition" AS "condicion",
+    "is_negotiable" AS "negociable",
+    "accepts_trade_in" AS "acepta_permuta",
+    COALESCE("published_at", "created_at") AS "publicado_en",
+    "updated_at" AS "actualizado_en",
+    "brand" AS "marca",
+    "model" AS "modelo"
+   FROM "public"."office_vehicles" "o"
+  WHERE ("is_public" AND "is_active" AND ("status" = 'available'::"text") AND ( SELECT "ws"."show_office"
+           FROM "public"."web_settings" "ws"
+          WHERE ("ws"."id" = 1)));
+
+
+ALTER VIEW "web"."vehiculos_oficina" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "web"."vehiculos_oficina" IS 'Vehículos en oficina listos para compra directa. Solo status = available: reservado o vendido sale de la web solo, sin que nadie despublique nada. min_price_usd (el piso de negociación) y sold_price_usd jamás salen.';
+
+
+
+CREATE OR REPLACE VIEW "web"."vehiculos_usa" AS
+ SELECT 'usa'::"text" AS "origen",
+    "v"."id",
+    "v"."public_slug" AS "slug",
+    "v"."name" AS "titulo",
+    "v"."year" AS "anio",
+    "v"."color",
+    "v"."mileage" AS "km",
+    ("v"."transmission")::"text" AS "transmision",
+    "v"."fuel_type" AS "combustible",
+    "v"."body_style" AS "carroceria",
+    "v"."drivetrain" AS "traccion",
+    "v"."engine_type" AS "motor",
+    "v"."cylinders" AS "cilindros",
+    "v"."vehicle_type" AS "tipo",
+    "v"."public_price_usd" AS "precio_usd",
+    NULL::numeric(14,2) AS "precio_bob",
+    "v"."public_price_note" AS "precio_nota",
+    "v"."buy_now_price" AS "compra_inmediata_usd",
+    "v"."estimated_retail_value" AS "valor_mercado_usa_usd",
+    "v"."public_highlight" AS "destacado",
+    "v"."lot" AS "lote",
+    "v"."location" AS "ubicacion",
+    "v"."auction_date" AS "fecha_subasta",
+    "v"."auction_end_utc" AS "fin_subasta_utc",
+    ("v"."sale_status")::"text" AS "estado_subasta",
+    "v"."sale_flags" AS "banderas_subasta",
+    "v"."primary_damage" AS "dano_principal",
+    "v"."secondary_damage" AS "dano_secundario",
+    "v"."title_code" AS "codigo_titulo",
+    "v"."run_and_drive" AS "enciende_y_anda",
+    "v"."has_key" AS "tiene_llave",
+    "v"."auction_note" AS "nota_subasta",
+        CASE
+            WHEN (("v"."vin" IS NULL) OR ("length"("v"."vin") < 8)) THEN NULL::"text"
+            ELSE (("left"("v"."vin", 3) || '·····'::"text") || "right"("v"."vin", 4))
+        END AS "vin_parcial",
+    "v"."image_url" AS "imagen",
+    "array_remove"(ARRAY["v"."image_url", "v"."image_url_2", "v"."image_url_3", "v"."image_url_4", "v"."image_url_5"], NULL::"text") AS "imagenes",
+    NULL::"text" AS "categoria",
+    NULL::"text" AS "descripcion",
+    NULL::"text" AS "condicion",
+    NULL::boolean AS "negociable",
+    NULL::boolean AS "acepta_permuta",
+    "v"."created_at" AS "publicado_en",
+    "v"."updated_at" AS "actualizado_en",
+    "v"."brand" AS "marca",
+    "v"."model" AS "modelo"
+   FROM ("public"."vehicles" "v"
+     JOIN "public"."vehicle_states" "s" ON (("s"."id" = "v"."current_state_id")))
+  WHERE ("v"."is_public" AND ("v"."deleted_at" IS NULL) AND "s"."is_public_listing" AND "s"."is_active" AND ( SELECT "ws"."show_usa"
+           FROM "public"."web_settings" "ws"
+          WHERE ("ws"."id" = 1)));
+
+
+ALTER VIEW "web"."vehiculos_usa" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "web"."vehiculos_usa" IS 'Vehículos de subasta en EE.UU. visibles en la web. Tres condiciones a la vez: el vehículo marcado is_public, su estado actual marcado is_public_listing, y el interruptor global web_settings.show_usa. El VIN sale enmascarado.';
+
+
+
+CREATE OR REPLACE VIEW "web"."vehiculos" AS
+ SELECT "vehiculos_usa"."origen",
+    "vehiculos_usa"."id",
+    "vehiculos_usa"."slug",
+    "vehiculos_usa"."titulo",
+    "vehiculos_usa"."anio",
+    "vehiculos_usa"."color",
+    "vehiculos_usa"."km",
+    "vehiculos_usa"."transmision",
+    "vehiculos_usa"."combustible",
+    "vehiculos_usa"."carroceria",
+    "vehiculos_usa"."traccion",
+    "vehiculos_usa"."motor",
+    "vehiculos_usa"."cilindros",
+    "vehiculos_usa"."tipo",
+    "vehiculos_usa"."precio_usd",
+    "vehiculos_usa"."precio_bob",
+    "vehiculos_usa"."precio_nota",
+    "vehiculos_usa"."compra_inmediata_usd",
+    "vehiculos_usa"."valor_mercado_usa_usd",
+    "vehiculos_usa"."destacado",
+    "vehiculos_usa"."lote",
+    "vehiculos_usa"."ubicacion",
+    "vehiculos_usa"."fecha_subasta",
+    "vehiculos_usa"."fin_subasta_utc",
+    "vehiculos_usa"."estado_subasta",
+    "vehiculos_usa"."banderas_subasta",
+    "vehiculos_usa"."dano_principal",
+    "vehiculos_usa"."dano_secundario",
+    "vehiculos_usa"."codigo_titulo",
+    "vehiculos_usa"."enciende_y_anda",
+    "vehiculos_usa"."tiene_llave",
+    "vehiculos_usa"."nota_subasta",
+    "vehiculos_usa"."vin_parcial",
+    "vehiculos_usa"."imagen",
+    "vehiculos_usa"."imagenes",
+    "vehiculos_usa"."categoria",
+    "vehiculos_usa"."descripcion",
+    "vehiculos_usa"."condicion",
+    "vehiculos_usa"."negociable",
+    "vehiculos_usa"."acepta_permuta",
+    "vehiculos_usa"."publicado_en",
+    "vehiculos_usa"."actualizado_en",
+    "vehiculos_usa"."marca",
+    "vehiculos_usa"."modelo"
+   FROM "web"."vehiculos_usa"
+UNION ALL
+ SELECT "vehiculos_china"."origen",
+    "vehiculos_china"."id",
+    "vehiculos_china"."slug",
+    "vehiculos_china"."titulo",
+    "vehiculos_china"."anio",
+    "vehiculos_china"."color",
+    "vehiculos_china"."km",
+    "vehiculos_china"."transmision",
+    "vehiculos_china"."combustible",
+    "vehiculos_china"."carroceria",
+    "vehiculos_china"."traccion",
+    "vehiculos_china"."motor",
+    "vehiculos_china"."cilindros",
+    "vehiculos_china"."tipo",
+    "vehiculos_china"."precio_usd",
+    "vehiculos_china"."precio_bob",
+    "vehiculos_china"."precio_nota",
+    "vehiculos_china"."compra_inmediata_usd",
+    "vehiculos_china"."valor_mercado_usa_usd",
+    "vehiculos_china"."destacado",
+    "vehiculos_china"."lote",
+    "vehiculos_china"."ubicacion",
+    "vehiculos_china"."fecha_subasta",
+    "vehiculos_china"."fin_subasta_utc",
+    "vehiculos_china"."estado_subasta",
+    "vehiculos_china"."banderas_subasta",
+    "vehiculos_china"."dano_principal",
+    "vehiculos_china"."dano_secundario",
+    "vehiculos_china"."codigo_titulo",
+    "vehiculos_china"."enciende_y_anda",
+    "vehiculos_china"."tiene_llave",
+    "vehiculos_china"."nota_subasta",
+    "vehiculos_china"."vin_parcial",
+    "vehiculos_china"."imagen",
+    "vehiculos_china"."imagenes",
+    "vehiculos_china"."categoria",
+    "vehiculos_china"."descripcion",
+    "vehiculos_china"."condicion",
+    "vehiculos_china"."negociable",
+    "vehiculos_china"."acepta_permuta",
+    "vehiculos_china"."publicado_en",
+    "vehiculos_china"."actualizado_en",
+    "vehiculos_china"."marca",
+    "vehiculos_china"."modelo"
+   FROM "web"."vehiculos_china"
+UNION ALL
+ SELECT "vehiculos_oficina"."origen",
+    "vehiculos_oficina"."id",
+    "vehiculos_oficina"."slug",
+    "vehiculos_oficina"."titulo",
+    "vehiculos_oficina"."anio",
+    "vehiculos_oficina"."color",
+    "vehiculos_oficina"."km",
+    "vehiculos_oficina"."transmision",
+    "vehiculos_oficina"."combustible",
+    "vehiculos_oficina"."carroceria",
+    "vehiculos_oficina"."traccion",
+    "vehiculos_oficina"."motor",
+    "vehiculos_oficina"."cilindros",
+    "vehiculos_oficina"."tipo",
+    "vehiculos_oficina"."precio_usd",
+    "vehiculos_oficina"."precio_bob",
+    "vehiculos_oficina"."precio_nota",
+    "vehiculos_oficina"."compra_inmediata_usd",
+    "vehiculos_oficina"."valor_mercado_usa_usd",
+    "vehiculos_oficina"."destacado",
+    "vehiculos_oficina"."lote",
+    "vehiculos_oficina"."ubicacion",
+    "vehiculos_oficina"."fecha_subasta",
+    "vehiculos_oficina"."fin_subasta_utc",
+    "vehiculos_oficina"."estado_subasta",
+    "vehiculos_oficina"."banderas_subasta",
+    "vehiculos_oficina"."dano_principal",
+    "vehiculos_oficina"."dano_secundario",
+    "vehiculos_oficina"."codigo_titulo",
+    "vehiculos_oficina"."enciende_y_anda",
+    "vehiculos_oficina"."tiene_llave",
+    "vehiculos_oficina"."nota_subasta",
+    "vehiculos_oficina"."vin_parcial",
+    "vehiculos_oficina"."imagen",
+    "vehiculos_oficina"."imagenes",
+    "vehiculos_oficina"."categoria",
+    "vehiculos_oficina"."descripcion",
+    "vehiculos_oficina"."condicion",
+    "vehiculos_oficina"."negociable",
+    "vehiculos_oficina"."acepta_permuta",
+    "vehiculos_oficina"."publicado_en",
+    "vehiculos_oficina"."actualizado_en",
+    "vehiculos_oficina"."marca",
+    "vehiculos_oficina"."modelo"
+   FROM "web"."vehiculos_oficina";
+
+
+ALTER VIEW "web"."vehiculos" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "web"."vehiculos" IS 'Todo el inventario público en una sola forma, discriminado por la columna "origen" (usa | china | oficina). La consumen la portada, el buscador y el perfil de cada asesor.';
+
+
+
 ALTER TABLE ONLY "public"."audit_logs" ALTER COLUMN "id" SET DEFAULT "nextval"('"public"."audit_logs_id_seq"'::"regclass");
 
 
@@ -7001,6 +11661,11 @@ ALTER TABLE ONLY "public"."catalog_categories"
 
 
 
+ALTER TABLE ONLY "public"."catalog_vehicle_files"
+    ADD CONSTRAINT "catalog_vehicle_files_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."catalog_vehicle_images"
     ADD CONSTRAINT "catalog_vehicle_images_pkey" PRIMARY KEY ("id");
 
@@ -7008,6 +11673,26 @@ ALTER TABLE ONLY "public"."catalog_vehicle_images"
 
 ALTER TABLE ONLY "public"."catalog_vehicles"
     ADD CONSTRAINT "catalog_vehicles_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."chat_conversation_members"
+    ADD CONSTRAINT "chat_conversation_members_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."chat_conversation_members"
+    ADD CONSTRAINT "chat_conversation_members_unq" UNIQUE ("conversation_id", "member_id");
+
+
+
+ALTER TABLE ONLY "public"."chat_conversations"
+    ADD CONSTRAINT "chat_conversations_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."chat_messages"
+    ADD CONSTRAINT "chat_messages_pkey" PRIMARY KEY ("id");
 
 
 
@@ -7141,8 +11826,38 @@ ALTER TABLE ONLY "public"."lead_favorites"
 
 
 
+ALTER TABLE ONLY "public"."lead_origins"
+    ADD CONSTRAINT "lead_origins_key_key" UNIQUE ("key");
+
+
+
+ALTER TABLE ONLY "public"."lead_origins"
+    ADD CONSTRAINT "lead_origins_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."lead_phones"
     ADD CONSTRAINT "lead_phones_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."lead_portal_access"
+    ADD CONSTRAINT "lead_portal_access_code_key" UNIQUE ("access_code");
+
+
+
+ALTER TABLE ONLY "public"."lead_portal_access"
+    ADD CONSTRAINT "lead_portal_access_pkey" PRIMARY KEY ("lead_id");
+
+
+
+ALTER TABLE ONLY "public"."lead_strikethroughs"
+    ADD CONSTRAINT "lead_strikethroughs_lead_id_user_id_key" UNIQUE ("lead_id", "user_id");
+
+
+
+ALTER TABLE ONLY "public"."lead_strikethroughs"
+    ADD CONSTRAINT "lead_strikethroughs_pkey" PRIMARY KEY ("id");
 
 
 
@@ -7261,6 +11976,11 @@ ALTER TABLE ONLY "public"."push_subscriptions"
 
 
 
+ALTER TABLE ONLY "public"."quote_formula_versions"
+    ADD CONSTRAINT "qfv_id_source_uq" UNIQUE ("id", "import_source");
+
+
+
 ALTER TABLE ONLY "public"."quote_attachments"
     ADD CONSTRAINT "quote_attachments_pkey" PRIMARY KEY ("id");
 
@@ -7288,6 +12008,11 @@ ALTER TABLE ONLY "public"."quote_favorites"
 
 ALTER TABLE ONLY "public"."quote_favorites"
     ADD CONSTRAINT "quote_favorites_quote_id_user_id_key" UNIQUE ("quote_id", "user_id");
+
+
+
+ALTER TABLE ONLY "public"."quote_formula_versions"
+    ADD CONSTRAINT "quote_formula_versions_pkey" PRIMARY KEY ("id");
 
 
 
@@ -7341,6 +12066,11 @@ ALTER TABLE ONLY "public"."sales"
 
 
 
+ALTER TABLE ONLY "public"."share_templates"
+    ADD CONSTRAINT "share_templates_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."shipment_vehicles"
     ADD CONSTRAINT "shipment_vehicles_pkey" PRIMARY KEY ("id");
 
@@ -7348,6 +12078,11 @@ ALTER TABLE ONLY "public"."shipment_vehicles"
 
 ALTER TABLE ONLY "public"."shipments"
     ADD CONSTRAINT "shipments_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."tasks"
+    ADD CONSTRAINT "tasks_pkey" PRIMARY KEY ("id");
 
 
 
@@ -7481,6 +12216,56 @@ ALTER TABLE ONLY "public"."vehicles"
 
 
 
+ALTER TABLE ONLY "public"."visited_items"
+    ADD CONSTRAINT "visited_items_pkey" PRIMARY KEY ("user_id", "kind", "entity_id");
+
+
+
+ALTER TABLE ONLY "public"."web_advisor_queue"
+    ADD CONSTRAINT "web_advisor_queue_pkey" PRIMARY KEY ("advisor_id");
+
+
+
+ALTER TABLE ONLY "public"."web_articles"
+    ADD CONSTRAINT "web_articles_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."web_articles"
+    ADD CONSTRAINT "web_articles_slug_key" UNIQUE ("slug");
+
+
+
+ALTER TABLE ONLY "public"."web_contact_requests"
+    ADD CONSTRAINT "web_contact_requests_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."web_contact_requests"
+    ADD CONSTRAINT "web_contact_requests_ref_code_key" UNIQUE ("ref_code");
+
+
+
+ALTER TABLE ONLY "public"."web_events"
+    ADD CONSTRAINT "web_events_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."web_faqs"
+    ADD CONSTRAINT "web_faqs_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."web_settings"
+    ADD CONSTRAINT "web_settings_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."web_testimonials"
+    ADD CONSTRAINT "web_testimonials_pkey" PRIMARY KEY ("id");
+
+
+
 CREATE UNIQUE INDEX "customs_declaration_vehicles_active_vehicle_uq" ON "public"."customs_declaration_vehicles" USING "btree" ("vehicle_id") WHERE ("removed_at" IS NULL);
 
 
@@ -7509,7 +12294,31 @@ CREATE INDEX "idx_catalog_vehicles_active" ON "public"."catalog_vehicles" USING 
 
 
 
+CREATE INDEX "idx_catalog_vehicles_body_style" ON "public"."catalog_vehicles" USING "btree" ("body_style");
+
+
+
+CREATE INDEX "idx_catalog_vehicles_brand" ON "public"."catalog_vehicles" USING "btree" ("brand");
+
+
+
 CREATE INDEX "idx_catalog_vehicles_category" ON "public"."catalog_vehicles" USING "btree" ("category_id");
+
+
+
+CREATE INDEX "idx_catalog_vehicles_condition" ON "public"."catalog_vehicles" USING "btree" ("condition");
+
+
+
+CREATE UNIQUE INDEX "idx_catalog_vehicles_public_slug" ON "public"."catalog_vehicles" USING "btree" ("public_slug");
+
+
+
+CREATE INDEX "idx_catalog_vehicles_web" ON "public"."catalog_vehicles" USING "btree" ("is_public", "is_active");
+
+
+
+CREATE INDEX "idx_catalog_vehicles_year" ON "public"."catalog_vehicles" USING "btree" ("year");
 
 
 
@@ -7518,6 +12327,101 @@ CREATE INDEX "idx_ccc_category" ON "public"."contact_company_categories" USING "
 
 
 CREATE INDEX "idx_ccc_company" ON "public"."contact_company_categories" USING "btree" ("company_id");
+
+
+
+CREATE INDEX "idx_chat_conversation_members_member" ON "public"."chat_conversation_members" USING "btree" ("member_id");
+
+
+
+CREATE INDEX "idx_chat_conversations_created_by" ON "public"."chat_conversations" USING "btree" ("created_by");
+
+
+
+CREATE UNIQUE INDEX "idx_chat_conversations_everyone" ON "public"."chat_conversations" USING "btree" ("is_everyone") WHERE "is_everyone";
+
+
+
+CREATE INDEX "idx_chat_messages_conversation" ON "public"."chat_messages" USING "btree" ("conversation_id", "created_at" DESC) WHERE ("deleted_at" IS NULL);
+
+
+
+CREATE INDEX "idx_chat_messages_event" ON "public"."chat_messages" USING "btree" ("event_id") WHERE ("event_id" IS NOT NULL);
+
+
+
+COMMENT ON INDEX "public"."idx_chat_messages_event" IS 'NO es unico, a proposito: events preexiste al chat y postear un evento ya
+  existente en un segundo chat es plausible. Ese razonamiento sigue en pie,
+  pero venia con un "no cuesta nada dejarlo abierto" que el incidente del
+  2026-09-04 desmintio: costo la posibilidad de plantar una ficha apuntando a
+  cualquier evento y autoconcederse lectura. Lo que valida QUIEN puede apuntar
+  a que no es este indice -- es el WITH CHECK de "chat_messages: insertar" mas
+  can_access_event (20260904070000). Un indice unico habria limitado a una
+  ficha por evento sin preguntar de quien, que es la pregunta que importaba.';
+
+
+
+CREATE INDEX "idx_chat_messages_lead" ON "public"."chat_messages" USING "btree" ("lead_id") WHERE ("lead_id" IS NOT NULL);
+
+
+
+COMMENT ON INDEX "public"."idx_chat_messages_lead" IS 'NO es único: mismo criterio que idx_chat_messages_event/vehicle. A
+  diferencia de esos dos, además no hay ninguna mitad (C) -- ver la cabecera
+  del archivo.';
+
+
+
+CREATE INDEX "idx_chat_messages_quote" ON "public"."chat_messages" USING "btree" ("quote_id") WHERE ("quote_id" IS NOT NULL);
+
+
+
+COMMENT ON INDEX "public"."idx_chat_messages_quote" IS 'NO es único: mismo criterio que idx_chat_messages_event/vehicle.';
+
+
+
+CREATE INDEX "idx_chat_messages_reply_to" ON "public"."chat_messages" USING "btree" ("reply_to_message_id") WHERE ("reply_to_message_id" IS NOT NULL);
+
+
+
+COMMENT ON INDEX "public"."idx_chat_messages_reply_to" IS 'NO es único: responder al mismo mensaje desde varios envíos es válido,
+  mismo criterio que idx_chat_messages_event/vehicle/lead/quote.';
+
+
+
+CREATE UNIQUE INDEX "idx_chat_messages_task" ON "public"."chat_messages" USING "btree" ("task_id") WHERE (("task_id" IS NOT NULL) AND ("deleted_at" IS NULL));
+
+
+
+COMMENT ON INDEX "public"."idx_chat_messages_task" IS 'Unico parcial: una tarea tiene A LO SUMO una ficha de origen viva. El
+  deleted_at en el predicado evita quemar el task_id para siempre al borrar
+  (suave) la ficha. OJO: esto es un invariante de MODELO, no un control de
+  seguridad -- durante el incidente del 2026-09-04 fue lo unico que limito el
+  alcance del ataque de tareas (solo las que no tenian ficha viva), y no lo
+  cerro. El control es el WITH CHECK de "chat_messages: insertar" mas
+  can_access_task.';
+
+
+
+CREATE INDEX "idx_chat_messages_task_any" ON "public"."chat_messages" USING "btree" ("task_id") WHERE ("task_id" IS NOT NULL);
+
+
+
+COMMENT ON INDEX "public"."idx_chat_messages_task_any" IS 'Responde "¿esta tarea tuvo ALGUNA VEZ una ficha?" -- la pregunta de
+  is_standalone_task (20260905020000), que a proposito no filtra por
+  deleted_at y por eso no puede usar idx_chat_messages_task (unico parcial
+  sobre deleted_at IS NULL). No es un invariante ni un control de seguridad:
+  es solo el indice que evita el Seq Scan medido. El invariante de "una ficha
+  viva por tarea" sigue siendo el otro indice, y el control de seguridad sigue
+  siendo el WITH CHECK de "chat_messages: insertar" mas can_access_task.';
+
+
+
+CREATE INDEX "idx_chat_messages_vehicle" ON "public"."chat_messages" USING "btree" ("vehicle_id") WHERE ("vehicle_id" IS NOT NULL);
+
+
+
+COMMENT ON INDEX "public"."idx_chat_messages_vehicle" IS 'NO es único: referenciar el mismo vehículo en más de un mensaje/chat es
+  válido. Mismo criterio que idx_chat_messages_event.';
 
 
 
@@ -7554,6 +12458,10 @@ CREATE INDEX "idx_customs_declaration_vehicles_vehicle" ON "public"."customs_dec
 
 
 CREATE INDEX "idx_customs_declarations_tax_due" ON "public"."customs_declarations" USING "btree" ("tax_due_date") WHERE ("tax_due_date" IS NOT NULL);
+
+
+
+CREATE INDEX "idx_cvf_vehicle" ON "public"."catalog_vehicle_files" USING "btree" ("catalog_vehicle_id");
 
 
 
@@ -7597,6 +12505,10 @@ CREATE INDEX "idx_fu_lead" ON "public"."follow_ups" USING "btree" ("lead_id");
 
 
 
+CREATE INDEX "idx_fu_lead_recent" ON "public"."follow_ups" USING "btree" ("lead_id", "happened_at" DESC, "created_at" DESC) WHERE ("deleted_at" IS NULL);
+
+
+
 CREATE INDEX "idx_fu_reminder" ON "public"."follow_ups" USING "btree" ("reminder_at") WHERE ("is_reminder" AND (NOT "reminder_sent"));
 
 
@@ -7630,6 +12542,18 @@ CREATE INDEX "idx_lead_fav_lead" ON "public"."lead_favorites" USING "btree" ("le
 
 
 CREATE INDEX "idx_lead_fav_user" ON "public"."lead_favorites" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "idx_lead_origins_sort" ON "public"."lead_origins" USING "btree" ("sort_order");
+
+
+
+CREATE INDEX "idx_lead_strike_lead" ON "public"."lead_strikethroughs" USING "btree" ("lead_id");
+
+
+
+CREATE INDEX "idx_lead_strike_user" ON "public"."lead_strikethroughs" USING "btree" ("user_id");
 
 
 
@@ -7689,11 +12613,23 @@ CREATE INDEX "idx_office_vehicles_active_sort" ON "public"."office_vehicles" USI
 
 
 
+CREATE INDEX "idx_office_vehicles_brand" ON "public"."office_vehicles" USING "btree" ("brand");
+
+
+
+CREATE UNIQUE INDEX "idx_office_vehicles_public_slug" ON "public"."office_vehicles" USING "btree" ("public_slug");
+
+
+
 CREATE INDEX "idx_office_vehicles_source" ON "public"."office_vehicles" USING "btree" ("source_vehicle_id") WHERE ("source_vehicle_id" IS NOT NULL);
 
 
 
 CREATE INDEX "idx_office_vehicles_status" ON "public"."office_vehicles" USING "btree" ("status");
+
+
+
+CREATE INDEX "idx_office_vehicles_web" ON "public"."office_vehicles" USING "btree" ("is_public", "is_active", "status");
 
 
 
@@ -7781,6 +12717,10 @@ CREATE INDEX "idx_profiles_handle" ON "public"."profiles" USING "btree" ("handle
 
 
 
+CREATE INDEX "idx_profiles_public" ON "public"."profiles" USING "btree" ("is_public_profile", "is_active");
+
+
+
 CREATE INDEX "idx_profiles_role" ON "public"."profiles" USING "btree" ("role");
 
 
@@ -7809,6 +12749,10 @@ CREATE INDEX "idx_qfav_user" ON "public"."quote_favorites" USING "btree" ("user_
 
 
 
+CREATE INDEX "idx_qfv_import_source" ON "public"."quote_formula_versions" USING "btree" ("import_source");
+
+
+
 CREATE INDEX "idx_qrep_quote" ON "public"."quote_reports" USING "btree" ("quote_id");
 
 
@@ -7834,6 +12778,10 @@ CREATE INDEX "idx_quotes_catalog" ON "public"."quotes" USING "btree" ("catalog_v
 
 
 CREATE INDEX "idx_quotes_created" ON "public"."quotes" USING "btree" ("created_by");
+
+
+
+CREATE INDEX "idx_quotes_formula_version_id" ON "public"."quotes" USING "btree" ("formula_version_id");
 
 
 
@@ -7873,6 +12821,14 @@ CREATE INDEX "idx_sales_vehicle" ON "public"."sales" USING "btree" ("vehicle_id"
 
 
 
+CREATE INDEX "idx_share_templates_owner" ON "public"."share_templates" USING "btree" ("owner_id");
+
+
+
+CREATE INDEX "idx_share_templates_visibility" ON "public"."share_templates" USING "btree" ("visibility");
+
+
+
 CREATE INDEX "idx_shipment_vehicles_shipment" ON "public"."shipment_vehicles" USING "btree" ("shipment_id");
 
 
@@ -7894,6 +12850,18 @@ CREATE UNIQUE INDEX "idx_stages_one_initial" ON "public"."pipeline_stages" USING
 
 
 CREATE INDEX "idx_stages_pipeline" ON "public"."pipeline_stages" USING "btree" ("pipeline_id", "sort_order");
+
+
+
+CREATE INDEX "idx_tasks_assignee" ON "public"."tasks" USING "btree" ("assignee_id") WHERE ("deleted_at" IS NULL);
+
+
+
+CREATE INDEX "idx_tasks_created_by" ON "public"."tasks" USING "btree" ("created_by") WHERE ("deleted_at" IS NULL);
+
+
+
+CREATE INDEX "idx_tasks_due" ON "public"."tasks" USING "btree" ("due_at") WHERE ("deleted_at" IS NULL);
 
 
 
@@ -7953,6 +12921,10 @@ CREATE INDEX "idx_vehicles_auction_end_open" ON "public"."vehicles" USING "btree
 
 
 
+CREATE INDEX "idx_vehicles_brand" ON "public"."vehicles" USING "btree" ("brand");
+
+
+
 CREATE INDEX "idx_vehicles_created" ON "public"."vehicles" USING "btree" ("created_by");
 
 
@@ -7965,11 +12937,15 @@ CREATE INDEX "idx_vehicles_lot" ON "public"."vehicles" USING "btree" ("lot");
 
 
 
-CREATE UNIQUE INDEX "idx_vehicles_lot_active" ON "public"."vehicles" USING "btree" ("lot") WHERE ("deleted_at" IS NULL);
+CREATE UNIQUE INDEX "idx_vehicles_platform_lot_active" ON "public"."vehicles" USING "btree" ("platform", "lot") WHERE ("deleted_at" IS NULL);
 
 
 
 CREATE INDEX "idx_vehicles_port" ON "public"."vehicles" USING "btree" ("port_id");
+
+
+
+CREATE UNIQUE INDEX "idx_vehicles_public_slug" ON "public"."vehicles" USING "btree" ("public_slug");
 
 
 
@@ -7986,6 +12962,22 @@ CREATE INDEX "idx_vehicles_state" ON "public"."vehicles" USING "btree" ("current
 
 
 CREATE INDEX "idx_vehicles_status_instant" ON "public"."vehicles" USING "btree" ("sale_status", "auction_instant_utc");
+
+
+
+CREATE INDEX "idx_vehicles_vin_trgm" ON "public"."vehicles" USING "gin" ("public"."f_unaccent"("lower"(COALESCE("vin", ''::"text"))) "extensions"."gin_trgm_ops") WHERE ("deleted_at" IS NULL);
+
+
+
+COMMENT ON INDEX "public"."idx_vehicles_vin_trgm" IS 'Busqueda por VIN del buscador global (search_vehicles_global). Calcado de idx_vehicles_search_trgm, que cubre name || '' '' || lot y NO el VIN.
+
+La expresion tiene que coincidir EXACTA con la del WHERE, coalesce incluido: cambiar una por la otra deja el indice inservible sin que nada falle ruidosamente.
+
+Existe tanto para indexar el VIN como para rescatar al otro indice: Postgres no resuelve por indice un OR cuya otra rama no tiene ninguno, asi que sin este el `or vin like …` mandaba toda la consulta —tambien la parte de nombre y lote— a Parallel Seq Scan. Medido sobre 100k filas: 361 ms sin el, 45 ms con el.';
+
+
+
+CREATE INDEX "idx_vehicles_web" ON "public"."vehicles" USING "btree" ("is_public", "deleted_at", "current_state_id");
 
 
 
@@ -8058,6 +13050,50 @@ CREATE INDEX "idx_vsh_vehicle" ON "public"."vehicle_state_history" USING "btree"
 
 
 CREATE INDEX "idx_vsh_vehicle_state_changed" ON "public"."vehicle_state_history" USING "btree" ("vehicle_id", "to_state_id", "changed_at" DESC);
+
+
+
+CREATE INDEX "idx_wcr_lead" ON "public"."web_contact_requests" USING "btree" ("lead_id") WHERE ("lead_id" IS NOT NULL);
+
+
+
+CREATE INDEX "idx_wcr_pendientes" ON "public"."web_contact_requests" USING "btree" ("advisor_id", "status") WHERE ("status" = 'assigned'::"text");
+
+
+
+CREATE INDEX "idx_wcr_vencimiento" ON "public"."web_contact_requests" USING "btree" ("expires_at") WHERE ("status" = 'assigned'::"text");
+
+
+
+CREATE INDEX "idx_wcr_visitor" ON "public"."web_contact_requests" USING "btree" ("visitor_token", "assigned_at" DESC);
+
+
+
+CREATE INDEX "idx_web_advisor_queue_turno" ON "public"."web_advisor_queue" USING "btree" ("is_enabled", "is_available", "last_assigned_at" NULLS FIRST);
+
+
+
+CREATE INDEX "idx_web_articles_pub" ON "public"."web_articles" USING "btree" ("is_published", "published_at" DESC);
+
+
+
+CREATE INDEX "idx_web_events_fecha" ON "public"."web_events" USING "btree" ("created_at" DESC);
+
+
+
+CREATE INDEX "idx_web_events_ref" ON "public"."web_events" USING "btree" ("event", "ref_id");
+
+
+
+CREATE UNIQUE INDEX "qfv_one_draft_uq" ON "public"."quote_formula_versions" USING "btree" ("import_source") WHERE ("status" = 'draft'::"text");
+
+
+
+CREATE UNIQUE INDEX "qfv_one_published_uq" ON "public"."quote_formula_versions" USING "btree" ("import_source") WHERE ("status" = 'published'::"text");
+
+
+
+CREATE UNIQUE INDEX "qfv_source_version_uq" ON "public"."quote_formula_versions" USING "btree" ("import_source", "version") WHERE ("version" IS NOT NULL);
 
 
 
@@ -8137,6 +13173,10 @@ CREATE OR REPLACE TRIGGER "rbac_user_roles_guard" BEFORE INSERT OR UPDATE ON "pu
 
 
 
+CREATE OR REPLACE TRIGGER "trg_app_settings_rates_updated_at" BEFORE UPDATE ON "public"."app_settings" FOR EACH ROW EXECUTE FUNCTION "public"."set_rates_updated_at"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_app_settings_upd" BEFORE UPDATE ON "public"."app_settings" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
@@ -8153,7 +13193,19 @@ CREATE OR REPLACE TRIGGER "trg_catalog_custom_fields_default" BEFORE INSERT OR U
 
 
 
+CREATE OR REPLACE TRIGGER "trg_catalog_vehicles_public_slug" BEFORE INSERT OR UPDATE ON "public"."catalog_vehicles" FOR EACH ROW EXECUTE FUNCTION "public"."catalog_vehicles_set_public_slug"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_catalog_vehicles_upd" BEFORE UPDATE ON "public"."catalog_vehicles" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_chat_conversations_upd" BEFORE UPDATE ON "public"."chat_conversations" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_chat_messages_upd" BEFORE UPDATE ON "public"."chat_messages" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
 
@@ -8205,11 +13257,31 @@ CREATE OR REPLACE TRIGGER "trg_follow_ups_upd" BEFORE UPDATE ON "public"."follow
 
 
 
+CREATE OR REPLACE TRIGGER "trg_follow_ups_web_contact" AFTER INSERT ON "public"."follow_ups" FOR EACH ROW EXECUTE FUNCTION "public"."web_contact_confirm_on_follow_up"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_help_links_upd" BEFORE UPDATE ON "public"."help_links" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
 
+CREATE OR REPLACE TRIGGER "trg_lead_origins_guard" BEFORE UPDATE ON "public"."lead_origins" FOR EACH ROW EXECUTE FUNCTION "public"."lead_origins_guard"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_lead_origins_upd" BEFORE UPDATE ON "public"."lead_origins" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_lead_portal_access_upd" BEFORE UPDATE ON "public"."lead_portal_access" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_lead_tags_upd" BEFORE UPDATE ON "public"."lead_tags" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_leads_lock_created_by" BEFORE UPDATE ON "public"."leads" FOR EACH ROW EXECUTE FUNCTION "public"."lock_lead_created_by"();
 
 
 
@@ -8245,6 +13317,10 @@ CREATE OR REPLACE TRIGGER "trg_office_custom_fields_default" BEFORE INSERT OR UP
 
 
 
+CREATE OR REPLACE TRIGGER "trg_office_vehicles_public_slug" BEFORE INSERT OR UPDATE ON "public"."office_vehicles" FOR EACH ROW EXECUTE FUNCTION "public"."office_vehicles_set_public_slug"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_office_vehicles_upd" BEFORE UPDATE ON "public"."office_vehicles" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
@@ -8270,6 +13346,10 @@ CREATE OR REPLACE TRIGGER "trg_ports_upd" BEFORE UPDATE ON "public"."ports" FOR 
 
 
 CREATE OR REPLACE TRIGGER "trg_profiles_upd" BEFORE UPDATE ON "public"."profiles" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_profiles_web_queue" AFTER INSERT OR UPDATE OF "role" ON "public"."profiles" FOR EACH ROW EXECUTE FUNCTION "public"."web_advisor_queue_sync"();
 
 
 
@@ -8313,7 +13393,15 @@ CREATE OR REPLACE TRIGGER "trg_seed_pipeline_on_profile" AFTER INSERT ON "public
 
 
 
+CREATE OR REPLACE TRIGGER "trg_share_templates_upd" BEFORE UPDATE ON "public"."share_templates" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_shipments_upd" BEFORE UPDATE ON "public"."shipments" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_tasks_upd" BEFORE UPDATE ON "public"."tasks" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
 
@@ -8345,6 +13433,14 @@ CREATE OR REPLACE TRIGGER "trg_vehicle_states_upd" BEFORE UPDATE ON "public"."ve
 
 
 
+CREATE OR REPLACE TRIGGER "trg_vehicles_marca_modelo" BEFORE INSERT OR UPDATE OF "name" ON "public"."vehicles" FOR EACH ROW EXECUTE FUNCTION "public"."vehicles_set_marca_modelo"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_vehicles_public_slug" BEFORE INSERT OR UPDATE ON "public"."vehicles" FOR EACH ROW EXECUTE FUNCTION "public"."vehicles_set_public_slug"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_vehicles_upd" BEFORE UPDATE ON "public"."vehicles" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
@@ -8358,6 +13454,26 @@ CREATE OR REPLACE TRIGGER "trg_vi_upd" BEFORE UPDATE ON "public"."vehicle_intere
 
 
 CREATE OR REPLACE TRIGGER "trg_vr_upd" BEFORE UPDATE ON "public"."vehicle_reservations" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_web_advisor_queue_upd" BEFORE UPDATE ON "public"."web_advisor_queue" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_web_articles_upd" BEFORE UPDATE ON "public"."web_articles" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_web_faqs_upd" BEFORE UPDATE ON "public"."web_faqs" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_web_settings_upd" BEFORE UPDATE ON "public"."web_settings" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_web_testimonials_upd" BEFORE UPDATE ON "public"."web_testimonials" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
 
@@ -8386,6 +13502,16 @@ ALTER TABLE ONLY "public"."catalog_categories"
 
 
 
+ALTER TABLE ONLY "public"."catalog_vehicle_files"
+    ADD CONSTRAINT "catalog_vehicle_files_catalog_vehicle_id_fkey" FOREIGN KEY ("catalog_vehicle_id") REFERENCES "public"."catalog_vehicles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."catalog_vehicle_files"
+    ADD CONSTRAINT "catalog_vehicle_files_uploaded_by_fkey" FOREIGN KEY ("uploaded_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
 ALTER TABLE ONLY "public"."catalog_vehicle_images"
     ADD CONSTRAINT "catalog_vehicle_images_catalog_vehicle_id_fkey" FOREIGN KEY ("catalog_vehicle_id") REFERENCES "public"."catalog_vehicles"("id") ON DELETE CASCADE;
 
@@ -8403,6 +13529,61 @@ ALTER TABLE ONLY "public"."catalog_vehicles"
 
 ALTER TABLE ONLY "public"."catalog_vehicles"
     ADD CONSTRAINT "catalog_vehicles_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."chat_conversation_members"
+    ADD CONSTRAINT "chat_conversation_members_conversation_id_fkey" FOREIGN KEY ("conversation_id") REFERENCES "public"."chat_conversations"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."chat_conversation_members"
+    ADD CONSTRAINT "chat_conversation_members_member_id_fkey" FOREIGN KEY ("member_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."chat_conversations"
+    ADD CONSTRAINT "chat_conversations_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."chat_messages"
+    ADD CONSTRAINT "chat_messages_conversation_id_fkey" FOREIGN KEY ("conversation_id") REFERENCES "public"."chat_conversations"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."chat_messages"
+    ADD CONSTRAINT "chat_messages_event_id_fkey" FOREIGN KEY ("event_id") REFERENCES "public"."events"("id") ON DELETE RESTRICT;
+
+
+
+ALTER TABLE ONLY "public"."chat_messages"
+    ADD CONSTRAINT "chat_messages_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE RESTRICT;
+
+
+
+ALTER TABLE ONLY "public"."chat_messages"
+    ADD CONSTRAINT "chat_messages_quote_id_fkey" FOREIGN KEY ("quote_id") REFERENCES "public"."quotes"("id") ON DELETE RESTRICT;
+
+
+
+ALTER TABLE ONLY "public"."chat_messages"
+    ADD CONSTRAINT "chat_messages_reply_to_message_id_fkey" FOREIGN KEY ("reply_to_message_id") REFERENCES "public"."chat_messages"("id") ON DELETE RESTRICT;
+
+
+
+ALTER TABLE ONLY "public"."chat_messages"
+    ADD CONSTRAINT "chat_messages_sender_id_fkey" FOREIGN KEY ("sender_id") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."chat_messages"
+    ADD CONSTRAINT "chat_messages_task_id_fkey" FOREIGN KEY ("task_id") REFERENCES "public"."tasks"("id") ON DELETE RESTRICT;
+
+
+
+ALTER TABLE ONLY "public"."chat_messages"
+    ADD CONSTRAINT "chat_messages_vehicle_id_fkey" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE RESTRICT;
 
 
 
@@ -8581,8 +13762,43 @@ ALTER TABLE ONLY "public"."lead_favorites"
 
 
 
+ALTER TABLE ONLY "public"."lead_origins"
+    ADD CONSTRAINT "lead_origins_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."lead_origins"
+    ADD CONSTRAINT "lead_origins_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "public"."profiles"("id");
+
+
+
 ALTER TABLE ONLY "public"."lead_phones"
     ADD CONSTRAINT "lead_phones_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."lead_portal_access"
+    ADD CONSTRAINT "lead_portal_access_granted_by_fkey" FOREIGN KEY ("granted_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."lead_portal_access"
+    ADD CONSTRAINT "lead_portal_access_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."lead_portal_access"
+    ADD CONSTRAINT "lead_portal_access_revoked_by_fkey" FOREIGN KEY ("revoked_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."lead_strikethroughs"
+    ADD CONSTRAINT "lead_strikethroughs_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."lead_strikethroughs"
+    ADD CONSTRAINT "lead_strikethroughs_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -8603,6 +13819,11 @@ ALTER TABLE ONLY "public"."lead_tags"
 
 ALTER TABLE ONLY "public"."leads"
     ADD CONSTRAINT "leads_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."leads"
+    ADD CONSTRAINT "leads_origin_fkey" FOREIGN KEY ("origin") REFERENCES "public"."lead_origins"("key") ON DELETE RESTRICT;
 
 
 
@@ -8791,6 +14012,11 @@ ALTER TABLE ONLY "public"."quote_favorites"
 
 
 
+ALTER TABLE ONLY "public"."quote_formula_versions"
+    ADD CONSTRAINT "quote_formula_versions_source_version_id_fkey" FOREIGN KEY ("source_version_id") REFERENCES "public"."quote_formula_versions"("id");
+
+
+
 ALTER TABLE ONLY "public"."quote_invoices"
     ADD CONSTRAINT "quote_invoices_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
 
@@ -8833,6 +14059,11 @@ ALTER TABLE ONLY "public"."quotes"
 
 ALTER TABLE ONLY "public"."quotes"
     ADD CONSTRAINT "quotes_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."quotes"
+    ADD CONSTRAINT "quotes_formula_version_fk" FOREIGN KEY ("formula_version_id", "import_source") REFERENCES "public"."quote_formula_versions"("id", "import_source") ON DELETE RESTRICT;
 
 
 
@@ -8886,6 +14117,11 @@ ALTER TABLE ONLY "public"."sales"
 
 
 
+ALTER TABLE ONLY "public"."share_templates"
+    ADD CONSTRAINT "share_templates_owner_id_fkey" FOREIGN KEY ("owner_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."shipment_vehicles"
     ADD CONSTRAINT "shipment_vehicles_added_by_fkey" FOREIGN KEY ("added_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
 
@@ -8923,6 +14159,16 @@ ALTER TABLE ONLY "public"."shipments"
 
 ALTER TABLE ONLY "public"."shipments"
     ADD CONSTRAINT "shipments_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."tasks"
+    ADD CONSTRAINT "tasks_assignee_id_fkey" FOREIGN KEY ("assignee_id") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."tasks"
+    ADD CONSTRAINT "tasks_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
 
 
 
@@ -9231,6 +14477,81 @@ ALTER TABLE ONLY "public"."vehicles"
 
 
 
+ALTER TABLE ONLY "public"."visited_items"
+    ADD CONSTRAINT "visited_items_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."web_advisor_queue"
+    ADD CONSTRAINT "web_advisor_queue_advisor_id_fkey" FOREIGN KEY ("advisor_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."web_articles"
+    ADD CONSTRAINT "web_articles_author_id_fkey" FOREIGN KEY ("author_id") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."web_articles"
+    ADD CONSTRAINT "web_articles_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."web_articles"
+    ADD CONSTRAINT "web_articles_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."web_contact_requests"
+    ADD CONSTRAINT "web_contact_requests_advisor_id_fkey" FOREIGN KEY ("advisor_id") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."web_contact_requests"
+    ADD CONSTRAINT "web_contact_requests_catalog_vehicle_id_fkey" FOREIGN KEY ("catalog_vehicle_id") REFERENCES "public"."catalog_vehicles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."web_contact_requests"
+    ADD CONSTRAINT "web_contact_requests_contacted_by_fkey" FOREIGN KEY ("contacted_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."web_contact_requests"
+    ADD CONSTRAINT "web_contact_requests_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."web_contact_requests"
+    ADD CONSTRAINT "web_contact_requests_office_vehicle_id_fkey" FOREIGN KEY ("office_vehicle_id") REFERENCES "public"."office_vehicles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."web_contact_requests"
+    ADD CONSTRAINT "web_contact_requests_previous_request_id_fkey" FOREIGN KEY ("previous_request_id") REFERENCES "public"."web_contact_requests"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."web_contact_requests"
+    ADD CONSTRAINT "web_contact_requests_vehicle_id_fkey" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."web_settings"
+    ADD CONSTRAINT "web_settings_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."web_testimonials"
+    ADD CONSTRAINT "web_testimonials_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."web_testimonials"
+    ADD CONSTRAINT "web_testimonials_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE SET NULL;
+
+
+
 ALTER TABLE "public"."app_settings" ENABLE ROW LEVEL SECURITY;
 
 
@@ -9270,6 +14591,17 @@ CREATE POLICY "catalog_categories: leer autenticado" ON "public"."catalog_catego
 
 
 
+ALTER TABLE "public"."catalog_vehicle_files" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "catalog_vehicle_files: admin/owner gestionar" ON "public"."catalog_vehicle_files" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "catalog_vehicle_files: leer autenticado" ON "public"."catalog_vehicle_files" FOR SELECT TO "authenticated" USING (true);
+
+
+
 ALTER TABLE "public"."catalog_vehicle_images" ENABLE ROW LEVEL SECURITY;
 
 
@@ -9293,6 +14625,81 @@ CREATE POLICY "catalog_vehicles: leer autenticado" ON "public"."catalog_vehicles
 
 
 CREATE POLICY "ccc: acceso" ON "public"."contact_company_categories" TO "authenticated" USING ("public"."can_access_contact_company"("company_id")) WITH CHECK ("public"."can_access_contact_company"("company_id"));
+
+
+
+ALTER TABLE "public"."chat_conversation_members" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "chat_conversation_members: editar" ON "public"."chat_conversation_members" FOR UPDATE TO "authenticated" USING (("member_id" = "auth"."uid"())) WITH CHECK ((("member_id" = "auth"."uid"()) AND (NOT COALESCE(( SELECT "p"."is_blocked"
+   FROM "public"."profiles" "p"
+  WHERE ("p"."id" = "auth"."uid"())), false))));
+
+
+
+CREATE POLICY "chat_conversation_members: eliminar" ON "public"."chat_conversation_members" FOR DELETE TO "authenticated" USING (((("member_id" = "auth"."uid"()) OR "public"."is_chat_conversation_creator"("conversation_id")) AND (NOT COALESCE(( SELECT "p"."is_blocked"
+   FROM "public"."profiles" "p"
+  WHERE ("p"."id" = "auth"."uid"())), false))));
+
+
+
+CREATE POLICY "chat_conversation_members: insertar" ON "public"."chat_conversation_members" FOR INSERT TO "authenticated" WITH CHECK (("public"."is_chat_conversation_creator"("conversation_id") AND (NOT COALESCE(( SELECT "p"."is_blocked"
+   FROM "public"."profiles" "p"
+  WHERE ("p"."id" = "auth"."uid"())), false))));
+
+
+
+CREATE POLICY "chat_conversation_members: leer" ON "public"."chat_conversation_members" FOR SELECT TO "authenticated" USING ((("member_id" = "auth"."uid"()) OR "public"."is_chat_member"("conversation_id") OR "public"."is_chat_conversation_creator"("conversation_id")));
+
+
+
+ALTER TABLE "public"."chat_conversations" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "chat_conversations: editar" ON "public"."chat_conversations" FOR UPDATE TO "authenticated" USING (("created_by" = "auth"."uid"())) WITH CHECK ((("created_by" = "auth"."uid"()) AND (NOT "is_everyone") AND (NOT COALESCE(( SELECT "p"."is_blocked"
+   FROM "public"."profiles" "p"
+  WHERE ("p"."id" = "auth"."uid"())), false))));
+
+
+
+CREATE POLICY "chat_conversations: eliminar" ON "public"."chat_conversations" FOR DELETE TO "authenticated" USING ((("created_by" = "auth"."uid"()) AND (NOT COALESCE(( SELECT "p"."is_blocked"
+   FROM "public"."profiles" "p"
+  WHERE ("p"."id" = "auth"."uid"())), false))));
+
+
+
+CREATE POLICY "chat_conversations: insertar" ON "public"."chat_conversations" FOR INSERT TO "authenticated" WITH CHECK ((("created_by" = "auth"."uid"()) AND ((NOT "is_everyone") OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) AND (NOT COALESCE(( SELECT "p"."is_blocked"
+   FROM "public"."profiles" "p"
+  WHERE ("p"."id" = "auth"."uid"())), false))));
+
+
+
+CREATE POLICY "chat_conversations: leer" ON "public"."chat_conversations" FOR SELECT TO "authenticated" USING ((("created_by" = "auth"."uid"()) OR "public"."is_chat_member"("id")));
+
+
+
+ALTER TABLE "public"."chat_messages" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "chat_messages: editar" ON "public"."chat_messages" FOR UPDATE TO "authenticated" USING ((("deleted_at" IS NULL) AND ("sender_id" = "auth"."uid"()))) WITH CHECK ((("sender_id" = "auth"."uid"()) AND (NOT COALESCE(( SELECT "p"."is_blocked"
+   FROM "public"."profiles" "p"
+  WHERE ("p"."id" = "auth"."uid"())), false))));
+
+
+
+CREATE POLICY "chat_messages: eliminar" ON "public"."chat_messages" FOR DELETE TO "authenticated" USING ((("sender_id" = "auth"."uid"()) AND (NOT COALESCE(( SELECT "p"."is_blocked"
+   FROM "public"."profiles" "p"
+  WHERE ("p"."id" = "auth"."uid"())), false))));
+
+
+
+CREATE POLICY "chat_messages: insertar" ON "public"."chat_messages" FOR INSERT TO "authenticated" WITH CHECK ((("sender_id" = "auth"."uid"()) AND "public"."is_chat_member"("conversation_id") AND (NOT COALESCE(( SELECT "p"."is_blocked"
+   FROM "public"."profiles" "p"
+  WHERE ("p"."id" = "auth"."uid"())), false)) AND (("event_id" IS NULL) OR "public"."can_see_event_directly"("event_id")) AND (("task_id" IS NULL) OR "public"."can_see_task_directly"("task_id")) AND (("vehicle_id" IS NULL) OR "public"."can_see_vehicle_directly"("vehicle_id")) AND (("lead_id" IS NULL) OR "public"."can_see_lead_directly"("lead_id")) AND (("quote_id" IS NULL) OR "public"."can_see_quote_directly"("quote_id")) AND (("reply_to_message_id" IS NULL) OR "public"."reply_target_in_conversation"("reply_to_message_id", "conversation_id"))));
+
+
+
+CREATE POLICY "chat_messages: leer" ON "public"."chat_messages" FOR SELECT TO "authenticated" USING ((("deleted_at" IS NULL) AND "public"."is_chat_member"("conversation_id")));
 
 
 
@@ -9424,7 +14831,7 @@ CREATE POLICY "events: insertar" ON "public"."events" FOR INSERT TO "authenticat
 
 
 
-CREATE POLICY "events: leer" ON "public"."events" FOR SELECT TO "authenticated" USING ((("deleted_at" IS NULL) AND (("created_by" = "auth"."uid"()) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("visibility" = 'public'::"public"."event_visibility") OR (("visibility" = 'selected'::"public"."event_visibility") AND "public"."is_event_recipient"("id")))));
+CREATE POLICY "events: leer" ON "public"."events" FOR SELECT TO "authenticated" USING ((("deleted_at" IS NULL) AND (("created_by" = "auth"."uid"()) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("visibility" = 'public'::"public"."event_visibility") OR (("visibility" = 'selected'::"public"."event_visibility") AND "public"."is_event_recipient"("id")) OR "public"."can_access_event"("id"))));
 
 
 
@@ -9442,15 +14849,15 @@ CREATE POLICY "expense_categories: leer" ON "public"."expense_categories" FOR SE
 ALTER TABLE "public"."follow_ups" ENABLE ROW LEVEL SECURITY;
 
 
-CREATE POLICY "follow_ups: editar" ON "public"."follow_ups" FOR UPDATE TO "authenticated" USING ((("deleted_at" IS NULL) AND (("advisor_id" = "auth"."uid"()) OR "public"."is_lead_owner"("lead_id") OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))))) WITH CHECK ((("advisor_id" = "auth"."uid"()) OR "public"."is_lead_owner"("lead_id") OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))));
+CREATE POLICY "follow_ups: editar" ON "public"."follow_ups" FOR UPDATE TO "authenticated" USING ((("deleted_at" IS NULL) AND (("advisor_id" = "auth"."uid"()) OR "public"."is_lead_owner"("lead_id")))) WITH CHECK ((("advisor_id" = "auth"."uid"()) OR "public"."is_lead_owner"("lead_id")));
 
 
 
-CREATE POLICY "follow_ups: eliminar" ON "public"."follow_ups" FOR DELETE TO "authenticated" USING ((("advisor_id" = "auth"."uid"()) OR "public"."is_lead_owner"("lead_id") OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))));
+CREATE POLICY "follow_ups: eliminar" ON "public"."follow_ups" FOR DELETE TO "authenticated" USING ((("advisor_id" = "auth"."uid"()) OR "public"."is_lead_owner"("lead_id")));
 
 
 
-CREATE POLICY "follow_ups: insertar" ON "public"."follow_ups" FOR INSERT TO "authenticated" WITH CHECK (("public"."can_access_lead"("lead_id") AND ("advisor_id" = "auth"."uid"())));
+CREATE POLICY "follow_ups: insertar" ON "public"."follow_ups" FOR INSERT TO "authenticated" WITH CHECK (("public"."can_write_lead"("lead_id") AND ("advisor_id" = "auth"."uid"())));
 
 
 
@@ -9517,6 +14924,17 @@ CREATE POLICY "lead_favorites: leer propias" ON "public"."lead_favorites" FOR SE
 
 
 
+ALTER TABLE "public"."lead_origins" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "lead_origins: admin/owner gestionar" ON "public"."lead_origins" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "lead_origins: leer autenticado" ON "public"."lead_origins" FOR SELECT TO "authenticated" USING (true);
+
+
+
 ALTER TABLE "public"."lead_phones" ENABLE ROW LEVEL SECURITY;
 
 
@@ -9526,13 +14944,11 @@ CREATE POLICY "lead_phones: editar con acceso" ON "public"."lead_phones" FOR UPD
 
 
 
-CREATE POLICY "lead_phones: eliminar admin/owner" ON "public"."lead_phones" FOR DELETE TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+CREATE POLICY "lead_phones: eliminar con acceso" ON "public"."lead_phones" FOR DELETE TO "authenticated" USING ("public"."can_write_lead"("lead_id"));
 
 
 
-CREATE POLICY "lead_phones: insertar con acceso" ON "public"."lead_phones" FOR INSERT TO "authenticated" WITH CHECK ((("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR (EXISTS ( SELECT 1
-   FROM "public"."lead_advisors" "la"
-  WHERE (("la"."lead_id" = "lead_phones"."lead_id") AND ("la"."advisor_id" = "auth"."uid"()) AND ("la"."revoked_at" IS NULL))))));
+CREATE POLICY "lead_phones: insertar con acceso" ON "public"."lead_phones" FOR INSERT TO "authenticated" WITH CHECK ("public"."can_write_lead"("lead_id"));
 
 
 
@@ -9542,18 +14958,42 @@ CREATE POLICY "lead_phones: leer con acceso activo" ON "public"."lead_phones" FO
 
 
 
+ALTER TABLE "public"."lead_portal_access" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "lead_portal_access: asesor dueño del lead" ON "public"."lead_portal_access" FOR SELECT TO "authenticated" USING (((EXISTS ( SELECT 1
+   FROM "public"."lead_advisors" "la"
+  WHERE (("la"."lead_id" = "lead_portal_access"."lead_id") AND ("la"."advisor_id" = "auth"."uid"()) AND ("la"."revoked_at" IS NULL)))) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))));
+
+
+
+ALTER TABLE "public"."lead_strikethroughs" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "lead_strikethroughs: eliminar propias" ON "public"."lead_strikethroughs" FOR DELETE TO "authenticated" USING (("user_id" = "auth"."uid"()));
+
+
+
+CREATE POLICY "lead_strikethroughs: insertar propias" ON "public"."lead_strikethroughs" FOR INSERT TO "authenticated" WITH CHECK (("user_id" = "auth"."uid"()));
+
+
+
+CREATE POLICY "lead_strikethroughs: leer propias" ON "public"."lead_strikethroughs" FOR SELECT TO "authenticated" USING (("user_id" = "auth"."uid"()));
+
+
+
 ALTER TABLE "public"."lead_tag_assignments" ENABLE ROW LEVEL SECURITY;
 
 
-CREATE POLICY "lead_tag_assignments: eliminar" ON "public"."lead_tag_assignments" FOR DELETE TO "authenticated" USING ((EXISTS ( SELECT 1
+CREATE POLICY "lead_tag_assignments: eliminar" ON "public"."lead_tag_assignments" FOR DELETE TO "authenticated" USING (((EXISTS ( SELECT 1
    FROM "public"."lead_tags" "t"
-  WHERE (("t"."id" = "lead_tag_assignments"."tag_id") AND ("t"."owner_id" = "auth"."uid"())))));
+  WHERE (("t"."id" = "lead_tag_assignments"."tag_id") AND ("t"."owner_id" = "auth"."uid"())))) AND "public"."can_write_lead"("lead_id")));
 
 
 
 CREATE POLICY "lead_tag_assignments: insertar" ON "public"."lead_tag_assignments" FOR INSERT TO "authenticated" WITH CHECK (((EXISTS ( SELECT 1
    FROM "public"."lead_tags" "t"
-  WHERE (("t"."id" = "lead_tag_assignments"."tag_id") AND ("t"."owner_id" = "auth"."uid"())))) AND "public"."can_access_lead"("lead_id")));
+  WHERE (("t"."id" = "lead_tag_assignments"."tag_id") AND ("t"."owner_id" = "auth"."uid"())))) AND "public"."can_write_lead"("lead_id")));
 
 
 
@@ -9591,7 +15031,7 @@ CREATE POLICY "leads: admin/owner eliminar" ON "public"."leads" FOR DELETE TO "a
 
 
 
-CREATE POLICY "leads: editar" ON "public"."leads" FOR UPDATE TO "authenticated" USING ((("deleted_at" IS NULL) AND (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("created_by" = "auth"."uid"()) OR "public"."can_access_lead"("id"))));
+CREATE POLICY "leads: editar" ON "public"."leads" FOR UPDATE TO "authenticated" USING ((("deleted_at" IS NULL) AND "public"."can_write_lead"("id"))) WITH CHECK ((("deleted_at" IS NULL) AND "public"."can_write_lead"("id")));
 
 
 
@@ -9653,7 +15093,7 @@ CREATE POLICY "opportunities: eliminar" ON "public"."opportunities" FOR DELETE T
 
 
 
-CREATE POLICY "opportunities: insertar" ON "public"."opportunities" FOR INSERT TO "authenticated" WITH CHECK ((("advisor_id" = "auth"."uid"()) AND "public"."can_access_lead"("lead_id")));
+CREATE POLICY "opportunities: insertar" ON "public"."opportunities" FOR INSERT TO "authenticated" WITH CHECK ((("advisor_id" = "auth"."uid"()) AND "public"."can_write_lead"("lead_id")));
 
 
 
@@ -9857,6 +15297,13 @@ CREATE POLICY "quote_favorites: leer propias" ON "public"."quote_favorites" FOR 
 
 
 
+ALTER TABLE "public"."quote_formula_versions" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "quote_formula_versions: leer" ON "public"."quote_formula_versions" FOR SELECT TO "authenticated" USING (true);
+
+
+
 ALTER TABLE "public"."quote_invoices" ENABLE ROW LEVEL SECURITY;
 
 
@@ -9952,6 +15399,27 @@ CREATE POLICY "sales: leer" ON "public"."sales" FOR SELECT TO "authenticated" US
 
 
 
+ALTER TABLE "public"."share_templates" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "share_templates: editar" ON "public"."share_templates" FOR UPDATE TO "authenticated" USING (("owner_id" = "auth"."uid"())) WITH CHECK (("owner_id" = "auth"."uid"()));
+
+
+
+CREATE POLICY "share_templates: eliminar" ON "public"."share_templates" FOR DELETE TO "authenticated" USING (("owner_id" = "auth"."uid"()));
+
+
+
+CREATE POLICY "share_templates: insertar" ON "public"."share_templates" FOR INSERT TO "authenticated" WITH CHECK ((("owner_id" = "auth"."uid"()) AND (NOT COALESCE(( SELECT "p"."is_blocked"
+   FROM "public"."profiles" "p"
+  WHERE ("p"."id" = "auth"."uid"())), false))));
+
+
+
+CREATE POLICY "share_templates: leer" ON "public"."share_templates" FOR SELECT TO "authenticated" USING ((("visibility" = 'shared'::"text") OR ("owner_id" = "auth"."uid"())));
+
+
+
 ALTER TABLE "public"."shipment_vehicles" ENABLE ROW LEVEL SECURITY;
 
 
@@ -9989,6 +15457,31 @@ CREATE POLICY "shipments: insertar" ON "public"."shipments" FOR INSERT TO "authe
 CREATE POLICY "shipments: leer" ON "public"."shipments" FOR SELECT TO "authenticated" USING ((( SELECT "public"."has_permission"('logistics.read.all'::"text") AS "has_permission") OR (EXISTS ( SELECT 1
    FROM "public"."shipment_vehicles" "sv"
   WHERE (("sv"."shipment_id" = "shipments"."id") AND ("sv"."removed_at" IS NULL) AND "public"."can_access_vehicle_logistics"("sv"."vehicle_id"))))));
+
+
+
+ALTER TABLE "public"."tasks" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "tasks: editar" ON "public"."tasks" FOR UPDATE TO "authenticated" USING ((("deleted_at" IS NULL) AND (("assignee_id" = "auth"."uid"()) OR ("created_by" = "auth"."uid"()) OR "public"."can_access_task"("id")))) WITH CHECK (((("assignee_id" = "auth"."uid"()) OR ("created_by" = "auth"."uid"()) OR "public"."can_access_task"("id")) AND (NOT COALESCE(( SELECT "p"."is_blocked"
+   FROM "public"."profiles" "p"
+  WHERE ("p"."id" = "auth"."uid"())), false))));
+
+
+
+CREATE POLICY "tasks: eliminar" ON "public"."tasks" FOR DELETE TO "authenticated" USING ((("created_by" = "auth"."uid"()) AND (NOT COALESCE(( SELECT "p"."is_blocked"
+   FROM "public"."profiles" "p"
+  WHERE ("p"."id" = "auth"."uid"())), false))));
+
+
+
+CREATE POLICY "tasks: insertar" ON "public"."tasks" FOR INSERT TO "authenticated" WITH CHECK ((("created_by" = "auth"."uid"()) AND (NOT COALESCE(( SELECT "p"."is_blocked"
+   FROM "public"."profiles" "p"
+  WHERE ("p"."id" = "auth"."uid"())), false))));
+
+
+
+CREATE POLICY "tasks: leer" ON "public"."tasks" FOR SELECT TO "authenticated" USING ((("deleted_at" IS NULL) AND (("assignee_id" = "auth"."uid"()) OR ("created_by" = "auth"."uid"()) OR "public"."can_access_task"("id"))));
 
 
 
@@ -10111,7 +15604,7 @@ CREATE POLICY "vehicle_interests: eliminar" ON "public"."vehicle_interests" FOR 
 
 
 
-CREATE POLICY "vehicle_interests: insertar" ON "public"."vehicle_interests" FOR INSERT TO "authenticated" WITH CHECK ((("advisor_id" = "auth"."uid"()) AND "public"."can_access_lead"("lead_id")));
+CREATE POLICY "vehicle_interests: insertar" ON "public"."vehicle_interests" FOR INSERT TO "authenticated" WITH CHECK ((("advisor_id" = "auth"."uid"()) AND "public"."can_write_lead"("lead_id")));
 
 
 
@@ -10231,6 +15724,13 @@ CREATE POLICY "vehicles: owner eliminar" ON "public"."vehicles" FOR DELETE TO "a
 
 
 
+ALTER TABLE "public"."visited_items" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "visited_items: gestionar propias" ON "public"."visited_items" TO "authenticated" USING (("user_id" = "auth"."uid"())) WITH CHECK (("user_id" = "auth"."uid"()));
+
+
+
 CREATE POLICY "vr: editar" ON "public"."vehicle_reservations" FOR UPDATE TO "authenticated" USING ((("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("advisor_id" = "auth"."uid"())));
 
 
@@ -10247,12 +15747,97 @@ CREATE POLICY "vr: leer" ON "public"."vehicle_reservations" FOR SELECT TO "authe
 
 
 
+ALTER TABLE "public"."web_advisor_queue" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "web_advisor_queue: admin/owner gestionar" ON "public"."web_advisor_queue" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "web_advisor_queue: asesor cambia su disponibilidad" ON "public"."web_advisor_queue" FOR UPDATE TO "authenticated" USING (("advisor_id" = "auth"."uid"())) WITH CHECK (("advisor_id" = "auth"."uid"()));
+
+
+
+CREATE POLICY "web_advisor_queue: leer autenticado" ON "public"."web_advisor_queue" FOR SELECT TO "authenticated" USING (true);
+
+
+
+ALTER TABLE "public"."web_articles" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "web_articles: admin/owner gestionar" ON "public"."web_articles" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "web_articles: leer autenticado" ON "public"."web_articles" FOR SELECT TO "authenticated" USING (true);
+
+
+
+ALTER TABLE "public"."web_contact_requests" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "web_contact_requests: admin/owner todo" ON "public"."web_contact_requests" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "web_contact_requests: asesor ve las suyas" ON "public"."web_contact_requests" FOR SELECT TO "authenticated" USING (("advisor_id" = "auth"."uid"()));
+
+
+
+ALTER TABLE "public"."web_events" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "web_events: leer admin/owner" ON "public"."web_events" FOR SELECT TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+ALTER TABLE "public"."web_faqs" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "web_faqs: admin/owner gestionar" ON "public"."web_faqs" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "web_faqs: leer autenticado" ON "public"."web_faqs" FOR SELECT TO "authenticated" USING (true);
+
+
+
+ALTER TABLE "public"."web_settings" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "web_settings: admin/owner gestionar" ON "public"."web_settings" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "web_settings: leer autenticado" ON "public"."web_settings" FOR SELECT TO "authenticated" USING (true);
+
+
+
+ALTER TABLE "public"."web_testimonials" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "web_testimonials: admin/owner gestionar" ON "public"."web_testimonials" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "web_testimonials: leer autenticado" ON "public"."web_testimonials" FOR SELECT TO "authenticated" USING (true);
+
+
+
 
 
 ALTER PUBLICATION "supabase_realtime" OWNER TO "postgres";
 
 
 
+
+
+
+ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."chat_conversation_members";
+
+
+
+ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."chat_messages";
 
 
 
@@ -10274,6 +15859,12 @@ GRANT USAGE ON SCHEMA "public" TO "postgres";
 GRANT USAGE ON SCHEMA "public" TO "anon";
 GRANT USAGE ON SCHEMA "public" TO "authenticated";
 GRANT USAGE ON SCHEMA "public" TO "service_role";
+
+
+
+GRANT USAGE ON SCHEMA "web" TO "anon";
+GRANT USAGE ON SCHEMA "web" TO "authenticated";
+GRANT USAGE ON SCHEMA "web" TO "service_role";
 
 
 
@@ -10580,15 +16171,71 @@ GRANT ALL ON FUNCTION "public"."can_access_contact_person"("p_person_id" "uuid")
 
 
 
+GRANT ALL ON FUNCTION "public"."can_access_event"("p_event_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."can_access_event"("p_event_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."can_access_lead"("p_lead_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."can_access_lead"("p_lead_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."can_access_lead"("p_lead_id" "uuid") TO "service_role";
 
 
 
+GRANT ALL ON FUNCTION "public"."can_access_task"("p_task_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."can_access_task"("p_task_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."can_access_vehicle_logistics"("p_vehicle_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."can_access_vehicle_logistics"("p_vehicle_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."can_access_vehicle_logistics"("p_vehicle_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."can_see_event_directly"("p_event_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."can_see_event_directly"("p_event_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."can_see_lead_directly"("p_lead_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."can_see_lead_directly"("p_lead_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."can_see_quote_directly"("p_quote_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."can_see_quote_directly"("p_quote_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."can_see_task_directly"("p_task_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."can_see_task_directly"("p_task_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."can_see_vehicle_directly"("p_vehicle_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."can_see_vehicle_directly"("p_vehicle_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."can_write_lead"("p_lead_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."can_write_lead"("p_lead_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."can_write_lead"("p_lead_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."catalog_body_style_label"("p_value" "public"."catalog_body_style") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."catalog_body_style_label"("p_value" "public"."catalog_body_style") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."catalog_drivetrain_label"("p_value" "public"."catalog_drivetrain") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."catalog_drivetrain_label"("p_value" "public"."catalog_drivetrain") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."catalog_vehicles_set_public_slug"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."catalog_vehicles_set_public_slug"() TO "service_role";
 
 
 
@@ -10604,6 +16251,11 @@ GRANT ALL ON FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_
 
 
 
+GRANT ALL ON FUNCTION "public"."chat_unread_total"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."chat_unread_total"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."check_lead_phone"("p_phone" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."check_lead_phone"("p_phone" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."check_lead_phone"("p_phone" "text") TO "service_role";
@@ -10613,6 +16265,33 @@ GRANT ALL ON FUNCTION "public"."check_lead_phone"("p_phone" "text") TO "service_
 REVOKE ALL ON FUNCTION "public"."confirm_reservation"("p_reservation_id" "uuid", "p_create_payment" boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."confirm_reservation"("p_reservation_id" "uuid", "p_create_payment" boolean) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."confirm_reservation"("p_reservation_id" "uuid", "p_create_payment" boolean) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."confirm_web_contact"("p_ref_code" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."confirm_web_contact"("p_ref_code" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."confirm_web_contact"("p_ref_code" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."convert_quote_to_sale"("p_quote_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."convert_quote_to_sale"("p_quote_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."convert_quote_to_sale"("p_quote_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."create_chat_conversation"("p_kind" "text", "p_name" "text", "p_member_ids" "uuid"[], "p_is_everyone" boolean) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."create_chat_conversation"("p_kind" "text", "p_name" "text", "p_member_ids" "uuid"[], "p_is_everyone" boolean) TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."create_chat_event"("p_conversation_id" "uuid", "p_title" "text", "p_description" "text", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_location" "text", "p_selected_member_ids" "uuid"[]) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."create_chat_event"("p_conversation_id" "uuid", "p_title" "text", "p_description" "text", "p_starts_at" timestamp with time zone, "p_ends_at" timestamp with time zone, "p_location" "text", "p_selected_member_ids" "uuid"[]) TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."create_chat_task"("p_conversation_id" "uuid", "p_title" "text", "p_description" "text", "p_due_at" timestamp with time zone, "p_assignee_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."create_chat_task"("p_conversation_id" "uuid", "p_title" "text", "p_description" "text", "p_due_at" timestamp with time zone, "p_assignee_id" "uuid") TO "service_role";
 
 
 
@@ -10646,6 +16325,16 @@ GRANT ALL ON FUNCTION "public"."create_reservation"("p_vehicle_id" "uuid", "p_le
 
 
 
+GRANT ALL ON FUNCTION "public"."delete_chat_message"("p_message_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."delete_chat_message"("p_message_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."delete_event"("p_event_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."delete_event"("p_event_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."delete_quote"("p_quote_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."delete_quote"("p_quote_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."delete_quote"("p_quote_id" "uuid") TO "service_role";
@@ -10658,9 +16347,24 @@ GRANT ALL ON FUNCTION "public"."delete_quote_comment"("p_comment_id" "uuid") TO 
 
 
 
+GRANT ALL ON FUNCTION "public"."delete_task"("p_task_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."delete_task"("p_task_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."delete_vehicle_document"("p_document_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."delete_vehicle_document"("p_document_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."delete_vehicle_expense"("p_vehicle_id" "uuid", "p_expense_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."delete_vehicle_expense"("p_vehicle_id" "uuid", "p_expense_id" "uuid") TO "service_role";
 
 
 
@@ -10723,6 +16427,12 @@ GRANT ALL ON FUNCTION "public"."get_vehicle_margin"("p_vehicle_id" "uuid") TO "s
 
 
 
+REVOKE ALL ON FUNCTION "public"."grant_lead_portal_access"("p_lead_id" "uuid", "p_password" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."grant_lead_portal_access"("p_lead_id" "uuid", "p_password" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."grant_lead_portal_access"("p_lead_id" "uuid", "p_password" "text") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."handle_new_user"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."handle_new_user"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."handle_new_user"() TO "service_role";
@@ -10732,6 +16442,16 @@ GRANT ALL ON FUNCTION "public"."handle_new_user"() TO "service_role";
 REVOKE ALL ON FUNCTION "public"."has_permission"("p_key" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."has_permission"("p_key" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."has_permission"("p_key" "text") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."is_chat_conversation_creator"("p_conversation_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."is_chat_conversation_creator"("p_conversation_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."is_chat_member"("p_conversation_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."is_chat_member"("p_conversation_id" "uuid") TO "service_role";
 
 
 
@@ -10753,9 +16473,31 @@ GRANT ALL ON FUNCTION "public"."is_lead_owner"("p_lead_id" "uuid") TO "service_r
 
 
 
+GRANT ALL ON FUNCTION "public"."is_standalone_task"("p_task_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."is_standalone_task"("p_task_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."lead_origins_guard"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."lead_origins_guard"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."link_vehicle_to_lead"("p_vehicle_id" "uuid", "p_lead_id" "uuid", "p_notes" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."link_vehicle_to_lead"("p_vehicle_id" "uuid", "p_lead_id" "uuid", "p_notes" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."link_vehicle_to_lead"("p_vehicle_id" "uuid", "p_lead_id" "uuid", "p_notes" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."link_web_contact_to_lead"("p_ref_code" "text", "p_lead_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."link_web_contact_to_lead"("p_ref_code" "text", "p_lead_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."link_web_contact_to_lead"("p_ref_code" "text", "p_lead_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."lock_lead_created_by"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."lock_lead_created_by"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."lock_lead_created_by"() TO "service_role";
 
 
 
@@ -10809,6 +16551,11 @@ GRANT ALL ON FUNCTION "public"."mark_all_notifications_read"() TO "service_role"
 REVOKE ALL ON FUNCTION "public"."mark_notification_read"("p_notification_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."mark_notification_read"("p_notification_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."mark_notification_read"("p_notification_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."mark_visited"("p_kind" "text", "p_entity_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."mark_visited"("p_kind" "text", "p_entity_id" "uuid") TO "service_role";
 
 
 
@@ -10901,6 +16648,11 @@ GRANT ALL ON FUNCTION "public"."notify_vehicle_state_change"("p_vehicle_id" "uui
 
 
 
+GRANT ALL ON FUNCTION "public"."office_vehicles_set_public_slug"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."office_vehicles_set_public_slug"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."owns_pipeline"("p_pipeline_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."owns_pipeline"("p_pipeline_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."owns_pipeline"("p_pipeline_id" "uuid") TO "service_role";
@@ -10909,6 +16661,29 @@ GRANT ALL ON FUNCTION "public"."owns_pipeline"("p_pipeline_id" "uuid") TO "servi
 
 REVOKE ALL ON FUNCTION "public"."process_ended_auctions"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."process_ended_auctions"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."quote_formula_discard_draft"("p_draft_id" "uuid", "p_expected_published_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."quote_formula_discard_draft"("p_draft_id" "uuid", "p_expected_published_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."quote_formula_discard_draft"("p_draft_id" "uuid", "p_expected_published_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."quote_formula_versions" TO "authenticated";
+GRANT ALL ON TABLE "public"."quote_formula_versions" TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."quote_formula_publish"("p_draft_id" "uuid", "p_expected_published_id" "uuid", "p_note" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."quote_formula_publish"("p_draft_id" "uuid", "p_expected_published_id" "uuid", "p_note" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."quote_formula_publish"("p_draft_id" "uuid", "p_expected_published_id" "uuid", "p_note" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."quote_formula_save_draft"("p_source" "text", "p_params" "jsonb", "p_label" "text", "p_note" "text", "p_flags" "jsonb", "p_source_version_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."quote_formula_save_draft"("p_source" "text", "p_params" "jsonb", "p_label" "text", "p_note" "text", "p_flags" "jsonb", "p_source_version_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."quote_formula_save_draft"("p_source" "text", "p_params" "jsonb", "p_label" "text", "p_note" "text", "p_flags" "jsonb", "p_source_version_id" "uuid") TO "service_role";
 
 
 
@@ -11021,9 +16796,19 @@ GRANT ALL ON FUNCTION "public"."reassign_advisor"("p_advisor_id" "uuid", "p_to_a
 
 
 
+GRANT ALL ON FUNCTION "public"."reassign_task"("p_task_id" "uuid", "p_assignee_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."reassign_task"("p_task_id" "uuid", "p_assignee_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."release_reservation"("p_reservation_id" "uuid", "p_notes" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."release_reservation"("p_reservation_id" "uuid", "p_notes" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."release_reservation"("p_reservation_id" "uuid", "p_notes" "text") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."reply_target_in_conversation"("p_reply_to_message_id" "uuid", "p_conversation_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."reply_target_in_conversation"("p_reply_to_message_id" "uuid", "p_conversation_id" "uuid") TO "service_role";
 
 
 
@@ -11033,8 +16818,40 @@ GRANT ALL ON FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "t
 
 
 
+REVOKE ALL ON FUNCTION "public"."revoke_lead_portal_access"("p_lead_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."revoke_lead_portal_access"("p_lead_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."revoke_lead_portal_access"("p_lead_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."search_catalog_vehicles"("p_q" "text", "p_limit" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."search_catalog_vehicles"("p_q" "text", "p_limit" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."search_catalog_vehicles"("p_q" "text", "p_limit" integer) TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."follow_ups" TO "authenticated";
+GRANT ALL ON TABLE "public"."follow_ups" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."lead_advisors" TO "authenticated";
 GRANT ALL ON TABLE "public"."lead_advisors" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."lead_favorites" TO "authenticated";
+GRANT ALL ON TABLE "public"."lead_favorites" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."lead_origins" TO "authenticated";
+GRANT ALL ON TABLE "public"."lead_origins" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."lead_strikethroughs" TO "authenticated";
+GRANT ALL ON TABLE "public"."lead_strikethroughs" TO "service_role";
 
 
 
@@ -11054,9 +16871,33 @@ GRANT ALL ON FUNCTION "public"."search_leads"("p_q" "text", "p_limit" integer) T
 
 
 
+REVOKE ALL ON FUNCTION "public"."search_leads_scoped"("p_q" "text", "p_own_only" boolean, "p_limit" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."search_leads_scoped"("p_q" "text", "p_own_only" boolean, "p_limit" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."search_leads_scoped"("p_q" "text", "p_own_only" boolean, "p_limit" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."search_office_vehicles"("p_q" "text", "p_limit" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."search_office_vehicles"("p_q" "text", "p_limit" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."search_office_vehicles"("p_q" "text", "p_limit" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."search_pattern"("p_q" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."search_pattern"("p_q" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."search_pattern"("p_q" "text") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."search_quote_vehicles"("p_q" "text", "p_orden" "text", "p_page" integer, "p_page_size" integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."search_quote_vehicles"("p_q" "text", "p_orden" "text", "p_page" integer, "p_page_size" integer) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."search_quote_vehicles"("p_q" "text", "p_orden" "text", "p_page" integer, "p_page_size" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."search_vehicles_global"("p_q" "text", "p_limit" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."search_vehicles_global"("p_q" "text", "p_limit" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."search_vehicles_global"("p_q" "text", "p_limit" integer) TO "service_role";
 
 
 
@@ -11086,6 +16927,11 @@ GRANT ALL ON FUNCTION "public"."set_payment_refund"("p_payment_id" "uuid", "p_re
 REVOKE ALL ON FUNCTION "public"."set_quote_status"("p_quote_id" "uuid", "p_status" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."set_quote_status"("p_quote_id" "uuid", "p_status" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."set_quote_status"("p_quote_id" "uuid", "p_status" "text") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."set_rates_updated_at"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."set_rates_updated_at"() TO "service_role";
 
 
 
@@ -11125,6 +16971,12 @@ GRANT ALL ON FUNCTION "public"."toggle_lead_favorite"("p_lead_id" "uuid") TO "se
 
 
 
+REVOKE ALL ON FUNCTION "public"."toggle_lead_strikethrough"("p_lead_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."toggle_lead_strikethrough"("p_lead_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."toggle_lead_strikethrough"("p_lead_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."toggle_quote_favorite"("p_quote_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."toggle_quote_favorite"("p_quote_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."toggle_quote_favorite"("p_quote_id" "uuid") TO "service_role";
@@ -11134,6 +16986,11 @@ GRANT ALL ON FUNCTION "public"."toggle_quote_favorite"("p_quote_id" "uuid") TO "
 REVOKE ALL ON FUNCTION "public"."transfer_lead_ownership"("p_lead_id" "uuid", "p_to_advisor_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."transfer_lead_ownership"("p_lead_id" "uuid", "p_to_advisor_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."transfer_lead_ownership"("p_lead_id" "uuid", "p_to_advisor_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."transmission_type_label"("p_value" "public"."transmission_type") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."transmission_type_label"("p_value" "public"."transmission_type") TO "service_role";
 
 
 
@@ -11195,18 +17052,105 @@ GRANT ALL ON FUNCTION "public"."update_quote_constants"("p_constants" "jsonb") T
 
 
 
+GRANT ALL ON FUNCTION "public"."update_visited_ttl"("p_hours" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."update_visited_ttl"("p_hours" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."validate_quote_formula_params"("p_source" "text", "p_params" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."validate_quote_formula_params"("p_source" "text", "p_params" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."validate_quote_formula_params"("p_source" "text", "p_params" "jsonb") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") TO "service_role";
 
 
 
+GRANT ALL ON FUNCTION "public"."vehicles_set_marca_modelo"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."vehicles_set_marca_modelo"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."vehicles_set_public_slug"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."vehicles_set_public_slug"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."web_advisor_queue_sync"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."web_advisor_queue_sync"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."web_contact_confirm_on_follow_up"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."web_contact_confirm_on_follow_up"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."web_expire_stale_requests"("p_limit" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."web_expire_stale_requests"("p_limit" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."web_expire_stale_requests"("p_limit" integer) TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."web_new_ref_code"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."web_new_ref_code"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."web_partir_nombre_vehiculo"("p_name" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."web_partir_nombre_vehiculo"("p_name" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."web_partir_nombre_vehiculo"("p_name" "text") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."web_slugify"("p_text" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."web_slugify"("p_text" "text") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."web_unique_slug"("p_table" "text", "p_base" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."web_unique_slug"("p_table" "text", "p_base" "text") TO "service_role";
 
 
 
 
 
 
+
+
+
+
+
+
+REVOKE ALL ON FUNCTION "web"."portal_change_password"("p_lead_id" "uuid", "p_current" "text", "p_new" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "web"."portal_change_password"("p_lead_id" "uuid", "p_current" "text", "p_new" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "web"."portal_login"("p_access_code" "text", "p_password" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "web"."portal_login"("p_access_code" "text", "p_password" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "web"."portal_snapshot"("p_lead_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "web"."portal_snapshot"("p_lead_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "web"."registrar_evento"("p_visitor_token" "text", "p_event" "text", "p_path" "text", "p_origen" "text", "p_ref_id" "uuid", "p_utm" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "web"."registrar_evento"("p_visitor_token" "text", "p_event" "text", "p_path" "text", "p_origen" "text", "p_ref_id" "uuid", "p_utm" "jsonb") TO "anon";
+GRANT ALL ON FUNCTION "web"."registrar_evento"("p_visitor_token" "text", "p_event" "text", "p_path" "text", "p_origen" "text", "p_ref_id" "uuid", "p_utm" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "web"."registrar_evento"("p_visitor_token" "text", "p_event" "text", "p_path" "text", "p_origen" "text", "p_ref_id" "uuid", "p_utm" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "web"."solicitar_asesor"("p_visitor_token" "text", "p_source" "text", "p_source_path" "text", "p_origen" "text", "p_vehiculo_id" "uuid", "p_asesor_handle" "text", "p_utm" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "web"."solicitar_asesor"("p_visitor_token" "text", "p_source" "text", "p_source_path" "text", "p_origen" "text", "p_vehiculo_id" "uuid", "p_asesor_handle" "text", "p_utm" "jsonb") TO "anon";
+GRANT ALL ON FUNCTION "web"."solicitar_asesor"("p_visitor_token" "text", "p_source" "text", "p_source_path" "text", "p_origen" "text", "p_vehiculo_id" "uuid", "p_asesor_handle" "text", "p_utm" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "web"."solicitar_asesor"("p_visitor_token" "text", "p_source" "text", "p_source_path" "text", "p_origen" "text", "p_vehiculo_id" "uuid", "p_asesor_handle" "text", "p_utm" "jsonb") TO "service_role";
 
 
 
@@ -11242,6 +17186,11 @@ GRANT ALL ON TABLE "public"."catalog_categories" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."catalog_vehicle_files" TO "authenticated";
+GRANT ALL ON TABLE "public"."catalog_vehicle_files" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."catalog_vehicle_images" TO "authenticated";
 GRANT ALL ON TABLE "public"."catalog_vehicle_images" TO "service_role";
 
@@ -11249,6 +17198,47 @@ GRANT ALL ON TABLE "public"."catalog_vehicle_images" TO "service_role";
 
 GRANT ALL ON TABLE "public"."catalog_vehicles" TO "authenticated";
 GRANT ALL ON TABLE "public"."catalog_vehicles" TO "service_role";
+
+
+
+GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."chat_conversation_members" TO "authenticated";
+GRANT ALL ON TABLE "public"."chat_conversation_members" TO "service_role";
+
+
+
+GRANT UPDATE("last_read_at") ON TABLE "public"."chat_conversation_members" TO "authenticated";
+
+
+
+GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."chat_conversations" TO "authenticated";
+GRANT ALL ON TABLE "public"."chat_conversations" TO "service_role";
+
+
+
+GRANT UPDATE("name") ON TABLE "public"."chat_conversations" TO "authenticated";
+
+
+
+GRANT UPDATE("is_everyone") ON TABLE "public"."chat_conversations" TO "authenticated";
+
+
+
+GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."chat_messages" TO "authenticated";
+GRANT ALL ON TABLE "public"."chat_messages" TO "service_role";
+
+
+
+GRANT UPDATE("body") ON TABLE "public"."chat_messages" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."profiles" TO "authenticated";
+GRANT ALL ON TABLE "public"."profiles" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."chat_conversation_summaries" TO "authenticated";
+GRANT ALL ON TABLE "public"."chat_conversation_summaries" TO "service_role";
 
 
 
@@ -11302,13 +17292,13 @@ GRANT ALL ON TABLE "public"."events" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."events_agenda" TO "authenticated";
+GRANT ALL ON TABLE "public"."events_agenda" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."expense_categories" TO "authenticated";
 GRANT ALL ON TABLE "public"."expense_categories" TO "service_role";
-
-
-
-GRANT ALL ON TABLE "public"."follow_ups" TO "authenticated";
-GRANT ALL ON TABLE "public"."follow_ups" TO "service_role";
 
 
 
@@ -11327,13 +17317,13 @@ GRANT ALL ON TABLE "public"."invoice_counters" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."lead_favorites" TO "authenticated";
-GRANT ALL ON TABLE "public"."lead_favorites" TO "service_role";
-
-
-
 GRANT ALL ON TABLE "public"."lead_phones" TO "authenticated";
 GRANT ALL ON TABLE "public"."lead_phones" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."lead_portal_access" TO "authenticated";
+GRANT ALL ON TABLE "public"."lead_portal_access" TO "service_role";
 
 
 
@@ -11447,11 +17437,6 @@ GRANT ALL ON TABLE "public"."ports" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."profiles" TO "authenticated";
-GRANT ALL ON TABLE "public"."profiles" TO "service_role";
-
-
-
 GRANT ALL ON TABLE "public"."push_subscriptions" TO "authenticated";
 GRANT ALL ON TABLE "public"."push_subscriptions" TO "service_role";
 
@@ -11517,8 +17502,34 @@ GRANT ALL ON TABLE "public"."sales" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."share_templates" TO "authenticated";
+GRANT ALL ON TABLE "public"."share_templates" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."shipments" TO "authenticated";
 GRANT ALL ON TABLE "public"."shipments" TO "service_role";
+
+
+
+GRANT SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."tasks" TO "authenticated";
+GRANT ALL ON TABLE "public"."tasks" TO "service_role";
+
+
+
+GRANT UPDATE("title") ON TABLE "public"."tasks" TO "authenticated";
+
+
+
+GRANT UPDATE("description") ON TABLE "public"."tasks" TO "authenticated";
+
+
+
+GRANT UPDATE("due_at") ON TABLE "public"."tasks" TO "authenticated";
+
+
+
+GRANT UPDATE("status") ON TABLE "public"."tasks" TO "authenticated";
 
 
 
@@ -11582,9 +17593,118 @@ GRANT ALL ON TABLE "public"."vehicle_state_transitions" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."visited_items" TO "authenticated";
+GRANT ALL ON TABLE "public"."visited_items" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."web_advisor_queue" TO "authenticated";
+GRANT ALL ON TABLE "public"."web_advisor_queue" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."web_articles" TO "authenticated";
+GRANT ALL ON TABLE "public"."web_articles" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."web_contact_requests" TO "authenticated";
+GRANT ALL ON TABLE "public"."web_contact_requests" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."web_events" TO "authenticated";
+GRANT ALL ON TABLE "public"."web_events" TO "service_role";
+
+
+
+GRANT ALL ON SEQUENCE "public"."web_events_id_seq" TO "authenticated";
+GRANT ALL ON SEQUENCE "public"."web_events_id_seq" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."web_faqs" TO "authenticated";
+GRANT ALL ON TABLE "public"."web_faqs" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."web_funnel_diario" TO "authenticated";
+GRANT ALL ON TABLE "public"."web_funnel_diario" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."web_settings" TO "authenticated";
+GRANT ALL ON TABLE "public"."web_settings" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."web_queue_status" TO "authenticated";
+GRANT ALL ON TABLE "public"."web_queue_status" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."web_testimonials" TO "authenticated";
+GRANT ALL ON TABLE "public"."web_testimonials" TO "service_role";
+
+
+
+
+
+
+
+
+
+GRANT SELECT ON TABLE "web"."ajustes" TO "service_role";
+GRANT SELECT ON TABLE "web"."ajustes" TO "anon";
+GRANT SELECT ON TABLE "web"."ajustes" TO "authenticated";
+
+
+
+GRANT SELECT ON TABLE "web"."asesores" TO "service_role";
+GRANT SELECT ON TABLE "web"."asesores" TO "anon";
+GRANT SELECT ON TABLE "web"."asesores" TO "authenticated";
+
+
+
+GRANT SELECT ON TABLE "web"."faqs" TO "service_role";
+GRANT SELECT ON TABLE "web"."faqs" TO "anon";
+GRANT SELECT ON TABLE "web"."faqs" TO "authenticated";
+
+
+
+GRANT SELECT ON TABLE "web"."guias" TO "service_role";
+GRANT SELECT ON TABLE "web"."guias" TO "anon";
+GRANT SELECT ON TABLE "web"."guias" TO "authenticated";
+
+
+
+GRANT SELECT ON TABLE "web"."testimonios" TO "service_role";
+GRANT SELECT ON TABLE "web"."testimonios" TO "anon";
+GRANT SELECT ON TABLE "web"."testimonios" TO "authenticated";
+
+
+
+GRANT SELECT ON TABLE "web"."vehiculos_china" TO "service_role";
+GRANT SELECT ON TABLE "web"."vehiculos_china" TO "anon";
+GRANT SELECT ON TABLE "web"."vehiculos_china" TO "authenticated";
+
+
+
+GRANT SELECT ON TABLE "web"."vehiculos_oficina" TO "service_role";
+GRANT SELECT ON TABLE "web"."vehiculos_oficina" TO "anon";
+GRANT SELECT ON TABLE "web"."vehiculos_oficina" TO "authenticated";
+
+
+
+GRANT SELECT ON TABLE "web"."vehiculos_usa" TO "service_role";
+GRANT SELECT ON TABLE "web"."vehiculos_usa" TO "anon";
+GRANT SELECT ON TABLE "web"."vehiculos_usa" TO "authenticated";
+
+
+
+GRANT SELECT ON TABLE "web"."vehiculos" TO "service_role";
+GRANT SELECT ON TABLE "web"."vehiculos" TO "anon";
+GRANT SELECT ON TABLE "web"."vehiculos" TO "authenticated";
 
 
 
@@ -11612,6 +17732,10 @@ ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON TAB
 
 
 
+
+
+
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "web" GRANT SELECT ON TABLES TO "service_role";
 
 
 
@@ -11658,6 +17782,12 @@ revoke trigger on table "public"."catalog_categories" from "anon";
 
 revoke truncate on table "public"."catalog_categories" from "anon";
 
+revoke references on table "public"."catalog_vehicle_files" from "anon";
+
+revoke trigger on table "public"."catalog_vehicle_files" from "anon";
+
+revoke truncate on table "public"."catalog_vehicle_files" from "anon";
+
 revoke references on table "public"."catalog_vehicle_images" from "anon";
 
 revoke trigger on table "public"."catalog_vehicle_images" from "anon";
@@ -11669,6 +17799,24 @@ revoke references on table "public"."catalog_vehicles" from "anon";
 revoke trigger on table "public"."catalog_vehicles" from "anon";
 
 revoke truncate on table "public"."catalog_vehicles" from "anon";
+
+revoke references on table "public"."chat_conversation_members" from "anon";
+
+revoke trigger on table "public"."chat_conversation_members" from "anon";
+
+revoke truncate on table "public"."chat_conversation_members" from "anon";
+
+revoke references on table "public"."chat_conversations" from "anon";
+
+revoke trigger on table "public"."chat_conversations" from "anon";
+
+revoke truncate on table "public"."chat_conversations" from "anon";
+
+revoke references on table "public"."chat_messages" from "anon";
+
+revoke trigger on table "public"."chat_messages" from "anon";
+
+revoke truncate on table "public"."chat_messages" from "anon";
 
 revoke references on table "public"."contact_categories" from "anon";
 
@@ -11772,11 +17920,29 @@ revoke trigger on table "public"."lead_favorites" from "anon";
 
 revoke truncate on table "public"."lead_favorites" from "anon";
 
+revoke references on table "public"."lead_origins" from "anon";
+
+revoke trigger on table "public"."lead_origins" from "anon";
+
+revoke truncate on table "public"."lead_origins" from "anon";
+
 revoke references on table "public"."lead_phones" from "anon";
 
 revoke trigger on table "public"."lead_phones" from "anon";
 
 revoke truncate on table "public"."lead_phones" from "anon";
+
+revoke references on table "public"."lead_portal_access" from "anon";
+
+revoke trigger on table "public"."lead_portal_access" from "anon";
+
+revoke truncate on table "public"."lead_portal_access" from "anon";
+
+revoke references on table "public"."lead_strikethroughs" from "anon";
+
+revoke trigger on table "public"."lead_strikethroughs" from "anon";
+
+revoke truncate on table "public"."lead_strikethroughs" from "anon";
 
 revoke references on table "public"."lead_tag_assignments" from "anon";
 
@@ -11898,6 +18064,12 @@ revoke trigger on table "public"."quote_favorites" from "anon";
 
 revoke truncate on table "public"."quote_favorites" from "anon";
 
+revoke references on table "public"."quote_formula_versions" from "anon";
+
+revoke trigger on table "public"."quote_formula_versions" from "anon";
+
+revoke truncate on table "public"."quote_formula_versions" from "anon";
+
 revoke references on table "public"."quote_invoices" from "anon";
 
 revoke trigger on table "public"."quote_invoices" from "anon";
@@ -11952,6 +18124,12 @@ revoke trigger on table "public"."sales" from "anon";
 
 revoke truncate on table "public"."sales" from "anon";
 
+revoke references on table "public"."share_templates" from "anon";
+
+revoke trigger on table "public"."share_templates" from "anon";
+
+revoke truncate on table "public"."share_templates" from "anon";
+
 revoke references on table "public"."shipment_vehicles" from "anon";
 
 revoke trigger on table "public"."shipment_vehicles" from "anon";
@@ -11963,6 +18141,12 @@ revoke references on table "public"."shipments" from "anon";
 revoke trigger on table "public"."shipments" from "anon";
 
 revoke truncate on table "public"."shipments" from "anon";
+
+revoke references on table "public"."tasks" from "anon";
+
+revoke trigger on table "public"."tasks" from "anon";
+
+revoke truncate on table "public"."tasks" from "anon";
 
 revoke references on table "public"."tax_ice_brackets" from "anon";
 
@@ -12072,6 +18256,54 @@ revoke trigger on table "public"."vehicles" from "anon";
 
 revoke truncate on table "public"."vehicles" from "anon";
 
+revoke references on table "public"."visited_items" from "anon";
+
+revoke trigger on table "public"."visited_items" from "anon";
+
+revoke truncate on table "public"."visited_items" from "anon";
+
+revoke references on table "public"."web_advisor_queue" from "anon";
+
+revoke trigger on table "public"."web_advisor_queue" from "anon";
+
+revoke truncate on table "public"."web_advisor_queue" from "anon";
+
+revoke references on table "public"."web_articles" from "anon";
+
+revoke trigger on table "public"."web_articles" from "anon";
+
+revoke truncate on table "public"."web_articles" from "anon";
+
+revoke references on table "public"."web_contact_requests" from "anon";
+
+revoke trigger on table "public"."web_contact_requests" from "anon";
+
+revoke truncate on table "public"."web_contact_requests" from "anon";
+
+revoke references on table "public"."web_events" from "anon";
+
+revoke trigger on table "public"."web_events" from "anon";
+
+revoke truncate on table "public"."web_events" from "anon";
+
+revoke references on table "public"."web_faqs" from "anon";
+
+revoke trigger on table "public"."web_faqs" from "anon";
+
+revoke truncate on table "public"."web_faqs" from "anon";
+
+revoke references on table "public"."web_settings" from "anon";
+
+revoke trigger on table "public"."web_settings" from "anon";
+
+revoke truncate on table "public"."web_settings" from "anon";
+
+revoke references on table "public"."web_testimonials" from "anon";
+
+revoke trigger on table "public"."web_testimonials" from "anon";
+
+revoke truncate on table "public"."web_testimonials" from "anon";
+
 CREATE TRIGGER trg_block_signup_when_closed BEFORE INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.block_signup_when_closed();
 
 CREATE TRIGGER trg_on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
@@ -12165,6 +18397,43 @@ using (((bucket_id = 'catalog'::text) AND (public.get_my_role() = ANY (ARRAY['ad
   for delete
   to authenticated
 using (((bucket_id = 'catalog'::text) AND (( SELECT public.get_my_role() AS get_my_role) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "catalog_files_delete_admin_owner"
+  on "storage"."objects"
+  as permissive
+  for delete
+  to authenticated
+using (((bucket_id = 'catalog-files'::text) AND (( SELECT public.get_my_role() AS get_my_role) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "catalog_files_insert_admin_owner"
+  on "storage"."objects"
+  as permissive
+  for insert
+  to authenticated
+with check (((bucket_id = 'catalog-files'::text) AND (( SELECT public.get_my_role() AS get_my_role) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "catalog_files_select_auth"
+  on "storage"."objects"
+  as permissive
+  for select
+  to authenticated
+using ((bucket_id = 'catalog-files'::text));
+
+
+
+  create policy "catalog_files_update_admin_owner"
+  on "storage"."objects"
+  as permissive
+  for update
+  to authenticated
+using (((bucket_id = 'catalog-files'::text) AND (( SELECT public.get_my_role() AS get_my_role) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))))
+with check (((bucket_id = 'catalog-files'::text) AND (( SELECT public.get_my_role() AS get_my_role) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
 
 
 

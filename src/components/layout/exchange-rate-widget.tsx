@@ -53,30 +53,21 @@ export function ExchangeRateWidget({
   const ratesRelative =
     mounted && rates.ratesUpdatedAt ? relativeTime(rates.ratesUpdatedAt) : null
 
-  const showOfficial = rates.mode === 'official' || rates.mode === 'both'
-  const showBlue =
-    rates.mode === 'blue' || rates.mode === 'both' || rates.mode === 'unified'
   const blueAbbrev = rates.mode === 'unified' ? 'Uni' : 'Par'
 
   const values = (
     <>
-      {showOfficial && (
-        <span className="tabular">
-          <span className="hidden text-(--color-ink-faint) sm:inline">Of </span>
-          {RATE.format(rates.official)}
+      <span className="tabular">
+        <span className="hidden text-(--color-ink-faint) sm:inline">Of </span>
+        {RATE.format(rates.official)}
+      </span>
+      <span className="text-(--color-ink-faint)">·</span>
+      <span className="tabular">
+        <span className="hidden text-(--color-ink-faint) sm:inline">
+          {blueAbbrev}{' '}
         </span>
-      )}
-      {showOfficial && showBlue && (
-        <span className="text-(--color-ink-faint)">·</span>
-      )}
-      {showBlue && (
-        <span className="tabular">
-          <span className="hidden text-(--color-ink-faint) sm:inline">
-            {blueAbbrev}{' '}
-          </span>
-          {RATE.format(rates.blue)}
-        </span>
-      )}
+        {RATE.format(rates.blue)}
+      </span>
     </>
   )
 
