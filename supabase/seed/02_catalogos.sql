@@ -437,12 +437,13 @@ INSERT INTO public.help_link_hidden (link_id, user_id) VALUES
 -- -----------------------------------------------------------------------------
 -- 6. lead_origins
 -- -----------------------------------------------------------------------------
--- Espejo del seed de la migración 20260828010000_lead_origins.sql. Hace falta
+-- Espejo del seed de las migraciones 20260828010000_lead_origins.sql (las 8
+-- originales) y 20260901000000_web_publicacion.sql (agrega "web"). Hace falta
 -- acá por lo mismo que quote_depreciation_factors: la tabla tiene created_by
 -- con FK a profiles, así que el TRUNCATE ... profiles CASCADE de 01_base.sql
--- se lleva las 8 filas que la migración sembró antes de los seeds. Sin ellas
--- 04_crm.sql no puede insertar ningún lead con origen (la FK leads_origin_fkey
--- lo impide). MANTENER SINCRONIZADO con esa migración.
+-- se lleva las filas que esas migraciones sembraron antes de los seeds. Sin
+-- ellas 04_crm.sql no puede insertar ningún lead con origen (la FK
+-- leads_origin_fkey lo impide). MANTENER SINCRONIZADO con esas migraciones.
 -- -----------------------------------------------------------------------------
 INSERT INTO public.lead_origins (key, label, color, icon_name, sort_order) VALUES
   ('facebook',     'Facebook',     '#1877f2', 'FaFacebook',      0),
@@ -452,6 +453,7 @@ INSERT INTO public.lead_origins (key, label, color, icon_name, sort_order) VALUE
   ('whatsapp',     'WhatsApp',     '#25d366', 'FaWhatsapp',      4),
   ('youtube',      'YouTube',      '#ff0000', 'FaYoutube',       5),
   ('referido',     'Referido',     '#7c3aed', 'FaUserGroup',     6),
-  ('paracaidista', 'Paracaidista', '#0891b2', 'FaPersonFalling', 7);
+  ('paracaidista', 'Paracaidista', '#0891b2', 'FaPersonFalling', 7),
+  ('web',          'Sitio web',    '#12527E', 'FaGlobe',         8);
 
 COMMIT;
