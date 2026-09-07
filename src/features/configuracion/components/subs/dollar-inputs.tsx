@@ -44,14 +44,8 @@ export function DollarInputs({
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState(false)
 
-  const showOfficial = exchangeMode === 'official' || exchangeMode === 'both'
-  const showBlue =
-    exchangeMode === 'blue' ||
-    exchangeMode === 'both' ||
-    exchangeMode === 'unified'
   const blueLabel =
     exchangeMode === 'unified' ? 'Dólar unificado' : 'Dólar paralelo'
-  const cols = showOfficial && showBlue ? 'grid-cols-2' : 'grid-cols-1'
 
   const hero = scale === 'hero'
   const inputClass = hero
@@ -92,41 +86,33 @@ export function DollarInputs({
       )}
       <form
         onSubmit={handleSubmit}
-        className={`grid ${cols} ${hero ? 'gap-4' : 'gap-3'}`}
+        className={`grid grid-cols-2 ${hero ? 'gap-4' : 'gap-3'}`}
       >
-        {showOfficial ? (
-          <Field label="Dólar oficial">
-            <input
-              name="quote_official_dollar"
-              type="number"
-              step="0.01"
-              min="0.01"
-              className={inputClass}
-              value={official}
-              onChange={(e) => setOfficial(e.target.value)}
-              required
-            />
-          </Field>
-        ) : (
-          <input type="hidden" name="quote_official_dollar" value={official} />
-        )}
-        {showBlue ? (
-          <Field label={blueLabel}>
-            <input
-              name="quote_blue_dollar"
-              type="number"
-              step="0.01"
-              min="0.01"
-              className={inputClass}
-              value={blue}
-              onChange={(e) => setBlue(e.target.value)}
-              required
-            />
-          </Field>
-        ) : (
-          <input type="hidden" name="quote_blue_dollar" value={blue} />
-        )}
-        <div className={showOfficial && showBlue ? 'col-span-2' : ''}>
+        <Field label="Dólar oficial">
+          <input
+            name="quote_official_dollar"
+            type="number"
+            step="0.01"
+            min="0.01"
+            className={inputClass}
+            value={official}
+            onChange={(e) => setOfficial(e.target.value)}
+            required
+          />
+        </Field>
+        <Field label={blueLabel}>
+          <input
+            name="quote_blue_dollar"
+            type="number"
+            step="0.01"
+            min="0.01"
+            className={inputClass}
+            value={blue}
+            onChange={(e) => setBlue(e.target.value)}
+            required
+          />
+        </Field>
+        <div className="col-span-2">
           <button
             type="submit"
             disabled={saving}
