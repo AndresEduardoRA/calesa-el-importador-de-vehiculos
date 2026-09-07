@@ -6575,6 +6575,10 @@ export type Database = {
     }
     Functions: {
       acquire_inactive_lead: { Args: { p_lead_id: string }; Returns: undefined }
+      add_vehicle_state_transition: {
+        Args: { p_from_state_id: string; p_to_state_id: string }
+        Returns: string
+      }
       assert_authenticated: { Args: never; Returns: undefined }
       assert_not_blocked: { Args: never; Returns: undefined }
       can_access_contact_company: {
@@ -6697,6 +6701,17 @@ export type Database = {
           p_notes?: string
           p_reference?: string
           p_vehicle_id: string
+        }
+        Returns: string
+      }
+      create_vehicle_state: {
+        Args: {
+          p_color?: string
+          p_description?: string
+          p_is_final?: boolean
+          p_is_initial?: boolean
+          p_name: string
+          p_sort_order?: number
         }
         Returns: string
       }
@@ -6914,6 +6929,10 @@ export type Database = {
         Args: { p_notes?: string; p_reservation_id: string }
         Returns: undefined
       }
+      remove_vehicle_state_transition: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
       reply_target_in_conversation: {
         Args: { p_conversation_id: string; p_reply_to_message_id: string }
         Returns: boolean
@@ -7086,6 +7105,17 @@ export type Database = {
         Args: { p_constants: Json }
         Returns: undefined
       }
+      update_vehicle_state: {
+        Args: {
+          p_color?: string
+          p_id: string
+          p_is_final?: boolean
+          p_is_initial?: boolean
+          p_name?: string
+          p_sort_order?: number
+        }
+        Returns: undefined
+      }
       update_visited_ttl: { Args: { p_hours: number }; Returns: undefined }
       validate_quote_formula_params: {
         Args: { p_params: Json; p_source: string }
@@ -7200,6 +7230,10 @@ export type Database = {
         | 'portal_access_granted'
         | 'portal_access_revoked'
         | 'portal_login'
+        | 'state_requirement_created'
+        | 'state_requirement_updated'
+        | 'state_requirement_deleted'
+        | 'document_type_updated'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -7451,6 +7485,10 @@ export const Constants = {
         'portal_access_granted',
         'portal_access_revoked',
         'portal_login',
+        'state_requirement_created',
+        'state_requirement_updated',
+        'state_requirement_deleted',
+        'document_type_updated',
       ],
       notification_type: [
         'auction_ended',

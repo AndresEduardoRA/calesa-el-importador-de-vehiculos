@@ -2,6 +2,7 @@ import {
   Calculator,
   Car,
   Database,
+  FileText,
   Settings,
   Shield,
   Tag,
@@ -20,6 +21,9 @@ const TARGET_TABLE_LABEL: Record<string, string> = {
   vehicles: 'Vehículo',
   vehicle_payments: 'Pago de vehículo',
   vehicle_states: 'Estado de vehículo',
+  vehicle_state_transitions: 'Transición de estado',
+  vehicle_state_requirements: 'Requisito de fase',
+  document_types: 'Tipo de documento',
   quotes: 'Cotización',
   quote_formula_versions: 'Fórmula de cotización',
   app_settings: 'Configuración',
@@ -62,7 +66,11 @@ export function TargetTableIcon({
     case 'vehicles':
     case 'vehicle_payments':
     case 'vehicle_states':
+    case 'vehicle_state_transitions':
       return <Car size={size} className={className} />
+    case 'vehicle_state_requirements':
+    case 'document_types':
+      return <FileText size={size} className={className} />
     case 'quotes':
     case 'quote_formula_versions':
       return <Calculator size={size} className={className} />

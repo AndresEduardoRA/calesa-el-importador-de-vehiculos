@@ -1,0 +1,74 @@
+-- =============================================================================
+-- 20260907140000 — Valores de log_action para la configuración de fases
+-- -----------------------------------------------------------------------------
+-- Implementa la fase G1 de docs/logistica-redesign-v2.md §D.
+--
+-- QUÉ AGREGA Y POR QUÉ CUATRO Y NO DOS
+--
+--   §B.9 pedía dos (`state_requirement_created` / `_deleted`), porque la
+--   pantalla de configuración de fases estrena la primera escritura del repo
+--   sobre vehicle_state_requirements. Se agregan dos más:
+--
+--   · state_requirement_updated — §B.9 dice que la pantalla también cambia
+--     `is_blocking` de un requisito existente. Es la operación de MÁS RIESGO
+--     de todo el rediseño (un bloqueante de más rechaza transiciones en
+--     producción, vía change_vehicle_state) y sería la única sin rastro.
+--     Además, sólo una acción terminada en `_updated` activa el diff
+--     campo-por-campo de /actividad (changedKeys() en
+--     features/actividad/lib/audit-summary.ts lo exige), que es justo lo que
+--     hace legible un «bloquea → solo avisa».
+--
+--   · document_type_updated — el nombre de un tipo de documento pasa a ser
+--     editable desde la pantalla (Decisión 2 del documento). Renombrar es
+--     `_updated` y no `_renamed` porque el enum no tiene ningún verbo
+--     "renombrar": rbac_update_role audita un cambio de `name` como
+--     `role_updated`, y el seed (07_actividad.sql:176) ya modela el renombre
+--     de un estado como `state_updated` con old_data.name / new_data.name.
+--
+--   Los cuatro son `entidad_singular_en_inglés` + participio, snake_case, que
+--   es la convención de los 56 valores existentes. La entidad de dos palabras
+--   ya está precedentada (vehicle_payment_*, follow_up_*, user_role_*,
+--   portal_access_*, web_contact_*).
+--
+-- POR QUÉ ESTO VA SOLO EN SU ARCHIVO
+--
+--   Desde PostgreSQL 12 `ALTER TYPE … ADD VALUE` SÍ puede ejecutarse dentro de
+--   un bloque de transacción, pero el valor nuevo NO puede USARSE en la misma
+--   transacción: PostgreSQL levanta
+--       55P04  unsafe use of new value "…" of enum type log_action
+--   La CLI de Supabase aplica cada archivo de migración dentro de UNA
+--   transacción. Es la lección de 20260827020000/020001 que docs/PLAN.md:276
+--   deja escrita, y por eso este archivo no contiene NADA más: ni una función,
+--   ni un insert, ni un comentario sobre otro objeto.
+--
+-- NADIE LOS CONSUME TODAVÍA, A PROPÓSITO
+--
+--   G1 sólo escribe audit_logs con valores que YA existían desde el squash
+--   (state_created, state_updated, state_deleted, transition_created,
+--   transition_deleted): faltaban los emisores, no los valores. Los cuatro de
+--   acá los estrena G2, cuando existan las escrituras sobre
+--   vehicle_state_requirements y el renombre de document_types. Se agregan
+--   ahora, de una vez, por la misma razón que la migración de RBAC dejó
+--   escrita: un valor de enum NO se puede borrar, así que conviene fijarlos
+--   después de haber fijado las operaciones de escritura, no de a uno.
+--
+-- Comportamiento observable esperado: NINGUNO. Agregar valores a un enum no
+-- cambia ninguna política, ningún dato y ninguna función. La única
+-- consecuencia fuera de la base es que `pnpm gen:types` amplía la unión
+-- Enums<'log_action'> en src/types/database.generated.ts — y como
+-- ACTION_LABEL y ACTION_TONE (features/actividad/lib/action-labels.ts) son
+-- Record<LogAction, …> exhaustivos a propósito, el typecheck FALLA hasta que
+-- se agreguen las cuatro etiquetas. Eso es deliberado: nunca queda una acción
+-- sin traducir en la UI de actividad.
+--
+-- Idempotente: ADD VALUE IF NOT EXISTS.
+--
+-- REVERSIÓN: PostgreSQL NO permite eliminar valores de un enum. Revertir exige
+-- recrear el tipo entero (crear log_action_new, ALTER TABLE audit_logs ALTER
+-- COLUMN action TYPE …, DROP TYPE viejo).
+-- =============================================================================
+
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'state_requirement_created';
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'state_requirement_updated';
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'state_requirement_deleted';
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'document_type_updated';

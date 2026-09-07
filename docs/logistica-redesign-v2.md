@@ -101,6 +101,144 @@ no la bandera.
 
 ---
 
+# Decisiones cerradas
+
+> **Fecha de cierre: 2026-09-07.** Las cinco preguntas que el documento dejó
+> abiertas al final («Decisiones que necesito antes de empezar») están
+> contestadas, y se sumó una decisión nueva. Van acá arriba, y no al final,
+> porque son alcance: cambian qué hace G2, G3, G4, G7 y G8. Cada sección del
+> cuerpo que decía «recomendación» quedó actualizada para decir «decidido», y
+> apunta acá.
+
+| #   | Decisión                                                                                                                           | Efecto sobre el plan                                     |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| 1   | Los **cinco** requisitos de §C.3 se confirman tal como están propuestos, todos `is_blocking = false`                               | §C.3 deja de ser inferencia. **G3 se desbloquea**        |
+| 2   | **NUEVO** — el **nombre de un tipo de documento es editable** desde la pantalla de configuración                                   | Entra en **G2**. Ver §B.9                                |
+| 3   | El **admin** entra a `/configuracion/flujos` en **solo lectura**, vía `canConfigStates` en vez de `requireRole('owner')`           | §E.4 pasa de recomendación a decisión. **G2**            |
+| 4   | **La lista de embarques se conserva**                                                                                              | §B.5 pasa de recomendación a decisión. **G7** sin cambio |
+| 5   | La barra de días se normaliza contra el **promedio real** de `logistics_state_durations`, no contra un umbral por fase             | §B.2 pasa de recomendación a decisión. **G4**            |
+| 6   | `Registrar pago` / `Cerrar DUI`: **sí** se registra el pago de tributos — pero **sin cambio de esquema**, con datos que ya existen | §F.5 se reescribe. **G8**, sin migración                 |
+
+## 1. Los cinco requisitos de §C.3 — confirmados
+
+Los cinco tipos de documento propuestos para las 5 fases sin cubrir
+—Comprobante de retiro de subasta · Aviso de llegada / descarga · Carta de
+porte terrestre · Acta de recepción en patio · Checklist de alistamiento— **se
+confirman los cinco, tal como están escritos**, y **todos entran
+`is_blocking = false`**.
+
+Con eso §C.3 deja de ser inferencia y pasa a ser **alcance de G3**: 5 filas en
+`document_types` + 5 en `vehicle_state_requirements`, con su espejo en
+`supabase/seed/02_catalogos.sql`. Solo datos; el esquema no cambia. La
+cobertura pasa de 7/12 fases a **12/12**.
+
+## 2. El nombre de un tipo de documento es editable — decisión nueva
+
+**No estaba entre las cinco preguntas abiertas.** Los nombres del catálogo de
+`document_types` que trae el seed son un **punto de partida, no un valor
+fijo**: la pantalla de configuración tiene que permitir renombrarlos.
+
+Esto refuerza lo que §B.9 ya decía al descartar los nombres abreviados del
+prototipo —«**gana el catálogo**: los nombres son datos editables, no copy»—
+y ahora lo vuelve una capacidad de la pantalla, no solo una propiedad del dato.
+
+Consecuencias:
+
+- Entra en **G2**, junto al resto de la mitad documental del inspector.
+- **Es auditable**, así que suma un valor al enum `log_action`
+  (`document_type_updated`) — por eso G1 agrega **cuatro** valores y no dos.
+- Renombrar es seguro: `vehicle_state_requirements` referencia
+  `document_type_id`, no el nombre.
+
+## 3. El gate de `/configuracion/flujos` — solo lectura para el admin
+
+Se toma la recomendación de §E.4: el gate deja de ser `requireRole('owner')` y
+pasa a `canConfigStates`, **renderizando la pantalla en solo lectura** para
+quien no tenga `logistics.state_config.write`.
+
+Cierra las tres cosas que §E.4 señala a la vez: `canConfigStates` deja de ser
+un booleano que se calcula y se tira, el admin deja de rebotar al panel sin
+explicación (`requireRole` hace `redirect`, no `notFound`), y el gate deja de
+comparar `role` a mano, que es lo que la regla del proyecto prohíbe desde la
+Fase 3 del RBAC. Entra en **G2**.
+
+⚠ **Asimetría a resolver en G2, no antes**: la RLS de `vehicle_states` y
+`vehicle_state_transitions` es `get_my_role() = 'owner'` (rol base), mientras
+que la de `vehicle_state_requirements` es
+`has_permission('logistics.state_config.write')` (clave). Hoy coinciden
+—solo `owner` tiene la clave— y dejarían de coincidir en cuanto exista un rol
+aditivo con esa clave: la UI dejaría escribir y RLS rechazaría. G1 **no toca
+esto**: preserva el gate de hoy.
+
+## 4. La lista de embarques se conserva
+
+Se confirma la recomendación de §B.5. El prototipo no la dibuja, pero la nav le
+pone badge `7`: es un hueco del prototipo, no una decisión de retirarla.
+`/logistica/embarques` sigue siendo el grid de `ShipmentCard` de hoy y **G7 le
+agrega el detalle como página**, sin cambiar el plan.
+
+## 5. La barra de días se normaliza contra el promedio real
+
+Se confirma la recomendación de §B.2: la barra se normaliza contra el
+**promedio real de cada fase**, que `logistics_state_durations` ya calcula
+—vista pre-agregada, una fila por fase, que se consulta entera por la excepción
+que `CLAUDE.md` contempla—, **no** contra `vehicle_states.stale_after_days`,
+que hoy está en NULL en las 12 fases.
+
+Motivo: así la pantalla dice algo desde el primer día, sin depender de que
+alguien cargue 12 números a mano. Que G2 vuelva editable `stale_after_days`
+(«Cuándo avisar que está trabado») **no revierte esto**: son dos cosas
+distintas —el umbral sirve para avisar que algo está trabado; la barra compara
+contra lo normal de esa fase—. Alcanza a **G4** y a §B.8.
+
+## 6. Registrar pago de tributos: sí, y sin cambio de esquema
+
+§F.5 lo listaba como fuera de alcance por ser un cambio de esquema. **Se
+registra el pago** (fecha, monto, comprobante), pero **la investigación mostró
+que no hace falta ningún cambio de esquema**: los tres datos ya tienen lugar.
+
+**Primero, lo que no sirve.** El plan preveía resolver el comprobante con «el
+adjunto de declaraciones que ya existe», el mismo mecanismo del documento común
+de embarque/DUI de §F.7. **No sirve**, por tres razones verificadas en el
+código:
+
+- Es **1 objeto → N filas** de `vehicle_documents`, una por vehículo:
+  `vehicle_documents.vehicle_id` es `NOT NULL` y **no existe `declaration_id`**
+  en esa tabla. El comprobante de una DUI de 6 autos serían 6 filas que no se
+  sincronizan si después se agrega o se saca un vehículo.
+- `uploadCustomsDocument` **falla en seco** si la declaración no tiene
+  vehículos activos («La declaración no tiene vehículos activos.»).
+- **No tiene monto**, y el borrado es asimétrico —subir es masivo, borrar es
+  por ficha—, que es exactamente el §F.7 que sigue pendiente de decisión.
+
+**Segundo, por qué igual no hace falta una tabla nueva.** Los tres datos ya
+tienen dónde vivir, y el `COMMENT` de `customs_declarations` ya lo había
+decidido: _«Deliberadamente delgada: el archivo de la DUI va en
+vehicle_documents, **los tributos y honorarios del despachante en
+vehicle_expenses**, y el avance del trámite en vehicle_states. Acá solo vive lo
+que no tiene otro lugar.»_
+
+| Dato        | Dónde vive ya                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Comprobante | `document_types` «Comprobante de pago de tributos aduaneros» (`02_catalogos.sql:52`), que **ya es requisito esperado** de la fase `023` (`:143`) |
+| Monto       | `vehicle_expenses.amount`, categoría «Tributos aduaneros» (`02_catalogos.sql:70`)                                                                |
+| Fecha       | `vehicle_expenses.expense_date`, con `receipt_storage_path` para el archivo del comprobante                                                      |
+
+Y hay una razón de dominio, no solo de esquema: **los tributos se calculan por
+vehículo** (GA/IVA/ICE según CIF, cilindrada y antigüedad — por eso
+`AllocateExpenseModal` reparte montos individuales y no en partes iguales). Un
+total por DUI es una **suma**, no un dato primario; guardarlo en
+`customs_declarations` lo duplicaría y lo dejaría desincronizado en cuanto
+cambie la lista de vehículos amparados.
+
+**Alcance en G8**, sin migración: `Registrar pago` abre la imputación de gasto
+de categoría «Tributos aduaneros» sobre los vehículos de la declaración, y el
+`Pagado el 12 jul` de la tabla se **deriva** de esos gastos. Si más adelante
+hace falta un «cerrado el …» por DUI que no sea derivable, se decide entonces y
+es una columna de fecha, no una tabla.
+
+---
+
 # A. Diff de arquitectura de información
 
 ## A.1 Tabla ruta por ruta
@@ -380,11 +518,12 @@ existe justamente porque la elección de relación
   `app_settings.logistics_stale_days_default`. Con un umbral único, la barra
   compara todas las fases contra 15 días, que es exactamente lo que la tarjeta
   «Días promedio por etapa» ya muestra que es falso (van de 6,1 a 11 días).
-  **Recomendación**: o se cargan umbrales por fase (es un `UPDATE`, no
-  esquema, y la pantalla B.9 lo hace editable), o la barra se normaliza contra
-  el **promedio real de la fase** que `logistics_state_durations` ya calcula.
-  Prefiero lo segundo para la v1 de la pantalla: no depende de que alguien
-  cargue 12 números.
+  ✅ **Decidido** (Decisión 5): la barra se normaliza contra el **promedio
+  real de la fase** que `logistics_state_durations` ya calcula, **no** contra
+  un umbral por fase. Motivo: así dice algo desde el primer día, sin depender
+  de que alguien cargue 12 números. Que B.9 vuelva editable `stale_after_days`
+  no revierte esto — son dos cosas distintas: el umbral avisa que algo está
+  trabado; la barra compara contra lo normal de esa fase.
 - ⚠ La nota de grupo `cuello de botella` sale de comparar Δ contra umbral; hoy
   ese cálculo vive en `PhaseDurationCard` (`panel/phase-duration-card.tsx:40-47`)
   y no en una query. Hay que subirlo a `queries/` para que lo consuman las dos
@@ -509,10 +648,10 @@ real`) y `Datos del embarque` con link `Editar`.
 
 ⚠ **El prototipo no dibuja la lista de embarques**, pero la nav le pone badge
 `7` y el prototipo del estado actual muestra 7 tarjetas. El ítem de nav
-«Embarques» abre directamente **un** embarque. **Recomendación: conservar la
-lista** (`/logistica/embarques`, el grid de `ShipmentCard` de hoy, que ya
-funciona) y agregar el detalle como página. Es un hueco del prototipo, no una
-decisión de retirar la lista.
+«Embarques» abre directamente **un** embarque. ✅ **Decidido (Decisión 4):
+se conserva la lista** (`/logistica/embarques`, el grid de `ShipmentCard` de
+hoy, que ya funciona) y se agrega el detalle como página. Era un hueco del
+prototipo, no una decisión de retirarla.
 
 **Archivos nuevos**
 
@@ -721,11 +860,18 @@ acá afecta a los 53 vehículos que están en la cadena ahora mismo.`
 
 **Migraciones necesarias** (las únicas de todo el plan)
 
-1. `ALTER TYPE log_action ADD VALUE` × 2 (`state_requirement_created`,
-   `state_requirement_deleted`), **en su propia migración**: es la lección de
-   `20260827020000`/`020001` que `docs/PLAN.md:276` deja escrita.
-2. Los `INSERT` de requisitos de §C, con su espejo obligatorio en
-   `supabase/seed/02_catalogos.sql` (`01_base.sql` hace `TRUNCATE`).
+1. `ALTER TYPE log_action ADD VALUE` **× 4** (`state_requirement_created`,
+   `state_requirement_updated`, `state_requirement_deleted` y
+   `document_type_updated` — este último por la Decisión 2), **en su propia
+   migración**: es la lección de `20260827020000`/`020001` que
+   `docs/PLAN.md:276` deja escrita. **Hecho en G1.**
+2. Las **4 RPC `SECURITY DEFINER`** de `vehicle_states` /
+   `vehicle_state_transitions`, porque `audit_logs` no admite `insert` desde
+   una server action (policy `WITH CHECK (false)`, squash línea 14575).
+   **Hecho en G1**; G2 agrega las suyas para `vehicle_state_requirements` y el
+   renombre de `document_types`.
+3. Los `INSERT` de requisitos de §C, con su espejo obligatorio en
+   `supabase/seed/02_catalogos.sql` (`01_base.sql` hace `TRUNCATE`). **G3.**
 
 **Lo que NO hace falta**: RLS. La policy
 `"vehicle_state_requirements: gestionar"` ya existe y ya está gateada por
@@ -821,7 +967,7 @@ para entrar», «Ningún vehículo entra a esta fase sin el BL aprobado»). Eso
 coincide con `change_vehicle_state()` y con `previewShipmentTransition`, que
 consultan `.eq('state_id', toStateId)`.
 
-## C.3 Propuesta para las 5 fases sin requisito — **todo esto es inferencia mía**
+## C.3 Los requisitos de las 5 fases sin cubrir — **confirmados**
 
 Dos reglas que no son inferencia y que enmarcan la propuesta:
 
@@ -849,13 +995,16 @@ uno atado a un hecho físico verificable de esa fase:
 | `009` En patio                         | Acta de recepción en patio              | `false`       | Cierra la cadena de custodia: quién recibió, en qué estado                                                   |
 | `008` Alistamiento / preparación final | Checklist de alistamiento               | `false`       | Es el control previo a la entrega; hoy no queda registro de que se hizo                                      |
 
-**Cada una de esas cinco filas es una inferencia mía y necesita confirmación.**
-No salen del prototipo, ni del seed, ni de ningún comentario del código: las
-deduje del nombre y la `description` de cada fase. Si el negocio no reconoce
-alguno de esos documentos, **dejar la fase vacía es una respuesta legítima**
-—no toda fase tiene por qué pedir un papel— y es preferible a inventar uno que
-nadie va a cargar, porque un requisito que nadie cumple convierte el medidor
-`aprobados/esperados` en ruido permanente.
+✅ **Las cinco quedaron confirmadas tal como están** (Decisión 1, 2026-09-07).
+Nacieron como inferencia —no salen del prototipo, ni del seed, ni de ningún
+comentario del código: se dedujeron del nombre y la `description` de cada
+fase— y el negocio las validó una por una. Ya no hay pregunta abierta acá:
+esto es **alcance de G3**.
+
+Queda anotado, por si alguna vez se revisan: «dejar la fase vacía» habría sido
+una respuesta legítima —no toda fase tiene por qué pedir un papel— y es
+preferible a inventar un requisito que nadie va a cargar, porque uno que nadie
+cumple convierte el medidor `aprobados/esperados` en ruido permanente.
 
 Costo de implementarlo: 5 filas en `document_types` + 5 en
 `vehicle_state_requirements`, con su espejo en `02_catalogos.sql`. **Solo
@@ -955,16 +1104,59 @@ Leyenda: 🟢 solo presentación · 🟡 toca datos (lectura o escritura) ·
 
 ### G1 · 🔴 Auditoría de la configuración de fases
 
-- **Toca**: una migración con `ALTER TYPE log_action ADD VALUE` × 2
-  (`state_requirement_created`, `state_requirement_deleted`) — **sola en su
-  archivo**, sin nada que la consuma (`docs/PLAN.md:276`);
-  `configuracion/actions/vehicle-state-actions.ts` (escribir `audit_logs` en
-  las 4 actions, que hoy no lo hacen);
-  `actividad/lib/action-labels.ts` (2 etiquetas nuevas).
+> ⚠ **Corregido al implementar (2026-09-07).** Dos premisas de la versión
+> original de esta fase eran falsas y cambian su forma. Quedan escritas acá
+> porque son la clase de cosa que se vuelve a suponer mal.
+>
+> 1. **`audit_logs` no se puede escribir desde TypeScript.** La policy
+>    `"audit_logs: nadie inserta directo" … WITH CHECK (false)` (squash, línea 14575) lo prohíbe para `authenticated`. Los ~44 `insert into audit_logs`
+>    del repo viven **todos** dentro de funciones `SECURITY DEFINER`. «Escribir
+>    `audit_logs` en las 4 actions» era inimplementable: el patrón real del
+>    repo es **RPC `SECURITY DEFINER` + action como wrapper `.rpc()`**
+>    (`role-actions.ts`, misma feature), o trigger. Se eligió RPC porque además
+>    mete el gate de permiso que las 4 actions hoy **no tienen** (solo las
+>    frena RLS).
+> 2. **Los 5 valores de enum que G1 emite ya existían.** `state_created`,
+>    `state_updated`, `state_deleted`, `transition_created` y
+>    `transition_deleted` están en el enum desde siempre, ya tienen etiqueta y
+>    tono en `action-labels.ts`, y `supabase/seed/07_actividad.sql:176` ya fijó
+>    la convención (`target_table='vehicle_states'`, el renombre modelado como
+>    `state_updated` con `old_data.name`/`new_data.name`). **Faltaban los
+>    emisores, no los valores.** Los valores nuevos que agrega esta fase son
+>    **para G2**, y no los consume nadie todavía.
+
+- **Toca**: **dos** migraciones + tres archivos.
+  1. `ALTER TYPE log_action ADD VALUE` **× 4** — `state_requirement_created`,
+     `state_requirement_updated`, `state_requirement_deleted` y
+     `document_type_updated` (este último por la Decisión 2) — **sola en su
+     archivo**, sin nada que la consuma (`docs/PLAN.md:276`).
+     `state_requirement_updated` entra ahora, aunque §B.9 no lo pedía, porque
+     el cambio de `is_blocking` es la operación **de más riesgo** del rediseño
+     y sería la única sin rastro; y porque un valor de enum **no se puede
+     borrar**, así que se agregan de una vez, como ya hizo
+     `20260806220000_rbac_audit_log_actions.sql`.
+  2. Las **4 RPC `SECURITY DEFINER`** que mutan y auditan en la misma
+     transacción: `create_vehicle_state`, `update_vehicle_state`,
+     `add_vehicle_state_transition`, `remove_vehicle_state_transition`.
+     Gate `get_my_role() = 'owner'`, **exactamente el que hoy aplican** las
+     policies `vehicle_states: owner CRUD` y
+     `vehicle_state_transitions: owner CRUD`: G1 no cambia quién escribe, solo
+     deja de depender de que RLS sea la única barrera.
+  - `configuracion/actions/vehicle-state-actions.ts` — las 4 actions pasan a
+    ser wrappers `.rpc()`, conservando el contrato `{ ok } | { error }` del que
+    depende `FlujosScreen.runMutation`.
+  - `actividad/lib/action-labels.ts` — **4** etiquetas nuevas, en `ACTION_LABEL`
+    **y** en `ACTION_TONE`: los dos son `Record<LogAction, …>` exhaustivos a
+    propósito, así que sin ellas **no compila**.
+  - `actividad/lib/target-table-labels.tsx` — `vehicle_state_transitions` y
+    compañía, o las filas de G1 se ven con el nombre crudo de la tabla.
 - **Terminado cuando**: crear, renombrar o reordenar un estado desde
   `/configuracion/flujos` deja una fila en `audit_logs` visible en
   `/actividad`, con su etiqueta en español. Verificable a mano en local.
 - **Independiente**: no bloquea ni depende de nada más que de sí misma.
+- **No incluye la vista `Historial de cambios`** de la pantalla: §D se la
+  asigna a **G2** («sobre lo que G1 empezó a escribir»). G1 llega hasta
+  `/actividad`.
 
 ### G2 · 🟡 Pantalla de configuración de fases — la mitad documental
 
@@ -991,9 +1183,8 @@ Leyenda: 🟢 solo presentación · 🟡 toca datos (lectura o escritura) ·
   `vehicle_state_requirements`) + su **espejo obligatorio** en
   `supabase/seed/02_catalogos.sql` (`01_base.sql` hace `TRUNCATE`). De paso,
   corregir el comentario desactualizado de `:28-34` (§C.5).
-- 🔴 **Bloqueada hasta que el negocio confirme §C.3.** Si la respuesta es
-  «esas fases no piden nada», esta fase se cancela y se documenta — no es un
-  fracaso, es la respuesta.
+- ✅ **Desbloqueada**: el negocio confirmó los cinco requisitos de §C.3 tal
+  como estaban propuestos (Decisión 1). Ya no hay pregunta abierta acá.
 - **Todo entra `is_blocking = false`**, sin excepción.
 - **Terminado cuando**: `supabase db reset` deja 15 requisitos y 15 tipos;
   ninguna transición que funcionaba antes falla después (verificable corriendo
@@ -1061,7 +1252,12 @@ state_entered_at`); `logistics-vehicles-table.tsx` (9 → 5 columnas);
   con redirects.
 - **Terminado cuando**: `/logistica/nacionalizacion?open=<id>` redirige; las 6
   filas muestran su acción contextual correcta; **el bug de contraste de
-  `AFORO_STYLE` no se copió** a la tabla nueva (usar `-ink`, §B.6).
+  `AFORO_STYLE` no se copió** a la tabla nueva (usar `-ink`, §B.6); y
+  `Registrar pago` deja registrado el pago de tributos —comprobante en
+  `vehicle_documents`, monto y fecha en `vehicle_expenses` de categoría
+  «Tributos aduaneros»— de forma que la columna `Plazo de tributos` pueda
+  mostrar `Pagado el <fecha>` **derivándolo** de esos gastos, **sin ninguna
+  migración** (Decisión 6).
 - **Depende de**: G7 (comparte `EntityVehiclesPanel` con checkbox).
 
 ### G9 · 🟡 Archivos por tareas
@@ -1265,7 +1461,7 @@ respetar.** Hoy pasan tres cosas a la vez:
 3. Ese gate compara `role` directamente, que es exactamente lo que la regla del
    proyecto prohíbe desde la Fase 3 del RBAC.
 
-**Recomendación**: en G2, cambiar el gate a `canConfigStates` y **renderizar la
+✅ **Decidido** (Decisión 3): en G2, cambiar el gate a `canConfigStates` y **renderizar la
 pantalla en solo lectura** para admin, en vez de rebotarlo. Motivos: el admin
 entra a toda la sección de logística y la configuración de fases explica por
 qué un vehículo está trabado —es información de diagnóstico que necesita—; el
@@ -1353,8 +1549,10 @@ publicar`, `Publicar los 3` y un modal que simula el impacto contra los
    tomada: fuera de esta tanda. La pantalla **edita en vivo**, como hoy — que
    es también lo que hace hoy `/configuracion/flujos` sin que nadie se queje.
 2. **No hace `Revertir` de un cambio de configuración.** El prototipo lo pone
-   en una sola tarjeta del historial. Requiere guardar el valor anterior de
-   forma estructurada; `audit_logs` guarda el evento, no el diff reversible.
+   en una sola tarjeta del historial. ⚠ Corrección: `audit_logs` **sí** guarda
+   `old_data` y `new_data`, así que el valor anterior está —lo que falta es la
+   UI y la acción que lo re-aplique, no el dato. Sigue fuera de esta tanda,
+   pero por alcance, no por imposibilidad.
 3. **No implementa la vista móvil.** Decisión #3. Queda documentado que el
    prototipo la diseñó como «una sola pregunta por pantalla», con botones de
    48 px, captura de cámara y un paginador `3 de 18` para recorrer la bandeja
@@ -1363,12 +1561,20 @@ publicar`, `Publicar los 3` y un modal que simula el impacto contra los
    vehículos es literalmente «el reporte consolidado de márgenes», que el README
    de la feature (línea 1144) declara como «la única fase que queda sin
    construir». Es una fase propia, no un KPI.
-5. **No agrega el registro de pago de tributos.** ⚠ Las acciones `Registrar
-pago` y `Cerrar DUI` de la pantalla Declaraciones **no tienen dónde
-   escribir**: `customs_declarations` tiene `tax_due_date` pero **ninguna
-   columna de pago**. Es un cambio de esquema real y está fuera de la decisión
-   #2, que habla de requisitos documentales. Hasta que se decida, esas dos
-   acciones enlazan al detalle de la declaración en vez de mutar.
+5. ~~**No agrega el registro de pago de tributos.**~~ **Cambió: sí lo agrega,
+   y sin tocar el esquema** (Decisión 6, 2026-09-07). `Registrar pago` y
+   `Cerrar DUI` **sí** tienen dónde escribir, solo que no en
+   `customs_declarations`: el comprobante es un `vehicle_documents` del tipo
+   «Comprobante de pago de tributos aduaneros» —que ya existe y ya es requisito
+   esperado de la fase `023`— y el monto y la fecha son un `vehicle_expenses`
+   de categoría «Tributos aduaneros», que también ya existe. Es lo que el
+   propio `COMMENT` de la tabla venía diciendo («los tributos y honorarios del
+   despachante en vehicle_expenses… acá solo vive lo que no tiene otro lugar»),
+   y coincide con el dominio: los tributos se calculan **por vehículo**, así
+   que un total por DUI es una suma derivada, no un dato primario. **Entra en
+   G8, sin migración.** Lo que sigue fuera de alcance es el mecanismo de
+   adjunto por declaración: el «documento común» de §F.7 **no sirve** para
+   esto (ver Decisión 6).
 6. **No crea el índice por `document_type_id`.** La hoja
    `/logistica/archivos/tipo/[id]` sigue siendo un scan filtrado: los índices
    existentes son compuestos (`vehicle_id, document_type_id`). Pendiente
@@ -1402,7 +1608,23 @@ avanzar`) y `esVehiculoA` (zona de drop para el documento, recorrido
 
 ---
 
-# Decisiones que necesito antes de empezar
+# Decisiones que necesitaba antes de empezar — **todas cerradas**
+
+> Cerradas el **2026-09-07**. El texto de cada pregunta se conserva porque
+> explica **por qué** era una pregunta; la respuesta y sus consecuencias sobre
+> las fases están arriba, en «Decisiones cerradas». No queda ninguna abierta.
+
+| #   | Pregunta                                              | Respuesta                                                             |
+| --- | ----------------------------------------------------- | --------------------------------------------------------------------- |
+| 1   | Los requisitos de las 5 fases sin cubrir (§C.3)       | ✅ Los cinco confirmados tal cual, `is_blocking = false` → Decisión 1 |
+| 2   | El gate de `/configuracion/flujos` para admin (§E.4)  | ✅ Solo lectura, vía `canConfigStates` → Decisión 3                   |
+| 3   | La lista de embarques (§B.5)                          | ✅ Se conserva → Decisión 4                                           |
+| 4   | `Registrar pago` / `Cerrar DUI` (§F.5)                | ✅ Se registra, **sin cambio de esquema** → Decisión 6                |
+| 5   | La normalización de la barra de días (§B.2)           | ✅ Promedio real de `logistics_state_durations` → Decisión 5          |
+| —   | _(nueva, no estaba acá)_ Renombrar tipos de documento | ✅ Editable desde configuración → Decisión 2                          |
+
+El enunciado original de cada una, tal como se escribió antes de tener las
+respuestas:
 
 1. **Los requisitos de las 5 fases sin cubrir (§C.3).** Los cinco tipos de
    documento que propongo —Comprobante de retiro de subasta · Aviso de llegada
