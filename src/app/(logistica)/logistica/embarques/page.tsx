@@ -2,7 +2,6 @@ import { Ship } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterBar } from '@/components/ui/filter-bar'
 import {
-  LogisticaSubNav,
   NewShipmentButton,
   ShipmentsListClient,
 } from '@/features/logistica/components'
@@ -50,8 +49,6 @@ export default async function EmbarquesPage({
           ) : undefined
         }
       />
-
-      <LogisticaSubNav active="embarques" />
 
       <FilterBar
         placeholder="Buscar por referencia (booking / BL)…"

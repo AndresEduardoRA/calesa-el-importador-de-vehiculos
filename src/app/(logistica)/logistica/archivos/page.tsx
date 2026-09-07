@@ -2,11 +2,7 @@ import { FolderOpen, Lock, Truck } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
-import {
-  FolderGrid,
-  FilesGroupBySwitch,
-  LogisticaSubNav,
-} from '@/features/logistica/components'
+import { FolderGrid, FilesGroupBySwitch } from '@/features/logistica/components'
 import { buildFilesQueryString } from '@/features/logistica/lib/files-filters'
 import {
   buildLogisticsFilterGroups,
@@ -56,8 +52,6 @@ export default async function LogisticsFilesPage({
         title="Archivos"
         subtitle="Documentos del ciclo logístico: carpetas por vehículo, o por tipo de documento."
       />
-
-      <LogisticaSubNav active="archivos" />
 
       <FilterShell
         storageKey={por === 'vehiculo' ? 'logistica' : 'logistica-tipos'}

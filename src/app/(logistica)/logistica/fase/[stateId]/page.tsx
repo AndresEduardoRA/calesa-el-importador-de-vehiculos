@@ -4,7 +4,6 @@ import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
 import {
-  LogisticaSubNav,
   LogisticsListClient,
   LogisticsGroupBySwitch,
   FolderGrid,
@@ -85,8 +84,6 @@ export default async function LogisticsPhasePage({
       />
 
       <PageHeader title={phase.name} subtitle="Vehículos en esta fase." />
-
-      <LogisticaSubNav active="tablero" />
 
       <FilterShell
         storageKey="logistica"

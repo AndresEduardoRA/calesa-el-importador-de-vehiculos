@@ -14,6 +14,17 @@ const TABS = [
 ] as const
 
 /**
+ * ⚠ **Ya no se renderiza en ninguna parte (desde G0).** La navegación de la
+ * sección es `LogisticsSidebar` —tres grupos, siete destinos—, montada en
+ * `(logistica)/layout.tsx` en vez de por cada página. El archivo sigue acá, y
+ * no es un olvido: `docs/logistica-redesign-v2.md` §D/G11 lo borra junto con el
+ * tablero, `LogisticsViewSwitch` y el drawer operativo, después de que G6 y G7
+ * demuestren sus reemplazos. Sus `TABS` apuntan además a dos rutas que se
+ * mudaron (`/logistica/nacionalizacion` → `declaraciones`, `/logistica/panel` →
+ * `medicion`), y no se actualizaron a propósito: nadie las lee.
+ *
+ * Lo que sigue describe cómo funcionaba.
+ *
  * Sub-navegación entre las cinco vistas de `logistica` (tablero por fase,
  * embarques, nacionalización, archivos, panel). No se agregó un ítem por vista
  * al sidebar para no duplicar "Logística" cinco veces ahí — son superficies de

@@ -1,11 +1,14 @@
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { ProfileProvider } from '@/features/auth/components/profile-provider'
 import { getVisitedInit } from '@/lib/visited-queries'
+import {
+  LogisticsMobileNav,
+  LogisticsSidebar,
+} from '@/features/logistica/components/nav'
+import { getLogisticsNavBadges } from '@/features/logistica/queries/nav-badges'
 
 /**
  * Route group de logística: chrome propio reducido — sin `Sidebar` ni
@@ -20,10 +23,11 @@ import { getVisitedInit } from '@/lib/visited-queries'
  * todas las rutas sin autenticación.
  *
  * **Toda la sección es exclusiva de admin/owner, bajo perspectiva.** Un
- * asesor —real o simulado— no ve nada de logística: `notFound()` acá cubre
- * `/logistica`, `/logistica/embarques`, `/logistica/nacionalizacion`,
- * `/logistica/vehiculo/[id]` y las rutas de carpetas de la Fase 5, todas de
- * una vez — ninguna página del group repite este chequeo por su cuenta. Es
+ * asesor —real o simulado— no ve nada de logística: `notFound()` acá cubre los
+ * siete destinos de la nav (`/logistica`, `cadena`, `donde-esta`, `embarques`,
+ * `declaraciones`, `archivos`, `medicion`), el detalle de vehículo y las rutas
+ * de carpetas, todas de una vez — ninguna página del group repite este chequeo
+ * por su cuenta. Es
  * **fidelidad de simulación, no un límite de seguridad**: RLS, los RPC y las
  * actions siguen evaluando el rol real, exactamente igual que antes; esto
  * solo hace que un asesor real, o un owner simulando asesor, no vea la
@@ -43,9 +47,18 @@ import { getVisitedInit } from '@/lib/visited-queries'
  *   `getPerspective()` sí se necesita acá, para el gate de arriba.
  *
  * `ThemeProvider`, `NuqsAdapter` y `Toaster` viven en el layout raíz, así que
- * se heredan igual. El enlace de vuelta al panel no es decorativo: sin
- * `Sidebar` sería la única salida (el `LogisticaSubNav` solo navega entre las
- * vistas de logística).
+ * se heredan igual.
+ *
+ * **La nav de la sección vive acá desde G0**, en una sidebar de tres grupos
+ * (`LogisticsSidebar`), y ya no en una fila de pestañas que cada página montaba
+ * por su cuenta. Con siete destinos, el rótulo de grupo —«Trabajo», «Se agrupan
+ * en», «Respaldo»— es parte del dato: dice para qué sirve cada uno. El enlace
+ * de vuelta al panel se mudó a la cabecera de esa sidebar, y no es decorativo:
+ * sin él, y sin el `Sidebar` del panel, no habría salida.
+ *
+ * `LogisticsMobileNav` no es un extra: por debajo de `lg` la sidebar no se
+ * muestra, y sin su cajón la sección quedaría sin ninguna navegación —peor que
+ * la fila de pestañas que reemplaza, que al menos scrolleaba—.
  */
 export default async function LogisticaLayout({
   children,
@@ -58,8 +71,8 @@ export default async function LogisticaLayout({
     notFound()
   }
 
-  const { entries: initialVisited, ttlHours: visitedTtlHours } =
-    await getVisitedInit()
+  const [{ entries: initialVisited, ttlHours: visitedTtlHours }, badges] =
+    await Promise.all([getVisitedInit(), getLogisticsNavBadges()])
 
   return (
     <ProfileProvider
@@ -67,19 +80,26 @@ export default async function LogisticaLayout({
       initialVisited={initialVisited}
       visitedTtlHours={visitedTtlHours}
     >
-      <div className="flex min-h-screen flex-col">
-        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-(--color-line) bg-(--color-surface) px-4 py-2.5 sm:px-6">
-          <Link href="/dashboard" className="btn btn-ghost btn-sm gap-1.5">
-            <ArrowLeft size={16} />
-            Volver al panel
-          </Link>
+      <div className="flex min-h-screen">
+        <LogisticsSidebar badges={badges} />
 
-          <ThemeToggle />
-        </header>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* En escritorio la cabecera queda casi vacía a propósito: la nav
+              y la vuelta al panel viven en la sidebar. El `ml-auto` es lo que
+              mantiene el tema a la derecha cuando el disparador de móvil no se
+              renderiza (`lg:hidden` lo saca del flujo, no lo deja invisible). */}
+          <header className="flex shrink-0 items-center gap-2 border-b border-(--color-line) bg-(--color-surface) px-4 py-2.5 sm:px-6">
+            <LogisticsMobileNav badges={badges} />
 
-        <main className="flex-1 px-4 py-6 sm:px-6">
-          <div className="mx-auto w-full space-y-6">{children}</div>
-        </main>
+            <div className="ml-auto">
+              <ThemeToggle />
+            </div>
+          </header>
+
+          <main className="flex-1 px-4 py-6 sm:px-6">
+            <div className="mx-auto w-full space-y-6">{children}</div>
+          </main>
+        </div>
       </div>
     </ProfileProvider>
   )

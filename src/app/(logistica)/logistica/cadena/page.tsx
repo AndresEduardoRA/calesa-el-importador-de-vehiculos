@@ -1,7 +1,6 @@
 import { Lock, Truck } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
-import { LogisticaSubNav } from '@/features/logistica/components'
 import { ChainList, ChainRibbon } from '@/features/logistica/components/chain'
 import { buildLogisticsFilterGroups } from '@/features/logistica/lib/logistics-filters'
 import { getLogisticsFilterOptions } from '@/features/logistica/queries/logistics-filter-options'
@@ -59,8 +58,6 @@ export default async function CadenaPage({
           data.total === 1 ? 'vehículo' : 'vehículos'
         } en importación, agrupados por la fase donde están parados.`}
       />
-
-      <LogisticaSubNav active="cadena" />
 
       <ChainRibbon
         phases={data.ribbon}

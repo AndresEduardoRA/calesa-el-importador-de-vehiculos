@@ -87,7 +87,9 @@ logistica/
     │                             #   resumen-tab/relaciones-tab + relations/(lead-view, quote-view)
     ├── stepper/                  #   LogisticsStepper (detalle) + LogisticsMiniStepper (ficha comercial)
     │                             #   — presentacionales, sobre deriveLogisticsSteps
-    ├── sub-nav.tsx               #   LogisticaSubNav: Tablero ⇄ Embarques ⇄ Nacionalización ⇄ Archivos ⇄ Panel
+    ├── nav/                      #   LogisticsSidebar + LogisticsMobileNav: la nav de la sección (G0)
+    ├── where-is-it/              #   ¿Dónde está?: búsqueda + tarjeta de respuesta
+    ├── sub-nav.tsx               #   ⚠ LogisticaSubNav: ya no se renderiza; lo borra G11
     ├── file-card.tsx · files-grid-client.tsx · file-preview-modal.tsx · files-groupby-switch.tsx
     │                             #   el explorador de archivos, ver sección de abajo
     ├── panel/                    #   primitivas (StatTile, BarChart, LineChart, Meter, PanelCard, viz-tone) +
@@ -106,19 +108,30 @@ logistica/
 ### Rutas
 
 Grupo propio **`(logistica)`**, no `(dashboard)`: `layout.tsx` no monta
-`Sidebar`/`TopbarApp`, solo un header mínimo "Volver al panel" + tema, y hace
-`notFound()` salvo que la perspectiva **efectiva** (real ∩ simulada, ver
-abajo) sea `admin`/`owner` — un asesor no ve esta sección ni siquiera
-simulando otro rol.
+`Sidebar`/`TopbarApp` —los del panel— y hace `notFound()` salvo que la
+perspectiva **efectiva** (real ∩ simulada, ver abajo) sea `admin`/`owner`: un
+asesor no ve esta sección ni siquiera simulando otro rol.
+
+Desde **G0** el chrome es una **sidebar propia de tres grupos** con los siete
+destinos de la nav nueva (`LogisticsSidebar`, más `LogisticsMobileNav` por
+debajo de `lg`), montada en el layout. Antes cada página montaba su propia fila
+de pestañas (`LogisticaSubNav`), que ya no se renderiza.
+
+| Grupo             | Destinos                                   |
+| ----------------- | ------------------------------------------ |
+| **Trabajo**       | Bandeja del día · La cadena · ¿Dónde está? |
+| **Se agrupan en** | Embarques · Declaraciones                  |
+| **Respaldo**      | Archivos · Medición                        |
 
 ```
-(logistica)/layout.tsx                                          gate + chrome mínimo
-(logistica)/logistica/page.tsx                                  tablero
+(logistica)/layout.tsx                                          gate + sidebar + chrome mínimo
+(logistica)/logistica/page.tsx                                  Bandeja del día (hoy: carpetas/tablero/lista — la reescribe G6)
 (logistica)/logistica/cadena/page.tsx                            La cadena (vehículos agrupados por fase)
-(logistica)/logistica/panel/page.tsx                             panel de métricas
+(logistica)/logistica/donde-esta/page.tsx                        ¿Dónde está? (búsqueda + respuesta)
 (logistica)/logistica/embarques/page.tsx                         lista de embarques
-(logistica)/logistica/nacionalizacion/page.tsx                   lista de declaraciones
-(logistica)/logistica/vehiculo/[id]/page.tsx                     detalle completo de un vehículo
+(logistica)/logistica/declaraciones/page.tsx                     lista de declaraciones (la reescribe G8)
+(logistica)/logistica/medicion/page.tsx                          panel de métricas (lo reescribe G10)
+(logistica)/logistica/vehiculo/[id]/page.tsx                     detalle completo de un vehículo — sin ítem de nav, es detalle
 (logistica)/logistica/fase/[stateId]/page.tsx                    carpeta nivel 2 (drill-down del tablero)
 (logistica)/logistica/fase/[stateId]/embarque/[shipmentId]/page.tsx  hoja nivel 3, por embarque
 (logistica)/logistica/fase/[stateId]/dui/[declarationId]/page.tsx    hoja nivel 3, por declaración
@@ -126,10 +139,42 @@ simulando otro rol.
 (logistica)/logistica/archivos/vehiculo/[vehicleId]/page.tsx     hoja por vehículo
 (logistica)/logistica/archivos/tipo/[documentTypeId]/page.tsx    hoja por tipo de documento
 
+(logistica)/logistica/panel/page.tsx                             308 → /logistica/medicion
+(logistica)/logistica/nacionalizacion/page.tsx                   308 → /logistica/declaraciones (preserva ?open=)
+
 api/logistica/board-column/route.ts   GET — pagina una columna del tablero ("Cargar más")
 api/logistica/chain/route.ts          GET — pagina La cadena ("Cargar 20 más")
 api/logistica/file-url/route.ts       GET — firma un documento del explorador de archivos on-demand
 ```
+
+### La nav de la sección
+
+Tres cosas de `LogisticsSidebar` que no son cosméticas:
+
+- **El activo no sale de `isNavItemActive`** (`lib/layout/nav.ts`), que hace
+  prefix match: con `/logistica` como ítem, encendería también en las otras
+  seis rutas. `isLogisticsNavActive` (`lib/logistics-nav.ts`) usa igualdad
+  estricta para `/logistica` y prefijo para el resto, que es lo que hace falta
+  para que `/logistica/archivos/tipo/<id>` siga encendiendo Archivos.
+- **No reusa el `Sidebar` del panel**: ese llama `useNotificationsContext()` y
+  `useChatContext()`, y este grupo no monta esos providers a propósito. Reusa el
+  idioma (`navLinkClass`, rótulo de sección, marcado del badge), no el archivo.
+- **`LogisticsMobileNav` no es un extra.** La sidebar es `lg:` y la sección no
+  tiene `TopbarApp`, así que sin su cajón quedaría sin ninguna navegación en un
+  teléfono — peor que la fila de pestañas que reemplaza, que al menos scrolleaba.
+
+**Los badges** salen de `getLogisticsNavBadges()`, envuelto en `React.cache()`
+porque el layout corre en cada página de la sección. Ninguno filtra nada en
+TypeScript: el de la cadena es `logistics_chain_summary()` (`SECURITY INVOKER`)
+y los otros dos son `count: 'exact', head: true` sobre tablas cuya RLS ya
+recorta por `can_access_vehicle_logistics()`. Un asesor ve sus números sin que
+haya una línea que lo decida.
+
+**Dos badges del prototipo van sin número, con `null` y no con `0`**: el `18` de
+la Bandeja del día es la partición en cuatro grupos que construye G6, y el `14`
+de Archivos es «falta y bloquea», que hoy no existe (ver «Nada de conteos sobre
+el universo»). Un cero inventado se leería como «no hay nada que hacer», que es
+lo contrario de lo que esos badges quieren decir.
 
 ## Permisos × perspectiva
 

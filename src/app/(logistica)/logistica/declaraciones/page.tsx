@@ -2,7 +2,6 @@ import { FileStack } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterBar } from '@/components/ui/filter-bar'
 import {
-  LogisticaSubNav,
   NewCustomsDeclarationButton,
   CustomsListClient,
 } from '@/features/logistica/components'
@@ -30,16 +29,14 @@ export default async function NacionalizacionPage({
   return (
     <section className="section space-y-6">
       <PageHeader
-        title="Logística"
-        subtitle="Nacionalización: declaraciones aduaneras (DUI) y los vehículos que ampara cada una."
+        title="Declaraciones"
+        subtitle="Declaraciones aduaneras (DUI) y los vehículos que ampara cada una."
         action={
           permissions.canWriteCustoms ? (
             <NewCustomsDeclarationButton brokers={catalogs.contactCompanies} />
           ) : undefined
         }
       />
-
-      <LogisticaSubNav active="nacionalizacion" />
 
       <FilterBar
         placeholder="Buscar por número de DUI…"

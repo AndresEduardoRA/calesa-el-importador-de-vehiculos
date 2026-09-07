@@ -5,7 +5,6 @@ import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
 import {
   FilesGridClient,
-  LogisticaSubNav,
   LogisticsBreadcrumb,
 } from '@/features/logistica/components'
 import {
@@ -77,8 +76,6 @@ export default async function VehicleFilesPage({
         title={title}
         subtitle="Documentos cargados para este vehículo."
       />
-
-      <LogisticaSubNav active="archivos" />
 
       <FilterShell
         storageKey="logistica-archivos"

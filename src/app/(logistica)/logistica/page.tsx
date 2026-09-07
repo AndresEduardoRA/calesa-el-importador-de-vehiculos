@@ -1,9 +1,9 @@
+import { permanentRedirect } from 'next/navigation'
 import { Lock, Truck } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
 import {
-  LogisticaSubNav,
   OperationsBoard,
   LogisticsListClient,
   LogisticsViewSwitch,
@@ -49,12 +49,56 @@ function buildVerMasBaseHref(sp: FilterSearchParams): string {
   return `/logistica?${params.toString()}`
 }
 
+/**
+ * ¿Esta visita va a La cadena en vez de renderizarse acá? Devuelve el destino
+ * (con la query preservada) o `null`.
+ *
+ * `sp.vista === 'lista'` se compara contra el param CRUDO y no contra la
+ * variable `vista` de abajo, que cae a `'lista'` cuando no hay param: sin ese
+ * cuidado, `/logistica` a secas se redirigiría a sí misma en bucle.
+ */
+function redirectedChainHref(sp: FilterSearchParams): string | null {
+  if (!sp.q && sp.vista !== 'lista') {
+    return null
+  }
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(sp)) {
+    // `vista` es un control de esta pantalla, no del destino: La cadena no
+    // tiene dos vistas entre las que elegir.
+    if (value && key !== 'vista') {
+      params.set(key, value)
+    }
+  }
+  const qs = params.toString()
+  return qs ? `/logistica/cadena?${qs}` : '/logistica/cadena'
+}
+
 export default async function LogisticaPage({
   searchParams,
 }: {
   searchParams: Promise<FilterSearchParams>
 }) {
   const sp = await searchParams
+
+  // §A.2: dos de los tres params de esta ruta se mudaron a La cadena, que es
+  // la pantalla que absorbió la lista paginada.
+  //
+  //  · `?q=` — el enlace del inicio de admin a un vehículo concreto
+  //    (`admin-alert-display.ts`, `boardHref`). Tiene que seguir llevando al
+  //    vehículo, y La cadena lo atiende mejor: además de encontrarlo, lo
+  //    muestra en su fase.
+  //  · `?vista=lista` — el que emite «Ver todos» de una columna del tablero.
+  //    Acá arreglamos de paso la contradicción que §A.2 registra: hoy
+  //    `?vista=lista` SIN `?q=` no muestra la lista, muestra las carpetas, que
+  //    es exactamente lo contrario de lo que el control promete.
+  //
+  // `?vista=tablero` NO se redirige: es la única entrada del tablero, y §D/G11
+  // se lo lleva recién cuando G6 y G7 hayan demostrado sus dos reemplazos.
+  const redirectTo = redirectedChainHref(sp)
+  if (redirectTo) {
+    permanentRedirect(redirectTo)
+  }
+
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
   const vista = sp.vista === 'tablero' ? 'tablero' : 'lista'
 
@@ -108,8 +152,6 @@ export default async function LogisticaPage({
         title="Logística"
         subtitle="Vehículos en la cadena de importación: carpetas por fase, o vista por tablero."
       />
-
-      <LogisticaSubNav active="tablero" />
 
       <FilterShell
         storageKey="logistica"

@@ -72,7 +72,7 @@ export async function createCustomsDeclaration(
     }
     return { error: error.message }
   }
-  revalidatePath('/logistica/nacionalizacion')
+  revalidatePath('/logistica/declaraciones')
   return { ok: true }
 }
 
@@ -101,7 +101,7 @@ export async function updateCustomsDeclaration(
     }
     return { error: error.message }
   }
-  revalidatePath('/logistica/nacionalizacion')
+  revalidatePath('/logistica/declaraciones')
   return { ok: true }
 }
 
@@ -152,7 +152,7 @@ export async function addVehicleToCustomsDeclaration(
     }
     return { error: error.message }
   }
-  revalidatePath('/logistica/nacionalizacion')
+  revalidatePath('/logistica/declaraciones')
   return { ok: true }
 }
 
@@ -196,7 +196,7 @@ export async function removeVehicleFromCustomsDeclaration(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/logistica/nacionalizacion')
+  revalidatePath('/logistica/declaraciones')
   return { ok: true }
 }
 
@@ -289,7 +289,7 @@ export async function allocateCustomsExpense(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/logistica/nacionalizacion')
+  revalidatePath('/logistica/declaraciones')
   return { ok: true }
 }
 
@@ -429,6 +429,6 @@ export async function applyCustomsTransition(
     })
   }
   revalidatePath('/logistica')
-  revalidatePath('/logistica/nacionalizacion')
+  revalidatePath('/logistica/declaraciones')
   return results
 }

@@ -69,10 +69,17 @@ Dos correcciones más, de contexto:
   `20260907130000_restore_seed_data_lost_in_squash.sql`). El texto original
   del incidente del `414` se recupera con
   `git show d34c042:supabase/migrations/20260816120000_logistics_vehicles_view.sql`.
-- **Hay dos números para el mismo techo y nada dice que midan cosas
-  distintas**: «~208» (207 devuelven 200, **209 devuelven 414**) en esa
-  migración, y **«218»** en `lib/vehicle-scope.ts:51` y en el
-  `COMMENT ON VIEW logistics_vehicles_scoped` (squash, línea 9620). Ver §E.5.
+- **Los dos números del techo del `414` sí miden cosas distintas, y ninguno de
+  los dos es «el límite».** «~208» (207 devuelven 200, **209 devuelven 414**)
+  en esa migración, y **«218»** en `lib/vehicle-scope.ts:51` y en el
+  `COMMENT ON VIEW logistics_vehicles_scoped` (squash, línea 9620).
+  ✅ **Resuelto al implementar G4 (2026-09-07)**: el techo **se cuenta en bytes
+  de la línea de request**, no en uuids —~8 KiB del buffer de nginx dentro de
+  Kong—, así que el uuid en el que cae depende del largo del path, de los demás
+  params y de si el cliente percent-encodea paréntesis y comas. Dos URLs
+  distintas revientan en dos uuids distintos sin contradecirse. Medido con
+  `pnpm verify:chain-scale` sobre el path real de `getDocumentCoverage`:
+  **8.176 bytes pasan, 8.213 no → revienta en 220 uuids**. Ver §E.5.
 
 ### Las 12 fases reales, y las 5 sin requisito
 
@@ -105,19 +112,21 @@ no la bandera.
 
 > **Fecha de cierre: 2026-09-07.** Las cinco preguntas que el documento dejó
 > abiertas al final («Decisiones que necesito antes de empezar») están
-> contestadas, y se sumó una decisión nueva. Van acá arriba, y no al final,
-> porque son alcance: cambian qué hace G2, G3, G4, G7 y G8. Cada sección del
+> contestadas, y se sumaron dos decisiones nuevas (la #7 se cerró al
+> implementar G4). Van acá arriba, y no al final, porque son alcance: cambian
+> qué hace G2, G3, G4, G5, G7, G8 y G10. Cada sección del
 > cuerpo que decía «recomendación» quedó actualizada para decir «decidido», y
 > apunta acá.
 
-| #   | Decisión                                                                                                                           | Efecto sobre el plan                                     |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| 1   | Los **cinco** requisitos de §C.3 se confirman tal como están propuestos, todos `is_blocking = false`                               | §C.3 deja de ser inferencia. **G3 se desbloquea**        |
-| 2   | **NUEVO** — el **nombre de un tipo de documento es editable** desde la pantalla de configuración                                   | Entra en **G2**. Ver §B.9                                |
-| 3   | El **admin** entra a `/configuracion/flujos` en **solo lectura**, vía `canConfigStates` en vez de `requireRole('owner')`           | §E.4 pasa de recomendación a decisión. **G2**            |
-| 4   | **La lista de embarques se conserva**                                                                                              | §B.5 pasa de recomendación a decisión. **G7** sin cambio |
-| 5   | La barra de días se normaliza contra el **promedio real** de `logistics_state_durations`, no contra un umbral por fase             | §B.2 pasa de recomendación a decisión. **G4**            |
-| 6   | `Registrar pago` / `Cerrar DUI`: **sí** se registra el pago de tributos — pero **sin cambio de esquema**, con datos que ya existen | §F.5 se reescribe. **G8**, sin migración                 |
+| #   | Decisión                                                                                                                                                               | Efecto sobre el plan                                     |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| 1   | Los **cinco** requisitos de §C.3 se confirman tal como están propuestos, todos `is_blocking = false`                                                                   | §C.3 deja de ser inferencia. **G3 se desbloquea**        |
+| 2   | **NUEVO** — el **nombre de un tipo de documento es editable** desde la pantalla de configuración                                                                       | Entra en **G2**. Ver §B.9                                |
+| 3   | El **admin** entra a `/configuracion/flujos` en **solo lectura**, vía `canConfigStates` en vez de `requireRole('owner')`                                               | §E.4 pasa de recomendación a decisión. **G2**            |
+| 4   | **La lista de embarques se conserva**                                                                                                                                  | §B.5 pasa de recomendación a decisión. **G7** sin cambio |
+| 5   | La barra de días se normaliza contra el **promedio real** de `logistics_state_durations`, no contra un umbral por fase                                                 | §B.2 pasa de recomendación a decisión. **G4**            |
+| 6   | `Registrar pago` / `Cerrar DUI`: **sí** se registra el pago de tributos — pero **sin cambio de esquema**, con datos que ya existen                                     | §F.5 se reescribe. **G8**, sin migración                 |
+| 7   | **NUEVO** — `SECURITY DEFINER` **prohibido** para devolver un conjunto que el llamante no nombró; el patrón es **RPC `SECURITY INVOKER` con el filtro como argumento** | Regla de arquitectura. Vale para **G5–G10**, no solo G4  |
 
 ## 1. Los cinco requisitos de §C.3 — confirmados
 
@@ -236,6 +245,46 @@ de categoría «Tributos aduaneros» sobre los vehículos de la declaración, y 
 `Pagado el 12 jul` de la tabla se **deriva** de esos gastos. Si más adelante
 hace falta un «cerrado el …» por DUI que no sea derivable, se decide entonces y
 es una columna de fecha, no una tabla.
+
+## 7. `SECURITY DEFINER` no devuelve conjuntos — el patrón es INVOKER
+
+> **Cerrada al implementar G4 (2026-09-07).** No estaba entre las preguntas
+> abiertas: apareció al resolver el `414` de §E.5, y **alcanza a G5–G10**, no
+> solo a la pantalla que la destapó.
+
+La regla ya estaba escrita en el schema, dos veces (squash, líneas 6156 y 6305,
+en los `COMMENT` de `search_leads_scoped` y `search_quote_vehicles`):
+
+> REGLA DE SECURITY DEFINER EN ESTE REPO: DEFINER sirve para decidir un
+> permiso, o para operar sobre una fila que el llamante nombró por id. Nunca
+> para devolver un conjunto que el llamante no nombró.
+
+**El patrón, entonces**: cuando una pantalla necesita un agregado que no se
+puede pedir con `count`/`select` desde PostgREST, se escribe un **RPC
+`SECURITY INVOKER` que recibe el filtro como argumento** y corre sobre vistas
+`security_invoker`. Precedentes vivos: `search_quote_vehicles` y
+`search_leads_scoped`.
+
+Tres consecuencias que hay que arrastrar a las fases que siguen:
+
+1. **El ámbito viaja como booleano, nunca como uuid.** El `COMMENT` de
+   `search_leads_scoped` lo argumenta: un uuid ajeno convierte el RPC en una
+   **sonda** (`p_advisor_id = <otro asesor>`, AND-eado con la RLS del llamante,
+   devuelve la intersección). Y el `default true` recorta de más, nunca de
+   menos: olvidar el parámetro es un bug visible, no una fuga.
+2. **No es formalismo, es que DEFINER rompe el recorte.**
+   `logistics_vehicles_scoped` avisa en su propio `COMMENT` que leída sin la
+   identidad del llamante **degenera en «todo vehículo con lead vivo»**. Con
+   DEFINER el alcance del asesor no se debilita: desaparece. Con INVOKER, en
+   cambio, la **misma** vista que recorta las filas recorta los conteos, sin una
+   segunda implementación de «quién ve qué».
+3. **Y sale gratis el recorte de lo que cuelga.** Dentro de un RPC INVOKER, la
+   RLS de `vehicle_documents` —`has_permission('logistics.read.all') OR
+can_access_vehicle_logistics(vehicle_id)`— decide sola qué documentos entran
+   en el agregado, sin una sola llamada explícita.
+
+Implementado en `20260907170000`: `logistics_chain_scope()` (el filtro, una sola
+vez), `logistics_chain_summary()` y `logistics_document_coverage()`.
 
 ---
 
@@ -530,6 +579,30 @@ existe justamente porque la elección de relación
   pantallas, o La cadena y Medición van a poder señalar cuellos distintos.
 - El prototipo dibuja **10 filas** y el pie dice `Mostrando 11 de 53`. Es un
   error del mockup, no un requisito.
+
+### ✅ El techo de escala de esta pantalla, cerrado (G4, 2026-09-07)
+
+La pantalla es la que más vehículos pide a la vez, así que es la que disparaba
+el `414` de §E.5 —`getDocumentCoverage` mandaba hasta 500 uuids en la URL contra
+un techo de ~8 KiB—. **Resuelto empujando la agregación a SQL con un RPC
+`SECURITY INVOKER` que recibe el filtro como argumento**, nunca la lista de ids
+(Decisión 7): un `.rpc()` viaja por POST con los argumentos en el body, así que
+la request es de tamaño constante y el techo deja de estar en el camino **por
+construcción**.
+
+Las filas siguen saliendo de `getLogisticsVehiclesList` con `.range()` (20 por
+página, joins acotados a la página); lo que se movió a SQL es el **agregado por
+fase** —`logistics_chain_summary()`— que alimenta la cinta de 12 fases y el
+conteo de cada encabezado de grupo. Como el RPC es INVOKER sobre
+`logistics_vehicles(_scoped)`, esos conteos salen recortados al alcance del
+asesor por la **misma** definición que recorta las filas.
+
+**La red del predicado duplicado es `pnpm verify:chain-scale`**
+(`scripts/verify-chain-scale.ts`), no un comentario: fabrica 1.500 vehículos en
+una sola fase, comprueba que la forma vieja da `414`, localiza el corte por
+bisección (**8.176 bytes pasan, 8.213 no**), verifica el RPC contra `count(*)`,
+**compara su conteo por fase contra el `count: 'exact', head: true` de PostgREST
+en 6 combinaciones de filtros**, contrasta owner vs. asesor, y limpia.
 
 ## B.3 · ¿Dónde está? → `/logistica/donde-esta`
 
@@ -1275,11 +1348,14 @@ state_entered_at`); `logistics-vehicles-table.tsx` (9 → 5 columnas);
 
 - **Toca**: `panel/page.tsx` → `medicion/page.tsx`; fila de 4 KPI; dibujar la
   marca de umbral con el `reference` que `BarChart` **ya soporta**.
-- 🔴 **Antes que nada, arreglar el `.in()` de `getDocumentCoverage`** (§E.5).
-  No es opcional: la pantalla lo hereda.
+- ✅ **El `.in()` de `getDocumentCoverage` ya está arreglado** (§E.5): lo
+  resolvió G4 con `logistics_document_coverage()`, un RPC `SECURITY INVOKER`.
+  G10 ya no arranca por ahí.
 - **Terminado cuando**: 3 de los 4 KPI muestran dato real y el cuarto
   (`Margen en riesgo`) **no está** (§F); la barra dibuja su marca de
-  referencia; con más de 250 vehículos en fase la pantalla no devuelve 414.
+  referencia. El criterio «con más de 250 vehículos en fase la pantalla no
+  devuelve 414» **ya lo cumple G4**, y `pnpm verify:chain-scale` lo verifica
+  con 1.500 en una sola fase.
 - **Depende de**: G0.
 
 ### G11 · 🟡 Retirada del tablero
@@ -1478,16 +1554,28 @@ directo. Es aceptable y deliberado, y este rediseño no lo cambia.
 
 ## E.5 El techo de escala, pantalla por pantalla
 
-**El número.** La migración original (hoy solo en git,
-`git show d34c042:…20260816120000_logistics_vehicles_view.sql`) mide el techo
-contra este mismo stack (Kong → PostgREST): «**207 uuids devuelven 200, 209
-devuelven 414 URI Too Long**». `lib/vehicle-scope.ts:51` y el `COMMENT ON VIEW
-logistics_vehicles_scoped` dicen **218**. Nada en el código explica por qué son
-dos números; miden dos formas de payload distintas (`.or()` de igualdades vs.
-`.in()` de lista).
+> ⚠ **Corregido al implementar G4 (2026-09-07).** Esta sección citaba tres
+> cifras —207, 208 y 218— como si alguna fuera «el límite». **Ninguna lo es**, y
+> el texto de abajo ya está reescrito sobre la medición real.
 
-La aritmética reconcilia las dos y da la regla útil — con uuids de 36 chars,
-`vehicle_id=in.(…)`:
+**El número es de BYTES, no de uuids.** El techo es la **línea de request**:
+~8 KiB del buffer por defecto de nginx **dentro de Kong**
+(`large_client_header_buffers` sin setear). No es nada de PostgREST, así que
+ninguna config suya lo sube. Consecuencia práctica: el uuid en el que revienta
+**depende de la URL** —largo del path, demás params, y si el cliente
+percent-encodea paréntesis y comas—, así que dos consultas distintas caen en dos
+números distintos **sin contradecirse**. Eso reconcilia las tres cifras que
+andaban sueltas por el repo:
+
+| Dónde                                                                   | Cifra     | Qué medía                                                                 |
+| ----------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------- |
+| `git show d34c042:…20260816120000_logistics_vehicles_view.sql`          | 207 / 209 | un `.or()` de igualdades                                                  |
+| `lib/vehicle-scope.ts:51` y `COMMENT ON VIEW logistics_vehicles_scoped` | 218       | un `.in()` de lista, otro path                                            |
+| **Medido en G4 con `pnpm verify:chain-scale`**                          | **220**   | el path real de `getDocumentCoverage` (`.in()` sobre `vehicle_documents`) |
+
+La búsqueda binaria del script deja el corte exacto: **8.176 bytes de línea de
+request pasan, 8.213 no**. Y con uuids de 36 chars, la aritmética que ya estaba
+acá sigue siendo la forma útil de estimarlo:
 
 | ids     | largo aprox. del query string |
 | ------- | ----------------------------- |
@@ -1495,43 +1583,81 @@ La aritmética reconcilia las dos y da la regla útil — con uuids de 36 chars,
 | 218     | ~8.081 chars                  |
 | **500** | **~18.515 chars**             |
 
-O sea: **el techo real es el límite de ~8 KiB de la línea de request**, y la
-regla operativa es **no mandar más de ~200 uuids en una URL, nunca**.
+**La regla operativa no cambia**: no mandar más de ~200 uuids en una URL, nunca.
+Lo que cambia es cómo se verifica —contra los ~8 KiB, no contra un número de
+uuids memorizado— y que **fijar «209» en un assert sería congelar folclore**:
+se movería al renombrar una columna.
 
 Y hay algo peor que un 414: por debajo de ese límite, `db-max-rows` truncaba en
 silencio las lecturas que alimentaban el filtro. Un error visible es preferible
 a una lista incompleta sin aviso.
 
-### El techo ya está pasado en una query que Medición hereda
+### El techo ya estaba pasado en una query que Medición hereda — ✅ resuelto en G4
 
-🔴 `getDocumentCoverage` (`queries/logistics-metrics.ts:520-527`) hace
-`.in('vehicle_id', …)` con hasta **`COVERAGE_SCAN_LIMIT = 500`** ids
-(`:128`, `:454`). A ~18,5 KB eso es **2,4 veces el techo medido**: el tope de
-500 es **inalcanzable**, porque la request revienta antes, alrededor de los
-~208 vehículos en fase logística. Los comentarios que justifican ese 500
-(`:120-128` y `:405-425`) razonan sobre **veracidad del dato** —«se acota y se
-AVISA cuando recorta, en vez de mentir en silencio»— y **no mencionan el largo
-de la URL en ningún momento**. `scanTruncated` avisa de un recorte que nunca va
-a ocurrir, porque el 414 llega primero.
+**El diagnóstico, que era correcto**: `getDocumentCoverage` hacía
+`.in('vehicle_id', …)` con hasta **`COVERAGE_SCAN_LIMIT = 500`** ids. A ~18,5 KB
+eso es **2,3 veces** el techo, o sea el tope de 500 era **inalcanzable**: la
+request reventaba alrededor de los 220. Los comentarios que justificaban ese 500
+razonaban sobre **veracidad del dato** —«se acota y se AVISA cuando recorta, en
+vez de mentir en silencio»— y **no mencionaban el largo de la URL en ningún
+momento**: `scanTruncated` avisaba de un recorte que **nunca podía ocurrir**,
+porque el 414 llegaba primero.
 
-**Arreglo, en G10 y antes de tocar la pantalla**: partir el `.in()` en lotes de
-≤150 ids y unir en memoria (barato, sin migración), o empujar la agregación a
-SQL con una vista, que es lo que el v1 ya hizo para las duraciones. Prefiero lo
-primero para esta tanda: es local a una función y no agrega superficie de BD.
+✅ **Resuelto en G4 (2026-09-07), no en G10.** La pantalla que lo disparaba era
+La cadena, así que se arregló ahí. Y **no** con ninguna de las dos opciones que
+esta sección proponía:
+
+- El **chunking** en lotes de ≤150 solo aleja el problema: multiplica los
+  round-trips, deja la agregación en TypeScript y **no arregla la veracidad**
+  (el escaneo sigue acotado, `scanTruncated` sigue teniendo sentido).
+- La **vista** no puede tomar filtros, y la cobertura del panel los honra.
+
+**Lo que se hizo**: empujar la agregación a SQL con un **RPC `SECURITY INVOKER`
+que recibe el filtro como argumento** (Decisión 7). Un `.rpc()` viaja por **POST
+con los argumentos en el body**, así que la request pasa a ser de tamaño
+constante y el techo **deja de estar en el camino por construcción** — no se
+aleja, desaparece. Migración `20260907170000`: `logistics_chain_scope()` (el
+predicado de filtros, una sola vez), `logistics_chain_summary()` (por fase
+actual) y `logistics_document_coverage()` (por etapa exigida, que es lo que la
+tarjeta del panel muestra).
+
+Tres cosas que salieron con el arreglo, y que importan más que la velocidad:
+
+1. **La cifra es exacta a cualquier N.** `COVERAGE_SCAN_LIMIT` y `scanTruncated`
+   **ya no existen**: no queda ninguna cota que avisar.
+2. **El alcance del asesor lo aplica la misma vista que recorta las filas**, sin
+   una segunda definición de «quién ve qué» (ver Decisión 7).
+3. **El costo real, dicho**: el predicado de filtros existe ahora también en
+   SQL. La red no es un comentario, es
+   **`pnpm verify:chain-scale`** (`scripts/verify-chain-scale.ts`), que fabrica
+   1.500 vehículos en una sola fase, comprueba que la forma vieja da **414**,
+   busca el corte por bisección, verifica que el RPC responde exacto contra
+   `count(*)`, **compara el conteo por fase del RPC contra el `count: 'exact',
+head: true` de PostgREST en 6 combinaciones de filtros**, contrasta owner vs.
+   asesor, y borra lo que fabricó.
+
+⚠ **Queda una asimetría, sin arreglar a propósito.** La fila la recorta
+`logistics_vehicles_scoped` (`created_by = auth.uid()` **o** lead accesible); el
+documento lo recorta la RLS de `vehicle_documents`, o sea
+`can_access_vehicle_logistics()`, que **no tiene la rama `created_by`** (§E.3).
+Un vehículo en esa diferencia entraría en las filas de un asesor y no en sus
+documentos, y contaría 0 aprobados sin decirlo. Hoy es inalcanzable —el layout
+no deja entrar a ningún asesor— y unificar los dos conjuntos es una decisión de
+proyecto, no un parche en una pantalla. El script lo **mide** y falla si crece.
 
 ### El resto, pantalla por pantalla
 
-| Pantalla                   | Riesgo                                                                                                                                                                                                                                                  | Qué hacer                                                                                                                                                                                                                                                                                                                                                                                     |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Bandeja del día**        | 🟡 **Alto.** Su pariente `getAdminOperations` usa `VEHICLE_SCAN_LIMIT = 200` y después hace **cinco** `.in('vehicle_id', vehicleIds)` con esos 200 ids (`admin-operations.ts:75`, `:219-252`) — **92 % del techo**. Sobrevive por poco y por casualidad | `getDailyInbox` **no** debe copiar ese patrón. La Bandeja muestra ~18 filas: la query tiene que **paginar primero y resolver después**, con `.range()` sobre `logistics_vehicles` y los `.in()` acotados a la página, como ya hacen `fetchBoardColumn` y `getLogisticsVehiclesList`                                                                                                           |
-| **La cadena**              | ✅ Bajo                                                                                                                                                                                                                                                 | Hereda `getLogisticsVehiclesList`: `.range()` + `count:'exact'`, 20/página, joins acotados a la página. **No tocar el patrón.** El «Cargar 20 más» avanza el offset; el `ORDER BY` tiene que ser total (fase, `state_entered_at`, `id`) o `.range()` duplica o saltea filas empatadas                                                                                                         |
-| **¿Dónde está?**           | ✅ Nulo                                                                                                                                                                                                                                                 | Un vehículo por consulta                                                                                                                                                                                                                                                                                                                                                                      |
-| **Vehículo**               | ✅ Nulo                                                                                                                                                                                                                                                 | Todo acotado por `vehicle_id`                                                                                                                                                                                                                                                                                                                                                                 |
-| **Embarque**               | 🟡 Medio                                                                                                                                                                                                                                                | ⚠ `getShipmentsListData` (`queries/shipments.ts:47-58`) **no tiene `.range()` ni `.limit()`** y después hace `.in('shipment_id', <todos los ids>)`. Con 7 embarques no duele; con cientos, sí. Paginar la lista en G7                                                                                                                                                                         |
-| **Declaraciones**          | 🟡 Medio                                                                                                                                                                                                                                                | ⚠ Idéntico en `getCustomsDeclarationsListData` (`queries/customs.ts:45-56`). Mismo arreglo en G8                                                                                                                                                                                                                                                                                              |
-| **Archivos**               | 🟡 Medio                                                                                                                                                                                                                                                | `Falta y bloquea` es un anti-join sobre el universo: **paginar antes de cruzar**. La hoja por tipo ya pagina bien (`.eq()` + `.range()` + desempate por `id`, y el vehículo por **embed** en vez de un segundo `.in()`) — el embed es el patrón a imitar. Sigue sin índice por `document_type_id`: límite conocido y aceptado                                                                 |
-| **Medición**               | 🔴 **Ya pasado**                                                                                                                                                                                                                                        | Ver arriba. Las otras cuatro métricas están bien: `getStalledCount` usa `count:'exact', head:true` por fase (sin ids), `getAvgDaysByPhase` lee `logistics_state_durations` —pre-agregada, **una fila por estado**, y por eso se consulta entera sin acotar, que es la excepción legítima que `CLAUDE.md` ya contempla—, y `getThroughputByMonth` acota con `.in('to_state_id', …)` de ≤12 ids |
-| **Configuración de fases** | ✅ Nulo                                                                                                                                                                                                                                                 | Opera sobre catálogos de cardinalidad fija: 24 estados, 15 tipos de documento, ~15 requisitos. Los conteos por fase son `count:'exact', head:true`, sin listas de ids                                                                                                                                                                                                                         |
+| Pantalla                   | Riesgo                                                                                                                                                                                                                                                  | Qué hacer                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bandeja del día**        | 🟡 **Alto.** Su pariente `getAdminOperations` usa `VEHICLE_SCAN_LIMIT = 200` y después hace **cinco** `.in('vehicle_id', vehicleIds)` con esos 200 ids (`admin-operations.ts:75`, `:219-252`) — **92 % del techo**. Sobrevive por poco y por casualidad | `getDailyInbox` **no** debe copiar ese patrón. La Bandeja muestra ~18 filas: la query tiene que **paginar primero y resolver después**, con `.range()` sobre `logistics_vehicles` y los `.in()` acotados a la página, como ya hacen `fetchBoardColumn` y `getLogisticsVehiclesList`                                                                                                                                                                                             |
+| **La cadena**              | ✅ Bajo                                                                                                                                                                                                                                                 | Hereda `getLogisticsVehiclesList`: `.range()` + `count:'exact'`, 20/página, joins acotados a la página. **No tocar el patrón.** El «Cargar 20 más» avanza el offset; el `ORDER BY` tiene que ser total (fase, `state_entered_at`, `id`) o `.range()` duplica o saltea filas empatadas                                                                                                                                                                                           |
+| **¿Dónde está?**           | ✅ Nulo                                                                                                                                                                                                                                                 | Un vehículo por consulta                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Vehículo**               | ✅ Nulo                                                                                                                                                                                                                                                 | Todo acotado por `vehicle_id`                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Embarque**               | 🟡 Medio                                                                                                                                                                                                                                                | ⚠ `getShipmentsListData` (`queries/shipments.ts:47-58`) **no tiene `.range()` ni `.limit()`** y después hace `.in('shipment_id', <todos los ids>)`. Con 7 embarques no duele; con cientos, sí. Paginar la lista en G7                                                                                                                                                                                                                                                           |
+| **Declaraciones**          | 🟡 Medio                                                                                                                                                                                                                                                | ⚠ Idéntico en `getCustomsDeclarationsListData` (`queries/customs.ts:45-56`). Mismo arreglo en G8                                                                                                                                                                                                                                                                                                                                                                                |
+| **Archivos**               | 🟡 Medio                                                                                                                                                                                                                                                | `Falta y bloquea` es un anti-join sobre el universo: **paginar antes de cruzar**. La hoja por tipo ya pagina bien (`.eq()` + `.range()` + desempate por `id`, y el vehículo por **embed** en vez de un segundo `.in()`) — el embed es el patrón a imitar. Sigue sin índice por `document_type_id`: límite conocido y aceptado                                                                                                                                                   |
+| **Medición**               | ✅ **Resuelto en G4**                                                                                                                                                                                                                                   | Ver arriba: `logistics_document_coverage()` agrega en SQL y la cifra es exacta a cualquier N. Las otras cuatro métricas están bien: `getStalledCount` usa `count:'exact', head:true` por fase (sin ids), `getAvgDaysByPhase` lee `logistics_state_durations` —pre-agregada, **una fila por estado**, y por eso se consulta entera sin acotar, que es la excepción legítima que `CLAUDE.md` ya contempla—, y `getThroughputByMonth` acota con `.in('to_state_id', …)` de ≤12 ids |
+| **Configuración de fases** | ✅ Nulo                                                                                                                                                                                                                                                 | Opera sobre catálogos de cardinalidad fija: 24 estados, 15 tipos de documento, ~15 requisitos. Los conteos por fase son `count:'exact', head:true`, sin listas de ids                                                                                                                                                                                                                                                                                                           |
 
 ---
 

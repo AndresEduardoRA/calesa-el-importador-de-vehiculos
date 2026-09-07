@@ -4,7 +4,6 @@ import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
 import {
-  LogisticaSubNav,
   LogisticsListClient,
   LogisticsBreadcrumb,
 } from '@/features/logistica/components'
@@ -92,8 +91,6 @@ export default async function LogisticsPhaseShipmentPage({
         title={shipmentLabel}
         subtitle={`Vehículos de este embarque en fase "${phase.name}".`}
       />
-
-      <LogisticaSubNav active="tablero" />
 
       <FilterShell
         storageKey="logistica"

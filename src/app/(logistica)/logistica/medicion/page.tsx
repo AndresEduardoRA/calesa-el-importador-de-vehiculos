@@ -1,6 +1,5 @@
 import { PageHeader } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
-import { LogisticaSubNav } from '@/features/logistica/components'
 import {
   StalledCard,
   PhaseCountCard,
@@ -88,11 +87,9 @@ export default async function LogisticaPanelPage({
   return (
     <section className="section space-y-6">
       <PageHeader
-        title="Logística"
-        subtitle="Panel: dónde se acumula el flujo, cuánto tarda cada etapa y qué vence pronto."
+        title="Medición"
+        subtitle="Dónde se acumula el flujo, cuánto tarda cada etapa y qué vence pronto."
       />
-
-      <LogisticaSubNav active="panel" />
 
       <FilterShell
         storageKey="logistica"
