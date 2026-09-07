@@ -64,6 +64,7 @@ function DataRow({
   value,
   paramValues,
   disabled,
+  readOnly,
   onSelect,
   onParamChange,
   onSampleChange,
@@ -81,6 +82,11 @@ function DataRow({
    * números distintos que `resolveValue` no puede devolver a la vez. */
   paramValues: Record<string, number>
   disabled: boolean | undefined
+  /** Mirando una versión que no es el borrador: las celdas `sample`/`param`
+   * se muestran como texto plano en vez de `<input>` — nada de gris
+   * deshabilitado, que invita a probar. Distinto de `disabled` (bloqueo
+   * temporal por un guardado en curso). */
+  readOnly: boolean | undefined
   onSelect: (id: string) => void
   onParamChange: (key: QuoteSettingKey, value: number) => void
   onSampleChange: (field: SampleUnitField, value: number) => void
@@ -107,7 +113,17 @@ function DataRow({
       break
     }
     case 'sample': {
-      valueCell = (
+      valueCell = readOnly ? (
+        <span
+          role="button"
+          tabIndex={0}
+          onClick={() => onSelect(row.id)}
+          aria-label={row.label}
+          className="w-full cursor-pointer font-mono text-[12.5px] text-(--color-ink-soft)"
+        >
+          {fmtCellValue(value ?? row.defaultValue, 'usd')}
+        </span>
+      ) : (
         <input
           type="number"
           step={1}
@@ -128,7 +144,17 @@ function DataRow({
     }
     case 'param': {
       if (row.computed) {
-        pctCell = (
+        pctCell = readOnly ? (
+          <span
+            role="button"
+            tabIndex={0}
+            onClick={() => onSelect(row.id)}
+            aria-label={`Porcentaje — ${row.label}`}
+            className="w-full cursor-pointer text-center font-mono text-xs text-(--color-ink-soft)"
+          >
+            {fmtCellValue(paramValues[row.settingKey] ?? 0, row.format)}
+          </span>
+        ) : (
           <input
             type="number"
             step={0.01}
@@ -159,7 +185,17 @@ function DataRow({
           </span>
         )
       } else {
-        valueCell = (
+        valueCell = readOnly ? (
+          <span
+            role="button"
+            tabIndex={0}
+            onClick={() => onSelect(row.id)}
+            aria-label={row.label}
+            className="w-full cursor-pointer font-mono text-[12.5px] text-(--color-ink-soft)"
+          >
+            {fmtCellValue(value ?? 0, row.format)}
+          </span>
+        ) : (
           <input
             type="number"
             step={row.format === 'raw' ? 0.01 : 1}
@@ -200,7 +236,8 @@ function DataRow({
   }
 
   const isEditableCell =
-    row.kind === 'sample' || (row.kind === 'param' && !row.computed)
+    !readOnly &&
+    (row.kind === 'sample' || (row.kind === 'param' && !row.computed))
   const isSubtotal = row.kind === 'computed' && row.subtotal
 
   return (
@@ -279,6 +316,7 @@ export function FormulaGridTable({
   onParamChange,
   onSampleChange,
   disabled,
+  readOnly,
 }: {
   bands: readonly FormulaBand[]
   resolveValue: (row: FormulaRow) => number | null
@@ -290,6 +328,7 @@ export function FormulaGridTable({
   onParamChange: (key: QuoteSettingKey, value: number) => void
   onSampleChange: (field: SampleUnitField, value: number) => void
   disabled?: boolean
+  readOnly?: boolean
 }) {
   const lines = buildGridLines(bands)
   return (
@@ -322,6 +361,7 @@ export function FormulaGridTable({
                 value={resolveValue(line.row)}
                 paramValues={values}
                 disabled={disabled}
+                readOnly={readOnly}
                 onSelect={onSelect}
                 onParamChange={onParamChange}
                 onSampleChange={onSampleChange}

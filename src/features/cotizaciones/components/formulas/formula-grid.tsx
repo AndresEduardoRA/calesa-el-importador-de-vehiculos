@@ -55,12 +55,18 @@ export function FormulaGrid({
   onChange,
   disabled,
   rates,
+  readOnly,
 }: {
   source: 'usa' | 'china'
   values: Record<string, number>
   onChange: (key: string, value: number) => void
   disabled?: boolean
   rates: QuoteRates | null
+  /** Mirando una versión que no es el borrador: congela toda la grilla (y la
+   * vista previa de cliente) como snapshot de sólo lectura — ver
+   * `formulas-admin.tsx`. Distinto de `disabled` (bloqueo temporal mientras
+   * hay un guardado en curso sobre el borrador). */
+  readOnly?: boolean
 }) {
   const bands = FORMULA_BANDS_BY_SOURCE[source]
   const rows = FORMULA_ROWS_BY_SOURCE[source]
@@ -189,6 +195,7 @@ export function FormulaGrid({
           onParamChange={onChange}
           onSampleChange={onSampleChange}
           {...(disabled != null ? { disabled } : {})}
+          {...(readOnly != null ? { readOnly } : {})}
         />
       </div>
       <div className="w-full flex-none space-y-3 lg:w-[320px]">
@@ -197,6 +204,7 @@ export function FormulaGrid({
           <FormulaClientPreview
             source={source}
             computed={previewComputed}
+            {...(readOnly != null ? { readOnly } : {})}
             {...(source === 'usa'
               ? {
                   ...(values.quote_participation_guarantee_percent != null

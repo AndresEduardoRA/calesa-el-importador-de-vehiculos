@@ -37,11 +37,16 @@ export function FormulaClientPreview({
   computed,
   participationGuaranteePercent,
   specialAccount,
+  readOnly,
 }: {
   source: 'usa' | 'china'
   computed: QuoteComputed
   participationGuaranteePercent?: number
   specialAccount?: SpecialAccountPreviewState
+  /** Mirando una versión que no es el borrador: congela también los
+   * controles sandbox (tipo de cambio, cuenta especial) — ver
+   * `formula-grid.tsx`. */
+  readOnly?: boolean
 }) {
   const { exchangeMode: exchangeModeConfig } = resolvePreviewControls(source)
   const [exchangeMode, setExchangeMode] = useState<ExchangeMode>(
@@ -62,6 +67,7 @@ export function FormulaClientPreview({
               options={EXCHANGE_OPTIONS}
               value={exchangeMode}
               onChange={(v) => setExchangeMode(v as ExchangeMode)}
+              {...(readOnly != null ? { disabled: readOnly } : {})}
             />
           )}
           {specialAccount && (
@@ -70,6 +76,7 @@ export function FormulaClientPreview({
               checked={specialAccount.enabled}
               onChange={specialAccount.onEnabledChange}
               label="Cuenta especial USA"
+              {...(readOnly != null ? { disabled: readOnly } : {})}
             />
           )}
         </div>
@@ -79,7 +86,8 @@ export function FormulaClientPreview({
             Monto
             <input
               type="number"
-              className="input w-28 px-2 py-1"
+              disabled={readOnly}
+              className="input w-28 px-2 py-1 disabled:opacity-50"
               value={specialAccount.amount}
               onChange={(e) =>
                 specialAccount.onAmountChange(Number(e.target.value))

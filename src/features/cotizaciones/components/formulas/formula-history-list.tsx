@@ -1,25 +1,15 @@
 'use client'
 
-import { ArrowRight, History, RotateCcw } from 'lucide-react'
+import { ArrowRight, Eye, History, RotateCcw } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { Card, EmptyState } from '@/components/ui/ui'
 import { fmtDateTime } from '@/lib/dates'
 import {
   diffFormulaParams,
   type ParamDiffRow,
 } from '@/features/cotizaciones/lib/formula-diff'
+import { STATUS_BADGE, STATUS_LABEL } from './formula-history-status'
 import type { FormulaVersionHistoryRow } from '@/features/cotizaciones/queries/formula-versions'
-
-const STATUS_LABEL: Record<FormulaVersionHistoryRow['status'], string> = {
-  draft: 'Borrador',
-  published: 'Publicada',
-  archived: 'Archivada',
-}
-
-const STATUS_BADGE: Record<FormulaVersionHistoryRow['status'], string> = {
-  draft: 'badge badge-copper',
-  published: 'badge badge-pine',
-  archived: 'badge',
-}
 
 function fmtParamValue(v: number | undefined) {
   return v == null ? '—' : String(Math.round(v * 100000) / 100000)
@@ -62,9 +52,21 @@ function ChangedParams({ rows }: { rows: ParamDiffRow[] }) {
  */
 export function FormulaHistoryList({
   rows,
+  selectedId,
+  isEditingSelected,
+  onSelect,
   onRevert,
 }: {
   rows: FormulaVersionHistoryRow[]
+  /** Id de la fila que la pantalla está mostrando ahora mismo (ver
+   * `resolveViewedRow`): el resaltado y el botón "Ver esta versión" se basan
+   * en esto, no hay estado de selección propio acá. */
+  selectedId: string | null
+  /** Si la fila resaltada es la que se está editando (modo borrador) en vez
+   * de sólo mirando de solo lectura — cambia la etiqueta ("Editando" vs
+   * "Viendo esta versión"). */
+  isEditingSelected: boolean
+  onSelect: (row: FormulaVersionHistoryRow) => void
   onRevert: (row: FormulaVersionHistoryRow) => void
 }) {
   if (rows.length === 0) {
@@ -103,9 +105,16 @@ export function FormulaHistoryList({
           row.sourceVersion != null &&
           row.sourceVersion !== row.version - 1
 
+        const isSelected = row.id === selectedId
+
         return (
           <li key={row.id}>
-            <Card className="space-y-2 p-4">
+            <Card
+              className={cn(
+                'space-y-2 p-4',
+                isSelected && 'ring-2 ring-(--color-copper) ring-inset',
+              )}
+            >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">
                   {row.version != null ? `v${row.version}` : 'Borrador'}
@@ -113,6 +122,12 @@ export function FormulaHistoryList({
                 <span className={STATUS_BADGE[row.status]}>
                   {STATUS_LABEL[row.status]}
                 </span>
+                {isSelected && (
+                  <span className="flex items-center gap-1 text-xs font-medium text-(--color-copper)">
+                    <Eye size={12} />
+                    {isEditingSelected ? 'Editando' : 'Viendo esta versión'}
+                  </span>
+                )}
                 {isRevertCopy && (
                   <span className="text-xs text-(--color-ink-faint)">
                     (copia de la v{row.sourceVersion})
@@ -146,8 +161,17 @@ export function FormulaHistoryList({
                 </div>
               </details>
 
-              {canRevert && (
-                <div className="flex justify-end">
+              <div className="flex justify-end gap-2">
+                {!isSelected && (
+                  <button
+                    type="button"
+                    onClick={() => onSelect(row)}
+                    className="btn btn-ghost btn-sm"
+                  >
+                    <Eye size={13} /> Ver esta versión
+                  </button>
+                )}
+                {canRevert && (
                   <button
                     type="button"
                     onClick={() => onRevert(row)}
@@ -155,8 +179,8 @@ export function FormulaHistoryList({
                   >
                     <RotateCcw size={13} /> Revertir a esta versión
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </Card>
           </li>
         )
