@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: #e9ebf0; font-family: Geist, -apple-system, "Segoe UI", sans-serif; color: #1c2333; -webkit-font-smoothing: antialiased; }
+  a { color: #465fff; text-decoration: none; }
+  a:hover { color: #3641f5; }
+  button, input, select, textarea { font-family: inherit; }
+</style>
+</helmet>
+
+<div style="padding:18px 18px 48px; display:flex; flex-direction:column; align-items:flex-start; gap:13px; width:max-content">
+
+  <div style="width:1400px; min-width:1400px; display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:10px 12px; background:#fdfdfe; border:1px solid #dfe2e9; border-radius:11px">
+    <span style="font-size:10.5px; font-weight:600; letter-spacing:.1em; color:#717c93; text-transform:uppercase; margin-right:4px">Configuración del flujo</span>
+    <sc-for list="{{ vistas }}" as="v" hint-placeholder-count="3">
+      <div role="button" onClick="{{ v.pick }}" style="height:28px; padding:0 11px; display:flex; align-items:center; border-radius:7px; font-size:12px; cursor:pointer; background: {{ v.bg }}; color: {{ v.fg }}; font-weight: {{ v.weight }}; border:1px solid; border-color: {{ v.border }}">{{ v.label }}</div>
+    </sc-for>
+  </div>
+
+  <div style="width:1400px; min-width:1400px; position:relative; display:flex; min-height:900px; background:#f7f8fa; border:1px solid #dfe2e9; border-radius:12px; overflow:hidden; box-shadow:0 18px 40px rgba(15,23,42,.10)">
+
+    <div style="width:230px; flex:none; background:#fdfdfe; border-right:1px solid #e7e9ee; display:flex; flex-direction:column; padding:16px 14px">
+      <div style="padding:12px 6px 22px">
+        <img src="img/logo-text.png" alt="El Importador de vehículos" width="150" style="display:block; margin:0 auto; height:auto" />
+      </div>
+      <div style="display:flex; align-items:center; justify-content:center; gap:7px; height:36px; border:1px solid #e4e7ec; background:#fff; border-radius:9px; font-size:13px; font-weight:500; color:#344054; margin-bottom:10px">
+        <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v5h5M3.5 9a9 9 0 1 1 2 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        Dueño
+      </div>
+      <div style="display:flex; align-items:center; justify-content:center; gap:7px; height:38px; background:#465fff; color:#fff; border-radius:9px; font-size:13.5px; font-weight:600; margin-bottom:22px">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        Nueva cotización
+      </div>
+      <div style="font-size:11px; letter-spacing:.06em; color:#717c93; padding:0 6px 10px">COMUNICACIÓN</div>
+      <div style="display:flex; align-items:center; gap:11px; height:38px; padding:0 11px; border-radius:8px; color:#48526b; margin-bottom:20px">
+        <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><path d="M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span style="flex:1; font-size:13.5px">Chat</span>
+      </div>
+      <div style="font-size:11px; letter-spacing:.06em; color:#717c93; padding:0 6px 10px">PANEL</div>
+      <div style="display:flex; flex-direction:column; gap:5px; margin-bottom:20px">
+        <sc-for list="{{ nav }}" as="n" hint-placeholder-count="7">
+          <div style="display:flex; align-items:center; gap:11px; height:38px; padding:0 11px; border-radius:8px; background: {{ n.bg }}; color: {{ n.color }}; font-weight: {{ n.weight }}">
+            <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><path d="{{ n.icon }}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span style="flex:1; min-width:0; font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">{{ n.label }}</span>
+            <sc-if value="{{ n.chevron }}" hint-placeholder-val="{{ false }}">
+              <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:none; opacity:.6"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </sc-if>
+          </div>
+        </sc-for>
+      </div>
+      <div style="font-size:11px; letter-spacing:.06em; color:#717c93; padding:0 6px 10px">LOGÍSTICA</div>
+      <div style="display:flex; align-items:center; gap:11px; height:38px; padding:0 11px; border-radius:8px; color:#48526b">
+        <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7zM7.5 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M17.5 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span style="flex:1; font-size:13.5px">Logística</span>
+      </div>
+      <div style="margin-top:auto; padding:16px 6px 0; border-top:1px solid #e7e9ee; display:flex; align-items:center; gap:10px">
+        <span style="width:32px; height:32px; border-radius:50%; background:rgba(70,95,255,.12); color:#3641f5; display:flex; align-items:center; justify-content:center; font-size:12.5px; font-weight:700; flex:none">C</span>
+        <div style="min-width:0">
+          <div style="font-size:13px; font-weight:500">Carlos Mendoza</div>
+          <div style="font-size:11.5px; color:#717c93">Dueño</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="flex:1; min-width:0; display:flex; flex-direction:column">
+      <div style="height:56px; flex:none; border-bottom:1px solid #e7e9ee; background:#fdfdfe; display:flex; align-items:center; gap:14px; padding:0 22px">
+        <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" style="color:#48526b; flex:none"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15 4v16M11 10l-2 2 2 2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>
+        <span style="font-size:13.5px; font-weight:600">Hola, Carlos Mendoza 👋</span>
+        <span style="font-family:'Geist Mono',monospace; font-size:12px; color:#48526b; background:#f2f4f7; border-radius:7px; padding:5px 9px">Of 12,45 · Par 12,75</span>
+        <span style="font-size:12.5px; color:#465fff">Actualizado hace alrededor de 1 hora</span>
+        <span style="flex:1"></span>
+        <span style="width:34px; height:34px; border-radius:50%; border:1px solid #e7e9ee; background:#fff; display:flex; align-items:center; justify-content:center; color:#48526b; flex:none">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13M15.5 15.5L20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        </span>
+        <span style="position:relative; width:34px; height:34px; border-radius:50%; border:1px solid #e7e9ee; background:#fff; display:flex; align-items:center; justify-content:center; color:#48526b; flex:none">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6M10.5 20a2 2 0 0 0 3 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span style="position:absolute; top:-3px; right:-3px; min-width:17px; height:17px; padding:0 4px; border-radius:9px; background:#465fff; color:#fff; font-size:10.5px; font-weight:600; display:flex; align-items:center; justify-content:center">8</span>
+        </span>
+        <span style="height:34px; border-radius:17px; border:1px solid #e7e9ee; display:flex; align-items:center; gap:7px; padding:0 13px 0 4px; font-size:12.5px; flex:none">
+          <span style="width:26px; height:26px; border-radius:50%; background:#465fff; color:#fff; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:600">C</span>
+          Carlos
+        </span>
+      </div>
+      <div style="flex:none; padding:24px 30px 0">
+        <div style="font-size:13px; color:#465fff; margin-bottom:14px">← Configuración</div>
+        <div style="display:flex; align-items:flex-start; gap:20px; margin-bottom:18px">
+          <div style="flex:1; min-width:0">
+            <h1 style="margin:0 0 5px; font-size:27px; font-weight:700; letter-spacing:-.03em">El camino del vehículo</h1>
+            <p style="margin:0; font-size:13.5px; color:#717c93">De la subasta al patio. Cada cambio de acá afecta a los 53 vehículos que están en la cadena ahora mismo.</p>
+          </div>
+          <div style="flex:none; display:flex; align-items:center; gap:8px; height:38px; padding:0 15px; border:1px solid #e4e7ec; background:#fff; border-radius:9px; font-size:13px; font-weight:500; color:#344054">
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+            Nueva fase
+          </div>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:12px; padding:11px 16px; background:rgba(70,95,255,.06); border:1px solid rgba(70,95,255,.28); border-radius:11px; margin-bottom:14px">
+          <span style="width:26px; height:26px; border-radius:7px; background:#465fff; color:#fff; display:flex; align-items:center; justify-content:center; flex:none">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <div style="flex:1; min-width:0">
+            <div style="font-size:13.5px; font-weight:600">3 cambios en borrador, todavía sin publicar</div>
+            <div style="font-size:12.5px; color:#48526b">Nada de esto afecta la operación hasta que publiques. Mientras tanto, el flujo sigue funcionando como está.</div>
+          </div>
+          <div role="button" onClick="{{ verImpacto }}" style="flex:none; display:flex; align-items:center; gap:7px; height:34px; padding:0 13px; border:1px solid #e4e7ec; background:#fff; border-radius:8px; font-size:12.5px; font-weight:600; color:#344054; cursor:pointer">
+            <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>
+            Ver qué se rompe
+          </div>
+          <div style="flex:none; display:flex; align-items:center; gap:7px; height:34px; padding:0 15px; background:#465fff; color:#fff; border-radius:8px; font-size:12.5px; font-weight:600; box-shadow:0 2px 6px rgba(70,95,255,.28)">Publicar los 3</div>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin-bottom:18px">
+          <span style="font-size:11px; font-weight:600; letter-spacing:.09em; color:#717c93; text-transform:uppercase; margin-right:3px">Revisar</span>
+          <sc-for list="{{ avisos }}" as="a" hint-placeholder-count="4">
+            <div style="display:flex; align-items:center; gap:7px; height:28px; padding:0 11px; border-radius:14px; font-size:12px; border:1px solid; border-color: {{ a.border }}; background: {{ a.bg }}; color: {{ a.fg }}">
+              <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><path d="{{ a.icon }}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span style="font-weight:500">{{ a.label }}</span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+
+      <sc-if value="{{ esGrafo }}" hint-placeholder-val="{{ true }}">
+      <div style="flex:1; min-height:0; padding:0 30px 30px; display:grid; grid-template-columns:minmax(0,1fr) 344px; gap:18px; align-items:start">
+
+        <div style="min-width:0; background:#fdfdfe; border:1px solid #e7e9ee; border-radius:14px; box-shadow:0 2px 6px rgba(15,23,42,.04); overflow:hidden">
+          <div style="display:flex; align-items:center; gap:10px; padding:13px 18px; border-bottom:1px solid #e7e9ee; flex-wrap:wrap">
+            <span style="font-size:13.5px; font-weight:600; white-space:nowrap; flex:none">El camino principal</span>
+            <span style="font-family:'Geist Mono',monospace; font-size:12px; color:#717c93; white-space:nowrap; flex:none">13 fases</span>
+            <span style="flex:1; min-width:6px"></span>
+            <span style="display:flex; align-items:center; gap:6px; font-size:11.5px; color:#717c93; white-space:nowrap"><span style="width:14px; height:2px; background:#d3d7e0"></span>el vehículo avanza por acá</span>
+          </div>
+
+          <div style="padding:20px 18px 22px">
+            <sc-for list="{{ tramos }}" as="t" hint-placeholder-count="2">
+              <div style="margin-bottom:22px">
+                <div style="display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:stretch">
+                  <sc-for list="{{ t.nodos }}" as="n" hint-placeholder-count="5">
+                    <div style="flex:1; min-width:0; position:relative; padding-left:0">
+                      <div style="position:absolute; top:24px; left:0; width:50%; height:2px; background: {{ n.rielIzq }}"></div>
+                      <div style="position:absolute; top:24px; left:50%; right:0; height:2px; background: {{ n.rielDer }}"></div>
+                      <div role="button" onClick="{{ n.pick }}" style="position:relative; margin:0 5px; border-radius:11px; background:#fdfdfe; cursor:pointer; border:1px solid; border-color: {{ n.border }}; box-shadow: {{ n.shadow }}; padding:11px 11px 10px">
+                        <div style="display:flex; align-items:center; gap:7px; margin-bottom:8px">
+                          <span style="width:9px; height:9px; border-radius:50%; flex:none; background: {{ n.color }}"></span>
+                          <span style="flex:1; min-width:0; font-family:'Geist Mono',monospace; font-size:10.5px; color:#717c93">{{ n.orden }}</span>
+                          <sc-if value="{{ n.tag }}" hint-placeholder-val="{{ false }}">
+                            <span style="flex:none; font-size:9.5px; font-weight:600; padding:1px 6px; border-radius:8px; background: {{ n.tagBg }}; color: {{ n.tagFg }}">{{ n.tag }}</span>
+                          </sc-if>
+                        </div>
+                        <div style="font-size:12.5px; line-height:1.35; font-weight: {{ n.weight }}; height:52px; overflow:hidden; overflow-wrap:break-word; margin-bottom:9px">{{ n.name }}</div>
+                        <div style="display:flex; align-items:center; gap:8px; padding-top:8px; border-top:1px solid #f2f4f7">
+                          <span style="display:flex; align-items:center; gap:4px; font-family:'Geist Mono',monospace; font-size:11px; font-weight:600; color: {{ n.vehColor }}">
+                            <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>
+                            {{ n.veh }}
+                          </span>
+                          <span style="flex:1"></span>
+                          <sc-if value="{{ n.reqs }}" hint-placeholder-val="{{ false }}">
+                            <span style="display:flex; align-items:center; gap:3px; font-family:'Geist Mono',monospace; font-size:11px; font-weight:600; color: {{ n.reqColor }}">
+                              <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+                              {{ n.reqs }}
+                            </span>
+                          </sc-if>
+                        </div>
+                      </div>
+                      <sc-if value="{{ n.reqLista }}" hint-placeholder-val="{{ false }}">
+                        <div style="margin:7px 5px 0; display:flex; flex-direction:column; gap:4px">
+                          <sc-for list="{{ n.reqLista }}" as="r" hint-placeholder-count="2">
+                            <div style="display:flex; align-items:flex-start; gap:5px; font-size:10.5px; line-height:1.35; color: {{ r.color }}; overflow-wrap:break-word">
+                              <svg width="8" height="8" viewBox="0 0 24 24" aria-hidden="true" style="flex:none; margin-top:2px"><path d="{{ r.icon }}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                              <span style="flex:1; min-width:0">{{ r.name }}</span>
+                            </div>
+                          </sc-for>
+                        </div>
+                      </sc-if>
+                    </div>
+                  </sc-for>
+                </div>
+                <sc-if value="{{ t.continua }}" hint-placeholder-val="{{ false }}">
+                  <div style="display:flex; align-items:center; gap:8px; margin-top:14px; font-size:11px; color:#717c93">
+                    <span style="flex:1; height:1px; background:#f2f4f7"></span>
+                    <span>{{ t.continua }}</span>
+                    <span style="flex:1; height:1px; background:#f2f4f7"></span>
+                  </div>
+                </sc-if>
+              </div>
+            </sc-for>
+
+            <div style="margin-top:6px; padding-top:18px; border-top:1px dashed #e7e9ee">
+              <div style="display:flex; align-items:center; gap:9px; margin-bottom:6px; flex-wrap:wrap">
+                <span style="width:14px; height:0; border-top:2px dashed #f04438; flex:none"></span>
+                <span style="font-size:11px; font-weight:600; letter-spacing:.09em; color:#b42318; text-transform:uppercase">Salidas del camino</span>
+                <span style="font-size:11.5px; color:#717c93">El vehículo se va de la cadena y no vuelve.</span>
+              </div>
+              <p style="margin:0 0 13px; font-size:11.5px; color:#717c93; line-height:1.45">No se dibujan las flechas a propósito: «Cancelado» llega desde 11 de las 13 fases y once curvas cruzando el gráfico taparían el camino principal. El detalle de cada una está abajo.</p>
+              <div style="display:flex; gap:10px; flex-wrap:wrap">
+                <sc-for list="{{ salidas }}" as="x" hint-placeholder-count="2">
+                  <div style="width:210px; border:1px dashed rgba(240,68,56,.4); border-radius:11px; padding:11px 12px; background:#fdfdfe">
+                    <div style="display:flex; align-items:center; gap:7px; margin-bottom:7px">
+                      <span style="width:9px; height:9px; border-radius:50%; flex:none; background: {{ x.color }}"></span>
+                      <span style="flex:1; min-width:0; font-size:12.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">{{ x.name }}</span>
+                      <span style="flex:none; font-size:9.5px; font-weight:600; padding:1px 6px; border-radius:8px; background:#f2f4f7; color:#344054">fin</span>
+                    </div>
+                    <div style="font-size:11.5px; color:#717c93; line-height:1.4">{{ x.desde }}</div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:14px">
+          <div style="background:#fdfdfe; border:1px solid #e7e9ee; border-radius:14px; box-shadow:0 2px 6px rgba(15,23,42,.04); overflow:hidden">
+            <div style="display:flex; align-items:center; gap:9px; padding:14px 16px; border-bottom:1px solid #e7e9ee">
+              <span style="width:10px; height:10px; border-radius:50%; background:#0ea5e9; flex:none"></span>
+              <span style="flex:1; min-width:0; font-size:14.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">Embarcado (naviera)</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="color:#717c93; flex:none"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </div>
+
+            <div style="padding:14px 16px 6px; display:flex; align-items:center; gap:10px; background:rgba(14,165,233,.07)">
+              <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" style="color:#0369a1; flex:none"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+              <span style="flex:1; font-size:12.5px; color:#0c4a6e; line-height:1.45"><strong>4 vehículos están acá ahora.</strong> Lo que cambies afecta a esos 4 y a los 30 que vienen atrás.</span>
+            </div>
+            <div style="padding:0 16px 14px; background:rgba(14,165,233,.07)"></div>
+
+            <div style="padding:15px 16px">
+              <div style="font-size:10.5px; font-weight:600; letter-spacing:.1em; color:#717c93; text-transform:uppercase; margin-bottom:10px">Cómo se llama y se ve</div>
+              <div style="height:36px; border:1px solid #e4e7ec; border-radius:8px; background:#fff; display:flex; align-items:center; padding:0 11px; font-size:13.5px; margin-bottom:11px">Embarcado (naviera)</div>
+              <div style="display:flex; gap:6px; margin-bottom:6px">
+                <sc-for list="{{ swatches }}" as="c" hint-placeholder-count="8">
+                  <span style="flex:1; aspect-ratio:1; border-radius:50%; background: {{ c.hex }}; box-shadow: {{ c.ring }}"></span>
+                </sc-for>
+              </div>
+              <p style="margin:0; font-size:11.5px; color:#717c93; line-height:1.45">El color es solo para reconocer la fase de un vistazo. Nunca es el único indicador: siempre va con el nombre al lado.</p>
+            </div>
+
+            <div style="padding:0 16px 15px; border-top:1px solid #f2f4f7; padding-top:15px">
+              <div style="display:flex; align-items:center; gap:8px; margin-bottom:11px">
+                <span style="font-size:10.5px; font-weight:600; letter-spacing:.1em; color:#717c93; text-transform:uppercase">Qué pide para entrar</span>
+                <span style="flex:1"></span>
+                <span style="font-size:11.5px; color:#465fff; font-weight:500">Agregar</span>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:8px">
+                <sc-for list="{{ requisitos }}" as="r" hint-placeholder-count="2">
+                  <div style="border:1px solid; border-color: {{ r.border }}; border-radius:10px; padding:10px 12px; background: {{ r.bg }}">
+                    <div style="display:flex; align-items:center; gap:8px; margin-bottom:5px">
+                      <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" style="flex:none; color: {{ r.iconColor }}"><path d="{{ r.icon }}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <span style="flex:1; min-width:0; font-size:12.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">{{ r.name }}</span>
+                      <span style="flex:none; font-size:10px; font-weight:600; padding:2px 7px; border-radius:9px; background: {{ r.tagBg }}; color: {{ r.tagFg }}">{{ r.tag }}</span>
+                    </div>
+                    <div style="font-size:11.5px; color:#48526b; line-height:1.45">{{ r.efecto }}</div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+
+            <div style="padding:15px 16px; border-top:1px solid #f2f4f7">
+              <div style="font-size:10.5px; font-weight:600; letter-spacing:.1em; color:#717c93; text-transform:uppercase; margin-bottom:11px">De dónde llega y hacia dónde va</div>
+              <div style="display:flex; flex-direction:column; gap:9px">
+                <sc-for list="{{ saltos }}" as="s" hint-placeholder-count="2">
+                  <div>
+                    <div style="display:flex; align-items:center; gap:6px; font-size:11px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color: {{ s.kickerColor }}; margin-bottom:7px">
+                      <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ s.icon }}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      {{ s.kicker }}
+                    </div>
+                    <div style="display:flex; flex-wrap:wrap; gap:6px">
+                      <sc-for list="{{ s.chips }}" as="c" hint-placeholder-count="2">
+                        <span style="display:flex; align-items:center; gap:6px; height:27px; padding:0 10px; border:1px solid; border-color: {{ c.border }}; border-radius:14px; font-size:12px; color: {{ c.color }}; background: {{ c.bg }}">
+                          <span style="width:6px; height:6px; border-radius:50%; background: {{ c.dot }}"></span>
+                          {{ c.name }}
+                        </span>
+                      </sc-for>
+                      <span style="display:flex; align-items:center; height:27px; padding:0 10px; border:1px dashed #d3d7e0; border-radius:14px; font-size:12px; color:#48526b">＋</span>
+                    </div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+
+            <div style="padding:15px 16px; border-top:1px solid #f2f4f7">
+              <div style="font-size:10.5px; font-weight:600; letter-spacing:.1em; color:#717c93; text-transform:uppercase; margin-bottom:11px">Cuándo avisar que está trabado</div>
+              <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px">
+                <div style="width:74px; flex:none; height:34px; border:1px solid #e4e7ec; border-radius:8px; background:#fff; display:flex; align-items:center; padding:0 11px; font-family:'Geist Mono',monospace; font-size:13px">15</div>
+                <span style="font-size:12.5px; color:#48526b">días en la fase</span>
+                <span style="flex:1"></span>
+                <span style="font-size:11px; font-weight:600; padding:3px 8px; border-radius:9px; background:#f2f4f7; color:#344054">heredado</span>
+              </div>
+              <p style="margin:0; font-size:11.5px; color:#717c93; line-height:1.45">Ninguna de las 13 fases define su propio umbral: todas usan el default de configuración. El promedio real de esta fase es 6,6 días.</p>
+            </div>
+
+            <div style="padding:15px 16px; border-top:1px solid #f2f4f7">
+              <div style="font-size:10.5px; font-weight:600; letter-spacing:.1em; color:#717c93; text-transform:uppercase; margin-bottom:11px">Fuera del tablero</div>
+              <div style="display:flex; align-items:center; gap:11px; margin-bottom:9px">
+                <span style="width:38px; height:21px; border-radius:11px; background:#465fff; flex:none; position:relative"><span style="position:absolute; right:3px; top:3px; width:15px; height:15px; border-radius:50%; background:#fff"></span></span>
+                <span style="flex:1; font-size:13px">Es una fase de logística</span>
+              </div>
+              <p style="margin:0 0 13px; font-size:11.5px; color:#717c93; line-height:1.45">Si lo apagás, esta fase desaparece del tablero y de Medición — pero los 4 vehículos siguen adentro, invisibles. Es la forma más fácil de perderlos de vista.</p>
+              <div style="display:flex; align-items:center; gap:9px; padding:11px 12px; border:1px solid #e4e7ec; border-radius:10px; background:#fafbfc">
+                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="color:#717c93; flex:none"><path d="M5 8h14l-1 12H6zM9 8V5h6v3M10 12v4M14 12v4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <div style="flex:1; min-width:0">
+                  <div style="font-size:12.5px; font-weight:500">Jubilar esta fase</div>
+                  <div style="font-size:11.5px; color:#717c93; line-height:1.4">No se puede borrar: 46 vehículos la tienen en su historial. Jubilarla la saca de las opciones futuras sin tocar el pasado.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      </sc-if>
+
+      <sc-if value="{{ esLista }}" hint-placeholder-val="{{ false }}">
+        <div style="flex:1; min-height:0; padding:0 30px 30px">
+          <div style="background:#fdfdfe; border:1px solid #e7e9ee; border-radius:14px; box-shadow:0 2px 6px rgba(15,23,42,.04); overflow:hidden">
+            <div style="display:grid; grid-template-columns:54px minmax(0,1.5fr) 92px minmax(0,1.35fr) 96px 96px 108px; gap:14px; padding:11px 20px; background:#fafbfc; border-bottom:1px solid #e7e9ee; font-size:10.5px; font-weight:600; letter-spacing:.08em; color:#717c93; text-transform:uppercase">
+              <div>Orden</div><div>Fase</div><div>Vehículos</div><div>Qué pide para entrar</div><div>Llega desde</div><div>Va hacia</div><div style="text-align:right">Umbral</div>
+            </div>
+            <sc-for list="{{ lista }}" as="r" hint-placeholder-count="13">
+              <div style="display:grid; grid-template-columns:54px minmax(0,1.5fr) 92px minmax(0,1.35fr) 96px 96px 108px; gap:14px; align-items:center; padding:12px 20px; border-bottom:1px solid #f2f4f7" style-hover="background:#fafbfc">
+                <div style="font-family:'Geist Mono',monospace; font-size:12px; color:#717c93">{{ r.orden }}</div>
+                <div style="min-width:0; display:flex; align-items:center; gap:9px">
+                  <span style="width:8px; height:8px; border-radius:50%; flex:none; background: {{ r.color }}"></span>
+                  <span style="flex:1; min-width:0; font-size:13px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">{{ r.name }}</span>
+                  <sc-if value="{{ r.tag }}" hint-placeholder-val="{{ false }}">
+                    <span style="flex:none; font-size:9.5px; font-weight:600; padding:2px 7px; border-radius:9px; background: {{ r.tagBg }}; color: {{ r.tagFg }}">{{ r.tag }}</span>
+                  </sc-if>
+                </div>
+                <div style="font-family:'Geist Mono',monospace; font-size:12.5px; font-weight: {{ r.vehWeight }}; color: {{ r.vehColor }}">{{ r.veh }}</div>
+                <div style="min-width:0; font-size:12px; line-height:1.4; color: {{ r.pideColor }}">{{ r.pide }}</div>
+                <div style="font-family:'Geist Mono',monospace; font-size:12px; color: {{ r.desdeColor }}">{{ r.desde }}</div>
+                <div style="font-family:'Geist Mono',monospace; font-size:12px; color: {{ r.haciaColor }}">{{ r.hacia }}</div>
+                <div style="text-align:right; font-size:12px; color:#717c93">{{ r.umbral }}</div>
+              </div>
+            </sc-for>
+            <div style="display:flex; align-items:center; gap:10px; padding:13px 20px; background:#fafbfc">
+              <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="color:#717c93; flex:none"><path d="M12 16v-4.5M12 8h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+              <span style="font-size:12.5px; color:#717c93">{{ piePagina }}</span>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ esHistorial }}" hint-placeholder-val="{{ false }}">
+        <div style="flex:1; min-height:0; padding:0 30px 30px">
+          <div style="max-width:880px; display:flex; flex-direction:column; gap:11px">
+            <sc-for list="{{ historial }}" as="h" hint-placeholder-count="5">
+              <div style="background:#fdfdfe; border:1px solid #e7e9ee; border-radius:13px; box-shadow:0 2px 6px rgba(15,23,42,.04); padding:15px 18px 16px">
+                <div style="display:flex; align-items:center; gap:10px; margin-bottom:9px; flex-wrap:wrap">
+                  <span style="width:24px; height:24px; border-radius:7px; flex:none; display:flex; align-items:center; justify-content:center; background: {{ h.bg }}; color: {{ h.fg }}">
+                    <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ h.icon }}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </span>
+                  <span style="flex:1; min-width:120px; font-size:13.5px; font-weight:600">{{ h.que }}</span>
+                  <span style="flex:none; font-family:'Geist Mono',monospace; font-size:11.5px; color:#717c93">{{ h.cuando }}</span>
+                </div>
+                <p style="margin:0 0 11px; font-size:12.5px; color:#48526b; line-height:1.55">{{ h.efecto }}</p>
+                <div style="display:flex; align-items:center; gap:10px; padding-top:11px; border-top:1px solid #f2f4f7; flex-wrap:wrap">
+                  <span style="display:flex; align-items:center; gap:7px; font-size:12px; color:#717c93">
+                    <span style="width:20px; height:20px; border-radius:50%; background:rgba(70,95,255,.12); color:#3641f5; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700">{{ h.inicial }}</span>
+                    {{ h.quien }}
+                  </span>
+                  <span style="flex:1"></span>
+                  <sc-if value="{{ h.afecto }}" hint-placeholder-val="{{ false }}">
+                    <span style="font-size:11.5px; font-weight:600; color: {{ h.fg }}">{{ h.afecto }}</span>
+                  </sc-if>
+                  <sc-if value="{{ h.revertir }}" hint-placeholder-val="{{ false }}">
+                    <span style="height:28px; padding:0 11px; display:flex; align-items:center; border:1px solid #e4e7ec; background:#fff; border-radius:8px; font-size:12px; font-weight:500; color:#344054">{{ h.revertir }}</span>
+                  </sc-if>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+    </div>
+
+    <sc-if value="{{ modalAbierto }}" hint-placeholder-val="{{ false }}">
+      <div role="button" onClick="{{ cerrar }}" style="position:absolute; inset:0; background:rgba(28,35,51,.42); cursor:pointer"></div>
+      <div style="position:absolute; top:66px; left:50%; margin-left:-330px; width:660px; background:#fdfdfe; border:1px solid #e7e9ee; border-radius:16px; box-shadow:0 24px 60px rgba(15,23,42,.24); overflow:hidden">
+        <div style="display:flex; align-items:center; gap:11px; padding:16px 20px; border-bottom:1px solid #e7e9ee">
+          <span style="width:26px; height:26px; border-radius:7px; background:#fef3f2; color:#b42318; display:flex; align-items:center; justify-content:center; flex:none">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 2.4 18a1.8 1.8 0 0 0 1.6 2.7h16a1.8 1.8 0 0 0 1.6-2.7L13.7 3.9a1.8 1.8 0 0 0-3.4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </span>
+          <div style="flex:1; min-width:0">
+            <div style="font-size:15px; font-weight:600">Qué pasa si publicás estos 3 cambios</div>
+            <div style="font-size:12.5px; color:#717c93">Se evalúa contra los 53 vehículos que están en la cadena ahora. Todavía no se aplicó nada.</div>
+          </div>
+          <div role="button" onClick="{{ cerrar }}" style="width:28px; height:28px; border:1px solid #e4e7ec; border-radius:7px; display:flex; align-items:center; justify-content:center; color:#48526b; flex:none; cursor:pointer">
+            <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+        <div style="padding:16px 20px 18px; display:flex; flex-direction:column; gap:11px">
+          <sc-for list="{{ impactos }}" as="i" hint-placeholder-count="3">
+            <div style="border:1px solid; border-color: {{ i.border }}; border-radius:12px; overflow:hidden">
+              <div style="display:flex; align-items:center; gap:9px; padding:11px 14px; background: {{ i.bg }}">
+                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:none; color: {{ i.fg }}"><path d="{{ i.icon }}" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span style="flex:1; min-width:0; font-size:13px; font-weight:600; color: {{ i.fg }}">{{ i.cambio }}</span>
+                <span style="flex:none; font-size:10.5px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color: {{ i.fg }}">{{ i.nivel }}</span>
+              </div>
+              <div style="padding:12px 14px 13px; background:#fdfdfe">
+                <p style="margin:0 0 10px; font-size:13px; color:#1c2333; line-height:1.55">{{ i.consecuencia }}</p>
+                <sc-if value="{{ i.afectados }}" hint-placeholder-val="{{ false }}">
+                  <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px">
+                    <sc-for list="{{ i.afectados }}" as="v" hint-placeholder-count="3">
+                      <span style="display:flex; align-items:center; gap:6px; height:26px; padding:0 10px; border:1px solid #e4e7ec; border-radius:13px; font-size:11.5px; color:#344054">
+                        <span style="width:6px; height:6px; border-radius:50%; background: {{ v.dot }}"></span>
+                        {{ v.name }}
+                      </span>
+                    </sc-for>
+                  </div>
+                </sc-if>
+                <div style="display:flex; align-items:center; gap:9px">
+                  <span style="display:flex; align-items:center; gap:6px; height:30px; padding:0 12px; border:1px solid #e4e7ec; background:#fff; border-radius:8px; font-size:12px; font-weight:500; color:#344054">{{ i.arreglo }}</span>
+                  <span style="font-size:12px; color:#717c93">{{ i.oNada }}</span>
+                </div>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+        <div style="display:flex; align-items:center; gap:11px; padding:14px 20px; border-top:1px solid #e7e9ee; background:#fafbfc">
+          <span style="flex:1; font-size:12.5px; color:#717c93">Publicar deja registro de quién cambió qué. No se puede deshacer en bloque.</span>
+          <div role="button" onClick="{{ cerrar }}" style="flex:none; height:34px; padding:0 14px; display:flex; align-items:center; border:1px solid #e4e7ec; background:#fff; border-radius:8px; font-size:12.5px; font-weight:500; color:#344054; cursor:pointer">Seguir editando</div>
+          <div style="flex:none; height:34px; padding:0 15px; display:flex; align-items:center; background:#465fff; color:#fff; border-radius:8px; font-size:12.5px; font-weight:600; box-shadow:0 2px 6px rgba(70,95,255,.28)">Publicar de todas formas</div>
+        </div>
+      </div>
+    </sc-if>
+  </div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:980},&quot;acento&quot;:{&quot;editor&quot;:&quot;color&quot;,&quot;default&quot;:&quot;#465fff&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;options&quot;:[&quot;#465fff&quot;,&quot;#3641f5&quot;,&quot;#0e7490&quot;,&quot;#1c2333&quot;],&quot;section&quot;:&quot;Marca&quot;},&quot;mostrarRequisitos&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Grafo&quot;}}">
+const ICO = {
+  lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
+  warn: 'M12 9v4M12 17h.01M10.3 3.9 2.4 18a1.8 1.8 0 0 0 1.6 2.7h16a1.8 1.8 0 0 0 1.6-2.7L13.7 3.9a1.8 1.8 0 0 0-3.4 0',
+  ban: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M6 6l12 12',
+  info: 'M12 16v-4.5M12 8h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18',
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7',
+  out: 'M7 17L17 7M17 7H9M17 7v8',
+  in: 'M17 7L7 17M7 17h8M7 17V9',
+  check: 'M5 13l4 4L19 7',
+  dot: 'M12 12h.01',
+  clock: 'M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18',
+  home: 'M4 10l8-6 8 6v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z',
+  users: 'M16 19v-1a4 4 0 0 0-8 0v1M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7',
+  car: 'M3 6h11v10H3zM14 9h4l3 3v4h-7z',
+  quote: 'M8 4h8l4 4v12H8zM8 4H5v13',
+  cal: 'M4 6h16v14H4zM8 3v4M16 3v4',
+  act: 'M3 3v5h5M3.5 9a9 9 0 1 1 2 6.5',
+  cfg: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  chat: 'M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z',
+  trash: 'M5 8h14l-1 12H6zM9 8V5h6v3',
+  edit: 'M4 20h4l10-10-4-4L4 16zM14 6l4 4',
+  plus: 'M12 5v14M5 12h14',
+}
+
+const TONE = {
+  rust: ['#fef3f2', '#b42318', 'rgba(180,35,24,.3)'],
+  amber: ['#fffaeb', '#b54708', 'rgba(181,71,8,.28)'],
+  copper: ['rgba(70,95,255,.08)', '#3641f5', 'rgba(54,65,245,.3)'],
+  pine: ['#ecfdf3', '#027a48', 'rgba(2,122,72,.35)'],
+}
+
+const TRUNK = [
+  ['En subasta', '#4f46e5', 10, 0, 'inicio', []],
+  ['Pendiente de resultado', '#7c3aed', 20, 0, null, []],
+  ['Subasta ganada', '#059669', 30, 3, null, [['Factura de compra (subasta)', 'esperado']]],
+  ['Grúa a patio USA', '#f97316', 32, 3, null, []],
+  ['En patio/warehouse USA', '#fb923c', 34, 24, null, [['Título de propiedad', 'bloqueante']]],
+  ['Embarcado (naviera)', '#0ea5e9', 36, 4, null, [['Bill of Lading', 'bloqueante'], ['Póliza de transporte', 'esperado']]],
+  ['Arribado a puerto Chile', '#38bdf8', 38, 3, null, []],
+  ['En chapería (Chile)', '#0891b2', 42, 3, null, [['Evidencia pre-reparación', 'bloqueante']]],
+  ['Chapería finalizada / CC', '#14b8a6', 44, 2, null, [['Evidencia post-reparación', 'bloqueante']]],
+  ['En tránsito terrestre a Bolivia', '#f59e0b', 46, 2, null, []],
+  ['En nacionalización (aduana)', '#eab308', 52, 2, null, [['MIC/DTA', 'bloqueante'], ['DUI', 'bloqueante'], ['Comprobante de tributos', 'esperado']]],
+  ['RUAT en trámite', '#6366f1', 54, 2, null, [['RUAT', 'esperado']]],
+  ['En patio', '#0d9488', 80, 4, 'salida a venta', []],
+]
+
+const SELECTED = 5
+
+/** [llegaDesde, vaHacia] por fase, según las transiciones sembradas. */
+const SALTOS = [[0, 3], [1, 2], [2, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [2, 6]]
+
+const HISTORIAL = [
+  ['Se agregó «Póliza de transporte» a Embarcado (naviera)', 'como esperado, no bloqueante', 'Aparece en el checklist de los 46 vehículos que pasan o pasaron por esa fase. No detuvo a ninguno.', 'Carlos Mendoza', 'C', 'hoy 09:14', 'copper', 'lock', null, 'Revertir'],
+  ['Se renombró «En reparación / preparación» a «Alistamiento / preparación final»', null, 'El nombre viejo se confundía con la chapería de Chile, que es reparación estructural antes de cruzar la frontera. El historial de los 6 vehículos que pasaron por ahí conserva el nombre nuevo.', 'Carlos Mendoza', 'C', '31 jul 2026', 'copper', 'edit', null, null],
+  ['Se jubilaron «En tránsito», «En aduana» y «Liberado de aduana»', '3 fases fuera del tablero', 'La cadena granular las reemplaza. No se borraron: 41 vehículos las tienen en su historial y siguen siendo estado actual de algunos vehículos viejos.', 'Carlos Mendoza', 'C', '31 jul 2026', 'amber', 'trash', 'afectó 41 vehículos', null],
+  ['Se creó la cadena granular de 9 fases nuevas', 'de Grúa a patio USA a RUAT en trámite', 'Antes «En tránsito» cubría desde el patio de Copart hasta la aduana boliviana en un solo estado: no se podía saber si un vehículo estaba en el patio o cruzando el Pacífico.', 'Carlos Mendoza', 'C', '31 jul 2026', 'pine', 'plus', null, null],
+  ['Se corrigió el color de «RUAT en trámite» de gris a violeta', null, 'El gris puro no se distinguía del texto secundario en el tablero ni en los gráficos de Medición.', 'Carlos Mendoza', 'C', '22 ago 2026', 'copper', 'edit', null, null],
+]
+
+const IMPACTOS = [
+  {
+    cambio: 'Agregaste «Póliza de transporte» como bloqueante de Embarcado',
+    nivel: 'detiene 30 vehículos',
+    tone: 'rust',
+    icon: ICO.lock,
+    consecuencia: 'Los 30 vehículos que están en Subasta ganada, Grúa a patio USA y En patio/warehouse USA no van a poder embarcar hasta que alguien cargue y apruebe la póliza de cada uno. Los 4 que ya están embarcados no se tocan: el historial no se reescribe.',
+    afectados: [['24 en patio/warehouse USA', '#fb923c'], ['3 en grúa a patio USA', '#f97316'], ['3 en subasta ganada', '#059669']],
+    arreglo: 'Dejarlo como esperado, no bloqueante',
+    oNada: 'Sigue apareciendo en el checklist, pero no frena a nadie.',
+  },
+  {
+    cambio: 'Quitaste la transición «RUAT en trámite → En patio»',
+    nivel: 'deja 2 sin salida',
+    tone: 'rust',
+    icon: ICO.ban,
+    consecuencia: 'Los 2 vehículos que están en RUAT en trámite se quedan sin ningún destino disponible. No se van a mover ni con permiso de dueño, porque el grafo no ofrece a dónde ir. Quedan varados hasta que se cree otra transición.',
+    afectados: [['Toyota Hilux · 56009590', '#6366f1'], ['Toyota Prius · 56004795', '#6366f1']],
+    arreglo: 'Mover primero esos 2 a En patio',
+    oNada: 'O dejar la transición y quitarla cuando la fase esté vacía.',
+  },
+  {
+    cambio: 'Cambiaste el orden de «En chapería» de 42 a 50',
+    nivel: 'contradice el grafo',
+    tone: 'amber',
+    icon: ICO.warn,
+    consecuencia: 'El tablero, el recorrido del vehículo y las barras de Medición van a mostrar la chapería después del tránsito terrestre, pero las transiciones siguen llevando de puerto Chile a chapería. La pantalla va a contar una historia distinta a la que permite el sistema.',
+    arreglo: 'Reordenar también las transiciones',
+    oNada: 'O volver el orden a 42.',
+  },
+]
+
+class Component extends DCLogic {
+  state = { modal: false, vista: 'grafo' }
+
+  renderVals() {
+    const modal = this.state.modal
+    const acento = this.props.acento ?? '#465fff'
+    const mostrarRequisitos = this.props.mostrarRequisitos ?? true
+
+    const filas = [TRUNK.slice(0, 5), TRUNK.slice(5, 10), TRUNK.slice(10)]
+
+    // Todo lo que dice la franja "Revisar" se cuenta acá, sobre los MISMOS
+    // arrays que pinta la tabla — nunca a mano: un número que contradice la
+    // fila de abajo es peor que no mostrarlo.
+    const sinSalida = SALTOS.filter(([, hacia]) => hacia === 0).length
+    const sinRequisito = TRUNK.filter(([, , , , , r]) => r.length === 0).length
+    const soloAvisan = TRUNK.filter(
+      ([, , , , , r]) => r.length > 0 && !r.some(([, k]) => k === 'bloqueante'),
+    ).length
+    const acumulan = TRUNK.filter(([, , , veh]) => veh >= 20)
+    const chequeos = []
+    if (sinSalida > 0) {
+      chequeos.push({ label: `${sinSalida} fases sin salida`, tone: 'rust', icon: ICO.ban })
+    } else {
+      chequeos.push({ label: 'Ninguna fase quedó sin salida', tone: 'pine', icon: ICO.check })
+    }
+    if (acumulan.length > 0) {
+      chequeos.push({
+        label: `${acumulan[0][0]} acumula ${acumulan[0][3]} vehículos`,
+        tone: 'rust',
+        icon: ICO.warn,
+      })
+    }
+    chequeos.push({ label: `Las ${TRUNK.length} fases usan el umbral por defecto de 15 días`, tone: 'amber', icon: ICO.clock })
+    chequeos.push({ label: `${sinRequisito} de ${TRUNK.length} fases no piden ningún documento`, tone: 'copper', icon: ICO.info })
+    if (soloAvisan > 0) {
+      chequeos.push({ label: `${soloAvisan} fases piden documentos que no bloquean nada`, tone: 'copper', icon: ICO.info })
+    }
+
+    const nodo = (n, i, fila, offset) => {
+      const [name, color, orden, veh, tag, reqs] = n
+      const idx = offset + i
+      const sel = idx === SELECTED
+      const bloqueantes = reqs.filter((r) => r[1] === 'bloqueante').length
+      return {
+        name,
+        color,
+        orden: `#${orden}`,
+        veh: String(veh),
+        vehColor: veh >= 20 ? '#b42318' : veh === 0 ? '#717c93' : '#48526b',
+        reqs: reqs.length ? String(reqs.length) : null,
+        reqColor: bloqueantes ? '#b42318' : '#717c93',
+        tag,
+        tagBg: tag === 'inicio' ? '#ecfdf3' : '#f2f4f7',
+        tagFg: tag === 'inicio' ? '#027a48' : '#344054',
+        weight: sel ? 600 : 500,
+        border: sel ? acento : '#e7e9ee',
+        shadow: sel ? `0 0 0 4px ${acento}1f` : '0 1px 2px rgba(15,23,42,.04)',
+        rielIzq: i === 0 ? 'transparent' : '#d3d7e0',
+        rielDer: i === fila.length - 1 ? 'transparent' : '#d3d7e0',
+        pick: () => {},
+        reqLista: mostrarRequisitos && reqs.length
+          ? reqs.map(([rn, kind]) => ({
+              name: rn,
+              icon: kind === 'bloqueante' ? ICO.lock : ICO.dot,
+              color: kind === 'bloqueante' ? '#b42318' : '#717c93',
+            }))
+          : null,
+      }
+    }
+
+    return {
+      vistas: [
+        ['grafo', 'El camino'],
+        ['lista', 'Lista'],
+        ['historial', 'Historial de cambios'],
+      ].map(([key, label]) => ({
+        label,
+        pick: () => this.setState({ vista: key }),
+        bg: this.state.vista === key ? acento : '#fff',
+        fg: this.state.vista === key ? '#fff' : '#48526b',
+        weight: this.state.vista === key ? 600 : 400,
+        border: this.state.vista === key ? acento : '#e4e7ec',
+      })),
+
+      nav: [
+        ['Inicio', ICO.home, false],
+        ['Leads', ICO.users, false],
+        ['Vehículos', ICO.car, true],
+        ['Cotizaciones', ICO.quote, false],
+        ['Agenda', ICO.cal, false],
+        ['Actividad', ICO.act, false],
+        ['Configuración', ICO.cfg, false],
+      ].map(([label, icon, chevron]) => ({
+        label,
+        icon,
+        chevron,
+        bg: label === 'Configuración' ? '#f2f4f7' : 'transparent',
+        color: label === 'Configuración' ? '#1c2333' : '#48526b',
+        weight: label === 'Configuración' ? 600 : 400,
+      })),
+
+      avisos: chequeos.map(({ label, tone, icon }) => {
+        const t = TONE[tone]
+        return { label, icon, bg: t[0], fg: t[1], border: t[2] }
+      }),
+      piePagina: sinSalida
+        ? `«Va hacia 0» significa sin salida: el vehículo entra y no puede seguir. ${sinSalida === 1 ? 'Una fase está' : `${sinSalida} fases están`} así hoy.`
+        : 'Ninguna fase quedó sin salida: de las 13 se puede seguir avanzando. «Llega desde 0» en la primera fila es correcto — es el estado inicial.',
+
+      tramos: filas.map((fila, fi) => ({
+        nodos: fila.map((n, i) => nodo(n, i, fila, fi * 5)),
+        continua: fi < 2 ? 'sigue abajo' : null,
+      })),
+
+      salidas: [
+        { name: 'Cancelado', color: '#7f1d1d', desde: 'Llega desde 11 de las 13 fases. Se usa cuando la compra se cae.' },
+        { name: 'Subasta perdida', color: '#dc2626', desde: 'Llega desde En subasta y Pendiente de resultado.' },
+      ],
+
+      swatches: ['#0ea5e9', '#38bdf8', '#0891b2', '#14b8a6', '#059669', '#f97316', '#eab308', '#6366f1'].map((hex) => ({
+        hex,
+        ring: hex === '#0ea5e9' ? '0 0 0 3px rgba(14,165,233,.28)' : 'none',
+      })),
+
+      requisitos: [
+        {
+          name: 'Bill of Lading',
+          tag: 'bloquea',
+          icon: ICO.lock,
+          iconColor: '#b42318',
+          border: 'rgba(180,35,24,.3)',
+          bg: '#fdfdfe',
+          tagBg: '#fef3f2',
+          tagFg: '#b42318',
+          efecto: 'Ningún vehículo entra a esta fase sin el BL aprobado. Hoy detiene a 1 (Subaru Outback).',
+        },
+        {
+          name: 'Póliza de seguro de transporte',
+          tag: 'solo avisa',
+          icon: ICO.dot,
+          iconColor: '#717c93',
+          border: '#e7e9ee',
+          bg: '#fafbfc',
+          tagBg: '#f2f4f7',
+          tagFg: '#344054',
+          efecto: 'Aparece en el checklist del vehículo y en Archivos, pero no frena la fase.',
+        },
+      ],
+
+      saltos: [
+        {
+          kicker: 'Llega desde (1)',
+          kickerColor: '#027a48',
+          icon: ICO.in,
+          chips: [{ name: 'En patio/warehouse USA', dot: '#fb923c', border: '#e4e7ec', color: '#344054', bg: '#fff' }],
+        },
+        {
+          kicker: 'Va hacia (2)',
+          kickerColor: '#3641f5',
+          icon: ICO.out,
+          chips: [
+            { name: 'Arribado a puerto Chile', dot: '#38bdf8', border: '#e4e7ec', color: '#344054', bg: '#fff' },
+            { name: 'Cancelado', dot: '#7f1d1d', border: 'rgba(180,35,24,.28)', color: '#b42318', bg: '#fef3f2' },
+          ],
+        },
+      ],
+
+      esGrafo: this.state.vista === 'grafo',
+      esLista: this.state.vista === 'lista',
+      esHistorial: this.state.vista === 'historial',
+
+      lista: TRUNK.map(([name, color, orden, veh, tag, reqs], i) => {
+        const [desde, hacia] = SALTOS[i]
+        const bloqueantes = reqs.filter((r) => r[1] === 'bloqueante')
+        const pide = reqs.length
+          ? reqs.map(([rn, kind]) => (kind === 'bloqueante' ? rn : `${rn} (solo avisa)`)).join(' · ')
+          : 'Nada'
+        return {
+          orden: `#${orden}`,
+          name,
+          color,
+          tag,
+          tagBg: tag === 'inicio' ? '#ecfdf3' : '#f2f4f7',
+          tagFg: tag === 'inicio' ? '#027a48' : '#344054',
+          veh: String(veh),
+          vehColor: veh >= 20 ? '#b42318' : veh === 0 ? '#717c93' : '#1c2333',
+          vehWeight: veh >= 20 ? 600 : 500,
+          pide,
+          pideColor: bloqueantes.length ? '#1c2333' : '#717c93',
+          desde: String(desde),
+          // Cero predecesores es correcto en el estado inicial: solo alarma en
+          // los demás, donde significa que la fase es inalcanzable.
+          desdeColor: desde === 0 && tag !== 'inicio' ? '#b42318' : '#48526b',
+          hacia: String(hacia),
+          haciaColor: hacia === 0 ? '#b42318' : '#48526b',
+          umbral: '15 d · heredado',
+        }
+      }),
+
+      historial: HISTORIAL.map(([que, detalle, efecto, quien, inicial, cuando, tone, kind, afecto, revertir]) => {
+        const t = TONE[tone]
+        return {
+          que: detalle ? `${que} — ${detalle}` : que,
+          efecto,
+          quien,
+          inicial,
+          cuando,
+          afecto,
+          revertir,
+          bg: t[0],
+          fg: t[1],
+          icon: kind === 'lock' ? ICO.lock : kind === 'trash' ? ICO.trash : kind === 'plus' ? ICO.plus : ICO.edit,
+        }
+      }),
+
+      verImpacto: () => this.setState({ modal: true }),
+      cerrar: () => this.setState({ modal: false }),
+      modalAbierto: modal,
+      impactos: IMPACTOS.map((i) => {
+        const t = TONE[i.tone]
+        return {
+          ...i,
+          bg: t[0],
+          fg: t[1],
+          border: t[2],
+          afectados: i.afectados ? i.afectados.map(([name, dot]) => ({ name, dot })) : null,
+        }
+      }),
+    }
+  }
+}
+
+</script>
+</body>
+</html>
