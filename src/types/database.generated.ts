@@ -6809,37 +6809,16 @@ export type Database = {
       }
       owns_pipeline: { Args: { p_pipeline_id: string }; Returns: boolean }
       process_ended_auctions: { Args: never; Returns: undefined }
+      quote_formula_discard_draft: {
+        Args: { p_draft_id: string; p_expected_published_id: string }
+        Returns: undefined
+      }
       quote_formula_publish: {
         Args: {
           p_draft_id: string
           p_expected_published_id: string
           p_note?: string
         }
-        Returns: {
-          created_at: string
-          created_by: string | null
-          flags: Json
-          id: string
-          import_source: string
-          label: string | null
-          note: string | null
-          params: Json
-          published_at: string | null
-          published_by: string | null
-          source_version_id: string | null
-          status: string
-          superseded_at: string | null
-          version: number | null
-        }
-        SetofOptions: {
-          from: '*'
-          to: 'quote_formula_versions'
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
-      quote_formula_revert: {
-        Args: { p_note: string; p_target_version_id: string }
         Returns: {
           created_at: string
           created_by: string | null
@@ -6870,6 +6849,7 @@ export type Database = {
           p_note?: string
           p_params: Json
           p_source: string
+          p_source_version_id?: string
         }
         Returns: string
       }

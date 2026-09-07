@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, Eye, History, RotateCcw } from 'lucide-react'
+import { ArrowRight, Download, Eye, History } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Card, EmptyState } from '@/components/ui/ui'
 import { fmtDateTime } from '@/lib/dates'
@@ -55,7 +55,7 @@ export function FormulaHistoryList({
   selectedId,
   isEditingSelected,
   onSelect,
-  onRevert,
+  onLoadIntoDraft,
 }: {
   rows: FormulaVersionHistoryRow[]
   /** Id de la fila que la pantalla está mostrando ahora mismo (ver
@@ -67,7 +67,7 @@ export function FormulaHistoryList({
    * "Viendo esta versión"). */
   isEditingSelected: boolean
   onSelect: (row: FormulaVersionHistoryRow) => void
-  onRevert: (row: FormulaVersionHistoryRow) => void
+  onLoadIntoDraft: (row: FormulaVersionHistoryRow) => void
 }) {
   if (rows.length === 0) {
     return (
@@ -92,7 +92,15 @@ export function FormulaHistoryList({
             ? (byVersion.get(row.version - 1) ?? null)
             : (publishedRow ?? null)
         const diff = diffFormulaParams(previous?.params, row.params)
-        const canRevert = row.id !== publishedRow?.id && row.status !== 'draft'
+        // Se puede cargar cualquier fila que no sea el borrador mismo —
+        // incluida la publicada actual, que es la forma de "resetear" un
+        // borrador editado a los valores vigentes. Oficina queda afuera: no
+        // tiene ningún parámetro versionable (OFFICE_FORMULA_KEYS vacío) y su
+        // rama de la pantalla no renderiza grilla ni botones de
+        // guardar/publicar, así que un borrador cargado ahí quedaría sin
+        // ningún control para revisarlo o publicarlo.
+        const canLoadIntoDraft =
+          row.status !== 'draft' && row.source !== 'office'
         // `sourceVersionId` se setea SIEMPRE al abrir un borrador (apunta a
         // la publicada vigente en ese momento) y no sólo al revertir — así
         // que un publish normal casi siempre tiene sourceVersion === version
@@ -171,13 +179,13 @@ export function FormulaHistoryList({
                     <Eye size={13} /> Ver esta versión
                   </button>
                 )}
-                {canRevert && (
+                {canLoadIntoDraft && (
                   <button
                     type="button"
-                    onClick={() => onRevert(row)}
+                    onClick={() => onLoadIntoDraft(row)}
                     className="btn btn-ghost btn-sm"
                   >
-                    <RotateCcw size={13} /> Revertir a esta versión
+                    <Download size={13} /> Cargar en el borrador
                   </button>
                 )}
               </div>

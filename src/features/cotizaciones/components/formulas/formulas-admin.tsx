@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { usePrompt } from '@/components/ui/use-confirm'
+import { useConfirm } from '@/components/ui/use-confirm'
+import { fmtDateTime } from '@/lib/dates'
 import { OriginTabs } from './origin-tabs'
 import { FormulaGrid } from './formula-grid'
 import { FormulaDraftNotice } from './formula-draft-notice'
@@ -27,7 +28,8 @@ export function FormulasAdmin({
   rates,
   onSaveDraft,
   onPublish,
-  onRevert,
+  onLoadIntoDraft,
+  onDiscardDraft,
 }: {
   history: Record<ImportSource, FormulaVersionHistoryRow[]>
   rates: QuoteRates | null
@@ -43,10 +45,17 @@ export function FormulasAdmin({
     expectedPublishedId: string,
     note: string,
   ) => Promise<PublishResult>
-  onRevert: (targetVersionId: string, note: string) => Promise<PublishResult>
+  onLoadIntoDraft: (
+    targetVersionId: string,
+    expectedPublishedId: string,
+  ) => Promise<SaveDraftResult>
+  onDiscardDraft: (
+    draftId: string,
+    expectedPublishedId: string,
+  ) => Promise<{ error: string } | { ok: true }>
 }) {
   const router = useRouter()
-  const { promptText, dialog: promptDialog } = usePrompt()
+  const { confirm, dialog: confirmDialog } = useConfirm()
 
   const [active, setActive] = useState<ImportSource>('usa')
   const [busy, setBusy] = useState(false)
@@ -141,21 +150,56 @@ export function FormulasAdmin({
     }
   }
 
-  async function revert(row: FormulaVersionHistoryRow) {
-    const note = await promptText(
-      `Vas a publicar una versión NUEVA con los valores de la v${row.version}; la versión que está publicada ahora no se reactiva, queda archivada tal cual. Esto no deshace nada de lo publicado después de la v${row.version}, sólo vuelve a esos números. Escribí por qué revertís:`,
-      {
-        title: 'Revertir versión',
-        placeholder: 'Motivo del revert',
-        confirmLabel: 'Revertir',
-      },
-    )
-    if (!note) {
+  async function loadIntoDraft(row: FormulaVersionHistoryRow) {
+    if (!publishedRow) {
       return
     }
-    const res = await run(() => onRevert(row.id, note))
+    // Sólo interrumpe con una confirmación si hay algo que perder — ni
+    // borrador guardado ni ediciones sin guardar es el caso de "cargar una
+    // versión vieja sin borrador previo", que no debe pedir nada.
+    if (draftRow || changed) {
+      const lost = draftRow
+        ? diffFormulaParams(publishedRow.params, draftRow.params).filter(
+            (d) => d.changed,
+          ).length
+        : changedParams.length
+      const message = draftRow
+        ? `Vas a reemplazar el borrador guardado (${lost} cambio${lost === 1 ? '' : 's'} sin publicar respecto a la v${publishedRow.version}, creado ${fmtDateTime(draftRow.createdAt)} por ${draftRow.createdBy?.fullName ?? 'alguien'}) por los valores de la v${row.version}. Esto no publica nada: vas a poder revisar y editar antes de publicar.`
+        : `Tenés ${lost} cambio${lost === 1 ? '' : 's'} sin guardar en el editor que se van a perder al cargar la v${row.version}. Esto no publica nada: vas a poder revisar y editar antes de publicar.`
+
+      const ok = await confirm(message, {
+        title: 'Cargar versión en el borrador',
+        confirmLabel: 'Cargar y descartar lo actual',
+      })
+      if (!ok) {
+        return
+      }
+    }
+    const res = await run(() => onLoadIntoDraft(row.id, publishedRow.id))
     if (res) {
-      toast.success(`Revertido: nueva versión v${res.version}`)
+      toast.success(`Cargada la v${row.version} en el borrador`)
+      setViewMode('draft')
+    }
+  }
+
+  async function discardDraft() {
+    if (!draftRow || !publishedRow) {
+      return
+    }
+    const lost = diffFormulaParams(publishedRow.params, draftRow.params).filter(
+      (d) => d.changed,
+    ).length
+    const message = `Vas a borrar el borrador (creado ${fmtDateTime(draftRow.createdAt)} por ${draftRow.createdBy?.fullName ?? 'alguien'}), con ${lost} cambio${lost === 1 ? '' : 's'} respecto a la v${publishedRow.version} publicada.${changed ? ' También se pierden tus ediciones sin guardar en pantalla.' : ''} Esta acción no se puede deshacer.`
+    const ok = await confirm(message, {
+      title: 'Descartar borrador',
+      confirmLabel: 'Descartar borrador',
+    })
+    if (!ok) {
+      return
+    }
+    const res = await run(() => onDiscardDraft(draftRow.id, publishedRow.id))
+    if (res) {
+      toast.success('Borrador descartado')
     }
   }
 
@@ -187,9 +231,9 @@ export function FormulasAdmin({
           selectedId={historySelectedId}
           isEditingSelected={isEditing}
           onSelect={selectVersion}
-          onRevert={revert}
+          onLoadIntoDraft={loadIntoDraft}
         />
-        {promptDialog}
+        {confirmDialog}
       </div>
     )
   }
@@ -265,8 +309,18 @@ export function FormulasAdmin({
                 disabled={!changed}
                 className="btn btn-ghost btn-sm disabled:opacity-40"
               >
-                Descartar
+                Descartar cambios
               </button>
+              {draftRow && (
+                <button
+                  type="button"
+                  onClick={discardDraft}
+                  disabled={busy}
+                  className="btn btn-ghost btn-sm text-(--color-rust) disabled:opacity-40"
+                >
+                  Descartar borrador
+                </button>
+              )}
               <button
                 type="button"
                 onClick={saveDraft}
@@ -341,9 +395,9 @@ export function FormulasAdmin({
         selectedId={historySelectedId}
         isEditingSelected={isEditing}
         onSelect={selectVersion}
-        onRevert={revert}
+        onLoadIntoDraft={loadIntoDraft}
       />
-      {promptDialog}
+      {confirmDialog}
 
       {publishedRow && draftRow && (
         <PublishConfirmModal

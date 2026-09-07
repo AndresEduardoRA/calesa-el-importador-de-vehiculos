@@ -14,6 +14,17 @@
 > `docs/ESTADO.md`). Las decisiones y el razonamiento de todo el documento
 > siguen siendo la referencia real; sólo la frase "no se escribió código" de
 > arriba quedó vieja.
+>
+> **Actualización 2026-09-07**: `/configuracion/cotizacion` reemplazó
+> "Revertir a esta versión" (publicaba una copia NUEVA directo, con un solo
+> prompt de motivo) por dos acciones — "Cargar en el borrador" (carga los
+> params de una versión vieja o de la publicada en el ÚNICO borrador del
+> origen, editable; se publica después con el flujo normal) y "Descartar
+> borrador" (borra el borrador único de un origen, ver §6 abajo). La RPC
+> `quote_formula_revert` se eliminó (sin llamadores tras el cambio);
+> `quote_formula_save_draft` ganó `p_source_version_id` opcional y hay una RPC
+> nueva, `quote_formula_discard_draft`. Migración
+> `20260907000000_quote_formula_draft_actions.sql`.
 
 ## Qué se pide
 
@@ -559,6 +570,29 @@ se marca). Implementado en
 La versión que estaba publicada pasa a `status = 'archived'` con
 `superseded_at = now()`. Nada se borra nunca.
 
+### Cómo se llega a una copia, desde 2026-09-07: cargar-en-el-borrador, no una RPC de publish directo
+
+"Volver a una versión anterior" ya no es una RPC (`quote_formula_revert`,
+eliminada) que publica la copia de un solo paso. Es cargar los params de la
+versión vieja en el borrador (`quote_formula_save_draft` con
+`p_source_version_id` fijado explícitamente al id de esa versión, no a la
+publicada vigente que usaría por default) y publicar ese borrador después con
+el flujo normal. El resultado final es el mismo append-only de siempre: la
+publicación de ese borrador crea una fila nueva con `source_version_id`
+apuntando a la vieja, y el criterio `isRevertCopy` (`sourceVersion !== version
+
+- 1`) la sigue marcando "(copia de la vM)" sin cambios.
+
+### Excepción única al "nada se borra nunca": descartar un borrador
+
+Descartar un borrador (`quote_formula_discard_draft`, nueva RPC) **no**
+contradice el "nada se borra nunca" de arriba: un borrador nunca se publicó y
+ninguna cotización lo referencia por `quotes.formula_version_id` (esa FK sólo
+puede apuntar a una fila que en algún momento fue `published`, ver §4). Es el
+**único** borrado que este modelo admite — publicadas y archivadas no se
+tocan ni por asomo, ni siquiera detrás de un permiso nuevo: no hay, ni va a
+haber, una RPC que borre una fila `published` o `archived`.
+
 ---
 
 ## 7. Decisión 6 — Dónde vive el gate de admin/owner
@@ -568,11 +602,11 @@ La versión que estaba publicada pasa a `status = 'archived'` con
 
 ### 7.1 Los tres candados
 
-| Capa                | Qué hace                                                                                                                                                                            | Precedente que copia                         |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| **RLS**             | `SELECT` para todo `authenticated`. **Ninguna política de `INSERT`/`UPDATE`/`DELETE` para nadie**, ni `GRANT` de escritura.                                                         | las 4 tablas del RBAC                        |
-| **RPC**             | `quote_formula_save_draft` / `_publish` / `_revert`: `SECURITY DEFINER SET search_path = public`, con `assert_authenticated()`, `assert_not_blocked()` y el chequeo de rol adentro. | `update_quote_constants`                     |
-| **Action / página** | `checkAdminOrOwner()` en la action (devuelve `{error}`, no redirige); gate server-side en la página **antes** de renderizar.                                                        | `updateQuoteSetting`; `/configuracion/roles` |
+| Capa                | Qué hace                                                                                                                                                                                   | Precedente que copia                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| **RLS**             | `SELECT` para todo `authenticated`. **Ninguna política de `INSERT`/`UPDATE`/`DELETE` para nadie**, ni `GRANT` de escritura.                                                                | las 4 tablas del RBAC                        |
+| **RPC**             | `quote_formula_save_draft` / `_publish` / `_discard_draft`: `SECURITY DEFINER SET search_path = public`, con `assert_authenticated()`, `assert_not_blocked()` y el chequeo de rol adentro. | `update_quote_constants`                     |
+| **Action / página** | `checkAdminOrOwner()` en la action (devuelve `{error}`, no redirige); gate server-side en la página **antes** de renderizar.                                                               | `updateQuoteSetting`; `/configuracion/roles` |
 
 `SELECT` abierto a `authenticated` no es un descuido: el wizard tiene que leer
 los params publicados para calcular, y un asesor tiene que poder ver con qué
@@ -693,7 +727,12 @@ Es chico y es fácil de olvidar.
 **6. Dos admins editando el mismo borrador.**
 **Qué lo impide**: el índice `qfv_one_draft_uq` (un borrador por origen) más un
 publish optimista: la RPC recibe la versión publicada esperada y falla ruidosa
-si cambió mientras tanto, en vez de pisar en silencio.
+si cambió mientras tanto, en vez de pisar en silencio. El mismo candado
+optimista cubre también cargar una versión vieja en el borrador (vía
+`quote_formula_save_draft`, la action `loadFormulaVersionIntoDraft` relee la
+publicada vigente antes de llamar la RPC) y descartarlo
+(`quote_formula_discard_draft`, mismo patrón `for update` + comparación contra
+`p_expected_published_id` que `quote_formula_publish`) — no sólo publicar.
 
 **7. La versión Oficina nace vacía.** Es real y hay que decirlo antes de que
 alguien lo reporte como bug: Oficina no tiene **ningún** parámetro versionable

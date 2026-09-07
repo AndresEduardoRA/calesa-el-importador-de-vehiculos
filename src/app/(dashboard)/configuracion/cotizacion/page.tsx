@@ -6,7 +6,8 @@ import { FormulasAdmin } from '@/features/cotizaciones/components/formulas'
 import {
   saveFormulaDraft,
   publishFormulaDraft,
-  revertFormulaVersion,
+  loadFormulaVersionIntoDraft,
+  discardFormulaDraft,
 } from '@/features/configuracion/actions/formula-actions'
 import { quoteRates } from '@/features/configuracion/lib/quote-formula'
 import { getCotizacionConfigData } from '@/features/configuracion/queries/cotizacion-config'
@@ -39,7 +40,8 @@ export default async function CotizacionConfigPage() {
         rates={rates}
         onSaveDraft={saveFormulaDraft}
         onPublish={publishFormulaDraft}
-        onRevert={revertFormulaVersion}
+        onLoadIntoDraft={loadFormulaVersionIntoDraft}
+        onDiscardDraft={discardFormulaDraft}
       />
 
       <Card className="p-6">
