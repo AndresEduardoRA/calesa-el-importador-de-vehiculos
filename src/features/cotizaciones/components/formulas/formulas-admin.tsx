@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { usePrompt } from '@/components/ui/use-confirm'
 import { OriginTabs } from './origin-tabs'
 import { FormulaGrid } from './formula-grid'
+import { FormulaDraftNotice } from './formula-draft-notice'
 import { FormulaHistoryList } from './formula-history-list'
 import { PublishConfirmModal } from './publish-confirm-modal'
 import { OfficeEmptyState } from './office-empty-state'
@@ -135,6 +136,11 @@ export function FormulasAdmin({
           dirty={dirtyByOrigin}
           onChange={setActive}
         />
+        <FormulaDraftNotice
+          source={active}
+          draftRow={draftRow}
+          publishedRow={publishedRow}
+        />
         <OfficeEmptyState />
         <FormulaHistoryList rows={rows} onRevert={revert} />
         {promptDialog}
@@ -145,6 +151,12 @@ export function FormulasAdmin({
   return (
     <div className="space-y-6">
       <OriginTabs active={active} dirty={dirtyByOrigin} onChange={setActive} />
+
+      <FormulaDraftNotice
+        source={active}
+        draftRow={draftRow}
+        publishedRow={publishedRow}
+      />
 
       {!publishedRow ? (
         <p className="text-sm text-(--color-rust)">

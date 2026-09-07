@@ -815,6 +815,18 @@ export function findFormulaRow(
   return FORMULA_ROWS_BY_SOURCE[source].find((row) => row.id === id)
 }
 
+/** Como `findFormulaRow`, pero por `settingKey` — para presentar una clave de
+ * `params` (ej. un diff borrador/publicada) con su etiqueta y formato. */
+export function findFormulaParamRow(
+  source: ImportSource,
+  settingKey: string,
+): FormulaParamRow | undefined {
+  return FORMULA_ROWS_BY_SOURCE[source].find(
+    (row): row is FormulaParamRow =>
+      row.kind === 'param' && row.settingKey === settingKey,
+  )
+}
+
 /**
  * Valores de arranque de la unidad de ejemplo, derivados de las propias filas
  * `kind: 'sample'` — no hay una segunda lista que mantener en sincronía.
