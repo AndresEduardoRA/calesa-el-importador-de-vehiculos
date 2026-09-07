@@ -109,6 +109,13 @@ describe('computeQuote — FOB base', () => {
     const c = computeQuote({ ...BASE_INPUTS, fob_or_msrp: 0 })
     expect(c.breakdown.fob_base).toBe(8000) // 10000 * 0.8
   })
+
+  it('sin tabla ni remate la base es 0 y nada da NaN', () => {
+    const c = computeQuote({ ...BASE_INPUTS, fob_or_msrp: 0, auction: 0 })
+    expect(c.breakdown.fob_base).toBe(0)
+    expect(Number.isFinite(c.computed_total_usd)).toBe(true)
+    expect(Number.isFinite(c.computed_total_bob)).toBe(true)
+  })
 })
 
 describe('computeQuote — CIF, impuestos y póliza', () => {
@@ -153,6 +160,16 @@ describe('computeQuote — tipo de cambio', () => {
     const c = computeQuote({ ...BASE_INPUTS, blue_dollar: 0 })
     expect(c.computed_total_usd_blue).toBe(0)
     expect(c.computed_total_bob).toBe(47309.17) // sólo la parte oficial (taxTotal + policy)
+  })
+
+  it('los dos tipos de cambio en 0 no producen ningún Infinity', () => {
+    const c = computeQuote({
+      ...BASE_INPUTS,
+      blue_dollar: 0,
+      official_dollar: 0,
+    })
+    expect(Number.isFinite(c.computed_total_usd_blue)).toBe(true)
+    expect(Number.isFinite(c.computed_total_bob)).toBe(true)
   })
 })
 

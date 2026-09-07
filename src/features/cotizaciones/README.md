@@ -62,7 +62,7 @@ cotizaciones/
 │       ├── formulas-admin.tsx         #     FormulasAdmin: historial/borrador/publicar/revertir por origen — dueño del estado
 │       ├── formula-grid.tsx           #     FormulaGrid: selección + unidad de ejemplo (sandbox) + cálculo en vivo, arma el layout
 │       ├── formula-grid-table.tsx     #     la grilla: bandas/filas/celdas, trazado de precedentes
-│       ├── formula-totals-panel.tsx   #     panel «Totales»: cada total con su derivación, siempre visible
+│       ├── formula-totals-panel.tsx   #     panel «Totales» USD/BOB + desglose
 │       ├── formula-detail-panel.tsx   #     panel «De dónde sale»: fórmula/precedentes/aviso de clave compartida
 │       ├── formula-client-preview.tsx #     vista previa «como la ve el cliente»: QuoteTotalCard + selector de modo + cuenta especial
 │       ├── formula-exchange-legend.tsx #    los 4 modos de tipo de cambio y la cuenta especial, al lado de sus controles
@@ -536,18 +536,8 @@ estado «cambios sin publicar»; es hoy la única fuente del ejemplo en vivo (el
 `REFERENCE_FOB_USD` de `lib/formula-preview.ts` quedó acotado al antes/después
 de publicar).
 
-El panel «Totales» muestra **cada total con su derivación completa, siempre
-visible** —sin acordeón ni hover—: el total en dólares paso a paso (base FOB ya
-ajustada por el factor DP → seguro sobre esa base → CIF → GA sobre el CIF →
-ICE e IVA sobre CIF **más** GA → póliza → lado origen), el total en bolivianos
-con sus dos patas y el tipo de cambio de cada una, y —sólo en USA— la garantía
-de participación aparte, que se calcula sobre el remate y nunca suma (se
-muestra también cuando da cero, con el motivo). Los números los arma
-`lib/quote-total-derivation.ts` a partir del `computed` real del motor: ningún
-monto se escribe a mano ni se recalcula, así que no puede desincronizarse. Las
-patas del total en bolivianos se muestran en dólares con su tasa al lado a
-propósito: `fmtBob` redondea a enteros y una suma de dos patas redondeadas
-puede no dar el total que guarda el motor.
+El panel «Totales» muestra USD/BOB lado a lado con el desglose de qué se
+convierte a qué tipo de cambio.
 
 Al lado del selector de tipo de cambio de la vista previa,
 `FormulaExchangeLegend` explica los cuatro modos (`official`/`blue`/`unified`/

@@ -28,9 +28,8 @@ export function fromCellInputValue(
   return format === 'pct' ? n / 100 : n
 }
 
-/** Porcentaje corto para la grilla y las cuentas narradas: lo comparten
- * `formula-grid-table.tsx`, `formula-detail-panel.tsx` y
- * `lib/quote-total-derivation.ts`. */
+/** Porcentaje corto para la grilla: lo comparten `formula-grid-table.tsx` y
+ * `formula-detail-panel.tsx`. */
 export function fmtCellPercent(n: number): string {
   return `${(n * 100).toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}%`
 }
