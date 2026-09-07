@@ -1,4 +1,5 @@
-import { requireRole } from '@/features/auth/lib/auth'
+import { notFound } from 'next/navigation'
+import { getCurrentProfile } from '@/features/auth/lib/auth'
 import { BackLink } from '@/components/ui/back-link'
 import { PageHeader } from '@/components/ui/ui'
 import { FlujosScreen } from '@/features/configuracion/components/flujos'
@@ -8,31 +9,77 @@ import {
   addTransition,
   removeTransition,
 } from '@/features/configuracion/actions/vehicle-state-actions'
+import {
+  addRequirement,
+  removeRequirement,
+  renameDocumentType,
+  setRequirementBlocking,
+} from '@/features/configuracion/actions/state-requirement-actions'
 import { getFlujosData } from '@/features/configuracion/queries/flujos'
+import { getFlujosAudit } from '@/features/configuracion/queries/flujos-audit'
+import { getStateConfigPermissions } from '@/features/configuracion/queries/state-config-permissions'
 
 export const dynamic = 'force-dynamic'
 
+/**
+ * El gate ya no es `requireRole('owner')` (Decisión 3 del rediseño v2).
+ *
+ * Aquel comparaba el rol a mano —lo que la regla del proyecto prohíbe desde la
+ * Fase 3 del RBAC— y hacía `redirect('/dashboard')`, así que un admin que
+ * entraba a esta URL **rebotaba al panel sin ninguna explicación**, que es el
+ * peor de los tres finales posibles. Ahora entra y ve la pantalla en solo
+ * lectura: la configuración de fases es lo que explica por qué un vehículo
+ * está trabado, y eso el admin lo necesita.
+ *
+ * Quien no tiene ni acceso a la sección sigue sin ver nada, pero con
+ * `notFound()` en vez de un rebote silencioso.
+ */
 export default async function FlujosPage() {
-  await requireRole('owner')
+  const profile = await getCurrentProfile()
+  if (!profile || profile.is_blocked) {
+    notFound()
+  }
+  if (profile.role !== 'admin' && profile.role !== 'owner') {
+    notFound()
+  }
 
-  const { states, transitions } = await getFlujosData()
+  const [data, audit, { canConfigStates }] = await Promise.all([
+    getFlujosData(),
+    getFlujosAudit(),
+    getStateConfigPermissions(),
+  ])
+
+  const inChain = data.states.filter((s) => s.is_active && !s.is_final).length
 
   return (
-    <div className="section space-y-8">
+    <div className="section space-y-6">
       <BackLink href="/configuracion" label="Configuración" />
 
       <PageHeader
-        title="Flujos de estado"
-        subtitle="El camino que recorre un vehículo, de la subasta al patio. De esto depende toda la logística."
+        title="El camino del vehículo"
+        subtitle={`De la subasta al patio, en ${inChain} fases. Cada cambio de acá afecta a los ${data.states.reduce(
+          (acc, s) =>
+            s.is_active && !s.is_final
+              ? acc + (data.vehicleCounts[s.id] ?? 0)
+              : acc,
+          0,
+        )} vehículos que están en la cadena ahora mismo.`}
       />
 
       <FlujosScreen
-        states={states}
-        transitions={transitions}
-        onCreate={createState}
-        onUpdate={updateState}
-        onAddTransition={addTransition}
-        onRemoveTransition={removeTransition}
+        data={data}
+        audit={audit}
+        canWrite={canConfigStates}
+        actions={{
+          onCreate: createState,
+          onUpdate: updateState,
+          onAddTransition: addTransition,
+          onRemoveTransition: removeTransition,
+          onAddRequirement: addRequirement,
+          onSetRequirementBlocking: setRequirementBlocking,
+          onRemoveRequirement: removeRequirement,
+          onRenameDocumentType: renameDocumentType,
+        }}
       />
     </div>
   )

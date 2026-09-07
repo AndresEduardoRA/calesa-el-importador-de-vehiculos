@@ -6575,6 +6575,15 @@ export type Database = {
     }
     Functions: {
       acquire_inactive_lead: { Args: { p_lead_id: string }; Returns: undefined }
+      add_state_requirement: {
+        Args: {
+          p_document_type_id: string
+          p_is_blocking?: boolean
+          p_notes?: string
+          p_state_id: string
+        }
+        Returns: string
+      }
       add_vehicle_state_transition: {
         Args: { p_from_state_id: string; p_to_state_id: string }
         Returns: string
@@ -6929,8 +6938,13 @@ export type Database = {
         Args: { p_notes?: string; p_reservation_id: string }
         Returns: undefined
       }
+      remove_state_requirement: { Args: { p_id: string }; Returns: undefined }
       remove_vehicle_state_transition: {
         Args: { p_id: string }
+        Returns: undefined
+      }
+      rename_document_type: {
+        Args: { p_id: string; p_name: string }
         Returns: undefined
       }
       reply_target_in_conversation: {
@@ -7069,6 +7083,10 @@ export type Database = {
         Args: { p_quote_id: string; p_status: string }
         Returns: undefined
       }
+      set_state_requirement_blocking: {
+        Args: { p_id: string; p_is_blocking: boolean }
+        Returns: undefined
+      }
       set_user_blocked: {
         Args: { p_blocked: boolean; p_reason?: string; p_user_id: string }
         Returns: undefined
@@ -7108,6 +7126,7 @@ export type Database = {
       update_vehicle_state: {
         Args: {
           p_color?: string
+          p_expected_updated_at?: string
           p_id: string
           p_is_final?: boolean
           p_is_initial?: boolean

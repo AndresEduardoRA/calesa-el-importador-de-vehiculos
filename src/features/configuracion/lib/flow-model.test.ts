@@ -1,0 +1,335 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildFlowModel,
+  formatRequirements,
+  type BuildFlowModelInput,
+} from '@/features/configuracion/lib/flow-model'
+import type {
+  DocumentType,
+  VehicleState,
+  VehicleStateRequirement,
+  VehicleStateTransition,
+} from '@/types/database'
+
+function makeState(
+  overrides: Partial<VehicleState> & { id: string },
+): VehicleState {
+  return {
+    name: overrides.id,
+    color: '#6b7280',
+    description: null,
+    is_initial: false,
+    is_final: false,
+    is_active: true,
+    sort_order: 0,
+    allowed_roles: [],
+    client_label: null,
+    client_description: null,
+    icon: null,
+    is_client_visible: false,
+    is_logistics_phase: true,
+    is_public_listing: false,
+    stale_after_days: null,
+    created_at: '2026-01-01T00:00:00Z',
+    created_by: 'user-1',
+    updated_at: '2026-01-01T00:00:00Z',
+    updated_by: null,
+    ...overrides,
+  }
+}
+
+function makeTransition(id: string, from: string, to: string) {
+  return {
+    id,
+    from_state_id: from,
+    to_state_id: to,
+    allowed_roles: null,
+    created_at: '2026-01-01T00:00:00Z',
+    created_by: 'user-1',
+  } satisfies VehicleStateTransition
+}
+
+function makeDocType(id: string, name: string): DocumentType {
+  return {
+    id,
+    name,
+    description: null,
+    is_active: true,
+    sort_order: 0,
+    created_at: '2026-01-01T00:00:00Z',
+    created_by: null,
+    updated_at: '2026-01-01T00:00:00Z',
+    updated_by: null,
+  }
+}
+
+function makeRequirement(
+  id: string,
+  stateId: string,
+  documentTypeId: string,
+  isBlocking: boolean,
+): VehicleStateRequirement {
+  return {
+    id,
+    state_id: stateId,
+    document_type_id: documentTypeId,
+    is_blocking: isBlocking,
+    notes: null,
+    created_at: '2026-01-01T00:00:00Z',
+    created_by: null,
+  }
+}
+
+function build(overrides: Partial<BuildFlowModelInput> = {}) {
+  const base: BuildFlowModelInput = {
+    states: [],
+    transitions: [],
+    requirements: [],
+    documentTypes: [],
+    vehicleCounts: {},
+    historyCounts: {},
+    durations: [],
+    staleDefaultDays: 15,
+    ...overrides,
+  }
+  return buildFlowModel(base)
+}
+
+describe('buildFlowModel: el reparto en tres grupos sale de las banderas', () => {
+  it('separa cadena, salidas y jubilados', () => {
+    const model = build({
+      states: [
+        makeState({ id: 'a', sort_order: 10, is_initial: true }),
+        makeState({ id: 'b', sort_order: 20 }),
+        makeState({ id: 'fin', sort_order: 30, is_final: true }),
+        makeState({ id: 'viejo', sort_order: 40, is_active: false }),
+      ],
+    })
+
+    expect(model.chain.map((v) => v.state.id)).toEqual(['a', 'b'])
+    expect(model.exits.map((v) => v.state.id)).toEqual(['fin'])
+    expect(model.retired.map((v) => v.state.id)).toEqual(['viejo'])
+  })
+
+  it('un jubilado NO desaparece: la pantalla es el único lugar donde se lo ve', () => {
+    const model = build({
+      states: [makeState({ id: 'viejo', is_active: false })],
+      vehicleCounts: { viejo: 3 },
+    })
+    expect(model.retired).toHaveLength(1)
+    expect(model.retired[0]?.vehicles).toBe(3)
+  })
+
+  it('parte la cadena en filas de 5, como el prototipo', () => {
+    const model = build({
+      states: Array.from({ length: 12 }, (_, i) =>
+        makeState({ id: `s${i}`, sort_order: i }),
+      ),
+    })
+    expect(model.chainRows.map((r) => r.length)).toEqual([5, 5, 2])
+  })
+})
+
+describe('buildFlowModel: transiciones resueltas a nombres', () => {
+  it('resuelve entrantes y salientes y las ordena por sort_order', () => {
+    const model = build({
+      states: [
+        makeState({ id: 'a', name: 'A', sort_order: 10, is_initial: true }),
+        makeState({ id: 'b', name: 'B', sort_order: 20 }),
+        makeState({ id: 'c', name: 'C', sort_order: 30 }),
+      ],
+      transitions: [
+        makeTransition('t2', 'a', 'c'),
+        makeTransition('t1', 'a', 'b'),
+        makeTransition('t3', 'b', 'c'),
+      ],
+    })
+
+    const a = model.byId.get('a')
+    expect(a?.outgoing.map((o) => o.state.name)).toEqual(['B', 'C'])
+    expect(model.byId.get('c')?.incoming.map((i) => i.state.name)).toEqual([
+      'A',
+      'B',
+    ])
+  })
+
+  it('ignora una transición cuyo estado no está en la lista, sin romperse', () => {
+    const model = build({
+      states: [makeState({ id: 'a' })],
+      transitions: [makeTransition('t1', 'a', 'fantasma')],
+    })
+    expect(model.byId.get('a')?.outgoing).toEqual([])
+  })
+})
+
+describe('buildFlowModel: requisitos', () => {
+  it('resuelve el nombre del tipo y pone los bloqueantes primero', () => {
+    const model = build({
+      states: [makeState({ id: 'a' })],
+      documentTypes: [makeDocType('d1', 'Zeta'), makeDocType('d2', 'Alfa')],
+      requirements: [
+        makeRequirement('r1', 'a', 'd2', false),
+        makeRequirement('r2', 'a', 'd1', true),
+      ],
+    })
+
+    const a = model.byId.get('a')
+    expect(a?.requirements.map((r) => r.documentTypeName)).toEqual([
+      'Zeta',
+      'Alfa',
+    ])
+    expect(a?.blockingCount).toBe(1)
+  })
+
+  it('un tipo de documento borrado del catálogo no rompe la fila', () => {
+    const model = build({
+      states: [makeState({ id: 'a' })],
+      documentTypes: [],
+      requirements: [makeRequirement('r1', 'a', 'fantasma', true)],
+    })
+    expect(model.byId.get('a')?.requirements[0]?.documentTypeName).toBe('—')
+  })
+})
+
+describe('buildFlowModel: umbral heredado', () => {
+  it('hereda el default cuando stale_after_days es null', () => {
+    const model = build({
+      states: [makeState({ id: 'a' })],
+      staleDefaultDays: 15,
+    })
+    expect(model.byId.get('a')?.staleDays).toBe(15)
+    expect(model.byId.get('a')?.staleInherited).toBe(true)
+  })
+
+  it('respeta el 0 explícito, que es opt-out y no "sin valor"', () => {
+    const model = build({
+      states: [makeState({ id: 'a', stale_after_days: 0 })],
+      staleDefaultDays: 15,
+    })
+    expect(model.byId.get('a')?.staleDays).toBe(0)
+    expect(model.byId.get('a')?.staleInherited).toBe(false)
+  })
+})
+
+describe('buildFlowChecks: los casos que la pantalla tiene que denunciar', () => {
+  it('detecta una fase sin salida y la nombra', () => {
+    const model = build({
+      states: [
+        makeState({ id: 'a', name: 'A', sort_order: 10, is_initial: true }),
+        makeState({ id: 'b', name: 'Sin salida', sort_order: 20 }),
+      ],
+      transitions: [makeTransition('t1', 'a', 'b')],
+    })
+    const check = model.checks.find((c) => c.key === 'sin-salida')
+    expect(check?.tone).toBe('rust')
+    expect(check?.label).toContain('Sin salida')
+  })
+
+  it('dice en verde cuando ninguna quedó sin salida', () => {
+    const model = build({
+      states: [
+        makeState({ id: 'a', sort_order: 10, is_initial: true }),
+        makeState({ id: 'b', sort_order: 20 }),
+      ],
+      transitions: [
+        makeTransition('t1', 'a', 'b'),
+        makeTransition('t2', 'b', 'a'),
+      ],
+    })
+    const check = model.checks.find((c) => c.key === 'sin-salida')
+    expect(check?.tone).toBe('pine')
+  })
+
+  it('detecta sort_order duplicado y marca las dos fases', () => {
+    const model = build({
+      states: [
+        makeState({ id: 'a', sort_order: 30 }),
+        makeState({ id: 'b', sort_order: 30 }),
+        makeState({ id: 'c', sort_order: 40 }),
+      ],
+    })
+    expect(model.byId.get('a')?.duplicateOrder).toBe(true)
+    expect(model.byId.get('b')?.duplicateOrder).toBe(true)
+    expect(model.byId.get('c')?.duplicateOrder).toBe(false)
+    expect(model.checks.find((c) => c.key === 'orden-duplicado')?.label).toBe(
+      '2 fases comparten número de orden',
+    )
+  })
+
+  it('el estado inicial sin entrantes NO se reporta como inalcanzable', () => {
+    const model = build({
+      states: [
+        makeState({ id: 'a', sort_order: 10, is_initial: true }),
+        makeState({ id: 'b', sort_order: 20 }),
+      ],
+      transitions: [makeTransition('t1', 'a', 'b')],
+    })
+    expect(model.checks.some((c) => c.key === 'inalcanzable')).toBe(false)
+  })
+
+  it('una fase no inicial sin entrantes sí se reporta', () => {
+    const model = build({
+      states: [
+        makeState({ id: 'a', sort_order: 10, is_initial: true }),
+        makeState({ id: 'huerfana', name: 'Huérfana', sort_order: 20 }),
+      ],
+      transitions: [makeTransition('t1', 'a', 'a')],
+    })
+    expect(model.checks.find((c) => c.key === 'inalcanzable')?.label).toContain(
+      'Huérfana',
+    )
+  })
+
+  it('cuenta las fases sin requisito sobre la cadena, no sobre los 24 estados', () => {
+    const model = build({
+      states: [
+        makeState({ id: 'a', sort_order: 10 }),
+        makeState({ id: 'b', sort_order: 20 }),
+        makeState({ id: 'fin', sort_order: 30, is_final: true }),
+      ],
+      documentTypes: [makeDocType('d1', 'DUI')],
+      requirements: [makeRequirement('r1', 'a', 'd1', true)],
+    })
+    expect(model.checks.find((c) => c.key === 'sin-requisito')?.label).toBe(
+      '1 de 2 fases no piden ningún documento',
+    )
+  })
+
+  it('cuenta las fases que sólo avisan', () => {
+    const model = build({
+      states: [makeState({ id: 'a' }), makeState({ id: 'b', sort_order: 1 })],
+      documentTypes: [makeDocType('d1', 'RUAT')],
+      requirements: [makeRequirement('r1', 'a', 'd1', false)],
+    })
+    expect(model.checks.find((c) => c.key === 'solo-avisan')?.label).toBe(
+      '1 fases piden documentos que no bloquean nada',
+    )
+  })
+})
+
+describe('formatRequirements', () => {
+  it('marca los no bloqueantes con «(solo avisa)»', () => {
+    expect(
+      formatRequirements([
+        {
+          id: '1',
+          documentTypeId: 'd1',
+          documentTypeName: 'Bill of Lading',
+          isBlocking: true,
+          notes: null,
+        },
+        {
+          id: '2',
+          documentTypeId: 'd2',
+          documentTypeName: 'Póliza',
+          isBlocking: false,
+          notes: null,
+        },
+      ]),
+    ).toBe('Bill of Lading · Póliza (solo avisa)')
+  })
+
+  it('dice «Nada» cuando la fase no pide nada', () => {
+    expect(formatRequirements([])).toBe('Nada')
+  })
+})

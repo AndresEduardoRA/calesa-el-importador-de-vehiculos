@@ -6,13 +6,13 @@ Ajustes globales del sistema. Ya no es un panel único apilado: `/configuracion`
 es un **hub** (`ConfigHub`) con datos del negocio, controles rápidos y una
 grilla de tarjetas — cada sección grande vive en su propia ruta:
 
-| Ruta                        | Qué                                                                                     | Gate                                           |
-| --------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `/configuracion`            | Hub: datos del negocio, acceso, caducidad del "visto", y la grilla de tarjetas de abajo | `requireRole('admin', 'owner')`                |
-| `/configuracion/cotizacion` | Fórmulas de cotización versionadas por origen (USA/China/Oficina)                       | `requireRole('admin', 'owner')`                |
-| `/configuracion/flujos`     | Estados de vehículo + transiciones, grafo/lista                                         | `requireRole('owner')`                         |
-| `/configuracion/roles`      | CRUD de roles + matriz rol × permiso del RBAC                                           | `getEffectivePermissions()` → `rbac.role.read` |
-| `/configuracion/equipo`     | Listado del equipo, roles asignados, bloqueo, reasignación de asesores                  | `requireRole('admin', 'owner')`                |
+| Ruta                        | Qué                                                                                     | Gate                                            |
+| --------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `/configuracion`            | Hub: datos del negocio, acceso, caducidad del "visto", y la grilla de tarjetas de abajo | `requireRole('admin', 'owner')`                 |
+| `/configuracion/cotizacion` | Fórmulas de cotización versionadas por origen (USA/China/Oficina)                       | `requireRole('admin', 'owner')`                 |
+| `/configuracion/flujos`     | El camino del vehículo: fases, transiciones y requisitos documentales                   | `logistics.state_config.write` (admin: lectura) |
+| `/configuracion/roles`      | CRUD de roles + matriz rol × permiso del RBAC                                           | `getEffectivePermissions()` → `rbac.role.read`  |
+| `/configuracion/equipo`     | Listado del equipo, roles asignados, bloqueo, reasignación de asesores                  | `requireRole('admin', 'owner')`                 |
 
 Las cuatro últimas necesitan URL y gate propios por el mismo motivo que roles
 siempre lo tuvo: son editores con estado propio (grafo interactivo, matriz
@@ -63,7 +63,7 @@ configuracion/
 │   ├── quote-settings.ts           # allowlist QUOTE_SETTING_TYPES + validateQuoteSetting
 │   ├── quote-formula.ts            # qué clave va a la versión de qué origen (5 conjuntos + guarda de exhaustividad), tipos de params, QuoteRates
 │   ├── quote-formula-rows.ts       # bandas/filas/precedentes en el orden real de cálculo (CIF → impuestos → póliza → lado origen) — consumida por la grilla de cotizaciones, con su propio test de cobertura
-│   ├── flow-layout.ts              # capas (camino más largo desde is_initial) + posiciones + paths de arista del grafo de flujos — puro, con tests
+│   ├── flow-model.ts               # modelo de la pantalla de flujos: cadena/salidas/jubiladas, requisitos resueltos, franja «Revisar» — puro, con tests
 │   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
 │   ├── roles-ui.ts                 # moduleLabel + roleKeyFromName
 │   ├── equipo-can-copy.ts          # ROLE_CAN_COPY: resumen fijo de "Puede" por rol de sistema, para la columna homónima
@@ -72,7 +72,9 @@ configuracion/
 │   ├── config-hub.ts               # getConfigHubData: settings para el hub
 │   ├── config-hub-metadata.ts      # getConfigHubMetadata: conteos reales de las tarjetas, sólo los que hacen falta según isOwner/canReadRoles
 │   ├── cotizacion-config.ts        # getCotizacionConfigData: settings + historial de fórmula de los 3 orígenes
-│   ├── flujos.ts                   # getFlujosData: vehicle_states + vehicle_state_transitions
+│   ├── flujos.ts                   # getFlujosData: estados + transiciones + requisitos + tipos de documento + conteos + duraciones
+│   ├── flujos-audit.ts             # getFlujosAudit: las 9 acciones de configuración del flujo, desde audit_logs
+│   ├── state-config-permissions.ts # canConfigStates + el gate de las server actions
 │   ├── exchange-rates.ts           # getExchangeRates (cache): el tipo de cambio para el topbar
 │   ├── roles.ts                    # getRolesAdminData: roles + catálogo de permisos + dominancia
 │   └── equipo.ts                   # getEquipoData: profiles + roles/asignaciones + importer + cartera de leads por persona
@@ -97,12 +99,15 @@ configuracion/
     │   └── clear-visited-card.tsx   #   ClearVisitedCard: fila compacta que llama a la action de perfil (ver Dependencias)
     ├── flujos/                      # pantalla de flujos de estado (ruta propia /configuracion/flujos)
     │   ├── index.ts                 #   barrel
-    │   ├── flujos-screen.tsx        #   FlujosScreen: dueño del estado (modo, orientación, zoom, selección)
-    │   ├── flujos-toolbar.tsx       #   toggles Grafo/Lista, Horizontal/Vertical, zoom, leyenda
-    │   ├── flow-canvas.tsx          #   grafo SVG: bandas + aristas + nodos
-    │   ├── flow-list.tsx            #   modo lista: una fila por estado con sus salidas
-    │   ├── flow-inspector.tsx       #   panel lateral: editar el estado seleccionado
-    │   └── new-state-form.tsx       #   alta de estado, en Modal
+    │   ├── flujos-screen.tsx        #   FlujosScreen: dueño del estado (vista, selección, busy/error)
+    │   ├── flow-checks.tsx          #   franja «Revisar»: lo que está mal, contado sobre los mismos arrays
+    │   ├── flow-chain.tsx           #   vista «El camino»: filas de 5 nodos + salidas + jubiladas
+    │   ├── flow-node.tsx            #   un nodo de la cadena, con sus requisitos desplegados
+    │   ├── flow-list.tsx            #   vista «Lista»: 7 columnas
+    │   ├── flow-history.tsx         #   vista «Historial de cambios», sobre audit_logs
+    │   ├── flow-inspector.tsx       #   panel lateral: editar la fase seleccionada
+    │   ├── state-requirements-section.tsx  #   «Qué pide para entrar» + renombre del tipo de documento
+    │   └── new-state-form.tsx       #   alta de fase, en Modal
     ├── roles/                       # pantalla de roles y permisos (ruta propia /configuracion/roles)
     │   ├── index.ts                 #   barrel
     │   ├── roles-admin.tsx          #   RolesAdmin: dueño del estado (selección + cambios pendientes)
@@ -145,11 +150,24 @@ orígenes) y monta `FormulasAdmin` (de `cotizaciones`) con las tres actions de
 `/configuracion` (el hub muestra la versión publicada como metadato) +
 `/cotizaciones/nuevo`.
 
-**`/configuracion/flujos`** hace `requireRole('owner')`, llama
-`getFlujosData()` y monta `FlujosScreen`, que calcula el layout del grafo con
-`lib/flow-layout.ts` (puro, testeado) y llama a las cuatro actions de
-`vehicle-state-actions.ts`, cada una con `revalidatePath('/configuracion/flujos')`
-además del `router.refresh()` del cliente.
+**`/configuracion/flujos`** gatea por **permiso**, no por rol: `notFound()`
+para quien no entra a la sección, y `canConfigStates`
+(`logistics.state_config.write`, hoy sólo `owner`) decide si edita o mira. Un
+admin **entra en solo lectura** — antes `requireRole('owner')` lo rebotaba al
+panel sin explicación. Llama `getFlujosData()` + `getFlujosAudit()` y monta
+`FlujosScreen`, que arma el modelo con `lib/flow-model.ts` (puro, testeado).
+
+Las ocho actions **pasan por RPC `SECURITY DEFINER`**, no por PostgREST: la
+policy `"audit_logs: nadie inserta directo"` hace imposible auditar desde una
+server action, así que mutación y fila de auditoría viven juntas en la misma
+transacción SQL. Todas revalidan **`('/', 'layout')`** además de su propia
+ruta, porque `vehicle_states` lo leen ~30 archivos repartidos entre
+`(dashboard)` y `(logistica)`: con la ruta sola, renombrar una fase dejaba el
+nombre viejo en el tablero y en Medición.
+
+`update_vehicle_state` acepta un `updated_at` esperado y aborta con `40001` si
+no coincide: es el bloqueo optimista que evita que una pestaña vieja pise, con
+su `onBlur`, lo que otra acaba de guardar.
 
 **`/configuracion/roles`** hace lo suyo con `getEffectivePermissions()`
 (`rbac.role.read`), llama `getRolesAdminData()` y baja las cuatro actions de
@@ -240,10 +258,11 @@ ni mecanismo de email) en ningún punto del código.
   llama directo a `clearMyVisited` de `perfil` (ver Dependencias); no hay
   una versión "para admin" de otro lado, es ayuda de interfaz personal.
 - **`flujos/flujos-screen.tsx` (`FlujosScreen`)** — dueño del estado de la
-  pantalla de flujos (modo grafo/lista, orientación, zoom, selección).
-  Mismo reparto que `share/ShareModal`/`oportunidades/pipeline-config`:
-  un padre con estado, hijos de presentación (`flow-canvas`, `flow-list`,
-  `flow-inspector`, `flujos-toolbar`).
+  pantalla de flujos (vista activa, fase seleccionada, `busy`/`error`, y las
+  confirmaciones de lo destructivo). Mismo reparto que
+  `share/ShareModal`/`oportunidades/pipeline-config`: un padre con estado,
+  hijos de presentación (`flow-chain`, `flow-list`, `flow-history`,
+  `flow-inspector`, `flow-checks`).
 - **`ports-map.tsx` (`PortsMap`)** — mapa interactivo (dibujar zonas, pines) +
   CRUD de puertos. Widget grande pero de una sola responsabilidad, no se
   dividió.
@@ -256,7 +275,8 @@ ni mecanismo de email) en ningún punto del código.
   `flujos`: `EquipoScreen` es el único con estado (búsqueda, filtro,
   persona seleccionada, modal del importador); `equipo-table`/
   `equipo-card-list` son la vista desktop/mobile de la misma lista filtrada
-  (`useMediaQuery`, igual que `flujos-screen.tsx`); `person-drawer.tsx` es
+  (`useMediaQuery`; `flujos` dejó de usarlo al pasar a breakpoints CSS);
+  `person-drawer.tsx` es
   el detalle de una persona (usa el `Drawer` genérico de
   `@/components/ui/drawer`, sin tocarlo) y monta `role-editor.tsx` adentro;
   `importer-modal.tsx` es la única pieza de estado verdaderamente global de
@@ -380,10 +400,10 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
   feature y en `port-actions.ts`; `checkAdminOrOwner` (variante que devuelve
   `{error}` en vez de redirigir) en las actions llamadas desde el cliente,
   `updateDollarRates` incluida.
-- **`@/hooks/use-media-query`** — usado por `flujos/flujos-screen.tsx` para
-  saber si está en mobile (sin toggle de orientación ni zoom ahí). Vive en
-  `src/hooks/` porque es genérico — se promovió desde `share/editor/hooks/`
-  cuando `/configuracion/flujos` lo necesitó.
+- **`@/features/actividad/lib/*`** — `flow-history.tsx` reusa `ACTION_LABEL`,
+  `ACTION_TONE`, `changedKeys()` y `fieldLabel()` en vez de duplicar los mapas
+  de traducción. La dirección es `configuracion → actividad` y no se invierte:
+  actividad no sabe nada de esta pantalla.
 
 ## Puntos de extensión
 

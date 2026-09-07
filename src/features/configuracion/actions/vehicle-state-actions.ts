@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { denyUnlessCanConfigStates } from '@/features/configuracion/queries/state-config-permissions'
 import { num, s } from './form-helpers'
 
 /**
@@ -20,7 +21,30 @@ import { num, s } from './form-helpers'
  * se aplican igual si alguien llama la RPC por fuera de esta UI.
  *
  * Ver `supabase/migrations/20260907140001_config_vehicle_state_rpcs.sql`.
+ *
+ * **Por qué revalidan `('/', 'layout')` y no sólo su propia ruta.** Un estado
+ * de vehículo no es dato de esta pantalla: `vehicle_states` lo leen ~30
+ * archivos, casi todos en `features/logistica` (el tablero, la lista, los
+ * filtros, el stepper del vehículo, Medición…), más `src/components/ui/
+ * filter-bar.tsx` y la ficha de vehículo — repartidos entre los grupos de ruta
+ * `(dashboard)` y `(logistica)`. Con `revalidatePath('/configuracion/flujos')`
+ * a secas, renombrar una fase dejaba el nombre viejo en todas esas pantallas
+ * hasta que alguien recargara a mano. Es el mismo caso y el mismo remedio que
+ * `settings-actions.ts` ya documenta para el tipo de cambio y para el TTL de
+ * "visto": el dato vive en todas las rutas, no en una página.
  */
+
+/**
+ * Invalida la pantalla propia **y** todo lo que lee `vehicle_states`. Las dos
+ * llamadas hacen falta: `('/', 'layout')` no alcanza a la propia ruta con
+ * `dynamic = 'force-dynamic'` de forma fiable, y la ruta propia sola no alcanza
+ * a logística.
+ */
+function revalidateFlujos() {
+  revalidatePath('/configuracion/flujos')
+  revalidatePath('/', 'layout')
+}
+
 export interface VehicleStateActionResult {
   ok?: boolean
   error?: string
@@ -34,6 +58,11 @@ export interface VehicleStateActionResult {
 export async function createState(
   formData: FormData,
 ): Promise<VehicleStateActionResult> {
+  const denied = await denyUnlessCanConfigStates()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
 
   const color = s(formData.get('color'))
@@ -54,7 +83,7 @@ export async function createState(
     return { error: error.message }
   }
 
-  revalidatePath('/configuracion/flujos')
+  revalidateFlujos()
   return { ok: true }
 }
 
@@ -73,7 +102,19 @@ export async function updateState(
     is_final?: boolean
     sort_order?: number
   },
+  /**
+   * `updated_at` que el cliente tenía cuando dibujó el formulario. Si en la
+   * base cambió, la RPC aborta con 40001 en vez de pisar el cambio ajeno: es
+   * el caso de dos pestañas abiertas sobre la misma fase, donde el `onBlur`
+   * del inspector reenvía el valor viejo. Omitirlo desactiva el chequeo.
+   */
+  expectedUpdatedAt?: string,
 ): Promise<VehicleStateActionResult> {
+  const denied = await denyUnlessCanConfigStates()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
 
   const { error } = await supabase.rpc('update_vehicle_state', {
@@ -91,12 +132,15 @@ export async function updateState(
     ...(patch.sort_order !== undefined
       ? { p_sort_order: patch.sort_order }
       : {}),
+    ...(expectedUpdatedAt !== undefined
+      ? { p_expected_updated_at: expectedUpdatedAt }
+      : {}),
   })
   if (error) {
     return { error: error.message }
   }
 
-  revalidatePath('/configuracion/flujos')
+  revalidateFlujos()
   return { ok: true }
 }
 
@@ -104,6 +148,11 @@ export async function addTransition(
   fromStateId: string,
   toStateId: string,
 ): Promise<VehicleStateActionResult> {
+  const denied = await denyUnlessCanConfigStates()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
 
   const { error } = await supabase.rpc('add_vehicle_state_transition', {
@@ -114,13 +163,18 @@ export async function addTransition(
     return { error: error.message }
   }
 
-  revalidatePath('/configuracion/flujos')
+  revalidateFlujos()
   return { ok: true }
 }
 
 export async function removeTransition(
   id: string,
 ): Promise<VehicleStateActionResult> {
+  const denied = await denyUnlessCanConfigStates()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
 
   const { error } = await supabase.rpc('remove_vehicle_state_transition', {
@@ -130,6 +184,6 @@ export async function removeTransition(
     return { error: error.message }
   }
 
-  revalidatePath('/configuracion/flujos')
+  revalidateFlujos()
   return { ok: true }
 }

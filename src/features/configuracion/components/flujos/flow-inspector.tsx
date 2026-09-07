@@ -2,169 +2,260 @@
 
 import { useState } from 'react'
 import {
+  Archive,
   ArrowDownLeft,
   ArrowUpRight,
-  Loader2,
+  Car,
+  Lock,
   MousePointerClick,
   Plus,
   X,
 } from 'lucide-react'
 import { ColorPicker } from '@/components/ui/color-picker'
-import { Field } from '@/components/ui/ui'
-import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/utils'
+import type {
+  FlowModel,
+  FlowStateVM,
+  FlowRequirement,
+} from '@/features/configuracion/lib/flow-model'
 import type { UpdateStatePatch } from './flujos-screen'
-import type { VehicleState, VehicleStateTransition } from '@/types/database'
+import { StateRequirementsSection } from './state-requirements-section'
+import type { DocumentType } from '@/types/database'
 
 export function FlowInspector({
-  selected,
-  states,
-  transitions,
+  vm,
+  model,
+  documentTypes,
+  canWrite,
   busy,
-  error,
   onClear,
   onUpdate,
   onAddTransition,
   onRemoveTransition,
+  onAddRequirement,
+  onSetRequirementBlocking,
+  onRemoveRequirement,
+  onRenameDocumentType,
 }: {
-  selected: VehicleState | null
-  states: VehicleState[]
-  transitions: VehicleStateTransition[]
+  vm: FlowStateVM | null
+  model: FlowModel
+  documentTypes: DocumentType[]
+  canWrite: boolean
   busy: boolean
-  error: string | null
   onClear: () => void
   onUpdate: (id: string, patch: UpdateStatePatch) => void
   onAddTransition: (fromId: string, toId: string) => void
   onRemoveTransition: (id: string) => void
+  onAddRequirement: (stateId: string, documentTypeId: string) => void
+  onSetRequirementBlocking: (id: string, isBlocking: boolean) => void
+  onRemoveRequirement: (r: FlowRequirement) => void
+  onRenameDocumentType: (id: string, name: string) => void
 }) {
   const [addingTarget, setAddingTarget] = useState('')
 
-  if (!selected) {
+  if (!vm) {
     return (
       <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-(--color-line-strong) px-5 py-8 text-center">
         <MousePointerClick size={22} className="text-(--color-ink-faint)" />
         <p className="m-0 text-[13.5px] font-medium text-(--color-ink)">
-          Elegí un estado
+          Elegí una fase
         </p>
         <p className="m-0 text-[12.5px] leading-relaxed text-(--color-ink-faint)">
-          Clic en cualquier estado del lienzo para ver de dónde llega, hacia
-          dónde salta y editarlo.
+          Clic en cualquier fase del camino para ver qué pide para entrar, de
+          dónde llega y hacia dónde va.
         </p>
       </div>
     )
   }
 
-  const byId = new Map(states.map((s) => [s.id, s]))
-  const outs = transitions.filter((t) => t.from_state_id === selected.id)
-  const ins = transitions.filter((t) => t.to_state_id === selected.id)
-  const candidateIds = new Set(outs.map((t) => t.to_state_id))
-  candidateIds.add(selected.id)
-  const candidates = states.filter((s) => !candidateIds.has(s.id))
+  const { state } = vm
+  const taken = new Set(vm.outgoing.map((o) => o.state.id))
+  taken.add(state.id)
+  const candidates = [...model.chain, ...model.exits].filter(
+    (c) => !taken.has(c.state.id),
+  )
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-(--color-line)">
-      <div className="flex items-center gap-2 border-b border-(--color-line) bg-(--color-paper-soft) px-4 py-3">
+    <div className="overflow-hidden rounded-2xl border border-(--color-line) bg-(--color-surface)">
+      <header className="flex items-center gap-2 border-b border-(--color-line) px-4 py-3">
         <span
           className="h-2.5 w-2.5 flex-none rounded-full"
-          style={{ background: selected.color }}
+          style={{ background: state.color }}
         />
-        <p className="m-0 flex-1 text-[13px] font-semibold text-(--color-ink)">
-          {selected.name}
-        </p>
+        <h2 className="m-0 min-w-0 flex-1 truncate text-[14.5px] font-semibold text-(--color-ink)">
+          {state.name}
+        </h2>
         <button type="button" onClick={onClear} aria-label="Cerrar">
           <X size={14} className="text-(--color-ink-faint)" />
         </button>
+      </header>
+
+      <div className="flex items-center gap-2.5 bg-(--color-copper-soft) px-4 py-3">
+        <Car size={15} className="flex-none text-(--color-copper-ink)" />
+        <p className="m-0 text-[12.5px] leading-relaxed text-(--color-ink-soft)">
+          {vm.vehicles === 0 ? (
+            <>No hay ningún vehículo acá ahora.</>
+          ) : (
+            <>
+              <strong>
+                {vm.vehicles}{' '}
+                {vm.vehicles === 1 ? 'vehículo está' : 'vehículos están'} acá
+                ahora.
+              </strong>{' '}
+              Lo que cambies los afecta.
+            </>
+          )}
+        </p>
       </div>
 
-      <div className="flex flex-col gap-3.5 p-4">
-        <Field label="Nombre">
-          <input
-            key={selected.id}
-            defaultValue={selected.name}
-            onBlur={(e) => {
-              const value = e.target.value.trim()
-              if (value && value !== selected.name) {
-                onUpdate(selected.id, { name: value })
-              }
-            }}
-            className="input"
-          />
-        </Field>
+      <section className="px-4 py-3.5">
+        <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+          Cómo se llama y se ve
+        </h3>
+        {canWrite ? (
+          <>
+            <input
+              key={`${state.id}-${state.updated_at}`}
+              defaultValue={state.name}
+              onBlur={(e) => {
+                const value = e.target.value.trim()
+                if (value && value !== state.name) {
+                  onUpdate(state.id, { name: value })
+                }
+              }}
+              className="input mb-2.5"
+              aria-label="Nombre de la fase"
+            />
+            <ColorPicker
+              value={state.color}
+              onChange={(color) => onUpdate(state.id, { color })}
+              size="sm"
+              showTitles={false}
+            />
+          </>
+        ) : (
+          <p className="m-0 text-[13.5px] text-(--color-ink)">{state.name}</p>
+        )}
+        <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+          El color es sólo para reconocer la fase de un vistazo. Nunca es el
+          único indicador: siempre va con el nombre al lado.
+        </p>
+      </section>
 
-        <div className="flex gap-3">
-          <div className="flex-1">
-            <Field label="Color">
-              <ColorPicker
-                value={selected.color}
-                onChange={(color) => onUpdate(selected.id, { color })}
-                size="sm"
-                showTitles={false}
-              />
-            </Field>
-          </div>
-          <div className="w-[74px] flex-none">
-            <Field label="Orden">
-              <input
-                key={selected.id}
-                type="number"
-                defaultValue={selected.sort_order}
-                onBlur={(e) => {
-                  const value = Number(e.target.value)
-                  if (Number.isFinite(value) && value !== selected.sort_order) {
-                    onUpdate(selected.id, { sort_order: value })
-                  }
-                }}
-                className="input text-center font-mono"
-              />
-            </Field>
-          </div>
+      <section className="border-t border-(--color-line) px-4 py-3.5">
+        <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+          Dónde va en la cadena
+        </h3>
+        <div className="flex items-center gap-2">
+          {canWrite ? (
+            <input
+              key={`${state.id}-order-${state.updated_at}`}
+              type="number"
+              defaultValue={state.sort_order}
+              onBlur={(e) => {
+                const value = Number(e.target.value)
+                if (Number.isFinite(value) && value !== state.sort_order) {
+                  onUpdate(state.id, { sort_order: value })
+                }
+              }}
+              className="input w-[86px] text-center font-mono"
+              aria-label="Número de orden"
+            />
+          ) : (
+            <span className="font-mono text-[13px] text-(--color-ink)">
+              #{state.sort_order}
+            </span>
+          )}
+          <span className="text-[12.5px] text-(--color-ink-soft)">
+            número de orden
+          </span>
         </div>
-
-        <div className="flex flex-wrap gap-4">
-          <Switch
-            checked={selected.is_initial}
-            onChange={(checked) =>
-              onUpdate(selected.id, { is_initial: checked })
-            }
-            label="Estado inicial"
-            size="sm"
-          />
-          <Switch
-            checked={selected.is_final}
-            onChange={(checked) => onUpdate(selected.id, { is_final: checked })}
-            label="Estado final"
-            size="sm"
-          />
-        </div>
-
-        <div className="border-t border-(--color-line) pt-3">
-          <p className="m-0 mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-(--color-copper) uppercase">
-            <ArrowUpRight size={13} /> Salta hacia ({outs.length})
+        {vm.duplicateOrder && (
+          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
+            Otra fase tiene este mismo número. Mientras estén empatadas, el
+            orden entre las dos lo decide el nombre — elegí números distintos
+            para que la cadena diga lo que querés.
           </p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {outs.map((t) => (
+        )}
+      </section>
+
+      <StateRequirementsSection
+        vm={vm}
+        documentTypes={documentTypes}
+        canWrite={canWrite}
+        busy={busy}
+        onAdd={(docId) => onAddRequirement(state.id, docId)}
+        onSetBlocking={onSetRequirementBlocking}
+        onRemove={onRemoveRequirement}
+        onRenameDocumentType={onRenameDocumentType}
+      />
+
+      <section className="border-t border-(--color-line) px-4 py-3.5">
+        <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+          De dónde llega y hacia dónde va
+        </h3>
+
+        <p className="m-0 mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.07em] text-(--color-pine-ink) uppercase">
+          <ArrowDownLeft size={11} /> Llega desde ({vm.incoming.length})
+        </p>
+        <div className="mb-3 flex flex-wrap gap-1.5">
+          {vm.incoming.map((i) => (
+            <span
+              key={i.transitionId}
+              className="inline-flex items-center gap-1.5 rounded-full border border-(--color-line) bg-(--color-paper-soft) px-2.5 py-1 text-[12px] text-(--color-ink-soft)"
+            >
               <span
-                key={t.id}
-                className="inline-flex items-center gap-1 rounded-full border border-(--color-copper-ink)/30 bg-(--color-copper-soft) px-2 py-0.5 text-[11.5px] text-(--color-copper-ink)"
-              >
-                {byId.get(t.to_state_id)?.name ?? '?'}
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ background: i.state.color }}
+              />
+              {i.state.name}
+            </span>
+          ))}
+          {vm.incoming.length === 0 && (
+            <span className="text-[11.5px] text-(--color-ink-faint)">
+              {state.is_initial
+                ? 'es el punto de entrada'
+                : 'no se llega desde ninguna fase: es inalcanzable'}
+            </span>
+          )}
+        </div>
+
+        <p className="m-0 mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.07em] text-(--color-copper-ink) uppercase">
+          <ArrowUpRight size={11} /> Va hacia ({vm.outgoing.length})
+        </p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {vm.outgoing.map((o) => (
+            <span
+              key={o.transitionId}
+              className="inline-flex items-center gap-1.5 rounded-full border border-(--color-line) bg-(--color-surface) px-2.5 py-1 text-[12px] text-(--color-ink-soft)"
+            >
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ background: o.state.color }}
+              />
+              {o.state.name}
+              {canWrite && (
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => onRemoveTransition(t.id)}
-                  aria-label="Quitar salto"
+                  onClick={() => onRemoveTransition(o.transitionId)}
+                  aria-label={`Quitar salto a ${o.state.name}`}
                 >
                   <X size={10} />
                 </button>
-              </span>
-            ))}
-            {addingTarget === '' ? (
+              )}
+            </span>
+          ))}
+
+          {canWrite &&
+            (addingTarget === '' ? (
               <button
                 type="button"
-                onClick={() => setAddingTarget(candidates[0]?.id ?? '')}
+                onClick={() => setAddingTarget(candidates[0]?.state.id ?? '')}
                 disabled={candidates.length === 0}
-                className="inline-flex items-center gap-1 rounded-full border border-dashed border-(--color-copper-ink)/40 px-2.5 py-0.5 text-[11.5px] text-(--color-copper-ink) disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-(--color-line-strong) px-2.5 py-1 text-[12px] text-(--color-ink-soft) disabled:opacity-50"
               >
-                <Plus size={10} /> Añadir salto
+                <Plus size={11} /> Añadir salida
               </button>
             ) : (
               <span className="inline-flex items-center gap-1.5">
@@ -172,10 +263,11 @@ export function FlowInspector({
                   value={addingTarget}
                   onChange={(e) => setAddingTarget(e.target.value)}
                   className="select w-auto text-xs"
+                  aria-label="Fase destino"
                 >
                   {candidates.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
+                    <option key={c.state.id} value={c.state.id}>
+                      {c.state.name}
                     </option>
                   ))}
                 </select>
@@ -183,41 +275,98 @@ export function FlowInspector({
                   type="button"
                   disabled={busy}
                   onClick={() => {
-                    onAddTransition(selected.id, addingTarget)
+                    onAddTransition(state.id, addingTarget)
                     setAddingTarget('')
                   }}
                   className="btn btn-ghost btn-sm"
                 >
-                  {busy && <Loader2 size={13} className="animate-spin" />} OK
+                  OK
                 </button>
               </span>
-            )}
-          </div>
-        </div>
-
-        <div className="border-t border-(--color-line) pt-3">
-          <p className="m-0 mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-(--color-pine) uppercase">
-            <ArrowDownLeft size={13} /> Llega desde ({ins.length})
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {ins.map((t) => (
-              <span
-                key={t.id}
-                className="inline-flex items-center rounded-full border border-(--color-line) bg-(--color-paper-soft) px-2 py-0.5 text-[11.5px] text-(--color-ink-soft)"
-              >
-                {byId.get(t.from_state_id)?.name ?? '?'}
-              </span>
             ))}
-            {ins.length === 0 && (
-              <span className="text-xs text-(--color-ink-faint)">
-                es un punto de entrada
-              </span>
-            )}
-          </div>
         </div>
 
-        {error && <p className="m-0 text-sm text-(--color-rust)">{error}</p>}
-      </div>
+        {vm.outgoing.length === 0 && !state.is_final && (
+          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
+            Sin salida: un vehículo que entre acá no puede seguir avanzando, ni
+            con permiso de dueño — el grafo no ofrece a dónde ir.
+            {vm.vehicles > 0 && (
+              <>
+                {' '}
+                Hay <strong>{vm.vehicles}</strong> adentro ahora mismo.
+              </>
+            )}
+          </p>
+        )}
+      </section>
+
+      <section className="border-t border-(--color-line) px-4 py-3.5">
+        <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+          Cuándo avisar que está trabado
+        </h3>
+        <div className="flex items-center gap-2.5">
+          <span className="rounded-lg border border-(--color-line) bg-(--color-surface) px-3 py-1.5 font-mono text-[13px] text-(--color-ink)">
+            {vm.staleDays}
+          </span>
+          <span className="text-[12.5px] text-(--color-ink-soft)">
+            días en la fase
+          </span>
+          <span className="flex-1" />
+          {vm.staleInherited && (
+            <span className="flex-none rounded-lg bg-(--color-surface-3) px-2 py-1 text-[11px] font-semibold text-(--color-ink-soft)">
+              heredado
+            </span>
+          )}
+        </div>
+        <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+          {vm.staleInherited
+            ? 'Usa el default de configuración: esta fase no define el suyo.'
+            : 'Umbral propio de esta fase.'}{' '}
+          {vm.avgDays != null
+            ? `El promedio real acá es ${vm.avgDays} días.`
+            : 'Todavía no hay estadías cerradas para calcular el promedio real.'}
+        </p>
+      </section>
+
+      <section className="border-t border-(--color-line) px-4 py-3.5">
+        <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+          Fuera del tablero
+        </h3>
+        <div className="mb-2 flex items-center gap-2">
+          <span
+            className={cn(
+              'badge !text-[10.5px]',
+              state.is_logistics_phase ? 'badge-copper' : '',
+            )}
+          >
+            {state.is_logistics_phase
+              ? 'Es una fase de logística'
+              : 'No es fase de logística'}
+          </span>
+          {!state.is_active && (
+            <span className="badge !text-[10.5px]">
+              <Archive size={11} /> Jubilada
+            </span>
+          )}
+        </div>
+        <p className="m-0 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+          {state.is_logistics_phase
+            ? 'Aparece en el tablero y en Medición.'
+            : 'No aparece en el tablero ni en Medición; los vehículos que estén acá quedan invisibles para logística.'}
+        </p>
+        <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-(--color-line) bg-(--color-paper-soft) px-3 py-2.5">
+          <Lock
+            size={13}
+            className="mt-0.5 flex-none text-(--color-ink-faint)"
+          />
+          <p className="m-0 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+            No se puede borrar: <strong>{vm.inHistory}</strong>{' '}
+            {vm.inHistory === 1 ? 'vehículo la tiene' : 'vehículos la tienen'}{' '}
+            en su historial. Jubilarla la saca de las opciones futuras sin tocar
+            el pasado.
+          </p>
+        </div>
+      </section>
     </div>
   )
 }

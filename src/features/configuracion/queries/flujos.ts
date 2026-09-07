@@ -1,29 +1,159 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
-import type { VehicleState, VehicleStateTransition } from '@/types/database'
+import type {
+  DocumentType,
+  VehicleState,
+  VehicleStateRequirement,
+  VehicleStateTransition,
+} from '@/types/database'
 
-export type FlujosData = {
-  states: VehicleState[]
-  transitions: VehicleStateTransition[]
+/** Promedio real de estadía de una fase, de `logistics_state_durations`. */
+export interface PhaseDuration {
+  stateId: string
+  avgDays: number | null
+  closedSpans: number
 }
 
+export interface FlujosData {
+  states: VehicleState[]
+  transitions: VehicleStateTransition[]
+  requirements: VehicleStateRequirement[]
+  documentTypes: DocumentType[]
+  /** Vehículos vivos por `current_state_id`. Clave ausente = cero. */
+  vehicleCounts: Record<string, number>
+  /** Vehículos que tienen la fase en su historial: lo que impide borrarla. */
+  historyCounts: Record<string, number>
+  durations: PhaseDuration[]
+  /** `app_settings.logistics_stale_days_default`: el umbral que todas heredan. */
+  staleDefaultDays: number
+}
+
+/**
+ * Todo lo que necesita `/configuracion/flujos`, en una tanda.
+ *
+ * **Escala**: opera sobre catálogos de cardinalidad fija —24 estados, ~15 tipos
+ * de documento, ~15 requisitos— así que se leen enteros. Los conteos por fase
+ * son `count: 'exact', head: true` en paralelo, uno por estado, **sin listas de
+ * ids**: es el patrón de `getLogisticsPhaseFolders` y la razón por la que esta
+ * pantalla no puede chocar contra el techo de ~200 uuids en una URL
+ * (docs/logistica-redesign-v2.md §E.5, donde esta pantalla figura con riesgo
+ * nulo).
+ *
+ * `logistics_state_durations` se lee entera y sin acotar a propósito: es una
+ * vista **pre-agregada, una fila por estado**, y acotarla en TypeScript
+ * obligaría a traer `logistics_state_spans` —el historial completo— a la app
+ * para agregarlo acá. Es la excepción que `CLAUDE.md` contempla.
+ *
+ * **El orden es TOTAL**: `sort_order, name, id`. `sort_order` no tiene UNIQUE,
+ * así que dos fases pueden empatar mientras alguien reordena la cadena; con
+ * `order('sort_order')` a secas, dos recargas devuelven órdenes distintos y la
+ * cadena "baila". El empate se denuncia en la franja «Revisar», no se esconde.
+ */
 export async function getFlujosData(): Promise<FlujosData> {
   const supabase = await createClient()
 
-  const [{ data: states }, { data: transitions }] = await Promise.all([
+  const [
+    { data: states },
+    { data: transitions },
+    { data: requirements },
+    { data: documentTypes },
+    { data: durations },
+    { data: settings },
+  ] = await Promise.all([
     supabase
       .from('vehicle_states')
       .select('*')
       .order('sort_order')
+      .order('name')
+      .order('id')
       .returns<VehicleState[]>(),
     supabase
       .from('vehicle_state_transitions')
       .select('*')
       .returns<VehicleStateTransition[]>(),
+    supabase
+      .from('vehicle_state_requirements')
+      .select('*')
+      .returns<VehicleStateRequirement[]>(),
+    supabase
+      .from('document_types')
+      .select('*')
+      .order('sort_order')
+      .order('name')
+      .returns<DocumentType[]>(),
+    supabase
+      .from('logistics_state_durations')
+      .select('state_id, avg_days, closed_spans'),
+    supabase
+      .from('app_settings')
+      .select('logistics_stale_days_default')
+      .eq('id', 1)
+      .maybeSingle(),
+  ])
+
+  const stateList = states ?? []
+
+  const [vehicleCounts, historyCounts] = await Promise.all([
+    countVehiclesByState(supabase, stateList),
+    countHistoryByState(supabase, stateList),
   ])
 
   return {
-    states: states ?? [],
+    states: stateList,
     transitions: transitions ?? [],
+    requirements: requirements ?? [],
+    documentTypes: documentTypes ?? [],
+    vehicleCounts,
+    historyCounts,
+    durations: (durations ?? []).map((d) => ({
+      stateId: d.state_id as string,
+      avgDays: d.avg_days as number | null,
+      closedSpans: Number(d.closed_spans ?? 0),
+    })),
+    staleDefaultDays: settings?.logistics_stale_days_default ?? 15,
   }
+}
+
+/**
+ * Un `count: 'exact', head: true` por estado, en paralelo. Head-only: no baja
+ * ni una fila, sólo el número del `Content-Range`, así que el costo no crece
+ * con el inventario.
+ *
+ * Son dos funciones y no una parametrizada porque el cliente de Supabase tipa
+ * la columna de `.eq()` contra la relación concreta: unificarlas obligaría a
+ * un cast que anularía justamente la comprobación que destapó bugs reales en
+ * este repo.
+ */
+async function countVehiclesByState(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  states: VehicleState[],
+): Promise<Record<string, number>> {
+  const results = await Promise.all(
+    states.map(async (s) => {
+      const { count } = await supabase
+        .from('vehicles')
+        .select('id', { count: 'exact', head: true })
+        .eq('current_state_id', s.id)
+        .is('deleted_at', null)
+      return [s.id, count ?? 0] as const
+    }),
+  )
+  return Object.fromEntries(results)
+}
+
+/** Vehículos que pasaron por la fase: lo que impide borrarla. */
+async function countHistoryByState(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  states: VehicleState[],
+): Promise<Record<string, number>> {
+  const results = await Promise.all(
+    states.map(async (s) => {
+      const { count } = await supabase
+        .from('vehicle_state_history')
+        .select('id', { count: 'exact', head: true })
+        .eq('to_state_id', s.id)
+      return [s.id, count ?? 0] as const
+    }),
+  )
+  return Object.fromEntries(results)
 }

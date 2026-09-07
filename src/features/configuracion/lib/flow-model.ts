@@ -1,0 +1,281 @@
+import type {
+  DocumentType,
+  VehicleState,
+  VehicleStateRequirement,
+  VehicleStateTransition,
+} from '@/types/database'
+
+/** Cuántos nodos por fila dibuja «El camino». Sale del prototipo. */
+export const CHAIN_ROW_SIZE = 5
+
+/** Un requisito ya resuelto contra el catálogo de tipos de documento. */
+export interface FlowRequirement {
+  id: string
+  documentTypeId: string
+  documentTypeName: string
+  isBlocking: boolean
+  notes: string | null
+}
+
+export interface FlowStateVM {
+  state: VehicleState
+  vehicles: number
+  /** Vehículos que la tienen en su historial: por qué no se puede borrar. */
+  inHistory: number
+  requirements: FlowRequirement[]
+  blockingCount: number
+  incoming: { transitionId: string; state: VehicleState }[]
+  outgoing: { transitionId: string; state: VehicleState }[]
+  /** Promedio real de estadía, de `logistics_state_durations`. */
+  avgDays: number | null
+  /** Umbral vigente y si lo hereda del default de configuración. */
+  staleDays: number
+  staleInherited: boolean
+  /** `sort_order` empatado con otra fase: la cadena no tiene orden estable. */
+  duplicateOrder: boolean
+}
+
+export type CheckTone = 'rust' | 'copper' | 'pine'
+
+export interface FlowCheck {
+  key: string
+  label: string
+  tone: CheckTone
+}
+
+export interface FlowModel {
+  /** Fases por las que pasa el vehículo: activas y no finales, en orden. */
+  chain: FlowStateVM[]
+  /** Estados finales activos: el vehículo se va de la cadena y no vuelve. */
+  exits: FlowStateVM[]
+  /** Jubilados (`is_active = false`). Siguen siendo estado real de vehículos. */
+  retired: FlowStateVM[]
+  byId: Map<string, FlowStateVM>
+  checks: FlowCheck[]
+  /** Filas de `CHAIN_ROW_SIZE` nodos, como las dibuja el prototipo. */
+  chainRows: FlowStateVM[][]
+  totalVehiclesInChain: number
+}
+
+export interface BuildFlowModelInput {
+  states: VehicleState[]
+  transitions: VehicleStateTransition[]
+  requirements: VehicleStateRequirement[]
+  documentTypes: DocumentType[]
+  vehicleCounts: Record<string, number>
+  historyCounts: Record<string, number>
+  durations: { stateId: string; avgDays: number | null }[]
+  staleDefaultDays: number
+}
+
+/**
+ * Arma todo lo que la pantalla dibuja, a partir de las filas crudas. **Puro**:
+ * sin I/O, sin React, testeable.
+ *
+ * El reparto en tres grupos sale de las banderas, no de una lista fija: la
+ * cadena es `is_active ∧ ¬is_final`; las salidas son `is_active ∧ is_final`; y
+ * los jubilados son `¬is_active`, que se muestran a propósito —siguen siendo
+ * estado actual de vehículos históricos y la pantalla es el único lugar donde
+ * se los puede ver (§E.1)—. El prototipo dibuja 13 fases y omite la cola
+ * comercial; gana el código, que opera sobre los 24 estados reales.
+ */
+export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
+  const {
+    states,
+    transitions,
+    requirements,
+    documentTypes,
+    vehicleCounts,
+    historyCounts,
+    durations,
+    staleDefaultDays,
+  } = input
+
+  const docById = new Map(documentTypes.map((d) => [d.id, d]))
+  const stateById = new Map(states.map((s) => [s.id, s]))
+  const avgByState = new Map(durations.map((d) => [d.stateId, d.avgDays]))
+
+  // `sort_order` no tiene UNIQUE. Un empate deja la cadena sin orden estable y
+  // hay que denunciarlo, no esconderlo: se marca cada fase involucrada.
+  const orderSeen = new Map<number, number>()
+  for (const s of states) {
+    orderSeen.set(s.sort_order, (orderSeen.get(s.sort_order) ?? 0) + 1)
+  }
+
+  const vms: FlowStateVM[] = states.map((state) => {
+    const reqs = requirements
+      .filter((r) => r.state_id === state.id)
+      .map((r) => ({
+        id: r.id,
+        documentTypeId: r.document_type_id,
+        documentTypeName: docById.get(r.document_type_id)?.name ?? '—',
+        isBlocking: r.is_blocking,
+        notes: r.notes,
+      }))
+      .sort(
+        (a, b) =>
+          Number(b.isBlocking) - Number(a.isBlocking) ||
+          a.documentTypeName.localeCompare(b.documentTypeName, 'es'),
+      )
+
+    const incoming = transitions
+      .filter((t) => t.to_state_id === state.id)
+      .flatMap((t) => {
+        const from = stateById.get(t.from_state_id)
+        return from ? [{ transitionId: t.id, state: from }] : []
+      })
+      .sort((a, b) => a.state.sort_order - b.state.sort_order)
+
+    const outgoing = transitions
+      .filter((t) => t.from_state_id === state.id)
+      .flatMap((t) => {
+        const to = stateById.get(t.to_state_id)
+        return to ? [{ transitionId: t.id, state: to }] : []
+      })
+      .sort((a, b) => a.state.sort_order - b.state.sort_order)
+
+    return {
+      state,
+      vehicles: vehicleCounts[state.id] ?? 0,
+      inHistory: historyCounts[state.id] ?? 0,
+      requirements: reqs,
+      blockingCount: reqs.filter((r) => r.isBlocking).length,
+      incoming,
+      outgoing,
+      avgDays: avgByState.get(state.id) ?? null,
+      staleDays: state.stale_after_days ?? staleDefaultDays,
+      staleInherited: state.stale_after_days == null,
+      duplicateOrder: (orderSeen.get(state.sort_order) ?? 0) > 1,
+    }
+  })
+
+  const chain = vms.filter((v) => v.state.is_active && !v.state.is_final)
+  const exits = vms.filter((v) => v.state.is_active && v.state.is_final)
+  const retired = vms.filter((v) => !v.state.is_active)
+
+  const chainRows: FlowStateVM[][] = []
+  for (let i = 0; i < chain.length; i += CHAIN_ROW_SIZE) {
+    chainRows.push(chain.slice(i, i + CHAIN_ROW_SIZE))
+  }
+
+  return {
+    chain,
+    exits,
+    retired,
+    byId: new Map(vms.map((v) => [v.state.id, v])),
+    checks: buildFlowChecks(chain),
+    chainRows,
+    totalVehiclesInChain: chain.reduce((acc, v) => acc + v.vehicles, 0),
+  }
+}
+
+/**
+ * La franja «Revisar».
+ *
+ * **Se cuenta sobre los mismos arrays que pinta la pantalla, nunca a mano.** Es
+ * la regla que el propio prototipo deja escrita en su código: «un número que
+ * contradice la fila de abajo es peor que no mostrarlo».
+ *
+ * Tono según `CLAUDE.md`: rojo = alerta, azul = informativo, verde = cerrado
+ * bien. No hay ámbar porque no hay clase de badge ámbar en el tema, y el hue
+ * suelto como texto no llega a 4.5:1 en oscuro.
+ */
+export function buildFlowChecks(chain: FlowStateVM[]): FlowCheck[] {
+  const checks: FlowCheck[] = []
+
+  const sinSalida = chain.filter((v) => v.outgoing.length === 0)
+  if (sinSalida.length > 0) {
+    checks.push({
+      key: 'sin-salida',
+      tone: 'rust',
+      label:
+        sinSalida.length === 1
+          ? `«${sinSalida[0]?.state.name}» no tiene salida`
+          : `${sinSalida.length} fases sin salida`,
+    })
+  } else {
+    checks.push({
+      key: 'sin-salida',
+      tone: 'pine',
+      label: 'Ninguna fase quedó sin salida',
+    })
+  }
+
+  const duplicadas = chain.filter((v) => v.duplicateOrder)
+  if (duplicadas.length > 0) {
+    checks.push({
+      key: 'orden-duplicado',
+      tone: 'rust',
+      label: `${duplicadas.length} fases comparten número de orden`,
+    })
+  }
+
+  const inalcanzables = chain.filter(
+    (v) => v.incoming.length === 0 && !v.state.is_initial,
+  )
+  if (inalcanzables.length > 0) {
+    checks.push({
+      key: 'inalcanzable',
+      tone: 'rust',
+      label:
+        inalcanzables.length === 1
+          ? `A «${inalcanzables[0]?.state.name}» no se llega desde ninguna fase`
+          : `${inalcanzables.length} fases son inalcanzables`,
+    })
+  }
+
+  const acumula = [...chain].sort((a, b) => b.vehicles - a.vehicles)[0]
+  if (acumula && acumula.vehicles >= 20) {
+    checks.push({
+      key: 'acumula',
+      tone: 'rust',
+      label: `${acumula.state.name} acumula ${acumula.vehicles} vehículos`,
+    })
+  }
+
+  const heredan = chain.filter((v) => v.staleInherited).length
+  if (heredan > 0) {
+    checks.push({
+      key: 'umbral',
+      tone: 'copper',
+      label:
+        heredan === chain.length
+          ? `Las ${chain.length} fases usan el umbral por defecto`
+          : `${heredan} de ${chain.length} fases usan el umbral por defecto`,
+    })
+  }
+
+  const sinRequisito = chain.filter((v) => v.requirements.length === 0).length
+  if (sinRequisito > 0) {
+    checks.push({
+      key: 'sin-requisito',
+      tone: 'copper',
+      label: `${sinRequisito} de ${chain.length} fases no piden ningún documento`,
+    })
+  }
+
+  const soloAvisan = chain.filter(
+    (v) => v.requirements.length > 0 && v.blockingCount === 0,
+  ).length
+  if (soloAvisan > 0) {
+    checks.push({
+      key: 'solo-avisan',
+      tone: 'copper',
+      label: `${soloAvisan} fases piden documentos que no bloquean nada`,
+    })
+  }
+
+  return checks
+}
+
+/** «Bill of Lading · Póliza de transporte (solo avisa)», como la vista Lista. */
+export function formatRequirements(reqs: FlowRequirement[]): string {
+  if (reqs.length === 0) {
+    return 'Nada'
+  }
+  return reqs
+    .map((r) =>
+      r.isBlocking ? r.documentTypeName : `${r.documentTypeName} (solo avisa)`,
+    )
+    .join(' · ')
+}
