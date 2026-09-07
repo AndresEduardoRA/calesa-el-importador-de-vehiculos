@@ -114,7 +114,7 @@ export function ExchangeRateWidget({
         open={open}
         onClose={() => setOpen(false)}
         title="Tipo de cambio"
-        size="sm"
+        size="md"
       >
         <DollarInputs
           hideHeading

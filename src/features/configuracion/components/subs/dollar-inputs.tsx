@@ -1,10 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, Check, DollarSign } from 'lucide-react'
+import { Loader2, Check, DollarSign, Share2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Field } from '@/components/ui/ui'
 import { updateDollarRates } from '@/features/configuracion/actions/settings-actions'
+import { formatGapPercent } from '@/features/configuracion/lib/rate-card-image'
+import { RateCardShareView } from '@/features/configuracion/components/subs/rate-card-share-view'
 
 /**
  * `panel`: widget lateral (el original). `hero`: elemento principal de una
@@ -14,6 +15,49 @@ import { updateDollarRates } from '@/features/configuracion/actions/settings-act
  * contrato con `updateDollarRates` son idénticos en ambas escalas.
  */
 export type DollarInputsScale = 'panel' | 'hero'
+
+/** Input con el prefijo "Bs" dentro del recuadro — mismo patrón que
+ * `AffixInput` en `cotizaciones/china/.../catalog-vehicle-modal.tsx`, pero
+ * local: es privado en ese archivo, así que se replica en vez de importar
+ * entre features (ver "Dirección de dependencia" en CLAUDE.md). */
+function RateField({
+  label,
+  name,
+  value,
+  onChange,
+}: {
+  label: string
+  name: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <div className="min-w-0">
+      <label
+        htmlFor={name}
+        className="mb-1 block text-xs font-semibold tracking-wide text-(--color-ink-faint) uppercase"
+      >
+        {label}
+      </label>
+      <div className="relative min-w-0">
+        <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-(--color-ink-faint)">
+          Bs
+        </span>
+        <input
+          id={name}
+          name={name}
+          type="number"
+          step="0.01"
+          min="0.01"
+          required
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="input min-w-0 w-full pl-9 text-[19px] font-semibold tabular"
+        />
+      </div>
+    </div>
+  )
+}
 
 export function DollarInputs({
   initialOfficial,
@@ -43,14 +87,12 @@ export function DollarInputs({
   const [blue, setBlue] = useState(String(initialBlue))
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState(false)
+  const [view, setView] = useState<'edit' | 'share'>('edit')
 
   const blueLabel =
     exchangeMode === 'unified' ? 'Dólar unificado' : 'Dólar paralelo'
 
   const hero = scale === 'hero'
-  const inputClass = hero
-    ? 'input h-auto py-3 text-2xl font-semibold tabular sm:text-3xl'
-    : 'input'
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -69,6 +111,16 @@ export function DollarInputs({
     onSaved?.()
   }
 
+  if (view === 'share') {
+    return (
+      <RateCardShareView
+        oficial={Number(official)}
+        paralelo={Number(blue)}
+        onBack={() => setView('edit')}
+      />
+    )
+  }
+
   return (
     <div className={hero ? 'space-y-4' : 'space-y-3'}>
       {!hideHeading && (
@@ -84,51 +136,55 @@ export function DollarInputs({
           )}
         </div>
       )}
-      <form
-        onSubmit={handleSubmit}
-        className={`grid grid-cols-2 ${hero ? 'gap-4' : 'gap-3'}`}
-      >
-        <Field label="Dólar oficial">
-          <input
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <div className={`grid grid-cols-2 ${hero ? 'gap-4' : 'gap-3'}`}>
+          <RateField
+            label="Dólar oficial"
             name="quote_official_dollar"
-            type="number"
-            step="0.01"
-            min="0.01"
-            className={inputClass}
             value={official}
-            onChange={(e) => setOfficial(e.target.value)}
-            required
+            onChange={setOfficial}
           />
-        </Field>
-        <Field label={blueLabel}>
-          <input
+          <RateField
+            label={blueLabel}
             name="quote_blue_dollar"
-            type="number"
-            step="0.01"
-            min="0.01"
-            className={inputClass}
             value={blue}
-            onChange={(e) => setBlue(e.target.value)}
-            required
+            onChange={setBlue}
           />
-        </Field>
-        <div className="col-span-2">
-          <button
-            type="submit"
-            disabled={saving}
-            className={`btn btn-copper w-full ${hero ? '' : 'btn-sm'}`}
-          >
-            {saving ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : done ? (
-              <Check size={14} />
-            ) : (
-              <DollarSign size={14} />
-            )}
-            {done ? 'Guardado' : 'Actualizar tipo de cambio'}
-          </button>
         </div>
+
+        <div className="flex items-center justify-between rounded-lg bg-(--color-surface-2) px-3 py-2 text-sm">
+          <span className="text-(--color-ink-faint)">
+            Brecha entre oficial y paralelo
+          </span>
+          <span className="font-semibold tabular">
+            {formatGapPercent(Number(official), Number(blue))}
+          </span>
+        </div>
+
+        <button
+          type="submit"
+          disabled={saving}
+          className={`btn btn-copper w-full ${hero ? '' : 'btn-sm'}`}
+        >
+          {saving ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : done ? (
+            <Check size={14} />
+          ) : (
+            <DollarSign size={14} />
+          )}
+          {done ? 'Guardado' : 'Actualizar tipo de cambio'}
+        </button>
       </form>
+
+      <button
+        type="button"
+        onClick={() => setView('share')}
+        className={`btn btn-secondary w-full ${hero ? '' : 'btn-sm'}`}
+      >
+        <Share2 size={14} />
+        Compartir con clientes
+      </button>
     </div>
   )
 }
