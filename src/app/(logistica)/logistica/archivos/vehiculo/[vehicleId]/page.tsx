@@ -66,7 +66,7 @@ export default async function VehicleFilesPage({
           { label: 'Logística', href: '/logistica' },
           {
             label: 'Archivos',
-            href: `/logistica/archivos${buildFilesQueryString(sp)}`,
+            href: `/logistica/archivos/carpetas${buildFilesQueryString(sp)}`,
           },
           { label: title, href: null },
         ]}

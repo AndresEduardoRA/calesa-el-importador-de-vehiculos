@@ -64,7 +64,7 @@ export default async function DocumentTypeFilesPage({
           { label: 'Logística', href: '/logistica' },
           {
             label: 'Archivos',
-            href: `/logistica/archivos${buildFilesQueryString(sp, { por: 'tipo' })}`,
+            href: `/logistica/archivos/carpetas${buildFilesQueryString(sp, { por: 'tipo' })}`,
           },
           { label: documentType.name, href: null },
         ]}

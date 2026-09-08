@@ -35,11 +35,8 @@ export interface LogisticsNavGroup {
  * `navRespaldo`). El agrupamiento, el orden y el copy salen de ahí tal cual;
  * los colores, de los tokens del repo.
  *
- * **Un ítem del prototipo sigue sin número a propósito** (ver
- * `getLogisticsNavBadges`): Archivos. Su `14` es «falta y bloquea», una cifra
- * que hoy no existe —la construye G9— y un `0` inventado se leería como «no
- * hay nada que hacer». El de la Bandeja ya existe: es la suma de sus cuatro
- * grupos, o sea el mismo número que su subtítulo.
+ * El badge de Archivos (`files`, G9) es la suma de sus tres grupos visibles —
+ * mismo criterio que el de la Bandeja (`inbox`), que es la suma de sus cuatro.
  *
  * Vive en `lib/` y no junto a la sidebar porque lo consumen las dos puntas: el
  * `<aside>` de escritorio y el cajón de móvil.
@@ -84,7 +81,12 @@ export const LOGISTICS_NAV: LogisticsNavGroup[] = [
   {
     label: 'Respaldo',
     items: [
-      { href: '/logistica/archivos', label: 'Archivos', icon: Files },
+      {
+        href: '/logistica/archivos',
+        label: 'Archivos',
+        icon: Files,
+        badge: 'files',
+      },
       { href: '/logistica/medicion', label: 'Medición', icon: BarChart3 },
     ],
   },

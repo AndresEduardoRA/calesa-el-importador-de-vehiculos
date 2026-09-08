@@ -1,156 +1,121 @@
-import { FolderOpen, Lock, Truck } from 'lucide-react'
+import Link from 'next/link'
+import { permanentRedirect } from 'next/navigation'
+import { CheckCheck, FolderOpen } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
-import { FilterShell } from '@/components/ui/filters'
-import { PaginationBar } from '@/components/ui/pagination'
-import { FolderGrid, FilesGroupBySwitch } from '@/features/logistica/components'
-import { buildFilesQueryString } from '@/features/logistica/lib/files-filters'
+import { DocumentTaskGroup } from '@/features/logistica/components/document-tasks'
+import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import {
-  buildLogisticsFilterGroups,
-  LOGISTICS_SORT,
-} from '@/features/logistica/lib/logistics-filters'
-import { getLogisticsFilterOptions } from '@/features/logistica/queries/logistics-filter-options'
-import {
-  filterDocumentTypes,
-  getFilesDocumentTypes,
-  getVehicleFileFolders,
-} from '@/features/logistica/queries/logistics-files'
-import { LOGISTICS_LIST_PAGE_SIZE } from '@/features/logistica/queries/logistics-vehicles-list'
+  getDocumentTasks,
+  DOCUMENT_TASK_ROWS_SHOWN,
+} from '@/features/logistica/queries/document-tasks'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * Raíz del explorador de archivos: carpetas por criterio, un solo nivel, hoja =
- * grilla. Mismo vocabulario de URL que `/logistica/fase/[stateId]` (`?por=`
- * para el criterio, `?page=` para la página), para que toda la sección se
- * navegue igual.
+ * Archivos por tareas → `/logistica/archivos` (§B.7 y §D/G9 del rediseño v2).
  *
- * El índice es `vehicle_documents`, nunca `storage.objects`: listar Storage
- * directamente saltearía la RLS de la tabla, que es lo único que recorta los
- * documentos por vehículo.
+ * **Corrección de partida, verificada antes de escribir esta fase.** G0 no
+ * llegó a mover el explorador de carpetas: hasta este commit,
+ * `archivos/page.tsx` SEGUÍA siendo el explorador completo. Esta fase lo
+ * mueve ella misma a `archivos/carpetas/` (sin tocar su lógica) y deja acá la
+ * vista por tareas — no es una precondición que ya estuviera cumplida.
  *
- * Las dos ramas filtran cosas distintas y por eso montan el panel distinto: por
- * vehículo se filtran vehículos (el mismo esquema y la misma memoria que el
- * resto de `/logistica`), y por tipo se lista un catálogo de decenas de filas
- * al que solo le aplica el buscador.
+ * **El `?por=` viejo redirige** (308, mismo molde que `panel/page.tsx`): hasta
+ * este commit la raíz *era* el explorador, así que un bookmark con
+ * `?por=vehiculo` o `?por=tipo` apuntando acá tiene que seguir llevando al
+ * explorador, ahora en `/logistica/archivos/carpetas`.
  */
-export default async function LogisticsFilesPage({
+export default async function LogisticsFilesTasksPage({
   searchParams,
 }: {
   searchParams: Promise<FilterSearchParams>
 }) {
   const sp = await searchParams
-  const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
-  const por = sp.por === 'tipo' ? 'tipo' : 'vehiculo'
 
-  const filterOptions =
-    por === 'vehiculo' ? await getLogisticsFilterOptions() : null
+  if (sp.por != null) {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(sp)) {
+      if (value != null) {
+        params.set(key, value)
+      }
+    }
+    const qs = params.toString()
+    permanentRedirect(
+      qs
+        ? `/logistica/archivos/carpetas?${qs}`
+        : '/logistica/archivos/carpetas',
+    )
+  }
+
+  const [permissions, data] = await Promise.all([
+    getLogisticsPermissions(),
+    getDocumentTasks(),
+  ])
 
   return (
     <section className="section space-y-6">
       <PageHeader
         title="Archivos"
-        subtitle="Documentos del ciclo logístico: carpetas por vehículo, o por tipo de documento."
+        subtitle={
+          data.countsFailed
+            ? 'No se pudieron contar los documentos pendientes. Los grupos de abajo pueden estar incompletos.'
+            : 'Los documentos del ciclo, ordenados por lo que le falta al vehículo — no por carpeta.'
+        }
       />
 
-      <FilterShell
-        storageKey={por === 'vehiculo' ? 'logistica' : 'logistica-tipos'}
-        searchPlaceholder={
-          por === 'vehiculo'
-            ? 'Buscar por lote, nombre o VIN…'
-            : 'Buscar tipo de documento…'
-        }
-        groups={filterOptions ? buildLogisticsFilterGroups(filterOptions) : []}
-        {...(por === 'vehiculo' ? { sort: LOGISTICS_SORT } : {})}
-        toolbarExtra={<FilesGroupBySwitch por={por} />}
-      >
-        {por === 'tipo' ? (
-          <CarpetasPorTipo sp={sp} />
-        ) : (
-          <CarpetasPorVehiculo sp={sp} page={page} />
-        )}
-      </FilterShell>
+      {data.total === 0 ? (
+        <DocumentTasksEmptyState nonBlockingResting={data.nonBlockingResting} />
+      ) : (
+        <div className="flex flex-col gap-5.5">
+          {data.groups.map((group) => (
+            <DocumentTaskGroup
+              key={group.id}
+              group={group}
+              rowsShown={DOCUMENT_TASK_ROWS_SHOWN}
+              canWriteDocuments={permissions.canWriteDocuments}
+            />
+          ))}
+        </div>
+      )}
+
+      <div className="flex items-center gap-2 border-t border-(--color-line) pt-4.5 text-[12.5px] text-(--color-ink-faint)">
+        <FolderOpen size={14} className="shrink-0 text-(--color-ink-faint)" />
+        <span className="flex-1">
+          Si buscás un archivo concreto y no una tarea, están agrupados por
+          vehículo y por tipo.
+        </span>
+        <Link
+          href="/logistica/archivos/carpetas"
+          className="inline-flex h-8 shrink-0 items-center rounded-lg border border-(--color-line) bg-(--color-surface-2) px-3 text-[12.5px] font-semibold text-(--color-ink-soft) transition-colors hover:bg-(--color-paper-soft)"
+        >
+          Ver carpetas
+        </Link>
+      </div>
     </section>
   )
 }
 
-async function CarpetasPorVehiculo({
-  sp,
-  page,
+/**
+ * "Una respuesta, no un hueco" — mismo criterio que `InboxEmptyState` (G6): si
+ * hay documentos opcionales ausentes (`falta-no-bloqueante`, los 5 no
+ * bloqueantes de G3), se dice, en vez de mostrar una pantalla en blanco que no
+ * distingue "no hay nada" de "no hay nada URGENTE".
+ */
+function DocumentTasksEmptyState({
+  nonBlockingResting,
 }: {
-  sp: FilterSearchParams
-  page: number
+  nonBlockingResting: number
 }) {
-  const { folders, total, hasAnyAccessibleVehicle } =
-    await getVehicleFileFolders(sp, page)
-
-  if (total === 0) {
-    return !hasAnyAccessibleVehicle ? (
-      <EmptyState
-        icon={<Lock size={32} />}
-        title="Sin acceso a la logística"
-        description="Todavía no tenés vehículos de logística asignados: solo ves el avance de vehículos vinculados a tus clientes o que registraste vos."
-      />
-    ) : (
-      <EmptyState
-        icon={<Truck size={32} />}
-        title="Sin vehículos con este filtro"
-        description="Ajustá los filtros, o esperá a que haya movimiento en la cadena logística."
-      />
-    )
-  }
-
   return (
-    <>
-      <FolderGrid
-        items={folders.map((f) => ({
-          href: `/logistica/archivos/vehiculo/${f.vehicleId}${buildFilesQueryString(sp)}`,
-          label: f.label,
-          // Un vehículo sin archivos se muestra igual: descartarlo después de
-          // contar dejaría páginas de tres tarjetas y un total que miente.
-          caption:
-            f.fileCount === 0
-              ? 'Sin archivos'
-              : `${f.fileCount} archivo${f.fileCount === 1 ? '' : 's'}`,
-        }))}
-      />
-      <PaginationBar
-        page={page}
-        pageSize={LOGISTICS_LIST_PAGE_SIZE}
-        total={total}
-        searchParams={sp}
-        basePath="/logistica/archivos"
-      />
-    </>
-  )
-}
-
-async function CarpetasPorTipo({ sp }: { sp: FilterSearchParams }) {
-  const types = filterDocumentTypes(await getFilesDocumentTypes(), sp.q)
-
-  if (types.length === 0) {
-    return (
-      <EmptyState
-        icon={<FolderOpen size={32} />}
-        title="Sin tipos de documento"
-        description="No hay tipos activos con ese nombre. El catálogo se gestiona desde Configuración."
-      />
-    )
-  }
-
-  return (
-    <>
-      <FolderGrid
-        items={types.map((t) => ({
-          href: `/logistica/archivos/tipo/${t.id}${buildFilesQueryString(sp)}`,
-          label: t.name,
-        }))}
-      />
-      <p className="pt-1 text-[11px] leading-relaxed text-(--color-ink-faint)">
-        Las carpetas por tipo no muestran cuántos archivos tienen: contarlos
-        sería una consulta sobre todos los documentos del sistema por cada tipo.
-        La cifra real aparece dentro de cada carpeta.
-      </p>
-    </>
+    <EmptyState
+      icon={<CheckCheck size={32} />}
+      title="Todo al día"
+      {...(nonBlockingResting > 0
+        ? {
+            description: `${nonBlockingResting} documento${nonBlockingResting === 1 ? '' : 's'} opcional${nonBlockingResting === 1 ? '' : 'es'} sigue${nonBlockingResting === 1 ? '' : 'n'} sin cargar, sin bloquear nada.`,
+          }
+        : {})}
+    />
   )
 }

@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getChainSummary } from './chain-summary'
 import { getOverdueDeclarationsCount } from './customs-tax-status'
 import { getDailyInboxCounts } from './daily-inbox'
+import { getDocumentTaskCounts } from './document-tasks'
 import type { LogisticsFilters } from '../lib/logistics-filters'
 
 /** Sin ningún filtro: el badge cuenta la sección entera, no lo que el usuario
@@ -27,6 +28,8 @@ export interface LogisticsNavBadges {
   shipments: number | null
   /** Declaraciones con el plazo de tributos vencido y sin pagar. */
   overdueDeclarations: number | null
+  /** Los tres grupos visibles de Archivos por tareas, sumados (G9). */
+  files: number | null
 }
 
 /**
@@ -55,18 +58,17 @@ export interface LogisticsNavBadges {
  * silenciosos de la partición (fase jubilada, y sin nada pendiente) quedan
  * fuera del badge a propósito: no esperan nada de nadie.
  *
- * **Un badge del prototipo sigue faltando a propósito, con `null` y no con
- * `0`:** el `14` de Archivos es «falta y bloquea», que hoy no existe
- * (`logistics-files.ts` explica por qué no hay conteo por tipo de documento).
- * Un cero inventado se lee como «no hay nada que hacer», que es justo lo
- * contrario de lo que ese badge quiere decir — y por eso `inbox` también es
- * `null`, y no `0`, cuando el agregado falla.
+ * **El badge de Archivos (G9) es la suma de sus tres grupos visibles**, con la
+ * misma disciplina que el de la Bandeja: sale de `getDocumentTaskCounts()`,
+ * que agrega en SQL (`logistics_document_task_summary()`), y es `null` — no
+ * `0` — cuando el agregado falla, porque un cero inventado se lee como «no hay
+ * nada que hacer».
  */
 export const getLogisticsNavBadges = cache(
   async (): Promise<LogisticsNavBadges> => {
     const supabase = await createClient()
 
-    const [inbox, summary, shipments, overdue] = await Promise.all([
+    const [inbox, summary, shipments, overdue, files] = await Promise.all([
       getDailyInboxCounts(),
       getChainSummary(NO_FILTERS),
       supabase.from('shipments').select('id', { count: 'exact', head: true }),
@@ -77,6 +79,7 @@ export const getLogisticsNavBadges = cache(
       // que pinta cada fila de la tabla. Por eso el badge no puede decir "3
       // vencidas" mientras una de esas tres muestra `Pagado el 12 jul`.
       getOverdueDeclarationsCount(supabase),
+      getDocumentTaskCounts(),
     ])
 
     return {
@@ -84,6 +87,7 @@ export const getLogisticsNavBadges = cache(
       chain: summary.reduce((n, row) => n + row.vehicleCount, 0),
       shipments: shipments.error ? null : (shipments.count ?? 0),
       overdueDeclarations: overdue,
+      files: files?.total ?? null,
     }
   },
 )

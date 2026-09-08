@@ -25,7 +25,8 @@
     "verify:appraisal-report": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-appraisal-report.ts",
     "verify:chain-scale": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-chain-scale.ts",
     "verify:inbox": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-inbox-partition.ts",
-    "verify:customs-tax": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-customs-tax.ts"
+    "verify:customs-tax": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-customs-tax.ts",
+    "verify:document-tasks": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-document-tasks.ts"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": [

@@ -6853,6 +6853,56 @@ export type Database = {
           vehicles: number
         }[]
       }
+      logistics_document_task_facts: {
+        Args: { p_scoped?: boolean }
+        Returns: {
+          current_state_color: string
+          current_state_id: string
+          current_state_name: string
+          doc_status: string
+          document_id: string
+          document_type_id: string
+          document_type_name: string
+          is_blocking: boolean
+          notes: string
+          reference_at: string
+          target_state_id: string
+          target_state_name: string
+          uploaded_by: string
+          vehicle_id: string
+          vehicle_lot: string
+          vehicle_name: string
+        }[]
+      }
+      logistics_document_task_rows: {
+        Args: { p_limit?: number; p_scoped?: boolean }
+        Returns: {
+          current_state_color: string
+          current_state_id: string
+          current_state_name: string
+          doc_status: string
+          document_id: string
+          document_type_id: string
+          document_type_name: string
+          is_blocking: boolean
+          notes: string
+          reference_at: string
+          target_state_id: string
+          target_state_name: string
+          uploaded_by: string
+          vehicle_id: string
+          vehicle_lot: string
+          vehicle_name: string
+        }[]
+      }
+      logistics_document_task_summary: {
+        Args: { p_scoped?: boolean }
+        Returns: {
+          doc_status: string
+          is_blocking: boolean
+          item_count: number
+        }[]
+      }
       logistics_inbox_facts: {
         Args: { p_eta_warn_days?: number; p_scoped?: boolean; p_today?: string }
         Returns: {
