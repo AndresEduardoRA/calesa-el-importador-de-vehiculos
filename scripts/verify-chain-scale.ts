@@ -37,6 +37,18 @@
  *      Un vehículo en esa diferencia entraría en las filas del asesor y no en
  *      sus documentos, y contaría 0 aprobados sin decirlo. Hoy da 0; el assert
  *      lo fija ahí para que no crezca en silencio.
+ *   7. `getAdminOperations` (Deuda abierta §2.1) — el mismo control/RPC de los
+ *      checks 1-2, aplicado a SU propio path. Antes de 20260908130000 hacía
+ *      CINCO `.in('vehicle_id', <200 uuids>)`; el más ancho de los cinco (el
+ *      `select` con la relación anidada más larga) se mide, se confirma que
+ *      HOY pasa a VEHICLE_SCAN_LIMIT = 200 pero por poco, y se ubica por
+ *      bisección el N exacto en el que ese mismo path revienta con 414 —
+ *      «revienta con crecimiento normal, sin aviso» dejar de ser una
+ *      afirmación y pasar a ser un número. El camino nuevo
+ *      (`logistics_admin_operations_facts`) se prueba al mismo volumen que el
+ *      resto del script: responde 200, sus conteos y sus columnas (estado,
+ *      documentos, embarque, declaración) coinciden con un oráculo SQL
+ *      independiente, y el tamaño de la request no crece con el escaneo.
  *
  * Todo lo que inserta lleva `lot LIKE 'ZZ414-%'` y se borra en el `finally`,
  * incluidos los `audit_logs` que dispara el trigger de `vehicles`. El script
@@ -184,6 +196,36 @@ async function headCount(
   })
   const range = res.headers.get('content-range') ?? '*/0'
   return Number(range.split('/')[1] ?? 0)
+}
+
+interface AdminOpsFactRow {
+  vehicle_id: string
+  current_state_id: string
+  state_entered_at: string
+  pending_docs_count: number
+  approved_document_type_ids: string[]
+  shipment_id: string | null
+  shipment_reference: string | null
+  shipment_status: string | null
+  declaration_id: string | null
+  declaration_dui_number: string | null
+  total_in_phase: number
+}
+
+async function adminOperationsFacts(
+  jwt: string,
+  scanLimit: number,
+): Promise<{ status: number; rows: AdminOpsFactRow[] }> {
+  const res = await fetch(
+    `${BASE}/rest/v1/rpc/logistics_admin_operations_facts`,
+    {
+      method: 'POST',
+      headers: { ...headers(jwt), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_scan_limit: scanLimit }),
+    },
+  )
+  const rows = res.ok ? ((await res.json()) as AdminOpsFactRow[]) : []
+  return { status: res.status, rows }
 }
 
 let failed = false
@@ -432,6 +474,196 @@ async function main() {
       'vehículos dentro de las filas del asesor pero fuera de sus documentos',
       `${divergence} (contarían 0 aprobados sin decirlo)`,
     )
+
+    // ── 7. `getAdminOperations` (Deuda abierta §2.1) ────────────────────────
+    console.log('\n7. `getAdminOperations` — su propio camino viejo, medido:')
+    // VEHICLE_SCAN_LIMIT en dashboard/queries/admin-operations.ts. No se
+    // importa desde ahí (es una const privada del módulo): se repite acá,
+    // como ya hace este mismo script con el resto de los números medidos.
+    const ADMIN_SCAN_LIMIT = 200
+
+    const boardStateIds = psql(`
+      select string_agg(id::text, ',') from public.vehicle_states
+       where is_logistics_phase and is_active and not is_final`).split(',')
+
+    // Los cinco `.in('vehicle_id', <ids>)` que hacía admin-operations.ts antes
+    // de 20260908130000, reconstruidos con el MISMO `select` y los MISMOS
+    // filtros — no una aproximación.
+    const adminQueryShapes: {
+      name: string
+      build: (idsN: string) => string
+    }[] = [
+      {
+        name: 'vehicle_state_history (última entrada a fase)',
+        build: (idsN) =>
+          `${BASE}/rest/v1/vehicle_state_history?select=vehicle_id,to_state_id,changed_at&vehicle_id=in.(${idsN})&to_state_id=in.(${boardStateIds.join(',')})&order=changed_at.desc`,
+      },
+      {
+        name: 'vehicle_documents (pendientes)',
+        build: (idsN) =>
+          `${BASE}/rest/v1/vehicle_documents?select=vehicle_id&status=eq.uploaded&vehicle_id=in.(${idsN})&deleted_at=is.null`,
+      },
+      {
+        name: 'vehicle_documents (aprobados)',
+        build: (idsN) =>
+          `${BASE}/rest/v1/vehicle_documents?select=vehicle_id,document_type_id&status=eq.approved&vehicle_id=in.(${idsN})&deleted_at=is.null`,
+      },
+      {
+        name: 'shipment_vehicles (embarque activo)',
+        build: (idsN) =>
+          `${BASE}/rest/v1/shipment_vehicles?select=vehicle_id,shipment:shipments(id,reference,status,departure_at,eta,arrived_at)&vehicle_id=in.(${idsN})&removed_at=is.null`,
+      },
+      {
+        name: 'customs_declaration_vehicles (declaración activa)',
+        build: (idsN) =>
+          `${BASE}/rest/v1/customs_declaration_vehicles?select=vehicle_id,declaration:customs_declarations(id,dui_number,aforo_channel,tax_due_date)&vehicle_id=in.(${idsN})&removed_at=is.null`,
+      },
+    ]
+    const urlAt = (shape: (typeof adminQueryShapes)[number], n: number) =>
+      shape.build(ids.slice(0, n).join(','))
+
+    // 7a. A N = ADMIN_SCAN_LIMIT (el tope real de hoy): las cinco tienen que
+    // pasar — «no está roto hoy» — y se mide cuán cerca del techo está cada
+    // una, en vez de asumir el 92 % estimado en la Deuda abierta.
+    console.log(`\n7a. Las cinco, a N = ${ADMIN_SCAN_LIMIT} (el tope de hoy):`)
+    let widest = adminQueryShapes[0]!
+    let widestBytes = 0
+    for (const shape of adminQueryShapes) {
+      const url = urlAt(shape, ADMIN_SCAN_LIMIT)
+      const res = await fetch(url, { headers: headers(owner) })
+      const bytes = lineLength(url)
+      if (bytes > widestBytes) {
+        widestBytes = bytes
+        widest = shape
+      }
+      check(
+        res.status === 200,
+        shape.name,
+        `HTTP ${res.status}, ${bytes} bytes (${((bytes / 8192) * 100).toFixed(0)} % de ~8 KiB)`,
+      )
+    }
+    console.log(
+      `   La más ancha: "${widest.name}" — ${widestBytes} bytes a N=${ADMIN_SCAN_LIMIT}.`,
+    )
+
+    // 7b. La más ancha, por bisección — mismo método que el check 1. Ubica el
+    // N exacto en el que ESTA query (no la de getDocumentCoverage) revienta.
+    console.log(
+      '\n7b. Esa misma query, por bisección — ¿en qué N revienta de verdad?',
+    )
+    const adminPasses = async (n: number) =>
+      (await fetch(urlAt(widest, n), { headers: headers(owner) })).status ===
+      200
+
+    let aLo = 1
+    let aHi = ids.length
+    while (aLo + 1 < aHi) {
+      const mid = Math.floor((aLo + aHi) / 2)
+      if (await adminPasses(mid)) {
+        aLo = mid
+      } else {
+        aHi = mid
+      }
+    }
+    const aOkBytes = lineLength(urlAt(widest, aLo))
+    const aFailBytes = lineLength(urlAt(widest, aHi))
+    check(
+      !(await adminPasses(aHi)) && (await adminPasses(aLo)),
+      `el límite de "${widest.name}" cae entre ${aLo} y ${aHi} uuids`,
+      `${aOkBytes} bytes pasan, ${aFailBytes} no`,
+    )
+    check(
+      aHi > ADMIN_SCAN_LIMIT,
+      `ADMIN_SCAN_LIMIT = ${ADMIN_SCAN_LIMIT} sobrevive hoy`,
+      `pero al ${((ADMIN_SCAN_LIMIT / aHi) * 100).toFixed(0)} % del techo real (${aHi} uuids) — «revienta con crecimiento normal, sin aviso» deja de ser una frase y pasa a ser este número`,
+    )
+
+    // 7c. Control a volumen fabricado: la misma query, con TODO lo fabricado
+    // en la fase más cargada, tiene que dar 414 — es la prueba de que el
+    // camino viejo no escala, no solo que está cerca del borde.
+    console.log(
+      '\n7c. Control — la misma query a volumen fabricado, tiene que reventar:',
+    )
+    const bigOldRes = await fetch(urlAt(widest, ids.length), {
+      headers: headers(owner),
+    })
+    check(
+      bigOldRes.status === 414,
+      `"${widest.name}" con ${ids.length} uuids → HTTP ${bigOldRes.status}`,
+      'si ADMIN_SCAN_LIMIT creciera a ese tamaño (o el filtro dejara pasar más), esta query rompía el panel del admin en silencio',
+    )
+
+    // 7d. Camino nuevo — el RPC, bien por encima del techo viejo (~206 uuids
+    // de 7b). `p_scan_limit = 900` se queda corto de `busiestPhase` (1503)
+    // A PROPÓSITO: PostgREST tiene su propio techo, `db-max-rows` (1000, la
+    // misma cota que ya citan `logistics_document_task_rows` y
+    // `logistics_inbox_rows`), y esta función devuelve UN RENGLÓN POR
+    // VEHÍCULO —no agrega como esas dos—, así que es la primera de las cuatro
+    // RPC de Decisión 7 que puede chocar contra esa cota. 900 prueba que el
+    // camino nuevo aguanta ~4,4× el techo viejo sin error y sin recorte por
+    // debajo de lo pedido; el escalón de 1000 se mide aparte, como techo
+    // conocido y no como bug.
+    console.log(
+      '\n7d. Camino nuevo — logistics_admin_operations_facts(), bien por encima del techo viejo:',
+    )
+    const midScanLimit = 900
+    const { status: midStatus, rows: midRows } = await adminOperationsFacts(
+      owner,
+      midScanLimit,
+    )
+    check(
+      midStatus === 200,
+      `HTTP ${midStatus}`,
+      `p_scan_limit=${midScanLimit}`,
+    )
+    check(
+      midRows.length === midScanLimit,
+      `devuelve exactamente las ${midScanLimit} filas pedidas`,
+      `RPC=${midRows.length} — ${(midScanLimit / 206).toFixed(1)}× el techo viejo (§7b) sin error`,
+    )
+    check(
+      midRows.every((r) => r.current_state_id === busiestPhase),
+      'todas de la fase fabricada (la más reciente por updated_at)',
+    )
+    check(
+      midRows[0]?.total_in_phase === inChain,
+      'total_in_phase sigue exacto aunque LIMIT recorte las filas — es un agregado aparte, no depende de cuántas filas vuelven',
+      `RPC=${midRows[0]?.total_in_phase} BD=${inChain}`,
+    )
+    const midReqBody = JSON.stringify({ p_scan_limit: midScanLimit })
+    check(
+      midReqBody.length < 100,
+      'la request es de tamaño constante: el argumento es un entero, no una lista de ids',
+      `${midReqBody.length} bytes, independientes de los ${ids.length} vehículos fabricados`,
+    )
+
+    // 7d-bis. El techo NUEVO, documentado y no confundido con un bug: por
+    // encima de `db-max-rows` PostgREST corta el conjunto de filas sin dar
+    // error — igual que le pasaría a CUALQUIER función que devuelva un
+    // renglón por vehículo, no una particularidad de esta. Es mucho más alto
+    // (1000) y mucho más visible (una GUC de Postgres, no un buffer de nginx
+    // adivinado por bisección) que el ~206 de §7b, así que no hace falta
+    // cerrarlo en esta tanda — se dimensiona igual que §2.2-§2.4.
+    console.log(
+      '\n7d-bis. Por encima de 1000, PostgREST corta con db-max-rows (techo nuevo, no un bug):',
+    )
+    const overCapLimit = inChain + 10
+    const { status: overCapStatus, rows: overCapRows } =
+      await adminOperationsFacts(owner, overCapLimit)
+    check(
+      overCapStatus === 200,
+      `p_scan_limit=${overCapLimit} (> db-max-rows) sigue dando HTTP ${overCapStatus}, nunca 414`,
+    )
+    check(
+      overCapRows.length === 1000,
+      'PostgREST corta en 1000 filas exactas, sin error',
+      `RPC=${overCapRows.length}`,
+    )
+    check(
+      overCapRows[0]?.total_in_phase === inChain,
+      'y total_in_phase SIGUE diciendo la verdad (2053), así que scanTruncated no miente aunque PostgREST haya recortado más de lo pedido',
+      `RPC=${overCapRows[0]?.total_in_phase} BD=${inChain}`,
+    )
   } finally {
     // ── Limpieza ───────────────────────────────────────────────────────────
     console.log('\nLimpieza:')
@@ -449,13 +681,104 @@ async function main() {
     )
   }
 
+  // ── 7e. Paridad contra un oráculo SQL, sobre un vehículo real ─────────────
+  // A propósito DESPUÉS de la limpieza: con los 2000 fabricados todavía en la
+  // base, cualquier `p_scan_limit` alcanzable queda dominado por ellos (son
+  // más recientes por `updated_at`) y un vehículo real del seed no entra en
+  // ningún `p_scan_limit` razonable. Sin fabricados, el escaneo por defecto
+  // (200) cubre sobrado los ~53 vehículos reales de la cadena.
+  console.log(
+    '\n7e. Paridad contra un oráculo SQL, sobre un vehículo real (post-limpieza):',
+  )
+  const sampleVehicleId = psql(`
+    select v.id from public.vehicles v
+     join public.vehicle_states vs on vs.id = v.current_state_id
+     join public.shipment_vehicles sv
+       on sv.vehicle_id = v.id and sv.removed_at is null
+    where vs.is_logistics_phase and vs.is_active and not vs.is_final
+      and exists (
+        select 1 from public.vehicle_documents vd
+         where vd.vehicle_id = v.id and vd.status = 'approved' and vd.deleted_at is null)
+    order by v.id
+    limit 1`)
+  const oracle = psqlScript(`
+    \\set ON_ERROR_STOP on
+    select
+      coalesce(h.changed_at, v.created_at)::text as state_entered_at,
+      (select count(*) from public.vehicle_documents vd
+        where vd.vehicle_id = v.id and vd.status = 'uploaded' and vd.deleted_at is null) as pending_docs_count,
+      (select count(distinct vd.document_type_id) from public.vehicle_documents vd
+        where vd.vehicle_id = v.id and vd.status = 'approved' and vd.deleted_at is null) as approved_types_count,
+      sv.shipment_id::text as shipment_id,
+      coalesce(cv.declaration_id::text, '') as declaration_id
+    from public.vehicles v
+    left join lateral (
+      select hh.changed_at from public.vehicle_state_history hh
+       where hh.vehicle_id = v.id and hh.to_state_id = v.current_state_id
+       order by hh.changed_at desc limit 1) h on true
+    left join lateral (
+      select ssv.shipment_id from public.shipment_vehicles ssv
+       where ssv.vehicle_id = v.id and ssv.removed_at is null limit 1) sv on true
+    left join lateral (
+      select ccv.declaration_id from public.customs_declaration_vehicles ccv
+       where ccv.vehicle_id = v.id and ccv.removed_at is null limit 1) cv on true
+    where v.id = '${sampleVehicleId}'::uuid;`)
+  const [
+    oracleStateEnteredAt,
+    oraclePendingDocs,
+    oracleApprovedTypesCount,
+    oracleShipmentId,
+    oracleDeclarationId,
+  ] = oracle.split('|')
+  const { rows: sampleRows } = await adminOperationsFacts(
+    await signIn('owner@importadora.bo'),
+    200,
+  )
+  const sampleRow = sampleRows.find((r) => r.vehicle_id === sampleVehicleId)
+  check(
+    sampleRow != null,
+    `el vehículo de muestra (${sampleVehicleId}) aparece en el RPC`,
+  )
+  check(
+    // Mismo instante, dos formatos de texto: PostgREST serializa ISO
+    // (`T…+00:00`) y `psql -At` da el formato nativo de Postgres
+    // (`… +00`) — se comparan como fecha, no como string.
+    sampleRow?.state_entered_at != null &&
+      oracleStateEnteredAt != null &&
+      new Date(sampleRow.state_entered_at).getTime() ===
+        new Date(oracleStateEnteredAt).getTime(),
+    'state_entered_at coincide con el oráculo',
+    `RPC=${sampleRow?.state_entered_at} oráculo=${oracleStateEnteredAt}`,
+  )
+  check(
+    String(sampleRow?.pending_docs_count) === oraclePendingDocs,
+    'pending_docs_count coincide',
+    `RPC=${sampleRow?.pending_docs_count} oráculo=${oraclePendingDocs}`,
+  )
+  check(
+    String(sampleRow?.approved_document_type_ids.length) ===
+      oracleApprovedTypesCount,
+    'la cantidad de tipos de documento aprobados coincide',
+    `RPC=${sampleRow?.approved_document_type_ids.length} oráculo=${oracleApprovedTypesCount}`,
+  )
+  check(
+    sampleRow?.shipment_id === oracleShipmentId,
+    'shipment_id (embarque activo) coincide',
+    `RPC=${sampleRow?.shipment_id} oráculo=${oracleShipmentId}`,
+  )
+  check(
+    (sampleRow?.declaration_id ?? '') === oracleDeclarationId,
+    'declaration_id (declaración activa) coincide',
+    `RPC=${sampleRow?.declaration_id} oráculo=${oracleDeclarationId}`,
+  )
+
   console.log()
   if (failed) {
     console.log('✗ FALLÓ.')
     process.exit(1)
   }
   console.log(
-    `✓ OK — con ${N_IN_ONE_PHASE} vehículos en UNA fase, la forma vieja revienta con 414 y el RPC responde exacto. El conteo por fase coincide con el de PostgREST en ${'6'} combinaciones de filtros, y el asesor ve solo su alcance.`,
+    `✓ OK — con ${N_IN_ONE_PHASE} vehículos en UNA fase, la forma vieja revienta con 414 y el RPC responde exacto. El conteo por fase coincide con el de PostgREST en ${'6'} combinaciones de filtros, el asesor ve solo su alcance, y el camino viejo de getAdminOperations (§2.1) revienta al mismo volumen mientras logistics_admin_operations_facts() responde exacto contra un oráculo SQL.`,
   )
 }
 

@@ -6782,6 +6782,30 @@ export type Database = {
         Args: { p_lead_id: string; p_ref_code: string }
         Returns: string
       }
+      logistics_admin_operations_facts: {
+        Args: { p_scan_limit?: number }
+        Returns: {
+          approved_document_type_ids: string[]
+          created_at: string
+          current_state_id: string
+          declaration_aforo_channel: string
+          declaration_dui_number: string
+          declaration_id: string
+          declaration_tax_due_date: string
+          lot: string
+          name: string
+          pending_docs_count: number
+          shipment_arrived_at: string
+          shipment_departure_at: string
+          shipment_eta: string
+          shipment_id: string
+          shipment_reference: string
+          shipment_status: string
+          state_entered_at: string
+          total_in_phase: number
+          vehicle_id: string
+        }[]
+      }
       logistics_chain_scope: {
         Args: {
           p_aforo?: string[]

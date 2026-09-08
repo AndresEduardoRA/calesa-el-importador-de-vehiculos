@@ -268,7 +268,8 @@ INSERT INTO public.ports (id, name, code, country, city, address, latitude, long
   ('a1000000-0000-0000-0000-000000000004', 'Port of Long Beach',    'USLGB', 'Estados Unidos','Long Beach',   '925 Harbor Plaza, Long Beach, CA',        33.754200, -118.216100, true, '#f97316', 'Salida de la costa oeste. Subastas de California y Nevada.', '00000000-0000-0000-0000-000000000001'),
   ('a1000000-0000-0000-0000-000000000005', 'Port of Savannah',      'USSAV', 'Estados Unidos','Savannah',     '2 Main St, Garden City, GA',              32.130600, -81.147800, true,  '#fb923c', 'Salida de la costa este. Subastas de Georgia, Florida y las Carolinas.', '00000000-0000-0000-0000-000000000001'),
   ('a1000000-0000-0000-0000-000000000006', 'Port of Houston',       'USHOU', 'Estados Unidos','Houston',      '111 East Loop N, Houston, TX',            29.746400, -95.267800, true,  '#fdba74', 'Salida del golfo. Subastas de Texas.', '00000000-0000-0000-0000-000000000001'),
-  ('a1000000-0000-0000-0000-000000000007', 'Puerto de San Antonio', 'CLSAI', 'Chile',         'San Antonio',  'Av. Ramón Barros Luco, San Antonio',     -33.593400, -71.612300, false, '#94a3b8', 'Deshabilitado: no se opera por acá desde 2025. Queda para consultar el histórico.', '00000000-0000-0000-0000-000000000001');
+  ('a1000000-0000-0000-0000-000000000007', 'Puerto de San Antonio', 'CLSAI', 'Chile',         'San Antonio',  'Av. Ramón Barros Luco, San Antonio',     -33.593400, -71.612300, false, '#94a3b8', 'Deshabilitado: no se opera por acá desde 2025. Queda para consultar el histórico.', '00000000-0000-0000-0000-000000000001')
+ON CONFLICT (id) DO NOTHING;
 
 
 -- =============================================================================
@@ -285,7 +286,8 @@ INSERT INTO public.contact_categories (id, name, description, sort_order, create
   ('a2000000-0000-0000-0000-000000000003', 'Chapería / taller',  'Talleres de reparación y preparación.', 30, '00000000-0000-0000-0000-000000000001'),
   ('a2000000-0000-0000-0000-000000000004', 'Grúa / transporte',  'Grúas, plataformas y transporte terrestre.', 40, '00000000-0000-0000-0000-000000000001'),
   ('a2000000-0000-0000-0000-000000000005', 'Warehouse / patio',  'Patios de consolidación y almacenaje.', 50, '00000000-0000-0000-0000-000000000001'),
-  ('a2000000-0000-0000-0000-000000000006', 'Subasta',            'Casas de subasta de origen.', 60, '00000000-0000-0000-0000-000000000001');
+  ('a2000000-0000-0000-0000-000000000006', 'Subasta',            'Casas de subasta de origen.', 60, '00000000-0000-0000-0000-000000000001')
+ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.contact_companies (id, name, relation, city, country, address, phone, email, notes, visibility, owner_id) VALUES
   ('a3000000-0000-0000-0000-000000000001', 'Mediterranean Shipping Company', 'company',      'Iquique',     'Chile',          'Av. Arturo Prat 1250, of. 802', '+56 57 241 5500', 'ops.iquique@mscbo.example',   'Naviera principal. Zarpes semanales desde Long Beach.',                        'shared',  '00000000-0000-0000-0000-000000000001'),
@@ -299,7 +301,8 @@ INSERT INTO public.contact_companies (id, name, relation, city, country, address
   ('a3000000-0000-0000-0000-000000000009', 'Copart Inc.',                    'company',      'Dallas',      'Estados Unidos', '14185 Dallas Pkwy, Suite 300',  '+1 972 555 0100', 'support@copart.example',      'Casa de subasta. La mayoría del inventario sale de acá.',                      'shared',  '00000000-0000-0000-0000-000000000001'),
   ('a3000000-0000-0000-0000-000000000010', 'IAAI',                           'company',      'Westchester','Estados Unidos',  '2 Westbrook Corporate Ctr',     '+1 708 555 0155', 'support@iaai.example',        'Segunda casa de subasta.',                                                     'shared',  '00000000-0000-0000-0000-000000000001'),
   ('a3000000-0000-0000-0000-000000000011', 'Transportes Altiplano',          'both',         'Oruro',       'Bolivia',        'Av. 6 de Octubre 1890',         '+591 2 527 3344', 'cargas@altiplano.example',    'Tramo terrestre Iquique–Santa Cruz. Trabaja con plataforma para 3 unidades.',  'shared',  '00000000-0000-0000-0000-000000000002'),
-  ('a3000000-0000-0000-0000-000000000012', 'Detailing Premium SCZ',          'company',      'Santa Cruz',  'Bolivia',        'Av. Roca y Coronado 780',       '+591 3 344 9911', 'hola@detailingscz.example',   'Alistamiento final antes de entregar: limpieza, pulido, detalles.',            'private', '00000000-0000-0000-0000-000000000003');
+  ('a3000000-0000-0000-0000-000000000012', 'Detailing Premium SCZ',          'company',      'Santa Cruz',  'Bolivia',        'Av. Roca y Coronado 780',       '+591 3 344 9911', 'hola@detailingscz.example',   'Alistamiento final antes de entregar: limpieza, pulido, detalles.',            'private', '00000000-0000-0000-0000-000000000003')
+ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.contact_company_categories (company_id, category_id) VALUES
   ('a3000000-0000-0000-0000-000000000001', 'a2000000-0000-0000-0000-000000000001'),
@@ -313,7 +316,8 @@ INSERT INTO public.contact_company_categories (company_id, category_id) VALUES
   ('a3000000-0000-0000-0000-000000000009', 'a2000000-0000-0000-0000-000000000006'),
   ('a3000000-0000-0000-0000-000000000010', 'a2000000-0000-0000-0000-000000000006'),
   ('a3000000-0000-0000-0000-000000000011', 'a2000000-0000-0000-0000-000000000004'),
-  ('a3000000-0000-0000-0000-000000000012', 'a2000000-0000-0000-0000-000000000003');
+  ('a3000000-0000-0000-0000-000000000012', 'a2000000-0000-0000-0000-000000000003')
+ON CONFLICT (company_id, category_id) DO NOTHING;
 
 INSERT INTO public.contact_people (id, company_id, full_name, position, relation, phone, email, notes, sort_order) VALUES
   ('a4000000-0000-0000-0000-000000000001', 'a3000000-0000-0000-0000-000000000001', 'Rodrigo Alcayaga', 'Ejecutivo de cuenta',      'company', '+56 9 7766 1100', 'r.alcayaga@mscbo.example',    'Confirma espacio de bodega. Responde rápido por WhatsApp.', 10),
@@ -324,7 +328,8 @@ INSERT INTO public.contact_people (id, company_id, full_name, position, relation
   ('a4000000-0000-0000-0000-000000000006', 'a3000000-0000-0000-0000-000000000006', 'Mike Donnelly',    'Dispatcher',               'company', '+1 562 555 0143', 'mike@gpacific.example',       'Coordina el retiro. Solo habla inglés.', 10),
   ('a4000000-0000-0000-0000-000000000007', 'a3000000-0000-0000-0000-000000000008', 'Paola Vega',       'Encargada de bodega',      'company', '+56 9 3322 7788', 'p.vega@zofri.example',        'Confirma ingreso al galpón y días de estadía.', 10),
   ('a4000000-0000-0000-0000-000000000008', 'a3000000-0000-0000-0000-000000000011', 'Freddy Mamani',    'Dueño',                    'both',    '+591 7 3344 2211', 'f.mamani@altiplano.example', 'Se le paga en bolivianos, siempre al contado.', 10),
-  ('a4000000-0000-0000-0000-000000000009', 'a3000000-0000-0000-0000-000000000012', 'Gabriela Áñez',    'Encargada',                'company', '+591 7 5566 3344', 'g.anez@detailingscz.example', 'Alistamiento final. Entrega en 48 h.', 10);
+  ('a4000000-0000-0000-0000-000000000009', 'a3000000-0000-0000-0000-000000000012', 'Gabriela Áñez',    'Encargada',                'company', '+591 7 5566 3344', 'g.anez@detailingscz.example', 'Alistamiento final. Entrega en 48 h.', 10)
+ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.contact_person_categories (person_id, category_id) VALUES
   ('a4000000-0000-0000-0000-000000000001', 'a2000000-0000-0000-0000-000000000001'),
@@ -335,7 +340,8 @@ INSERT INTO public.contact_person_categories (person_id, category_id) VALUES
   ('a4000000-0000-0000-0000-000000000006', 'a2000000-0000-0000-0000-000000000004'),
   ('a4000000-0000-0000-0000-000000000007', 'a2000000-0000-0000-0000-000000000005'),
   ('a4000000-0000-0000-0000-000000000008', 'a2000000-0000-0000-0000-000000000004'),
-  ('a4000000-0000-0000-0000-000000000009', 'a2000000-0000-0000-0000-000000000003');
+  ('a4000000-0000-0000-0000-000000000009', 'a2000000-0000-0000-0000-000000000003')
+ON CONFLICT (person_id, category_id) DO NOTHING;
 
 
 -- =============================================================================
@@ -362,7 +368,8 @@ INSERT INTO public.tax_vehicle_types (id, label, ga, iva, ice, sort_order, is_ac
   ('a5100000-0000-0000-0000-000000000008', 'Bus / minibús',                    0.050000, 0.149400, NULL,     80, true,  '00000000-0000-0000-0000-000000000001', ARRAY[]::public.catalog_body_style[],                                              ARRAY[]::public.catalog_fuel_type[]),
   -- Caso borde: fila desactivada. Solo la ven admin/owner (includeInactive).
   -- utv/atv solo aparecen acá: sin cobertura fiscal activa a propósito.
-  ('a5100000-0000-0000-0000-000000000009', 'Cuadratrack / UTV (derogado 2025)',0.100000, 0.149400, 0.180000, 90, false, '00000000-0000-0000-0000-000000000001', ARRAY['utv','atv']::public.catalog_body_style[],                                  ARRAY[]::public.catalog_fuel_type[]);
+  ('a5100000-0000-0000-0000-000000000009', 'Cuadratrack / UTV (derogado 2025)',0.100000, 0.149400, 0.180000, 90, false, '00000000-0000-0000-0000-000000000001', ARRAY['utv','atv']::public.catalog_body_style[],                                  ARRAY[]::public.catalog_fuel_type[])
+ON CONFLICT (id) DO NOTHING;
 
 -- year_offset = años de antigüedad respecto del año en curso (0 = del año).
 INSERT INTO public.tax_ice_brackets (id, year_offset, displacement, ice, sort_order, is_active, created_by) VALUES
@@ -379,7 +386,8 @@ INSERT INTO public.tax_ice_brackets (id, year_offset, displacement, ice, sort_or
   ('a5200000-0000-0000-0000-000000000011', 4, '2001 a 3000 cc',       0.180000, 110, true, '00000000-0000-0000-0000-000000000001'),
   ('a5200000-0000-0000-0000-000000000012', 4, 'Más de 3000 cc',       0.250000, 120, true, '00000000-0000-0000-0000-000000000001'),
   ('a5200000-0000-0000-0000-000000000013', 6, 'Cualquier cilindrada', 0.100000, 130, true, '00000000-0000-0000-0000-000000000001'),
-  ('a5200000-0000-0000-0000-000000000014', 8, 'Cualquier cilindrada', 0.080000, 140, true, '00000000-0000-0000-0000-000000000001');
+  ('a5200000-0000-0000-0000-000000000014', 8, 'Cualquier cilindrada', 0.080000, 140, true, '00000000-0000-0000-0000-000000000001')
+ON CONFLICT (id) DO NOTHING;
 
 
 -- =============================================================================
@@ -393,7 +401,8 @@ INSERT INTO public.tax_ice_brackets (id, year_offset, displacement, ice, sort_or
 INSERT INTO public.transport_routes (id, key, name, origins, note, sort_order, is_active, created_by) VALUES
   ('a6000000-0000-0000-0000-000000000001', 'usa_chile',   'USA → Chile (marítimo)',        ARRAY['California','Nevada','Arizona','Texas','Georgia','Florida'], 'Flete marítimo hasta Iquique. No incluye el tramo terrestre a Bolivia.', 10, true, '00000000-0000-0000-0000-000000000001'),
   ('a6000000-0000-0000-0000-000000000002', 'usa_bolivia', 'USA → Bolivia (puerta a puerta)', ARRAY['California','Nevada','Texas','Georgia','Florida'],          'Marítimo + terrestre hasta Santa Cruz, con nacionalización aparte.', 20, true, '00000000-0000-0000-0000-000000000001'),
-  ('a6000000-0000-0000-0000-000000000003', 'china',       'China → Bolivia',                 ARRAY['Shanghái','Guangzhou','Qingdao'],                            'Consolidado en contenedor 40 HQ. El precio se reparte por unidad.', 30, true, '00000000-0000-0000-0000-000000000001');
+  ('a6000000-0000-0000-0000-000000000003', 'china',       'China → Bolivia',                 ARRAY['Shanghái','Guangzhou','Qingdao'],                            'Consolidado en contenedor 40 HQ. El precio se reparte por unidad.', 30, true, '00000000-0000-0000-0000-000000000001')
+ON CONFLICT (id) DO NOTHING;
 
 -- body_styles: mapeo a resolveTransportRate (configuracion/lib/tax-transport-resolver.ts).
 -- camion/tracto_camion solo están cubiertos por la fila inactiva "Furgón" de
@@ -416,7 +425,8 @@ INSERT INTO public.transport_rates (route_id, category, office_price, client_pri
   ('a6000000-0000-0000-0000-000000000003', 'Triciclo de carga',        310.00,   470.00, 40, true,  ARRAY['utv','atv']::public.catalog_body_style[]),
   -- Caso borde: tarifa desactivada, para probar el filtro is_active. También
   -- es la única cobertura de camion/tracto_camion en toda la tabla.
-  ('a6000000-0000-0000-0000-000000000003', 'Furgón (descontinuado)',  1400.00,  1750.00, 50, false, ARRAY['camion','tracto_camion']::public.catalog_body_style[]);
+  ('a6000000-0000-0000-0000-000000000003', 'Furgón (descontinuado)',  1400.00,  1750.00, 50, false, ARRAY['camion','tracto_camion']::public.catalog_body_style[])
+ON CONFLICT (route_id, category) DO NOTHING;
 
 
 -- =============================================================================
@@ -429,7 +439,8 @@ INSERT INTO public.catalog_categories (id, name, description, sort_order, is_act
   ('a7000000-0000-0000-0000-000000000002', 'SUV y camionetas',      'SUV eléctricas, híbridas y a combustión.', 20, true, '00000000-0000-0000-0000-000000000001'),
   ('a7000000-0000-0000-0000-000000000003', 'Motos y triciclos',     'Motocicletas eléctricas y triciclos de carga.', 30, true, '00000000-0000-0000-0000-000000000001'),
   ('a7000000-0000-0000-0000-000000000004', 'Maquinaria ligera',     'Montacargas, minicargadores y utilitarios de patio.', 40, true, '00000000-0000-0000-0000-000000000001'),
-  ('a7000000-0000-0000-0000-000000000005', 'Descontinuados',        'Modelos que ya no se traen. Se mantiene para consultar el histórico.', 90, false, '00000000-0000-0000-0000-000000000001');
+  ('a7000000-0000-0000-0000-000000000005', 'Descontinuados',        'Modelos que ya no se traen. Se mantiene para consultar el histórico.', 90, false, '00000000-0000-0000-0000-000000000001')
+ON CONFLICT (id) DO NOTHING;
 
 
 -- =============================================================================
@@ -449,7 +460,8 @@ INSERT INTO public.lead_tags (id, owner_id, name, color) VALUES
   ('a8000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000005', 'Sin presupuesto',   '#6b7280'),
   ('a8000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000008', 'Flota corporativa', '#0891b2'),
   ('a8000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000008', 'Contado',           '#16a34a'),
-  ('a8000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000001', 'VIP',               '#c026d3');
+  ('a8000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000001', 'VIP',               '#c026d3')
+ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.help_links (id, owner_id, name, url, sort_order, created_by) VALUES
   ('a9000000-0000-0000-0000-000000000001', NULL, 'Copart — búsqueda de lotes',      'https://www.copart.com/lotSearchResults', 10, '00000000-0000-0000-0000-000000000001'),
@@ -458,12 +470,14 @@ INSERT INTO public.help_links (id, owner_id, name, url, sort_order, created_by) 
   ('a9000000-0000-0000-0000-000000000004', NULL, 'Tipo de cambio BCB',              'https://www.bcb.gob.bo',                  40, '00000000-0000-0000-0000-000000000001'),
   ('a9000000-0000-0000-0000-000000000005', NULL, 'Tracking MSC',                    'https://www.msc.com/track-a-shipment',    50, '00000000-0000-0000-0000-000000000001'),
   ('a9000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000003', 'Mi planilla de comisiones', 'https://docs.google.com/spreadsheets', 10, '00000000-0000-0000-0000-000000000003'),
-  ('a9000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000004', 'Comparador de autos eléctricos', 'https://ev-database.org', 10, '00000000-0000-0000-0000-000000000004');
+  ('a9000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000004', 'Comparador de autos eléctricos', 'https://ev-database.org', 10, '00000000-0000-0000-0000-000000000004')
+ON CONFLICT (id) DO NOTHING;
 
 -- Caso borde: un usuario oculta dos de los enlaces globales.
 INSERT INTO public.help_link_hidden (link_id, user_id) VALUES
   ('a9000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000004'),
-  ('a9000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000005');
+  ('a9000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000005')
+ON CONFLICT (link_id, user_id) DO NOTHING;
 
 -- -----------------------------------------------------------------------------
 -- 6. lead_origins
@@ -485,6 +499,7 @@ INSERT INTO public.lead_origins (key, label, color, icon_name, sort_order) VALUE
   ('youtube',      'YouTube',      '#ff0000', 'FaYoutube',       5),
   ('referido',     'Referido',     '#7c3aed', 'FaUserGroup',     6),
   ('paracaidista', 'Paracaidista', '#0891b2', 'FaPersonFalling', 7),
-  ('web',          'Sitio web',    '#12527E', 'FaGlobe',         8);
+  ('web',          'Sitio web',    '#12527E', 'FaGlobe',         8)
+ON CONFLICT (key) DO NOTHING;
 
 COMMIT;

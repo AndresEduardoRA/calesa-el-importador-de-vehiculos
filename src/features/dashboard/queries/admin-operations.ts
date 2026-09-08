@@ -71,7 +71,12 @@ export interface AdminOperationsData {
 
 // Universo escaneado. Cota dura deliberada: `getOperationsBoardData` no tiene
 // ningún `.limit()` y este panel no puede heredar ese costo. Si se excede, la
-// UI lo avisa y remite al tablero completo en /logistica.
+// UI lo avisa y remite al tablero completo en /logistica. Va como argumento de
+// `logistics_admin_operations_facts()` (Decisión 7): antes de 20260908130000
+// alimentaba un `.order().limit()` en TypeScript y CINCO `.in('vehicle_id',
+// <200 uuids>)` de seguimiento, que sobrevivían por poco y por casualidad
+// contra el techo de ~8 KiB de línea de request de §E.5 — ver el COMMENT de
+// esa función. El RPC resuelve el universo en SQL; acá solo queda el tope.
 const VEHICLE_SCAN_LIMIT = 200
 // Filas devueltas tras derivar las señales y ordenar por severidad en memoria.
 // Los vehículos sin ninguna señal se descartan: acá solo entra lo que pasa algo.
@@ -164,124 +169,51 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
   }
   const stateById = new Map(states.map((s) => [s.id, s]))
 
-  const [{ data: settings }, { count: totalInPhase }] = await Promise.all([
-    supabase
-      .from('app_settings')
-      .select(
-        'logistics_stale_days_default, logistics_eta_warn_days, logistics_tax_due_warn_days',
-      )
-      .eq('id', 1)
-      .maybeSingle(),
-    supabase
-      .from('vehicles')
-      .select('id', { count: 'exact', head: true })
-      .is('deleted_at', null)
-      .in('current_state_id', stateIds),
-  ])
+  const [{ data: settings }, { data: transitionsRaw }, { data: requirements }] =
+    await Promise.all([
+      supabase
+        .from('app_settings')
+        .select(
+          'logistics_stale_days_default, logistics_eta_warn_days, logistics_tax_due_warn_days',
+        )
+        .eq('id', 1)
+        .maybeSingle(),
+      // Acotado a las 12 fases de tablero (~12 uuids): no es el `.in()` que
+      // reventaba §E.5, ese era el de 200 ids de vehículo que absorbió el RPC.
+      supabase
+        .from('vehicle_state_transitions')
+        .select('from_state_id, to_state_id')
+        .in('from_state_id', stateIds)
+        .in('to_state_id', stateIds),
+      supabase
+        .from('vehicle_state_requirements')
+        .select(
+          'state_id, document_type_id, document_type:document_types(name)',
+        )
+        .in('state_id', stateIds)
+        .eq('is_blocking', true),
+    ])
 
   const staleDefault =
     settings?.logistics_stale_days_default ?? STALE_DAYS_FALLBACK
   const etaWarnDays = settings?.logistics_eta_warn_days ?? 3
   const taxWarnDays = settings?.logistics_tax_due_warn_days ?? 3
 
-  const { data: vehiclesRaw } = await supabase
-    .from('vehicles')
-    .select('id, lot, name, current_state_id, created_at')
-    .is('deleted_at', null)
-    .in('current_state_id', stateIds)
-    .order('updated_at', { ascending: false })
-    .limit(VEHICLE_SCAN_LIMIT)
-
-  const vehicles = vehiclesRaw ?? []
-  const scanTruncated = (totalInPhase ?? 0) > vehicles.length
-  if (vehicles.length === 0) {
-    return { ...empty, scanTruncated }
-  }
-  const vehicleIds = vehicles.map((v) => v.id)
-
-  const { data: transitionsRaw } = await supabase
-    .from('vehicle_state_transitions')
-    .select('from_state_id, to_state_id')
-    .in('from_state_id', stateIds)
-    .in('to_state_id', stateIds)
-
-  const [
-    { data: history },
-    { data: pendingDocs },
-    { data: approvedDocs },
-    { data: requirements },
-    { data: shipmentLinks },
-    { data: customsLinks },
-  ] = await Promise.all([
-    supabase
-      .from('vehicle_state_history')
-      .select('vehicle_id, to_state_id, changed_at')
-      .in('vehicle_id', vehicleIds)
-      .in('to_state_id', stateIds)
-      .order('changed_at', { ascending: false }),
-    supabase
-      .from('vehicle_documents')
-      .select('vehicle_id')
-      .in('vehicle_id', vehicleIds)
-      .eq('status', 'uploaded')
-      .is('deleted_at', null),
-    supabase
-      .from('vehicle_documents')
-      .select('vehicle_id, document_type_id')
-      .in('vehicle_id', vehicleIds)
-      .eq('status', 'approved')
-      .is('deleted_at', null),
-    supabase
-      .from('vehicle_state_requirements')
-      .select('state_id, document_type_id, document_type:document_types(name)')
-      .in('state_id', stateIds)
-      .eq('is_blocking', true),
-    supabase
-      .from('shipment_vehicles')
-      .select(
-        'vehicle_id, shipment:shipments(id, reference, status, departure_at, eta, arrived_at)',
-      )
-      .in('vehicle_id', vehicleIds)
-      .is('removed_at', null),
-    supabase
-      .from('customs_declaration_vehicles')
-      .select(
-        'vehicle_id, declaration:customs_declarations(id, dui_number, aforo_channel, tax_due_date)',
-      )
-      .in('vehicle_id', vehicleIds)
-      .is('removed_at', null),
-  ])
-
-  // Última entrada al estado ACTUAL de cada vehículo. No alcanza con la fila
-  // más reciente: si `current_state_id` se reasignó por fuera de
-  // `change_vehicle_state()`, esa fila puede apuntar a un estado viejo. Mismo
-  // criterio (y misma caída a `created_at`) que `operations-board.ts`.
-  const currentStateByVehicle = new Map(
-    vehicles.map((v) => [v.id, v.current_state_id]),
+  // El universo (hasta VEHICLE_SCAN_LIMIT vehículos en fase de tablero, los
+  // más recientemente actualizados primero) y sus hechos ya unidos —estado,
+  // entrada a fase, documentos pendientes/aprobados, embarque y declaración
+  // activos— resueltos en SQL. Ver el COMMENT de la función para el porqué:
+  // reemplaza cinco `.in('vehicle_id', <200 uuids>)` que sobrevivían por poco
+  // y por casualidad contra el techo de línea de request de §E.5.
+  const { data: factsRaw } = await supabase.rpc(
+    'logistics_admin_operations_facts',
+    { p_scan_limit: VEHICLE_SCAN_LIMIT },
   )
-  const lastEntryByVehicle = new Map<string, string>()
-  for (const row of history ?? []) {
-    if (
-      !lastEntryByVehicle.has(row.vehicle_id) &&
-      row.to_state_id === currentStateByVehicle.get(row.vehicle_id)
-    ) {
-      lastEntryByVehicle.set(row.vehicle_id, row.changed_at)
-    }
-  }
-
-  const pendingCountByVehicle = new Map<string, number>()
-  for (const row of pendingDocs ?? []) {
-    pendingCountByVehicle.set(
-      row.vehicle_id,
-      (pendingCountByVehicle.get(row.vehicle_id) ?? 0) + 1,
-    )
-  }
-
-  const approvedTypesByVehicle = new Map<string, Set<string>>()
-  for (const row of approvedDocs ?? []) {
-    const set = approvedTypesByVehicle.get(row.vehicle_id) ?? new Set<string>()
-    set.add(row.document_type_id)
-    approvedTypesByVehicle.set(row.vehicle_id, set)
+  const facts = factsRaw ?? []
+  const totalInPhase = facts[0]?.total_in_phase ?? 0
+  const scanTruncated = totalInPhase > facts.length
+  if (facts.length === 0) {
+    return { ...empty, scanTruncated }
   }
 
   const requirementsByState = new Map<
@@ -305,34 +237,6 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
     transitionsFrom.set(t.from_state_id, set)
   }
 
-  const shipmentByVehicle = new Map<string, AdminAlertShipment>()
-  for (const link of shipmentLinks ?? []) {
-    const s = firstOf(link.shipment)
-    if (s) {
-      shipmentByVehicle.set(link.vehicle_id, {
-        id: s.id,
-        reference: s.reference,
-        status: s.status,
-        departureAt: s.departure_at,
-        eta: s.eta,
-        arrivedAt: s.arrived_at,
-      })
-    }
-  }
-
-  const customsByVehicle = new Map<string, AdminAlertCustoms>()
-  for (const link of customsLinks ?? []) {
-    const d = firstOf(link.declaration)
-    if (d) {
-      customsByVehicle.set(link.vehicle_id, {
-        id: d.id,
-        duiNumber: d.dui_number,
-        aforoChannel: d.aforo_channel,
-        taxDueDate: d.tax_due_date,
-      })
-    }
-  }
-
   const now = Date.now()
   const etaCeiling = now + etaWarnDays * MS_PER_DAY
   const etaFloor = now - PAST_WINDOW_DAYS * MS_PER_DAY
@@ -342,28 +246,44 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
 
   const rows: AdminAlertRow[] = []
 
-  for (const v of vehicles) {
-    if (!v.current_state_id) {
+  for (const f of facts) {
+    if (!f.current_state_id) {
       continue
     }
-    const state = stateById.get(v.current_state_id)
+    const state = stateById.get(f.current_state_id)
     if (!state) {
       continue
     }
 
-    const daysInState = daysSince(lastEntryByVehicle.get(v.id) ?? v.created_at)
-    const shipment = shipmentByVehicle.get(v.id) ?? null
-    const customs = customsByVehicle.get(v.id) ?? null
+    const daysInState = daysSince(f.state_entered_at ?? f.created_at)
+    const shipment: AdminAlertShipment | null = f.shipment_id
+      ? {
+          id: f.shipment_id,
+          reference: f.shipment_reference,
+          status: f.shipment_status ?? '',
+          departureAt: f.shipment_departure_at,
+          eta: f.shipment_eta,
+          arrivedAt: f.shipment_arrived_at,
+        }
+      : null
+    const customs: AdminAlertCustoms | null = f.declaration_id
+      ? {
+          id: f.declaration_id,
+          duiNumber: f.declaration_dui_number,
+          aforoChannel: f.declaration_aforo_channel,
+          taxDueDate: f.declaration_tax_due_date,
+        }
+      : null
 
     // Depende-de. Se itera solo sobre destinos que SÍ tienen transición
     // configurada, así que `computeTransitionBlock` únicamente puede devolver
     // `Falta: …` — su otra rama ('Sin transición configurada…') es inalcanzable
     // por acá, igual que en `operations-board.ts`.
-    const approvedTypes = approvedTypesByVehicle.get(v.id) ?? new Set<string>()
+    const approvedTypes = new Set(f.approved_document_type_ids ?? [])
     const blockedReasons: Record<string, string> = {}
-    for (const toStateId of transitionsFrom.get(v.current_state_id) ?? []) {
+    for (const toStateId of transitionsFrom.get(f.current_state_id) ?? []) {
       const reason = computeTransitionBlock({
-        fromStateId: v.current_state_id,
+        fromStateId: f.current_state_id,
         toStateId,
         transitionsFrom,
         requirementsByState,
@@ -415,10 +335,10 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
     }
 
     rows.push({
-      vehicleId: v.id,
-      lot: v.lot,
-      name: v.name,
-      stateId: v.current_state_id,
+      vehicleId: f.vehicle_id,
+      lot: f.lot,
+      name: f.name,
+      stateId: f.current_state_id,
       stateName: state.name,
       stateColor: state.color,
       daysInState,
@@ -426,7 +346,7 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
       shipment,
       customs,
       blockedReasons,
-      pendingDocsCount: pendingCountByVehicle.get(v.id) ?? 0,
+      pendingDocsCount: f.pending_docs_count ?? 0,
       signals,
       severity: signals.reduce((sum, s) => sum + SEVERITY_WEIGHT[s.kind], 0),
     })
