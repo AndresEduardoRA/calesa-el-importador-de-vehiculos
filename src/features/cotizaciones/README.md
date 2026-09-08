@@ -552,7 +552,10 @@ El header (arriba de la grilla) tiene el badge verde de versión publicada, un
 badge ámbar con el conteo de cambios sin publicar (sólo si hay), y
 «Descartar» — un reset puramente local (`setValues(baseParams)`, sin action
 ni request), distinto de «Revertir» en el historial, que sí publica una
-versión nueva.
+versión nueva. El **modelo de versionado** en sí (por qué `params jsonb`,
+draft único por origen, qué significa revertir) está en
+[`docs/DECISIONES.md`](../../../docs/DECISIONES.md#2026-08-27--el-modelo-de-fórmulas-versionadas-params-jsonb-un-borrador-por-origen-revertir-es-publicar-una-copia)
+— no se repite acá.
 
 Las tablas de ayuda (`tax_vehicle_types`, `tax_ice_brackets`,
 `transport_rates`) se editan inline dentro de su propio modal —`TaxModal`,

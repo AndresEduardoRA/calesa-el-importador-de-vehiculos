@@ -7,8 +7,8 @@ Ver [ESTADO.md](ESTADO.md) para la foto completa por feature.
 
 ## `logistica` — 4 "pendientes conocidos" de la propia README (líneas 1069–1104)
 
-El rediseño (`docs/logistica-redesign.md`) cerró F0–F13; estos son los
-límites que ese cierre aceptó a propósito, no deuda oculta:
+El rediseño cerró F0–F13; estos son los límites que ese cierre aceptó a
+propósito, no deuda oculta:
 
 - **Índice de `document_type_id` (F11)**: `/logistica/archivos/tipo/[id]` es
   un scan filtrado sobre `vehicle_documents` (no hay índice standalone por
@@ -16,8 +16,8 @@ límites que ese cierre aceptó a propósito, no deuda oculta:
 - ~~**8 de 12 fases logísticas sin documento esperado (F3/F4)**~~ **✅ RESUELTO
   en G3 (2026-09-07), y el número estaba mal**: eran **5**, no 8 — el conteo
   daba por cubiertas solo las 4 fases que tocó F3 y no sumaba las 3 que ya
-  cubrían los 6 requisitos bloqueantes previos (§0 de
-  `docs/logistica-redesign-v2.md`). La migración `20260907160000` sembró las 5
+  cubrían los 6 requisitos bloqueantes previos. La migración `20260907160000`
+  sembró las 5
   que faltaban, todas `is_blocking = false`. **Cobertura: 12/12.**
 - **Borrado seguro de documento común de embarque/DUI**
   (`src/features/logistica/README.md:1130`): pendiente de **decisión**, no de
@@ -29,8 +29,7 @@ límites que ese cierre aceptó a propósito, no deuda oculta:
   problema. ⚠ Desde G11 ese archivo **no se renderiza en ningún lado**
   (`CustomsCard` murió con G8 y `TaxDueBadge` con el drawer operativo); se
   conserva a pedido. El reemplazo vivo es `lib/tax-payment.ts`, sin el bug y
-  además consciente del pago. Ver «Deuda abierta» de
-  `docs/logistica-redesign-v2.md`.
+  además consciente del pago.
 
 Además, fuera de esa lista: **el reporte consolidado de márgenes entre
 vehículos** es "la única fase que queda sin construir" del alcance de
@@ -142,7 +141,7 @@ para una tarjeta futura) o un efecto colateral del reemplazo de
 `ConfiguracionPanel` por `ConfigHub` que nadie notó. No se toca acá — es
 código bajo `src/`, decisión de producto más que de documentación.
 
-## Fugas de visibilidad abiertas (`docs/buscador-global.md` §11)
+## Fugas de visibilidad abiertas
 
 Del inventario que se hizo para diseñar el buscador global. **F1, F2, F3 y F5
 se cerraron el 2026-08-28** (migraciones `20260828030000`, `20260828040000`,
@@ -273,8 +272,8 @@ quedó pendiente **a propósito**, no por olvido.
   resultado fuera de alcance **no se renderice tachado ni en gris** — no llega
   al cliente y punto.
 
-- **El límite auditado por sesión** (`docs/buscador-global.md` §8.2 punto 3, y
-  §10.4, que ya lo daba por opcional). Un contador en memoria por `user_id` que,
+- **El límite auditado por sesión**, que el diseño del buscador ya daba por
+  opcional. Un contador en memoria por `user_id` que,
   al superar el orden de 60 búsquedas por minuto, **no bloquea sino que registra
   en `audit_logs`** que hubo un barrido — nunca qué se buscó. No entra en la v1
   porque cuesta un valor nuevo del enum `log_action`, y ahí aplica la lección de
@@ -283,7 +282,7 @@ quedó pendiente **a propósito**, no por olvido.
   mitigación que el propio documento clasifica como «deja rastro», no «frena».
 
 - **Cotizaciones como entidad buscable.** Fuera de la v1, con el razonamiento en
-  `docs/buscador-global.md` §3.2 y en `docs/DECISIONES.md`. El orden correcto es
+  `docs/DECISIONES.md`. El orden correcto es
   llevar primero a la base el recorte que hoy vive sólo en `getQuotesList`.
 
 - **Los catálogos archivados** (`is_active = false`) no aparecen en el buscador
@@ -322,7 +321,7 @@ tres sitios equivalentes de catálogo sí lo hacen (`sanitizeTerm` en
 inventario no borrado, así que lo peor que se consigue es un filtro distinto del
 que se pidió. Por eso queda anotado y no se toca acá: es la lista de vehículos,
 no el buscador, y el buscador precisamente **no construye ningún `.or()` con el
-término** (`docs/buscador-global.md` §8.5). Hay tres formas conviviendo para el
+término**. Hay tres formas conviviendo para el
 mismo problema —escapar (1 sitio), neutralizar (3 sitios), nada (1 sitio)— y
 unificarlas es una tarea propia.
 
