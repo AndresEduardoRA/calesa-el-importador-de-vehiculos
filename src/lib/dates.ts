@@ -17,6 +17,27 @@ function parseMaybeDate(iso: string): Date {
 }
 
 /**
+ * Formats a date as "02 jul" — sin año.
+ *
+ * Para etiquetas donde el año no cabe y no aporta: el meta de cada nodo del
+ * recorrido logístico (12 nodos en una fila) y cualquier lista donde la fecha
+ * es una referencia rápida, no el dato. Cuando el año importa, `fmtDate`.
+ */
+export function fmtDayMonth(iso: string | null | undefined): string {
+  if (!iso) {
+    return '—'
+  }
+
+  const date = parseMaybeDate(iso)
+
+  if (isNaN(date.getTime())) {
+    return '—'
+  }
+
+  return formatInTimeZone(date, TZ, 'dd MMM', { locale: es })
+}
+
+/**
  * Formats a date as "02 jul 2026".
  */
 export function fmtDate(iso: string | null | undefined): string {

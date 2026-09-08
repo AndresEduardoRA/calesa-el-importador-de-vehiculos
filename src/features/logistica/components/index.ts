@@ -21,4 +21,8 @@ export { NewCustomsDeclarationButton } from './new-customs-button'
 export { LogisticaSubNav } from './sub-nav'
 export { FilesGridClient } from './files-grid-client'
 export { FilesGroupBySwitch } from './files-groupby-switch'
-export { LogisticsStepper, LogisticsMiniStepper } from './stepper'
+export {
+  LogisticsStepper,
+  LogisticsStepList,
+  LogisticsMiniStepper,
+} from './stepper'

@@ -1,12 +1,12 @@
 'use client'
 
-import { useRef } from 'react'
 import { Check, Circle, Clock, Loader2, Lock, X } from 'lucide-react'
 import { fmtDate } from '@/lib/dates'
 import type {
   VehicleDocumentRequirement,
   VehicleDocumentRow,
 } from '@/features/vehiculos/queries/vehicle-logistics'
+import { TypedUploadButton } from './typed-upload-button'
 
 type RowStatus =
   'locked' | 'empty' | 'uploading' | 'uploaded' | 'approved' | 'rejected'
@@ -31,10 +31,11 @@ function StatusIcon({ status }: { status: RowStatus }) {
 }
 
 /**
- * Una fila del checklist documental (`DocumentChecklistPanel`). Es su propio
- * componente y no un helper sin estado porque cada fila necesita su propio
- * input de archivo oculto (un `useRef` por fila) — el `documentTypeId` viene
- * fijo en el botón, nunca hay un `<select>` (2.4.2 del rediseño de logística).
+ * Una fila del checklist documental (`DocumentChecklistPanel`).
+ *
+ * El input de archivo oculto y el `documentTypeId` fijo en el botón viven en
+ * `TypedUploadButton`, compartido con la tarjeta `Ahora` de la página de
+ * logística: son el mismo gesto y tienen que aceptar los mismos formatos.
  */
 export function DocumentChecklistRow({
   requirement,
@@ -58,7 +59,6 @@ export function DocumentChecklistRow({
   onUpload: (documentTypeId: string, file: File) => void
   onReview: (id: string, status: 'approved' | 'rejected') => void
 }) {
-  const fileRef = useRef<HTMLInputElement>(null)
   const isUploading = uploadingTypeId === requirement.documentTypeId
 
   const status: RowStatus = locked
@@ -87,10 +87,6 @@ export function DocumentChecklistRow({
             : status === 'approved'
               ? `Aprobado${document?.reviewed_at ? ` · ${fmtDate(document.reviewed_at)}` : ''}`
               : `Rechazado${document?.notes ? `: ${document.notes}` : ''}`
-
-  function triggerUpload() {
-    fileRef.current?.click()
-  }
 
   return (
     <div className="flex items-center gap-3 border-b border-(--color-line)/60 py-2.5 last:border-b-0">
@@ -159,30 +155,17 @@ export function DocumentChecklistRow({
           (status === 'empty' ||
             status === 'rejected' ||
             status === 'approved') && (
-            <>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (file) {
-                    onUpload(requirement.documentTypeId, file)
-                  }
-                  e.target.value = ''
-                }}
-              />
-              <button
-                type="button"
-                onClick={triggerUpload}
-                className="btn btn-ghost btn-sm"
-              >
-                {status === 'empty' && `Subir ${requirement.documentTypeName}`}
-                {status === 'rejected' && 'Volver a subir'}
-                {status === 'approved' && 'Reemplazar'}
-              </button>
-            </>
+            <TypedUploadButton
+              documentTypeId={requirement.documentTypeId}
+              label={
+                status === 'empty'
+                  ? `Subir ${requirement.documentTypeName}`
+                  : status === 'rejected'
+                    ? 'Volver a subir'
+                    : 'Reemplazar'
+              }
+              onUpload={onUpload}
+            />
           )}
       </div>
     </div>

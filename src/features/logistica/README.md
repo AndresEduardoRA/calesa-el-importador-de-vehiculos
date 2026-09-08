@@ -85,8 +85,12 @@ logistica/
     ├── folder-grid.tsx · logistics-breadcrumb.tsx # el explorador por fase/embarque/DUI
     ├── vehicle-drawer/           #   LogisticsVehicleDrawer: el drawer operativo, ver sección de abajo
     │                             #   resumen-tab/relaciones-tab + relations/(lead-view, quote-view)
-    ├── stepper/                  #   LogisticsStepper (detalle) + LogisticsMiniStepper (ficha comercial)
+    ├── stepper/                  #   LogisticsStepper (recorrido horizontal, página del vehículo)
+    │                             #   + LogisticsStepList (acordeón vertical, tab Flujo del drawer)
+    │                             #   + LogisticsMiniStepper (tira, ficha comercial)
     │                             #   — presentacionales, sobre deriveLogisticsSteps
+    ├── vehicle-page/             #   Antes/Ahora/Después, fila de fase, Pertenece a,
+    │                             #   aviso de fase jubilada y la sección Relaciones (G5)
     ├── nav/                      #   LogisticsSidebar + LogisticsMobileNav: la nav de la sección (G0)
     ├── where-is-it/              #   ¿Dónde está?: búsqueda + tarjeta de respuesta
     ├── sub-nav.tsx               #   ⚠ LogisticaSubNav: ya no se renderiza; lo borra G11
@@ -214,7 +218,7 @@ usuario real.
 
 `components/vehicle-drawer/` — lo montan la lista y el tablero, una sola vez
 fuera del `.map()`. Cinco tabs: **Resumen** (fase, antigüedad, embarque/DUI
-activos, semáforo documental, próximas fases) · **Flujo** (`LogisticsStepper`)
+activos, semáforo documental, próximas fases) · **Flujo** (`LogisticsStepList`)
 · **Documentos** (`DocumentChecklistPanel`, con subida y revisión) ·
 **Costos** (`MarginCard`, solo si el RPC de margen devolvió algo) ·
 **Relaciones**.
@@ -281,6 +285,38 @@ rehace el ensamblado, nunca la derivación.
 
 Sesión y permisos llegan por props desde `getLogisticsDrawerContext()` — ningún
 componente del drawer consulta permisos ni compara `role` por su cuenta.
+
+## Tres steppers, un derivador
+
+`deriveLogisticsSteps` (`lib/stepper-status.ts`) es el único que decide en qué
+estado está cada fase —`completo` · `en_curso` · `bloqueado` · `sin_registro`—
+y los tres componentes que lo dibujan son presentacionales puros. La diferencia
+entre ellos es **cuánto ancho tienen**, no qué saben:
+
+| Componente             | Dónde                                          | Forma                                   |
+| ---------------------- | ---------------------------------------------- | --------------------------------------- |
+| `LogisticsStepper`     | página del vehículo                            | recorrido horizontal de 12 nodos        |
+| `LogisticsStepList`    | tab «Flujo» del drawer operativo               | acordeón vertical, con fecha por paso   |
+| `LogisticsMiniStepper` | ficha comercial (`vehiculos`), columna angosta | tira de 12 segmentos + la fase en texto |
+
+Se separaron en G5, cuando el de la página pasó a horizontal: 12 nodos en un
+panel de ~440 px son ilegibles, porque las etiquetas son el `name` completo de
+`vehicle_states` —el catálogo no tiene nombres cortos, y §B.9 del rediseño ya
+decidió que gana el catálogo— y porque el acordeón muestra por paso cosas que
+el recorrido no tiene lugar para mostrar. `LogisticsStepList` muere con el
+drawer, en G11.
+
+Los tres comparten el vocabulario (`STEP_STATUS_LABEL`, `StepIcon`, en
+`logistics-step-row.tsx`) para que «En curso» y «Bloqueado» signifiquen y se
+vean lo mismo en las tres superficies. El horizontal usa las mismas cuatro
+formas de icono a 10 px heredando el color del nodo, porque ahí el color lo
+pone el relleno.
+
+**Ningún nodo `en_curso` no es un bug.** Un vehículo en fase jubilada o fuera
+de la cadena (§E.1 del rediseño v2) tiene los 12 nodos entre `completo` y
+`sin_registro`; quien lo explica es `RetiredPhaseNotice`, por fuera del
+recorrido. Dejar los 12 en gris sin decir nada leería «no arrancó», que es
+falso para un vehículo que recorrió media cadena.
 
 ## Progreso documental: una regla, un medidor
 

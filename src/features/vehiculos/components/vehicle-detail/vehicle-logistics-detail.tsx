@@ -1,5 +1,4 @@
-import Link from 'next/link'
-import { FileStack, Lock, Ship } from 'lucide-react'
+import { Lock } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import type { ActionResult } from '@/features/vehiculos/types'
 import type {
@@ -14,37 +13,56 @@ import type {
   VehicleState,
   VehicleStateHistory,
 } from '@/types/database'
+import { approvedDocumentTypeIds } from '@/features/logistica/lib/document-progress'
 import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
+import {
+  chainStanding,
+  journeyElapsedDays,
+  remainingSteps,
+  splitPhaseRequirements,
+} from '@/features/logistica/lib/vehicle-journey'
+import { LogisticsStepper } from '@/features/logistica/components/stepper'
+import {
+  BelongsToCard,
+  PhaseBeforeCard,
+  PhaseHeaderRow,
+  PhaseNextCard,
+  PhaseNowCard,
+  RetiredPhaseNotice,
+  type PhaseSpendRow,
+} from '@/features/logistica/components/vehicle-page'
 import { VehicleStateHistoryCard } from '@/features/vehiculos/components/vehicle-detail-sections/vehicle-state-history-card'
-import { LogisticsStepper } from '@/features/logistica/components'
 import { DocumentChecklistPanel } from './document-checklist'
 import { DocumentHistoryPanel } from './document-history-panel'
 import { ExpensesPanel } from './expenses-panel'
 import { MarginCard } from './margin-card'
 
 /**
- * Cuerpo del detalle logístico de un vehículo: `LogisticsStepper` (los 12
- * pasos de la cadena, presentacional) + timeline (`vehicle_state_history` —
- * se reusa `VehicleStateHistoryCard` tal cual, debajo del stepper) +
- * embarque/declaración activos + margen real + documentos + gastos. Todo carga
- * en el bundle inicial de la página, no on-demand: son listas acotadas por
- * vehículo, no paginan.
+ * Cuerpo del detalle logístico de un vehículo, en la forma que pide el screen 4
+ * del rediseño v2: **el recorrido horizontal de 12 nodos arriba**, y debajo dos
+ * columnas cuya primera lectura son las tarjetas `Antes` · `Ahora` · `Después`.
  *
- * Era `LogisticaTab`, la cuarta tab de `/vehiculos/{id}`. Cuando ese detalle se
- * mudó a su propia página (`/logistica/vehiculo/{id}`) dejó de ser una tab, así
- * que se renombró y se movió junto a los paneles que compone
- * (`DocumentChecklistPanel`, `DocumentHistoryPanel` — antes `DocumentsPanel`,
- * dividido en F4 del rediseño de logística —, `ExpensesPanel`, `MarginCard`),
- * que ya vivían acá.
+ * Lo que cambió respecto de la versión anterior no es la información, es el
+ * orden de las preguntas. Antes esto era el inventario completo de todo lo que
+ * existe para el vehículo —12 acordeones, el historial, el margen, el checklist
+ * entero, los gastos— y "¿qué falta hoy?" había que armarla a mano leyendo
+ * cuatro paneles. Ahora esa respuesta es lo primero, y el inventario queda
+ * abajo, intacto: `DocumentChecklistPanel`, `DocumentHistoryPanel`,
+ * `ExpensesPanel` y `VehicleStateHistoryCard` se conservan tal cual.
+ *
+ * **Deriva presentación, no datos.** Todo lo que calcula sale de
+ * `lib/vehicle-journey` (puro, con test) sobre lo que `getVehicleFlow` ya
+ * trajo: ni una query nueva, ni un `.in()` sin cota. El único dato agregado es
+ * el promedio por fase, que la página pide una vez a una vista pre-agregada.
  *
  * Sigue en `features/vehiculos` y no en `features/logistica` aunque solo lo use
- * una página de logística: la dirección de dependencia entre las dos features
- * es `vehiculos → logistica`, nunca al revés (ver README de `logistica`), y lo
- * que es *por vehículo* es de `vehiculos` por diseño.
+ * una página de logística: lo que es *por vehículo* es de `vehiculos` por
+ * diseño, y `deriveLogisticsSteps`, el stepper y las tarjetas se importan desde
+ * `logistica`, que es la dirección permitida.
  *
- * Quién lo ve lo decide la página según la **perspectiva** activa (no el rol
- * real); qué puede escribir, los flags de `getLogisticsPermissions()` que bajan
- * por props. `hasAccess` es otra cosa: es el alcance por vehículo
+ * Quién lo ve lo decide la página según la **perspectiva** activa; qué puede
+ * escribir, los flags de `getLogisticsPermissions()` que bajan por props.
+ * `hasAccess` es otra cosa: es el alcance por vehículo
  * (`can_access_vehicle_logistics`), no el permiso del usuario.
  */
 export function VehicleLogisticsDetail({
@@ -53,7 +71,12 @@ export function VehicleLogisticsDetail({
   history,
   allStates,
   currentState,
+  stateEnteredAt,
+  daysInState,
+  avgDaysInCurrentPhase,
   steps,
+  targets,
+  blockedReasons,
   documents,
   documentTypes,
   requirementsByState,
@@ -65,6 +88,8 @@ export function VehicleLogisticsDetail({
   activeShipment,
   activeCustomsDeclaration,
   margin,
+  relationsAnchor,
+  relations,
   onAddExpense,
   onUpdateExpense,
   onDeleteExpense,
@@ -74,7 +99,14 @@ export function VehicleLogisticsDetail({
   history: VehicleStateHistory[]
   allStates: VehicleState[]
   currentState: VehicleState | null
+  /** `changed_at` de la entrada al estado actual. `null` si nunca se registró. */
+  stateEnteredAt: string | null
+  daysInState: number | null
+  /** Promedio de estadías cerradas de la fase actual. `null` = sin datos. */
+  avgDaysInCurrentPhase: number | null
   steps: LogisticsStep[]
+  targets: VehicleState[]
+  blockedReasons: Record<string, string>
   documents: VehicleDocumentRow[]
   documentTypes: DocumentType[]
   requirementsByState: Record<string, VehicleDocumentRequirement[]>
@@ -85,10 +117,12 @@ export function VehicleLogisticsDetail({
   canWriteExpenses: boolean
   activeShipment: { id: string; reference: string | null } | null
   activeCustomsDeclaration: { id: string; duiNumber: string | null } | null
-  /** `null` si `canReadMargin` es falso o la función no devolvió datos —
-   *  en ambos casos el bloque no se muestra (no hay estado de error propio,
-   *  ver `getVehicleMargin`). */
+  /** `null` si `canReadMargin` es falso o la función no devolvió datos. */
   margin: VehicleMargin | null
+  /** Id del ancla de la sección Relaciones, para la fila `Cliente`. */
+  relationsAnchor: string
+  /** La sub-vista de Relaciones, ya montada por la página (es cliente). */
+  relations: React.ReactNode
   onAddExpense: (fd: FormData) => Promise<ActionResult>
   onUpdateExpense: (expenseId: string, fd: FormData) => Promise<ActionResult>
   onDeleteExpense: (expenseId: string) => Promise<ActionResult>
@@ -103,43 +137,108 @@ export function VehicleLogisticsDetail({
     )
   }
 
+  const standing = chainStanding(currentState)
+  const boardStateIds = new Set(steps.map((s) => s.state.id))
+  const elapsedDays = journeyElapsedDays(history, boardStateIds)
+  const remaining = remainingSteps(steps)
+
+  const approvedTypeIds = approvedDocumentTypeIds(documents)
+  const split = splitPhaseRequirements({
+    requirements: currentState
+      ? (requirementsByState[currentState.id] ?? [])
+      : [],
+    approvedTypeIds,
+  })
+
+  // La fase completa inmediatamente anterior a la actual en el orden de la
+  // cadena. Se busca hacia atrás desde la actual y no "la última del historial"
+  // porque un vehículo puede haber retrocedido: lo que `Antes` cuenta es de
+  // dónde viene en la cadena, no cuál fue el último movimiento.
+  const currentIndex = steps.findIndex((s) => s.status === 'en_curso')
+  const previousStep =
+    currentIndex > 0
+      ? (steps
+          .slice(0, currentIndex)
+          .reverse()
+          .find((s) => s.status === 'completo') ?? null)
+      : null
+
+  // Gasto agregado por categoría — `vehicle_expenses` no tiene `state_id`, así
+  // que por fase no se puede sin inventar (ver `PhaseBeforeCard`).
+  const spendByCategory = new Map<string, number>()
+  for (const expense of expenses) {
+    spendByCategory.set(
+      expense.expense_category_name,
+      (spendByCategory.get(expense.expense_category_name) ?? 0) +
+        (expense.amount_usd ?? 0),
+    )
+  }
+  const spend: PhaseSpendRow[] = [...spendByCategory]
+    .map(([expense_category_name, amount_usd]) => ({
+      expense_category_name,
+      amount_usd,
+    }))
+    .sort((a, b) => (b.amount_usd ?? 0) - (a.amount_usd ?? 0))
+
   return (
     <div className="space-y-4">
-      {activeShipment && (
-        <Link
-          href={`/logistica/embarques?open=${activeShipment.id}`}
-          className="card flex items-center gap-2 p-3 text-sm hover:border-(--color-copper)"
-        >
-          <Ship size={15} className="shrink-0 text-(--color-copper)" />
-          <span>
-            Consolidado en el embarque{' '}
-            <span className="font-medium">
-              {activeShipment.reference ?? 'sin referencia'}
-            </span>
-          </span>
-        </Link>
-      )}
-      {activeCustomsDeclaration && (
-        <Link
-          href={`/logistica/nacionalizacion?open=${activeCustomsDeclaration.id}`}
-          className="card flex items-center gap-2 p-3 text-sm hover:border-(--color-copper)"
-        >
-          <FileStack size={15} className="shrink-0 text-(--color-copper)" />
-          <span>
-            Amparado por la declaración{' '}
-            <span className="font-medium">
-              {activeCustomsDeclaration.duiNumber ?? 'sin número de DUI'}
-            </span>
-          </span>
-        </Link>
-      )}
-      <LogisticsStepper steps={steps} />
-      <VehicleStateHistoryCard history={history} allStates={allStates} />
-      {margin && (
-        <div className="card p-5">
-          <MarginCard margin={margin} />
+      <RetiredPhaseNotice
+        standing={standing}
+        currentState={currentState}
+        daysInState={daysInState}
+      />
+
+      <LogisticsStepper
+        steps={steps}
+        daysInCurrentPhase={daysInState}
+        elapsedDays={elapsedDays}
+        remaining={remaining}
+      />
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-4">
+          <PhaseHeaderRow
+            currentState={currentState}
+            daysInState={daysInState}
+            avgDays={avgDaysInCurrentPhase}
+            blockingCount={split.blocking.length}
+            expectedCount={split.expected.length}
+          />
+
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <PhaseBeforeCard
+              previousStep={previousStep}
+              enteredAt={stateEnteredAt}
+              spend={spend}
+            />
+            <PhaseNowCard
+              vehicleId={vehicleId}
+              phaseName={currentState?.name ?? null}
+              split={split}
+              documents={documents}
+              canWrite={canWriteDocuments}
+              isInChain={standing === 'in_chain'}
+            />
+            <PhaseNextCard targets={targets} blockedReasons={blockedReasons} />
+          </div>
+
+          <VehicleStateHistoryCard history={history} allStates={allStates} />
         </div>
-      )}
+
+        <div className="min-w-0 space-y-4">
+          <BelongsToCard
+            activeShipment={activeShipment}
+            activeCustomsDeclaration={activeCustomsDeclaration}
+            relationsAnchor={`#${relationsAnchor}`}
+          />
+          {margin && (
+            <div className="card p-5">
+              <MarginCard margin={margin} />
+            </div>
+          )}
+        </div>
+      </div>
+
       <div className="card p-5">
         <DocumentChecklistPanel
           vehicleId={vehicleId}
@@ -169,6 +268,10 @@ export function VehicleLogisticsDetail({
           onDelete={onDeleteExpense}
         />
       </div>
+
+      <section id={relationsAnchor} className="card p-5">
+        {relations}
+      </section>
     </div>
   )
 }

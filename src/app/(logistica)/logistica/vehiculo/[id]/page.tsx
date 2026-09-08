@@ -12,7 +12,14 @@ import {
   deleteVehicleExpense,
 } from '@/features/vehiculos/actions/logistics-actions'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
+import { getLogisticsDrawerContext } from '@/features/logistica/queries/logistics-drawer-context'
+import { getAvgDaysByPhase } from '@/features/logistica/queries/logistics-metrics'
+import { daysSince } from '@/features/logistica/lib/days-in-state'
+import { VehicleRelationsSection } from '@/features/logistica/components/vehicle-page'
 import { changeVehicleStatePhase } from '@/features/logistica/actions/actions'
+
+/** Ancla de la sección Relaciones, para la fila `Cliente` de `Pertenece a`. */
+const RELATIONS_ANCHOR = 'relaciones'
 
 export const dynamic = 'force-dynamic'
 
@@ -54,9 +61,16 @@ export default async function VehicleLogisticsPage({
   // `getLogisticsPermissions()` ya intersecta el rol real con la perspectiva
   // simulada (permisos_efectivos = permisos(rol_real) ∩ permisos(perspectiva)),
   // así que no hace falta repetir esa lógica acá.
-  const [flow, permissions] = await Promise.all([
+  const [flow, permissions, drawerContext, phaseDurations] = await Promise.all([
     getVehicleFlow(id, role),
     getLogisticsPermissions(),
+    getLogisticsDrawerContext(),
+    // Vista PRE-AGREGADA, una fila por fase: se consulta entera y sin acotar
+    // por ids, que es la excepción que `CLAUDE.md` contempla. Alimenta el
+    // denominador de "N d · lo normal acá son M" (Decisión 5 del rediseño:
+    // contra el promedio real, no contra `stale_after_days`, que está en NULL
+    // en las 12 fases).
+    getAvgDaysByPhase(),
   ])
   if (!flow) {
     notFound()
@@ -64,6 +78,23 @@ export default async function VehicleLogisticsPage({
 
   const { pageData, logistics, blockedReasons, steps } = flow
   const { vehicle, allStates, currentState, targets, history } = pageData
+
+  // Mismo criterio que el resto del módulo: la entrada al estado ACTUAL sale
+  // de filtrar el historial por `to_state_id`, no de la fila más reciente —
+  // `current_state_id` se reasignó alguna vez por fuera de
+  // `change_vehicle_state()` al jubilar estados.
+  const stateEntry = currentState
+    ? history.find((h) => h.to_state_id === currentState.id)
+    : undefined
+  const stateEnteredAt = stateEntry?.changed_at ?? null
+  // Sin fila de entrada no se inventa un número: `null` significa "no sé desde
+  // cuándo", que es distinto de "hace 0 días".
+  const daysInState = stateEnteredAt ? daysSince(stateEnteredAt) : null
+
+  const avgDaysInCurrentPhase = currentState
+    ? (phaseDurations.find((row) => row.stateId === currentState.id)?.avgDays ??
+      null)
+    : null
 
   // Depende de `permissions.canReadMargin`, así que no puede ir en el mismo
   // Promise.all — `getVehicleMargin` ya corta antes de llamar al RPC cuando es
@@ -119,7 +150,12 @@ export default async function VehicleLogisticsPage({
         history={history}
         allStates={allStates}
         currentState={currentState}
+        stateEnteredAt={stateEnteredAt}
+        daysInState={daysInState}
+        avgDaysInCurrentPhase={avgDaysInCurrentPhase}
         steps={steps}
+        targets={targets}
+        blockedReasons={blockedReasons}
         documents={logistics.documents}
         documentTypes={logistics.documentTypes}
         requirementsByState={logistics.requirementsByState}
@@ -131,6 +167,13 @@ export default async function VehicleLogisticsPage({
         activeShipment={logistics.activeShipment}
         activeCustomsDeclaration={logistics.activeCustomsDeclaration}
         margin={margin}
+        relationsAnchor={RELATIONS_ANCHOR}
+        relations={
+          <VehicleRelationsSection
+            vehicleId={vehicle.id}
+            context={drawerContext}
+          />
+        }
         onAddExpense={addVehicleExpense.bind(null, id)}
         onUpdateExpense={updateVehicleExpense.bind(null, id)}
         onDeleteExpense={deleteVehicleExpense.bind(null, id)}

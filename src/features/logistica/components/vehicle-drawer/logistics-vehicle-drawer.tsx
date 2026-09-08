@@ -17,7 +17,7 @@ import {
   DocumentChecklistPanel,
   MarginCard,
 } from '@/features/vehiculos/components/vehicle-detail'
-import { LogisticsStepper } from '../stepper'
+import { LogisticsStepList } from '../stepper'
 import type { LogisticsDrawerContext } from '../../queries/logistics-drawer-context'
 import {
   fetchLogisticsVehicleDrawer,
@@ -138,7 +138,7 @@ export function LogisticsVehicleDrawer({
           // Los pasos vienen ya derivados de la query con la MISMA
           // `deriveLogisticsSteps` que alimenta el detalle completo: el
           // stepper es presentacional y acá tampoco deriva nada.
-          content: <LogisticsStepper steps={detail.steps} />,
+          content: <LogisticsStepList steps={detail.steps} />,
         },
         {
           key: 'documentos',
