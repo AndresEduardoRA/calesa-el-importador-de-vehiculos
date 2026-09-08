@@ -20,7 +20,7 @@ const OFFICIAL = 12.26
 const OPTS: BuildAmountsOpts = { exchangeMode: 'both' }
 
 /**
- * Los insumos del prototipo `docs/rediseno-v2/Informe Avalúo.dc.html`, para
+ * Los insumos del prototipo del Informe de Avalúo, para
  * poder contrastar la derivación contra el número que el prototipo publica.
  */
 const PROTOTYPE_INPUTS: QuoteInputs = {

@@ -213,8 +213,8 @@ servidor.
   que `AgendaCalendarScreen` no cambió una línea. También ganaron
   `viewExtra?: React.ReactNode` — slot opcional tras la vista, que `chat`
   usa para "Ver en agenda" (no tendría sentido en `/agenda`, que no lo pasa).
-- **Rediseño visual del drawer (siguiendo `docs/rediseno-v2/Agenda
-Rediseño.dc.html`)** — el calendario (Mes/Semana/Día, `EventChip`,
+- **Rediseño visual del drawer (siguiendo el prototipo de Agenda)** — el
+  calendario (Mes/Semana/Día, `EventChip`,
   `DayEventRow`) ya tenía el lenguaje visual del prototipo de un trabajo
   previo; el drawer de detalle/edición era lo único que le faltaba. Cambios,
   todos visuales — ninguno toca `event-permissions.ts`/`event-status.ts`/

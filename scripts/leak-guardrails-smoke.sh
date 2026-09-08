@@ -6,7 +6,7 @@
 #   ./scripts/leak-guardrails-smoke.sh
 #
 # Verifica que las cuatro fugas cerradas por F1/F2/F3/F5
-# (docs/buscador-global.md §11, docs/DECISIONES.md "Cierre de F1, F2, F3
+# (docs/DECISIONES.md "Cierre de F1, F2, F3
 # y F5") sigan cerradas, que la escalada de las fichas de chat (bloque
 # CHAT, incidente del 2026-09-04) siga cerrada, y que el buscador global
 # (bloque BG) no devuelva de mas: ninguna fila fuera del alcance del que busca, ninguna columna

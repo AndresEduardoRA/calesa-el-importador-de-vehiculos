@@ -76,8 +76,8 @@
 13. `has_permission` está `GRANT`-eada a `anon` y es `STABLE` sin
     `SECURITY DEFINER`; funciona solo porque delega en `get_my_role()`.
 14. No hay `src/middleware.ts`: todo el gate vive en Server Components/actions.
-15. `docs/logistica/00-diseno-modulo.md` §2.3 ya marcó 2 de estas deudas
-    (`allowed_roles`, `set_user_role`); las otras 4 no estaban registradas.
+15. 2 de estas deudas (`allowed_roles`, `set_user_role`) ya estaban marcadas;
+    las otras 4 no estaban registradas.
 
 ---
 
@@ -1689,5 +1689,3 @@ conviene eliminarla; si no, documentar la diferencia.
 | ~~`ROLE_GATE`~~ → la puerta única           | [src/features/auth/lib/permissions.ts](../../src/features/auth/lib/permissions.ts) · [roles.ts](../../src/features/auth/lib/roles.ts)                                                                              |
 | Perspectiva                                 | [src/lib/layout/perspective-shared.ts](../../src/lib/layout/perspective-shared.ts) · [perspective.ts](../../src/lib/layout/perspective.ts) · [perspective-actions.ts](../../src/lib/layout/perspective-actions.ts) |
 | `requireRole` / `checkAdminOrOwner`         | [src/features/auth/lib/auth.ts](../../src/features/auth/lib/auth.ts)                                                                                                                                               |
-| Por qué existe la fachada                   | [docs/logistica/00-diseno-modulo.md](../logistica/00-diseno-modulo.md) §2                                                                                                                                          |
-| Deudas ya registradas                       | [docs/logistica/00-diseno-modulo.md](../logistica/00-diseno-modulo.md) §2.3                                                                                                                                        |

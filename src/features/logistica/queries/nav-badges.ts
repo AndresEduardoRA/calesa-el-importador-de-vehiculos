@@ -73,8 +73,8 @@ export const getLogisticsNavBadges = cache(
       getChainSummary(NO_FILTERS),
       supabase.from('shipments').select('id', { count: 'exact', head: true }),
       // "Vencida" es vencida Y TODAVÍA SIN PAGAR desde G8. El pago no vive en
-      // `customs_declarations` (no hay columna, y la Decisión 6 decidió que no
-      // la haya): se deriva de `vehicle_expenses` en
+      // `customs_declarations` (no hay columna, a propósito): se deriva de
+      // `vehicle_expenses` en
       // `logistics_customs_tax_status()`, y este número sale de la MISMA regla
       // que pinta cada fila de la tabla. Por eso el badge no puede decir "3
       // vencidas" mientras una de esas tres muestra `Pagado el 12 jul`.

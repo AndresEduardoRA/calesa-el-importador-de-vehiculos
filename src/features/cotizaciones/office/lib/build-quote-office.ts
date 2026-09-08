@@ -65,8 +65,8 @@ export interface OfficeInputs {
  * Valores por defecto del wizard Oficina.
  *
  * TERCERA DESVIACIÓN A PROPÓSITO: es el único `default*Inputs` que **no recibe
- * `params` de una versión**. Oficina no tiene ningún parámetro versionable
- * (docs/formulas-versionadas.md §9): una venta en plaza no importa nada, así
+ * `params` de una versión**. Oficina no tiene ningún parámetro versionable:
+ * una venta en plaza no importa nada, así
  * que su fila de `quote_formula_versions` existe con `params = {}` sólo para
  * que el modelo sea simétrico. Lo único que necesita son los dos tipos de
  * cambio, que NO se versionan y siguen viniendo de `app_settings` (§1.2) —

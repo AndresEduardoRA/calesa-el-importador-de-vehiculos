@@ -11,7 +11,7 @@ const KIND = {
 } as const
 
 /**
- * Vencimientos próximos (§2.2.2, métrica #6). **Tabla y no gráfico**: son más
+ * Vencimientos próximos (métrica #6). **Tabla y no gráfico**: son más
  * de siete clases con significado, y sobre todo es la única tarjeta accionable
  * del panel — cada fila abre el drawer que ya existe para esa entidad.
  *

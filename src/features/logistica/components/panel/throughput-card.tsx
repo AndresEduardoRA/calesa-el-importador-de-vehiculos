@@ -3,7 +3,7 @@ import { LineChart } from './line-chart'
 import type { ThroughputPoint } from '../../queries/logistics-metrics'
 
 /**
- * Avances en la cadena por mes (§2.2.2, métrica #7): tendencia → línea, una
+ * Avances en la cadena por mes (métrica #7): tendencia → línea, una
  * sola serie, sin leyenda (el título la nombra).
  *
  * Cuenta tránsitos que ENTRARON a una fase logística, no vehículos: un mismo

@@ -23,7 +23,7 @@ import type { ExpenseCategory } from '@/types/database'
  *
  * - `gasto` — el de siempre: cualquier categoría (despachante, almacenaje…),
  *   sin comprobante.
- * - `tributos` — «Registrar pago» (§D/G8, Decisión 6): la categoría queda
+ * - `tributos` — «Registrar pago» (fase G8): la categoría queda
  *   fijada en «Tributos aduaneros» y se puede adjuntar el comprobante. Es lo
  *   que hace que la columna «Plazo de tributos» pase a decir `Pagado el
  *   <fecha>`, porque ese estado se **deriva** de estos gastos.

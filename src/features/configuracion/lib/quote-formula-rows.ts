@@ -5,8 +5,8 @@ import type { ImportSource } from '@/types/database'
 /**
  * Modelo de filas y precedentes de la pantalla de fórmula estilo planilla.
  *
- * Traducción a datos reales del prototipo `docs/rediseno-v2/Cotización
- * Excel.dc.html` (clase `Component`: el mapa `EXPL` y la construcción de
+ * Traducción a datos reales del prototipo de la planilla Excel de cotización
+ * (clase `Component`: el mapa `EXPL` y la construcción de
  * `filas`/`banda`). De ahí salen el ORDEN de las bandas —que sigue el flujo real
  * de cálculo, CIF → impuestos → póliza → lado origen, no el de
  * `USA_FIELD_GROUPS`/`CHINA_FIELD_GROUPS`—, los títulos, las notas, las
@@ -348,7 +348,7 @@ function taxBand(keys: {
 }
 
 /** Los cinco gastos de despacho son las mismas claves compartidas en los dos
- * orígenes (§1.4 de docs/formulas-versionadas.md), con su propio valor cada uno. */
+ * orígenes, con su propio valor cada uno. */
 function policyBand(): FormulaBand {
   const fixed = (
     id: string,

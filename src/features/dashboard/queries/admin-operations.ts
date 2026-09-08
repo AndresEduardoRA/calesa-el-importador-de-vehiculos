@@ -72,10 +72,10 @@ export interface AdminOperationsData {
 // Universo escaneado. Cota dura deliberada: `getOperationsBoardData` no tiene
 // ningún `.limit()` y este panel no puede heredar ese costo. Si se excede, la
 // UI lo avisa y remite al tablero completo en /logistica. Va como argumento de
-// `logistics_admin_operations_facts()` (Decisión 7): antes de 20260908130000
+// `logistics_admin_operations_facts()`: antes de 20260908130000
 // alimentaba un `.order().limit()` en TypeScript y CINCO `.in('vehicle_id',
 // <200 uuids>)` de seguimiento, que sobrevivían por poco y por casualidad
-// contra el techo de ~8 KiB de línea de request de §E.5 — ver el COMMENT de
+// contra el techo de ~8 KiB de línea de request — ver el COMMENT de
 // esa función. El RPC resuelve el universo en SQL; acá solo queda el tope.
 const VEHICLE_SCAN_LIMIT = 200
 // Filas devueltas tras derivar las señales y ordenar por severidad en memoria.

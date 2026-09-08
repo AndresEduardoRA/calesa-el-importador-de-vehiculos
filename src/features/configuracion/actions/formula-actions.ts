@@ -136,7 +136,7 @@ export async function publishFormulaDraft(
  * vigente (comportamiento normal de "abrir un borrador"), y el historial
  * dejaría de marcar "(copia de la vM)" cuando este borrador se publique
  * (`isRevertCopy` en `formula-history-list.tsx`, criterio
- * `sourceVersion !== version - 1`; ver docs/formulas-versionadas.md §6).
+ * `sourceVersion !== version - 1`).
  */
 export async function loadFormulaVersionIntoDraft(
   targetVersionId: string,
@@ -205,8 +205,8 @@ export async function loadFormulaVersionIntoDraft(
 }
 
 /**
- * Descarta el borrador único de un origen — el único borrado que
- * docs/formulas-versionadas.md §6 admite: un borrador nunca se publicó y
+ * Descarta el borrador único de un origen — el único borrado que se
+ * admite: un borrador nunca se publicó y
  * ninguna cotización lo referencia por `quotes.formula_version_id`.
  * Publicadas y archivadas no se tocan ni por asomo, ni siquiera acá.
  *

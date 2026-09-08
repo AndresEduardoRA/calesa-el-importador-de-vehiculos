@@ -15,8 +15,7 @@ export interface ResolveChatEventVisibilityResult {
 }
 
 /**
- * Traducción de la regla `visib` del prototipo (`docs/rediseno-v2/Chat
- * Interno.dc.html`, líneas 609-620) tal como quedó documentada en el
+ * Traducción de la regla `visib` del prototipo tal como quedó documentada en el
  * COMMENT de `chat_conversations.is_everyone`: `is_everyone && todos
  * marcados ? 'public' : seleccionados === 0 ? 'private' : 'selected'`. El
  * prototipo usa un umbral difuso (`seleccionados >= miembros.length - 1`) y
@@ -54,8 +53,7 @@ export function resolveChatEventVisibility(
  * Texto en vivo para el modal de "crear evento desde el chat" — traduce el
  * resultado de `resolveChatEventVisibility` a la frase que le explica a
  * quien crea el evento quién lo va a ver. Mejora deliberada sobre el
- * prototipo (`docs/rediseno-v2/Chat Interno.dc.html`, función `explic`,
- * líneas 609-620): ahí "nadie marcado" y "algunos marcados" en un grupo
+ * prototipo (función `explic`): ahí "nadie marcado" y "algunos marcados" en un grupo
  * comparten la misma frase ("Va solo a la agenda de quienes marcaste, no de
  * todo el grupo"), que no tiene sentido cuando nadie está marcado. Acá cada
  * resultado de `resolveChatEventVisibility` tiene su propia frase.

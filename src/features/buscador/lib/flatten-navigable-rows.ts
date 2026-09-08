@@ -2,7 +2,7 @@
  * Lista aplanada de filas navegables por teclado, en el orden fijo en que se
  * renderizan: la fila promovida primero (si existe), después Leads →
  * Vehículos → Catálogo China → Catálogo Oficina, cada sección en el orden que
- * ya trae su RPC (docs/buscador-global.md §6.1 — el orden de las secciones no
+ * ya trae su RPC (el orden de las secciones no
  * depende de la cantidad de resultados).
  *
  * Los `rowId` acá son el mismo id que usan las filas (`GlobalSearchRowShell`)

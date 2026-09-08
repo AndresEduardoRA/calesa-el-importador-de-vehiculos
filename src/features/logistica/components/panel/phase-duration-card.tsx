@@ -7,7 +7,7 @@ const days = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 1 })
 
 /**
  * Días promedio por etapa contra el promedio de la cadena, con el cuello de
- * botella destacado (§2.2.2, métricas #3 y #4; Decisión 5 del rediseño v2).
+ * botella destacado (métricas #3 y #4).
  *
  * Cuatro decisiones que no son cosméticas:
  *
@@ -20,7 +20,7 @@ const days = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 1 })
  *   cuello de botella. Si el promedio y la mediana se separan, la fase tiene
  *   dispersión, no un problema parejo.
  * · **La marca vertical es el promedio de TODA la cadena, no el umbral de la
- *   fase** (Decisión 5): `stale_after_days` está en NULL en las 12 fases, y
+ *   fase**: `stale_after_days` está en NULL en las 12 fases, y
  *   como el valor de cada barra ya es el promedio de esa misma fase, usarlo
  *   también como referencia sería tautológico (la marca coincidiría siempre
  *   con la punta de la barra). Una sola cifra —el promedio ponderado por

@@ -18,7 +18,7 @@ import { getLogisticsCatalogs } from '@/features/logistica/queries/catalogs'
 export const dynamic = 'force-dynamic'
 
 /**
- * La lista **se conserva** (Decisión 4 del rediseño): el prototipo no la
+ * La lista **se conserva**: el prototipo no la
  * dibuja, pero la nav le pone badge y el estado actual muestra 7 tarjetas —
  * era un hueco del prototipo, no una decisión de retirarla. Lo que cambió en
  * G7 es que la tarjeta **navega** a `/logistica/embarques/<id>` en vez de

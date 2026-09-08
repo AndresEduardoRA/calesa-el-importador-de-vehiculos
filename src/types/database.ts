@@ -219,8 +219,7 @@ export type QuoteFormulaStatus = 'draft' | 'published' | 'archived'
 /**
  * Una versión de la fórmula de cotización (`quote_formula_versions`), una
  * serie por `import_source`. `params`/`flags` se usan como `Record` en el
- * código, igual que `constants_snapshot` en `Quote`. Ver
- * docs/formulas-versionadas.md.
+ * código, igual que `constants_snapshot` en `Quote`.
  */
 export type QuoteFormulaVersion = Omit<
   Tables<'quote_formula_versions'>,

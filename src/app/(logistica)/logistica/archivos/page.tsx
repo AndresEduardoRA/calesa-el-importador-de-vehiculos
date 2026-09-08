@@ -13,7 +13,7 @@ import type { FilterSearchParams } from '@/lib/filter-params'
 export const dynamic = 'force-dynamic'
 
 /**
- * Archivos por tareas → `/logistica/archivos` (§B.7 y §D/G9 del rediseño v2).
+ * Archivos por tareas → `/logistica/archivos` (fase G9 del rediseño).
  *
  * **Corrección de partida, verificada antes de escribir esta fase.** G0 no
  * llegó a mover el explorador de carpetas: hasta este commit,

@@ -2,8 +2,8 @@
 /**
  * verify-formula-parity — B · paridad de defaults + trampa 1
  *
- * **FECHA DE MUERTE: cuando se borren las columnas inertes de `app_settings`**
- * (docs/formulas-versionadas.md §5.5). Ese trabajo está fuera de alcance; el
+ * **FECHA DE MUERTE: cuando se borren las columnas inertes de `app_settings`**.
+ * Ese trabajo está fuera de alcance; el
  * día que se haga, este script pierde su referencia y se borra entero junto
  * con las columnas que ya no lee. Ahora, en 2026-08-27, vive como aserción de
  * que las versiones publicadas no se desviaron de los valores sembrados desde

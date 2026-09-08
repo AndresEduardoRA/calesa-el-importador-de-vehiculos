@@ -3,7 +3,7 @@ import { StatTile } from './stat-tile'
 import type { StalledData } from '../../queries/logistics-metrics'
 
 /**
- * Cifra hero del panel: vehículos trabados (§2.2.2, métrica #1).
+ * Cifra hero del panel: vehículos trabados (métrica #1).
  *
  * El pie dice de dónde sale el umbral. Hoy las 12 fases tienen
  * `stale_after_days` en NULL, así que el número es el valor por defecto de

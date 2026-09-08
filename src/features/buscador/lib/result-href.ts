@@ -1,7 +1,7 @@
 /**
  * Ninguna fila del buscador global trae `url`/`href` — se construyen acá, por
- * `id`, nunca con el término de búsqueda (docs/buscador-global.md §8.3: el
- * término no puede tocar la URL bajo ninguna circunstancia).
+ * `id`, nunca con el término de búsqueda (el término no puede tocar la URL
+ * bajo ninguna circunstancia).
  */
 
 export function leadHref(id: string): string {

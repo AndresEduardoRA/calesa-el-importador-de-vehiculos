@@ -7,7 +7,7 @@ import { dayDiff } from './inbox-buckets'
  * (`supabase/seed/02_catalogos.sql:79` y `:56`, con `ON CONFLICT (id) DO
  * NOTHING`).
  *
- * Van por **id** y no por nombre a propósito: la Decisión 2 del rediseño
+ * Van por **id** y no por nombre a propósito: el rediseño
  * vuelve editable el nombre de un tipo de documento desde la pantalla de
  * configuración, así que el nombre deja de ser una clave estable. El id sí lo
  * es, y es el mismo que usa `logistics_customs_tax_status()` del lado de SQL —

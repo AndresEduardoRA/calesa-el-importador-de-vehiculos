@@ -41,7 +41,7 @@ BEGIN;
 --   · Comprobante de pago de tributos aduaneros: respalda el gasto de
 --     nacionalización cargado en vehicle_expenses.
 -- Los 5 últimos cubren las 5 fases que quedaban sin ningún requisito (G3 del
--- rediseño v2, docs/logistica-redesign-v2.md §C.3, Decisión 1, 2026-09-07).
+-- rediseño, 2026-09-07).
 -- Todos is_blocking = false: ver el bloque 3.e de vehicle_state_requirements.
 INSERT INTO public.document_types (id, name, description, sort_order) VALUES
   ('e1000000-0000-0000-0000-000000000001', 'Título de propiedad',                    'Título del vehículo emitido en el país de origen. Sin él no se embarca.', 10),
@@ -142,8 +142,8 @@ BEGIN
     ('b0000000-0000-0000-0000-000000000023', 'e1000000-0000-0000-0000-000000000006', true, 'DUI para la nacionalización.', v_creator)
   ON CONFLICT (state_id, document_type_id) DO NOTHING;
 
-  -- 3.d Requisitos documentales esperados, NO bloqueantes (F3 del rediseño,
-  -- docs/logistica-redesign.md 2.4.4). Espejo de la migración
+  -- 3.d Requisitos documentales esperados, NO bloqueantes (F3 del rediseño).
+  -- Espejo de la migración
   -- 20260822130000_logistics_expected_requirements.sql — mismas 4 filas.
   -- No modifica ni reordena las 6 filas de 3.c.
   INSERT INTO public.vehicle_state_requirements (state_id, document_type_id, is_blocking, notes, created_by) VALUES
@@ -181,9 +181,8 @@ BEGIN
    WHERE id = 'b0000000-0000-0000-0000-000000000008';
 
   -- 3.e Requisitos documentales esperados, NO bloqueantes, de las 5 fases que
-  -- quedaban sin ningún requisito (G3 del rediseño v2,
-  -- docs/logistica-redesign-v2.md §C.3, Decisión 1, 2026-09-07). Espejo de la
-  -- migración 20260907160000_uncovered_phase_document_requirements.sql —
+  -- quedaban sin ningún requisito (G3 del rediseño, 2026-09-07). Espejo de
+  -- la migración 20260907160000_uncovered_phase_document_requirements.sql —
   -- mismas 5 filas. Resuelve state_id y document_type_id por nombre, no con
   -- uuids pegados a mano: tiene que ir DESPUÉS del bloque 5 de arriba, que es
   -- quien recién le pone a ...008 el nombre "Alistamiento / preparación

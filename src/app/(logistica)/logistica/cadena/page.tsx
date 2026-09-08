@@ -14,9 +14,9 @@ export const dynamic = 'force-dynamic'
 
 /**
  * **La cadena** — los vehículos en importación agrupados por la fase donde
- * están parados (§B.2 del rediseño v2).
+ * están parados.
  *
- * Es lo que reemplaza al `FolderGrid` en su uso «vehículos por fase» (§A.4):
+ * Es lo que reemplaza al `FolderGrid` en su uso «vehículos por fase»:
  * la misma información —fase y conteo— pero con las filas ya desplegadas, sin
  * un clic de por medio. `FolderGrid` sigue vivo para archivos.
  *

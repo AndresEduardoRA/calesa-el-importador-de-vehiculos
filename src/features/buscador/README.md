@@ -6,9 +6,7 @@ Una sola pregunta —un término escrito en el header, Cmd/Ctrl+K— hecha contr
 cuatro entidades a la vez, **acotada a lo que el que busca puede ver**: leads,
 vehículos de subasta, catálogo China y catálogo Oficina.
 
-El diseño completo, con el inventario de visibilidad que lo justifica, está en
-[`docs/buscador-global.md`](../../../docs/buscador-global.md). Este README
-documenta lo construido; el documento explica por qué.
+Este README documenta lo construido y por qué.
 
 **Estado: capa de datos + UI completas.** El trigger vive en `topbar-app.tsx`
 (cluster derecho, junto a la campanita). **Sin pantalla de resultados

@@ -30,7 +30,7 @@ function autoNote(key: string, before: unknown, after: QuoteSettingValue) {
  * - **Versionada** (las 28 constantes de cálculo) → publica la versión N+1 de
  *   **ese origen** en `quote_formula_versions`, con la clave cambiada y una
  *   `note` autogenerada. Las columnas homónimas de `app_settings` quedaron
- *   inertes (docs/formulas-versionadas.md §5.5) y ya nadie las lee.
+ *   inertes y ya nadie las lee.
  *
  * POR QUÉ HACE FALTA `source`. 12 de las 28 claves versionadas pertenecen a USA
  * y a China a la vez (`quote_flete`, `quote_sure_percent`, los cinco

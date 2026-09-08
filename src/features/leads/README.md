@@ -202,7 +202,8 @@ Un asesor puede quedarse con un lead sin seguimiento vigente en 3 meses. Es
 `SECURITY DEFINER` y recibe un `p_lead_id` arbitrario a propósito: **opera
 sobre una fila que el llamante nombró por id**, que es el uso legítimo de
 `DEFINER` en este repo (la regla completa está en el `COMMENT` de la función).
-Lo que agregó `20260828040000` (F3 de `docs/buscador-global.md`), porque era la
+Lo que agregó `20260828040000` (F3 de los guardrails contra fugas del
+buscador global), porque era la
 ruta más corta de "asesor cualquiera" a "teléfono completo de un lead ajeno":
 
 - **La regla de los 3 meses se verifica contra `follow_ups`**, no contra
@@ -308,7 +309,7 @@ null`, `LEAD_STRUCK_FILTER_VALUES` en `leads-filter-schema.ts`); cualquier
   tiene default **`private`**, los triggers copiaban sin mirarla y cualquier
   co-asesor leía la nota privada del otro — en la card y, peor, con un
   `GET /rest/v1/leads?select=last_follow_up_summary` a pelo. `20260828050000`
-  eliminó la copia (F2 de `docs/buscador-global.md`).
+  eliminó la copia (F2 de los guardrails contra fugas del buscador global).
 
   Lo que hay que saber para tocar esto:
 
@@ -471,7 +472,8 @@ Reglas del flujo:
   se persiste como borrador (ver "Borrador al crear").
 
   **Chequeo de duplicado, acotado por alcance** (`20260828030000`, F1 de
-  `docs/buscador-global.md`): `check_lead_phone()` y la respuesta de duplicado
+  los guardrails contra fugas del buscador global): `check_lead_phone()` y la
+  respuesta de duplicado
   de `create_lead()` / `update_lead_phone()` devuelven el nombre del lead, su
   tipo y su id **sólo si el llamante ya podía leer ese lead** de `leads_safe`
   (`can_access_lead()`, que incluye admin/owner). Fuera de alcance queda que el

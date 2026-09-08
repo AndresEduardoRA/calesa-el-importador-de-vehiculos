@@ -6,7 +6,7 @@ import type { GlobalSearchSection as Section } from '@/features/buscador/types'
  * Una sección del panel: label + filas, o su ausencia. Sin lógica de dominio
  * — recibe ya resueltos el render de cada fila y el id de cada una.
  *
- * Reglas de render (docs/buscador-global.md §8.1, §6.1):
+ * Reglas de render:
  * - `section.failed` → mensaje técnico de ESA sección. Nunca "hay resultados
  *   que no podés ver": es un fallo de infraestructura, no de alcance.
  * - No falló y, tras excluir `excludeId` (la entidad ya promovida arriba, si

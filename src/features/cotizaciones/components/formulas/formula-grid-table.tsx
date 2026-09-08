@@ -301,10 +301,10 @@ function buildGridLines(bands: readonly FormulaBand[]): GridLine[] {
 
 /**
  * La grilla estilo planilla: bandas + filas, con la celda seleccionada y el
- * trazado de precedentes en borde punteado ámbar. Traducción de
- * `docs/rediseno-v2/Cotización Excel.dc.html` líneas 100-181 a componentes
+ * trazado de precedentes en borde punteado ámbar. Traducción del prototipo de
+ * la planilla Excel de cotización a componentes
  * reales — colores del sistema de tokens del proyecto, no los hex del
- * prototipo (ver README de `docs/rediseno-v2/`).
+ * prototipo.
  */
 export function FormulaGridTable({
   bands,

@@ -19,7 +19,7 @@ const HINT_CLASS = 'px-4 py-8 text-center text-sm text-(--color-ink-faint)'
 
 /**
  * Decide el macro-estado y, cuando hay contenido, arma la fila promovida (si
- * existe) + las 4 secciones en orden fijo (docs/buscador-global.md §6.1):
+ * existe) + las 4 secciones en orden fijo:
  * Leads → Vehículos → Catálogo China → Catálogo Oficina.
  */
 export function GlobalSearchResultsList({
@@ -67,7 +67,7 @@ export function GlobalSearchResultsList({
   if (!promoted && allEmpty && !anySectionFailed) {
     // Mismo texto y componente para "no existe" y "existe pero está fuera de
     // alcance" — el payload no distingue esos dos casos, así que esta rama
-    // tampoco tiene por qué hacerlo (docs/buscador-global.md §8.1).
+    // tampoco tiene por qué hacerlo.
     return <p className={HINT_CLASS}>Sin resultados.</p>
   }
 

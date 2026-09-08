@@ -5,10 +5,10 @@ export interface LinePoint {
 }
 
 /**
- * Línea de **una sola serie** (§2.2.2, métrica #7: throughput mensual).
+ * Línea de **una sola serie** (métrica #7: throughput mensual).
  *
  * Sin leyenda a propósito: con una serie, el título de la tarjeta la nombra —
- * una caja de leyenda con un solo ítem es ruido. Y sin librería (§2.2.4): son
+ * una caja de leyenda con un solo ítem es ruido. Y sin librería: son
  * un `polyline` y unos `circle`, no hacen falta escalas de d3 ni brush.
  *
  * Cero JavaScript en el cliente: el tooltip por punto es un `<title>` nativo

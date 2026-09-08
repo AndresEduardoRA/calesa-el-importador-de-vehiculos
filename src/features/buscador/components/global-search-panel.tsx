@@ -75,7 +75,7 @@ export function GlobalSearchPanel({
   // server actions concurrentes de una misma página, pero eso no cancela una
   // que ya está en curso del lado del servidor — sin el descarte, la
   // respuesta de "toy" podría resolver después que la de "toyota" y pisarla
-  // (docs/buscador-global.md, ver docstring de `actions.ts#searchGlobal`).
+  // (ver docstring de `actions.ts#searchGlobal`).
   useEffect(() => {
     if (normalizeSearchTerm(query) == null) {
       // Sin viaje a la base por debajo del piso — ni la búsqueda anterior
@@ -149,7 +149,8 @@ export function GlobalSearchPanel({
     // de la pila de modales (`Drawer.hasOpenModal()`).
   }
 
-  // Anuncia sin cantar cantidad — nunca un número (docs/buscador-global.md §8.1).
+  // Anuncia sin cantar cantidad — nunca un número (es la fuga por existencia:
+  // decir cuántos hay revela resultados que el que busca no puede ver).
   const liveMessage =
     normalized == null || showSpinner
       ? ''

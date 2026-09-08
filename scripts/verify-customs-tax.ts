@@ -2,8 +2,8 @@
 /**
  * verify-customs-tax — la prueba de que «Pagado el …» es derivado y correcto
  *
- * QUÉ DEMUESTRA. La Decisión 6 del rediseño v2 decidió registrar el pago de
- * tributos SIN cambiar el esquema: el comprobante es un `vehicle_documents`
+ * QUÉ DEMUESTRA. El pago de tributos se registra SIN cambiar el esquema: el
+ * comprobante es un `vehicle_documents`
  * del tipo «Comprobante de pago de tributos aduaneros» y el monto y la fecha
  * son un `vehicle_expenses` de categoría «Tributos aduaneros». El estado de la
  * DUI —lo que la columna «Plazo de tributos» muestra— se DERIVA de eso en

@@ -1,12 +1,12 @@
 /**
- * Promoción de identificador exacto (docs/buscador-global.md §6.3). Si el
+ * Promoción de identificador exacto. Si el
  * término escrito es EXACTAMENTE un identificador y resuelve a un solo
  * resultado visible entre lo ya traído, ese resultado se promueve solo,
  * arriba de las secciones.
  *
  * Pura, sin I/O: opera sobre un `GlobalSearchResult` ya resuelto. Nunca dispara
- * una quinta consulta — eso sería un canal de tiempo (docs/buscador-global.md
- * §6.3, README "Puntos de extensión").
+ * una quinta consulta — eso sería un canal de tiempo (ver README, "Puntos de
+ * extensión").
  */
 import type {
   GlobalSearchLead,

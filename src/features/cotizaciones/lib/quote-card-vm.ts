@@ -52,11 +52,10 @@ const ACTION_LABEL: Record<QuoteCardActionKey, string> = {
 
 /** Los 6 costos base que arma el wizard. NOT NULL en `quotes`
  * (`database.generated.ts:2858-2916`), nunca `null` — así que "vacío" y "$0
- * real" son indistinguibles a nivel de fila (inventario §8). `kind` es por
+ * real" son indistinguibles a nivel de fila. `kind` es por
  * eso una HEURÍSTICA de UI, no un dato persistido: no hay columna
  * `no_cost`/`is_free` y no se migra una porque `quotes` es una tabla
- * compartida por `cotizaciones`, `leads` y `vehiculos` (ver
- * docs/INVENTARIO-COTIZACIONES.md §2 y §8). */
+ * compartida por `cotizaciones`, `leads` y `vehiculos`. */
 function sumBaseCosts(quote: QuoteDetail): number {
   return (
     quote.auction +

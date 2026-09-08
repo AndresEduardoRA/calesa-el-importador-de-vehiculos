@@ -35,9 +35,8 @@ export interface FlujosData {
  * de documento, ~15 requisitos— así que se leen enteros. Los conteos por fase
  * son `count: 'exact', head: true` en paralelo, uno por estado, **sin listas de
  * ids**: es el patrón de `getLogisticsPhaseFolders` y la razón por la que esta
- * pantalla no puede chocar contra el techo de ~200 uuids en una URL
- * (docs/logistica-redesign-v2.md §E.5, donde esta pantalla figura con riesgo
- * nulo).
+ * pantalla no puede chocar contra el techo de ~200 uuids en una URL — acá el
+ * riesgo es nulo porque la cardinalidad de los catálogos está fija.
  *
  * `logistics_state_durations` se lee entera y sin acotar a propósito: es una
  * vista **pre-agregada, una fila por estado**, y acotarla en TypeScript

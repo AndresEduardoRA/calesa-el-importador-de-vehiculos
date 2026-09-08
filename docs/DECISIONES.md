@@ -59,7 +59,7 @@ puertos, sin colisión.
 
 **Commit**: sin commit de implementación todavía. Esta entrada registra el
 diseño cerrado; el artefacto es
-[`docs/formulas-versionadas.md`](formulas-versionadas.md), escrito antes de
+`docs/formulas-versionadas.md`, escrito antes de
 tocar código, migraciones o `app_settings`.
 
 **Problema**: la fórmula de cotización son hoy **33 columnas `quote_*`** de la
@@ -247,7 +247,7 @@ se borra.
 
 **Commit**: sin commit de implementación todavía. Esta entrada registra el
 diseño cerrado; el artefacto es
-[`docs/buscador-global.md`](buscador-global.md), escrito antes de tocar
+`docs/buscador-global.md`, escrito antes de tocar
 código, migraciones o índices.
 
 **Problema**: hace falta un buscador en el header que busque en toda la app,
@@ -519,7 +519,7 @@ directo a la tabla con PostgREST.
 `src/features/buscador/` (sólo capa de datos; el header no se tocó).
 
 **Problema**: el diseño cerrado en
-[`docs/buscador-global.md`](buscador-global.md) —entrada del 2026-08-28 más
+`docs/buscador-global.md` —entrada del 2026-08-28 más
 arriba— llegó a implementación con F1, F2, F3 y F5 ya cerradas. Al construirlo,
 cuatro de sus decisiones no sobrevivieron al contacto con la base. Las cuatro
 están marcadas «⚠ AL IMPLEMENTAR» en el documento; acá va el porqué.

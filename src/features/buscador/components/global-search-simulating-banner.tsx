@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Aviso de perspectiva simulada (docs/buscador-global.md §5.4). **Incondicional**
+ * Aviso de perspectiva simulada. **Incondicional**
  * mientras `simulating` sea `true` — nunca condicionado a si el ámbito
  * efectivamente recortó algo: condicionarlo sería, en sí mismo, un contador de
  * existencia ("hay algo que no estás viendo").

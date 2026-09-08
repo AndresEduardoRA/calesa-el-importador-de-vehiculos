@@ -13,8 +13,8 @@ import type {
 } from '@/features/configuracion/lib/quote-formula'
 
 /**
- * Vehículo de referencia fijo para la vista previa antes/después de publicar
- * (docs/formulas-versionadas.md §8, riesgo 1). Declarado UNA sola vez acá, no
+ * Vehículo de referencia fijo para la vista previa antes/después de publicar.
+ * Declarado UNA sola vez acá, no
  * leído de ninguna cotización real: tiene que dar el mismo resultado hoy y en
  * un año, y no puede depender de que exista una fila concreta en `quotes`.
  *

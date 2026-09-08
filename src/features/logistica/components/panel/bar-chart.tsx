@@ -27,8 +27,8 @@ export interface BarChartRow {
 }
 
 /**
- * Barras **horizontales** para categorías con nombres largos (§2.2.2,
- * métricas #2, #3 y #4). Horizontal porque son hasta 12 fases con nombres de
+ * Barras **horizontales** para categorías con nombres largos (métricas #2,
+ * #3 y #4). Horizontal porque son hasta 12 fases con nombres de
  * hasta 40 caracteres: en vertical las etiquetas se rotan o se truncan.
  *
  * **HTML/CSS, no SVG, y sin librería** (§2.2.4). La consecuencia buena es que

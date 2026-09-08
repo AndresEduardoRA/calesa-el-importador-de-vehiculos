@@ -5,8 +5,8 @@ import {
 } from './event-visibility'
 
 /**
- * Nota de regla al pie del panel de detalle (`act.reglaRol` del prototipo,
- * `docs/rediseno-v2/Chat Interno.dc.html:236`). NO reimplementa la regla de
+ * Nota de regla al pie del panel de detalle (`act.reglaRol` del prototipo).
+ * NO reimplementa la regla de
  * visibilidad: para un grupo, arma el mismo input que
  * `chat-create-modal.tsx` usa por default (todos los miembros marcados,
  * `chat-create-modal.tsx:61-63`) y se lo pasa a

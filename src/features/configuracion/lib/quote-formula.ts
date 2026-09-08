@@ -9,7 +9,7 @@ import type { AppSettings, ImportSource } from '@/types/database'
  * Vocabulario de `quote_formula_versions.params`: qué claves de
  * `QUOTE_SETTING_TYPES` pertenecen a la fórmula de cada origen (USA / China /
  * Oficina), cuáles son tipo de cambio y cuáles son de presentación — estas
- * últimas dos NUNCA se versionan (ver docs/formulas-versionadas.md §1.2).
+ * últimas dos NUNCA se versionan.
  *
  * Espejo de `validate_quote_formula_params` en SQL
  * (`supabase/migrations/20260827000000_quote_formula_versions.sql`) — ese es
@@ -19,7 +19,7 @@ import type { AppSettings, ImportSource } from '@/types/database'
  */
 
 /** Compartidas: hoy las leen los DOS motores (USA y China) de la misma
- * columna de `app_settings` — ver docs/formulas-versionadas.md §1.4. */
+ * columna de `app_settings`. */
 const SHARED_FORMULA_KEYS = [
   'quote_gasoline_dp_factor',
   'quote_transfer_percent',
@@ -515,7 +515,7 @@ export const CHINA_FIELD_META: Record<
 }
 
 /**
- * Agrupación del editor por sección (docs/formulas-versionadas.md §9). Sólo
+ * Agrupación del editor por sección. Sólo
  * afecta el orden/encabezados visuales; la validación real sigue siendo
  * `FORMULA_KEYS_BY_SOURCE`.
  */

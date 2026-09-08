@@ -40,7 +40,7 @@ import { MarginCard } from './margin-card'
 
 /**
  * Cuerpo del detalle logístico de un vehículo, en la forma que pide el screen 4
- * del rediseño v2: **el recorrido horizontal de 12 nodos arriba**, y debajo dos
+ * del rediseño: **el recorrido horizontal de 12 nodos arriba**, y debajo dos
  * columnas cuya primera lectura son las tarjetas `Antes` · `Ahora` · `Después`.
  *
  * Lo que cambió respecto de la versión anterior no es la información, es el

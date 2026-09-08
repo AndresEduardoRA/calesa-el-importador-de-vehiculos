@@ -167,8 +167,8 @@
 
   /* ── Gráficos (--viz-*) ────────────────────────────────────────────────────
      Tokens de DATO, separados de los de UI a propósito. Dos motivos duros,
-     los dos medidos con el validador de la skill `dataviz`
-     (docs/logistica-redesign.md 2.2.3), no estimados a ojo:
+     los dos medidos con el validador de la skill `dataviz`, no estimados a
+     ojo:
 
      1. Los colores de `vehicle_states` NO sirven como paleta de gráfico: "En
         tránsito terrestre" (#f59e0b) y "En nacionalización" (#eab308) son

@@ -177,7 +177,7 @@ export function useQuoteSave(
      * resolver por su cuenta la vigente: si alguien publica la N+1 mientras el
      * asesor completa el wizard, lo guardado tiene que decir con cuál se hizo
      * el preview. `null` = se está editando una cotización anterior al
-     * versionado, y se queda en `null` (docs/formulas-versionadas.md §5.4).
+     * versionado, y se queda en `null`.
      */
     formulaVersionId: string | null
   },

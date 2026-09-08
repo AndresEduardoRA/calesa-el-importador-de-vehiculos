@@ -288,7 +288,7 @@ describe('buildChainRibbon', () => {
 })
 
 describe('daysBarRatio / daysTone', () => {
-  it('normaliza contra el promedio real de la fase (Decisión 5)', () => {
+  it('normaliza contra el promedio real de la fase', () => {
     expect(daysBarRatio(6, 12)).toBe(0.5)
   })
 

@@ -1,7 +1,7 @@
 import { boliviaDateKey } from '@/lib/dates'
 
 /**
- * La regla de partición de la Bandeja del día (§B.1 y §D/G6 del rediseño v2).
+ * La regla de partición de la Bandeja del día (fase G6 del rediseño).
  *
  * ────────────────────────────────────────────────────────────────────────────
  * LA REGLA DE PRECEDENCIA, EN DOS LÍNEAS

@@ -334,8 +334,7 @@ normal) — sin eso, ambos casos se ven idénticos.
   _transversal a muchos vehículos_ (tablero, embarques, nacionalización)
   vive en `logistica` — ver su README para el criterio de corte completo. El
   SQL del módulo (`supabase/migrations/*_logistics_*` +
-  `20260731100001-3` + `20260801120001-3`, diseño en
-  `docs/logistica/00-diseno-modulo.md`) — `has_permission()`/
+  `20260731100001-3` + `20260801120001-3`) — `has_permission()`/
   `can_access_vehicle_logistics()`/`get_vehicle_margin()` RPC, tablas
   `vehicle_documents`/`vehicle_expenses`/`document_types`/
   `expense_categories`/`vehicle_state_requirements`/`customs_declarations`/

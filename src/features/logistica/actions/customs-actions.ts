@@ -289,7 +289,7 @@ export async function allocateCustomsExpense(
 }
 
 /**
- * **Registrar pago de tributos** (Decisión 6 del rediseño v2, §D/G8). El pago
+ * **Registrar pago de tributos**. El pago
  * de una DUI no tiene columna propia y no la va a tener: se escribe donde ya
  * vive cada uno de sus tres datos.
  *
@@ -301,7 +301,7 @@ export async function allocateCustomsExpense(
  *
  * Y el `Pagado el <fecha>` de la tabla se DERIVA de eso en
  * `logistics_customs_tax_status()`. Nada de esto necesita una migración de
- * esquema, que es justo lo que la investigación de la Decisión 6 concluyó.
+ * esquema, que es justo lo que la investigación previa concluyó.
  *
  * **El orden de escritura y su rollback.** El objeto ya está en el bucket
  * cuando esta action corre (`uploadCustomsTaxReceipt` lo sube desde el

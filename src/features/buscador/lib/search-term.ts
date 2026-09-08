@@ -10,8 +10,7 @@
  * sobre `leads` y `vehicles` enteras, por cada pulsación.
  *
  * La misma decisión cubre la enumeración: barrer «a», «b», «c» devuelve casi
- * todo, así que un término de 1–2 caracteres *es* la herramienta de barrido
- * (docs/buscador-global.md §8.2).
+ * todo, así que un término de 1–2 caracteres *es* la herramienta de barrido.
  *
  * El piso vive **también en SQL**, en las cuatro funciones. Acá evita el viaje;
  * allá evita que llamar al RPC directo por PostgREST sea un barrido barato.

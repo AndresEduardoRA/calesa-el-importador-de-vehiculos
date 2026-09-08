@@ -31,8 +31,8 @@ export interface LogisticsNavGroup {
 
 /**
  * Los siete destinos de la nav de logística, en los tres grupos del prototipo
- * (`docs/rediseno-v2/Logística Rediseño.dc.html`, `navTrabajo` / `navGrupos` /
- * `navRespaldo`). El agrupamiento, el orden y el copy salen de ahí tal cual;
+ * (`navTrabajo` / `navGrupos` / `navRespaldo`). El agrupamiento, el orden y
+ * el copy salen de ahí tal cual;
  * los colores, de los tokens del repo.
  *
  * El badge de Archivos (`files`, G9) es la suma de sus tres grupos visibles —

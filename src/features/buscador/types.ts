@@ -14,7 +14,7 @@
 
 /**
  * Lead. Sin `primary_phone` ni `phone_visible`: el teléfono no es buscable ni
- * mostrable acá, para nadie (docs/buscador-global.md §7.2). Sin `notes` ni
+ * mostrable acá, para nadie. Sin `notes` ni
  * `address` (texto libre que nadie clasificó). Sin `last_follow_up_summary`
  * (mostrarlo es mostrar seguimientos, que es otra entidad).
  *
@@ -35,10 +35,10 @@ export interface GlobalSearchLead {
  * Vehículo de subasta. Sin precios ni `auction_note` ni `source_url`.
  *
  * `vin` viaja en la respuesta desde `20260828090000_search_vehicles_global_vin.sql`
- * **sólo** para que la promoción de identificador exacto (`lib/promote-exact-match.ts`,
- * docs/buscador-global.md §6.3) pueda confirmar que un resultado matcheó por
+ * **sólo** para que la promoción de identificador exacto (`lib/promote-exact-match.ts`)
+ * pueda confirmar que un resultado matcheó por
  * VIN y no por nombre/lote. La fila normal de un resultado de vehículo no lo
- * muestra — el diseño (§7.3) especifica nombre, lote, año y foto.
+ * muestra — el diseño especifica nombre, lote, año y foto.
  */
 export interface GlobalSearchVehicle {
   id: string

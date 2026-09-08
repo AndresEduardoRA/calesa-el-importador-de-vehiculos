@@ -50,7 +50,7 @@ export function NewQuoteSwitcher({
   /**
    * Sólo al EDITAR: la versión con la que se creó esa cotización, que puede
    * estar archivada. `null` significa `formula_version_id IS NULL`, o sea una
-   * cotización anterior al versionado (docs/formulas-versionadas.md §5.4): sus
+   * cotización anterior al versionado: sus
    * defaults salen de la publicada —los mismos números que daba `app_settings`—
    * y la fila **se queda en NULL**, porque apuntarla a la v1 afirmaría algo
    * falso con la autoridad de una FK.

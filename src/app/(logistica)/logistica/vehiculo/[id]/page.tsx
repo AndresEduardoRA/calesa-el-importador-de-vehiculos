@@ -70,9 +70,8 @@ export default async function VehicleLogisticsPage({
     getLogisticsDrawerContext(),
     // Vista PRE-AGREGADA, una fila por fase: se consulta entera y sin acotar
     // por ids, que es la excepción que `CLAUDE.md` contempla. Alimenta el
-    // denominador de "N d · lo normal acá son M" (Decisión 5 del rediseño:
-    // contra el promedio real, no contra `stale_after_days`, que está en NULL
-    // en las 12 fases).
+    // denominador de "N d · lo normal acá son M": contra el promedio real, no
+    // contra `stale_after_days`, que está en NULL en las 12 fases.
     getAvgDaysByPhase(),
   ])
   if (!flow) {

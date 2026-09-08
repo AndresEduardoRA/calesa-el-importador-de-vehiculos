@@ -599,7 +599,7 @@ async function main() {
     // misma cota que ya citan `logistics_document_task_rows` y
     // `logistics_inbox_rows`), y esta función devuelve UN RENGLÓN POR
     // VEHÍCULO —no agrega como esas dos—, así que es la primera de las cuatro
-    // RPC de Decisión 7 que puede chocar contra esa cota. 900 prueba que el
+    // RPC que puede chocar contra esa cota. 900 prueba que el
     // camino nuevo aguanta ~4,4× el techo viejo sin error y sin recorte por
     // debajo de lo pedido; el escalón de 1000 se mide aparte, como techo
     // conocido y no como bug.

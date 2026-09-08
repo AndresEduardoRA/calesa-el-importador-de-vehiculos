@@ -146,7 +146,7 @@ export function buildChainGroups({
 
 /**
  * Cuánto de la barra de días llenar: los días en la fase contra el **promedio
- * real de esa fase** (Decisión 5 del rediseño), no contra un umbral por fase.
+ * real de esa fase**, no contra un umbral por fase.
  * `vehicle_states.stale_after_days` está en NULL en las 12, así que un umbral
  * compararía todo contra el mismo número y diría poco.
  *
@@ -167,7 +167,7 @@ export function daysBarRatio(
 /**
  * El tono de la barra de días. Los cortes son los del prototipo (>60 % rojo,
  * >40 % ámbar) pero leídos contra el promedio de la fase, que es contra lo que
- * la Decisión 5 manda normalizar.
+ * corresponde normalizar al no haber un umbral por fase configurado.
  */
 export function daysTone(
   ratio: number | null,

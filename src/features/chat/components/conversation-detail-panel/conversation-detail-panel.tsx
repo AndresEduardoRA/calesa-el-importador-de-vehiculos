@@ -19,9 +19,9 @@ import { MemberRosterList } from './member-roster-list'
 import { ConversationAgendaList } from './conversation-agenda-list'
 
 /**
- * Panel de detalle de la conversación (`docs/rediseno-v2/Chat
- * Interno.dc.html:201-240`, `verPanel`). Padre dueño del estado (abierto/
- * cerrado vía `?info=`, más la edición inline del nombre) + hijos de solo
+ * Panel de detalle de la conversación (`verPanel` del prototipo). Padre dueño
+ * del estado (abierto/cerrado vía `?info=`, más la edición inline del nombre)
+ * + hijos de solo
  * presentación (`MemberRosterList`, `ConversationAgendaList`) — mismo
  * patrón que `pipelines-tab.tsx`/`pipeline-config.tsx` para el rename
  * inline (pencil → input + check/x).

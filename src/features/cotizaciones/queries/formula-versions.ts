@@ -70,8 +70,7 @@ function toVersion<S extends ImportSource>(
  * Devuelve `null` si falta alguna o si a alguna le falta una clave de su
  * origen: las páginas del cotizador ya tienen la tarjeta «No se encontró la
  * configuración de costos» y se reusa. **No** se completa desde `app_settings`
- * — eso sería el mirror que docs/formulas-versionadas.md §5.5 descarta, y
- * volvería a atar USA y China a la misma columna.
+ * — eso sería volver a atar USA y China a la misma columna.
  */
 export async function getPublishedFormulaVersions(): Promise<PublishedFormulas | null> {
   const supabase = await createClient()
@@ -105,7 +104,7 @@ export async function getPublishedFormulaVersions(): Promise<PublishedFormulas |
 
 /**
  * Una versión por id, para editar una cotización con **su** fórmula y no con la
- * vigente (docs/formulas-versionadas.md §4.2).
+ * vigente.
  *
  * A propósito **no filtra por `status`**: la versión con la que se creó una
  * cotización vieja normalmente está `archived`, y ése es justo el caso que hay

@@ -64,7 +64,7 @@ function DiffList({ rows }: { rows: ParamDiffRow[] }) {
 /**
  * Confirmación de publicar: nota obligatoria (visible desde que se abre, no
  * como error después de completar todo) + antes/después sobre la cotización
- * de referencia (docs/formulas-versionadas.md §8, riesgo 1). Envía
+ * de referencia. Envía
  * `expectedPublishedId` tal cual: el chequeo optimista real lo hace la RPC
  * `quote_formula_publish`, esto sólo muestra su mensaje si falla.
  */

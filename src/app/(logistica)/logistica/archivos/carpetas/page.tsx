@@ -25,8 +25,8 @@ export const dynamic = 'force-dynamic'
  * página) lo compartía con el explorador de fases, que G11 retiró; es hoy la
  * única superficie de carpetas que queda.
  *
- * **Vive acá, no en la raíz de `/logistica/archivos`, desde G9** (§B.7 y
- * §D/G9 del rediseño v2): la raíz pasó a ser la vista por tareas, y esta
+ * **Vive acá, no en la raíz de `/logistica/archivos`, desde G9**: la raíz pasó
+ * a ser la vista por tareas, y esta
  * pantalla —sin cambios de lógica, es una mudanza de ruta— quedó detrás del
  * botón `Ver carpetas` que esa vista dibuja al pie. Las dos hojas
  * (`archivos/vehiculo/[id]`, `archivos/tipo/[id]`) no se movieron: siguen

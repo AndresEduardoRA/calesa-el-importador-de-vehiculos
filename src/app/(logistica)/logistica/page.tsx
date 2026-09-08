@@ -39,7 +39,7 @@ function redirectedChainHref(sp: FilterSearchParams): string | null {
 }
 
 /**
- * `/logistica` — **Bandeja del día** (§B.1, fase G6 del rediseño v2).
+ * `/logistica` — **Bandeja del día** (fase G6 del rediseño).
  *
  * Cuatro grupos por TIPO DE CAUSA, mutuamente excluyentes y exhaustivos sobre
  * el alcance del usuario. Quién va a cuál lo decide una sola función,

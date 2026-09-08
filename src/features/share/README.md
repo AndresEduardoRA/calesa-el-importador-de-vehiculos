@@ -241,7 +241,7 @@ contentEditable) o el modal de guardar plantilla abierto.
 | `Ctrl/Cmd +`/`-`          | Zoom in/out                                                                                                       |
 
 `R`/`E` (rectángulo/elipse) del prototipo aparecían literalmente en
-`canvas-toolbar.tsx` del propio `docs/rediseno-v2/Editor Artes.dc.html` (los
+`canvas-toolbar.tsx` (los
 botones Rectángulo/Elipse ya muestran el hint `(R)`/`(E)`), así que se
 sumaron con el mismo patrón que `T`: una rama más en `resolveKeydownAction`
 (`lib/keyboard.ts`) y un `case` más en el switch de `share-editor.tsx` que
@@ -438,7 +438,7 @@ miniaturas, así que solo se monta el que toca.
   comportamiento del lienzo sin tocar los componentes de nodo individuales.
   Alinear y snap al centro **ya están hechos** (ver esa sección más arriba)
   — no son parte de este punto de extensión.
-- **Fidelidad visual al prototipo (`docs/rediseno-v2/Editor Artes.dc.html`),
+- **Fidelidad visual al prototipo,
   cerrada (2026-09-05)**: los tres elementos que habían quedado anotados en el
   cierre anterior — atajos `R`/`E`, la lectura flotante de la selección
   (`selInfo`) y el cartel de ayuda flotante, y mostrar/ocultar+bloquear una

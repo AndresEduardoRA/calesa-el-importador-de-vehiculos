@@ -3,7 +3,7 @@ import { Meter } from './meter'
 import type { DocumentCoverageData } from '../../queries/logistics-metrics'
 
 /**
- * Cobertura documental por etapa (§2.2.2, métrica #5): una fila de meters, uno
+ * Cobertura documental por etapa (métrica #5): una fila de meters, uno
  * por etapa con requisitos. Una razón contra un límite es un meter — con 12
  * etapas, una torta serían 12 gajos ilegibles.
  *

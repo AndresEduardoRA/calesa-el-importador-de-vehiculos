@@ -3,8 +3,8 @@
 ## Propósito
 
 Parte transversal del módulo de logística (documentos, gastos, estados
-granulares de importación creado en sesiones anteriores, ver
-`docs/logistica/00-diseno-modulo.md`): la fachada de permisos compartida, **La
+granulares de importación creado en sesiones anteriores): la fachada de
+permisos compartida, **La
 cadena** (vehículos agrupados por la fase donde están parados, para detectar qué
 está trabado — reemplazó al tablero kanban en G11), la **gestión de embarques**
 y la **gestión de declaraciones aduaneras** (agrupar vehículos en un embarque o
@@ -92,8 +92,8 @@ logistica/
     ├── nav/                      #   LogisticsSidebar + LogisticsMobileNav: la nav de la sección (G0)
     ├── where-is-it/              #   ¿Dónde está?: búsqueda + tarjeta de respuesta
     ├── customs-card.tsx          #   ⚠ HUÉRFANO desde G11: CustomsCard murió con G8 y TaxDueBadge
-    │                             #   con el drawer. Conservado a pedido; ver «Deuda abierta» del
-    │                             #   rediseño v2. El reemplazo vivo es lib/tax-payment.ts
+    │                             #   con el drawer. Conservado a pedido, pendiente de decidir si
+    │                             #   se borra. El reemplazo vivo es lib/tax-payment.ts
     ├── file-card.tsx · files-grid-client.tsx · file-preview-modal.tsx · files-groupby-switch.tsx
     │                             #   el explorador de archivos, ver sección de abajo
     ├── panel/                    #   primitivas (StatTile, BarChart, LineChart, Meter, PanelCard, viz-tone) +
@@ -161,7 +161,7 @@ las emiten todavía notificaciones ya mandadas:
 ```
 /logistica?vista=tablero               308 → /logistica/cadena          (única entrada del tablero)
 /logistica?vista=lista | ?q=<lote>     308 → /logistica/cadena[?…]      (G0)
-/logistica/fase/[stateId]              308 → /logistica/cadena?fase=…   (?por= se descarta, §A.2)
+/logistica/fase/[stateId]              308 → /logistica/cadena?fase=…   (?por= se descarta)
 /logistica/fase/…/embarque/[id]        308 → /logistica/embarques/[id]
 /logistica/fase/…/dui/[id]             308 → /logistica/declaraciones/[id]
 /logistica/panel                       308 → /logistica/medicion        (G0)
@@ -254,7 +254,7 @@ Costos · Relaciones. G5 absorbió las cuatro primeras en
 **Lo que sobrevivió, y por qué**: la tab Relaciones —ficha comercial, cliente y
 cotizaciones— se mudó a `components/vehicle-page/relations-tab.tsx` (+
 `relations/lead-view.tsx` y `relations/quote-view.tsx`) y la monta
-`VehicleRelationsSection` en la página. §B.4 pidió conservarla explícitamente:
+`VehicleRelationsSection` en la página. Se conservó explícitamente:
 el prototipo la reduce a una fila «Cliente → …» con chevron, pero **es el único
 camino desde logística a una cotización**, y borrarla dejaría esa puerta sin
 reemplazo.
@@ -288,7 +288,7 @@ usaba el drawer, para que las dos superficies no se pisaran mientras convivieron
 Todo con `clearOnDefault`, de modo que la URL solo lleva lo que está en uso.
 Los seis params **con** prefijo (`?v=`, `?vtab=`, `?vrel=`, `?vftab=`,
 `?vfcot=`, `?vltab=`, `?vqtab=`, `?vqhist=`) murieron con el drawer y **no
-llevan redirect a propósito** (§A.2): eran estado de UI, no una ubicación.
+llevan redirect a propósito**: eran estado de UI, no una ubicación.
 
 Esto es lo que hace que la única salida sea de ida y vuelta:
 `QuoteQuickDrawerFooter` calcula su `returnTo` con `useCurrentReturnTo()`, y
@@ -341,8 +341,8 @@ paso, solo lo montaba el tab «Flujo» del drawer operativo y se fue con él.
 
 Se separaron en G5, cuando el de la página pasó a horizontal: 12 nodos en un
 panel de ~440 px son ilegibles, porque las etiquetas son el `name` completo de
-`vehicle_states` —el catálogo no tiene nombres cortos, y §B.9 del rediseño ya
-decidió que gana el catálogo— y porque el acordeón muestra por paso cosas que
+`vehicle_states` —el catálogo no tiene nombres cortos, y ya se decidió que gana
+el catálogo— y porque el acordeón muestra por paso cosas que
 el recorrido no tiene lugar para mostrar.
 
 Comparten el vocabulario (`STEP_STATUS_LABEL`, `StepIcon`, en
@@ -352,7 +352,7 @@ formas de icono a 10 px heredando el color del nodo, porque ahí el color lo
 pone el relleno.
 
 **Ningún nodo `en_curso` no es un bug.** Un vehículo en fase jubilada o fuera
-de la cadena (§E.1 del rediseño v2) tiene los 12 nodos entre `completo` y
+de la cadena tiene los 12 nodos entre `completo` y
 `sin_registro`; quien lo explica es `RetiredPhaseNotice`, por fuera del
 recorrido. Dejar los 12 en gris sin decir nada leería «no arrancó», que es
 falso para un vehículo que recorrió media cadena.
@@ -394,7 +394,7 @@ subir documentos igual.
 
 ## La Bandeja del día (`/logistica`)
 
-Fase **G6** del rediseño v2 (`docs/logistica-redesign-v2.md` §B.1). Reemplaza a
+Fase **G6** del rediseño. Reemplaza a
 `Carpetas` como raíz de la sección: en vez de doce carpetas por fase, **cuatro
 grupos por tipo de causa**, con la fila ya accionable. `?vista=tablero`, que
 convivió con esta pantalla hasta G11, es hoy un 308 a La cadena.
@@ -422,7 +422,7 @@ Por qué ese orden: los cuatro grupos visibles **co-ocurren de verdad** (un
 vehículo en «En tránsito terrestre» al que le falta el DUI y cuya declaración ya
 venció cumple A y B), y en cada choque gana el que nombra la **acción
 concreta**. «Falta el DUI» dice qué hacer; «vencido» solo dice que se llegó
-tarde. `fuera-de-la-cadena` va primero y no cuarto porque §E.1 no es una
+tarde. `fuera-de-la-cadena` va primero y no cuarto porque no es una
 preferencia de orden: un vehículo en fase jubilada no entra a ningún grupo,
 tenga el vencimiento que tenga.
 
@@ -430,7 +430,7 @@ tenga el vencimiento que tenga.
 
 | id                    | visible | condición                                              |
 | --------------------- | ------- | ------------------------------------------------------ |
-| `fuera-de-la-cadena`  | **no**  | fase jubilada (§E.1)                                   |
+| `fuera-de-la-cadena`  | **no**  | fase jubilada                                          |
 | `bloqueado`           | sí      | falta un requisito **bloqueante** del destino          |
 | `vencido-aduana`      | sí      | declaración activa con `tax_due_date <= hoy`           |
 | `embarque-por-cerrar` | sí      | embarque activo sin `arrived_at` y con la ETA en plazo |
@@ -455,13 +455,13 @@ RPC ni por la regla de TypeScript.
 `logistics_inbox_facts()` / `logistics_inbox_summary()` / `logistics_inbox_rows()`
 (migración `20260907180000`), las tres `SECURITY INVOKER` sobre
 `logistics_chain_scope()` — el mismo universo que La cadena, y el mismo patrón
-que G4 (Decisión 7). **Ninguna decide un grupo**: contestan si le falta un
+ya aplicado en G4. **Ninguna decide un grupo**: contestan si le falta un
 requisito bloqueante del destino, si venció su declaración, si su embarque
 sigue sin arribo confirmado, si tiene destino y si su fase está jubilada.
 
 Por qué no se clasifica en TypeScript: los conteos son sobre **todo el
 alcance**, y «bloqueado» exige mirar los documentos de cada vehículo. Eso sería
-un `.in('vehicle_id', <todo el alcance>)`, o sea el `414` de §E.5 —techo de
+un `.in('vehicle_id', <todo el alcance>)`, o sea un `414` —techo de
 ~8 KiB en la línea de request, 208 uuids pasan y 209 no—. `verify:inbox` lo
 comprueba fabricando 2.000 vehículos: la forma vieja da 414 con ~76 KB de URL,
 y el RPC sigue exacto con 74 bytes de body.
@@ -479,11 +479,11 @@ top-N de un grupo está contenido en la unión de los top-N de sus combinaciones
   aduana» y «Embarque por cerrar» tienen filas de ENTIDAD (`DUI 2026-C-105012 ·
 Aduanera del Sur · 3 veh.`) y el `18` del subtítulo suma 5 vehículos + 3 DUI +
   2 embarques + 8 vehículos. Con dos unidades distintas la partición sobre
-  vehículos que pide §D/G6 no se puede ni enunciar, y un vehículo bloqueado
-  dentro de un DUI vencido quedaría representado en dos grupos. La entidad no se
-  pierde: viaja en la columna «qué falta» y el botón lleva a ella.
+  vehículos que pide la Bandeja del día no se puede ni enunciar, y un vehículo
+  bloqueado dentro de un DUI vencido quedaría representado en dos grupos. La
+  entidad no se pierde: viaja en la columna «qué falta» y el botón lleva a ella.
 - **El subtítulo no promete un orden que no existe.** El prototipo dice
-  «ordenadas por lo que cuesta dejarlas para mañana»; §B.1 marca ⚠ que no hay
+  «ordenadas por lo que cuesta dejarlas para mañana», pero no hay
   ningún campo de costo por día ni de severidad. Se dice lo que la pantalla hace
   de verdad: agrupar por causa, y dentro de cada grupo, por antigüedad.
 
@@ -491,9 +491,9 @@ Aduanera del Sur · 3 veh.`) y el `18` del subtítulo suma 5 vehículos + 3 DUI 
 un documento, registrar un pago y marcar un arribo son escrituras que viven en
 la ficha del vehículo, en Declaraciones (G8) y en Embarques (G7): los otros tres
 grupos navegan. Sin `canWriteDocuments`, el grupo bloqueado se sigue viendo
-—es diagnóstico— y su botón no se renderiza (§E.4).
+—es diagnóstico— y su botón no se renderiza.
 
-`getUpcomingDeadlines` **no se reusa** aunque §B.1 lo proponga: lo gatea
+`getUpcomingDeadlines` **no se reusa** aunque el prototipo lo proponga: lo gatea
 `canReadPanel()`, devuelve filas de entidad y no de vehículo, y sus `href`
 apuntan a los `?open=` que G7/G8 retiran. Se comparte el **umbral**
 (`getEtaWarnDays()`, el mismo `app_settings.logistics_eta_warn_days`), no la
@@ -501,10 +501,10 @@ query.
 
 ## La cadena (`/logistica/cadena`)
 
-Primera pantalla del rediseño v2 (`docs/logistica-redesign-v2.md` §B.2, fase
+Primera pantalla del rediseño (fase
 G4). Los vehículos en importación **agrupados por la fase donde están
 parados**, con las filas ya desplegadas: es lo que reemplaza al `FolderGrid` en
-su uso «vehículos por fase» (§A.4). `FolderGrid` **no se borró** — sigue
+su uso «vehículos por fase». `FolderGrid` **no se borró** — sigue
 sirviendo al explorador de archivos, y lo retira G11.
 
 Tres piezas, y cada una contesta algo distinto:
@@ -521,7 +521,7 @@ Siguiente`, 20 por página con «Cargar 20 más».
 
 ### La barra de días se normaliza contra el promedio REAL de la fase
 
-Decisión 5 del rediseño. `vehicle_states.stale_after_days` está en NULL en las
+`vehicle_states.stale_after_days` está en NULL en las
 12 fases, así que un umbral compararía todo contra el mismo número; el promedio
 sale de `logistics_state_durations`, que ya lo calcula. **Una fase sin estadías
 cerradas no dibuja barra** — mismo criterio que el panel: cero afirmaría que la
@@ -536,7 +536,7 @@ señalar fases distintas sobre los mismos datos.
 
 Desvío declarado del prototipo, que deja esta columna en solo texto. La celda
 `Siguiente` es la acción, con tres finales distintos y ninguno silencioso:
-destino disponible → botón (sin modal ni nota, §A.3); bloqueado → **qué falta**,
+destino disponible → botón (sin modal ni nota); bloqueado → **qué falta**,
 con el texto de `computeTransitionBlock`; sin destino → «Fin de la cadena», que
 no es lo mismo que estar trabado.
 
@@ -614,15 +614,15 @@ espejo optimista y paginación por columna vía `/api/logistica/board-column`.
 `LogisticsViewSwitch`, `LogisticsGroupBySwitch`, `LogisticaSubNav`, el drawer
 operativo y las tres rutas `/logistica/fase/**`.
 
-**Qué reemplazó a cada cosa que sabía hacer** (§A.3 del rediseño v2):
+**Qué reemplazó a cada cosa que sabía hacer**:
 
-| Necesidad                                         | Reemplazo                                                                         |
-| ------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Ver qué está trabado, por fase                    | **La cadena**: el mismo agrupado, pero con las filas ya desplegadas               |
-| Avanzar **un** vehículo a la fase siguiente       | Botón `Avanzar` de la Bandeja y de La cadena — sin modal ni prompt                |
-| Avanzar **varios** de un embarque/DUI             | Checkboxes + `BulkStateChangeModal` en la página de embarque y de declaración     |
-| Avanzar a una fase **arbitraria** (saltar/volver) | `StateChanger`, conservado en la cabecera de `/logistica/vehiculo/[id]` (§A.3)    |
-| Agrupar por embarque/DUI dentro de una fase       | La columna «Pertenece a» de La cadena — dejó de ser un nivel de navegación (§A.4) |
+| Necesidad                                         | Reemplazo                                                                     |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Ver qué está trabado, por fase                    | **La cadena**: el mismo agrupado, pero con las filas ya desplegadas           |
+| Avanzar **un** vehículo a la fase siguiente       | Botón `Avanzar` de la Bandeja y de La cadena — sin modal ni prompt            |
+| Avanzar **varios** de un embarque/DUI             | Checkboxes + `BulkStateChangeModal` en la página de embarque y de declaración |
+| Avanzar a una fase **arbitraria** (saltar/volver) | `StateChanger`, conservado en la cabecera de `/logistica/vehiculo/[id]`       |
+| Agrupar por embarque/DUI dentro de una fase       | La columna «Pertenece a» de La cadena — dejó de ser un nivel de navegación    |
 
 **Se fue última a propósito**: era la única superficie que permitía cambiar de
 estado a mano sobre muchos vehículos, y no se tocó hasta que G6 y G7
@@ -710,7 +710,8 @@ barra de embarques como `toolbar`, y `bulk-state-change-modal.tsx`/
 
 `src/app/(logistica)/logistica/embarques/page.tsx` → `getShipmentsListData` →
 `ShipmentsListClient` (grid de `ShipmentCard`). **La lista se conserva**
-(Decisión 4 del rediseño v2); lo que cambió en G7 es que la tarjeta es un
+—el prototipo no la dibuja, pero era un hueco del prototipo, no una decisión
+de retirarla—; lo que cambió en G7 es que la tarjeta es un
 `Link` a `/logistica/embarques/[id]` en vez de abrir un drawer.
 
 El detalle es una **página** (`embarques/[id]/page.tsx` → `ShipmentDetailClient`),
@@ -729,7 +730,7 @@ La columna **Nota** la calcula `getShipmentVehiclesReadiness`, que compone
 `logistics-vehicles-list.ts`: así el motivo que muestra la fila es el mismo que
 devolvería el servidor si se intentara avanzar.
 
-**`canManageVehicles` son dos reglas, no una** (§B.5). _Asignar o quitar_
+**`canManageVehicles` son dos reglas, no una**. _Asignar o quitar_
 vehículos solo tiene sentido mientras el barco no zarpó (`status === 'planned'`);
 _avanzar de fase_ es justamente lo que se hace con un embarque en tránsito. La
 página los separa en `canManageComposition` y `canBulkAdvance`.
@@ -859,7 +860,7 @@ cada fila mientras se selecciona, y en el preview («2 pueden avanzar, 2 no» +
 Tanto el preview como `getShipmentVehiclesReadiness` filtran
 `.eq('is_blocking', true)`, así que los 5 requisitos que sembró G3 —todos no
 bloqueantes— cuentan para el medidor documental y para nada más. Es la
-asimetría de §C.4 del rediseño: bloqueante es precondición para **entrar** a una
+asimetría de fondo: bloqueante es precondición para **entrar** a una
 fase, esperado es checklist de las **ya alcanzadas**.
 
 **Dos pestañas sobre el mismo vehículo.** `change_vehicle_state()` no tiene
@@ -917,7 +918,7 @@ El redirect arregla de paso un bug del puente que se llevó por delante:
 que un `?open=` de una DUI más allá de la fila 20 no abría nada, en silencio.
 
 **Por qué es una pantalla propia y no una vista filtrada por fase.** El diseño
-original (`docs/logistica/00-diseno-modulo.md`, §7) describía el "panel de
+original describía el "panel de
 nacionalización" como una vista filtrada del tablero de operaciones (fases
 "En nacionalización"/"RUAT en trámite"). Esa idea seguía siendo válida para
 _ver en qué fase está cada vehículo_, pero acá se pide otra cosa: gestionar
@@ -944,7 +945,7 @@ contextual por fila**, que decide `customsRowAction()` en
 | el resto                      | `Ver plazos`     | secundaria   | ninguno            |
 
 Sin el permiso que la acción pide, la celda queda **vacía** y la tabla se
-mantiene (§E.4). `Ver plazos` sobrevive siempre porque es navegación, no una
+mantiene. `Ver plazos` sobrevive siempre porque es navegación, no una
 escritura. Las cuatro son enlaces al detalle; el verbo lo cumple la tarjeta
 `Siguiente acción` de esa página, igual que en embarques.
 
@@ -954,7 +955,7 @@ copiado que tenía el bug de contraste.
 
 **El orden es fijo**: `tax_due_date ASC NULLS LAST, id`. El desempate por
 `id` no es decorativo — sin un ORDER BY total, dos filas empatadas alternan
-de página y el «Ver 20 más» duplica o saltea (§E.5). Nota: el prototipo dibuja
+de página y el «Ver 20 más» duplica o saltea. Nota: el prototipo dibuja
 la DUI pagada quinta, pero su propio subtítulo dice «ordenadas por el plazo de
 tributos» y esa DUI tiene el plazo más antiguo de las seis; **gana la regla
 escrita**, así que acá sale primera.
@@ -1002,8 +1003,8 @@ puede adjuntar el comprobante — ver "El pago de tributos" abajo.
 
 ### El pago de tributos, y por qué no hay columna de pago
 
-`customs_declarations` **no tiene** columna de pago, y la Decisión 6 del
-rediseño v2 decidió que no la tenga: los tributos se calculan **por vehículo**
+`customs_declarations` **no tiene** columna de pago, a propósito: los
+tributos se calculan **por vehículo**
 (GA, IVA e ICE según CIF, cilindrada y antigüedad), así que un total por DUI
 es una **suma derivada**. Guardarlo lo duplicaría y lo dejaría
 desincronizado en cuanto cambie la lista de vehículos amparados. Es lo que el
@@ -1026,7 +1027,7 @@ despachante en `vehicle_expenses`».
 > día en que el último vehículo quedó cubierto.
 
 Está en SQL por dos razones, y la segunda es la que obliga: **escala** (en
-TypeScript sería un `.in()` de seguimiento sin cota, el 414 de §E.5) y **una
+TypeScript sería un `.in()` de seguimiento sin cota, un 414) y **una
 sola definición** — la tabla, el detalle y el badge de la sidebar leen
 `status`; ninguno lo recalcula. Por eso el badge no puede decir «3 vencidas»
 mientras una de esas tres filas muestra `Pagado el 12 jul`. El TypeScript solo
@@ -1053,7 +1054,7 @@ y la de `vehicle_expenses` recortan solas, así que un asesor con alcance
 parcial ve **su** denominador y **su** monto, con la misma definición que
 recorta las filas — el monto nunca delata vehículos que no le tocan.
 Consecuencia declarada: con visibilidad parcial «pagado» significa «lo tuyo
-está pagado». Hoy es inalcanzable, el layout no deja entrar asesores (§E.3).
+está pagado». Hoy es inalcanzable, el layout no deja entrar asesores.
 
 **El camino de escritura** (`registerCustomsTaxPayment`, en
 `actions/customs-actions.ts`): el `File` vive en el estado del modal hasta
@@ -1090,14 +1091,14 @@ fases ofrecidas son las mismas `getBoardPhaseStates()` del tablero.
 
 `Cerrar DUI` **es esa misma puerta**: cerrar una declaración es sacar sus
 vehículos de «En nacionalización». No hay columna de cierre en
-`customs_declarations` y la Decisión 6 dejó escrito que si alguna vez hace
+`customs_declarations`; si alguna vez hace
 falta un «cerrado el …» que no sea derivable, se decide entonces. El destino
 no se cablea a la fase `023`: sale de `nextBoardPhase()`, así que sigue al
 grafo de transiciones. Con los tributos sin pagar el modal **avisa y no
 bloquea** —el comprobante es requisito `is_blocking = false` de `023`
 (`02_catalogos.sql:152`), así que `change_vehicle_state()` deja pasar el lote
 igual—; fabricar acá un bloqueo que la BD no tiene sería mentir sobre lo que
-va a ocurrir (§C.4). Ese aviso es la prop `warning` de `BulkStateChangeModal`.
+va a ocurrir. Ese aviso es la prop `warning` de `BulkStateChangeModal`.
 
 **La guarda de concurrencia optimista** la comparten las dos features desde
 G8: `queries/bulk-transition.ts` tiene la relectura del estado vivo
@@ -1269,7 +1270,7 @@ de push. Lo único que toca el front es `notificationTypeLabel`
   pasó y el embarque sigue sin marcarse arribado, cambia de tono: o el barco
   se demoró o el dato está podrido, y las dos cosas hay que mirarlas.
 
-**Descartada: "documento bloqueante faltante".** Estaba en §8.1 del diseño y
+**Descartada: "documento bloqueante faltante".** Se consideró y
 no se implementó, por tres razones. (a) La UI ya lo muestra en los tres
 lugares donde importa —`StateChanger` con `blockedReasons`, el atenuado de
 columnas del tablero, y el preview del cambio de fase en lote— justo en el
@@ -1284,7 +1285,7 @@ adivinar la causa.
 
 **Ya existía, no se construyó nada**: el asesor se entera del avance de "su"
 vehículo porque `notify_vehicle_state_change()` ya notifica al `created_by`
-cuando no es admin/owner (§8.5 del diseño).
+cuando no es admin/owner.
 
 ### Destinatarios: por qué ningún asesor
 
@@ -1512,10 +1513,10 @@ quedan anotados para quien decida atacarlos:
   **✅ RESUELTO — y el número estaba mal.** Eran **5**, no 8: el conteo viejo
   daba por cubiertas solo las 4 fases que tocó F3 (`003`, `018`, `023`, `024`)
   y no sumaba las 3 que ya cubrían los 6 requisitos bloqueantes previos
-  (`017`, `020`, `021`) — 7 de 12, no 4 de 12 (§0 del rediseño v2). G3
+  (`017`, `020`, `021`) — 7 de 12, no 4 de 12. G3
   (`20260907160000`) sembró las 5 que faltaban —`016` Grúa a patio USA · `019`
   Arribado a puerto Chile · `022` En tránsito terrestre a Bolivia · `009` En
-  patio · `008` Alistamiento— todas `is_blocking = false` por la Decisión 1.
+  patio · `008` Alistamiento— todas `is_blocking = false`.
   **Cobertura hoy: 12/12.**
 - **Techo de escala del scan RLS de `leads` (F13)**: `logistics_vehicles_scoped`
   (migración `20260823120000`) resolvió el límite duro de uuids del `.or()`
@@ -1536,7 +1537,7 @@ quedan anotados para quien decida atacarlos:
   unificó a propósito: sus etiquetas son otras («Aforo verde», no «Verde»)
   porque van dentro de una frase. La única copia que sigue con el bug de
   contraste está en `customs-card.tsx`, que **no se renderiza en ningún lado**
-  desde G11 y se conserva a pedido — ver «Deuda abierta» del rediseño v2.
+  desde G11 y se conserva a pedido, pendiente de decidir si se borra.
 
 ## Puntos de extensión
 

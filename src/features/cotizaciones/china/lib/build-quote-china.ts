@@ -63,8 +63,8 @@ export interface ChinaInputs {
  * `quote_sure_percent`, `quote_gto_*`, `quote_utility`,
  * `quote_gasoline_dp_factor`, `quote_transfer_percent` y los cinco
  * `quote_policy_*`) salían hasta ahora de la MISMA columna que las de USA, así
- * que el flete desde China estaba forzado a ser el de Estados Unidos
- * (docs/formulas-versionadas.md §1.4). Desde acá cada origen lleva el suyo.
+ * que el flete desde China estaba forzado a ser el de Estados Unidos.
+ * Desde acá cada origen lleva el suyo.
  *
  * El tipo `ChinaFormulaParams` no acepta los params de USA (le faltarían las
  * siete `quote_china_*`), así que la confusión no compila.

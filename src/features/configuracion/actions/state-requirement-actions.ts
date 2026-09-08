@@ -109,7 +109,7 @@ export async function removeRequirement(
 }
 
 /**
- * Renombra el **nombre visible** de un tipo de documento (Decisión 2).
+ * Renombra el **nombre visible** de un tipo de documento.
  *
  * Lo que se edita es `document_types.name`, que es display puro. La identidad
  * es `id` (uuid): es a lo que apuntan `vehicle_documents.document_type_id` y

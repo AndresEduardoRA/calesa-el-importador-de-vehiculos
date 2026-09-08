@@ -8,7 +8,7 @@ export interface StatTileBreakdownItem {
 }
 
 /**
- * Cifra hero de una tarjeta del panel (§2.2.2, métrica #1: "vehículos
+ * Cifra hero de una tarjeta del panel (métrica #1: "vehículos
  * trabados"). El heurístico de forma de `dataviz` dice que cuando la historia
  * ES un número, un gráfico lo diluye — así que acá no hay gráfico.
  *

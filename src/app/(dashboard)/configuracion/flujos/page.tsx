@@ -22,7 +22,7 @@ import { getStateConfigPermissions } from '@/features/configuracion/queries/stat
 export const dynamic = 'force-dynamic'
 
 /**
- * El gate ya no es `requireRole('owner')` (Decisión 3 del rediseño v2).
+ * El gate ya no es `requireRole('owner')`.
  *
  * Aquel comparaba el rol a mano —lo que la regla del proyecto prohíbe desde la
  * Fase 3 del RBAC— y hacía `redirect('/dashboard')`, así que un admin que

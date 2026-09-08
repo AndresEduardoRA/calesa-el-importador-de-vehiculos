@@ -86,8 +86,8 @@ export default async function EditarCotizacionPage({
       : Promise.resolve({ usa: [], usa_moto: [], china: [] }),
   ])
 
-  // La cotización se recalcula con SU versión, no con la vigente
-  // (docs/formulas-versionadas.md §4.2): corregir un título no puede mover un
+  // La cotización se recalcula con SU versión, no con la vigente:
+  // corregir un título no puede mover un
   // total. Suele estar `archived`, así que `getFormulaVersionById` no filtra por
   // estado. `formula_version_id IS NULL` —toda cotización anterior a la
   // migración— deja esto en `null` y el wizard cae en la publicada, que da los

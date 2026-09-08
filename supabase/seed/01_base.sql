@@ -222,7 +222,7 @@ UNION ALL
 
 SELECT
   'office', 1, 'published', '{}'::jsonb,
-  'Versión inicial: Oficina no tiene parámetros versionables (una venta en plaza no importa nada). Ver docs/formulas-versionadas.md §9.',
+  'Versión inicial: Oficina no tiene parámetros versionables (una venta en plaza no importa nada).',
   now()
 FROM s
 WHERE NOT EXISTS (SELECT 1 FROM public.quote_formula_versions WHERE import_source = 'office');

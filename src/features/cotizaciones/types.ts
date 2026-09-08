@@ -147,7 +147,7 @@ export type QuoteDetail = QuoteWithLinks & {
   participation_guarantee_percent: number
   /**
    * De qué versión de la fórmula salieron los defaults. `null` = anterior al
-   * versionado (sin backfill, docs/formulas-versionadas.md §5.4). Lo consume el
+   * versionado (sin backfill). Lo consume el
    * editor para recalcular con ESA versión y no con la vigente.
    */
   formula_version_id: string | null

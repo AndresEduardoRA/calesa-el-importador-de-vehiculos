@@ -63,15 +63,14 @@ function toSection<T>(
  * por fila y ya devuelve la respuesta acotada. Acá **no se filtra nada** —no
  * hay `.filter()` posterior, no hay recorte en memoria—, porque un recorte
  * después del `limit` haría que «hasta 5» significara cosas distintas según a
- * quién le falten resultados, que es la fuga por existencia de
- * `docs/buscador-global.md` §8.1.
+ * quién le falten resultados, que es una fuga por existencia.
  *
  * Tampoco hay **ningún** `{ count: 'exact' }`: un contador es simultáneamente el
- * problema de costo y el canal de existencia que §8.1 prohíbe.
+ * problema de costo y esa misma fuga por existencia.
  *
  * El término va como **parámetro del RPC**, nunca componiendo un `.or()` /
  * `.ilike()` / `.textSearch()`: eso es sintaxis de PostgREST y una coma en el
- * término alteraría el predicado (§8.5). Por lo mismo acá no hay escapado de
+ * término alteraría el predicado. Por lo mismo acá no hay escapado de
  * comodines — lo hace `search_pattern()` en SQL, donde el término ya es un
  * parámetro ligado.
  */

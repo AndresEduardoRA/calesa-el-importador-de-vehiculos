@@ -25,7 +25,7 @@ import type {
  *   `cif = fobBase + insurance + freight + fixedCosts` y `cif` solo alimenta
  *   los impuestos: `totalUsd = usdCosts + taxTotal + policy`. El flete, los
  *   gastos de puerto y garaje y la utilidad viven en `taxBase`, no en la
- *   barra. El prototipo `docs/rediseno-v2/Informe Avalúo.dc.html` los suma al
+ *   barra. El prototipo del Informe de Avalúo los suma al
  *   total y por eso da $1.155 de más — ver docs/DECISIONES.md.
  * - **No recalcula el total.** Toma la columna guardada, que es lo que se le
  *   cotizó al cliente y lo que muestran la lista, la tarjeta y el drawer.

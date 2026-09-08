@@ -1,5 +1,5 @@
 -- =====================================================================
--- leak-guardrails-smoke.sql — F1/F2/F3/F5 (docs/buscador-global.md §11) y la
+-- leak-guardrails-smoke.sql — F1/F2/F3/F5 y la
 -- escalada de las fichas de chat (CHAT, incidente del 2026-09-04) siguen
 -- cerradas.
 --
@@ -234,7 +234,7 @@ $$;
 -- ═══ BG · buscador global: los cuatro RPC no devuelven de mas ═══
 --
 -- No es una fuga cerrada como F1-F5: es la superficie que este arnes existe
--- para vigilar. El criterio es el del diseño (docs/buscador-global.md): un
+-- para vigilar. El criterio es que un
 -- asesor atacando por PostgREST directo no obtiene, por ninguna consulta del
 -- buscador, una fila ni un campo que no obtendria hoy desde las listas.
 do $$
@@ -524,7 +524,7 @@ begin
   -- precedencia "or ... and" que describe la migracion).
   --
   -- `creator_seq` es unico por (created_by, creator_seq), NO globalmente
-  -- (docs/buscador-global.md §6.3) — confirmado contra el seed local, cada
+  -- — confirmado contra el seed local, cada
   -- valor 1..10 lo repiten 5-6 creadores distintos. Por eso estas
   -- aserciones chequean la PRESENCIA del id puntual en el resultado
   -- (`filter (where id = ...)`), no `count(*)`: un asesor puede tener

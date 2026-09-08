@@ -347,7 +347,7 @@ del wizard por contexto (`QuoteDefaultsProvider`), no de las ~40 props
 
 Las 28 columnas homónimas de `app_settings` quedaron **inertes**: conservan su
 último valor, nadie las lee y llevan un `COMMENT ON COLUMN` que lo dice.
-Borrarlas es un trabajo aparte (`docs/formulas-versionadas.md` §5.5).
+Borrarlas es un trabajo aparte.
 
 El gate sigue siendo `checkAdminOrOwner()` y **no** `requireRole`: la llama un
 Client Component, y el `redirect` de `requireRole` deja al llamador sin el

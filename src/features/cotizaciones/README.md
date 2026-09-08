@@ -516,8 +516,8 @@ y ningún test lo detectaría**. El candado es de tipos —`UsaFormulaParams` y
 `FormulasAdmin` reemplazó el viejo editor de inputs agrupados por una grilla
 estilo planilla (`FormulaGrid` + `formula-grid-table.tsx`/
 `formula-totals-panel.tsx`/`formula-detail-panel.tsx`, todos en
-`components/formulas/`), traduciendo el prototipo `docs/rediseno-v2/Cotización
-Excel.dc.html`. Las bandas van en el orden real de cálculo — tipo de cambio →
+`components/formulas/`), traduciendo el prototipo de la planilla Excel de
+cotización. Las bandas van en el orden real de cálculo — tipo de cambio →
 unidad de ejemplo → CIF → impuestos → póliza → lado origen → total —, no en
 el de `USA_FIELD_GROUPS`/`CHINA_FIELD_GROUPS`
 (`configuracion/lib/quote-formula.ts`), que sigue existiendo para el
@@ -552,9 +552,7 @@ El header (arriba de la grilla) tiene el badge verde de versión publicada, un
 badge ámbar con el conteo de cambios sin publicar (sólo si hay), y
 «Descartar» — un reset puramente local (`setValues(baseParams)`, sin action
 ni request), distinto de «Revertir» en el historial, que sí publica una
-versión nueva. El **modelo de versionado** en sí (por qué `params jsonb`,
-draft único por origen, qué significa revertir) está en
-`docs/formulas-versionadas.md` — no se repite acá.
+versión nueva.
 
 Las tablas de ayuda (`tax_vehicle_types`, `tax_ice_brackets`,
 `transport_rates`) se editan inline dentro de su propio modal —`TaxModal`,

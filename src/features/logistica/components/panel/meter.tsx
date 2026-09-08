@@ -21,7 +21,7 @@ export function coverageTone(approved: number, expected: number): VizTone {
 }
 
 /**
- * Razón contra un límite (§2.2.2, métrica #5: documentación aprobada vs.
+ * Razón contra un límite (métrica #5: documentación aprobada vs.
  * esperada por etapa). Una razón contra un tope es un meter, no una torta —
  * con 12 etapas, una torta serían 12 gajos ilegibles.
  *

@@ -5,8 +5,8 @@ import { getEffectivePermissions } from '@/features/auth/lib/permissions'
  * Permisos de la pantalla `/configuracion/flujos`.
  *
  * `canConfigStates` es la clave `logistics.state_config.write`, que hoy sólo
- * tiene `owner`. Reemplaza al `requireRole('owner')` que gateaba la ruta antes
- * (Decisión 3): aquel comparaba el rol a mano —lo que la regla del proyecto
+ * tiene `owner`. Reemplaza al `requireRole('owner')` que gateaba la ruta antes:
+ * aquel comparaba el rol a mano —lo que la regla del proyecto
  * prohíbe desde la Fase 3 del RBAC— y además **rebotaba al admin al panel sin
  * ninguna explicación**, porque `requireRole` hace `redirect`, no `notFound`.
  * Ahora el admin entra y ve la pantalla en solo lectura: la configuración de

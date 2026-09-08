@@ -3,7 +3,7 @@ import { BarChart, type BarChartRow } from './bar-chart'
 import type { PhaseFolder } from '../../queries/logistics-folders'
 
 /**
- * Vehículos por fase (§2.2.2, métrica #2). Barras horizontales **en el orden
+ * Vehículos por fase (métrica #2). Barras horizontales **en el orden
  * de la cadena**, no por magnitud: la pregunta es "dónde se acumula el flujo",
  * y reordenar por tamaño rompe justamente esa lectura.
  *

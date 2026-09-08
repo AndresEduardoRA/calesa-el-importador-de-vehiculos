@@ -106,7 +106,7 @@ export function FormulaHistoryList({
         // que un publish normal casi siempre tiene sourceVersion === version
         // - 1, que es trivial y no vale la pena decir. Sólo cuando difiere
         // (revirtió a algo que NO es la versión inmediatamente anterior) es
-        // señal real de un revert; ver docs/formulas-versionadas.md §6.
+        // señal real de un revert.
         const isRevertCopy =
           row.status !== 'draft' &&
           row.version != null &&

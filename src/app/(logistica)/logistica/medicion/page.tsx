@@ -98,8 +98,8 @@ export default async function MedicionPage({
   // está recortado.
   const hasAnyFilter = filters.fases.length > 0 || hasVehicleScopedFilter
 
-  // Denominador de la marca vertical de "Dónde se pierde el tiempo"
-  // (Decisión 5): el promedio ponderado por `closedSpans` de TODA la cadena
+  // Denominador de la marca vertical de "Dónde se pierde el tiempo":
+  // el promedio ponderado por `closedSpans` de TODA la cadena
   // (las 12 fases, sin recortar por el filtro activo) — nunca el umbral, que
   // hoy está en NULL en las 12. Se calcula sobre `durations`, no
   // `visibleDurations`: filtrar a una sola fase no puede colapsar la marca a
@@ -166,10 +166,10 @@ export default async function MedicionPage({
         groups={buildLogisticsFilterGroups(filterOptions)}
       >
         <div className="space-y-4">
-          {/* Los 4 KPI del prototipo son 3: "Margen en riesgo" queda afuera
-              a propósito (§F.4 del rediseño v2) — no hay ninguna métrica
-              agregada de margen entre vehículos, y construirla es el reporte
-              consolidado de márgenes que la feature ya declara pendiente. */}
+          {/* "Margen en riesgo" queda afuera a propósito — no hay ninguna
+              métrica agregada de margen entre vehículos, y construirla es el
+              reporte consolidado de márgenes que la feature ya declara
+              pendiente. */}
           <div className="grid gap-4 md:grid-cols-3">
             <StatTile
               label="Bloqueados hoy"

@@ -12,7 +12,7 @@ import { getDeclarationsTaxStatus } from './customs-tax-status'
 import type { VehicleState } from '@/types/database'
 
 /**
- * Duración por etapa logística — métrica #3 del panel (§2.2.2 del rediseño).
+ * Duración por etapa logística — métrica #3 del panel.
  *
  * Lee `logistics_state_durations` (migración `20260822140000`), que ya viene
  * agregada por estado: una fila por fase, cardinalidad fija. El historial de
@@ -319,7 +319,7 @@ export interface StalledData {
 
 /**
  * Vehículos cuya permanencia en el estado ACTUAL superó el umbral de ese
- * estado (§2.2.2, métrica #1). Es *el* número del módulo: un gráfico lo
+ * estado (métrica #1). Es *el* número del módulo: un gráfico lo
  * diluiría, así que va como cifra hero.
  *
  * El umbral es `vehicle_states.stale_after_days`, y cuando es NULL cae a
@@ -421,8 +421,8 @@ export interface DocumentCoverageData {
 }
 
 /**
- * Aprobados vs. esperados de documentación, agregado por etapa (§2.2.2,
- * métrica #5). Una razón contra un límite → meter, no torta.
+ * Aprobados vs. esperados de documentación, agregado por etapa (métrica #5).
+ * Una razón contra un límite → meter, no torta.
  *
  * **Qué cuenta como "esperado"**: la regla vive en `computeDocumentProgress`
  * (`lib/document-progress.ts`) — un requisito de la etapa S cuenta para el
@@ -532,7 +532,7 @@ export interface DeadlineRow {
 
 /**
  * Embarques con ETA y declaraciones con vencimiento de tributos dentro de su
- * ventana de aviso (§2.2.2, métrica #6). **Tabla, no gráfico**: son más de
+ * ventana de aviso (métrica #6). **Tabla, no gráfico**: son más de
  * siete clases con significado, y sobre todo es accionable — cada fila lleva a
  * la página de su entidad, así que es navegación, no mutación.
  *
@@ -666,7 +666,7 @@ export interface ThroughputPoint {
 
 /**
  * Tránsitos que ENTRARON a una fase logística, por mes, en los últimos 12
- * meses (§2.2.2, métrica #7: tendencia → línea, una sola serie).
+ * meses (métrica #7: tendencia → línea, una sola serie).
  *
  * **Por qué "avances en la cadena" y no "entradas a En patio"**, que es lo que
  * proponía el rediseño: no hay ningún marcador canónico de "el patio" en

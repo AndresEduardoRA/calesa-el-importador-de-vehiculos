@@ -13,7 +13,7 @@ import type { GlobalSearchResult } from '@/features/buscador/types'
  *
  * **El término viaja en el cuerpo de un POST y nunca en la URL.** Es una
  * excepción explícita a la regla del repo de que el estado de filtros vive en la
- * URL con nuqs (`docs/buscador-global.md` §8.3): esa regla existe para que un
+ * URL con nuqs: esa regla existe para que un
  * enlace reproduzca una pantalla, y acá el «enlace» sería un nombre y apellido
  * completos en el historial del navegador, en el `Referer` de cada imagen de
  * resultado y en el access log de cualquier proxy en el medio. Las server

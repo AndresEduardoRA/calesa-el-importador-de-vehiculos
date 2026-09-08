@@ -4,8 +4,8 @@ import type { VehicleState } from '@/types/database'
  * La fila de fase del prototipo: punto de color · nombre · días · píldora con
  * lo que falta.
  *
- * **El denominador de los días es el promedio real de la fase**, no un umbral
- * (Decisión 5 del rediseño). `vehicle_states.stale_after_days` está en NULL en
+ * **El denominador de los días es el promedio real de la fase**, no un umbral.
+ * `vehicle_states.stale_after_days` está en NULL en
  * las 12 fases, así que un "de 15 d" saldría del default global y compararía
  * todas las fases contra el mismo número — que es justo lo que la tarjeta
  * "Días promedio por etapa" ya muestra que es falso (van de 6 a 11 días).

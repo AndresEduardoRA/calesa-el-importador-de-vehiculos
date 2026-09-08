@@ -86,9 +86,9 @@ export interface QuoteComputed {
  * `p` son los `params` de la versión PUBLICADA de USA
  * (`quote_formula_versions`), no la fila de `app_settings`: desde
  * 20260827000000 las 21 constantes de este origen viven en su propia versión, y
- * las columnas homónimas de `app_settings` quedaron inertes
- * (docs/formulas-versionadas.md §5.5). Los dos tipos de cambio siguen viniendo
- * de `app_settings` porque NO se versionan (§1.2), y por eso llegan aparte.
+ * las columnas homónimas de `app_settings` quedaron inertes. Los dos tipos de
+ * cambio siguen viniendo de `app_settings` porque NO se versionan, y por eso
+ * llegan aparte.
  *
  * Los `??` de abajo son vestigiales —las columnas de las que salió la v1 son
  * `NOT NULL`, así que ningún valor puede faltar— y se conservan tal cual para
@@ -260,7 +260,7 @@ export interface QuoteLinks {
    * De qué versión de la fórmula salieron los valores por defecto de esta
    * cotización. `null` = anterior al versionado, y se queda en `null`. NO hace
    * falta para reproducir el total —eso ya está en `constants_snapshot`— es
-   * para explicarlo y auditarlo (docs/formulas-versionadas.md §4.3).
+   * para explicarlo y auditarlo.
    */
   formula_version_id?: string | null
 }
