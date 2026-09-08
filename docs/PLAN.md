@@ -55,10 +55,15 @@ tres piezas concretas, cualquiera destraba el resto:
   `recipient_id = auth.uid()`).
 - Histórico de intentos (`check_lead_phone()` no persiste nada hoy).
 
-## `share` — guardar plantillas en BD (`src/features/share/README.md:204-205`)
+## `share` — guardar plantillas en BD · **cerrado**
 
-El documento del editor ya es JSON serializable. Falta la tabla, una
-`action`, y sustituir el flujo actual de Copiar/Pegar JSON del panel Diseño.
+**Cerrado (2026-09-04)**: existe la tabla `share_templates` con sus 4
+policies, `share/editor/queries/templates.ts` +
+`share/editor/actions/template-actions.ts`
+(`createTemplate`/`renameTemplate`/`deleteTemplate`) y la pestaña
+«Plantillas» del editor (`templates-panel.tsx`, con miniatura real). El
+Copiar/Pegar JSON del panel Diseño sigue vivo, pero ya no es el único
+camino.
 
 ## `agenda` — `updateEventRecipients` sin punto de UI · **cerrado**
 
@@ -324,6 +329,110 @@ no el buscador, y el buscador precisamente **no construye ningún `.or()` con el
 término**. Hay tres formas conviviendo para el
 mismo problema —escapar (1 sitio), neutralizar (3 sitios), nada (1 sitio)— y
 unificarlas es una tarea propia.
+
+## Rescatado de la poda de `ESTADO.md` (2026-09-08)
+
+Hallazgos que vivían enterrados en las celdas de changelog de `ESTADO.md`
+rotulados «bug encontrado, no arreglado», «hallazgo, no bug», «anotado sin
+arreglar», «límite conocido» o «pendiente». Cada uno se verificó contra
+`src/` antes de traerlo acá; los que ya estaban resueltos más abajo en su
+propio párrafo no se copiaron.
+
+- **`dashboard` — `views/advisor-view.tsx` no tiene punto de entrada.**
+  `src/app/(dashboard)/dashboard/page.tsx:18` redirige a `/leads` toda
+  perspectiva que no sea admin/owner y solo monta `AdminDashboard`/
+  `OwnerDashboard`; `AdvisorDashboard` tiene cero importadores en `src/`, y
+  con él quedan inalcanzables `AdvisorReminders` y el alta «Nuevo evento»
+  del inicio. Gap de ruteo preexistente: o se le da entrada o se borra.
+- **`agenda` — `"tasks: insertar"` no valida `assignee_id`.** Su `WITH
+CHECK` es solo `created_by = auth.uid()` + no bloqueado, así que por
+  PostgREST se puede crear una tarea a nombre de cualquiera y filtrarle el
+  `title`. `create_chat_task` sí valida contra la membresía, pero un INSERT
+  directo no pasa por ahí. No es cerrable sin cambiarle el comportamiento al
+  chat: en el momento del INSERT toda tarea es todavía suelta.
+- **`agenda` — dos eventos a la misma hora se pisan en la vista Semana.**
+  `computeWeekEventLayout` (`src/features/agenda/lib/calendar-grid.ts`) le da
+  a cada evento el ancho completo de su día; no hay reparto en columnas.
+  Dejado sin resolver a propósito en el rediseño a calendario.
+- **`agenda` — el checklist de destinatarios no muestra el rol del asesor.**
+  `EventFormFields`
+  (`src/features/agenda/components/agenda-parts/event-form-fields.tsx:119`)
+  recibe `advisors: { id, full_name }[]`; el prototipo muestra además el rol.
+  Es un cambio de query, no de render.
+- **`--color-ink-faint` como color de texto no llega al piso de 4,5:1 en modo
+  claro.** `#717c93` sobre blanco da 4,19:1 (`src/app/globals.css:84`); en
+  oscuro no falla. Hay **823** usos de `text-(--color-ink-faint)` en `src/` —
+  es el gris "mudo" por default de toda la UI, `components/ui` incluido.
+  Medido y documentado en `docs/DECISIONES.md` (2026-09-05); subir el tono
+  del token mueve todas las pantallas de un saque, así que auditarlo es una
+  tarea propia.
+- **`share` — el header del editor de artes desborda a 390px.** Medido en
+  `scrollWidth` 576 vs `clientWidth` 390 con los botones que ya tenía
+  (Deshacer/Rehacer/Copiar/Descargar/tema), antes de la serie de rediseño; el
+  pill de zoom se ubicó fuera del header justo para no sumarle. Overflow
+  preexistente, sin arreglar. _(sin verificar: la medición fue en navegador y
+  no se repitió en este pase)_
+- **`share` — el chrome del editor cerró sin pase de navegador.** La ronda de
+  fidelidad visual (`canvas-overlays.tsx`, ojo/candado en `layers-panel.tsx`,
+  grid X/Y/Ancho/Alto del inspector, badge `cardFailed`) quedó verificada solo
+  con lint/typecheck/test/build. Falta el pase manual: desktop, 380px, 0
+  nodos, muchos nodos, plantilla de otro formato y fallo simulado de tarjeta.
+- **`catalogo` — `web.vehiculos_china` y `web.vehiculos_oficina` devuelven
+  `combustible` y `condicion` como clave cruda del enum.** En la vista son
+  `("c"."fuel_type")::text` y `"c"."condition"`, mientras `transmision` y
+  `carroceria` sí pasan por `transmission_type_label`/
+  `catalog_body_style_label`. El sitio público recibe `gasoline`/`used` en vez
+  de texto en español.
+- **Producción — el historial de migraciones del proyecto remoto está
+  vacío.** Nada de lo construido desde agosto está aplicado allá, y ese
+  historial hay que repararlo antes de cualquier `db push`. _(sin verificar:
+  no se puede comprobar el remoto desde este pase)_
+- **`contactos` — el conteo «Personas» por categoría está congelado en el
+  seed.** `contact_person_categories` tiene filas sembradas y ningún escritor
+  en la app: `queries/categorias.ts:28` solo la lee, y el formulario de
+  persona no tiene selector de categorías. El número no se va a mover hasta
+  que ese selector exista.
+- **`chat` — la suscripción realtime solo escucha `chat_messages`.**
+  `subscribeToChatMessages`
+  (`src/features/chat/queries/chat-realtime.client.ts:43-49`): un grupo nuevo
+  sin mensajes no aparece solo en otra pestaña con `/chat` ya abierto, y
+  marcar hecha una ficha de evento/tarea no se refleja en otra sesión —
+  `events`/`tasks` no están en la publicación de realtime. Cerrarlo pide una
+  RPC nueva o sumar esas tablas a la publicación.
+- **`chat` — no hay gestión de miembros de un grupo ya creado.** Ninguna UI ni
+  action de agregar/quitar miembro (`chat/actions/conversation-actions.ts`
+  solo crea y marca leído). «Equipo completo» además toma una foto de la
+  nómina al crearse: un alta o baja de personal posterior no la actualiza.
+- **`chat` — referenciar un vehículo solo alcanza a `public.vehicles` (USA).**
+  `message-timeline/chat-reference-modal.tsx:41`; los catálogos China y
+  Oficina quedan afuera, documentado como límite conocido.
+- **`chat` — decisión sin tomar: el roster de `ChatCreateModal` muestra a los
+  bloqueados como marcables.** Las dos opciones y la consecuencia de cada una
+  están escritas en `docs/DECISIONES.md` (2026-09-04, «Pendiente de decidir»);
+  mientras nadie decida, el default sigue siendo mostrarlos.
+- **`chat` — las dos últimas rondas cerraron sin verificación en navegador.**
+  Fichas de evento/tarea operables y «responder a un mensaje»
+  (`reply_to_message_id`, `fetchChatMessagesAround`) se verificaron solo con
+  lint/typecheck/test/build y los guardrails SQL.
+- **`cotizaciones` — reabrir y volver a guardar una cotización vieja con
+  cuenta especial le sube el total.** `updateQuote()` siempre recalculó con la
+  fórmula vigente, y desde que la cuenta especial entra a la base de la
+  comisión por giro (`usa/lib/build-quote-usa.ts#computeQuote`) el total queda
+  `special_usa_account * transfer_percent` por encima del que el cliente ya
+  recibió. Comportamiento preexistente del flujo de edición, no un efecto de
+  ese cambio; las cotizaciones que no se reabren quedan intactas.
+- **`perfil` — el README describe un prop que ya no existe.**
+  `src/features/perfil/README.md:40` dice que la página pasa
+  `profile`/`roles`/`siteUrl` a `ProfileHeader`; desde `096adce` ese
+  componente recibe solo `profile`/`roles`.
+- **`configuracion` — el warning de hidratación de `/configuracion` quedó
+  clasificado «no reproducible», no cerrado.** 20 cargas en un Chromium limpio
+  sobre 8 rutas no lo reprodujeron, y el síntoma sí se reproduce inyectando
+  los atributos que mete un gestor de contraseñas; para cerrarlo hace falta el
+  mensaje literal de la consola donde se vio. No se agregó
+  `suppressHydrationWarning` al `<body>` de `app/layout.tsx` a propósito: si
+  la causa es la extensión, sería tapar en todas las pantallas un canario que
+  hoy no miente. _(sin verificar)_
 
 ## Fuera de esta lista
 
