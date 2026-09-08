@@ -20,10 +20,7 @@ const KIND = {
  */
 export function DeadlinesCard({ rows }: { rows: DeadlineRow[] }) {
   return (
-    <PanelCard
-      title="Vencimientos próximos"
-      hint="Ventanas de aviso de configuración. Cada fila abre su embarque o su declaración."
-    >
+    <PanelCard title="Vence pronto" hint="Cada fila abre lo que hay que hacer.">
       {rows.length === 0 ? (
         <EmptyState
           icon={<CalendarClock size={28} />}

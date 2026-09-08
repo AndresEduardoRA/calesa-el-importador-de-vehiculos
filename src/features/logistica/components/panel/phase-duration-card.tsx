@@ -6,10 +6,10 @@ import { bottleneckStateId } from '../../lib/phase-bottleneck'
 const days = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 1 })
 
 /**
- * Días promedio por etapa contra su umbral, con el cuello de botella
- * destacado (§2.2.2, métricas #3 y #4).
+ * Días promedio por etapa contra el promedio de la cadena, con el cuello de
+ * botella destacado (§2.2.2, métricas #3 y #4; Decisión 5 del rediseño v2).
  *
- * Tres decisiones que no son cosméticas:
+ * Cuatro decisiones que no son cosméticas:
  *
  * · **Una fase sin estadías cerradas NO dibuja una barra en cero.** Cero
  *   afirmaría que la etapa es instantánea; lo que pasa es que todavía nadie la
@@ -19,18 +19,36 @@ const days = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 1 })
  *   (un vehículo trabado 300 días), y esta tarjeta es la que decide cuál es el
  *   cuello de botella. Si el promedio y la mediana se separan, la fase tiene
  *   dispersión, no un problema parejo.
- * · **El cuello de botella se elige por Δ contra el umbral**, no por magnitud
- *   pura: una etapa que dura 40 días con un umbral de 60 está mejor que una de
- *   20 con umbral de 10. Y se marca con texto además de color.
+ * · **La marca vertical es el promedio de TODA la cadena, no el umbral de la
+ *   fase** (Decisión 5): `stale_after_days` está en NULL en las 12 fases, y
+ *   como el valor de cada barra ya es el promedio de esa misma fase, usarlo
+ *   también como referencia sería tautológico (la marca coincidiría siempre
+ *   con la punta de la barra). Una sola cifra —el promedio ponderado por
+ *   `closedSpans` de las 12 fases, calculado por quien llama sobre el
+ *   conjunto completo, sin recortar por filtro— compara cada fase contra "lo
+ *   normal del flujo entero".
+ * · **El cuello de botella se elige por Δ contra el umbral** (propio o el
+ *   default de configuración), no por magnitud pura ni contra el promedio de
+ *   la cadena: una etapa que dura 40 días con un umbral de 60 está mejor que
+ *   una de 20 con umbral de 10. Es un criterio distinto del de la marca
+ *   vertical a propósito (el umbral avisa que algo está trabado; la marca
+ *   compara contra lo normal), y se marca con texto además de color.
  */
 export function PhaseDurationCard({
   rows,
   defaultThresholdDays,
+  chainAverageDays,
   filterNote,
 }: {
   rows: PhaseDurationRow[]
-  /** `app_settings.logistics_stale_days_default`, para las fases sin umbral propio. */
+  /** `app_settings.logistics_stale_days_default`, para el cuello de botella. */
   defaultThresholdDays: number
+  /**
+   * Promedio ponderado de TODA la cadena (12 fases, sin recortar por el
+   * filtro activo). `null` si ninguna fase tiene todavía una estadía
+   * cerrada. Denominador de la marca vertical, no del cuello de botella.
+   */
+  chainAverageDays: number | null
   /** Salvedad de filtros que esta tarjeta no puede honrar. */
   filterNote?: string
 }) {
@@ -39,11 +57,11 @@ export function PhaseDurationCard({
   // distintas sobre los mismos datos.
   const bottleneckId = bottleneckStateId(rows, defaultThresholdDays)
 
-  const anyOwnThreshold = rows.some((r) => r.staleAfterDays != null)
-
   const chartRows: BarChartRow[] = rows.map((r) => {
-    const threshold = r.staleAfterDays ?? defaultThresholdDays
     const isBottleneck = bottleneckId != null && r.stateId === bottleneckId
+    // Muestra chica: el promedio de 1 o 2 estadías cerradas no es lo mismo
+    // que uno con veinte, aunque `BarChart` los dibuje igual de sólidos.
+    const isWeak = r.avgDays != null && r.closedSpans <= 2
 
     const meta =
       r.avgDays != null
@@ -52,7 +70,7 @@ export function PhaseDurationCard({
               ? `mediana ${days.format(r.medianDays)} d`
               : null,
             r.p90Days != null ? `p90 ${days.format(r.p90Days)} d` : null,
-            `${r.closedSpans} ${r.closedSpans === 1 ? 'estadía' : 'estadías'}`,
+            `${r.closedSpans} ${r.closedSpans === 1 ? 'estadía' : 'estadías'}${isWeak ? ' · dato débil' : ''}`,
             r.openSpans > 0 ? `${r.openSpans} en curso` : null,
           ]
             .filter(Boolean)
@@ -68,10 +86,13 @@ export function PhaseDurationCard({
       ...(r.avgDays != null ? { valueLabel: days.format(r.avgDays) } : {}),
       emptyLabel: 'Sin datos suficientes',
       meta,
-      reference: threshold > 0 ? threshold : null,
-      ...(threshold > 0
+      reference:
+        chainAverageDays != null && chainAverageDays > 0
+          ? chainAverageDays
+          : null,
+      ...(chainAverageDays != null && chainAverageDays > 0
         ? {
-            referenceLabel: `umbral ${threshold} d${r.staleAfterDays == null ? ' (por defecto)' : ''}`,
+            referenceLabel: `promedio de la cadena ${days.format(chainAverageDays)} d`,
           }
         : {}),
       emphasis: isBottleneck,
@@ -82,15 +103,13 @@ export function PhaseDurationCard({
 
   return (
     <PanelCard
-      title="Días promedio por etapa"
-      hint="Solo estadías terminadas. La marca vertical de cada barra es su umbral."
+      title="Dónde se pierde el tiempo"
+      hint="Solo estadías terminadas. La marca vertical es el promedio de toda la cadena."
       note={
         <>
-          {anyOwnThreshold
-            ? `Las fases sin umbral propio usan el valor por defecto de configuración (${defaultThresholdDays} días).`
-            : rows.length === 1
-              ? `Esta fase no define umbral propio: usa el valor por defecto de configuración (${defaultThresholdDays} días).`
-              : `Ninguna fase define umbral propio: las ${rows.length} usan el valor por defecto de configuración (${defaultThresholdDays} días).`}
+          {chainAverageDays == null
+            ? 'Todavía no hay ninguna estadía cerrada en la cadena: sin dato, no se dibuja marca.'
+            : `El cuello de botella (resaltado) se elige por cuánto se pasa cada fase de su propio umbral de configuración (${defaultThresholdDays} días por defecto), no por la marca de arriba.`}
           {filterNote ? ` ${filterNote}` : ''}
         </>
       }

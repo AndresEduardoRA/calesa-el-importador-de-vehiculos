@@ -1,6 +1,8 @@
+import { Lock, AlertTriangle, Gauge } from 'lucide-react'
 import { PageHeader } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
 import {
+  StatTile,
   StalledCard,
   PhaseCountCard,
   PhaseDurationCard,
@@ -12,8 +14,10 @@ import {
   buildLogisticsFilterGroups,
   parseLogisticsFilters,
 } from '@/features/logistica/lib/logistics-filters'
+import { bottleneckStateId } from '@/features/logistica/lib/phase-bottleneck'
 import { getLogisticsFilterOptions } from '@/features/logistica/queries/logistics-filter-options'
 import { getLogisticsPhaseFolders } from '@/features/logistica/queries/logistics-folders'
+import { getDailyInboxCounts } from '@/features/logistica/queries/daily-inbox'
 import {
   getAvgDaysByPhase,
   getDocumentCoverage,
@@ -24,6 +28,8 @@ import {
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 export const dynamic = 'force-dynamic'
+
+const days = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 1 })
 
 /**
  * Salvedad que muestran las dos tarjetas que NO pueden recortarse por
@@ -38,7 +44,7 @@ export const dynamic = 'force-dynamic'
 const VEHICLE_SCOPED_NOTE =
   'Esta tarjeta solo se recorta por fase: el resto de los filtros son del vehículo y este agregado no los proyecta.'
 
-export default async function LogisticaPanelPage({
+export default async function MedicionPage({
   searchParams,
 }: {
   searchParams: Promise<FilterSearchParams>
@@ -57,6 +63,7 @@ export default async function LogisticaPanelPage({
     coverage,
     deadlines,
     throughput,
+    inbox,
   ] = await Promise.all([
     getLogisticsFilterOptions(),
     getStalledCount(filters, sp.q),
@@ -65,6 +72,7 @@ export default async function LogisticaPanelPage({
     getDocumentCoverage(filters, sp.q),
     getUpcomingDeadlines(filters),
     getThroughputByMonth(filters),
+    getDailyInboxCounts(),
   ])
 
   // `getAvgDaysByPhase()` es de F6 y no recibe filtros: devuelve las 12 fases
@@ -84,6 +92,67 @@ export default async function LogisticaPanelPage({
     filters.pendingDocsOnly != null ||
     Boolean(sp.q)
 
+  // Bloqueados hoy no recibe ningún filtro de esta pantalla (RPC de alcance
+  // completo, mismo que alimenta el badge de la sidebar y la Bandeja): si hay
+  // cualquier filtro activo, el KPI lo tiene que avisar en vez de mentir que
+  // está recortado.
+  const hasAnyFilter = filters.fases.length > 0 || hasVehicleScopedFilter
+
+  // Denominador de la marca vertical de "Dónde se pierde el tiempo"
+  // (Decisión 5): el promedio ponderado por `closedSpans` de TODA la cadena
+  // (las 12 fases, sin recortar por el filtro activo) — nunca el umbral, que
+  // hoy está en NULL en las 12. Se calcula sobre `durations`, no
+  // `visibleDurations`: filtrar a una sola fase no puede colapsar la marca a
+  // ser igual a su propio valor.
+  const durationsWithAvg = durations.filter((d) => d.avgDays != null)
+  const totalClosedSpans = durationsWithAvg.reduce(
+    (n, d) => n + d.closedSpans,
+    0,
+  )
+  const chainAverageDays =
+    totalClosedSpans > 0
+      ? durationsWithAvg.reduce(
+          (sum, d) => sum + d.avgDays! * d.closedSpans,
+          0,
+        ) / totalClosedSpans
+      : null
+
+  // Cuello de botella: mismo criterio y mismos datos que resalta
+  // `PhaseDurationCard` de abajo, para que el KPI nombre la barra que el
+  // chart ya destaca.
+  const bottleneckId = bottleneckStateId(
+    visibleDurations,
+    stalled.defaultThresholdDays,
+  )
+  const bottleneck =
+    bottleneckId != null
+      ? (visibleDurations.find((d) => d.stateId === bottleneckId) ?? null)
+      : null
+  const bottleneckThreshold =
+    bottleneck != null
+      ? (bottleneck.staleAfterDays ?? stalled.defaultThresholdDays)
+      : null
+  const bottleneckDelta =
+    bottleneck?.avgDays != null && bottleneckThreshold != null
+      ? bottleneck.avgDays - bottleneckThreshold
+      : null
+  const bottleneckWeak = bottleneck != null && bottleneck.closedSpans <= 2
+
+  const bottleneckHint =
+    bottleneck?.avgDays == null || bottleneckThreshold == null
+      ? 'Ninguna fase tiene estadías cerradas todavía.'
+      : `${bottleneck.stateName}: ${
+          bottleneckDelta != null && bottleneckDelta > 0
+            ? `${days.format(bottleneckDelta)} d sobre el umbral de ${bottleneckThreshold} d.`
+            : `la más lenta hoy, a ${days.format(bottleneck.avgDays)} d (umbral ${bottleneckThreshold} d).`
+        }${bottleneckWeak ? ` Dato débil: solo ${bottleneck.closedSpans} estadía${bottleneck.closedSpans === 1 ? '' : 's'} cerrada${bottleneck.closedSpans === 1 ? '' : 's'}.` : ''}`
+
+  const blockedHint = `No pueden avanzar sin un documento aprobado.${hasAnyFilter ? ' No se recorta por los filtros de esta pantalla.' : ''}`
+
+  const stalledHint = stalled.allUseDefault
+    ? `Sin permanencia mayor a ${stalled.defaultThresholdDays} días (valor por defecto de configuración).`
+    : 'Cada fase con su propio umbral; las que no lo definen usan el valor por defecto.'
+
   return (
     <section className="section space-y-6">
       <PageHeader
@@ -97,6 +166,57 @@ export default async function LogisticaPanelPage({
         groups={buildLogisticsFilterGroups(filterOptions)}
       >
         <div className="space-y-4">
+          {/* Los 4 KPI del prototipo son 3: "Margen en riesgo" queda afuera
+              a propósito (§F.4 del rediseño v2) — no hay ninguna métrica
+              agregada de margen entre vehículos, y construirla es el reporte
+              consolidado de márgenes que la feature ya declara pendiente. */}
+          <div className="grid gap-4 md:grid-cols-3">
+            <StatTile
+              label="Bloqueados hoy"
+              value={inbox?.counts.bloqueado ?? null}
+              unit="vehículos"
+              tone={
+                inbox == null
+                  ? 'neutral'
+                  : inbox.counts.bloqueado > 0
+                    ? 'critical'
+                    : 'good'
+              }
+              icon={<Lock size={16} />}
+              hint={
+                inbox == null ? 'No se pudo calcular ahora mismo.' : blockedHint
+              }
+              emptyLabel="No se pudo calcular"
+            />
+            <StatTile
+              label="Trabados +15 d"
+              value={stalled.total}
+              unit="vehículos"
+              tone={stalled.total > 0 ? 'critical' : 'good'}
+              icon={<AlertTriangle size={16} />}
+              hint={stalledHint}
+            />
+            <StatTile
+              label="Cuello de botella"
+              value={
+                bottleneck?.avgDays != null
+                  ? days.format(bottleneck.avgDays)
+                  : null
+              }
+              unit="días"
+              tone={
+                bottleneckDelta != null && bottleneckDelta > 0
+                  ? 'critical'
+                  : bottleneck != null
+                    ? 'warn'
+                    : 'neutral'
+              }
+              icon={<Gauge size={16} />}
+              hint={bottleneckHint}
+              emptyLabel="Sin datos"
+            />
+          </div>
+
           <div className="grid gap-4 lg:grid-cols-3">
             <StalledCard data={stalled} />
             <div className="lg:col-span-2">
@@ -108,6 +228,7 @@ export default async function LogisticaPanelPage({
             <PhaseDurationCard
               rows={visibleDurations}
               defaultThresholdDays={stalled.defaultThresholdDays}
+              chainAverageDays={chainAverageDays}
               {...(hasVehicleScopedFilter
                 ? { filterNote: VEHICLE_SCOPED_NOTE }
                 : {})}
