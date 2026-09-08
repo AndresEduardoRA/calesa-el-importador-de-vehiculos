@@ -6836,6 +6836,74 @@ export type Database = {
           vehicles: number
         }[]
       }
+      logistics_inbox_facts: {
+        Args: { p_eta_warn_days?: number; p_scoped?: boolean; p_today?: string }
+        Returns: {
+          customs_declaration_id: string
+          customs_dui_number: string
+          customs_overdue: boolean
+          customs_tax_due_date: string
+          has_next: boolean
+          in_chain: boolean
+          is_blocked: boolean
+          lot: string
+          missing_blocking_docs: string[]
+          name: string
+          next_state_id: string
+          next_state_name: string
+          shipment_eta: string
+          shipment_id: string
+          shipment_pending: boolean
+          shipment_reference: string
+          state_color: string
+          state_entered_at: string
+          state_id: string
+          state_name: string
+          vehicle_id: string
+        }[]
+      }
+      logistics_inbox_rows: {
+        Args: {
+          p_eta_warn_days?: number
+          p_limit?: number
+          p_scoped?: boolean
+          p_today?: string
+        }
+        Returns: {
+          customs_declaration_id: string
+          customs_dui_number: string
+          customs_overdue: boolean
+          customs_tax_due_date: string
+          has_next: boolean
+          in_chain: boolean
+          is_blocked: boolean
+          lot: string
+          missing_blocking_docs: string[]
+          name: string
+          next_state_id: string
+          next_state_name: string
+          shipment_eta: string
+          shipment_id: string
+          shipment_pending: boolean
+          shipment_reference: string
+          state_color: string
+          state_entered_at: string
+          state_id: string
+          state_name: string
+          vehicle_id: string
+        }[]
+      }
+      logistics_inbox_summary: {
+        Args: { p_eta_warn_days?: number; p_scoped?: boolean; p_today?: string }
+        Returns: {
+          customs_overdue: boolean
+          has_next: boolean
+          in_chain: boolean
+          is_blocked: boolean
+          shipment_pending: boolean
+          vehicle_count: number
+        }[]
+      }
       mark_all_notifications_read: { Args: never; Returns: undefined }
       mark_notification_read: {
         Args: { p_notification_id: string }

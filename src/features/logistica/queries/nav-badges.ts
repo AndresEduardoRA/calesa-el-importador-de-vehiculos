@@ -4,6 +4,7 @@ import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { boliviaToday } from '@/lib/dates'
 import { getChainSummary } from './chain-summary'
+import { getDailyInboxCounts } from './daily-inbox'
 import type { LogisticsFilters } from '../lib/logistics-filters'
 
 /** Sin ningún filtro: el badge cuenta la sección entera, no lo que el usuario
@@ -18,6 +19,8 @@ const NO_FILTERS: LogisticsFilters = {
 }
 
 export interface LogisticsNavBadges {
+  /** Los cuatro grupos visibles de la Bandeja del día, sumados. */
+  inbox: number | null
   /** Vehículos en la cadena de importación. */
   chain: number | null
   /** Embarques visibles. */
@@ -45,18 +48,26 @@ export interface LogisticsNavBadges {
  * sección: sin esto, entrar a `/logistica/cadena` pagaría el agregado dos
  * veces. Mismo criterio que `getEffectivePermissions()`.
  *
- * **Dos badges del prototipo faltan a propósito, con `null` y no con `0`:**
- * el `18` de la Bandeja del día es la partición en cuatro grupos que construye
- * G6 —`blockedCount` solo no es ese número—, y el `14` de Archivos es «falta y
- * bloquea», que hoy no existe (`logistics-files.ts` explica por qué no hay
- * conteo por tipo de documento). Un cero inventado se lee como «no hay nada
- * que hacer», que es justo lo contrario de lo que esos badges quieren decir.
+ * **El badge de la Bandeja es la partición, no una cuenta suelta.** Sale de
+ * `getDailyInboxCounts()` y es la suma de sus cuatro grupos visibles, así que
+ * es literalmente el mismo número que el subtítulo de la pantalla que abre —
+ * no puede desincronizarse porque no hay una segunda cuenta. Los dos grupos
+ * silenciosos de la partición (fase jubilada, y sin nada pendiente) quedan
+ * fuera del badge a propósito: no esperan nada de nadie.
+ *
+ * **Un badge del prototipo sigue faltando a propósito, con `null` y no con
+ * `0`:** el `14` de Archivos es «falta y bloquea», que hoy no existe
+ * (`logistics-files.ts` explica por qué no hay conteo por tipo de documento).
+ * Un cero inventado se lee como «no hay nada que hacer», que es justo lo
+ * contrario de lo que ese badge quiere decir — y por eso `inbox` también es
+ * `null`, y no `0`, cuando el agregado falla.
  */
 export const getLogisticsNavBadges = cache(
   async (): Promise<LogisticsNavBadges> => {
     const supabase = await createClient()
 
-    const [summary, shipments, overdue] = await Promise.all([
+    const [inbox, summary, shipments, overdue] = await Promise.all([
+      getDailyInboxCounts(),
       getChainSummary(NO_FILTERS),
       supabase.from('shipments').select('id', { count: 'exact', head: true }),
       // "Vencida" es puramente por fecha: `customs_declarations` no tiene
@@ -71,6 +82,7 @@ export const getLogisticsNavBadges = cache(
     ])
 
     return {
+      inbox: inbox?.visibleTotal ?? null,
       chain: summary.reduce((n, row) => n + row.vehicleCount, 0),
       shipments: shipments.error ? null : (shipments.count ?? 0),
       overdueDeclarations: overdue.error ? null : (overdue.count ?? 0),

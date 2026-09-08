@@ -192,6 +192,23 @@ export async function getStaleDaysDefault(): Promise<number> {
 }
 
 /**
+ * `app_settings.logistics_eta_warn_days`, solo. Lo necesita la Bandeja del día
+ * para su grupo «Embarque por cerrar»: es el MISMO umbral con el que la rama
+ * `eta` de `getUpcomingDeadlines` decide qué embarque avisa, y sale del mismo
+ * lugar para que las dos pantallas no puedan discrepar sobre cuándo un barco
+ * empieza a ser un pendiente.
+ *
+ * La Bandeja no reusa `getUpcomingDeadlines` en sí: esa función la gatea
+ * `canReadPanel()`, devuelve filas de ENTIDAD y no de vehículo, y sus `href`
+ * apuntan a los `?open=` que G7/G8 retiran. Se comparte el umbral, no la query.
+ */
+export async function getEtaWarnDays(): Promise<number> {
+  const supabase = await createClient()
+  const { etaWarnDays } = await getPanelThresholds(supabase)
+  return etaWarnDays
+}
+
+/**
  * `count: 'exact', head: true` sobre `logistics_vehicles` para UNA fase bajo el
  * filtro activo, opcionalmente acotado a los que entraron al estado antes de
  * `enteredBefore` (que es lo que define "trabado").

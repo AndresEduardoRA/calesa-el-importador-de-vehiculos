@@ -23,7 +23,8 @@
     "verify:leaks": "./scripts/leak-guardrails-smoke.sh",
     "verify:chat-visibility": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-chat-event-visibility-parity.ts",
     "verify:appraisal-report": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-appraisal-report.ts",
-    "verify:chain-scale": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-chain-scale.ts"
+    "verify:chain-scale": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-chain-scale.ts",
+    "verify:inbox": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-inbox-partition.ts"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": [

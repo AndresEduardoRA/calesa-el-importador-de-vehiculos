@@ -129,7 +129,7 @@ de pestañas (`LogisticaSubNav`), que ya no se renderiza.
 
 ```
 (logistica)/layout.tsx                                          gate + sidebar + chrome mínimo
-(logistica)/logistica/page.tsx                                  Bandeja del día (hoy: carpetas/tablero/lista — la reescribe G6)
+(logistica)/logistica/page.tsx                                  Bandeja del día (?vista=tablero todavía rinde el tablero, hasta G11)
 (logistica)/logistica/cadena/page.tsx                            La cadena (vehículos agrupados por fase)
 (logistica)/logistica/donde-esta/page.tsx                        ¿Dónde está? (búsqueda + respuesta)
 (logistica)/logistica/embarques/page.tsx                         lista de embarques
@@ -174,11 +174,16 @@ y los otros dos son `count: 'exact', head: true` sobre tablas cuya RLS ya
 recorta por `can_access_vehicle_logistics()`. Un asesor ve sus números sin que
 haya una línea que lo decida.
 
-**Dos badges del prototipo van sin número, con `null` y no con `0`**: el `18` de
-la Bandeja del día es la partición en cuatro grupos que construye G6, y el `14`
-de Archivos es «falta y bloquea», que hoy no existe (ver «Nada de conteos sobre
-el universo»). Un cero inventado se leería como «no hay nada que hacer», que es
-lo contrario de lo que esos badges quieren decir.
+**El badge de la Bandeja es la partición misma**: sale de `getDailyInboxCounts()`
+y es la suma de sus cuatro grupos visibles, o sea literalmente el mismo número
+que el subtítulo de la pantalla que abre — no puede desincronizarse porque no
+hay una segunda cuenta.
+
+**Un badge del prototipo sigue yendo sin número, con `null` y no con `0`**: el
+`14` de Archivos es «falta y bloquea», que hoy no existe (ver «Nada de conteos
+sobre el universo»). Un cero inventado se leería como «no hay nada que hacer»,
+que es lo contrario de lo que ese badge quiere decir — y por eso el de la
+Bandeja también cae a `null`, y no a `0`, si el agregado falla.
 
 ## Permisos × perspectiva
 
@@ -352,6 +357,114 @@ Dos decisiones que estaban implícitas y ahora son explícitas:
 El **candado** de cada fila del checklist es aparte y sigue usando el
 `sort_order` real del estado: un vehículo fuera de la cadena tiene que poder
 subir documentos igual.
+
+## La Bandeja del día (`/logistica`)
+
+Fase **G6** del rediseño v2 (`docs/logistica-redesign-v2.md` §B.1). Reemplaza a
+`Carpetas` como raíz de la sección: en vez de doce carpetas por fase, **cuatro
+grupos por tipo de causa**, con la fila ya accionable. `?vista=tablero` sigue
+rindiendo el tablero, que G11 se lleva recién cuando G6 y G7 hayan demostrado
+sus dos reemplazos.
+
+**Sin filtros, sin drawer, sin orden y sin paginación** — el único «más» es la
+fila de desborde de cada grupo. Por eso, y a diferencia del resto de la sección,
+esta pantalla **no monta `FilterShell`**: un panel de filtros sobre una pantalla
+que promete «esto es todo lo que espera algo tuyo» invita a esconder trabajo sin
+querer.
+
+### La regla de precedencia, en un solo lugar
+
+> Un vehículo del alcance cae en el **primer** grupo cuya condición cumple,
+> recorriendo `INBOX_BUCKETS` de arriba abajo: fuera de la cadena → bloqueado
+> por un documento → vencido en aduana → embarque por cerrar → listo para
+> avanzar → sin pendientes.
+
+Ese array (`lib/inbox-buckets.ts`) es **el único lugar donde la precedencia
+existe**, y es a la vez el orden de render (filtrando por `visible`): no puede
+haber una pantalla que dibuje un orden y una regla que decida otro. Los
+conteos, el badge de la sidebar, el subtítulo, el estado vacío y las filas
+consumen `assignInboxBucket()`; ninguno repite el `if`.
+
+Por qué ese orden: los cuatro grupos visibles **co-ocurren de verdad** (un
+vehículo en «En tránsito terrestre» al que le falta el DUI y cuya declaración ya
+venció cumple A y B), y en cada choque gana el que nombra la **acción
+concreta**. «Falta el DUI» dice qué hacer; «vencido» solo dice que se llegó
+tarde. `fuera-de-la-cadena` va primero y no cuarto porque §E.1 no es una
+preferencia de orden: un vehículo en fase jubilada no entra a ningún grupo,
+tenga el vencimiento que tenga.
+
+### Seis buckets, cuatro visibles
+
+| id                    | visible | condición                                              |
+| --------------------- | ------- | ------------------------------------------------------ |
+| `fuera-de-la-cadena`  | **no**  | fase jubilada (§E.1)                                   |
+| `bloqueado`           | sí      | falta un requisito **bloqueante** del destino          |
+| `vencido-aduana`      | sí      | declaración activa con `tax_due_date <= hoy`           |
+| `embarque-por-cerrar` | sí      | embarque activo sin `arrived_at` y con la ETA en plazo |
+| `listo-para-avanzar`  | sí      | tiene destino y nada lo frena                          |
+| `sin-pendientes`      | **no**  | en la cadena, sin destino y sin vencimiento            |
+
+Los dos silenciosos **no son un descuido, son lo que hace la partición
+demostrable**: sin ellos la suma de los cuatro visibles no cerraría contra el
+total de la cadena y un vehículo podría desaparecer sin que nadie lo note.
+`sin-pendientes` además no es un hueco — es el contenido del estado vacío
+(«Nada espera algo tuyo hoy. N vehículos siguen su curso sin esperar nada»).
+
+`lib/inbox-buckets.test.ts` agota las 2⁵ combinaciones de hechos y prueba que la
+regla es total y excluyente. Lo que un test de unidad no puede probar —que los
+hechos sean los correctos, que el alcance del asesor recorte, que avanzar saque
+la fila del grupo— lo prueba **`pnpm verify:inbox`** contra Postgres, incluido
+un oráculo SQL independiente que recalcula los seis conteos sin pasar por el
+RPC ni por la regla de TypeScript.
+
+### Los hechos se derivan en SQL, la regla vive en TypeScript
+
+`logistics_inbox_facts()` / `logistics_inbox_summary()` / `logistics_inbox_rows()`
+(migración `20260907180000`), las tres `SECURITY INVOKER` sobre
+`logistics_chain_scope()` — el mismo universo que La cadena, y el mismo patrón
+que G4 (Decisión 7). **Ninguna decide un grupo**: contestan si le falta un
+requisito bloqueante del destino, si venció su declaración, si su embarque
+sigue sin arribo confirmado, si tiene destino y si su fase está jubilada.
+
+Por qué no se clasifica en TypeScript: los conteos son sobre **todo el
+alcance**, y «bloqueado» exige mirar los documentos de cada vehículo. Eso sería
+un `.in('vehicle_id', <todo el alcance>)`, o sea el `414` de §E.5 —techo de
+~8 KiB en la línea de request, 208 uuids pasan y 209 no—. `verify:inbox` lo
+comprueba fabricando 2.000 vehículos: la forma vieja da 414 con ~76 KB de URL,
+y el RPC sigue exacto con 74 bytes de body.
+
+El resumen agrupa por **combinación de hechos** (cinco booleanos ⇒ 32
+combinaciones, 16 alcanzables) y no por grupo, justamente para que el reparto lo
+haga la única regla que hay. Las filas se acotan igual, con
+`row_number() over (partition by <los cinco> order by state_entered_at, id)`:
+alcanza porque el bucket es **función** de esos cinco booleanos, así que el
+top-N de un grupo está contenido en la unión de los top-N de sus combinaciones.
+
+### Dos desvíos declarados del prototipo
+
+- **La fila es un vehículo en los cuatro grupos.** En el prototipo, «Vencido en
+  aduana» y «Embarque por cerrar» tienen filas de ENTIDAD (`DUI 2026-C-105012 ·
+Aduanera del Sur · 3 veh.`) y el `18` del subtítulo suma 5 vehículos + 3 DUI +
+  2 embarques + 8 vehículos. Con dos unidades distintas la partición sobre
+  vehículos que pide §D/G6 no se puede ni enunciar, y un vehículo bloqueado
+  dentro de un DUI vencido quedaría representado en dos grupos. La entidad no se
+  pierde: viaja en la columna «qué falta» y el botón lleva a ella.
+- **El subtítulo no promete un orden que no existe.** El prototipo dice
+  «ordenadas por lo que cuesta dejarlas para mañana»; §B.1 marca ⚠ que no hay
+  ningún campo de costo por día ni de severidad. Se dice lo que la pantalla hace
+  de verdad: agrupar por causa, y dentro de cada grupo, por antigüedad.
+
+`AdvanceButton` es **el único componente de la pantalla con una action**. Subir
+un documento, registrar un pago y marcar un arribo son escrituras que viven en
+la ficha del vehículo, en Declaraciones (G8) y en Embarques (G7): los otros tres
+grupos navegan. Sin `canWriteDocuments`, el grupo bloqueado se sigue viendo
+—es diagnóstico— y su botón no se renderiza (§E.4).
+
+`getUpcomingDeadlines` **no se reusa** aunque §B.1 lo proponga: lo gatea
+`canReadPanel()`, devuelve filas de entidad y no de vehículo, y sus `href`
+apuntan a los `?open=` que G7/G8 retiran. Se comparte el **umbral**
+(`getEtaWarnDays()`, el mismo `app_settings.logistics_eta_warn_days`), no la
+query.
 
 ## La cadena (`/logistica/cadena`)
 

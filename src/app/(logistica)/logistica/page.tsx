@@ -1,19 +1,16 @@
+import Link from 'next/link'
 import { permanentRedirect } from 'next/navigation'
-import { Lock, Truck } from 'lucide-react'
+import { CheckCheck, Lock, Truck } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
-import { PaginationBar } from '@/components/ui/pagination'
 import {
   OperationsBoard,
-  LogisticsListClient,
   LogisticsViewSwitch,
-  FolderGrid,
 } from '@/features/logistica/components'
+import { InboxGroup } from '@/features/logistica/components/inbox'
 import {
   buildLogisticsFilterGroups,
-  buildLogisticsQueryString,
   LOGISTICS_SORT,
-  parseLogisticsFilters,
 } from '@/features/logistica/lib/logistics-filters'
 import {
   getLogisticsDrawerContext,
@@ -21,12 +18,13 @@ import {
 } from '@/features/logistica/queries/logistics-drawer-context'
 import { getLogisticsFilterOptions } from '@/features/logistica/queries/logistics-filter-options'
 import { getOperationsBoardData } from '@/features/logistica/queries/operations-board'
-import { getLogisticsPhaseFolders } from '@/features/logistica/queries/logistics-folders'
+import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import {
-  getLogisticsVehiclesList,
-  LOGISTICS_LIST_PAGE_SIZE,
-} from '@/features/logistica/queries/logistics-vehicles-list'
+  getDailyInbox,
+  INBOX_ROWS_SHOWN,
+} from '@/features/logistica/queries/daily-inbox'
 import { changeVehicleStatePhase } from '@/features/logistica/actions/actions'
+import { requireProfile } from '@/features/auth/lib/auth'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 export const dynamic = 'force-dynamic'
@@ -73,6 +71,22 @@ function redirectedChainHref(sp: FilterSearchParams): string | null {
   return qs ? `/logistica/cadena?${qs}` : '/logistica/cadena'
 }
 
+/**
+ * `/logistica` — **Bandeja del día** (§B.1, fase G6 del rediseño v2).
+ *
+ * Cuatro grupos por TIPO DE CAUSA, mutuamente excluyentes y exhaustivos sobre
+ * el alcance del usuario. Quién va a cuál lo decide una sola función,
+ * `assignInboxBucket()` (`lib/inbox-buckets.ts`); esta página solo dibuja.
+ *
+ * **Sin filtros, sin drawer, sin orden, sin paginación** — el único «más» es la
+ * fila de desborde de cada grupo. Por eso la Bandeja NO monta `FilterShell`: un
+ * panel de filtros sobre una pantalla que promete «esto es todo lo que espera
+ * algo tuyo» invita a esconder trabajo sin querer.
+ *
+ * `?vista=tablero` sigue rindiendo el tablero, con su `FilterShell` intacto:
+ * §D/G11 se lo lleva recién cuando G6 y G7 hayan demostrado sus dos
+ * reemplazos, y esa ruta es su única entrada.
+ */
 export default async function LogisticaPage({
   searchParams,
 }: {
@@ -88,9 +102,6 @@ export default async function LogisticaPage({
   //    vehículo, y La cadena lo atiende mejor: además de encontrarlo, lo
   //    muestra en su fase.
   //  · `?vista=lista` — el que emite «Ver todos» de una columna del tablero.
-  //    Acá arreglamos de paso la contradicción que §A.2 registra: hoy
-  //    `?vista=lista` SIN `?q=` no muestra la lista, muestra las carpetas, que
-  //    es exactamente lo contrario de lo que el control promete.
   //
   // `?vista=tablero` NO se redirige: es la única entrada del tablero, y §D/G11
   // se lo lleva recién cuando G6 y G7 hayan demostrado sus dos reemplazos.
@@ -99,150 +110,165 @@ export default async function LogisticaPage({
     permanentRedirect(redirectTo)
   }
 
-  const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
-  const vista = sp.vista === 'tablero' ? 'tablero' : 'lista'
+  if (sp.vista === 'tablero') {
+    return <TableroScreen sp={sp} />
+  }
 
-  // Las opciones del panel se LANZAN antes de esperar nada más, y las lecturas
-  // de cada rama se lanzan al crear su elemento: si cada rama pidiera lo suyo
-  // recién al renderizarse, no arrancaría hasta que el panel estuviera resuelto
-  // —React solo renderiza los hijos de un Server Component cuando ese
-  // componente ya devolvió—, y sería un viaje de ida y vuelta de más.
-  const filterOptionsPromise = getLogisticsFilterOptions()
+  return <BandejaScreen />
+}
 
-  // El drawer se abre igual para todos los roles; el botón "Abrir detalle
-  // logístico" de su footer, solo bajo perspectiva admin/owner — mismo
-  // criterio que la referencia de la ficha de vehículo (Fase 2) y la propia
-  // página de detalle logístico (Fase 1), que corta por lo mismo.
-  // Todo lo que necesita el drawer operativo (sesión, permisos y tipo de
-  // cambio) en una sola llamada — ver `getLogisticsDrawerContext`.
-  const drawerContext = await getLogisticsDrawerContext()
+async function BandejaScreen() {
+  const [data, permissions, profile] = await Promise.all([
+    getDailyInbox(),
+    getLogisticsPermissions(),
+    requireProfile(),
+  ])
 
-  const content =
-    vista === 'tablero' ? (
-      <Tablero
-        dataPromise={getOperationsBoardData(sp)}
-        sp={sp}
-        context={drawerContext}
-      />
-    ) : sp.q ? (
-      // Buscando: resultados planos, sin carpetas — mismo criterio que un
-      // explorador de archivos, y lo que preserva el deep link
-      // `/logistica?q=<lote>` que ya usa el dashboard
-      // (`admin-alert-display.ts` → `boardHref`).
-      <Lista
-        dataPromise={getLogisticsVehiclesList(sp, page)}
-        optionsPromise={filterOptionsPromise}
-        sp={sp}
-        page={page}
-        context={drawerContext}
-      />
-    ) : (
-      <Carpetas
-        dataPromise={getLogisticsPhaseFolders(parseLogisticsFilters(sp), sp.q)}
-        sp={sp}
-      />
-    )
-
-  const filterOptions = await filterOptionsPromise
-  const filterGroups = buildLogisticsFilterGroups(filterOptions)
+  // ⚠ No hay clave de `has_permission()` para «transicionar de estado», y acá
+  // no se inventa una: `change_vehicle_state()` lo gobierna con
+  // `vehicle_states.allowed_roles` / `vehicle_state_transitions.allowed_roles`,
+  // donde owner y admin siempre pueden. Mismo booleano que La cadena y que el
+  // `canDrag` del tablero, y contra el rol REAL.
+  const canAdvance = profile.role === 'admin' || profile.role === 'owner'
 
   return (
     <section className="section space-y-6">
-      <PageHeader
-        title="Logística"
-        subtitle="Vehículos en la cadena de importación: carpetas por fase, o vista por tablero."
-      />
+      <PageHeader title="Bandeja del día" subtitle={subtitleFor(data)} />
 
-      <FilterShell
-        storageKey="logistica"
-        searchPlaceholder="Buscar por lote, nombre o VIN…"
-        groups={filterGroups}
-        sort={LOGISTICS_SORT}
-        toolbarExtra={<LogisticsViewSwitch vista={vista} />}
-      >
-        {content}
-      </FilterShell>
+      {data.visibleTotal === 0 ? (
+        <InboxEmptyState data={data} />
+      ) : (
+        <div className="flex flex-col gap-5.5">
+          {data.groups.map((group) => (
+            <InboxGroup
+              key={group.id}
+              group={group}
+              rowsShown={INBOX_ROWS_SHOWN}
+              canWriteDocuments={permissions.canWriteDocuments}
+              canAdvance={canAdvance}
+              onAdvance={changeVehicleStatePhase}
+            />
+          ))}
+        </div>
+      )}
     </section>
   )
 }
 
-async function Carpetas({
-  dataPromise,
-  sp,
-}: {
-  dataPromise: ReturnType<typeof getLogisticsPhaseFolders>
-  sp: FilterSearchParams
-}) {
-  const folders = await dataPromise
-
-  if (folders.every((f) => f.count === 0)) {
-    return (
-      <EmptyState
-        icon={<Truck size={32} />}
-        title="Sin vehículos con este filtro"
-        description="Ajustá los filtros, o esperá a que haya movimiento en la cadena logística."
-      />
-    )
+/**
+ * El subtítulo del prototipo dice «Están ordenadas por lo que cuesta dejarlas
+ * para mañana». §B.1 marca ⚠ que ese orden **no tiene fuente**: no hay ningún
+ * campo de costo por día ni de severidad. Así que se dice lo que la pantalla
+ * hace de verdad —agrupar por causa, y dentro de cada grupo por antigüedad—
+ * en vez de prometer una plata que nadie calculó.
+ */
+function subtitleFor(data: Awaited<ReturnType<typeof getDailyInbox>>): string {
+  if (data.countsFailed) {
+    return 'No se pudieron contar los pendientes. Las filas de abajo pueden estar incompletas.'
   }
-
-  return (
-    <FolderGrid
-      items={folders
-        .filter((f) => f.count > 0)
-        .map((f) => ({
-          href: `/logistica/fase/${f.stateId}${buildLogisticsQueryString(sp)}`,
-          label: f.name,
-          count: f.count,
-          color: f.color,
-        }))}
-    />
-  )
+  if (data.visibleTotal === 0) {
+    return 'Nada espera algo tuyo hoy.'
+  }
+  const n = data.visibleTotal
+  return `${n} ${n === 1 ? 'cosa espera' : 'cosas esperan'} algo tuyo. Están agrupadas por lo que las frena, y dentro de cada grupo, por antigüedad.`
 }
 
-async function Lista({
-  dataPromise,
-  optionsPromise,
-  sp,
-  page,
-  context,
+/**
+ * Tres vacíos distintos, y la diferencia importa.
+ *
+ * · **Sin acceso a ningún vehículo** — candado. Es el asesor sin leads propios
+ *   ni vehículos registrados (§E.3). Hoy inalcanzable: el layout de
+ *   `(logistica)` no deja entrar a ningún asesor. Vive igual para que la
+ *   distinción sobreviva si ese gate se relaja.
+ * · **Sin vehículos en la cadena** — no hay nada que importar todavía.
+ * · **Nada pendiente** — y este es el que §D/G6 pide que sea una RESPUESTA y no
+ *   un hueco: los vehículos siguen ahí, se dice cuántos y qué les pasa. Sale de
+ *   los dos buckets silenciosos de la partición, que existen justamente para
+ *   poder contestar esto sin inventar un número.
+ */
+function InboxEmptyState({
+  data,
 }: {
-  dataPromise: ReturnType<typeof getLogisticsVehiclesList>
-  /** Las mismas opciones que ya pidió la página: acá solo se espera el resultado. */
-  optionsPromise: ReturnType<typeof getLogisticsFilterOptions>
-  sp: FilterSearchParams
-  page: number
-  context: LogisticsDrawerContext
+  data: Awaited<ReturnType<typeof getDailyInbox>>
 }) {
-  const [{ items, total, hasAnyAccessibleVehicle }, { phases }] =
-    await Promise.all([dataPromise, optionsPromise])
-
-  if (total === 0) {
-    return !hasAnyAccessibleVehicle ? (
+  if (!data.hasAnyAccessibleVehicle) {
+    return (
       <EmptyState
         icon={<Lock size={32} />}
         title="Sin acceso a la logística"
         description="Todavía no tenés vehículos de logística asignados: solo ves el avance de vehículos vinculados a tus clientes o que registraste vos."
       />
-    ) : (
+    )
+  }
+
+  if (data.scopeTotal === 0) {
+    return (
       <EmptyState
         icon={<Truck size={32} />}
-        title="Sin vehículos con este filtro"
-        description="Ajustá los filtros, o esperá a que haya movimiento en la cadena logística."
+        title="Sin vehículos en la cadena"
+        description="Cuando entre el primer vehículo a una fase de importación, va a aparecer acá."
       />
     )
   }
 
+  const resting = data.nothingPending
+  const retired = data.outOfChain
+  const parts = [
+    resting > 0
+      ? `${resting} ${resting === 1 ? 'vehículo sigue' : 'vehículos siguen'} su curso sin esperar nada`
+      : null,
+    retired > 0
+      ? `${retired} ${retired === 1 ? 'está' : 'están'} en una fase jubilada`
+      : null,
+  ].filter(Boolean)
+
   return (
-    <>
-      <LogisticsListClient items={items} phases={phases} context={context} />
-      <PaginationBar
-        page={page}
-        pageSize={LOGISTICS_LIST_PAGE_SIZE}
-        total={total}
-        searchParams={sp}
-        basePath="/logistica"
+    <EmptyState
+      icon={<CheckCheck size={32} />}
+      title="Nada espera algo tuyo hoy"
+      {...(parts.length > 0
+        ? {
+            description: `${parts.join(' y ')}. Ninguno está trabado, vencido ni listo para avanzar.`,
+          }
+        : {})}
+      action={
+        <Link
+          href="/logistica/cadena"
+          className="text-sm font-medium text-(--color-copper-ink) hover:underline"
+        >
+          Ver los {data.scopeTotal} de la cadena
+        </Link>
+      }
+    />
+  )
+}
+
+async function TableroScreen({ sp }: { sp: FilterSearchParams }) {
+  // Las opciones del panel se LANZAN antes de esperar nada más: si se pidieran
+  // recién al renderizar el `FilterShell`, sería un viaje de ida y vuelta de
+  // más.
+  const filterOptionsPromise = getLogisticsFilterOptions()
+  const drawerContext = await getLogisticsDrawerContext()
+  const boardPromise = getOperationsBoardData(sp)
+  const filterOptions = await filterOptionsPromise
+
+  return (
+    <section className="section space-y-6">
+      <PageHeader
+        title="Logística"
+        subtitle="Vehículos en la cadena de importación, por fase, en tablero."
       />
-    </>
+
+      <FilterShell
+        storageKey="logistica"
+        searchPlaceholder="Buscar por lote, nombre o VIN…"
+        groups={buildLogisticsFilterGroups(filterOptions)}
+        sort={LOGISTICS_SORT}
+        toolbarExtra={<LogisticsViewSwitch vista="tablero" />}
+      >
+        <Tablero dataPromise={boardPromise} sp={sp} context={drawerContext} />
+      </FilterShell>
+    </section>
   )
 }
 

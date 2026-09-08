@@ -35,10 +35,11 @@ export interface LogisticsNavGroup {
  * `navRespaldo`). El agrupamiento, el orden y el copy salen de ahí tal cual;
  * los colores, de los tokens del repo.
  *
- * **Dos ítems del prototipo van sin número a propósito** (ver
- * `getLogisticsNavBadges`): la Bandeja del día y Archivos. Sus badges (`18` y
- * `14`) son cifras que hoy no existen — las construyen G6 y G9 —, y un `0`
- * inventado se leería como «no hay nada que hacer».
+ * **Un ítem del prototipo sigue sin número a propósito** (ver
+ * `getLogisticsNavBadges`): Archivos. Su `14` es «falta y bloquea», una cifra
+ * que hoy no existe —la construye G9— y un `0` inventado se leería como «no
+ * hay nada que hacer». El de la Bandeja ya existe: es la suma de sus cuatro
+ * grupos, o sea el mismo número que su subtítulo.
  *
  * Vive en `lib/` y no junto a la sidebar porque lo consumen las dos puntas: el
  * `<aside>` de escritorio y el cajón de móvil.
@@ -47,7 +48,12 @@ export const LOGISTICS_NAV: LogisticsNavGroup[] = [
   {
     label: 'Trabajo',
     items: [
-      { href: '/logistica', label: 'Bandeja del día', icon: Inbox },
+      {
+        href: '/logistica',
+        label: 'Bandeja del día',
+        icon: Inbox,
+        badge: 'inbox',
+      },
       {
         href: '/logistica/cadena',
         label: 'La cadena',
