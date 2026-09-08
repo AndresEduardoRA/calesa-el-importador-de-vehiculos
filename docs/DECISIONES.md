@@ -891,3 +891,23 @@ un `opportunityId` ajeno.
 **Brecha conocida, no se toca**: `transfer_lead_ownership()` sigue dejando
 pasar al rol `owner` si se lo llama directo (RPC/Studio/psql). El gate de la
 app es la única defensa para el flujo real.
+
+## 2026-09-06 — China no muestra selector de tipo de cambio: hereda el modo del ajuste global
+
+**China esconde el selector de tipo de cambio, no lo deshabilita, y su
+cotización corre siempre con el modo del ajuste global.** En China
+`total_usd_blue === total_usd` siempre (`computeChinaQuote` en
+`build-quote-china.ts`): no hay un total "solo oficial" distinto del
+paralelo, así que los cuatro modos (oficial/paralelo/unificado/ambos) no
+tienen nada distinto que alternar. `quote-config-header.tsx` (el cotizador
+real) y `quote-client-preview.ts` (la vista previa de
+`/configuracion/cotizacion`) aplican el mismo criterio por separado, cada uno
+armando su propio layout de controles — quien toque uno sin conocer el otro
+puede agregarle el selector "faltante" sin darse cuenta de que no hay nada
+que ese selector deba mostrar.
+
+**Por qué esconder y no deshabilitar**: un selector deshabilitado sigue
+prometiendo cuatro números distintos con un motivo por el que hoy no se
+pueden ver; acá no hay cuatro números, hay uno solo repetido cuatro veces.
+Deshabilitarlo sería UI explicando una elección que no existe, en vez de
+simplemente no ofrecerla.
