@@ -1,12 +1,15 @@
-import fs from 'node:fs'
-import path from 'node:path'
-
 import { describe, expect, it } from 'vitest'
+
+import {
+  columnUpdateGrants,
+  policyText,
+  sqlFunction,
+} from '../../../../test/sql-parity/catalog'
 
 /**
  * Guarda de regresión de la tarea suelta —una tarea que nace en la agenda, sin
  * conversación— y de la regla que la gobierna
- * (`20260905020000_standalone_tasks.sql`).
+ * (`20260905020000_standalone_tasks.sql`, hoy dentro del squash).
  *
  * Lo que se vigila no es que la funcionalidad exista, es que no se reabra la
  * fuga que `20260904090000_tasks_assignee_no_writable.sql` cerró:
@@ -24,116 +27,21 @@ import { describe, expect, it } from 'vitest'
  *      creador. Sin la segunda mitad, el responsable actual podría regalar
  *      lectura de algo que no escribió.
  *
- * No necesita una base de datos levantada: mismo mecanismo que
- * `lead-write-scope.sql-parity.test.ts` y `catalog-vehicle-options.sql-parity.test.ts`
- * — lee los `.sql` del disco y toma la ÚLTIMA aparición de cada objeto en
- * orden de archivo (= orden cronológico), que es la que queda vigente después
- * de aplicar todas las migraciones en orden.
+ * No necesita una base de datos levantada: lee el catálogo congelado en
+ * `test/sql-parity/schema-snapshot.json`, igual que los otros cuatro
+ * `sql-parity` del repo. El cuerpo de las funciones es `pg_proc.prosrc`, o sea
+ * exactamente el texto que va entre `$$…$$` en la migración; las policies, los
+ * grants y los triggers llegan ya deparseados por Postgres, que es lo que los
+ * vuelve inmunes a cómo se escribió el SQL. Ver la cabecera de
+ * `test/sql-parity/catalog.ts`.
  */
-
-const MIGRATIONS_DIR = path.resolve(
-  import.meta.dirname,
-  '../../../../supabase/migrations',
-)
-
-function migrationFiles(): string[] {
-  return fs
-    .readdirSync(MIGRATIONS_DIR)
-    .filter((f) => f.endsWith('.sql'))
-    .sort()
-}
-
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-/**
- * A diferencia de los dos archivos `.sql-parity` que ya existían, el
- * identificador va OPCIONALMENTE citado. Aquellos nacieron contra migraciones
- * volcadas por `supabase db dump`, que cita todo (`"public"."fn"`); las
- * migraciones del chat y las de esta ronda están escritas a mano y sin
- * comillas (`public.reassign_task`). Aceptar las dos formas es lo que hace que
- * la búsqueda de "última aparición" siga siendo correcta si alguna de estas
- * funciones se reescribe algún día desde un dump.
- */
-function functionPattern(name: string): RegExp {
-  return new RegExp(
-    `CREATE OR REPLACE FUNCTION "?public"?\\."?${escapeRegExp(name)}"?[\\s\\S]*?AS \\$\\$([\\s\\S]*?)\\$\\$;`,
-    'g',
-  )
-}
-
-interface SqlFunction {
-  /** La sentencia entera, con su cabecera (`SECURITY DEFINER`, `STABLE`, …). */
-  full: string
-  /** Solo el cuerpo, entre `$$` y `$$`. */
-  body: string
-}
-
-function extractFunction(name: string): SqlFunction {
-  let last: SqlFunction | null = null
-  for (const file of migrationFiles()) {
-    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
-    for (const match of sql.matchAll(functionPattern(name))) {
-      last = { full: match[0], body: match[1] ?? '' }
-    }
-  }
-  if (last == null) {
-    throw new Error(
-      `No se encontró "CREATE OR REPLACE FUNCTION public.${name}" en ninguna migración de ${MIGRATIONS_DIR}. ¿Se renombró o se borró?`,
-    )
-  }
-  return last
-}
-
-/** Última aparición de `CREATE POLICY "<name>" ... ;` en orden de archivo. */
-function extractPolicy(name: string): string {
-  const pattern = new RegExp(
-    `CREATE POLICY "${escapeRegExp(name)}"[\\s\\S]*?;`,
-    'g',
-  )
-  let last: string | null = null
-  for (const file of migrationFiles()) {
-    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
-    for (const match of sql.matchAll(pattern)) {
-      last = match[0]
-    }
-  }
-  if (last == null) {
-    throw new Error(
-      `No se encontró CREATE POLICY "${name}" en ninguna migración de ${MIGRATIONS_DIR}. ¿Se renombró o se borró?`,
-    )
-  }
-  return last
-}
-
-/** Última aparición de un `GRANT UPDATE (...) ON TABLE public.<table>`. */
-function extractGrantUpdate(table: string): string {
-  const pattern = new RegExp(
-    `GRANT\\s+UPDATE\\s*\\(([^)]*)\\)\\s*ON TABLE "?public"?\\."?${escapeRegExp(table)}"?`,
-    'g',
-  )
-  let last: string | null = null
-  for (const file of migrationFiles()) {
-    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
-    for (const match of sql.matchAll(pattern)) {
-      last = match[1] ?? null
-    }
-  }
-  if (last == null) {
-    throw new Error(
-      `No se encontró un GRANT UPDATE por columna sobre public.${table} en ${MIGRATIONS_DIR}. ¿Se revirtió el GRANT por columna?`,
-    )
-  }
-  return last
-}
 
 describe('is_standalone_task(): el predicado que distingue los dos orígenes', () => {
   it('pregunta por chat_messages.task_id y NADA MÁS', () => {
-    const { body } = extractFunction('is_standalone_task')
-    expect(body).toMatch(/not exists/i)
-    expect(body).toMatch(/public\.chat_messages/)
-    expect(body).toMatch(/task_id\s*=\s*p_task_id/)
+    const { src } = sqlFunction('is_standalone_task')
+    expect(src).toMatch(/not exists/i)
+    expect(src).toMatch(/public\.chat_messages/)
+    expect(src).toMatch(/task_id\s*=\s*p_task_id/)
   })
 
   it('NO filtra por deleted_at — si lo hiciera, borrar la ficha lavaría una tarea de chat', () => {
@@ -142,8 +50,8 @@ describe('is_standalone_task(): el predicado que distingue los dos orígenes', (
     // Con el filtro, delete_chat_message se convierte en un paso de lavado y
     // el creador de una tarea nacida en un directo puede repartir su título
     // —que el prototipo precarga con el texto del mensaje— a cualquiera.
-    const { body } = extractFunction('is_standalone_task')
-    expect(body).not.toMatch(/deleted_at/)
+    const { src } = sqlFunction('is_standalone_task')
+    expect(src).not.toMatch(/deleted_at/)
   })
 
   it('es SECURITY DEFINER — sin eso devuelve true justo en el caso que debe dar false', () => {
@@ -151,38 +59,38 @@ describe('is_standalone_task(): el predicado que distingue los dos orígenes', (
     // leer" exige deleted_at IS NULL), así que un INVOKER no encontraría la
     // ficha soft-deleted y contestaría "es suelta". El atributo es correctitud,
     // no performance.
-    const { full } = extractFunction('is_standalone_task')
-    expect(full).toMatch(/SECURITY DEFINER/)
-    expect(full).toMatch(/SET search_path TO 'public'/)
+    const fn = sqlFunction('is_standalone_task')
+    expect(fn.securityDefiner).toBe(true)
+    expect(fn.config).toContain('search_path=public')
   })
 })
 
 describe('reassign_task(): la regla de no-concesión sigue en pie', () => {
   it('conserva la rama del chat de 20260904090000, con su deleted_at is null', () => {
-    const { body } = extractFunction('reassign_task')
-    expect(body).toMatch(/chat_conversation_members/)
-    expect(body).toMatch(/cm\.member_id\s*=\s*p_assignee_id/)
-    expect(body).toMatch(/m\.deleted_at\s+is\s+null/)
+    const { src } = sqlFunction('reassign_task')
+    expect(src).toMatch(/chat_conversation_members/)
+    expect(src).toMatch(/cm\.member_id\s*=\s*p_assignee_id/)
+    expect(src).toMatch(/m\.deleted_at\s+is\s+null/)
   })
 
   it('sigue exigiendo que el destino ya alcance la tarea (creador o responsable actual)', () => {
-    const { body } = extractFunction('reassign_task')
-    expect(body).toMatch(/p_assignee_id\s*<>\s*v_created_by/)
-    expect(body).toMatch(/p_assignee_id\s*<>\s*v_assignee_id/)
+    const { src } = sqlFunction('reassign_task')
+    expect(src).toMatch(/p_assignee_id\s*<>\s*v_created_by/)
+    expect(src).toMatch(/p_assignee_id\s*<>\s*v_assignee_id/)
   })
 
   it('el permiso del llamante sigue siendo el alcance de "tasks: editar"', () => {
-    const { body } = extractFunction('reassign_task')
-    expect(body).toMatch(/t\.created_by\s*=\s*v_me/)
-    expect(body).toMatch(/t\.assignee_id\s*=\s*v_me/)
-    expect(body).toMatch(/can_access_task/)
+    const { src } = sqlFunction('reassign_task')
+    expect(src).toMatch(/t\.created_by\s*=\s*v_me/)
+    expect(src).toMatch(/t\.assignee_id\s*=\s*v_me/)
+    expect(src).toMatch(/can_access_task/)
   })
 
   it('sigue siendo el único camino de escritura: DEFINER y con los dos assert', () => {
-    const { full, body } = extractFunction('reassign_task')
-    expect(full).toMatch(/SECURITY DEFINER/)
-    expect(body).toMatch(/assert_authenticated/)
-    expect(body).toMatch(/assert_not_blocked/)
+    const fn = sqlFunction('reassign_task')
+    expect(fn.securityDefiner).toBe(true)
+    expect(fn.src).toMatch(/assert_authenticated/)
+    expect(fn.src).toMatch(/assert_not_blocked/)
   })
 })
 
@@ -193,8 +101,8 @@ describe('la rama nueva no concede lectura a un tercero por la puerta de al lado
    * puede conceder lectura, así que se audita entero.
    */
   function standaloneBranch(): string {
-    const { body } = extractFunction('reassign_task')
-    const match = body.match(
+    const { src } = sqlFunction('reassign_task')
+    const match = src.match(
       /if\s+public\.is_standalone_task\s*\([\s\S]*?\n\s*elsif/,
     )
     if (match == null) {
@@ -207,8 +115,8 @@ describe('la rama nueva no concede lectura a un tercero por la puerta de al lado
   }
 
   it('sólo se activa para una tarea sin ficha (is_standalone_task)', () => {
-    const { body } = extractFunction('reassign_task')
-    expect(body).toMatch(/public\.is_standalone_task/)
+    const { src } = sqlFunction('reassign_task')
+    expect(src).toMatch(/public\.is_standalone_task/)
   })
 
   it('y DENTRO de esa rama exige que el llamante sea el creador', () => {
@@ -235,19 +143,17 @@ describe('lo que esta migración NO tenía permitido tocar', () => {
     // La restricción dura de 20260904090000. Si vuelve, un
     // `PATCH /rest/v1/tasks` regala lectura otra vez y reassign_task pasa a
     // ser decorativa.
-    const columns = extractGrantUpdate('tasks')
-    expect(columns).not.toMatch(/assignee_id/)
+    const columns = columnUpdateGrants('tasks')
+    expect(columns).not.toContain('assignee_id')
     // …y las cuatro inocuas siguen abiertas (ninguna aparece en una policy).
-    for (const col of ['title', 'description', 'due_at', 'status']) {
-      expect(columns).toMatch(new RegExp(col))
-    }
+    expect(columns).toEqual(['description', 'due_at', 'status', 'title'])
   })
 
   it('"tasks: leer" sigue con sus tres ramas y ninguna más', () => {
     // La tarea suelta no necesitó ninguna rama nueva: sin ficha,
     // can_access_task() es false, así que las otras dos ya dicen exactamente
     // "responsable + creador".
-    const policy = extractPolicy('tasks: leer')
+    const policy = policyText('tasks: leer')
     expect(policy).toMatch(/assignee_id = auth\.uid\(\)/)
     expect(policy).toMatch(/created_by = auth\.uid\(\)/)
     expect(policy).toMatch(/can_access_task/)
@@ -257,23 +163,23 @@ describe('lo que esta migración NO tenía permitido tocar', () => {
   })
 
   it('"tasks: insertar" no cambió — a la hora del INSERT toda tarea es todavía suelta', () => {
-    const policy = extractPolicy('tasks: insertar')
+    const policy = policyText('tasks: insertar')
     expect(policy).toMatch(/created_by = auth\.uid\(\)/)
     expect(policy).toMatch(/is_blocked/)
     expect(policy).not.toMatch(/is_standalone_task/)
   })
 
   it('create_chat_task sigue exigiendo membresía y validando al responsable', () => {
-    const { body } = extractFunction('create_chat_task')
-    expect(body).toMatch(/is_chat_member\s*\(\s*p_conversation_id\s*\)/)
-    expect(body).toMatch(/chat_conversation_members/)
-    expect(body).toMatch(/coalesce\(p_assignee_id, v_me\)/)
-    expect(body).not.toMatch(/is_standalone_task/)
+    const { src } = sqlFunction('create_chat_task')
+    expect(src).toMatch(/is_chat_member\s*\(\s*p_conversation_id\s*\)/)
+    expect(src).toMatch(/chat_conversation_members/)
+    expect(src).toMatch(/coalesce\(p_assignee_id, v_me\)/)
+    expect(src).not.toMatch(/is_standalone_task/)
   })
 
   it('can_access_task sigue exigiendo ficha VIVA y creada por el remitente', () => {
-    const { body } = extractFunction('can_access_task')
-    expect(body).toMatch(/m\.deleted_at\s+is\s+null/)
-    expect(body).toMatch(/t\.created_by\s*=\s*m\.sender_id/)
+    const { src } = sqlFunction('can_access_task')
+    expect(src).toMatch(/m\.deleted_at\s+is\s+null/)
+    expect(src).toMatch(/t\.created_by\s*=\s*m\.sender_id/)
   })
 })

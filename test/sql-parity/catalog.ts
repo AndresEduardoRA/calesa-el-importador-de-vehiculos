@@ -1,0 +1,231 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+
+/**
+ * El lector de `sql-parity` — la fuente única de los tests que fijan un
+ * TypeScript de permisos contra su RLS real.
+ *
+ * POR QUÉ EL CATÁLOGO Y NO EL TEXTO DE LAS MIGRACIONES. Hasta el squash del
+ * 2026-09-07 estos tests leían `supabase/migrations/*.sql` como texto y
+ * buscaban el `CREATE POLICY` / `CREATE TRIGGER` / `GRANT UPDATE` que declaraba
+ * cada regla. El squash metió todo eso dentro del dump de `pg_dump`, que
+ * escribe `"assignee_id" = "auth"."uid"()` donde la migración a mano decía
+ * `assignee_id = auth.uid()`, `CREATE OR REPLACE TRIGGER` donde decía `CREATE
+ * TRIGGER`, y un `GRANT UPDATE("col")` por columna donde decía
+ * `GRANT UPDATE (a, b, c)`. Ocho asserts se cayeron **sin que ninguna política
+ * hubiera cambiado**: se rompió la verificación, no lo verificado. Lo caro de
+ * eso es que la red estuvo un mes sin proteger nada.
+ *
+ * El catálogo de Postgres no tiene ese problema: `pg_policies.qual` viene
+ * deparseado por Postgres en una sola forma canónica, y no cambia porque cambie
+ * cómo se escribió el SQL. Un squash futuro reescribe los archivos y deja el
+ * catálogo igual.
+ *
+ * CÓMO CORRE SIN BASE. El catálogo se congela en `schema-snapshot.json`, que
+ * genera `pnpm gen:sql-snapshot` y viaja commiteado: los tests leen el snapshot
+ * y corren siempre, en cualquier máquina, sin docker y **sin skipearse** — un
+ * test que se skipea en silencio es una red que no existe. Contra el snapshot
+ * rancio hay dos capas, las dos en `snapshot-freshness.test.ts`:
+ *
+ *   1. El snapshot guarda el sha256 de `supabase/migrations/*.sql`. Si no
+ *      coincide con el del disco, ese test falla en ROJO pidiendo regenerar.
+ *      O sea: no se puede cambiar el schema y dejar el snapshot atrás.
+ *   2. Si además hay una base levantada, se regenera en memoria y se compara
+ *      contra el archivo. Con docker arriba la verificación es contra la base
+ *      real; sin docker sigue siendo contra un snapshot que el digest ya
+ *      garantiza al día respecto de las migraciones.
+ *
+ * `prosrc` es byte a byte el cuerpo entre `$$…$$` de la migración, así que los
+ * asserts sobre cuerpos de función no cambiaron ni una letra al migrar: sólo
+ * cambiaron de fuente.
+ */
+
+export const MIGRATIONS_DIR = path.resolve(
+  import.meta.dirname,
+  '../../supabase/migrations',
+)
+
+export const SNAPSHOT_PATH = path.resolve(
+  import.meta.dirname,
+  './schema-snapshot.json',
+)
+
+export interface SqlFunctionSnapshot {
+  /** `pg_get_function_identity_arguments` — para distinguir sobrecargas. */
+  args: string
+  /** `pg_proc.prosrc`: el cuerpo, idéntico al que va entre `$$…$$`. */
+  src: string
+  /** `pg_proc.prosecdef`. */
+  securityDefiner: boolean
+  /** `pg_proc.proconfig`, p. ej. `['search_path=public']`. */
+  config: string[]
+}
+
+export interface SqlPolicySnapshot {
+  table: string
+  /** `SELECT` · `INSERT` · `UPDATE` · `DELETE` · `ALL`. */
+  command: string
+  roles: string[]
+  permissive: string
+  /** `USING (...)`, ya deparseado. `null` en las policies de INSERT. */
+  using: string | null
+  /** `WITH CHECK (...)`. `null` cuando la policy no lo declara. */
+  withCheck: string | null
+}
+
+export interface SqlTriggerSnapshot {
+  table: string
+  /** `BEFORE` · `AFTER` · `INSTEAD OF`. */
+  timing: string
+  /** `INSERT` · `UPDATE` · `DELETE` · `TRUNCATE`. */
+  events: string[]
+  /** La función que ejecuta. */
+  execFunction: string
+  enabled: boolean
+}
+
+export interface SchemaSnapshot {
+  $comment: string
+  /** sha256 de `supabase/migrations/*.sql`. Ver `migrationsDigest()`. */
+  migrationsDigest: string
+  migrationFiles: string[]
+  functions: Record<string, SqlFunctionSnapshot>
+  policies: Record<string, SqlPolicySnapshot>
+  /** Por tabla, las columnas con `GRANT UPDATE` a `authenticated`. */
+  columnUpdateGrants: Record<string, string[]>
+  triggers: Record<string, SqlTriggerSnapshot>
+  /** Por sonda, las funciones de `public` que la mencionan en su cuerpo. */
+  probes: Record<string, string[]>
+}
+
+const REGEN = 'Regenerá el snapshot con `pnpm gen:sql-snapshot`.'
+
+/**
+ * Huella de las migraciones del disco. Entra el nombre además del contenido:
+ * renombrar un archivo cambia el orden de aplicación, así que cambia el
+ * resultado aunque los bytes sean los mismos.
+ */
+export function migrationsDigest(): string {
+  const hash = crypto.createHash('sha256')
+  for (const file of migrationFiles()) {
+    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file))
+    hash.update(file)
+    hash.update('\0')
+    hash.update(sql)
+    hash.update('\0')
+  }
+  return `sha256:${hash.digest('hex')}`
+}
+
+export function migrationFiles(): string[] {
+  return fs
+    .readdirSync(MIGRATIONS_DIR)
+    .filter((f) => f.endsWith('.sql'))
+    .sort()
+}
+
+let cached: SchemaSnapshot | null = null
+
+export function loadSnapshot(): SchemaSnapshot {
+  if (cached == null) {
+    if (!fs.existsSync(SNAPSHOT_PATH)) {
+      throw new Error(
+        `No existe ${SNAPSHOT_PATH}. Es el catálogo congelado que leen los tests de sql-parity. ${REGEN}`,
+      )
+    }
+    cached = JSON.parse(
+      fs.readFileSync(SNAPSHOT_PATH, 'utf8'),
+    ) as SchemaSnapshot
+  }
+  return cached
+}
+
+/**
+ * `null` si el snapshot está al día con las migraciones del disco; si no, el
+ * texto del problema. Lo consume `snapshot-freshness.test.ts`, que falla — no
+ * skipea — cuando esto devuelve algo.
+ */
+export function snapshotFreshnessProblem(): string | null {
+  const snapshot = loadSnapshot()
+  const actual = migrationsDigest()
+  if (snapshot.migrationsDigest === actual) {
+    return null
+  }
+  const before = new Set(snapshot.migrationFiles)
+  const now = migrationFiles()
+  const added = now.filter((f) => !before.has(f))
+  const removed = snapshot.migrationFiles.filter((f) => !now.includes(f))
+  const detail = [
+    added.length > 0 ? `archivos nuevos: ${added.join(', ')}` : null,
+    removed.length > 0
+      ? `archivos que ya no están: ${removed.join(', ')}`
+      : null,
+    added.length === 0 && removed.length === 0
+      ? 'los mismos archivos, con otro contenido'
+      : null,
+  ]
+    .filter((x) => x != null)
+    .join('; ')
+  return `El snapshot del catálogo quedó atrás respecto de supabase/migrations (${detail}). Mientras no coincidan, los tests de sql-parity verifican un schema viejo. ${REGEN}`
+}
+
+function missing(kind: string, name: string): Error {
+  return new Error(
+    `No hay ${kind} "${name}" en el snapshot del catálogo. ¿Se renombró, se borró, o falta en test/sql-parity/manifest.ts? ${REGEN}`,
+  )
+}
+
+export function sqlFunction(name: string): SqlFunctionSnapshot {
+  const fn = loadSnapshot().functions[name]
+  if (fn == null) {
+    throw missing('la función public.', name)
+  }
+  return fn
+}
+
+export function sqlPolicy(name: string): SqlPolicySnapshot {
+  const policy = loadSnapshot().policies[name]
+  if (policy == null) {
+    throw missing('la policy', name)
+  }
+  return policy
+}
+
+/**
+ * Las dos mitades de una policy en un solo texto, que es lo que buscan los
+ * asserts heredados del lector viejo (ahí la unidad era la sentencia
+ * `CREATE POLICY` entera). Un predicado que aparece en las dos mitades aparece
+ * dos veces acá, y eso es deliberado: es cómo `task-permissions` comprueba que
+ * el `WITH CHECK` no se salteó ninguna rama.
+ */
+export function policyText(name: string): string {
+  const policy = sqlPolicy(name)
+  return [policy.using, policy.withCheck].filter((x) => x != null).join('\n')
+}
+
+/** Columnas con `GRANT UPDATE` a `authenticated`, ordenadas. */
+export function columnUpdateGrants(table: string): string[] {
+  const cols = loadSnapshot().columnUpdateGrants[table]
+  if (cols == null) {
+    throw missing('un GRANT UPDATE por columna sobre public.', table)
+  }
+  return cols
+}
+
+export function sqlTrigger(name: string): SqlTriggerSnapshot {
+  const trigger = loadSnapshot().triggers[name]
+  if (trigger == null) {
+    throw missing('el trigger', name)
+  }
+  return trigger
+}
+
+/** Funciones de `public` cuyo cuerpo menciona la sonda, ordenadas. */
+export function functionsMentioning(probe: string): string[] {
+  const fns = loadSnapshot().probes[probe]
+  if (fns == null) {
+    throw missing('la sonda', probe)
+  }
+  return fns
+}

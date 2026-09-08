@@ -1,0 +1,95 @@
+/**
+ * Qué objetos de la base entran al snapshot de `sql-parity`.
+ *
+ * Es la lista de lo que la red vigila. Agregar un test de paridad = agregar acá
+ * el nombre del objeto y correr `pnpm gen:sql-snapshot`; el generador falla si
+ * el objeto no existe o si el nombre es ambiguo, así que un typo se ve enseguida
+ * y no se convierte en un assert que no verifica nada.
+ *
+ * El snapshot se genera del CATÁLOGO de Postgres, no del texto de las
+ * migraciones — ver la cabecera de `catalog.ts` para el porqué.
+ */
+
+/** Funciones de `public`, por nombre. Se guarda cuerpo + atributos. */
+export const MANIFEST_FUNCTIONS = [
+  // agenda/lib/standalone-task-scope.sql-parity.test.ts
+  'is_standalone_task',
+  'reassign_task',
+  'create_chat_task',
+  // …y agenda/lib/task-permissions.sql-parity.test.ts
+  'can_access_task',
+
+  // leads/lib/lead-write-scope.sql-parity.test.ts
+  'can_write_lead',
+  'can_access_lead',
+  'lock_lead_created_by',
+  'update_lead_phone',
+  'create_opportunity',
+  'share_lead',
+  'unshare_lead',
+  'transfer_lead_ownership',
+
+  // cotizaciones/china/lib/catalog-vehicle-options.sql-parity.test.ts
+  'transmission_type_label',
+  'catalog_drivetrain_label',
+  'catalog_body_style_label',
+
+  // logistica/lib/customs-tax-paid.sql-parity.test.ts
+  'logistics_customs_tax_status',
+] as const
+
+/**
+ * Políticas RLS, por nombre. En `public` no hay dos políticas con el mismo
+ * nombre en tablas distintas (el generador lo verifica y falla si algún día las
+ * hay), así que el nombre alcanza como clave.
+ */
+export const MANIFEST_POLICIES = [
+  // agenda ×2
+  'tasks: leer',
+  'tasks: editar',
+  'tasks: insertar',
+
+  // leads
+  'leads: editar',
+  'lead_phones: insertar con acceso',
+  'lead_phones: eliminar con acceso',
+  'follow_ups: insertar',
+  'follow_ups: editar',
+  'follow_ups: eliminar',
+  'opportunities: insertar',
+  'opportunities: editar',
+  'opportunities: eliminar',
+  'lead_tag_assignments: insertar',
+  'lead_tag_assignments: eliminar',
+  'vehicle_interests: insertar',
+  'vehicle_interests: editar',
+  'vehicle_interests: eliminar',
+] as const
+
+/**
+ * Tablas cuyo `GRANT UPDATE` por columna se congela. Siempre para
+ * `authenticated`: el grant por columna es lo que impide que un
+ * `PATCH /rest/v1/<tabla>` escriba una columna que otorga lectura.
+ */
+export const MANIFEST_COLUMN_UPDATE_GRANTS = ['tasks'] as const
+
+/** Triggers de `public`, por nombre. */
+export const MANIFEST_TRIGGERS = ['trg_leads_lock_created_by'] as const
+
+/**
+ * Sondas de texto: para cada una, el snapshot guarda **qué funciones de
+ * `public` la mencionan en su cuerpo**. Es lo que permite afirmar «esta regla
+ * está escrita en un solo lugar» y «estos consumidores la delegan en vez de
+ * copiarla», que es un hecho sobre el conjunto de funciones y no sobre una.
+ *
+ * La comparación es por posición literal (`position(probe in prosrc) > 0`), no
+ * `LIKE`: `_` es comodín en `LIKE` y varias sondas son nombres con guiones
+ * bajos.
+ */
+export const MANIFEST_PROBES = [
+  // La categoría de gasto «Tributos aduaneros». Tiene que aparecer en UNA sola
+  // función: la condición de «pagada» se escribe una vez.
+  'e2000000-0000-0000-0000-000000000011',
+  // Quién delega en la definición de «pagada» en vez de recalcularla.
+  'logistics_customs_tax_status',
+] as const

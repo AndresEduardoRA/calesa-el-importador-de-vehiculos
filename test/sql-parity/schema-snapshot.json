@@ -1,0 +1,272 @@
+{
+  "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
+  "migrationsDigest": "sha256:0dc7a1063ea0737666f92107e61a5eaf3983fe5adefc34e04e8af3acdcae15ac",
+  "migrationFiles": [
+    "20260907123007_remote_schema.sql",
+    "20260907130000_restore_seed_data_lost_in_squash.sql",
+    "20260907140000_state_config_log_actions.sql",
+    "20260907140001_config_vehicle_state_rpcs.sql",
+    "20260907150000_config_state_requirement_rpcs.sql",
+    "20260907160000_uncovered_phase_document_requirements.sql",
+    "20260907170000_chain_summary.sql",
+    "20260907180000_daily_inbox.sql",
+    "20260908100000_customs_tax_status.sql",
+    "20260908110000_document_tasks.sql",
+    "20260908120000_inbox_customs_paid.sql"
+  ],
+  "functions": {
+    "can_access_lead": {
+      "src": "\n  select\n    (select role from public.profiles where id = auth.uid()) in ('admin', 'owner')\n    or exists (\n      select 1 from public.lead_advisors\n      where lead_id   = p_lead_id\n        and advisor_id = auth.uid()\n        and revoked_at is null\n    );\n",
+      "args": "p_lead_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "can_access_task": {
+      "src": "\n  select exists (\n    select 1\n    from public.chat_messages m\n    join public.chat_conversation_members cm\n      on cm.conversation_id = m.conversation_id\n     and cm.member_id = auth.uid()\n    join public.tasks t\n      on t.id = m.task_id\n    where m.task_id = p_task_id\n      and m.deleted_at is null\n      and t.deleted_at is null\n      and t.created_by = m.sender_id\n  );\n",
+      "args": "p_task_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "can_write_lead": {
+      "src": "\n  select\n    exists (\n      select 1 from public.leads\n      where id = p_lead_id and created_by = auth.uid()\n    )\n    or exists (\n      select 1 from public.lead_advisors\n      where lead_id    = p_lead_id\n        and advisor_id = auth.uid()\n        and revoked_at is null\n    );\n",
+      "args": "p_lead_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "catalog_body_style_label": {
+      "src": "\n  SELECT CASE p_value\n    WHEN 'auto'              THEN 'Auto'\n    WHEN 'crossover'         THEN 'Crossover'\n    WHEN 'vagoneta'          THEN 'Vagoneta'\n    WHEN 'vagoneta_grande'   THEN 'Vagoneta grande'\n    WHEN 'camioneta'         THEN 'Camioneta'\n    WHEN 'camioneta_grande'  THEN 'Camioneta grande'\n    WHEN 'camion'            THEN 'Camión'\n    WHEN 'tracto_camion'     THEN 'Tracto camión'\n    WHEN 'utv'               THEN 'UTV'\n    WHEN 'atv'               THEN 'ATV'\n    WHEN 'motocicleta'       THEN 'Motocicleta'\n    ELSE p_value::text\n  END;\n",
+      "args": "p_value catalog_body_style",
+      "config": ["search_path=public, pg_catalog"],
+      "securityDefiner": false
+    },
+    "catalog_drivetrain_label": {
+      "src": "\n  SELECT CASE p_value\n    WHEN 'delantera' THEN 'Delantera'\n    WHEN 'trasera'   THEN 'Trasera'\n    WHEN 'awd'       THEN 'AWD'\n    WHEN '4x4'       THEN '4x4'\n    WHEN '6x6'       THEN '6x6'\n    WHEN 'otra'      THEN 'Otra'\n    ELSE p_value::text\n  END;\n",
+      "args": "p_value catalog_drivetrain",
+      "config": ["search_path=public, pg_catalog"],
+      "securityDefiner": false
+    },
+    "create_chat_task": {
+      "src": "\ndeclare\n  v_me uuid := auth.uid();\n  v_assignee uuid;\n  v_task_id uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.is_chat_member(p_conversation_id) then\n    raise exception 'No sos miembro de esta conversación.';\n  end if;\n\n  if p_title is null or btrim(p_title) = '' then\n    raise exception 'La tarea necesita un título.';\n  end if;\n\n  v_assignee := coalesce(p_assignee_id, v_me);\n\n  if v_assignee <> v_me and not exists (\n    select 1 from public.chat_conversation_members cm\n     where cm.conversation_id = p_conversation_id\n       and cm.member_id = v_assignee\n  ) then\n    raise exception 'El responsable tiene que ser miembro de esta conversación.';\n  end if;\n\n  insert into public.tasks (title, description, due_at, assignee_id, created_by)\n  values (btrim(p_title), p_description, p_due_at, v_assignee, v_me)\n  returning id into v_task_id;\n\n  insert into public.chat_messages (conversation_id, sender_id, kind, task_id)\n  values (p_conversation_id, v_me, 'task', v_task_id);\n\n  return v_task_id;\nend;\n",
+      "args": "p_conversation_id uuid, p_title text, p_description text, p_due_at timestamp with time zone, p_assignee_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "create_opportunity": {
+      "src": "\ndeclare\n  v_caller   uuid := auth.uid();\n  v_pipeline uuid;\n  v_stage    uuid;\n  v_id       uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if v_caller is null then raise exception 'No autenticado'; end if;\n  if not public.can_write_lead(p_lead_id) then raise exception 'Sin acceso a este lead'; end if;\n\n  if p_pipeline_id is not null then\n    if not exists (select 1 from public.pipelines\n                   where id = p_pipeline_id and owner_id = v_caller) then\n      raise exception 'El embudo no te pertenece';\n    end if;\n    v_pipeline := p_pipeline_id;\n  else\n    select id into v_pipeline from public.pipelines\n     where owner_id = v_caller and is_default limit 1;\n    if v_pipeline is null then\n      v_pipeline := public.seed_default_pipeline(v_caller);\n    end if;\n  end if;\n\n  select id into v_stage from public.pipeline_stages\n   where pipeline_id = v_pipeline and is_initial limit 1;\n  if v_stage is null then\n    select id into v_stage from public.pipeline_stages\n     where pipeline_id = v_pipeline order by sort_order limit 1;\n  end if;\n\n  insert into public.opportunities\n    (lead_id, vehicle_id, advisor_id, pipeline_id, stage_id, status, title, notes, created_by, last_activity_at)\n  values\n    (p_lead_id, p_vehicle_id, v_caller, v_pipeline, v_stage, 'open', p_title, p_notes, v_caller, now())\n  returning id into v_id;\n\n  if v_stage is not null then\n    insert into public.opportunity_state_history (opportunity_id, to_state_id, changed_by, note)\n    values (v_id, v_stage, v_caller, 'Oportunidad creada');\n  end if;\n  return v_id;\nend; ",
+      "args": "p_lead_id uuid, p_vehicle_id uuid, p_title text, p_notes text, p_pipeline_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "is_standalone_task": {
+      "src": "\n  select not exists (\n    select 1 from public.chat_messages m where m.task_id = p_task_id\n  );\n",
+      "args": "p_task_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "lock_lead_created_by": {
+      "src": "\nbegin\n  if new.created_by is distinct from old.created_by then\n    raise exception 'leads.created_by es inmutable';\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "logistics_customs_tax_status": {
+      "src": "\n  with decl as (\n    select d.id, d.tax_due_date\n      from public.customs_declarations d\n     where p_declaration_ids is null or d.id = any(p_declaration_ids)\n  ),\n  veh as (\n    -- Los vehículos ACTIVOS de cada DUI. `removed_at is null` es la misma cota\n    -- que usa el resto de la feature; la RLS de customs_declaration_vehicles\n    -- (can_access_vehicle_logistics) hace el recorte por asesor sin que acá\n    -- haya una línea que lo decida.\n    select cdv.declaration_id, cdv.vehicle_id\n      from public.customs_declaration_vehicles cdv\n      join decl d on d.id = cdv.declaration_id\n     where cdv.removed_at is null\n  ),\n  paid_veh as (\n    -- Se agrupa POR VEHÍCULO antes de agrupar por DUI, y eso resuelve el caso\n    -- de dos pagos sobre el mismo vehículo: cuenta una vez para la cobertura,\n    -- suma los dos montos, y la fecha es la mayor de las dos.\n    --\n    -- La categoría se referencia por id y no por nombre: expense_categories.name\n    -- es único pero editable, y el id lo fija el seed\n    -- (supabase/seed/02_catalogos.sql:79, ON CONFLICT (id) DO NOTHING).\n    --\n    -- `deleted_at is null` va explícito además de la policy que ya lo trae: un\n    -- gasto borrado suave no pagó nada, y esta función se lee también con\n    -- service_role desde los scripts de verificación, que no pasan por RLS.\n    select v.declaration_id,\n           v.vehicle_id,\n           max(e.expense_date)                                        as last_expense_date,\n           sum(e.amount_usd)                                          as amount_usd,\n           count(*) filter (where e.receipt_storage_path is not null) as receipts\n      from veh v\n      join public.vehicle_expenses e\n        on e.vehicle_id          = v.vehicle_id\n       and e.expense_category_id = 'e2000000-0000-0000-0000-000000000011'::uuid\n       and e.deleted_at is null\n     group by v.declaration_id, v.vehicle_id\n  ),\n  agg as (\n    select d.id                         as declaration_id,\n           d.tax_due_date               as tax_due_date,\n           count(distinct v.vehicle_id) as active_vehicles,\n           count(distinct p.vehicle_id) as paid_vehicles,\n           max(p.last_expense_date)     as last_payment_date,\n           sum(p.amount_usd)            as amount_usd,\n           count(distinct p.vehicle_id) filter (where p.receipts > 0)\n                                        as vehicles_with_receipt\n      from decl d\n      left join veh      v on v.declaration_id = d.id\n      left join paid_veh p on p.declaration_id = v.declaration_id\n                          and p.vehicle_id     = v.vehicle_id\n     group by d.id, d.tax_due_date\n  )\n  select a.declaration_id,\n         a.tax_due_date,\n         a.active_vehicles,\n         a.paid_vehicles,\n         a.last_payment_date,\n         a.amount_usd,\n         a.vehicles_with_receipt,\n         -- ── LA REGLA, escrita una sola vez en todo el proyecto ──────────────\n         -- Una DUI cuenta como PAGADA cuando CADA UNO de sus vehículos activos\n         -- visibles tiene al menos un gasto vivo de «Tributos aduaneros».\n         --\n         -- El guard de `active_vehicles = 0` va PRIMERO y no es cosmético: un\n         -- «para todo» sobre el conjunto vacío es verdadero por vacuidad, así\n         -- que sin él una DUI sin vehículos se pintaría pagada y saldría del\n         -- conteo de vencidas en silencio.\n         --\n         -- «Pagada» se decide por la PLATA, no por el comprobante:\n         -- vehicle_documents no tiene ni monto ni fecha de pago, así que un\n         -- comprobante suelto no puede mover un plazo. `vehicles_with_receipt`\n         -- viaja aparte para que la UI pueda decir «pagado, falta el\n         -- comprobante» sin que eso cambie el estado.\n         case\n           when a.active_vehicles = 0                  then 'sin-vehiculos'\n           when a.paid_vehicles   = 0                  then 'sin-pago'\n           when a.paid_vehicles   < a.active_vehicles  then 'parcial'\n           else                                             'pagado'\n         end as status\n    from agg a;\n",
+      "args": "p_declaration_ids uuid[]",
+      "config": [],
+      "securityDefiner": false
+    },
+    "reassign_task": {
+      "src": "\ndeclare\n  v_me uuid := auth.uid();\n  v_created_by uuid;\n  v_assignee_id uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if p_assignee_id is null then\n    raise exception 'La tarea necesita un responsable.';\n  end if;\n\n  -- Permiso del llamante: mismo alcance que \"tasks: editar\". Sin cambios.\n  select t.created_by, t.assignee_id into v_created_by, v_assignee_id\n    from public.tasks t\n   where t.id = p_task_id\n     and t.deleted_at is null\n     and (\n       t.created_by = v_me\n       or t.assignee_id = v_me\n       or public.can_access_task(t.id)\n     );\n\n  if v_created_by is null then\n    raise exception 'Tarea no encontrada o sin permiso para reasignarla'\n      using errcode = '42501';\n  end if;\n\n  -- Regla de no-concesión. El destino que ya alcanza la tarea por creador o\n  -- por responsable actual pasa sin preguntas, igual que antes: ahí no hay\n  -- nada que conceder.\n  if p_assignee_id <> v_created_by and p_assignee_id <> v_assignee_id then\n\n    if public.is_standalone_task(p_task_id) then\n      -- ── Tarea SUELTA (nacida en la agenda, sin ficha, nunca) ────────────\n      -- Único caso en que reasignar SÍ concede lectura, y está acotado a\n      -- quien escribió el contenido: pasarlo es desclasificación de lo\n      -- propio, no bootstrap. Y no agrega capacidad real -- el creador ya\n      -- puede llegar al mismo estado con delete_task + un INSERT nuevo.\n      if v_me <> v_created_by then\n        raise exception 'Solo quien creó la tarea puede pasarla a otra persona.'\n          using errcode = '42501';\n      end if;\n\n      -- El destino, acotado al padrón real. Sólo corre en esta rama, así que\n      -- el chat no se entera: create_chat_task sigue aceptando a cualquier\n      -- miembro de la conversación, bloqueado incluido, como hasta hoy.\n      if not exists (\n        select 1 from public.profiles p\n         where p.id = p_assignee_id\n           and p.is_active\n           and not p.is_blocked\n      ) then\n        raise exception 'El responsable tiene que ser alguien del equipo, activo y no bloqueado.'\n          using errcode = '42501';\n      end if;\n\n    elsif not exists (\n      -- ── Tarea nacida en el CHAT: la regla de 20260904090000, intacta ────\n      select 1\n        from public.chat_messages m\n        join public.chat_conversation_members cm\n          on cm.conversation_id = m.conversation_id\n         and cm.member_id = p_assignee_id\n       where m.task_id = p_task_id\n         and m.deleted_at is null\n    ) then\n      raise exception 'El responsable tiene que ser miembro de la conversación de la tarea.'\n        using errcode = '42501';\n    end if;\n\n  end if;\n\n  update public.tasks\n     set assignee_id = p_assignee_id\n   where id = p_task_id;\nend;\n",
+      "args": "p_task_id uuid, p_assignee_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "share_lead": {
+      "src": "\ndeclare\n  v_caller      uuid      := auth.uid();\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  -- Solo el dueño real del lead (access_type='owner' vigente). Ni admin ni\n  -- owner del sistema tienen bypass acá: compartir es del dueño del lead.\n  if not public.is_lead_owner(p_lead_id) then\n    raise exception 'Solo el dueño del lead puede compartirlo';\n  end if;\n\n  if p_advisor_id = v_caller then\n    raise exception 'No puedes compartirte el lead a ti mismo';\n  end if;\n\n  insert into public.lead_advisors (lead_id, advisor_id, access_type, shared_by)\n  values (p_lead_id, p_advisor_id, 'shared', v_caller)\n  on conflict (lead_id, advisor_id) do update\n    set revoked_at = null, access_type = 'shared', shared_by = v_caller;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n  values ('lead_shared', v_caller, 'leads', p_lead_id,\n          jsonb_build_object('shared_with', p_advisor_id));\nend;\n",
+      "args": "p_lead_id uuid, p_advisor_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "transfer_lead_ownership": {
+      "src": "\ndeclare\n  v_caller      uuid      := auth.uid();\n  v_caller_role user_role := public.get_my_role();\n  v_lead        public.leads;\n  v_target      public.profiles;\n  v_old_owner   uuid;\n  v_opps        int := 0;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if v_caller is null then raise exception 'No autenticado'; end if;\n\n  select * into v_lead from public.leads\n   where id = p_lead_id and deleted_at is null;\n  if not found then raise exception 'Lead no encontrado'; end if;\n\n  -- Permiso: dueño actual del lead, o el owner del sistema (no admin).\n  if v_caller_role <> 'owner' and not public.is_lead_owner(p_lead_id) then\n    raise exception 'Solo el dueño del lead o el owner del sistema puede transferir la propiedad';\n  end if;\n\n  -- Validar asesor destino\n  select * into v_target from public.profiles where id = p_to_advisor_id;\n  if not found then raise exception 'Asesor destino no encontrado'; end if;\n  if coalesce(v_target.is_blocked, false) then raise exception 'El asesor destino está bloqueado'; end if;\n  if not v_target.is_active then raise exception 'El asesor destino no está activo'; end if;\n  if v_target.role not in ('advisor','admin','owner') then\n    raise exception 'El destino no es un asesor válido';\n  end if;\n\n  -- Dueño actual (defensivo: podría no existir en datos inconsistentes)\n  select advisor_id into v_old_owner from public.lead_advisors\n   where lead_id = p_lead_id and access_type = 'owner' and revoked_at is null\n   limit 1;\n\n  if v_old_owner = p_to_advisor_id then\n    raise exception 'El asesor destino ya es el dueño de este lead';\n  end if;\n\n  -- Degradar al dueño saliente a 'shared' (conserva acceso)\n  if v_old_owner is not null then\n    update public.lead_advisors\n       set access_type = 'shared', shared_by = v_caller, revoked_at = null\n     where lead_id = p_lead_id and advisor_id = v_old_owner;\n  end if;\n\n  -- Promover al nuevo dueño (reactiva si tenía acceso por shared/inactivity)\n  insert into public.lead_advisors (lead_id, advisor_id, access_type)\n  values (p_lead_id, p_to_advisor_id, 'owner')\n  on conflict (lead_id, advisor_id) do update\n    set access_type = 'owner', revoked_at = null, shared_by = null, acquired_at = now();\n\n  -- Reasignar las oportunidades del dueño saliente al nuevo dueño\n  if v_old_owner is not null then\n    update public.opportunities\n       set advisor_id = p_to_advisor_id\n     where lead_id = p_lead_id\n       and advisor_id = v_old_owner\n       and deleted_at is null;\n    get diagnostics v_opps = row_count;\n  end if;\n\n  -- Auditoría\n  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n  values ('lead_transferred', v_caller, 'leads', p_lead_id,\n          jsonb_build_object('from_advisor', v_old_owner),\n          jsonb_build_object('to_advisor', p_to_advisor_id));\n\n  -- Avisar al nuevo dueño (si no es quien ejecuta la acción)\n  if p_to_advisor_id is distinct from v_caller then\n    insert into public.notifications (recipient_id, type, title, body, ref_table, ref_id)\n    values (p_to_advisor_id, 'lead_shared', 'Te transfirieron un lead',\n            'Ahora eres el dueño del lead \"' || v_lead.full_name || '\".',\n            'leads', p_lead_id);\n  end if;\n\n  return jsonb_build_object(\n    'success',                  true,\n    'lead_id',                  p_lead_id,\n    'previous_owner',           v_old_owner,\n    'new_owner',                p_to_advisor_id,\n    'opportunities_reassigned', v_opps\n  );\nend; ",
+      "args": "p_lead_id uuid, p_to_advisor_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "transmission_type_label": {
+      "src": "\n  SELECT CASE p_value\n    WHEN 'automatic'  THEN 'Automática'\n    WHEN 'manual'     THEN 'Manual'\n    WHEN 'cvt'        THEN 'CVT'\n    WHEN 'robotizada' THEN 'Robotizada'\n    WHEN 'secuencial' THEN 'Secuencial'\n    WHEN 'other'      THEN 'Otra'\n    ELSE p_value::text\n  END;\n",
+      "args": "p_value transmission_type",
+      "config": ["search_path=public, pg_catalog"],
+      "securityDefiner": false
+    },
+    "unshare_lead": {
+      "src": "\ndeclare\n  v_caller      uuid      := auth.uid();\n  v_access_type text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  select access_type into v_access_type\n  from public.lead_advisors\n  where lead_id = p_lead_id and advisor_id = p_advisor_id and revoked_at is null;\n\n  if not found then raise exception 'El asesor no tiene acceso activo a este lead'; end if;\n\n  if v_access_type = 'inactivity' then\n    raise exception 'No se puede revocar un acceso obtenido por inactividad';\n  end if;\n\n  -- Mismo criterio que share_lead(): solo el dueño real del lead.\n  if not public.is_lead_owner(p_lead_id) then\n    raise exception 'Sin permiso para revocar acceso a este lead';\n  end if;\n\n  update public.lead_advisors\n  set revoked_at = now(), revoked_by = v_caller\n  where lead_id = p_lead_id and advisor_id = p_advisor_id;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n  values ('lead_unshared', v_caller, 'leads', p_lead_id,\n          jsonb_build_object('unshared_from', p_advisor_id));\nend;\n",
+      "args": "p_lead_id uuid, p_advisor_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "update_lead_phone": {
+      "src": "\ndeclare\n  v_caller      uuid      := auth.uid();\n  v_lead        public.leads;\n  v_conflict    public.leads;\nbegin\n  -- 1. Autenticación básica\n  if v_caller is null then\n    raise exception 'No autenticado';\n  end if;\n\n  -- 2. Cargar el lead objetivo (también valida que exista y no esté borrado)\n  select * into v_lead\n  from public.leads\n  where id = p_lead_id and deleted_at is null;\n\n  if not found then\n    raise exception 'Lead no encontrado';\n  end if;\n\n  -- 3. Permiso: mismo predicado que \"leads: editar\" — ver can_write_lead().\n  --    El rol ya no participa: admin/owner pierden el bypass de escritura,\n  --    conservan lectura vía can_access_lead().\n  if not public.can_write_lead(p_lead_id) then\n    raise exception 'Sin acceso a este lead';\n  end if;\n\n  -- 4. Bloqueo del usuario\n  if (select coalesce(is_blocked, false) from public.profiles where id = v_caller) then\n    raise exception 'Usuario bloqueado';\n  end if;\n\n  -- 5. Teléfono sin cambio → noop limpio\n  if v_lead.primary_phone = p_new_phone then\n    return jsonb_build_object('success', true, 'changed', false);\n  end if;\n\n  -- 6. Detección de duplicado (mismo patrón que create_lead)\n  select * into v_conflict\n  from public.leads\n  where primary_phone = p_new_phone\n    and deleted_at is null\n    and id <> p_lead_id        -- excluir el propio lead\n  limit 1;\n\n  if found then\n    -- Reutiliza la misma lógica de notificación al creador del lead existente\n    return public.notify_duplicate_lead_attempt(v_conflict.id, v_caller);\n  end if;\n\n  -- 7. Actualizar\n  begin\n    update public.leads\n    set primary_phone = p_new_phone\n    where id = p_lead_id;\n  exception\n    -- Carrera: otro asesor lo insertó/actualizó entre el SELECT y el UPDATE\n    when unique_violation then\n      select * into v_conflict\n      from public.leads\n      where primary_phone = p_new_phone\n        and deleted_at is null\n        and id <> p_lead_id\n      limit 1;\n\n      return public.notify_duplicate_lead_attempt(v_conflict.id, v_caller);\n  end;\n\n  -- 8. El trigger trg_log_leads (log_lead_changes) ya registra el UPDATE\n  --    en audit_logs automáticamente, no hace falta insert manual aquí.\n\n  return jsonb_build_object('success', true, 'changed', true);\nend;\n",
+      "args": "p_lead_id uuid, p_new_phone text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    }
+  },
+  "policies": {
+    "follow_ups: editar": {
+      "roles": ["authenticated"],
+      "table": "follow_ups",
+      "using": "((deleted_at IS NULL) AND ((advisor_id = auth.uid()) OR is_lead_owner(lead_id)))",
+      "command": "UPDATE",
+      "withCheck": "((advisor_id = auth.uid()) OR is_lead_owner(lead_id))",
+      "permissive": "PERMISSIVE"
+    },
+    "follow_ups: eliminar": {
+      "roles": ["authenticated"],
+      "table": "follow_ups",
+      "using": "((advisor_id = auth.uid()) OR is_lead_owner(lead_id))",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "follow_ups: insertar": {
+      "roles": ["authenticated"],
+      "table": "follow_ups",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "(can_write_lead(lead_id) AND (advisor_id = auth.uid()))",
+      "permissive": "PERMISSIVE"
+    },
+    "lead_phones: eliminar con acceso": {
+      "roles": ["authenticated"],
+      "table": "lead_phones",
+      "using": "can_write_lead(lead_id)",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "lead_phones: insertar con acceso": {
+      "roles": ["authenticated"],
+      "table": "lead_phones",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "can_write_lead(lead_id)",
+      "permissive": "PERMISSIVE"
+    },
+    "lead_tag_assignments: eliminar": {
+      "roles": ["authenticated"],
+      "table": "lead_tag_assignments",
+      "using": "((EXISTS ( SELECT 1\n   FROM lead_tags t\n  WHERE ((t.id = lead_tag_assignments.tag_id) AND (t.owner_id = auth.uid())))) AND can_write_lead(lead_id))",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "lead_tag_assignments: insertar": {
+      "roles": ["authenticated"],
+      "table": "lead_tag_assignments",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "((EXISTS ( SELECT 1\n   FROM lead_tags t\n  WHERE ((t.id = lead_tag_assignments.tag_id) AND (t.owner_id = auth.uid())))) AND can_write_lead(lead_id))",
+      "permissive": "PERMISSIVE"
+    },
+    "leads: editar": {
+      "roles": ["authenticated"],
+      "table": "leads",
+      "using": "((deleted_at IS NULL) AND can_write_lead(id))",
+      "command": "UPDATE",
+      "withCheck": "((deleted_at IS NULL) AND can_write_lead(id))",
+      "permissive": "PERMISSIVE"
+    },
+    "opportunities: editar": {
+      "roles": ["authenticated"],
+      "table": "opportunities",
+      "using": "((deleted_at IS NULL) AND ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid())))",
+      "command": "UPDATE",
+      "withCheck": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid()))",
+      "permissive": "PERMISSIVE"
+    },
+    "opportunities: eliminar": {
+      "roles": ["authenticated"],
+      "table": "opportunities",
+      "using": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid()))",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "opportunities: insertar": {
+      "roles": ["authenticated"],
+      "table": "opportunities",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "((advisor_id = auth.uid()) AND can_write_lead(lead_id))",
+      "permissive": "PERMISSIVE"
+    },
+    "tasks: editar": {
+      "roles": ["authenticated"],
+      "table": "tasks",
+      "using": "((deleted_at IS NULL) AND ((assignee_id = auth.uid()) OR (created_by = auth.uid()) OR can_access_task(id)))",
+      "command": "UPDATE",
+      "withCheck": "(((assignee_id = auth.uid()) OR (created_by = auth.uid()) OR can_access_task(id)) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), false)))",
+      "permissive": "PERMISSIVE"
+    },
+    "tasks: insertar": {
+      "roles": ["authenticated"],
+      "table": "tasks",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "((created_by = auth.uid()) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), false)))",
+      "permissive": "PERMISSIVE"
+    },
+    "tasks: leer": {
+      "roles": ["authenticated"],
+      "table": "tasks",
+      "using": "((deleted_at IS NULL) AND ((assignee_id = auth.uid()) OR (created_by = auth.uid()) OR can_access_task(id)))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "vehicle_interests: editar": {
+      "roles": ["authenticated"],
+      "table": "vehicle_interests",
+      "using": "((advisor_id = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))",
+      "command": "UPDATE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "vehicle_interests: eliminar": {
+      "roles": ["authenticated"],
+      "table": "vehicle_interests",
+      "using": "((advisor_id = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "vehicle_interests: insertar": {
+      "roles": ["authenticated"],
+      "table": "vehicle_interests",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "((advisor_id = auth.uid()) AND can_write_lead(lead_id))",
+      "permissive": "PERMISSIVE"
+    }
+  },
+  "columnUpdateGrants": {
+    "tasks": ["description", "due_at", "status", "title"]
+  },
+  "triggers": {
+    "trg_leads_lock_created_by": {
+      "table": "leads",
+      "events": ["UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "lock_lead_created_by"
+    }
+  },
+  "probes": {
+    "e2000000-0000-0000-0000-000000000011": ["logistics_customs_tax_status"],
+    "logistics_customs_tax_status": [
+      "logistics_customs_overdue_count",
+      "logistics_inbox_facts"
+    ]
+  }
+}

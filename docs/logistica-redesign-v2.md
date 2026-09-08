@@ -2001,6 +2001,9 @@ respuestas:
 > **no** arregló, con lo que hace falta para decidir si entra en la próxima
 > tanda. Nada de acá bloquea el módulo hoy; todo está medido o localizado.
 > Ordenada por lo que cuesta que siga rota, no por esfuerzo.
+>
+> **Cerradas hasta ahora**: §1.2 y §1.3 (2026-09-08, la tanda de `sql-parity`).
+> Quedan abiertas §1.1 y todo lo demás.
 
 ## 1. Rompe algo hoy, en silencio
 
@@ -2020,8 +2023,12 @@ hacerlo**: el día que alguien corra solo `02_catalogos.sql`.
 
 ### 1.2 · Los 8 asserts de `sql-parity` que el squash rompió
 
-`pnpm test` cierra hoy en **8 fallos / 798 pasando (806)**, y esa es la línea de
-base con la que se trabajó toda la cadena. Los ocho son de tres archivos:
+> ✅ **Cerrada el 2026-09-08.** `pnpm test` pasa de **8 fallos / 798 pasando** a
+> **0 fallos / 815 pasando**. Ya no hay línea de base: a partir de acá cualquier
+> fallo es real.
+
+`pnpm test` cerraba en **8 fallos / 798 pasando (806)**, y esa fue la línea de
+base con la que se trabajó toda la cadena. Los ocho eran de tres archivos:
 
 | Archivo                                               | Asserts |
 | ----------------------------------------------------- | ------- |
@@ -2029,25 +2036,88 @@ base con la que se trabajó toda la cadena. Los ocho son de tres archivos:
 | `agenda/lib/task-permissions.sql-parity.test.ts`      | 3       |
 | `leads/lib/lead-write-scope.sql-parity.test.ts`       | 1       |
 
-**No es un bug de producto**: esos tests leen `supabase/migrations/*.sql` como
-texto y buscan el `CREATE POLICY` / `CREATE TRIGGER` que las declaraba. El
-squash de migraciones del 2026-09-07 dejó dos archivos y metió todo eso adentro
-del dump, con otro formato de comillas. **Las políticas siguen vigentes en la
-base** — lo que se rompió es el mecanismo de verificación, no lo verificado.
+**No era un bug de producto**: esos tests leían `supabase/migrations/*.sql` como
+texto y buscaban el `CREATE POLICY` / `CREATE TRIGGER` que las declaraba. El
+squash del 2026-09-07 dejó dos archivos y metió todo eso adentro del dump, con
+otro formato: `"assignee_id" = "auth"."uid"()` en vez de `assignee_id =
+auth.uid()`, `CREATE OR REPLACE TRIGGER` en vez de `CREATE TRIGGER`, y un
+`GRANT UPDATE("col")` por columna en vez de uno con la lista. **Las políticas
+seguían vigentes en la base** —se verificó una por una contra `pg_policies`
+antes de tocar nada, y ninguna había cambiado— lo que se rompió fue el
+mecanismo de verificación, no lo verificado.
 
-⚠ Y eso es justamente lo caro: son la red que impide que un TypeScript de
-permisos derive de su RLS, y **hoy no protegen nada**. **Arreglo**: reapuntar los
-lectores al dump squasheado (o consultar `pg_policies` contra la base local,
-que es más robusto a futuros squashes).
+**Cómo se cerró.** Se eligió la segunda opción que esta deuda proponía:
+consultar el catálogo (`pg_policies` / `pg_proc` / `pg_trigger` /
+`information_schema.column_privileges`) en vez de reapuntar los lectores al
+dump. El catálogo devuelve el predicado ya deparseado por Postgres en una sola
+forma canónica, así que es inmune a cómo se escribió el SQL: sobrevive a este
+squash y a los próximos. Reapuntar al dump habría arreglado este squash y se
+habría vuelto a romper con el siguiente cambio de formato de `pg_dump`.
 
-### 1.3 · Logística no tiene ningún test de `sql-parity`
+- **Un solo mecanismo, no dos conviviendo**: los cuatro archivos —incluido
+  `catalog-vehicle-options`, que pasaba— leen ahora
+  `test/sql-parity/catalog.ts`. Los cuatro perdieron sus copias locales de
+  `migrationFiles()` / `extractPolicy()` / `extractFunction()`.
+- **Corre sin base y sin skipearse**: el catálogo viaja congelado en
+  `test/sql-parity/schema-snapshot.json`, que genera `pnpm gen:sql-snapshot`.
+  Contra el snapshot rancio hay dos capas en `snapshot-freshness.test.ts`: el
+  sha256 de `supabase/migrations/*.sql` (siempre corre, falla en rojo si no
+  coincide) y, cuando hay docker, la regeneración en memoria comparada contra el
+  archivo. El costo recurrente es real y deliberado: **toda** migración nueva
+  pone ese test en rojo hasta regenerar. Entra en el ritual de «Tras un cambio
+  de schema» de `CLAUDE.md`, al lado de `pnpm gen:types`.
+- **Ningún assert bajó de exigencia; tres subieron.** `pg_proc.prosrc` es byte a
+  byte el cuerpo entre `$$…$$`, así que los asserts sobre cuerpos de función no
+  cambiaron ni una letra. Los que cambiaron de forma verifican el mismo hecho en
+  su versión estructurada: `SECURITY DEFINER` → `prosecdef`, `SET search_path`
+  → `proconfig`, el trigger → tabla/timing/evento/función (y ahora también que
+  esté **habilitado**, que un `DISABLE TRIGGER` no deja rastro en ningún `.sql`),
+  el `GRANT UPDATE` → la lista **exacta** de columnas (antes sólo comprobaba que
+  las cuatro inocuas estuvieran), y el `toMatch(/WITH CHECK/)` de
+  `"leads: editar"` → que el `WITH CHECK` exista **y** contenga `can_write_lead`.
+- **Se probó que muerde**: se derivó `"tasks: editar"` en la base local
+  agregándole una rama `get_my_role()`; la capa de base viva del guard lo cazó
+  sin regenerar nada, y con el snapshot regenerado cayeron los tres asserts de
+  `task-permissions`. La política se restauró con las expresiones capturadas y
+  el snapshot volvió byte a byte al original.
 
-Y es el mecanismo que **habría cazado** la deriva de `customs_overdue` (§D/G11,
-nota 5) el día que G8 aterrizó, en vez de un mes después. Hay cuatro precedentes
-vivos en el repo (agenda ×2, leads, cotizaciones). Candidato natural: un assert
-de que `logistics_inbox_facts` y `logistics_customs_overdue_count` mencionan
-los dos `logistics_customs_tax_status`, y que ningún archivo de
-`features/logistica/lib/` reimplementa la condición de «pagada».
+### 1.3 · Logística no tenía ningún test de `sql-parity`
+
+> ✅ **Cerrada el 2026-09-08.**
+> `logistica/lib/customs-tax-paid.sql-parity.test.ts`, 7 asserts.
+
+Era el mecanismo que **habría cazado** la deriva de `customs_overdue` (§D/G11,
+nota 5) el día que G8 aterrizó, en vez de un mes después.
+
+Se escribió el candidato que esta deuda proponía, en sus dos mitades:
+
+- **SQL**: el id de «Tributos aduaneros» aparece en **una sola** función de
+  `public` (`logistics_customs_tax_status`), `logistics_inbox_facts` y
+  `logistics_customs_overdue_count` la **delegan** —éste es literalmente el
+  assert que habría caído el día de G8—, el `case` conserva el guard de
+  `active_vehicles = 0` **primero**, y los cuatro estados que emite son
+  exactamente la unión `TaxPaymentStatus` de TypeScript.
+- **TypeScript**: nadie escribe el id a mano, nadie compara `paidVehicles`
+  contra `activeVehicles`, y el literal `'pagado'` sólo se **lee** de un
+  `.status`, nunca se produce.
+
+Dos desvíos del enunciado original, los dos hacia arriba:
+
+1. **El escaneo cubre todo `src/features/logistica/`, no sólo `lib/`.** Sale
+   gratis (el árbol pasa limpio) y es lo que habría cazado la **segunda**
+   superficie del mismo bug, `getUpcomingDeadlines` en
+   `queries/logistics-metrics.ts`, que la propia nota 5 documenta. Ampliar el
+   escaneo destapó además un falso positivo instructivo en
+   `next-action-card.tsx`, que pluraliza copy con `activeVehicles -
+paidVehicles === 1`: la regla exige ahora que los dos sean los **operandos** de
+   la comparación, no que aparezcan cerca.
+2. **`scripts/verify-*.ts` queda fuera a propósito**: sus oráculos re-derivan la
+   regla adrede, justamente para no ser un espejo de lo que verifican.
+
+Lo que la regla **no** cubre, dicho para que nadie lo suponga: las formas
+algebraicas (`paidVehicles - activeVehicles >= 0`). El respaldo ahí es el assert
+del literal — cualquier reimplementación tiene que nombrar su resultado en algún
+lado.
 
 ## 2. Techos de escala conocidos, ninguno alcanzado
 

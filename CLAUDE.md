@@ -17,6 +17,8 @@ propósito: los detalles de cada dominio están en el `README.md` de su feature
   - `pnpm run lint` / `pnpm lint:fix` — ESLint.
   - `pnpm format` — Prettier.
   - `pnpm gen:types` — regenera los tipos de la BD (ver [Tipos](#tipos-de-bd)).
+  - `pnpm gen:sql-snapshot` — regenera la foto del catálogo que leen los tests
+    de paridad (ver [Tests de `sql-parity`](#tests-de-sql-parity)).
 - **Pre-commit** (husky + lint-staged): `prettier --write` + `eslint --fix`
   sobre lo staged, y `pnpm typecheck` global. Todo commit debe dejar
   `typecheck` + `lint` + `build` en **0 errores / 0 warnings**.
@@ -173,6 +175,33 @@ agregación se empuja a SQL una vez, no se recalcula por página.
 1. `pnpm gen:types` (regenera `database.generated.ts` desde la BD local).
 2. Ajustar/añadir alias en `database.ts` si hace falta.
 3. `pnpm typecheck` — los errores nuevos marcan qué código tocar.
+4. `pnpm gen:sql-snapshot` (regenera `test/sql-parity/schema-snapshot.json`
+   desde el catálogo de la BD local). **No es opcional**: el snapshot guarda el
+   sha256 de `supabase/migrations/*.sql`, así que mientras no se regenere
+   `test/sql-parity/snapshot-freshness.test.ts` falla en rojo. Es a propósito —
+   ver [Tests de `sql-parity`](#tests-de-sql-parity).
+
+### Tests de `sql-parity`
+
+Cinco archivos `*.sql-parity.test.ts` (agenda ×2, leads, cotizaciones,
+logística) fijan un TypeScript de permisos o de reglas contra el SQL que de
+verdad manda: son la red que impide que `canManageTask` derive de `"tasks:
+editar"`, o que alguien reimplemente la condición de «DUI pagada» que vive en
+`logistics_customs_tax_status()`.
+
+- **Leen el catálogo de Postgres, no el texto de las migraciones.** Esa es la
+  lección del squash del 2026-09-07: los lectores buscaban `assignee_id =
+auth.uid()` y el dump escribió `"assignee_id" = "auth"."uid"()`, así que 8
+  asserts se cayeron **sin que ninguna política hubiera cambiado** y la red
+  estuvo un mes sin proteger nada. `pg_policies.qual` viene deparseado por
+  Postgres en una sola forma canónica y no cambia porque cambie cómo se
+  escribió el SQL.
+- **El catálogo viaja congelado** en `test/sql-parity/schema-snapshot.json`
+  (auto-generado, **no editar a mano**), para que `pnpm test` corra sin docker y
+  sin skipearse — un test que se skipea en silencio es una red que no existe.
+- **Agregar un test de paridad** = agregar el objeto a
+  `test/sql-parity/manifest.ts` y regenerar. El generador falla si el objeto no
+  existe o si el nombre es ambiguo.
 
 ## Estilo e imports (ESLint los obliga)
 
@@ -271,6 +300,10 @@ propia URL en `?returnTo=` y quien guarda la respeta.
   destapó bugs reales (una query pedía una columna `price` inexistente; otra
   comparaba `user_id` cuando la columna era `author_id`). Si un tipo generado
   contradice el código, el código probablemente está mal.
+- **No editar `test/sql-parity/schema-snapshot.json` a mano** para que un test
+  vuelva a verde. Es la foto del catálogo; editarla es apagar la alarma, no
+  arreglar nada. Si un `sql-parity` falla, o cambió el SQL (y entonces hay que
+  decidir si el cambio está bien) o falta `pnpm gen:sql-snapshot`.
 - **No consultar la BD desde un componente/hook** (ver capa de datos).
 - **No dividir un archivo por tamaño** si es un solo concern cohesivo.
 - **Un badge con color usa `badge badge-pine` / `badge-copper` / `badge-rust`**
