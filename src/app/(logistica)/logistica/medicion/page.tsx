@@ -233,7 +233,7 @@ export default async function MedicionPage({
                 ? { filterNote: VEHICLE_SCOPED_NOTE }
                 : {})}
             />
-            <div className="space-y-4">
+            <div className="flex flex-col gap-4">
               <DeadlinesCard rows={deadlines} />
               <ThroughputCard
                 points={throughput}
