@@ -53,7 +53,7 @@ export function CustomsDrawer({
   const [commonDocOpen, setCommonDocOpen] = useState(false)
   const [bulkStateOpen, setBulkStateOpen] = useState(false)
 
-  // Mismo criterio que ShipmentDrawer: descarta el detalle anterior durante
+  // Mismo criterio que el drawer operativo del vehículo: descarta el anterior durante
   // el render, no dentro del efecto (evita el warning de cascading-render).
   const [prevDeclarationId, setPrevDeclarationId] = useState<string | null>(
     null,

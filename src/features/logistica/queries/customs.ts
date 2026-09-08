@@ -97,7 +97,7 @@ export async function getCustomsDeclarationDetail(
   const { data: vehiclesRaw } = await supabase
     .from('customs_declaration_vehicles')
     .select(
-      'id, vehicle:vehicles(id, lot, name, current_state_id, current_state:vehicle_states!vehicles_current_state_fk(name))',
+      'id, vehicle:vehicles(id, lot, name, current_state_id, current_state:vehicle_states!vehicles_current_state_fk(name, color))',
     )
     .eq('declaration_id', declarationId)
     .is('removed_at', null)
@@ -119,6 +119,7 @@ export async function getCustomsDeclarationDetail(
         name: vehicle.name,
         currentStateId: vehicle.current_state_id,
         currentStateName: state?.name ?? null,
+        currentStateColor: state?.color ?? null,
       },
     ]
   })

@@ -94,7 +94,7 @@ export async function getShipmentDetail(
   const { data: shipment } = await supabase
     .from('shipments')
     .select(
-      'id, reference, carrier_company_id, origin_port_id, destination_port_id, status, departure_at, eta, arrived_at, notes',
+      'id, reference, carrier_company_id, origin_port_id, destination_port_id, status, departure_at, eta, arrived_at, notes, carrier:contact_companies(name), origin_port:ports!shipments_origin_port_id_fkey(name), destination_port:ports!shipments_destination_port_id_fkey(name)',
     )
     .eq('id', shipmentId)
     .maybeSingle()
@@ -105,7 +105,7 @@ export async function getShipmentDetail(
   const { data: vehiclesRaw } = await supabase
     .from('shipment_vehicles')
     .select(
-      'id, vehicle:vehicles(id, lot, name, current_state_id, current_state:vehicle_states!vehicles_current_state_fk(name))',
+      'id, vehicle:vehicles(id, lot, name, current_state_id, current_state:vehicle_states!vehicles_current_state_fk(name, color))',
     )
     .eq('shipment_id', shipmentId)
     .is('removed_at', null)
@@ -127,9 +127,20 @@ export async function getShipmentDetail(
         name: vehicle.name,
         currentStateId: vehicle.current_state_id,
         currentStateName: state?.name ?? null,
+        currentStateColor: state?.color ?? null,
       },
     ]
   })
+
+  const carrier = Array.isArray(shipment.carrier)
+    ? shipment.carrier[0]
+    : shipment.carrier
+  const originPort = Array.isArray(shipment.origin_port)
+    ? shipment.origin_port[0]
+    : shipment.origin_port
+  const destinationPort = Array.isArray(shipment.destination_port)
+    ? shipment.destination_port[0]
+    : shipment.destination_port
 
   return {
     id: shipment.id,
@@ -137,6 +148,9 @@ export async function getShipmentDetail(
     carrierCompanyId: shipment.carrier_company_id,
     originPortId: shipment.origin_port_id,
     destinationPortId: shipment.destination_port_id,
+    carrierName: carrier?.name ?? null,
+    originPortName: originPort?.name ?? null,
+    destinationPortName: destinationPort?.name ?? null,
     status: shipment.status as ShipmentStatus,
     departureAt: shipment.departure_at,
     eta: shipment.eta,

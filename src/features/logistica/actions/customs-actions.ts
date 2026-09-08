@@ -373,6 +373,12 @@ export async function previewCustomsTransition(
     approvedByVehicle.set(row.vehicle_id, set)
   }
 
+  // `fromStateId` viaja para que `BulkStateChangeModal` pueda pasárselo al
+  // apply, pero acá sale del insumo del cliente y no de una relectura: la
+  // guarda de concurrencia contra la BD la implementó G7 del lado de embarques
+  // (`applyShipmentTransition`) y la hereda G8 cuando reescriba esta pantalla.
+  // `applyCustomsTransition` todavía no la mira, así que el campo es inerte:
+  // no cambia ningún comportamiento de hoy.
   return vehicles.map((v) => {
     if (!v.currentStateId) {
       return {
@@ -380,6 +386,7 @@ export async function previewCustomsTransition(
         lot: v.lot,
         name: v.name,
         currentStateName: v.currentStateName,
+        fromStateId: null,
         blocked: true,
         reason: 'El vehículo no tiene un estado actual.',
       }
@@ -396,6 +403,7 @@ export async function previewCustomsTransition(
       lot: v.lot,
       name: v.name,
       currentStateName: v.currentStateName,
+      fromStateId: v.currentStateId,
       blocked: reason != null,
       reason,
     }

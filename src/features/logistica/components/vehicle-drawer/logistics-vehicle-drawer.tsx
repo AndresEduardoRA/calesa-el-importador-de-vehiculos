@@ -53,7 +53,7 @@ export interface LogisticsDrawerVehicle {
  * un segundo `Drawer`.
  *
  * Montado UNA vez fuera del `.map()`, con `selected` — mismo esqueleto que
- * `ShipmentDrawer`/`CustomsDrawer`. El detalle se trae on-demand al abrir
+ * `CustomsDrawer`. El detalle se trae on-demand al abrir
  * (`fetchLogisticsVehicleDrawer`), no en el bundle de la lista/el tablero.
  */
 export function LogisticsVehicleDrawer({
@@ -83,7 +83,7 @@ export function LogisticsVehicleDrawer({
   const [detail, setDetail] = useState<LogisticsVehicleDrawerData | null>(null)
 
   // Descarta el detalle del vehículo anterior en cuanto cambia la selección
-  // — mismo criterio que ShipmentDrawer/OperationsBoard (setState síncrono en
+  // — mismo criterio que CustomsDrawer/OperationsBoard (setState síncrono en
   // el cuerpo del render, no en el efecto, para no disparar el warning de
   // cascading-render).
   const [prevVehicleId, setPrevVehicleId] = useState<string | null>(null)

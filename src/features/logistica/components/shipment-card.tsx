@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { Anchor, Ship } from 'lucide-react'
 import { fmtDate } from '@/lib/utils'
 import {
@@ -22,12 +23,12 @@ const STATUS_STYLE: Record<string, React.CSSProperties> = {
     borderColor: 'transparent',
   },
   in_transit: {
-    color: 'var(--color-copper-dark)',
+    color: 'var(--color-copper-ink)',
     background: 'var(--color-copper-soft)',
     borderColor: 'transparent',
   },
   arrived: {
-    color: 'var(--color-pine)',
+    color: 'var(--color-pine-ink)',
     background: 'var(--color-pine-soft)',
     borderColor: 'transparent',
   },
@@ -38,7 +39,12 @@ const STATUS_STYLE: Record<string, React.CSSProperties> = {
   },
 }
 
-/** Card mínima de un embarque: referencia, ruta, cantidad de vehículos, ETA y estado. */
+/**
+ * Card mínima de un embarque: referencia, ruta, cantidad de vehículos, ETA y
+ * estado. Desde G7 es un `Link` a la página del embarque y no un `button` que
+ * abría un drawer; no tenía interactivos anidados, así que la conversión no
+ * cambia nada más. `onOpen` sobrevive para marcar el "visitado" en el clic.
+ */
 export function ShipmentCard({
   shipment,
   visitedAt,
@@ -55,8 +61,8 @@ export function ShipmentCard({
   const visited = visitedAt != null
 
   return (
-    <button
-      type="button"
+    <Link
+      href={`/logistica/embarques/${shipment.id}`}
       onClick={onOpen}
       className={`card flex flex-col gap-2 p-4 text-left transition-colors hover:border-(--color-copper) ${visitedCardClass(visited)}`}
     >
@@ -99,6 +105,6 @@ export function ShipmentCard({
         </span>
         {shipment.eta && <span>ETA {fmtDate(shipment.eta)}</span>}
       </div>
-    </button>
+    </Link>
   )
 }

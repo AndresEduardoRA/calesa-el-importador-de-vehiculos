@@ -184,7 +184,7 @@ esto**: preserva el gate de hoy.
 Se confirma la recomendación de §B.5. El prototipo no la dibuja, pero la nav le
 pone badge `7`: es un hueco del prototipo, no una decisión de retirarla.
 `/logistica/embarques` sigue siendo el grid de `ShipmentCard` de hoy y **G7 le
-agrega el detalle como página**, sin cambiar el plan.
+agregó el detalle como página**, sin cambiar el plan. ✅ Implementado.
 
 ## 5. La barra de días se normaliza contra el promedio real
 
@@ -327,19 +327,19 @@ Fuera del route group, una ruta más entra en el alcance:
 features, no solo logística: un 404 rompe enlaces vivos del inicio de admin y
 de la ficha de vehículo.
 
-| Deep link                                                                         | Quién lo emite hoy                                                                                                                    | Destino                                                                                                                                                                            |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/logistica?q=<lote>`                                                             | `dashboard/lib/admin-alert-display.ts:120-121` (`boardHref`)                                                                          | **Redirect 308** a `/logistica/cadena?q=<lote>`. Es el enlace del inicio de admin a un vehículo concreto: tiene que seguir funcionando                                             |
-| `/logistica?vista=tablero`                                                        | `LogisticsViewSwitch`, que muere con el tablero                                                                                       | **Redirect 308** a `/logistica/cadena`, conservando el resto de params                                                                                                             |
-| `/logistica?vista=lista`                                                          | `buildVerMasBaseHref` (`logistica/page.tsx:41-50`), que muere con el tablero                                                          | **Redirect 308** a `/logistica/cadena`                                                                                                                                             |
-| `/logistica/fase/:id` + `?por=embarque\|dui`                                      | `FolderGrid` de la raíz y `LogisticsGroupBySwitch`, ambos mueren                                                                      | **Redirect 308** a `/logistica/cadena?fase=:id`. **`?por=` se descarta**: el agrupado por embarque/DUI dejó de ser un nivel de navegación y pasó a ser una columna («Pertenece a») |
-| `/logistica/fase/:id/embarque/:sid`                                               | `FolderGrid` nivel 2                                                                                                                  | **Redirect 308** a `/logistica/embarques/:sid`                                                                                                                                     |
-| `/logistica/fase/:id/dui/:did`                                                    | ídem                                                                                                                                  | **Redirect 308** a `/logistica/declaraciones/:did`                                                                                                                                 |
-| `/logistica/embarques?open=:id`                                                   | `vehiculos/.../vehicle-logistics-detail.tsx:110`, `admin-alert-display.ts:126`, filas de `DeadlinesCard` (`logistics-metrics.ts:678`) | **Redirect 308** a `/logistica/embarques/:id`. **Tres productores fuera de logística**: retirarlo sin redirect los rompe a los tres                                                |
-| `/logistica/nacionalizacion?open=:id`                                             | `vehicle-logistics-detail.tsx:124`, `admin-alert-display.ts:131`, `logistics-metrics.ts:692`                                          | **Redirect 308** a `/logistica/declaraciones/:id`                                                                                                                                  |
-| `/logistica/archivos?por=vehiculo\|tipo`                                          | `FilesGroupBySwitch`                                                                                                                  | **Se conserva tal cual.** La ruta sigue viva detrás de `Ver carpetas`                                                                                                              |
-| `/logistica/panel`                                                                | `sub-nav.tsx`, que muere                                                                                                              | **Redirect 308** a `/logistica/medicion`                                                                                                                                           |
-| `?v=`, `?vtab=`, `?vrel=`, `?vftab=`, `?vfcot=`, `?vltab=`, `?vqtab=`, `?vqhist=` | el drawer operativo (nuqs)                                                                                                            | **Se retiran.** El prototipo **no tiene ningún drawer**: el vehículo es una página. Sin redirect —son estado de UI, no ubicación— pero ver §A.3 sobre lo que se pierde             |
+| Deep link                                                                         | Quién lo emite hoy                                                                                                                                                                                                                                                                                                                                                                  | Destino                                                                                                                                                                                 |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/logistica?q=<lote>`                                                             | `dashboard/lib/admin-alert-display.ts:120-121` (`boardHref`)                                                                                                                                                                                                                                                                                                                        | **Redirect 308** a `/logistica/cadena?q=<lote>`. Es el enlace del inicio de admin a un vehículo concreto: tiene que seguir funcionando                                                  |
+| `/logistica?vista=tablero`                                                        | `LogisticsViewSwitch`, que muere con el tablero                                                                                                                                                                                                                                                                                                                                     | **Redirect 308** a `/logistica/cadena`, conservando el resto de params                                                                                                                  |
+| `/logistica?vista=lista`                                                          | `buildVerMasBaseHref` (`logistica/page.tsx:41-50`), que muere con el tablero                                                                                                                                                                                                                                                                                                        | **Redirect 308** a `/logistica/cadena`                                                                                                                                                  |
+| `/logistica/fase/:id` + `?por=embarque\|dui`                                      | `FolderGrid` de la raíz y `LogisticsGroupBySwitch`, ambos mueren                                                                                                                                                                                                                                                                                                                    | **Redirect 308** a `/logistica/cadena?fase=:id`. **`?por=` se descarta**: el agrupado por embarque/DUI dejó de ser un nivel de navegación y pasó a ser una columna («Pertenece a»)      |
+| `/logistica/fase/:id/embarque/:sid`                                               | `FolderGrid` nivel 2                                                                                                                                                                                                                                                                                                                                                                | **Redirect 308** a `/logistica/embarques/:sid`                                                                                                                                          |
+| `/logistica/fase/:id/dui/:did`                                                    | ídem                                                                                                                                                                                                                                                                                                                                                                                | **Redirect 308** a `/logistica/declaraciones/:did`                                                                                                                                      |
+| `/logistica/embarques?open=:id`                                                   | ✅ **Migrados en G7 (2026-09-07)**. Eran **cuatro**, no tres: `admin-alert-display.ts:126` (el único fuera de logística), `logistics-metrics.ts:611` (`DeadlinesCard`, no `:678`), `vehicle-page/belongs-to-card.tsx:44` (G5 lo movió acá desde `vehiculos/.../vehicle-logistics-detail.tsx:110`) e `inbox-buckets.ts:343` (**lo agregó G6, después de escribirse este documento**) | **Redirect 308** a `/logistica/embarques/:id`, implementado en `embarques/page.tsx`. Los cuatro productores apuntan ya a la página; el redirect queda como red para enlaces ya emitidos |
+| `/logistica/nacionalizacion?open=:id`                                             | `vehicle-logistics-detail.tsx:124`, `admin-alert-display.ts:131`, `logistics-metrics.ts:692`                                                                                                                                                                                                                                                                                        | **Redirect 308** a `/logistica/declaraciones/:id`                                                                                                                                       |
+| `/logistica/archivos?por=vehiculo\|tipo`                                          | `FilesGroupBySwitch`                                                                                                                                                                                                                                                                                                                                                                | **Se conserva tal cual.** La ruta sigue viva detrás de `Ver carpetas`                                                                                                                   |
+| `/logistica/panel`                                                                | `sub-nav.tsx`, que muere                                                                                                                                                                                                                                                                                                                                                            | **Redirect 308** a `/logistica/medicion`                                                                                                                                                |
+| `?v=`, `?vtab=`, `?vrel=`, `?vftab=`, `?vfcot=`, `?vltab=`, `?vqtab=`, `?vqhist=` | el drawer operativo (nuqs)                                                                                                                                                                                                                                                                                                                                                          | **Se retiran.** El prototipo **no tiene ningún drawer**: el vehículo es una página. Sin redirect —son estado de UI, no ubicación— pero ver §A.3 sobre lo que se pierde                  |
 
 ### Una contradicción que hay que registrar antes de borrar nada
 
@@ -1347,17 +1347,41 @@ state_entered_at`); `logistics-vehicles-table.tsx` (9 → 5 columnas);
 - **Depende de**: G4 (comparte la resolución de «destino siguiente»).
 - **Riesgo**: es la query más pesada del rediseño. Ver §E.5 antes de escribirla.
 
-### G7 · 🟡 Embarque: página, selección múltiple y lote
+### G7 · ✅ Embarque: página, selección múltiple y lote — hecha (2026-09-07)
 
-- **Toca**: `embarques/[id]/page.tsx`; `shared/entity-vehicles-panel.tsx`
-  (columna de checkbox + pie de selección, aditivo, sirve también a
-  Declaraciones); `shared/bulk-state-change-modal.tsx` (aceptar subconjunto);
-  `embarques/page.tsx` (la tarjeta navega, no abre drawer).
-- **Retira en el mismo commit**: `ShipmentDrawer`, con el redirect de
-  `?open=` — **tres productores fuera de logística** dependen de él.
-- **Terminado cuando**: `/logistica/embarques?open=<id>` redirige a la página;
-  seleccionar 2 de 4 vehículos y avanzar mueve exactamente esos 2; el preview
-  sigue rechazando los bloqueados con su motivo.
+- **Toca**: `embarques/[id]/page.tsx` y `components/shipment-page/` (nuevos);
+  `queries/shipment-vehicle-readiness.ts` (nueva);
+  `shared/entity-vehicles-panel.tsx` (tabla de 5 columnas + checkbox + pie,
+  aditivo: sin las props nuevas se comporta como antes, que es lo que sigue
+  renderizando nacionalización hasta G8);
+  `shared/entity-vehicles-selection.ts` (nueva, `useEntitySelection`);
+  `shared/bulk-state-change-modal.tsx`; `embarques/page.tsx`.
+- **Retiró**: `ShipmentDrawer` y `queries/shipment-detail.client.ts`, con el
+  redirect 308 de `?open=`.
+- **Terminado**: `/logistica/embarques?open=<id>` redirige 308 a la página;
+  seleccionar 2 de 4 y avanzar mueve exactamente esos 2 (verificado contra
+  `vehicle_state_history`); el preview sigue rechazando los bloqueados con su
+  motivo.
+
+Tres cosas cambiaron al implementarla, y quedan acá porque **G8 hereda las
+tres**:
+
+1. **Los productores de `?open=` eran cuatro, no tres** — ver §A.2. G6 agregó
+   uno después de escribirse este documento y G5 movió otro de archivo. El censo
+   de una retirada se vuelve a contar en el commit que retira, no se hereda.
+2. **`is_blocking = false` no puede rechazar en el lote**, y ahora hay dos
+   caminos que lo garantizan, no uno: el preview ya filtraba
+   `.eq('is_blocking', true)`, y la columna «Nota» nueva se alimenta de
+   `getBoardTransitionContext`, que filtra igual. §C.4 sigue siendo la
+   referencia.
+3. **`change_vehicle_state()` no tiene concurrencia optimista.** Dos pestañas
+   sobre el mismo vehículo daban «Transición no permitida entre esos estados»
+   —cierto pero indescifrable— o, con la arista inversa configurada, un
+   movimiento **hacia atrás en silencio**. `applyShipmentTransition` arrastra
+   el `fromStateId` que vio el preview y lo reverifica antes del RPC. El campo
+   ya viaja en `BulkTransitionPreviewRow`/`ApplyInput`, así que
+   `applyCustomsTransition` lo hereda con solo mirarlo.
+
 - **Depende de**: G0.
 
 ### G8 · 🟡 Declaraciones

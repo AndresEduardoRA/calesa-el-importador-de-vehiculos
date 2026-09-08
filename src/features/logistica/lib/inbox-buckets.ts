@@ -239,8 +239,13 @@ export interface DailyInboxView {
 
 const MS_PER_DAY = 86_400_000
 
-/** Días enteros entre dos claves `YYYY-MM-DD`, sin que la zona los corra. */
-function dayDiff(fromKey: string, toKey: string): number {
+/**
+ * Días enteros entre dos claves `YYYY-MM-DD`, sin que la zona los corra.
+ * Exportada porque la página del embarque redacta el mismo hecho que la
+ * Bandeja («arribó hace N d, sin confirmar») y las dos tienen que contar los
+ * días igual, o la misma fila dice dos números distintos según dónde se mire.
+ */
+export function dayDiff(fromKey: string, toKey: string): number {
   return Math.round(
     (Date.parse(`${toKey}T00:00:00Z`) - Date.parse(`${fromKey}T00:00:00Z`)) /
       MS_PER_DAY,
@@ -340,7 +345,7 @@ function actionFor(
         kind: 'link',
         label: 'Ver embarque',
         href: row.shipmentId
-          ? `/logistica/embarques?open=${row.shipmentId}`
+          ? `/logistica/embarques/${row.shipmentId}`
           : vehicleHref,
       }
     case 'listo-para-avanzar':

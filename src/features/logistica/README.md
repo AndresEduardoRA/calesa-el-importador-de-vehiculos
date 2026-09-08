@@ -48,7 +48,6 @@ logistica/
 │   ├── catalogs.ts              #   getLogisticsCatalogs (document_types/expense_categories/contact_companies)
 │   ├── common-document-upload.client.ts # uploadCommonDocument — compartida por embarques y nacionalización
 │   ├── shipments.ts             #   getShipmentsListData/getShipmentDetail/getShipmentFormCatalogs/getVehicleActiveShipment
-│   ├── shipment-detail.client.ts    #  fetchShipmentDetail (fetch on demand, al abrir el drawer)
 │   ├── shipment-vehicles.client.ts  #  fetchActiveShipmentVehicleIds (exclusión del buscador al asignar)
 │   ├── shipment-documents.client.ts #  uploadShipmentDocument (envoltorio delgado de uploadCommonDocument)
 │   ├── customs.ts               #   getCustomsDeclarationsListData/getCustomsDeclarationDetail/getVehicleActiveCustomsDeclaration
@@ -100,11 +99,13 @@ logistica/
     │                             #   las 6 tarjetas (Stalled/PhaseCount/PhaseDuration/DocumentCoverage/
     │                             #   Deadlines/Throughput) — ver sección de abajo
     ├── shipment-card.tsx · shipments-list-client.tsx · shipment-form-modal.tsx · new-shipment-button.tsx
-    ├── shipment-drawer/          #   resumen-tab, vehiculos-tab (sobre EntityVehiclesPanel), prorate-freight-modal
+    ├── shipment-page/            #   shipment-detail-client (dueño de selección y modales),
+    │                             #   shipment-data-card, next-action-card, prorate-freight-modal
     ├── customs-card.tsx · customs-list-client.tsx · customs-form-modal.tsx · new-customs-button.tsx
     ├── customs-drawer/           #   resumen-tab, vehiculos-tab (sobre EntityVehiclesPanel), allocate-expense-modal
     ├── shared/                   #   BulkStateChangeModal, CommonDocumentModal, EntityVehiclesPanel —
-    │                             #   usados por shipment-drawer/ Y customs-drawer/, ver sección de abajo
+    │                             #   usados por shipment-page/ Y customs-drawer/, ver sección de abajo
+    │                             #   + entity-vehicles-selection (useEntitySelection, la selección múltiple)
     │                             #   + VehiclePhaseLine — fase + días, que consumen leads y cotizaciones
     └── index.ts
 ```
@@ -720,7 +721,7 @@ con soft-removal (`shipment_vehicles`/`customs_declaration_vehicles`, mismo
 índice único parcial "activo en una sola entidad a la vez"), sobre el que se
 hacen las mismas tres operaciones masivas. Al construir la UI de
 nacionalización se evaluó honestamente el solapamiento contra copiar
-`shipment-drawer/` y renombrar, y se decidió **extraer lo genuinamente
+`shipment-drawer/` (hoy `shipment-page/`) y renombrar, y se decidió **extraer lo genuinamente
 idéntico, no todo**:
 
 **Extraído a `components/shared/` (mecánica 100% idéntica, cero diferencia de
@@ -754,7 +755,7 @@ barra de embarques como `toolbar`, y `bulk-state-change-modal.tsx`/
 
 **Deliberadamente NO extraído (duplicado con justificación):**
 
-- **Prorratear flete (`shipment-drawer/prorate-freight-modal.tsx`) vs.
+- **Prorratear flete (`shipment-page/prorate-freight-modal.tsx`) vs.
   cargar tributos (`customs-drawer/allocate-expense-modal.tsx`)**. Mismo
   esqueleto visual (lista de vehículos + monto editable + suma vs. total),
   pero el **default de reparto difiere a propósito** y es la parte que
@@ -778,11 +779,30 @@ barra de embarques como `toolbar`, y `bulk-state-change-modal.tsx`/
 ## Embarques
 
 `src/app/(logistica)/logistica/embarques/page.tsx` → `getShipmentsListData` →
-`ShipmentsListClient` (grid de `ShipmentCard` + un único `ShipmentDrawer`
-fuera del `.map()`, con `selected` — mismo esqueleto que
-`vehicle-list/vehicles-list-client.tsx`). El drawer usa `DetailTabs`
-(Resumen/Vehículos) y el detalle se trae on-demand (`fetchShipmentDetail`,
-patrón `vehicle-quotes.client.ts`), no en el bundle del listado.
+`ShipmentsListClient` (grid de `ShipmentCard`). **La lista se conserva**
+(Decisión 4 del rediseño v2); lo que cambió en G7 es que la tarjeta es un
+`Link` a `/logistica/embarques/[id]` en vez de abrir un drawer.
+
+El detalle es una **página** (`embarques/[id]/page.tsx` → `ShipmentDetailClient`),
+no un drawer: `getShipmentDetail` corre en el servidor, así que el detalle ya
+no se pide desde el browser al abrir. El drawer de embarque y su
+`fetchShipmentDetail` se retiraron en el mismo commit, con el redirect 308 de
+`?open=<id>`, que sigue vivo en `embarques/page.tsx` para los enlaces ya
+emitidos.
+
+La página es un grid de dos columnas: a la izquierda `EntityVehiclesPanel` con
+la tabla de vehículos (checkbox · vehículo · fase · nota · flete) y las tres
+operaciones masivas; a la derecha `NextActionCard` (`Siguiente acción`, con
+`Marcar arribo real`) y `ShipmentDataCard` (`Datos del embarque`, con `Editar`).
+La columna **Nota** la calcula `getShipmentVehiclesReadiness`, que compone
+`nextBoardPhase` + `computeTransitionBlock` igual que `nextFor()` en
+`logistics-vehicles-list.ts`: así el motivo que muestra la fila es el mismo que
+devolvería el servidor si se intentara avanzar.
+
+**`canManageVehicles` son dos reglas, no una** (§B.5). _Asignar o quitar_
+vehículos solo tiene sentido mientras el barco no zarpó (`status === 'planned'`);
+_avanzar de fase_ es justamente lo que se hace con un embarque en tránsito. La
+página los separa en `canManageComposition` y `canBulkAdvance`.
 
 **Principio no negociable, y por qué no hubo que tocar SQL**: el embarque es
 una superficie de operación masiva, no dueño de datos. `shipments` no tiene
@@ -869,12 +889,26 @@ acción masiva de borrado (a diferencia de la de subida).
 
 ### Cambio de fase en lote
 
+Opera sobre **la selección**, no sobre "todos los activos". `useEntitySelection`
+(en `shared/`, entidad-agnóstico, lo hereda Declaraciones) mantiene el `Set` de
+ids y **deriva la selección efectiva intersectando con las filas actuales**: sin
+eso, un vehículo quitado del embarque seguiría contando en «3 seleccionados» sin
+fila que lo muestre, y lo mismo pasaría tras un `router.refresh()`. El pie no se
+renderiza con selección vacía, y se limpia tras un avance exitoso.
+
+Si los seleccionados comparten el mismo `nextBoardPhase`, el pie nombra el
+destino (`Avanzar los 2 a «Arribado a puerto Chile»`) y el modal salta directo
+al preview con esa fase ya elegida. Si difieren, el pie dice `Avanzar los N` y
+el modal pide el destino: prometer una fase que vale para la mitad sería peor
+que preguntarla.
+
 Flujo de 3 pasos, nunca ejecuta parcialmente sin avisar:
 
 1. **Preview** (`previewShipmentTransition`, sin mutar nada): para cada
-   vehículo activo, `computeTransitionBlock` (compartido con el tablero, ver
+   vehículo, `computeTransitionBlock` (compartido con el tablero, ver
    `lib/state-transition.ts`) dice si puede pasar a la fase elegida y por
-   qué no si no puede.
+   qué no si no puede. La fase de origen se **relee de la BD**, no se toma del
+   insumo del cliente, que puede tener minutos.
 2. El usuario ve cuántos pueden avanzar y cuántos no (con motivo por
    vehículo) y decide: avanzar solo con los elegibles, o cancelar.
 3. **Apply** (`applyShipmentTransition`): una nota opcional para todo el
@@ -883,6 +917,32 @@ Flujo de 3 pasos, nunca ejecuta parcialmente sin avisar:
    verdad aunque el preview haya dicho que sí (pudo cambiar algo entre
    medio). El resultado se reporta vehículo por vehículo, nunca un "listo"
    genérico.
+
+**El lote es parcial a propósito, y la pantalla lo dice antes de confirmar.**
+No hay transacción: `change_vehicle_state()` se llama una vez por vehículo, así
+que "o todos o ninguno" sería una promesa que el servidor no puede sostener. Lo
+que sí se puede es anticiparla, y se hace dos veces — en la columna «Nota» de
+cada fila mientras se selecciona, y en el preview («2 pueden avanzar, 2 no» +
+«Los 2 bloqueados no se tocan: se quedan en su fase, con lo que les falta»).
+
+⚠ **Los requisitos `is_blocking = false` no pueden rechazar a nadie en el lote.**
+Tanto el preview como `getShipmentVehiclesReadiness` filtran
+`.eq('is_blocking', true)`, así que los 5 requisitos que sembró G3 —todos no
+bloqueantes— cuentan para el medidor documental y para nada más. Es la
+asimetría de §C.4 del rediseño: bloqueante es precondición para **entrar** a una
+fase, esperado es checklist de las **ya alcanzadas**.
+
+**Dos pestañas sobre el mismo vehículo.** `change_vehicle_state()` no tiene
+token de concurrencia optimista: valida contra el estado que encuentra, no
+contra el que el llamante creía. Si otra pestaña ya lo movió, el segundo intento
+falla con «Transición no permitida entre esos estados» —cierto pero
+indescifrable— o, cuando la arista inversa existe en el grafo (que no es una
+línea: «En patio» tiene 6 salidas), **acepta y lo mueve hacia atrás en
+silencio**. Por eso `applyShipmentTransition` arrastra el `fromStateId` que vio
+el preview y lo reverifica contra la BD antes de llamar al RPC:
+`Otro usuario ya lo movió a «X». No se tocó.` Es una comprobación de UI, no un
+candado —entre el `select` y el `rpc` sigue habiendo una ventana—, y cierra el
+caso real, que es una persona con dos pestañas.
 
 Las fases ofrecidas como destino son las mismas `getBoardPhaseStates()` del
 tablero (la cadena logística) — un embarque solo tiene sentido moviendo

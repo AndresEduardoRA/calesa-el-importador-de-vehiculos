@@ -183,12 +183,12 @@ criterio que el resto de `getVehicleDetailData`.
   declaración..."), no hay una columna que lo marque —
   `vehicle_expenses` no tiene forma de asociarse a un embarque/declaración,
   a propósito (ver README de `logistica`).
-- **Embarque activo** — si el vehículo está consolidado en un embarque,
-  arriba del timeline aparece un link a `/logistica/embarques?open={id}`
-  (`getVehicleActiveShipment`, importada de `@/features/logistica/queries/shipments`
-  — mismo sentido de dependencia que `getLogisticsPermissions`). El query
-  param `open` hace que la página de embarques abra el drawer directo, sin
-  que haya que buscarlo en la lista.
+- **Embarque activo** — si el vehículo está consolidado en un embarque, la
+  tarjeta `Pertenece a` de la página logística del vehículo enlaza a
+  `/logistica/embarques/{id}` (`getVehicleActiveShipment`, importada de
+  `@/features/logistica/queries/shipments` — mismo sentido de dependencia que
+  `getLogisticsPermissions`). Desde G7 es la página del embarque; antes era el
+  drawer vía `?open=`, que sigue redirigiendo 308.
 - **Declaración aduanera activa** — mismo patrón, mismo lugar: si el
   vehículo está amparado por una declaración, un segundo link (debajo del de
   embarque, si hay ambos — no son mutuamente excluyentes, un vehículo puede

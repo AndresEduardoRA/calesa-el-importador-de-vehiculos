@@ -223,9 +223,9 @@ Lo que comparte con owner vive en `OperationsPanel`, no en línea en la vista.
   (`lib/admin-alert-display.ts`) van a superficies que ya existen:
   `/vehiculos/{id}` (su `StateChanger` de cabecera ya muestra los motivos de
   bloqueo), `/logistica?q={lote}` (tablero filtrado), y
-  `/logistica/embarques?open={id}` y `/logistica/nacionalizacion?open={id}`,
-  que abren `ShipmentDrawer`/`CustomsDrawer` vía su prop
-  `initialSelectedId`. Montar `VehicleQuickDrawer` acá se descartó: exige el
+  `/logistica/embarques/{id}` (la página del embarque, desde G7) y
+  `/logistica/nacionalizacion?open={id}`, que todavía abre `CustomsDrawer` vía
+  su prop `initialSelectedId` hasta que G8 lo convierta en página. Montar `VehicleQuickDrawer` acá se descartó: exige el
   `Vehicle` completo en memoria y su tab "Logística" está comentada.
   ⚠ Por lo mismo, **hoy no hay UI para aprobar documentos de vehículo** (la tab
   "Logística" está comentada en `vehiculos/[id]/page.tsx` y en el quick
@@ -340,7 +340,7 @@ tras el rediseño de admin: sin punto de montaje, y con él el CRUD de
   `getBoardPhaseStates` (`queries/board-states.ts`) y `computeTransitionBlock`
   (`lib/state-transition.ts`) — la definición de "fase del tablero" y la de
   "qué bloquea una transición" siguen teniendo un solo dueño. Los CTA navegan a
-  `/logistica`, `/logistica/embarques?open=` y
+  `/logistica`, `/logistica/embarques/{id}` y
   `/logistica/nacionalizacion?open=`.
 - **`configuracion`**: ya no es dependencia de esta feature. `DollarInputs` y su
   acción (`updateDollarRates`) los consume ahora el topbar, no el panel. La prop

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
@@ -26,6 +26,13 @@ type Step = 'select' | 'preview' | 'result'
  * `revalidatePath` disparar es responsabilidad de cada feature — este
  * componente no sabe de qué entidad viene `vehicles`, solo recibe
  * `onPreview`/`onApply` ya resueltos.
+ *
+ * **Opera sobre lo que le pasen, no sobre "todos los activos"** (G7). Eso ya
+ * era cierto de la firma —`vehicles` siempre fue una prop— pero el copy decía
+ * otra cosa; `scopeLabel` lo arregla sin obligar a las dos features a decir lo
+ * mismo. Con `presetToStateId` el paso de elegir fase se saltea: el pie de
+ * selección de la página ya nombró el destino, y volver a pedirlo sería
+ * preguntar dos veces.
  */
 export function BulkStateChangeModal({
   open,
@@ -34,6 +41,9 @@ export function BulkStateChangeModal({
   states,
   onPreview,
   onApply,
+  onApplied,
+  presetToStateId,
+  scopeLabel = 'activos',
 }: {
   open: boolean
   onClose: () => void
@@ -48,33 +58,78 @@ export function BulkStateChangeModal({
     toStateId: string,
     note: string | null,
   ) => Promise<BulkTransitionResultRow[]>
+  /** Se llama tras un apply con al menos un vehículo movido. La página lo usa
+   *  para limpiar la selección: dejar marcados los que ya avanzaron deja un
+   *  pie que ofrece moverlos otra vez. */
+  onApplied?: (movedVehicleIds: string[]) => void
+  /** Fase destino ya elegida. Si viene, el modal arranca en el preview. */
+  presetToStateId?: string | undefined
+  /** Cómo llamar al conjunto sobre el que se valida: `activos`, `seleccionados`. */
+  scopeLabel?: string
 }) {
   const router = useRouter()
   const [step, setStep] = useState<Step>('select')
   const [toStateId, setToStateId] = useState('')
   const [loading, setLoading] = useState(false)
-  const [preview, setPreview] = useState<BulkTransitionPreviewRow[]>([])
+  // `null` = todavía no se pidió. Es el estado "cargando" del preview
+  // automático: derivarlo evita un `setState` síncrono en el cuerpo del
+  // efecto, que dispara el warning de cascading-render (mismo criterio que
+  // usaban los drawers de esta feature).
+  const [preview, setPreview] = useState<BulkTransitionPreviewRow[] | null>(
+    null,
+  )
   const [results, setResults] = useState<BulkTransitionResultRow[]>([])
   const { promptText, dialog } = usePrompt()
+
+  // El preview es una llamada al servidor, así que corre al abrir y no en el
+  // click del pie: el modal tiene que estar montado para mostrar su spinner.
+  useEffect(() => {
+    if (!open || !presetToStateId) {
+      return
+    }
+    let canceled = false
+    runPreview(presetToStateId).then((rows) => {
+      if (!canceled) {
+        setPreview(rows)
+      }
+    })
+    return () => {
+      canceled = true
+    }
+    // `vehicles` cambia de identidad en cada render del padre; lo que define
+    // este efecto es abrir el modal con un destino ya elegido.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, presetToStateId])
+
+  // El destino y el paso se DERIVAN del preset; NO se inicializan con él. El
+  // modal está montado desde el primer render de la página —es `open` lo que
+  // lo muestra—, así que un `useState(presetToStateId ?? …)` congelaría el
+  // valor de cuando todavía no había nada seleccionado y no volvería a
+  // mirarlo nunca.
+  const targetStateId = presetToStateId ?? toStateId
+  // Con destino ya elegido el paso de elegirlo no existe: el pie de selección
+  // de la página ya lo nombró, y volver a preguntarlo sería preguntar dos
+  // veces.
+  const effectiveStep: Step =
+    presetToStateId && step === 'select' ? 'preview' : step
 
   function reset() {
     setStep('select')
     setToStateId('')
-    setPreview([])
+    setPreview(null)
     setResults([])
   }
 
   function handleClose() {
     reset()
     onClose()
-    if (step === 'result') {
+    if (effectiveStep === 'result') {
       router.refresh()
     }
   }
 
-  async function handlePreview() {
-    setLoading(true)
-    const rows = await onPreview(
+  function runPreview(target: string): Promise<BulkTransitionPreviewRow[]> {
+    return onPreview(
       vehicles.map((v) => ({
         id: v.vehicleId,
         lot: v.lot,
@@ -82,15 +137,23 @@ export function BulkStateChangeModal({
         currentStateId: v.currentStateId,
         currentStateName: v.currentStateName,
       })),
-      toStateId,
+      target,
     )
+  }
+
+  async function handlePreview() {
+    setLoading(true)
+    const rows = await runPreview(targetStateId)
     setLoading(false)
     setPreview(rows)
     setStep('preview')
   }
 
+  const previewRows = preview ?? []
+  const previewLoading = preview == null
+
   async function handleApply() {
-    const eligible = preview.filter((r) => !r.blocked)
+    const eligible = previewRows.filter((r) => !r.blocked)
     if (eligible.length === 0) {
       return
     }
@@ -99,27 +162,38 @@ export function BulkStateChangeModal({
     )
     setLoading(true)
     const rows = await onApply(
-      eligible.map((r) => ({ id: r.vehicleId, lot: r.lot, name: r.name })),
-      toStateId,
+      eligible.map((r) => ({
+        id: r.vehicleId,
+        lot: r.lot,
+        name: r.name,
+        // La fase que vio ESTE preview: el apply la reverifica contra la BD
+        // antes de llamar al RPC (dos pestañas sobre el mismo vehículo).
+        fromStateId: r.fromStateId,
+      })),
+      targetStateId,
       note,
     )
     setLoading(false)
     setResults(rows)
     setStep('result')
+    const moved = rows.filter((r) => r.ok).map((r) => r.vehicleId)
+    if (moved.length > 0) {
+      onApplied?.(moved)
+    }
   }
 
-  const eligibleCount = preview.filter((r) => !r.blocked).length
-  const blockedCount = preview.length - eligibleCount
+  const eligibleCount = previewRows.filter((r) => !r.blocked).length
+  const blockedCount = previewRows.length - eligibleCount
 
   return (
     <Modal open={open} onClose={handleClose} title="Cambiar fase en lote">
       {dialog}
       <div className="space-y-3">
-        {step === 'select' && (
+        {effectiveStep === 'select' && (
           <>
             <p className="text-sm text-(--color-ink-soft)">
               Se valida primero, sin mover nada, contra los {vehicles.length}{' '}
-              vehículo(s) activos.
+              vehículo(s) {scopeLabel}.
             </p>
             <Field label="Fase destino *">
               <select
@@ -158,20 +232,39 @@ export function BulkStateChangeModal({
           </>
         )}
 
-        {step === 'preview' && (
+        {effectiveStep === 'preview' && previewLoading && (
+          <div className="flex items-center justify-center gap-2 py-8 text-sm text-(--color-ink-faint)">
+            <Loader2 size={16} className="animate-spin" /> Validando sin mover
+            nada…
+          </div>
+        )}
+
+        {effectiveStep === 'preview' && !previewLoading && (
           <>
             <p className="text-sm">
-              <span className="font-semibold text-(--color-pine)">
+              <span className="font-semibold text-(--color-pine-ink)">
                 {eligibleCount}
               </span>{' '}
               pueden avanzar,{' '}
-              <span className="font-semibold text-(--color-rust)">
+              <span className="font-semibold text-(--color-rust-ink)">
                 {blockedCount}
               </span>{' '}
               no.
             </p>
+            {/* El lote es parcial a propósito: `change_vehicle_state()` se
+                llama una vez por vehículo, sin transacción, así que "o todos o
+                ninguno" sería una promesa que el servidor no puede sostener.
+                Lo que sí se puede es decir qué va a pasar ANTES de confirmar,
+                y esta línea es esa promesa escrita. */}
+            {blockedCount > 0 && (
+              <p className="text-xs text-(--color-ink-soft)">
+                {eligibleCount > 0
+                  ? `Al confirmar avanzan solo ${eligibleCount}. Los ${blockedCount} bloqueados no se tocan: se quedan en su fase, con lo que les falta.`
+                  : `Ninguno puede avanzar todavía. No se va a mover nada.`}
+              </p>
+            )}
             <div className="max-h-64 space-y-1.5 overflow-y-auto rounded border border-(--color-line) p-2">
-              {preview.map((r) => (
+              {previewRows.map((r) => (
                 <div
                   key={r.vehicleId}
                   className="flex items-start gap-2 text-sm"
@@ -193,7 +286,9 @@ export function BulkStateChangeModal({
                       · lote {r.lot}
                     </span>
                     {r.blocked && r.reason && (
-                      <p className="text-xs text-(--color-rust)">{r.reason}</p>
+                      <p className="text-xs text-(--color-rust-ink)">
+                        {r.reason}
+                      </p>
                     )}
                   </span>
                 </div>
@@ -225,7 +320,7 @@ export function BulkStateChangeModal({
           </>
         )}
 
-        {step === 'result' && (
+        {effectiveStep === 'result' && (
           <>
             <div className="max-h-64 space-y-1.5 overflow-y-auto rounded border border-(--color-line) p-2">
               {results.map((r) => (
@@ -250,7 +345,9 @@ export function BulkStateChangeModal({
                       · lote {r.lot}
                     </span>
                     {!r.ok && r.error && (
-                      <p className="text-xs text-(--color-rust)">{r.error}</p>
+                      <p className="text-xs text-(--color-rust-ink)">
+                        {r.error}
+                      </p>
                     )}
                   </span>
                 </div>

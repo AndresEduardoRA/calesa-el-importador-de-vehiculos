@@ -11,9 +11,9 @@ import { Card } from '@/components/ui/ui'
  * navegar afuera: es la regla de "nada se apila" del drawer, trasladada a la
  * página.
  *
- * Los dos enlaces apuntan todavía a `?open=`, que es lo que existe hoy; G7 y G8
- * los convierten en `/embarques/{id}` y `/declaraciones/{id}` con su redirect
- * 308, así que no se rompen en el medio.
+ * El de embarque ya apunta a `/embarques/{id}`, la página que construyó G7.
+ * El de declaración sigue en `?open=`, que es lo que existe hoy; G8 lo
+ * convierte en `/declaraciones/{id}` con su redirect 308.
  */
 export function BelongsToCard({
   activeShipment,
@@ -40,9 +40,7 @@ export function BelongsToCard({
               : 'Sin asignar todavía'
           }
           href={
-            activeShipment
-              ? `/logistica/embarques?open=${activeShipment.id}`
-              : null
+            activeShipment ? `/logistica/embarques/${activeShipment.id}` : null
           }
         />
         <Row

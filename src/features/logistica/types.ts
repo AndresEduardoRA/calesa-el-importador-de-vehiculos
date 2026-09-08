@@ -51,6 +51,9 @@ export interface EntityVehicleRow {
   name: string
   currentStateId: string | null
   currentStateName: string | null
+  /** `vehicle_states.color` de la fase actual, para el punto de color de la
+   *  tabla. Es un relleno, no texto: no lleva token `-ink`. */
+  currentStateColor: string | null
 }
 
 /** Insumo mínimo para previsualizar un cambio de estado en lote. */
@@ -67,6 +70,11 @@ export interface BulkTransitionApplyInput {
   id: string
   lot: string
   name: string
+  /** La fase que vio el preview. El apply la reverifica contra la BD antes de
+   *  llamar al RPC: `change_vehicle_state()` no tiene token de concurrencia
+   *  optimista, así que sin esto dos pestañas pueden moverlo **hacia atrás**
+   *  en silencio cuando la arista inversa existe en el grafo. */
+  fromStateId: string | null
 }
 
 /** Resultado del preview de un cambio de estado en lote, por vehículo. */
@@ -75,6 +83,10 @@ export interface BulkTransitionPreviewRow {
   lot: string
   name: string
   currentStateName: string | null
+  /** La fase en la que el preview vio al vehículo, **releída de la BD**, no la
+   *  que mandó el cliente. Viaja hasta el apply para detectar que otra pestaña
+   *  lo movió en el medio; ver `applyShipmentTransition`. */
+  fromStateId: string | null
   blocked: boolean
   reason: string | null
 }
@@ -109,6 +121,12 @@ export interface ShipmentDetail {
   carrierCompanyId: string | null
   originPortId: string | null
   destinationPortId: string | null
+  /** Los tres nombres resueltos. El drawer los sacaba del `ShipmentListItem`
+   *  porque siempre se abría desde la lista; la página no tiene esa lista
+   *  detrás, así que el detalle los trae. */
+  carrierName: string | null
+  originPortName: string | null
+  destinationPortName: string | null
   status: ShipmentStatus
   departureAt: string | null
   eta: string | null

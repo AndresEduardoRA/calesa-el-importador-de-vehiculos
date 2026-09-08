@@ -10,6 +10,16 @@ import {
   type VehiclePick,
 } from '@/features/vehiculos/components/subs/vehicle-combobox'
 import type { ActionResult, EntityVehicleRow } from '../../types'
+import type { EntitySelection } from './entity-vehicles-selection'
+
+/** Lo que el llamante puede agregarle a una fila. Todo opcional. */
+export interface EntityVehicleRowMeta {
+  /** Texto de la columna «Nota» (ej. `Listo para avanzar`, `Falta el título`). */
+  note?: string
+  noteTone?: 'pine' | 'rust' | 'muted'
+  /** Columna derecha, ya formateada (ej. `$800`). */
+  trailing?: string
+}
 
 /**
  * Lista de vehículos consolidados en una entidad de operación masiva
@@ -20,6 +30,12 @@ import type { ActionResult, EntityVehicleRow } from '../../types'
  * excluidos (cada entidad tiene su propio índice único parcial de "activo a
  * la vez") y la barra de operaciones masivas (`toolbar`, contenido propio de
  * cada feature).
+ *
+ * **La selección múltiple es aditiva y entidad-agnóstica** (G7; la hereda G8
+ * para Declaraciones). Sin `selection` el componente se comporta como antes:
+ * ni columna de checkbox, ni pie. Y el panel sigue sin saber de qué entidad
+ * viene — el encabezado («Los 4 vehículos del embarque») y el botón del pie
+ * («Avanzar los 2 a …») los arma el llamante y llegan como nodos.
  */
 export function EntityVehiclesPanel({
   vehicles,
@@ -33,23 +49,39 @@ export function EntityVehiclesPanel({
   confirmRemoveMessage,
   addedToast,
   removedToast,
+  heading,
   toolbar,
+  rowMeta,
+  selection,
+  selectionAction,
 }: {
   vehicles: EntityVehicleRow[]
   canWrite: boolean
   /** `canWrite` intersecado con la regla propia de la entidad sobre hasta
    *  qué punto de su ciclo se puede tocar la composición (ej. embarque
-   *  `planned`, declaración sin `aforo_channel` asignado). */
+   *  `planned`, declaración sin `aforo_channel` asignado). Gobierna
+   *  asignar/quitar, **no** avanzar de fase: son cosas distintas (§B.5). */
   canManageVehicles: boolean
   onAddVehicle: (vehicleId: string) => Promise<ActionResult>
   onRemoveVehicle: (entityVehicleId: string) => Promise<ActionResult>
+  /** ⚠ Referencia estable (import de módulo, no arrow inline): va en el dep
+   *  array del efecto de abajo. */
   fetchExcludedIds: () => Promise<Set<string>>
   emptyMessage: string
   excludeHint: string
   confirmRemoveMessage: (row: EntityVehicleRow) => string
   addedToast: string
   removedToast: string
+  /** Título del panel. El llamante lo arma con el sustantivo de su entidad. */
+  heading?: React.ReactNode
   toolbar?: React.ReactNode
+  /** Columnas extra por vehículo, indexadas por `vehicleId`. */
+  rowMeta?: Map<string, EntityVehicleRowMeta>
+  /** Presente = hay selección múltiple. Ausente = el panel de siempre. */
+  selection?: EntitySelection
+  /** El CTA del pie. Lo arma el llamante: es el único texto que depende de la
+   *  entidad y de la fase destino. */
+  selectionAction?: React.ReactNode
 }) {
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
   const [picked, setPicked] = useState<VehiclePick>(null)
@@ -93,38 +125,120 @@ export function EntityVehiclesPanel({
     toast.success(removedToast)
   }
 
+  const hasNotes =
+    rowMeta != null && vehicles.some((v) => rowMeta.get(v.vehicleId)?.note)
+  const hasTrailing =
+    rowMeta != null && vehicles.some((v) => rowMeta.get(v.vehicleId)?.trailing)
+
+  // Las columnas se arman según qué datos hay: sin `rowMeta` la grilla queda
+  // como la lista de siempre (vehículo · fase · quitar), que es lo que sigue
+  // renderizando nacionalización hasta G8.
+  const columns = [
+    ...(selection ? ['1.25rem'] : []),
+    'minmax(0,1.3fr)',
+    'minmax(0,1.1fr)',
+    ...(hasNotes ? ['minmax(0,1.35fr)'] : []),
+    ...(hasTrailing ? ['6rem'] : []),
+    ...(canManageVehicles ? ['auto'] : []),
+  ].join(' ')
+
+  const allSelected = selection?.allSelected ?? false
+  const selectedCount = selection?.selectedIds.size ?? 0
+
   return (
-    <div className="space-y-4">
+    <div className="card overflow-hidden p-0">
       {dialog}
 
-      {canWrite && toolbar && (
-        <div className="flex flex-wrap gap-2 border-b border-(--color-line) pb-3">
-          {toolbar}
+      {(heading || (canWrite && toolbar) || selection) && (
+        <div className="flex flex-wrap items-center gap-2.5 border-b border-(--color-line) px-5 py-4">
+          {selection && vehicles.length > 0 && (
+            <input
+              type="checkbox"
+              checked={allSelected}
+              onChange={selection.toggleAll}
+              aria-label={
+                allSelected
+                  ? 'Desmarcar todos los vehículos'
+                  : 'Marcar todos los vehículos'
+              }
+              className="size-3.5 shrink-0 accent-(--color-copper)"
+            />
+          )}
+          {heading && (
+            <span className="shrink-0 text-[14.5px] font-semibold text-(--color-ink)">
+              {heading}
+            </span>
+          )}
+          <span className="min-w-1 flex-1" />
+          {canWrite && toolbar}
         </div>
       )}
 
       {vehicles.length === 0 ? (
-        <p className="text-sm text-(--color-ink-faint)">{emptyMessage}</p>
+        <p className="px-5 py-4 text-sm text-(--color-ink-faint)">
+          {emptyMessage}
+        </p>
       ) : (
-        <ul className="divide-y divide-(--color-line)">
-          {vehicles.map((row) => (
-            <li
-              key={row.entityVehicleId}
-              className="flex items-center justify-between gap-2 py-2 text-sm"
-            >
-              <Link
-                href={`/vehiculos/usa/${row.vehicleId}`}
-                className="min-w-0 truncate hover:text-(--color-copper) hover:underline"
+        <ul>
+          {vehicles.map((row) => {
+            const meta = rowMeta?.get(row.vehicleId)
+            const checked = selection?.selectedIds.has(row.vehicleId) ?? false
+            return (
+              <li
+                key={row.entityVehicleId}
+                className="grid items-center gap-3.5 border-b border-(--color-surface-3) px-5 py-3 last:border-b-0 hover:bg-(--color-paper-soft)"
+                style={{ gridTemplateColumns: columns }}
               >
-                {row.name}{' '}
-                <span className="text-(--color-ink-faint)">
-                  · lote {row.lot}
-                </span>
-              </Link>
-              <div className="flex shrink-0 items-center gap-2">
-                {row.currentStateName && (
-                  <span className="badge">{row.currentStateName}</span>
+                {selection && (
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => selection.toggle(row.vehicleId)}
+                    aria-label={`Seleccionar ${row.name} (lote ${row.lot})`}
+                    className="size-3.5 accent-(--color-copper)"
+                  />
                 )}
+
+                <Link
+                  href={`/vehiculos/usa/${row.vehicleId}`}
+                  className="min-w-0 hover:underline"
+                >
+                  <span className="block truncate text-[13.5px] font-semibold text-(--color-ink)">
+                    {row.name}
+                  </span>
+                  <span className="tabular block truncate text-[11.5px] text-(--color-ink-faint)">
+                    {row.lot}
+                  </span>
+                </Link>
+
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    aria-hidden
+                    className="size-[7px] shrink-0 rounded-full"
+                    style={{
+                      background:
+                        row.currentStateColor ?? 'var(--color-ink-faint)',
+                    }}
+                  />
+                  <span className="min-w-0 truncate text-[12.5px] text-(--color-ink-soft)">
+                    {row.currentStateName ?? 'Sin fase'}
+                  </span>
+                </div>
+
+                {hasNotes && (
+                  <span
+                    className={`min-w-0 truncate text-[12.5px] ${noteClass(meta?.noteTone)}`}
+                  >
+                    {meta?.note ?? '—'}
+                  </span>
+                )}
+
+                {hasTrailing && (
+                  <span className="tabular truncate text-right text-[12.5px] text-(--color-ink-soft)">
+                    {meta?.trailing ?? '—'}
+                  </span>
+                )}
+
                 {canManageVehicles && (
                   <button
                     type="button"
@@ -140,14 +254,26 @@ export function EntityVehiclesPanel({
                     )}
                   </button>
                 )}
-              </div>
-            </li>
-          ))}
+              </li>
+            )
+          })}
         </ul>
       )}
 
+      {/* El pie no existe con selección vacía: un «0 seleccionados» con un
+          botón que no puede hacer nada es exactamente el pie fantasma. */}
+      {selection && selectedCount > 0 && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-(--color-line) bg-(--color-paper-soft) px-5 py-3">
+          <span className="text-[12.5px] text-(--color-ink-faint)">
+            {selectedCount} seleccionado{selectedCount === 1 ? '' : 's'}
+          </span>
+          <span className="min-w-1 flex-1" />
+          {selectionAction}
+        </div>
+      )}
+
       {canManageVehicles && (
-        <div className="border-t border-(--color-line) pt-3">
+        <div className="border-t border-(--color-line) px-5 py-3.5">
           <p className="label mb-2">Agregar vehículo</p>
           <div className="flex items-center gap-2">
             <VehicleCombobox
@@ -172,4 +298,15 @@ export function EntityVehiclesPanel({
       )}
     </div>
   )
+}
+
+/** El hue como color de TEXTO va con su token `-ink`, no con el hue base. */
+function noteClass(tone: EntityVehicleRowMeta['noteTone']): string {
+  if (tone === 'pine') {
+    return 'font-medium text-(--color-pine-ink)'
+  }
+  if (tone === 'rust') {
+    return 'font-semibold text-(--color-rust-ink)'
+  }
+  return 'text-(--color-ink-faint)'
 }

@@ -1,3 +1,4 @@
+import { permanentRedirect } from 'next/navigation'
 import { Ship } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterBar } from '@/components/ui/filter-bar'
@@ -11,22 +12,42 @@ import {
   getShipmentsListData,
 } from '@/features/logistica/queries/shipments'
 import { getLogisticsCatalogs } from '@/features/logistica/queries/catalogs'
-import { getBoardPhaseStates } from '@/features/logistica/queries/board-states'
 
 export const dynamic = 'force-dynamic'
 
+/**
+ * La lista **se conserva** (Decisión 4 del rediseño): el prototipo no la
+ * dibuja, pero la nav le pone badge y el estado actual muestra 7 tarjetas —
+ * era un hueco del prototipo, no una decisión de retirarla. Lo que cambió en
+ * G7 es que la tarjeta **navega** a `/logistica/embarques/<id>` en vez de
+ * abrir un drawer.
+ *
+ * Por eso esta página ya no carga `getBoardPhaseStates()`: existía solo para
+ * alimentar el selector de fase del modal de lote, que ahora vive en la
+ * página del embarque.
+ */
 export default async function EmbarquesPage({
   searchParams,
 }: {
   searchParams: Promise<{ q?: string; status?: string; open?: string }>
 }) {
   const sp = await searchParams
+
+  // Redirect 308 del deep link viejo. `?open=<id>` lo emitían cuatro
+  // productores (el inicio de admin, `DeadlinesCard`, `Pertenece a` de la
+  // ficha del vehículo y la Bandeja del día); los cuatro apuntan ya a la
+  // página, pero el param sigue vivo en notificaciones ya mandadas, pestañas
+  // abiertas y marcadores. Se compara contra el param CRUDO y antes de
+  // renderizar nada, igual que `redirectedChainHref` en `logistica/page.tsx`.
+  if (sp.open) {
+    permanentRedirect(`/logistica/embarques/${sp.open}`)
+  }
+
   const permissions = await getLogisticsPermissions()
 
-  const [list, catalogs, boardStates, formCatalogs] = await Promise.all([
+  const [list, catalogs, formCatalogs] = await Promise.all([
     getShipmentsListData({ q: sp.q, status: sp.status }),
     getLogisticsCatalogs(),
-    getBoardPhaseStates(),
     // Puertos/navieras del form solo importan si se puede escribir — para un
     // asesor `getShipmentFormCatalogs` igual devolvería datos reales (ports es
     // de lectura abierta), pero el form ni se monta, así que no se desperdicia.
@@ -73,16 +94,7 @@ export default async function EmbarquesPage({
           description="Ajustá los filtros o creá un nuevo embarque."
         />
       ) : (
-        <ShipmentsListClient
-          list={list}
-          canWriteShipments={permissions.canWriteShipments}
-          ports={formCatalogs.ports}
-          contactCompanies={catalogs.contactCompanies}
-          documentTypes={catalogs.documentTypes}
-          expenseCategories={catalogs.expenseCategories}
-          boardStates={boardStates}
-          initialSelectedId={sp.open}
-        />
+        <ShipmentsListClient list={list} />
       )}
     </section>
   )

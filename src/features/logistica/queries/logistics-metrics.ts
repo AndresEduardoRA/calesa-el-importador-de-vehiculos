@@ -608,7 +608,7 @@ export async function getUpcomingDeadlines(
               label: s.reference ?? 'Sin referencia',
               date: s.eta,
               daysLeft: daysLeft(s.eta),
-              href: `/logistica/embarques?open=${s.id}`,
+              href: `/logistica/embarques/${s.id}`,
             },
           ]
         : [],

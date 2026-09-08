@@ -121,9 +121,9 @@ export function boardHref(lot: string): string {
   return `/logistica?q=${encodeURIComponent(lot)}`
 }
 
-/** Abre el `ShipmentDrawer` de `/logistica/embarques` vía `initialSelectedId`. */
+/** La página del embarque (G7 la reemplazó por el drawer de `?open=`). */
 export function shipmentHref(shipmentId: string): string {
-  return `/logistica/embarques?open=${shipmentId}`
+  return `/logistica/embarques/${shipmentId}`
 }
 
 /** Abre el `CustomsDrawer` de `/logistica/nacionalizacion`. */

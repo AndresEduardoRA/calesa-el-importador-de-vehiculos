@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { boliviaToday } from '@/lib/dates'
 import { computeTransitionBlock } from '../lib/state-transition'
 import type {
   ActionResult,
@@ -10,6 +11,18 @@ import type {
   BulkTransitionResultRow,
   BulkTransitionVehicleInput,
 } from '../types'
+
+/**
+ * La lista **y** la página del embarque. Desde G7 el detalle es una ruta
+ * propia (`/logistica/embarques/<id>`), así que revalidar solo la lista deja
+ * la página que el usuario está mirando con datos viejos.
+ */
+function revalidateShipment(shipmentId: string | null): void {
+  revalidatePath('/logistica/embarques')
+  if (shipmentId) {
+    revalidatePath(`/logistica/embarques/${shipmentId}`)
+  }
+}
 
 // Duplicados deliberadamente de vehiculos/actions/*.ts: un archivo 'use server'
 // solo puede exportar funciones async, así que estos helpers de parseo no se
@@ -101,7 +114,7 @@ export async function updateShipment(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/logistica/embarques')
+  revalidateShipment(shipmentId)
   return { ok: true }
 }
 
@@ -147,7 +160,7 @@ export async function addVehicleToShipment(
     }
     return { error: error.message }
   }
-  revalidatePath('/logistica/embarques')
+  revalidateShipment(shipmentId)
   return { ok: true }
 }
 
@@ -191,7 +204,7 @@ export async function removeVehicleFromShipment(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/logistica/embarques')
+  revalidateShipment(row.shipment_id)
   return { ok: true }
 }
 
@@ -288,7 +301,38 @@ export async function prorateShipmentFreight(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/logistica/embarques')
+  revalidateShipment(shipmentId)
+  return { ok: true }
+}
+
+/**
+ * Marca el arribo real del embarque, con la fecha de hoy.
+ *
+ * **Action propia y angosta a propósito.** `updateShipment` hace *overwrite
+ * completo* —`s()` nulea todo campo ausente del `FormData`—, así que mandarle
+ * un form con solo `arrived_at` borraría referencia, naviera, puertos y notas.
+ * El botón `Marcar arribo real` de la página necesita tocar dos columnas y
+ * ninguna más.
+ *
+ * **No mueve de fase a los vehículos.** El prototipo dice «al marcar el
+ * arribo, los 4 avanzan juntos», pero avanzar es una transición con sus
+ * requisitos documentales, que `change_vehicle_state()` puede rechazar de a
+ * uno. Encadenarla acá escondería esos rechazos detrás de un botón que promete
+ * otra cosa: el arribo se registra, y el avance sigue siendo el lote explícito,
+ * con su preview.
+ */
+export async function markShipmentArrived(
+  shipmentId: string,
+): Promise<ActionResult> {
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('shipments')
+    .update({ arrived_at: boliviaToday(), status: 'arrived' })
+    .eq('id', shipmentId)
+  if (error) {
+    return { error: error.message }
+  }
+  revalidateShipment(shipmentId)
   return { ok: true }
 }
 
@@ -310,9 +354,28 @@ export async function previewShipmentTransition(
   }
   const supabase = await createClient()
   const vehicleIds = vehicles.map((v) => v.id)
+
+  // La fase actual se RELEE de la BD en vez de confiar en el `currentStateId`
+  // que mandó el cliente: entre que la página se renderizó y el usuario abrió
+  // el modal pudieron pasar minutos, y otra pestaña pudo mover el vehículo.
+  // Acotado a los ids de esta selección, que ya es un subconjunto de una
+  // página.
+  const { data: liveStates } = await supabase
+    .from('vehicles')
+    .select('id, current_state_id')
+    .in('id', vehicleIds)
+  const liveStateById = new Map(
+    (liveStates ?? []).map((v) => [v.id, v.current_state_id]),
+  )
+  const fromStateOf = (v: BulkTransitionVehicleInput): string | null =>
+    liveStateById.get(v.id) ?? null
+
   const fromStateIds = [
     ...new Set(
-      vehicles.flatMap((v) => (v.currentStateId ? [v.currentStateId] : [])),
+      vehicles.flatMap((v) => {
+        const from = fromStateOf(v)
+        return from ? [from] : []
+      }),
     ),
   ]
 
@@ -375,18 +438,20 @@ export async function previewShipmentTransition(
   }
 
   return vehicles.map((v) => {
-    if (!v.currentStateId) {
+    const fromStateId = fromStateOf(v)
+    if (!fromStateId) {
       return {
         vehicleId: v.id,
         lot: v.lot,
         name: v.name,
         currentStateName: v.currentStateName,
+        fromStateId: null,
         blocked: true,
         reason: 'El vehículo no tiene un estado actual.',
       }
     }
     const reason = computeTransitionBlock({
-      fromStateId: v.currentStateId,
+      fromStateId,
       toStateId,
       transitionsFrom,
       requirementsByState,
@@ -397,6 +462,7 @@ export async function previewShipmentTransition(
       lot: v.lot,
       name: v.name,
       currentStateName: v.currentStateName,
+      fromStateId,
       blocked: reason != null,
       reason,
     }
@@ -410,6 +476,22 @@ export async function previewShipmentTransition(
  * `change_vehicle_state()` vehículo por vehículo — el rechazo del servidor
  * sigue siendo la fuente de verdad aunque el preview haya dicho que sí (pudo
  * cambiar algo entre medio).
+ *
+ * **La guarda de concurrencia.** `change_vehicle_state()` no tiene token de
+ * concurrencia optimista: valida contra el estado que encuentra, no contra el
+ * que el llamante creía. Con dos pestañas sobre el mismo vehículo eso da dos
+ * finales, y el segundo es el malo:
+ *
+ *  · si la arista inversa NO existe, el RPC falla con «Transición no permitida
+ *    entre esos estados» — cierto pero indescifrable para quien lo lee;
+ *  · si SÍ existe (el grafo no es una línea: «En patio» tiene 6 salidas), el
+ *    RPC **acepta** y mueve el vehículo hacia atrás, en silencio.
+ *
+ * Por eso el apply reverifica contra la BD el `fromStateId` que vio el preview
+ * y no llama al RPC si cambió. Es una comprobación de UI, no un candado: entre
+ * el `select` y el `rpc` sigue habiendo una ventana. Cierra el caso real —una
+ * persona con dos pestañas— y deja el resto donde ya estaba, en el rechazo del
+ * servidor.
  */
 export async function applyShipmentTransition(
   vehicles: BulkTransitionApplyInput[],
@@ -418,7 +500,43 @@ export async function applyShipmentTransition(
 ): Promise<BulkTransitionResultRow[]> {
   const supabase = await createClient()
   const results: BulkTransitionResultRow[] = []
+  if (vehicles.length === 0) {
+    return results
+  }
+
+  const { data: liveStates } = await supabase
+    .from('vehicles')
+    .select(
+      'id, current_state_id, current_state:vehicle_states!vehicles_current_state_fk(name)',
+    )
+    .in(
+      'id',
+      vehicles.map((v) => v.id),
+    )
+  const liveById = new Map(
+    (liveStates ?? []).map((v) => {
+      const state = Array.isArray(v.current_state)
+        ? v.current_state[0]
+        : v.current_state
+      return [
+        v.id,
+        { stateId: v.current_state_id, stateName: state?.name ?? null },
+      ]
+    }),
+  )
+
   for (const v of vehicles) {
+    const live = liveById.get(v.id)
+    if (live && live.stateId !== v.fromStateId) {
+      results.push({
+        vehicleId: v.id,
+        lot: v.lot,
+        name: v.name,
+        ok: false,
+        error: `Otro usuario ya lo movió a «${live.stateName ?? 'otra fase'}». No se tocó.`,
+      })
+      continue
+    }
     const { error } = await supabase.rpc('change_vehicle_state', {
       p_vehicle_id: v.id,
       p_to_state_id: toStateId,
@@ -433,6 +551,8 @@ export async function applyShipmentTransition(
     })
   }
   revalidatePath('/logistica')
-  revalidatePath('/logistica/embarques')
+  // 'layout' alcanza también a `/logistica/embarques/<id>`: esta action no
+  // recibe el id del embarque (su firma la comparte con nacionalización).
+  revalidatePath('/logistica/embarques', 'layout')
   return results
 }
