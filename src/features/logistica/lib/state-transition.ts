@@ -6,9 +6,9 @@
  * validación de rol: quien usa este helper ya decidió, con un booleano de
  * permiso, si el caller puede intentar transicionar en absoluto.
  *
- * Compartido por el tablero de operaciones (`operations-board.ts`) y el
- * cambio de estado en lote de embarques (`shipments.ts`) — antes vivía
- * duplicado en el primero.
+ * Compartido por La cadena, la Bandeja del día y el cambio de estado en lote de
+ * embarques y declaraciones. Nació duplicado dentro del tablero de operaciones,
+ * que G11 retiró; el helper sobrevive porque nunca fue del tablero.
  */
 export function computeTransitionBlock({
   fromStateId,

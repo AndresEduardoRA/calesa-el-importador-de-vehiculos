@@ -8,7 +8,7 @@ import { getAdvisorVehicleScope } from '../lib/vehicle-scope'
 import { isBoardPhaseState } from '../lib/board-phases'
 import { nextBoardPhase } from '../lib/next-phase'
 import { computeTransitionBlock } from '../lib/state-transition'
-import { getBoardTransitionContext } from './operations-board'
+import { getBoardTransitionContext } from './transition-context'
 import { getBoardPhaseStates, getChainStates } from './board-states'
 import {
   computeDocumentProgress,
@@ -101,9 +101,9 @@ const EMPTY: LogisticsVehiclesListData = {
  * — el mismo criterio que rompía el tablero antes de esta vista (ver esa
  * migración para el detalle del 414 de PostgREST).
  *
- * Comparte el filtro con el tablero (`parseLogisticsFilters`,
- * `getOperationsBoardData`): misma URL, mismo resultado visible desde ambas
- * vistas.
+ * Desde G11 es el ÚNICO motor de listado de vehículos de la feature: La cadena,
+ * la hoja de archivos por vehículo y «¿Dónde está?» pasan por acá, con el mismo
+ * `parseLogisticsFilters`. Misma URL, mismo resultado desde las tres.
  */
 export async function getLogisticsVehiclesList(
   searchParams: FilterSearchParams,

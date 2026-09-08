@@ -29,6 +29,11 @@
 -- encuentra esos state_id todavía e inserta 0 filas — es el bloque 3.e del
 -- seed el que hace el trabajo real en local. Contra un ambiente donde los 12
 -- estados ya existen (producción, o un local ya sembrado) sí inserta.
+--
+-- ⚠ Editada en G11 (2026-09-08): el JOIN pasó de resolver por `name` a
+-- resolver por id. Ver la nota al pie del bloque DO. No cambia ninguna fila
+-- escrita mientras los nombres estén intactos; cambia que siga encontrándolas
+-- cuando no lo estén.
 -- =============================================================================
 
 BEGIN;
@@ -47,19 +52,32 @@ DECLARE
 BEGIN
   SELECT id INTO v_creator FROM public.profiles WHERE role = 'owner' ORDER BY created_at LIMIT 1;
 
-  -- Resuelve state_id y document_type_id por nombre, no con uuids pegados a
-  -- mano: así el propio bloque documenta qué fase pide qué documento.
+  -- ⚠ Resuelve state_id y document_type_id POR ID, con el nombre al lado en
+  -- comentario. La primera versión de este bloque los resolvía por `name`
+  -- «para que el propio bloque documentara qué fase pide qué documento», y era
+  -- un bug latente que G11 cerró: los dos nombres son EDITABLES —el de la fase
+  -- desde /configuracion/flujos, el del tipo de documento desde la misma
+  -- pantalla por la Decisión 2 del rediseño—, así que después de un renombre el
+  -- JOIN no encuentra nada, inserta 0 filas sin error, y la cobertura vuelve a
+  -- 7/12 en silencio. Los uuids los fija el seed con ON CONFLICT (id), o sea
+  -- que son estables por construcción; los nombres no. Es la misma razón por la
+  -- que lib/tax-payment.ts referencia sus dos catálogos por id.
   INSERT INTO public.vehicle_state_requirements (state_id, document_type_id, is_blocking, notes, created_by)
   SELECT vs.id, dt.id, false, req.notes, v_creator
   FROM (VALUES
-      ('Grúa a patio USA',                 'Comprobante de retiro de subasta', 'Respalda el costo de grúa imputado sin evidencia hoy.'),
-      ('Arribado a puerto Chile',          'Aviso de llegada / descarga',      'Marca el inicio del plazo de almacenaje en puerto.'),
-      ('En tránsito terrestre a Bolivia',  'Carta de porte terrestre',         'El tramo terrestre tiene transportista y documento propio.'),
-      ('En patio',                         'Acta de recepción en patio',       'Cierra la cadena de custodia en el patio local.'),
-      ('Alistamiento / preparación final', 'Checklist de alistamiento',        'Registro del control previo a la entrega.')
-    ) AS req(state_name, doc_name, notes)
-    JOIN public.vehicle_states vs ON vs.name = req.state_name
-    JOIN public.document_types dt ON dt.name = req.doc_name
+      -- fase 016 «Grúa a patio USA»                → «Comprobante de retiro de subasta»
+      ('b0000000-0000-0000-0000-000000000016'::uuid, 'e1000000-0000-0000-0000-000000000011'::uuid, 'Respalda el costo de grúa imputado sin evidencia hoy.'),
+      -- fase 019 «Arribado a puerto Chile»         → «Aviso de llegada / descarga»
+      ('b0000000-0000-0000-0000-000000000019'::uuid, 'e1000000-0000-0000-0000-000000000012'::uuid, 'Marca el inicio del plazo de almacenaje en puerto.'),
+      -- fase 022 «En tránsito terrestre a Bolivia» → «Carta de porte terrestre»
+      ('b0000000-0000-0000-0000-000000000022'::uuid, 'e1000000-0000-0000-0000-000000000013'::uuid, 'El tramo terrestre tiene transportista y documento propio.'),
+      -- fase 009 «En patio»                        → «Acta de recepción en patio»
+      ('b0000000-0000-0000-0000-000000000009'::uuid, 'e1000000-0000-0000-0000-000000000014'::uuid, 'Cierra la cadena de custodia en el patio local.'),
+      -- fase 008 «Alistamiento / preparación final»→ «Checklist de alistamiento»
+      ('b0000000-0000-0000-0000-000000000008'::uuid, 'e1000000-0000-0000-0000-000000000015'::uuid, 'Registro del control previo a la entrega.')
+    ) AS req(state_id, doc_type_id, notes)
+    JOIN public.vehicle_states vs ON vs.id = req.state_id
+    JOIN public.document_types dt ON dt.id = req.doc_type_id
   ON CONFLICT (state_id, document_type_id) DO NOTHING;
 END $$;
 

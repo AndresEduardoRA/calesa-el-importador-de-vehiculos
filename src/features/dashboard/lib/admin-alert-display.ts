@@ -8,7 +8,7 @@ import { reminderBucket } from './reminder-bucket'
 
 /**
  * Mismo mapa que `logistica/components/shipment-card.tsx` y
- * `shipment-drawer/resumen-tab.tsx`, donde ya estaba duplicado. No se importa
+ * el resumen del embarque, donde ya estaba duplicado. No se importa
  * de ninguno de los dos porque son componentes de otra feature y esto es un
  * helper puro; unificar los tres en `logistica/lib` es un follow-up que toca
  * esa feature y queda fuera de este trabajo.
@@ -121,14 +121,15 @@ export function boardHref(lot: string): string {
   return `/logistica?q=${encodeURIComponent(lot)}`
 }
 
-/** La página del embarque (G7 la reemplazó por el drawer de `?open=`). */
+/** La página del embarque. Hasta G7 esto era un drawer detrás de `?open=`. */
 export function shipmentHref(shipmentId: string): string {
   return `/logistica/embarques/${shipmentId}`
 }
 
-/** Abre el `CustomsDrawer` de `/logistica/nacionalizacion`. */
+/** La página de la declaración. Hasta G11 esto era un drawer detrás de
+ *  `?open=`; la ruta vieja sigue redirigiendo para los enlaces ya emitidos. */
 export function customsHref(declarationId: string): string {
-  return `/logistica/nacionalizacion?open=${declarationId}`
+  return `/logistica/declaraciones/${declarationId}`
 }
 
 /**

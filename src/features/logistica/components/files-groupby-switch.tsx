@@ -10,8 +10,12 @@ const OPTIONS = [
 
 /**
  * Criterio de la raíz del explorador de archivos (`/logistica/archivos`).
- * Gemelo de `LogisticsGroupBySwitch`: el valor vive en `?por=`, no en estado
- * local, así que convive con `FilterShell` sin pisarse. `vehiculo` es el
+ * El valor vive en `?por=`, no en estado local, así que convive con
+ * `FilterShell` sin pisarse. Tenía un gemelo, `LogisticsGroupBySwitch`, que
+ * agrupaba vehículos por embarque/DUI dentro de una fase; G11 lo retiró con las
+ * rutas `/logistica/fase/**` porque ese agrupado dejó de ser un nivel de
+ * navegación y pasó a ser la columna «Pertenece a» de La cadena (§A.4). Este
+ * sobrevive porque los archivos SÍ se siguen buscando por carpeta. `vehiculo` es el
  * default y por eso se borra el param en vez de escribirlo — una URL sin `por`
  * y una con `por=vehiculo` son la misma pantalla, y con una sola forma
  * canónica los enlaces compartidos no se bifurcan.

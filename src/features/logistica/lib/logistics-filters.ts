@@ -1,8 +1,8 @@
 /**
- * Esquema del filtro compartido entre la lista y el tablero de `/logistica`.
- * Un solo filtro, una sola URL: ambas vistas leen los mismos params y los
- * respetan de la misma forma (`queries/logistics-vehicles-list.ts` y
- * `queries/operations-board.ts`).
+ * Esquema del filtro compartido por La cadena, Medición y las carpetas de
+ * archivos. Un solo filtro, una sola URL: las tres pantallas leen los mismos
+ * params y los respetan de la misma forma
+ * (`queries/logistics-vehicles-list.ts` es el motor de todas).
  *
  * Los nombres de param son los de la URL — `LOGISTICS_FILTER_PARAMS` es la
  * única fuente de verdad, igual que `VEHICLE_FILTER_PARAMS` en `vehiculos`.
@@ -45,8 +45,8 @@ const ROUTE_ENCODED_PARAMS = ['vista', 'por', 'page'] as const
 export const AFORO_NONE = 'none'
 
 /** Sentinels de `embarque`/`declaracion` para "sin embarque activo" / "sin
- *  declaración activa" — los buckets de `getLogisticsGroupFolders`
- *  (Fase 5) enlazan acá cuando no hay un id real que poner en la ruta. Ningún
+ *  declaración activa": los emitía el explorador de carpetas que G11 retiró, y
+ *  siguen vivos porque el panel de filtros los ofrece como opción. Ningún
  *  `shipments.id`/`customs_declarations.id` (uuid) puede colisionar con
  *  este valor. */
 export const EMBARQUE_NONE = 'none'
@@ -128,52 +128,42 @@ export const LOGISTICS_SORT: FilterSortConfig = {
 }
 
 /**
- * Panel de filtros de `/logistica`. `phases` sale de `getBoardPhaseStates()`
- * (mismo catálogo que las columnas del tablero); `shipments`, de un listado
- * liviano de embarques — ambos los trae la página con
+ * Panel de filtros de La cadena, Medición y las carpetas de archivos. `phases`
+ * sale de `getBoardPhaseStates()` (las 12 fases de la cadena); `shipments`, de
+ * un listado liviano de embarques — ambos los trae la página con
  * `getLogisticsFilterOptions()`.
+ *
+ * G11 le sacó las opciones `hideFaseGroup`/`hideEmbarqueGroup`: existían porque
+ * el explorador de carpetas fijaba fase y embarque por RUTA y mostrar esos
+ * grupos ahí era un control que no hacía nada. Esas tres rutas se retiraron y
+ * ninguna pantalla viva fija un filtro por ruta, así que los dos grupos van
+ * siempre.
  */
-export function buildLogisticsFilterGroups(
-  options: {
-    phases: VehicleState[]
-    shipments: { id: string; reference: string | null }[]
-  },
-  /** El explorador de carpetas (Fase 5) fija la fase —y, en la hoja de un
-   *  embarque, también el embarque— por RUTA: mostrar esos grupos ahí sería
-   *  un control redundante que además no hace nada (la página fuerza el
-   *  valor de la ruta por encima de lo que el filtro diga). `hideFaseGroup`
-   *  se usa en los niveles 2 y 3; `hideEmbarqueGroup`, solo en la hoja
-   *  `/logistica/fase/{stateId}/embarque/{shipmentId}`. */
-  {
-    hideFaseGroup = false,
-    hideEmbarqueGroup = false,
-  }: { hideFaseGroup?: boolean; hideEmbarqueGroup?: boolean } = {},
-): FilterGroupDef[] {
+export function buildLogisticsFilterGroups(options: {
+  phases: VehicleState[]
+  shipments: { id: string; reference: string | null }[]
+}): FilterGroupDef[] {
   const P = LOGISTICS_FILTER_PARAMS
 
   const groups: FilterGroupDef[] = [
-    ...(hideFaseGroup
-      ? []
-      : [
-          {
-            id: 'fase',
-            label: 'Fase',
-            defaultOpen: true,
-            fields: [
-              {
-                kind: 'multi' as const,
-                label: 'Fase',
-                param: P.fase,
-                options: options.phases.map((s) => ({
-                  value: s.id,
-                  label: s.name,
-                  color: s.color,
-                })),
-                collapseAfter: 8,
-              },
-            ],
-          },
-        ]),
+    {
+      id: 'fase',
+      label: 'Fase',
+      defaultOpen: true,
+      fields: [
+        {
+          kind: 'multi' as const,
+          label: 'Fase',
+          param: P.fase,
+          options: options.phases.map((s) => ({
+            value: s.id,
+            label: s.name,
+            color: s.color,
+          })),
+          collapseAfter: 8,
+        },
+      ],
+    },
     {
       id: 'antiguedad',
       label: 'Antigüedad en el estado',
@@ -192,7 +182,7 @@ export function buildLogisticsFilterGroups(
     },
   ]
 
-  if (!hideEmbarqueGroup && options.shipments.length > 0) {
+  if (options.shipments.length > 0) {
     groups.push({
       id: 'embarque',
       label: 'Embarque',

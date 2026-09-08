@@ -105,8 +105,9 @@ export function InboxRow({
               onAdvance={onAdvance}
             />
           ) : null
-        ) : action.kind === 'upload' && !canWriteDocuments ? // escribiría, no. // §E.4: el grupo se sigue viendo porque es diagnóstico; el botón que
-        null : (
+        ) : /* §E.4: el grupo se sigue viendo porque es diagnóstico; el botón
+             que escribiría, no. */
+        action.kind === 'upload' && !canWriteDocuments ? null : (
           <Link
             href={action.href}
             onClick={(e) => e.stopPropagation()}

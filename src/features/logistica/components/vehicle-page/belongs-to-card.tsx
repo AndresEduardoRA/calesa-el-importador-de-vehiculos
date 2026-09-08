@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ChevronRight, FileStack, Ship, UserRound } from 'lucide-react'
 import { Card } from '@/components/ui/ui'
+import { TAX_DUE_TONE_CLASS, type TaxDueLabel } from '../../lib/tax-payment'
 
 /**
  * `Pertenece a`: dónde está agrupado este vehículo.
@@ -11,17 +12,28 @@ import { Card } from '@/components/ui/ui'
  * navegar afuera: es la regla de "nada se apila" del drawer, trasladada a la
  * página.
  *
- * El de embarque ya apunta a `/embarques/{id}`, la página que construyó G7.
- * El de declaración sigue en `?open=`, que es lo que existe hoy; G8 lo
- * convierte en `/declaraciones/{id}` con su redirect 308.
+ * Los dos apuntan a su página: `/embarques/{id}` (G7) y `/declaraciones/{id}`
+ * (G8). G11 migró el segundo, que hasta entonces seguía en `?open=`.
+ *
+ * La fila de la declaración lleva además el plazo de tributos como sub-línea:
+ * es la alerta de mayor valor del módulo y era lo único que el drawer operativo
+ * mostraba y esta página no. Sale de `taxDueLabel()`, la misma función que
+ * redacta la columna de `/logistica/declaraciones`, así que **mira el pago** —
+ * el `TaxDueBadge` viejo era solo por fecha y pintaba vencida una DUI ya
+ * pagada.
  */
 export function BelongsToCard({
   activeShipment,
   activeCustomsDeclaration,
+  customsTaxDue,
   relationsAnchor,
 }: {
   activeShipment: { id: string; reference: string | null } | null
   activeCustomsDeclaration: { id: string; duiNumber: string | null } | null
+  /** Plazo de tributos ya redactado (`taxDueLabel()`), o `null` si no hay
+   *  declaración. Llega resuelto desde el servidor: es un hecho, no un cálculo
+   *  de esta tarjeta. */
+  customsTaxDue: TaxDueLabel | null
   /** Ancla de la sección Relaciones, ej. `#relaciones`. */
   relationsAnchor: string
 }) {
@@ -53,9 +65,10 @@ export function BelongsToCard({
           }
           href={
             activeCustomsDeclaration
-              ? `/logistica/nacionalizacion?open=${activeCustomsDeclaration.id}`
+              ? `/logistica/declaraciones/${activeCustomsDeclaration.id}`
               : null
           }
+          {...(customsTaxDue ? { note: customsTaxDue } : {})}
         />
         <Row
           icon={<UserRound size={15} />}
@@ -73,12 +86,15 @@ function Row({
   kicker,
   value,
   href,
+  note,
 }: {
   icon: React.ReactNode
   kicker: string
   value: string
   /** `null` = no hay a dónde ir; la fila se muestra apagada, no se oculta. */
   href: string | null
+  /** Sub-línea opcional bajo el valor. Hoy solo el plazo de tributos. */
+  note?: TaxDueLabel | undefined
 }) {
   const inner = (
     <>
@@ -102,6 +118,13 @@ function Row({
         >
           {value}
         </span>
+        {note && (
+          <span
+            className={`block truncate text-[11.5px] ${TAX_DUE_TONE_CLASS[note.tone]}`}
+          >
+            {note.text}
+          </span>
+        )}
       </span>
       {href ? (
         <ChevronRight

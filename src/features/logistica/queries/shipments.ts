@@ -7,34 +7,55 @@ import type {
   EntityVehicleRow,
   ShipmentDetail,
   ShipmentFormCatalogs,
-  ShipmentListItem,
+  ShipmentsPage,
   ShipmentStatus,
 } from '../types'
 
 export interface ShipmentsListFilters {
   q?: string | undefined
   status?: string | undefined
+  /** Cuántas filas mostrar. El «Ver 20 más» del pie sube este número. */
+  limit?: number | undefined
 }
+
+/** Tamaño de página del listado. Mismo número que Declaraciones: las dos
+ *  pantallas son grillas de tarjetas de la misma densidad. */
+export const SHIPMENTS_PAGE_SIZE = 20
 
 /**
  * Embarques visibles para el caller. La RLS de `shipments`
  * (20260731090004_logistics_shipments.sql) ya resuelve el alcance por
  * asesor — admin/owner ven todos, un asesor solo los que consolidan algún
  * vehículo al que tiene acceso — así que acá no hay que replicar ningún
- * filtro de alcance, a diferencia de `getOperationsBoardData` (que lee
- * `vehicles`, una tabla sin ese mismo recorte en su RLS).
+ * filtro de alcance.
+ *
+ * **Paginada desde G11** (§E.5, la deuda que quedó de G7). Antes traía TODO lo
+ * que PostgREST devolviera —sin `.range()`, sin `count`— y después hacía
+ * `.in('shipment_id', <todos los ids>)` para contar vehículos: con siete
+ * embarques no dolía, con cientos son las dos mitades del incidente del `414`,
+ * la URL larga y el truncado silencioso de `db-max-rows` por debajo. Paginar
+ * primero arregla las dos de una: el `.in()` de seguimiento queda acotado a la
+ * página por construcción.
+ *
+ * El desempate por `id` no es cosmético: sin un `ORDER BY` total, dos embarques
+ * con la misma `eta` alternan de página y el «Ver 20 más» duplica o saltea
+ * filas. Misma lección que La cadena y que Declaraciones.
  */
 export async function getShipmentsListData(
   filters: ShipmentsListFilters,
-): Promise<ShipmentListItem[]> {
+): Promise<ShipmentsPage> {
   const supabase = await createClient()
+  const limit = filters.limit ?? SHIPMENTS_PAGE_SIZE
 
   let query = supabase
     .from('shipments')
     .select(
       'id, reference, status, eta, carrier:contact_companies(name), origin_port:ports!shipments_origin_port_id_fkey(name), destination_port:ports!shipments_destination_port_id_fkey(name)',
+      { count: 'exact' },
     )
     .order('eta', { ascending: true, nullsFirst: false })
+    .order('id', { ascending: true })
+    .range(0, limit - 1)
 
   if (filters.q) {
     const nq = escapeLikePattern(normalizeSearch(filters.q))
@@ -44,12 +65,14 @@ export async function getShipmentsListData(
     query = query.eq('status', filters.status)
   }
 
-  const { data: shipments } = await query
+  const { data: shipments, count } = await query
   const rows = shipments ?? []
   if (rows.length === 0) {
-    return []
+    return { items: [], total: count ?? 0 }
   }
 
+  // Acotado a los ids de ESTA página, como manda la regla del proyecto para
+  // toda query de seguimiento.
   const shipmentIds = rows.map((s) => s.id)
   const { data: counts } = await supabase
     .from('shipment_vehicles')
@@ -65,7 +88,7 @@ export async function getShipmentsListData(
     )
   }
 
-  return rows.map((s) => {
+  const items = rows.map((s) => {
     const carrier = Array.isArray(s.carrier) ? s.carrier[0] : s.carrier
     const origin = Array.isArray(s.origin_port)
       ? s.origin_port[0]
@@ -84,6 +107,8 @@ export async function getShipmentsListData(
       vehicleCount: countByShipment.get(s.id) ?? 0,
     }
   })
+
+  return { items, total: count ?? items.length }
 }
 
 export async function getShipmentDetail(

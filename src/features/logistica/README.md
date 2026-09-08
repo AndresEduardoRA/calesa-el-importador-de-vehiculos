@@ -4,10 +4,11 @@
 
 Parte transversal del módulo de logística (documentos, gastos, estados
 granulares de importación creado en sesiones anteriores, ver
-`docs/logistica/00-diseno-modulo.md`): la fachada de permisos compartida, el
-**tablero de operaciones por fase** (vehículos agrupados por estado
-logístico, para detectar qué está trabado), la **gestión de embarques** y la
-**gestión de nacionalización** (agrupar vehículos en un embarque o una
+`docs/logistica/00-diseno-modulo.md`): la fachada de permisos compartida, **La
+cadena** (vehículos agrupados por la fase donde están parados, para detectar qué
+está trabado — reemplazó al tablero kanban en G11), la **gestión de embarques**
+y la **gestión de declaraciones aduaneras** (agrupar vehículos en un embarque o
+una
 declaración aduanera y operar sobre todos a la vez: prorratear/asignar un
 gasto, subir un documento común, cambiar de fase en lote — las tres
 operaciones masivas están extraídas a `components/shared/`, ver más abajo).
@@ -26,36 +27,37 @@ logistica/
 ├── queries/
 │   ├── logistics-permissions.ts #   getLogisticsPermissions (proyecta getEffectivePermissions)
 │   ├── logistics-drawer-context.ts # getLogisticsDrawerContext — sesión, permisos y tipo de
-│   │                             #   cambio que el drawer operativo baja por props
-│   ├── logistics-vehicle-drawer.client.ts # fetchLogisticsVehicleDrawer (fetch on demand al abrir)
+│   │                             #   cambio. ⚠ El nombre quedó del drawer que G11 retiró: hoy lo
+│   │                             #   consume la sección Relaciones de la página del vehículo
 │   ├── vehicle-phase.client.ts  #   fetchVehiclePhases — la fase de N vehículos para los drawers de
 │   │                             #   leads y cotizaciones (lee `vehicles`, no la vista con permisos)
-│   ├── operations-board.ts      #   getOperationsBoardData/getBoardColumnPage/fetchBoardColumn/
-│   │                             #   getBoardTransitionContext/getBoardVehicleScope — datos del tablero
-│   ├── board-column.client.ts   #   fetchBoardColumnPage — "Cargar más" de una columna, vía
-│   │                             #   /api/logistica/board-column (no PostgREST directo, ver Tablero)
-│   ├── logistics-vehicles-list.ts # getLogisticsVehiclesList — lista paginada, mismo esquema de
-│   │                             #   filtros que el tablero (parseLogisticsFilters)
-│   ├── logistics-folders.ts     #   el explorador por fase/embarque/DUI (`/logistica/fase/[stateId]`):
-│   │                             #   getLogisticsPhaseFolders/getLogisticsGroupFolders + metadata de breadcrumb
+│   ├── transition-context.ts    #   getBoardTransitionContext — grafo de transiciones + requisitos
+│   │                             #   bloqueantes. Salió de operations-board.ts en G11: sobrevivió al
+│   │                             #   tablero porque lo usan La cadena y el preview de lote
+│   ├── logistics-vehicles-list.ts # getLogisticsVehiclesList — ÚNICO motor de listado de vehículos:
+│   │                             #   La cadena, archivos por vehículo y ¿Dónde está?
+│   ├── logistics-folders.ts     #   getLogisticsPhaseFolders — "Vehículos por fase" de Medición.
+│   │                             #   Las cuatro funciones del explorador por fase murieron con G11
 │   ├── logistics-filter-options.ts # getLogisticsFilterOptions — catálogos (fases + embarques) del panel de filtros
 │   ├── logistics-files.ts       #   el explorador de archivos: carpetas, hojas paginadas y
 │   │                             #   getLogisticsFileUrl (firma on-demand) — ver sección de abajo
 │   ├── logistics-file-url.client.ts # fetchLogisticsFileUrl — pide la firma a /api/logistica/file-url
-│   ├── board-states.ts          #   getBoardPhaseStates — compartida por tablero y cambio de fase en lote
+│   ├── board-states.ts          #   getBoardPhaseStates — las 12 fases; compartida por filtros y lote
 │   ├── logistics-metrics.ts     #   getAvgDaysByPhase (vistas de F6) + getStalledCount/
 │   │                             #   getDocumentCoverage/getUpcomingDeadlines/getThroughputByMonth — el panel
 │   ├── catalogs.ts              #   getLogisticsCatalogs (document_types/expense_categories/contact_companies)
 │   ├── common-document-upload.client.ts # uploadCommonDocument — compartida por embarques y nacionalización
-│   ├── shipments.ts             #   getShipmentsListData/getShipmentDetail/getShipmentFormCatalogs/getVehicleActiveShipment
+│   ├── shipments.ts             #   getShipmentsListData (paginada desde G11)/getShipmentDetail/
+│   │                             #   getShipmentFormCatalogs/getVehicleActiveShipment
 │   ├── shipment-vehicles.client.ts  #  fetchActiveShipmentVehicleIds (exclusión del buscador al asignar)
 │   ├── shipment-documents.client.ts #  uploadShipmentDocument (envoltorio delgado de uploadCommonDocument)
 │   ├── customs.ts               #   getCustomsDeclarationsListData/getCustomsDeclarationDetail/getVehicleActiveCustomsDeclaration
-│   ├── customs-detail.client.ts     #  fetchCustomsDeclarationDetail (fetch on demand)
+│   ├── customs-tax-status.ts    #   getDeclaration(s)TaxStatus/getOverdueDeclarationsCount — el estado
+│   │                             #   de pago derivado (G8), la ÚNICA definición de «DUI pagada»
 │   ├── customs-vehicles.client.ts   #  fetchActiveCustomsVehicleIds (exclusión del buscador al asignar)
 │   └── customs-documents.client.ts  #  uploadCustomsDocument (envoltorio delgado de uploadCommonDocument)
 ├── actions/
-│   ├── actions.ts               #   changeVehicleStatePhase (drag&drop del tablero)
+│   ├── actions.ts               #   changeVehicleStatePhase (Avanzar de la Bandeja y de La cadena)
 │   ├── shipments-actions.ts     #   create/updateShipment, add/removeVehicleFromShipment,
 │   │                             #   prorateShipmentFreight, preview/applyShipmentTransition
 │   └── customs-actions.ts       #   create/updateCustomsDeclaration, add/removeVehicleFromCustomsDeclaration,
@@ -63,36 +65,35 @@ logistica/
 ├── hooks/
 │   └── use-vehicle-phases.ts    #   useVehiclePhases — una lectura por lote de ids, no una por fila
 ├── lib/
-│   ├── board-pagination.ts      #   BOARD_COLUMN_PAGE_SIZE (25) / BOARD_COLUMN_MAX (100) / BOARD_COLUMN_LAST_PAGE
-│   ├── board-phases.ts          #   isBoardPhaseState — qué estados son columnas del tablero
+│   ├── board-phases.ts          #   isBoardPhaseState — qué estados son las 12 fases de la cadena
+│   │                             #   ⚠ el "board" del nombre quedó del tablero que G11 retiró
 │   ├── document-progress.ts     #   computeDocumentProgress + approvedDocumentTypeIds — REGLA ÚNICA
 │   │                             #   de aprobados/esperados hasta la fase actual (detalle, lista, drawer)
 │   ├── days-in-state.ts         #   daysInCurrentState/daysSince/formatDaysInState — días en la fase actual
 │   ├── files-filters.ts         #   esquema de filtros del explorador de archivos + FILES_PAGE_SIZE
 │   ├── logistics-filters.ts     #   LOGISTICS_FILTER_PARAMS/parseLogisticsFilters/resolveBoardStates/
-│   │                             #   buildLogisticsFilterGroups — esquema compartido por tablero, lista y carpetas
+│   │                             #   buildLogisticsFilterGroups — compartido por cadena, medición y carpetas
+│   ├── tax-payment.ts           #   taxDueLabel/customsRowAction + TAX_DUE_TONE_CLASS — cómo se redacta
+│   │                             #   y se pinta el plazo de tributos (tabla y ficha del vehículo)
 │   ├── stepper-status.ts        #   deriveLogisticsSteps — fuente única del flujo por pasos
-│   ├── state-transition.ts      #   computeTransitionBlock — compartido por tablero, embarques y nacionalización
+│   ├── state-transition.ts      #   computeTransitionBlock — compartido por cadena, bandeja y lote
 │   └── vehicle-scope.ts         #   logisticsRelationFor/getAdvisorVehicleScope — elige entre
 │                                 #   `logistics_vehicles` y `logistics_vehicles_scoped` según el rol real
 └── components/
-    ├── operations-board.tsx     #   OperationsBoard: kanban drag&drop
-    ├── logistics-list-client.tsx #   lista + drawer, con la selección en la URL (`?v=`)
-    ├── logistics-vehicles-table.tsx # tabla de la lista (usada por logistics-list-client)
-    ├── logistics-view-switch.tsx #  tablero ⇄ lista dentro de una misma fase
-    ├── logistics-groupby-switch.tsx # agrupar por embarque/DUI en el explorador de carpetas
-    ├── folder-grid.tsx · logistics-breadcrumb.tsx # el explorador por fase/embarque/DUI
-    ├── vehicle-drawer/           #   LogisticsVehicleDrawer: el drawer operativo, ver sección de abajo
-    │                             #   resumen-tab/relaciones-tab + relations/(lead-view, quote-view)
+    ├── chain/                    #   La cadena: filas agrupadas por fase + cinta de resumen (G4)
+    ├── inbox/                    #   Bandeja del día: grupo, fila y botón Avanzar (G6)
+    ├── folder-grid.tsx · logistics-breadcrumb.tsx # el explorador de ARCHIVOS por carpeta
     ├── stepper/                  #   LogisticsStepper (recorrido horizontal, página del vehículo)
-    │                             #   + LogisticsStepList (acordeón vertical, tab Flujo del drawer)
     │                             #   + LogisticsMiniStepper (tira, ficha comercial)
     │                             #   — presentacionales, sobre deriveLogisticsSteps
-    ├── vehicle-page/             #   Antes/Ahora/Después, fila de fase, Pertenece a,
-    │                             #   aviso de fase jubilada y la sección Relaciones (G5)
+    ├── vehicle-page/             #   Antes/Ahora/Después, fila de fase, Pertenece a, aviso de fase
+    │                             #   jubilada (G5) y relations-tab + relations/ (mudados en G11)
+    ├── document-tasks/           #   Archivos por tareas (G9)
     ├── nav/                      #   LogisticsSidebar + LogisticsMobileNav: la nav de la sección (G0)
     ├── where-is-it/              #   ¿Dónde está?: búsqueda + tarjeta de respuesta
-    ├── sub-nav.tsx               #   ⚠ LogisticaSubNav: ya no se renderiza; lo borra G11
+    ├── customs-card.tsx          #   ⚠ HUÉRFANO desde G11: CustomsCard murió con G8 y TaxDueBadge
+    │                             #   con el drawer. Conservado a pedido; ver «Deuda abierta» del
+    │                             #   rediseño v2. El reemplazo vivo es lib/tax-payment.ts
     ├── file-card.tsx · files-grid-client.tsx · file-preview-modal.tsx · files-groupby-switch.tsx
     │                             #   el explorador de archivos, ver sección de abajo
     ├── panel/                    #   primitivas (StatTile, BarChart, LineChart, Meter, PanelCard, viz-tone) +
@@ -125,7 +126,7 @@ asesor no ve esta sección ni siquiera simulando otro rol.
 Desde **G0** el chrome es una **sidebar propia de tres grupos** con los siete
 destinos de la nav nueva (`LogisticsSidebar`, más `LogisticsMobileNav` por
 debajo de `lg`), montada en el layout. Antes cada página montaba su propia fila
-de pestañas (`LogisticaSubNav`), que ya no se renderiza.
+de pestañas (`LogisticaSubNav`), que G11 borró.
 
 | Grupo             | Destinos                                   |
 | ----------------- | ------------------------------------------ |
@@ -135,28 +136,44 @@ de pestañas (`LogisticaSubNav`), que ya no se renderiza.
 
 ```
 (logistica)/layout.tsx                                          gate + sidebar + chrome mínimo
-(logistica)/logistica/page.tsx                                  Bandeja del día (?vista=tablero todavía rinde el tablero, hasta G11)
+(logistica)/logistica/page.tsx                                  Bandeja del día
 (logistica)/logistica/cadena/page.tsx                            La cadena (vehículos agrupados por fase)
 (logistica)/logistica/donde-esta/page.tsx                        ¿Dónde está? (búsqueda + respuesta)
-(logistica)/logistica/embarques/page.tsx                         lista de embarques
-(logistica)/logistica/declaraciones/page.tsx                     tabla de declaraciones
+(logistica)/logistica/embarques/page.tsx                         lista de embarques (paginada, ?n=)
+(logistica)/logistica/embarques/[id]/page.tsx                    detalle de un embarque
+(logistica)/logistica/declaraciones/page.tsx                     tabla de declaraciones (paginada, ?n=)
 (logistica)/logistica/declaraciones/[id]/page.tsx                detalle de una declaración
-(logistica)/logistica/medicion/page.tsx                          panel de métricas (lo reescribe G10)
+(logistica)/logistica/medicion/page.tsx                          panel de métricas
 (logistica)/logistica/vehiculo/[id]/page.tsx                     detalle completo de un vehículo — sin ítem de nav, es detalle
-(logistica)/logistica/fase/[stateId]/page.tsx                    carpeta nivel 2 (drill-down del tablero)
-(logistica)/logistica/fase/[stateId]/embarque/[shipmentId]/page.tsx  hoja nivel 3, por embarque
-(logistica)/logistica/fase/[stateId]/dui/[declarationId]/page.tsx    hoja nivel 3, por declaración
-(logistica)/logistica/archivos/page.tsx                          explorador de archivos, raíz
+(logistica)/logistica/archivos/page.tsx                          archivos por tareas (raíz)
+(logistica)/logistica/archivos/carpetas/page.tsx                 explorador de archivos por carpeta
 (logistica)/logistica/archivos/vehiculo/[vehicleId]/page.tsx     hoja por vehículo
 (logistica)/logistica/archivos/tipo/[documentTypeId]/page.tsx    hoja por tipo de documento
 
-(logistica)/logistica/panel/page.tsx                             308 → /logistica/medicion
-(logistica)/logistica/nacionalizacion/page.tsx                   308 → /logistica/declaraciones (preserva ?open=, que todavía abre el drawer)
-
-api/logistica/board-column/route.ts   GET — pagina una columna del tablero ("Cargar más")
-api/logistica/chain/route.ts          GET — pagina La cadena ("Cargar 20 más")
-api/logistica/file-url/route.ts       GET — firma un documento del explorador de archivos on-demand
+api/logistica/chain/route.ts           GET — pagina La cadena ("Cargar 20 más")
+api/logistica/file-url/route.ts        GET — firma un documento del explorador de archivos on-demand
 ```
+
+**Las seis rutas que G11 retiró, todas con su 308** — ninguna queda en 404,
+porque las cuatro primeras tuvieron nav o enlaces emitidos y las dos últimas
+las emiten todavía notificaciones ya mandadas:
+
+```
+/logistica?vista=tablero               308 → /logistica/cadena          (única entrada del tablero)
+/logistica?vista=lista | ?q=<lote>     308 → /logistica/cadena[?…]      (G0)
+/logistica/fase/[stateId]              308 → /logistica/cadena?fase=…   (?por= se descarta, §A.2)
+/logistica/fase/…/embarque/[id]        308 → /logistica/embarques/[id]
+/logistica/fase/…/dui/[id]             308 → /logistica/declaraciones/[id]
+/logistica/panel                       308 → /logistica/medicion        (G0)
+/logistica/nacionalizacion             308 → /logistica/declaraciones   (G0, preserva la query)
+/logistica/embarques?open=<id>         308 → /logistica/embarques/[id]  (G7)
+/logistica/declaraciones?open=<id>     308 → /logistica/declaraciones/[id]
+api/logistica/board-column             404 — su único llamante era el propio tablero
+```
+
+`/logistica/nacionalizacion?open=<id>` encadena los dos redirects y aterriza en
+el detalle, no en la lista. Verificado end-to-end con el smoke de rutas de G11:
+las 7 rutas de la nav en 200 y los 14 redirects al destino exacto.
 
 ### La nav de la sección
 
@@ -226,51 +243,56 @@ podría escribir igual llamando el RPC directo (`change_vehicle_state`,
 perspectiva existe para _ver_ lo que ve otro rol, no para _restringir_ al
 usuario real.
 
-## El drawer operativo del vehículo
+## La sección Relaciones de la página del vehículo
 
-`components/vehicle-drawer/` — lo montan la lista y el tablero, una sola vez
-fuera del `.map()`. Cinco tabs: **Resumen** (fase, antigüedad, embarque/DUI
-activos, semáforo documental, próximas fases) · **Flujo** (`LogisticsStepList`)
-· **Documentos** (`DocumentChecklistPanel`, con subida y revisión) ·
-**Costos** (`MarginCard`, solo si el RPC de margen devolvió algo) ·
-**Relaciones**.
+Hasta G11 existía un **drawer operativo** (`components/vehicle-drawer/`) que
+montaban la lista y el tablero, con cinco tabs: Resumen · Flujo · Documentos ·
+Costos · Relaciones. G5 absorbió las cuatro primeras en
+`/logistica/vehiculo/[id]` y G11 retiró el drawer entero junto con las rutas
+`/logistica/fase/**`, que eran lo único que lo montaba.
 
-Hasta F9 era **de solo lectura** y mandaba fuera del módulo para cualquier
-acción. Hoy lo único que navega afuera es **editar una cotización**.
+**Lo que sobrevivió, y por qué**: la tab Relaciones —ficha comercial, cliente y
+cotizaciones— se mudó a `components/vehicle-page/relations-tab.tsx` (+
+`relations/lead-view.tsx` y `relations/quote-view.tsx`) y la monta
+`VehicleRelationsSection` en la página. §B.4 pidió conservarla explícitamente:
+el prototipo la reduce a una fila «Cliente → …» con chevron, pero **es el único
+camino desde logística a una cotización**, y borrarla dejaría esa puerta sin
+reemplazo.
 
 ### Nada se apila
 
-Un solo `Drawer`. Las sub-vistas de Relaciones (ficha comercial, cliente,
-cotización) **reemplazan el contenido** con `QuoteMasterDetail` y su botón
-"Volver". Es la regla del repo: `Drawer` no tiene pila de z-index ni foco
-anidado, así que dos drawers superpuestos romperían Escape y el foco de los
-dos. Lo que sí se apila son `Modal`es (confirmar, editar vehículo, fotos), que
-tienen su propia pila de Escape.
+Un solo contenedor. Las sub-vistas (ficha comercial, cliente, cotización)
+**reemplazan el contenido** con `QuoteMasterDetail` y su botón "Volver". Es la
+regla del repo: `Drawer` no tiene pila de z-index ni foco anidado, así que dos
+drawers superpuestos romperían Escape y el foco de los dos. Lo que sí se apila
+son `Modal`es (confirmar, editar vehículo, fotos), que tienen su propia pila de
+Escape.
 
 Se montan los `*Body` de `VehicleQuickDrawer`, `LeadQuickDrawer` y
 `QuoteQuickDrawer` —que ya vienen separados de su cascarón justamente para
-esto— sin extenderlos.
+esto— sin extenderlos. `onCloseDrawer` sobrevive al drawer porque no era suyo:
+es el `onClose` que esos tres `*Body` exigen, y en una página recibe un no-op.
 
 ### Estado en la URL
 
-`useUrlState` (nuqs, `shallow: true`) con prefijo `v`:
+`useUrlState` (nuqs, `shallow: true`). Los params van **sin el prefijo `v`** que
+usaba el drawer, para que las dos superficies no se pisaran mientras convivieron:
 
-| param              | qué guarda                                                 |
-| ------------------ | ---------------------------------------------------------- |
-| `v`                | vehículo abierto                                           |
-| `vtab`             | tab del drawer                                             |
-| `vrel`             | sub-vista de Relaciones (`vehiculo` \| `lead` \| `q:<id>`) |
-| `vftab` · `vfcot`  | tabs internas de la ficha comercial                        |
-| `vltab`            | tab interna del lead                                       |
-| `vqtab` · `vqhist` | tabs internas de la cotización                             |
+| param            | qué guarda                                           |
+| ---------------- | ---------------------------------------------------- |
+| `rel`            | sub-vista abierta (`vehiculo` \| `lead` \| `q:<id>`) |
+| `ftab` · `fcot`  | tabs internas de la ficha comercial                  |
+| `ltab`           | tab interna del lead                                 |
+| `qtab` · `qhist` | tabs internas de la cotización                       |
 
-Siete niveles, así que se derivan de un prefijo en vez de pasarse uno por uno.
 Todo con `clearOnDefault`, de modo que la URL solo lleva lo que está en uso.
+Los seis params **con** prefijo (`?v=`, `?vtab=`, `?vrel=`, `?vftab=`,
+`?vfcot=`, `?vltab=`, `?vqtab=`, `?vqhist=`) murieron con el drawer y **no
+llevan redirect a propósito** (§A.2): eran estado de UI, no una ubicación.
 
 Esto es lo que hace que la única salida sea de ida y vuelta:
 `QuoteQuickDrawerFooter` calcula su `returnTo` con `useCurrentReturnTo()`, y
-como el drawer entero vive en la query, "Editar" vuelve a la misma tab y la
-misma sub-vista. No hizo falta ninguna prop nueva.
+como la sub-vista vive en la query, "Editar" vuelve a la misma pantalla.
 
 ### Por qué una cotización China no aparece por vehículo
 
@@ -289,14 +311,16 @@ monta verbatim — hay un solo camino, no tres.
 
 ### De dónde salen los datos
 
-Todo de `fetchLogisticsVehicleDrawer`, que además de fase/embarque/DUI/margen
-devuelve `steps` (con `deriveLogisticsSteps`, la **misma** función que alimenta
-el detalle completo), `documents` con URL firmada y `requirementsByState`.
-`getVehicleFlow` es `server-only` y no se puede importar desde el browser: se
-rehace el ensamblado, nunca la derivación.
+Sesión, permisos y tipo de cambio llegan por props desde
+`getLogisticsDrawerContext()` — ningún componente de la sección consulta
+permisos ni compara `role` por su cuenta. ⚠ El nombre de esa query quedó del
+drawer que ya no existe; renombrarla es deuda anotada, no un bug.
 
-Sesión y permisos llegan por props desde `getLogisticsDrawerContext()` — ningún
-componente del drawer consulta permisos ni compara `role` por su cuenta.
+El resto lo trae la propia sub-vista con sus `*.client.ts`
+(`fetchVehicleFull`, `fetchLeadFull`, `fetchVehicleQuotes`), on demand al
+abrirse. `fetchLogisticsVehicleDrawer` —el bundle que alimentaba el drawer
+entero— se borró con él: la página ya trae todo eso desde el servidor con
+`getVehicleFlow`.
 
 ## Tres steppers, un derivador
 
@@ -308,17 +332,20 @@ entre ellos es **cuánto ancho tienen**, no qué saben:
 | Componente             | Dónde                                          | Forma                                   |
 | ---------------------- | ---------------------------------------------- | --------------------------------------- |
 | `LogisticsStepper`     | página del vehículo                            | recorrido horizontal de 12 nodos        |
-| `LogisticsStepList`    | tab «Flujo» del drawer operativo               | acordeón vertical, con fecha por paso   |
 | `LogisticsMiniStepper` | ficha comercial (`vehiculos`), columna angosta | tira de 12 segmentos + la fase en texto |
+
+Eran tres hasta G11: `LogisticsStepList`, el acordeón vertical con fecha por
+paso, solo lo montaba el tab «Flujo» del drawer operativo y se fue con él.
+`logistics-step-row.tsx` **se conserva** porque `STEP_STATUS_LABEL` y `StepIcon`
+—el vocabulario del paso— los comparten los dos que quedan.
 
 Se separaron en G5, cuando el de la página pasó a horizontal: 12 nodos en un
 panel de ~440 px son ilegibles, porque las etiquetas son el `name` completo de
 `vehicle_states` —el catálogo no tiene nombres cortos, y §B.9 del rediseño ya
 decidió que gana el catálogo— y porque el acordeón muestra por paso cosas que
-el recorrido no tiene lugar para mostrar. `LogisticsStepList` muere con el
-drawer, en G11.
+el recorrido no tiene lugar para mostrar.
 
-Los tres comparten el vocabulario (`STEP_STATUS_LABEL`, `StepIcon`, en
+Comparten el vocabulario (`STEP_STATUS_LABEL`, `StepIcon`, en
 `logistics-step-row.tsx`) para que «En curso» y «Bloqueado» signifiquen y se
 vean lo mismo en las tres superficies. El horizontal usa las mismas cuatro
 formas de icono a 10 px heredando el color del nodo, porque ahí el color lo
@@ -356,7 +383,7 @@ Dos decisiones que estaban implícitas y ahora son explícitas:
    re-subida encima de un aprobado no des-aprueba lo ya revisado. La variante
    descartada además obligaría a la lista y al panel a traer todos los
    documentos en vez de solo los aprobados (el panel escanea 500 vehículos).
-2. **Un vehículo cuyo estado actual no es una fase del tablero** ("Reservado",
+2. **Un vehículo cuyo estado actual no es una fase de la cadena** ("Reservado",
    "Entregado") da `0/0`, que la UI pinta como "—" o "Sin fase logística: nada
    que medir". No tiene etapas "hasta la actual" que medir; contarle los
    requisitos de las 12 fases era un bug del medidor viejo del checklist.
@@ -369,9 +396,8 @@ subir documentos igual.
 
 Fase **G6** del rediseño v2 (`docs/logistica-redesign-v2.md` §B.1). Reemplaza a
 `Carpetas` como raíz de la sección: en vez de doce carpetas por fase, **cuatro
-grupos por tipo de causa**, con la fila ya accionable. `?vista=tablero` sigue
-rindiendo el tablero, que G11 se lleva recién cuando G6 y G7 hayan demostrado
-sus dos reemplazos.
+grupos por tipo de causa**, con la fila ya accionable. `?vista=tablero`, que
+convivió con esta pantalla hasta G11, es hoy un 308 a La cadena.
 
 **Sin filtros, sin drawer, sin orden y sin paginación** — el único «más» es la
 fila de desborde de cada grupo. Por eso, y a diferencia del resto de la sección,
@@ -489,7 +515,7 @@ Tres piezas, y cada una contesta algo distinto:
   filas**. Es la decisión opuesta a la de la cinta y no es una incoherencia: un
   `0 veh.` encima de nada, con 12 grupos posibles, es ruido. El conteo es el
   **total de la fase**, no el de la página; cuando la página trae menos, se
-  dice («14 de 24 veh.»), que es lo mismo que evita el tablero.
+  dice («14 de 24 veh.»).
 - **Las filas** — `Vehículo · En la fase · Documentos · Pertenece a ·
 Siguiente`, 20 por página con «Cargar 20 más».
 
@@ -514,7 +540,7 @@ destino disponible → botón (sin modal ni nota, §A.3); bloqueado → **qué f
 con el texto de `computeTransitionBlock`; sin destino → «Fin de la cadena», que
 no es lo mismo que estar trabado.
 
-El destino lo elige `lib/next-phase.ts`: la fase de tablero alcanzable con el
+El destino lo elige `lib/next-phase.ts`: la fase de la cadena alcanzable con el
 menor `sort_order` mayor al actual. Hace falta una regla porque **el grafo no es
 una línea** — «En patio» tiene 6 salidas. Todo lo que no es el camino feliz
 —retroceder, saltar, cancelar, dejar una nota— sigue siendo de `StateChanger`,
@@ -523,12 +549,12 @@ que se alcanza desde el nombre del vehículo.
 ⚠ **No hay clave de `has_permission()` para «transicionar de estado»**, y acá no
 se inventó una: `change_vehicle_state()` lo gobierna con `allowed_roles`, donde
 owner y admin siempre pueden. `canAdvance` espeja esa regla, igual que el
-`canDrag` del tablero, y contra el rol REAL.
+el mismo de la Bandeja, y contra el rol REAL.
 
 ### Los estados jubilados aparecen, en un grupo al final
 
 `Fuera de la cadena` junta los vehículos cuyo estado actual es fase logística
-pero **no** de tablero (los tres jubilados: `En tránsito`, `En aduana`,
+pero **no** de la cadena (los tres jubilados: `En tránsito`, `En aduana`,
 `Liberado de aduana`). Sin él, un vehículo jubilado no aparecería en ninguna
 parte de una pantalla que promete mostrarlos todos, y el total del encabezado
 dejaría de cerrar. Su columna `Documentos` muestra «—» (`computeDocumentProgress`
@@ -579,145 +605,43 @@ documentos, y contaría 0 aprobados sin decirlo. Hoy es inalcanzable (el layout
 no deja entrar a ningún asesor) y unificar los dos conjuntos es una decisión de
 proyecto, no un parche en una pantalla; el script lo **mide** y falla si crece.
 
-## El tablero de operaciones
+## El tablero de operaciones — retirado en G11
 
-`src/app/(logistica)/logistica/page.tsx` → `getOperationsBoardData(filters)`
-→ `OperationsBoard` (mismo patrón que
-`oportunidades/components/opportunities-board.tsx`: drag & drop nativo
-HTML5 sin librería, espejo optimista que revierte si la action falla).
+`OperationsBoard` era un kanban de 12 columnas con drag & drop nativo HTML5,
+espejo optimista y paginación por columna vía `/api/logistica/board-column`.
+**Ya no existe**, y con él se fueron `queries/operations-board.ts`,
+`queries/board-column.client.ts`, `lib/board-pagination.ts`, el route handler,
+`LogisticsViewSwitch`, `LogisticsGroupBySwitch`, `LogisticaSubNav`, el drawer
+operativo y las tres rutas `/logistica/fase/**`.
 
-### Paginación por columna (F10)
+**Qué reemplazó a cada cosa que sabía hacer** (§A.3 del rediseño v2):
 
-Cada columna trae su primera página con `getOperationsBoardData` (todas en
-paralelo). `fetchBoardColumn` —compartida por la carga inicial y "Cargar
-más"— ordena por `state_entered_at, created_at, id` (orden determinístico
-completo: sin desempate por `id`, dos filas con el mismo `created_at`
-alternarían de página y `.range()` duplicaría o saltearía filas), pagina con
-`.range()` y `count: 'exact'`, `BOARD_COLUMN_PAGE_SIZE = 25`
-(`lib/board-pagination.ts`), y recién ahí batch-resuelve documentos
-aprobados y asesor dueño **solo para los ids de esa página** (nunca del
-universo completo) para calcular `blockedReasons` (ver "Drag & drop con
-requisitos" abajo).
+| Necesidad                                         | Reemplazo                                                                         |
+| ------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Ver qué está trabado, por fase                    | **La cadena**: el mismo agrupado, pero con las filas ya desplegadas               |
+| Avanzar **un** vehículo a la fase siguiente       | Botón `Avanzar` de la Bandeja y de La cadena — sin modal ni prompt                |
+| Avanzar **varios** de un embarque/DUI             | Checkboxes + `BulkStateChangeModal` en la página de embarque y de declaración     |
+| Avanzar a una fase **arbitraria** (saltar/volver) | `StateChanger`, conservado en la cabecera de `/logistica/vehiculo/[id]` (§A.3)    |
+| Agrupar por embarque/DUI dentro de una fase       | La columna «Pertenece a» de La cadena — dejó de ser un nivel de navegación (§A.4) |
 
-"Cargar más" es la única llamada de `*.client.ts` de esta feature que **no**
-pega directo a PostgREST desde el browser: `board-column.client.ts` llama a
-`GET /api/logistica/board-column`, porque la elección de relación
-(`logistics_vehicles` vs. `logistics_vehicles_scoped`) tiene que resolverse
-en servidor contra el rol real, no dejarse al cliente. El handler valida
-`1 ≤ page ≤ BOARD_COLUMN_LAST_PAGE` (`BOARD_COLUMN_MAX = 100`, es decir 4
-páginas por columna); pasado ese tope el tablero deja de crecer y remite a
-la lista paginada (`Ver todos`) — un techo de diseño, no una optimización.
+**Se fue última a propósito**: era la única superficie que permitía cambiar de
+estado a mano sobre muchos vehículos, y no se tocó hasta que G6 y G7
+demostraron sus dos reemplazos.
 
-### Qué columnas se muestran
+**Tres cosas suyas sobrevivieron, y no por casualidad**:
 
-**Decisión: solo la cadena logística**, no los 24 estados de `vehicle_states`
-ni los estados de venta. Un tablero de 21+ columnas es inusable, y mezclar
-"vehículo recién comprado" con "vehículo entregado y cobrado" no ayuda a ver
-qué está trabado en el _proceso de importación_, que es lo que este tablero
-resuelve.
+- `getBoardTransitionContext` — el grafo de transiciones + los requisitos
+  bloqueantes. Nunca fue del tablero: lo usan La cadena y el preview de lote.
+  Vive en `queries/transition-context.ts` desde G11.
+- `lib/board-phases.ts` (`isBoardPhaseState`) — el predicado de «¿es una de las
+  12?». Nueve consumidores, ninguno de kanban. El "board" del nombre es deuda.
+- `computeTransitionBlock` (`lib/state-transition.ts`) — nació duplicado dentro
+  del tablero y hoy lo comparten la cadena, la bandeja y el lote.
 
-El conjunto sale de **`vehicle_states.is_logistics_phase`** (columna agregada
-en `20260801120002`), combinada en `lib/board-phases.ts` con otras dos
-banderas **ortogonales**:
-
-| Bandera              | Pregunta que responde                                     |
-| -------------------- | --------------------------------------------------------- |
-| `is_logistics_phase` | ¿es una fase del proceso de importación?                  |
-| `is_active`          | ¿sigue vigente? (un estado jubilado no puede ser destino) |
-| `!is_final`          | ¿queda algo por destrabar? (un estado final está cerrado) |
-
-Que sean ortogonales importa: los tres estados jubilados que **sí** son
-logística (`En tránsito`, `En aduana`, `Liberado de aduana`) están marcados
-`is_logistics_phase = true` a propósito. Los filtra `is_active`, no la
-bandera nueva — si algún día se reactivan, vuelven al tablero solos.
-Conflatir ambas cosas en un único booleano haría que reactivar un estado lo
-dejara fuera del tablero sin motivo aparente.
-
-**ANTES** (hasta `20260801120002`) el conjunto se derivaba de un rango de
-`sort_order` entre 30 y 85. Era un stand-in explícitamente provisorio y se
-rompía en silencio apenas alguien reordenara o agregara un estado desde
-configuración — que es justo lo que un catálogo editable invita a hacer. El
-backfill de la migración reprodujo exactamente las 12 columnas que la
-heurística mostraba, así que el cambio fue invisible para el usuario.
-
-**Ojo con el seed**: `01_base.sql` hace `TRUNCATE` de `vehicle_states` y las
-reinserta sin esta columna, y los seeds corren **después** de las
-migraciones. El backfill tiene su espejo obligatorio en el bloque 6 de
-`supabase/seed/02_catalogos.sql`; sin él, un `supabase db reset` deja el
-tablero sin ninguna columna.
-
-### La tarjeta
-
-Mínima, como en `oportunidades`: lote + nombre, **días en el estado actual**
-(la señal operativa — de qué vehículo hay que ocuparse), documentos
-pendientes de revisión si los hay, asesor responsable si el vehículo tiene
-un lead vinculado con un asesor "owner" (`lead_advisors.access_type =
-'owner'`). Clic **abre el drawer operativo**, no navega a `/vehiculos/{id}`:
-la ficha comercial completa está adentro, en la tab Relaciones.
-
-### Drag & drop con requisitos
-
-Antes de soltar, el tablero ya sabe (viene resuelto del servidor en
-`getOperationsBoardData`) qué columnas son destino válido para la tarjeta
-que se está arrastrando: combina el grafo de `vehicle_state_transitions`
-(¿existe la transición?) con `vehicle_state_requirements` (¿hay un
-documento bloqueante sin aprobar?). Las columnas no válidas se atenúan
-(`opacity-40 grayscale`) con candado y `title` con el motivo — mismo
-criterio `blockedReasons` de `StateChanger`. El rechazo de
-`change_vehicle_state()` sigue siendo la fuente de verdad si igual se
-intenta soltar ahí (no debería poder pasar: sin `preventDefault()` en
-`onDragOver` para una columna inválida, el navegador no dispara `onDrop`).
-
-**Sin permiso, el tablero no es arrastrable en absoluto** (`canDrag`). No
-hay una clave de `has_permission()` para "transicionar estado de vehículo"
-— `change_vehicle_state()` lo gobierna con `vehicle_states.allowed_roles` /
-`vehicle_state_transitions.allowed_roles`, donde owner/admin siempre pueden.
-`canDrag` espeja esa misma regla (`profile.role === 'admin' || 'owner'`),
-resuelta una vez en `getOperationsBoardData` con el rol REAL (no la
-perspectiva — ver más abajo).
-
-### Alcance por vehículo (vista del asesor)
-
-Un asesor solo ve vehículos de leads a los que tiene acceso o que él mismo
-registró. El recorte NO es RLS: la policy de `vehicles` es
-`vehicles: leer todos autenticado`. Lo que recorta es **de qué relación se
-lee** — `logistics_vehicles_scoped` en vez de `logistics_vehicles`
-(migración `20260823120000`) —, y esa vista aplica el mismo predicado en SQL:
-lee `leads` y `vehicle_leads` bajo la RLS del que consulta y los cruza con
-`created_by`. La decisión de rol vive en `lib/vehicle-scope.ts`
-(`logisticsRelationFor`), no en la vista.
-
-Hasta esa migración, el recorte era un `.or()` armado en TypeScript con todos
-los ids de los leads y vínculos del asesor. Sin cota: a partir de 218 uuids
-PostgREST devolvía `414 URI Too Long` (o sea, tablero vacío, no lista corta),
-y por encima de `db-max-rows` las lecturas que lo alimentaban truncaban en
-silencio. Era el último rincón del módulo con ese patrón.
-
-No se reusa `can_access_vehicle_logistics()` a propósito: define **otro
-conjunto** (usa `can_access_lead()`, que no tiene la rama
-`created_by = auth.uid()` de la policy `leads: leer`).
-
-El criterio es deliberadamente **perspective-blind**, igual que
-`can_access_vehicle_logistics()` en sí: un owner en perspectiva "asesor" ve
-igual el tablero completo, porque la función que esto reemplaza tampoco mira
-la perspectiva. Solo los **permisos de escritura** (`getLogisticsPermissions`)
-respetan la perspectiva — la _visibilidad_ de filas siempre fue, y sigue
-siendo, del rol real.
-
-`hasAnyAccessibleVehicle` distingue "sin acceso a ningún vehículo" (mensaje
-de candado) de "sin vehículos en esta fase todavía" (mensaje neutro) —
-mismo criterio que `LogisticaResumenTab` en el drawer de `vehiculos`.
-
-### Filtros
-
-`FilterBar` + `searchParams` (`q` para lote/nombre/VIN, `dias` para
-antigüedad en el estado — 7+/15+/30+, aplicado en el servidor sobre el
-`daysInState` ya calculado). Se evaluó agregar un filtro por asesor y se
-descartó por ahora: "asesor responsable" es un campo derivado (join a
-`lead_advisors`, no una columna propia) y añadir un selector sobre un campo
-opcional/derivado sumaba complejidad por un beneficio incierto en esta
-primera versión del tablero — puede agregarse más adelante si el negocio lo
-pide.
+**Lo que se perdió y está declarado**: el drag & drop no tiene reemplazo como
+gesto, y no lo tendrá — el prototipo no lo dibuja en ninguna pantalla. El
+`p_note` de `change_vehicle_state()` (el único texto libre del historial) se
+sigue pudiendo escribir desde `StateChanger`, no desde `Avanzar`.
 
 ## Componentes compartidos entre embarques y nacionalización
 
@@ -911,7 +835,7 @@ que preguntarla.
 Flujo de 3 pasos, nunca ejecuta parcialmente sin avisar:
 
 1. **Preview** (`previewShipmentTransition`, sin mutar nada): para cada
-   vehículo, `computeTransitionBlock` (compartido con el tablero, ver
+   vehículo, `computeTransitionBlock` (compartido con La cadena, ver
    `lib/state-transition.ts`) dice si puede pasar a la fase elegida y por
    qué no si no puede. La fase de origen se **relee de la BD**, no se toma del
    insumo del cliente, que puede tener minutos.
@@ -951,7 +875,7 @@ candado —entre el `select` y el `rpc` sigue habiendo una ventana—, y cierra 
 caso real, que es una persona con dos pestañas.
 
 Las fases ofrecidas como destino son las mismas `getBoardPhaseStates()` del
-tablero (la cadena logística) — un embarque solo tiene sentido moviendo
+la cadena logística — un embarque solo tiene sentido moviendo
 vehículos a través de esas fases, no de las de venta.
 
 ### Vista del asesor
@@ -959,9 +883,10 @@ vehículos a través de esas fases, no de las de venta.
 La RLS de `shipments` (ver migración de embarques) ya resuelve el alcance:
 `EXISTS (... can_access_vehicle_logistics(sv.vehicle_id) ...) OR
 get_my_role() IN ('admin','owner')`, así que `getShipmentsListData` no
-repite ningún filtro de alcance — a diferencia de `getOperationsBoardData`,
-que sí tiene que hacerlo porque lee `vehicles`, una tabla sin ese mismo
-recorte en su propia RLS. Un asesor no tiene los 3 botones de operación
+repite ningún filtro de alcance — a diferencia de `getLogisticsVehiclesList`,
+que sí tiene que elegir relación (`logistics_vehicles` vs. `_scoped`) porque
+lee `vehicles`, una tabla sin ese mismo recorte en su propia RLS. Un asesor no
+tiene los 3 botones de operación
 masiva ni "Editar"/"Agregar vehículo" (todo detrás de `canWriteShipments`,
 que ya intersecta con la perspectiva).
 
@@ -978,30 +903,31 @@ en la ficha del vehículo.
 columnas), y `declaraciones/[id]/page.tsx` → `CustomsDetailClient`, sobre
 `components/shared/` — mismo esqueleto que la página de embarque de G7.
 
-⚠ **`?open=` todavía abre el drawer viejo.** La retirada de `CustomsDrawer`,
-`customs-card.tsx` y `queries/customs-detail.client.ts` está pendiente de un
-commit propio, porque hay **cuatro** productores del deep link fuera de esta
-pantalla y migrarlos hay que contarlos de nuevo en el commit que retira, no
-heredarlos: `dashboard/lib/admin-alert-display.ts:129` (`customsHref()`, con 3
-call sites), `queries/logistics-metrics.ts:625` (`DeadlinesCard`),
-`components/vehicle-page/belongs-to-card.tsx:56` y
-`lib/inbox-buckets.ts:340` (este último lo agregó G6 y ya apunta a la ruta
-nueva, pero sigue usando `?open=`). Mientras tanto `CustomsOpenDrawer`
-mantiene el drawer alcanzable y **no dibuja ninguna lista**.
+✅ **`?open=` es un 308, y el drawer ya no existe (G11).** El censo se volvió a
+contar en el commit que retiró, no se heredó: eran **cuatro** productores, los
+cuatro con el prefijo de ruta literal y solo el uuid interpolado —
+`dashboard/lib/admin-alert-display.ts` (`customsHref()`, con 3 call sites),
+`queries/logistics-metrics.ts` (`DeadlinesCard`),
+`components/vehicle-page/belongs-to-card.tsx` y `lib/inbox-buckets.ts`—.
+Los cuatro apuntan hoy a `/logistica/declaraciones/<id>`, y `CustomsDrawer`,
+`CustomsOpenDrawer` y `queries/customs-detail.client.ts` se borraron.
 
-**Por qué es una pantalla propia y no el tablero filtrado.** El diseño
+El redirect arregla de paso un bug del puente que se llevó por delante:
+`CustomsOpenDrawer` resolvía el id contra `page.items` —la primera página— así
+que un `?open=` de una DUI más allá de la fila 20 no abría nada, en silencio.
+
+**Por qué es una pantalla propia y no una vista filtrada por fase.** El diseño
 original (`docs/logistica/00-diseno-modulo.md`, §7) describía el "panel de
 nacionalización" como una vista filtrada del tablero de operaciones (fases
 "En nacionalización"/"RUAT en trámite"). Esa idea seguía siendo válida para
-el _tablero_, pero este prompt pide otra cosa: gestionar `customs_declarations`
-como entidad propia (número de DUI, canal de aforo, plazo de pago,
-despachante), que **no es un estado de `vehicle_states`** — es un dato
-estructurado sobre un grupo de vehículos, igual que un embarque. El tablero
-(`/logistica`) sigue existiendo tal cual y sigue siendo el lugar para ver
-_en qué fase_ está un vehículo; `/logistica/declaraciones` es donde se
-opera la DUI en sí. No se construyó un tablero nuevo — se reusaron los
-componentes compartidos, que es la parte del diseño original que sí seguía
-aplicando ("no otro tablero").
+_ver en qué fase está cada vehículo_, pero acá se pide otra cosa: gestionar
+`customs_declarations` como entidad propia (número de DUI, canal de aforo,
+plazo de pago, despachante), que **no es un estado de `vehicle_states`** — es
+un dato estructurado sobre un grupo de vehículos, igual que un embarque.
+**La cadena** (`/logistica/cadena`) sigue siendo el lugar para ver _en qué
+fase_ está un vehículo; `/logistica/declaraciones` es donde se opera la DUI en
+sí. No se construyó una segunda vista por fase — se reusaron los componentes
+compartidos, que es la parte del diseño original que sí seguía aplicando.
 
 ### La tabla
 
@@ -1582,15 +1508,15 @@ quedan anotados para quien decida atacarlos:
   entregó sin migración a propósito (ver "Nada de conteos sobre el
   universo" arriba); es el primer candidato a índice si esa hoja se pone
   lenta con la tabla más grande.
-- **8 de las 12 fases logísticas sin documento esperado (F3/F4)**: F3 solo
-  agregó `vehicle_state_requirements` para las 4 fases de los tipos de
-  documento huérfanos (RUAT, factura de compra, póliza de transporte,
-  comprobante de tributos), todas `is_blocking = false`. El resto del flujo
-  sigue sin un requisito documental definido — es la pregunta de negocio que
-  el plan original (`docs/logistica-redesign.md`) dejó abierta y nunca se
-  resolvió más allá del default no-bloqueante. Sin eso, `computeDocumentProgress`
-  da `0/0` ("nada que medir") en esas 8 fases, no porque el vehículo esté al
-  día sino porque nadie definió qué se espera ahí.
+- ~~**8 de las 12 fases logísticas sin documento esperado (F3/F4)**~~
+  **✅ RESUELTO — y el número estaba mal.** Eran **5**, no 8: el conteo viejo
+  daba por cubiertas solo las 4 fases que tocó F3 (`003`, `018`, `023`, `024`)
+  y no sumaba las 3 que ya cubrían los 6 requisitos bloqueantes previos
+  (`017`, `020`, `021`) — 7 de 12, no 4 de 12 (§0 del rediseño v2). G3
+  (`20260907160000`) sembró las 5 que faltaban —`016` Grúa a patio USA · `019`
+  Arribado a puerto Chile · `022` En tránsito terrestre a Bolivia · `009` En
+  patio · `008` Alistamiento— todas `is_blocking = false` por la Decisión 1.
+  **Cobertura hoy: 12/12.**
 - **Techo de escala del scan RLS de `leads` (F13)**: `logistics_vehicles_scoped`
   (migración `20260823120000`) resolvió el límite duro de uuids del `.or()`
   viejo, pero el predicado sigue evaluando la RLS de `leads` por cada fila
@@ -1604,18 +1530,19 @@ quedan anotados para quien decida atacarlos:
   `var(--color-rust)`, `var(--color-copper-dark)`) en vez del token `-ink`:
   el hue base no conmuta con el modo oscuro y cae por debajo de 4.5:1. Ahora
   hay una sola fuente, `lib/aforo.ts` (`aforoLabel` / `aforoBadgeClass` /
-  `aforoTextClass` / `aforoDotVar`), y la consumen la tabla nueva,
-  `logistics-vehicles-table.tsx`, `vehicle-drawer/resumen-tab.tsx` y
-  `customs-drawer/resumen-tab.tsx`. La quinta copia,
-  `dashboard/lib/admin-alert-display.ts:23`, **no** se unificó a propósito:
-  sus etiquetas son otras («Aforo verde», no «Verde») porque van dentro de
-  una frase. La única copia que queda con el bug es la de `customs-card.tsx`,
-  que ya no se renderiza y muere con la retirada.
+  `aforoTextClass` / `aforoDotVar`), y la consume todo lo vivo. Las tres copias
+  que quedaban en la tabla de la lista y en los dos drawers se fueron con G11 al
+  borrarse esos archivos. `dashboard/lib/admin-alert-display.ts:23` **no** se
+  unificó a propósito: sus etiquetas son otras («Aforo verde», no «Verde»)
+  porque van dentro de una frase. La única copia que sigue con el bug de
+  contraste está en `customs-card.tsx`, que **no se renderiza en ningún lado**
+  desde G11 y se conserva a pedido — ver «Deuda abierta» del rediseño v2.
 
 ## Puntos de extensión
 
-- **Agregar/quitar una fase del tablero**: marcar
-  `vehicle_states.is_logistics_phase`. Nada de código. Si el estado es nuevo,
+- **Agregar/quitar una fase de la cadena**: marcar
+  `vehicle_states.is_logistics_phase`. Nada de código —`isBoardPhaseState` es
+  el único predicado y no mira nombres ni ids—. Si el estado es nuevo,
   acordarse del espejo en `supabase/seed/02_catalogos.sql` para que sobreviva
   a un `db reset` (ver "Ojo con el seed" arriba).
 - **Nuevo permiso de logística** (desde la Fase 3 del RBAC): sembrar la clave
@@ -1626,11 +1553,11 @@ quedan anotados para quien decida atacarlos:
   comparar `role`**. Ya no hay `CASE` ni `ROLE_GATE` que tocar. **Todos los
   pasos o ninguno**: una política que use una clave que ningún rol tiene
   deniega a todos —incluido `owner`— sin ningún error visible.
-- **Filtro nuevo del tablero** (ej. por asesor): el esquema vive en
+- **Filtro nuevo de La cadena** (ej. por asesor): el esquema vive en
   `lib/logistics-filters.ts` (`LOGISTICS_FILTER_PARAMS` +
-  `parseLogisticsFilters` + `buildLogisticsFilterGroups`), compartido por el
-  tablero, la lista y el explorador de carpetas → se consume con `FilterShell`
-  en la página. (`OperationsBoardFilters` ya no existe.)
+  `parseLogisticsFilters` + `buildLogisticsFilterGroups`), compartido por La
+  cadena, Medición y las carpetas de archivos → se consume con `FilterShell` en
+  la página.
 - **Criterio `embarque`/`dui` en el explorador de archivos**: primero hay que
   decidir cómo se deduplica un documento común —N filas, un solo objeto— sin
   que `count: 'exact'` mienta sobre cuántos archivos hay. Ver la sección del

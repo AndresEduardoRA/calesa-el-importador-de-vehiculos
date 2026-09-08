@@ -102,9 +102,10 @@ export const LOGISTICS_NAV: LogisticsNavGroup[] = [
  * hace falta para que `/logistica/archivos/tipo/<id>` siga encendiendo
  * Archivos.
  *
- * `/logistica/vehiculo/[id]` y `/logistica/fase/**` no encienden ninguno, y
- * está bien: el primero es detalle (§A.1 le niega ítem de nav a propósito) y el
- * segundo es una ruta en retirada.
+ * `/logistica/vehiculo/[id]` no enciende ninguno, y está bien: es detalle, y
+ * §A.1 le niega ítem de nav a propósito. Las rutas que G11 retiró
+ * (`/logistica/fase/**`, `/logistica/panel`, `/logistica/nacionalizacion`)
+ * tampoco encienden nada porque redirigen antes de renderizarse.
  */
 export function isLogisticsNavActive(href: string, pathname: string): boolean {
   if (href === '/logistica') {

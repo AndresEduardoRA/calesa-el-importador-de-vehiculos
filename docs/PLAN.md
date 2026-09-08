@@ -13,11 +13,12 @@ límites que ese cierre aceptó a propósito, no deuda oculta:
 - **Índice de `document_type_id` (F11)**: `/logistica/archivos/tipo/[id]` es
   un scan filtrado sobre `vehicle_documents` (no hay índice standalone por
   tipo). Candidato a índice si esa hoja se pone lenta.
-- **8 de 12 fases logísticas sin documento esperado (F3/F4)**: solo se
-  definió requisito documental para las 4 fases de tipos huérfanos. El resto
-  da `0/0` en `computeDocumentProgress` porque nadie definió qué se espera
-  ahí, no porque esté al día. Pregunta de negocio abierta desde
-  `docs/logistica-redesign.md`, nunca resuelta.
+- ~~**8 de 12 fases logísticas sin documento esperado (F3/F4)**~~ **✅ RESUELTO
+  en G3 (2026-09-07), y el número estaba mal**: eran **5**, no 8 — el conteo
+  daba por cubiertas solo las 4 fases que tocó F3 y no sumaba las 3 que ya
+  cubrían los 6 requisitos bloqueantes previos (§0 de
+  `docs/logistica-redesign-v2.md`). La migración `20260907160000` sembró las 5
+  que faltaban, todas `is_blocking = false`. **Cobertura: 12/12.**
 - **Borrado seguro de documento común de embarque/DUI**
   (`src/features/logistica/README.md:1130`): pendiente de **decisión**, no de
   implementación — las tres opciones ya están descritas en la sección
@@ -25,7 +26,11 @@ límites que ese cierre aceptó a propósito, no deuda oculta:
 - **Bug menor de contraste**: `customs-card.tsx`'s `AFORO_STYLE` pinta texto
   con el hue base del tema en vez del token `-ink` correspondiente — viola la
   regla de `CLAUDE.md` sobre color de texto. `shipment-card.tsx` no tiene este
-  problema.
+  problema. ⚠ Desde G11 ese archivo **no se renderiza en ningún lado**
+  (`CustomsCard` murió con G8 y `TaxDueBadge` con el drawer operativo); se
+  conserva a pedido. El reemplazo vivo es `lib/tax-payment.ts`, sin el bug y
+  además consciente del pago. Ver «Deuda abierta» de
+  `docs/logistica-redesign-v2.md`.
 
 Además, fuera de esa lista: **el reporte consolidado de márgenes entre
 vehículos** es "la única fase que queda sin construir" del alcance de

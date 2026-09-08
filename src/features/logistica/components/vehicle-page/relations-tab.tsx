@@ -91,11 +91,17 @@ function RelationCard({
  * del repo: `Drawer` no tiene pila de z-index ni foco anidado, así que apilar
  * uno sobre otro rompería Escape y el foco de los dos.
  *
+ * Nació como la tab «Relaciones» del drawer operativo y se mudó acá en G11,
+ * cuando ese drawer se retiró: su único consumidor es la sección Relaciones de
+ * la página del vehículo (§B.4). `onCloseDrawer` sobrevive al drawer porque no
+ * es de él —es el `onClose` que `VehicleQuickDrawerBody` y `LeadQuickDrawerBody`
+ * exigen—, y en una página se le pasa un no-op.
+ *
  * Un solo `fetchVehicleFull` alimenta tres cosas: la ficha (`Vehicle` completo),
  * el `current_lead_id` del que sale el cliente, y el parámetro que
  * `fetchVehicleQuotes` exige para reinyectar el vehículo en cada cotización.
  */
-export function LogisticsDrawerRelacionesTab({
+export function VehicleRelationsTab({
   vehicleId,
   context,
   onCloseDrawer,

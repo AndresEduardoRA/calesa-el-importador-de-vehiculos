@@ -47,6 +47,21 @@ export interface DeclarationTaxStatus {
  */
 export type TaxDueTone = 'critico' | 'aviso' | 'ok' | 'pendiente'
 
+/**
+ * Cómo se pinta cada tono. Vive acá y no en la tabla porque desde G11 lo usan
+ * **dos** superficies —la columna «Plazo de tributos» de `/declaraciones` y la
+ * fila «Declaración de aduana» de la ficha del vehículo— y una segunda copia es
+ * exactamente lo que `lib/aforo.ts` documenta como el origen de su bug: cuatro
+ * copias, tres variantes, todas pintando texto con el hue base en vez del token
+ * `-ink`. Los `-ink` conmutan con el tema; los hues base no.
+ */
+export const TAX_DUE_TONE_CLASS: Record<TaxDueTone, string> = {
+  critico: 'font-semibold text-(--color-rust-ink)',
+  aviso: 'font-medium text-(--color-copper-ink)',
+  ok: 'font-medium text-(--color-pine-ink)',
+  pendiente: 'text-(--color-ink-faint)',
+}
+
 export interface TaxDueLabel {
   text: string
   tone: TaxDueTone

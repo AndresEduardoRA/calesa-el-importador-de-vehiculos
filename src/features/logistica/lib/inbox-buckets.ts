@@ -70,7 +70,16 @@ export interface InboxFacts {
    * derivar por su cuenta.
    */
   isBlocked: boolean
-  /** Declaración activa con `tax_due_date <= hoy`. */
+  /**
+   * Declaración activa con `tax_due_date <= hoy` **y todavía sin pagar**.
+   *
+   * Las dos mitades las decide SQL y ninguna se recalcula acá: la fecha, en
+   * `logistics_inbox_facts()`; el pago, en el `case` de
+   * `logistics_customs_tax_status()`, que es la única definición de «pagada»
+   * del proyecto. Hasta G11 este hecho era solo la fecha, y por eso la Bandeja
+   * pedía trabajo por una DUI que la pantalla de Declaraciones ya mostraba
+   * `Pagado el …`.
+   */
   customsOverdue: boolean
   /** Embarque activo sin `arrived_at` y con la ETA ya dentro del plazo de aviso. */
   shipmentPending: boolean
@@ -116,7 +125,8 @@ export const INBOX_BUCKETS: readonly InboxBucketDef[] = [
     id: 'vencido-aduana',
     visible: true,
     title: 'Vencido en aduana',
-    porque: 'Cada día de mora suma almacenaje y multa en el recinto.',
+    porque:
+      'Cada día de mora suma almacenaje y multa en el recinto. Las ya pagadas no entran.',
     tone: 'warn',
     match: (f) => f.customsOverdue,
   },
@@ -337,7 +347,7 @@ function actionFor(
         kind: 'link',
         label: 'Ver declaración',
         href: row.customsDeclarationId
-          ? `/logistica/declaraciones?open=${row.customsDeclarationId}`
+          ? `/logistica/declaraciones/${row.customsDeclarationId}`
           : vehicleHref,
       }
     case 'embarque-por-cerrar':

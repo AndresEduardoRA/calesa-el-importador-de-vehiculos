@@ -5,19 +5,12 @@ import {
   canRunCustomsAction,
   customsRowAction,
   taxDueLabel,
-  type TaxDueTone,
+  TAX_DUE_TONE_CLASS,
 } from '../lib/tax-payment'
 import type { CustomsDeclarationListItem } from '../types'
 
 /** El hue como color de TEXTO va con su token `-ink`, nunca con el hue base.
  *  Es la misma función que `noteClass` en `entity-vehicles-panel.tsx`. */
-const TONE_CLASS: Record<TaxDueTone, string> = {
-  critico: 'font-semibold text-(--color-rust-ink)',
-  aviso: 'font-medium text-(--color-copper-ink)',
-  ok: 'font-medium text-(--color-pine-ink)',
-  pendiente: 'text-(--color-ink-faint)',
-}
-
 const COLUMNS =
   'minmax(0,1.15fr) minmax(0,1.1fr) 104px 92px minmax(0,1.2fr) 176px'
 
@@ -119,7 +112,7 @@ export function CustomsTable({
 
                 <span className="min-w-0">
                   <span
-                    className={`block truncate text-[12.5px] ${TONE_CLASS[plazo.tone]}`}
+                    className={`block truncate text-[12.5px] ${TAX_DUE_TONE_CLASS[plazo.tone]}`}
                   >
                     {plazo.text}
                   </span>

@@ -47,8 +47,18 @@ function daysUntil(dueDate: string): number {
  * en `customs_declarations` (el pago en sí es un `vehicle_expense`, fuera de
  * esta tabla): la urgencia se calcula sobre la fecha nomás.
  */
-/** Exportado: lo reusa `vehicle-drawer/resumen-tab.tsx` para la misma
- *  urgencia de plazo de pago, tal cual, sin duplicar la lógica de color. */
+/** ⚠ **Sin consumidores desde G11, y el archivo entero con él.** `CustomsCard`
+ *  ya estaba muerto antes (`CustomsTable` lo reemplazó en G8) y el único uso
+ *  vivo de `TaxDueBadge` era `vehicle-drawer/resumen-tab.tsx`, que se retiró
+ *  con el drawer operativo. Se conserva por pedido explícito, no por uso.
+ *
+ *  Si vuelve a hacer falta un plazo de tributos en pantalla, **no es esto**:
+ *  `taxDueLabel()` de `lib/tax-payment.ts` es el reemplazo, y la diferencia
+ *  importa —este badge decide la urgencia **solo por fecha**, así que pinta
+ *  «Vencido hace 12 d» sobre una DUI ya pagada; `taxDueLabel()` mira el pago,
+ *  vía `logistics_customs_tax_status()`—. Es el mismo bug que G11 cerró en
+ *  `logistics_inbox_facts`. La ficha del vehículo ya usa el reemplazo
+ *  (`vehicle-page/belongs-to-card.tsx`). */
 export function TaxDueBadge({ taxDueDate }: { taxDueDate: string }) {
   const days = daysUntil(taxDueDate)
   const style: React.CSSProperties =

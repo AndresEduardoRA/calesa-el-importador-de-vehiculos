@@ -18,12 +18,11 @@ import type { ActionResult } from '../types'
  * desde `/logistica/vehiculo/{id}` dejaba la ficha comercial mostrando el
  * estado viejo hasta la siguiente navegación dura.
  *
- * Sus dos consumidores toleran los paths de más sin cambios: el tablero
- * (`OperationsBoard`) mantiene un espejo optimista que resincroniza desde las
- * props de `/logistica` —la ruta que ya se revalidaba— y revierte solo si la
- * action falla; el `StateChanger` del detalle logístico hace `router.refresh()`
- * de su propia ruta. Revalidar rutas que no son la actual solo invalida cache,
- * no re-renderiza nada de más.
+ * Sus consumidores toleran los paths de más sin cambios: el botón `Avanzar` de
+ * la Bandeja y el de La cadena viven en rutas que ya se revalidaban, y el
+ * `StateChanger` del detalle logístico hace `router.refresh()` de la suya.
+ * Revalidar rutas que no son la actual solo invalida cache, no re-renderiza
+ * nada de más.
  */
 export async function changeVehicleStatePhase(
   vehicleId: string,

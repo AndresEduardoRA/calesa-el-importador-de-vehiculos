@@ -15,6 +15,7 @@ import type {
 } from '@/types/database'
 import { approvedDocumentTypeIds } from '@/features/logistica/lib/document-progress'
 import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
+import type { TaxDueLabel } from '@/features/logistica/lib/tax-payment'
 import {
   chainStanding,
   journeyElapsedDays,
@@ -87,6 +88,7 @@ export function VehicleLogisticsDetail({
   canWriteExpenses,
   activeShipment,
   activeCustomsDeclaration,
+  customsTaxDue,
   margin,
   relationsAnchor,
   relations,
@@ -117,6 +119,9 @@ export function VehicleLogisticsDetail({
   canWriteExpenses: boolean
   activeShipment: { id: string; reference: string | null } | null
   activeCustomsDeclaration: { id: string; duiNumber: string | null } | null
+  /** Plazo de tributos de esa declaración, ya redactado por `taxDueLabel()` en
+   *  el servidor. `null` cuando no hay declaración activa. */
+  customsTaxDue: TaxDueLabel | null
   /** `null` si `canReadMargin` es falso o la función no devolvió datos. */
   margin: VehicleMargin | null
   /** Id del ancla de la sección Relaciones, para la fila `Cliente`. */
@@ -186,6 +191,7 @@ export function VehicleLogisticsDetail({
         standing={standing}
         currentState={currentState}
         daysInState={daysInState}
+        totalSteps={steps.length}
       />
 
       <LogisticsStepper
@@ -229,6 +235,7 @@ export function VehicleLogisticsDetail({
           <BelongsToCard
             activeShipment={activeShipment}
             activeCustomsDeclaration={activeCustomsDeclaration}
+            customsTaxDue={customsTaxDue}
             relationsAnchor={`#${relationsAnchor}`}
           />
           {margin && (

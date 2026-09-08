@@ -11,7 +11,7 @@ export interface LogisticsBreadcrumbSegment {
  * Breadcrumb del explorador de carpetas de `/logistica` (Fase 5). No hay
  * ningún breadcrumb en el repo para replicar (ver Fase 0) — esto es
  * composición de piezas que ya existen: mismos tokens de color que
- * `LogisticaSubNav`/`BackLink` (`--color-ink-faint` inactivo,
+ * `BackLink` (`--color-ink-faint` inactivo,
  * `--color-copper` activo/hover), sin clase ni componente nuevo a nivel de
  * diseño.
  *

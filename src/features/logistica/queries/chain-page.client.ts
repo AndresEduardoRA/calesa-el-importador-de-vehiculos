@@ -10,8 +10,9 @@ export interface ChainPageResult {
  *
  * Va contra `/api/logistica/chain` y no contra PostgREST con
  * `@/lib/supabase/client` — a diferencia del resto de los `*.client.ts` de
- * esta feature — por la misma razón que `board-column.client.ts`: la elección
- * de relación (`logistics_vehicles` vs. `_scoped`) se decide contra el rol
+ * esta feature — por la misma razón que tenía `board-column.client.ts`, que
+ * G11 retiró con el tablero: la elección de relación
+ * (`logistics_vehicles` vs. `_scoped`) se decide contra el rol
  * real en el servidor y no puede quedar del lado del cliente. Acá la request
  * lleva un número de página y los filtros activos; su tamaño no depende de
  * cuántos vehículos haya.

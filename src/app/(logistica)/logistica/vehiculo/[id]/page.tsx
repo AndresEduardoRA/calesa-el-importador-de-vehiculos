@@ -14,9 +14,12 @@ import {
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import { getLogisticsDrawerContext } from '@/features/logistica/queries/logistics-drawer-context'
 import { getAvgDaysByPhase } from '@/features/logistica/queries/logistics-metrics'
+import { getDeclarationTaxStatus } from '@/features/logistica/queries/customs-tax-status'
+import { taxDueLabel } from '@/features/logistica/lib/tax-payment'
 import { daysSince } from '@/features/logistica/lib/days-in-state'
 import { VehicleRelationsSection } from '@/features/logistica/components/vehicle-page'
 import { changeVehicleStatePhase } from '@/features/logistica/actions/actions'
+import { boliviaToday } from '@/lib/dates'
 
 /** Ancla de la sección Relaciones, para la fila `Cliente` de `Pertenece a`. */
 const RELATIONS_ANCHOR = 'relaciones'
@@ -78,6 +81,32 @@ export default async function VehicleLogisticsPage({
 
   const { pageData, logistics, blockedReasons, steps } = flow
   const { vehicle, allStates, currentState, targets, history } = pageData
+
+  // El plazo de tributos de la declaración que ampara al vehículo, para la fila
+  // «Declaración de aduana» de `Pertenece a`. Es la única cosa que el drawer
+  // operativo mostraba y esta página no, y por eso G11 la trajo al retirarlo.
+  //
+  // Sale de `taxDueLabel()`, la MISMA función que redacta la columna de
+  // `/logistica/declaraciones`: así las dos superficies no pueden contar
+  // distinto, y —a diferencia del `TaxDueBadge` viejo, que era solo por fecha—
+  // esta mira el pago y no pinta vencida una DUI ya pagada.
+  const declarationId = logistics.activeCustomsDeclaration?.id ?? null
+  // El segundo argumento es solo el plazo de respaldo para cuando el RPC no
+  // trae fila (declaración inexistente, o escondida por RLS). Va `null` a
+  // propósito: `getVehicleActiveCustomsDeclaration` no proyecta `tax_due_date`,
+  // y en ese caso «sin plazo cargado» es la verdad, no un plazo inventado.
+  const customsTax = declarationId
+    ? await getDeclarationTaxStatus(declarationId, null)
+    : null
+  const customsTaxDue = customsTax
+    ? taxDueLabel(
+        {
+          duiNumber: logistics.activeCustomsDeclaration?.duiNumber ?? null,
+          tax: customsTax,
+        },
+        boliviaToday(),
+      )
+    : null
 
   // Mismo criterio que el resto del módulo: la entrada al estado ACTUAL sale
   // de filtrar el historial por `to_state_id`, no de la fila más reciente —
@@ -166,6 +195,7 @@ export default async function VehicleLogisticsPage({
         canWriteExpenses={permissions.canWriteExpenses}
         activeShipment={logistics.activeShipment}
         activeCustomsDeclaration={logistics.activeCustomsDeclaration}
+        customsTaxDue={customsTaxDue}
         margin={margin}
         relationsAnchor={RELATIONS_ANCHOR}
         relations={

@@ -1,11 +1,15 @@
 import { Check, Circle, CircleDot, Lock } from 'lucide-react'
-import { AccordionSection } from '@/components/ui/accordion-section'
-import { StatePill } from '@/components/ui/ui'
-import { fmtDate, fmtDateTime } from '@/lib/dates'
-import type {
-  LogisticsStep,
-  LogisticsStepStatus,
-} from '@/features/logistica/lib/stepper-status'
+import type { LogisticsStepStatus } from '@/features/logistica/lib/stepper-status'
+
+/**
+ * El **vocabulario** de un paso del recorrido: cómo se llama cada estado y con
+ * qué forma se dibuja. Nada más.
+ *
+ * Hasta G11 este archivo tenía además `LogisticsStepRow`, la fila de acordeón
+ * vertical del drawer operativo. El drawer se retiró y el recorrido es
+ * horizontal (`LogisticsStepper`), así que la fila se fue con él; lo que queda
+ * es justo lo que comparten `LogisticsStepper` y `LogisticsMiniStepper`.
+ */
 
 /** Vocabulario del paso. Exportado porque `LogisticsMiniStepper` lo comparte:
  *  el estado de una fase se llama igual en el detalle y en la ficha comercial. */
@@ -28,42 +32,4 @@ export function StepIcon({ status }: { status: LogisticsStepStatus }) {
     case 'sin_registro':
       return <Circle size={14} className="text-(--color-ink-faint)" />
   }
-}
-
-export function LogisticsStepRow({ step }: { step: LogisticsStep }) {
-  const { state, status, completedAt, blockedReason } = step
-  const dateSuffix =
-    status === 'completo' && completedAt ? ` · ${fmtDate(completedAt)}` : ''
-  const title = `${state.name} — ${STEP_STATUS_LABEL[status]}${dateSuffix}`
-
-  return (
-    <AccordionSection
-      title={title}
-      icon={<StepIcon status={status} />}
-      defaultOpen={status === 'en_curso'}
-    >
-      <div className="space-y-2 text-sm">
-        <StatePill name={state.name} color={state.color} />
-        {status === 'completo' && completedAt && (
-          <p className="text-(--color-ink-faint)">
-            Completado el {fmtDateTime(completedAt)}.
-          </p>
-        )}
-        {status === 'en_curso' && (
-          <p className="text-(--color-ink-faint)">Fase actual del vehículo.</p>
-        )}
-        {status === 'bloqueado' && blockedReason && (
-          <p className="flex items-center gap-1 text-(--color-rust)">
-            <Lock size={12} className="shrink-0" />
-            {blockedReason}
-          </p>
-        )}
-        {status === 'sin_registro' && (
-          <p className="text-(--color-ink-faint)">
-            Sin registro todavía para este vehículo.
-          </p>
-        )}
-      </div>
-    </AccordionSection>
-  )
 }

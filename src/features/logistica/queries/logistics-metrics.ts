@@ -8,6 +8,7 @@ import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import { boliviaToday, parseDateOnly, serializeDateOnly } from '@/lib/dates'
 import { AFORO_NONE, type LogisticsFilters } from '../lib/logistics-filters'
 import { getBoardPhaseStates } from './board-states'
+import { getDeclarationsTaxStatus } from './customs-tax-status'
 import type { VehicleState } from '@/types/database'
 
 /**
@@ -200,7 +201,8 @@ export async function getStaleDaysDefault(): Promise<number> {
  *
  * La Bandeja no reusa `getUpcomingDeadlines` en sí: esa función la gatea
  * `canReadPanel()`, devuelve filas de ENTIDAD y no de vehículo, y sus `href`
- * apuntan a los `?open=` que G7/G8 retiran. Se comparte el umbral, no la query.
+ * apuntaban a los `?open=` que G7/G8/G11 retiraron. Se comparte el umbral, no
+ * la query.
  */
 export async function getEtaWarnDays(): Promise<number> {
   const supabase = await createClient()
@@ -214,12 +216,12 @@ export async function getEtaWarnDays(): Promise<number> {
  * `enteredBefore` (que es lo que define "trabado").
  *
  * ⚠ **El bloque de predicados es el mismo que ya vive en
- * `logistics-vehicles-list.ts`, `operations-board.ts` y el
- * `countLogisticsVehicles` privado de `logistics-folders.ts`.** Esta es la
- * cuarta copia, y es deliberada: extraer el helper compartido tocaría
- * `logistics-folders.ts`, que esta pasada deja congelado. La deuda queda
- * anotada — cuando se extraiga, los cuatro llamadores tienen que quedar con el
- * mismo criterio o el panel deja de contar lo que cuenta la lista.
+ * `logistics-vehicles-list.ts` y en el `countLogisticsVehicles` privado de
+ * `logistics-folders.ts`.** Eran cuatro copias hasta G11, que se llevó la de
+ * `operations-board.ts` con el tablero; quedan tres, y la deuda de extraer el
+ * helper compartido sigue anotada — cuando se extraiga, los tres llamadores
+ * tienen que quedar con el mismo criterio o el panel deja de contar lo que
+ * cuenta la lista.
  */
 async function countPanelVehicles(
   supabase: SupabaseServerClient,
@@ -524,15 +526,23 @@ export interface DeadlineRow {
   date: string
   /** Negativo = ya vencido. */
   daysLeft: number
-  /** Ruta que abre el drawer que ya existe para esa entidad. */
+  /** Página de la entidad: `/embarques/{id}` o `/declaraciones/{id}`. */
   href: string
 }
 
 /**
  * Embarques con ETA y declaraciones con vencimiento de tributos dentro de su
  * ventana de aviso (§2.2.2, métrica #6). **Tabla, no gráfico**: son más de
- * siete clases con significado, y sobre todo es accionable — cada fila abre el
- * drawer que ya existe (`?open=<id>`), así que es navegación, no mutación.
+ * siete clases con significado, y sobre todo es accionable — cada fila lleva a
+ * la página de su entidad, así que es navegación, no mutación.
+ *
+ * ⚠ **Las DUI ya pagadas no entran.** El filtro por fecha no alcanza: desde G8
+ * «pagada» se decide por `logistics_customs_tax_status()`, y sin consultarlo
+ * esta tarjeta listaría como vencidas filas que `/logistica/declaraciones`
+ * muestra `Pagado el …`. Es el mismo bug que G11 cerró en
+ * `logistics_inbox_facts`, y se arregla igual: **reusando esa función, no
+ * escribiendo una segunda definición**. La consulta de seguimiento va acotada a
+ * los ids que la ventana ya devolvió.
  *
  * Las ventanas salen de `app_settings` (`logistics_eta_warn_days`,
  * `logistics_tax_due_warn_days`), las mismas que usan las funciones de pg_cron
@@ -595,6 +605,16 @@ export async function getUpcomingDeadlines(
     customsQuery,
   ])
 
+  // Acotada a los ids que la ventana ya trajo, como manda la regla del
+  // proyecto para toda query de seguimiento.
+  const taxByDeclaration = await getDeclarationsTaxStatus(
+    (customs ?? []).map((c) => c.id),
+    supabase,
+  )
+  const unpaid = (customs ?? []).filter(
+    (c) => taxByDeclaration.get(c.id)?.status !== 'pagado',
+  )
+
   const daysLeft = (iso: string): number =>
     Math.round((new Date(iso).getTime() - now) / MS_PER_DAY)
 
@@ -613,7 +633,7 @@ export async function getUpcomingDeadlines(
           ]
         : [],
     ),
-    ...(customs ?? []).flatMap((c) =>
+    ...unpaid.flatMap((c) =>
       c.tax_due_date
         ? [
             {
@@ -622,7 +642,7 @@ export async function getUpcomingDeadlines(
               label: c.dui_number ?? 'Sin número de DUI',
               date: c.tax_due_date,
               daysLeft: daysLeft(c.tax_due_date),
-              href: `/logistica/nacionalizacion?open=${c.id}`,
+              href: `/logistica/declaraciones/${c.id}`,
             },
           ]
         : [],

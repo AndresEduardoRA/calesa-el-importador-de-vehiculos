@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { permanentRedirect } from 'next/navigation'
 import { Ship } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
@@ -10,6 +11,7 @@ import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-
 import {
   getShipmentFormCatalogs,
   getShipmentsListData,
+  SHIPMENTS_PAGE_SIZE,
 } from '@/features/logistica/queries/shipments'
 import { getLogisticsCatalogs } from '@/features/logistica/queries/catalogs'
 
@@ -25,11 +27,21 @@ export const dynamic = 'force-dynamic'
  * Por eso esta página ya no carga `getBoardPhaseStates()`: existía solo para
  * alimentar el selector de fase del modal de lote, que ahora vive en la
  * página del embarque.
+ *
+ * **Paginada desde G11** (§E.5, deuda que quedó de G7). El cursor es `?n=`, el
+ * mismo mecanismo que Declaraciones: un `<Link>` de servidor que sube el
+ * límite, no un fetch de cliente — son decenas de tarjetas, no hace falta el
+ * aparato de La cadena.
  */
 export default async function EmbarquesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string; open?: string }>
+  searchParams: Promise<{
+    q?: string
+    status?: string
+    open?: string
+    n?: string
+  }>
 }) {
   const sp = await searchParams
 
@@ -44,9 +56,13 @@ export default async function EmbarquesPage({
   }
 
   const permissions = await getLogisticsPermissions()
+  const limit = Math.max(
+    SHIPMENTS_PAGE_SIZE,
+    Number(sp.n) || SHIPMENTS_PAGE_SIZE,
+  )
 
-  const [list, catalogs, formCatalogs] = await Promise.all([
-    getShipmentsListData({ q: sp.q, status: sp.status }),
+  const [page, catalogs, formCatalogs] = await Promise.all([
+    getShipmentsListData({ q: sp.q, status: sp.status, limit }),
     getLogisticsCatalogs(),
     // Puertos/navieras del form solo importan si se puede escribir — para un
     // asesor `getShipmentFormCatalogs` igual devolvería datos reales (ports es
@@ -56,11 +72,16 @@ export default async function EmbarquesPage({
       : Promise.resolve({ ports: [] }),
   ])
 
+  const remaining = page.total - page.items.length
+  const nextHref = buildMoreHref(sp, limit + SHIPMENTS_PAGE_SIZE)
+
   return (
     <section className="section space-y-6">
       <PageHeader
-        title="Logística"
-        subtitle="Embarques: agrupá vehículos en un contenedor o booking y operá sobre todos a la vez."
+        title="Embarques"
+        subtitle={`${page.total} ${
+          page.total === 1 ? 'embarque' : 'embarques'
+        }: agrupá vehículos en un contenedor o booking y operá sobre todos a la vez.`}
         action={
           permissions.canWriteShipments ? (
             <NewShipmentButton
@@ -87,15 +108,41 @@ export default async function EmbarquesPage({
         ]}
       />
 
-      {list.length === 0 ? (
+      {page.items.length === 0 ? (
         <EmptyState
           icon={<Ship size={32} />}
           title="Sin embarques"
           description="Ajustá los filtros o creá un nuevo embarque."
         />
       ) : (
-        <ShipmentsListClient list={list} />
+        <>
+          <ShipmentsListClient list={page.items} />
+          {remaining > 0 && (
+            <div className="flex justify-center">
+              <Link href={nextHref} className="btn btn-secondary btn-sm">
+                Ver {Math.min(remaining, SHIPMENTS_PAGE_SIZE)} más
+              </Link>
+            </div>
+          )}
+        </>
       )}
     </section>
   )
+}
+
+/** El «Ver N más» conserva los filtros y solo sube `n`. `open` no viaja: es un
+ *  deep link viejo que esta página redirige antes de llegar acá. */
+function buildMoreHref(
+  sp: { q?: string; status?: string },
+  next: number,
+): string {
+  const params = new URLSearchParams()
+  if (sp.q) {
+    params.set('q', sp.q)
+  }
+  if (sp.status) {
+    params.set('status', sp.status)
+  }
+  params.set('n', String(next))
+  return `/logistica/embarques?${params.toString()}`
 }

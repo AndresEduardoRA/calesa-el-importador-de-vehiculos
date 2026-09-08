@@ -91,9 +91,14 @@ export function AllocateExpenseModal({
   const sum = Object.values(amounts).reduce((a, v) => a + (Number(v) || 0), 0)
   const total = Number(totalAmount) || 0
   const matches = total > 0 && Math.abs(sum - total) < 0.01
-  const categoryName =
-    expenseCategories.find((c) => c.id === TRIBUTOS_EXPENSE_CATEGORY_ID)
-      ?.name ?? 'Tributos aduaneros'
+  // El nombre sale SIEMPRE del catálogo, nunca escrito acá: `name` es editable
+  // desde configuración —por eso la categoría se referencia por id— y un
+  // literal de respaldo mentiría justo después de un renombre, que es el único
+  // momento en que alguien miraría este texto (G11). Si el id no está en el
+  // catálogo la fila lo dice, en vez de inventar una etiqueta.
+  const categoryName = expenseCategories.find(
+    (c) => c.id === TRIBUTOS_EXPENSE_CATEGORY_ID,
+  )?.name
 
   async function submit() {
     setError(null)
@@ -211,7 +216,7 @@ export function AllocateExpenseModal({
         {isTributos ? (
           <Field label="Categoría">
             <p className="input flex items-center text-(--color-ink-soft)">
-              {categoryName}
+              {categoryName ?? 'Sin categoría de tributos en el catálogo'}
             </p>
           </Field>
         ) : (

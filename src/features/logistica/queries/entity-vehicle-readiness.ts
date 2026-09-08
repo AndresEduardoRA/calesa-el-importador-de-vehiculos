@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { computeTransitionBlock } from '../lib/state-transition'
 import { missingDocsLabel } from '../lib/inbox-buckets'
 import { nextBoardPhase } from '../lib/next-phase'
-import { getBoardTransitionContext } from './operations-board'
+import { getBoardTransitionContext } from './transition-context'
 import type { VehicleState } from '@/types/database'
 
 /** Lo que la fila de la tabla necesita más allá de `EntityVehicleRow`. */

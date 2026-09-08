@@ -57,6 +57,10 @@ const LOT_PREFIX = 'ZZI6-'
 
 /** El mismo que usa `getDailyInbox`. */
 const ROW_LIMIT = 20
+/** «Tributos aduaneros», fijada por el seed — igual que en `lib/tax-payment.ts`
+ *  y en `logistics_customs_tax_status()`. Por id y no por nombre: el nombre es
+ *  editable, el id no. */
+const TRIBUTOS_CATEGORY_ID = 'e2000000-0000-0000-0000-000000000011'
 /** 2⁵ combinaciones, de las que solo 16 son alcanzables. */
 const MAX_SUMMARY_ROWS = 32
 
@@ -255,6 +259,12 @@ const allTotal = (c: Record<InboxBucketId, number>) =>
  * aplica la precedencia con un `case`, sin tocar logistics_inbox_facts() ni la
  * regla de TypeScript. Es a propósito una tercera implementación, y vive solo
  * acá: si alguna de las tres deriva, este check lo dice.
+ *
+ * Por eso el CTE `paid` re-deriva «DUI pagada» de `customs_declaration_vehicles`
+ * y `vehicle_expenses` en vez de llamar a `logistics_customs_tax_status()`:
+ * llamarla convertiría el oráculo en un espejo de lo que verifica. G11 lo
+ * agregó junto con el arreglo de `customs_overdue`, que hasta entonces miraba
+ * solo la fecha en los dos lados y por eso coincidían estando los dos mal.
  */
 const ORACLE_SQL = `
 with chain as (
@@ -271,11 +281,29 @@ nxt as (
            order by t.sort_order, t.id limit 1) as to_id
     from board b
 ),
+paid as (
+  -- «Pagada» RE-DERIVADA de las tablas base, a propósito: el oráculo no llama a
+  -- logistics_customs_tax_status() ni a nada del camino que verifica. Una DUI
+  -- está pagada cuando TODOS sus vehículos activos tienen al menos un gasto
+  -- vivo de «Tributos aduaneros». Una sin vehículos activos no produce grupo,
+  -- así que nunca cae acá: es el guard contra la verdad por vacuidad que el
+  -- CASE de G8 pone primero.
+  select cdv.declaration_id
+    from public.customs_declaration_vehicles cdv
+   where cdv.removed_at is null
+   group by cdv.declaration_id
+  having count(*) = count(*) filter (where exists (
+           select 1 from public.vehicle_expenses e
+            where e.vehicle_id = cdv.vehicle_id
+              and e.expense_category_id = 'e2000000-0000-0000-0000-000000000011'::uuid
+              and e.deleted_at is null))
+),
 v as (
   select lv.id,
          lv.current_state_id,
          (lv.current_state_id in (select id from board))            as in_chain,
          np.to_id,
+         cd.id as declaration_id,
          cd.tax_due_date,
          sh.eta, sh.arrived_at
     from public.logistics_vehicles lv
@@ -297,7 +325,10 @@ f as (
                   where d.vehicle_id = v.id
                     and d.document_type_id = r.document_type_id
                     and d.status = 'approved' and d.deleted_at is null))) as is_blocked,
-         (v.tax_due_date is not null and v.tax_due_date <= '${TODAY}'::date) as customs_overdue,
+         (v.tax_due_date is not null
+          and v.tax_due_date <= '${TODAY}'::date
+          and not exists (select 1 from paid p
+                           where p.declaration_id = v.declaration_id)) as customs_overdue,
          (v.eta is not null and v.arrived_at is null
           and (v.eta at time zone 'America/La_Paz')::date <= '${TODAY}'::date + ${ETA_WARN}) as shipment_pending
     from v
@@ -575,6 +606,111 @@ async function main() {
         check(
           false,
           `NO se pudo restaurar ${candidate.lot}: dejalo en ${originalState}`,
+          String(e),
+        )
+      }
+    }
+  }
+
+  // ── 5b. Pagar una DUI la saca de «Vencido en aduana» ─────────────────────
+  //
+  // La deuda que cerró G11: `customs_overdue` se calculaba solo por fecha, así
+  // que una DUI pagada seguía pidiendo trabajo en la Bandeja mientras
+  // /logistica/declaraciones la mostraba «Pagado el …». Este borde ejerce las
+  // dos direcciones sobre datos reales: despaga (borrado suave de los gastos),
+  // comprueba que aparece, restaura y comprueba que se va.
+  console.log('\n5b. Pagar la DUI la saca del grupo «Vencido en aduana»:')
+  const overdueDecl = psql(
+    `select s.declaration_id
+       from public.logistics_customs_tax_status() s
+      where s.tax_due_date is not null
+        and s.tax_due_date <= '${TODAY}'::date
+        and s.status = 'pagado'
+        and s.active_vehicles > 0
+      order by s.tax_due_date
+      limit 1`,
+  )
+  if (!overdueDecl) {
+    check(
+      false,
+      'hay alguna DUI con el plazo vencido y ya pagada para ejercer el borde',
+    )
+  } else {
+    const countOverdue = (): number =>
+      Number(
+        psql(
+          `select count(*) from public.logistics_inbox_facts(false, '${TODAY}'::date) f
+            where f.customs_overdue
+              and f.customs_declaration_id = '${overdueDecl}'::uuid`,
+        ),
+      )
+    const paidBefore = countOverdue()
+    check(
+      paidBefore === 0,
+      'pagada y vencida: sus vehículos NO están en «Vencido en aduana»',
+      `${overdueDecl} → ${paidBefore} vehículos`,
+    )
+
+    const touched = psql(
+      `select coalesce(string_agg(e.id::text, ','), '')
+         from public.vehicle_expenses e
+        where e.expense_category_id = '${TRIBUTOS_CATEGORY_ID}'::uuid
+          and e.deleted_at is null
+          and e.vehicle_id in (select vehicle_id
+                                 from public.customs_declaration_vehicles
+                                where declaration_id = '${overdueDecl}'::uuid
+                                  and removed_at is null)`,
+    )
+    try {
+      psql(
+        `update public.vehicle_expenses set deleted_at = now()
+          where id in (select unnest(string_to_array('${touched}', ',')::uuid[]))`,
+      )
+      const unpaid = countOverdue()
+      check(
+        unpaid > 0,
+        'sin el gasto de tributos, esos mismos vehículos SÍ entran al grupo',
+        `${paidBefore} → ${unpaid} vehículos`,
+      )
+      // Y la partición sigue cerrando con la DUI impaga: el vehículo se mueve
+      // de grupo, no desaparece ni se cuenta dos veces.
+      const shifted = await rpc<FactsRow>(
+        owner,
+        'logistics_inbox_facts',
+        inboxArgs(false),
+      )
+      const shiftedCounts = emptyInboxCounts()
+      for (const r of shifted.rows) {
+        shiftedCounts[
+          assignInboxBucket({
+            inChain: r.in_chain,
+            hasNextPhase: r.has_next,
+            isBlocked: r.is_blocked,
+            customsOverdue: r.customs_overdue,
+            shipmentPending: r.shipment_pending,
+          })
+        ] += 1
+      }
+      check(
+        allTotal(shiftedCounts) === scopeTotal,
+        'la partición sigue cerrando con la DUI impaga',
+        `${allTotal(shiftedCounts)} == ${scopeTotal}`,
+      )
+    } finally {
+      try {
+        psql(
+          `update public.vehicle_expenses set deleted_at = null
+            where id in (select unnest(string_to_array('${touched}', ',')::uuid[]))`,
+        )
+        check(
+          countOverdue() === 0,
+          'restaurado el pago, vuelve a salir del grupo',
+          `${touched.split(',').filter(Boolean).length} gastos revividos`,
+        )
+      } catch (e) {
+        check(
+          false,
+          `NO se pudieron restaurar los gastos ${touched}`,
           String(e),
         )
       }

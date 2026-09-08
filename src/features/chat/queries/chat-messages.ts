@@ -21,7 +21,7 @@ export interface GetChatMessagesOptions {
  * Las tres consultas de seguimiento (`events`, `tasks`, `profiles`) están
  * acotadas a los ids de ESTA página — la regla de CLAUDE.md de "acotar una
  * query de seguimiento a los ids de una página ya paginada", mismo idioma
- * que `logistica/queries/operations-board.ts` con `vehicleIds`/`leadIds`.
+ * que `logistica/queries/logistics-vehicles-list.ts` con sus ids de página.
  */
 export async function getChatMessages(
   conversationId: string,

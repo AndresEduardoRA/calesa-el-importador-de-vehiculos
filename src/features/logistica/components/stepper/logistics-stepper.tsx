@@ -86,8 +86,8 @@ function nodeMeta(step: LogisticsStep, daysInCurrentPhase: number | null) {
  * banda — dejar los 12 en gris sin decir nada leería "no arrancó", que es
  * falso.
  *
- * El acordeón vertical que esto reemplazó sigue vivo como `LogisticsStepList`,
- * para el tab "Flujo" del drawer operativo (ver ese archivo).
+ * El acordeón vertical que esto reemplazó (`LogisticsStepList`) sobrevivía solo
+ * para el tab "Flujo" del drawer operativo; G11 retiró el drawer y se lo llevó.
  */
 export function LogisticsStepper({
   steps,

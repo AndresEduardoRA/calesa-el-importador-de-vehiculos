@@ -46,8 +46,8 @@ export default async function CadenaPage({
   // no se inventa una: `change_vehicle_state()` lo gobierna con
   // `vehicle_states.allowed_roles` / `vehicle_state_transitions.allowed_roles`,
   // donde owner y admin siempre pueden. Este booleano espeja esa misma regla,
-  // igual que el `canDrag` del tablero (`operations-board.ts`), y contra el rol
-  // REAL — el mismo criterio con el que se elige la relación de lectura.
+  // igual que el de la Bandeja, y contra el rol REAL — el mismo criterio con el
+  // que se elige la relación de lectura.
   const canAdvance = profile.role === 'admin' || profile.role === 'owner'
 
   return (

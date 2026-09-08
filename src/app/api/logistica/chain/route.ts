@@ -17,8 +17,9 @@ const CHAIN_LAST_PAGE = 50
  * que impide que una fila empatada se duplique o se saltee entre páginas.
  *
  * **Por qué existe esta ruta en vez de un fetch directo a PostgREST**, que es
- * el patrón normal de los `*.client.ts` de esta feature: mismo motivo que
- * `/api/logistica/board-column`. El recorte por asesor no es RLS de
+ * el patrón normal de los `*.client.ts` de esta feature — el mismo motivo por
+ * el que existía `/api/logistica/board-column`, que G11 retiró con el tablero:
+ * el recorte por asesor no es RLS de
  * `vehicles` —esa policy es `USING (deleted_at IS NULL)`— sino de qué relación
  * se lee (`logistics_vehicles_scoped` vs. `logistics_vehicles`), y esa
  * decisión se toma contra el rol REAL en el servidor. Dejársela al browser
@@ -28,7 +29,8 @@ const CHAIN_LAST_PAGE = 50
  *
  * El gate de perspectiva admin/owner lo hace el layout de `(logistica)` para
  * las páginas, pero un route handler no pasa por ese layout: acá se repite con
- * `getCurrentProfile()`, igual que en board-column.
+ * `getCurrentProfile()`. Es hoy el único route handler de la sección que sirve
+ * datos: `/api/logistica/file-url` firma un archivo por id.
  *
  *   Response: { groups, total }  |  { error: string }
  */

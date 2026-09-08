@@ -53,8 +53,8 @@ const PRIMARY_CTA: Record<WorkBucket, string> = {
  *
  * Ningún CTA construye UI nueva: todos navegan a superficies que ya existen
  * — la página del vehículo (cuyo `StateChanger` ya muestra los motivos de
- * bloqueo), el tablero filtrado, y los drawers de embarque y nacionalización
- * vía su param `?open=`.
+ * bloqueo), La cadena filtrada por lote, y las páginas de embarque y de
+ * declaración. Hasta G11 las dos últimas eran drawers detrás de `?open=`.
  */
 export function AdminVehicleCard({
   row,

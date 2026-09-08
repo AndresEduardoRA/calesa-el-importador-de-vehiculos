@@ -102,7 +102,6 @@ export function FilePreviewModal({
   // Reset al cambiar de archivo, derivado DURANTE el render y no en un efecto:
   // limpiar el estado del archivo anterior en un `useEffect` haría que el modal
   // se pintara un frame con la URL del archivo que ya no está seleccionado.
-  // Mismo criterio que la resincronización de `OperationsBoard`.
   const [openedId, setOpenedId] = useState<string | null>(null)
   if (openedId !== documentId) {
     setOpenedId(documentId)

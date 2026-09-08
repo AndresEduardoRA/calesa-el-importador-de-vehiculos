@@ -12,24 +12,6 @@ export interface LogisticsPermissions {
   canConfigStates: boolean
 }
 
-/** Vehículo tal como lo necesita una columna del tablero de operaciones. */
-export interface BoardVehicle {
-  id: string
-  lot: string
-  name: string
-  vin: string | null
-  currentStateId: string
-  /** Desde la última entrada a `currentStateId` en vehicle_state_history, o
-   *  desde `created_at` si nunca pasó por `change_vehicle_state()` (estado
-   *  inicial asignado directo al crear el vehículo). */
-  daysInState: number
-  /** vehicle_documents con status = 'uploaded', esperando revisión. */
-  pendingDocsCount: number
-  /** Asesor "owner" (lead_advisors.access_type = 'owner', no revocado) del
-   *  lead vinculado, si el vehículo tiene uno. null si no aporta señal. */
-  advisorName: string | null
-}
-
 export type ActionResult = { ok?: boolean; error?: string }
 
 // ── Compartido por embarques y nacionalización ──────────────────────────────
@@ -115,6 +97,14 @@ export interface ShipmentListItem {
   destinationPortName: string | null
   eta: string | null
   vehicleCount: number
+}
+
+/** Una página de embarques + el total del filtro, para el subtítulo y el
+ *  «Ver 20 más». Espejo de `CustomsDeclarationsPage`, que es de donde G11 copió
+ *  el patrón al paginar esta lista (§E.5). */
+export interface ShipmentsPage {
+  items: ShipmentListItem[]
+  total: number
 }
 
 export interface ShipmentDetail {

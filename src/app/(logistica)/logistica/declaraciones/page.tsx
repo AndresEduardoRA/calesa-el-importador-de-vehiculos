@@ -1,11 +1,11 @@
 import Link from 'next/link'
+import { permanentRedirect } from 'next/navigation'
 import { FileStack } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterBar } from '@/components/ui/filter-bar'
 import { boliviaToday } from '@/lib/dates'
 import {
   NewCustomsDeclarationButton,
-  CustomsOpenDrawer,
   CustomsTable,
 } from '@/features/logistica/components'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
@@ -14,7 +14,6 @@ import {
   getCustomsDeclarationsListData,
 } from '@/features/logistica/queries/customs'
 import { getLogisticsCatalogs } from '@/features/logistica/queries/catalogs'
-import { getBoardPhaseStates } from '@/features/logistica/queries/board-states'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,11 +21,13 @@ export const dynamic = 'force-dynamic'
  * `Declaraciones` (§B.6). Desde G8 el listado es una **tabla** y el detalle es
  * una **página** (`declaraciones/[id]`), no un drawer.
  *
- * ⚠ `?open=<id>` sigue vivo a propósito: lo emiten cuatro productores fuera de
- * esta pantalla y migrarlos es un commit propio, todavía pendiente. Hasta
- * entonces `CustomsOpenDrawer` mantiene el drawer alcanzable para los enlaces
- * ya emitidos. Cuando eso se retire, acá va el mismo `permanentRedirect` que
- * `embarques/page.tsx:42-44` y estas dos props desaparecen.
+ * `?open=<id>` es ahora un **308 a la página de detalle**, no un drawer. G11
+ * migró los cuatro productores que lo emitían y borró `CustomsOpenDrawer`; el
+ * redirect queda como red para los enlaces ya emitidos —notificaciones
+ * mandadas, pestañas abiertas, marcadores—. De paso arregla un bug del puente
+ * que se lleva por delante: `CustomsOpenDrawer` resolvía el id contra
+ * `page.items`, o sea contra la PRIMERA página, así que un `?open=` de una DUI
+ * más allá de la fila 20 no abría nada y no decía nada.
  */
 export default async function DeclaracionesPage({
   searchParams,
@@ -39,13 +40,19 @@ export default async function DeclaracionesPage({
   }>
 }) {
   const sp = await searchParams
+
+  // Antes de renderizar nada y contra el param CRUDO, igual que
+  // `embarques/page.tsx` y que `redirectedChainHref` en `logistica/page.tsx`.
+  if (sp.open) {
+    permanentRedirect(`/logistica/declaraciones/${sp.open}`)
+  }
+
   const permissions = await getLogisticsPermissions()
   const limit = Math.max(CUSTOMS_PAGE_SIZE, Number(sp.n) || CUSTOMS_PAGE_SIZE)
 
-  const [page, catalogs, boardStates] = await Promise.all([
+  const [page, catalogs] = await Promise.all([
     getCustomsDeclarationsListData({ q: sp.q, aforo: sp.aforo, limit }),
     getLogisticsCatalogs(),
-    getBoardPhaseStates(),
   ])
 
   // Los dos números del subtítulo son derivados y salen del mismo `case` de
@@ -116,16 +123,6 @@ export default async function DeclaracionesPage({
           )}
         </>
       )}
-
-      <CustomsOpenDrawer
-        list={page.items}
-        canWriteCustoms={permissions.canWriteCustoms}
-        brokers={catalogs.contactCompanies}
-        documentTypes={catalogs.documentTypes}
-        expenseCategories={catalogs.expenseCategories}
-        boardStates={boardStates}
-        {...(sp.open ? { initialSelectedId: sp.open } : {})}
-      />
     </section>
   )
 }
@@ -134,7 +131,7 @@ export default async function DeclaracionesPage({
  *  servidor y no un fetch de cliente: la pantalla tiene 6 filas, no hace falta
  *  el aparato de La cadena. */
 function buildMoreHref(
-  sp: { q?: string; aforo?: string; open?: string },
+  sp: { q?: string; aforo?: string },
   next: number,
 ): string {
   const params = new URLSearchParams()

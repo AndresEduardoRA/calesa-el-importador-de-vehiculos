@@ -27,10 +27,16 @@ export function RetiredPhaseNotice({
   standing,
   currentState,
   daysInState,
+  totalSteps,
 }: {
   standing: ChainStanding
   currentState: VehicleState | null
   daysInState: number | null
+  /** Cuántas fases tiene hoy el recorrido. Sale de `deriveLogisticsSteps()`, o
+   *  sea de `vehicle_states`: son 12 en el seed, pero la pantalla de
+   *  configuración las puede agregar y desactivar, y un número escrito a mano
+   *  acá empezaría a mentir el día que alguien lo haga (G11). */
+  totalSteps: number
 }) {
   if (standing === 'in_chain') {
     return null
@@ -51,7 +57,7 @@ export function RetiredPhaseNotice({
       />
       <p className="min-w-0 text-sm text-(--color-ink-soft)">
         {isRetired
-          ? 'Fase jubilada: sigue siendo logística, pero ya no es una de las 12 del recorrido. Si se reactiva, el vehículo vuelve solo.'
+          ? `Fase jubilada: sigue siendo logística, pero ya no es una de las ${totalSteps} del recorrido. Si se reactiva, el vehículo vuelve solo.`
           : 'Fuera de la cadena logística: este estado no es una fase de importación.'}
       </p>
       {daysInState != null ? (

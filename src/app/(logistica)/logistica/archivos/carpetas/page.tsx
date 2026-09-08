@@ -21,9 +21,9 @@ export const dynamic = 'force-dynamic'
 
 /**
  * El explorador de archivos: carpetas por criterio, un solo nivel, hoja =
- * grilla. Mismo vocabulario de URL que `/logistica/fase/[stateId]` (`?por=`
- * para el criterio, `?page=` para la página), para que toda la sección se
- * navegue igual.
+ * grilla. El vocabulario de URL (`?por=` para el criterio, `?page=` para la
+ * página) lo compartía con el explorador de fases, que G11 retiró; es hoy la
+ * única superficie de carpetas que queda.
  *
  * **Vive acá, no en la raíz de `/logistica/archivos`, desde G9** (§B.7 y
  * §D/G9 del rediseño v2): la raíz pasó a ser la vista por tareas, y esta

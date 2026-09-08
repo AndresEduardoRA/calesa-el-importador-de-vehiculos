@@ -2,22 +2,7 @@ import Link from 'next/link'
 import { permanentRedirect } from 'next/navigation'
 import { CheckCheck, Lock, Truck } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
-import { FilterShell } from '@/components/ui/filters'
-import {
-  OperationsBoard,
-  LogisticsViewSwitch,
-} from '@/features/logistica/components'
 import { InboxGroup } from '@/features/logistica/components/inbox'
-import {
-  buildLogisticsFilterGroups,
-  LOGISTICS_SORT,
-} from '@/features/logistica/lib/logistics-filters'
-import {
-  getLogisticsDrawerContext,
-  type LogisticsDrawerContext,
-} from '@/features/logistica/queries/logistics-drawer-context'
-import { getLogisticsFilterOptions } from '@/features/logistica/queries/logistics-filter-options'
-import { getOperationsBoardData } from '@/features/logistica/queries/operations-board'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import {
   getDailyInbox,
@@ -30,33 +15,15 @@ import type { FilterSearchParams } from '@/lib/filter-params'
 export const dynamic = 'force-dynamic'
 
 /**
- * Base para el link "Ver todos" de una columna del tablero: TODOS los params
- * del filtro activo (q, dias, embarque, aforo, docs, orden…) menos `page` (es
- * otra paginación) y `fase`/`vista` (`OperationsBoard` agrega su propia fase
- * y fuerza `vista=lista`). Así el destino muestra exactamente el mismo
- * conjunto que la columna, nunca un superconjunto.
- */
-function buildVerMasBaseHref(sp: FilterSearchParams): string {
-  const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(sp)) {
-    if (value && key !== 'page' && key !== 'fase' && key !== 'vista') {
-      params.set(key, value)
-    }
-  }
-  params.set('vista', 'lista')
-  return `/logistica?${params.toString()}`
-}
-
-/**
  * ¿Esta visita va a La cadena en vez de renderizarse acá? Devuelve el destino
  * (con la query preservada) o `null`.
  *
- * `sp.vista === 'lista'` se compara contra el param CRUDO y no contra la
- * variable `vista` de abajo, que cae a `'lista'` cuando no hay param: sin ese
- * cuidado, `/logistica` a secas se redirigiría a sí misma en bucle.
+ * Se compara contra el param CRUDO y no contra ninguna variable derivada: si
+ * `vista` cayera a un valor por defecto, `/logistica` a secas se redirigiría a
+ * sí misma en bucle.
  */
 function redirectedChainHref(sp: FilterSearchParams): string | null {
-  if (!sp.q && sp.vista !== 'lista') {
+  if (!sp.q && sp.vista !== 'lista' && sp.vista !== 'tablero') {
     return null
   }
   const params = new URLSearchParams()
@@ -83,9 +50,9 @@ function redirectedChainHref(sp: FilterSearchParams): string | null {
  * panel de filtros sobre una pantalla que promete «esto es todo lo que espera
  * algo tuyo» invita a esconder trabajo sin querer.
  *
- * `?vista=tablero` sigue rindiendo el tablero, con su `FilterShell` intacto:
- * §D/G11 se lo lleva recién cuando G6 y G7 hayan demostrado sus dos
- * reemplazos, y esa ruta es su única entrada.
+ * Desde G11 esta ruta **no renderiza ninguna otra cosa**: el tablero kanban se
+ * retiró y `?vista=tablero`, que era su única entrada, es un 308 más a La
+ * cadena.
  */
 export default async function LogisticaPage({
   searchParams,
@@ -94,24 +61,21 @@ export default async function LogisticaPage({
 }) {
   const sp = await searchParams
 
-  // §A.2: dos de los tres params de esta ruta se mudaron a La cadena, que es
-  // la pantalla que absorbió la lista paginada.
+  // §A.2: los tres params de esta ruta se mudaron a La cadena, que es la
+  // pantalla que absorbió tanto la lista paginada como el agrupado por fase.
   //
   //  · `?q=` — el enlace del inicio de admin a un vehículo concreto
   //    (`admin-alert-display.ts`, `boardHref`). Tiene que seguir llevando al
   //    vehículo, y La cadena lo atiende mejor: además de encontrarlo, lo
   //    muestra en su fase.
-  //  · `?vista=lista` — el que emite «Ver todos» de una columna del tablero.
-  //
-  // `?vista=tablero` NO se redirige: es la única entrada del tablero, y §D/G11
-  // se lo lleva recién cuando G6 y G7 hayan demostrado sus dos reemplazos.
+  //  · `?vista=lista` — el que emitía «Ver todos» de una columna del tablero.
+  //  · `?vista=tablero` — la única entrada que tenía el tablero. G11 lo retiró
+  //    (§A.3: Avanzar individual en la Bandeja + lote en embarque/DUI +
+  //    `StateChanger` para las salidas no lineales), así que este redirect es
+  //    la red para marcadores y pestañas abiertas.
   const redirectTo = redirectedChainHref(sp)
   if (redirectTo) {
     permanentRedirect(redirectTo)
-  }
-
-  if (sp.vista === 'tablero') {
-    return <TableroScreen sp={sp} />
   }
 
   return <BandejaScreen />
@@ -239,81 +203,6 @@ function InboxEmptyState({
           Ver los {data.scopeTotal} de la cadena
         </Link>
       }
-    />
-  )
-}
-
-async function TableroScreen({ sp }: { sp: FilterSearchParams }) {
-  // Las opciones del panel se LANZAN antes de esperar nada más: si se pidieran
-  // recién al renderizar el `FilterShell`, sería un viaje de ida y vuelta de
-  // más.
-  const filterOptionsPromise = getLogisticsFilterOptions()
-  const drawerContext = await getLogisticsDrawerContext()
-  const boardPromise = getOperationsBoardData(sp)
-  const filterOptions = await filterOptionsPromise
-
-  return (
-    <section className="section space-y-6">
-      <PageHeader
-        title="Logística"
-        subtitle="Vehículos en la cadena de importación, por fase, en tablero."
-      />
-
-      <FilterShell
-        storageKey="logistica"
-        searchPlaceholder="Buscar por lote, nombre o VIN…"
-        groups={buildLogisticsFilterGroups(filterOptions)}
-        sort={LOGISTICS_SORT}
-        toolbarExtra={<LogisticsViewSwitch vista="tablero" />}
-      >
-        <Tablero dataPromise={boardPromise} sp={sp} context={drawerContext} />
-      </FilterShell>
-    </section>
-  )
-}
-
-async function Tablero({
-  dataPromise,
-  sp,
-  context,
-}: {
-  dataPromise: ReturnType<typeof getOperationsBoardData>
-  sp: FilterSearchParams
-  context: LogisticsDrawerContext
-}) {
-  const data = await dataPromise
-  const totalVehicles = Object.values(data.totalByState).reduce(
-    (sum, n) => sum + n,
-    0,
-  )
-
-  if (totalVehicles === 0) {
-    return !data.hasAnyAccessibleVehicle ? (
-      <EmptyState
-        icon={<Lock size={32} />}
-        title="Sin acceso a la logística"
-        description="Todavía no tenés vehículos de logística asignados: solo ves el avance de vehículos vinculados a tus clientes o que registraste vos."
-      />
-    ) : (
-      <EmptyState
-        icon={<Truck size={32} />}
-        title="Sin vehículos en esta fase"
-        description="Ajustá los filtros, o esperá a que haya movimiento en la cadena logística."
-      />
-    )
-  }
-
-  return (
-    <OperationsBoard
-      states={data.states}
-      transitions={data.transitions}
-      vehiclesByState={data.vehiclesByState}
-      totalByState={data.totalByState}
-      blockedReasons={data.blockedReasons}
-      canDrag={data.canDrag}
-      onChangeState={changeVehicleStatePhase}
-      verMasBaseHref={buildVerMasBaseHref(sp)}
-      context={context}
     />
   )
 }
