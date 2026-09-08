@@ -2,7 +2,15 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import { computeTransitionBlock } from '../lib/state-transition'
+import {
+  TAX_RECEIPT_DOCUMENT_TYPE_ID,
+  TRIBUTOS_EXPENSE_CATEGORY_ID,
+} from '../lib/tax-payment'
+import {
+  buildBulkTransitionPreview,
+  concurrencyConflict,
+  readLiveVehicleStates,
+} from '../queries/bulk-transition'
 import type {
   ActionResult,
   BulkTransitionApplyInput,
@@ -10,6 +18,25 @@ import type {
   BulkTransitionResultRow,
   BulkTransitionVehicleInput,
 } from '../types'
+
+/**
+ * La lista **y** la página de la declaración. Desde G8 el detalle es una ruta
+ * propia (`/logistica/declaraciones/<id>`), así que revalidar solo la lista
+ * deja la página que el usuario está mirando con datos viejos. Espejo de
+ * `revalidateShipment` en `shipments-actions.ts`.
+ *
+ * Sin id —`removeVehicleFromCustomsDeclaration` solo recibe el de la fila
+ * puente— se revalida el segmento entero con `'layout'`, que alcanza también
+ * al detalle.
+ */
+function revalidateCustoms(declarationId: string | null): void {
+  if (declarationId == null) {
+    revalidatePath('/logistica/declaraciones', 'layout')
+    return
+  }
+  revalidatePath('/logistica/declaraciones')
+  revalidatePath(`/logistica/declaraciones/${declarationId}`)
+}
 
 // Duplicados deliberadamente de shipments-actions.ts / vehiculos/actions/*.ts:
 // un archivo 'use server' solo puede exportar funciones async, así que estos
@@ -72,7 +99,7 @@ export async function createCustomsDeclaration(
     }
     return { error: error.message }
   }
-  revalidatePath('/logistica/declaraciones')
+  revalidateCustoms(null)
   return { ok: true }
 }
 
@@ -101,7 +128,7 @@ export async function updateCustomsDeclaration(
     }
     return { error: error.message }
   }
-  revalidatePath('/logistica/declaraciones')
+  revalidateCustoms(declarationId)
   return { ok: true }
 }
 
@@ -152,7 +179,7 @@ export async function addVehicleToCustomsDeclaration(
     }
     return { error: error.message }
   }
-  revalidatePath('/logistica/declaraciones')
+  revalidateCustoms(declarationId)
   return { ok: true }
 }
 
@@ -196,7 +223,7 @@ export async function removeVehicleFromCustomsDeclaration(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/logistica/declaraciones')
+  revalidateCustoms(null)
   return { ok: true }
 }
 
@@ -232,34 +259,9 @@ export async function allocateCustomsExpense(
   fields: AllocationFields,
   rows: AllocationRow[],
 ): Promise<ActionResult> {
-  const { expenseCategoryId, contactCompanyId, currency, exchangeRateApplied } =
-    fields
-  if (!expenseCategoryId) {
-    return { error: 'La categoría es obligatoria' }
-  }
-  if (!contactCompanyId) {
-    return { error: 'El proveedor es obligatorio' }
-  }
-  if (
-    currency === 'bob' &&
-    (exchangeRateApplied == null || exchangeRateApplied <= 0)
-  ) {
-    return {
-      error: 'El tipo de cambio aplicado es obligatorio en gastos en BOB',
-    }
-  }
-  const expenseDate =
-    fields.expenseDate || new Date().toISOString().slice(0, 10)
-
-  if (rows.length === 0) {
-    return { error: 'La declaración no tiene vehículos activos.' }
-  }
-  const total = rows.reduce((a, r) => a + r.amount, 0)
-  if (rows.some((r) => !(r.amount > 0))) {
-    return { error: 'Cada vehículo debe tener un monto mayor a cero.' }
-  }
-  if (Math.abs(total - fields.targetTotal) > 0.01) {
-    return { error: 'La suma de los montos no coincide con el total.' }
+  const invalid = validateAllocation(fields, rows)
+  if (invalid) {
+    return { error: invalid }
   }
 
   const supabase = await createClient()
@@ -270,150 +272,232 @@ export async function allocateCustomsExpense(
     return { error: 'No autenticado' }
   }
 
+  const error = await insertAllocatedExpenses(
+    supabase,
+    user.id,
+    declarationId,
+    declarationDuiNumber,
+    fields,
+    rows,
+    null,
+  )
+  if (error) {
+    return { error }
+  }
+  revalidateCustoms(declarationId)
+  return { ok: true }
+}
+
+/**
+ * **Registrar pago de tributos** (Decisión 6 del rediseño v2, §D/G8). El pago
+ * de una DUI no tiene columna propia y no la va a tener: se escribe donde ya
+ * vive cada uno de sus tres datos.
+ *
+ * | Dato        | Dónde va                                                     |
+ * | ----------- | ------------------------------------------------------------ |
+ * | Monto       | `vehicle_expenses.amount`, categoría «Tributos aduaneros»     |
+ * | Fecha       | `vehicle_expenses.expense_date`                               |
+ * | Comprobante | `vehicle_documents` del tipo «Comprobante de pago de tributos aduaneros», que ya es requisito **esperado** de la fase 023 |
+ *
+ * Y el `Pagado el <fecha>` de la tabla se DERIVA de eso en
+ * `logistics_customs_tax_status()`. Nada de esto necesita una migración de
+ * esquema, que es justo lo que la investigación de la Decisión 6 concluyó.
+ *
+ * **El orden de escritura y su rollback.** El objeto ya está en el bucket
+ * cuando esta action corre (`uploadCustomsTaxReceipt` lo sube desde el
+ * browser: el `bodySizeLimit` de las server actions es 2 MB). Acá se insertan
+ * primero los documentos y después los gastos, y si los gastos fallan se
+ * borran los documentos recién creados y se devuelve `receiptStoragePath`
+ * para que el cliente saque el objeto. No hay transacción entre las dos
+ * tablas, así que la única garantía posible es esta: no dejar el comprobante
+ * cargado sin la plata que respalda.
+ *
+ * **Un comprobante, N filas.** Es el mismo contrato de `uploadCommonDocument`:
+ * un objeto de Storage compartido por una fila de `vehicle_documents` por
+ * vehículo. Es seguro porque el borrado de documentos es suave y no toca
+ * Storage.
+ *
+ * **El comprobante es opcional.** Sin él el pago se registra igual y la DUI
+ * cuenta como pagada —lo que mueve el plazo es la plata—, y la falta se
+ * muestra en la columna («Falta el comprobante en N de M»). Al revés no: un
+ * comprobante sin monto no paga nada, y por eso no hay forma de registrar
+ * solo el archivo desde acá.
+ */
+export async function registerCustomsTaxPayment(
+  declarationId: string,
+  declarationDuiNumber: string | null,
+  fields: AllocationFields,
+  rows: AllocationRow[],
+  receiptStoragePath: string | null,
+  receiptFile: { name: string; mimeType: string | null; size: number } | null,
+): Promise<ActionResult & { orphanPath?: string }> {
+  if (fields.expenseCategoryId !== TRIBUTOS_EXPENSE_CATEGORY_ID) {
+    return { error: 'Esta acción registra solo tributos aduaneros.' }
+  }
+  const invalid = validateAllocation(fields, rows)
+  if (invalid) {
+    return { error: invalid }
+  }
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+
+  let documentIds: string[] = []
+  if (receiptStoragePath != null) {
+    const { data, error } = await supabase
+      .from('vehicle_documents')
+      .insert(
+        rows.map((r) => ({
+          vehicle_id: r.vehicleId,
+          document_type_id: TAX_RECEIPT_DOCUMENT_TYPE_ID,
+          status: 'uploaded' as const,
+          storage_path: receiptStoragePath,
+          filename: receiptFile?.name ?? null,
+          mime_type: receiptFile?.mimeType ?? null,
+          size_bytes: receiptFile?.size ?? null,
+          uploaded_by: user.id,
+        })),
+      )
+      .select('id')
+    if (error) {
+      return { error: error.message, orphanPath: receiptStoragePath }
+    }
+    documentIds = (data ?? []).map((d) => d.id)
+  }
+
+  const expenseError = await insertAllocatedExpenses(
+    supabase,
+    user.id,
+    declarationId,
+    declarationDuiNumber,
+    fields,
+    rows,
+    receiptStoragePath,
+  )
+  if (expenseError) {
+    // Rollback: el comprobante ya no respalda ningún gasto. Se borra DURO y no
+    // suave porque estas filas nacieron hace un instante y nadie las vio.
+    if (documentIds.length > 0) {
+      await supabase.from('vehicle_documents').delete().in('id', documentIds)
+    }
+    return {
+      error: expenseError,
+      ...(receiptStoragePath != null ? { orphanPath: receiptStoragePath } : {}),
+    }
+  }
+
+  revalidateCustoms(declarationId)
+  return { ok: true }
+}
+
+/** Las validaciones comunes a las dos imputaciones. `null` = todo bien. */
+function validateAllocation(
+  fields: AllocationFields,
+  rows: AllocationRow[],
+): string | null {
+  const { expenseCategoryId, contactCompanyId, currency, exchangeRateApplied } =
+    fields
+  if (!expenseCategoryId) {
+    return 'La categoría es obligatoria'
+  }
+  if (!contactCompanyId) {
+    return 'El proveedor es obligatorio'
+  }
+  if (
+    currency === 'bob' &&
+    (exchangeRateApplied == null || exchangeRateApplied <= 0)
+  ) {
+    return 'El tipo de cambio aplicado es obligatorio en gastos en BOB'
+  }
+  if (rows.length === 0) {
+    return 'La declaración no tiene vehículos activos.'
+  }
+  if (rows.some((r) => !(r.amount > 0))) {
+    return 'Cada vehículo debe tener un monto mayor a cero.'
+  }
+  const total = rows.reduce((a, r) => a + r.amount, 0)
+  if (Math.abs(total - fields.targetTotal) > 0.01) {
+    return 'La suma de los montos no coincide con el total.'
+  }
+  return null
+}
+
+/** El insert de gastos, uno por vehículo. Devuelve el mensaje de error o
+ *  `null`. La nota deja explícito el origen, para que se entienda al mirar la
+ *  ficha del vehículo. */
+async function insertAllocatedExpenses(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  declarationId: string,
+  declarationDuiNumber: string | null,
+  fields: AllocationFields,
+  rows: AllocationRow[],
+  receiptStoragePath: string | null,
+): Promise<string | null> {
+  const { currency, exchangeRateApplied } = fields
+  const expenseDate =
+    fields.expenseDate || new Date().toISOString().slice(0, 10)
+  const total = rows.reduce((a, r) => a + r.amount, 0)
   const note = `Nacionalización: declaración ${declarationDuiNumber ?? declarationId} (total ${currency.toUpperCase()} ${total.toFixed(2)} entre ${rows.length} vehículo(s)).`
 
   const { error } = await supabase.from('vehicle_expenses').insert(
     rows.map((r) => ({
       vehicle_id: r.vehicleId,
-      expense_category_id: expenseCategoryId,
+      expense_category_id: fields.expenseCategoryId,
       kind: 'external' as const,
-      contact_company_id: contactCompanyId,
+      contact_company_id: fields.contactCompanyId,
       currency,
       amount: r.amount,
       exchange_rate_applied: currency === 'bob' ? exchangeRateApplied : null,
       expense_date: expenseDate,
+      // El vínculo gasto↔comprobante es una columna y no una inferencia. Es la
+      // diferencia con el flete de embarques, que se reconoce por el prefijo
+      // de la nota porque no tiene dónde guardarlo.
+      ...(receiptStoragePath != null
+        ? { receipt_storage_path: receiptStoragePath }
+        : {}),
       notes: note,
-      created_by: user.id,
+      created_by: userId,
     })),
   )
-  if (error) {
-    return { error: error.message }
-  }
-  revalidatePath('/logistica/declaraciones')
-  return { ok: true }
+  return error?.message ?? null
 }
 
 /**
  * Previsualiza un cambio de estado en lote SIN ejecutar nada, para los
- * vehículos activos de la declaración. Idéntico a
- * `previewShipmentTransition` (mismo `computeTransitionBlock` compartido) —
- * duplicado en vez de importado porque cada action revalida su propia ruta y
- * un archivo `'use server'` solo puede exportar funciones async.
+ * vehículos de la declaración. El cuerpo vive en
+ * `queries/bulk-transition#buildBulkTransitionPreview`, compartido con
+ * embarques.
+ *
+ * Antes de G8 esto era una copia de `previewShipmentTransition` que se quedó
+ * atrás: G7 le agregó a la de embarques la relectura de la fase actual y esta
+ * siguió tomando `fromStateId` del insumo del cliente, con el mismo nombre y
+ * el mismo comentario en los dos lados. Compartir el cuerpo es lo que impide
+ * que vuelva a pasar.
  */
 export async function previewCustomsTransition(
   vehicles: BulkTransitionVehicleInput[],
   toStateId: string,
 ): Promise<BulkTransitionPreviewRow[]> {
-  if (vehicles.length === 0) {
-    return []
-  }
   const supabase = await createClient()
-  const vehicleIds = vehicles.map((v) => v.id)
-  const fromStateIds = [
-    ...new Set(
-      vehicles.flatMap((v) => (v.currentStateId ? [v.currentStateId] : [])),
-    ),
-  ]
-
-  const [
-    { data: transitions },
-    { data: requirements },
-    { data: approvedDocs },
-  ] = await Promise.all([
-    fromStateIds.length > 0
-      ? supabase
-          .from('vehicle_state_transitions')
-          .select('from_state_id, to_state_id')
-          .in('from_state_id', fromStateIds)
-          .eq('to_state_id', toStateId)
-      : Promise.resolve({
-          data: [] as { from_state_id: string; to_state_id: string }[],
-        }),
-    supabase
-      .from('vehicle_state_requirements')
-      .select('document_type_id, document_type:document_types(name)')
-      .eq('state_id', toStateId)
-      .eq('is_blocking', true),
-    supabase
-      .from('vehicle_documents')
-      .select('vehicle_id, document_type_id')
-      .in('vehicle_id', vehicleIds)
-      .eq('status', 'approved')
-      .is('deleted_at', null),
-  ])
-
-  const transitionsFrom = new Map<string, Set<string>>()
-  for (const t of transitions ?? []) {
-    const set = transitionsFrom.get(t.from_state_id) ?? new Set<string>()
-    set.add(t.to_state_id)
-    transitionsFrom.set(t.from_state_id, set)
-  }
-
-  const requirementsByState = new Map<
-    string,
-    { document_type_id: string; name: string }[]
-  >()
-  const reqList = (requirements ?? []).map((r) => {
-    const docType = Array.isArray(r.document_type)
-      ? r.document_type[0]
-      : r.document_type
-    return {
-      document_type_id: r.document_type_id,
-      name: docType?.name ?? 'Documento',
-    }
-  })
-  if (reqList.length > 0) {
-    requirementsByState.set(toStateId, reqList)
-  }
-
-  const approvedByVehicle = new Map<string, Set<string>>()
-  for (const row of approvedDocs ?? []) {
-    const set = approvedByVehicle.get(row.vehicle_id) ?? new Set<string>()
-    set.add(row.document_type_id)
-    approvedByVehicle.set(row.vehicle_id, set)
-  }
-
-  // `fromStateId` viaja para que `BulkStateChangeModal` pueda pasárselo al
-  // apply, pero acá sale del insumo del cliente y no de una relectura: la
-  // guarda de concurrencia contra la BD la implementó G7 del lado de embarques
-  // (`applyShipmentTransition`) y la hereda G8 cuando reescriba esta pantalla.
-  // `applyCustomsTransition` todavía no la mira, así que el campo es inerte:
-  // no cambia ningún comportamiento de hoy.
-  return vehicles.map((v) => {
-    if (!v.currentStateId) {
-      return {
-        vehicleId: v.id,
-        lot: v.lot,
-        name: v.name,
-        currentStateName: v.currentStateName,
-        fromStateId: null,
-        blocked: true,
-        reason: 'El vehículo no tiene un estado actual.',
-      }
-    }
-    const reason = computeTransitionBlock({
-      fromStateId: v.currentStateId,
-      toStateId,
-      transitionsFrom,
-      requirementsByState,
-      approvedTypeIds: approvedByVehicle.get(v.id) ?? new Set<string>(),
-    })
-    return {
-      vehicleId: v.id,
-      lot: v.lot,
-      name: v.name,
-      currentStateName: v.currentStateName,
-      fromStateId: v.currentStateId,
-      blocked: reason != null,
-      reason,
-    }
-  })
+  return buildBulkTransitionPreview(supabase, vehicles, toStateId)
 }
 
 /**
  * Ejecuta el cambio de estado SOLO para los vehículos que el usuario decidió
- * avanzar. Idéntico a `applyShipmentTransition` — ver esa función para el
- * razonamiento completo.
+ * avanzar (ya filtrados fuera de esta función, tras ver el preview). Una nota
+ * para todo el lote, no una por vehículo.
+ *
+ * **La guarda de concurrencia** vive en `queries/bulk-transition`
+ * (`concurrencyConflict`), la misma que usa `applyShipmentTransition` — no una
+ * segunda. Hasta G8 esta action recibía `fromStateId` y ni lo miraba, así que
+ * dos pestañas sobre el mismo vehículo podían moverlo hacia atrás en silencio
+ * cuando la arista inversa existe en el grafo.
  */
 export async function applyCustomsTransition(
   vehicles: BulkTransitionApplyInput[],
@@ -422,7 +506,27 @@ export async function applyCustomsTransition(
 ): Promise<BulkTransitionResultRow[]> {
   const supabase = await createClient()
   const results: BulkTransitionResultRow[] = []
+  if (vehicles.length === 0) {
+    return results
+  }
+
+  const liveById = await readLiveVehicleStates(
+    supabase,
+    vehicles.map((v) => v.id),
+  )
+
   for (const v of vehicles) {
+    const conflict = concurrencyConflict(liveById.get(v.id), v.fromStateId)
+    if (conflict) {
+      results.push({
+        vehicleId: v.id,
+        lot: v.lot,
+        name: v.name,
+        ok: false,
+        error: conflict,
+      })
+      continue
+    }
     const { error } = await supabase.rpc('change_vehicle_state', {
       p_vehicle_id: v.id,
       p_to_state_id: toStateId,
@@ -437,6 +541,8 @@ export async function applyCustomsTransition(
     })
   }
   revalidatePath('/logistica')
-  revalidatePath('/logistica/declaraciones')
+  // 'layout' alcanza también a `/logistica/declaraciones/<id>`: esta action no
+  // recibe el id de la declaración (su firma la comparte con embarques).
+  revalidatePath('/logistica/declaraciones', 'layout')
   return results
 }

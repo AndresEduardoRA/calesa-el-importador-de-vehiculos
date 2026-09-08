@@ -832,14 +832,20 @@ física: sumá dos o tres días al plazo.`
 - `recinto` ✅ `customs_declarations.customs_warehouse`.
 - `Sin número todavía` / `Sin recinto asignado` ✅ ambas columnas son nullable.
 - ⚠ **El orden por plazo se afirma en la prosa del subtítulo y no hay ningún
-  control de orden** en la pantalla. Si el orden es fijo, va en el `ORDER BY`
-  de la query y se dice; si se quiere configurable, falta el control.
+  control de orden** en la pantalla. ✅ **Fijo**, en el `ORDER BY`
+  (`tax_due_date ASC NULLS LAST, id`; el desempate por `id` lo exige `.range()`,
+  §E.5). Al implementarlo apareció que **el prototipo se contradice con su
+  propio subtítulo**: dibuja la DUI pagada (`2026-C-104588`) quinta, pero es la
+  que tiene el plazo más antiguo de las seis. Gana la regla escrita, así que en
+  la pantalla real sale primera.
 - ⚠ **`Pagado el 12 jul`** implica un estado de pago de tributos que **no
   encontré**: `customs_declarations` tiene `tax_due_date` pero **ninguna
-  columna de pago**. `Registrar pago` y `Cerrar DUI` no tienen hoy dónde
-  escribir. Es el único cambio de esquema que esta pantalla necesita, y no está
-  en el alcance de la decisión #2 (que habla de requisitos documentales). Ver
-  §F.
+  columna de pago**. ✅ **Resuelto en G8 sin agregar la columna** (Decisión 6):
+  se deriva de los `vehicle_expenses` de categoría «Tributos aduaneros», con la
+  condición escrita una sola vez en el `case` de
+  `logistics_customs_tax_status()`. `Cerrar DUI` pasó a ser el avance en lote
+  fuera de la fase `023`, que es lo único implementable sin columna de cierre y
+  lo que operativamente significa cerrar una DUI.
 
 ## B.7 · Archivos → `/logistica/archivos`
 
@@ -1384,22 +1390,59 @@ tres**:
 
 - **Depende de**: G0.
 
-### G8 · 🟡 Declaraciones
+### G8 · ✅ Declaraciones — hecha (2026-09-07), con dos desvíos
 
-- **Toca**: `declaraciones/page.tsx` y `[id]/page.tsx`;
-  `components/customs-table.tsx` (nuevo); retira `customs-card.tsx` y
-  `CustomsDrawer`. **Conserva `TaxDueBadge`** (lo usa el resumen del vehículo).
-- **Retira en el mismo commit**: `/logistica/nacionalizacion` y su `?open=`,
-  con redirects.
-- **Terminado cuando**: `/logistica/nacionalizacion?open=<id>` redirige; las 6
-  filas muestran su acción contextual correcta; **el bug de contraste de
-  `AFORO_STYLE` no se copió** a la tabla nueva (usar `-ink`, §B.6); y
-  `Registrar pago` deja registrado el pago de tributos —comprobante en
-  `vehicle_documents`, monto y fecha en `vehicle_expenses` de categoría
-  «Tributos aduaneros»— de forma que la columna `Plazo de tributos` pueda
-  mostrar `Pagado el <fecha>` **derivándolo** de esos gastos, **sin ninguna
-  migración** (Decisión 6).
+- **Toca**: `declaraciones/page.tsx` y `[id]/page.tsx` (nueva);
+  `components/customs-table.tsx` y `components/customs-page/` (nuevos);
+  `lib/tax-payment.ts` y `lib/aforo.ts` (nuevos);
+  `queries/customs-tax-status.ts`, `queries/bulk-transition.ts`,
+  `queries/entity-vehicle-readiness.ts`, `queries/customs-vehicle-readiness.ts`
+  (nuevos); `queries/customs.ts`, `queries/nav-badges.ts`,
+  `actions/customs-actions.ts`, `actions/shipments-actions.ts`.
+  **Conserva `TaxDueBadge`** (lo usa el resumen del vehículo).
+- **Terminado**: las 6 filas muestran su acción contextual correcta
+  (`Cargar número` · `Cerrar DUI` · `Registrar pago` · `Ver plazos`, en ese
+  orden de precedencia); el bug de contraste de `AFORO_STYLE` **no se copió** y
+  además se cerró en las dos copias que sobrevivían a G8 y G11
+  (`lib/aforo.ts`); `Registrar pago` escribe el comprobante en
+  `vehicle_documents` y el monto y la fecha en `vehicle_expenses`, y la columna
+  `Plazo de tributos` muestra `Pagado el <fecha>` derivándolo de esos gastos;
+  `applyCustomsTransition` hereda la guarda de concurrencia de G7, ahora
+  compartida en un solo módulo.
 - **Depende de**: G7 (comparte `EntityVehiclesPanel` con checkbox).
+
+Dos cosas salieron distintas de lo planeado, y quedan acá porque **G9 y G11
+las heredan**:
+
+1. **La retirada no entró en este commit.** El censo de `?open=` dio **cuatro**
+   productores vivos y los cuatro arman el href con template literal
+   (interpolan solo el id; el prefijo de ruta es literal estático en cada uno):
+   `admin-alert-display.ts:129` (`customsHref()`, con 3 call sites),
+   `logistics-metrics.ts:625`, `vehicle-page/belongs-to-card.tsx:56` e
+   `inbox-buckets.ts:340` —este último lo agregó G6 y ya apunta a
+   `/logistica/declaraciones`, pero sigue usando `?open=`—. Se pasó a revisión
+   antes de borrar. Hasta que se resuelva, `CustomsDrawer`, `customs-card.tsx`,
+   `queries/customs-detail.client.ts` y `/logistica/nacionalizacion` **siguen
+   en pie**, y `?open=` sigue abriendo el drawer; `CustomsOpenDrawer` es el
+   puente que lo mantiene alcanzable sin dibujar ninguna lista.
+   `customs-card.tsx` ya no se renderiza y sobrevive solo porque exporta
+   `TaxDueBadge`.
+2. **G8 llevó migración**, contra lo que decía la lista de «Fases con
+   migración» de abajo. **La Decisión 6 se respeta al pie: cero columnas
+   nuevas, cero tablas nuevas.** Lo que la migración agrega son dos funciones
+   `SECURITY INVOKER` que agregan datos que ya existían
+   (`20260908100000_customs_tax_status.sql`). El motivo no fue el `Pagado el
+…` de la fila —eso sí se podía derivar en TypeScript— sino el **conteo de
+   vencidas**: el badge de la sidebar y el subtítulo contaban por fecha, y con
+   la columna nueva habrían contado como vencidas filas que la pantalla muestra
+   pagadas. Hacerlo exacto a cualquier N sin traer la tabla a la app es
+   agregación en SQL, o sea el patrón de la Decisión 7. De paso resolvió dos
+   cosas más: el recorte del asesor lo aplica la misma RLS que recorta las
+   filas (sin una segunda definición de quién ve qué), y la condición de
+   «pagada» queda en **un solo `case`** en vez de repartida entre la tabla, el
+   detalle y el badge.
+   La red es `pnpm verify:customs-tax`, que compara el RPC contra un oráculo
+   SQL independiente y ejerce los cinco bordes.
 
 ### G9 · 🟡 Archivos por tareas
 
@@ -1446,13 +1489,14 @@ tres**:
 ```
 G0 ─┬─ G4 ── G6 ─┐
     │            ├─ G11   (última: retira el tablero)
-    ├─ G7 ── G8 ─┘
+    ├─ G7 ── G8 ─┘        (G8 dejó pendiente la retirada de ?open=)
     ├─ G5
     ├─ G10
     └─ G1 ── G2 ── G3 ── G9
 ```
 
-**Fases con migración**: G1 (enum, sola en su archivo), G3 (datos).
+**Fases con migración**: G1 (enum, sola en su archivo), G3 (datos) y **G8**
+(dos funciones `SECURITY INVOKER`, sin cambios de esquema — ver su nota 2).
 **Fase bloqueada por una decisión de negocio**: G3 (§C.3).
 **Fase de riesgo alto**: G2 (un bloqueante de más traba producción) y G6 (la
 query más pesada).

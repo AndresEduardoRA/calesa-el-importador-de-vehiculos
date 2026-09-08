@@ -3,7 +3,11 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { boliviaToday } from '@/lib/dates'
-import { computeTransitionBlock } from '../lib/state-transition'
+import {
+  buildBulkTransitionPreview,
+  concurrencyConflict,
+  readLiveVehicleStates,
+} from '../queries/bulk-transition'
 import type {
   ActionResult,
   BulkTransitionApplyInput,
@@ -337,136 +341,19 @@ export async function markShipmentArrived(
 }
 
 /**
- * Previsualiza un cambio de estado en lote SIN ejecutar nada: para cada
- * vehículo activo del embarque, determina si la transición a `toStateId`
- * pasaría — mismas reglas que `change_vehicle_state()` en lo que se puede
- * anticipar sin llamarlo (transición configurada + requisitos documentales
- * bloqueantes; ver `computeTransitionBlock`, compartido con el tablero).
- * No repite la validación de rol: esta acción ya está detrás de
- * `canWriteShipments` en la UI.
+ * Previsualiza un cambio de estado en lote SIN ejecutar nada, para los
+ * vehículos del embarque. El cuerpo vive en
+ * `queries/bulk-transition#buildBulkTransitionPreview`, compartido con
+ * declaraciones: hasta G8 estaba copiado en las dos features y las dos copias
+ * divergieron sin que nada lo delatara. No repite la validación de rol: esta
+ * acción ya está detrás de `canWriteShipments` en la UI.
  */
 export async function previewShipmentTransition(
   vehicles: BulkTransitionVehicleInput[],
   toStateId: string,
 ): Promise<BulkTransitionPreviewRow[]> {
-  if (vehicles.length === 0) {
-    return []
-  }
   const supabase = await createClient()
-  const vehicleIds = vehicles.map((v) => v.id)
-
-  // La fase actual se RELEE de la BD en vez de confiar en el `currentStateId`
-  // que mandó el cliente: entre que la página se renderizó y el usuario abrió
-  // el modal pudieron pasar minutos, y otra pestaña pudo mover el vehículo.
-  // Acotado a los ids de esta selección, que ya es un subconjunto de una
-  // página.
-  const { data: liveStates } = await supabase
-    .from('vehicles')
-    .select('id, current_state_id')
-    .in('id', vehicleIds)
-  const liveStateById = new Map(
-    (liveStates ?? []).map((v) => [v.id, v.current_state_id]),
-  )
-  const fromStateOf = (v: BulkTransitionVehicleInput): string | null =>
-    liveStateById.get(v.id) ?? null
-
-  const fromStateIds = [
-    ...new Set(
-      vehicles.flatMap((v) => {
-        const from = fromStateOf(v)
-        return from ? [from] : []
-      }),
-    ),
-  ]
-
-  const [
-    { data: transitions },
-    { data: requirements },
-    { data: approvedDocs },
-  ] = await Promise.all([
-    fromStateIds.length > 0
-      ? supabase
-          .from('vehicle_state_transitions')
-          .select('from_state_id, to_state_id')
-          .in('from_state_id', fromStateIds)
-          .eq('to_state_id', toStateId)
-      : Promise.resolve({
-          data: [] as { from_state_id: string; to_state_id: string }[],
-        }),
-    supabase
-      .from('vehicle_state_requirements')
-      .select('document_type_id, document_type:document_types(name)')
-      .eq('state_id', toStateId)
-      .eq('is_blocking', true),
-    supabase
-      .from('vehicle_documents')
-      .select('vehicle_id, document_type_id')
-      .in('vehicle_id', vehicleIds)
-      .eq('status', 'approved')
-      .is('deleted_at', null),
-  ])
-
-  const transitionsFrom = new Map<string, Set<string>>()
-  for (const t of transitions ?? []) {
-    const set = transitionsFrom.get(t.from_state_id) ?? new Set<string>()
-    set.add(t.to_state_id)
-    transitionsFrom.set(t.from_state_id, set)
-  }
-
-  const requirementsByState = new Map<
-    string,
-    { document_type_id: string; name: string }[]
-  >()
-  const reqList = (requirements ?? []).map((r) => {
-    const docType = Array.isArray(r.document_type)
-      ? r.document_type[0]
-      : r.document_type
-    return {
-      document_type_id: r.document_type_id,
-      name: docType?.name ?? 'Documento',
-    }
-  })
-  if (reqList.length > 0) {
-    requirementsByState.set(toStateId, reqList)
-  }
-
-  const approvedByVehicle = new Map<string, Set<string>>()
-  for (const row of approvedDocs ?? []) {
-    const set = approvedByVehicle.get(row.vehicle_id) ?? new Set<string>()
-    set.add(row.document_type_id)
-    approvedByVehicle.set(row.vehicle_id, set)
-  }
-
-  return vehicles.map((v) => {
-    const fromStateId = fromStateOf(v)
-    if (!fromStateId) {
-      return {
-        vehicleId: v.id,
-        lot: v.lot,
-        name: v.name,
-        currentStateName: v.currentStateName,
-        fromStateId: null,
-        blocked: true,
-        reason: 'El vehículo no tiene un estado actual.',
-      }
-    }
-    const reason = computeTransitionBlock({
-      fromStateId,
-      toStateId,
-      transitionsFrom,
-      requirementsByState,
-      approvedTypeIds: approvedByVehicle.get(v.id) ?? new Set<string>(),
-    })
-    return {
-      vehicleId: v.id,
-      lot: v.lot,
-      name: v.name,
-      currentStateName: v.currentStateName,
-      fromStateId,
-      blocked: reason != null,
-      reason,
-    }
-  })
+  return buildBulkTransitionPreview(supabase, vehicles, toStateId)
 }
 
 /**
@@ -477,21 +364,9 @@ export async function previewShipmentTransition(
  * sigue siendo la fuente de verdad aunque el preview haya dicho que sí (pudo
  * cambiar algo entre medio).
  *
- * **La guarda de concurrencia.** `change_vehicle_state()` no tiene token de
- * concurrencia optimista: valida contra el estado que encuentra, no contra el
- * que el llamante creía. Con dos pestañas sobre el mismo vehículo eso da dos
- * finales, y el segundo es el malo:
- *
- *  · si la arista inversa NO existe, el RPC falla con «Transición no permitida
- *    entre esos estados» — cierto pero indescifrable para quien lo lee;
- *  · si SÍ existe (el grafo no es una línea: «En patio» tiene 6 salidas), el
- *    RPC **acepta** y mueve el vehículo hacia atrás, en silencio.
- *
- * Por eso el apply reverifica contra la BD el `fromStateId` que vio el preview
- * y no llama al RPC si cambió. Es una comprobación de UI, no un candado: entre
- * el `select` y el `rpc` sigue habiendo una ventana. Cierra el caso real —una
- * persona con dos pestañas— y deja el resto donde ya estaba, en el rechazo del
- * servidor.
+ * **La guarda de concurrencia** vive en `queries/bulk-transition`
+ * (`concurrencyConflict`), compartida con declaraciones — ver ahí por qué
+ * hace falta y por qué es una comprobación de UI y no un candado.
  */
 export async function applyShipmentTransition(
   vehicles: BulkTransitionApplyInput[],
@@ -504,36 +379,20 @@ export async function applyShipmentTransition(
     return results
   }
 
-  const { data: liveStates } = await supabase
-    .from('vehicles')
-    .select(
-      'id, current_state_id, current_state:vehicle_states!vehicles_current_state_fk(name)',
-    )
-    .in(
-      'id',
-      vehicles.map((v) => v.id),
-    )
-  const liveById = new Map(
-    (liveStates ?? []).map((v) => {
-      const state = Array.isArray(v.current_state)
-        ? v.current_state[0]
-        : v.current_state
-      return [
-        v.id,
-        { stateId: v.current_state_id, stateName: state?.name ?? null },
-      ]
-    }),
+  const liveById = await readLiveVehicleStates(
+    supabase,
+    vehicles.map((v) => v.id),
   )
 
   for (const v of vehicles) {
-    const live = liveById.get(v.id)
-    if (live && live.stateId !== v.fromStateId) {
+    const conflict = concurrencyConflict(liveById.get(v.id), v.fromStateId)
+    if (conflict) {
       results.push({
         vehicleId: v.id,
         lot: v.lot,
         name: v.name,
         ok: false,
-        error: `Otro usuario ya lo movió a «${live.stateName ?? 'otra fase'}». No se tocó.`,
+        error: conflict,
       })
       continue
     }

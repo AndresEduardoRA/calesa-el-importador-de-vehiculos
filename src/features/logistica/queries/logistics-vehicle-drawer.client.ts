@@ -11,6 +11,7 @@ import type {
   VehicleDocumentRequirement,
   VehicleDocumentRow,
 } from '@/features/vehiculos/queries/vehicle-logistics'
+import type { AforoChannel } from '../types'
 import type { VehicleState, VehicleStateHistory } from '@/types/database'
 
 /** Mismo bucket y TTL que `getVehicleLogisticsData` server-side: el checklist
@@ -70,7 +71,7 @@ export interface LogisticsVehicleDrawerData {
   activeDeclaration: {
     id: string
     duiNumber: string | null
-    aforoChannel: string | null
+    aforoChannel: AforoChannel | null
     taxDueDate: string | null
     brokerName: string | null
   } | null
@@ -435,7 +436,7 @@ export async function fetchLogisticsVehicleDrawer(
       ? {
           id: declarationRow.id,
           duiNumber: declarationRow.dui_number,
-          aforoChannel: declarationRow.aforo_channel,
+          aforoChannel: declarationRow.aforo_channel as AforoChannel | null,
           taxDueDate: declarationRow.tax_due_date,
           brokerName: broker?.name ?? null,
         }

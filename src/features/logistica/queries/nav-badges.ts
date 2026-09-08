@@ -2,8 +2,8 @@ import 'server-only'
 
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
-import { boliviaToday } from '@/lib/dates'
 import { getChainSummary } from './chain-summary'
+import { getOverdueDeclarationsCount } from './customs-tax-status'
 import { getDailyInboxCounts } from './daily-inbox'
 import type { LogisticsFilters } from '../lib/logistics-filters'
 
@@ -25,24 +25,24 @@ export interface LogisticsNavBadges {
   chain: number | null
   /** Embarques visibles. */
   shipments: number | null
-  /** Declaraciones con el plazo de tributos vencido. */
+  /** Declaraciones con el plazo de tributos vencido y sin pagar. */
   overdueDeclarations: number | null
 }
 
 /**
  * Los números de la sidebar de logística.
  *
- * **Ninguno se filtra en TypeScript, y no es por comodidad.** El conteo de la
- * cadena sale de `logistics_chain_summary()`, que es `SECURITY INVOKER` sobre
- * `logistics_vehicles(_scoped)`; los otros dos son `count: 'exact', head: true`
- * sobre tablas cuya RLS ya recorta por `can_access_vehicle_logistics()`
- * (squash, `shipments: leer` y `customs_declarations: leer`). Un asesor ve sus
- * números sin que acá haya una sola línea que lo decida — que es lo mismo que
- * hace el resto del módulo, y la única forma de que el badge no contradiga a la
- * pantalla que abre.
+ * **Ninguno se filtra en TypeScript, y no es por comodidad.** Los conteos de
+ * la cadena y de declaraciones salen de `logistics_chain_summary()` y de
+ * `logistics_customs_overdue_count()`, las dos `SECURITY INVOKER`; el de
+ * embarques es un `count: 'exact', head: true` sobre una tabla cuya RLS ya
+ * recorta por `can_access_vehicle_logistics()` (squash, `shipments: leer`). Un
+ * asesor ve sus números sin que acá haya una sola línea que lo decida — que es
+ * lo mismo que hace el resto del módulo, y la única forma de que el badge no
+ * contradiga a la pantalla que abre.
  *
- * Ninguno manda una lista de ids: dos son `head: true` (no traen filas) y el
- * tercero viaja por POST. Ver §E.5.
+ * Ninguno manda una lista de ids: uno es `head: true` (no trae filas) y los
+ * otros dos viajan por POST. Ver §E.5.
  *
  * `cache()` porque el layout de `(logistica)` corre en **cada** página de la
  * sección: sin esto, entrar a `/logistica/cadena` pagaría el agregado dos
@@ -70,22 +70,20 @@ export const getLogisticsNavBadges = cache(
       getDailyInboxCounts(),
       getChainSummary(NO_FILTERS),
       supabase.from('shipments').select('id', { count: 'exact', head: true }),
-      // "Vencida" es puramente por fecha: `customs_declarations` no tiene
-      // columna de pagado, así que el número no se limpia al pagar. Es la
-      // misma semántica que ya muestra `CustomsCard`; G8 la vuelve derivable
-      // de `vehicle_expenses` (Decisión 6).
-      supabase
-        .from('customs_declarations')
-        .select('id', { count: 'exact', head: true })
-        .not('tax_due_date', 'is', null)
-        .lt('tax_due_date', boliviaToday()),
+      // "Vencida" es vencida Y TODAVÍA SIN PAGAR desde G8. El pago no vive en
+      // `customs_declarations` (no hay columna, y la Decisión 6 decidió que no
+      // la haya): se deriva de `vehicle_expenses` en
+      // `logistics_customs_tax_status()`, y este número sale de la MISMA regla
+      // que pinta cada fila de la tabla. Por eso el badge no puede decir "3
+      // vencidas" mientras una de esas tres muestra `Pagado el 12 jul`.
+      getOverdueDeclarationsCount(supabase),
     ])
 
     return {
       inbox: inbox?.visibleTotal ?? null,
       chain: summary.reduce((n, row) => n + row.vehicleCount, 0),
       shipments: shipments.error ? null : (shipments.count ?? 0),
-      overdueDeclarations: overdue.error ? null : (overdue.count ?? 0),
+      overdueDeclarations: overdue,
     }
   },
 )

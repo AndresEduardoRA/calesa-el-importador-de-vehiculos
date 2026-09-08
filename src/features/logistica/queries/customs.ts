@@ -6,14 +6,24 @@ import { escapeLikePattern } from '@/lib/search-pattern'
 import type {
   AforoChannel,
   CustomsDeclarationDetail,
-  CustomsDeclarationListItem,
+  CustomsDeclarationsPage,
   EntityVehicleRow,
 } from '../types'
+import {
+  getDeclarationsTaxStatus,
+  getOverdueDeclarationsCount,
+} from './customs-tax-status'
 
 export interface CustomsDeclarationsListFilters {
   q?: string | undefined
   aforo?: string | undefined
+  /** Cuántas filas mostrar. El «Ver 20 más» del pie sube este número. */
+  limit?: number | undefined
 }
+
+/** Tamaño de página del listado. El prototipo dibuja 6 filas, así que con los
+ *  datos de hoy el pie no aparece nunca. */
+export const CUSTOMS_PAGE_SIZE = 20
 
 /**
  * Declaraciones aduaneras visibles para el caller. La RLS de
@@ -24,15 +34,24 @@ export interface CustomsDeclarationsListFilters {
  */
 export async function getCustomsDeclarationsListData(
   filters: CustomsDeclarationsListFilters,
-): Promise<CustomsDeclarationListItem[]> {
+): Promise<CustomsDeclarationsPage> {
   const supabase = await createClient()
+  const limit = filters.limit ?? CUSTOMS_PAGE_SIZE
 
   let query = supabase
     .from('customs_declarations')
     .select(
       'id, dui_number, aforo_channel, accepted_at, tax_due_date, customs_warehouse, broker:contact_companies(name)',
+      { count: 'exact' },
     )
+    // El orden es FIJO y es el que el subtítulo afirma («ordenadas por el plazo
+    // de tributos»); no hay control de orden en la pantalla. El desempate por
+    // `id` no es decorativo: sin un ORDER BY total, dos filas con el mismo
+    // `tax_due_date` alternan de página y el «Ver 20 más» duplica o saltea
+    // (§E.5, la misma lección que La cadena).
     .order('tax_due_date', { ascending: true, nullsFirst: false })
+    .order('id', { ascending: true })
+    .range(0, limit - 1)
 
   if (filters.q) {
     const nq = escapeLikePattern(normalizeSearch(filters.q))
@@ -42,29 +61,35 @@ export async function getCustomsDeclarationsListData(
     query = query.eq('aforo_channel', filters.aforo)
   }
 
-  const { data: declarations } = await query
+  const [{ data: declarations, count }, overdue] = await Promise.all([
+    query,
+    getOverdueDeclarationsCount(supabase),
+  ])
   const rows = declarations ?? []
   if (rows.length === 0) {
-    return []
+    return { items: [], total: count ?? 0, overdue }
   }
 
-  const declarationIds = rows.map((d) => d.id)
-  const { data: counts } = await supabase
-    .from('customs_declaration_vehicles')
-    .select('declaration_id')
-    .in('declaration_id', declarationIds)
-    .is('removed_at', null)
+  // Acotado a los ids de ESTA página, como manda la regla del proyecto para
+  // toda query de seguimiento. Además viaja por POST, así que el techo de la
+  // línea de request ni siquiera está en el camino.
+  const taxByDeclaration = await getDeclarationsTaxStatus(
+    rows.map((d) => d.id),
+    supabase,
+  )
 
-  const countByDeclaration = new Map<string, number>()
-  for (const row of counts ?? []) {
-    countByDeclaration.set(
-      row.declaration_id,
-      (countByDeclaration.get(row.declaration_id) ?? 0) + 1,
-    )
-  }
-
-  return rows.map((d) => {
+  const items = rows.map((d) => {
     const broker = Array.isArray(d.broker) ? d.broker[0] : d.broker
+    const tax = taxByDeclaration.get(d.id) ?? {
+      declarationId: d.id,
+      taxDueDate: d.tax_due_date,
+      activeVehicles: 0,
+      paidVehicles: 0,
+      lastPaymentDate: null,
+      amountUsd: null,
+      vehiclesWithReceipt: 0,
+      status: 'sin-vehiculos' as const,
+    }
     return {
       id: d.id,
       duiNumber: d.dui_number,
@@ -73,9 +98,15 @@ export async function getCustomsDeclarationsListData(
       taxDueDate: d.tax_due_date,
       brokerName: broker?.name ?? null,
       customsWarehouse: d.customs_warehouse,
-      vehicleCount: countByDeclaration.get(d.id) ?? 0,
+      // El conteo de vehículos ya no es una segunda query: sale del mismo
+      // `active_vehicles` del RPC, así que la columna «Vehículos» y el
+      // denominador de «2 de 3 pagados» son literalmente el mismo número.
+      vehicleCount: tax.activeVehicles,
+      tax,
     }
   })
+
+  return { items, total: count ?? items.length, overdue }
 }
 
 export async function getCustomsDeclarationDetail(
@@ -86,7 +117,7 @@ export async function getCustomsDeclarationDetail(
   const { data: declaration } = await supabase
     .from('customs_declarations')
     .select(
-      'id, dui_number, aforo_channel, accepted_at, tax_due_date, broker_company_id, customs_warehouse, notes',
+      'id, dui_number, aforo_channel, accepted_at, tax_due_date, broker_company_id, customs_warehouse, notes, broker:contact_companies(name)',
     )
     .eq('id', declarationId)
     .maybeSingle()
@@ -124,6 +155,10 @@ export async function getCustomsDeclarationDetail(
     ]
   })
 
+  const broker = Array.isArray(declaration.broker)
+    ? declaration.broker[0]
+    : declaration.broker
+
   return {
     id: declaration.id,
     duiNumber: declaration.dui_number,
@@ -131,6 +166,7 @@ export async function getCustomsDeclarationDetail(
     acceptedAt: declaration.accepted_at,
     taxDueDate: declaration.tax_due_date,
     brokerCompanyId: declaration.broker_company_id,
+    brokerName: broker?.name ?? null,
     customsWarehouse: declaration.customs_warehouse,
     notes: declaration.notes,
     vehicles,

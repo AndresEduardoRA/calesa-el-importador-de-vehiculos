@@ -1,29 +1,15 @@
 import { Pencil } from 'lucide-react'
 import { fmtDate } from '@/lib/utils'
+import { aforoBadgeClass, aforoDotVar, aforoLabel } from '../../lib/aforo'
 import type { CustomsDeclarationDetail } from '../../types'
 
-const AFORO_LABEL: Record<string, string> = {
-  green: 'Verde — levante directo',
-  yellow: 'Amarillo — revisión documental',
-  red: 'Rojo — reconocimiento físico',
-}
-
-const AFORO_STYLE: Record<string, React.CSSProperties> = {
-  green: {
-    color: 'var(--color-pine)',
-    background: 'var(--color-pine-soft)',
-    borderColor: 'transparent',
-  },
-  yellow: {
-    color: 'var(--color-copper-dark)',
-    background: 'var(--color-copper-soft)',
-    borderColor: 'transparent',
-  },
-  red: {
-    color: 'var(--color-rust)',
-    background: 'var(--color-rust-soft)',
-    borderColor: 'transparent',
-  },
+/** La glosa larga del canal. La etiqueta corta y los colores vienen de
+ *  `lib/aforo.ts`: la copia que este archivo tenía pintaba el texto con el hue
+ *  base del tema y se caía por debajo de 4.5:1 en oscuro (§B.6). */
+const AFORO_GLOSS: Record<string, string> = {
+  green: 'levante directo',
+  yellow: 'revisión documental',
+  red: 'reconocimiento físico',
 }
 
 function Row({ label, value }: { label: string; value: string | null }) {
@@ -50,8 +36,14 @@ export function ResumenTab({
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         {declaration.aforoChannel ? (
-          <span className="badge" style={AFORO_STYLE[declaration.aforoChannel]}>
-            {AFORO_LABEL[declaration.aforoChannel] ?? declaration.aforoChannel}
+          <span className={aforoBadgeClass(declaration.aforoChannel)}>
+            <span
+              aria-hidden
+              className="size-[6px] shrink-0 rounded-full"
+              style={{ background: aforoDotVar(declaration.aforoChannel) }}
+            />
+            {aforoLabel(declaration.aforoChannel)} —{' '}
+            {AFORO_GLOSS[declaration.aforoChannel]}
           </span>
         ) : (
           <span className="badge">Sin canal de aforo</span>

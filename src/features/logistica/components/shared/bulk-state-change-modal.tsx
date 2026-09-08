@@ -44,6 +44,7 @@ export function BulkStateChangeModal({
   onApplied,
   presetToStateId,
   scopeLabel = 'activos',
+  warning,
 }: {
   open: boolean
   onClose: () => void
@@ -66,6 +67,13 @@ export function BulkStateChangeModal({
   presetToStateId?: string | undefined
   /** Cómo llamar al conjunto sobre el que se valida: `activos`, `seleccionados`. */
   scopeLabel?: string
+  /** Advertencia de la feature, mostrada arriba del preview. **No bloquea**:
+   *  existe para los hechos que el servidor no frena pero conviene decir —el
+   *  caso que la estrenó es cerrar una DUI con los tributos sin pagar, donde
+   *  el comprobante es un requisito `is_blocking = false` de la fase y
+   *  `change_vehicle_state()` deja pasar el lote igual (§C.4). Fabricar acá un
+   *  bloqueo que la BD no tiene sería mentir sobre lo que va a ocurrir. */
+  warning?: string | undefined
 }) {
   const router = useRouter()
   const [step, setStep] = useState<Step>('select')
@@ -241,6 +249,11 @@ export function BulkStateChangeModal({
 
         {effectiveStep === 'preview' && !previewLoading && (
           <>
+            {warning && (
+              <p className="rounded-lg border border-(--color-rust-ink)/40 bg-(--color-rust-soft) px-2.5 py-2 text-xs text-(--color-rust-ink)">
+                {warning}
+              </p>
+            )}
             <p className="text-sm">
               <span className="font-semibold text-(--color-pine-ink)">
                 {eligibleCount}

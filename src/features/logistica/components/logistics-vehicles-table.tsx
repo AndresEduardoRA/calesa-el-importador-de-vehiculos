@@ -10,21 +10,10 @@ import {
 } from '@/components/ui/visited'
 import { useVisitedSnapshot } from '@/lib/visited-store'
 import type { VehicleState } from '@/types/database'
+import { aforoLabel, aforoTextClass } from '../lib/aforo'
+import type { AforoChannel } from '../types'
 import type { LogisticsVehicleRow } from '../queries/logistics-vehicles-list'
 import { DocumentsProgressMeter } from '@/components/ui/documents-progress-meter'
-
-const AFORO_LABEL: Record<string, string> = {
-  green: 'Verde',
-  yellow: 'Amarillo',
-  red: 'Rojo',
-}
-
-/** Mismos tres colores que `customs-card.tsx` (canal de aforo). */
-const AFORO_STYLE: Record<string, React.CSSProperties> = {
-  green: { color: 'var(--color-pine)' },
-  yellow: { color: 'var(--color-copper-dark)' },
-  red: { color: 'var(--color-rust)' },
-}
 
 /**
  * Lista paginada de `/logistica`: la vista por defecto. Presentacional pura
@@ -128,12 +117,12 @@ export function LogisticsVehiclesTable({
       cell: (row) =>
         row.activeDeclarationAforo ? (
           <span
-            className="flex items-center gap-1"
-            style={AFORO_STYLE[row.activeDeclarationAforo]}
+            className={`flex items-center gap-1 ${aforoTextClass(
+              row.activeDeclarationAforo as AforoChannel,
+            )}`}
           >
             <FileStack size={14} />
-            {AFORO_LABEL[row.activeDeclarationAforo] ??
-              row.activeDeclarationAforo}
+            {aforoLabel(row.activeDeclarationAforo as AforoChannel)}
           </span>
         ) : (
           <span className="text-(--color-ink-faint)">—</span>

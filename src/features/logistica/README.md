@@ -101,10 +101,15 @@ logistica/
     ├── shipment-card.tsx · shipments-list-client.tsx · shipment-form-modal.tsx · new-shipment-button.tsx
     ├── shipment-page/            #   shipment-detail-client (dueño de selección y modales),
     │                             #   shipment-data-card, next-action-card, prorate-freight-modal
-    ├── customs-card.tsx · customs-list-client.tsx · customs-form-modal.tsx · new-customs-button.tsx
-    ├── customs-drawer/           #   resumen-tab, vehiculos-tab (sobre EntityVehiclesPanel), allocate-expense-modal
+    ├── customs-table.tsx · customs-form-modal.tsx · new-customs-button.tsx
+    ├── customs-page/             #   customs-detail-client (dueño de selección y modales),
+    │                             #   customs-data-card, next-action-card, allocate-expense-modal
+    ├── customs-card.tsx · customs-open-drawer.tsx · customs-drawer/
+    │                             #   ⚠ los tres mueren juntos en la retirada de ?open= (ver abajo).
+    │                             #   `customs-card.tsx` ya no se renderiza; sigue en el árbol solo
+    │                             #   porque exporta TaxDueBadge, que consume el drawer del vehículo
     ├── shared/                   #   BulkStateChangeModal, CommonDocumentModal, EntityVehiclesPanel —
-    │                             #   usados por shipment-page/ Y customs-drawer/, ver sección de abajo
+    │                             #   usados por shipment-page/ Y customs-page/, ver sección de abajo
     │                             #   + entity-vehicles-selection (useEntitySelection, la selección múltiple)
     │                             #   + VehiclePhaseLine — fase + días, que consumen leads y cotizaciones
     └── index.ts
@@ -134,7 +139,8 @@ de pestañas (`LogisticaSubNav`), que ya no se renderiza.
 (logistica)/logistica/cadena/page.tsx                            La cadena (vehículos agrupados por fase)
 (logistica)/logistica/donde-esta/page.tsx                        ¿Dónde está? (búsqueda + respuesta)
 (logistica)/logistica/embarques/page.tsx                         lista de embarques
-(logistica)/logistica/declaraciones/page.tsx                     lista de declaraciones (la reescribe G8)
+(logistica)/logistica/declaraciones/page.tsx                     tabla de declaraciones
+(logistica)/logistica/declaraciones/[id]/page.tsx                detalle de una declaración
 (logistica)/logistica/medicion/page.tsx                          panel de métricas (lo reescribe G10)
 (logistica)/logistica/vehiculo/[id]/page.tsx                     detalle completo de un vehículo — sin ítem de nav, es detalle
 (logistica)/logistica/fase/[stateId]/page.tsx                    carpeta nivel 2 (drill-down del tablero)
@@ -145,7 +151,7 @@ de pestañas (`LogisticaSubNav`), que ya no se renderiza.
 (logistica)/logistica/archivos/tipo/[documentTypeId]/page.tsx    hoja por tipo de documento
 
 (logistica)/logistica/panel/page.tsx                             308 → /logistica/medicion
-(logistica)/logistica/nacionalizacion/page.tsx                   308 → /logistica/declaraciones (preserva ?open=)
+(logistica)/logistica/nacionalizacion/page.tsx                   308 → /logistica/declaraciones (preserva ?open=, que todavía abre el drawer)
 
 api/logistica/board-column/route.ts   GET — pagina una columna del tablero ("Cargar más")
 api/logistica/chain/route.ts          GET — pagina La cadena ("Cargar 20 más")
@@ -965,13 +971,23 @@ el resumen de un embarque con naviera asignada ve el campo en blanco (`—`),
 mismo comportamiento ya documentado para `vehicle_expenses.contact_company_name`
 en la ficha del vehículo.
 
-## Nacionalización
+## Declaraciones (nacionalización)
 
-`src/app/(logistica)/logistica/nacionalizacion/page.tsx` →
-`getCustomsDeclarationsListData` → `CustomsListClient` (grid de
-`CustomsCard` + un único `CustomsDrawer` fuera del `.map()`, con `selected`
-— mismo esqueleto que embarques, sobre `components/shared/`, ver sección de
-arriba). Entrada propia en `LogisticaSubNav` (`/logistica/nacionalizacion`).
+`src/app/(logistica)/logistica/declaraciones/page.tsx` →
+`getCustomsDeclarationsListData` → `CustomsTable` (server component, 6
+columnas), y `declaraciones/[id]/page.tsx` → `CustomsDetailClient`, sobre
+`components/shared/` — mismo esqueleto que la página de embarque de G7.
+
+⚠ **`?open=` todavía abre el drawer viejo.** La retirada de `CustomsDrawer`,
+`customs-card.tsx` y `queries/customs-detail.client.ts` está pendiente de un
+commit propio, porque hay **cuatro** productores del deep link fuera de esta
+pantalla y migrarlos hay que contarlos de nuevo en el commit que retira, no
+heredarlos: `dashboard/lib/admin-alert-display.ts:129` (`customsHref()`, con 3
+call sites), `queries/logistics-metrics.ts:625` (`DeadlinesCard`),
+`components/vehicle-page/belongs-to-card.tsx:56` y
+`lib/inbox-buckets.ts:340` (este último lo agregó G6 y ya apunta a la ruta
+nueva, pero sigue usando `?open=`). Mientras tanto `CustomsOpenDrawer`
+mantiene el drawer alcanzable y **no dibuja ninguna lista**.
 
 **Por qué es una pantalla propia y no el tablero filtrado.** El diseño
 original (`docs/logistica/00-diseno-modulo.md`, §7) describía el "panel de
@@ -982,21 +998,46 @@ como entidad propia (número de DUI, canal de aforo, plazo de pago,
 despachante), que **no es un estado de `vehicle_states`** — es un dato
 estructurado sobre un grupo de vehículos, igual que un embarque. El tablero
 (`/logistica`) sigue existiendo tal cual y sigue siendo el lugar para ver
-_en qué fase_ está un vehículo; `/logistica/nacionalizacion` es donde se
-opera la DUI en sí. No se construyó un tablero nuevo — se reusó el patrón
-card+drawer+componentes compartidos, que es la parte del diseño original que
-sí seguía aplicando ("no otro tablero").
+_en qué fase_ está un vehículo; `/logistica/declaraciones` es donde se
+opera la DUI en sí. No se construyó un tablero nuevo — se reusaron los
+componentes compartidos, que es la parte del diseño original que sí seguía
+aplicando ("no otro tablero").
 
-### La card
+### La tabla
 
-Mínima: número de DUI, **canal de aforo con color** (verde=`pine`,
-amarillo=`copper`, rojo=`rust` — es el dato que primero se mira, según el
-prompt), despachante, cantidad de vehículos, y el **plazo de pago de
-tributos con urgencia visible** (`TaxDueBadge` en `customs-card.tsx`): rojo
-si vencido o vence en ≤1 día, ámbar si vence en ≤3 días, neutro si falta
-más. No hay columna "pagado" en `customs_declarations` (el pago en sí es un
-`vehicle_expense`, fuera de esta tabla) — la urgencia se calcula sobre
-`tax_due_date` nomás, siempre que esté cargada, no solo cuando ya venció.
+Seis columnas —`Declaración` (con el recinto de sub-línea) · `Despachante` ·
+`Aforo` · `Vehículos` · `Plazo de tributos` · `Siguiente`— y **una acción
+contextual por fila**, que decide `customsRowAction()` en
+`lib/tax-payment.ts`, en este orden de precedencia:
+
+| Estado de la fila             | Acción           | Variante     | Permiso            |
+| ----------------------------- | ---------------- | ------------ | ------------------ |
+| sin `dui_number`              | `Cargar número`  | secundaria   | `canWriteCustoms`  |
+| tributos `pagado`             | `Cerrar DUI`     | secundaria   | `canWriteCustoms`  |
+| plazo vencido o venciendo hoy | `Registrar pago` | **primaria** | `canWriteExpenses` |
+| el resto                      | `Ver plazos`     | secundaria   | ninguno            |
+
+Sin el permiso que la acción pide, la celda queda **vacía** y la tabla se
+mantiene (§E.4). `Ver plazos` sobrevive siempre porque es navegación, no una
+escritura. Las cuatro son enlaces al detalle; el verbo lo cumple la tarjeta
+`Siguiente acción` de esa página, igual que en embarques.
+
+El aforo se dibuja con `lib/aforo.ts` (`badge badge-pine|badge-copper|
+badge-rust`, o `badge` pelado sin canal) y **no** con el `AFORO_STYLE`
+copiado que tenía el bug de contraste.
+
+**El orden es fijo**: `tax_due_date ASC NULLS LAST, id`. El desempate por
+`id` no es decorativo — sin un ORDER BY total, dos filas empatadas alternan
+de página y el «Ver 20 más» duplica o saltea (§E.5). Nota: el prototipo dibuja
+la DUI pagada quinta, pero su propio subtítulo dice «ordenadas por el plazo de
+tributos» y esa DUI tiene el plazo más antiguo de las seis; **gana la regla
+escrita**, así que acá sale primera.
+
+El plazo se redacta con `taxDueLabel()`, que comparte con el detalle los
+umbrales de `TaxDueBadge` (rojo si vencido o vence mañana, aviso hasta 3 días,
+gris después) y agrega una sub-línea para los casos que el prototipo no
+dibuja: `Parcial: 2 de 3 pagados`, `Falta el comprobante en N de M`,
+`Sin vehículos amparados`.
 
 ### Alta, edición y asignación
 
@@ -1021,13 +1062,94 @@ vive en `addVehicleToCustomsDeclaration`/`removeVehicleFromCustomsDeclaration`
 
 ### Operaciones masivas
 
-**Cargar tributos/gastos (`allocate-expense-modal.tsx`)**: genera N filas de
-`vehicle_expenses` (`kind='external'`), monto **individual por vehículo**,
-sin reparto equitativo por defecto — ver la justificación completa en
-"Componentes compartidos", arriba. Precarga el proveedor con el despachante
-de la declaración si tiene uno asignado (sigue editable: el pago de
-tributos en sí a veces va directo a la Aduana). Valida que la suma cuadre
-con el total antes de permitir confirmar, cliente y servidor.
+**Registrar pago / Cargar gasto (`customs-page/allocate-expense-modal.tsx`)**:
+un solo modal con dos modos. Genera N filas de `vehicle_expenses`, monto
+**individual por vehículo**, sin reparto equitativo por defecto — ver la
+justificación completa en "Componentes compartidos", arriba. Precarga el
+proveedor con el despachante de la declaración si tiene uno asignado (sigue
+editable: el pago de tributos en sí a veces va directo a la Aduana). Valida
+que la suma cuadre con el total antes de permitir confirmar, cliente y
+servidor.
+
+En modo `tributos` la categoría queda fijada en «Tributos aduaneros» y se
+puede adjuntar el comprobante — ver "El pago de tributos" abajo.
+
+### El pago de tributos, y por qué no hay columna de pago
+
+`customs_declarations` **no tiene** columna de pago, y la Decisión 6 del
+rediseño v2 decidió que no la tenga: los tributos se calculan **por vehículo**
+(GA, IVA e ICE según CIF, cilindrada y antigüedad), así que un total por DUI
+es una **suma derivada**. Guardarlo lo duplicaría y lo dejaría
+desincronizado en cuanto cambie la lista de vehículos amparados. Es lo que el
+`COMMENT` de la tabla venía diciendo: «los tributos y honorarios del
+despachante en `vehicle_expenses`».
+
+| Dato        | Dónde vive                                                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monto       | `vehicle_expenses.amount`, categoría «Tributos aduaneros» (`e2000000-…-011`)                                                                |
+| Fecha       | `vehicle_expenses.expense_date`                                                                                                             |
+| Comprobante | `vehicle_documents` tipo «Comprobante de pago de tributos aduaneros» (`e1000000-…-010`), que ya era requisito **esperado** de la fase `023` |
+
+**La condición de «pagada» vive en UN solo lugar**, y ese lugar es SQL: el
+`case` de `logistics_customs_tax_status()`
+(`20260908100000_customs_tax_status.sql`).
+
+> Una DUI cuenta como **pagada** cuando **cada uno** de sus vehículos activos
+> visibles tiene al menos un `vehicle_expenses` vivo (`deleted_at IS NULL`) de
+> esa categoría. La fecha es la **máxima** `expense_date` de esos gastos: el
+> día en que el último vehículo quedó cubierto.
+
+Está en SQL por dos razones, y la segunda es la que obliga: **escala** (en
+TypeScript sería un `.in()` de seguimiento sin cota, el 414 de §E.5) y **una
+sola definición** — la tabla, el detalle y el badge de la sidebar leen
+`status`; ninguno lo recalcula. Por eso el badge no puede decir «3 vencidas»
+mientras una de esas tres filas muestra `Pagado el 12 jul`. El TypeScript solo
+mapea `status` a copy, en `lib/tax-payment.ts`.
+
+Los tres bordes, resueltos en el `case` y no en la UI:
+
+- **Cobertura parcial** (2 de 3) → `parcial`, **nunca** `pagado`: la DUI sigue
+  expuesta a mora y la fila sigue ofreciendo `Registrar pago`.
+- **DUI sin vehículos** → `sin-vehiculos`, nunca `pagado`. El guard
+  (`active_vehicles > 0`) es explícito porque un «para todo» sobre el conjunto
+  vacío es verdadero por vacuidad: sin él una DUI vacía se pintaría pagada y
+  **saldría del conteo de vencidas en silencio**.
+- **Monto sin comprobante** → pagada igual (lo que mueve el plazo es la plata,
+  y es el único de los dos que tiene fecha y monto); la falta se dice en la
+  sub-línea. **Comprobante sin monto** → NO pagada: `vehicle_documents` no
+  tiene ni monto ni fecha de pago.
+
+Dos pagos sobre el mismo vehículo se agrupan primero por vehículo: cuentan una
+vez para la cobertura, suman monto, y la fecha es la mayor.
+
+`SECURITY INVOKER` no es decorativo: la RLS de `customs_declaration_vehicles`
+y la de `vehicle_expenses` recortan solas, así que un asesor con alcance
+parcial ve **su** denominador y **su** monto, con la misma definición que
+recorta las filas — el monto nunca delata vehículos que no le tocan.
+Consecuencia declarada: con visibilidad parcial «pagado» significa «lo tuyo
+está pagado». Hoy es inalcanzable, el layout no deja entrar asesores (§E.3).
+
+**El camino de escritura** (`registerCustomsTaxPayment`, en
+`actions/customs-actions.ts`): el `File` vive en el estado del modal hasta
+confirmar (capa 1 de las cuatro de `CLAUDE.md`: cancelar no deja nada en el
+bucket); al confirmar el browser sube **solo el objeto**
+(`uploadCustomsTaxReceipt`, porque el `bodySizeLimit` de las server actions es
+2 MB) y la action escribe las dos tablas en orden —documentos, después
+gastos— y borra los documentos recién creados si los gastos fallan,
+devolviendo el `path` para que el cliente saque el objeto (capa 2). No hay
+transacción entre las dos tablas: la única garantía posible es no dejar el
+comprobante cargado sin la plata que lo respalda.
+
+**Dos permisos, no uno**: el gasto pide `logistics.expense.write` y el
+comprobante `logistics.document.write`. Sin el segundo el campo de archivo no
+se ofrece y el pago se registra igual.
+
+La red es **`pnpm verify:customs-tax`** (`scripts/verify-customs-tax.ts`):
+compara el `status` del RPC contra un oráculo SQL escrito a mano, registra un
+pago por el mismo camino que la action bajo el JWT del owner, y ejerce los
+cinco bordes —parcial, dos pagos, DUI vacía, monto sin comprobante,
+comprobante sin monto— más owner vs. asesor. Restaura todo y verifica que las
+tres tablas vuelven a la línea de base.
 
 **Documento común (la DUI o el MIC/DTA)**: igual que embarques —
 `CommonDocumentModal` compartido, sube una vez, genera N filas de
@@ -1035,10 +1157,30 @@ con el total antes de permitir confirmar, cliente y servidor.
 `customs/{declarationId}/...`). El borrado es suave desde `20260801120001`,
 así que no hay riesgo de romper referencias compartidas.
 
-**Cambio de fase en lote**: idéntico a embarques (`BulkStateChangeModal`
-compartido) — preview sin mutar, elegir elegibles, aplicar y reportar
-vehículo por vehículo, una sola nota para el lote. Las fases ofrecidas son
-las mismas `getBoardPhaseStates()` del tablero.
+**Cambio de fase en lote, y `Cerrar DUI`**: idéntico a embarques
+(`BulkStateChangeModal` compartido) — preview sin mutar, elegir elegibles,
+aplicar y reportar vehículo por vehículo, una sola nota para el lote. Las
+fases ofrecidas son las mismas `getBoardPhaseStates()` del tablero.
+
+`Cerrar DUI` **es esa misma puerta**: cerrar una declaración es sacar sus
+vehículos de «En nacionalización». No hay columna de cierre en
+`customs_declarations` y la Decisión 6 dejó escrito que si alguna vez hace
+falta un «cerrado el …» que no sea derivable, se decide entonces. El destino
+no se cablea a la fase `023`: sale de `nextBoardPhase()`, así que sigue al
+grafo de transiciones. Con los tributos sin pagar el modal **avisa y no
+bloquea** —el comprobante es requisito `is_blocking = false` de `023`
+(`02_catalogos.sql:152`), así que `change_vehicle_state()` deja pasar el lote
+igual—; fabricar acá un bloqueo que la BD no tiene sería mentir sobre lo que
+va a ocurrir (§C.4). Ese aviso es la prop `warning` de `BulkStateChangeModal`.
+
+**La guarda de concurrencia optimista** la comparten las dos features desde
+G8: `queries/bulk-transition.ts` tiene la relectura del estado vivo
+(`readLiveVehicleStates`), el comparador (`concurrencyConflict`) y el cuerpo
+del preview (`buildBulkTransitionPreview`). Antes estaba copiada, y las copias
+divergieron: G7 le agregó a embarques la relectura de la fase actual y la de
+declaraciones siguió tomando `fromStateId` del insumo del cliente, con el
+mismo nombre y el mismo comentario en los dos lados. Las dos actions quedan
+como envoltorios que solo difieren en su `revalidatePath`.
 
 ### Permisos
 
@@ -1456,14 +1598,19 @@ quedan anotados para quien decida atacarlos:
   40k leads, ~410ms de 433ms en una columna del tablero es ese scan). No es
   indexable (`= ANY (hashed SubPlan)`): si se vuelve cuello de botella real,
   la vía es optimizar `can_access_lead()` en sí, no un índice acá.
-- **Bug menor encontrado al documentar, sin corregir acá**:
-  `customs-card.tsx`'s `AFORO_STYLE` pinta el texto del canal de aforo con
-  el hue base del tema (`var(--color-pine)`, `var(--color-rust)`, etc.) en
-  vez del token `-ink` correspondiente. Es una violación de la regla de
-  contraste de `CLAUDE.md` ("un hue del tema como color de TEXTO va con su
-  token `-ink`") — el hue base no conmuta con el modo oscuro y cae por
-  debajo de 4.5:1 de contraste ahí. `shipment-card.tsx` no tiene este
-  problema.
+- **~~Bug de contraste de `AFORO_STYLE`~~ — corregido en G8.** El mapa de
+  colores del aforo estaba copiado en **cuatro** archivos y las cuatro copias
+  pintaban el TEXTO con el hue base del tema (`var(--color-pine)`,
+  `var(--color-rust)`, `var(--color-copper-dark)`) en vez del token `-ink`:
+  el hue base no conmuta con el modo oscuro y cae por debajo de 4.5:1. Ahora
+  hay una sola fuente, `lib/aforo.ts` (`aforoLabel` / `aforoBadgeClass` /
+  `aforoTextClass` / `aforoDotVar`), y la consumen la tabla nueva,
+  `logistics-vehicles-table.tsx`, `vehicle-drawer/resumen-tab.tsx` y
+  `customs-drawer/resumen-tab.tsx`. La quinta copia,
+  `dashboard/lib/admin-alert-display.ts:23`, **no** se unificó a propósito:
+  sus etiquetas son otras («Aforo verde», no «Verde») porque van dentro de
+  una frase. La única copia que queda con el bug es la de `customs-card.tsx`,
+  que ya no se renderiza y muere con la retirada.
 
 ## Puntos de extensión
 

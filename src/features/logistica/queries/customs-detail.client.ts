@@ -19,7 +19,7 @@ export async function fetchCustomsDeclarationDetail(
   const { data: declaration } = await supabase
     .from('customs_declarations')
     .select(
-      'id, dui_number, aforo_channel, accepted_at, tax_due_date, broker_company_id, customs_warehouse, notes',
+      'id, dui_number, aforo_channel, accepted_at, tax_due_date, broker_company_id, customs_warehouse, notes, broker:contact_companies(name)',
     )
     .eq('id', declarationId)
     .maybeSingle()
@@ -64,6 +64,11 @@ export async function fetchCustomsDeclarationDetail(
     acceptedAt: declaration.accepted_at,
     taxDueDate: declaration.tax_due_date,
     brokerCompanyId: declaration.broker_company_id,
+    brokerName:
+      (Array.isArray(declaration.broker)
+        ? declaration.broker[0]
+        : declaration.broker
+      )?.name ?? null,
     customsWarehouse: declaration.customs_warehouse,
     notes: declaration.notes,
     vehicles,

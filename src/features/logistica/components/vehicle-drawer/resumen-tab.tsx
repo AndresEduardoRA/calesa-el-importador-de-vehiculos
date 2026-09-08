@@ -2,21 +2,9 @@ import { AlertTriangle, FileStack, Lock, Ship, UserRound } from 'lucide-react'
 import { StatePill } from '@/components/ui/ui'
 import { fmtDate } from '@/lib/dates'
 import type { LogisticsVehicleDrawerData } from '../../queries/logistics-vehicle-drawer.client'
+import { aforoLabel, aforoTextClass } from '../../lib/aforo'
 import { TaxDueBadge } from '../customs-card'
 import { DocumentsProgressMeter } from '@/components/ui/documents-progress-meter'
-
-/** Mismos tres colores que `customs-card.tsx` (canal de aforo) — ver esa
- *  nota en `logistics-vehicles-table.tsx`, mismo criterio de duplicación. */
-const AFORO_LABEL: Record<string, string> = {
-  green: 'Verde',
-  yellow: 'Amarillo',
-  red: 'Rojo',
-}
-const AFORO_COLOR: Record<string, string> = {
-  green: 'var(--color-pine)',
-  yellow: 'var(--color-copper-dark)',
-  red: 'var(--color-rust)',
-}
 
 function Row({
   icon,
@@ -148,14 +136,11 @@ export function LogisticsDrawerResumenTab({
                   </span>
                   {detail.activeDeclaration.aforoChannel && (
                     <span
-                      className="text-xs font-semibold"
-                      style={{
-                        color:
-                          AFORO_COLOR[detail.activeDeclaration.aforoChannel],
-                      }}
+                      className={`text-xs font-semibold ${aforoTextClass(
+                        detail.activeDeclaration.aforoChannel,
+                      )}`}
                     >
-                      {AFORO_LABEL[detail.activeDeclaration.aforoChannel] ??
-                        detail.activeDeclaration.aforoChannel}
+                      {aforoLabel(detail.activeDeclaration.aforoChannel)}
                     </span>
                   )}
                 </span>

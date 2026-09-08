@@ -7,32 +7,52 @@ import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { boliviaToday } from '@/lib/dates'
-import { allocateCustomsExpense } from '../../actions/customs-actions'
+import {
+  allocateCustomsExpense,
+  registerCustomsTaxPayment,
+} from '../../actions/customs-actions'
+import { removeDocumentObject } from '../../queries/common-document-upload.client'
+import { uploadCustomsTaxReceipt } from '../../queries/customs-documents.client'
+import { TRIBUTOS_EXPENSE_CATEGORY_ID } from '../../lib/tax-payment'
 import type { EntityVehicleRow } from '../../types'
 import type { ExpenseCategory } from '@/types/database'
 
 /**
- * Carga un gasto de nacionalización (tributos, despachante, almacenaje)
- * distribuido entre los vehículos de la declaración. Deliberadamente NO es
- * `ProrateFreightModal` con el nombre cambiado: un flete se reparte
- * razonablemente en partes iguales por defecto, pero GA/IVA/ICE se calculan
- * por vehículo según CIF, cilindrada y antigüedad — repartir en partes
- * iguales acá es el default INCORRECTO, así que este modal no ofrece ese
- * botón. Carga individual por vehículo, con la misma validación de suma vs.
- * total (server-side también, por si el cliente miente).
+ * Imputa un gasto de nacionalización entre los vehículos de la declaración, en
+ * dos modos.
+ *
+ * - `gasto` — el de siempre: cualquier categoría (despachante, almacenaje…),
+ *   sin comprobante.
+ * - `tributos` — «Registrar pago» (§D/G8, Decisión 6): la categoría queda
+ *   fijada en «Tributos aduaneros» y se puede adjuntar el comprobante. Es lo
+ *   que hace que la columna «Plazo de tributos» pase a decir `Pagado el
+ *   <fecha>`, porque ese estado se **deriva** de estos gastos.
+ *
+ * **Un modal y no dos**: los dos modos comparten el 90% del formulario —el
+ * reparto por vehículo, la validación de suma vs. total, el tipo de cambio— y
+ * duplicarlo para cambiar dos campos era exactamente la clase de copia que
+ * este módulo ya pagó una vez con `previewCustomsTransition`.
+ *
+ * Deliberadamente NO es `ProrateFreightModal` con el nombre cambiado: un flete
+ * se reparte razonablemente en partes iguales por defecto, pero GA/IVA/ICE se
+ * calculan por vehículo según CIF, cilindrada y antigüedad — repartir en
+ * partes iguales acá es el default INCORRECTO, así que no ofrece ese botón.
  */
 export function AllocateExpenseModal({
   open,
   onClose,
+  mode,
   declarationId,
   declarationDuiNumber,
   vehicles,
   expenseCategories,
   contactCompanies,
   defaultContactCompanyId,
+  canWriteDocuments,
 }: {
   open: boolean
   onClose: () => void
+  mode: 'tributos' | 'gasto'
   declarationId: string
   declarationDuiNumber: string | null
   vehicles: EntityVehicleRow[]
@@ -42,25 +62,38 @@ export function AllocateExpenseModal({
    *  sigue siendo editable (el pago de tributos en sí a veces va a la
    *  Aduana, no al despachante). */
   defaultContactCompanyId: string | null
+  /** El comprobante es un `vehicle_documents`, así que pide su propio permiso
+   *  (`logistics.document.write`), distinto del del gasto. Sin él el campo no
+   *  se ofrece: el pago se registra igual, sin archivo. */
+  canWriteDocuments: boolean
 }) {
   const router = useRouter()
+  const isTributos = mode === 'tributos'
   const [totalAmount, setTotalAmount] = useState('')
   const [currency, setCurrency] = useState<'usd' | 'bob'>('usd')
   const [exchangeRate, setExchangeRate] = useState('')
   const [expenseDate, setExpenseDate] = useState(boliviaToday())
   const [expenseCategoryId, setExpenseCategoryId] = useState(
-    expenseCategories[0]?.id ?? '',
+    isTributos
+      ? TRIBUTOS_EXPENSE_CATEGORY_ID
+      : (expenseCategories[0]?.id ?? ''),
   )
   const [contactCompanyId, setContactCompanyId] = useState(
     defaultContactCompanyId ?? '',
   )
   const [amounts, setAmounts] = useState<Record<string, string>>({})
+  // Commit diferido (capa 1 de las cuatro de CLAUDE.md): el File vive acá y no
+  // toca el bucket hasta confirmar, así que cancelar no deja nada.
+  const [receipt, setReceipt] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const sum = Object.values(amounts).reduce((a, v) => a + (Number(v) || 0), 0)
   const total = Number(totalAmount) || 0
   const matches = total > 0 && Math.abs(sum - total) < 0.01
+  const categoryName =
+    expenseCategories.find((c) => c.id === TRIBUTOS_EXPENSE_CATEGORY_ID)
+      ?.name ?? 'Tributos aduaneros'
 
   async function submit() {
     setError(null)
@@ -86,54 +119,119 @@ export function AllocateExpenseModal({
       vehicleId: v.vehicleId,
       amount: Number(amounts[v.vehicleId] ?? 0),
     }))
-    const res = await allocateCustomsExpense(
+    const fields = {
+      expenseCategoryId,
+      contactCompanyId,
+      currency,
+      exchangeRateApplied: currency === 'bob' ? Number(exchangeRate) : null,
+      expenseDate,
+      targetTotal: total,
+    }
+
+    if (!isTributos) {
+      const res = await allocateCustomsExpense(
+        declarationId,
+        declarationDuiNumber,
+        fields,
+        rows,
+      )
+      setSaving(false)
+      if (res.error) {
+        setError(res.error)
+        return
+      }
+      toast.success(`Gasto registrado en ${rows.length} vehículo(s)`)
+      router.refresh()
+      onClose()
+      return
+    }
+
+    // El objeto se sube primero porque el `bodySizeLimit` de las server
+    // actions es 2 MB; las dos filas las escribe la action, que es donde se
+    // las puede ordenar y deshacer.
+    let receiptPath: string | null = null
+    if (receipt) {
+      const uploaded = await uploadCustomsTaxReceipt({
+        declarationId,
+        file: receipt,
+      })
+      if (uploaded.error != null || uploaded.path == null) {
+        setSaving(false)
+        setError(uploaded.error ?? 'No se pudo subir el comprobante.')
+        return
+      }
+      receiptPath = uploaded.path
+    }
+
+    const res = await registerCustomsTaxPayment(
       declarationId,
       declarationDuiNumber,
-      {
-        expenseCategoryId,
-        contactCompanyId,
-        currency,
-        exchangeRateApplied: currency === 'bob' ? Number(exchangeRate) : null,
-        expenseDate,
-        targetTotal: total,
-      },
+      fields,
       rows,
+      receiptPath,
+      receipt
+        ? {
+            name: receipt.name,
+            mimeType: receipt.type || null,
+            size: receipt.size,
+          }
+        : null,
     )
     setSaving(false)
     if (res.error) {
+      // Capa 2: la fila no se creó, así que el objeto no debe quedar huérfano.
+      if (res.orphanPath) {
+        await removeDocumentObject(res.orphanPath)
+      }
       setError(res.error)
       return
     }
-    toast.success(`Gasto registrado en ${rows.length} vehículo(s)`)
+    toast.success(
+      receiptPath
+        ? `Pago de tributos registrado en ${rows.length} vehículo(s), con comprobante`
+        : `Pago de tributos registrado en ${rows.length} vehículo(s)`,
+    )
     router.refresh()
     onClose()
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Cargar tributos / gasto">
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={isTributos ? 'Registrar pago de tributos' : 'Cargar gasto'}
+    >
       <div className="space-y-3">
         <p className="text-sm text-(--color-ink-soft)">
-          Cargá el monto por vehículo según corresponda repartirlo — GA, IVA e
-          ICE se calculan por vehículo (CIF, cilindrada, antigüedad), no se
-          reparten en partes iguales.
+          {isTributos
+            ? 'Cargá lo que se pagó por cada vehículo. GA, IVA e ICE se calculan por vehículo (CIF, cilindrada, antigüedad), así que no se reparten en partes iguales. La declaración cuenta como pagada cuando todos sus vehículos tienen su tributo cargado.'
+            : 'Cargá el monto por vehículo según corresponda repartirlo — GA, IVA e ICE se calculan por vehículo (CIF, cilindrada, antigüedad), no se reparten en partes iguales.'}
         </p>
 
-        <Field label="Categoría *">
-          <select
-            value={expenseCategoryId}
-            onChange={(e) => setExpenseCategoryId(e.target.value)}
-            className="select"
-          >
-            <option value="" disabled>
-              Elegir categoría…
-            </option>
-            {expenseCategories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
+        {isTributos ? (
+          <Field label="Categoría">
+            <p className="input flex items-center text-(--color-ink-soft)">
+              {categoryName}
+            </p>
+          </Field>
+        ) : (
+          <Field label="Categoría *">
+            <select
+              value={expenseCategoryId}
+              onChange={(e) => setExpenseCategoryId(e.target.value)}
+              className="select"
+            >
+              <option value="" disabled>
+                Elegir categoría…
               </option>
-            ))}
-          </select>
-        </Field>
+              {expenseCategories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
 
         <Field label="Proveedor *">
           <select
@@ -173,7 +271,7 @@ export function AllocateExpenseModal({
               className="input"
             />
           </Field>
-          <Field label="Fecha">
+          <Field label={isTributos ? 'Fecha de pago' : 'Fecha'}>
             <input
               type="date"
               value={expenseDate}
@@ -195,6 +293,28 @@ export function AllocateExpenseModal({
             />
           </Field>
         )}
+
+        {isTributos &&
+          (canWriteDocuments ? (
+            <Field label="Comprobante (opcional)">
+              <input
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif"
+                onChange={(e) => setReceipt(e.target.files?.[0] ?? null)}
+                className="input"
+              />
+              <p className="mt-1 text-xs text-(--color-ink-faint)">
+                Se adjunta a los {vehicles.length} vehículo(s) como «Comprobante
+                de pago de tributos aduaneros». Sin comprobante el pago se
+                registra igual: lo que corre el plazo es el monto.
+              </p>
+            </Field>
+          ) : (
+            <p className="text-xs text-(--color-ink-faint)">
+              No tenés permiso para subir documentos, así que el comprobante
+              queda para después. El pago se registra igual.
+            </p>
+          ))}
 
         {vehicles.length > 0 && (
           <div className="max-h-64 space-y-1.5 overflow-y-auto rounded border border-(--color-line) p-2">
@@ -230,13 +350,13 @@ export function AllocateExpenseModal({
         <div className="flex items-baseline justify-between text-sm">
           <span className="text-(--color-ink-faint)">Suma / total</span>
           <span
-            className={`tabular font-semibold ${matches ? 'text-(--color-pine)' : 'text-(--color-rust)'}`}
+            className={`tabular font-semibold ${matches ? 'text-(--color-pine-ink)' : 'text-(--color-rust-ink)'}`}
           >
             {sum.toFixed(2)} / {total.toFixed(2)} {currency.toUpperCase()}
           </span>
         </div>
 
-        {error && <p className="text-sm text-(--color-rust)">{error}</p>}
+        {error && <p className="text-sm text-(--color-rust-ink)">{error}</p>}
 
         <div className="flex gap-2 border-t border-(--color-line) pt-3">
           <button
@@ -245,8 +365,8 @@ export function AllocateExpenseModal({
             disabled={saving || !matches}
             className="btn btn-copper btn-sm"
           >
-            {saving && <Loader2 size={14} className="animate-spin" />} Registrar
-            gastos
+            {saving && <Loader2 size={14} className="animate-spin" />}
+            {isTributos ? 'Registrar pago' : 'Registrar gastos'}
           </button>
           <button
             type="button"

@@ -1,3 +1,5 @@
+import type { DeclarationTaxStatus } from './lib/tax-payment'
+
 export interface LogisticsPermissions {
   canWriteDocuments: boolean
   canWriteExpenses: boolean
@@ -152,7 +154,21 @@ export interface CustomsDeclarationListItem {
   taxDueDate: string | null
   brokerName: string | null
   customsWarehouse: string | null
+  /** Vehículos activos **visibles para el caller**. Sale del mismo
+   *  `active_vehicles` que alimenta `tax`, así que la columna «Vehículos» y el
+   *  denominador de «2 de 3 pagados» no pueden discrepar entre sí (§E.3). */
   vehicleCount: number
+  /** Estado de pago de tributos, derivado en SQL. Ver `lib/tax-payment.ts`. */
+  tax: DeclarationTaxStatus
+}
+
+/** Una página de declaraciones + el total del filtro, para el subtítulo y el
+ *  «Ver 20 más». */
+export interface CustomsDeclarationsPage {
+  items: CustomsDeclarationListItem[]
+  total: number
+  /** Vencidas y todavía sin pagar, en TODO el alcance (no en la página). */
+  overdue: number | null
 }
 
 export interface CustomsDeclarationDetail {
@@ -162,6 +178,11 @@ export interface CustomsDeclarationDetail {
   acceptedAt: string | null
   taxDueDate: string | null
   brokerCompanyId: string | null
+  /** Resuelto por el detalle desde G8. El drawer lo sacaba del
+   *  `CustomsDeclarationListItem` porque siempre se abría desde la lista; la
+   *  página no tiene esa lista detrás. Mismo motivo que los tres nombres de
+   *  `ShipmentDetail`. */
+  brokerName: string | null
   customsWarehouse: string | null
   notes: string | null
   vehicles: EntityVehicleRow[]

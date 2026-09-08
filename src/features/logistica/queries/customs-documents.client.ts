@@ -1,4 +1,7 @@
-import { uploadCommonDocument } from './common-document-upload.client'
+import {
+  uploadCommonDocument,
+  uploadDocumentObject,
+} from './common-document-upload.client'
 
 /**
  * Sube un documento común (ej. la DUI o el MIC/DTA) una sola vez y crea una
@@ -26,4 +29,26 @@ export async function uploadCustomsDocument({
     documentTypeId,
     file,
   })
+}
+
+/**
+ * Sube el comprobante de pago de tributos y devuelve su ruta, **sin** crear
+ * ninguna fila: las dos que hacen falta —el `vehicle_documents` de cada
+ * vehículo y su `vehicle_expenses`— las escribe `registerCustomsTaxPayment`
+ * del lado del servidor, que es el único lugar donde se las puede ordenar y
+ * deshacer si la segunda falla.
+ *
+ * La subida es de cliente porque el `bodySizeLimit` de las server actions es
+ * de 2 MB. Si la action falla, devuelve la ruta para que el llamante llame a
+ * `removeDocumentObject` y no quede un objeto huérfano (capa 2 de las cuatro
+ * de `CLAUDE.md`).
+ */
+export async function uploadCustomsTaxReceipt({
+  declarationId,
+  file,
+}: {
+  declarationId: string
+  file: File
+}): Promise<{ path?: string; error?: string }> {
+  return uploadDocumentObject({ pathPrefix: `customs/${declarationId}`, file })
 }

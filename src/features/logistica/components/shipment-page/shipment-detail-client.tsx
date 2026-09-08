@@ -12,7 +12,7 @@ import {
 } from '../../actions/shipments-actions'
 import { fetchActiveShipmentVehicleIds } from '../../queries/shipment-vehicles.client'
 import { uploadShipmentDocument } from '../../queries/shipment-documents.client'
-import type { EntityVehicleReadiness } from '../../queries/shipment-vehicle-readiness'
+import type { ShipmentVehicleReadiness } from '../../queries/shipment-vehicle-readiness'
 import type { EntityVehicleRow, ShipmentDetail } from '../../types'
 import type {
   DocumentType,
@@ -53,7 +53,7 @@ export function ShipmentDetailClient({
   boardStates,
 }: {
   shipment: ShipmentDetail
-  readiness: Map<string, EntityVehicleReadiness>
+  readiness: Map<string, ShipmentVehicleReadiness>
   canWriteShipments: boolean
   ports: { id: string; name: string }[]
   contactCompanies: { id: string; name: string }[]

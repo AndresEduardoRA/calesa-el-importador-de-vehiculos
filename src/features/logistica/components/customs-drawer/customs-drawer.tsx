@@ -27,7 +27,7 @@ import { CustomsDeclarationFormModal } from '../customs-form-modal'
 import { BulkStateChangeModal, CommonDocumentModal } from '../shared'
 import { ResumenTab } from './resumen-tab'
 import { VehiculosTab } from './vehiculos-tab'
-import { AllocateExpenseModal } from './allocate-expense-modal'
+import { AllocateExpenseModal } from '../customs-page/allocate-expense-modal'
 
 export function CustomsDrawer({
   declaration,
@@ -179,6 +179,8 @@ export function CustomsDrawer({
           <AllocateExpenseModal
             open={allocateOpen}
             onClose={() => setAllocateOpen(false)}
+            mode="gasto"
+            canWriteDocuments={false}
             declarationId={detail.id}
             declarationDuiNumber={detail.duiNumber}
             vehicles={detail.vehicles}

@@ -6817,6 +6817,23 @@ export type Database = {
           vehicle_count: number
         }[]
       }
+      logistics_customs_overdue_count: {
+        Args: { p_today?: string }
+        Returns: number
+      }
+      logistics_customs_tax_status: {
+        Args: { p_declaration_ids?: string[] }
+        Returns: {
+          active_vehicles: number
+          amount_usd: number
+          declaration_id: string
+          last_payment_date: string
+          paid_vehicles: number
+          status: string
+          tax_due_date: string
+          vehicles_with_receipt: number
+        }[]
+      }
       logistics_document_coverage: {
         Args: {
           p_aforo?: string[]

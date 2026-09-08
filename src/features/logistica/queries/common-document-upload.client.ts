@@ -28,6 +28,47 @@ function validateFile(file: File): string | null {
 }
 
 /**
+ * Sube SOLO el objeto al bucket y devuelve su ruta, sin registrar ninguna
+ * fila. Existe para el caso en que las filas no las escribe el browser sino
+ * una server action: «Registrar pago» tiene que insertar el documento **y** el
+ * gasto en un orden concreto y poder deshacer el primero si el segundo falla,
+ * y eso solo se puede ordenar del lado del servidor. La subida sigue siendo de
+ * cliente porque el `bodySizeLimit` de las server actions es de 2 MB.
+ *
+ * Quien la llame se queda con la responsabilidad del rollback: si la fila que
+ * iba a apuntar al objeto no se llegó a crear, hay que hacer
+ * `remove([path])`. `uploadCommonDocument` es el ejemplo de abajo.
+ */
+export async function uploadDocumentObject({
+  pathPrefix,
+  file,
+}: {
+  pathPrefix: string
+  file: File
+}): Promise<{ path?: string; error?: string }> {
+  const invalid = validateFile(file)
+  if (invalid) {
+    return { error: invalid }
+  }
+  const supabase = createClient()
+  const path = `${pathPrefix}/${Date.now()}-${file.name}`
+  const { error } = await supabase.storage.from(BUCKET).upload(path, file, {
+    upsert: false,
+    ...(file.type ? { contentType: file.type } : {}),
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  return { path }
+}
+
+/** Borra un objeto huérfano — la subida salió bien pero su fila no. */
+export async function removeDocumentObject(path: string): Promise<void> {
+  const supabase = createClient()
+  await supabase.storage.from(BUCKET).remove([path])
+}
+
+/**
  * Sube un documento UNA VEZ bajo `pathPrefix` y registra una fila de
  * `vehicle_documents` por cada vehículo de `vehicleIds`, todas apuntando al
  * mismo objeto de Storage. Compartido por embarques (`shipments/{id}/...`,
@@ -54,23 +95,13 @@ export async function uploadCommonDocument({
   documentTypeId: string
   file: File
 }): Promise<{ error?: string }> {
-  const invalid = validateFile(file)
-  if (invalid) {
-    return { error: invalid }
+  const uploaded = await uploadDocumentObject({ pathPrefix, file })
+  if (uploaded.error != null || uploaded.path == null) {
+    return { error: uploaded.error ?? 'No se pudo subir el archivo.' }
   }
+  const path = uploaded.path
 
   const supabase = createClient()
-  const path = `${pathPrefix}/${Date.now()}-${file.name}`
-  const { error: upErr } = await supabase.storage
-    .from(BUCKET)
-    .upload(path, file, {
-      upsert: false,
-      ...(file.type ? { contentType: file.type } : {}),
-    })
-  if (upErr) {
-    return { error: upErr.message }
-  }
-
   const {
     data: { user },
   } = await supabase.auth.getUser()
@@ -88,7 +119,7 @@ export async function uploadCommonDocument({
   )
   if (insErr) {
     // El archivo ya subió pero ninguna fila se creó (p. ej. RLS) — no dejarlo huérfano.
-    await supabase.storage.from(BUCKET).remove([path])
+    await removeDocumentObject(path)
     return { error: insErr.message }
   }
   return {}
