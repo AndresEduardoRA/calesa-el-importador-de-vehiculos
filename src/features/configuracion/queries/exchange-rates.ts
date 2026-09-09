@@ -2,8 +2,9 @@ import 'server-only'
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import type { AppSettings } from '@/types/database'
+import type { ExchangeMode } from '@/features/configuracion/lib/quote-settings'
 
-export type ExchangeMode = 'official' | 'blue' | 'unified' | 'both'
+export type { ExchangeMode }
 
 export interface ExchangeRates {
   official: number

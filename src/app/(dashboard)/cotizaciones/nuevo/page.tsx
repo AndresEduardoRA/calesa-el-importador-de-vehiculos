@@ -2,6 +2,7 @@ import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { Card, PageHeader } from '@/components/ui/ui'
 import { NewQuoteSwitcher } from '@/features/cotizaciones/components/new-quote-switcher'
+import { isExchangeModeForSource } from '@/features/configuracion/lib/quote-settings'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/components/quote'
 import type { OfficePrefill } from '@/features/cotizaciones/office/components/quote'
 import {
@@ -69,12 +70,15 @@ export default async function NuevoPage({
       ? sp.source
       : 'usa'
 
-  const EXCHANGE_MODES = ['official', 'blue', 'unified', 'both'] as const
-  const initialExchangeMode = EXCHANGE_MODES.includes(
-    sp.exchange_mode as (typeof EXCHANGE_MODES)[number],
-  )
-    ? (sp.exchange_mode as (typeof EXCHANGE_MODES)[number])
-    : undefined
+  // Se valida contra los modos del ORIGEN, no contra la lista entera: un
+  // `?source=china&exchange_mode=official` pide un modo que en China no tiene
+  // lectura (ver `EXCHANGE_MODES_BY_SOURCE`), así que se descarta y se cae al
+  // default, igual que con cualquier otro valor inválido del querystring.
+  const initialExchangeMode =
+    sp.exchange_mode != null &&
+    isExchangeModeForSource(initialSource, sp.exchange_mode)
+      ? sp.exchange_mode
+      : undefined
   const initialShowBob =
     sp.show_bob != null ? sp.show_bob === 'true' : undefined
 

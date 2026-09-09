@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Settings2 } from 'lucide-react'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { exchangeModeOptions } from '@/features/cotizaciones/constants'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import { QuoteModeDefaultModal } from '@/features/cotizaciones/components/quote-mode-default-modal'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
@@ -25,13 +26,6 @@ const SOURCE_OPTIONS = [
     value: 'office',
     label: <span className="flex items-center gap-1.5">Oficina</span>,
   },
-] as const
-
-const EXCHANGE_OPTIONS = [
-  { value: 'official', label: 'Oficial' },
-  { value: 'blue', label: 'Paralelo' },
-  { value: 'unified', label: 'Unificado' },
-  { value: 'both', label: 'Ambos' },
 ] as const
 
 /**
@@ -78,7 +72,7 @@ export function QuoteConfigHeader({
         <div>
           <SegmentedControl
             ariaLabel="Tipo de cambio"
-            options={EXCHANGE_OPTIONS}
+            options={exchangeModeOptions(source)}
             value={exchangeMode}
             onChange={(v) => onExchangeModeChange(v as ExchangeMode)}
           />

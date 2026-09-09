@@ -6,16 +6,10 @@ import { Switch } from '@/components/ui/switch'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { QuoteTotalCard } from '@/features/cotizaciones/usa/components/quote/quote-total-card'
 import { resolvePreviewControls } from '@/features/cotizaciones/lib/quote-client-preview'
+import { exchangeModeOptions } from '@/features/cotizaciones/constants'
 import { FormulaExchangeLegend } from './formula-exchange-legend'
 import type { QuoteComputed } from '@/features/cotizaciones/usa/types'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
-
-const EXCHANGE_OPTIONS = [
-  { value: 'official', label: 'Oficial' },
-  { value: 'blue', label: 'Paralelo' },
-  { value: 'unified', label: 'Unificado' },
-  { value: 'both', label: 'Ambos' },
-] as const
 
 export interface SpecialAccountPreviewState {
   enabled: boolean
@@ -64,7 +58,7 @@ export function FormulaClientPreview({
             <SegmentedControl
               ariaLabel="Tipo de cambio"
               size="sm"
-              options={EXCHANGE_OPTIONS}
+              options={exchangeModeOptions(source)}
               value={exchangeMode}
               onChange={(v) => setExchangeMode(v as ExchangeMode)}
               {...(readOnly != null ? { disabled: readOnly } : {})}

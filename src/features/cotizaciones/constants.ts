@@ -1,3 +1,9 @@
+import {
+  EXCHANGE_MODES_BY_SOURCE,
+  type ExchangeMode,
+} from '@/features/configuracion/lib/quote-settings'
+import type { ImportSource } from '@/types/database'
+
 export const VEHICLE_TYPE_LABELS: Record<string, string> = {
   auto: 'Auto',
   moto: 'Moto',
@@ -35,6 +41,33 @@ export const STATUS_LABEL: Record<string, string> = {
 export const KIND_LABEL: Record<string, string> = {
   preliminary: 'Preventa',
   final: 'Final',
+}
+
+/**
+ * Vocabulario visible de `quotes.exchange_mode`. Lo consumen los segmentados
+ * del cotizador, los radios del ⚙, la vista previa de
+ * `/configuracion/cotizacion` y el historial de cambios — antes cada uno traía
+ * su propia copia literal de la lista.
+ */
+export const EXCHANGE_MODE_LABEL: Record<string, string> = {
+  official: 'Oficial',
+  blue: 'Paralelo',
+  unified: 'Unificado',
+  both: 'Ambos',
+}
+
+/**
+ * Opciones `{ value, label }` de un segmentado/radio para ese origen, en el
+ * orden que declara `EXCHANGE_MODES_BY_SOURCE` — que es quien decide qué modos
+ * significan algo en cada origen (China solo tiene dos; ver su docblock).
+ */
+export function exchangeModeOptions(
+  source: ImportSource,
+): { value: ExchangeMode; label: string }[] {
+  return EXCHANGE_MODES_BY_SOURCE[source].map((value) => ({
+    value,
+    label: EXCHANGE_MODE_LABEL[value] ?? value,
+  }))
 }
 
 /**

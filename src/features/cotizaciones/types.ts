@@ -1,3 +1,4 @@
+import type { ExchangeMode } from '@/features/configuracion/lib/quote-settings'
 import type {
   CatalogVehicle,
   CatalogVehicleImage,
@@ -35,8 +36,10 @@ export interface QuotePickerVehicle {
   last_quoted_at: string | null
 }
 
-// `exchange_mode` es `text` en la BD, pero la app solo usa estos 4 valores.
-export type ExchangeMode = 'official' | 'blue' | 'unified' | 'both'
+// La unión y el mapa de modos por origen viven en `configuracion` (la feature
+// dueña de los ajustes del cotizador); acá se reexporta porque es de donde lo
+// importan ~20 archivos de esta feature.
+export type { ExchangeMode }
 
 /** Lead elegido en un combobox de cotizaciones (china/usa/client-assign). */
 export type SelectedLead = { id: string; name: string } | null

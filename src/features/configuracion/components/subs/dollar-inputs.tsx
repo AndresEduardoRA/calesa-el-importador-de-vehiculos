@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { updateDollarRates } from '@/features/configuracion/actions/settings-actions'
 import { formatGapPercent } from '@/features/configuracion/lib/rate-card-image'
 import { RateCardShareView } from '@/features/configuracion/components/subs/rate-card-share-view'
+import type { ExchangeMode } from '@/features/configuracion/lib/quote-settings'
 
 /**
  * `panel`: widget lateral (el original). `hero`: elemento principal de una
@@ -69,7 +70,7 @@ export function DollarInputs({
 }: {
   initialOfficial: number
   initialBlue: number
-  exchangeMode?: 'official' | 'blue' | 'unified' | 'both'
+  exchangeMode?: ExchangeMode
   scale?: DollarInputsScale
   /**
    * Oculta el encabezado propio, para cuando el contenedor ya lo pone (el modal

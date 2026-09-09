@@ -1,4 +1,5 @@
 import {
+  EXCHANGE_MODE_LABEL,
   IMPORT_SOURCE_LABEL,
   KIND_LABEL,
   STATUS_LABEL,
@@ -73,13 +74,6 @@ export const QUOTE_FIELD_LABEL: Record<string, string> = {
 
 export function quoteFieldLabel(field: string): string {
   return QUOTE_FIELD_LABEL[field] ?? field
-}
-
-const EXCHANGE_MODE_LABEL: Record<string, string> = {
-  official: 'Oficial',
-  blue: 'Paralelo',
-  unified: 'Unificado',
-  both: 'Ambos',
 }
 
 /**

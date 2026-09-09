@@ -6,15 +6,19 @@ import { AlertTriangle, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Modal } from '@/components/ui/modal'
 import { updateQuoteSetting } from '@/features/configuracion/actions/settings-actions'
+import { EXCHANGE_MODE_VALUES } from '@/features/configuracion/lib/quote-settings'
+import { EXCHANGE_MODE_LABEL } from '@/features/cotizaciones/constants'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 
-const MODES: { value: ExchangeMode; label: string }[] = [
-  { value: 'official', label: 'Oficial' },
-  { value: 'blue', label: 'Paralelo' },
-  { value: 'unified', label: 'Unificado' },
-  { value: 'both', label: 'Ambos' },
-]
+// Los cuatro, y no `exchangeModeOptions(source)`: hasta el paso 6 este modal
+// escribe el default GLOBAL, así que abrirlo desde China tiene que poder fijar
+// el modo con el que arranca USA.
+const MODES: { value: ExchangeMode; label: string }[] =
+  EXCHANGE_MODE_VALUES.map((value) => ({
+    value,
+    label: EXCHANGE_MODE_LABEL[value] ?? value,
+  }))
 
 /**
  * Edita el **modo de cotización por defecto** (`quote_exchange_mode` y
