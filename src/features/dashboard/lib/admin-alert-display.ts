@@ -100,6 +100,19 @@ export function blockedSummary(row: AdminAlertRow): string | null {
 }
 
 /**
+ * El motivo de bloqueo con el que se agrupa "qué documento falta más". Un
+ * vehículo puede tener más de una transición bloqueada (`blockedReasons` es un
+ * mapa `toStateId -> motivo`); acá se cuenta una sola vez, por el primero que
+ * calculó `getAdminOperations` (`Object.values` conserva el orden de
+ * inserción), no por todos. No es una aproximación con pérdida de información
+ * relevante: es la misma simplificación que ya hace `workBucket`, que tampoco
+ * distingue entre transiciones bloqueadas de una fila.
+ */
+export function primaryBlockedReason(row: AdminAlertRow): string | null {
+  return Object.values(row.blockedReasons)[0] ?? null
+}
+
+/**
  * Destino principal de un vehículo: su página de detalle, donde el
  * `StateChanger` de la cabecera ya muestra los motivos de bloqueo.
  *

@@ -3,19 +3,22 @@ import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { AdminDashboard } from '../../../features/dashboard/views/admin-view'
 import { OwnerDashboard } from '../../../features/dashboard/views/owner-view'
+import { AdvisorDashboard } from '../../../features/dashboard/views/advisor-view'
 
 export const dynamic = 'force-dynamic'
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ estado?: string }>
+}) {
   const profile = await requireProfile()
   const { role } = await getPerspective()
 
-  // El asesor no tiene panel de inicio.
-  // Su punto de entrada es /leads.
-  //
-  // Cualquier perspectiva que no sea admin/owner
-  // cae al lado menos privilegiado.
-  if (role !== 'admin' && role !== 'owner') {
+  // Un rol aditivo sin vista propia (RBAC Fase 9+) cae al lado menos
+  // privilegiado: admin, owner y advisor son las únicas 3 vistas de este
+  // panel.
+  if (role !== 'admin' && role !== 'owner' && role !== 'advisor') {
     redirect('/leads')
   }
 
@@ -27,6 +30,9 @@ export default async function DashboardPage() {
     <section className="section">
       {view === 'admin' && <AdminDashboard profile={profile} />}
       {view === 'owner' && <OwnerDashboard profile={profile} />}
+      {view === 'advisor' && (
+        <AdvisorDashboard profile={profile} searchParams={searchParams} />
+      )}
     </section>
   )
 }

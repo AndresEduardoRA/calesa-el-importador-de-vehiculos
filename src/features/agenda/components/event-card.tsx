@@ -66,7 +66,7 @@ export function EventCard({
   )
 
   return (
-    <button type="button" onClick={onOpen} className="w-full text-left">
+    <button type="button" onClick={onOpen} className="w-full min-w-0 text-left">
       <Card
         className={`p-4 transition-colors hover:border-(--color-copper) ${dim ? 'opacity-70' : ''} ${urgent ? 'border-(--color-rust)/40 bg-(--color-rust-soft)' : visitedCardClass(visited)}`}
       >

@@ -11,12 +11,15 @@ import {
 import { setPerspective } from '@/lib/layout/perspective-actions'
 
 /**
- * Ruta de inicio de una perspectiva. El asesor no tiene panel: `/dashboard`
- * lo rebota a `/leads` (ver `app/(dashboard)/dashboard/page.tsx`). La caída
- * es al lado menos privilegiado, igual que en `visibleNav()`.
+ * Ruta de inicio de una perspectiva. Las tres tienen panel propio en
+ * `/dashboard` (ver `app/(dashboard)/dashboard/page.tsx`); un rol aditivo sin
+ * vista propia cae a `/leads`, el lado menos privilegiado, igual que en
+ * `visibleNav()`.
  */
 function homeFor(roleKey: string): string {
-  return roleKey === 'admin' || roleKey === 'owner' ? '/dashboard' : '/leads'
+  return roleKey === 'admin' || roleKey === 'owner' || roleKey === 'advisor'
+    ? '/dashboard'
+    : '/leads'
 }
 
 /**

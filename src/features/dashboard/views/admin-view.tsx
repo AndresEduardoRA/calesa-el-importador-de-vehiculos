@@ -1,28 +1,28 @@
+import Link from 'next/link'
+import { ArrowUpRight } from 'lucide-react'
 import type { Profile } from '@/types/database'
-import { OperationsPanel } from '../components/operations-panel'
+import { OperationsOverview } from '../components/operations-overview'
+import { PanelHero } from '../components/panel-hero'
 import { buildAdminWorkQueue } from '../lib/admin-work-queue'
+import { buildAdminHeadline } from '../lib/panel-headline'
 import { getAdminOperations } from '../queries/admin-operations'
 import { getAdminQueueNotifications } from '../queries/admin-queue-notifications'
 
 /**
- * Perspectiva ADMIN: la cola de trabajo, "esperando a un tercero" y la tabla de
- * alertas. El tipo de cambio, que era el elemento principal, se mudó al topbar
- * (`ExchangeRateWidget`): se consulta desde cualquier pantalla, así que dejó de
- * tener sentido como tarjeta de una sola página.
+ * Perspectiva ADMIN: titular con el estado de la logística + la fila de KPI,
+ * las tarjetas de insight y "Lo más urgente" (`OperationsOverview`), que
+ * reemplazan a las tarjetas de cola/tercero/alertas que antes iban inline —
+ * ahora viven en sus drawers, montados por el propio `OperationsOverview`.
+ * El tipo de cambio, que era el elemento principal antes de eso, se mudó al
+ * topbar (`ExchangeRateWidget`).
  *
- * Los tres bloques salen de **una sola** lectura de vehículos
- * (`getAdminOperations`) más las notificaciones operativas sin leer; la
- * partición entre ellos y el colapso de notificaciones los decide
- * `buildAdminWorkQueue`, que es donde está documentada la regla de
- * deduplicación.
+ * Todo sale de **una sola** lectura de vehículos (`getAdminOperations`) más
+ * las notificaciones operativas sin leer; la partición entre buckets y el
+ * colapso de notificaciones los decide `buildAdminWorkQueue`, que es donde
+ * está documentada la regla de deduplicación.
  *
- * El panel entra entero en el viewport: el contenedor fija su alto y las dos
- * filas se lo reparten, así que lo que sobra scrollea dentro de cada sección y
- * no empuja la página. En móvil el alto vuelve a ser natural — apilado, un alto
- * fijo por bloque solo escondería contenido.
- *
- * `OperationsPanel` lo comparte con el inicio de owner, que muestra lo mismo
- * más sus márgenes y su plata comprometida.
+ * `OperationsOverview` lo comparte con el inicio de owner, que muestra lo
+ * mismo más sus márgenes y su plata comprometida (`FinanceCards`).
  */
 export async function AdminDashboard({ profile }: { profile: Profile }) {
   const [operations, queueNotifications] = await Promise.all([
@@ -35,10 +35,35 @@ export async function AdminDashboard({ profile }: { profile: Profile }) {
     queueNotifications.notifications,
   )
 
+  const blockedRows = [...queue.cola, ...queue.tercero]
+  const staleCount = operations.rows.filter((r) =>
+    r.signals.some((s) => s.kind === 'stale'),
+  ).length
+
+  const { titular, bajada } = operations.hasLogisticsAccess
+    ? buildAdminHeadline(blockedRows, staleCount)
+    : {
+        titular: 'Sin acceso a la logística.',
+        bajada:
+          'Tu perspectiva actual no incluye la lectura de logística, así que no hay nada que mostrar acá.',
+      }
+
   return (
-    // 10rem = topbar (4) + padding del main (3) + padding del card (3).
-    <div className="grid gap-6 lg:h-[calc(100dvh-10rem)] lg:grid-cols-3 lg:grid-rows-[minmax(0,1.6fr)_minmax(0,1fr)]">
-      <OperationsPanel
+    <div className="flex flex-col gap-8">
+      <PanelHero
+        titular={titular}
+        bajada={bajada}
+        cta={
+          <Link
+            href="/logistica"
+            className="btn btn-copper shrink-0 gap-2 rounded-full"
+          >
+            Ir a Logística <ArrowUpRight size={15} />
+          </Link>
+        }
+      />
+
+      <OperationsOverview
         operations={operations}
         queue={queue}
         notificationsTotal={queueNotifications.total}

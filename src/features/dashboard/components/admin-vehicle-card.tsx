@@ -44,6 +44,9 @@ const PRIMARY_CTA: Record<WorkBucket, string> = {
   tercero: 'Ver bloqueo',
 }
 
+/** Sin bucket (fila sin `blockedReasons`, ej. solo `stale` o `eta_due`): no hay de quién es la pelota, así que el CTA es neutro. */
+const NEUTRAL_CTA = 'Ver vehículo'
+
 /**
  * Tarjeta de un vehículo con alertas: objeto, señales y sus CTA.
  *
@@ -58,11 +61,16 @@ const PRIMARY_CTA: Record<WorkBucket, string> = {
  */
 export function AdminVehicleCard({
   row,
-  bucket,
+  bucket = null,
   notifCount = 0,
 }: {
   row: AdminAlertRow
-  bucket: WorkBucket
+  /**
+   * `null` cuando la lista mezcla filas de los dos buckets (o filas sin
+   * ninguno, ej. solo con señal `stale`/`eta_due`/`tax_due`) — ahí el CTA
+   * principal es neutro en vez de asumir de qué lado está la pelota.
+   */
+  bucket?: WorkBucket | null
   notifCount?: number
 }) {
   const urgent = row.signals.some(isSignalUrgent)
@@ -129,7 +137,7 @@ export function AdminVehicleCard({
           href={vehicleHref(row.vehicleId)}
           className="btn btn-sm btn-copper"
         >
-          {PRIMARY_CTA[bucket]}
+          {bucket ? PRIMARY_CTA[bucket] : NEUTRAL_CTA}
         </Link>
         <Link href={boardHref(row.lot)} className="btn btn-sm btn-ghost gap-1">
           <LayoutGrid size={13} /> Tablero

@@ -89,12 +89,16 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     // son exclusivos de esta perspectiva a propósito: admin y owner tienen su
     // propia vista en la sección "Panel".
     //
-    // El asesor NO tiene "Inicio": su punto de entrada es /leads, y
-    // `/dashboard` lo redirige ahí (ver app/(dashboard)/dashboard/page.tsx).
-    // Oportunidades tampoco es un item propio: vive como vista conmutable
-    // dentro de /leads (`?vista=oportunidades`).
+    // Oportunidades no es un item propio: vive como vista conmutable dentro
+    // de /leads (`?vista=oportunidades`).
     section: 'Operación',
     items: [
+      {
+        href: '/dashboard',
+        label: 'Inicio',
+        icon: LayoutDashboard,
+        roles: ['advisor'],
+      },
       { href: '/leads', label: 'Leads', icon: Users, roles: ['advisor'] },
       {
         href: '/vehiculos',

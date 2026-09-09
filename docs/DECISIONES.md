@@ -1151,3 +1151,70 @@ arriba. Corregido en los dos lados.
 - **El pub-sub local (`emitFichaStatusChange`) no se sacó**: sigue dando el
   parche instantáneo y sin round-trip a quien tocó el botón. La señal llega un
   instante después con el mismo valor y aplicarla de nuevo es idempotente.
+
+## 2026-09-08 — Rediseño del panel de inicio: `advisor-view.tsx` se cablea, y qué tarjetas del mockup se quedan afuera
+
+**`views/advisor-view.tsx` se cablea en `page.tsx`, no se borra.** Estaba
+huérfana desde hacía rediseños (`README.md` de `dashboard` lo señalaba
+explícitamente), pero no era un borrador: `AdvisorReminders` +
+`getAdvisorReminders` ya resolvían el feed completo (recordatorios de agenda
+
+- seguimientos de leads/vehículos, agrupados vencido/hoy/próximo, con
+  `EventQuickDrawer` y `NewEventForm` reusados de `agenda` tal cual). Lo único
+  que faltaba era el punto de montaje: `page.tsx` redirigía cualquier
+  perspectiva que no fuera admin/owner a `/leads` antes de que `role` pudiera
+  ser `'advisor'`. Se sacó esa rama del `if` y se agregó "Inicio" al nav del
+  asesor (`lib/layout/nav.ts`), apuntando a `/dashboard` igual que admin/owner.
+
+De paso, `PerspectiveSwitcher.homeFor()` todavía mandaba a `'/leads'` al
+simular asesor —una asunción que dejó de ser cierta con este cambio— y
+`EventCard` (el único consumidor es esta vista, nunca se había probado a
+380px) desbordaba horizontal porque su `<button>` no tenía `min-w-0` dentro
+del `grid` de una sola columna de `AdvisorReminders`: sin él, `truncate` no
+tiene contra qué recortar y la card crece al ancho de su texto más largo.
+Los dos se corrigieron en el mismo cambio — el segundo es exactamente el tipo
+de bug que una vista huérfana nunca iba a exponer.
+
+**Las ocho tarjetas del mockup (`docs/rediseno/dashboard.dc.html`) no
+sobrevivieron todas.** La consigna era aditiva en datos: si una tarjeta pide
+un número que ninguna query devuelve, se anota y se deja afuera en vez de
+escribir la query. De las ocho, cinco no tienen de dónde salir hoy:
+
+- **Cartera por asesor** — cuenta `lead_advisors` vigentes por asesor. No
+  existe ninguna query de dashboard (ni de `leads`) que agregue asignaciones
+  por persona.
+- **Actividad** — cuenta acciones de `audit_logs` por día/actor. Ninguna
+  query del panel lee `audit_logs`; hoy solo `actividad` (la bitácora) lo
+  hace, con su propia paginación, no una agregación por semana.
+- **Leads nuevos (7 días)** — cuenta `leads.created_at` reciente. Ninguna
+  query de `dashboard` lee `leads`; `getAdvisorReminders` lee `follow_ups`
+  pero no altas de lead.
+- **Cotizaciones abiertas** — cuenta `quotes` por estado. Ninguna query de
+  `dashboard` lee `quotes`.
+- **Personas activas** — cuenta `profiles` con rol vigente y actividad
+  reciente. No hay query que cruce roles vigentes con último acceso.
+- **Ganancia por mes (gráfico de 6 meses)** — `getOwnerMargins()` solo trae
+  el **mes en curso** (a propósito, ver su comentario: el RPC de margen es
+  1+N por vehículo cerrado, y ampliarlo a 6 meses multiplicaría ese costo
+  por seis solo para un gráfico). La tarjeta "Cerrados del mes" que ya existía
+  cubre la misma pregunta ("¿ganamos este mes?") con el dato real que sí hay.
+
+Ninguna de las seis se resuelve escribiendo una query nueva en `dashboard`
+porque cruza tablas que hoy son de otras features (`leads`, `quotes`,
+`audit_logs`) sin una lectura acotada ya pensada para esto — es trabajo de
+diseño de query, no de UI, y no era lo que pedía este cambio.
+
+**"Estado del patio" (mini-franja de 4 números en la sección de dueño) se
+descartó por una razón distinta: no falta dato, sobra tarjeta.** En el mockup
+esDueño/esAdmin son ramas exclusivas de una sola pantalla, así que esa franja
+es la única forma en que el dueño ve esos 4 números. En la app real el dueño
+ya ve la fila de KPI completa de operación (`OperationsOverview`, compartida
+con admin) en la misma página, con los mismos 4 números — repetirlos en una
+tarjeta aparte no agrega información, la duplica.
+
+**Lo que sí se agregó sin query nueva** — "Antigüedad de lo trabado" y "Qué
+documento falta más" son buckets calculados en TypeScript
+(`lib/admin-insights.ts`) sobre las filas que ya trae `getAdminOperations()`:
+no es una excepción a la regla de arriba, es la misma regla aplicada al
+revés — el dato ya estaba en memoria, lo que faltaba era una vista distinta
+de él.
