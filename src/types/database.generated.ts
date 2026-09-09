@@ -6652,6 +6652,7 @@ export type Database = {
       }
       chat_unread_total: { Args: never; Returns: number }
       check_lead_phone: { Args: { p_phone: string }; Returns: Json }
+      claim_lead_by_phone: { Args: { p_phone: string }; Returns: undefined }
       confirm_reservation: {
         Args: { p_create_payment?: boolean; p_reservation_id: string }
         Returns: undefined
@@ -6784,6 +6785,7 @@ export type Database = {
       is_chat_member: { Args: { p_conversation_id: string }; Returns: boolean }
       is_event_creator: { Args: { p_event_id: string }; Returns: boolean }
       is_event_recipient: { Args: { p_event_id: string }; Returns: boolean }
+      is_lead_dormant: { Args: { p_lead_id: string }; Returns: boolean }
       is_lead_owner: { Args: { p_lead_id: string }; Returns: boolean }
       is_standalone_task: { Args: { p_task_id: string }; Returns: boolean }
       link_vehicle_to_lead: {

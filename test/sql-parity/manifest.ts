@@ -36,6 +36,11 @@ export const MANIFEST_FUNCTIONS = [
 
   // logistica/lib/customs-tax-paid.sql-parity.test.ts
   'logistics_customs_tax_status',
+
+  // leads/lib/lead-dormant-claim.sql-parity.test.ts
+  'is_lead_dormant',
+  'claim_lead_by_phone',
+  'check_lead_phone',
 ] as const
 
 /**
@@ -105,4 +110,10 @@ export const MANIFEST_PROBES = [
   'e2000000-0000-0000-0000-000000000011',
   // Quién delega en la definición de «pagada» en vez de recalcularla.
   'logistics_customs_tax_status',
+  // Quién delega en la condición de «lead dormido» en vez de recalcularla:
+  // tiene que ser exactamente check_lead_phone y acquire_inactive_lead.
+  'is_lead_dormant',
+  // El literal del intervalo de dormancia. Tiene que aparecer en UNA sola
+  // función: is_lead_dormant().
+  "interval '3 months'",
 ] as const

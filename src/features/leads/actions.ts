@@ -103,6 +103,7 @@ export interface CheckLeadPhoneResult {
   existing_lead?: { id: string; full_name: string; type: string }
   creator?: { full_name: string }
   is_mine?: boolean
+  reclaimable?: boolean
 }
 
 export async function checkLeadPhone(

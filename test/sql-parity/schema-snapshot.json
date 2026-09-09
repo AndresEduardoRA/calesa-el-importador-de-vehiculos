@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:dbc7d595d34c11c582eadbbcd2e95c96b5d56e36a9075df46d6907e6706d9f97",
+  "migrationsDigest": "sha256:7e2a01e745d4f47f6724475206ded7a7ae8d8453550f0ac4aaa4ccc73ab93114",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -16,7 +16,8 @@
     "20260908130000_admin_operations_facts.sql",
     "20260908140000_chat_ficha_live_signal.sql",
     "20260909010000_quote_exchange_mode_by_source.sql",
-    "20260909020000_drop_quote_exchange_mode_global.sql"
+    "20260909020000_drop_quote_exchange_mode_global.sql",
+    "20260909030000_claim_lead_by_phone.sql"
   ],
   "functions": {
     "can_access_lead": {
@@ -49,6 +50,18 @@
       "config": ["search_path=public, pg_catalog"],
       "securityDefiner": false
     },
+    "check_lead_phone": {
+      "src": "\ndeclare\n  v_caller_p public.profiles;\n  v_existing public.leads;\n  v_creator  public.profiles;\nbegin\n  if auth.uid() is null then raise exception 'No autenticado'; end if;\n\n  -- Mismos controles de permiso que create_lead\n  select * into v_caller_p from public.profiles where id = auth.uid();\n  if not found then raise exception 'Perfil no encontrado'; end if;\n  if coalesce(v_caller_p.is_blocked, false) then raise exception 'Usuario bloqueado'; end if;\n  if v_caller_p.role not in ('advisor','admin','owner') then raise exception 'Sin permisos'; end if;\n\n  -- Normalización mínima (vacío -> inválido)\n  if p_phone is null or btrim(p_phone) = '' then\n    return jsonb_build_object('available', false, 'reason', 'empty');\n  end if;\n\n  -- ¿Existe un lead ACTIVO con ese teléfono principal? (misma regla que el índice único)\n  select * into v_existing\n  from public.leads\n  where primary_phone = p_phone and deleted_at is null\n  limit 1;\n\n  if not found then\n    return jsonb_build_object('available', true);\n  end if;\n\n  select * into v_creator from public.profiles where id = v_existing.created_by;\n\n  -- ── Ocupado, y el lead está FUERA del alcance del llamante ────────────────\n  -- Lo máximo defendible: que el teléfono ya está tomado, a quién pedírselo,\n  -- y si el llamante podría reclamarlo por inactividad (mismo criterio que\n  -- acquire_inactive_lead, vía is_lead_dormant()). Ni el id, ni el nombre, ni\n  -- el tipo del lead.\n  --\n  -- Por qué el nombre del ASESOR sí se queda: `profiles` es SELECT USING(true),\n  -- así que el nombre no es dato nuevo — cualquier autenticado ya lo lee. Lo\n  -- que esta rama revela es la ASOCIACIÓN teléfono → asesor, y se acepta a\n  -- cambio de que el flujo cierre: sin eso el asesor sabe que el número está\n  -- tomado y no tiene a quién pedírselo. `reclaimable` amplía ese mismo trato:\n  -- revela que el lead está inactivo, no cuál es.\n  --\n  -- Residuo aceptado y que no se puede quitar sin romper la función: confirmar\n  -- que un teléfono está registrado. Es inseparable de prevenir duplicados.\n  if not public.can_access_lead(v_existing.id) then\n    return jsonb_build_object(\n      'available',   false,\n      'reason',      'duplicate',\n      'is_mine',     false,\n      'reclaimable', (\n        v_existing.created_by <> v_caller_p.id\n        and public.is_lead_dormant(v_existing.id)\n      ),\n      'creator',     jsonb_build_object('full_name', v_creator.full_name)\n    );\n  end if;\n\n  -- ── Ocupado y el llamante ya tiene acceso (o es admin/owner) ──────────────\n  -- Payload completo: nada de esto es dato que no pueda leer de `leads_safe`.\n  return jsonb_build_object(\n    'available', false,\n    'reason', 'duplicate',\n    'existing_lead', jsonb_build_object(\n      'id',        v_existing.id,\n      'full_name', v_existing.full_name,\n      'type',      v_existing.type\n    ),\n    'creator', jsonb_build_object(\n      'id',        v_creator.id,\n      'full_name', v_creator.full_name\n    ),\n    'is_mine', true\n  );\nend; ",
+      "args": "p_phone text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "claim_lead_by_phone": {
+      "src": "\ndeclare\n  v_lead_id uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  select id into v_lead_id\n  from public.leads\n  where primary_phone = p_phone and deleted_at is null\n  limit 1;\n\n  if v_lead_id is null then\n    raise exception 'No existe un lead activo con ese teléfono';\n  end if;\n\n  perform public.acquire_inactive_lead(v_lead_id);\nend;\n",
+      "args": "p_phone text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "create_chat_task": {
       "src": "\ndeclare\n  v_me uuid := auth.uid();\n  v_assignee uuid;\n  v_task_id uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.is_chat_member(p_conversation_id) then\n    raise exception 'No sos miembro de esta conversación.';\n  end if;\n\n  if p_title is null or btrim(p_title) = '' then\n    raise exception 'La tarea necesita un título.';\n  end if;\n\n  v_assignee := coalesce(p_assignee_id, v_me);\n\n  if v_assignee <> v_me and not exists (\n    select 1 from public.chat_conversation_members cm\n     where cm.conversation_id = p_conversation_id\n       and cm.member_id = v_assignee\n  ) then\n    raise exception 'El responsable tiene que ser miembro de esta conversación.';\n  end if;\n\n  insert into public.tasks (title, description, due_at, assignee_id, created_by)\n  values (btrim(p_title), p_description, p_due_at, v_assignee, v_me)\n  returning id into v_task_id;\n\n  insert into public.chat_messages (conversation_id, sender_id, kind, task_id)\n  values (p_conversation_id, v_me, 'task', v_task_id);\n\n  return v_task_id;\nend;\n",
       "args": "p_conversation_id uuid, p_title text, p_description text, p_due_at timestamp with time zone, p_assignee_id uuid",
@@ -58,6 +71,12 @@
     "create_opportunity": {
       "src": "\ndeclare\n  v_caller   uuid := auth.uid();\n  v_pipeline uuid;\n  v_stage    uuid;\n  v_id       uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if v_caller is null then raise exception 'No autenticado'; end if;\n  if not public.can_write_lead(p_lead_id) then raise exception 'Sin acceso a este lead'; end if;\n\n  if p_pipeline_id is not null then\n    if not exists (select 1 from public.pipelines\n                   where id = p_pipeline_id and owner_id = v_caller) then\n      raise exception 'El embudo no te pertenece';\n    end if;\n    v_pipeline := p_pipeline_id;\n  else\n    select id into v_pipeline from public.pipelines\n     where owner_id = v_caller and is_default limit 1;\n    if v_pipeline is null then\n      v_pipeline := public.seed_default_pipeline(v_caller);\n    end if;\n  end if;\n\n  select id into v_stage from public.pipeline_stages\n   where pipeline_id = v_pipeline and is_initial limit 1;\n  if v_stage is null then\n    select id into v_stage from public.pipeline_stages\n     where pipeline_id = v_pipeline order by sort_order limit 1;\n  end if;\n\n  insert into public.opportunities\n    (lead_id, vehicle_id, advisor_id, pipeline_id, stage_id, status, title, notes, created_by, last_activity_at)\n  values\n    (p_lead_id, p_vehicle_id, v_caller, v_pipeline, v_stage, 'open', p_title, p_notes, v_caller, now())\n  returning id into v_id;\n\n  if v_stage is not null then\n    insert into public.opportunity_state_history (opportunity_id, to_state_id, changed_by, note)\n    values (v_id, v_stage, v_caller, 'Oportunidad creada');\n  end if;\n  return v_id;\nend; ",
       "args": "p_lead_id uuid, p_vehicle_id uuid, p_title text, p_notes text, p_pipeline_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "is_lead_dormant": {
+      "src": "\n  select exists (\n    select 1\n    from public.leads l\n    where l.id = p_lead_id\n      and l.deleted_at is null\n      and coalesce(\n            (select max(f.happened_at)\n               from public.follow_ups f\n              where f.lead_id = l.id and f.deleted_at is null),\n            l.created_at\n          ) <= now() - interval '3 months'\n  );\n",
+      "args": "p_lead_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -282,6 +301,8 @@
   },
   "probes": {
     "e2000000-0000-0000-0000-000000000011": ["logistics_customs_tax_status"],
+    "interval '3 months'": ["is_lead_dormant"],
+    "is_lead_dormant": ["acquire_inactive_lead", "check_lead_phone"],
     "logistics_customs_tax_status": [
       "logistics_customs_overdue_count",
       "logistics_inbox_facts"

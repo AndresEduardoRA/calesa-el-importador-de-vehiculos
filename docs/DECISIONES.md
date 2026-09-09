@@ -1541,3 +1541,61 @@ sigue vivo — nunca fue lo que este trabajo reemplazó) y
 `quotes.computed_total_unified` (vestigiales de `unified`, siguen sin
 dropear por la decisión de `20260905010000`, que esta migración no
 revisita).
+
+## 2026-09-09 — `claim_lead_by_phone()`: reclamo de lead dormido por teléfono, sin exponer su id
+
+**Problema**: un asesor que da de alta un lead ya escribió el teléfono; si
+ese número pertenece a un lead dormido (sin seguimiento en 3+ meses) fuera de
+su alcance, hasta ahora `check_lead_phone()` no tenía forma de decírselo, y
+aunque lo supiera no había ningún RPC que reclamara por teléfono —
+`acquire_inactive_lead()` sólo recibe un id, y ese id nunca sale de la rama
+fuera-de-alcance de `check_lead_phone()` (por diseño, ver el comentario de esa
+función desde `20260828030000`: para un lead ajeno sólo viaja que el número
+está tomado y el nombre de quien lo tiene).
+
+**Lo que sigue sin salir de la base**: el id de un lead fuera de alcance.
+Eso no cambió — es el mismo residuo aceptado de siempre (confirmar que un
+teléfono está registrado es inseparable de prevenir duplicados, y es
+inseparable de decir a quién pedírselo). Lo nuevo es que también se acepta
+revelar **que ese lead está inactivo**: un booleano `reclaimable` en la rama
+fuera de alcance de `check_lead_phone()`. No identifica CUÁL lead es — eso ya
+se sabía desde antes de este cambio (que el número está tomado y quién lo
+tiene) — sólo agrega su antigüedad de seguimiento, y es la única señal que
+permite cerrar el flujo: sin ella el asesor no tiene ningún indicio de que
+vale la pena intentar el reclamo.
+
+**El techo de 5 reclamos por asesor en 24 h se excluyó a propósito de
+`reclaimable`**: es estado del LLAMANTE, no del lead, así que meterlo en el
+booleano haría que el mismo lead pareciera "no reclamable" para un asesor
+que ya gastó su cupo y "reclamable" para cualquier otro — una señal que
+depende de quién pregunta no describe al lead. Sigue viviendo sólo dentro de
+`acquire_inactive_lead()`, que lo rechaza con su mensaje de siempre si se
+supera.
+
+**`is_lead_dormant(p_lead_id)` es la única fuente de la regla de 3 meses**
+(`20260909030000_claim_lead_by_phone.sql`), extraída de donde vivía inline
+—sólo dentro de `acquire_inactive_lead()`— para que `check_lead_phone()`
+pueda usarla sin arriesgarse a copiarla mal. Fijado con un test de
+`sql-parity` (`leads/lib/lead-dormant-claim.sql-parity.test.ts`) por el
+mecanismo de `MANIFEST_FUNCTIONS` + `MANIFEST_PROBES` —no
+`MANIFEST_CHECK_CONSTRAINTS`, que es para `CHECK (...)` literales sobre una
+columna, no para una función reutilizable—: una sonda sobre
+`interval '3 months'` prueba que el literal vive en una sola función, y otra
+sobre `is_lead_dormant` prueba que `check_lead_phone()` y
+`acquire_inactive_lead()` son las únicas dos que delegan en ella. Si alguna
+vez una tercera función necesitara "¿está dormido?", este test obliga a que
+también llame a `is_lead_dormant()` en vez de reimplementar el intervalo.
+
+**`claim_lead_by_phone(p_phone)` no recibe un id del cliente**: resuelve el
+teléfono a un lead ella misma, en el momento del reclamo, y delega el resto
+—creador, acceso vigente, dormancia, techo de 5/24h, auditoría,
+notificación— en `acquire_inactive_lead()` sin reimplementar ninguna de esas
+reglas. Por eso, si el teléfono cambió de dueño entre el chequeo y el
+reclamo, siempre opera sobre el lead que HOY tiene ese número — nunca sobre
+el que lo tenía cuando el asesor miró el formulario — y si ese lead no
+cumple alguna condición, falla limpio con el mensaje de `acquire_inactive_lead()`.
+
+**No se tocó la UI**: `AcquireButton`, `use-lead-form.ts` y
+`contact-fields.tsx` quedan igual — sólo se agregó `reclaimable?: boolean` a
+`CheckLeadPhoneResult` (`leads/actions.ts`). Conectar el botón de reclamo por
+teléfono al formulario de alta es trabajo aparte.
