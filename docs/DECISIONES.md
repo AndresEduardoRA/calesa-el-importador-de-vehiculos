@@ -1658,3 +1658,39 @@ disparó el toast «Lead reclamado» y navegó a `/leads/{id}`, y la ficha del
 lead pasó a mostrar el teléfono completo (`full_access`). Sin errores de
 consola. Datos de prueba borrados después (`leads`/`lead_advisors`/
 `audit_logs`/`notifications` del id de prueba).
+
+## 2026-09-09 — `shipments.departure_at`/`eta`/`arrived_at` se anclan a medianoche de Bolivia, no hora real
+
+**Problema**: las tres son `timestamptz`, pero se editan con
+`<input type="date">` (`shipment-form-modal.tsx`) y el `FormData` crudo
+(`"YYYY-MM-DD"`) se insertaba directo contra la columna en
+`parseShipmentFields` (`shipments-actions.ts`); `markShipmentArrived()` tenía
+la misma clase de bug por otro lado, escribiendo `boliviaToday()` —pensado
+para columnas `date`— directo en una columna `timestamptz`. Postgres
+interpreta ese string como medianoche UTC, que en Bolivia (UTC-4, sin DST)
+son las 20:00 del día anterior: el día calendario mostrado quedaba corrido
+un día para atrás. Detectado y scopeado primero en `docs/fechas-inventario.md`
+(§4, §6 paso 6).
+
+**Qué se cambió**: `parseShipmentFields` y `markShipmentArrived` ahora anclan
+el día elegido a medianoche de Bolivia como instante UTC real, vía
+`boliviaMidnightISO()` (`src/lib/dates.ts`, compone `parseDateOnly` +
+`zonedInputToInstant`, ya existentes — no hubo que escribir la conversión de
+cero). Se agregó un backfill de una sola vez
+(`supabase/migrations/20260909040000_backfill_shipments_bolivia_midnight.sql`)
+para las filas que ya se habían escrito con el bug: identifica la firma
+exacta "componente horario 00:00:00 UTC" y le suma 4 horas, sin mover el día
+calendario. Es idempotente — una fila ya corregida cae en 04:00 UTC y deja de
+calzar con el predicado.
+
+**Por qué esta opción y no empezar a capturar hora real de zarpe/ETA/arribo**:
+nadie muestra hoy la hora de estas 3 columnas (`fmtDate`, nunca `fmtDateTime`)
+y el único consumidor SQL de `eta` (`logistics_inbox_facts()`) ya la castea a
+`::date` en hora Bolivia antes de comparar — el negocio ya consume esto a
+nivel de día. Capturar hora real, además, no tiene con qué anclarse hoy:
+haría falta saber en qué zona horaria zarpa/arriba cada embarque, y `ports`
+no tiene el equivalente de `vehicles.yard_time_zone` — no hay columna de zona
+horaria de la que partir para un puerto extranjero. **Si en el futuro hace
+falta hora real, el prerrequisito es agregar esa columna a `ports` primero**;
+mientras no exista, anclar a medianoche es la única opción sin inventar una
+zona horaria implícita.

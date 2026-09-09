@@ -216,6 +216,17 @@ export function zonedInputToInstant(d: Date, tz: string): Date {
   return fromZonedTime(d, tz)
 }
 
+/**
+ * Ancla una fecha de calendario ("YYYY-MM-DD", de un <input type="date">) a
+ * medianoche de Bolivia, como el instante UTC real — para escribir en una
+ * columna timestamptz que solo captura el día, nunca hora real (ver
+ * docs/DECISIONES.md). `null` pasa a través.
+ */
+export function boliviaMidnightISO(dateOnly: string | null): string | null {
+  const d = parseDateOnly(dateOnly)
+  return d ? zonedInputToInstant(d, TZ).toISOString() : null
+}
+
 /** Formatea una hora como "12:00 PM" (12h, mayúsculas). */
 export function format12h(d: Date): string {
   const h = d.getHours()

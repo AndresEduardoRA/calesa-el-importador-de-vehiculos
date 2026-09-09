@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:7e2a01e745d4f47f6724475206ded7a7ae8d8453550f0ac4aaa4ccc73ab93114",
+  "migrationsDigest": "sha256:c92de15f2b96e3063cbd97de0d56cf18ba184a88e22039a8a6e868e2eda6dbfb",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -17,7 +17,8 @@
     "20260908140000_chat_ficha_live_signal.sql",
     "20260909010000_quote_exchange_mode_by_source.sql",
     "20260909020000_drop_quote_exchange_mode_global.sql",
-    "20260909030000_claim_lead_by_phone.sql"
+    "20260909030000_claim_lead_by_phone.sql",
+    "20260909040000_backfill_shipments_bolivia_midnight.sql"
   ],
   "functions": {
     "can_access_lead": {

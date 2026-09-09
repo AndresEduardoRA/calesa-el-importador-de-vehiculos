@@ -35,6 +35,39 @@ Además, fuera de esa lista: **el reporte consolidado de márgenes entre
 vehículos** es "la única fase que queda sin construir" del alcance de
 `logistica` (`src/features/logistica/README.md:18`).
 
+## `logistica`/fechas — seguimiento tras el fix de `shipments` timestamptz (2026-09-09)
+
+El fix de `shipments.departure_at`/`eta`/`arrived_at` (ver
+`docs/DECISIONES.md#2026-09-09` — la entrada de "se anclan a medianoche de
+Bolivia") resolvió el hallazgo de mayor consecuencia de
+`docs/fechas-inventario.md` (§4, §6 paso 6). Quedan deliberadamente afuera de
+ese fix, solo anotados acá:
+
+- Los 4 hallazgos colaterales de `docs/fechas-inventario.md` §3.1:
+  `vehicles-list.ts:182` ordena `auction_date` sin el `COALESCE` que sí usa
+  `quote_picker_vehicles.auction_sort_at` (bug de orden real en el filtro
+  "próxima" de subastas); `notify_customs_tax_due()` calcula "hoy" con
+  `current_date` del servidor en vez de recibir `p_today`, a diferencia de
+  sus funciones hermanas; `agenda/components/agenda-parts/{task,event}-form-fields.tsx`
+  reimplementan localmente `parseLocalInput`/`toLocalInputValue` en vez de
+  importarlas de `lib/dates.ts`; `src/lib/filter-params.ts` define su propia
+  `parseDateOnly` privada, casi idéntica a la exportada en `lib/dates.ts`.
+- El resto del roadmap `<input type="date">` → `DateTimePicker` del mismo
+  doc (§6, pasos 1–5, menor a mayor riesgo): `add-payment.tsx` → `payment_date`;
+  `invoice-tab.tsx` → `invoice_date`; `expense-form-modal.tsx` +
+  `allocate-expense-modal.tsx` + `prorate-freight-modal.tsx` → `expense_date`;
+  `customs-form-modal.tsx` → `accepted_at`/`tax_due_date`;
+  `comprobantes-tab.tsx` → `issued_at` (reemplaza además su default roto,
+  `new Date().toISOString().slice(0,10)` en vez de `boliviaToday()`).
+- Nuevo, no listado en `fechas-inventario.md`: `notify_shipment_eta_due()`
+  (cron, `supabase/migrations/20260907123007_remote_schema.sql:3888-3961`)
+  tiene el mismo antipatrón que el hallazgo colateral de
+  `notify_customs_tax_due()` — usa `eta::date`/`current_date` del servidor en
+  vez de recibir `p_today` como sí hace `logistics_inbox_facts()`. El fix de
+  `shipments` no le cambia el comportamiento (Bolivia es UTC-4 fijo, así que
+  hoy coincide con el día UTC correcto por la misma razón que el bug no se
+  notaba), pero queda inconsistente con sus funciones hermanas.
+
 ## RBAC — Fases 4–7 diferidas (`docs/rbac/README.md`, `src/features/auth/README.md:165-170`)
 
 Fases 0–3 + RPC de otorgamiento están hechas. Diferidas hasta que aparezca

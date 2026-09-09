@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import { boliviaToday } from '@/lib/dates'
+import { boliviaMidnightISO, boliviaToday } from '@/lib/dates'
 import {
   buildBulkTransitionPreview,
   concurrencyConflict,
@@ -65,9 +65,9 @@ function parseShipmentFields(
     origin_port_id: s(formData.get('origin_port_id')),
     destination_port_id: s(formData.get('destination_port_id')),
     status,
-    departure_at: s(formData.get('departure_at')),
-    eta: s(formData.get('eta')),
-    arrived_at: s(formData.get('arrived_at')),
+    departure_at: boliviaMidnightISO(s(formData.get('departure_at'))),
+    eta: boliviaMidnightISO(s(formData.get('eta'))),
+    arrived_at: boliviaMidnightISO(s(formData.get('arrived_at'))),
     notes: s(formData.get('notes')),
   }
 }
@@ -331,7 +331,10 @@ export async function markShipmentArrived(
   const supabase = await createClient()
   const { error } = await supabase
     .from('shipments')
-    .update({ arrived_at: boliviaToday(), status: 'arrived' })
+    .update({
+      arrived_at: boliviaMidnightISO(boliviaToday()),
+      status: 'arrived',
+    })
     .eq('id', shipmentId)
   if (error) {
     return { error: error.message }
