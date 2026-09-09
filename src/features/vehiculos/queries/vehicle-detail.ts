@@ -162,13 +162,16 @@ export async function getVehicleDetailData(
       supabase.rpc('get_vehicle_estimate', { p_vehicle_id: id }),
       supabase
         .from('app_settings')
-        .select('quote_exchange_mode')
+        // `vehicles` es inventario USA (el catálogo China/Oficina vive en
+        // otras tablas): el default que aplica acá es siempre el de ese
+        // origen, nunca el global.
+        .select('quote_exchange_mode_usa')
         .eq('id', 1)
         .maybeSingle(),
     ])
 
   const estimate = estimateResult.data as VehicleEstimate | null
-  const exchangeMode = (settingsResult.data?.quote_exchange_mode ??
+  const exchangeMode = (settingsResult.data?.quote_exchange_mode_usa ??
     'both') as string
 
   return {

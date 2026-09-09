@@ -75,12 +75,14 @@ export async function getVehiclesListData({
         }))
     : null
 
+  // `vehicles` es inventario USA (China/Oficina viven en otras tablas): el
+  // default que aplica acá es siempre el de ese origen, nunca el global.
   const { data: settingsRow } = await supabase
     .from('app_settings')
-    .select('quote_exchange_mode')
+    .select('quote_exchange_mode_usa')
     .eq('id', 1)
     .maybeSingle()
-  const exchangeMode = (settingsRow?.quote_exchange_mode ??
+  const exchangeMode = (settingsRow?.quote_exchange_mode_usa ??
     'both') as ExchangeMode
 
   const { data: states } = await supabase

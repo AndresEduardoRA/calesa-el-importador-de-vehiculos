@@ -9,7 +9,13 @@ export type { ExchangeMode }
 export interface ExchangeRates {
   official: number
   blue: number
-  /** Qué valores mostrar: `quote_exchange_mode`, con fallback a `both`. */
+  /**
+   * `'unified'` sólo cuando los TRES orígenes (usa/china/office) tienen ese
+   * modo como default — es un resumen de una pregunta de negocio ("¿un dólar
+   * o dos?"), no el default de ningún origen en particular. Los tres defaults
+   * reales viven en `quote-settings.ts#quoteDisplayDefaults`; acá sólo
+   * decide la etiqueta "Uni"/"Par" del topbar y el label del modal de dólar.
+   */
   mode: ExchangeMode
   /** Última vez que `blue`/`official` cambiaron de valor real. `null` = sin registro. */
   ratesUpdatedAt: string | null
@@ -34,7 +40,7 @@ export const getExchangeRates = cache(
     const { data } = await supabase
       .from('app_settings')
       .select(
-        'quote_official_dollar, quote_blue_dollar, quote_exchange_mode, rates_updated_at',
+        'quote_official_dollar, quote_blue_dollar, quote_exchange_mode_usa, quote_exchange_mode_china, quote_exchange_mode_office, rates_updated_at',
       )
       .eq('id', 1)
       .maybeSingle<AppSettings>()
@@ -43,10 +49,15 @@ export const getExchangeRates = cache(
       return null
     }
 
+    const allUnified =
+      data.quote_exchange_mode_usa === 'unified' &&
+      data.quote_exchange_mode_china === 'unified' &&
+      data.quote_exchange_mode_office === 'unified'
+
     return {
       official: data.quote_official_dollar,
       blue: data.quote_blue_dollar,
-      mode: (data.quote_exchange_mode as ExchangeMode) ?? 'both',
+      mode: allUnified ? 'unified' : 'both',
       ratesUpdatedAt: data.rates_updated_at,
     }
   },

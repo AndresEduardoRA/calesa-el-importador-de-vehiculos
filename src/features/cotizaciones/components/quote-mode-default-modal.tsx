@@ -1,29 +1,35 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Modal } from '@/components/ui/modal'
 import { updateQuoteSetting } from '@/features/configuracion/actions/settings-actions'
-import { EXCHANGE_MODE_VALUES } from '@/features/configuracion/lib/quote-settings'
-import { EXCHANGE_MODE_LABEL } from '@/features/cotizaciones/constants'
+import {
+  defaultExchangeModeForSource,
+  defaultShowBobForSource,
+} from '@/features/configuracion/lib/quote-settings'
+import {
+  exchangeModeOptions,
+  IMPORT_SOURCE_LABEL,
+} from '@/features/cotizaciones/constants'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 
-// Los cuatro, y no `exchangeModeOptions(source)`: hasta el paso 6 este modal
-// escribe el default GLOBAL, así que abrirlo desde China tiene que poder fijar
-// el modo con el que arranca USA.
-const MODES: { value: ExchangeMode; label: string }[] =
-  EXCHANGE_MODE_VALUES.map((value) => ({
-    value,
-    label: EXCHANGE_MODE_LABEL[value] ?? value,
-  }))
-
 /**
- * Edita el **modo de cotización por defecto** (`quote_exchange_mode` y
- * `quote_show_bob`) con el que arrancan las cotizaciones nuevas. Los
- * controles del encabezado siguen afectando sólo a la sesión actual.
+ * Edita el **modo de cotización por defecto del origen abierto**
+ * (`quote_exchange_mode_{source}` y `quote_show_bob_{source}`) con el que
+ * arrancan las cotizaciones nuevas de ESE origen. Los controles del
+ * encabezado siguen afectando sólo a la cotización abierta.
+ *
+ * Sólo edita `source` — no los otros dos. Antes escribía un default global
+ * único y por eso el ⚙ abierto desde China podía fijar el modo con el que
+ * arrancaba USA; desde que el storage es por origen
+ * (`20260909010000_quote_exchange_mode_by_source.sql`) eso ya no tiene
+ * sentido (y en China ni siquiera ofrecería las mismas opciones), así que el
+ * aviso manda a `/configuracion/cotizacion` para los otros dos.
  */
 export function QuoteModeDefaultModal({
   open,
@@ -41,8 +47,12 @@ export function QuoteModeDefaultModal({
 }) {
   const router = useRouter()
   const { settings, source } = useQuoteDefaults()
-  const defaultMode = (settings?.quote_exchange_mode as ExchangeMode) ?? 'both'
-  const defaultShowBob = settings?.quote_show_bob ?? false
+  const defaultMode = settings
+    ? defaultExchangeModeForSource(source, settings)
+    : 'both'
+  const defaultShowBob = settings
+    ? defaultShowBobForSource(source, settings)
+    : false
 
   const [mode, setMode] = useState<ExchangeMode>(defaultMode)
   const [showBob, setShowBob] = useState(defaultShowBob)
@@ -60,16 +70,18 @@ export function QuoteModeDefaultModal({
   }
 
   const changed = mode !== defaultMode || showBob !== defaultShowBob
+  const sourceLabel = IMPORT_SOURCE_LABEL[source] ?? source
 
   async function save() {
     setSaving(true)
-    // `source` va porque la firma lo pide, pero estas dos claves NO se
-    // versionan (son de presentación): la action las enruta igual a
-    // `update_quote_constants` y el origen no interviene.
-    const res = await updateQuoteSetting('quote_exchange_mode', mode, source)
+    const res = await updateQuoteSetting(
+      `quote_exchange_mode_${source}`,
+      mode,
+      source,
+    )
     const res2 = res.error
       ? res
-      : await updateQuoteSetting('quote_show_bob', showBob, source)
+      : await updateQuoteSetting(`quote_show_bob_${source}`, showBob, source)
     setSaving(false)
     if (res2.error) {
       toast.error(res2.error)
@@ -78,7 +90,9 @@ export function QuoteModeDefaultModal({
     if (applyHere) {
       onApplyLocal(mode, showBob)
     }
-    toast.success('Modo de cotización por defecto actualizado')
+    toast.success(
+      `Modo de cotización por defecto de ${sourceLabel} actualizado`,
+    )
     router.refresh()
     onClose()
   }
@@ -87,15 +101,21 @@ export function QuoteModeDefaultModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Modo de cotización por defecto"
+      title={`Modo de cotización por defecto — ${sourceLabel}`}
       size="sm"
     >
       <div className="space-y-4">
         <div className="flex gap-2 rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/25 dark:text-amber-100">
           <AlertTriangle size={14} className="mt-px shrink-0" />
           <span>
-            Con esto arrancan <strong>todas las cotizaciones nuevas</strong>. El
+            Con esto arrancan{' '}
+            <strong>las cotizaciones nuevas de {sourceLabel}</strong>. El
             selector del encabezado sigue cambiando sólo la cotización abierta.
+            Para los otros orígenes, andá a{' '}
+            <Link href="/configuracion/cotizacion" className="underline">
+              /configuracion/cotizacion
+            </Link>
+            .
           </span>
         </div>
 
@@ -104,7 +124,7 @@ export function QuoteModeDefaultModal({
             Tipo de cambio por defecto
           </p>
           <div className="flex flex-wrap gap-4">
-            {MODES.map((m) => (
+            {exchangeModeOptions(source).map((m) => (
               <label
                 key={m.value}
                 className="flex cursor-pointer items-center gap-2 text-sm"

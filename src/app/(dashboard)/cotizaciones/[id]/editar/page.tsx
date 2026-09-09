@@ -14,7 +14,7 @@ import {
   buildOfficeEditPrefill,
   buildUsaEditPrefill,
 } from '@/features/cotizaciones/lib/quote-edit-prefill'
-import type { ExchangeMode } from '@/features/cotizaciones/types'
+import { defaultExchangeModeForSource } from '@/features/configuracion/lib/quote-settings'
 import type { ImportSource } from '@/features/cotizaciones/components/quote-config-header'
 
 export const dynamic = 'force-dynamic'
@@ -96,13 +96,23 @@ export default async function EditarCotizacionPage({
     ? await getFormulaVersionById(quote.formula_version_id)
     : null
 
-  const exchangeMode = (quote.exchange_mode ?? 'both') as ExchangeMode
   // `import_source` no se cambia al editar, así que el origen guardado manda:
   // cada rama monta su wizard con su prefill.
   const editSource: ImportSource =
     quote.import_source === 'china' || quote.import_source === 'office'
       ? quote.import_source
       : 'usa'
+
+  // El valor PROPIO de la cotización se muestra tal cual, sin reescribirlo —
+  // incluida una China vieja guardada en 'official'/'both' (deep-link previo
+  // a que `EXCHANGE_MODES_BY_SOURCE` existiera): es historia, no default, y
+  // el segmentado de China simplemente no la resalta. Sólo cuando NUNCA se
+  // guardó un modo propio (`NULL`) cae al default DE ESE ORIGEN — ya no al
+  // 'both' fijo de antes, que en China ni siquiera es una opción ofrecida.
+  const exchangeMode = settings
+    ? (quote.exchange_mode ??
+      defaultExchangeModeForSource(editSource, settings))
+    : (quote.exchange_mode ?? 'both')
 
   return (
     <div className="section space-y-6">

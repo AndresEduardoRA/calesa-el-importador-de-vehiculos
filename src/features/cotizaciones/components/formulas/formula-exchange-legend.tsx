@@ -1,5 +1,6 @@
 import { fmtBob, fmtUsd } from '@/lib/utils'
 import { describeExchangeModes } from '@/features/cotizaciones/lib/quote-client-preview'
+import { EXCHANGE_MODES_BY_SOURCE } from '@/features/configuracion/lib/quote-settings'
 import type { QuoteComputed } from '@/features/cotizaciones/usa/types'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 
@@ -24,26 +25,36 @@ export function FormulaExchangeLegend({
   exchangeMode: ExchangeMode
   specialAccountEnabled?: boolean
 }) {
+  // China sólo tiene lectura válida para dos de los cuatro modos: no existe
+  // una línea "oficial" distinta que mostrar ahí (`total_usd_blue ===
+  // total_usd` siempre, ver `china/lib/build-quote-china.ts`), así que
+  // `official`/`both` quedarían describiendo un número que el segmentado real
+  // ni siquiera ofrece elegir. `EXCHANGE_MODES_BY_SOURCE` es la misma fuente
+  // que arma ese segmentado (`quote-config-header.tsx`), así que esta lista y
+  // los botones de arriba nunca pueden mostrar conjuntos distintos.
+  const validModes = new Set<ExchangeMode>(EXCHANGE_MODES_BY_SOURCE[source])
+
   return (
     <div className="space-y-2 rounded-lg border border-(--color-line) px-2.5 py-2 text-[11.5px] leading-relaxed">
-      {source === 'china' ? (
+      {source === 'china' && (
         <p className="text-(--color-ink-soft)">
           <span className="font-semibold">
-            En China no hay selector de tipo de cambio, y no es un olvido.
+            China no distingue oficial de paralelo.
           </span>{' '}
           El motor arma primero el total en bolivianos y recién después lo
           divide por el paralelo, así que el total oficial y el paralelo son
-          literalmente el mismo número ({fmtUsd(computed.computed_total_usd)}):
-          no existe una línea «oficial» distinta que mostrar. La vista previa
-          queda fija en Unificado, igual que el cotizador real esconde su propio
-          selector para China. Los dos tipos de cambio sí actúan por debajo — se
-          ven en el panel «Totales», en las dos patas del total en bolivianos.
-          Tampoco hay cuenta especial: es un input del motor de USA que en China
-          no existe.
+          literalmente el mismo número: no existe una línea «oficial» distinta
+          que mostrar, y por eso el selector de acá arriba —igual que el del
+          cotizador real— sólo ofrece los dos modos que sí cambian algo. Los dos
+          tipos de cambio actúan por debajo igual: se ven en el panel «Totales»,
+          en las dos patas del total en bolivianos. Tampoco hay cuenta especial:
+          es un input del motor de USA que en China no existe.
         </p>
-      ) : (
-        <ul className="space-y-1.5">
-          {describeExchangeModes(computed).map((m) => (
+      )}
+      <ul className="space-y-1.5">
+        {describeExchangeModes(computed)
+          .filter((m) => validModes.has(m.mode))
+          .map((m) => (
             <li
               key={m.mode}
               className={
@@ -67,8 +78,7 @@ export function FormulaExchangeLegend({
               )}
             </li>
           ))}
-        </ul>
-      )}
+      </ul>
 
       <p
         className="rounded-lg border border-(--color-amber)/35 px-2.5 py-2 text-(--viz-status-warn)"

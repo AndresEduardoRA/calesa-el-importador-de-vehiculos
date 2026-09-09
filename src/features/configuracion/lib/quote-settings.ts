@@ -1,4 +1,4 @@
-import type { ImportSource } from '@/types/database'
+import type { AppSettings, ImportSource } from '@/types/database'
 
 /**
  * Allowlist de columnas de `app_settings` que el cotizador puede editar como
@@ -43,9 +43,14 @@ export const QUOTE_SETTING_TYPES = {
   quote_policy_sales_invoice: 'number',
   quote_policy_storage: 'number',
   quote_participation_guarantee_percent: 'number',
-  // Modo de cotización
-  quote_exchange_mode: 'string',
-  quote_show_bob: 'boolean',
+  // Modo de cotización — uno por origen, no un solo default global (ver
+  // EXCHANGE_MODES_BY_SOURCE más abajo para el porqué de China).
+  quote_exchange_mode_usa: 'string',
+  quote_exchange_mode_china: 'string',
+  quote_exchange_mode_office: 'string',
+  quote_show_bob_usa: 'boolean',
+  quote_show_bob_china: 'boolean',
+  quote_show_bob_office: 'boolean',
 } as const
 
 export type QuoteSettingKey = keyof typeof QUOTE_SETTING_TYPES
@@ -99,6 +104,15 @@ export function isExchangeModeForSource(
   return (EXCHANGE_MODES_BY_SOURCE[source] as readonly string[]).includes(value)
 }
 
+/** De qué origen es cada clave `quote_exchange_mode_*` — para validar contra
+ * `EXCHANGE_MODES_BY_SOURCE` sin repetir el `_usa`/`_china`/`_office` a mano. */
+const EXCHANGE_MODE_KEY_SOURCE: Partial<Record<QuoteSettingKey, ImportSource>> =
+  {
+    quote_exchange_mode_usa: 'usa',
+    quote_exchange_mode_china: 'china',
+    quote_exchange_mode_office: 'office',
+  }
+
 /**
  * Valida una pareja clave/valor contra la allowlist. Devuelve el mensaje de
  * error, o `null` si es válida.
@@ -122,12 +136,126 @@ export function validateQuoteSetting(
   if (expected === 'boolean') {
     return typeof value === 'boolean' ? null : 'Valor booleano inválido'
   }
-  if (key === 'quote_exchange_mode') {
-    return EXCHANGE_MODE_VALUES.includes(
-      value as (typeof EXCHANGE_MODE_VALUES)[number],
-    )
+  const modeSource = EXCHANGE_MODE_KEY_SOURCE[key as QuoteSettingKey]
+  if (modeSource) {
+    return isExchangeModeForSource(modeSource, value as string)
       ? null
-      : 'Modo de cotización inválido'
+      : `Modo de cotización inválido para ${modeSource}`
   }
   return typeof value === 'string' ? null : 'Valor inválido'
+}
+
+// ── Defaults de presentación por origen ─────────────────────────────────────
+
+export interface QuoteSourceDisplayDefaults {
+  exchangeMode: ExchangeMode
+  showBob: boolean
+}
+
+/** El default de cada origen, para pantallas que necesitan los tres a la vez
+ * (el listado de cotizaciones mezcla orígenes; `/configuracion/cotizacion` los
+ * edita juntos). */
+export type QuoteDisplayDefaults = Record<
+  ImportSource,
+  QuoteSourceDisplayDefaults
+>
+
+type QuoteDisplaySettingsRow = Pick<
+  AppSettings,
+  | 'quote_exchange_mode_usa'
+  | 'quote_exchange_mode_china'
+  | 'quote_exchange_mode_office'
+  | 'quote_show_bob_usa'
+  | 'quote_show_bob_china'
+  | 'quote_show_bob_office'
+>
+
+type ExchangeModeColumn =
+  | 'quote_exchange_mode_usa'
+  | 'quote_exchange_mode_china'
+  | 'quote_exchange_mode_office'
+
+type ShowBobColumn =
+  'quote_show_bob_usa' | 'quote_show_bob_china' | 'quote_show_bob_office'
+
+const RAW_EXCHANGE_MODE_COLUMN: Record<ImportSource, ExchangeModeColumn> = {
+  usa: 'quote_exchange_mode_usa',
+  china: 'quote_exchange_mode_china',
+  office: 'quote_exchange_mode_office',
+}
+
+const SHOW_BOB_COLUMN: Record<ImportSource, ShowBobColumn> = {
+  usa: 'quote_show_bob_usa',
+  china: 'quote_show_bob_china',
+  office: 'quote_show_bob_office',
+}
+
+/**
+ * El modo de cambio por defecto de ESE origen. Nunca devuelve un modo sin
+ * lectura válida ahí (`quote_exchange_mode_china` está atada por su propio
+ * CHECK a `blue`/`unified`, pero esto es la misma garantía del lado de
+ * TypeScript, sin ir a la base): si el valor guardado no calificara — no
+ * debería pasar, es el mismo caso que ya cubre el CHECK — cae al primero de
+ * `EXCHANGE_MODES_BY_SOURCE[source]` en vez de propagar un modo inválido.
+ */
+export function defaultExchangeModeForSource(
+  source: ImportSource,
+  settings: QuoteDisplaySettingsRow,
+): ExchangeMode {
+  const raw = settings[RAW_EXCHANGE_MODE_COLUMN[source]]
+  return isExchangeModeForSource(source, raw)
+    ? raw
+    : EXCHANGE_MODES_BY_SOURCE[source][0]
+}
+
+/** El "mostrar bolivianos" por defecto de ese origen. */
+export function defaultShowBobForSource(
+  source: ImportSource,
+  settings: QuoteDisplaySettingsRow,
+): boolean {
+  return settings[SHOW_BOB_COLUMN[source]]
+}
+
+/** Fallback cuando no hay fila de `app_settings` que leer (`maybeSingle()`
+ * vino vacío) — mismos valores que el `DEFAULT` de cada columna en la
+ * migración. */
+export const FALLBACK_QUOTE_DISPLAY_DEFAULTS: QuoteDisplayDefaults = {
+  usa: { exchangeMode: 'both', showBob: true },
+  china: { exchangeMode: 'blue', showBob: true },
+  office: { exchangeMode: 'both', showBob: true },
+}
+
+/** Arma el `QuoteDisplayDefaults` de los tres orígenes de una sola fila de
+ * `app_settings` (o de un `select` acotado a las seis columnas). */
+export function quoteDisplayDefaults(
+  settings: QuoteDisplaySettingsRow,
+): QuoteDisplayDefaults {
+  return {
+    usa: {
+      exchangeMode: defaultExchangeModeForSource('usa', settings),
+      showBob: defaultShowBobForSource('usa', settings),
+    },
+    china: {
+      exchangeMode: defaultExchangeModeForSource('china', settings),
+      showBob: defaultShowBobForSource('china', settings),
+    },
+    office: {
+      exchangeMode: defaultExchangeModeForSource('office', settings),
+      showBob: defaultShowBobForSource('office', settings),
+    },
+  }
+}
+
+/**
+ * Indexa un `QuoteDisplayDefaults` por el `import_source` de una fila de
+ * `quotes` — que llega tipado `text` desde la BD (no enum), así que es
+ * `string` en TypeScript. Mismo cast que ya hace el resto de la app
+ * (`import_source as ImportSource`, ej. `build-editor-quote.ts`), centralizado
+ * acá para no repetirlo en cada listado que mezcla los tres orígenes.
+ */
+export function displayDefaultsFor(
+  defaults: QuoteDisplayDefaults,
+  importSource: string,
+): QuoteSourceDisplayDefaults {
+  return defaults[importSource as ImportSource]
 }

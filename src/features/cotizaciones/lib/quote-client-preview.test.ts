@@ -48,10 +48,10 @@ describe('resolvePreviewControls', () => {
     expect(controls.specialAccountSupported).toBe(true)
   })
 
-  it('china: selector oculto y fijo en "unified", sin cuenta especial', () => {
+  it('china: selector de 2 modos habilitado (blue/unified), sin cuenta especial', () => {
     const controls = resolvePreviewControls('china')
-    expect(controls.exchangeMode.selectable).toBe(false)
-    expect(controls.exchangeMode.default).toBe('unified')
+    expect(controls.exchangeMode.selectable).toBe(true)
+    expect(controls.exchangeMode.default).toBe('blue')
     expect(controls.specialAccountSupported).toBe(false)
   })
 })

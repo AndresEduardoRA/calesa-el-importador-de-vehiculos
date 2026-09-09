@@ -54,7 +54,8 @@ cotizaciones/
 │   ├── quote-share-editor.tsx        #   puente 'use client' hacia el editor de share (le inyecta la tarjeta)
 │   ├── quote-defaults-provider.tsx   #   contexto { canEdit, settings, depreciation, depreciationRows, source, published } que consume el XCell
 │   ├── quote-default-modal.tsx       #   editor del valor por defecto global de una celda
-│   ├── quote-mode-default-modal.tsx  #   ídem para quote_exchange_mode / quote_show_bob
+│   ├── quote-mode-default-modal.tsx  #   ⚙ del wizard: modo de cambio / show_bob por defecto, SOLO del origen abierto
+│   ├── quote-display-defaults-card.tsx  # los tres juntos (usa/china/office), en /configuracion/cotizacion
 │   ├── transport-rates-table.tsx · transport-route-meta.tsx  # tabla de tarifas editable (USA + China)
 │   ├── depreciation-modal.tsx        #   modal del wizard (disparador junto a las pills «Factor DP»): tabs usa/usa_moto o solo china
 │   ├── depreciation-table-editor.tsx  #   tablas reusadas por el modal, filtradas por el prop `scopes`
@@ -452,9 +453,15 @@ Eso es la capacidad que el versionado compra, pero el usuario **no puede
 enterarse por el total de una cotización**: el modal del ⚙ nombra el origen en
 el título («Valor por defecto — Flete marítimo · USA»), lo dice en el aviso
 ámbar («…de USA; China y Oficina no cambian») y el tooltip del botón también.
-Para las 5 claves que **no** se versionan —los 3 tipos de cambio y los 2 de
-presentación— el aviso sigue siendo el global de siempre, porque siguen
-gobernadas por `update_quote_constants`.
+De las 9 claves que **no** se versionan, sólo los 3 tipos de cambio (oficial,
+paralelo, unificado) siguen con un aviso GLOBAL de siempre —se mueven varias
+veces por semana desde el widget del topbar, no tiene sentido uno por origen—;
+las 6 de presentación (modo de cambio + mostrar Bs, una pareja por origen desde 20260909010000) ya son por origen igual que las versionadas: el ⚙ del wizard
+sólo escribe el default DEL ORIGEN ABIERTO (`quote_exchange_mode_{source}` /
+`quote_show_bob_{source}`) y su aviso lo dice («…de China») en vez de prometer
+«todas las cotizaciones nuevas» como antes de esa migración. Las nueve siguen
+gobernadas por `update_quote_constants` — la diferencia con lo versionado es el
+RPC que las escribe, no si son globales o por origen.
 
 Dos cosas que conviene saber antes de tocar esto:
 

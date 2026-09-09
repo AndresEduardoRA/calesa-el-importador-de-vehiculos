@@ -1,4 +1,5 @@
 import { fmtUsd } from '@/lib/utils'
+import { EXCHANGE_MODES_BY_SOURCE } from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { QuoteComputed } from '@/features/cotizaciones/usa/types'
 import type { ChinaComputed } from '@/features/cotizaciones/china/lib/build-quote-china'
@@ -9,11 +10,13 @@ import type { ChinaComputed } from '@/features/cotizaciones/china/lib/build-quot
  *
  * China no tiene un total "solo oficial" distinto del paralelo
  * (`total_usd_blue === total_usd` siempre — ver `computeChinaQuote` en
- * `build-quote-china.ts`), así que el selector de 4 modos no aplica: se fija
- * en `'unified'` y no se muestra, igual que el cotizador real esconde su
- * propio selector de tipo de cambio para China (`quote-config-header.tsx`,
- * `source !== 'china'`). La cuenta especial USA es un input real del motor
- * de USA que no existe en el de China.
+ * `build-quote-china.ts`), así que `official`/`both` no aplican — pero
+ * `blue`/`unified` sí cambian algo real (el XCell "Dólar oficial" se
+ * deshabilita en `unified`), y por eso el selector SÍ se muestra, igual que el
+ * cotizador real desde que tiene su propio segmentado de dos opciones
+ * (`quote-config-header.tsx`, `EXCHANGE_MODES_BY_SOURCE.china`). La cuenta
+ * especial USA es un input real del motor de USA que no existe en el de
+ * China.
  */
 export function resolvePreviewControls(source: 'usa' | 'china'): {
   exchangeMode: { default: ExchangeMode; selectable: boolean }
@@ -21,7 +24,10 @@ export function resolvePreviewControls(source: 'usa' | 'china'): {
 } {
   if (source === 'china') {
     return {
-      exchangeMode: { default: 'unified', selectable: false },
+      exchangeMode: {
+        default: EXCHANGE_MODES_BY_SOURCE.china[0],
+        selectable: true,
+      },
       specialAccountSupported: false,
     }
   }

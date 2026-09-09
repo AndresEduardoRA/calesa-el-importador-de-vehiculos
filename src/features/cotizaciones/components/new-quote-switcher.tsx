@@ -12,6 +12,11 @@ import {
   type OfficePrefill,
 } from '@/features/cotizaciones/office/components/quote'
 import { QuoteDefaultsProvider } from '@/features/cotizaciones/components/quote-defaults-provider'
+import {
+  defaultExchangeModeForSource,
+  defaultShowBobForSource,
+  isExchangeModeForSource,
+} from '@/features/configuracion/lib/quote-settings'
 import type { ImportSource } from '@/features/cotizaciones/components/quote-config-header'
 import type { WizardPrefill } from '@/features/cotizaciones/usa/types'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
@@ -87,22 +92,39 @@ export function NewQuoteSwitcher({
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const [source, setSource] = useState<ImportSource>(initialSource)
+  // `initialExchangeMode` ya viene validado contra el origen inicial cuando
+  // sale de un deep-link (`nuevo/page.tsx`) o, al editar, es el valor propio
+  // de la cotización — histórico, y por eso NO se valida acá (ver el caso de
+  // una China vieja guardada en 'official': se muestra tal cual, no se
+  // reescribe). Sólo el fallback al default (sin `initialExchangeMode`) usa
+  // el del origen inicial.
   const [exchangeMode, setExchangeMode] = useState<ExchangeMode>(
     initialExchangeMode ??
-      (settings.quote_exchange_mode as ExchangeMode) ??
-      'both',
+      defaultExchangeModeForSource(initialSource, settings),
   )
   const [showBob, setShowBob] = useState<boolean>(
-    initialShowBob ?? settings.quote_show_bob ?? false,
+    initialShowBob ?? defaultShowBobForSource(initialSource, settings),
   )
 
   // Refleja el tab en ?source= para que persista al recargar. Editando no se
-  // cambia de origen: sería otra cotización, no la misma editada.
+  // cambia de origen: sería otra cotización, no la misma editada (por eso
+  // `editQuoteId` corta acá antes de tocar nada).
+  //
+  // El modo elegido a mano se conserva SI sigue teniendo lectura válida en el
+  // origen nuevo (ej. 'blue' vale en los tres); si no (ej. 'official' viniendo
+  // de USA hacia China), cae al default de ESE origen — nunca se arrastra un
+  // modo inválido: el CHECK de `app_settings` ya no lo perdonaría como
+  // default, y en China además pintaría un número con la etiqueta equivocada
+  // (ver `EXCHANGE_MODES_BY_SOURCE`). `showBob` no tiene esa restricción —
+  // todo origen admite mostrar u ocultar Bs — así que cruza tal cual.
   const selectSource = (next: ImportSource) => {
     if (editQuoteId) {
       return
     }
     setSource(next)
+    if (!isExchangeModeForSource(next, exchangeMode)) {
+      setExchangeMode(defaultExchangeModeForSource(next, settings))
+    }
     const params = new URLSearchParams(Array.from(searchParams.entries()))
     params.set('source', next)
     router.replace(`${pathname}?${params.toString()}`, { scroll: false })

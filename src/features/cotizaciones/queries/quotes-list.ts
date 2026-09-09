@@ -8,7 +8,12 @@ import {
 } from '@/features/cotizaciones/lib/quotes-filters'
 import { QUOTE_DETAIL_SELECT } from '@/features/cotizaciones/queries/quote-select'
 import type { FilterSearchParams } from '@/lib/filter-params'
-import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
+import {
+  FALLBACK_QUOTE_DISPLAY_DEFAULTS,
+  quoteDisplayDefaults,
+  type QuoteDisplayDefaults,
+} from '@/features/configuracion/lib/quote-settings'
+import type { QuoteDetail } from '@/features/cotizaciones/types'
 
 export const QUOTES_LIST_PAGE_SIZE = 20
 export const QUOTES_SEARCH_CAP = 500
@@ -147,35 +152,23 @@ export async function getUserFavoriteQuoteIds(): Promise<Set<string>> {
   return new Set((data ?? []).map((f) => f.quote_id as string))
 }
 
-/** Modo de cambio por defecto de la app (fallback de cotizaciones sin valor propio). */
-export async function getDefaultExchangeMode(): Promise<ExchangeMode> {
-  const supabase = await createClient()
-  const { data } = await supabase
-    .from('app_settings')
-    .select('quote_exchange_mode')
-    .eq('id', 1)
-    .maybeSingle()
-  return (data?.quote_exchange_mode ?? 'both') as ExchangeMode
-}
-
 /**
- * Defaults de cambio/bolivianos de la app — fallback de las cotizaciones que no
- * traen `exchange_mode`/`show_bob` propios (las antiguas).
+ * Defaults de cambio/bolivianos por origen — fallback de las cotizaciones que
+ * no traen `exchange_mode`/`show_bob` propios (las antiguas), y la fuente de
+ * la que resuelven las pantallas que mezclan los tres orígenes en un mismo
+ * listado (acá, `/leads/[id]`, `/compartir/[quoteId]`): cada quien indexa por
+ * el `import_source` de la fila que está mostrando.
  */
-export async function getQuoteDisplaySettings(): Promise<{
-  exchangeMode: ExchangeMode
-  showBob: boolean
-}> {
+export async function getQuoteDisplaySettings(): Promise<QuoteDisplayDefaults> {
   const supabase = await createClient()
   const { data } = await supabase
     .from('app_settings')
-    .select('quote_exchange_mode, quote_show_bob')
+    .select(
+      'quote_exchange_mode_usa, quote_exchange_mode_china, quote_exchange_mode_office, quote_show_bob_usa, quote_show_bob_china, quote_show_bob_office',
+    )
     .eq('id', 1)
     .maybeSingle()
-  return {
-    exchangeMode: (data?.quote_exchange_mode ?? 'both') as ExchangeMode,
-    showBob: data?.quote_show_bob ?? true,
-  }
+  return data ? quoteDisplayDefaults(data) : FALLBACK_QUOTE_DISPLAY_DEFAULTS
 }
 
 /** Nombre + lote del vehículo del banner "filtrando por vehículo". */

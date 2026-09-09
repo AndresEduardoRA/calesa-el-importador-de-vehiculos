@@ -42,19 +42,22 @@ export async function fetchQuoteDetailById(
 }
 
 /**
- * Modo de cambio por defecto de la app, para alimentar `VehicleQuickDrawer`
- * desde contextos que no lo tienen a mano (hoy: `chat`, que no hereda ningún
- * listado paginado de vehículos). Versión cliente de
- * `getDefaultExchangeMode` (`quotes-list.ts`, server-only).
+ * Modo de cambio por defecto de USA, para alimentar `VehicleQuickDrawer` desde
+ * contextos que no lo tienen a mano (hoy: `chat`, que no hereda ningún listado
+ * paginado de vehículos). `fetchVehicleFull` sólo trae de `public.vehicles`
+ * (inventario USA — China/Oficina viven en otras tablas), así que el único
+ * default que puede aplicar acá es el de ese origen. Versión cliente de
+ * `defaultExchangeModeForSource('usa', …)` (`configuracion/lib/quote-settings`,
+ * que es `server-only` por el resto del módulo que la rodea).
  */
-export async function fetchDefaultExchangeMode(): Promise<ExchangeMode> {
+export async function fetchDefaultExchangeModeUsa(): Promise<ExchangeMode> {
   const supabase = createClient()
   const { data } = await supabase
     .from('app_settings')
-    .select('quote_exchange_mode')
+    .select('quote_exchange_mode_usa')
     .eq('id', 1)
     .maybeSingle()
-  return (data?.quote_exchange_mode ?? 'both') as ExchangeMode
+  return (data?.quote_exchange_mode_usa ?? 'both') as ExchangeMode
 }
 
 /** Si el usuario actual marcó esta cotización como favorita. */

@@ -106,7 +106,6 @@ export default async function LeadDetailPage({
       getLeadQuoteHistory({ leadId: id, page: pageCot, q: sp.q_cot }),
       getQuoteDisplaySettings(),
     ])
-  const { exchangeMode, showBob } = displaySettings
 
   // Asesor actual — es quien figura al compartir, no el creador de la cotización.
   const advisor = {
@@ -221,8 +220,7 @@ export default async function LeadDetailPage({
             newQuoteHref={newQuoteHref}
             currentUserId={profile.id}
             currentUserRole={role}
-            exchangeMode={exchangeMode}
-            showBob={showBob}
+            displayDefaults={displaySettings}
             advisor={advisor}
           />
           <PaginationBar

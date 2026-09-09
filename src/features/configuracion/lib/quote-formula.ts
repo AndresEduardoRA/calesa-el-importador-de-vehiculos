@@ -9,7 +9,7 @@ import type { AppSettings, ImportSource } from '@/types/database'
  * Vocabulario de `quote_formula_versions.params`: qué claves de
  * `QUOTE_SETTING_TYPES` pertenecen a la fórmula de cada origen (USA / China /
  * Oficina), cuáles son tipo de cambio y cuáles son de presentación — estas
- * últimas dos NUNCA se versionan.
+ * últimas seis (modo + mostrar Bs, una pareja por origen) NUNCA se versionan.
  *
  * Espejo de `validate_quote_formula_params` en SQL
  * (`supabase/migrations/20260827000000_quote_formula_versions.sql`) — ese es
@@ -71,10 +71,15 @@ export const RATE_KEYS = [
   'quote_unified_dollar',
 ] as const satisfies readonly QuoteSettingKey[]
 
-/** No entran a ningún cálculo: eligen qué columna se muestra. */
+/** No entran a ningún cálculo: eligen qué columna se muestra. Una pareja por
+ * origen (2026-09-09) — antes era una sola pareja global. */
 export const PRESENTATION_KEYS = [
-  'quote_exchange_mode',
-  'quote_show_bob',
+  'quote_exchange_mode_usa',
+  'quote_exchange_mode_china',
+  'quote_exchange_mode_office',
+  'quote_show_bob_usa',
+  'quote_show_bob_china',
+  'quote_show_bob_office',
 ] as const satisfies readonly QuoteSettingKey[]
 
 type ListedKey =
@@ -205,10 +210,10 @@ export function quoteRates(
 /**
  * ¿La clave la gobierna una versión, o sigue siendo de `update_quote_constants`?
  *
- * Las 28 versionadas son la unión de los tres conjuntos por origen; las 5
- * restantes son tipo de cambio (3) y presentación (2). Lo usan
- * `updateQuoteSetting` para enrutar y el ⚙ para decidir si el aviso habla de un
- * origen o de todo el sistema.
+ * Las 28 versionadas son la unión de los tres conjuntos por origen; las 9
+ * restantes son tipo de cambio (3) y presentación por origen (6: modo +
+ * mostrar Bs, ×3). Lo usan `updateQuoteSetting` para enrutar y el ⚙ para
+ * decidir si el aviso habla de un origen o de todo el sistema.
  */
 export function isVersionedQuoteSetting(key: string): boolean {
   return (

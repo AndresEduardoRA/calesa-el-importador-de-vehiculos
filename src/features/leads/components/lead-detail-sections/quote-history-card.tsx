@@ -14,7 +14,10 @@ import {
   buildOfficePrefillParams,
   buildUsaPrefillParams,
 } from '@/features/cotizaciones/list/lib/prefill-params'
-import type { ExchangeMode } from '@/features/cotizaciones/types'
+import {
+  displayDefaultsFor,
+  type QuoteDisplayDefaults,
+} from '@/features/configuracion/lib/quote-settings'
 import type { LeadQuoteHistoryItem } from '@/features/leads/queries/lead-quote-history'
 
 /**
@@ -33,16 +36,15 @@ export function QuoteHistoryCard({
   newQuoteHref,
   currentUserId,
   currentUserRole,
-  exchangeMode,
-  showBob,
+  displayDefaults,
   advisor,
 }: {
   quoteHistory: LeadQuoteHistoryItem[]
   newQuoteHref: string
   currentUserId: string
   currentUserRole: string
-  exchangeMode: ExchangeMode
-  showBob: boolean
+  /** Default por origen — el lead puede tener cotizaciones de los tres. */
+  displayDefaults: QuoteDisplayDefaults
   advisor: { name: string | null; phone: string | null }
 }) {
   const [selectedId, setSelectedId] = useUrlState('cot', { history: 'push' })
@@ -86,7 +88,9 @@ export function QuoteHistoryCard({
             // Espeja la policy "quotes: editar" (y la RPC `delete_quote`):
             // creador de la cotización o admin/owner.
             const canEdit = currentUserId === q.created_by || isAdminOrOwner
-            const resolvedExchangeMode = q.exchange_mode ?? exchangeMode
+            const resolvedExchangeMode =
+              q.exchange_mode ??
+              displayDefaultsFor(displayDefaults, q.import_source).exchangeMode
             const prefillParams =
               q.import_source === 'china'
                 ? buildChinaPrefillParams(q, resolvedExchangeMode)
@@ -154,8 +158,16 @@ export function QuoteHistoryCard({
         historyParam="cothist"
         currentUserId={currentUserId}
         currentUserRole={currentUserRole}
-        exchangeMode={exchangeMode}
-        showBob={showBob}
+        // `selected` puede ser null (nada abierto): el origen no importa
+        // entonces, así que 'usa' es sólo un placeholder inerte.
+        exchangeMode={
+          displayDefaultsFor(displayDefaults, selected?.import_source ?? 'usa')
+            .exchangeMode
+        }
+        showBob={
+          displayDefaultsFor(displayDefaults, selected?.import_source ?? 'usa')
+            .showBob
+        }
         advisor={advisor}
       />
     </Card>

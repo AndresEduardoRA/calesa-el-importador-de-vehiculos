@@ -5,7 +5,7 @@ import { Loader2 } from 'lucide-react'
 import { PhotoSwipeViewer } from '@/components/ui/photo-swipe-viewer'
 import { VehicleQuickDrawer } from '@/features/vehiculos/components/vehicle-list/vehicle-quick-drawer'
 import {
-  fetchDefaultExchangeMode,
+  fetchDefaultExchangeModeUsa,
   fetchVehicleFull,
 } from '@/features/cotizaciones/queries/quote-detail.client'
 import type { UserRole, Vehicle } from '@/types/database'
@@ -41,14 +41,15 @@ export function ChatVehicleView({
 
   useEffect(() => {
     let canceled = false
-    Promise.all([fetchVehicleFull(vehicleId), fetchDefaultExchangeMode()]).then(
-      ([v, mode]) => {
-        if (!canceled) {
-          setVehicle(v)
-          setExchangeMode(mode)
-        }
-      },
-    )
+    Promise.all([
+      fetchVehicleFull(vehicleId),
+      fetchDefaultExchangeModeUsa(),
+    ]).then(([v, mode]) => {
+      if (!canceled) {
+        setVehicle(v)
+        setExchangeMode(mode)
+      }
+    })
     return () => {
       canceled = true
     }

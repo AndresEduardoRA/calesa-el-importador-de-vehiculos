@@ -45,7 +45,7 @@ export default async function CotizacionesPage({
   }
 
   const userFavSet = await getUserFavoriteQuoteIds()
-  const { exchangeMode, showBob } = await getQuoteDisplaySettings()
+  const displayDefaults = await getQuoteDisplaySettings()
   const filters = parseQuoteFilters(sp)
   const collapseByVehicle = !filters.showAllQuotes
 
@@ -165,8 +165,7 @@ export default async function CotizacionesPage({
               soldByOfficeVehicle={soldByOfficeVehicle}
               currentUserId={profile.id}
               currentUserRole={role}
-              exchangeMode={exchangeMode}
-              showBob={showBob}
+              displayDefaults={displayDefaults}
               favIds={[...userFavSet]}
               advisor={advisor}
             />

@@ -892,26 +892,6 @@ un `opportunityId` ajeno.
 pasar al rol `owner` si se lo llama directo (RPC/Studio/psql). El gate de la
 app es la única defensa para el flujo real.
 
-## 2026-09-06 — China no muestra selector de tipo de cambio: hereda el modo del ajuste global
-
-**China esconde el selector de tipo de cambio, no lo deshabilita, y su
-cotización corre siempre con el modo del ajuste global.** En China
-`total_usd_blue === total_usd` siempre (`computeChinaQuote` en
-`build-quote-china.ts`): no hay un total "solo oficial" distinto del
-paralelo, así que los cuatro modos (oficial/paralelo/unificado/ambos) no
-tienen nada distinto que alternar. `quote-config-header.tsx` (el cotizador
-real) y `quote-client-preview.ts` (la vista previa de
-`/configuracion/cotizacion`) aplican el mismo criterio por separado, cada uno
-armando su propio layout de controles — quien toque uno sin conocer el otro
-puede agregarle el selector "faltante" sin darse cuenta de que no hay nada
-que ese selector deba mostrar.
-
-**Por qué esconder y no deshabilitar**: un selector deshabilitado sigue
-prometiendo cuatro números distintos con un motivo por el que hoy no se
-pueden ver; acá no hay cuatro números, hay uno solo repetido cuatro veces.
-Deshabilitarlo sería UI explicando una elección que no existe, en vez de
-simplemente no ofrecerla.
-
 ## 2026-09-08 — Mapeo hex → token de los mockups del rediseño
 
 Los cuatro mockups (`docs/rediseno/{chat,dashboard,finanzas,logistica}.dc.html`)
@@ -1490,3 +1470,43 @@ lector existente en el mismo commit que agrega el storage nuevo, sin ninguna
 ventana para migrarlos uno por uno. El drop es su propia migración, cuando
 `grep -rn quote_exchange_mode src/` (fuera de `quote_exchange_mode_usa/china/
 office`) no devuelva nada.
+
+## 2026-09-09 — China SÍ muestra selector de tipo de cambio, pero de sólo dos modos (deroga la entrada del 2026-09-06)
+
+**Reemplaza la decisión del 2026-09-06** ("China no muestra selector: hereda
+el modo del ajuste global"), que quedó incompleta más que equivocada: es
+cierto que `official`/`both` no tienen nada que mostrar en China
+(`total_usd_blue === total_usd` siempre, `computeChinaQuote` en
+`build-quote-china.ts`), pero `unified` SÍ cambia algo real y observable —
+deshabilita el XCell "Dólar oficial" del wizard y relabela el paralelo como
+"Dólar unificado" — y hasta ahora China no podía elegirlo: heredaba lo que
+fuera el ajuste global (compartido con USA/Oficina), incluido, en el peor
+caso, un `'official'` que en China pinta el número del paralelo con la
+etiqueta equivocada.
+
+**La solución no es "mostrar los cuatro" ni "seguir escondiendo los cuatro"**:
+es ofrecer sólo los DOS que tienen lectura válida. `blue` | `unified` en
+`EXCHANGE_MODES_BY_SOURCE.china` (`configuracion/lib/quote-settings.ts`) es la
+fuente única de la que salen el segmentado del cotizador real
+(`quote-config-header.tsx`), la vista previa de `/configuracion/cotizacion`
+(`quote-client-preview.ts` → `resolvePreviewControls`) y su leyenda
+(`formula-exchange-legend.tsx`) — las tres superficies que la entrada del
+2026-09-06 señalaba como fuentes que podían divergir sin que nadie se diera
+cuenta, ahora leen la misma constante en vez de tres criterios en paralelo.
+
+**El storage detrás también es por origen, no un default global compartido**
+(`20260909010000_quote_exchange_mode_by_source.sql`):
+`app_settings.quote_exchange_mode_china` tiene su propio CHECK restringido a
+`blue`/`unified`, así que la restricción vive en la base y no sólo en
+TypeScript — un test de paridad
+(`configuracion/lib/quote-exchange-mode-by-source.sql-parity.test.ts`) ata las
+dos mitades para que no puedan divergir en silencio. Cambiar de origen en el
+wizard conserva el modo elegido a mano si sigue siendo válido en el nuevo
+origen, y si no, cae al default de ESE origen — nunca se arrastra un modo
+inválido de un tab a otro (`new-quote-switcher.tsx#selectSource`).
+
+**Cotizaciones China guardadas antes de este cambio con `'official'`/`'both'`
+no se reescriben**: es historia, no default. El segmentado simplemente no
+resalta ninguna opción para esas filas (`SegmentedControl` no rompe con un
+`value` fuera de su set de `options`); guardar sin tocar el modo vuelve a
+persistir el mismo valor histórico.

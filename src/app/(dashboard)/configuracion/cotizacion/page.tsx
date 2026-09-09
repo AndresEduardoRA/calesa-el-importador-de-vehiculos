@@ -3,6 +3,7 @@ import { requireRole } from '@/features/auth/lib/auth'
 import { BackLink } from '@/components/ui/back-link'
 import { PageHeader, Card } from '@/components/ui/ui'
 import { FormulasAdmin } from '@/features/cotizaciones/components/formulas'
+import { QuoteDisplayDefaultsCard } from '@/features/cotizaciones/components/quote-display-defaults-card'
 import {
   saveFormulaDraft,
   publishFormulaDraft,
@@ -44,17 +45,21 @@ export default async function CotizacionConfigPage() {
         onDiscardDraft={discardFormulaDraft}
       />
 
+      {settings && <QuoteDisplayDefaultsCard settings={settings} />}
+
       <Card className="p-6">
         <p className="text-sm text-(--color-ink-soft)">
           Cada ⚙ del cotizador ya publica acá: tocar una celda de impuestos,
           costos o póliza en el wizard crea y publica al instante la versión
           siguiente de la fórmula de ese origen (marcada &quot;⚙
-          automático&quot; en el historial de arriba). Sólo el tipo de cambio
-          (oficial y paralelo) y las dos opciones de presentación (modo de
-          cambio, mostrar bolivianos) siguen sin versionar: se editan aparte,
-          como el dólar del topbar. Las tablas de ayuda (depreciación,
-          impuestos, rutas de transporte) tienen su propio editor dentro del
-          cotizador y tampoco pasan por acá.
+          automático&quot; en el historial de arriba). El tipo de cambio
+          (oficial y paralelo) sigue sin versionar y se edita aparte, como el
+          dólar del topbar. El modo de cambio y el total en bolivianos con los
+          que arranca una cotización nueva —uno por origen— se editan arriba; el
+          ⚙ del propio cotizador también los edita, pero sólo el del origen que
+          tiene abierto. Las tablas de ayuda (depreciación, impuestos, rutas de
+          transporte) tienen su propio editor dentro del cotizador y tampoco
+          pasan por acá.
         </p>
         <Link
           href="/cotizaciones/nuevo"

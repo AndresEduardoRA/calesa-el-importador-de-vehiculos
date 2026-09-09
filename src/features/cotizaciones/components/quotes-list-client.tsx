@@ -9,7 +9,11 @@ import {
   toQuoteCardVM,
   type QuoteCardVmContext,
 } from '@/features/cotizaciones/lib/quote-card-vm'
-import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
+import {
+  displayDefaultsFor,
+  type QuoteDisplayDefaults,
+} from '@/features/configuracion/lib/quote-settings'
+import type { QuoteDetail } from '@/features/cotizaciones/types'
 import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import { QuoteCard } from './quote-card'
 import { QuoteQuickDrawer } from './quote-quick-drawer'
@@ -32,8 +36,7 @@ export function QuotesListClient({
   soldByOfficeVehicle,
   currentUserId,
   currentUserRole,
-  exchangeMode,
-  showBob,
+  displayDefaults,
   favIds,
   advisor,
 }: {
@@ -48,9 +51,10 @@ export function QuotesListClient({
   soldByOfficeVehicle?: Map<string, SoldVehicleInfo> | undefined
   currentUserId: string
   currentUserRole: string
-  /** Default de la app — solo aplica a cotizaciones sin `exchange_mode` propio. */
-  exchangeMode: ExchangeMode
-  showBob: boolean
+  /** Default de la app por origen — solo aplica a cotizaciones sin
+   * `exchange_mode`/`show_bob` propios. Cada card indexa por su propio
+   * `import_source`: el listado mezcla los tres orígenes en una misma grilla. */
+  displayDefaults: QuoteDisplayDefaults
   favIds: string[]
   advisor: { name: string | null; phone: string | null }
 }) {
@@ -88,7 +92,12 @@ export function QuotesListClient({
       <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-4">
         {quotes.map((qt) => {
           const visitedAt = visited.at('quote', qt.id)
-          const resolvedExchangeMode = qt.exchange_mode ?? exchangeMode
+          const sourceDefaults = displayDefaultsFor(
+            displayDefaults,
+            qt.import_source,
+          )
+          const resolvedExchangeMode =
+            qt.exchange_mode ?? sourceDefaults.exchangeMode
           const ctx: QuoteCardVmContext = {
             currentUserId,
             currentUserRole: asEnum(currentUserRole, USER_ROLES) ?? 'advisor',
@@ -108,7 +117,7 @@ export function QuotesListClient({
               vm={toQuoteCardVM(qt, ctx)}
               quote={qt}
               resolvedExchangeMode={resolvedExchangeMode}
-              showBob={showBob}
+              showBob={sourceDefaults.showBob}
               advisor={advisor}
               onOpen={() => {
                 markVisited('quote', qt.id)
@@ -126,8 +135,16 @@ export function QuotesListClient({
         historyParam="qhist"
         currentUserId={currentUserId}
         currentUserRole={currentUserRole}
-        exchangeMode={exchangeMode}
-        showBob={showBob}
+        // `selected` puede ser null (nada abierto): el origen no importa
+        // entonces, así que 'usa' es sólo un placeholder inerte.
+        exchangeMode={
+          displayDefaultsFor(displayDefaults, selected?.import_source ?? 'usa')
+            .exchangeMode
+        }
+        showBob={
+          displayDefaultsFor(displayDefaults, selected?.import_source ?? 'usa')
+            .showBob
+        }
         advisor={advisor}
         initialIsFav={selected ? favSet.has(selected.id) : false}
         soldElsewhere={selected ? soldInfoFor(selected) : null}

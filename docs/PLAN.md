@@ -113,7 +113,9 @@ se agregó `'unified'` a `app_settings_exchange_mode_chk` y a
 `quotes_exchange_mode_chk`. La decisión de producto que este hallazgo dejaba
 abierta (¿el modo unified existe de verdad o es vestigial?) quedó resuelta:
 **existe de verdad como 4º modo de display** ("un solo dólar, el paralelo",
-elegible por cotización en USA/Oficina, heredado del ajuste global en China),
+elegible por cotización en USA/Oficina; en China es uno de sus dos únicos
+modos válidos —`EXCHANGE_MODES_BY_SOURCE.china`, ver DECISIONES.md
+2026-09-09— desde que el default dejó de ser un ajuste global compartido),
 implementado de punta a punta en el cotizador. Lo vestigial es otra cosa —
 tres columnas de una _futura_ tasa unificada separada
 (`app_settings.quote_unified_dollar`, `quotes.unified_dollar`,
