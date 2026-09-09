@@ -566,7 +566,7 @@ begin
       -- renumerado NO altera el orden ni la salida: `ord` solo ordena el bucle
       -- y no se emite al CSV, asi que el diff es de UNA linea y no de veintisiete.
       ( 3,'set_user_blocked',            format('select public.set_user_blocked(%L::uuid, true, %L)', v_own, 'smoke'),                         'expect_no_grant'),
-      ( 4,'update_quote_constants',      'select public.update_quote_constants(''{"quote_exchange_mode":"blue"}''::jsonb)',                    'expect_no_grant'),
+      ( 4,'update_quote_constants',      'select public.update_quote_constants(''{"quote_exchange_mode_usa":"blue"}''::jsonb)',                'expect_no_grant'),
       ( 5,'change_vehicle_state',        format('select public.change_vehicle_state(%L::uuid, %L::uuid, %L)', v_vehicle, v_state, 'smoke'),    'expect_no_grant'),
       ( 6,'delete_quote',                format('select public.delete_quote(%L::uuid)', v_quote),                                              'expect_no_grant'),
       ( 7,'set_quote_status',            format('select public.set_quote_status(%L::uuid, %L)', v_quote, 'sent'),                              'expect_no_grant'),

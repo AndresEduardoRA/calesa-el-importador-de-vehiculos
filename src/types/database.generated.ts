@@ -31,7 +31,6 @@ export type Database = {
           quote_china_logistics_commission: number
           quote_commission: number
           quote_documentation: number
-          quote_exchange_mode: string
           quote_exchange_mode_china: string
           quote_exchange_mode_office: string
           quote_exchange_mode_usa: string
@@ -51,7 +50,6 @@ export type Database = {
           quote_policy_gas_and_sao: number
           quote_policy_sales_invoice: number
           quote_policy_storage: number
-          quote_show_bob: boolean
           quote_show_bob_china: boolean
           quote_show_bob_office: boolean
           quote_show_bob_usa: boolean
@@ -86,7 +84,6 @@ export type Database = {
           quote_china_logistics_commission?: number
           quote_commission?: number
           quote_documentation?: number
-          quote_exchange_mode?: string
           quote_exchange_mode_china?: string
           quote_exchange_mode_office?: string
           quote_exchange_mode_usa?: string
@@ -106,7 +103,6 @@ export type Database = {
           quote_policy_gas_and_sao?: number
           quote_policy_sales_invoice?: number
           quote_policy_storage?: number
-          quote_show_bob?: boolean
           quote_show_bob_china?: boolean
           quote_show_bob_office?: boolean
           quote_show_bob_usa?: boolean
@@ -141,7 +137,6 @@ export type Database = {
           quote_china_logistics_commission?: number
           quote_commission?: number
           quote_documentation?: number
-          quote_exchange_mode?: string
           quote_exchange_mode_china?: string
           quote_exchange_mode_office?: string
           quote_exchange_mode_usa?: string
@@ -161,7 +156,6 @@ export type Database = {
           quote_policy_gas_and_sao?: number
           quote_policy_sales_invoice?: number
           quote_policy_storage?: number
-          quote_show_bob?: boolean
           quote_show_bob_china?: boolean
           quote_show_bob_office?: boolean
           quote_show_bob_usa?: boolean

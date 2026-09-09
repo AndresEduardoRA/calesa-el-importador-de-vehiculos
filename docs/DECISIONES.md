@@ -1452,24 +1452,19 @@ usa/office heredan literalmente `quote_exchange_mode`/`quote_show_bob`; China
 mapea `official`/`both` → `blue` (el número que ya se veía en pantalla, con
 el oficial todavía visible al lado) y conserva `unified` si ya estaba ahí.
 
-**Por qué el drop va en su propia migración, al final, y no acá.** Esta
-migración (`20260909010000_quote_exchange_mode_by_source.sql`) es
-**puramente aditiva**: agrega las seis columnas y las backfillea, pero
-`quote_exchange_mode`/`quote_show_bob` siguen ahí y `update_quote_constants`
-sigue escribiéndolas exactamente igual que antes — ningún lector de `src/`
-(el ⚙, el header del cotizador, `/configuracion/cotizacion`, los ~12 sitios
-que resuelven `quote.exchange_mode ?? default`) se entera de este cambio ni
-se movió todavía. Es el mismo criterio que
-`app_settings.quote_unified_dollar` / `quotes.unified_dollar` /
-`quotes.computed_total_unified`: quedaron comentadas como vestigiales en vez
-de dropearse de una (ver la entrada de `docs/PLAN.md` sobre `unified`), con
-la diferencia de que acá el motivo es más fuerte — las columnas viejas no son
-vestigiales desde el día uno, **siguen teniendo lectores activos** mientras
-dura la migración de los pasos siguientes. Dropearlas ahora habría roto todo
-lector existente en el mismo commit que agrega el storage nuevo, sin ninguna
-ventana para migrarlos uno por uno. El drop es su propia migración, cuando
-`grep -rn quote_exchange_mode src/` (fuera de `quote_exchange_mode_usa/china/
-office`) no devuelva nada.
+**Por qué el drop fue en su propia migración, al final, y no acá.** Esta
+migración (`20260909010000_quote_exchange_mode_by_source.sql`) fue
+**puramente aditiva**: agregó las seis columnas y las backfilleó, pero dejó
+`quote_exchange_mode`/`quote_show_bob` vivas y `update_quote_constants`
+escribiéndolas exactamente igual que antes, para que ningún lector de `src/`
+se enterara del cambio en el mismo commit que agregaba el storage nuevo. Es
+el mismo criterio que `app_settings.quote_unified_dollar` /
+`quotes.unified_dollar` / `quotes.computed_total_unified` (comentadas como
+vestigiales en vez de dropeadas de una, ver la entrada de `docs/PLAN.md`
+sobre `unified`), con la diferencia de que acá el motivo era más fuerte: las
+columnas viejas no eran vestigiales desde el día uno, tenían lectores
+activos mientras duraba la migración de los pasos siguientes. **El drop ya
+pasó** — ver la entrada de cierre más abajo.
 
 ## 2026-09-09 — China SÍ muestra selector de tipo de cambio, pero de sólo dos modos (deroga la entrada del 2026-09-06)
 
@@ -1510,3 +1505,39 @@ no se reescriben**: es historia, no default. El segmentado simplemente no
 resalta ninguna opción para esas filas (`SegmentedControl` no rompe con un
 `value` fuera de su set de `options`); guardar sin tocar el modo vuelve a
 persistir el mismo valor histórico.
+
+## 2026-09-09 — Cierre: drop de `app_settings.quote_exchange_mode` / `quote_show_bob`
+
+**Cierra la migración `20260909010000`** (entrada "Modo de cambio por origen:
+seis columnas aditivas..." más arriba), que dejó el drop pendiente a
+propósito hasta que ningún lector de `src/` quedara colgado de las dos
+columnas globales. Ese momento llegó: el commit que movió los lectores
+(el ⚙, el header del cotizador, `/configuracion/cotizacion`, los ~12 sitios
+que resolvían `quote.exchange_mode ?? default`) a las seis columnas por
+origen es anterior a este, y desde entonces
+`grep -rn "quote_exchange_mode\b\|quote_show_bob\b" src/` (con límite de
+palabra — las `_usa/_china/_office` no cuentan) no devuelve nada fuera de
+`database.generated.ts`.
+
+**`20260909020000_drop_quote_exchange_mode_global.sql`** se lleva la
+columna, su CHECK (`app_settings_exchange_mode_chk` — cae solo al dropear la
+columna, sin necesitar `CASCADE`) y el `COMMENT ON COLUMN` de deprecación que
+la migración anterior le había dejado. `update_quote_constants` deja de
+validarlas y de escribirlas: hasta acá lo seguía haciendo por compatibilidad
+hacia atrás, que es justo lo que este paso retira.
+
+**Ningún test de `sql-parity` se puso rojo** — `update_quote_constants`
+nunca entró a `MANIFEST_FUNCTIONS` (no había ningún test que congelara su
+cuerpo), y las tres CHECK que sí están en el manifiesto
+(`app_settings_exchange_mode_{usa,china,office}_chk`,
+`configuracion/lib/quote-exchange-mode-by-source.sql-parity.test.ts`) no se
+tocaron. `pnpm gen:sql-snapshot` sólo movió el `migrationsDigest` y sumó el
+archivo nuevo a `migrationFiles`.
+
+**No se tocó, a propósito, lo que se confunde fácil con esto**:
+`quotes.exchange_mode` / `quotes.show_bob` (el override por cotización,
+sigue vivo — nunca fue lo que este trabajo reemplazó) y
+`quote_unified_dollar` / `quotes.unified_dollar` /
+`quotes.computed_total_unified` (vestigiales de `unified`, siguen sin
+dropear por la decisión de `20260905010000`, que esta migración no
+revisita).
