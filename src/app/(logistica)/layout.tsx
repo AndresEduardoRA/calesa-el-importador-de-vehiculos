@@ -8,6 +8,7 @@ import {
   LogisticsMobileNav,
   LogisticsSidebar,
 } from '@/features/logistica/components/nav'
+import { FlowExplainerButton } from '@/features/logistica/components/flow-explainer'
 import { getLogisticsNavBadges } from '@/features/logistica/queries/nav-badges'
 
 /**
@@ -90,6 +91,7 @@ export default async function LogisticaLayout({
               renderiza (`lg:hidden` lo saca del flujo, no lo deja invisible). */}
           <header className="flex shrink-0 items-center gap-2 border-b border-(--color-line) bg-(--color-surface) px-4 py-2.5 sm:px-6">
             <LogisticsMobileNav badges={badges} />
+            <FlowExplainerButton badges={badges} />
 
             <div className="ml-auto">
               <ThemeToggle />

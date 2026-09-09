@@ -46,6 +46,8 @@ logistica/
 │   ├── logistics-metrics.ts     #   getAvgDaysByPhase (vistas de F6) + getStalledCount/
 │   │                             #   getDocumentCoverage/getUpcomingDeadlines/getThroughputByMonth — el panel
 │   ├── catalogs.ts              #   getLogisticsCatalogs (document_types/expense_categories/contact_companies)
+│   ├── flow-explainer.client.ts #   fetchFlowExplainerData — catálogo completo (estados/transiciones/
+│   │                             #   requisitos/tipos de documento) para el drawer de info, on-demand
 │   ├── setup-status.ts          #   getLogisticsSetupStatus — ¿hay puertos/navieras/algún embarque? guía de la Bandeja
 │   ├── common-document-upload.client.ts # uploadCommonDocument — compartida por embarques y nacionalización
 │   ├── shipments.ts             #   getShipmentsListData (paginada desde G11)/getShipmentDetail/
@@ -85,6 +87,8 @@ logistica/
 │   │                             #   deliberada de shipment-journey.ts, no una generalización
 │   │                             #   (Embarques quedó cerrado) — ver docs/DECISIONES.md#2026-09-09
 │   ├── stepper-status.ts        #   deriveLogisticsSteps — fuente única del flujo por pasos
+│   ├── flow-explainer-model.ts  #   buildFlowExplainerModel — agrupa el catálogo en 4 tramos
+│   │                             #   (antes/cadena/después/jubiladas) para el drawer de info; puro
 │   ├── state-transition.ts      #   computeTransitionBlock — compartido por cadena, bandeja y lote
 │   └── vehicle-scope.ts         #   logisticsRelationFor/getAdvisorVehicleScope — elige entre
 │                                 #   `logistics_vehicles` y `logistics_vehicles_scoped` según el rol real
@@ -96,6 +100,9 @@ logistica/
     ├── stepper/                  #   LogisticsStepper (recorrido horizontal, página del vehículo)
     │                             #   + LogisticsMiniStepper (tira, ficha comercial)
     │                             #   — presentacionales, sobre deriveLogisticsSteps
+    ├── flow-explainer/            #   FlowExplainerButton: el botón de info del header y su drawer
+    │                             #   (tabs por tramo + LogisticsStepper reusado + modal por fase) —
+    │                             #   ver sección "El explicador del flujo" arriba
     ├── vehicle-page/             #   Antes/Ahora/Después, fila de fase, Pertenece a, aviso de fase
     │                             #   jubilada (G5), relations-tab + relations/ (mudados en G11) y
     │                             #   vehicle-quick-links (4 atajos, rediseño 2/2)
@@ -222,6 +229,68 @@ hay una segunda cuenta.
 sobre el universo»). Un cero inventado se leería como «no hay nada que hacer»,
 que es lo contrario de lo que ese badge quiere decir — y por eso el de la
 Bandeja también cae a `null`, y no a `0`, si el agregado falla.
+
+## El explicador del flujo (botón de info)
+
+`components/flow-explainer/` — el botón `Info` del header, junto al disparador
+de `LogisticsMobileNav`. Abre un `Drawer` que explica el recorrido completo de
+un vehículo, de subasta a entrega, para quien entra por primera vez a la
+sección. El contenido está basado en `docs/logistica-flujo.md`, no es una
+transcripción: son gráficos primero (el mismo `LogisticsStepper` de la ficha
+de un vehículo, reusado sobre el catálogo entero; un `BarChart` con vehículos
+por fase, hoy) y el texto va en pestañas y acordeones, nunca forzado.
+
+**El costo se paga al abrir, no en el layout.** `FlowExplainerButton` guarda
+`open`/`loaded`/`data` en su propio estado (no dentro del `Drawer`, que
+desmonta sus hijos 300 ms después de cerrarse): `fetchFlowExplainerData()`
+(`queries/flow-explainer.client.ts`) corre recién en el primer `open`, y el
+catálogo ya cargado sobrevive a cerrar y reabrir sin un segundo viaje. Lee
+`vehicle_states`, `vehicle_state_transitions`, `vehicle_state_requirements` y
+`document_types` enteros —las cuatro con policies "leer todos"/"leer" para
+cualquier autenticado— más `logistics_chain_summary()` (con `p_scoped: false`
+a propósito: este botón solo vive dentro de `(logistica)`, que ya exige
+admin/owner) y `app_settings.logistics_stale_days_default`. Los cuatro
+`StatTile` de arriba (Bandeja/cadena/embarques/vencidas) no cuestan nada
+aparte: son `badges`, que el layout ya pide en cada página para la sidebar.
+
+**Todo lo que nombra una fase sale de la fila, nunca de un string fijo.**
+`lib/flow-explainer-model.ts` (`buildFlowExplainerModel`, puro) agrupa el
+catálogo en los mismos 4 tramos que el documento — antes de la cadena, la
+cadena, después de la cadena, jubiladas — y lo hace con las banderas del
+negocio (`is_logistics_phase`, `is_active`, `is_initial`) y el grafo real de
+`vehicle_state_transitions`, no con `sort_order` a secas: un estado final que
+cuelga de antes de la cadena puede tener un `sort_order` mayor que el primer
+paso de ella (`Subasta perdida` en 35, entre `Subasta ganada` en 30 y `Grúa a
+patio USA` en 32) y comparar números solo lo clasificaría mal. El tramo
+"antes" es todo lo alcanzable desde el/los estado/s `is_initial` sin cruzar
+la cadena — verificado a mano en `/logistica` con los datos sembrados, que es
+lo que destapó el bug de `sort_order` en la primera versión.
+
+**`LogisticsStepper` ganó dos props opcionales, no un fork.** `title` y
+`showMeta` (ambas con default = el comportamiento de siempre) le permiten a
+este drawer reusarlo con `deriveLogisticsSteps({ currentState: null,
+history: [], blockedReasons: {} })` — las 12 fases en `sin_registro`, la
+lectura honesta cuando no hay ningún vehículo real detrás — sin tocar su
+único consumidor real (`vehicle-logistics-detail.tsx`), que seguía usando la
+firma vieja.
+
+**El detalle que no todos necesitan es un `Modal` por fase**
+(`phase-detail-modal.tsx`), disparado por los chips de `PhaseList` (no por
+los nodos del stepper, que siguen siendo presentacionales puros). Muestra
+nombre, descripción, quién puede moverlo (`allowed_roles`) y sus requisitos
+documentales — con `"Esta fase no pide ningún documento"` explícito cuando no
+tiene ninguno, en vez de una lista vacía sin decir nada. Un `Modal` dentro de
+un `Drawer` ya es un patrón resuelto del repo (`hasOpenModal()`/
+`hasOpenDrawer()`, ver `chat-widget-panel.tsx`): Escape cierra primero el
+modal, y recién un segundo Escape cierra el drawer.
+
+**No promete un portal del cliente.** La pestaña "Venta y entrega" dice, tal
+cual, que esas fases no tienen pantalla propia para que el cliente vea su
+vehículo — sin nombrar `is_client_visible` ni enlazar a nada que no exista en
+este repo (ver `docs/logistica-flujo.md` §5). Tampoco enlaza a
+`/configuracion/flujos`: los enlaces de "Antes de que esto funcione" van a
+`/configuracion/puertos` y `/configuracion/contactos`, las dos pantallas que
+si sí existen para lo que el drawer pide configurar.
 
 ## Permisos × perspectiva
 
@@ -370,6 +439,15 @@ de la cadena tiene los 12 nodos entre `completo` y
 `sin_registro`; quien lo explica es `RetiredPhaseNotice`, por fuera del
 recorrido. Dejar los 12 en gris sin decir nada leería «no arrancó», que es
 falso para un vehículo que recorrió media cadena.
+
+**Un cuarto consumidor, sin vehículo real detrás.** El drawer de
+`flow-explainer/` (ver su sección arriba) reusa `LogisticsStepper` sobre el
+catálogo entero, con `deriveLogisticsSteps({ currentState: null, history:
+[], blockedReasons: {} })` — las 12 fases quedan en `sin_registro`, que acá
+es la lectura correcta (no se está describiendo el recorrido de nadie). Para
+esto `LogisticsStepper` ganó dos props opcionales, `title` y `showMeta`
+(ambas con el default de siempre), en vez de un fork: `vehicle-logistics-
+detail.tsx` sigue llamándolo exactamente igual que antes.
 
 ## Progreso documental: una regla, un medidor
 

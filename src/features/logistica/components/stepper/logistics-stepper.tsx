@@ -94,6 +94,8 @@ export function LogisticsStepper({
   daysInCurrentPhase,
   elapsedDays,
   remaining,
+  title = 'El camino de este vehículo',
+  showMeta = true,
 }: {
   steps: LogisticsStep[]
   /** Días en la fase actual — el meta del nodo `en_curso`. */
@@ -102,6 +104,12 @@ export function LogisticsStepper({
   elapsedDays: number | null
   /** Fases por delante. `null` cuando el vehículo está fuera de la cadena. */
   remaining: number | null
+  /** Rótulo de la cabecera. Default: el de la ficha de un vehículo real. */
+  title?: string
+  /** Oculta "recorrido N d · quedan N pasos": no aplica sin un vehículo real
+   *  detrás (ej. el drawer explicativo del flujo, que reusa este componente
+   *  sobre el catálogo entero). */
+  showMeta?: boolean
 }) {
   if (steps.length === 0) {
     return null
@@ -122,24 +130,26 @@ export function LogisticsStepper({
     <Card className="px-4 py-4 sm:px-5">
       <div className="mb-4 flex items-center gap-3">
         <span className="text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
-          El camino de este vehículo
+          {title}
         </span>
         <span className="h-px flex-1 bg-(--color-line)" />
-        <span className="text-xs text-(--color-ink-faint)">
-          {elapsedDays != null ? (
-            <>
-              recorrido{' '}
-              <span className="tabular font-semibold text-(--color-ink)">
-                {elapsedDays} d
-              </span>
-            </>
-          ) : (
-            'sin recorrido registrado'
-          )}
-          {remaining != null && remaining > 0
-            ? ` · quedan ${remaining} paso${remaining === 1 ? '' : 's'}`
-            : ''}
-        </span>
+        {showMeta && (
+          <span className="text-xs text-(--color-ink-faint)">
+            {elapsedDays != null ? (
+              <>
+                recorrido{' '}
+                <span className="tabular font-semibold text-(--color-ink)">
+                  {elapsedDays} d
+                </span>
+              </>
+            ) : (
+              'sin recorrido registrado'
+            )}
+            {remaining != null && remaining > 0
+              ? ` · quedan ${remaining} paso${remaining === 1 ? '' : 's'}`
+              : ''}
+          </span>
+        )}
       </div>
 
       <ol className="flex items-start gap-0 overflow-x-auto overflow-y-hidden">
