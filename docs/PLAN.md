@@ -218,17 +218,29 @@ no confiar en el proxy.
 
 ## Tres cosas que aparecieron cerrando F1–F5 y no son parte de esas fugas
 
-- **`AcquireButton` no puede llegar nunca a una adquisición exitosa.** Se
-  renderiza sólo si `!lead.phone_visible && !isAdmin`
+- **`AcquireButton` no puede llegar nunca a una adquisición exitosa · cerrado.**
+  Se renderizaba sólo si `!lead.phone_visible && !isAdmin`
   (`lead-contact-card.tsx:63`, con `hasAccess = lead.phone_visible || isAdmin`
   en `app/(dashboard)/leads/[id]/page.tsx:134`). Para un asesor, ver un lead
   sin fila activa en `lead_advisors` implica `created_by = auth.uid()` —que es
   justo el caso donde `acquire_inactive_lead()` levanta `'Eres el creador
 original de este lead'`—, y para un admin `hasAccess` es siempre `true`. O
-  sea: el botón sólo puede dar error, y la capacidad existe únicamente por
-  PostgREST. O se le da una pantalla de verdad (una lista de leads inactivos
-  reclamables, que además le pondría un conjunto enumerable al RPC), o se saca
-  el botón.
+  sea: el botón sólo podía dar error, y la capacidad existía únicamente por
+  PostgREST. Acá se ofrecían dos salidas: una pantalla de verdad (una lista de
+  leads inactivos reclamables, que además le pondría un conjunto enumerable al
+  RPC), o sacar el botón.
+  **Cerrado (2026-09-09)**: ninguna de las dos — se le dio a la capacidad su
+  punto de entrada real, que no necesitaba un conjunto enumerable porque el
+  asesor ya tiene el número a mano al escribirlo. `check_lead_phone()` suma un
+  booleano `reclaimable` en su rama fuera de alcance y el RPC nuevo
+  `claim_lead_by_phone(p_phone)` reclama resolviendo el lead por teléfono del
+  lado del servidor (nunca por un id que el cliente pase), delegando en
+  `acquire_inactive_lead()` sin reimplementar su regla. El formulario de alta
+  (`leads/lib/lead-form/contact-fields.tsx`) ofrece «Reclamar lead» apenas se
+  escribe un teléfono ajeno inactivo. `AcquireButton`, su punto de montaje en
+  `lead-contact-card.tsx` y la action `acquireInactiveLead` se sacaron: cero
+  importadores. Ver `src/features/leads/README.md` ("Adquirir un lead
+  dormido") y `docs/DECISIONES.md`, 2026-09-09.
 - **Ninguna tabla con `deleted_at` en su policy de `SELECT` se puede borrar
   suave desde `authenticated`.** Postgres combina con `AND` la policy de
   `SELECT` de la tabla con la de `UPDATE` — incluso si esta última ya trae su

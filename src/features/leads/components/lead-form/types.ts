@@ -47,6 +47,13 @@ export interface LeadFormProps {
   isCreator?: boolean
   mode: 'create' | 'edit'
   onSuccess?: (id?: string) => void
+  /**
+   * Sólo aplica en `mode: 'create'`: se llama tras reclamar por teléfono un
+   * lead dormido ajeno (`claimLeadByPhone`), con el id del lead reclamado.
+   * Distinto de `onSuccess` porque no se creó ningún lead — el llamante debe
+   * navegar al existente, no festejar una alta.
+   */
+  onClaimSuccess?: (id: string) => void
   /** Habilita "Gestionar orígenes" en el campo Origen. Solo admin/owner. */
   canManageOrigins?: boolean
 }

@@ -1599,3 +1599,62 @@ cumple alguna condición, falla limpio con el mensaje de `acquire_inactive_lead(
 `contact-fields.tsx` quedan igual — sólo se agregó `reclaimable?: boolean` a
 `CheckLeadPhoneResult` (`leads/actions.ts`). Conectar el botón de reclamo por
 teléfono al formulario de alta es trabajo aparte.
+
+## 2026-09-09 — Cierre: el reclamo por teléfono se conecta al formulario de alta; se saca `AcquireButton`
+
+**Cierra la entrada anterior** ("`claim_lead_by_phone()`: reclamo de lead
+dormido por teléfono, sin exponer su id", más arriba), que dejó la UI para
+después. Ese después llegó en el mismo día: `contact-fields.tsx` ahora ofrece
+un botón «Reclamar lead» apenas `checkLeadPhone` marca `reclaimable` en su
+rama fuera de alcance, y `use-lead-form.ts` (único dueño del estado del
+formulario) gana `claiming`/`claimError`/`claimLead()` para manejarlo.
+
+**Se sacó `AcquireButton`, su punto de montaje en `lead-contact-card.tsx` y
+la action `acquireInactiveLead`** (`docs/PLAN.md` ya lo señalaba: el botón
+sólo podía dar error, porque para un asesor `!phone_visible` implica
+`created_by = auth.uid()`, y ese es justo el caso que `acquire_inactive_lead()`
+rechaza). No se le dio una pantalla propia con una lista de leads
+reclamables — la alternativa que quedaba abierta en esa nota — porque no
+hacía falta: el asesor ya tiene el teléfono a mano al escribirlo en el alta,
+así que no hay ningún conjunto que enumerar. `hasAccess` y el mensaje "No
+tienes acceso a este lead" en `lead-contact-card.tsx` siguen — sólo se sacó
+el CTA que nunca podía tener éxito.
+
+**Los dos caminos del duplicado terminan en el mismo estado.** Si el
+debounce de 500 ms no llegó a tiempo y el usuario ya envió el formulario,
+`create_lead()` rechaza con `{ duplicate }` — una respuesta que nunca calculó
+`reclaimable`, porque ese campo es de `check_lead_phone()`, no de
+`create_lead()`. En vez de mostrar ese mensaje genérico,
+`use-lead-form.ts#handleSubmit` vuelve a llamar `checkLeadPhone` con el mismo
+número (sólo en `mode: 'create'`) y pinta lo que esa respuesta diga —
+`reclaimable` incluido. El mensaje del RPC de creación queda como respaldo
+únicamente si esa segunda consulta también falla. **El flujo de EDITAR el
+teléfono (`update_lead_phone`) no se tocó**: ahí un duplicado significa que
+el número ya es de otro lead, punto — no hay CTA porque no aplica reclamar
+nada.
+
+**Sin id inventado para navegar.** `claimLeadByPhone` (la action) sólo
+devuelve `{ ok } | { error }` — mismo criterio que el RPC, que tampoco
+devuelve el id. Tras un reclamo exitoso, `claimLead()` vuelve a llamar
+`checkLeadPhone` con el mismo número: reclamado el lead, esa consulta cae en
+la rama `is_mine` y trae `existing_lead.id`, que es lo que dispara
+`onClaimSuccess(id)` — un prop nuevo y distinto de `onSuccess` (que sigue
+siendo "se creó un lead"; reclamar no crea nada, así que reusar `onSuccess`
+habría mostrado "Lead creado" para un lead que ya existía). `new-lead-button.tsx`
+lo conecta igual que `onSuccess`: `toast.success('Lead reclamado')`, cierra el
+modal, `router.push(/leads/{id})`.
+
+**El teléfono se deshabilita mientras el reclamo está en vuelo**
+(`disabled={claiming}` en el input y en `CountryDialCodeSelect`): cierra en
+la UI el caso "el usuario reclama y después cambia el teléfono en el mismo
+formulario" sin necesitar lógica de carrera — el número que se reclama es el
+que se capturó al hacer clic, antes del primer `await`, y no hay forma de
+tocarlo hasta que la respuesta vuelva.
+
+**Verificado en el navegador** (Playwright headless contra el dev server
+local, dos asesores seed): con un lead dormido de prueba fuera del alcance de
+`asesor2`, el formulario mostró el mensaje de inactividad + botón, el clic
+disparó el toast «Lead reclamado» y navegó a `/leads/{id}`, y la ficha del
+lead pasó a mostrar el teléfono completo (`full_access`). Sin errores de
+consola. Datos de prueba borrados después (`leads`/`lead_advisors`/
+`audit_logs`/`notifications` del id de prueba).

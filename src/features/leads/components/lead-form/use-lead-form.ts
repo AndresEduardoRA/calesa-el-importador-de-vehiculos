@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   checkLeadPhone,
+  claimLeadByPhone,
   type CheckLeadPhoneResult,
   type DuplicateLeadInfo,
 } from '@/features/leads/actions'
@@ -23,6 +24,7 @@ export function useLeadForm({
   isCreator,
   mode,
   onSuccess,
+  onClaimSuccess,
 }: LeadFormProps) {
   // El borrador es EXCLUSIVO de crear: en editar `initDraft` queda en null y ni
   // se lee ni se escribe el store. Se captura una sola vez al montar (lazy init).
@@ -48,6 +50,8 @@ export function useLeadForm({
   const [duplicateCreator, setDuplicateCreator] = useState<
     DuplicateLeadInfo['creator'] | null
   >(null)
+  const [claiming, setClaiming] = useState(false)
+  const [claimError, setClaimError] = useState<string | null>(null)
   const [typeError, setTypeError] = useState<string | null>(null)
   const [type, setType] = useState<LeadType>(
     initDraft?.type ?? initial?.type ?? 'lead',
@@ -159,6 +163,7 @@ export function useLeadForm({
     if (mode === 'create') {
       setPhoneCheck(null)
       setCheckingPhone(createLocalPhone.trim() !== '')
+      setClaimError(null)
     }
   }
 
@@ -251,6 +256,7 @@ export function useLeadForm({
     setDuplicateCreator(null)
     setTypeError(null)
     setPhoneCheck(null)
+    setClaimError(null)
   }
 
   const canDiscard =
@@ -274,6 +280,42 @@ export function useLeadForm({
     el?.focus()
   }
 
+  /**
+   * Reclama por teléfono el lead dormido que `phoneCheck.reclaimable` marcó.
+   * El teléfono se captura ACÁ, antes del `await` — si el usuario lo cambia
+   * mientras el reclamo está en vuelo, ese cambio no afecta a este reclamo (y
+   * el campo queda deshabilitado mientras tanto, ver `contact-fields.tsx`).
+   *
+   * `claimLeadByPhone` no devuelve un id a propósito (`claim_lead_by_phone()`
+   * no lo recibe del cliente): reclamado el lead, el llamante ya lo alcanza,
+   * así que volver a llamar `checkLeadPhone` con el mismo número cae en la
+   * rama `is_mine` y trae `existing_lead.id` — sin inventar nada acá.
+   */
+  async function claimLead() {
+    if (mode !== 'create') {
+      return
+    }
+    const phone = country.dialCode + createLocalPhone.trim()
+    setClaiming(true)
+    setClaimError(null)
+    const claimRes = await claimLeadByPhone(phone)
+    if ('error' in claimRes) {
+      setClaiming(false)
+      setClaimError(claimRes.error)
+      return
+    }
+    const recheck = await checkLeadPhone(phone)
+    setClaiming(false)
+    if ('error' in recheck) {
+      setClaimError(recheck.error)
+      return
+    }
+    setPhoneCheck(recheck)
+    if (recheck.existing_lead?.id) {
+      onClaimSuccess?.(recheck.existing_lead.id)
+    }
+  }
+
   async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = e.currentTarget
@@ -282,6 +324,7 @@ export function useLeadForm({
     setPhoneError(null)
     setDuplicateCreator(null)
     setTypeError(null)
+    setClaimError(null)
 
     if (!nameValid || !phoneValid) {
       focusField(
@@ -332,9 +375,29 @@ export function useLeadForm({
     setSaving(false)
 
     if (res && 'duplicate' in res) {
-      setPhoneError(res.duplicate.message)
-      setDuplicateCreator(res.duplicate.creator)
       focusField(form, '[name="primary_phone_local"]')
+      // Los dos caminos del duplicado terminan igual: `create_lead()` (acá) y
+      // `check_lead_phone()` (el debounce mientras se escribe) comparten la
+      // misma regla de alcance, pero sólo el segundo trae `reclaimable`. En
+      // vez de mostrar el mensaje genérico del RPC de creación, se vuelve a
+      // consultar `checkLeadPhone` con el mismo número para que este camino
+      // pinte el mismo CTA de reclamo que el debounce ya mostraría. El
+      // mensaje del RPC de creación queda sólo como respaldo si esa segunda
+      // consulta falla.
+      if (mode === 'create') {
+        const recheck = await checkLeadPhone(
+          (fd.get('primary_phone') as string) ?? '',
+        )
+        if ('error' in recheck) {
+          setPhoneError(res.duplicate.message)
+          setDuplicateCreator(res.duplicate.creator)
+        } else {
+          setPhoneCheck(recheck)
+        }
+      } else {
+        setPhoneError(res.duplicate.message)
+        setDuplicateCreator(res.duplicate.creator)
+      }
     } else if (res && 'error' in res && res.error) {
       setError(res.error)
     } else {
@@ -375,6 +438,9 @@ export function useLeadForm({
     phoneCheck,
     phoneError,
     duplicateCreator,
+    claiming,
+    claimError,
+    claimLead,
     // teléfonos auxiliares
     auxPhones,
     addPhone,

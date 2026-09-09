@@ -41,7 +41,6 @@ import {
   updateFollowUp,
   shareLead,
   unshareLead,
-  acquireInactiveLead,
   createOpportunity,
   changeOpportunityState,
   addVehicleInterest,
@@ -368,7 +367,6 @@ export default async function LeadDetailPage({
             leadPhones={leadPhones}
             fallbackPhone={lead.primary_phone}
             hasAccess={hasAccess}
-            onAcquire={acquireInactiveLead.bind(null, id)}
           />
 
           {canWriteLead && (

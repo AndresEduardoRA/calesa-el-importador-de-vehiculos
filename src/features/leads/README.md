@@ -196,17 +196,21 @@ sentido que ya usaba `getOwnedLeadIds` en `pipeline-board.ts`) — es el único
 punto de verdad para "es mío" a nivel de action, para no reimplementar el
 predicado en cada una (ver `docs/DECISIONES.md`, 2026-09-06).
 
-### Adquirir un lead dormido (`acquire_inactive_lead`)
+### Adquirir un lead dormido (`acquire_inactive_lead`, `claim_lead_by_phone`)
 
-Un asesor puede quedarse con un lead sin seguimiento vigente en 3 meses. Es
-`SECURITY DEFINER` y recibe un `p_lead_id` arbitrario a propósito: **opera
-sobre una fila que el llamante nombró por id**, que es el uso legítimo de
-`DEFINER` en este repo (la regla completa está en el `COMMENT` de la función).
-Lo que agregó `20260828040000` (F3 de los guardrails contra fugas del
-buscador global), porque era la
-ruta más corta de "asesor cualquiera" a "teléfono completo de un lead ajeno":
+Un asesor puede quedarse con un lead sin seguimiento vigente en 3 meses.
+`acquire_inactive_lead(p_lead_id)` es `SECURITY DEFINER` y recibe un
+`p_lead_id` arbitrario a propósito: **opera sobre una fila que el llamante
+nombró por id**, que es el uso legítimo de `DEFINER` en este repo (la regla
+completa está en el `COMMENT` de la función). Lo que agregó `20260828040000`
+(F3 de los guardrails contra fugas del buscador global), porque era la ruta
+más corta de "asesor cualquiera" a "teléfono completo de un lead ajeno":
 
-- **La regla de los 3 meses se verifica contra `follow_ups`**, no contra
+- **La regla de los 3 meses vive en `is_lead_dormant(p_lead_id)`**
+  (`20260909030000`), única fuente compartida con `check_lead_phone()` — ver
+  más abajo —, fijada con `sql-parity`
+  (`lib/lead-dormant-claim.sql-parity.test.ts`) para que las dos no puedan
+  divergir. Se verifica contra `follow_ups`, no contra
   `leads.last_follow_up_at` (columna denormalizada, con staleness aceptada). Y
   **sin seguimientos la referencia es `leads.created_at`**: antes, un lead
   recién creado por otro asesor tenía `last_follow_up_at IS NULL` y era
@@ -216,14 +220,27 @@ ruta más corta de "asesor cualquiera" a "teléfono completo de un lead ajeno":
 - **Techo de 5 adquisiciones por asesor en 24 h**, contadas sobre
   `lead_advisors` (`access_type = 'inactivity'`). Un intento rechazado por el
   techo no deja rastro: el `raise` aborta la transacción con cualquier `insert`
-  adentro.
+  adentro. Es estado del LLAMANTE, no del lead, así que no entra en el
+  booleano `reclaimable` de `check_lead_phone()` — sólo puede saltar al
+  reclamar de verdad, con su mensaje propio.
 - **`audit_logs.new_data`** distingue una adquisición por inactividad de una
   transferencia deliberada sin agregar un valor al enum `log_action`.
 
-⚠️ **El botón `AcquireButton` no puede llegar a una adquisición exitosa** —
-sólo se renderiza cuando `!phone_visible && !isAdmin`, que para un asesor
-implica ser el creador, y ese caso lo rechaza el RPC. Hoy la capacidad existe
-sólo por PostgREST. Anotado en `docs/PLAN.md`.
+**`claim_lead_by_phone(p_phone)`** es el punto de entrada real: reclama por
+teléfono, sin recibir nunca un `p_lead_id` del cliente — resuelve el lead
+ella misma, en el momento del reclamo, y delega TODO lo de arriba en
+`acquire_inactive_lead()` sin reimplementarlo. Así, si el teléfono cambió de
+dueño entre el chequeo y el clic, siempre opera sobre el lead que HOY tiene
+ese número. `check_lead_phone()` (ver "Chequeo de duplicado" más abajo) suma
+un booleano `reclaimable` en su rama fuera de alcance —`is_lead_dormant()` y
+que el llamante no sea el creador original— para que el formulario de alta
+(`contact-fields.tsx`) pueda ofrecer un botón «Reclamar lead» apenas se
+escribe el teléfono, en vez de mandar a crear un duplicado. Al reclamar con
+éxito, el flujo vuelve a llamar `checkLeadPhone` con el mismo número para
+resolver el id (cae en la rama `is_mine`) y navegar — nunca inventa un id.
+`AcquireButton` (el botón viejo, en el detalle del lead) se sacó: sólo se
+renderizaba cuando el RPC no podía tener éxito nunca (ver
+`docs/DECISIONES.md`, 2026-09-09); la vía real ahora es esta, desde el alta.
 
 `createLead` devuelve `{ ok, id }` en éxito (no hace `redirect` server-side):
 `new-lead-button.tsx` pasa `onSuccess(id)` a `lead-form.tsx` para limpiar el
@@ -477,11 +494,21 @@ Reglas del flujo:
   de `create_lead()` / `update_lead_phone()` devuelven el nombre del lead, su
   tipo y su id **sólo si el llamante ya podía leer ese lead** de `leads_safe`
   (`can_access_lead()`, que incluye admin/owner). Fuera de alcance queda que el
-  número está tomado y el nombre del asesor a cargo — nada más. Por eso
-  `contact-fields.tsx` pinta **dos mensajes distintos** y el botón «Abrir lead»
-  cuelga de que haya `existing_lead`, no de `is_mine`: sin id no hay lead que
-  abrir. Antes esto era un oráculo teléfono → identidad invocable por
-  PostgREST.
+  número está tomado, el nombre del asesor a cargo, y —desde `20260909030000`—
+  si el lead está inactivo y el llamante podría reclamarlo
+  (`reclaimable`, ver "Adquirir un lead dormido" más arriba). Nada más: ni el
+  id, ni el nombre, ni el tipo. Por eso `contact-fields.tsx` pinta **tres
+  mensajes distintos**: el botón «Abrir lead» cuelga de que haya
+  `existing_lead` (no de `is_mine`: sin id no hay lead que abrir), el botón
+  «Reclamar lead» cuelga de `reclaimable`, y sin ninguno de los dos queda el
+  mensaje genérico de "pedile acceso a...". Antes esto era un oráculo
+  teléfono → identidad invocable por PostgREST.
+  **Los dos caminos del duplicado terminan igual**: si el debounce no llegó a
+  tiempo y `create_lead()` rechaza en el submit (sin `reclaimable`, ese RPC no
+  lo calcula), `use-lead-form.ts` vuelve a llamar `checkLeadPhone` con el
+  mismo número antes de mostrar nada, para que el submit tardío pinte el mismo
+  CTA que el debounce — nunca el mensaje genérico del RPC de creación, salvo
+  que esa segunda consulta también falle.
 
 - **`leads-list.tsx` (`LeadsListClient`)** — grid de cards; delega el drawer a
   `lead-quick-drawer/` (ver "Vista rápida en el listado").

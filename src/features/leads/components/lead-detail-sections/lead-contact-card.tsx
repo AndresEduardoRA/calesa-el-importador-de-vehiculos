@@ -1,19 +1,15 @@
 import { Phone } from 'lucide-react'
 import { Card } from '@/components/ui/ui'
-import { AcquireButton } from '@/features/leads/components/lead-detail'
-import type { ActionResult } from '@/features/leads/types'
 import type { LeadDetail } from '@/features/leads/queries/lead-detail'
 
 export function LeadContactCard({
   leadPhones,
   fallbackPhone,
   hasAccess,
-  onAcquire,
 }: {
   leadPhones: LeadDetail['leadPhones']
   fallbackPhone: string | null
   hasAccess: boolean
-  onAcquire: () => Promise<ActionResult>
 }) {
   return (
     <Card className="p-5">
@@ -63,9 +59,6 @@ export function LeadContactCard({
       {!hasAccess && (
         <div className="mt-3 rounded border border-dashed border-(--color-line-strong) bg-(--color-surface-2) p-3 text-sm text-(--color-ink-soft)">
           No tienes acceso a este lead.
-          <span className="mt-2 block">
-            <AcquireButton onAcquire={onAcquire} />
-          </span>
         </div>
       )}
     </Card>

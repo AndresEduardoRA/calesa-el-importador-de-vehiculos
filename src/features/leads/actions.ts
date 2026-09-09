@@ -374,15 +374,29 @@ export async function unshareLead(leadId: string, advisorId: string) {
   return { ok: true }
 }
 
-export async function acquireInactiveLead(leadId: string) {
+/**
+ * Reclama un lead dormido por teléfono, desde el formulario de alta: el
+ * llamante escribió un número que ya pertenece a un lead ajeno inactivo
+ * (`checkLeadPhone` lo marcó `reclaimable`). Resuelve el lead del lado del
+ * servidor — no recibe ni devuelve un id a propósito, ver `claim_lead_by_phone()`
+ * — y delega toda la regla (creador, acceso vigente, dormancia, techo de
+ * 5/24h, auditoría, notificación) en `acquire_inactive_lead()`.
+ *
+ * Para navegar al lead tras reclamar, quien llama vuelve a invocar
+ * `checkLeadPhone(phone)`: reclamado el lead, esa misma consulta cae en la
+ * rama `is_mine` y trae `existing_lead.id`.
+ */
+export async function claimLeadByPhone(
+  phone: string,
+): Promise<{ error: string } | { ok: true }> {
   const supabase = await createClient()
-  const { error } = await supabase.rpc('acquire_inactive_lead', {
-    p_lead_id: leadId,
+  const { error } = await supabase.rpc('claim_lead_by_phone', {
+    p_phone: phone,
   })
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/leads/${leadId}`)
+  revalidatePath('/leads')
   return { ok: true }
 }
 

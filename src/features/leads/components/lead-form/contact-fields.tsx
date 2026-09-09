@@ -35,6 +35,9 @@ export function ContactFields({
     phoneCheck,
     phoneError,
     duplicateCreator,
+    claiming,
+    claimError,
+    claimLead,
   } = form
 
   // Nombre y teléfono son el par "quién es / cómo contactarlo" — van juntos en
@@ -79,6 +82,7 @@ export function ContactFields({
                 value={country.code}
                 onChange={setCountry}
                 className="w-32 shrink-0"
+                disabled={claiming}
               />
               <input
                 name="primary_phone_local"
@@ -87,6 +91,7 @@ export function ContactFields({
                 placeholder="7xxxxxxx"
                 value={createLocalPhone}
                 onChange={(e) => setCreateLocalPhone(e.target.value)}
+                disabled={claiming}
               />
             </div>
           </Field>
@@ -101,11 +106,13 @@ export function ContactFields({
             </p>
           )}
           {/*
-            Dos mensajes, no uno. `check_lead_phone` acota su respuesta al
+            Tres mensajes, no uno. `check_lead_phone` acota su respuesta al
             alcance del llamante (migración `20260828030000`): de un lead que
             no puede ver no llegan ni el nombre, ni el tipo, ni el id — sólo
-            que el número está tomado y a quién pedírselo. Sin `existing_lead`
-            tampoco hay lead que abrir.
+            que el número está tomado, a quién pedírselo, y si está inactivo
+            (`reclaimable`, `20260909030000`). Sin `existing_lead` tampoco hay
+            lead que abrir, así que ese caso ofrece reclamarlo por teléfono en
+            vez de un link.
           */}
           {!checkingPhone &&
             phoneCheck?.available === false &&
@@ -126,6 +133,26 @@ export function ContactFields({
                 >
                   Abrir lead
                 </a>
+              </div>
+            ) : phoneCheck.reclaimable ? (
+              <div className="mt-1.5 space-y-1">
+                <p className="text-sm text-(--color-rust)">
+                  Este número le pertenece a{' '}
+                  {phoneCheck.creator?.full_name ?? 'otro asesor'}, que está
+                  inactivo hace más de 3 meses.
+                </p>
+                <button
+                  type="button"
+                  onClick={claimLead}
+                  disabled={claiming}
+                  className="btn btn-copper btn-sm"
+                >
+                  {claiming && <Loader2 size={14} className="animate-spin" />}{' '}
+                  Reclamar lead
+                </button>
+                {claimError && (
+                  <p className="text-sm text-(--color-rust)">{claimError}</p>
+                )}
               </div>
             ) : (
               <p className="mt-1.5 text-sm text-(--color-rust)">

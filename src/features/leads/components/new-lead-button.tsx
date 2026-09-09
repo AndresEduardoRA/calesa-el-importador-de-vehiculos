@@ -43,6 +43,11 @@ export function NewLeadButton({
               router.refresh()
             }
           }}
+          onClaimSuccess={(id) => {
+            toast.success('Lead reclamado')
+            setOpen(false)
+            router.push(`/leads/${id}`)
+          }}
         />
       </Modal>
     </>
