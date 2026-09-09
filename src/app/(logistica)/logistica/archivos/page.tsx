@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { permanentRedirect } from 'next/navigation'
-import { CheckCheck, FolderOpen } from 'lucide-react'
+import { CheckCheck, FolderOpen, Truck } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { DocumentTaskGroup } from '@/features/logistica/components/document-tasks'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
@@ -8,6 +8,7 @@ import {
   getDocumentTasks,
   DOCUMENT_TASK_ROWS_SHOWN,
 } from '@/features/logistica/queries/document-tasks'
+import { getDailyInboxCounts } from '@/features/logistica/queries/daily-inbox'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 export const dynamic = 'force-dynamic'
@@ -53,6 +54,13 @@ export default async function LogisticsFilesTasksPage({
     getDocumentTasks(),
   ])
 
+  // Sólo cuando no hay nada pendiente: `getDailyInboxCounts()` es `cache()` y
+  // la Bandeja ya la pide en su propia página, pero acá es una request
+  // aparte, así que sólo se paga cuando hace falta distinguir "no hay ningún
+  // vehículo en logística todavía" de "los documentos están genuinamente al
+  // día".
+  const scope = data.total === 0 ? await getDailyInboxCounts() : null
+
   return (
     <section className="section space-y-6">
       <PageHeader
@@ -65,7 +73,17 @@ export default async function LogisticsFilesTasksPage({
       />
 
       {data.total === 0 ? (
-        <DocumentTasksEmptyState nonBlockingResting={data.nonBlockingResting} />
+        scope?.scopeTotal ? (
+          <DocumentTasksEmptyState
+            nonBlockingResting={data.nonBlockingResting}
+          />
+        ) : (
+          <EmptyState
+            icon={<Truck size={32} />}
+            title="Sin vehículos en la cadena"
+            description="Cuando entre el primer vehículo a una fase de importación, va a aparecer acá."
+          />
+        )
       ) : (
         <div className="flex flex-col gap-5.5">
           {data.groups.map((group) => (

@@ -14,6 +14,7 @@ import {
   getFilesDocumentTypes,
   getVehicleFileFolders,
 } from '@/features/logistica/queries/logistics-files'
+import { getLogisticsNavBadges } from '@/features/logistica/queries/nav-badges'
 import { LOGISTICS_LIST_PAGE_SIZE } from '@/features/logistica/queries/logistics-vehicles-list'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
@@ -92,17 +93,32 @@ async function CarpetasPorVehiculo({
     await getVehicleFileFolders(sp, page)
 
   if (total === 0) {
-    return !hasAnyAccessibleVehicle ? (
+    if (!hasAnyAccessibleVehicle) {
+      return (
+        <EmptyState
+          icon={<Lock size={32} />}
+          title="Sin acceso a la logística"
+          description="Todavía no tenés vehículos de logística asignados: solo ves el avance de vehículos vinculados a tus clientes o que registraste vos."
+        />
+      )
+    }
+
+    // Mismo criterio que `/logistica/cadena`: `getLogisticsNavBadges()` es
+    // `cache()` y el layout de la sección ya la pidió en este request, así
+    // que distinguir "no hay nada en la cadena" de "el filtro no dejó nada"
+    // acá no paga una consulta de más.
+    const badges = await getLogisticsNavBadges()
+    return badges.chain ? (
       <EmptyState
-        icon={<Lock size={32} />}
-        title="Sin acceso a la logística"
-        description="Todavía no tenés vehículos de logística asignados: solo ves el avance de vehículos vinculados a tus clientes o que registraste vos."
+        icon={<Truck size={32} />}
+        title="Sin vehículos con este filtro"
+        description="Ajustá los filtros para ver otros vehículos."
       />
     ) : (
       <EmptyState
         icon={<Truck size={32} />}
-        title="Sin vehículos con este filtro"
-        description="Ajustá los filtros, o esperá a que haya movimiento en la cadena logística."
+        title="Sin vehículos en la cadena"
+        description="Cuando entre el primer vehículo a una fase de importación, va a aparecer acá."
       />
     )
   }

@@ -5,6 +5,7 @@ import { ChainList, ChainRibbon } from '@/features/logistica/components/chain'
 import { buildLogisticsFilterGroups } from '@/features/logistica/lib/logistics-filters'
 import { getLogisticsFilterOptions } from '@/features/logistica/queries/logistics-filter-options'
 import { getChainScreenData } from '@/features/logistica/queries/chain-page'
+import { getLogisticsNavBadges } from '@/features/logistica/queries/nav-badges'
 import { LOGISTICS_LIST_PAGE_SIZE } from '@/features/logistica/queries/logistics-vehicles-list'
 import { changeVehicleStatePhase } from '@/features/logistica/actions/actions'
 import { requireProfile } from '@/features/auth/lib/auth'
@@ -50,6 +51,15 @@ export default async function CadenaPage({
   // que se elige la relación de lectura.
   const canAdvance = profile.role === 'admin' || profile.role === 'owner'
 
+  // Sólo cuando el filtro actual no dejó ninguna fila: `getLogisticsNavBadges()`
+  // es `cache()` y el layout de la sección ya la pidió en este mismo request,
+  // así que esto no paga una segunda consulta — sólo se usa para distinguir
+  // "no hay nada en la cadena, con o sin filtro" de "el filtro no dejó nada".
+  const chainBadges =
+    data.groups.length === 0 && data.hasAnyAccessibleVehicle
+      ? await getLogisticsNavBadges()
+      : null
+
   return (
     <section className="section space-y-6">
       <PageHeader
@@ -82,11 +92,17 @@ export default async function CadenaPage({
               title="Sin acceso a la logística"
               description="Todavía no tenés vehículos de logística asignados: solo ves el avance de vehículos vinculados a tus clientes o que registraste vos."
             />
-          ) : (
+          ) : chainBadges?.chain ? (
             <EmptyState
               icon={<Truck size={32} />}
               title="Sin vehículos con este filtro"
-              description="Ajustá los filtros, o esperá a que haya movimiento en la cadena logística."
+              description="Ajustá los filtros para ver otros vehículos."
+            />
+          ) : (
+            <EmptyState
+              icon={<Truck size={32} />}
+              title="Sin vehículos en la cadena"
+              description="Cuando entre el primer vehículo a una fase de importación, va a aparecer acá."
             />
           )
         ) : (

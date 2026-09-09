@@ -46,6 +46,7 @@ logistica/
 │   ├── logistics-metrics.ts     #   getAvgDaysByPhase (vistas de F6) + getStalledCount/
 │   │                             #   getDocumentCoverage/getUpcomingDeadlines/getThroughputByMonth — el panel
 │   ├── catalogs.ts              #   getLogisticsCatalogs (document_types/expense_categories/contact_companies)
+│   ├── setup-status.ts          #   getLogisticsSetupStatus — ¿hay puertos/navieras/algún embarque? guía de la Bandeja
 │   ├── common-document-upload.client.ts # uploadCommonDocument — compartida por embarques y nacionalización
 │   ├── shipments.ts             #   getShipmentsListData (paginada desde G11)/getShipmentDetail/
 │   │                             #   getShipmentFormCatalogs/getVehicleActiveShipment
@@ -90,6 +91,7 @@ logistica/
 └── components/
     ├── chain/                    #   La cadena: filas agrupadas por fase + cinta de resumen (G4)
     ├── inbox/                    #   Bandeja del día: grupo, fila y botón Avanzar (G6)
+    ├── setup-guide.tsx           #   guía de 3 pasos (puertos/navieras/primer embarque) de la Bandeja
     ├── folder-grid.tsx · logistics-breadcrumb.tsx # el explorador de ARCHIVOS por carpeta
     ├── stepper/                  #   LogisticsStepper (recorrido horizontal, página del vehículo)
     │                             #   + LogisticsMiniStepper (tira, ficha comercial)
@@ -511,6 +513,27 @@ apuntan a los `?open=` que G7/G8 retiran. Se comparte el **umbral**
 (`getEtaWarnDays()`, el mismo `app_settings.logistics_eta_warn_days`), no la
 query.
 
+### Guía de arranque: puertos → navieras → primer embarque
+
+Con la base recién sembrada, la Bandeja está vacía por una razón distinta a
+«nada pendiente hoy»: no hay con qué operar. `queries/setup-status.ts`
+(`getLogisticsSetupStatus()`) contesta los tres pasos con lo más barato que
+existe — `ports`/`contact_companies` con `count: 'exact', head: true` (nadie en
+el módulo los consultaba todavía) y el badge `shipments` de
+`getLogisticsNavBadges()`, que el layout de la sección ya pidió en el mismo
+request. `SetupGuide` (`components/setup-guide.tsx`) dibuja los tres con un
+link a `/configuracion/puertos` / `/configuracion/contactos` / `/logistica/embarques`
+para el que falte.
+
+Se calcula y se renderiza **solo** dentro de la rama
+`data.hasAnyAccessibleVehicle && data.visibleTotal === 0`: no ocupa lugar
+cuando la Bandeja tiene trabajo real del día, y si los tres pasos ya están
+hechos no se renderiza nada — cae directo al `InboxEmptyState` de siempre. El
+paso «Primer embarque» viaja sin link cuando `!permissions.canWriteShipments`:
+enlazar a configuración es siempre seguro (la sección exige perspectiva
+admin/owner por el layout), pero prometer «crear embarque» a quien no puede
+escribirlo no.
+
 ## La cadena (`/logistica/cadena`)
 
 Primera pantalla del rediseño (fase
@@ -616,6 +639,14 @@ vehículo en esa diferencia entraría en las filas del asesor y no en sus
 documentos, y contaría 0 aprobados sin decirlo. Hoy es inalcanzable (el layout
 no deja entrar a ningún asesor) y unificar los dos conjuntos es una decisión de
 proyecto, no un parche en una pantalla; el script lo **mide** y falla si crece.
+
+**El vacío sin filas distingue «sin nada en la cadena» de «el filtro no dejó
+nada».** `data.groups.length === 0` solía decir siempre "Ajustá los filtros, o
+esperá a que haya movimiento" — cierto en los dos casos, útil en ninguno. Ahora
+se pide `getLogisticsNavBadges().chain` (gratis: `cache()`, ya la pidió el
+layout) sólo en esa rama: `chain === 0` es «la cadena entera está vacía» (mismo
+copy que `InboxEmptyState` de la Bandeja); `chain > 0` es «hay vehículos, pero
+no bajo este filtro».
 
 ## El tablero de operaciones — retirado en G11
 
@@ -741,6 +772,19 @@ La columna **Nota** la calcula `getShipmentVehiclesReadiness`, que compone
 `nextBoardPhase` + `computeTransitionBlock` igual que `nextFor()` en
 `logistics-vehicles-list.ts`: así el motivo que muestra la fila es el mismo que
 devolvería el servidor si se intentara avanzar.
+
+**El vacío de la lista distingue "sin embarques todavía" de "ninguno bajo este
+filtro".** `statusCounts` y `catalogs.contactCompanies` ya se piden sin filtrar
+en cada render de esta página, así que `EmbarquesEmptyState` los reusa para
+saber si hubo alguna vez un embarque, sin agregar ninguna query: si nunca hubo
+uno y faltan puertos o navieras, señala cuál con un link a
+`/configuracion/puertos`/`/configuracion/contactos` (sólo si
+`canWriteShipments` — a quien no puede crear un embarque no le sirve saber qué
+le falta para crear uno). El mismo hint —"Sin puertos/navieras cargados",
+con el link— aparece dentro de `ShipmentFormModal` cuando el select
+correspondiente viene vacío; el modal no necesita un prop de permisos nuevo
+porque sólo se monta para quien ya puede escribir (`NewShipmentButton` y el
+`Editar` de `ShipmentDataCard` están gateados aguas arriba).
 
 **`canManageVehicles` son dos reglas, no una**. _Asignar o quitar_
 vehículos solo tiene sentido mientras el barco no zarpó (`status === 'planned'`);
@@ -973,6 +1017,13 @@ un dato estructurado sobre un grupo de vehículos, igual que un embarque.
 fase_ está un vehículo; `/logistica/declaraciones` es donde se opera la DUI en
 sí. No se construyó una segunda vista por fase — se reusaron los componentes
 compartidos, que es la parte del diseño original que sí seguía aplicando.
+
+**El vacío de la lista, mismo criterio que Embarques.** `actionCounts`
+(sin filtrar) y `catalogs.contactCompanies` ya se piden en cada render;
+`DeclaracionesEmptyState` los reusa para saber si hubo alguna vez una
+declaración, sin agregar ninguna query. Declaraciones no usa puertos —el único
+prerequisito que puede faltar son navieras/despachantes, que comparten
+`contact_companies` con Embarques.
 
 ### La tabla
 
@@ -1441,6 +1492,23 @@ acumulado (cambios de estado reales + un push por vehículo), y esa es una
 decisión del dueño del producto. La cabecera de esa migración trae la query
 para medir el backlog y el `cron.alter_job(..., active := true)` para
 activarlas. Ver también `supabase/migrations/README.md`.
+
+### Archivos por tareas: "todo al día" no es lo mismo que "no hay nada"
+
+`archivos/page.tsx` (la raíz de `/logistica/archivos`, G9 — el explorador de
+la sección siguiente vive en `archivos/carpetas`) mostraba siempre "Todo al
+día" cuando `data.total === 0`, aunque la razón real fuera que no hay ningún
+vehículo en logística todavía. Ahora, sólo en esa rama, pide
+`getDailyInboxCounts()` (`cache()`, la misma que usa la Bandeja) y mira
+`scopeTotal`: en cero, es "Sin vehículos en la cadena" (mismo copy que el resto
+del módulo); mayor a cero, sigue siendo "Todo al día" como antes.
+
+**El explorador de carpetas** (`archivos/carpetas/page.tsx`, detrás del botón
+"Ver carpetas") tenía el mismo bug que tenía La cadena antes de este arreglo
+—"Ajustá los filtros, o esperá a que haya movimiento" sin importar si había
+algún filtro puesto—, con el mismo texto literal. Se arregló con el mismo
+criterio: `getLogisticsNavBadges().chain` (gratis, `cache()`) separa "sin
+vehículos en la cadena" de "sin vehículos bajo este filtro".
 
 ## El explorador de archivos (`/logistica/archivos`)
 

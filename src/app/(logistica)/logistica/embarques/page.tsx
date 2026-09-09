@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { permanentRedirect } from 'next/navigation'
-import { Ship } from 'lucide-react'
+import { Search, Ship } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterBar } from '@/components/ui/filter-bar'
 import {
@@ -100,10 +100,17 @@ export default async function EmbarquesPage({
       <FilterBar placeholder="Buscar por referencia (booking / BL)…" />
 
       {page.items.length === 0 ? (
-        <EmptyState
-          icon={<Ship size={32} />}
-          title="Sin embarques"
-          description="Ajustá los filtros o creá un nuevo embarque."
+        <EmbarquesEmptyState
+          hasAnyShipmentEver={
+            statusCounts.planned +
+              statusCounts.in_transit +
+              statusCounts.arrived +
+              statusCounts.closed >
+            0
+          }
+          hasPorts={formCatalogs.ports.length > 0}
+          hasCarriers={catalogs.contactCompanies.length > 0}
+          canWriteShipments={permissions.canWriteShipments}
         />
       ) : (
         <>
@@ -118,6 +125,87 @@ export default async function EmbarquesPage({
         </>
       )}
     </section>
+  )
+}
+
+/**
+ * Dos vacíos distintos, y la diferencia importa: sin ningún embarque cargado
+ * nunca la sugerencia es de SETUP (puertos/navieras, si faltan) o de crear el
+ * primero; con embarques que existen pero el filtro no deja ninguno, la
+ * sugerencia es de FILTRO. Mezclarlos —"Ajustá los filtros o creá un nuevo
+ * embarque" siempre— es justo el bug que esta función reemplaza.
+ */
+function EmbarquesEmptyState({
+  hasAnyShipmentEver,
+  hasPorts,
+  hasCarriers,
+  canWriteShipments,
+}: {
+  hasAnyShipmentEver: boolean
+  hasPorts: boolean
+  hasCarriers: boolean
+  canWriteShipments: boolean
+}) {
+  if (hasAnyShipmentEver) {
+    return (
+      <EmptyState
+        icon={<Search size={32} />}
+        title="Ningún embarque coincide con el filtro"
+        description="Probá con otra referencia, o quitá el filtro de estado."
+      />
+    )
+  }
+
+  if (!canWriteShipments) {
+    return (
+      <EmptyState
+        icon={<Ship size={32} />}
+        title="Sin embarques todavía"
+        description="Todavía no se registró ningún embarque."
+      />
+    )
+  }
+
+  if (!hasPorts || !hasCarriers) {
+    const missing = [
+      !hasPorts ? 'puertos' : null,
+      !hasCarriers ? 'navieras' : null,
+    ].filter(Boolean)
+    return (
+      <EmptyState
+        icon={<Ship size={32} />}
+        title="Sin embarques todavía"
+        description={`Antes de crear el primero, cargá ${missing.join(' y ')}.`}
+        action={
+          <div className="flex flex-wrap justify-center gap-x-4 gap-y-1">
+            {!hasPorts && (
+              <Link
+                href="/configuracion/puertos"
+                className="text-sm font-medium text-(--color-copper-ink) hover:underline"
+              >
+                Administrar puertos
+              </Link>
+            )}
+            {!hasCarriers && (
+              <Link
+                href="/configuracion/contactos"
+                className="text-sm font-medium text-(--color-copper-ink) hover:underline"
+              >
+                Administrar navieras
+              </Link>
+            )}
+          </div>
+        }
+      />
+    )
+  }
+
+  return (
+    <EmptyState
+      icon={<Ship size={32} />}
+      title="Sin embarques todavía"
+      description="Creá el primero con «Nuevo embarque», arriba."
+    />
   )
 }
 

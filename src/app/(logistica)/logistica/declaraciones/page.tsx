@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { permanentRedirect } from 'next/navigation'
-import { FileStack } from 'lucide-react'
+import { FileStack, Search } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { FilterBar } from '@/components/ui/filter-bar'
 import { boliviaToday } from '@/lib/dates'
@@ -108,10 +108,16 @@ export default async function DeclaracionesPage({
       />
 
       {page.items.length === 0 ? (
-        <EmptyState
-          icon={<FileStack size={32} />}
-          title="Sin declaraciones"
-          description="Ajustá los filtros o creá una nueva declaración."
+        <DeclaracionesEmptyState
+          hasAnyDeclarationEver={
+            actionCounts['cargar-numero'] +
+              actionCounts['registrar-pago'] +
+              actionCounts['cerrar-dui'] +
+              actionCounts['ver-plazos'] >
+            0
+          }
+          hasCarriers={catalogs.contactCompanies.length > 0}
+          canWriteCustoms={permissions.canWriteCustoms}
         />
       ) : (
         <>
@@ -131,6 +137,69 @@ export default async function DeclaracionesPage({
         </>
       )}
     </section>
+  )
+}
+
+/**
+ * Mismo criterio que `EmbarquesEmptyState` (`embarques/page.tsx`): sin
+ * ninguna declaración cargada nunca la sugerencia es de setup (navieras y
+ * despachantes, si faltan — comparten catálogo con `contact_companies`) o de
+ * crear la primera; con declaraciones que existen pero el filtro no deja
+ * ninguna, la sugerencia es de filtro.
+ */
+function DeclaracionesEmptyState({
+  hasAnyDeclarationEver,
+  hasCarriers,
+  canWriteCustoms,
+}: {
+  hasAnyDeclarationEver: boolean
+  hasCarriers: boolean
+  canWriteCustoms: boolean
+}) {
+  if (hasAnyDeclarationEver) {
+    return (
+      <EmptyState
+        icon={<Search size={32} />}
+        title="Ninguna declaración coincide con el filtro"
+        description="Probá con otro número de DUI, o quitá el canal de aforo."
+      />
+    )
+  }
+
+  if (!canWriteCustoms) {
+    return (
+      <EmptyState
+        icon={<FileStack size={32} />}
+        title="Sin declaraciones todavía"
+        description="Todavía no se registró ninguna declaración."
+      />
+    )
+  }
+
+  if (!hasCarriers) {
+    return (
+      <EmptyState
+        icon={<FileStack size={32} />}
+        title="Sin declaraciones todavía"
+        description="Antes de crear la primera, cargá navieras y despachantes."
+        action={
+          <Link
+            href="/configuracion/contactos"
+            className="text-sm font-medium text-(--color-copper-ink) hover:underline"
+          >
+            Administrar navieras
+          </Link>
+        }
+      />
+    )
+  }
+
+  return (
+    <EmptyState
+      icon={<FileStack size={32} />}
+      title="Sin declaraciones todavía"
+      description="Creá la primera con «Nueva declaración», arriba."
+    />
   )
 }
 

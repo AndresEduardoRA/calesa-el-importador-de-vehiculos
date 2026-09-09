@@ -3,7 +3,9 @@ import { permanentRedirect } from 'next/navigation'
 import { CheckCheck, Lock, Truck } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { InboxGroup } from '@/features/logistica/components/inbox'
+import { SetupGuide } from '@/features/logistica/components/setup-guide'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
+import { getLogisticsSetupStatus } from '@/features/logistica/queries/setup-status'
 import {
   getDailyInbox,
   INBOX_ROWS_SHOWN,
@@ -95,12 +97,36 @@ async function BandejaScreen() {
   // `canDrag` del tablero, y contra el rol REAL.
   const canAdvance = profile.role === 'admin' || profile.role === 'owner'
 
+  // La guía sólo se calcula cuando ya se sabe que hoy no hay nada pendiente:
+  // es la única rama donde "no ocupa lugar cuando la bandeja tiene trabajo
+  // del día" se cumple por construcción, y evita pagar dos `head: true` de
+  // más en el camino feliz (bandeja con trabajo real).
+  const setupStatus =
+    data.hasAnyAccessibleVehicle && data.visibleTotal === 0
+      ? await getLogisticsSetupStatus()
+      : null
+  const setupIncomplete =
+    setupStatus != null &&
+    !(
+      setupStatus.hasPorts &&
+      setupStatus.hasCarriers &&
+      setupStatus.hasShipments
+    )
+
   return (
     <section className="section space-y-6">
       <PageHeader title="Bandeja del día" subtitle={subtitleFor(data)} />
 
       {data.visibleTotal === 0 ? (
-        <InboxEmptyState data={data} />
+        <div className="flex flex-col gap-4">
+          {setupIncomplete && setupStatus && (
+            <SetupGuide
+              status={setupStatus}
+              canCreateShipment={permissions.canWriteShipments}
+            />
+          )}
+          <InboxEmptyState data={data} />
+        </div>
       ) : (
         <div className="flex flex-col gap-5.5">
           {data.groups.map((group) => (

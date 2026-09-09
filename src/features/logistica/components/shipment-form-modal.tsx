@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -78,8 +79,30 @@ export function ShipmentFormModal({
               </option>
             ))}
           </select>
+          {carriers.length === 0 && (
+            <p className="mt-1 text-xs text-(--color-ink-faint)">
+              Sin navieras cargadas.{' '}
+              <Link
+                href="/configuracion/contactos"
+                className="font-medium text-(--color-copper-ink) hover:underline"
+              >
+                Administrar navieras
+              </Link>
+            </p>
+          )}
         </Field>
 
+        {ports.length === 0 && (
+          <p className="text-xs text-(--color-ink-faint)">
+            Sin puertos cargados.{' '}
+            <Link
+              href="/configuracion/puertos"
+              className="font-medium text-(--color-copper-ink) hover:underline"
+            >
+              Administrar puertos
+            </Link>
+          </p>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Puerto de origen">
             <select
