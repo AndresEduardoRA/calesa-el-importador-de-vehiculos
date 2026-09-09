@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+<style>
+  html, body { margin:0; padding:0; background:#151922; height:100%; }
+  * { box-sizing:border-box; }
+  a { color:#7592ff; text-decoration:none; }
+  a:hover { color:#9cb9ff; }
+  input::placeholder, textarea::placeholder { color:#6f7889; }
+  input, textarea, button { font-family:'Geist', system-ui, sans-serif; }
+  ::-webkit-scrollbar { width:9px; height:9px; }
+  ::-webkit-scrollbar-thumb { background:#2b3240; border-radius:8px; }
+  ::-webkit-scrollbar-thumb:hover { background:#3e4658; }
+  ::-webkit-scrollbar-track { background:transparent; }
+</style>
+</helmet>
+
+<div style="display:flex; min-height:100vh; width:100%; background:#151922; color:#f5f7fa; font-family:'Geist',system-ui,sans-serif; font-size:14px; -webkit-font-smoothing:antialiased;">
+
+  <aside style="position:sticky; top:0; height:100vh; flex:none; width:232px; display:flex; flex-direction:column; border-right:1px solid #313847; background:#1b202b;">
+    <div style="display:flex; padding:26px 20px 22px;">
+      <img src="assets/logo-text-dark.png" alt="El Importador de vehículos" style="display:block; margin:0 auto; width:140px; height:auto;">
+    </div>
+    <nav style="flex:1; overflow-y:auto; padding:0 14px 20px;">
+      <a href="#" style="display:flex; width:100%; align-items:center; justify-content:center; gap:8px; margin-bottom:22px; border-radius:9px; border:1px solid #465fff; background:#465fff; padding:9px 16px; font:500 13.5px 'Geist',sans-serif; color:#fff;" style-hover="background:#3a51e6;">
+        <span data-icon="plus" data-size="16" style="display:inline-flex;"></span> Nueva cotización
+      </a>
+      <p style="margin:0 0 8px 10px; font:500 10.5px 'Geist',sans-serif; letter-spacing:0.12em; text-transform:uppercase; color:#9099ab;">Comunicación</p>
+      <ul style="list-style:none; margin:0 0 20px; padding:0; display:flex; flex-direction:column; gap:2px;">
+        <li><a href="#" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font:500 13.5px 'Geist',sans-serif; background:rgba(70,95,255,0.15); color:#7592ff;"><span data-icon="message-circle" data-size="18" style="display:inline-flex; flex:none;"></span>Chat<span style="margin-left:auto; display:flex; height:18px; min-width:18px; align-items:center; justify-content:center; border-radius:9999px; background:#465fff; padding:0 5px; font:600 10.5px 'Geist',sans-serif; color:#fff;">3</span></a></li>
+      </ul>
+      <p style="margin:0 0 8px 10px; font:500 10.5px 'Geist',sans-serif; letter-spacing:0.12em; text-transform:uppercase; color:#9099ab;">Panel</p>
+      <ul style="list-style:none; margin:0 0 20px; padding:0; display:flex; flex-direction:column; gap:2px;">
+        <li><a href="Dashboard rediseñado.dc.html" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="layout-dashboard" data-size="18" style="display:inline-flex; flex:none;"></span>Inicio</a></li>
+        <li><a href="#" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="users" data-size="18" style="display:inline-flex; flex:none;"></span>Leads</a></li>
+        <li><a href="#" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="library" data-size="18" style="display:inline-flex; flex:none;"></span>Vehículos</a></li>
+        <li><a href="#" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="calculator" data-size="18" style="display:inline-flex; flex:none;"></span>Cotizaciones</a></li>
+        <li><a href="Finanzas.dc.html" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="wallet" data-size="18" style="display:inline-flex; flex:none;"></span>Finanzas</a></li>
+        <li><a href="#" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="calendar-days" data-size="18" style="display:inline-flex; flex:none;"></span>Agenda</a></li>
+        <li><a href="#" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="history" data-size="18" style="display:inline-flex; flex:none;"></span>Actividad</a></li>
+        <li><a href="#" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="settings" data-size="18" style="display:inline-flex; flex:none;"></span>Configuración</a></li>
+      </ul>
+      <p style="margin:0 0 8px 10px; font:500 10.5px 'Geist',sans-serif; letter-spacing:0.12em; text-transform:uppercase; color:#9099ab;">Logística</p>
+      <ul style="list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px;">
+        <li><a href="Logistica rediseñada.dc.html" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="truck" data-size="18" style="display:inline-flex; flex:none;"></span>Logística</a></li>
+      </ul>
+    </nav>
+    <div style="border-top:1px solid #313847; padding:12px 14px;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <div style="display:flex; height:30px; width:30px; flex:none; align-items:center; justify-content:center; border-radius:9999px; background:rgba(70,95,255,0.2); font:700 11px 'Geist',sans-serif; color:#7592ff;">CM</div>
+        <div style="min-width:0;"><p style="margin:0; font:500 13px 'Geist',sans-serif;">Carlos Mendoza</p><p style="margin:0; font-size:11.5px; color:#9099ab;">Dueño</p></div>
+      </div>
+    </div>
+  </aside>
+
+  <div style="display:flex; min-width:0; flex:1; flex-direction:column;">
+
+    <div style="display:flex; flex:none; align-items:center; gap:10px; border-bottom:1px solid #313847; background:#12161d; padding:7px 16px;">
+      <span style="font:600 9.5px 'Geist',sans-serif; letter-spacing:0.14em; color:#8a93a3;">PANTALLA</span>
+      <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="2">
+        <button type="button" onClick="{{ t.on }}" style="cursor:pointer; border-radius:7px; border:1px solid {{ t.bd }}; background:{{ t.bg }}; padding:4px 11px; font:500 11.5px 'Geist',sans-serif; color:{{ t.fg }};">{{ t.label }}</button>
+      </sc-for>
+      <span style="margin-left:auto; font:400 11px 'Geist Mono',monospace; color:#6f7889;">{{ pista }}</span>
+    </div>
+
+    <header style="display:flex; flex:none; height:60px; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #313847; background:#1b202b; padding:0 20px;">
+      <div style="display:flex; min-width:0; align-items:center; gap:12px;">
+        <button type="button" style="cursor:pointer; display:flex; height:34px; width:34px; flex:none; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:#c8cfdb;" style-hover="background:#232936;">
+          <span data-icon="panel-left-close" data-size="18" style="display:inline-flex;"></span>
+        </button>
+        <p style="margin:0; font:500 14px 'Geist',sans-serif; white-space:nowrap;">{{ tituloPagina }}</p>
+        <span style="display:flex; align-items:center; gap:6px; border-radius:8px; border:1px solid #3e4658; background:#151d2b; padding:4px 9px; font:500 13px 'Geist Mono',monospace; letter-spacing:-0.02em;">
+          <span><span style="color:#9099ab;">Of </span>6,97</span><span style="color:#9099ab;">·</span><span><span style="color:#9099ab;">Par </span>10,00</span>
+        </span>
+      </div>
+      <div style="display:flex; flex:none; align-items:center; gap:8px;">
+        <button type="button" style="cursor:pointer; display:flex; height:38px; width:38px; align-items:center; justify-content:center; border-radius:9999px; border:1px solid #3e4658; background:#232936; color:#c8cfdb;" style-hover="border-color:#4a5568;"><span data-icon="search" data-size="17" style="display:inline-flex;"></span></button>
+        <button type="button" style="cursor:pointer; position:relative; display:flex; height:38px; width:38px; align-items:center; justify-content:center; border-radius:9999px; border:1px solid #3e4658; background:#232936; color:#c8cfdb;" style-hover="border-color:#4a5568;">
+          <span data-icon="bell" data-size="17" style="display:inline-flex;"></span>
+          <span style="position:absolute; top:0; right:1px; display:flex; height:15px; min-width:15px; align-items:center; justify-content:center; border-radius:9999px; border:2px solid #1b202b; background:#465fff; padding:0 3px; font:700 9px 'Geist',sans-serif; color:#fff;">8</span>
+        </button>
+        <button type="button" style="cursor:pointer; display:flex; height:38px; align-items:center; gap:8px; border-radius:9999px; border:1px solid #3e4658; background:#232936; padding:3px 13px 3px 4px;" style-hover="border-color:#4a5568;">
+          <span style="display:flex; height:28px; width:28px; align-items:center; justify-content:center; border-radius:9999px; background:rgba(70,95,255,0.2); font:700 11px 'Geist',sans-serif; color:#7592ff;">CM</span>
+          <span style="font:500 13px 'Geist',sans-serif; color:#f5f7fa;">Carlos</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ══════════════ PÁGINA COMPLETA ══════════════ -->
+    <sc-if value="{{ esPagina }}" hint-placeholder-val="{{ true }}">
+    <section data-screen-label="Chat · página" style="display:flex; flex:none; height:calc(100vh - 124px); min-height:520px; padding:14px 16px 16px;">
+      <div style="display:flex; min-width:0; flex:1; overflow:hidden; border-radius:14px; border:1px solid #313847; background:#1b202b;">
+
+        <!-- rail -->
+        <div style="display:flex; flex:none; width:290px; flex-direction:column; border-right:1px solid #262d3a;">
+          <div style="display:flex; flex:none; align-items:center; justify-content:space-between; gap:8px; padding:15px 14px 10px;">
+            <h2 style="margin:0; font:600 16px 'Geist',sans-serif; letter-spacing:-0.01em;">Chat</h2>
+            <div style="display:flex; align-items:center; gap:3px;">
+              <button type="button" onClick="{{ abrirDirecto }}" title="Nuevo directo" style="cursor:pointer; display:flex; height:30px; width:30px; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="user-plus" data-size="16" style="display:inline-flex;"></span></button>
+              <button type="button" onClick="{{ abrirGrupo }}" title="Nuevo grupo" style="cursor:pointer; display:flex; height:30px; width:30px; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="users-round" data-size="16" style="display:inline-flex;"></span></button>
+              <button type="button" title="Equipo completo" style="cursor:pointer; display:flex; height:30px; width:30px; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="building-2" data-size="16" style="display:inline-flex;"></span></button>
+            </div>
+          </div>
+
+          <sc-if value="{{ conBuscador }}" hint-placeholder-val="{{ true }}">
+          <div style="flex:none; padding:0 14px 10px;">
+            <div style="display:flex; align-items:center; gap:8px; border-radius:9px; border:1px solid #313847; background:#151922; padding:0 10px;">
+              <span data-icon="search" data-size="15" style="display:inline-flex; flex:none; color:#6f7889;"></span>
+              <input type="text" placeholder="Buscar conversación o persona…" style="width:100%; border:0; background:transparent; padding:8px 0; font:400 12.5px 'Geist',sans-serif; color:#f5f7fa; outline:none;">
+            </div>
+          </div>
+          </sc-if>
+
+          <div style="display:flex; flex:none; gap:5px; padding:0 14px 10px;">
+            <sc-for list="{{ filtros }}" as="f" hint-placeholder-count="4">
+              <button type="button" onClick="{{ f.on }}" style="cursor:pointer; border-radius:9999px; border:1px solid {{ f.bd }}; background:{{ f.bg }}; padding:3px 10px; font:500 11.5px 'Geist',sans-serif; color:{{ f.fg }};">{{ f.label }}</button>
+            </sc-for>
+          </div>
+
+          <div style="min-height:0; flex:1; overflow-y:auto; overflow-x:hidden; padding:0 10px 12px;">
+            <sc-for list="{{ conversaciones }}" as="c" hint-placeholder-count="5">
+              <div style="position:relative;">
+                <sc-if value="{{ c.activa }}" hint-placeholder-val="{{ false }}">
+                  <button type="button" onClick="{{ c.on }}" style="cursor:pointer; position:relative; display:flex; width:100%; gap:11px; text-align:left; border:0; border-radius:10px; background:#262d3a; padding:10px 11px; margin-bottom:2px;">
+                    <span style="position:absolute; top:11px; bottom:11px; left:0; width:2.5px; border-radius:0 3px 3px 0; background:#7592ff;"></span>
+                    <span style="display:flex; height:34px; width:34px; flex:none; align-items:center; justify-content:center; border-radius:10px; background:rgba(70,95,255,0.22); font:700 11.5px 'Geist',sans-serif; color:#93a9ff;">{{ c.ini }}</span>
+                    <span style="min-width:0; flex:1;">
+                      <span style="display:flex; align-items:baseline; gap:8px;">
+                        <span style="min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:600 13px 'Geist',sans-serif; color:#f5f7fa;">{{ c.nombre }}</span>
+                        <span style="flex:none; font:400 10.5px 'Geist Mono',monospace; color:#9099ab;">{{ c.hora }}</span>
+                      </span>
+                      <span style="margin-top:3px; display:flex; align-items:center; gap:6px;">
+                        <span style="min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11.5px; color:#c8cfdb;">{{ c.preview }}</span>
+                      </span>
+                    </span>
+                  </button>
+                </sc-if>
+                <sc-if value="{{ c.inactiva }}" hint-placeholder-val="{{ true }}">
+                  <button type="button" onClick="{{ c.on }}" style="cursor:pointer; display:flex; width:100%; gap:11px; text-align:left; border:0; border-radius:10px; background:transparent; padding:10px 11px; margin-bottom:2px;" style-hover="background:#1f2531;">
+                    <span style="display:flex; height:34px; width:34px; flex:none; align-items:center; justify-content:center; border-radius:10px; background:#2b3240; font:700 11.5px 'Geist',sans-serif; color:#9099ab;">{{ c.ini }}</span>
+                    <span style="min-width:0; flex:1;">
+                      <span style="display:flex; align-items:baseline; gap:8px;">
+                        <span style="min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:500 13px 'Geist',sans-serif; color:#c8cfdb;">{{ c.nombre }}</span>
+                        <span style="flex:none; font:400 10.5px 'Geist Mono',monospace; color:#6f7889;">{{ c.hora }}</span>
+                      </span>
+                      <span style="margin-top:3px; display:flex; align-items:center; gap:6px;">
+                        <span style="min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11.5px; color:#8b93a4;">{{ c.preview }}</span>
+                        <sc-if value="{{ c.tieneNoLeidos }}" hint-placeholder-val="{{ false }}">
+                          <span style="flex:none; display:flex; height:17px; min-width:17px; align-items:center; justify-content:center; border-radius:9999px; background:#465fff; padding:0 5px; font:700 10px 'Geist',sans-serif; color:#fff;">{{ c.noleidos }}</span>
+                        </sc-if>
+                      </span>
+                    </span>
+                  </button>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+
+        <div style="position:relative; display:flex; min-width:0; flex:1;">
+        <!-- hilo -->
+        <div style="display:flex; min-width:0; flex:1; flex-direction:column; background:#151922;">
+          <div style="display:flex; flex:none; align-items:center; gap:11px; border-bottom:1px solid #262d3a; background:#171c26; padding:11px 16px;">
+            <span style="display:flex; height:34px; width:34px; flex:none; align-items:center; justify-content:center; border-radius:10px; background:rgba(70,95,255,0.22); font:700 11.5px 'Geist',sans-serif; color:#93a9ff;">{{ hiloIni }}</span>
+            <div style="min-width:0; flex:1;">
+              <p style="margin:0; font:600 14.5px 'Geist',sans-serif; letter-spacing:-0.01em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ hiloNombre }}</p>
+              <p style="margin:1px 0 0; font-size:11.5px; color:#9099ab; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ hiloSub }}</p>
+            </div>
+            <button type="button" onClick="{{ toggleInfo }}" style="cursor:pointer; display:flex; flex:none; align-items:center; gap:7px; border-radius:9px; border:1px solid #313847; background:#232936; padding:6px 11px; font:500 12px 'Geist',sans-serif; color:#c8cfdb;" style-hover="border-color:#4a5568; color:#f5f7fa;">
+              <span data-icon="users" data-size="14" style="display:inline-flex;"></span>{{ hiloMiembros }}
+            </button>
+            <button type="button" title="Buscar en la conversación" style="cursor:pointer; display:flex; flex:none; height:32px; width:32px; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="search" data-size="16" style="display:inline-flex;"></span></button>
+            <button type="button" onClick="{{ toggleInfo }}" title="Detalles" style="cursor:pointer; display:flex; flex:none; height:32px; width:32px; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="panel-right-open" data-size="16" style="display:inline-flex;"></span></button>
+          </div>
+
+          <div style="display:flex; min-height:0; flex:1; flex-direction:column; gap:3px; overflow-y:auto; overflow-x:hidden; padding:18px 20px 8px;">
+            <sc-for list="{{ mensajes }}" as="m" hint-placeholder-count="7">
+              <div>
+
+                <sc-if value="{{ m.esDia }}" hint-placeholder-val="{{ false }}">
+                  <div style="display:flex; align-items:center; gap:12px; padding:14px 0 10px;">
+                    <span style="flex:1; height:1px; background:#262d3a;"></span>
+                    <span style="flex:none; font:500 10.5px 'Geist',sans-serif; letter-spacing:0.09em; text-transform:uppercase; color:#8b93a4;">{{ m.label }}</span>
+                    <span style="flex:1; height:1px; background:#262d3a;"></span>
+                  </div>
+                </sc-if>
+
+                <sc-if value="{{ m.esDivisor }}" hint-placeholder-val="{{ false }}">
+                  <div style="display:flex; align-items:center; gap:10px; padding:12px 0 8px;">
+                    <span style="flex:1; height:1px; background:rgba(70,95,255,0.45);"></span>
+                    <span style="flex:none; border-radius:9999px; background:rgba(70,95,255,0.16); padding:2px 10px; font:600 10px 'Geist',sans-serif; letter-spacing:0.09em; text-transform:uppercase; color:#93a9ff;">{{ m.label }}</span>
+                    <span style="flex:1; height:1px; background:rgba(70,95,255,0.45);"></span>
+                  </div>
+                </sc-if>
+
+                <sc-if value="{{ m.esAjenoInicio }}" hint-placeholder-val="{{ true }}">
+                  <div onMouseEnter="{{ m.onEnter }}" onMouseLeave="{{ m.onLeave }}" style="display:flex; width:100%; align-items:flex-start; gap:10px; padding:7px 0 0;">
+                    <span style="display:flex; height:28px; width:28px; flex:none; align-items:center; justify-content:center; border-radius:9999px; background:#2b3240; font:700 10px 'Geist',sans-serif; color:#c8cfdb;">{{ m.ini }}</span>
+                    <div style="display:flex; min-width:0; flex:1; flex-direction:column; align-items:flex-start; gap:4px;">
+                      <div style="display:flex; align-items:baseline; gap:8px; padding-left:2px;">
+                        <span style="font:600 12.5px 'Geist',sans-serif; color:#c8cfdb;">{{ m.autor }}</span>
+                        <span style="font:400 10.5px 'Geist Mono',monospace; color:#6f7889;">{{ m.hora }}</span>
+                      </div>
+                      <div style="display:flex; align-items:center; gap:8px;">
+                        <div style="max-width:560px; overflow-wrap:anywhere; border-radius:14px; border-top-left-radius:5px; background:#232936; padding:9px 13px; font-size:13.5px; line-height:1.5; color:#e6eaf2; text-wrap:pretty;">{{ m.texto }}</div>
+                        <sc-if value="{{ m.hover }}" hint-placeholder-val="{{ false }}">
+                          <div style="display:flex; flex:none; align-items:center; gap:1px; border-radius:9px; border:1px solid #313847; background:#1b202b; padding:2px;">
+                            <button type="button" onClick="{{ m.onResponder }}" title="Responder" style="cursor:pointer; display:flex; height:24px; width:24px; align-items:center; justify-content:center; border:0; border-radius:6px; background:transparent; color:#9099ab;" style-hover="background:#2b3240; color:#f5f7fa;"><span data-icon="reply" data-size="14" style="display:inline-flex;"></span></button>
+                            <button type="button" onClick="{{ m.onTarea }}" title="Convertir en tarea" style="cursor:pointer; display:flex; height:24px; width:24px; align-items:center; justify-content:center; border:0; border-radius:6px; background:transparent; color:#9099ab;" style-hover="background:#2b3240; color:#f5f7fa;"><span data-icon="square-check-big" data-size="14" style="display:inline-flex;"></span></button>
+                            <button type="button" title="Más" style="cursor:pointer; display:flex; height:24px; width:24px; align-items:center; justify-content:center; border:0; border-radius:6px; background:transparent; color:#9099ab;" style-hover="background:#2b3240; color:#f5f7fa;"><span data-icon="ellipsis" data-size="14" style="display:inline-flex;"></span></button>
+                          </div>
+                        </sc-if>
+                      </div>
+                    </div>
+                  </div>
+                </sc-if>
+
+                <sc-if value="{{ m.esAjenoCont }}" hint-placeholder-val="{{ false }}">
+                  <div onMouseEnter="{{ m.onEnter }}" onMouseLeave="{{ m.onLeave }}" style="display:flex; width:100%; align-items:center; gap:10px; padding:2px 0 0;">
+                    <span style="flex:none; width:28px;"></span>
+                    <div style="max-width:560px; overflow-wrap:anywhere; border-radius:14px; border-top-left-radius:5px; background:#232936; padding:9px 13px; font-size:13.5px; line-height:1.5; color:#e6eaf2; text-wrap:pretty;">{{ m.texto }}</div>
+                    <sc-if value="{{ m.hover }}" hint-placeholder-val="{{ false }}">
+                      <div style="display:flex; flex:none; align-items:center; gap:6px;">
+                        <div style="display:flex; align-items:center; gap:1px; border-radius:9px; border:1px solid #313847; background:#1b202b; padding:2px;">
+                          <button type="button" onClick="{{ m.onResponder }}" title="Responder" style="cursor:pointer; display:flex; height:24px; width:24px; align-items:center; justify-content:center; border:0; border-radius:6px; background:transparent; color:#9099ab;" style-hover="background:#2b3240; color:#f5f7fa;"><span data-icon="reply" data-size="14" style="display:inline-flex;"></span></button>
+                          <button type="button" onClick="{{ m.onTarea }}" title="Convertir en tarea" style="cursor:pointer; display:flex; height:24px; width:24px; align-items:center; justify-content:center; border:0; border-radius:6px; background:transparent; color:#9099ab;" style-hover="background:#2b3240; color:#f5f7fa;"><span data-icon="square-check-big" data-size="14" style="display:inline-flex;"></span></button>
+                        </div>
+                        <span style="font:400 10.5px 'Geist Mono',monospace; color:#6f7889;">{{ m.hora }}</span>
+                      </div>
+                    </sc-if>
+                  </div>
+                </sc-if>
+
+                <sc-if value="{{ m.esPropio }}" hint-placeholder-val="{{ false }}">
+                  <div onMouseEnter="{{ m.onEnter }}" onMouseLeave="{{ m.onLeave }}" style="display:flex; width:100%; justify-content:flex-end; align-items:center; gap:8px; padding:7px 0 0;">
+                    <sc-if value="{{ m.hover }}" hint-placeholder-val="{{ false }}">
+                      <div style="display:flex; flex:none; align-items:center; gap:6px;">
+                        <span style="font:400 10.5px 'Geist Mono',monospace; color:#6f7889;">{{ m.hora }}</span>
+                        <div style="display:flex; align-items:center; gap:1px; border-radius:9px; border:1px solid #313847; background:#1b202b; padding:2px;">
+                          <button type="button" onClick="{{ m.onResponder }}" title="Responder" style="cursor:pointer; display:flex; height:24px; width:24px; align-items:center; justify-content:center; border:0; border-radius:6px; background:transparent; color:#9099ab;" style-hover="background:#2b3240; color:#f5f7fa;"><span data-icon="reply" data-size="14" style="display:inline-flex;"></span></button>
+                          <button type="button" onClick="{{ m.onTarea }}" title="Convertir en tarea" style="cursor:pointer; display:flex; height:24px; width:24px; align-items:center; justify-content:center; border:0; border-radius:6px; background:transparent; color:#9099ab;" style-hover="background:#2b3240; color:#f5f7fa;"><span data-icon="square-check-big" data-size="14" style="display:inline-flex;"></span></button>
+                          <button type="button" title="Editar" style="cursor:pointer; display:flex; height:24px; width:24px; align-items:center; justify-content:center; border:0; border-radius:6px; background:transparent; color:#9099ab;" style-hover="background:#2b3240; color:#f5f7fa;"><span data-icon="pencil" data-size="13" style="display:inline-flex;"></span></button>
+                        </div>
+                      </div>
+                    </sc-if>
+                    <div style="display:flex; min-width:0; flex:1; flex-direction:column; align-items:flex-end; gap:4px;">
+                      <sc-if value="{{ m.tieneCita }}" hint-placeholder-val="{{ false }}">
+                        <div style="max-width:420px; border-radius:8px; border-left:2px solid #7592ff; background:rgba(70,95,255,0.09); padding:5px 9px;">
+                          <p style="margin:0; font:600 10.5px 'Geist',sans-serif; color:#93a9ff;">{{ m.citaAutor }}</p>
+                          <p style="margin:1px 0 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11.5px; color:#9099ab;">{{ m.citaTexto }}</p>
+                        </div>
+                      </sc-if>
+                      <div style="max-width:560px; overflow-wrap:anywhere; border-radius:14px; border-top-right-radius:5px; background:#465fff; padding:9px 13px; font-size:13.5px; line-height:1.5; color:#fff; text-wrap:pretty;">{{ m.texto }}</div>
+                      <sc-if value="{{ m.horaFija }}" hint-placeholder-val="{{ false }}">
+                        <span style="padding-right:3px; font:400 10.5px 'Geist Mono',monospace; color:#6f7889;">{{ m.horaLeida }}</span>
+                      </sc-if>
+                    </div>
+                  </div>
+                </sc-if>
+
+                <sc-if value="{{ m.esEvento }}" hint-placeholder-val="{{ false }}">
+                  <div style="display:flex; justify-content:{{ m.align }}; padding:12px 0 6px;">
+                    <div style="width:min(560px,100%); overflow:hidden; border-radius:12px; border:1px solid #313847; border-left:3px solid #3fbf87; background:#1e2531;">
+                      <div style="display:flex; align-items:center; gap:8px; padding:11px 14px 0;">
+                        <span data-icon="calendar-days" data-size="14" style="display:inline-flex; color:#3fbf87;"></span>
+                        <span style="font:600 10px 'Geist',sans-serif; letter-spacing:0.13em; text-transform:uppercase; color:#3fbf87;">Evento</span>
+                        <span style="margin-left:auto; border-radius:9999px; background:{{ m.chipBg }}; padding:2px 9px; font:600 10.5px 'Geist',sans-serif; color:{{ m.chipFg }};">{{ m.estado }}</span>
+                      </div>
+                      <p style="margin:7px 14px 0; font:600 14.5px 'Geist',sans-serif; letter-spacing:-0.01em;">{{ m.titulo }}</p>
+                      <p style="margin:4px 14px 0; font:400 11.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">{{ m.meta }}</p>
+                      <div style="margin-top:11px; display:flex; align-items:center; gap:8px; border-top:1px solid #262d3a; background:#1b202b; padding:8px 14px;">
+                        <span style="font-size:11px; color:#6f7889;">{{ m.pie }}</span>
+                        <span style="margin-left:auto;"></span>
+                        <button type="button" onClick="{{ m.onAbrir }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; border-radius:8px; border:1px solid #313847; background:#232936; padding:5px 10px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;" style-hover="border-color:#4a5568; color:#f5f7fa;"><span data-icon="external-link" data-size="12" style="display:inline-flex;"></span>Ver ficha</button>
+                      </div>
+                    </div>
+                  </div>
+                </sc-if>
+
+                <sc-if value="{{ m.esTarea }}" hint-placeholder-val="{{ false }}">
+                  <div style="display:flex; justify-content:{{ m.align }}; padding:12px 0 6px;">
+                    <div style="width:min(560px,100%); overflow:hidden; border-radius:12px; border:1px solid #313847; border-left:3px solid #7592ff; background:#1e2531;">
+                      <div style="display:flex; align-items:center; gap:8px; padding:11px 14px 0;">
+                        <span data-icon="square-check-big" data-size="14" style="display:inline-flex; color:#7592ff;"></span>
+                        <span style="font:600 10px 'Geist',sans-serif; letter-spacing:0.13em; text-transform:uppercase; color:#7592ff;">Tarea</span>
+                        <span style="margin-left:auto; border-radius:9999px; background:{{ m.chipBg }}; padding:2px 9px; font:600 10.5px 'Geist',sans-serif; color:{{ m.chipFg }};">{{ m.estado }}</span>
+                      </div>
+                      <p style="margin:7px 14px 0; font:600 14.5px 'Geist',sans-serif; letter-spacing:-0.01em;">{{ m.titulo }}</p>
+                      <p style="margin:4px 14px 0; font:400 11.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">{{ m.meta }}</p>
+                      <div style="margin-top:11px; display:flex; align-items:center; gap:8px; border-top:1px solid #262d3a; background:#1b202b; padding:8px 14px;">
+                        <span style="font-size:11px; color:#6f7889;">{{ m.pie }}</span>
+                        <span style="margin-left:auto;"></span>
+                        <sc-if value="{{ m.pendiente }}" hint-placeholder-val="{{ false }}">
+                          <button type="button" onClick="{{ m.onHecha }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; border-radius:8px; border:1px solid rgba(63,191,135,0.4); background:rgba(63,191,135,0.12); padding:5px 10px; font:500 11.5px 'Geist',sans-serif; color:#4fd39a;" style-hover="background:rgba(63,191,135,0.2);"><span data-icon="check" data-size="12" style="display:inline-flex;"></span>Marcar hecha</button>
+                        </sc-if>
+                        <button type="button" onClick="{{ m.onAbrir }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; border-radius:8px; border:1px solid #313847; background:#232936; padding:5px 10px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;" style-hover="border-color:#4a5568; color:#f5f7fa;"><span data-icon="external-link" data-size="12" style="display:inline-flex;"></span>Ver ficha</button>
+                      </div>
+                    </div>
+                  </div>
+                </sc-if>
+
+              </div>
+            </sc-for>
+          </div>
+
+          <!-- compositor -->
+          <div style="flex:none; padding:10px 20px 16px;">
+            <div style="border-radius:14px; border:1px solid #313847; background:#1b202b; padding:10px 12px 9px;">
+              <sc-if value="{{ respondiendo }}" hint-placeholder-val="{{ false }}">
+                <div style="display:flex; align-items:center; gap:10px; margin-bottom:9px; border-radius:9px; border-left:2px solid #7592ff; background:rgba(70,95,255,0.08); padding:6px 10px;">
+                  <span data-icon="reply" data-size="13" style="display:inline-flex; flex:none; color:#7592ff;"></span>
+                  <div style="min-width:0; flex:1;">
+                    <p style="margin:0; font:600 11px 'Geist',sans-serif; color:#93a9ff;">Respondiendo a {{ citaAutor }}</p>
+                    <p style="margin:1px 0 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11.5px; color:#9099ab;">{{ citaTexto }}</p>
+                  </div>
+                  <button type="button" onClick="{{ cancelarCita }}" style="cursor:pointer; display:flex; flex:none; height:24px; width:24px; align-items:center; justify-content:center; border:0; border-radius:6px; background:transparent; color:#9099ab;" style-hover="background:#2b3240; color:#f5f7fa;"><span data-icon="x" data-size="14" style="display:inline-flex;"></span></button>
+                </div>
+              </sc-if>
+              <textarea rows="2" placeholder="Escribí un mensaje…" value="{{ borrador }}" onChange="{{ onBorrador }}" onKeyDown="{{ onTeclaComposer }}" style="display:block; width:100%; resize:none; border:0; background:transparent; padding:2px 2px 8px; font:400 13.5px/1.55 'Geist',sans-serif; color:#f5f7fa; outline:none;"></textarea>
+              <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px 6px;">
+                <button type="button" onClick="{{ abrirEvento }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; border-radius:8px; border:1px solid #313847; background:#232936; padding:5px 10px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;" style-hover="border-color:#4a5568; color:#f5f7fa;"><span data-icon="calendar-plus" data-size="13" style="display:inline-flex; color:#3fbf87;"></span>Evento</button>
+                <button type="button" onClick="{{ abrirTarea }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; border-radius:8px; border:1px solid #313847; background:#232936; padding:5px 10px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;" style-hover="border-color:#4a5568; color:#f5f7fa;"><span data-icon="square-check-big" data-size="13" style="display:inline-flex; color:#7592ff;"></span>Tarea</button>
+                <button type="button" onClick="{{ abrirReferencia }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; border-radius:8px; border:1px solid #313847; background:#232936; padding:5px 10px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;" style-hover="border-color:#4a5568; color:#f5f7fa;"><span data-icon="link-2" data-size="13" style="display:inline-flex; color:#ffb95e;"></span>Referenciar</button>
+                <span style="margin-left:auto; flex:none; white-space:nowrap; font:400 10.5px 'Geist Mono',monospace; color:#6f7889;">Enter envía · ⇧Enter salto</span>
+                <button type="button" onClick="{{ enviar }}" aria-label="Enviar" style="cursor:pointer; display:flex; height:34px; width:34px; flex:none; align-items:center; justify-content:center; border:0; border-radius:10px; background:#465fff; color:#fff;" style-hover="background:#3a51e6;"><span data-icon="send-horizontal" data-size="16" style="display:inline-flex;"></span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- panel de detalle -->
+        <sc-if value="{{ info }}" hint-placeholder-val="{{ false }}">
+          <div style="position:{{ panelPos }}; top:0; right:0; bottom:0; z-index:6; display:flex; flex:none; width:{{ panelW }}; flex-direction:column; border-left:1px solid #262d3a; background:#1b202b; box-shadow:{{ panelSombra }};">
+            <div style="display:flex; flex:none; align-items:center; gap:8px; border-bottom:1px solid #262d3a; padding:13px 14px;">
+              <p style="margin:0; min-width:0; flex:1; font:600 13.5px 'Geist',sans-serif; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ hiloNombre }}</p>
+              <button type="button" title="Renombrar" style="cursor:pointer; display:flex; height:28px; width:28px; align-items:center; justify-content:center; border:0; border-radius:7px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="pencil" data-size="14" style="display:inline-flex;"></span></button>
+              <button type="button" onClick="{{ toggleInfo }}" title="Cerrar" style="cursor:pointer; display:flex; height:28px; width:28px; align-items:center; justify-content:center; border:0; border-radius:7px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="x" data-size="15" style="display:inline-flex;"></span></button>
+            </div>
+            <div style="min-height:0; flex:1; overflow-y:auto; overflow-x:hidden; padding:14px;">
+              <p style="margin:0 0 9px; font:600 10px 'Geist',sans-serif; letter-spacing:0.13em; text-transform:uppercase; color:#8b93a4;">Miembros · {{ totalMiembros }}</p>
+              <div style="display:flex; flex-direction:column; gap:1px;">
+                <sc-for list="{{ roster }}" as="p" hint-placeholder-count="6">
+                  <div style="display:flex; align-items:center; gap:9px; border-radius:8px; padding:6px 7px;" style-hover="background:#232936;">
+                    <span style="display:flex; height:26px; width:26px; flex:none; align-items:center; justify-content:center; border-radius:9999px; background:#2b3240; font:700 9.5px 'Geist',sans-serif; color:#c8cfdb;">{{ p.ini }}</span>
+                    <span style="min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; color:#e6eaf2;">{{ p.nombre }}</span>
+                    <sc-if value="{{ p.tieneEstado }}" hint-placeholder-val="{{ false }}">
+                      <span style="flex:none; border-radius:9999px; background:{{ p.estadoBg }}; padding:1px 7px; font:600 9.5px 'Geist',sans-serif; color:{{ p.estadoFg }};">{{ p.estado }}</span>
+                    </sc-if>
+                    <span style="flex:none; font:400 10.5px 'Geist Mono',monospace; color:#8b93a4;">{{ p.rol }}</span>
+                  </div>
+                </sc-for>
+              </div>
+
+              <p style="margin:20px 0 9px; font:600 10px 'Geist',sans-serif; letter-spacing:0.13em; text-transform:uppercase; color:#8b93a4;">Eventos y tareas</p>
+              <div style="display:flex; flex-direction:column; gap:7px;">
+                <sc-for list="{{ fichasPanel }}" as="f" hint-placeholder-count="2">
+                  <button type="button" style="cursor:pointer; display:flex; width:100%; text-align:left; align-items:flex-start; gap:9px; border-radius:10px; border:1px solid #313847; background:#232936; padding:9px 11px;" style-hover="border-color:#4a5568;">
+                    <span data-icon="{{ f.icono }}" data-size="14" style="display:inline-flex; flex:none; margin-top:1px; color:{{ f.color }};"></span>
+                    <span style="min-width:0; flex:1;">
+                      <span style="display:block; font:500 12.5px 'Geist',sans-serif; color:#f5f7fa; text-wrap:pretty;">{{ f.titulo }}</span>
+                      <span style="display:block; margin-top:2px; font:400 10.5px 'Geist Mono',monospace; color:#8b93a4;">{{ f.meta }}</span>
+                    </span>
+                  </button>
+                </sc-for>
+              </div>
+
+              <div style="margin-top:18px; border-radius:10px; border:1px dashed #313847; background:#171c26; padding:10px 12px;">
+                <p style="margin:0; font-size:11.5px; line-height:1.55; color:#9099ab; text-wrap:pretty;">{{ notaRegla }}</p>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+        </div>
+
+      </div>
+    </section>
+    </sc-if>
+
+    <!-- ══════════════ BURBUJA FLOTANTE ══════════════ -->
+    <sc-if value="{{ esBurbuja }}" hint-placeholder-val="{{ false }}">
+    <section data-screen-label="Chat · burbuja" style="position:relative; display:flex; flex:none; height:calc(100vh - 124px); min-height:420px; overflow:hidden;">
+
+      <div style="min-height:0; flex:1; overflow:hidden; padding:22px 26px; opacity:0.5;">
+        <p style="margin:0; font:600 22px 'Geist',sans-serif; letter-spacing:-0.02em;">Logística · La cadena</p>
+        <p style="margin:6px 0 0; font-size:13px; color:#9099ab;">53 unidades en tránsito · 7 embarques abiertos</p>
+        <div style="margin-top:18px; display:flex; flex-direction:column; gap:8px;">
+          <sc-for list="{{ fondoFilas }}" as="r" hint-placeholder-count="6">
+            <div style="display:flex; align-items:center; gap:14px; border-radius:12px; border:1px solid #262d3a; background:#1b202b; padding:13px 16px;">
+              <span style="font:500 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#c8cfdb;">{{ r.ref }}</span>
+              <span style="font-size:12.5px; color:#9099ab;">{{ r.desc }}</span>
+              <span style="margin-left:auto; border-radius:9999px; background:#2b3240; padding:2px 10px; font-size:11px; color:#c8cfdb;">{{ r.estado }}</span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+
+      <sc-if value="{{ widgetCerrado }}" hint-placeholder-val="{{ true }}">
+        <button type="button" onClick="{{ abrirWidget }}" aria-label="Abrir chat" style="cursor:pointer; position:absolute; right:26px; bottom:26px; display:flex; height:56px; width:56px; align-items:center; justify-content:center; border:0; border-radius:9999px; background:#465fff; color:#fff; box-shadow:0 12px 30px rgba(8,12,30,0.55);" style-hover="background:#3a51e6;">
+          <span data-icon="message-circle" data-size="24" style="display:inline-flex;"></span>
+          <span style="position:absolute; top:-2px; right:-2px; display:flex; height:22px; min-width:22px; align-items:center; justify-content:center; border-radius:9999px; border:2.5px solid #151922; background:#ff6b57; padding:0 5px; font:700 11px 'Geist',sans-serif; color:#fff;">3</span>
+        </button>
+      </sc-if>
+
+      <sc-if value="{{ widgetLista }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute; right:26px; bottom:26px; display:flex; height:min(540px,calc(100% - 52px)); width:376px; flex-direction:column; overflow:hidden; border-radius:16px; border:1px solid #313847; background:#1b202b; box-shadow:0 24px 60px rgba(6,9,20,0.7);">
+          <div style="display:flex; flex:none; align-items:center; gap:8px; border-bottom:1px solid #262d3a; padding:11px 12px;">
+            <span style="display:flex; height:28px; width:28px; flex:none; align-items:center; justify-content:center; border-radius:8px; background:rgba(70,95,255,0.18); color:#93a9ff;"><span data-icon="message-circle" data-size="15" style="display:inline-flex;"></span></span>
+            <p style="margin:0; min-width:0; flex:1; font:600 13.5px 'Geist',sans-serif;">Chat</p>
+            <button type="button" onClick="{{ abrirDirecto }}" title="Nuevo directo" style="cursor:pointer; display:flex; height:28px; width:28px; align-items:center; justify-content:center; border:0; border-radius:7px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="user-plus" data-size="15" style="display:inline-flex;"></span></button>
+            <button type="button" onClick="{{ abrirGrupo }}" title="Nuevo grupo" style="cursor:pointer; display:flex; height:28px; width:28px; align-items:center; justify-content:center; border:0; border-radius:7px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="users-round" data-size="15" style="display:inline-flex;"></span></button>
+            <button type="button" onClick="{{ cerrarWidget }}" title="Minimizar" style="cursor:pointer; display:flex; height:28px; width:28px; align-items:center; justify-content:center; border:0; border-radius:7px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="minus" data-size="15" style="display:inline-flex;"></span></button>
+          </div>
+          <div style="flex:none; padding:10px 12px 8px;">
+            <div style="display:flex; align-items:center; gap:8px; border-radius:9px; border:1px solid #313847; background:#151922; padding:0 10px;">
+              <span data-icon="search" data-size="14" style="display:inline-flex; flex:none; color:#6f7889;"></span>
+              <input type="text" placeholder="Buscar…" style="width:100%; border:0; background:transparent; padding:7px 0; font:400 12px 'Geist',sans-serif; color:#f5f7fa; outline:none;">
+            </div>
+          </div>
+          <div style="min-height:0; flex:1; overflow-y:auto; padding:0 8px 10px;">
+            <sc-for list="{{ conversaciones }}" as="c" hint-placeholder-count="5">
+              <button type="button" onClick="{{ c.onWidget }}" style="cursor:pointer; display:flex; width:100%; gap:10px; text-align:left; border:0; border-radius:10px; background:transparent; padding:9px 10px;" style-hover="background:#232936;">
+                <span style="display:flex; height:32px; width:32px; flex:none; align-items:center; justify-content:center; border-radius:10px; background:#2b3240; font:700 11px 'Geist',sans-serif; color:#c8cfdb;">{{ c.ini }}</span>
+                <span style="min-width:0; flex:1;">
+                  <span style="display:flex; align-items:baseline; gap:8px;">
+                    <span style="min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:500 12.5px 'Geist',sans-serif; color:#f5f7fa;">{{ c.nombre }}</span>
+                    <span style="flex:none; font:400 10px 'Geist Mono',monospace; color:#6f7889;">{{ c.hora }}</span>
+                  </span>
+                  <span style="margin-top:2px; display:flex; align-items:center; gap:6px;">
+                    <span style="min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:#8b93a4;">{{ c.preview }}</span>
+                    <sc-if value="{{ c.tieneNoLeidos }}" hint-placeholder-val="{{ false }}">
+                      <span style="flex:none; display:flex; height:16px; min-width:16px; align-items:center; justify-content:center; border-radius:9999px; background:#465fff; padding:0 5px; font:700 9.5px 'Geist',sans-serif; color:#fff;">{{ c.noleidos }}</span>
+                    </sc-if>
+                  </span>
+                </span>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ widgetConv }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute; right:26px; bottom:26px; display:flex; height:min(540px,calc(100% - 52px)); width:376px; flex-direction:column; overflow:hidden; border-radius:16px; border:1px solid #313847; background:#1b202b; box-shadow:0 24px 60px rgba(6,9,20,0.7);">
+          <div style="display:flex; flex:none; align-items:center; gap:8px; border-bottom:1px solid #262d3a; padding:10px 12px;">
+            <button type="button" onClick="{{ volverWidget }}" title="Volver" style="cursor:pointer; display:flex; height:28px; width:28px; flex:none; align-items:center; justify-content:center; border:0; border-radius:7px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="chevron-left" data-size="17" style="display:inline-flex;"></span></button>
+            <span style="display:flex; height:28px; width:28px; flex:none; align-items:center; justify-content:center; border-radius:9px; background:rgba(70,95,255,0.22); font:700 10px 'Geist',sans-serif; color:#93a9ff;">EC</span>
+            <div style="min-width:0; flex:1;">
+              <p style="margin:0; font:600 12.5px 'Geist',sans-serif; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Equipo completo</p>
+              <p style="margin:0; font-size:10.5px; color:#8b93a4;">9 miembros</p>
+            </div>
+            <button type="button" onClick="{{ irAPagina }}" title="Abrir en página completa" style="cursor:pointer; display:flex; height:28px; width:28px; align-items:center; justify-content:center; border:0; border-radius:7px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="maximize-2" data-size="14" style="display:inline-flex;"></span></button>
+            <button type="button" onClick="{{ cerrarWidget }}" title="Minimizar" style="cursor:pointer; display:flex; height:28px; width:28px; align-items:center; justify-content:center; border:0; border-radius:7px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="minus" data-size="15" style="display:inline-flex;"></span></button>
+          </div>
+
+          <div style="display:flex; min-height:0; flex:1; flex-direction:column; gap:3px; overflow-y:auto; background:#151922; padding:12px 12px 6px;">
+            <div style="display:flex; align-items:center; gap:10px; padding:2px 0 8px;">
+              <span style="flex:1; height:1px; background:#262d3a;"></span>
+              <span style="flex:none; font:500 9.5px 'Geist',sans-serif; letter-spacing:0.09em; text-transform:uppercase; color:#8b93a4;">Ayer</span>
+              <span style="flex:1; height:1px; background:#262d3a;"></span>
+            </div>
+            <div style="display:flex; align-items:flex-start; gap:8px;">
+              <span style="display:flex; height:24px; width:24px; flex:none; align-items:center; justify-content:center; border-radius:9999px; background:#2b3240; font:700 9px 'Geist',sans-serif; color:#c8cfdb;">AP</span>
+              <div style="min-width:0;">
+                <div style="display:flex; align-items:baseline; gap:7px; padding-left:2px;">
+                  <span style="font:600 11.5px 'Geist',sans-serif; color:#c8cfdb;">Andrea Peñaloza</span>
+                  <span style="font:400 9.5px 'Geist Mono',monospace; color:#6f7889;">16:02</span>
+                </div>
+                <div style="margin-top:3px; border-radius:12px; border-top-left-radius:4px; background:#232936; padding:7px 11px; font-size:12.5px; line-height:1.5; color:#e6eaf2;">Ya coordiné con aduana la próxima entrega.</div>
+              </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; padding-top:6px;">
+              <div style="max-width:82%; border-radius:12px; border-top-right-radius:4px; background:#465fff; padding:7px 11px; font-size:12.5px; line-height:1.5; color:#fff;">Perfecto. ¿Queda algo pendiente del despacho?</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px; padding:12px 0 6px;">
+              <span style="flex:1; height:1px; background:rgba(70,95,255,0.45);"></span>
+              <span style="flex:none; border-radius:9999px; background:rgba(70,95,255,0.16); padding:2px 9px; font:600 9px 'Geist',sans-serif; letter-spacing:0.09em; text-transform:uppercase; color:#93a9ff;">Nuevos</span>
+              <span style="flex:1; height:1px; background:rgba(70,95,255,0.45);"></span>
+            </div>
+            <div style="overflow:hidden; border-radius:11px; border:1px solid #313847; border-left:3px solid #7592ff; background:#1e2531;">
+              <div style="display:flex; align-items:center; gap:7px; padding:9px 11px 0;">
+                <span data-icon="square-check-big" data-size="12" style="display:inline-flex; color:#7592ff;"></span>
+                <span style="font:600 9px 'Geist',sans-serif; letter-spacing:0.13em; text-transform:uppercase; color:#7592ff;">Tarea</span>
+                <span style="margin-left:auto; border-radius:9999px; background:rgba(255,185,94,0.14); padding:1px 8px; font:600 9.5px 'Geist',sans-serif; color:#ffb95e;">Pendiente</span>
+              </div>
+              <p style="margin:6px 11px 0; font:600 12.5px 'Geist',sans-serif; text-wrap:pretty;">Subir factura del flete MSKU-4471</p>
+              <p style="margin:3px 11px 9px; font:400 10.5px 'Geist Mono',monospace; color:#9099ab;">Pedro Bloqueo · sin vencimiento</p>
+            </div>
+            <div style="display:flex; align-items:flex-start; gap:8px; padding-top:6px;">
+              <span style="display:flex; height:24px; width:24px; flex:none; align-items:center; justify-content:center; border-radius:9999px; background:#2b3240; font:700 9px 'Geist',sans-serif; color:#c8cfdb;">MT</span>
+              <div style="min-width:0;">
+                <div style="display:flex; align-items:baseline; gap:7px; padding-left:2px;">
+                  <span style="font:600 11.5px 'Geist',sans-serif; color:#c8cfdb;">Miguel Torrez</span>
+                  <span style="font:400 9.5px 'Geist Mono',monospace; color:#6f7889;">11:05</span>
+                </div>
+                <div style="margin-top:3px; border-radius:12px; border-top-left-radius:4px; background:#232936; padding:7px 11px; font-size:12.5px; line-height:1.5; color:#e6eaf2;">Anotado. Le paso el número de DUI cuando salga.</div>
+              </div>
+            </div>
+          </div>
+
+          <div style="flex:none; border-top:1px solid #262d3a; padding:9px 10px 10px;">
+            <div style="border-radius:12px; border:1px solid #313847; background:#232936; padding:8px 10px;">
+              <input type="text" placeholder="Escribí un mensaje…" style="width:100%; border:0; background:transparent; padding:1px 0 6px; font:400 12.5px 'Geist',sans-serif; color:#f5f7fa; outline:none;">
+              <div style="display:flex; align-items:center; gap:5px;">
+                <button type="button" onClick="{{ abrirEvento }}" title="Evento" style="cursor:pointer; display:flex; height:26px; width:26px; align-items:center; justify-content:center; border:0; border-radius:7px; background:transparent; color:#3fbf87;" style-hover="background:#2b3240;"><span data-icon="calendar-plus" data-size="14" style="display:inline-flex;"></span></button>
+                <button type="button" onClick="{{ abrirTarea }}" title="Tarea" style="cursor:pointer; display:flex; height:26px; width:26px; align-items:center; justify-content:center; border:0; border-radius:7px; background:transparent; color:#7592ff;" style-hover="background:#2b3240;"><span data-icon="square-check-big" data-size="14" style="display:inline-flex;"></span></button>
+                <button type="button" onClick="{{ abrirReferencia }}" title="Referenciar" style="cursor:pointer; display:flex; height:26px; width:26px; align-items:center; justify-content:center; border:0; border-radius:7px; background:transparent; color:#ffb95e;" style-hover="background:#2b3240;"><span data-icon="link-2" data-size="14" style="display:inline-flex;"></span></button>
+                <span style="margin-left:auto;"></span>
+                <button type="button" aria-label="Enviar" style="cursor:pointer; display:flex; height:30px; width:30px; align-items:center; justify-content:center; border:0; border-radius:9px; background:#465fff; color:#fff;" style-hover="background:#3a51e6;"><span data-icon="send-horizontal" data-size="14" style="display:inline-flex;"></span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+    </section>
+    </sc-if>
+
+  </div>
+
+  <!-- ══════════════ MODALES ══════════════ -->
+  <sc-if value="{{ modalEvento }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ cerrarModal }}" style="position:fixed; inset:0; z-index:80; display:flex; align-items:center; justify-content:center; background:rgba(9,12,18,0.7); padding:24px;">
+      <div onClick="{{ stop }}" style="display:flex; max-height:100%; width:520px; flex-direction:column; overflow:hidden; border-radius:16px; border:1px solid #313847; background:#1b202b; box-shadow:0 30px 80px rgba(4,7,16,0.7);">
+        <div style="display:flex; flex:none; align-items:flex-start; gap:12px; border-bottom:1px solid #262d3a; padding:16px 18px;">
+          <span style="display:flex; height:34px; width:34px; flex:none; align-items:center; justify-content:center; border-radius:10px; background:rgba(63,191,135,0.14); color:#3fbf87;"><span data-icon="calendar-plus" data-size="17" style="display:inline-flex;"></span></span>
+          <div style="min-width:0; flex:1;">
+            <p style="margin:0; font:600 15px 'Geist',sans-serif; letter-spacing:-0.01em;">Nuevo evento</p>
+            <p style="margin:2px 0 0; font-size:11.5px; color:#9099ab;">Se publica en {{ hiloNombre }} y entra en la agenda</p>
+          </div>
+          <button type="button" onClick="{{ cerrarModal }}" style="cursor:pointer; display:flex; height:30px; width:30px; flex:none; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="x" data-size="16" style="display:inline-flex;"></span></button>
+        </div>
+        <div style="min-height:0; flex:1; overflow-y:auto; overflow-x:hidden; padding:16px 18px;">
+          <label style="display:block; margin-bottom:6px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;">Título</label>
+          <input type="text" placeholder="Reunión de equipo comercial" style="width:100%; border-radius:9px; border:1px solid #313847; background:#151922; padding:9px 11px; font:400 13px 'Geist',sans-serif; color:#f5f7fa; outline:none;">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px;">
+            <div>
+              <label style="display:block; margin-bottom:6px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;">Inicio</label>
+              <div style="display:flex; align-items:center; gap:8px; border-radius:9px; border:1px solid #313847; background:#151922; padding:0 11px;">
+                <input type="text" placeholder="23/08/2026 16:00" style="width:100%; border:0; background:transparent; padding:9px 0; font:400 12.5px 'Geist Mono',monospace; color:#f5f7fa; outline:none;">
+                <span data-icon="calendar" data-size="14" style="display:inline-flex; flex:none; color:#6f7889;"></span>
+              </div>
+            </div>
+            <div>
+              <label style="display:block; margin-bottom:6px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;">Fin <span style="color:#6f7889;">opcional</span></label>
+              <div style="display:flex; align-items:center; gap:8px; border-radius:9px; border:1px solid #313847; background:#151922; padding:0 11px;">
+                <input type="text" placeholder="23/08/2026 17:00" style="width:100%; border:0; background:transparent; padding:9px 0; font:400 12.5px 'Geist Mono',monospace; color:#f5f7fa; outline:none;">
+                <span data-icon="calendar" data-size="14" style="display:inline-flex; flex:none; color:#6f7889;"></span>
+              </div>
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr; gap:10px; margin-top:14px;">
+            <div>
+              <label style="display:block; margin-bottom:6px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;">Lugar <span style="color:#6f7889;">opcional</span></label>
+              <input type="text" placeholder="Patio norte" style="width:100%; border-radius:9px; border:1px solid #313847; background:#151922; padding:9px 11px; font:400 13px 'Geist',sans-serif; color:#f5f7fa; outline:none;">
+            </div>
+          </div>
+          <div style="margin-top:14px;">
+            <label style="display:block; margin-bottom:6px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;">Descripción <span style="color:#6f7889;">opcional</span></label>
+            <textarea rows="2" placeholder="Revisión del embudo y de las oportunidades trabajadas." style="display:block; width:100%; resize:none; border-radius:9px; border:1px solid #313847; background:#151922; padding:9px 11px; font:400 13px/1.5 'Geist',sans-serif; color:#f5f7fa; outline:none;"></textarea>
+          </div>
+
+          <div style="display:flex; align-items:center; gap:10px; margin:18px 0 9px;">
+            <span style="font:600 10px 'Geist',sans-serif; letter-spacing:0.13em; text-transform:uppercase; color:#8b93a4;">Para quién</span>
+            <span style="flex:1; height:1px; background:#262d3a;"></span>
+            <button type="button" onClick="{{ toggleTodos }}" style="cursor:pointer; border:0; background:transparent; padding:0; font:500 11.5px 'Geist',sans-serif; color:#7592ff;">{{ labelTodos }}</button>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">
+            <sc-for list="{{ destinatarios }}" as="d" hint-placeholder-count="8">
+              <div>
+                <sc-if value="{{ d.marcado }}" hint-placeholder-val="{{ true }}">
+                  <button type="button" onClick="{{ d.on }}" style="cursor:pointer; display:flex; width:100%; align-items:center; gap:9px; text-align:left; border-radius:9px; border:1px solid rgba(70,95,255,0.45); background:rgba(70,95,255,0.12); padding:7px 10px;">
+                    <span style="display:flex; height:16px; width:16px; flex:none; align-items:center; justify-content:center; border-radius:5px; background:#465fff; color:#fff;"><span data-icon="check" data-size="11" style="display:inline-flex;"></span></span>
+                    <span style="min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:500 12.5px 'Geist',sans-serif; color:#f5f7fa;">{{ d.nombre }}</span>
+                  </button>
+                </sc-if>
+                <sc-if value="{{ d.desmarcado }}" hint-placeholder-val="{{ false }}">
+                  <button type="button" onClick="{{ d.on }}" style="cursor:pointer; display:flex; width:100%; align-items:center; gap:9px; text-align:left; border-radius:9px; border:1px solid #313847; background:#151922; padding:7px 10px;" style-hover="border-color:#4a5568;">
+                    <span style="display:flex; height:16px; width:16px; flex:none; border-radius:5px; border:1px solid #4a5568; background:transparent;"></span>
+                    <span style="min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; color:#9099ab;">{{ d.nombre }}</span>
+                  </button>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+          <div style="margin-top:12px; display:flex; align-items:flex-start; gap:9px; border-radius:10px; background:#232936; padding:10px 12px;">
+            <span data-icon="{{ reglaIcono }}" data-size="14" style="display:inline-flex; flex:none; margin-top:1px; color:{{ reglaColor }};"></span>
+            <p style="margin:0; font-size:11.5px; line-height:1.5; color:#c8cfdb; text-wrap:pretty;">{{ reglaTexto }}</p>
+          </div>
+        </div>
+        <div style="display:flex; flex:none; align-items:center; justify-content:flex-end; gap:9px; border-top:1px solid #262d3a; padding:13px 18px;">
+          <button type="button" onClick="{{ cerrarModal }}" style="cursor:pointer; border-radius:9px; border:1px solid #313847; background:#232936; padding:9px 16px; font:500 13px 'Geist',sans-serif; color:#c8cfdb;" style-hover="border-color:#4a5568; color:#f5f7fa;">Cancelar</button>
+          <button type="button" onClick="{{ cerrarModal }}" style="cursor:pointer; border-radius:9px; border:1px solid #465fff; background:#465fff; padding:9px 16px; font:500 13px 'Geist',sans-serif; color:#fff;" style-hover="background:#3a51e6;">Crear evento</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ modalTarea }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ cerrarModal }}" style="position:fixed; inset:0; z-index:80; display:flex; align-items:center; justify-content:center; background:rgba(9,12,18,0.7); padding:24px;">
+      <div onClick="{{ stop }}" style="display:flex; max-height:100%; width:500px; flex-direction:column; overflow:hidden; border-radius:16px; border:1px solid #313847; background:#1b202b; box-shadow:0 30px 80px rgba(4,7,16,0.7);">
+        <div style="display:flex; flex:none; align-items:flex-start; gap:12px; border-bottom:1px solid #262d3a; padding:16px 18px;">
+          <span style="display:flex; height:34px; width:34px; flex:none; align-items:center; justify-content:center; border-radius:10px; background:rgba(117,146,255,0.14); color:#7592ff;"><span data-icon="square-check-big" data-size="17" style="display:inline-flex;"></span></span>
+          <div style="min-width:0; flex:1;">
+            <p style="margin:0; font:600 15px 'Geist',sans-serif; letter-spacing:-0.01em;">Nueva tarea</p>
+            <p style="margin:2px 0 0; font-size:11.5px; color:#9099ab;">Queda publicada en {{ hiloNombre }}</p>
+          </div>
+          <button type="button" onClick="{{ cerrarModal }}" style="cursor:pointer; display:flex; height:30px; width:30px; flex:none; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="x" data-size="16" style="display:inline-flex;"></span></button>
+        </div>
+        <div style="min-height:0; flex:1; overflow-y:auto; overflow-x:hidden; padding:16px 18px;">
+          <label style="display:block; margin-bottom:6px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;">Título</label>
+          <input type="text" placeholder="Subir factura del flete" value="{{ tituloTarea }}" onChange="{{ onTituloTarea }}" style="width:100%; border-radius:9px; border:1px solid #313847; background:#151922; padding:9px 11px; font:400 13px 'Geist',sans-serif; color:#f5f7fa; outline:none;">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px;">
+            <div>
+              <label style="display:block; margin-bottom:6px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;">Vence <span style="color:#6f7889;">opcional</span></label>
+              <div style="display:flex; align-items:center; gap:8px; border-radius:9px; border:1px solid #313847; background:#151922; padding:0 11px;">
+                <input type="text" placeholder="10/09/2026 18:00" style="width:100%; border:0; background:transparent; padding:9px 0; font:400 12.5px 'Geist Mono',monospace; color:#f5f7fa; outline:none;">
+                <span data-icon="calendar" data-size="14" style="display:inline-flex; flex:none; color:#6f7889;"></span>
+              </div>
+            </div>
+            <div>
+              <label style="display:block; margin-bottom:6px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;">Prioridad</label>
+              <div style="display:flex; gap:4px; border-radius:9px; border:1px solid #313847; background:#151922; padding:3px;">
+                <span style="flex:1; text-align:center; border-radius:6px; background:#2b3240; padding:5px 0; font:500 11.5px 'Geist',sans-serif; color:#f5f7fa;">Normal</span>
+                <span style="flex:1; text-align:center; border-radius:6px; padding:5px 0; font:500 11.5px 'Geist',sans-serif; color:#8b93a4;">Urgente</span>
+              </div>
+            </div>
+          </div>
+          <div style="margin-top:14px;">
+            <label style="display:block; margin-bottom:6px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;">Descripción <span style="color:#6f7889;">opcional</span></label>
+            <textarea rows="2" placeholder="Detalle de lo que hay que hacer." style="display:block; width:100%; resize:none; border-radius:9px; border:1px solid #313847; background:#151922; padding:9px 11px; font:400 13px/1.5 'Geist',sans-serif; color:#f5f7fa; outline:none;"></textarea>
+          </div>
+
+          <div style="display:flex; align-items:center; gap:10px; margin:18px 0 9px;">
+            <span style="font:600 10px 'Geist',sans-serif; letter-spacing:0.13em; text-transform:uppercase; color:#8b93a4;">Responsable</span>
+            <span style="flex:1; height:1px; background:#262d3a;"></span>
+            <span style="font-size:11px; color:#6f7889;">una sola persona</span>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">
+            <sc-for list="{{ asignables }}" as="a" hint-placeholder-count="8">
+              <div>
+                <sc-if value="{{ a.elegido }}" hint-placeholder-val="{{ false }}">
+                  <button type="button" onClick="{{ a.on }}" style="cursor:pointer; display:flex; width:100%; align-items:center; gap:9px; text-align:left; border-radius:9px; border:1px solid rgba(70,95,255,0.45); background:rgba(70,95,255,0.12); padding:7px 10px;">
+                    <span style="display:flex; height:16px; width:16px; flex:none; align-items:center; justify-content:center; border-radius:9999px; border:4.5px solid #465fff; background:#fff;"></span>
+                    <span style="min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:500 12.5px 'Geist',sans-serif; color:#f5f7fa;">{{ a.nombre }}</span>
+                  </button>
+                </sc-if>
+                <sc-if value="{{ a.libre }}" hint-placeholder-val="{{ true }}">
+                  <button type="button" onClick="{{ a.on }}" style="cursor:pointer; display:flex; width:100%; align-items:center; gap:9px; text-align:left; border-radius:9px; border:1px solid #313847; background:#151922; padding:7px 10px;" style-hover="border-color:#4a5568;">
+                    <span style="display:flex; height:16px; width:16px; flex:none; border-radius:9999px; border:1px solid #4a5568; background:transparent;"></span>
+                    <span style="min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; color:#9099ab;">{{ a.nombre }}</span>
+                  </button>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+          <div style="margin-top:12px; display:flex; align-items:flex-start; gap:9px; border-radius:10px; background:#232936; padding:10px 12px;">
+            <span data-icon="info" data-size="14" style="display:inline-flex; flex:none; margin-top:1px; color:#7592ff;"></span>
+            <p style="margin:0; font-size:11.5px; line-height:1.5; color:#c8cfdb; text-wrap:pretty;">{{ notaTarea }}</p>
+          </div>
+        </div>
+        <div style="display:flex; flex:none; align-items:center; justify-content:flex-end; gap:9px; border-top:1px solid #262d3a; padding:13px 18px;">
+          <button type="button" onClick="{{ cerrarModal }}" style="cursor:pointer; border-radius:9px; border:1px solid #313847; background:#232936; padding:9px 16px; font:500 13px 'Geist',sans-serif; color:#c8cfdb;" style-hover="border-color:#4a5568; color:#f5f7fa;">Cancelar</button>
+          <button type="button" onClick="{{ cerrarModal }}" style="cursor:pointer; border-radius:9px; border:1px solid #465fff; background:#465fff; padding:9px 16px; font:500 13px 'Geist',sans-serif; color:#fff;" style-hover="background:#3a51e6;">Crear tarea</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ modalConversacion }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ cerrarModal }}" style="position:fixed; inset:0; z-index:80; display:flex; align-items:center; justify-content:center; background:rgba(9,12,18,0.7); padding:24px;">
+      <div onClick="{{ stop }}" style="display:flex; max-height:100%; width:460px; flex-direction:column; overflow:hidden; border-radius:16px; border:1px solid #313847; background:#1b202b; box-shadow:0 30px 80px rgba(4,7,16,0.7);">
+        <div style="display:flex; flex:none; align-items:center; gap:12px; border-bottom:1px solid #262d3a; padding:16px 18px;">
+          <span style="display:flex; height:34px; width:34px; flex:none; align-items:center; justify-content:center; border-radius:10px; background:rgba(70,95,255,0.16); color:#7592ff;"><span data-icon="{{ iconoConv }}" data-size="17" style="display:inline-flex;"></span></span>
+          <div style="min-width:0; flex:1;">
+            <p style="margin:0; font:600 15px 'Geist',sans-serif; letter-spacing:-0.01em;">{{ tituloConv }}</p>
+            <p style="margin:2px 0 0; font-size:11.5px; color:#9099ab;">{{ subConv }}</p>
+          </div>
+          <button type="button" onClick="{{ cerrarModal }}" style="cursor:pointer; display:flex; height:30px; width:30px; flex:none; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="x" data-size="16" style="display:inline-flex;"></span></button>
+        </div>
+        <div style="min-height:0; flex:1; overflow-y:auto; overflow-x:hidden; padding:16px 18px;">
+          <sc-if value="{{ esGrupoNuevo }}" hint-placeholder-val="{{ false }}">
+            <div style="margin-bottom:16px;">
+              <label style="display:block; margin-bottom:6px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;">Nombre del grupo</label>
+              <input type="text" placeholder="Despachos septiembre" style="width:100%; border-radius:9px; border:1px solid #313847; background:#151922; padding:9px 11px; font:400 13px 'Geist',sans-serif; color:#f5f7fa; outline:none;">
+            </div>
+          </sc-if>
+          <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px; border-radius:9px; border:1px solid #313847; background:#151922; padding:0 11px;">
+            <span data-icon="search" data-size="14" style="display:inline-flex; flex:none; color:#6f7889;"></span>
+            <input type="text" placeholder="Buscar persona…" style="width:100%; border:0; background:transparent; padding:9px 0; font:400 12.5px 'Geist',sans-serif; color:#f5f7fa; outline:none;">
+          </div>
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <sc-for list="{{ candidatos }}" as="p" hint-placeholder-count="6">
+              <button type="button" onClick="{{ p.on }}" style="cursor:pointer; display:flex; width:100%; align-items:center; gap:10px; text-align:left; border-radius:10px; border:1px solid #262d3a; background:#151922; padding:8px 11px;" style-hover="border-color:#4a5568;">
+                <span style="display:flex; height:30px; width:30px; flex:none; align-items:center; justify-content:center; border-radius:9999px; background:#2b3240; font:700 10.5px 'Geist',sans-serif; color:#c8cfdb;">{{ p.ini }}</span>
+                <span style="min-width:0; flex:1;">
+                  <span style="display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:500 13px 'Geist',sans-serif; color:#f5f7fa;">{{ p.nombre }}</span>
+                  <span style="display:block; font-size:11px; color:#8b93a4;">{{ p.rol }}</span>
+                </span>
+                <span data-icon="plus" data-size="15" style="display:inline-flex; flex:none; color:#7592ff;"></span>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+        <div style="display:flex; flex:none; align-items:center; justify-content:flex-end; gap:9px; border-top:1px solid #262d3a; padding:13px 18px;">
+          <button type="button" onClick="{{ cerrarModal }}" style="cursor:pointer; border-radius:9px; border:1px solid #313847; background:#232936; padding:9px 16px; font:500 13px 'Geist',sans-serif; color:#c8cfdb;" style-hover="border-color:#4a5568; color:#f5f7fa;">Cancelar</button>
+          <button type="button" onClick="{{ cerrarModal }}" style="cursor:pointer; border-radius:9px; border:1px solid #465fff; background:#465fff; padding:9px 16px; font:500 13px 'Geist',sans-serif; color:#fff;" style-hover="background:#3a51e6;">{{ ctaConv }}</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ modalReferencia }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ cerrarModal }}" style="position:fixed; inset:0; z-index:80; display:flex; align-items:center; justify-content:center; background:rgba(9,12,18,0.7); padding:24px;">
+      <div onClick="{{ stop }}" style="display:flex; max-height:100%; width:500px; flex-direction:column; overflow:hidden; border-radius:16px; border:1px solid #313847; background:#1b202b; box-shadow:0 30px 80px rgba(4,7,16,0.7);">
+        <div style="display:flex; flex:none; align-items:center; gap:12px; border-bottom:1px solid #262d3a; padding:16px 18px;">
+          <span style="display:flex; height:34px; width:34px; flex:none; align-items:center; justify-content:center; border-radius:10px; background:rgba(255,185,94,0.14); color:#ffb95e;"><span data-icon="link-2" data-size="17" style="display:inline-flex;"></span></span>
+          <div style="min-width:0; flex:1;">
+            <p style="margin:0; font:600 15px 'Geist',sans-serif; letter-spacing:-0.01em;">Referenciar</p>
+            <p style="margin:2px 0 0; font-size:11.5px; color:#9099ab;">Apunta a un registro que ya existe. No crea nada.</p>
+          </div>
+          <button type="button" onClick="{{ cerrarModal }}" style="cursor:pointer; display:flex; height:30px; width:30px; flex:none; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="x" data-size="16" style="display:inline-flex;"></span></button>
+        </div>
+        <div style="min-height:0; flex:1; overflow-y:auto; overflow-x:hidden; padding:16px 18px;">
+          <div style="display:flex; gap:4px; border-radius:10px; border:1px solid #313847; background:#151922; padding:3px;">
+            <sc-for list="{{ tabsRef }}" as="t" hint-placeholder-count="3">
+              <button type="button" onClick="{{ t.on }}" style="cursor:pointer; flex:1; border:0; border-radius:7px; background:{{ t.bg }}; padding:7px 0; font:500 12px 'Geist',sans-serif; color:{{ t.fg }};">{{ t.label }}</button>
+            </sc-for>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; margin:12px 0 10px; border-radius:9px; border:1px solid #313847; background:#151922; padding:0 11px;">
+            <span data-icon="search" data-size="14" style="display:inline-flex; flex:none; color:#6f7889;"></span>
+            <input type="text" placeholder="{{ placeholderRef }}" style="width:100%; border:0; background:transparent; padding:9px 0; font:400 12.5px 'Geist',sans-serif; color:#f5f7fa; outline:none;">
+          </div>
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <sc-for list="{{ resultadosRef }}" as="r" hint-placeholder-count="3">
+              <button type="button" onClick="{{ cerrarModal }}" style="cursor:pointer; display:flex; width:100%; align-items:center; gap:11px; text-align:left; border-radius:10px; border:1px solid #262d3a; background:#151922; padding:10px 12px;" style-hover="border-color:#4a5568;">
+                <span style="min-width:0; flex:1;">
+                  <span style="display:block; font:500 13px 'Geist',sans-serif; color:#f5f7fa;">{{ r.titulo }}</span>
+                  <span style="display:block; margin-top:2px; font:400 11px 'Geist Mono',monospace; color:#8b93a4;">{{ r.meta }}</span>
+                </span>
+                <span style="flex:none; border-radius:9999px; background:#2b3240; padding:2px 9px; font-size:10.5px; color:#c8cfdb;">{{ r.chip }}</span>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;fichasCentradas&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Hilo&quot;},&quot;horaSiempreVisible&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Hilo&quot;},&quot;buscadorEnLista&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Lista&quot;},&quot;estadoBurbuja&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Cerrada&quot;,&quot;Lista&quot;,&quot;Conversación&quot;],&quot;default&quot;:&quot;Lista&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Burbuja&quot;}}">
+const EQUIPO = [
+  { id: 'andrea', nombre: 'Andrea Peñaloza', ini: 'AP', rol: 'Administrador' },
+  { id: 'diego', nombre: 'Diego Vargas', ini: 'DV', rol: 'Asesor' },
+  { id: 'laura', nombre: 'Laura Quispe', ini: 'LQ', rol: 'Administrador' },
+  { id: 'miguel', nombre: 'Miguel Torrez', ini: 'MT', rol: 'Asesor' },
+  { id: 'pedro', nombre: 'Pedro Bloqueo', ini: 'PB', rol: 'Asesor', estado: 'Bloqueado', estadoBg: 'rgba(248,113,113,0.14)', estadoFg: '#f87171' },
+  { id: 'ricardo', nombre: 'Ricardo Suárez', ini: 'RS', rol: 'Asesor' },
+  { id: 'sofia', nombre: 'Sofía Ramos', ini: 'SR', rol: 'Asesor' },
+  { id: 'valeria', nombre: 'Valeria Ortiz', ini: 'VO', rol: 'Asesor', estado: 'Dado de baja', estadoBg: '#2b3240', estadoFg: '#9099ab' },
+]
+
+const CARLOS = { id: 'carlos', nombre: 'Carlos Mendoza (vos)', ini: 'CM', rol: 'Dueño' }
+const PERFILES = {}
+EQUIPO.concat(CARLOS).forEach((p) => { PERFILES[p.id] = p })
+
+const MIEMBROS = {
+  equipo: ['carlos', 'andrea', 'diego', 'laura', 'miguel', 'pedro', 'ricardo', 'sofia', 'valeria'],
+  comercial: ['carlos', 'laura', 'sofia', 'diego', 'ricardo'],
+  logistica: ['carlos', 'andrea', 'diego', 'ricardo'],
+  miguel: ['carlos', 'miguel'],
+  andrea: ['carlos', 'andrea'],
+}
+
+const CONVERSACIONES = [
+  { id: 'equipo', nombre: 'Equipo completo', tipo: 'grupo', ini: 'EC', miembros: 9, sub: '9 miembros · canal de avisos generales', preview: 'Tarea · Subir factura del flete MSKU-4471', hora: '11:05', noleidos: 1 },
+  { id: 'comercial', nombre: 'Comercial', tipo: 'grupo', ini: 'CO', miembros: 5, sub: '5 miembros · Laura, Sofía, Diego +2', preview: 'Laura: Voy a cerrar dos cotizaciones esta semana.', hora: 'ayer', noleidos: 2 },
+  { id: 'logistica', nombre: 'Logística', tipo: 'grupo', ini: 'LG', miembros: 4, sub: '4 miembros · Andrea, Diego, Ricardo +1', preview: 'Diego: El MSKU-4471 ya salió de Iquique.', hora: 'lun', noleidos: 0 },
+  { id: 'miguel', nombre: 'Miguel Torrez', tipo: 'directo', ini: 'MT', miembros: 2, sub: 'Asesor · directo', preview: 'Bien, el cliente ya trajo la seña.', hora: '4 sep', noleidos: 0 },
+  { id: 'andrea', nombre: 'Andrea Peñaloza', tipo: 'directo', ini: 'AP', miembros: 2, sub: 'Administradora · directo', preview: 'Vos: Te paso el detalle del despacho.', hora: '2 sep', noleidos: 0 },
+]
+
+const HILOS = {
+  equipo: [
+    { t: 'dia', label: 'Miércoles 26 de agosto' },
+    { t: 'propio', texto: 'Bienvenidos al grupo de todo el equipo. Usen este canal para avisos generales.', hora: '09:12' },
+    { t: 'ajeno', autor: 'Laura Quispe', ini: 'LQ', texto: 'Recuerden actualizar sus datos de contacto esta semana.', hora: '09:40' },
+    { t: 'ajeno', autor: 'Laura Quispe', ini: 'LQ', texto: 'Sobre todo el celular: es el número que usa aduana para avisar.', hora: '09:41' },
+    { t: 'evento', titulo: 'Reunión de equipo comercial #1', meta: 'Dom 23 ago · 04:25–05:25 · Patio norte', estado: 'Completado', pie: 'Carlos Mendoza · hace 3 días' },
+    { t: 'dia', label: 'Ayer' },
+    { t: 'ajeno', autor: 'Andrea Peñaloza', ini: 'AP', texto: 'Ya coordiné con aduana la próxima entrega.', hora: '16:02' },
+    { t: 'propio', texto: '¿Queda algo pendiente del despacho?', hora: '16:20', cita: { autor: 'Andrea Peñaloza', texto: 'Ya coordiné con aduana la próxima entrega.' } },
+    { t: 'ajeno', autor: 'Andrea Peñaloza', ini: 'AP', texto: 'Solo la factura del flete. La subo mañana temprano.', hora: '16:24' },
+    { t: 'dia', label: 'Hoy' },
+    { t: 'tarea', titulo: 'Subir factura del flete MSKU-4471', meta: 'Pedro Bloqueo · sin vencimiento', estado: 'Pendiente', pie: 'Vos · hace 4 minutos' },
+    { t: 'divisor', label: 'Nuevos mensajes' },
+    { t: 'ajeno', autor: 'Miguel Torrez', ini: 'MT', texto: 'Anotado. Le paso el número de DUI apenas salga.', hora: '11:05' },
+  ],
+  comercial: [
+    { t: 'dia', label: 'Lunes 7 de septiembre' },
+    { t: 'ajeno', autor: 'Sofía Ramos', ini: 'SR', texto: 'El cliente de la Hilux pidió la cotización con seguro incluido.', hora: '10:14' },
+    { t: 'propio', texto: 'Mandale las dos versiones y que compare. Con seguro sube 1.240 USD.', hora: '10:22' },
+    { t: 'evento', titulo: 'Revisión de embudo · semana 37', meta: 'Vie 11 sep · 09:00–10:00 · Sala 2', estado: 'Programado', pie: 'Laura Quispe · hace 1 día' },
+    { t: 'divisor', label: 'Nuevos mensajes' },
+    { t: 'ajeno', autor: 'Laura Quispe', ini: 'LQ', texto: 'Voy a cerrar dos cotizaciones esta semana.', hora: '17:41' },
+    { t: 'ajeno', autor: 'Laura Quispe', ini: 'LQ', texto: 'Las dos son de la lista de Santa Cruz.', hora: '17:42' },
+  ],
+  logistica: [
+    { t: 'dia', label: 'Lunes 7 de septiembre' },
+    { t: 'ajeno', autor: 'Diego Vargas', ini: 'DV', texto: 'El MSKU-4471 ya salió de Iquique.', hora: '08:03' },
+    { t: 'tarea', titulo: 'Cargar DUI del embarque EMB-2026-014', meta: 'Ricardo Suárez · vence 12 sep', estado: 'Pendiente', pie: 'Andrea Peñaloza · hace 2 días' },
+    { t: 'propio', texto: 'Perfecto. Avisen apenas tengamos fecha de llegada a patio.', hora: '08:31' },
+  ],
+  miguel: [
+    { t: 'dia', label: 'Viernes 4 de septiembre' },
+    { t: 'propio', texto: '¿Cómo salió la visita con el cliente de la Amarok?', hora: '15:02' },
+    { t: 'ajeno', autor: 'Miguel Torrez', ini: 'MT', texto: 'Bien, el cliente ya trajo la seña.', hora: '15:20' },
+    { t: 'ajeno', autor: 'Miguel Torrez', ini: 'MT', texto: 'Le dije que la unidad llega a patio la primera semana de octubre.', hora: '15:21' },
+  ],
+  andrea: [
+    { t: 'dia', label: 'Miércoles 2 de septiembre' },
+    { t: 'propio', texto: 'Te paso el detalle del despacho.', hora: '11:40' },
+    { t: 'ajeno', autor: 'Andrea Peñaloza', ini: 'AP', texto: 'Recibido. Lo cruzo con la póliza y te confirmo.', hora: '11:58' },
+  ],
+}
+
+const FICHAS_PANEL = [
+  { titulo: 'Subir factura del flete MSKU-4471', meta: 'Tarea · Pedro Bloqueo · pendiente', icono: 'square-check-big', color: '#7592ff' },
+  { titulo: 'Reunión de equipo comercial #1', meta: 'Evento · 23 ago 2026 04:25 · completado', icono: 'calendar-days', color: '#3fbf87' },
+]
+
+const FONDO = [
+  { ref: 'MSKU-4471', desc: 'Toyota Hilux 2024 · lote 8812', estado: 'En tránsito' },
+  { ref: 'MSKU-4470', desc: 'Ford Ranger 2023 · lote 8801', estado: 'En patio USA' },
+  { ref: 'TCLU-9920', desc: 'Kia Sportage 2024 · lote 8776', estado: 'En aduana' },
+  { ref: 'EMB-2026-014', desc: '4 unidades · Iquique → Oruro', estado: 'Zarpado' },
+  { ref: 'EMB-2026-013', desc: '6 unidades · Arica → La Paz', estado: 'Nacionalizado' },
+  { ref: 'TGHU-2210', desc: 'Nissan Frontier 2023 · lote 8740', estado: 'Entregado' },
+]
+
+const REFERENCIAS = {
+  vehiculo: {
+    ph: 'Buscar por VIN, lote o modelo…',
+    filas: [
+      { titulo: 'Toyota Hilux 4x4 2024', meta: 'VIN 8AJFA8CD2P4512210 · lote 8812', chip: 'USA' },
+      { titulo: 'Ford Ranger XLT 2023', meta: 'VIN 1FTER4FH9NLD10022 · lote 8801', chip: 'USA' },
+      { titulo: 'Kia Sportage 2024', meta: 'VIN KNAPM81BFPK901221 · lote 8776', chip: 'Patio' },
+    ],
+  },
+  lead: {
+    ph: 'Buscar por nombre…',
+    filas: [
+      { titulo: 'Ramiro Antelo', meta: 'Interesado · Hilux 4x4', chip: 'Caliente' },
+      { titulo: 'Gabriela Núñez', meta: 'Cotizado · Sportage', chip: 'Tibio' },
+      { titulo: 'Jorge Camacho', meta: 'Nuevo · sin asignar', chip: 'Frío' },
+    ],
+  },
+  cotizacion: {
+    ph: 'Buscar por número o cliente…',
+    filas: [
+      { titulo: 'COT-2026-0311', meta: 'Ramiro Antelo · 38.420 USD', chip: 'Enviada' },
+      { titulo: 'COT-2026-0308', meta: 'Gabriela Núñez · 29.900 USD', chip: 'Borrador' },
+      { titulo: 'COT-2026-0299', meta: 'Marcos Ledezma · 41.150 USD', chip: 'Cerrada' },
+    ],
+  },
+}
+
+const CHIP = {
+  Pendiente: { bg: 'rgba(255,185,94,0.14)', fg: '#ffb95e' },
+  Programado: { bg: 'rgba(117,146,255,0.14)', fg: '#93a9ff' },
+  Completado: { bg: 'rgba(63,191,135,0.14)', fg: '#4fd39a' },
+  Hecha: { bg: 'rgba(63,191,135,0.14)', fg: '#4fd39a' },
+}
+
+const MAPA_WIDGET = { 'Cerrada': 'cerrado', 'Lista': 'lista', 'Conversación': 'conv' }
+
+class Component extends DCLogic {
+  state = {
+    pantalla: 'pagina',
+    convo: 'equipo',
+    filtro: 'Todos',
+    info: false,
+    modal: null,
+    hover: null,
+    cita: null,
+    borrador: '',
+    enviados: {},
+    hechas: {},
+    widget: null,
+    anchoOk: true,
+    dest: EQUIPO.map((p) => p.id),
+    asignado: 'yo',
+    tituloTarea: '',
+    tabRef: 'vehiculo',
+  }
+
+  componentDidMount() {
+    this.paint()
+    this.timer = setInterval(() => this.paint(), 300)
+    setTimeout(() => clearInterval(this.timer), 9000)
+    this.onKey = (e) => {
+      if (e.key !== 'Escape') return
+      if (this.state.modal) this.setState({ modal: null })
+      else if (this.state.cita) this.setState({ cita: null })
+    }
+    document.addEventListener('keydown', this.onKey)
+    this.onResize = () => {
+      const ok = window.innerWidth >= 1300
+      if (ok !== this.state.anchoOk) this.setState({ anchoOk: ok })
+    }
+    this.onResize()
+    window.addEventListener('resize', this.onResize)
+  }
+  componentDidUpdate() { this.paint() }
+  componentWillUnmount() {
+    clearInterval(this.timer)
+    document.removeEventListener('keydown', this.onKey)
+    window.removeEventListener('resize', this.onResize)
+  }
+
+  paint() {
+    const L = window.lucide
+    if (!L || !L.icons) return
+    document.querySelectorAll('[data-icon]:empty').forEach((el) => {
+      const key = String(el.dataset.icon || '').split('-')
+        .map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join('')
+      const node = L.icons[key]
+      if (!node) return
+      const svg = L.createElement(node)
+      const s = el.dataset.size || '16'
+      svg.setAttribute('width', s)
+      svg.setAttribute('height', s)
+      el.appendChild(svg)
+    })
+  }
+
+  set(patch) { return (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.setState(patch) } }
+
+  renderVals() {
+    const s = this.state
+    const fichasCentradas = this.props.fichasCentradas ?? true
+    const horaFija = this.props.horaSiempreVisible ?? false
+    const conBuscador = this.props.buscadorEnLista ?? true
+    const widget = s.widget ?? (MAPA_WIDGET[this.props.estadoBurbuja ?? 'Lista'] || 'lista')
+
+    const tabs = [
+      { key: 'pagina', label: 'Página completa' },
+      { key: 'burbuja', label: 'Burbuja flotante' },
+    ].map((t) => ({
+      label: t.label,
+      on: this.set({ pantalla: t.key }),
+      bg: s.pantalla === t.key ? 'rgba(70,95,255,0.16)' : 'transparent',
+      bd: s.pantalla === t.key ? '#465fff' : '#313847',
+      fg: s.pantalla === t.key ? '#93a9ff' : '#9099ab',
+    }))
+
+    const filtros = ['Todos', 'No leídos', 'Grupos', 'Directos'].map((f) => ({
+      label: f,
+      on: this.set({ filtro: f }),
+      bg: s.filtro === f ? '#2b3240' : 'transparent',
+      bd: s.filtro === f ? '#3e4658' : '#262d3a',
+      fg: s.filtro === f ? '#f5f7fa' : '#8b93a4',
+    }))
+
+    const visibles = CONVERSACIONES.filter((c) => {
+      if (s.filtro === 'No leídos') return c.noleidos > 0
+      if (s.filtro === 'Grupos') return c.tipo === 'grupo'
+      if (s.filtro === 'Directos') return c.tipo === 'directo'
+      return true
+    })
+
+    const conversaciones = visibles.map((c) => ({
+      ...c,
+      activa: c.id === s.convo,
+      inactiva: c.id !== s.convo,
+      tieneNoLeidos: c.noleidos > 0,
+      on: this.set({ convo: c.id, hover: null, cita: null }),
+      onWidget: this.set({ widget: 'conv' }),
+    }))
+
+    const activa = CONVERSACIONES.find((c) => c.id === s.convo) || CONVERSACIONES[0]
+    const roster = (MIEMBROS[s.convo] || []).map((id) => PERFILES[id]).filter(Boolean)
+    const otros = roster.filter((p) => p.id !== 'carlos')
+    const base = HILOS[s.convo] || []
+    const propios = (s.enviados[s.convo] || []).map((m) => ({ t: 'propio', texto: m.texto, hora: m.hora, cita: m.cita }))
+    const crudos = base.concat(propios)
+
+    const mensajes = crudos.map((m, i) => {
+      const id = s.convo + ':' + i
+      const prev = crudos[i - 1]
+      const inicioDeRacha = !(prev && prev.t === 'ajeno' && prev.autor === m.autor)
+      const estado = m.t === 'tarea' && s.hechas[id] ? 'Hecha' : m.estado
+      const chip = CHIP[estado] || CHIP.Pendiente
+      return {
+        esDia: m.t === 'dia',
+        esDivisor: m.t === 'divisor',
+        esAjenoInicio: m.t === 'ajeno' && inicioDeRacha,
+        esAjenoCont: m.t === 'ajeno' && !inicioDeRacha,
+        esPropio: m.t === 'propio',
+        esEvento: m.t === 'evento',
+        esTarea: m.t === 'tarea',
+        label: m.label,
+        autor: m.autor,
+        ini: m.ini,
+        texto: m.texto,
+        hora: m.hora,
+        horaLeida: m.hora,
+        horaFija: m.t === 'propio' && horaFija,
+        tieneCita: !!m.cita,
+        citaAutor: m.cita ? m.cita.autor : '',
+        citaTexto: m.cita ? m.cita.texto : '',
+        titulo: m.titulo,
+        meta: m.meta,
+        pie: m.pie,
+        estado,
+        chipBg: chip.bg,
+        chipFg: chip.fg,
+        pendiente: estado === 'Pendiente',
+        align: fichasCentradas ? 'center' : 'flex-start',
+        hover: s.hover === id,
+        onEnter: () => this.setState({ hover: id }),
+        onLeave: () => this.setState({ hover: null }),
+        onResponder: this.set({ cita: { autor: m.autor || 'Vos', texto: m.texto || '' } }),
+        onTarea: this.set({ modal: 'tarea', tituloTarea: m.texto || '' }),
+        onAbrir: this.set({ info: true }),
+        onHecha: () => this.setState((st) => ({ hechas: { ...st.hechas, [id]: true } })),
+      }
+    })
+
+    const dest = s.dest.filter((id) => otros.some((p) => p.id === id))
+    const todos = otros.length > 0 && dest.length === otros.length
+    const reglaTexto = todos
+      ? 'Lo ven las ' + roster.length + ' personas de la conversación y entra en la agenda personal de cada una.'
+      : dest.length === 0
+        ? 'Nadie marcado: el evento queda privado. Se ve en el chat, pero no entra en la agenda de nadie más.'
+        : 'Entra en la agenda de las ' + dest.length + ' personas marcadas. El resto lo ve solo acá, en el chat.'
+
+    const nombreAsignado = s.asignado === 'yo' ? 'vos (Solo yo)' : (PERFILES[s.asignado] || {}).nombre
+
+    const esGrupoNuevo = s.modal === 'grupo'
+    const ref = REFERENCIAS[s.tabRef]
+
+    return {
+      tabs,
+      pista: s.pantalla === 'pagina' ? 'pasá el mouse sobre un mensaje' : 'tocá la burbuja',
+      esPagina: s.pantalla === 'pagina',
+      esBurbuja: s.pantalla === 'burbuja',
+      tituloPagina: s.pantalla === 'pagina' ? 'Chat' : 'Logística',
+
+      conBuscador,
+      filtros,
+      conversaciones,
+      hiloNombre: activa.nombre,
+      hiloIni: activa.ini,
+      hiloSub: activa.sub,
+      hiloMiembros: activa.miembros,
+      mensajes,
+
+      respondiendo: !!s.cita,
+      citaAutor: s.cita ? s.cita.autor : '',
+      citaTexto: s.cita ? s.cita.texto : '',
+      cancelarCita: this.set({ cita: null }),
+      borrador: s.borrador,
+      onBorrador: (e) => this.setState({ borrador: e.target.value }),
+      onTeclaComposer: (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.enviarMensaje() }
+      },
+      enviar: () => this.enviarMensaje(),
+
+      info: s.info,
+      panelPos: s.anchoOk ? 'relative' : 'absolute',
+      panelW: s.anchoOk ? '296px' : '100%',
+      panelSombra: s.anchoOk ? 'none' : '-20px 0 44px rgba(6,9,20,0.6)',
+      toggleInfo: this.set({ info: !s.info }),
+      totalMiembros: roster.length,
+      roster: roster.map((p) => ({ ...p, tieneEstado: !!p.estado })),
+      fichasPanel: FICHAS_PANEL,
+      notaRegla: activa.tipo === 'grupo'
+        ? 'Un evento creado acá con todos marcados va a la agenda de todo el equipo y aparece en el calendario de cada persona.'
+        : 'Un evento creado en un directo entra en la agenda de las dos personas de la conversación.',
+
+      widgetCerrado: widget === 'cerrado',
+      widgetLista: widget === 'lista',
+      widgetConv: widget === 'conv',
+      abrirWidget: this.set({ widget: 'lista' }),
+      cerrarWidget: this.set({ widget: 'cerrado' }),
+      volverWidget: this.set({ widget: 'lista' }),
+      irAPagina: this.set({ pantalla: 'pagina', convo: 'equipo' }),
+      fondoFilas: FONDO,
+
+      modalEvento: s.modal === 'evento',
+      modalTarea: s.modal === 'tarea',
+      modalConversacion: s.modal === 'grupo' || s.modal === 'directo',
+      modalReferencia: s.modal === 'referencia',
+      abrirEvento: this.set({ modal: 'evento' }),
+      abrirTarea: this.set({ modal: 'tarea', tituloTarea: '' }),
+      abrirReferencia: this.set({ modal: 'referencia' }),
+      abrirDirecto: this.set({ modal: 'directo' }),
+      abrirGrupo: this.set({ modal: 'grupo' }),
+      cerrarModal: this.set({ modal: null }),
+      stop: (e) => e.stopPropagation(),
+
+      destinatarios: otros.map((p) => ({
+        nombre: p.nombre,
+        marcado: dest.includes(p.id),
+        desmarcado: !dest.includes(p.id),
+        on: () => this.setState((st) => ({
+          dest: st.dest.includes(p.id) ? st.dest.filter((x) => x !== p.id) : st.dest.concat(p.id),
+        })),
+      })),
+      labelTodos: todos ? 'Desmarcar todos' : 'Marcar todos',
+      toggleTodos: this.set({ dest: todos ? [] : otros.map((p) => p.id) }),
+      reglaTexto,
+      reglaIcono: todos ? 'globe' : dest.length === 0 ? 'lock' : 'users',
+      reglaColor: todos ? '#4fd39a' : dest.length === 0 ? '#ffb95e' : '#7592ff',
+
+      tituloTarea: s.tituloTarea,
+      onTituloTarea: (e) => this.setState({ tituloTarea: e.target.value }),
+      asignables: [{ id: 'yo', nombre: 'Solo yo' }].concat(otros).map((p) => ({
+        nombre: p.nombre,
+        elegido: s.asignado === p.id,
+        libre: s.asignado !== p.id,
+        on: this.set({ asignado: p.id }),
+      })),
+      notaTarea: 'Se asigna a ' + nombreAsignado + '. La tarea aparece en su agenda personal y en el hilo de esta conversación.',
+
+      esGrupoNuevo,
+      iconoConv: esGrupoNuevo ? 'users-round' : 'user-plus',
+      tituloConv: esGrupoNuevo ? 'Nuevo grupo' : 'Nuevo directo',
+      subConv: esGrupoNuevo ? 'Elegí un nombre y quiénes lo integran' : 'Con quién querés hablar',
+      ctaConv: esGrupoNuevo ? 'Crear grupo' : 'Iniciar conversación',
+      candidatos: EQUIPO.filter((p) => !p.estado).map((p) => ({ ...p, on: this.set({ modal: null }) })),
+
+      tabsRef: [
+        { key: 'vehiculo', label: 'Vehículo' },
+        { key: 'lead', label: 'Lead' },
+        { key: 'cotizacion', label: 'Cotización' },
+      ].map((t) => ({
+        label: t.label,
+        on: this.set({ tabRef: t.key }),
+        bg: s.tabRef === t.key ? '#2b3240' : 'transparent',
+        fg: s.tabRef === t.key ? '#f5f7fa' : '#8b93a4',
+      })),
+      placeholderRef: ref.ph,
+      resultadosRef: ref.filas,
+    }
+  }
+
+  enviarMensaje() {
+    const texto = this.state.borrador.trim()
+    if (!texto) return
+    const d = new Date()
+    const hora = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
+    this.setState((st) => ({
+      borrador: '',
+      cita: null,
+      enviados: {
+        ...st.enviados,
+        [st.convo]: (st.enviados[st.convo] || []).concat({ texto, hora, cita: st.cita }),
+      },
+    }))
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+<style>
+  html, body { margin:0; padding:0; background:#151922; }
+  * { box-sizing:border-box; }
+  a { color:#7592ff; text-decoration:none; }
+  a:hover { color:#9cb9ff; }
+  ::-webkit-scrollbar { width:10px; height:10px; }
+  ::-webkit-scrollbar-thumb { background:#313847; border-radius:8px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+</style>
+</helmet>
+
+<div style="display:flex; min-height:100vh; width:100%; background:#151922; color:#f5f7fa; font-family:'Geist',system-ui,sans-serif; font-size:14px; -webkit-font-smoothing:antialiased;">
+
+  <aside style="position:sticky; top:0; height:100vh; flex:none; width:232px; display:flex; flex-direction:column; border-right:1px solid #313847; background:#1b202b;">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:20px 18px 24px;">
+      <a href="#" style="display:inline-flex; align-items:center; gap:6px; font-size:13px; color:#9099ab;"><span data-icon="arrow-left" data-size="14" style="display:inline-flex;"></span>Panel</a>
+      <span style="font:600 11px 'Geist',sans-serif; letter-spacing:0.12em; color:#c8cfdb;">LOGÍSTICA</span>
+    </div>
+    <nav style="flex:1; padding:0 12px;">
+      <p style="margin:0 0 8px 10px; font:500 10.5px 'Geist',sans-serif; letter-spacing:0.11em; text-transform:uppercase; color:#9099ab;">Trabajo</p>
+      <ul style="list-style:none; margin:0 0 22px; padding:0; display:flex; flex-direction:column; gap:2px;">
+        <li><a href="#" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="inbox" data-size="17" style="display:inline-flex; flex:none;"></span>Bandeja del día<span style="margin-left:auto; border-radius:6px; background:#2b3240; padding:1px 7px; font:500 11px 'Geist Mono',monospace; color:#c8cfdb;">52</span></a></li>
+        <li><a href="#" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="git-branch" data-size="17" style="display:inline-flex; flex:none;"></span>La cadena<span style="margin-left:auto; border-radius:6px; background:#2b3240; padding:1px 7px; font:500 11px 'Geist Mono',monospace; color:#c8cfdb;">53</span></a></li>
+        <li><a href="#" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="search" data-size="17" style="display:inline-flex; flex:none;"></span>¿Dónde está?</a></li>
+      </ul>
+      <p style="margin:0 0 8px 10px; font:500 10.5px 'Geist',sans-serif; letter-spacing:0.11em; text-transform:uppercase; color:#9099ab;">Se agrupan en</p>
+      <ul style="list-style:none; margin:0 0 22px; padding:0; display:flex; flex-direction:column; gap:2px;">
+        <li><a href="#" onClick="{{ irEmbLista }}" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; background:{{ navEmbBg }}; color:{{ navEmbColor }};"><span data-icon="ship" data-size="17" style="display:inline-flex; flex:none;"></span>Embarques<span style="margin-left:auto; border-radius:6px; background:#2b3240; padding:1px 7px; font:500 11px 'Geist Mono',monospace; color:#c8cfdb;">7</span></a></li>
+        <li><a href="#" onClick="{{ irDuiLista }}" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; background:{{ navDuiBg }}; color:{{ navDuiColor }};"><span data-icon="file-stack" data-size="17" style="display:inline-flex; flex:none;"></span>Declaraciones<span style="margin-left:auto; border-radius:6px; background:#2b3240; padding:1px 7px; font:500 11px 'Geist Mono',monospace; color:#c8cfdb;">6</span></a></li>
+      </ul>
+      <p style="margin:0 0 8px 10px; font:500 10.5px 'Geist',sans-serif; letter-spacing:0.11em; text-transform:uppercase; color:#9099ab;">Respaldo</p>
+      <ul style="list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px;">
+        <li><a href="#" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="folder" data-size="17" style="display:inline-flex; flex:none;"></span>Archivos<span style="margin-left:auto; border-radius:6px; background:#2b3240; padding:1px 7px; font:500 11px 'Geist Mono',monospace; color:#c8cfdb;">178</span></a></li>
+        <li><a href="#" style="display:flex; align-items:center; gap:11px; border-radius:8px; padding:8px 10px; font-size:13.5px; color:#9099ab;" style-hover="background:#232936; color:#f5f7fa;"><span data-icon="bar-chart-3" data-size="17" style="display:inline-flex; flex:none;"></span>Medición</a></li>
+      </ul>
+    </nav>
+    <div style="border-top:1px solid #313847; padding:12px 14px;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <div style="display:flex; height:28px; width:28px; flex:none; align-items:center; justify-content:center; border-radius:9999px; background:rgba(70,95,255,0.2); font:700 11px 'Geist',sans-serif; color:#7592ff;">C</div>
+        <div style="min-width:0;"><p style="margin:0; font:500 13px 'Geist',sans-serif;">Carlos Mendoza</p><p style="margin:0; font-size:11.5px; color:#9099ab;">Admin</p></div>
+      </div>
+    </div>
+  </aside>
+
+  <div style="display:flex; min-width:0; flex:1; flex-direction:column;">
+
+    <div style="position:sticky; top:0; z-index:30; display:flex; align-items:center; gap:10px; flex-wrap:wrap; border-bottom:1px solid #313847; background:#12161d; padding:7px 16px;">
+      <span style="font:600 9.5px 'Geist',sans-serif; letter-spacing:0.14em; color:#8a93a3;">PANTALLA</span>
+      <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="6">
+        <button type="button" onClick="{{ t.on }}" style="cursor:pointer; border-radius:7px; border:1px solid {{ t.bd }}; background:{{ t.bg }}; padding:4px 10px; font:500 11.5px 'Geist',sans-serif; color:{{ t.fg }};">{{ t.label }}</button>
+      </sc-for>
+    </div>
+
+    <main style="flex:1; padding:22px 24px 40px; background:#151922;">
+
+      <!-- ══════════ 1 · EMBARQUES (lista) ══════════ -->
+      <sc-if value="{{ esEmbLista }}" hint-placeholder-val="{{ true }}">
+      <section data-screen-label="Embarques · lista" style="margin:0 auto; max-width:1180px;">
+        <div style="display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:16px;">
+          <div>
+            <h1 style="margin:0; font:600 26px 'Geist',sans-serif; letter-spacing:-0.02em;">Embarques</h1>
+            <p style="margin:6px 0 0; font-size:13px; color:#9099ab;">7 embarques · <span style="color:#ffb95e;">3 esperan algo tuyo</span></p>
+          </div>
+          <button type="button" style="cursor:pointer; display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #465fff; background:#465fff; padding:9px 15px; font:500 13px 'Geist',sans-serif; color:#fff;"><span data-icon="plus" data-size="15" style="display:inline-flex;"></span>Nuevo embarque</button>
+        </div>
+
+        <div style="margin-top:18px; display:grid; gap:10px; grid-template-columns:repeat(4,1fr);">
+          <sc-for list="{{ tilesEmb }}" as="t" hint-placeholder-count="4">
+            <button type="button" onClick="{{ t.on }}" style="cursor:pointer; text-align:left; border-radius:12px; border:1px solid {{ t.bd }}; background:{{ t.bg }}; padding:13px 15px;" style-hover="border-color:#3e4658;">
+              <div style="display:flex; align-items:center; gap:7px;">
+                <span style="display:block; height:7px; width:7px; border-radius:9999px; background:{{ t.dot }};"></span>
+                <span style="font:600 20px 'Geist Mono',monospace; letter-spacing:-0.03em; line-height:1; color:{{ t.fg }};">{{ t.n }}</span>
+              </div>
+              <p style="margin:7px 0 0; font-size:12px; color:#9099ab;">{{ t.label }}</p>
+              <p style="margin:2px 0 0; font-size:11.5px; color:#9099ab;">{{ t.hint }}</p>
+            </button>
+          </sc-for>
+        </div>
+
+        <div style="margin-top:16px; display:flex; gap:10px;">
+          <div style="display:flex; flex:1; align-items:center; gap:9px; border-radius:9px; border:1px solid #313847; background:#1b202b; padding:9px 13px;">
+            <span data-icon="search" data-size="15" style="display:inline-flex; color:#9099ab;"></span>
+            <span style="font-size:13px; color:#9099ab;">Buscar por referencia, naviera o lote…</span>
+          </div>
+          <button type="button" style="cursor:pointer; display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #3e4658; background:#232936; padding:9px 14px; font:500 13px 'Geist',sans-serif; color:#c8cfdb;"><span data-icon="sliders-horizontal" data-size="15" style="display:inline-flex;"></span>Filtros</button>
+        </div>
+
+        <div style="margin-top:14px; display:grid; gap:14px; grid-template-columns:repeat(auto-fill,minmax(340px,1fr));">
+          <sc-for list="{{ embarques }}" as="e" hint-placeholder-count="6">
+            <div onClick="{{ e.onOpen }}" style="cursor:pointer; display:flex; flex-direction:column; border-radius:14px; border:1px solid {{ e.bd }}; background:#232936; padding:16px 17px 14px;" style-hover="border-color:#3e4658;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                <span style="font:500 15px 'Geist Mono',monospace; letter-spacing:-0.03em; color:#f5f7fa;">{{ e.ref }}</span>
+                <span style="flex:none; border-radius:9999px; border:1px solid {{ e.badgeBd }}; background:{{ e.badgeBg }}; padding:2px 9px; font:500 11px 'Geist',sans-serif; color:{{ e.badgeFg }};">{{ e.badge }}</span>
+              </div>
+              <p style="margin:9px 0 0; font-size:12.5px; color:#c8cfdb;">{{ e.ruta }}</p>
+              <p style="margin:3px 0 0; font-size:11.5px; color:#9099ab;">{{ e.naviera }}</p>
+
+              <div style="margin-top:15px; position:relative; height:6px; border-radius:9999px; background:#2b3240;">
+                <span style="position:absolute; top:0; left:0; height:6px; border-radius:9999px; width:{{ e.w }}; background:{{ e.track }};"></span>
+                <span style="position:absolute; top:-3px; left:{{ e.w }}; margin-left:-6px; height:12px; width:12px; border-radius:9999px; border:2px solid #232936; background:{{ e.track }};"></span>
+              </div>
+              <div style="margin-top:7px; display:flex; align-items:center; justify-content:space-between; gap:8px; font:400 11px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">
+                <span>{{ e.etd }}</span><span style="color:{{ e.hitoFg }};">{{ e.hito }}</span>
+              </div>
+
+              <div style="margin-top:14px; display:flex; align-items:center; justify-content:space-between; gap:10px; border-top:1px solid #2b3240; padding-top:12px;">
+                <span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#c8cfdb;"><span data-icon="car" data-size="14" style="display:inline-flex; color:#9099ab;"></span>{{ e.veh }}</span>
+                <span style="font-size:11.5px; color:#9099ab;">{{ e.duiInfo }}</span>
+              </div>
+              <div style="margin-top:11px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                <span style="min-width:0; display:inline-flex; align-items:center; gap:6px; font:500 12px 'Geist',sans-serif; color:{{ e.pendFg }};"><span data-icon="{{ e.pendIcon }}" data-size="13" style="display:inline-flex; flex:none;"></span>{{ e.pend }}</span>
+                <span style="flex:none; border-radius:8px; border:1px solid {{ e.ctaBd }}; background:{{ e.ctaBg }}; padding:6px 11px; font:500 12px 'Geist',sans-serif; color:{{ e.ctaFg }};">{{ e.cta }}</span>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+      </sc-if>
+
+      <!-- ══════════ 2 · EMBARQUE (detalle) ══════════ -->
+      <sc-if value="{{ esEmbDet }}">
+      <section data-screen-label="Embarque · detalle" style="margin:0 auto; max-width:1180px;">
+        <a href="#" onClick="{{ irEmbLista }}" style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:#9099ab;"><span data-icon="arrow-left" data-size="14" style="display:inline-flex;"></span>Embarques</a>
+
+        <div style="margin-top:10px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px;">
+          <div style="min-width:0;">
+            <div style="display:flex; align-items:center; gap:11px;">
+              <h1 style="margin:0; font:600 25px 'Geist Mono',monospace; letter-spacing:-0.035em;">MSCU-2026-0512</h1>
+              <span style="border-radius:9999px; border:1px solid rgba(18,183,106,0.4); background:rgba(18,183,106,0.14); padding:3px 10px; font:500 11.5px 'Geist',sans-serif; color:#32d583;">Arribado</span>
+            </div>
+            <p style="margin:7px 0 0; display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:12.5px; color:#9099ab;">
+              <span style="display:inline-flex; align-items:center; gap:6px;"><span data-icon="anchor" data-size="13" style="display:inline-flex;"></span>Port of Long Beach → Puerto de Iquique</span>
+              <span style="color:#3e4658;">·</span><span>Mediterranean Shipping Company</span>
+              <span style="color:#3e4658;">·</span><span style="font-family:'Geist Mono',monospace; letter-spacing:-0.02em;">4 vehículos</span>
+            </p>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" onClick="{{ abrirAsignar }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #3e4658; background:#232936; padding:8px 13px; font:500 12.5px 'Geist',sans-serif; color:#c8cfdb;" style-hover="color:#f5f7fa;"><span data-icon="plus" data-size="14" style="display:inline-flex;"></span>Sumar vehículo</button>
+            <button type="button" style="cursor:pointer; display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #3e4658; background:#232936; padding:8px 13px; font:500 12.5px 'Geist',sans-serif; color:#c8cfdb;" style-hover="color:#f5f7fa;"><span data-icon="pencil" data-size="13" style="display:inline-flex;"></span>Editar datos</button>
+          </div>
+        </div>
+
+        <div style="margin-top:18px; border-radius:16px; border:1px solid #313847; background:#232936; overflow:hidden;">
+          <div style="display:grid; grid-template-columns:repeat(4,1fr); padding:20px 22px 4px;">
+            <sc-for list="{{ pasosEmb }}" as="p" hint-placeholder-count="4">
+              <div style="position:relative; padding-right:10px;">
+                <span style="position:absolute; top:11px; left:22px; right:0; height:2px; background:{{ p.line }};"></span>
+                <div style="position:relative; display:flex; height:24px; width:24px; align-items:center; justify-content:center; border-radius:9999px; border:2px solid {{ p.ring }}; background:{{ p.fill }}; color:{{ p.icon }};">
+                  <span data-icon="{{ p.ico }}" data-size="12" style="display:inline-flex;"></span>
+                </div>
+                <p style="margin:10px 0 0; font:500 12.5px 'Geist',sans-serif; color:{{ p.fg }};">{{ p.label }}</p>
+                <p style="margin:3px 0 0; font:400 11px 'Geist Mono',monospace; letter-spacing:-0.02em; color:{{ p.dateFg }};">{{ p.fecha }}</p>
+              </div>
+            </sc-for>
+          </div>
+          <div style="margin-top:16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; border-top:1px solid #2b3240; background:#1f2532; padding:15px 22px;">
+            <div style="min-width:0;">
+              <p style="margin:0; display:flex; align-items:center; gap:7px; font:600 14.5px 'Geist',sans-serif; color:#f5f7fa;"><span data-icon="arrow-right-circle" data-size="15" style="display:inline-flex; color:#7592ff;"></span>Avanzar los que ya pueden</p>
+              <p style="margin:5px 0 0; font-size:12.5px; color:#9099ab;">2 de 4 pueden pasar de fase hoy. 1 espera un documento, 1 ya está en Bolivia.</p>
+            </div>
+            <button type="button" onClick="{{ seleccionarListos }}" style="cursor:pointer; flex:none; display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #465fff; background:#465fff; padding:9px 15px; font:500 13px 'Geist',sans-serif; color:#fff;">Marcar los 2 listos<span data-icon="arrow-right" data-size="15" style="display:inline-flex;"></span></button>
+          </div>
+        </div>
+
+        <div style="margin-top:16px; display:grid; gap:16px; grid-template-columns:minmax(0,1fr) 316px;">
+
+          <div style="border-radius:14px; border:1px solid #313847; background:#232936; overflow:hidden;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 16px 12px;">
+              <h2 style="margin:0; font:600 13.5px 'Geist',sans-serif;">Vehículos del embarque</h2>
+              <div style="display:flex; gap:7px;">
+                <button type="button" onClick="{{ abrirFlete }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; border-radius:8px; border:1px solid #3e4658; background:#1f2532; padding:6px 11px; font:500 12px 'Geist',sans-serif; color:#c8cfdb;" style-hover="color:#f5f7fa;"><span data-icon="banknote" data-size="13" style="display:inline-flex;"></span>Prorratear flete</button>
+                <button type="button" onClick="{{ abrirDocComun }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; border-radius:8px; border:1px solid #3e4658; background:#1f2532; padding:6px 11px; font:500 12px 'Geist',sans-serif; color:#c8cfdb;" style-hover="color:#f5f7fa;"><span data-icon="file-up" data-size="13" style="display:inline-flex;"></span>Documento común</button>
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns:26px minmax(0,1.4fr) minmax(0,1.3fr) minmax(0,1.5fr); gap:10px; border-bottom:1px solid #2b3240; padding:0 16px 8px; font:500 10.5px 'Geist',sans-serif; letter-spacing:0.09em; text-transform:uppercase; color:#9099ab;">
+              <span></span><span>Vehículo</span><span>Fase actual</span><span>Qué falta / a dónde va</span>
+            </div>
+            <sc-for list="{{ vehEmb }}" as="v" hint-placeholder-count="4">
+              <div onClick="{{ v.onToggle }}" style="cursor:pointer; display:grid; grid-template-columns:26px minmax(0,1.4fr) minmax(0,1.3fr) minmax(0,1.5fr); gap:10px; align-items:center; border-bottom:1px solid #262d3a; background:{{ v.rowBg }}; padding:11px 16px;" style-hover="background:#262d3a;">
+                <span style="display:flex; height:17px; width:17px; align-items:center; justify-content:center; border-radius:5px; border:1.5px solid {{ v.boxBd }}; background:{{ v.boxBg }}; color:#fff;"><span data-icon="{{ v.boxIco }}" data-size="11" style="display:inline-flex;"></span></span>
+                <div style="min-width:0;">
+                  <p style="margin:0; font:500 13px 'Geist',sans-serif; color:#f5f7fa;">{{ v.name }}</p>
+                  <p style="margin:2px 0 0; font:400 11px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">{{ v.lot }}</p>
+                </div>
+                <div style="min-width:0; display:flex; align-items:center; gap:7px;">
+                  <span style="flex:none; display:block; height:7px; width:7px; border-radius:9999px; background:{{ v.faseDot }};"></span>
+                  <span style="min-width:0; font-size:12.5px; color:#c8cfdb; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ v.fase }}</span>
+                </div>
+                <div style="min-width:0; display:flex; align-items:center; gap:7px;">
+                  <span data-icon="{{ v.faltaIco }}" data-size="13" style="display:inline-flex; flex:none; color:{{ v.faltaFg }};"></span>
+                  <span style="min-width:0; font-size:12.5px; color:{{ v.faltaFg }};">{{ v.falta }}</span>
+                </div>
+              </div>
+            </sc-for>
+            <sc-if value="{{ hayselEmb }}">
+              <div style="position:sticky; bottom:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; background:#1b2231; border-top:1px solid #3a4256; padding:11px 16px;">
+                <span style="font:500 12.5px 'Geist',sans-serif; color:#c8cfdb;">{{ selEmbTexto }}</span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <button type="button" style="cursor:pointer; border-radius:8px; border:1px solid #3e4658; background:#232936; padding:7px 11px; font:500 12px 'Geist',sans-serif; color:#c8cfdb;">Documento</button>
+                  <button type="button" style="cursor:pointer; border-radius:8px; border:1px solid #3e4658; background:#232936; padding:7px 11px; font:500 12px 'Geist',sans-serif; color:#c8cfdb;">Gasto</button>
+                  <button type="button" onClick="{{ abrirAvanzar }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:7px; border-radius:8px; border:1px solid #465fff; background:#465fff; padding:7px 13px; font:500 12.5px 'Geist',sans-serif; color:#fff;">{{ selEmbCta }}<span data-icon="arrow-right" data-size="14" style="display:inline-flex;"></span></button>
+                </div>
+              </div>
+            </sc-if>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div style="border-radius:14px; border:1px solid #313847; background:#232936; padding:15px 16px;">
+              <h2 style="margin:0 0 12px; font:600 10.5px 'Geist',sans-serif; letter-spacing:0.1em; text-transform:uppercase; color:#9099ab;">Sigue en aduana</h2>
+              <div onClick="{{ irDuiA }}" style="cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:10px; border-radius:10px; border:1px solid #313847; background:#1f2532; padding:11px 12px;" style-hover="border-color:#465fff;">
+                <div style="min-width:0;">
+                  <p style="margin:0; font:500 13px 'Geist Mono',monospace; letter-spacing:-0.03em; color:#f5f7fa;">2026-C-104588</p>
+                  <p style="margin:3px 0 0; font-size:11.5px; color:#9099ab;">1 vehículo · tributos pagados</p>
+                </div>
+                <span data-icon="chevron-right" data-size="16" style="display:inline-flex; flex:none; color:#9099ab;"></span>
+              </div>
+              <div style="margin-top:8px; display:flex; align-items:center; justify-content:space-between; gap:10px; border-radius:10px; border:1px dashed #3a4256; padding:11px 12px;">
+                <div style="min-width:0;">
+                  <p style="margin:0; font:500 12.5px 'Geist',sans-serif; color:#c8cfdb;">3 sin declaración</p>
+                  <p style="margin:3px 0 0; font-size:11.5px; color:#9099ab;">Se asignan al llegar a Bolivia</p>
+                </div>
+                <button type="button" style="cursor:pointer; flex:none; border-radius:8px; border:1px solid #3e4658; background:#232936; padding:5px 10px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;">Asignar</button>
+              </div>
+            </div>
+
+            <div style="border-radius:14px; border:1px solid #313847; background:#232936; padding:15px 16px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                <h2 style="margin:0; font:600 10.5px 'Geist',sans-serif; letter-spacing:0.1em; text-transform:uppercase; color:#9099ab;">Datos del embarque</h2>
+                <button type="button" style="cursor:pointer; border:0; background:transparent; padding:0; font:500 11.5px 'Geist',sans-serif; color:#7592ff;">Editar</button>
+              </div>
+              <div style="margin-top:12px; display:grid; grid-template-columns:1fr 1fr; gap:12px 10px;">
+                <div><p style="margin:0; font-size:11px; color:#9099ab;">Salida (ETD)</p><p style="margin:3px 0 0; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em;">17 ago 2026</p></div>
+                <div><p style="margin:0; font-size:11px; color:#9099ab;">Llegada (ETA)</p><p style="margin:3px 0 0; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em;">10 sep 2026</p></div>
+                <div><p style="margin:0; font-size:11px; color:#9099ab;">Arribo real</p><p style="margin:3px 0 0; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#32d583;">07 sep 2026</p></div>
+                <div><p style="margin:0; font-size:11px; color:#9099ab;">Flete prorrateado</p><p style="margin:3px 0 0; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em;">$4.720</p></div>
+              </div>
+              <p style="margin:13px 0 0; border-top:1px solid #2b3240; padding-top:11px; font-size:12px; line-height:1.5; color:#9099ab;">Llegó 3 días antes de la ETA. Contenedor descargado en Iquique.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+      </sc-if>
+
+      <!-- ══════════ 3 · DECLARACIONES (lista) ══════════ -->
+      <sc-if value="{{ esDuiLista }}">
+      <section data-screen-label="Declaraciones · lista" style="margin:0 auto; max-width:1180px;">
+        <div style="display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:16px;">
+          <div>
+            <h1 style="margin:0; font:600 26px 'Geist',sans-serif; letter-spacing:-0.02em;">Declaraciones</h1>
+            <p style="margin:6px 0 0; font-size:13px; color:#9099ab;">6 declaraciones · <span style="color:#f97066;">1 con tributos vencidos hoy</span></p>
+          </div>
+          <button type="button" style="cursor:pointer; display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #465fff; background:#465fff; padding:9px 15px; font:500 13px 'Geist',sans-serif; color:#fff;"><span data-icon="plus" data-size="15" style="display:inline-flex;"></span>Nueva declaración</button>
+        </div>
+
+        <div style="margin-top:18px; display:grid; gap:8px; grid-template-columns:repeat(5,1fr);">
+          <sc-for list="{{ tilesDui }}" as="t" hint-placeholder-count="5">
+            <button type="button" onClick="{{ t.on }}" style="cursor:pointer; text-align:left; position:relative; border-radius:12px; border:1px solid {{ t.bd }}; background:{{ t.bg }}; padding:12px 13px;" style-hover="border-color:#3e4658;">
+              <span style="position:absolute; top:12px; right:12px; font:500 9.5px 'Geist Mono',monospace; color:#8a93a3;">{{ t.paso }}</span>
+              <span style="font:600 19px 'Geist Mono',monospace; letter-spacing:-0.03em; line-height:1; color:{{ t.fg }};">{{ t.n }}</span>
+              <p style="margin:7px 0 0; font-size:11.5px; line-height:1.35; color:#9099ab;">{{ t.label }}</p>
+            </button>
+          </sc-for>
+        </div>
+
+        <div style="margin-top:16px; display:flex; gap:10px;">
+          <div style="display:flex; flex:1; align-items:center; gap:9px; border-radius:9px; border:1px solid #313847; background:#1b202b; padding:9px 13px;">
+            <span data-icon="search" data-size="15" style="display:inline-flex; color:#9099ab;"></span>
+            <span style="font-size:13px; color:#9099ab;">Buscar por número de DUI, despachante o lote…</span>
+          </div>
+          <button type="button" style="cursor:pointer; display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #3e4658; background:#232936; padding:9px 14px; font:500 13px 'Geist',sans-serif; color:#c8cfdb;"><span data-icon="sliders-horizontal" data-size="15" style="display:inline-flex;"></span>Filtros</button>
+        </div>
+
+        <div style="margin-top:14px; border-radius:14px; border:1px solid #313847; background:#232936; overflow:hidden;">
+          <div style="display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1.1fr) 130px minmax(0,1.25fr) 128px; gap:12px; border-bottom:1px solid #2b3240; padding:12px 18px; font:500 10.5px 'Geist',sans-serif; letter-spacing:0.09em; text-transform:uppercase; color:#9099ab;">
+            <span>Declaración</span><span>Despachante</span><span>Vehículos</span><span>En qué paso está</span><span style="text-align:right;">Plazo</span>
+          </div>
+          <sc-for list="{{ duis }}" as="d" hint-placeholder-count="6">
+            <div onClick="{{ d.onOpen }}" style="cursor:pointer; display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1.1fr) 130px minmax(0,1.25fr) 128px; gap:12px; align-items:center; border-bottom:1px solid #262d3a; padding:13px 18px;" style-hover="background:#262d3a;">
+              <div style="min-width:0;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span style="font:500 13.5px 'Geist Mono',monospace; letter-spacing:-0.03em; color:{{ d.duiFg }};">{{ d.dui }}</span>
+                  <span style="flex:none; display:inline-flex; align-items:center; gap:5px; border-radius:9999px; border:1px solid {{ d.aforoBd }}; background:{{ d.aforoBg }}; padding:1px 8px; font:500 10.5px 'Geist',sans-serif; color:{{ d.aforoFg }};"><span style="display:block; height:5px; width:5px; border-radius:9999px; background:{{ d.aforoDot }};"></span>{{ d.aforo }}</span>
+                </div>
+                <p style="margin:3px 0 0; font-size:11.5px; color:#9099ab;">{{ d.recinto }}</p>
+              </div>
+              <span style="min-width:0; font-size:12.5px; color:#c8cfdb; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ d.broker }}</span>
+              <div style="display:flex; align-items:center; gap:7px;">
+                <span style="font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#c8cfdb;">{{ d.veh }}</span>
+                <span style="font-size:11.5px; color:#9099ab;">{{ d.vehHint }}</span>
+              </div>
+              <div style="min-width:0;">
+                <div style="display:flex; align-items:center; gap:4px;">
+                  <span style="height:5px; flex:1; border-radius:9999px; background:{{ d.p1 }};"></span>
+                  <span style="height:5px; flex:1; border-radius:9999px; background:{{ d.p2 }};"></span>
+                  <span style="height:5px; flex:1; border-radius:9999px; background:{{ d.p3 }};"></span>
+                  <span style="height:5px; flex:1; border-radius:9999px; background:{{ d.p4 }};"></span>
+                  <span style="height:5px; flex:1; border-radius:9999px; background:{{ d.p5 }};"></span>
+                </div>
+                <p style="margin:6px 0 0; font-size:11.5px; color:{{ d.pasoFg }};">{{ d.paso }}</p>
+              </div>
+              <div style="text-align:right;">
+                <p style="margin:0; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:{{ d.plazoFg }};">{{ d.plazo }}</p>
+                <p style="margin:3px 0 0; font-size:11px; color:#9099ab;">{{ d.plazoHint }}</p>
+              </div>
+            </div>
+          </sc-for>
+          <div style="display:flex; align-items:center; gap:9px; padding:12px 18px; font-size:12px; color:#9099ab;">
+            <span data-icon="info" data-size="14" style="display:inline-flex;"></span>
+            El canal de aforo lo pone la aduana, no se elige acá. Rojo significa revisión física: sumá dos o tres días al plazo.
+          </div>
+        </div>
+      </section>
+      </sc-if>
+
+      <!-- ══════════ 4A · DECLARACIÓN (detalle, variante A) ══════════ -->
+      <sc-if value="{{ esDuiA }}">
+      <section data-screen-label="Declaración · detalle A" style="margin:0 auto; max-width:1180px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+          <a href="#" onClick="{{ irDuiLista }}" style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:#9099ab;"><span data-icon="arrow-left" data-size="14" style="display:inline-flex;"></span>Declaraciones</a>
+          <span style="border-radius:7px; border:1px solid #3a4256; background:#1f2532; padding:3px 9px; font:500 10.5px 'Geist',sans-serif; letter-spacing:0.06em; color:#9099ab;">VARIANTE A · riel horizontal</span>
+        </div>
+
+        <div style="margin-top:10px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px;">
+          <div style="min-width:0;">
+            <div style="display:flex; align-items:center; gap:11px;">
+              <h1 style="margin:0; font:600 25px 'Geist Mono',monospace; letter-spacing:-0.035em;">2026-C-104588</h1>
+              <span style="display:inline-flex; align-items:center; gap:6px; border-radius:9999px; border:1px solid rgba(18,183,106,0.4); background:rgba(18,183,106,0.14); padding:3px 10px; font:500 11.5px 'Geist',sans-serif; color:#32d583;"><span style="display:block; height:6px; width:6px; border-radius:9999px; background:#12b76a;"></span>Aforo verde</span>
+            </div>
+            <p style="margin:7px 0 0; display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:12.5px; color:#9099ab;">
+              <span>Aduanera del Sur SRL</span><span style="color:#3e4658;">·</span><span>Recinto ALBO Santa Cruz</span><span style="color:#3e4658;">·</span><span style="font-family:'Geist Mono',monospace; letter-spacing:-0.02em;">2 vehículos</span>
+            </p>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" onClick="{{ abrirAsignar }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #3e4658; background:#232936; padding:8px 13px; font:500 12.5px 'Geist',sans-serif; color:#c8cfdb;" style-hover="color:#f5f7fa;"><span data-icon="plus" data-size="14" style="display:inline-flex;"></span>Sumar vehículo</button>
+            <button type="button" style="cursor:pointer; display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #3e4658; background:#232936; padding:8px 13px; font:500 12.5px 'Geist',sans-serif; color:#c8cfdb;" style-hover="color:#f5f7fa;"><span data-icon="pencil" data-size="13" style="display:inline-flex;"></span>Editar datos</button>
+          </div>
+        </div>
+
+        <div style="margin-top:18px; border-radius:16px; border:1px solid #313847; background:#232936; overflow:hidden;">
+          <div style="display:grid; grid-template-columns:repeat(5,1fr); padding:20px 22px 4px;">
+            <sc-for list="{{ pasosDui }}" as="p" hint-placeholder-count="5">
+              <div style="position:relative; padding-right:10px;">
+                <span style="position:absolute; top:11px; left:22px; right:0; height:2px; background:{{ p.line }};"></span>
+                <div style="position:relative; display:flex; height:24px; width:24px; align-items:center; justify-content:center; border-radius:9999px; border:2px solid {{ p.ring }}; background:{{ p.fill }}; color:{{ p.icon }};">
+                  <span data-icon="{{ p.ico }}" data-size="12" style="display:inline-flex;"></span>
+                </div>
+                <p style="margin:10px 0 0; font:500 12.5px 'Geist',sans-serif; color:{{ p.fg }};">{{ p.label }}</p>
+                <p style="margin:3px 0 0; font:400 11px 'Geist Mono',monospace; letter-spacing:-0.02em; color:{{ p.dateFg }};">{{ p.fecha }}</p>
+              </div>
+            </sc-for>
+          </div>
+          <div style="margin-top:16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; border-top:1px solid #2b3240; background:#1f2532; padding:15px 22px;">
+            <div style="min-width:0;">
+              <p style="margin:0; display:flex; align-items:center; gap:7px; font:600 14.5px 'Geist',sans-serif; color:#f5f7fa;"><span data-icon="flag" data-size="15" style="display:inline-flex; color:#7592ff;"></span>Cerrar la declaración</p>
+              <p style="margin:5px 0 0; font-size:12.5px; color:#9099ab;">Tributos pagados el 14 ago. 1 de 2 vehículos puede salir de nacionalización; al Prius le falta el comprobante.</p>
+            </div>
+            <button type="button" onClick="{{ abrirAvanzar }}" style="cursor:pointer; flex:none; display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #465fff; background:#465fff; padding:9px 15px; font:500 13px 'Geist',sans-serif; color:#fff;">Cerrar DUI<span data-icon="arrow-right" data-size="15" style="display:inline-flex;"></span></button>
+          </div>
+        </div>
+
+        <div style="margin-top:16px; display:grid; gap:16px; grid-template-columns:minmax(0,1fr) 316px;">
+          <div style="border-radius:14px; border:1px solid #313847; background:#232936; overflow:hidden;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 16px 12px;">
+              <h2 style="margin:0; font:600 13.5px 'Geist',sans-serif;">Vehículos amparados</h2>
+              <button type="button" onClick="{{ abrirPago }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; border-radius:8px; border:1px solid #3e4658; background:#1f2532; padding:6px 11px; font:500 12px 'Geist',sans-serif; color:#c8cfdb;" style-hover="color:#f5f7fa;"><span data-icon="receipt" data-size="13" style="display:inline-flex;"></span>Registrar pago</button>
+            </div>
+            <div style="display:grid; grid-template-columns:26px minmax(0,1.4fr) minmax(0,1.2fr) minmax(0,1.4fr); gap:10px; border-bottom:1px solid #2b3240; padding:0 16px 8px; font:500 10.5px 'Geist',sans-serif; letter-spacing:0.09em; text-transform:uppercase; color:#9099ab;">
+              <span></span><span>Vehículo</span><span>Tributos</span><span>Qué falta</span>
+            </div>
+            <sc-for list="{{ vehDui }}" as="v" hint-placeholder-count="2">
+              <div onClick="{{ v.onToggle }}" style="cursor:pointer; display:grid; grid-template-columns:26px minmax(0,1.4fr) minmax(0,1.2fr) minmax(0,1.4fr); gap:10px; align-items:center; border-bottom:1px solid #262d3a; background:{{ v.rowBg }}; padding:11px 16px;" style-hover="background:#262d3a;">
+                <span style="display:flex; height:17px; width:17px; align-items:center; justify-content:center; border-radius:5px; border:1.5px solid {{ v.boxBd }}; background:{{ v.boxBg }}; color:#fff;"><span data-icon="{{ v.boxIco }}" data-size="11" style="display:inline-flex;"></span></span>
+                <div style="min-width:0;">
+                  <p style="margin:0; font:500 13px 'Geist',sans-serif; color:#f5f7fa;">{{ v.name }}</p>
+                  <p style="margin:2px 0 0; font:400 11px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">{{ v.lot }} · {{ v.emb }}</p>
+                </div>
+                <div style="min-width:0;">
+                  <p style="margin:0; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:{{ v.tribFg }};">{{ v.trib }}</p>
+                  <p style="margin:2px 0 0; font-size:11px; color:#9099ab;">{{ v.tribHint }}</p>
+                </div>
+                <div style="min-width:0; display:flex; align-items:center; gap:7px;">
+                  <span data-icon="{{ v.faltaIco }}" data-size="13" style="display:inline-flex; flex:none; color:{{ v.faltaFg }};"></span>
+                  <span style="min-width:0; font-size:12.5px; color:{{ v.faltaFg }};">{{ v.falta }}</span>
+                </div>
+              </div>
+            </sc-for>
+            <sc-if value="{{ hayselDui }}">
+              <div style="position:sticky; bottom:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; background:#1b2231; border-top:1px solid #3a4256; padding:11px 16px;">
+                <span style="font:500 12.5px 'Geist',sans-serif; color:#c8cfdb;">{{ selDuiTexto }}</span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <button type="button" onClick="{{ abrirPago }}" style="cursor:pointer; border-radius:8px; border:1px solid #3e4658; background:#232936; padding:7px 11px; font:500 12px 'Geist',sans-serif; color:#c8cfdb;">Cargar tributos</button>
+                  <button type="button" onClick="{{ abrirAvanzar }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:7px; border-radius:8px; border:1px solid #465fff; background:#465fff; padding:7px 13px; font:500 12.5px 'Geist',sans-serif; color:#fff;">{{ selDuiCta }}<span data-icon="arrow-right" data-size="14" style="display:inline-flex;"></span></button>
+                </div>
+              </div>
+            </sc-if>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div style="border-radius:14px; border:1px solid #313847; background:#232936; padding:15px 16px;">
+              <h2 style="margin:0 0 12px; font:600 10.5px 'Geist',sans-serif; letter-spacing:0.1em; text-transform:uppercase; color:#9099ab;">Vienen de</h2>
+              <div onClick="{{ irEmbDet }}" style="cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:10px; border-radius:10px; border:1px solid #313847; background:#1f2532; padding:11px 12px;" style-hover="border-color:#465fff;">
+                <div style="min-width:0;">
+                  <p style="margin:0; font:500 13px 'Geist Mono',monospace; letter-spacing:-0.03em; color:#f5f7fa;">MSCU-2026-0512</p>
+                  <p style="margin:3px 0 0; font-size:11.5px; color:#9099ab;">1 vehículo · arribó 07 sep</p>
+                </div>
+                <span data-icon="chevron-right" data-size="16" style="display:inline-flex; flex:none; color:#9099ab;"></span>
+              </div>
+              <div style="margin-top:8px; display:flex; align-items:center; justify-content:space-between; gap:10px; border-radius:10px; border:1px solid #313847; background:#1f2532; padding:11px 12px;" style-hover="border-color:#465fff;">
+                <div style="min-width:0;">
+                  <p style="margin:0; font:500 13px 'Geist Mono',monospace; letter-spacing:-0.03em; color:#f5f7fa;">HLCU-2026-1120</p>
+                  <p style="margin:3px 0 0; font-size:11.5px; color:#9099ab;">1 vehículo · arribó 21 ago</p>
+                </div>
+                <span data-icon="chevron-right" data-size="16" style="display:inline-flex; flex:none; color:#9099ab;"></span>
+              </div>
+            </div>
+
+            <div style="border-radius:14px; border:1px solid #313847; background:#232936; padding:15px 16px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                <h2 style="margin:0; font:600 10.5px 'Geist',sans-serif; letter-spacing:0.1em; text-transform:uppercase; color:#9099ab;">Datos de la declaración</h2>
+                <button type="button" style="cursor:pointer; border:0; background:transparent; padding:0; font:500 11.5px 'Geist',sans-serif; color:#7592ff;">Editar</button>
+              </div>
+              <div style="margin-top:12px; display:grid; grid-template-columns:1fr 1fr; gap:12px 10px;">
+                <div><p style="margin:0; font-size:11px; color:#9099ab;">Aceptación</p><p style="margin:3px 0 0; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em;">12 jul 2026</p></div>
+                <div><p style="margin:0; font-size:11px; color:#9099ab;">Plazo de tributos</p><p style="margin:3px 0 0; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em;">15 jul 2026</p></div>
+                <div><p style="margin:0; font-size:11px; color:#9099ab;">Pagado</p><p style="margin:3px 0 0; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#32d583;">14 ago 2026</p></div>
+                <div><p style="margin:0; font-size:11px; color:#9099ab;">Tributos</p><p style="margin:3px 0 0; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em;">$6.428</p></div>
+              </div>
+              <p style="margin:13px 0 0; border-top:1px solid #2b3240; padding-top:11px; font-size:12px; line-height:1.5; color:#9099ab;">Canal verde, salió el mismo día.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+      </sc-if>
+
+      <!-- ══════════ 4B · DECLARACIÓN (detalle, variante B) ══════════ -->
+      <sc-if value="{{ esDuiB }}">
+      <section data-screen-label="Declaración · detalle B" style="margin:0 auto; max-width:1180px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+          <a href="#" onClick="{{ irDuiLista }}" style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:#9099ab;"><span data-icon="arrow-left" data-size="14" style="display:inline-flex;"></span>Declaraciones</a>
+          <span style="border-radius:7px; border:1px solid #3a4256; background:#1f2532; padding:3px 9px; font:500 10.5px 'Geist',sans-serif; letter-spacing:0.06em; color:#9099ab;">VARIANTE B · expediente vertical</span>
+        </div>
+
+        <div style="margin-top:10px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px;">
+          <div style="min-width:0;">
+            <div style="display:flex; align-items:center; gap:11px;">
+              <h1 style="margin:0; font:600 25px 'Geist Mono',monospace; letter-spacing:-0.035em;">2026-C-104588</h1>
+              <span style="display:inline-flex; align-items:center; gap:6px; border-radius:9999px; border:1px solid rgba(18,183,106,0.4); background:rgba(18,183,106,0.14); padding:3px 10px; font:500 11.5px 'Geist',sans-serif; color:#32d583;"><span style="display:block; height:6px; width:6px; border-radius:9999px; background:#12b76a;"></span>Aforo verde</span>
+            </div>
+            <p style="margin:7px 0 0; font-size:12.5px; color:#9099ab;">Aduanera del Sur SRL · Recinto ALBO Santa Cruz · 2 vehículos de 2 embarques</p>
+          </div>
+          <button type="button" style="cursor:pointer; display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #3e4658; background:#232936; padding:8px 13px; font:500 12.5px 'Geist',sans-serif; color:#c8cfdb;" style-hover="color:#f5f7fa;"><span data-icon="pencil" data-size="13" style="display:inline-flex;"></span>Editar datos</button>
+        </div>
+
+        <div style="margin-top:18px; display:grid; gap:16px; grid-template-columns:300px minmax(0,1fr);">
+
+          <div style="border-radius:14px; border:1px solid #313847; background:#232936; padding:16px 16px 8px;">
+            <h2 style="margin:0 0 4px; font:600 10.5px 'Geist',sans-serif; letter-spacing:0.1em; text-transform:uppercase; color:#9099ab;">Trámite</h2>
+            <p style="margin:0 0 14px; font-size:11.5px; color:#9099ab;">Paso 4 de 5 · abierta hace 34 d</p>
+            <sc-for list="{{ pasosDuiB }}" as="p" hint-placeholder-count="5">
+              <div style="position:relative; display:flex; gap:12px; padding-bottom:16px;">
+                <span style="position:absolute; top:22px; bottom:0; left:10px; width:2px; background:{{ p.line }};"></span>
+                <div style="position:relative; z-index:1; flex:none; display:flex; height:22px; width:22px; align-items:center; justify-content:center; border-radius:9999px; border:2px solid {{ p.ring }}; background:{{ p.fill }}; color:{{ p.icon }};">
+                  <span data-icon="{{ p.ico }}" data-size="11" style="display:inline-flex;"></span>
+                </div>
+                <div style="min-width:0; padding-top:1px;">
+                  <p style="margin:0; font:500 13px 'Geist',sans-serif; color:{{ p.fg }};">{{ p.label }}</p>
+                  <p style="margin:3px 0 0; font-size:11.5px; line-height:1.45; color:{{ p.subFg }};">{{ p.sub }}</p>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div style="border-radius:14px; border:1px solid rgba(70,95,255,0.45); background:linear-gradient(180deg,#242a3d 0%,#232936 60%); padding:18px 20px;">
+              <p style="margin:0; display:flex; align-items:center; gap:7px; font:600 10.5px 'Geist',sans-serif; letter-spacing:0.1em; text-transform:uppercase; color:#7592ff;"><span data-icon="flag" data-size="13" style="display:inline-flex;"></span>Paso actual · cerrar la declaración</p>
+              <p style="margin:11px 0 0; font:600 17px 'Geist',sans-serif; letter-spacing:-0.01em;">1 de 2 vehículos puede salir de nacionalización</p>
+              <p style="margin:7px 0 0; font-size:13px; line-height:1.55; color:#c8cfdb;">Los tributos se pagaron el 14 ago ($6.428). Al Toyota Prius le falta cargar el comprobante de pago: sin eso no sale de la fase.</p>
+              <div style="margin-top:15px; display:flex; flex-wrap:wrap; gap:9px;">
+                <button type="button" onClick="{{ abrirAvanzar }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #465fff; background:#465fff; padding:9px 15px; font:500 13px 'Geist',sans-serif; color:#fff;">Cerrar DUI con 1 vehículo<span data-icon="arrow-right" data-size="15" style="display:inline-flex;"></span></button>
+                <button type="button" onClick="{{ abrirDocComun }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #3e4658; background:#232936; padding:9px 14px; font:500 13px 'Geist',sans-serif; color:#c8cfdb;" style-hover="color:#f5f7fa;"><span data-icon="upload" data-size="14" style="display:inline-flex;"></span>Subir el comprobante</button>
+              </div>
+            </div>
+
+            <div style="border-radius:14px; border:1px solid #313847; background:#232936; overflow:hidden;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 16px 12px;">
+                <h2 style="margin:0; font:600 13.5px 'Geist',sans-serif;">Vehículos amparados</h2>
+                <span style="font-size:11.5px; color:#9099ab;">$6.428 en tributos · 2 embarques</span>
+              </div>
+              <sc-for list="{{ vehDuiB }}" as="v" hint-placeholder-count="2">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; border-top:1px solid #262d3a; padding:13px 16px;" style-hover="background:#262d3a;">
+                  <div style="min-width:0; display:flex; align-items:center; gap:11px;">
+                    <span style="flex:none; display:flex; height:30px; width:30px; align-items:center; justify-content:center; border-radius:9px; background:{{ v.iconBg }}; color:{{ v.iconFg }};"><span data-icon="{{ v.ico }}" data-size="15" style="display:inline-flex;"></span></span>
+                    <div style="min-width:0;">
+                      <p style="margin:0; font:500 13.5px 'Geist',sans-serif;">{{ v.name }}</p>
+                      <p style="margin:2px 0 0; font:400 11.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">{{ v.lot }} · {{ v.emb }}</p>
+                    </div>
+                  </div>
+                  <div style="flex:none; text-align:right;">
+                    <p style="margin:0; font:500 12.5px 'Geist',sans-serif; color:{{ v.estadoFg }};">{{ v.estado }}</p>
+                    <p style="margin:3px 0 0; font:400 11.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">{{ v.monto }}</p>
+                  </div>
+                </div>
+              </sc-for>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; border-top:1px solid #2b3240; background:#1f2532; padding:11px 16px;">
+                <button type="button" onClick="{{ abrirAsignar }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; border:0; background:transparent; padding:0; font:500 12px 'Geist',sans-serif; color:#7592ff;"><span data-icon="plus" data-size="13" style="display:inline-flex;"></span>Sumar vehículo</button>
+                <button type="button" onClick="{{ abrirPago }}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; border-radius:8px; border:1px solid #3e4658; background:#232936; padding:6px 11px; font:500 12px 'Geist',sans-serif; color:#c8cfdb;"><span data-icon="receipt" data-size="13" style="display:inline-flex;"></span>Registrar pago</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      </sc-if>
+
+      <!-- ══════════ 5 · VEHÍCULO (detalle) ══════════ -->
+      <sc-if value="{{ esVeh }}">
+      <section data-screen-label="Vehículo · detalle" style="margin:0 auto; max-width:1180px;">
+        <a href="#" onClick="{{ irEmbDet }}" style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:#9099ab;"><span data-icon="arrow-left" data-size="14" style="display:inline-flex;"></span>MSCU-2026-0512</a>
+
+        <div style="margin-top:10px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px;">
+          <div style="min-width:0;">
+            <div style="display:flex; align-items:center; gap:11px;">
+              <h1 style="margin:0; font:600 25px 'Geist',sans-serif; letter-spacing:-0.02em;">Toyota Prius</h1>
+              <span style="border-radius:7px; border:1px solid #3a4256; background:#1f2532; padding:2px 8px; font:500 11.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#c8cfdb;">56008631</span>
+            </div>
+            <p style="margin:7px 0 0; font-size:12.5px; color:#9099ab;">2021 · VIN JTDKARFU8M3<span style="color:#9099ab;">…</span>  · Ficha comercial de Marcela Vaca</p>
+          </div>
+          <button type="button" style="cursor:pointer; display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #3e4658; background:#232936; padding:8px 13px; font:500 12.5px 'Geist',sans-serif; color:#c8cfdb;" style-hover="color:#f5f7fa;"><span data-icon="repeat" data-size="14" style="display:inline-flex;"></span>Mover a otra fase</button>
+        </div>
+
+        <div style="margin-top:16px; display:grid; gap:16px; grid-template-columns:minmax(0,1fr) 320px; align-items:start;">
+
+          <div style="display:flex; flex-direction:column; gap:14px;">
+
+            <div style="border-radius:16px; border:1px solid rgba(70,95,255,0.45); background:linear-gradient(180deg,#242a3d 0%,#232936 65%); padding:18px 20px 17px;">
+              <div style="display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:10px;">
+                <p style="margin:0; display:flex; align-items:center; gap:8px; font:600 17px 'Geist',sans-serif; letter-spacing:-0.01em;"><span style="display:block; height:9px; width:9px; border-radius:9999px; background:#f5a03c;"></span>En nacionalización (aduana Bolivia)</p>
+                <p style="margin:0; font:400 11.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">6 d acá · lo normal son 5</p>
+              </div>
+
+              <div style="margin-top:15px; border-radius:11px; border:1px solid #3a4256; background:#1c2130; padding:13px 14px;">
+                <p style="margin:0; font:500 12px 'Geist',sans-serif; color:#9099ab;">Para pasar a <span style="color:#f5f7fa;">RUAT en trámite</span> falta:</p>
+                <div style="margin-top:11px; display:flex; align-items:center; justify-content:space-between; gap:12px;">
+                  <span style="min-width:0; display:inline-flex; align-items:center; gap:9px; font:500 13.5px 'Geist',sans-serif; color:#f5f7fa;"><span data-icon="lock" data-size="14" style="display:inline-flex; flex:none; color:#f97066;"></span>Comprobante de pago de tributos</span>
+                  <button type="button" onClick="{{ abrirDocComun }}" style="cursor:pointer; flex:none; display:inline-flex; align-items:center; gap:6px; border-radius:8px; border:1px solid #465fff; background:#465fff; padding:7px 12px; font:500 12.5px 'Geist',sans-serif; color:#fff;"><span data-icon="upload" data-size="13" style="display:inline-flex;"></span>Subir</button>
+                </div>
+                <p style="margin:9px 0 0; font-size:11.5px; color:#9099ab;">La plata ya se pagó el 14 ago en la DUI 2026-C-104588 — falta el papel.</p>
+              </div>
+
+              <div style="margin-top:13px; display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+                <button type="button" disabled="true" style="display:inline-flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #343c4d; background:#272d3a; padding:10px 16px; font:500 13px 'Geist',sans-serif; color:#9099ab; cursor:not-allowed;">Avanzar a RUAT en trámite<span data-icon="arrow-right" data-size="15" style="display:inline-flex;"></span></button>
+                <span style="font-size:11.5px; color:#9099ab;">Se habilita solo cuando el documento esté aprobado</span>
+              </div>
+            </div>
+
+            <div style="border-radius:14px; border:1px solid #313847; background:#232936; padding:16px 18px 18px;">
+              <div style="display:flex; align-items:baseline; justify-content:space-between; gap:10px;">
+                <h2 style="margin:0; font:600 10.5px 'Geist',sans-serif; letter-spacing:0.1em; text-transform:uppercase; color:#9099ab;">El camino</h2>
+                <span style="font:400 11.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">paso 9 de 12 · 41 d en curso</span>
+              </div>
+              <div style="margin-top:16px; display:grid; grid-template-columns:auto auto auto minmax(0,1fr); gap:0 14px; align-items:start;">
+                <div>
+                  <p style="margin:0 0 9px; font:500 10px 'Geist',sans-serif; letter-spacing:0.1em; color:#8a93a3;">USA</p>
+                  <div style="display:flex; align-items:center; gap:4px;">
+                    <span style="display:block; height:9px; width:9px; border-radius:9999px; background:#12b76a;"></span><span style="display:block; height:2px; width:12px; background:#12b76a;"></span>
+                    <span style="display:block; height:9px; width:9px; border-radius:9999px; background:#12b76a;"></span><span style="display:block; height:2px; width:12px; background:#12b76a;"></span>
+                    <span style="display:block; height:9px; width:9px; border-radius:9999px; background:#12b76a;"></span>
+                  </div>
+                  <p style="margin:9px 0 0; font-size:11.5px; color:#9099ab;">3 fases ✓</p>
+                </div>
+                <div style="padding-left:8px; border-left:1px solid #2b3240;">
+                  <p style="margin:0 0 9px; font:500 10px 'Geist',sans-serif; letter-spacing:0.1em; color:#8a93a3;">MAR</p>
+                  <div style="display:flex; align-items:center; gap:4px;">
+                    <span style="display:block; height:9px; width:9px; border-radius:9999px; background:#12b76a;"></span><span style="display:block; height:2px; width:12px; background:#12b76a;"></span>
+                    <span style="display:block; height:9px; width:9px; border-radius:9999px; background:#12b76a;"></span>
+                  </div>
+                  <p style="margin:9px 0 0; font-size:11.5px; color:#9099ab;">2 fases ✓</p>
+                </div>
+                <div style="padding-left:8px; border-left:1px solid #2b3240;">
+                  <p style="margin:0 0 9px; font:500 10px 'Geist',sans-serif; letter-spacing:0.1em; color:#8a93a3;">CHILE</p>
+                  <div style="display:flex; align-items:center; gap:4px;">
+                    <span style="display:block; height:9px; width:9px; border-radius:9999px; background:#12b76a;"></span><span style="display:block; height:2px; width:12px; background:#12b76a;"></span>
+                    <span style="display:block; height:9px; width:9px; border-radius:9999px; background:#12b76a;"></span><span style="display:block; height:2px; width:12px; background:#12b76a;"></span>
+                    <span style="display:block; height:9px; width:9px; border-radius:9999px; background:#12b76a;"></span>
+                  </div>
+                  <p style="margin:9px 0 0; font-size:11.5px; color:#9099ab;">3 fases ✓</p>
+                </div>
+                <div style="padding-left:12px; border-left:1px solid #2b3240;">
+                  <p style="margin:0 0 9px; font:500 10px 'Geist',sans-serif; letter-spacing:0.1em; color:#7592ff;">BOLIVIA · ACÁ</p>
+                  <div style="display:flex; gap:6px;">
+                    <sc-for list="{{ tramoBolivia }}" as="f" hint-placeholder-count="4">
+                      <div style="flex:1; min-width:0;">
+                        <span style="display:block; height:4px; border-radius:9999px; background:{{ f.bar }};"></span>
+                        <p style="margin:7px 0 0; font-size:11px; line-height:1.35; color:{{ f.fg }};">{{ f.label }}</p>
+                      </div>
+                    </sc-for>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:grid; gap:10px; grid-template-columns:repeat(4,1fr);">
+              <sc-for list="{{ atajos }}" as="a" hint-placeholder-count="4">
+                <button type="button" onClick="{{ a.on }}" style="cursor:pointer; text-align:left; border-radius:12px; border:1px solid #313847; background:#232936; padding:13px 14px;" style-hover="border-color:#3e4658;">
+                  <span data-icon="{{ a.ico }}" data-size="16" style="display:inline-flex; color:{{ a.icoFg }};"></span>
+                  <p style="margin:9px 0 0; font:500 12.5px 'Geist',sans-serif; color:#f5f7fa;">{{ a.label }}</p>
+                  <p style="margin:3px 0 0; font:400 11.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:{{ a.hintFg }};">{{ a.hint }}</p>
+                </button>
+              </sc-for>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div style="border-radius:14px; border:1px solid #313847; background:#232936; padding:15px 16px;">
+              <h2 style="margin:0 0 12px; font:600 10.5px 'Geist',sans-serif; letter-spacing:0.1em; text-transform:uppercase; color:#9099ab;">Viaja con</h2>
+              <div onClick="{{ irEmbDet }}" style="cursor:pointer; display:flex; align-items:center; gap:11px; border-radius:10px; border:1px solid #313847; background:#1f2532; padding:11px 12px;" style-hover="border-color:#465fff;">
+                <span style="flex:none; display:flex; height:30px; width:30px; align-items:center; justify-content:center; border-radius:9px; background:rgba(70,95,255,0.16); color:#7592ff;"><span data-icon="ship" data-size="15" style="display:inline-flex;"></span></span>
+                <div style="min-width:0; flex:1;">
+                  <p style="margin:0; font-size:10.5px; letter-spacing:0.08em; text-transform:uppercase; color:#9099ab;">Embarque</p>
+                  <p style="margin:2px 0 0; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.03em; color:#f5f7fa;">MSCU-2026-0512</p>
+                  <p style="margin:2px 0 0; font-size:11.5px; color:#32d583;">Arribó el 07 sep</p>
+                </div>
+                <span data-icon="chevron-right" data-size="16" style="display:inline-flex; flex:none; color:#9099ab;"></span>
+              </div>
+              <div onClick="{{ irDuiA }}" style="cursor:pointer; margin-top:8px; display:flex; align-items:center; gap:11px; border-radius:10px; border:1px solid #313847; background:#1f2532; padding:11px 12px;" style-hover="border-color:#465fff;">
+                <span style="flex:none; display:flex; height:30px; width:30px; align-items:center; justify-content:center; border-radius:9px; background:rgba(245,160,60,0.16); color:#ffb95e;"><span data-icon="file-stack" data-size="15" style="display:inline-flex;"></span></span>
+                <div style="min-width:0; flex:1;">
+                  <p style="margin:0; font-size:10.5px; letter-spacing:0.08em; text-transform:uppercase; color:#9099ab;">Declaración</p>
+                  <p style="margin:2px 0 0; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.03em; color:#f5f7fa;">2026-C-104588</p>
+                  <p style="margin:2px 0 0; font-size:11.5px; color:#ffb95e;">Pagada · falta tu comprobante</p>
+                </div>
+                <span data-icon="chevron-right" data-size="16" style="display:inline-flex; flex:none; color:#9099ab;"></span>
+              </div>
+              <div style="margin-top:8px; display:flex; align-items:center; gap:11px; border-radius:10px; border:1px solid #313847; background:#1f2532; padding:11px 12px;" style-hover="border-color:#465fff;">
+                <span style="flex:none; display:flex; height:30px; width:30px; align-items:center; justify-content:center; border-radius:9px; background:rgba(155,138,251,0.16); color:#b9aefc;"><span data-icon="user" data-size="15" style="display:inline-flex;"></span></span>
+                <div style="min-width:0; flex:1;">
+                  <p style="margin:0; font-size:10.5px; letter-spacing:0.08em; text-transform:uppercase; color:#9099ab;">Cliente</p>
+                  <p style="margin:2px 0 0; font:500 12.5px 'Geist',sans-serif; color:#f5f7fa;">Marcela Vaca</p>
+                  <p style="margin:2px 0 0; font-size:11.5px; color:#9099ab;">Vendido en $28.484</p>
+                </div>
+                <span data-icon="chevron-right" data-size="16" style="display:inline-flex; flex:none; color:#9099ab;"></span>
+              </div>
+            </div>
+
+            <div style="border-radius:14px; border:1px solid #313847; background:#232936; padding:15px 16px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                <h2 style="margin:0; font:600 10.5px 'Geist',sans-serif; letter-spacing:0.1em; text-transform:uppercase; color:#9099ab;">Plata</h2>
+                <button type="button" onClick="{{ abrirGastos }}" style="cursor:pointer; border:0; background:transparent; padding:0; font:500 11.5px 'Geist',sans-serif; color:#7592ff;">Ver gastos</button>
+              </div>
+              <div style="margin-top:13px; display:flex; align-items:baseline; gap:9px;">
+                <span style="font:600 25px 'Geist Mono',monospace; letter-spacing:-0.03em; line-height:1; color:#32d583;">$23.665</span>
+                <span style="font-size:12px; color:#9099ab;">margen proyectado</span>
+              </div>
+              <div style="margin-top:14px; display:flex; flex-direction:column; gap:9px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;"><span style="font-size:12.5px; color:#9099ab;">Costo real acumulado</span><span style="font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em;">$4.819</span></div>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;"><span style="font-size:12.5px; color:#9099ab;">Presupuestado</span><span style="font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">$5.240</span></div>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; border-top:1px solid #2b3240; padding-top:9px;"><span style="font-size:12.5px; color:#c8cfdb;">Vas debajo del presupuesto</span><span style="font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#32d583;">−$421</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      </sc-if>
+
+    </main>
+  </div>
+
+  <!-- ══════════ PANEL LATERAL (formularios) ══════════ -->
+  <sc-if value="{{ hayPanel }}">
+    <div style="position:fixed; inset:0; z-index:60;">
+      <div onClick="{{ cerrarPanel }}" style="position:absolute; inset:0; background:rgba(8,10,15,0.6);"></div>
+      <div style="position:absolute; top:0; right:0; bottom:0; width:100%; max-width:452px; display:flex; flex-direction:column; background:#1b202b; border-left:1px solid #313847; box-shadow:-24px 0 60px rgba(0,0,0,0.45);">
+
+        <div style="flex:none; display:flex; align-items:flex-start; justify-content:space-between; gap:14px; border-bottom:1px solid #313847; padding:18px 20px;">
+          <div style="min-width:0;">
+            <h2 style="margin:0; font:600 16.5px 'Geist',sans-serif; letter-spacing:-0.01em;">{{ panelTitulo }}</h2>
+            <p style="margin:5px 0 0; font-size:12.5px; color:#9099ab;">{{ panelSub }}</p>
+          </div>
+          <button type="button" onClick="{{ cerrarPanel }}" aria-label="Cerrar" style="cursor:pointer; flex:none; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid #3e4658; background:#232936; height:30px; width:30px; color:#c8cfdb;" style-hover="color:#f5f7fa;"><span data-icon="x" data-size="14" style="display:inline-flex;"></span></button>
+        </div>
+
+        <div style="flex:1; overflow-y:auto; padding:20px;">
+
+          <sc-if value="{{ esPanelAvanzar }}">
+            <div style="display:flex; flex-direction:column; gap:16px;">
+              <div style="border-radius:12px; border:1px solid #313847; background:#232936; padding:14px 15px;">
+                <p style="margin:0; font:500 11px 'Geist',sans-serif; letter-spacing:0.08em; text-transform:uppercase; color:#9099ab;">Fase destino</p>
+                <div style="margin-top:11px; display:flex; align-items:center; gap:11px;">
+                  <span style="flex:none; display:flex; height:34px; width:34px; align-items:center; justify-content:center; border-radius:10px; background:rgba(70,95,255,0.16); color:#7592ff;"><span data-icon="arrow-right" data-size="16" style="display:inline-flex;"></span></span>
+                  <div style="min-width:0; flex:1;">
+                    <p style="margin:0; font:600 14.5px 'Geist',sans-serif;">{{ destinoLabel }}</p>
+                    <p style="margin:2px 0 0; font-size:11.5px; color:#9099ab;">Sugerida por la cadena</p>
+                  </div>
+                  <button type="button" style="cursor:pointer; flex:none; border-radius:8px; border:1px solid #3e4658; background:#1f2532; padding:6px 11px; font:500 11.5px 'Geist',sans-serif; color:#c8cfdb;">Cambiar</button>
+                </div>
+              </div>
+
+              <div>
+                <p style="margin:0 0 10px; font:500 11px 'Geist',sans-serif; letter-spacing:0.08em; text-transform:uppercase; color:#9099ab;">Validado sin mover nada</p>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                  <sc-for list="{{ previewFilas }}" as="r" hint-placeholder-count="2">
+                    <div style="display:flex; align-items:flex-start; gap:11px; border-radius:11px; border:1px solid {{ r.bd }}; background:{{ r.bg }}; padding:12px 13px;">
+                      <span style="flex:none; display:flex; height:20px; width:20px; align-items:center; justify-content:center; border-radius:9999px; background:{{ r.iconBg }}; color:{{ r.iconFg }};"><span data-icon="{{ r.ico }}" data-size="12" style="display:inline-flex;"></span></span>
+                      <div style="min-width:0; flex:1;">
+                        <p style="margin:0; font:500 13px 'Geist',sans-serif;">{{ r.name }}</p>
+                        <p style="margin:3px 0 0; font-size:11.5px; line-height:1.45; color:{{ r.motivoFg }};">{{ r.motivo }}</p>
+                      </div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+
+              <div>
+                <p style="margin:0 0 8px; font:500 11px 'Geist',sans-serif; letter-spacing:0.08em; text-transform:uppercase; color:#9099ab;">Nota del cambio <span style="text-transform:none; letter-spacing:0; color:#8a93a3;">(opcional)</span></p>
+                <div style="border-radius:11px; border:1px solid #313847; background:#232936; padding:12px 13px; font-size:13px; color:#8a93a3;">Queda en el historial de cada vehículo…</div>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ esPanelPago }}">
+            <div style="display:flex; flex-direction:column; gap:16px;">
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:11px;">
+                <div>
+                  <p style="margin:0 0 7px; font:500 11.5px 'Geist',sans-serif; color:#9099ab;">Monto total</p>
+                  <div style="display:flex; align-items:center; gap:8px; border-radius:11px; border:1px solid #3e4658; background:#232936; padding:12px 13px;">
+                    <span style="font:500 14px 'Geist Mono',monospace; color:#9099ab;">$</span>
+                    <span style="font:500 16px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#f5f7fa;">6.428,00</span>
+                  </div>
+                </div>
+                <div>
+                  <p style="margin:0 0 7px; font:500 11.5px 'Geist',sans-serif; color:#9099ab;">Fecha de pago</p>
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; border-radius:11px; border:1px solid #313847; background:#232936; padding:12px 13px;">
+                    <span style="font:500 14px 'Geist Mono',monospace; letter-spacing:-0.02em;">14 ago 2026</span>
+                    <span data-icon="calendar" data-size="15" style="display:inline-flex; color:#9099ab;"></span>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <p style="margin:0 0 8px; font:500 11.5px 'Geist',sans-serif; color:#9099ab;">Cómo se reparte</p>
+                <div style="display:flex; gap:7px;">
+                  <button type="button" style="cursor:pointer; flex:1; border-radius:10px; border:1px solid #465fff; background:rgba(70,95,255,0.16); padding:11px 10px; font:500 12.5px 'Geist',sans-serif; color:#f5f7fa;">Por vehículo<span style="display:block; margin-top:3px; font:400 11px 'Geist',sans-serif; color:#9099ab;">Según CIF y cilindrada</span></button>
+                  <button type="button" style="cursor:pointer; flex:1; border-radius:10px; border:1px solid #313847; background:#232936; padding:11px 10px; font:500 12.5px 'Geist',sans-serif; color:#c8cfdb;">En partes iguales<span style="display:block; margin-top:3px; font:400 11px 'Geist',sans-serif; color:#9099ab;">$3.214 cada uno</span></button>
+                </div>
+              </div>
+
+              <div style="border-radius:12px; border:1px solid #313847; background:#232936; overflow:hidden;">
+                <sc-for list="{{ repartoFilas }}" as="r" hint-placeholder-count="2">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #262d3a; padding:13px 14px;">
+                    <div style="min-width:0;">
+                      <p style="margin:0; font:500 13px 'Geist',sans-serif;">{{ r.name }}</p>
+                      <p style="margin:2px 0 0; font:400 11px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">{{ r.lot }} · CIF {{ r.cif }}</p>
+                    </div>
+                    <div style="flex:none; display:flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #3e4658; background:#1f2532; padding:8px 11px;">
+                      <span style="font:400 12px 'Geist Mono',monospace; color:#9099ab;">$</span>
+                      <span style="font:500 13.5px 'Geist Mono',monospace; letter-spacing:-0.02em;">{{ r.monto }}</span>
+                    </div>
+                  </div>
+                </sc-for>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:#1f2532; padding:11px 14px;">
+                  <span style="font-size:12.5px; color:#9099ab;">Suma repartida</span>
+                  <span style="display:inline-flex; align-items:center; gap:7px; font:500 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#32d583;"><span data-icon="check" data-size="13" style="display:inline-flex;"></span>$6.428,00</span>
+                </div>
+              </div>
+
+              <div>
+                <p style="margin:0 0 8px; font:500 11.5px 'Geist',sans-serif; color:#9099ab;">Comprobante</p>
+                <div style="display:flex; align-items:center; gap:12px; border-radius:12px; border:1px dashed #3e4658; background:#1f2532; padding:16px 15px;">
+                  <span style="flex:none; display:flex; height:34px; width:34px; align-items:center; justify-content:center; border-radius:10px; background:#262d3a; color:#9099ab;"><span data-icon="upload" data-size="16" style="display:inline-flex;"></span></span>
+                  <div style="min-width:0;">
+                    <p style="margin:0; font:500 12.5px 'Geist',sans-serif; color:#c8cfdb;">Arrastrá el PDF o hacé clic</p>
+                    <p style="margin:3px 0 0; font-size:11.5px; color:#9099ab;">Se carga en los 2 vehículos de la DUI</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ esPanelFlete }}">
+            <div style="display:flex; flex-direction:column; gap:16px;">
+              <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:11px;">
+                <div>
+                  <p style="margin:0 0 7px; font:500 11.5px 'Geist',sans-serif; color:#9099ab;">Monto del flete</p>
+                  <div style="display:flex; align-items:center; gap:8px; border-radius:11px; border:1px solid #3e4658; background:#232936; padding:12px 13px;">
+                    <span style="font:500 14px 'Geist Mono',monospace; color:#9099ab;">$</span>
+                    <span style="font:500 16px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#f5f7fa;">4.720,00</span>
+                  </div>
+                </div>
+                <div>
+                  <p style="margin:0 0 7px; font:500 11.5px 'Geist',sans-serif; color:#9099ab;">Moneda</p>
+                  <div style="display:flex; gap:6px;">
+                    <button type="button" style="cursor:pointer; flex:1; border-radius:10px; border:1px solid #465fff; background:rgba(70,95,255,0.16); padding:12px 8px; font:500 12.5px 'Geist',sans-serif; color:#f5f7fa;">USD</button>
+                    <button type="button" style="cursor:pointer; flex:1; border-radius:10px; border:1px solid #313847; background:#232936; padding:12px 8px; font:500 12.5px 'Geist',sans-serif; color:#9099ab;">BOB</button>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <p style="margin:0 0 8px; font:500 11.5px 'Geist',sans-serif; color:#9099ab;">Reparto entre los 4 vehículos</p>
+                <div style="display:flex; gap:7px;">
+                  <button type="button" style="cursor:pointer; flex:1; border-radius:10px; border:1px solid #465fff; background:rgba(70,95,255,0.16); padding:11px 10px; font:500 12.5px 'Geist',sans-serif; color:#f5f7fa;">En partes iguales<span style="display:block; margin-top:3px; font:400 11px 'Geist',sans-serif; color:#9099ab;">$1.180 cada uno</span></button>
+                  <button type="button" style="cursor:pointer; flex:1; border-radius:10px; border:1px solid #313847; background:#232936; padding:11px 10px; font:500 12.5px 'Geist',sans-serif; color:#c8cfdb;">Editar uno por uno</button>
+                </div>
+              </div>
+              <div style="border-radius:12px; border:1px solid #313847; background:#232936; overflow:hidden;">
+                <sc-for list="{{ fleteFilas }}" as="r" hint-placeholder-count="4">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #262d3a; padding:12px 14px;">
+                    <div style="min-width:0;">
+                      <p style="margin:0; font:500 12.5px 'Geist',sans-serif;">{{ r.name }}</p>
+                      <p style="margin:2px 0 0; font:400 11px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">{{ r.lot }}</p>
+                    </div>
+                    <div style="flex:none; display:flex; align-items:center; gap:7px; border-radius:9px; border:1px solid #3e4658; background:#1f2532; padding:7px 11px;">
+                      <span style="font:400 12px 'Geist Mono',monospace; color:#9099ab;">$</span>
+                      <span style="font:500 13px 'Geist Mono',monospace; letter-spacing:-0.02em;">1.180,00</span>
+                    </div>
+                  </div>
+                </sc-for>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:#1f2532; padding:11px 14px;">
+                  <span style="font-size:12.5px; color:#9099ab;">Suma repartida</span>
+                  <span style="display:inline-flex; align-items:center; gap:7px; font:500 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#32d583;"><span data-icon="check" data-size="13" style="display:inline-flex;"></span>$4.720,00</span>
+                </div>
+              </div>
+              <p style="margin:0; font-size:11.5px; line-height:1.5; color:#9099ab;">Se crea un gasto por vehículo con la nota «Prorrateo de flete del embarque MSCU-2026-0512».</p>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ esPanelDoc }}">
+            <div style="display:flex; flex-direction:column; gap:16px;">
+              <div>
+                <p style="margin:0 0 8px; font:500 11.5px 'Geist',sans-serif; color:#9099ab;">Tipo de documento</p>
+                <div style="display:flex; flex-direction:column; gap:7px;">
+                  <sc-for list="{{ tiposDoc }}" as="t" hint-placeholder-count="4">
+                    <button type="button" style="cursor:pointer; display:flex; align-items:center; gap:11px; text-align:left; border-radius:11px; border:1px solid {{ t.bd }}; background:{{ t.bg }}; padding:12px 13px;" style-hover="border-color:#3e4658;">
+                      <span style="flex:none; display:flex; height:16px; width:16px; align-items:center; justify-content:center; border-radius:9999px; border:1.5px solid {{ t.radioBd }}; background:{{ t.radioBg }};"></span>
+                      <span style="min-width:0; flex:1;">
+                        <span style="display:block; font:500 13px 'Geist',sans-serif; color:#f5f7fa;">{{ t.label }}</span>
+                        <span style="display:block; margin-top:2px; font-size:11.5px; color:#9099ab;">{{ t.hint }}</span>
+                      </span>
+                    </button>
+                  </sc-for>
+                </div>
+              </div>
+              <div>
+                <p style="margin:0 0 8px; font:500 11.5px 'Geist',sans-serif; color:#9099ab;">Archivo</p>
+                <div style="display:flex; align-items:center; gap:12px; border-radius:12px; border:1px dashed #3e4658; background:#1f2532; padding:20px 15px;">
+                  <span style="flex:none; display:flex; height:38px; width:38px; align-items:center; justify-content:center; border-radius:11px; background:#262d3a; color:#9099ab;"><span data-icon="upload" data-size="17" style="display:inline-flex;"></span></span>
+                  <div style="min-width:0;">
+                    <p style="margin:0; font:500 13px 'Geist',sans-serif; color:#c8cfdb;">Arrastrá el archivo o hacé clic</p>
+                    <p style="margin:3px 0 0; font-size:11.5px; color:#9099ab;">PDF o imagen, hasta 10 MB</p>
+                  </div>
+                </div>
+              </div>
+              <div style="border-radius:11px; border:1px solid #313847; background:#232936; padding:13px 14px;">
+                <p style="margin:0; display:flex; align-items:center; gap:7px; font:500 12.5px 'Geist',sans-serif; color:#c8cfdb;"><span data-icon="users" data-size="13" style="display:inline-flex; color:#9099ab;"></span>{{ docAlcance }}</p>
+                <p style="margin:6px 0 0; font-size:11.5px; line-height:1.5; color:#9099ab;">Se sube una sola vez y queda registrado en cada vehículo.</p>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ esPanelAsignar }}">
+            <div style="display:flex; flex-direction:column; gap:14px;">
+              <div style="display:flex; align-items:center; gap:9px; border-radius:11px; border:1px solid #3e4658; background:#232936; padding:12px 13px;">
+                <span data-icon="search" data-size="15" style="display:inline-flex; color:#9099ab;"></span>
+                <span style="font-size:13px; color:#9099ab;">Buscar por lote, VIN o modelo…</span>
+              </div>
+              <p style="margin:0; font-size:11.5px; color:#9099ab;">Solo aparecen los que no están en otro embarque activo.</p>
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                <sc-for list="{{ candidatos }}" as="c" hint-placeholder-count="4">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; border-radius:11px; border:1px solid #313847; background:#232936; padding:12px 13px;" style-hover="border-color:#3e4658;">
+                    <div style="min-width:0;">
+                      <p style="margin:0; font:500 13px 'Geist',sans-serif;">{{ c.name }}</p>
+                      <p style="margin:2px 0 0; font:400 11px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">{{ c.lot }} · {{ c.fase }}</p>
+                    </div>
+                    <button type="button" style="cursor:pointer; flex:none; border-radius:8px; border:1px solid #3e4658; background:#1f2532; padding:6px 12px; font:500 12px 'Geist',sans-serif; color:#c8cfdb;">Sumar</button>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ esPanelDocsVeh }}">
+            <div style="display:flex; flex-direction:column; gap:14px;">
+              <div style="display:flex; align-items:center; gap:11px; border-radius:12px; border:1px solid #313847; background:#232936; padding:13px 14px;">
+                <span style="flex:1; display:block; height:6px; border-radius:9999px; background:#2b3240;"><span style="display:block; height:6px; width:67%; border-radius:9999px; background:#12b76a;"></span></span>
+                <span style="flex:none; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#c8cfdb;">2 de 3</span>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                <sc-for list="{{ docsVeh }}" as="d" hint-placeholder-count="3">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; border-radius:11px; border:1px solid {{ d.bd }}; background:{{ d.bg }}; padding:13px 14px;">
+                    <div style="min-width:0; display:flex; align-items:center; gap:11px;">
+                      <span style="flex:none; display:flex; height:26px; width:26px; align-items:center; justify-content:center; border-radius:8px; background:{{ d.iconBg }}; color:{{ d.iconFg }};"><span data-icon="{{ d.ico }}" data-size="13" style="display:inline-flex;"></span></span>
+                      <div style="min-width:0;">
+                        <p style="margin:0; font:500 13px 'Geist',sans-serif;">{{ d.label }}</p>
+                        <p style="margin:2px 0 0; font-size:11.5px; color:{{ d.subFg }};">{{ d.sub }}</p>
+                      </div>
+                    </div>
+                    <button type="button" style="cursor:pointer; flex:none; border-radius:8px; border:1px solid {{ d.ctaBd }}; background:{{ d.ctaBg }}; padding:6px 11px; font:500 12px 'Geist',sans-serif; color:{{ d.ctaFg }};">{{ d.cta }}</button>
+                  </div>
+                </sc-for>
+              </div>
+              <p style="margin:2px 0 0; font:500 11px 'Geist',sans-serif; letter-spacing:0.08em; text-transform:uppercase; color:#9099ab;">Fases anteriores</p>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; border-radius:11px; border:1px solid #313847; background:#232936; padding:12px 14px;">
+                <span style="font-size:12.5px; color:#9099ab;">8 fases cumplidas · 11 documentos aprobados</span>
+                <span data-icon="chevron-down" data-size="15" style="display:inline-flex; color:#9099ab;"></span>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ esPanelGastos }}">
+            <div style="display:flex; flex-direction:column; gap:14px;">
+              <div style="display:flex; align-items:baseline; justify-content:space-between; gap:10px; border-radius:12px; border:1px solid #313847; background:#232936; padding:14px 15px;">
+                <span style="font-size:12.5px; color:#9099ab;">Gasto real acumulado</span>
+                <span style="font:600 20px 'Geist Mono',monospace; letter-spacing:-0.03em;">$4.819</span>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                <sc-for list="{{ gastosVeh }}" as="g" hint-placeholder-count="4">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; border-radius:11px; border:1px solid #313847; background:#232936; padding:12px 14px;">
+                    <div style="min-width:0;">
+                      <p style="margin:0; font:500 12.5px 'Geist',sans-serif;">{{ g.cat }}</p>
+                      <p style="margin:3px 0 0; font-size:11.5px; color:#9099ab;">{{ g.origen }}</p>
+                    </div>
+                    <span style="flex:none; font:500 13px 'Geist Mono',monospace; letter-spacing:-0.02em;">{{ g.monto }}</span>
+                  </div>
+                </sc-for>
+              </div>
+              <button type="button" style="cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:7px; border-radius:10px; border:1px dashed #3e4658; background:transparent; padding:11px 14px; font:500 12.5px 'Geist',sans-serif; color:#c8cfdb;"><span data-icon="plus" data-size="14" style="display:inline-flex;"></span>Registrar gasto</button>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ esPanelHistorial }}">
+            <div style="display:flex; flex-direction:column;">
+              <sc-for list="{{ historial }}" as="h" hint-placeholder-count="5">
+                <div style="position:relative; display:flex; gap:12px; padding-bottom:18px;">
+                  <span style="position:absolute; top:16px; bottom:0; left:5px; width:2px; background:#2b3240;"></span>
+                  <span style="position:relative; z-index:1; flex:none; margin-top:5px; display:block; height:12px; width:12px; border-radius:9999px; border:2px solid #1b202b; background:{{ h.dot }};"></span>
+                  <div style="min-width:0;">
+                    <p style="margin:0; font:500 13px 'Geist',sans-serif;">{{ h.titulo }}</p>
+                    <p style="margin:3px 0 0; font:400 11.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">{{ h.fecha }}</p>
+                    <p style="margin:4px 0 0; font-size:12px; line-height:1.45; color:#9099ab;">{{ h.nota }}</p>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+
+        </div>
+
+        <div style="flex:none; display:flex; align-items:center; gap:9px; border-top:1px solid #313847; background:#1f2532; padding:14px 20px;">
+          <button type="button" onClick="{{ cerrarPanel }}" style="cursor:pointer; flex:1; display:inline-flex; align-items:center; justify-content:center; gap:7px; border-radius:10px; border:1px solid #465fff; background:#465fff; padding:11px 16px; font:500 13.5px 'Geist',sans-serif; color:#fff;">{{ panelCta }}</button>
+          <button type="button" onClick="{{ cerrarPanel }}" style="cursor:pointer; flex:none; border-radius:10px; border:1px solid #3e4658; background:#232936; padding:11px 16px; font:500 13.5px 'Geist',sans-serif; color:#c8cfdb;">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1360,&quot;height&quot;:940},&quot;pantalla&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;emb-lista&quot;,&quot;emb-det&quot;,&quot;dui-lista&quot;,&quot;dui-a&quot;,&quot;dui-b&quot;,&quot;veh&quot;],&quot;default&quot;:null,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Demo&quot;}}">
+const BLUE = '#465fff', BLUE_INK = '#7592ff', GREEN = '#12b76a', GREEN_INK = '#32d583'
+const AMBER = '#f5a03c', AMBER_INK = '#ffb95e', RED = '#f04438', RED_INK = '#f97066'
+const LINE = '#313847', DIM = '#9099ab', FAINT = '#9099ab', INK = '#f5f7fa', SOFT = '#c8cfdb'
+
+const EMBARQUES = [
+  { id: 'e0512', ref: 'MSCU-2026-0512', estado: 'arribado', ruta: 'Port of Long Beach → Puerto de Iquique', naviera: 'Mediterranean Shipping Company',
+    etd: 'ETD 17 ago', hito: 'Arribó 07 sep', veh: '4 vehículos', duiInfo: '1 en DUI · 3 sin asignar',
+    pend: '2 pueden avanzar de fase', tono: 'accion', cta: 'Abrir' },
+  { id: 'e1120', ref: 'HLCU-2026-1120', estado: 'arribado', ruta: 'Port of Savannah → Puerto de Arica', naviera: 'Hapag-Lloyd Chile',
+    etd: 'ETD 02 ago', hito: 'Arribó 21 ago', veh: '6 vehículos', duiInfo: '3 en DUI · 3 sin asignar',
+    pend: '3 esperan un documento', tono: 'alerta', cta: 'Destrabar' },
+  { id: 'e1188', ref: 'HLCU-2026-1188', estado: 'transito', ruta: 'Port of Houston → Puerto de Iquique', naviera: 'Hapag-Lloyd Chile',
+    etd: 'ETD 28 ago', hito: 'ETA en 13 d', veh: '5 vehículos', duiInfo: 'Sin DUI todavía',
+    pend: 'Falta el BL en 1', tono: 'aviso', cta: 'Ver' },
+  { id: 'e0468', ref: 'MSCU-2026-0468', estado: 'arribado', ruta: 'Port of Long Beach → Puerto de Iquique', naviera: 'Mediterranean Shipping Company',
+    etd: 'ETD 25 jul', hito: 'Arribó 16 ago', veh: '5 vehículos', duiInfo: '5 en DUI',
+    pend: 'Al día', tono: 'ok', cta: 'Ver' },
+  { id: 'e0530', ref: 'MSCU-2026-0530', estado: 'planificado', ruta: 'Port of Long Beach → Puerto de Iquique', naviera: 'Mediterranean Shipping Company',
+    etd: 'ETD 28 sep', hito: 'ETA 16 oct', veh: 'Sin vehículos', duiInfo: '—',
+    pend: 'Sumar vehículos', tono: 'aviso', cta: 'Armar' },
+  { id: 'e0545', ref: 'MSCU-2026-0545', estado: 'planificado', ruta: 'Port of Savannah → Puerto de Antofagasta', naviera: 'Mediterranean Shipping Company',
+    etd: 'ETD 12 oct', hito: 'ETA 30 oct', veh: 'Sin vehículos', duiInfo: '—',
+    pend: 'Sumar vehículos', tono: 'aviso', cta: 'Armar' },
+  { id: 'e0431', ref: 'MSCU-2026-0431', estado: 'cerrado', ruta: 'Port of Long Beach → Puerto de Iquique', naviera: 'Mediterranean Shipping Company',
+    etd: 'ETD 20 jun', hito: 'Cerrado 24 jul', veh: '7 vehículos', duiInfo: '7 nacionalizados',
+    pend: 'Cerrado', tono: 'listo', cta: 'Ver' },
+]
+
+const EST_EMB = {
+  planificado: { label: 'Planificado', w: '6%', track: '#8a93a3', bg: 'rgba(111,120,135,0.14)', bd: '#3e4658', fg: SOFT },
+  transito: { label: 'En tránsito', w: '52%', track: BLUE, bg: 'rgba(70,95,255,0.16)', bd: 'rgba(70,95,255,0.5)', fg: BLUE_INK },
+  arribado: { label: 'Arribado', w: '88%', track: GREEN, bg: 'rgba(18,183,106,0.14)', bd: 'rgba(18,183,106,0.4)', fg: GREEN_INK },
+  cerrado: { label: 'Cerrado', w: '100%', track: '#3e4658', bg: 'rgba(111,120,135,0.14)', bd: '#3e4658', fg: FAINT },
+}
+const TONO = {
+  accion: { fg: BLUE_INK, ico: 'arrow-right-circle', ctaBg: BLUE, ctaBd: BLUE, ctaFg: '#fff' },
+  alerta: { fg: RED_INK, ico: 'alert-triangle', ctaBg: 'rgba(240,68,56,0.14)', ctaBd: 'rgba(240,68,56,0.45)', ctaFg: RED_INK },
+  aviso: { fg: AMBER_INK, ico: 'clock', ctaBg: '#1f2532', ctaBd: '#3e4658', ctaFg: SOFT },
+  ok: { fg: GREEN_INK, ico: 'check-circle-2', ctaBg: '#1f2532', ctaBd: '#3e4658', ctaFg: SOFT },
+  listo: { fg: DIM, ico: 'archive', ctaBg: '#1f2532', ctaBd: '#3e4658', ctaFg: FAINT },
+}
+
+const DUIS = [
+  { id: 'd105702', dui: 'Sin número todavía', sinNumero: true, recinto: 'Sin recinto asignado', broker: 'Despachos Andinos', aforo: null,
+    veh: '2', vehHint: 'veh.', paso: 1, pasoLabel: 'Falta cargar el número', plazo: 'Sin plazo', plazoHint: 'no corre hasta el DUI', plazoTono: 'gris' },
+  { id: 'd105340', dui: '2026-C-105340', recinto: 'Recinto DAB Oruro', broker: 'Despachos Andinos', aforo: 'red',
+    veh: '2', vehHint: 'veh.', paso: 2, pasoLabel: 'Tributos sin pagar', plazo: 'Vence hoy', plazoHint: '$5.120 en juego', plazoTono: 'rojo' },
+  { id: 'd105611', dui: '2026-C-105611', recinto: 'Recinto ALBO Santa Cruz', broker: 'Aduanera del Sur SRL', aforo: 'yellow',
+    veh: '2', vehHint: '1 pagado', paso: 2, pasoLabel: 'Pago parcial: 1 de 2', plazo: 'Vence en 2 d', plazoHint: 'falta $2.980', plazoTono: 'ambar' },
+  { id: 'd105012', dui: '2026-C-105012', recinto: 'Recinto ALBO Santa Cruz', broker: 'Aduanera del Sur SRL', aforo: 'red',
+    veh: '3', vehHint: 'veh.', paso: 3, pasoLabel: 'Aforo rojo: revisión física', plazo: 'Pagado 13 ago', plazoHint: 'esperando levante', plazoTono: 'verde' },
+  { id: 'd104588', dui: '2026-C-104588', recinto: 'Recinto ALBO Santa Cruz', broker: 'Aduanera del Sur SRL', aforo: 'green',
+    veh: '2', vehHint: 'de 2 embarques', paso: 4, pasoLabel: 'Lista para cerrar', plazo: 'Pagado 14 ago', plazoHint: '1 sin comprobante', plazoTono: 'verde', abre: true },
+  { id: 'd104201', dui: '2026-C-104201', recinto: 'Recinto ALBO Santa Cruz', broker: 'Aduanera del Sur SRL', aforo: 'green',
+    veh: '3', vehHint: 'salieron', paso: 5, pasoLabel: 'Cerrada el 02 ago', plazo: 'Pagado 28 jul', plazoHint: '', plazoTono: 'gris' },
+]
+
+const AFORO = {
+  green: { label: 'Verde', bg: 'rgba(18,183,106,0.14)', bd: 'rgba(18,183,106,0.4)', fg: GREEN_INK, dot: GREEN },
+  yellow: { label: 'Amarillo', bg: 'rgba(245,160,60,0.14)', bd: 'rgba(245,160,60,0.4)', fg: AMBER_INK, dot: AMBER },
+  red: { label: 'Rojo', bg: 'rgba(240,68,56,0.14)', bd: 'rgba(240,68,56,0.45)', fg: RED_INK, dot: RED },
+}
+const PLAZO_FG = { rojo: RED_INK, ambar: AMBER_INK, verde: GREEN_INK, gris: FAINT }
+
+const VEH_EMB = [
+  { id: 'v1', name: 'Toyota Corolla', lot: '56007946', fase: 'En chapería (Chile)', faseDot: '#0891b2', falta: 'Listo para avanzar', tono: 'ok', listo: true },
+  { id: 'v2', name: 'Nissan Sentra', lot: '56006576', fase: 'Arribado a puerto Chile', faseDot: '#4f9cf9', falta: 'Listo para avanzar', tono: 'ok', listo: true },
+  { id: 'v3', name: 'Subaru Outback', lot: '56009316', fase: 'Arribado a puerto Chile', faseDot: '#4f9cf9', falta: 'Falta certificado de inspección', tono: 'alerta', listo: false },
+  { id: 'v4', name: 'Toyota Prius', lot: '56008631', fase: 'En nacionalización (Bolivia)', faseDot: AMBER, falta: 'En DUI 2026-C-104588', tono: 'info', listo: false },
+]
+const FALTA_TONO = {
+  ok: { fg: GREEN_INK, ico: 'check-circle-2' },
+  alerta: { fg: RED_INK, ico: 'lock' },
+  info: { fg: FAINT, ico: 'file-stack' },
+}
+
+const VEH_DUI = [
+  { id: 'p1', name: 'Toyota Prius', lot: '56008631', emb: 'MSCU-2026-0512', trib: '$3.214', tribFg: GREEN_INK, tribHint: 'pagado 14 ago', falta: 'Falta el comprobante', tono: 'alerta' },
+  { id: 'p2', name: 'Ford F-150', lot: '56008220', emb: 'HLCU-2026-1120', trib: '$3.214', tribFg: GREEN_INK, tribHint: 'pagado 14 ago', falta: 'Puede salir de nacionalización', tono: 'ok' },
+]
+
+class Component extends DCLogic {
+  state = { screen: 'emb-lista', filtroEmb: null, selEmb: [], selDui: [], panel: null }
+
+  componentDidMount() {
+    this.paint()
+    this.timer = setInterval(() => this.paint(), 250)
+    setTimeout(() => clearInterval(this.timer), 12000)
+    this.onKey = (e) => { if (e.key === 'Escape' && this.state.panel) this.setState({ panel: null }) }
+    document.addEventListener('keydown', this.onKey)
+  }
+  componentDidUpdate() { this.paint() }
+  componentWillUnmount() { clearInterval(this.timer); document.removeEventListener('keydown', this.onKey) }
+
+  paint() {
+    const L = window.lucide
+    if (!L || !L.icons) return
+    document.querySelectorAll('[data-icon]:empty').forEach((el) => {
+      const key = String(el.dataset.icon || '').split('-').map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join('')
+      const node = L.icons[key]
+      if (!node) return
+      const svg = L.createElement(node)
+      const s = el.dataset.size || '16'
+      svg.setAttribute('width', s); svg.setAttribute('height', s)
+      el.appendChild(svg)
+    })
+  }
+
+  go(screen) { return (e) => { if (e && e.preventDefault) e.preventDefault(); this.setState({ screen, panel: null }) } }
+  abrir(panel) { return (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.setState({ panel }) } }
+
+  toggle(key, id) {
+    return (e) => {
+      if (e && e.stopPropagation) e.stopPropagation()
+      const cur = this.state[key]
+      const next = cur.includes(id) ? cur.filter((x) => x !== id) : cur.concat([id])
+      this.setState({ [key]: next })
+    }
+  }
+
+  box(on) {
+    return {
+      boxBd: on ? BLUE : '#4a5265',
+      boxBg: on ? BLUE : 'transparent',
+      boxIco: on ? 'check' : 'minus-placeholder',
+      rowBg: on ? 'rgba(70,95,255,0.07)' : 'transparent',
+    }
+  }
+
+  renderVals() {
+    const s = this.state
+    const screen = this.props.pantalla ?? s.screen
+    const tabDefs = [
+      ['emb-lista', 'Embarques'], ['emb-det', 'Embarque · MSCU-0512'], ['dui-lista', 'Declaraciones'],
+      ['dui-a', 'DUI 104588 · A'], ['dui-b', 'DUI 104588 · B'], ['veh', 'Vehículo · Prius'],
+    ]
+
+    const embarques = EMBARQUES
+      .filter((e) => s.filtroEmb == null || e.estado === s.filtroEmb)
+      .map((e) => {
+        const st = EST_EMB[e.estado]
+        const t = TONO[e.tono]
+        return {
+          ...e, w: st.w, track: st.track, badge: st.label, badgeBg: st.bg, badgeBd: st.bd, badgeFg: st.fg,
+          bd: e.tono === 'alerta' ? 'rgba(240,68,56,0.35)' : LINE,
+          hitoFg: e.estado === 'arribado' ? GREEN_INK : FAINT,
+          pendFg: t.fg, pendIcon: t.ico, ctaBg: t.ctaBg, ctaBd: t.ctaBd, ctaFg: t.ctaFg,
+          onOpen: e.id === 'e0512' ? this.go('emb-det') : this.go('emb-det'),
+        }
+      })
+
+    const tilesDef = [
+      ['planificado', 2, 'Planificado', 'sin zarpar', '#8a93a3', SOFT],
+      ['transito', 1, 'En tránsito', 'ETA en 13 d', BLUE, BLUE_INK],
+      ['arribado', 3, 'Arribado', '2 piden acción', GREEN, GREEN_INK],
+      ['cerrado', 1, 'Cerrado', 'nada que hacer', '#3e4658', FAINT],
+    ]
+    const tilesEmb = tilesDef.map(([key, n, label, hint, dot, fg]) => ({
+      n, label, hint, dot, fg,
+      bg: s.filtroEmb === key ? '#262d3a' : '#1b202b',
+      bd: s.filtroEmb === key ? BLUE : LINE,
+      on: () => this.setState({ filtroEmb: s.filtroEmb === key ? null : key }),
+    }))
+
+    const step = (done, current, label, fecha, ico) => ({
+      label, fecha, ico: done ? 'check' : ico,
+      ring: done ? GREEN : current ? BLUE : '#3a4256',
+      fill: done ? GREEN : current ? BLUE : '#232936',
+      icon: done || current ? '#fff' : '#8a93a3',
+      line: done ? GREEN : '#2b3240',
+      fg: done || current ? INK : '#9099ab',
+      dateFg: current ? BLUE_INK : DIM,
+    })
+
+    const pasosEmb = [
+      step(true, false, 'Planificado', 'creado 24 jul', 'circle'),
+      step(true, false, 'Zarpó', '17 ago', 'ship'),
+      step(true, false, 'Arribó', '07 sep · 3 d antes', 'anchor'),
+      step(false, true, 'Nacionalización', '1 de 4 en DUI', 'file-stack'),
+    ]
+
+    const pasosDui = [
+      step(true, false, 'Armada', '2 vehículos', 'circle'),
+      step(true, false, 'DUI aceptada', '12 jul', 'file-check'),
+      step(true, false, 'Tributos pagados', '14 ago · $6.428', 'banknote'),
+      step(true, false, 'Levante verde', '15 ago', 'shield-check'),
+      step(false, true, 'Cerrada', '1 de 2 listo', 'flag'),
+    ]
+
+    const stepB = (done, current, label, sub) => ({
+      label, sub, ico: done ? 'check' : current ? 'dot' : 'circle',
+      ring: done ? GREEN : current ? BLUE : '#3a4256',
+      fill: done ? GREEN : current ? BLUE : '#232936',
+      icon: done || current ? '#fff' : '#8a93a3',
+      line: done ? GREEN : '#2b3240',
+      fg: done || current ? INK : DIM,
+      subFg: current ? BLUE_INK : DIM,
+    })
+    const pasosDuiB = [
+      stepB(true, false, 'Armada', '2 vehículos, de MSCU-0512 y HLCU-1120'),
+      stepB(true, false, 'DUI aceptada', '12 jul · plazo de tributos 15 jul'),
+      stepB(true, false, 'Tributos pagados', '14 ago · $6.428 repartidos por CIF'),
+      stepB(true, false, 'Levante verde', '15 ago · sin revisión física'),
+      stepB(false, true, 'Cerrar y liberar', 'Falta 1 comprobante para los 2'),
+    ]
+
+    const duis = DUIS.map((d) => {
+      const a = d.aforo ? AFORO[d.aforo] : { label: 'Sin aforo', bg: 'transparent', bd: '#3a4256', fg: FAINT, dot: '#4a5265' }
+      const barra = (i) => (d.paso > i ? GREEN : d.paso === i ? BLUE : '#2b3240')
+      return {
+        dui: d.dui, recinto: d.recinto, broker: d.broker, veh: d.veh, vehHint: d.vehHint,
+        duiFg: d.sinNumero ? FAINT : INK,
+        aforo: a.label, aforoBg: a.bg, aforoBd: a.bd, aforoFg: a.fg, aforoDot: a.dot,
+        p1: barra(1), p2: barra(2), p3: barra(3), p4: barra(4), p5: barra(5),
+        paso: d.pasoLabel, pasoFg: d.paso === 5 ? DIM : d.paso === 4 ? BLUE_INK : SOFT,
+        plazo: d.plazo, plazoHint: d.plazoHint, plazoFg: PLAZO_FG[d.plazoTono],
+        onOpen: this.go('dui-a'),
+      }
+    })
+
+    const tilesDui = [
+      { paso: '1', n: 1, label: 'Sin número de DUI', fg: FAINT },
+      { paso: '2', n: 2, label: 'Tributos por pagar', fg: RED_INK },
+      { paso: '3', n: 1, label: 'En aforo / levante', fg: AMBER_INK },
+      { paso: '4', n: 1, label: 'Lista para cerrar', fg: BLUE_INK },
+      { paso: '5', n: 1, label: 'Cerrada', fg: DIM },
+    ].map((t) => ({ ...t, bg: '#1b202b', bd: LINE, on: () => {} }))
+
+    const vehEmb = VEH_EMB.map((v) => {
+      const on = s.selEmb.includes(v.id)
+      const f = FALTA_TONO[v.tono]
+      return { ...v, ...this.box(on), faltaFg: f.fg, faltaIco: f.ico, onToggle: this.toggle('selEmb', v.id) }
+    })
+    const vehDui = VEH_DUI.map((v) => {
+      const on = s.selDui.includes(v.id)
+      const f = FALTA_TONO[v.tono]
+      return { ...v, ...this.box(on), faltaFg: f.fg, faltaIco: f.ico, onToggle: this.toggle('selDui', v.id) }
+    })
+
+    const vehDuiB = [
+      { name: 'Toyota Prius', lot: '56008631', emb: 'MSCU-2026-0512', ico: 'lock', iconBg: 'rgba(240,68,56,0.14)', iconFg: RED_INK,
+        estado: 'Falta el comprobante', estadoFg: RED_INK, monto: '$3.214 pagados' },
+      { name: 'Ford F-150', lot: '56008220', emb: 'HLCU-2026-1120', ico: 'check', iconBg: 'rgba(18,183,106,0.14)', iconFg: GREEN_INK,
+        estado: 'Puede salir', estadoFg: GREEN_INK, monto: '$3.214 pagados' },
+    ]
+
+    const tramoBolivia = [
+      { label: 'En nacionalización', bar: BLUE, fg: INK },
+      { label: 'RUAT en trámite', bar: '#2b3240', fg: DIM },
+      { label: 'En patio', bar: '#2b3240', fg: DIM },
+      { label: 'Alistamiento final', bar: '#2b3240', fg: DIM },
+    ]
+
+    const atajos = [
+      { ico: 'file-text', icoFg: RED_INK, label: 'Documentos', hint: '2 de 3 · falta 1', hintFg: RED_INK, on: this.abrir('docs-veh') },
+      { ico: 'wallet', icoFg: FAINT, label: 'Gastos', hint: '$4.819 · 4 ítems', hintFg: FAINT, on: this.abrir('gastos') },
+      { ico: 'history', icoFg: FAINT, label: 'Historial', hint: '9 cambios de fase', hintFg: FAINT, on: this.abrir('historial') },
+      { ico: 'image', icoFg: FAINT, label: 'Fotos y ficha', hint: '12 fotos', hintFg: FAINT, on: this.abrir('docs-veh') },
+    ]
+
+    const enDui = screen === 'dui-a' || screen === 'dui-b'
+    const panelTextos = {
+      avanzar: { t: enDui ? 'Cerrar la declaración' : 'Avanzar de fase', s: enDui ? 'Se valida contra los 2 vehículos amparados' : 'Se valida antes de mover, vehículo por vehículo', cta: enDui ? 'Cerrar con 1 vehículo' : 'Avanzar los 2' },
+      pago: { t: 'Registrar pago de tributos', s: 'DUI 2026-C-104588 · 2 vehículos', cta: 'Registrar el pago' },
+      flete: { t: 'Prorratear flete', s: 'Embarque MSCU-2026-0512 · 4 vehículos', cta: 'Crear los 4 gastos' },
+      doc: { t: 'Subir documento', s: enDui || screen === 'veh' ? 'Comprobante de pago de tributos' : 'Se aplica a los 4 vehículos del embarque', cta: 'Subir y aplicar' },
+      asignar: { t: 'Sumar vehículos', s: screen === 'emb-det' ? 'Al embarque MSCU-2026-0512' : 'A la declaración 2026-C-104588', cta: 'Listo' },
+      'docs-veh': { t: 'Documentos del vehículo', s: 'En nacionalización (aduana Bolivia)', cta: 'Cerrar' },
+      gastos: { t: 'Gastos del vehículo', s: 'Toyota Prius · lote 56008631', cta: 'Cerrar' },
+      historial: { t: 'Historial', s: '9 cambios de fase · 41 días', cta: 'Cerrar' },
+    }
+    const p = panelTextos[s.panel] || { t: '', s: '', cta: '' }
+
+    const previewFilas = enDui
+      ? [
+          { name: 'Ford F-150', motivo: 'Pasa a RUAT en trámite', motivoFg: GREEN_INK, ico: 'check', bd: 'rgba(18,183,106,0.35)', bg: 'rgba(18,183,106,0.07)', iconBg: GREEN, iconFg: '#fff' },
+          { name: 'Toyota Prius', motivo: 'Falta el comprobante de pago de tributos. No se toca: se queda donde está.', motivoFg: RED_INK, ico: 'x', bd: 'rgba(240,68,56,0.35)', bg: 'rgba(240,68,56,0.06)', iconBg: RED, iconFg: '#fff' },
+        ]
+      : [
+          { name: 'Toyota Corolla', motivo: 'Pasa a Chapería finalizada / control de calidad', motivoFg: GREEN_INK, ico: 'check', bd: 'rgba(18,183,106,0.35)', bg: 'rgba(18,183,106,0.07)', iconBg: GREEN, iconFg: '#fff' },
+          { name: 'Nissan Sentra', motivo: 'Pasa a En chapería (Chile)', motivoFg: GREEN_INK, ico: 'check', bd: 'rgba(18,183,106,0.35)', bg: 'rgba(18,183,106,0.07)', iconBg: GREEN, iconFg: '#fff' },
+        ]
+
+    const selEmbN = s.selEmb.length, selDuiN = s.selDui.length
+
+    return {
+      tabs: tabDefs.map(([id, label]) => ({
+        label, on: this.go(id),
+        bg: screen === id ? 'rgba(70,95,255,0.18)' : 'transparent',
+        bd: screen === id ? 'rgba(70,95,255,0.55)' : '#262d3a',
+        fg: screen === id ? '#a9bcff' : '#9099ab',
+      })),
+      esEmbLista: screen === 'emb-lista', esEmbDet: screen === 'emb-det', esDuiLista: screen === 'dui-lista',
+      esDuiA: screen === 'dui-a', esDuiB: screen === 'dui-b', esVeh: screen === 'veh',
+      navEmbBg: screen === 'emb-lista' || screen === 'emb-det' ? 'rgba(70,95,255,0.15)' : 'transparent',
+      navEmbColor: screen === 'emb-lista' || screen === 'emb-det' ? BLUE_INK : FAINT,
+      navDuiBg: enDui || screen === 'dui-lista' ? 'rgba(70,95,255,0.15)' : 'transparent',
+      navDuiColor: enDui || screen === 'dui-lista' ? BLUE_INK : FAINT,
+
+      irEmbLista: this.go('emb-lista'), irEmbDet: this.go('emb-det'), irDuiLista: this.go('dui-lista'),
+      irDuiA: this.go('dui-a'), irVeh: this.go('veh'),
+
+      embarques, tilesEmb, pasosEmb, duis, tilesDui, pasosDui, pasosDuiB, vehEmb, vehDui, vehDuiB, tramoBolivia, atajos,
+
+      seleccionarListos: () => this.setState({ selEmb: ['v1', 'v2'] }),
+      hayselEmb: selEmbN > 0,
+      selEmbTexto: selEmbN + (selEmbN === 1 ? ' vehículo seleccionado' : ' vehículos seleccionados'),
+      selEmbCta: 'Avanzar ' + (selEmbN === 1 ? 'el 1' : 'los ' + selEmbN),
+      hayselDui: selDuiN > 0,
+      selDuiTexto: selDuiN + (selDuiN === 1 ? ' vehículo seleccionado' : ' vehículos seleccionados'),
+      selDuiCta: 'Sacar de aduana',
+
+      hayPanel: s.panel != null,
+      esPanelAvanzar: s.panel === 'avanzar', esPanelPago: s.panel === 'pago', esPanelFlete: s.panel === 'flete',
+      esPanelDoc: s.panel === 'doc', esPanelAsignar: s.panel === 'asignar', esPanelDocsVeh: s.panel === 'docs-veh',
+      esPanelGastos: s.panel === 'gastos', esPanelHistorial: s.panel === 'historial',
+      panelTitulo: p.t, panelSub: p.s, panelCta: p.cta,
+      abrirAvanzar: this.abrir('avanzar'), abrirPago: this.abrir('pago'), abrirFlete: this.abrir('flete'),
+      abrirDocComun: this.abrir('doc'), abrirAsignar: this.abrir('asignar'), abrirGastos: this.abrir('gastos'),
+      cerrarPanel: () => this.setState({ panel: null }),
+
+      destinoLabel: enDui ? 'RUAT en trámite' : 'La fase siguiente de cada uno',
+      previewFilas,
+      docAlcance: enDui || screen === 'veh' ? 'Se aplica a los 2 vehículos de la DUI' : 'Se aplica a los 4 vehículos del embarque',
+
+      repartoFilas: [
+        { name: 'Toyota Prius', lot: '56008631', cif: '$12.400', monto: '3.214,00' },
+        { name: 'Ford F-150', lot: '56008220', cif: '$12.400', monto: '3.214,00' },
+      ],
+      fleteFilas: [
+        { name: 'Toyota Corolla', lot: '56007946' }, { name: 'Nissan Sentra', lot: '56006576' },
+        { name: 'Subaru Outback', lot: '56009316' }, { name: 'Toyota Prius', lot: '56008631' },
+      ],
+      tiposDoc: [
+        { label: 'Comprobante de pago de tributos', hint: 'Requisito de la fase actual', bd: BLUE, bg: 'rgba(70,95,255,0.1)', radioBd: BLUE, radioBg: BLUE },
+        { label: 'Póliza de importación', hint: 'Requisito de la fase actual', bd: LINE, bg: '#232936', radioBd: '#4a5265', radioBg: 'transparent' },
+        { label: 'DUI timbrada', hint: 'Ya cargada el 12 jul', bd: LINE, bg: '#232936', radioBd: '#4a5265', radioBg: 'transparent' },
+        { label: 'Otro documento', hint: 'No cuenta para el avance de fase', bd: LINE, bg: '#232936', radioBd: '#4a5265', radioBg: 'transparent' },
+      ],
+      candidatos: [
+        { name: 'Honda CR-V', lot: '56009781', fase: 'En patio/warehouse USA' },
+        { name: 'Mazda CX-5', lot: '56009802', fase: 'En patio/warehouse USA' },
+        { name: 'Kia Sportage', lot: '56009815', fase: 'Subasta ganada' },
+        { name: 'Chevrolet Equinox', lot: '56009840', fase: 'Grúa a patio USA' },
+      ],
+      docsVeh: [
+        { label: 'DUI timbrada', sub: 'Aprobado · 12 jul', subFg: GREEN_INK, ico: 'check', iconBg: 'rgba(18,183,106,0.14)', iconFg: GREEN_INK, bd: LINE, bg: '#232936', cta: 'Ver', ctaBd: '#3e4658', ctaBg: '#1f2532', ctaFg: SOFT },
+        { label: 'Póliza de importación', sub: 'Aprobado · 20 ago', subFg: GREEN_INK, ico: 'check', iconBg: 'rgba(18,183,106,0.14)', iconFg: GREEN_INK, bd: LINE, bg: '#232936', cta: 'Ver', ctaBd: '#3e4658', ctaBg: '#1f2532', ctaFg: SOFT },
+        { label: 'Comprobante de pago de tributos', sub: 'Bloquea el avance de fase', subFg: RED_INK, ico: 'lock', iconBg: 'rgba(240,68,56,0.14)', iconFg: RED_INK, bd: 'rgba(240,68,56,0.35)', bg: 'rgba(240,68,56,0.06)', cta: 'Subir', ctaBd: BLUE, ctaBg: BLUE, ctaFg: '#fff' },
+      ],
+      gastosVeh: [
+        { cat: 'Tributos aduaneros', origen: 'DUI 2026-C-104588 · 14 ago', monto: '$3.214' },
+        { cat: 'Flete marítimo', origen: 'Prorrateo de MSCU-2026-0512 · 17 ago', monto: '$1.180' },
+        { cat: 'Grúa / traslado a patio USA', origen: 'Grúas Pacífico · 13 jul', monto: '$285' },
+        { cat: 'Almacenaje / warehouse USA', origen: 'ZOFRI Warehouse 214 · 13 jul', monto: '$140' },
+      ],
+      historial: [
+        { titulo: 'En tránsito terrestre → En nacionalización', fecha: '03 sep 2026 · Carlos M.', nota: 'Cruzó por Pisiga con la DUI ya aceptada.', dot: AMBER },
+        { titulo: 'Chapería finalizada → En tránsito terrestre', fecha: '28 ago 2026 · Carlos M.', nota: 'Salió en camión con otros 2 del embarque.', dot: GREEN },
+        { titulo: 'En chapería → Chapería finalizada', fecha: '22 ago 2026 · Ana R.', nota: 'Control de calidad OK.', dot: GREEN },
+        { titulo: 'Arribado a puerto Chile → En chapería', fecha: '12 sep 2026 · Carlos M.', nota: '', dot: GREEN },
+        { titulo: 'Embarcado → Arribado a puerto Chile', fecha: '07 sep 2026 · automático', nota: 'Arribo del embarque MSCU-2026-0512.', dot: GREEN },
+      ],
+    }
+  }
+}
+</script>
+</body>
+</html>

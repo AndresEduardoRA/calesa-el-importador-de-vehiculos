@@ -108,6 +108,12 @@
   --color-pine-ink: #027a48;
   --color-copper-ink: #3641f5;
   --color-rust-ink: #b42318;
+  /* Cuarto -ink, fuera del trío de arriba: amber no tiene badge (la regla de
+     badges se queda en pine/copper/rust), pero sí necesita texto legible
+     donde el rediseño lo usa como acento (link, ícono, chip). --color-amber
+     mide 2.21-2.31:1 en claro, muy por debajo de 4.5:1. Ver
+     docs/DECISIONES.md#2026-09-08 para los números completos. */
+  --color-amber-ink: #a15d05;
 
   /* Historial de "visitado" en los listados. Púrpura al estilo de un enlace ya
      visitado del navegador; el token propio existe porque
@@ -241,6 +247,7 @@
     --color-pine-ink: #32d583;
     --color-copper-ink: #9cb9ff;
     --color-rust-ink: #fda29b;
+    --color-amber-ink: #ffb95e;
     --color-visited: #a78bfa;
     --color-visited-soft: rgba(167, 139, 250, 0.1);
     --color-visited-chip-bg: #3d3d5d;

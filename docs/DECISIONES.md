@@ -911,3 +911,78 @@ prometiendo cuatro números distintos con un motivo por el que hoy no se
 pueden ver; acá no hay cuatro números, hay uno solo repetido cuatro veces.
 Deshabilitarlo sería UI explicando una elección que no existe, en vez de
 simplemente no ofrecerla.
+
+## 2026-09-08 — Mapeo hex → token de los mockups del rediseño
+
+Los cuatro mockups (`docs/rediseno/{chat,dashboard,finanzas,logistica}.dc.html`)
+usan 57 hexes únicos en ~1620 apariciones; ~1390 ya coincidían dígito por
+dígito con un token oscuro existente. Quedaban 40 hexes sin resolver. Tabla
+completa con los 57 en `docs/rediseno/TOKENS.md`. Acá quedan los tres puntos
+que pedían medir, no adivinar.
+
+**`#7592ff` (68 usos, los cuatro mockups) vs. `--color-copper-ink` oscuro
+(`#9cb9ff`).** Contraste medido sobre los fondos oscuros relevantes:
+
+| Color                            | `--color-paper-soft` | `--color-surface` |
+| -------------------------------- | -------------------- | ----------------- |
+| `#7592ff`                        | 5.68:1               | 5.07:1            |
+| `--color-copper-ink` (`#9cb9ff`) | 8.38:1               | 7.49:1            |
+
+Los dos pasan 4.5:1, pero `--color-copper-ink` ya lo consumen 27 archivos en
+producción (logística, leads, chat — links, badges, texto de énfasis) con su
+valor actual. Subir el token a `#7592ff` habría retonificado esas 27
+pantallas por una diferencia de tono de un mockup que ni siquiera está peor
+en contraste. Además `#7592ff` es, dígito por dígito, `--color-brand-400` —
+todo indica que se tomó ese swatch de la rampa cruda en vez del token
+semántico. Decisión: **`--color-copper-ink` no cambia de valor; el rediseño
+usa el token y `#7592ff` no se escribe a mano en ninguna pantalla nueva.**
+
+**`#ffb95e` y `#f5a03c` — no existía `--color-amber-ink`.** El propio script
+de `logistica.dc.html:973` los nombra `AMBER` (`#f5a03c`) y `AMBER_INK`
+(`#ffb95e`), el mismo patrón fill/texto que ya tienen pine/copper/rust. Se
+agregó `--color-amber-ink` a `globals.css` (bloque `@theme` y bloque `.dark`):
+
+|                               | claro     | oscuro    |
+| ----------------------------- | --------- | --------- |
+| `--color-amber` (sin cambios) | `#f79009` | `#f79009` |
+| `--color-amber-ink` (nuevo)   | `#a15d05` | `#ffb95e` |
+
+Contraste de `--color-amber-ink`:
+
+| Fondo        | claro (`#a15d05`) | oscuro (`#ffb95e`) |
+| ------------ | ----------------- | ------------------ |
+| `paper`      | 4.84:1            | 10.35:1            |
+| `surface`    | 5.06:1            | 8.57:1             |
+| `paper-soft` | 4.95:1            | 9.59:1             |
+
+El valor oscuro es el hex exacto que ya usan los mockups (10 veces, sobre
+badges/links/íconos). El claro se derivó bajando la luminosidad de
+`--color-amber` en su mismo matiz (H 34°, S 94%) hasta que las tres
+superficies claras pasan 4.5:1 — `--color-amber` sin ajustar mide 2.21-2.31:1
+en claro (el mismo problema que ya tiene documentado `--viz-status-warn`, que
+por eso usa `warning-600` en vez de `--color-amber` en modo claro); probar
+`warning-600` (`#dc6803`) como candidato directo tampoco alcanzaba
+(3.28-3.43:1), así que hizo falta un tono propio, no reusar uno existente.
+
+`#f5a03c` (el otro hex del par) es el relleno — dots de estado, ícono de "En
+nacionalización" — y sigue la regla ya escrita en `CLAUDE.md`: el hue base
+manda en rellenos sin variante de tema, así que colapsa a `--color-amber`
+(sin cambio de valor), no a un token nuevo.
+
+**Resto de los 40** (vecinos de un token ya existente: `#1f2532`/`#262d3a`
+contra surface/line, `#6f7889`/`#8b93a4`/`#8a93a3`/`#9ca3af` contra
+ink-faint, `#1d2939`/`#1a2231`/`#171c26` contra la familia paper, `#22b8cf`/
+`#0891b2` y otros tres contra colores de estado, `#b9aefc` contra visited, y
+~20 más) — colapsados por distancia RGB al token oscuro más cercano, con el
+razonamiento caso por caso (y las dos excepciones donde el nivel intermedio sí
+se preservó con un token existente en vez de colapsar) en
+`docs/rediseno/TOKENS.md`. Cinco hexes (`#eab308`, `#f59e0b`, `#22b8cf`,
+`#4f9cf9`, `#0891b2`) no entran en la tabla de tokens: son color de
+estado/fase configurable (patrón `vehicle_states`, ya documentado en el
+comentario de `--viz-*` de `globals.css`), no un color de diseño — en la
+pantalla real saldrían de la fila de datos, no de un token.
+
+No se tocó `--color-ink-faint` (823 usos con fallo de contraste en claro,
+tarea aparte — ver `2026-09-05`). No se migró ninguna pantalla existente a
+los tokens nuevos ni se tocaron los mockups: esta entrada solo agrega y
+documenta.

@@ -142,7 +142,7 @@ export function LogisticsStepper({
         </span>
       </div>
 
-      <ol className="flex items-start gap-0 overflow-x-auto">
+      <ol className="flex items-start gap-0 overflow-x-auto overflow-y-hidden">
         {steps.map((step, i) => {
           const Icon = NODE_ICON[step.status]
           const meta = nodeMeta(step, daysInCurrentPhase)

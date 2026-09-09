@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; background: #151922; }
+  * { box-sizing: border-box; }
+  a { color: #7592ff; text-decoration: none; }
+  a:hover { color: #9cb9ff; }
+</style>
+</helmet>
+
+<div style="display:flex; min-height:100vh; width:100%; background:#151922; color:#f5f7fa; font-family:'Geist',system-ui,sans-serif; font-size:14px; -webkit-font-smoothing:antialiased;">
+
+  <aside style="position:sticky; top:0; height:100vh; flex:none; width:240px; display:flex; flex-direction:column; border-right:1px solid #313847; background:#232936;">
+    <div style="display:flex; padding:32px 20px;">
+      <img src="assets/logo-text-dark.png" alt="El Importador de vehículos" style="display:block; margin:0 auto; width:150px; height:auto;">
+    </div>
+    <nav style="flex:1; overflow-y:auto; padding:0 20px 32px;">
+      <button type="button" style="display:flex; margin-bottom:24px; width:100%; align-items:center; justify-content:center; gap:8px; border-radius:8px; border:1px solid #313847; background:#2b3240; padding:8px 12px; font:500 12px 'Geist',sans-serif; color:#c8cfdb;">
+        <span data-icon="refresh-cw" data-size="14" style="display:inline-flex; flex:none;"></span><span>Dueño</span>
+      </button>
+      <a href="#" style="display:flex; width:100%; align-items:center; justify-content:center; gap:8px; margin-bottom:24px; border-radius:8px; border:1px solid #465fff; background:#465fff; padding:8px 16px; font:500 14px 'Geist',sans-serif; color:#fff;">
+        <span data-icon="plus" data-size="16" style="display:inline-flex;"></span> Nueva cotización
+      </a>
+      <div style="margin-bottom:16px;">
+        <p style="margin:0 0 16px; font-size:12px; line-height:20px; text-transform:uppercase; color:#9099ab;">Comunicación</p>
+        <ul style="list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px;">
+          <li><a href="#" style="display:flex; align-items:center; gap:12px; border-radius:8px; padding:8px 12px; font-size:14px; color:#9ca3af;"><span data-icon="message-circle" data-size="20" style="display:inline-flex; flex:none;"></span>Chat</a></li>
+        </ul>
+      </div>
+      <div style="margin-bottom:16px;">
+        <p style="margin:0 0 16px; font-size:12px; line-height:20px; text-transform:uppercase; color:#9099ab;">Panel</p>
+        <ul style="list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px;">
+          <li><a href="Dashboard rediseñado.dc.html" style="display:flex; align-items:center; gap:12px; border-radius:8px; padding:8px 12px; font-size:14px; color:#9ca3af;"><span data-icon="layout-dashboard" data-size="20" style="display:inline-flex; flex:none;"></span>Inicio</a></li>
+          <li><a href="#" style="display:flex; align-items:center; gap:12px; border-radius:8px; padding:8px 12px; font-size:14px; color:#9ca3af;"><span data-icon="users" data-size="20" style="display:inline-flex; flex:none;"></span>Leads</a></li>
+          <li><a href="#" style="display:flex; align-items:center; gap:12px; border-radius:8px; padding:8px 12px; font-size:14px; color:#9ca3af;"><span data-icon="library" data-size="20" style="display:inline-flex; flex:none;"></span>Vehículos<span data-icon="chevron-down" data-size="16" style="display:inline-flex; margin-left:auto;"></span></a></li>
+          <li><a href="#" style="display:flex; align-items:center; gap:12px; border-radius:8px; padding:8px 12px; font-size:14px; color:#9ca3af;"><span data-icon="calculator" data-size="20" style="display:inline-flex; flex:none;"></span>Cotizaciones</a></li>
+          <li><a href="#" style="display:flex; align-items:center; gap:12px; border-radius:8px; padding:8px 12px; font:500 14px 'Geist',sans-serif; background:rgba(70,95,255,0.15); color:#7592ff;"><span data-icon="wallet" data-size="20" style="display:inline-flex; flex:none;"></span>Finanzas</a></li>
+          <li><a href="#" style="display:flex; align-items:center; gap:12px; border-radius:8px; padding:8px 12px; font-size:14px; color:#9ca3af;"><span data-icon="calendar-days" data-size="20" style="display:inline-flex; flex:none;"></span>Agenda</a></li>
+          <li><a href="#" style="display:flex; align-items:center; gap:12px; border-radius:8px; padding:8px 12px; font-size:14px; color:#9ca3af;"><span data-icon="history" data-size="20" style="display:inline-flex; flex:none;"></span>Actividad</a></li>
+          <li><a href="#" style="display:flex; align-items:center; gap:12px; border-radius:8px; padding:8px 12px; font-size:14px; color:#9ca3af;"><span data-icon="settings" data-size="20" style="display:inline-flex; flex:none;"></span>Configuración</a></li>
+        </ul>
+      </div>
+      <div style="margin-bottom:16px;">
+        <p style="margin:0 0 16px; font-size:12px; line-height:20px; text-transform:uppercase; color:#9099ab;">Logística</p>
+        <ul style="list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px;">
+          <li><a href="#" style="display:flex; align-items:center; gap:12px; border-radius:8px; padding:8px 12px; font-size:14px; color:#9ca3af;"><span data-icon="truck" data-size="20" style="display:inline-flex; flex:none;"></span>Logística</a></li>
+        </ul>
+      </div>
+    </nav>
+    <div style="border-top:1px solid #313847; padding:12px;">
+      <div style="display:flex; align-items:center; gap:12px; border-radius:4px; padding:8px;">
+        <div style="display:flex; height:32px; width:32px; flex:none; align-items:center; justify-content:center; border-radius:9999px; background:rgba(70,95,255,0.2); font:700 12px 'Geist',sans-serif; color:#3641f5;">C</div>
+        <div style="min-width:0;">
+          <p style="margin:0; font:500 14px 'Geist',sans-serif;">Carlos Mendoza</p>
+          <p style="margin:0; font-size:12px; color:#9099ab;">Dueño</p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div style="display:flex; min-width:0; flex:1; flex-direction:column;">
+    <header style="position:sticky; top:0; z-index:40; display:flex; height:64px; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #313847; background:#232936; padding:0 24px;">
+      <div style="display:flex; min-width:0; align-items:center; gap:12px;">
+        <button type="button" style="display:flex; height:36px; width:36px; flex:none; align-items:center; justify-content:center; border:0; border-radius:8px; background:transparent; color:#c8cfdb;">
+          <span data-icon="panel-left-close" data-size="18" style="display:inline-flex;"></span>
+        </button>
+        <p style="margin:0; font:500 14px 'Geist',sans-serif; white-space:nowrap;">Finanzas</p>
+        <span style="display:flex; align-items:center; gap:6px; border-radius:8px; border:1px solid #3e4658; background:#1a2231; padding:4px 8px; font:500 14px 'Geist Mono',monospace; letter-spacing:-0.02em;">
+          <span><span style="color:#9099ab;">Of </span>6,97</span><span style="color:#9099ab;">·</span><span><span style="color:#9099ab;">Par </span>10,00</span>
+        </span>
+      </div>
+      <div style="display:flex; flex:none; align-items:center; gap:8px;">
+        <button type="button" style="display:flex; height:44px; width:44px; align-items:center; justify-content:center; border-radius:9999px; border:1px solid #3e4658; background:#232936; color:#c8cfdb;"><span data-icon="search" data-size="18" style="display:inline-flex;"></span></button>
+        <button type="button" style="position:relative; display:flex; height:44px; width:44px; align-items:center; justify-content:center; border-radius:9999px; border:1px solid #3e4658; background:#232936; color:#c8cfdb;">
+          <span data-icon="bell" data-size="18" style="display:inline-flex;"></span>
+          <span style="position:absolute; top:2px; right:4px; display:flex; height:16px; min-width:16px; align-items:center; justify-content:center; border-radius:9999px; background:#465fff; padding:0 4px; font:700 10px 'Geist',sans-serif; color:#fff;">8</span>
+        </button>
+        <button type="button" style="display:flex; height:44px; align-items:center; gap:8px; border-radius:9999px; border:1px solid #3e4658; background:#232936; padding:4px 14px 4px 8px;">
+          <span style="display:flex; height:28px; width:28px; align-items:center; justify-content:center; border-radius:9999px; background:rgba(70,95,255,0.2); font:700 12px 'Geist',sans-serif; color:#3641f5;">C</span>
+          <span style="font:500 14px 'Geist',sans-serif;">Carlos</span>
+        </button>
+      </div>
+    </header>
+
+    <main style="flex:1; padding:24px;">
+      <section data-screen-label="Finanzas" style="border-radius:8px; background:#1b202b; padding:32px;">
+
+        <div style="display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:20px;">
+          <div style="max-width:640px;">
+            <p style="margin:0; font-size:11px; font-weight:600; letter-spacing:0.16em; text-transform:uppercase; color:#465fff;">{{ periodoLabel }}</p>
+            <h1 style="margin:10px 0 0; font:600 30px 'Geist',sans-serif; letter-spacing:-0.02em; line-height:1.18; text-wrap:pretty;">{{ titular }}</h1>
+            <p style="margin:10px 0 0; font-size:14px; color:#c8cfdb; text-wrap:pretty;">{{ bajada }}</p>
+          </div>
+          <div style="display:flex; flex:none; gap:4px; border-radius:9999px; border:1px solid #313847; background:#232936; padding:4px;">
+            <button type="button" onClick="{{ verAgosto }}" style="cursor:pointer; border:0; border-radius:9999px; padding:7px 16px; font:500 13px 'Geist',sans-serif; background:{{ tabAgoBg }}; color:{{ tabAgoFg }};">Agosto · cerrado</button>
+            <button type="button" onClick="{{ verSeptiembre }}" style="cursor:pointer; border:0; border-radius:9999px; padding:7px 16px; font:500 13px 'Geist',sans-serif; background:{{ tabSepBg }}; color:{{ tabSepFg }};">Septiembre · en curso</button>
+          </div>
+        </div>
+
+        <div style="margin-top:26px; position:relative;">
+          <button type="button" onClick="{{ infoNumeros }}" aria-label="De dónde sale cada número" style="cursor:pointer; position:absolute; top:-24px; right:0; display:inline-flex; align-items:center; gap:5px; border:0; background:transparent; padding:2px 0; font:400 11.5px 'Geist',sans-serif; color:#9099ab;" style-hover="color:#7592ff;">
+            <span data-icon="info" data-size="13" style="display:inline-flex;"></span> De dónde sale cada número
+          </button>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px;">
+            <sc-for list="{{ kpis }}" as="k" hint-placeholder-count="5">
+              <button type="button" onClick="{{ k.onOpen }}" style="cursor:pointer; text-align:left; border:1px solid #313847; border-radius:12px; background:#232936; padding:18px 20px;" style-hover="border-color:#3e4658; background:#2b3240;">
+                <p style="margin:0; font:600 28px 'Geist Mono',monospace; letter-spacing:-0.03em; line-height:1; color:{{ k.color }};">{{ k.value }}</p>
+                <p style="margin:8px 0 0; font-size:12.5px; color:#9099ab;">{{ k.label }}</p>
+                <p style="margin:3px 0 0; font-size:11.5px; color:{{ k.deltaColor }};">{{ k.delta }}</p>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:12px; margin:32px 0 14px;">
+          <span style="font-size:11px; font-weight:600; letter-spacing:0.16em; text-transform:uppercase; color:#9099ab;">Resultado</span>
+          <span style="flex:1; height:1px; background:#313847;"></span>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:16px;">
+
+          <div onClick="{{ openGanancia }}" style="cursor:pointer; flex:1 1 340px; min-width:0; display:flex; flex-direction:column; border-radius:16px; border:1px solid #313847; background:#232936; padding:20px;" style-hover="border-color:#3e4658;">
+            <div style="display:flex; align-items:baseline; justify-content:space-between; gap:12px;">
+              <h3 style="margin:0; font:600 15px 'Geist',sans-serif;">Ganancia por mes</h3>
+              <div style="display:flex; flex:none; align-items:center; gap:10px;">
+                <span style="font-size:11.5px; color:#9099ab;">27 ventas en 6 meses</span>
+                <button type="button" onClick="{{ infoGanancia }}" aria-label="Cómo se calcula la ganancia" style="cursor:pointer; display:inline-flex; border:0; background:transparent; padding:0; color:#9099ab;" style-hover="color:#7592ff;"><span data-icon="info" data-size="15" style="display:inline-flex;"></span></button>
+                <span data-icon="maximize-2" data-size="13" style="display:inline-flex; color:#9099ab;"></span>
+              </div>
+            </div>
+            <div style="flex:1; display:flex; flex-direction:column; justify-content:center;">
+              <div style="margin-top:16px; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); align-items:end; gap:12px; height:120px;">
+                <sc-for list="{{ ganancia }}" as="g" hint-placeholder-count="6">
+                  <div style="min-width:0; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:6px;">
+                    <span style="min-width:0; font:500 11px 'Geist Mono',monospace; letter-spacing:-0.02em; color:{{ g.labelColor }};">{{ g.label }}</span>
+                    <span style="display:block; width:100%; border-radius:4px 4px 0 0; height:{{ g.h }}; background:{{ g.color }}; border:{{ g.border }};"></span>
+                  </div>
+                </sc-for>
+              </div>
+              <div style="margin-top:8px; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px;">
+                <sc-for list="{{ ganancia }}" as="g" hint-placeholder-count="6">
+                  <span style="min-width:0; text-align:center; font-size:11px; color:{{ g.mesColor }};">{{ g.mes }}</span>
+                </sc-for>
+              </div>
+            </div>
+            <p style="margin:18px 0 0; font-size:12px; color:#9099ab; text-wrap:pretty;">Ganancia = precio de venta − costo real. Un mes en cero significa sin ventas cerradas, no sin resultado.</p>
+          </div>
+
+          <div onClick="{{ openDesviacion }}" style="cursor:pointer; flex:1 1 340px; min-width:0; display:flex; flex-direction:column; border-radius:16px; border:1px solid #313847; background:#232936; padding:20px;" style-hover="border-color:#3e4658;">
+            <div style="display:flex; align-items:baseline; justify-content:space-between; gap:12px;">
+              <h3 style="margin:0; font:600 15px 'Geist',sans-serif;">Desviación presupuestaria</h3>
+              <div style="display:flex; flex:none; align-items:center; gap:10px;">
+                <span style="font-size:11.5px; color:#9099ab;">{{ pasadosPresupuesto }} de {{ totalEnCurso }} se pasaron</span>
+                <button type="button" onClick="{{ infoDesviacion }}" aria-label="Qué mide la desviación" style="cursor:pointer; display:inline-flex; border:0; background:transparent; padding:0; color:#9099ab;" style-hover="color:#7592ff;"><span data-icon="info" data-size="15" style="display:inline-flex;"></span></button>
+                <span data-icon="maximize-2" data-size="13" style="display:inline-flex; color:#9099ab;"></span>
+              </div>
+            </div>
+            <div style="flex:1; margin-top:16px; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+              <sc-for list="{{ desviacion }}" as="d" hint-placeholder-count="6">
+                <div style="display:grid; grid-template-columns:minmax(0,1fr) 74px; align-items:center; gap:12px;">
+                  <div style="min-width:0;">
+                    <span style="display:block; font-size:12.5px; color:#c8cfdb; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ d.name }}</span>
+                    <span style="position:relative; margin-top:6px; display:block; height:10px; border-radius:2px; background:#2b3240;">
+                      <span style="position:absolute; top:0; bottom:0; left:50%; width:1px; background:#3e4658;"></span>
+                      <span style="position:absolute; top:0; height:10px; border-radius:2px; left:{{ d.left }}; width:{{ d.w }}; background:{{ d.color }};"></span>
+                    </span>
+                  </div>
+                  <span style="text-align:right; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:{{ d.color }};">{{ d.amount }}</span>
+                </div>
+              </sc-for>
+            </div>
+            <p style="margin:16px 0 0; font-size:12px; color:#9099ab; text-wrap:pretty;">Cotizado − costo real de vehículos en curso. A la izquierda, los que ya se pasaron.</p>
+          </div>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:12px; margin:28px 0 14px;">
+          <span style="font-size:11px; font-weight:600; letter-spacing:0.16em; text-transform:uppercase; color:#9099ab;">Costos</span>
+          <span style="flex:1; height:1px; background:#313847;"></span>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:16px;">
+
+          <div onClick="{{ openCategorias }}" style="cursor:pointer; flex:2 1 400px; min-width:0; display:flex; flex-direction:column; border-radius:16px; border:1px solid #313847; background:#232936; padding:20px;" style-hover="border-color:#3e4658;">
+            <div style="display:flex; align-items:baseline; justify-content:space-between; gap:12px;">
+              <h3 style="margin:0; font:600 15px 'Geist',sans-serif;">Gasto por categoría</h3>
+              <div style="display:flex; flex:none; align-items:center; gap:10px;">
+                <span style="font:500 15px 'Geist Mono',monospace; letter-spacing:-0.03em;">{{ costoTotal }}</span>
+                <button type="button" onClick="{{ infoCategorias }}" aria-label="Qué entra en cada categoría" style="cursor:pointer; display:inline-flex; border:0; background:transparent; padding:0; color:#9099ab;" style-hover="color:#7592ff;"><span data-icon="info" data-size="15" style="display:inline-flex;"></span></button>
+                <span data-icon="maximize-2" data-size="13" style="display:inline-flex; color:#9099ab;"></span>
+              </div>
+            </div>
+            <div style="flex:1; margin-top:16px; display:flex; flex-direction:column; justify-content:space-between; gap:11px;">
+              <sc-for list="{{ categorias }}" as="c" hint-placeholder-count="8">
+                <div style="display:grid; grid-template-columns:minmax(0,1fr) 78px; align-items:center; gap:12px;">
+                  <div style="min-width:0;">
+                    <span style="display:block; font-size:12.5px; color:#c8cfdb; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ c.label }}</span>
+                    <span style="margin-top:6px; display:block; height:9px; border-radius:9999px; background:#2b3240;"><span style="display:block; height:9px; border-radius:9999px; width:{{ c.w }}; background:{{ c.color }};"></span></span>
+                  </div>
+                  <span style="text-align:right; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em;">{{ c.amount }}</span>
+                </div>
+              </sc-for>
+            </div>
+            <div style="margin-top:16px; display:flex; flex-wrap:wrap; gap:8px 20px; font-size:12px; color:#9099ab;">
+              <span style="display:inline-flex; align-items:center; gap:6px;"><span style="width:8px; height:8px; border-radius:2px; background:#465fff;"></span>Externo <span style="color:#f5f7fa; font-family:'Geist Mono',monospace; letter-spacing:-0.02em;">{{ externoTotal }}</span></span>
+              <span style="display:inline-flex; align-items:center; gap:6px;"><span style="width:8px; height:8px; border-radius:2px; background:#7592ff;"></span>Interno · chapería propia <span style="color:#f5f7fa; font-family:'Geist Mono',monospace; letter-spacing:-0.02em;">{{ internoTotal }}</span></span>
+            </div>
+          </div>
+
+          <div onClick="{{ openComprometido }}" style="cursor:pointer; flex:1 1 300px; min-width:0; display:flex; flex-direction:column; border-radius:16px; border:1px solid #313847; background:#232936; padding:20px;" style-hover="border-color:#3e4658;">
+            <div style="display:flex; align-items:baseline; justify-content:space-between; gap:12px;">
+              <h3 style="margin:0; font:600 15px 'Geist',sans-serif;">Plata comprometida</h3>
+              <div style="display:flex; flex:none; align-items:center; gap:10px;">
+                <button type="button" onClick="{{ infoComprometido }}" aria-label="Qué mide este número" style="cursor:pointer; display:inline-flex; border:0; background:transparent; padding:0; color:#9099ab;" style-hover="color:#7592ff;"><span data-icon="info" data-size="15" style="display:inline-flex;"></span></button>
+                <span data-icon="maximize-2" data-size="13" style="display:inline-flex; color:#9099ab;"></span>
+              </div>
+            </div>
+            <p style="margin:14px 0 0; font:600 32px 'Geist Mono',monospace; letter-spacing:-0.03em; line-height:1; color:#465fff;">{{ comprometido }}</p>
+            <p style="margin:8px 0 0; font-size:12.5px; color:#9099ab;">en {{ comprometidoVeh }} vehículos sin venta registrada</p>
+            <div style="flex:1; display:flex; flex-direction:column; justify-content:center;">
+              <svg viewBox="0 0 320 92" preserveAspectRatio="none" style="margin-top:18px; display:block; width:100%; height:104px;">
+                <defs>
+                  <linearGradient id="pcFillFin" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#465fff" stop-opacity="0.35"></stop>
+                    <stop offset="100%" stop-color="#465fff" stop-opacity="0"></stop>
+                  </linearGradient>
+                </defs>
+                <line x1="0" y1="88" x2="320" y2="88" stroke="#313847" stroke-width="1"></line>
+                <path d="M8,78 L68.8,66.7 L129.6,50.1 L190.4,59.9 L251.2,33.9 L312,12 L312,88 L8,88 Z" fill="url(#pcFillFin)"></path>
+                <path d="M8,78 L68.8,66.7 L129.6,50.1 L190.4,59.9 L251.2,33.9 L312,12" fill="none" stroke="#465fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+                <circle cx="312" cy="12" r="3.5" fill="#465fff"></circle>
+              </svg>
+              <div style="display:flex; justify-content:space-between; font-size:11px; color:#9099ab;">
+                <span>abr</span><span>may</span><span>jun</span><span>jul</span><span>ago</span><span>sep</span>
+              </div>
+            </div>
+            <p style="margin:16px 0 0; font-size:12px; color:#9099ab; text-wrap:pretty;">Gastos ya hechos. No descuenta los pagos recibidos.</p>
+          </div>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:12px; margin:28px 0 14px;">
+          <span style="font-size:11px; font-weight:600; letter-spacing:0.16em; text-transform:uppercase; color:#9099ab;">Cobranza</span>
+          <span style="flex:1; height:1px; background:#313847;"></span>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:16px;">
+
+          <div onClick="{{ openPorCobrar }}" style="cursor:pointer; flex:2 1 400px; min-width:0; display:flex; flex-direction:column; border-radius:16px; border:1px solid #313847; background:#232936; padding:20px;" style-hover="border-color:#3e4658;">
+            <div style="display:flex; align-items:baseline; justify-content:space-between; gap:12px;">
+              <h3 style="margin:0; font:600 15px 'Geist',sans-serif;">Por cobrar, por antigüedad</h3>
+              <div style="display:flex; flex:none; align-items:center; gap:10px;">
+                <span style="font:500 15px 'Geist Mono',monospace; letter-spacing:-0.03em;">{{ porCobrar }}</span>
+                <button type="button" onClick="{{ infoPorCobrar }}" aria-label="Cómo se calcula el saldo" style="cursor:pointer; display:inline-flex; border:0; background:transparent; padding:0; color:#9099ab;" style-hover="color:#7592ff;"><span data-icon="info" data-size="15" style="display:inline-flex;"></span></button>
+                <span data-icon="maximize-2" data-size="13" style="display:inline-flex; color:#9099ab;"></span>
+              </div>
+            </div>
+            <div style="flex:1; margin-top:18px; display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+              <sc-for list="{{ aging }}" as="a" hint-placeholder-count="4">
+                <div style="display:grid; grid-template-columns:minmax(0,1fr) 82px; align-items:center; gap:12px;">
+                  <div style="min-width:0;">
+                    <div style="display:flex; align-items:baseline; justify-content:space-between; gap:8px;">
+                      <span style="font-size:12.5px; color:#c8cfdb; white-space:nowrap;">{{ a.label }}</span>
+                      <span style="flex:none; font-size:11.5px; color:#9099ab;">{{ a.n }}</span>
+                    </div>
+                    <span style="margin-top:6px; display:block; height:10px; border-radius:9999px; background:#2b3240;"><span style="display:block; height:10px; border-radius:9999px; width:{{ a.w }}; background:{{ a.color }};"></span></span>
+                  </div>
+                  <span style="text-align:right; font:500 12.5px 'Geist Mono',monospace; letter-spacing:-0.02em; color:{{ a.textColor }};">{{ a.amount }}</span>
+                </div>
+              </sc-for>
+            </div>
+            <p style="margin:16px 0 0; font-size:12px; color:#9099ab; text-wrap:pretty;">Saldo = precio de venta − pagos confirmados. Los pagos sin confirmar no descuentan.</p>
+          </div>
+
+          <div onClick="{{ openPagos }}" style="cursor:pointer; flex:1 1 300px; min-width:0; display:flex; flex-direction:column; border-radius:16px; border:1px solid #313847; background:#232936; padding:20px;" style-hover="border-color:#3e4658;">
+            <div style="display:flex; align-items:baseline; justify-content:space-between; gap:12px;">
+              <h3 style="margin:0; font:600 15px 'Geist',sans-serif;">Pagos del mes</h3>
+              <div style="display:flex; flex:none; align-items:center; gap:10px;">
+                <button type="button" onClick="{{ infoPagos }}" aria-label="Estados de un pago" style="cursor:pointer; display:inline-flex; border:0; background:transparent; padding:0; color:#9099ab;" style-hover="color:#7592ff;"><span data-icon="info" data-size="15" style="display:inline-flex;"></span></button>
+                <span data-icon="maximize-2" data-size="13" style="display:inline-flex; color:#9099ab;"></span>
+              </div>
+            </div>
+            <div style="flex:1; display:flex; flex-direction:column; justify-content:space-between; gap:4px; margin-top:14px;">
+              <sc-for list="{{ pagos }}" as="p" hint-placeholder-count="4">
+                <div style="display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:11px 0; border-top:1px solid #313847;">
+                  <div style="min-width:0; display:flex; align-items:center; gap:9px;">
+                    <span style="flex:none; width:8px; height:8px; border-radius:9999px; background:{{ p.dot }};"></span>
+                    <div style="min-width:0;">
+                      <p style="margin:0; font-size:13px; color:#f5f7fa; white-space:nowrap;">{{ p.label }}</p>
+                      <p style="margin:2px 0 0; font-size:11.5px; color:#9099ab; white-space:nowrap;">{{ p.sub }}</p>
+                    </div>
+                  </div>
+                  <span style="flex:none; font:500 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:{{ p.color }};">{{ p.amount }}</span>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:12px; margin:28px 0 14px;">
+          <span style="font-size:11px; font-weight:600; letter-spacing:0.16em; text-transform:uppercase; color:#9099ab;">Cerrados</span>
+          <span style="flex:1; height:1px; background:#313847;"></span>
+        </div>
+
+        <div style="border-radius:16px; border:1px solid #313847; background:#232936; overflow:hidden;">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:18px 20px 14px;">
+            <h3 style="margin:0; font:600 15px 'Geist',sans-serif;">{{ cerradosTitulo }}</h3>
+            <div style="display:flex; flex:none; align-items:center; gap:10px;">
+              <span style="font-size:12px; color:#9099ab;">{{ cerradosNota }}</span>
+              <button type="button" onClick="{{ infoCerrados }}" aria-label="Qué muestra esta tabla" style="cursor:pointer; display:inline-flex; border:0; background:transparent; padding:0; color:#9099ab;" style-hover="color:#7592ff;"><span data-icon="info" data-size="15" style="display:inline-flex;"></span></button>
+            </div>
+          </div>
+
+          <sc-if value="{{ hayCerrados }}" hint-placeholder-val="{{ true }}">
+            <div>
+              <div style="display:grid; grid-template-columns:minmax(0,1.5fr) repeat(5,minmax(0,1fr)); gap:12px; padding:9px 20px; border-top:1px solid #313847; background:#1f2532; font-size:11.5px; color:#9099ab;">
+                <span>Vehículo</span>
+                <span style="text-align:right;">Cotizado</span>
+                <span style="text-align:right;">Costo real</span>
+                <span style="text-align:right;">Desviación</span>
+                <span style="text-align:right;">Venta</span>
+                <span style="text-align:right;">Margen</span>
+              </div>
+              <sc-for list="{{ cerrados }}" as="r" hint-placeholder-count="7">
+                <div style="display:grid; grid-template-columns:minmax(0,1.5fr) repeat(5,minmax(0,1fr)); align-items:center; gap:12px; padding:11px 20px; border-top:1px solid #313847;">
+                  <div style="min-width:0;">
+                    <p style="margin:0; font:500 13.5px 'Geist',sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ r.name }}</p>
+                    <p style="margin:2px 0 0; font-size:11.5px; color:#9099ab; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ r.meta }}</p>
+                  </div>
+                  <span style="text-align:right; font:400 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">{{ r.cotizado }}</span>
+                  <span style="text-align:right; font:400 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#c8cfdb;">{{ r.real }}</span>
+                  <span style="text-align:right; font:500 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:{{ r.desvColor }};">{{ r.desv }}</span>
+                  <span style="text-align:right; font:400 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#c8cfdb;">{{ r.venta }}</span>
+                  <span style="text-align:right; font:600 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#32d583;">{{ r.margen }}</span>
+                </div>
+              </sc-for>
+              <div style="display:grid; grid-template-columns:minmax(0,1.5fr) repeat(5,minmax(0,1fr)); align-items:center; gap:12px; padding:13px 20px; border-top:1px solid #3e4658; background:#1f2532;">
+                <span style="font:500 13px 'Geist',sans-serif; color:#9099ab;">{{ totalLabel }}</span>
+                <span style="text-align:right; font:500 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#9099ab;">{{ totCotizado }}</span>
+                <span style="text-align:right; font:500 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#c8cfdb;">{{ totReal }}</span>
+                <span style="text-align:right; font:600 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:{{ totDesvColor }};">{{ totDesv }}</span>
+                <span style="text-align:right; font:500 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#c8cfdb;">{{ totVenta }}</span>
+                <span style="text-align:right; font:600 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:#32d583;">{{ totMargen }}</span>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ sinCerrados }}" hint-placeholder-val="{{ false }}">
+            <div style="border-top:1px solid #313847; padding:48px 24px; text-align:center;">
+              <span data-icon="scale" data-size="28" style="display:inline-flex; color:#9099ab;"></span>
+              <p style="margin:12px 0 0; font:600 16px 'Geist',sans-serif;">Septiembre todavía no registra ventas cerradas</p>
+              <p style="margin:6px auto 0; max-width:30rem; font-size:13px; color:#c8cfdb; text-wrap:pretty;">Hay {{ comprometidoVeh }} vehículos con gasto cargado y sin venta. El último mes con cierres fue agosto, con 7 ventas y $18,300 de ganancia.</p>
+              <button type="button" onClick="{{ verAgosto }}" style="cursor:pointer; margin-top:16px; border-radius:8px; border:1px solid #3e4658; background:transparent; padding:7px 14px; font:500 12.5px 'Geist',sans-serif; color:#d1d5db;" style-hover="background:#2b3240;">Ver agosto</button>
+            </div>
+          </sc-if>
+        </div>
+
+      </section>
+    </main>
+  </div>
+
+  <sc-if value="{{ drawerAbierto }}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed; inset:0; z-index:9999;">
+      <div onClick="{{ cerrarDrawer }}" style="position:absolute; inset:0; background:rgba(0,0,0,0.5);"></div>
+      <div style="position:absolute; top:0; bottom:0; left:0; width:100%; max-width:672px; display:flex; flex-direction:column; background:#151922; border-right:1px solid #313847; box-shadow:0 25px 50px -12px rgba(0,0,0,0.6);">
+        <div style="flex:none; display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #313847; padding:16px;">
+          <div style="min-width:0;">
+            <h2 style="margin:0; font:600 16px 'Geist',sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ drawer.title }}</h2>
+            <p style="margin:2px 0 0; font-size:12px; color:#9099ab;">{{ drawer.summary }}</p>
+          </div>
+          <button type="button" onClick="{{ cerrarDrawer }}" aria-label="Cerrar" style="cursor:pointer; flex:none; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid #1d2939; background:transparent; padding:7px 10px; color:#d1d5db;" style-hover="background:rgba(255,255,255,0.05);">
+            <span data-icon="x" data-size="14" style="display:inline-flex;"></span>
+          </button>
+        </div>
+        <div style="min-height:0; flex:1; overflow-y:auto; padding:4px 16px 16px;">
+          <sc-for list="{{ drawer.rows }}" as="r" hint-placeholder-count="8">
+            <div style="display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; padding:11px 4px; border-bottom:1px solid #313847;">
+              <div style="min-width:0; display:flex; align-items:center; gap:10px;">
+                <span style="flex:none; width:8px; height:8px; border-radius:9999px; background:{{ r.dot }};"></span>
+                <div style="min-width:0;">
+                  <p style="margin:0; font:500 14px 'Geist',sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ r.left }}</p>
+                  <p style="margin:2px 0 0; font-size:11.5px; color:#9099ab; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ r.sub }}</p>
+                </div>
+              </div>
+              <div style="flex:none; text-align:right;">
+                <p style="margin:0; font:500 13px 'Geist Mono',monospace; letter-spacing:-0.02em; color:{{ r.rightColor }};">{{ r.right }}</p>
+                <p style="margin:2px 0 0; font-size:11.5px; color:#9099ab;">{{ r.rightSub }}</p>
+              </div>
+            </div>
+          </sc-for>
+          <p style="margin:16px 0 0; font-size:12px; color:#9099ab; text-wrap:pretty;">{{ drawer.note }}</p>
+        </div>
+        <div style="flex:none; border-top:1px solid #313847; padding:16px;">
+          <a href="#" style="display:flex; width:100%; align-items:center; justify-content:center; gap:8px; border-radius:8px; border:1px solid #465fff; background:#465fff; padding:8px 16px; font:500 14px 'Geist',sans-serif; color:#fff;">{{ drawer.cta }} <span data-icon="arrow-up-right" data-size="15" style="display:inline-flex;"></span></a>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ modalAbierto }}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed; inset:0; z-index:10000; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,0.5);">
+      <div onClick="{{ cerrarModal }}" style="position:absolute; inset:0;"></div>
+      <div style="position:relative; display:flex; width:100%; max-width:576px; max-height:calc(100dvh - 32px); flex-direction:column; overflow:hidden; border-radius:12px; border:1px solid #313847; background:#151922; box-shadow:0 20px 45px rgba(0,0,0,0.5);">
+        <div style="flex:none; display:flex; align-items:center; justify-content:space-between; gap:16px; border-bottom:1px solid #313847; padding:16px;">
+          <div style="min-width:0;">
+            <h2 style="margin:0; font:600 16px 'Geist',sans-serif;">{{ modal.title }}</h2>
+            <p style="margin:2px 0 0; font-size:12px; color:#9099ab;">{{ modal.subtitle }}</p>
+          </div>
+          <button type="button" onClick="{{ cerrarModal }}" aria-label="Cerrar" style="cursor:pointer; flex:none; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid #1d2939; background:transparent; padding:7px 10px; color:#d1d5db;" style-hover="background:rgba(255,255,255,0.05);">
+            <span data-icon="x" data-size="14" style="display:inline-flex;"></span>
+          </button>
+        </div>
+        <div style="min-height:0; flex:1; overflow-y:auto; padding:16px;">
+          <sc-for list="{{ modal.paras }}" as="p" hint-placeholder-count="2">
+            <p style="margin:0 0 12px; font-size:14px; line-height:1.6; color:#c8cfdb; text-wrap:pretty;">{{ p.text }}</p>
+          </sc-for>
+          <div style="margin-top:4px; display:flex; flex-direction:column; gap:10px;">
+            <sc-for list="{{ modal.bullets }}" as="b" hint-placeholder-count="3">
+              <div style="display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; align-items:baseline; border-top:1px solid #313847; padding-top:10px;">
+                <span style="font:500 13px 'Geist',sans-serif; color:#f5f7fa; white-space:nowrap;">{{ b.k }}</span>
+                <span style="font-size:13px; line-height:1.5; color:#9099ab; text-wrap:pretty;">{{ b.v }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;mes&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Agosto&quot;,&quot;Septiembre&quot;],&quot;default&quot;:&quot;Agosto&quot;,&quot;tsType&quot;:&quot;'Agosto' | 'Septiembre'&quot;,&quot;section&quot;:&quot;Vista&quot;},&quot;topCategorias&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;default&quot;:8,&quot;min&quot;:5,&quot;max&quot;:11,&quot;step&quot;:1,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Vista&quot;}}">
+const MESES = {
+  ago: {
+    key: 'ago', nombre: 'Agosto 2026', periodo: 'Agosto 2026 · mes cerrado',
+    ganancia: 18300, cobrado: 118300, costo: 86400, porCobrar: 38900, comprometido: 52600, comprometidoVeh: 31,
+    prev: { ganancia: 11200, cobrado: 96400, costo: 79100, porCobrar: 34200, comprometido: 47800 },
+    categorias: [
+      { label: 'Flete marítimo', usd: 18400, kind: 'external' },
+      { label: 'Tributos aduaneros', usd: 16900, kind: 'external' },
+      { label: 'Grúa / traslado a patio USA', usd: 11200, kind: 'external' },
+      { label: 'Chapería — mano de obra', usd: 8600, kind: 'internal' },
+      { label: 'Despachante de aduana', usd: 7300, kind: 'external' },
+      { label: 'Chapería — repuestos', usd: 6100, kind: 'internal' },
+      { label: 'Almacenaje / warehouse USA', usd: 5800, kind: 'external' },
+      { label: 'Gastos portuarios (Chile)', usd: 4900, kind: 'external' },
+      { label: 'Transporte terrestre Chile–Bolivia', usd: 3400, kind: 'external' },
+      { label: 'RUAT y trámites de placa', usd: 2100, kind: 'external' },
+      { label: 'Seguro de transporte', usd: 1700, kind: 'external' },
+    ],
+    aging: [
+      { label: 'Al día · ≤ 30 d', usd: 21400, n: 6, color: '#7592ff', textColor: '#f5f7fa' },
+      { label: '31 – 60 días', usd: 9800, n: 3, color: '#465fff', textColor: '#f5f7fa' },
+      { label: '61 – 90 días', usd: 5200, n: 2, color: '#f79009', textColor: '#f79009' },
+      { label: '+ 90 días', usd: 2500, n: 1, color: '#f04438', textColor: '#f04438' },
+    ],
+    pagos: [
+      { label: 'Confirmados', sub: '24 pagos', usd: 118300, dot: '#12b76a', color: '#32d583' },
+      { label: 'Por confirmar', sub: '3 pagos esperando a admin', usd: 6400, dot: '#f79009', color: '#f79009' },
+      { label: 'Devolución pendiente', sub: '1 solicitud', usd: 1200, dot: '#f04438', color: '#f04438' },
+      { label: 'Anticipo retenido', sub: '1 reserva perdida', usd: 800, dot: '#9099ab', color: '#c8cfdb' },
+    ],
+    cerrados: [
+      { name: 'Ford F-150 2019', lot: '56008533', fecha: '28 ago', cot: 26400, real: 25180, venta: 29100 },
+      { name: 'Mazda CX-5 2020', lot: '56008822', fecha: '24 ago', cot: 20300, real: 19340, venta: 22600 },
+      { name: 'Toyota Corolla 2021', lot: '56008357', fecha: '19 ago', cot: 17200, real: 16340, venta: 19400 },
+      { name: 'Kia Sportage 2021', lot: '56008604', fecha: '14 ago', cot: 18100, real: 17760, venta: 20300 },
+      { name: 'Honda CR-V 2020', lot: '56008412', fecha: '11 ago', cot: 19800, real: 20910, venta: 23200 },
+      { name: 'Nissan Sentra 2022', lot: '56008719', fecha: '07 ago', cot: 14900, real: 15620, venta: 17450 },
+      { name: 'Hyundai Tucson 2021', lot: '56008947', fecha: '04 ago', cot: 17600, real: 18290, venta: 19690 },
+    ],
+  },
+  sep: {
+    key: 'sep', nombre: 'Septiembre 2026', periodo: 'Septiembre 2026 · al 8 de septiembre',
+    ganancia: 0, cobrado: 31200, costo: 19750, porCobrar: 44100, comprometido: 59750, comprometidoVeh: 35,
+    prev: { ganancia: 18300, cobrado: 118300, costo: 86400, porCobrar: 38900, comprometido: 52600 },
+    categorias: [
+      { label: 'Flete marítimo', usd: 4600, kind: 'external' },
+      { label: 'Tributos aduaneros', usd: 3900, kind: 'external' },
+      { label: 'Grúa / traslado a patio USA', usd: 2800, kind: 'external' },
+      { label: 'Chapería — mano de obra', usd: 2400, kind: 'internal' },
+      { label: 'Despachante de aduana', usd: 1900, kind: 'external' },
+      { label: 'Chapería — repuestos', usd: 1500, kind: 'internal' },
+      { label: 'Almacenaje / warehouse USA', usd: 1200, kind: 'external' },
+      { label: 'Gastos portuarios (Chile)', usd: 850, kind: 'external' },
+      { label: 'Transporte terrestre Chile–Bolivia', usd: 400, kind: 'external' },
+      { label: 'RUAT y trámites de placa', usd: 200, kind: 'external' },
+    ],
+    aging: [
+      { label: 'Al día · ≤ 30 d', usd: 22600, n: 7, color: '#7592ff', textColor: '#f5f7fa' },
+      { label: '31 – 60 días', usd: 11300, n: 4, color: '#465fff', textColor: '#f5f7fa' },
+      { label: '61 – 90 días', usd: 6700, n: 3, color: '#f79009', textColor: '#f79009' },
+      { label: '+ 90 días', usd: 3500, n: 2, color: '#f04438', textColor: '#f04438' },
+    ],
+    pagos: [
+      { label: 'Confirmados', sub: '9 pagos', usd: 31200, dot: '#12b76a', color: '#32d583' },
+      { label: 'Por confirmar', sub: '2 pagos esperando a admin', usd: 4100, dot: '#f79009', color: '#f79009' },
+      { label: 'Devolución pendiente', sub: '1 solicitud', usd: 900, dot: '#f04438', color: '#f04438' },
+      { label: 'Anticipo retenido', sub: '1 reserva perdida', usd: 800, dot: '#9099ab', color: '#c8cfdb' },
+    ],
+    cerrados: [],
+  },
+}
+
+const GANANCIA = [
+  { mes: 'abr', usd: 12400, ventas: 5 },
+  { mes: 'may', usd: 9800, ventas: 4 },
+  { mes: 'jun', usd: 15600, ventas: 6 },
+  { mes: 'jul', usd: 11200, ventas: 5 },
+  { mes: 'ago', usd: 18300, ventas: 7 },
+  { mes: 'sep', usd: 0, ventas: 0 },
+]
+
+const EN_CURSO = [
+  { name: 'Honda CR-V', lot: '56008083', estado: 'En nacionalización', cot: 19800, real: 21340 },
+  { name: 'Nissan Sentra', lot: '56006576', estado: 'En chapería (Chile)', cot: 15200, real: 16180 },
+  { name: 'Hyundai Tucson', lot: '56006987', estado: 'En patio', cot: 17800, real: 18420 },
+  { name: 'Toyota Hilux', lot: '56009590', estado: 'En patio/warehouse USA', cot: 24600, real: 24180 },
+  { name: 'Kia Sportage', lot: '56007535', estado: 'En nacionalización', cot: 18100, real: 17320 },
+  { name: 'Subaru Outback', lot: '56007398', estado: 'En tránsito terrestre', cot: 21400, real: 20260 },
+]
+
+const SALDOS = [
+  { cliente: 'Fernando Melgar', veh: 'Ford F-150 2019', dias: 12, saldo: 8400 },
+  { cliente: 'Andrea Justiniano', veh: 'Mazda CX-5 2020', dias: 18, saldo: 6200 },
+  { cliente: 'Gabriela Roca', veh: 'Toyota Corolla 2021', dias: 24, saldo: 4100 },
+  { cliente: 'Rodrigo Áñez', veh: 'Kia Sportage 2021', dias: 27, saldo: 2700 },
+  { cliente: 'Sofía Vargas', veh: 'Honda CR-V 2020', dias: 41, saldo: 5300 },
+  { cliente: 'Iván Céspedes', veh: 'Nissan Sentra 2022', dias: 52, saldo: 3800 },
+  { cliente: 'Ramiro Peña', veh: 'Hyundai Tucson 2021', dias: 58, saldo: 2200 },
+  { cliente: 'Claudia Terceros', veh: 'Jeep Compass 2021', dias: 71, saldo: 3400 },
+  { cliente: 'Álvaro Montaño', veh: 'Mazda 3 2020', dias: 84, saldo: 3300 },
+  { cliente: 'Diego Arauz', veh: 'Chevrolet Trax 2019', dias: 112, saldo: 3500 },
+]
+
+const usd = (n) => '$' + Math.round(n).toLocaleString('en-US')
+const signed = (n) => (n >= 0 ? '+' : '−') + '$' + Math.abs(Math.round(n)).toLocaleString('en-US')
+const pct = (a, b) => (b === 0 ? null : Math.round(((a - b) / b) * 100))
+
+class Component extends DCLogic {
+  state = { mes: null, drawer: null, modal: null }
+
+  componentDidMount() {
+    this.paint()
+    this.timer = setInterval(() => this.paint(), 300)
+    setTimeout(() => clearInterval(this.timer), 9000)
+    this.onKey = (e) => {
+      if (e.key !== 'Escape') return
+      if (this.state.modal) this.setState({ modal: null })
+      else if (this.state.drawer) this.setState({ drawer: null })
+    }
+    document.addEventListener('keydown', this.onKey)
+  }
+  componentDidUpdate() { this.paint() }
+  componentWillUnmount() {
+    clearInterval(this.timer)
+    document.removeEventListener('keydown', this.onKey)
+  }
+
+  paint() {
+    const L = window.lucide
+    if (!L || !L.icons) return
+    document.querySelectorAll('[data-icon]:empty').forEach((el) => {
+      const key = String(el.dataset.icon || '').split('-')
+        .map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join('')
+      const node = L.icons[key]
+      if (!node) return
+      const svg = L.createElement(node)
+      const s = el.dataset.size || '16'
+      svg.setAttribute('width', s)
+      svg.setAttribute('height', s)
+      el.appendChild(svg)
+    })
+  }
+
+  open(id) { return (e) => { if (e) e.stopPropagation(); this.setState({ drawer: id }) } }
+  info(id) { return (e) => { if (e) e.stopPropagation(); this.setState({ modal: id }) } }
+
+  delta(now, prev, invertir) {
+    if (prev === 0) return { text: '—', color: '#9099ab' }
+    const p = pct(now, prev)
+    const bueno = invertir ? p <= 0 : p >= 0
+    return {
+      text: (p >= 0 ? '+' : '') + p + '% vs mes anterior',
+      color: p === 0 ? '#9099ab' : bueno ? '#32d583' : '#f79009',
+    }
+  }
+
+  renderVals() {
+    const key = this.state.mes ?? (this.props.mes === 'Septiembre' ? 'sep' : 'ago')
+    const M = MESES[key]
+    const topN = this.props.topCategorias ?? 8
+
+    const cats = [...M.categorias].sort((a, b) => b.usd - a.usd)
+    const catMax = cats[0].usd
+    const categorias = cats.slice(0, topN).map((c) => ({
+      label: c.label,
+      amount: usd(c.usd),
+      w: Math.round((c.usd / catMax) * 100) + '%',
+      color: c.kind === 'internal' ? '#7592ff' : '#465fff',
+    }))
+    const externo = cats.filter((c) => c.kind === 'external').reduce((s, c) => s + c.usd, 0)
+    const interno = cats.filter((c) => c.kind === 'internal').reduce((s, c) => s + c.usd, 0)
+
+    const agMax = Math.max(...M.aging.map((a) => a.usd))
+    const aging = M.aging.map((a) => ({
+      label: a.label, n: a.n + (a.n === 1 ? ' cliente' : ' clientes'),
+      amount: usd(a.usd), w: Math.round((a.usd / agMax) * 100) + '%',
+      color: a.color, textColor: a.textColor,
+    }))
+
+    const pagos = M.pagos.map((p) => ({ ...p, amount: usd(p.usd) }))
+
+    const gMax = Math.max(...GANANCIA.map((g) => g.usd))
+    const ganancia = GANANCIA.map((g) => ({
+      mes: g.mes,
+      label: g.usd === 0 ? '—' : '$' + Math.round(g.usd / 100) / 10 + 'k',
+      h: g.usd === 0 ? '10px' : Math.round((g.usd / gMax) * 96) + 'px',
+      color: g.usd === 0 ? 'transparent' : g.mes === M.key ? '#32d583' : '#12b76a',
+      border: g.usd === 0 ? '1px dashed #3e4658' : '0',
+      labelColor: g.mes === M.key ? '#f5f7fa' : '#9099ab',
+      mesColor: g.mes === M.key ? '#f5f7fa' : '#9099ab',
+    }))
+
+    const desvRows = EN_CURSO.map((v) => ({ ...v, d: v.cot - v.real })).sort((a, b) => a.d - b.d)
+    const dMax = Math.max(...desvRows.map((v) => Math.abs(v.d)))
+    const desviacion = desvRows.map((v) => {
+      const w = (Math.abs(v.d) / dMax) * 50
+      return {
+        name: v.name,
+        amount: signed(v.d),
+        color: v.d < 0 ? '#f04438' : '#32d583',
+        left: v.d < 0 ? (50 - w) + '%' : '50%',
+        w: w + '%',
+      }
+    })
+    const pasados = desvRows.filter((v) => v.d < 0).length
+
+    const cerrados = M.cerrados.map((r) => {
+      const desv = r.cot - r.real
+      return {
+        name: r.name,
+        meta: 'Lote ' + r.lot + ' · ' + r.fecha,
+        cotizado: usd(r.cot), real: usd(r.real), venta: usd(r.venta),
+        desv: signed(desv), desvColor: desv < 0 ? '#f04438' : '#32d583',
+        margen: usd(r.venta - r.real),
+      }
+    })
+    const totCot = M.cerrados.reduce((s, r) => s + r.cot, 0)
+    const totRealN = M.cerrados.reduce((s, r) => s + r.real, 0)
+    const totVentaN = M.cerrados.reduce((s, r) => s + r.venta, 0)
+
+    const dGan = this.delta(M.ganancia, M.prev.ganancia, false)
+    const dCob = this.delta(M.cobrado, M.prev.cobrado, false)
+    const dCos = this.delta(M.costo, M.prev.costo, true)
+    const dPor = this.delta(M.porCobrar, M.prev.porCobrar, true)
+    const dCom = this.delta(M.comprometido, M.prev.comprometido, true)
+
+    const DRAWERS = {
+      ganancia: {
+        title: 'Ganancia por mes',
+        summary: 'Ventas cerradas de los últimos 6 meses.',
+        rows: [...GANANCIA].reverse().map((g) => ({
+          left: g.mes + ' 2026', sub: g.ventas === 0 ? 'Sin ventas cerradas' : g.ventas + ' vehículos vendidos',
+          dot: g.usd === 0 ? '#3e4658' : '#12b76a',
+          right: g.usd === 0 ? '$0' : usd(g.usd), rightColor: g.usd === 0 ? '#9099ab' : '#32d583',
+          rightSub: g.ventas === 0 ? '' : 'promedio ' + usd(g.usd / g.ventas),
+        })),
+        note: 'El corte de mes es calendario Bolivia, no UTC. Una venta del 31 a las 22:00 cuenta en ese mes.',
+        cta: 'Ver todas las ventas',
+      },
+      desviacion: {
+        title: 'Desviación presupuestaria · en curso',
+        summary: 'Cotizado contra lo gastado hasta hoy, en vehículos sin venta.',
+        rows: desvRows.map((v) => ({
+          left: v.name, sub: 'Lote ' + v.lot + ' · ' + v.estado,
+          dot: v.d < 0 ? '#f04438' : '#12b76a',
+          right: signed(v.d), rightColor: v.d < 0 ? '#f04438' : '#32d583',
+          rightSub: 'cot. ' + usd(v.cot) + ' · real ' + usd(v.real),
+        })),
+        note: 'Sale del mismo cálculo que la ficha del vehículo: cotizado de la última cotización activa contra la suma de gastos vivos.',
+        cta: 'Ver vehículos en curso',
+      },
+      categorias: {
+        title: 'Gasto por categoría · ' + M.nombre,
+        summary: usd(M.costo) + ' en ' + M.categorias.length + ' categorías.',
+        rows: cats.map((c) => ({
+          left: c.label, sub: c.kind === 'internal' ? 'Interno · chapería propia' : 'Externo · factura de tercero',
+          dot: c.kind === 'internal' ? '#7592ff' : '#465fff',
+          right: usd(c.usd), rightColor: '#f5f7fa',
+          rightSub: Math.round((c.usd / M.costo) * 100) + '% del mes',
+        })),
+        note: 'Los montos en bolivianos se convierten con el tipo de cambio guardado en cada gasto, no con el TC de hoy.',
+        cta: 'Ver todos los gastos',
+      },
+      comprometido: {
+        title: 'Plata comprometida · ' + usd(M.comprometido),
+        summary: 'Gastos registrados en ' + M.comprometidoVeh + ' vehículos sin venta.',
+        rows: EN_CURSO.map((v) => ({
+          left: v.name, sub: 'Lote ' + v.lot + ' · ' + v.estado,
+          dot: '#465fff', right: usd(v.real), rightColor: '#f5f7fa',
+          rightSub: 'cotizado ' + usd(v.cot),
+        })),
+        note: 'Mostrando los vehículos de mayor gasto. No descuenta pagos recibidos ni incluye compromisos futuros.',
+        cta: 'Ver el desglose completo',
+      },
+      porCobrar: {
+        title: 'Por cobrar · ' + usd(M.porCobrar),
+        summary: SALDOS.length + ' clientes con saldo abierto.',
+        rows: [...SALDOS].sort((a, b) => b.dias - a.dias).map((s) => ({
+          left: s.cliente, sub: s.veh,
+          dot: s.dias > 90 ? '#f04438' : s.dias > 60 ? '#f79009' : '#465fff',
+          right: usd(s.saldo), rightColor: s.dias > 90 ? '#f04438' : '#f5f7fa',
+          rightSub: s.dias + ' días',
+        })),
+        note: 'La antigüedad se cuenta desde la fecha de venta, no desde el último pago.',
+        cta: 'Ver cuentas por cobrar',
+      },
+      pagos: {
+        title: 'Pagos de ' + M.nombre,
+        summary: usd(M.pagos.reduce((s, p) => s + p.usd, 0)) + ' movidos este mes.',
+        rows: M.pagos.map((p) => ({
+          left: p.label, sub: p.sub, dot: p.dot, right: usd(p.usd), rightColor: p.color, rightSub: '',
+        })),
+        note: 'Un pago solo descuenta del saldo cuando admin o dueño lo confirma. Las devoluciones no revierten la venta.',
+        cta: 'Ver todos los pagos',
+      },
+      cerrados: {
+        title: 'Cerrados de ' + M.nombre,
+        summary: M.cerrados.length === 0 ? 'Sin ventas cerradas este mes.' : M.cerrados.length + ' ventas · ' + usd(M.ganancia) + ' de ganancia.',
+        rows: M.cerrados.map((r) => ({
+          left: r.name, sub: 'Lote ' + r.lot + ' · ' + r.fecha,
+          dot: r.cot - r.real < 0 ? '#f04438' : '#12b76a',
+          right: usd(r.venta - r.real), rightColor: '#32d583',
+          rightSub: 'venta ' + usd(r.venta) + ' · real ' + usd(r.real),
+        })),
+        note: 'Un vehículo con dos ventas en el mes cuenta una sola vez, por la más reciente.',
+        cta: 'Ver ventas del mes',
+      },
+    }
+
+    const MODALES = {
+      numeros: {
+        title: 'De dónde sale cada número',
+        subtitle: 'Cinco cifras, cuatro tablas distintas',
+        paras: [{ text: 'Todo se muestra en dólares. Los gastos cargados en bolivianos se convierten con el tipo de cambio guardado en cada gasto, no con el TC de hoy: el resultado de un vehículo ya entregado no se mueve si el TC de referencia se corrige después.' }],
+        bullets: [
+          { k: 'Ganancia del mes', v: 'Suma de precio de venta − costo real de los vehículos vendidos en el mes.' },
+          { k: 'Cobrado', v: 'Pagos confirmados con fecha en el mes. Los pagos sin confirmar no entran.' },
+          { k: 'Costo real', v: 'Gastos con fecha en el mes, de cualquier vehículo, externos e internos.' },
+          { k: 'Por cobrar', v: 'Precio de venta − pagos confirmados, sobre ventas con saldo abierto.' },
+          { k: 'Comprometido', v: 'Gastos acumulados en vehículos que todavía no tienen venta cargada.' },
+        ],
+      },
+      ganancia: {
+        title: 'Ganancia por mes',
+        subtitle: 'Ganancia y desviación no son lo mismo',
+        paras: [{ text: 'La barra muestra la ganancia de los vehículos con venta registrada en ese mes. Un mes en cero se dibuja punteado a propósito: no es que no ganamos nada, es que todavía no se cerró ninguna venta.' }],
+        bullets: [
+          { k: 'Ganancia', v: 'Precio de venta − costo real. Es lo que quedó.' },
+          { k: 'Desviación', v: 'Cotizado − costo real. Mide si la cotización se quedó corta, no lo que ganamos.' },
+          { k: 'Costo real', v: 'Todos los gastos vivos del vehículo, externos e internos. Los borrados no cuentan.' },
+          { k: 'Sin precio', v: 'Una venta sin precio cargado no suma al total en vez de contar como cero.' },
+        ],
+      },
+      desviacion: {
+        title: 'Desviación presupuestaria',
+        subtitle: 'Se mide en curso, no al cierre',
+        paras: [{ text: 'Compara lo que cotizamos contra lo que llevamos gastado en vehículos que todavía no se vendieron. Es la única cifra de esta pantalla que no depende del mes elegido: sirve para frenar un sobrecosto mientras todavía se puede hacer algo.' }, { text: 'A la izquierda del eje, los que ya se pasaron del presupuesto. A la derecha, los que van por debajo.' }],
+        bullets: [
+          { k: 'Cotizado', v: 'Total de la última cotización activa del vehículo. Si tiene varias, manda la vigente.' },
+          { k: 'Costo real', v: 'Suma de gastos vivos a la fecha. Va a seguir subiendo hasta la entrega.' },
+          { k: 'Sin cotización', v: 'Un vehículo sin cotización activa no aparece: no hay contra qué comparar.' },
+        ],
+      },
+      categorias: {
+        title: 'Gasto por categoría',
+        subtitle: 'Externo e interno se cuentan distinto',
+        paras: [{ text: 'Cada gasto se imputa a un vehículo y a una categoría del catálogo. La diferencia entre externo e interno no es cosmética: el externo es una factura de un tercero y exige empresa proveedora; el interno es mano de obra y repuestos de la chapería propia, sin factura.' }],
+        bullets: [
+          { k: 'Externo', v: 'Factura de un tercero. Obligatoriamente lleva empresa asociada.' },
+          { k: 'Interno', v: 'Chapería propia. No lleva empresa y no sale plata de caja hacia afuera.' },
+          { k: 'Moneda', v: 'Un gasto en bolivianos guarda el TC usado. El histórico no se recalcula.' },
+          { k: '"Otros"', v: 'Si esa categoría crece, conviene abrir una nueva en Configuración.' },
+        ],
+      },
+      comprometido: {
+        title: 'Plata comprometida',
+        subtitle: 'Es un proxy, no un número contable',
+        paras: [{ text: 'Suma los gastos ya registrados en vehículos que todavía no tienen una venta cargada. Sirve para saber cuánta plata está parada en el patio, pero no es un estado de resultados.' }],
+        bullets: [
+          { k: 'No descuenta pagos', v: 'Los anticipos y pagos recibidos no se restan de este total.' },
+          { k: 'Son gastos hechos', v: 'No incluye compromisos futuros ni presupuestos abiertos.' },
+          { k: '"Sin venta"', v: 'Significa que no hay venta cargada, no necesariamente que el vehículo no se vendió.' },
+        ],
+      },
+      porCobrar: {
+        title: 'Por cobrar',
+        subtitle: 'Solo los pagos confirmados descuentan',
+        paras: [{ text: 'El saldo de cada venta es el precio menos los pagos confirmados. Un pago que el asesor cargó pero que admin todavía no confirmó no reduce la deuda: aparece aparte, en "por confirmar".' }, { text: 'La antigüedad se mide desde la fecha de venta. Un cliente que paga en cuotas al día igual envejece de tramo.' }],
+        bullets: [
+          { k: 'Al día', v: 'Menos de 30 días desde la venta.' },
+          { k: '31 – 90 días', v: 'Zona de seguimiento: conviene un recordatorio agendado.' },
+          { k: '+ 90 días', v: 'Deuda vieja. Suele ser una venta con problema, no una demora.' },
+          { k: 'Devoluciones', v: 'No revierten la venta ni bajan el saldo: se registran aparte.' },
+        ],
+      },
+      pagos: {
+        title: 'Estados de un pago',
+        subtitle: 'Confirmación, devolución y retención',
+        paras: [{ text: 'Un pago nace sin confirmar. Admin o dueño lo confirma y recién ahí descuenta del saldo del cliente. Las devoluciones son un estado del propio pago, no un pago negativo.' }],
+        bullets: [
+          { k: 'Confirmado', v: 'Validado por admin o dueño. Descuenta del saldo.' },
+          { k: 'Por confirmar', v: 'Cargado por el asesor, esperando validación. No descuenta.' },
+          { k: 'Devolución', v: 'Solicitada, parcial o completa. Se rastrea con su propio monto y motivo.' },
+          { k: 'Retenido', v: 'Anticipo de una reserva que no ganó y queda a favor de la casa.' },
+        ],
+      },
+      cerrados: {
+        title: 'Cerrados del mes',
+        subtitle: 'Las cinco columnas, en orden',
+        paras: [{ text: 'Cada fila es un vehículo con venta registrada en el mes. Las columnas van de la promesa al resultado: lo que cotizamos, lo que costó, cuánto nos desviamos, a cuánto se vendió y qué quedó.' }],
+        bullets: [
+          { k: 'Cotizado', v: 'Total de la última cotización activa antes de la venta.' },
+          { k: 'Costo real', v: 'Suma de gastos vivos del vehículo, externos e internos.' },
+          { k: 'Desviación', v: 'Cotizado − costo real. En rojo, nos pasamos del presupuesto.' },
+          { k: 'Margen', v: 'Venta − costo real. Es la ganancia efectiva de esa unidad.' },
+        ],
+      },
+    }
+
+    const drawer = DRAWERS[this.state.drawer] || { title: '', summary: '', rows: [], note: '', cta: '' }
+    const modal = MODALES[this.state.modal] || { title: '', subtitle: '', paras: [], bullets: [] }
+
+    const esAgo = key === 'ago'
+    const ON = { bg: '#465fff', fg: '#ffffff' }
+    const OFF = { bg: 'transparent', fg: '#9099ab' }
+    const tAgo = esAgo ? ON : OFF
+    const tSep = esAgo ? OFF : ON
+
+    const titular = esAgo
+      ? 'Cotizamos ' + usd(totCot) + ' y gastamos ' + usd(totRealN) + ': el mes cerró ' + usd(totCot - totRealN) + ' por debajo del presupuesto.'
+      : 'Van ' + usd(M.costo) + ' de gasto en septiembre y todavía ninguna venta cerrada.'
+    const bajada = esAgo
+      ? 'Siete ventas y ' + usd(M.ganancia) + ' de ganancia, pero tres vehículos se pasaron de lo cotizado. ' + usd(M.porCobrar) + ' siguen sin cobrarse.'
+      : usd(M.comprometido) + ' están parados en ' + M.comprometidoVeh + ' vehículos sin venta, y ' + pasados + ' de los ' + EN_CURSO.length + ' en curso ya pasaron su presupuesto.'
+
+    return {
+      periodoLabel: M.periodo,
+      titular,
+      bajada,
+      verAgosto: () => this.setState({ mes: 'ago', drawer: null, modal: null }),
+      verSeptiembre: () => this.setState({ mes: 'sep', drawer: null, modal: null }),
+      tabAgoBg: tAgo.bg, tabAgoFg: tAgo.fg, tabSepBg: tSep.bg, tabSepFg: tSep.fg,
+
+      kpis: [
+        { value: M.ganancia === 0 ? '$0' : usd(M.ganancia), label: 'Ganancia del mes', color: M.ganancia === 0 ? '#9099ab' : '#32d583', delta: dGan.text, deltaColor: dGan.color, onOpen: this.open('cerrados') },
+        { value: usd(M.cobrado), label: 'Cobrado', color: '#f5f7fa', delta: dCob.text, deltaColor: dCob.color, onOpen: this.open('pagos') },
+        { value: usd(M.costo), label: 'Costo real', color: '#f5f7fa', delta: dCos.text, deltaColor: dCos.color, onOpen: this.open('categorias') },
+        { value: usd(M.porCobrar), label: 'Por cobrar', color: '#f79009', delta: dPor.text, deltaColor: dPor.color, onOpen: this.open('porCobrar') },
+        { value: usd(M.comprometido), label: 'Comprometido', color: '#465fff', delta: dCom.text, deltaColor: dCom.color, onOpen: this.open('comprometido') },
+      ],
+
+      ganancia,
+      desviacion,
+      pasadosPresupuesto: pasados,
+      totalEnCurso: EN_CURSO.length,
+
+      categorias,
+      costoTotal: usd(M.costo),
+      externoTotal: usd(externo),
+      internoTotal: usd(interno),
+
+      comprometido: usd(M.comprometido),
+      comprometidoVeh: M.comprometidoVeh,
+
+      porCobrar: usd(M.porCobrar),
+      aging,
+      pagos,
+
+      cerradosTitulo: 'Cerrados de ' + M.nombre,
+      cerradosNota: M.cerrados.length === 0 ? 'sin ventas' : M.cerrados.length + ' ventas · más recientes primero',
+      hayCerrados: M.cerrados.length > 0,
+      sinCerrados: M.cerrados.length === 0,
+      cerrados,
+      totalLabel: 'Total · ' + M.cerrados.length + ' ventas',
+      totCotizado: usd(totCot),
+      totReal: usd(totRealN),
+      totDesv: signed(totCot - totRealN),
+      totDesvColor: totCot - totRealN < 0 ? '#f04438' : '#32d583',
+      totVenta: usd(totVentaN),
+      totMargen: usd(totVentaN - totRealN),
+
+      openGanancia: this.open('ganancia'),
+      openDesviacion: this.open('desviacion'),
+      openCategorias: this.open('categorias'),
+      openComprometido: this.open('comprometido'),
+      openPorCobrar: this.open('porCobrar'),
+      openPagos: this.open('pagos'),
+
+      infoNumeros: this.info('numeros'),
+      infoGanancia: this.info('ganancia'),
+      infoDesviacion: this.info('desviacion'),
+      infoCategorias: this.info('categorias'),
+      infoComprometido: this.info('comprometido'),
+      infoPorCobrar: this.info('porCobrar'),
+      infoPagos: this.info('pagos'),
+      infoCerrados: this.info('cerrados'),
+
+      drawerAbierto: this.state.drawer != null,
+      modalAbierto: this.state.modal != null,
+      cerrarDrawer: () => this.setState({ drawer: null }),
+      cerrarModal: () => this.setState({ modal: null }),
+      drawer,
+      modal,
+    }
+  }
+}
+
+</script>
+</body>
+</html>
