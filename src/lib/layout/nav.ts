@@ -94,12 +94,6 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     // de /leads (`?vista=oportunidades`).
     section: 'Operación',
     items: [
-      {
-        href: '/dashboard',
-        label: 'Inicio',
-        icon: LayoutDashboard,
-        roles: ['advisor'],
-      },
       { href: '/leads', label: 'Leads', icon: Users, roles: ['advisor'] },
       {
         href: '/vehiculos',

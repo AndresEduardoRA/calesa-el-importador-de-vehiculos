@@ -5,21 +5,20 @@
 Página de inicio (`/dashboard`): una vista específica por perspectiva activa
 (admin / dueño), cada una mostrando información distinta orientada al rol.
 
-⚠️ **La vista del asesor ya no se renderiza.** El asesor no tiene "Inicio" en
-el nav y `/dashboard` hace `redirect('/leads')` cuando la perspectiva activa
-no es admin ni owner. `views/advisor-view.tsx`,
-`components/advisor-reminders.tsx` y `queries/advisor-reminders.ts` quedan en
-el repo pero **sin consumidor**: o se les da un punto de montaje nuevo (el
-candidato natural es una pestaña en `/agenda`, que ya comparte
-`EventCard`/`EventQuickDrawer`/`NewEventForm`) o se borran. `lib/reminder-bucket.ts`
-sí sigue vivo: lo usa `lib/admin-alert-display.ts`.
+**El asesor no tiene "Inicio" propio.** No hay item `/dashboard` en el nav
+para esa perspectiva, y `/dashboard` hace `redirect('/leads')` (vía
+`getPerspective()`, no por rol real: un dueño simulando asesor también cae
+ahí) para cualquier perspectiva que no sea admin ni owner. La vista de asesor
+que existió acá (`views/advisor-view.tsx`, `components/advisor-reminders.tsx`,
+`queries/advisor-reminders.ts`) se borró del repo por falta de punto de
+montaje — ver el cierre en `docs/PLAN.md`. `lib/reminder-bucket.ts` sigue
+vivo: lo usa `lib/admin-alert-display.ts`.
 
 ## Estructura de carpetas
 
 ```
 dashboard/
 ├── queries/
-│   ├── advisor-reminders.ts          # getAdvisorReminders: recordatorios (eventos + follow_ups)
 │   ├── admin-operations.ts           # getAdminOperations: vehículos en fase logística con señales
 │   ├── admin-queue-notifications.ts  # getAdminQueueNotifications: notificaciones operativas sin leer
 │   ├── owner-margins.ts              # getOwnerMargins: cerrados del mes (vía RPC get_vehicle_margin)
@@ -30,7 +29,6 @@ dashboard/
 │   ├── admin-work-queue.ts           # buildAdminWorkQueue: REGLA DE DEDUPLICACIÓN de los 3 bloques
 │   └── admin-alert-display.ts        # etiquetas de señal + hrefs de los CTA (puro)
 ├── components/
-│   ├── advisor-reminders.tsx         # AdvisorReminders: feed de recordatorios (asesor)
 │   ├── operations-panel.tsx          # OperationsPanel: cola + tercero + alertas (admin + owner)
 │   ├── admin-vehicle-queue.tsx       # AdminVehicleQueue: un bloque accionable (se usa 2 veces)
 │   ├── admin-vehicle-card.tsx        # AdminVehicleCard: tarjeta de vehículo con señales + CTA
@@ -45,20 +43,18 @@ dashboard/
 │   └── section-drawer/               # SectionDrawer + SectionDrawerButton: detalle por sección
 └── views/
     ├── owner-view.tsx                 # OwnerDashboard: lo de admin + márgenes + plata comprometida
-    ├── admin-view.tsx                 # AdminDashboard: cola de trabajo + tercero + alertas
-    └── advisor-view.tsx               # AdvisorDashboard: recordatorios
+    └── admin-view.tsx                 # AdminDashboard: cola de trabajo + tercero + alertas
 ```
 
 ## Flujo de datos
 
 `src/app/(dashboard)/dashboard/page.tsx` es una página delgada:
 `requireProfile()` + `getPerspective()` (rol activo, puede diferir del rol
-real si hay "vista como") y renderiza una de las 3 vistas según `role`. Cada
-vista es un Server Component que llama a sus propias funciones de `queries/` y
-reparte los datos a componentes presentacionales. Esta feature **no tiene
-mutaciones propias** — es de solo lectura; el único widget interactivo que
-renderiza (`NewEventForm`/`EventQuickDrawer` de `agenda` en `advisor-view.tsx`)
-pertenece a otra feature y trae sus propias acciones.
+real si hay "vista como") y renderiza una de las 2 vistas según `role`, o
+redirige a `/leads` si no es admin ni owner. Cada vista es un Server Component
+que llama a sus propias funciones de `queries/` y reparte los datos a
+componentes presentacionales. Esta feature **no tiene mutaciones propias** —
+es de solo lectura.
 
 ⚠ **El tipo de cambio ya no vive acá.** Era `ExchangeRateCard` (un `Card` a
 ancho completo con `DollarInputs` en escala `hero`) y su query
@@ -118,32 +114,6 @@ desincronizarse.
 
 - **`views/*-view.tsx`** — una vista por rol, cada una dueña de su propia
   query agregada y de decidir qué componentes renderizar.
-- **`views/advisor-view.tsx`** — lee `searchParams.estado` (filtro de
-  `follow_up_status`, default `pending`), llama a `getAdvisorReminders` y
-  renderiza `AdvisorReminders` con el resultado. (Los accesos rápidos que esta
-  vista tenía se movieron a la navegación en `3672a1f`.)
-- **`queries/advisor-reminders.ts`** — `getAdvisorReminders(profileId,
-status)` unifica tres fuentes en un tipo normalizado (`AdvisorReminder`,
-  discriminated union por `origin`): eventos de `events` (con la misma
-  lógica de pertenencia que la política RLS `events: leer`, pero sin el
-  bypass de admin/owner — este feed es "mis recordatorios", no la agenda
-  completa), follow_ups de `follow_ups` (leads) y de `vehicle_follow_ups`
-  (vehículos, con su propia query server-only — la existente en
-  `vehiculos/queries/vehicle-follow-ups.client.ts` es deliberadamente
-  client-side y no se reutiliza). `pending` no tiene ventana de fecha (tope
-  de 80 filas combinadas); `completed`/`cancelled` se acotan a los últimos
-  30 días (tope de 50).
-- **`components/advisor-reminders.tsx`** — `AdvisorReminders`, dueño del
-  filtro de estado (`SegmentedControl`, estado en la URL vía `router.push`,
-  mismo patrón que `AgendaToolbar`) y de qué evento tiene el drawer abierto
-  (mismo patrón id-based que `AgendaCalendarScreen`). Para `pending` agrupa en
-  secciones Vencidos/Hoy/Próximos (`reminderBucket`). Cada item usa
-  `EventCard` de `agenda` (generalizado con props opcionales de origen —
-  ver abajo): los eventos abren el `EventQuickDrawer` de agenda tal cual
-  (reusado, con `setEventStatus`); los follow_ups navegan al drawer que ya
-  existe en `/leads` (`?lead=&ltab=seguimientos`) o `/vehiculos`
-  (`?vehiculo=&vtab=seguimientos`) — no hay mutación de estado nueva para
-  follow_ups.
 
 ### Inicio de admin
 
@@ -188,8 +158,7 @@ Lo que comparte con owner vive en `OperationsPanel`, no en línea en la vista.
   `updated_at DESC`; si se excede, `scanTruncated` y la UI remite a
   `/logistica`), `ALERT_LIMIT = 40` (filas devueltas tras ordenar por
   severidad). La antigüedad **no** tiene ventana temporal: un vehículo trabado
-  hace 90 días sigue siendo relevante, mismo criterio que `PENDING_LIMIT` en
-  `advisor-reminders.ts`.
+  hace 90 días sigue siendo relevante.
 
 - **`queries/admin-queue-notifications.ts`** — notificaciones **operativas**
   (`vehicle_stalled`, `customs_tax_due`, `shipment_eta_due`,
@@ -332,22 +301,10 @@ tras el rediseño de admin: sin punto de montaje, y con él el CRUD de
 
 ## Dependencias
 
-- **`agenda`** (lectura + acciones reusadas tal cual): `advisor-view.tsx` →
-  `advisor-reminders.tsx` usa `EventCard`, `EventQuickDrawer`,
-  `NewEventForm` (`components/agenda-parts`), y las server actions
-  `createEvent`/`setEventStatus` (`agenda/actions.ts`). `EventCard` se
-  generalizó con props opcionales (`originLabel`, `originIcon`, `subtitle`,
-  `note`, `external`, `urgent`) que solo usa este feed — sin ellas el
-  render es idéntico al de `/agenda`. `NewEventForm` recibe `advisors` como
-  prop opcional (default `[]`): desde el inicio del asesor el recordatorio
-  siempre se crea privado para uno mismo, sin selector de destinatarios.
-- **`leads`** (solo lectura): `getAdvisorReminders` lee `follow_ups`/`leads`
-  directamente (no reutiliza queries de `leads`).
-- **`vehiculos`** (solo lectura): `getAdvisorReminders` lee
-  `vehicle_follow_ups`/`vehicles` directamente (no reutiliza queries de
-  `vehiculos`); `getOwnerMargins` **sí** reutiliza `getVehicleMargin()`
-  (`queries/vehicle-margin.ts`) tal cual, y es hoy su **único llamador vivo**:
-  la tab "Logística" que lo consumía está comentada en `vehiculos/[id]/page.tsx`.
+- **`vehiculos`** (solo lectura): `getOwnerMargins` reutiliza
+  `getVehicleMargin()` (`queries/vehicle-margin.ts`) tal cual, y es hoy su
+  **único llamador vivo**: la tab "Logística" que lo consumía está comentada
+  en `vehiculos/[id]/page.tsx`.
 - **`logistica`** (solo lectura): `getAdminOperations` importa
   `getBoardPhaseStates` (`queries/board-states.ts`) y `computeTransitionBlock`
   (`lib/state-transition.ts`) — la definición de "fase del tablero" y la de
@@ -381,10 +338,6 @@ tras el rediseño de admin: sin punto de montaje, y con él el CRUD de
   montado fuera de la grilla. Si la sección tiene página propia, el drawer lleva
   `href`; si no, muestra el detalle adentro. Ojo con la altura de owner: cada
   bloque nuevo suma scroll de página.
-- **Nuevo origen de recordatorio**: agregar el caso al discriminated union
-  `AdvisorReminder` en `queries/advisor-reminders.ts`, la query
-  correspondiente (con su propia ventana/tope), y el mapeo de
-  título/subtítulo/href en `components/advisor-reminders.tsx`.
 - **Nueva señal en el inicio de admin**: agregar el caso a `AdminAlertSignal`
   (`queries/admin-operations.ts`) con su peso en `SEVERITY_WEIGHT`, su lectura
   en el `Promise.all` y su umbral —**espejando la función SQL que emite la

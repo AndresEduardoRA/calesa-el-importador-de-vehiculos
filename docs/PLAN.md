@@ -338,12 +338,18 @@ arreglar», «límite conocido» o «pendiente». Cada uno se verificó contra
 `src/` antes de traerlo acá; los que ya estaban resueltos más abajo en su
 propio párrafo no se copiaron.
 
-- **`dashboard` — `views/advisor-view.tsx` no tiene punto de entrada.**
-  `src/app/(dashboard)/dashboard/page.tsx:18` redirige a `/leads` toda
-  perspectiva que no sea admin/owner y solo monta `AdminDashboard`/
-  `OwnerDashboard`; `AdvisorDashboard` tiene cero importadores en `src/`, y
-  con él quedan inalcanzables `AdvisorReminders` y el alta «Nuevo evento»
-  del inicio. Gap de ruteo preexistente: o se le da entrada o se borra.
+- ~~**`dashboard` — `views/advisor-view.tsx` no tiene punto de entrada.**~~
+  **Cerrado 2026-09-09.** Esta descripción ya estaba desactualizada cuando se
+  la trajo de `ESTADO.md`: `dashboard/page.tsx` en ese momento **sí** montaba
+  `AdvisorDashboard` para `role === 'advisor'` (no eran "cero importadores").
+  El gap real era otro — el asesor no debía tener "Inicio" propio, su punto de
+  entrada es `/leads` —, así que se resolvió sacando el item `{ href:
+'/dashboard', roles: ['advisor'] }` de `src/lib/layout/nav.ts` y haciendo
+  que `dashboard/page.tsx` redirija a `/leads` para cualquier perspectiva que
+  no sea admin/owner (vía `getPerspective()`, no rol real). Con eso,
+  `views/advisor-view.tsx`, `components/advisor-reminders.tsx` y
+  `queries/advisor-reminders.ts` quedaron sin consumidor y se borraron;
+  `lib/reminder-bucket.ts` sigue vivo porque lo usa `lib/admin-alert-display.ts`.
 - **`agenda` — `"tasks: insertar"` no valida `assignee_id`.** Su `WITH
 CHECK` es solo `created_by = auth.uid()` + no bloqueado, así que por
   PostgREST se puede crear una tarea a nombre de cualquiera y filtrarle el
