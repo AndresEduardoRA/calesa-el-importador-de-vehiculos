@@ -1,9 +1,11 @@
 import { notFound } from 'next/navigation'
-import { PageHeader } from '@/components/ui/ui'
 import { BackLink } from '@/components/ui/back-link'
 import { MarkVisited } from '@/components/ui/mark-visited'
 import { fmtDate } from '@/lib/dates'
-import { ShipmentDetailClient } from '@/features/logistica/components/shipment-page'
+import {
+  ShipmentDetailClient,
+  ShipmentStepper,
+} from '@/features/logistica/components/shipment-page'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import {
   getShipmentDetail,
@@ -12,6 +14,11 @@ import {
 import { getShipmentVehiclesReadiness } from '@/features/logistica/queries/shipment-vehicle-readiness'
 import { getLogisticsCatalogs } from '@/features/logistica/queries/catalogs'
 import { getBoardPhaseStates } from '@/features/logistica/queries/board-states'
+import { deriveShipmentSteps } from '@/features/logistica/lib/shipment-journey'
+import {
+  SHIPMENT_STATUS_LABEL,
+  shipmentStatusBadgeClass,
+} from '@/features/logistica/lib/shipment-status'
 
 export const dynamic = 'force-dynamic'
 
@@ -67,7 +74,6 @@ export default async function EmbarqueDetailPage({
     .filter((p) => p != null)
     .join(' → ')
   const subtitle = [
-    'Embarque',
     shipment.carrierName,
     route || null,
     shipment.eta ? `ETA ${fmtDate(shipment.eta)}` : null,
@@ -75,14 +81,38 @@ export default async function EmbarqueDetailPage({
     .filter((p) => p != null && p !== '')
     .join(' · ')
 
+  const steps = deriveShipmentSteps({
+    status: shipment.status,
+    createdAt: shipment.createdAt,
+    departureAt: shipment.departureAt,
+    arrivedAt: shipment.arrivedAt,
+  })
+
   return (
-    <section className="section space-y-5">
+    <section className="section mx-auto w-full max-w-295 space-y-5">
       <MarkVisited kind="shipment" id={shipment.id} />
       <BackLink href="/logistica/embarques" label="Embarques" />
-      <PageHeader
-        title={shipment.reference ?? 'Embarque sin referencia'}
-        subtitle={subtitle}
-      />
+
+      <div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-3xl leading-none font-bold">
+            {shipment.reference ?? 'Embarque sin referencia'}
+          </h1>
+          <span className={shipmentStatusBadgeClass(shipment.status)}>
+            {SHIPMENT_STATUS_LABEL[shipment.status]}
+          </span>
+        </div>
+        {subtitle && (
+          <p className="mt-3 max-w-2xl text-sm text-(--color-ink-soft)">
+            {subtitle}
+          </p>
+        )}
+      </div>
+
+      <div className="card px-4 py-4 sm:px-5">
+        <ShipmentStepper steps={steps} />
+      </div>
+
       <ShipmentDetailClient
         shipment={shipment}
         readiness={readiness}

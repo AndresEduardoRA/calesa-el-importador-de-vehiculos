@@ -120,6 +120,7 @@ export interface ShipmentDetail {
   originPortName: string | null
   destinationPortName: string | null
   status: ShipmentStatus
+  createdAt: string
   departureAt: string | null
   eta: string | null
   arrivedAt: string | null

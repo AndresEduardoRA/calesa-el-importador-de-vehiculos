@@ -75,6 +75,11 @@ logistica/
 │   │                             #   buildLogisticsFilterGroups — compartido por cadena, medición y carpetas
 │   ├── tax-payment.ts           #   taxDueLabel/customsRowAction + TAX_DUE_TONE_CLASS — cómo se redacta
 │   │                             #   y se pinta el plazo de tributos (tabla y ficha del vehículo)
+│   ├── shipment-status.ts       #   SHIPMENT_STATUS_LABEL/shipmentStatusBadgeClass/shipmentProgress —
+│   │                             #   única fuente del estado de un embarque (lista, detalle, tiles)
+│   ├── shipment-journey.ts      #   deriveShipmentSteps — los 4 pasos del embarque (no confundir con
+│   │                             #   deriveLogisticsSteps: acá no hay `VehicleState`, hay `status`+fechas)
+│   ├── shipment-card-hint.ts    #   shipmentCardHint — el "qué falta/cta" de la card de la lista
 │   ├── stepper-status.ts        #   deriveLogisticsSteps — fuente única del flujo por pasos
 │   ├── state-transition.ts      #   computeTransitionBlock — compartido por cadena, bandeja y lote
 │   └── vehicle-scope.ts         #   logisticsRelationFor/getAdvisorVehicleScope — elige entre
@@ -101,7 +106,8 @@ logistica/
     │                             #   Deadlines/Throughput) — ver sección de abajo
     ├── shipment-card.tsx · shipments-list-client.tsx · shipment-form-modal.tsx · new-shipment-button.tsx
     ├── shipment-page/            #   shipment-detail-client (dueño de selección y modales),
-    │                             #   shipment-data-card, next-action-card, prorate-freight-modal
+    │                             #   shipment-data-card, next-action-card (banner), prorate-freight-modal,
+    │                             #   shipment-stepper (riel de 4 pasos, sobre lib/shipment-journey.ts)
     ├── customs-table.tsx · customs-form-modal.tsx · new-customs-button.tsx
     ├── customs-page/             #   customs-detail-client (dueño de selección y modales),
     │                             #   customs-data-card, next-action-card, allocate-expense-modal
@@ -896,6 +902,38 @@ admin/owner por su propia RLS desde antes de este prompt — un asesor viendo
 el resumen de un embarque con naviera asignada ve el campo en blanco (`—`),
 mismo comportamiento ya documentado para `vehicle_expenses.contact_company_name`
 en la ficha del vehículo.
+
+### Rediseño visual (1/2 del rediseño de logística, `docs/rediseno/logistica.dc.html`)
+
+Restyle sobre los tokens de `docs/rediseno/TOKENS.md`, sin tocar `actions/` ni
+el modal de alta. Aditivo en datos — ver `docs/DECISIONES.md#2026-09-09` para
+qué pidió el mockup que no se construyó y por qué:
+
+- **Tiles de estado** (`getShipmentStatusCounts()`) — los cuatro conteos por
+  `status` sobre TODO el alcance, no la página; son el filtro `?status=` como
+  atajo de un clic, así que `FilterBar` ya no repite ese control acá.
+- **`lib/shipment-status.ts`** — la única fuente de la etiqueta, la píldora
+  (`badge badge-copper`/`badge-pine`) y el avance de barra por `status`.
+  Reemplaza tres copias sueltas (`shipment-card.tsx`, `shipment-data-card.tsx`
+  y un cuarto lugar nuevo, el badge del título del detalle).
+- **`lib/shipment-card-hint.ts`** — el "qué falta / cta" de cada card de la
+  lista. No agrega los `readyCount`/`blockedCount` por vehículo (eso sigue
+  siendo del detalle): cae a `status` + `vehicleCount` + `eta`, más barato y
+  sin inventar un motivo que la card no puede probar.
+- **`shipment-page/shipment-stepper.tsx` + `lib/shipment-journey.ts`** — el
+  riel de 4 pasos del detalle (`Planificado → Zarpó → Arribó → Cerrado`).
+  Deliberadamente **no** es `LogisticsStepper`/`deriveLogisticsSteps`: esos
+  trabajan sobre las 12 fases de `vehicle_states`, y un embarque no tiene fase
+  — tiene `status` + tres fechas. El cuarto paso se llama `Cerrado`, no
+  "Nacionalización" como en el prototipo: ese nombre cruza contra
+  declaraciones, y esta mitad del rediseño no toca `customs*`.
+- **`NextActionCard` pasó de tarjeta lateral a banner de ancho completo**
+  arriba de la grilla — misma `resolveNextAction`, sólo el layout cambió — y
+  ganó un botón ("Marcar los N listos") que abre el mismo
+  `BulkStateChangeModal` de siempre cuando hay vehículos listos para avanzar.
+  La columna derecha del detalle quedó con una sola tarjeta (`Datos del
+embarque`); "Sigue en aduana" del prototipo no se construyó (mismo motivo
+  que el paso 4 del stepper).
 
 ## Declaraciones (nacionalización)
 

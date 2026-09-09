@@ -15,7 +15,7 @@ export function ShipmentsListClient({ list }: { list: ShipmentListItem[] }) {
   const lastVisitedAt = visited.lastAt('shipment')
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-[repeat(auto-fill,minmax(300px,1fr))]">
       {list.map((shipment) => {
         const visitedAt = visited.at('shipment', shipment.id)
         return (

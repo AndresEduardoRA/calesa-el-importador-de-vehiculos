@@ -1218,3 +1218,89 @@ documento falta más" son buckets calculados en TypeScript
 no es una excepción a la regla de arriba, es la misma regla aplicada al
 revés — el dato ya estaba en memoria, lo que faltaba era una vista distinta
 de él.
+
+## 2026-09-09 — Rediseño de logística (1/2): nav + Embarques, y qué se cayó por ser aditivo en datos
+
+Primera mitad del rediseño de `docs/rediseno/logistica.dc.html`: la nav de la
+sección y las dos pantallas "Embarques · lista" / "Embarque · detalle".
+Declaraciones y la ficha de vehículo quedan para el prompt siguiente — no se
+tocó `customs*` ni `vehicle-page/` en este cambio.
+
+**La nav ya estaba agrupada como el mockup — no hizo falta tocarla.**
+`lib/logistics-nav.ts` ya define los tres grupos exactos del prototipo
+("Trabajo" / "Se agrupan en" / "Respaldo") con la misma etiqueta y el mismo
+orden, herencia de G0. La premisa de que el mockup "deja fuera 6 rutas" no
+era exacta: de las seis nombradas, **La cadena, ¿Dónde está? y Medición ya
+están dibujadas** en el grupo "Trabajo"/"Respaldo" del propio
+`logistica.dc.html` (`<li>` de la barra lateral, líneas 37-38 y 48). Las
+únicas tres realmente ausentes del dibujo —`/logistica/panel`,
+`/logistica/nacionalizacion` y `/logistica/fase/[stateId]`— **ya no viven en
+la nav desde G11**: las tres son redirects 308 (`PanelRedirectPage`,
+`NacionalizacionRedirectPage`, `FaseRedirectPage`), preservando query, hacia
+`/logistica/medicion`, `/logistica/declaraciones` y
+`/logistica/cadena?fase=…` respectivamente. Ninguna ruta viva quedó sin forma
+de llegar: las tres redirigen a un destino que sí tiene ítem de nav.
+
+**El contador "N esperan algo tuyo" del encabezado no se escribió — no hay
+de dónde sacarlo.** `logistics-metrics.ts` y `getLogisticsNavBadges()` ya
+resuelven "qué espera algo tuyo" para la Bandeja del día
+(`lib/inbox-buckets.ts`, por VEHÍCULO) y para Archivos por tareas
+(`lib/document-task-buckets.ts`, por DOCUMENTO), pero ninguna de las dos es
+"qué embarque espera algo tuyo" — esa partición no existe. Inventarla acá
+—qué hace que UN EMBARQUE, como entidad, "espere algo"— es la misma clase de
+decisión de producto que ya fijó la Bandeja del día (seis buckets, un solo
+orden de precedencia, un test que agota combinaciones); tomarla de apuro
+para un subtítulo sería repetir el error que esa pantalla evitó a propósito.
+Header dice `{N} embarques`, sin la segunda cláusula.
+
+**El "qué falta / cta" de cada card de la lista NO es
+`getEntityVehiclesReadiness` agregado por embarque.** Esa función ya existe
+y es la fuente real de "cuántos vehículos pueden avanzar" — la usa
+`ShipmentDetailClient` para `readyCount`/`blockedCount` — pero corre sobre
+transiciones + documentos aprobados por vehículo. Agregarla para hasta 20
+embarques en cada carga de la lista multiplicaría esas consultas (board
+states + transition context + documentos aprobados) para una card que solo
+necesita un indicio, no el motivo exacto que sí tiene la página de detalle.
+`lib/shipment-card-hint.ts` cae a lo que la lista sí trae barato —`status` +
+`vehicleCount` + `eta`— y lo dice en esos términos ("Arribado: revisar
+vehículos y documentos", no "2 de 4 pueden avanzar"). Las cuatro tiles del
+encabezado (Planificado/Tránsito/Arribado/Cerrado) sí llevan conteo real:
+`getShipmentStatusCounts()` trae la columna `status` de `shipments` entera
+(sin `.in()` de por medio, la tabla no es de escala de vehículos) y agrega en
+TypeScript, sobre TODO el alcance — son filtros, y filtrar sobre lo ya
+paginado mentiría en cuanto hubiera un "Ver 20 más" pendiente.
+
+**"Sigue en aduana" (la mini-card del detalle que cruza contra la
+declaración aduanera de cada vehículo) se cayó del todo.** Cruzar
+`shipment_vehicles` contra `customs_declaration_vehicles` es exactamente el
+dato que vive del lado de `customs*`, el módulo que este prompt tiene
+prohibido tocar. Construir esa consulta acá habría sido decidir de apuro,
+desde el lado equivocado, una superficie que el prompt siguiente todavía no
+diseñó. La tarjeta "Datos del embarque" ocupa sola la columna derecha del
+detalle en su lugar.
+
+**El riel de pasos del embarque (`Planificado → Zarpó → Arribó → Cerrado`)
+es un componente nuevo (`shipment-page/shipment-stepper.tsx` +
+`lib/shipment-journey.ts`), no una reutilización literal de
+`LogisticsStepper`/`deriveLogisticsSteps`.** Ese derivador trabaja sobre las
+12 fases reales de `vehicle_states` (`LogisticsStep.state: VehicleState`); un
+embarque no tiene fase, tiene `status` + tres fechas (`created_at`,
+`departure_at`, `arrived_at`). Forzarlo al tipo `VehicleState[]` habría
+significado inventar cuatro filas de catálogo que no existen — el precio de
+"reusar el archivo" habría sido falsear el dato que muestra. Lo que sí se
+reusa es el vocabulario visual (los mismos tres tonos pine/copper/línea que
+ya pinta `LogisticsStepper`), para que las dos superficies se lean como la
+misma app. El cuarto paso se llama `Cerrado`, no "Nacionalización" como en el
+prototipo: ese nombre describe un cruce contra declaraciones que este prompt
+no construye (mismo motivo que "Sigue en aduana").
+
+**Bug de layout encontrado y corregido de paso, no introducido por este
+cambio pero destapado por él**: la fila superior de `ShipmentCard` (ícono +
+referencia truncada + badges de estado) no tenía `min-w-0` en el contenedor
+flex de la izquierda. Con la card fija a un ancho chico (`grid-cols-1` en
+mobile, o el nuevo `auto-fill,minmax(300px,1fr)`), el texto sin recortar
+empujaba el `<Link>` — y con él la grilla entera — más ancho que el viewport:
+a 380px la página scrolleaba horizontal 63px. Mismo bug, mismo arreglo, que
+ya documentó la entrada de `dashboard` del 2026-09-08 sobre `EventCard`: sin
+`min-w-0` en el contenedor del texto, `truncate` no tiene contra qué
+recortar.

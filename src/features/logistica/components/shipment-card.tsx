@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { Anchor, Ship } from 'lucide-react'
+import { Anchor, ArrowRight, Ship } from 'lucide-react'
+import { boliviaToday } from '@/lib/dates'
 import { fmtDate } from '@/lib/utils'
 import {
   VisitedBadgeSlot,
@@ -7,37 +8,16 @@ import {
   visitedCardClass,
   visitedTitleClass,
 } from '@/components/ui/visited'
+import {
+  SHIPMENT_CARD_TONE_CLASS,
+  shipmentCardHint,
+} from '../lib/shipment-card-hint'
+import {
+  SHIPMENT_STATUS_LABEL,
+  shipmentProgress,
+  shipmentStatusBadgeClass,
+} from '../lib/shipment-status'
 import type { ShipmentListItem } from '../types'
-
-const STATUS_LABEL: Record<string, string> = {
-  planned: 'Planificado',
-  in_transit: 'En tránsito',
-  arrived: 'Arribado',
-  closed: 'Cerrado',
-}
-
-const STATUS_STYLE: Record<string, React.CSSProperties> = {
-  planned: {
-    color: 'var(--color-ink-soft)',
-    background: 'var(--color-surface-2)',
-    borderColor: 'transparent',
-  },
-  in_transit: {
-    color: 'var(--color-copper-ink)',
-    background: 'var(--color-copper-soft)',
-    borderColor: 'transparent',
-  },
-  arrived: {
-    color: 'var(--color-pine-ink)',
-    background: 'var(--color-pine-soft)',
-    borderColor: 'transparent',
-  },
-  closed: {
-    color: 'var(--color-ink-faint)',
-    background: 'var(--color-surface-2)',
-    borderColor: 'transparent',
-  },
-}
 
 /**
  * Card mínima de un embarque: referencia, ruta, cantidad de vehículos, ETA y
@@ -59,6 +39,8 @@ export function ShipmentCard({
   onOpen: () => void
 }) {
   const visited = visitedAt != null
+  const progress = shipmentProgress(shipment.status)
+  const hint = shipmentCardHint(shipment, boliviaToday())
 
   return (
     <Link
@@ -67,7 +49,7 @@ export function ShipmentCard({
       className={`card flex flex-col gap-2 p-4 text-left transition-colors hover:border-(--color-copper) ${visitedCardClass(visited)}`}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 font-semibold">
+        <div className="flex min-w-0 items-center gap-2 font-semibold">
           <Ship size={15} className="shrink-0 text-(--color-copper)" />
           {visited && <VisitedDot />}
           <span className={`truncate ${visitedTitleClass(visited)}`}>
@@ -76,8 +58,8 @@ export function ShipmentCard({
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <VisitedBadgeSlot at={visitedAt} last={isLastVisited} />
-          <span className="badge" style={STATUS_STYLE[shipment.status]}>
-            {STATUS_LABEL[shipment.status] ?? shipment.status}
+          <span className={shipmentStatusBadgeClass(shipment.status)}>
+            {SHIPMENT_STATUS_LABEL[shipment.status]}
           </span>
         </div>
       </div>
@@ -98,12 +80,31 @@ export function ShipmentCard({
         </p>
       )}
 
-      <div className="mt-1 flex items-center justify-between text-xs text-(--color-ink-faint)">
-        <span>
+      <div className="relative mt-2 h-1.5 rounded-full bg-(--color-surface-3)">
+        <span
+          className="absolute top-0 left-0 h-1.5 rounded-full"
+          style={{ width: progress.pct, background: progress.colorVar }}
+        />
+      </div>
+      <div className="flex items-center justify-between gap-2 text-[11px] text-(--color-ink-faint)">
+        <span className="flex items-center gap-1.5">
+          <Ship size={12} className="shrink-0" />
           {shipment.vehicleCount}{' '}
           {shipment.vehicleCount === 1 ? 'vehículo' : 'vehículos'}
         </span>
         {shipment.eta && <span>ETA {fmtDate(shipment.eta)}</span>}
+      </div>
+
+      <div className="mt-1 flex items-center justify-between gap-2 border-t border-(--color-surface-3) pt-3">
+        <span
+          className={`flex min-w-0 items-center gap-1.5 text-xs font-medium ${SHIPMENT_CARD_TONE_CLASS[hint.tone]}`}
+        >
+          <span className="truncate">{hint.text}</span>
+        </span>
+        <span className="btn btn-secondary btn-sm pointer-events-none shrink-0 py-1">
+          {hint.cta}
+          <ArrowRight size={12} className="shrink-0" />
+        </span>
       </div>
     </Link>
   )

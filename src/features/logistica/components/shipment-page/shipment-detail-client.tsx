@@ -124,7 +124,15 @@ export function ShipmentDetailClient({
 
   return (
     <>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
+      <NextActionCard
+        shipment={shipment}
+        readyCount={readyCount}
+        blockedCount={blockedCount}
+        canWrite={canWriteShipments}
+        onOpenBulk={() => setBulkStateOpen(true)}
+      />
+
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
         <EntityVehiclesPanel
           vehicles={shipment.vehicles}
           canWrite={canWriteShipments}
@@ -192,12 +200,6 @@ export function ShipmentDetailClient({
         />
 
         <div className="flex flex-col gap-3.5">
-          <NextActionCard
-            shipment={shipment}
-            readyCount={readyCount}
-            blockedCount={blockedCount}
-            canWrite={canWriteShipments}
-          />
           <ShipmentDataCard
             shipment={shipment}
             canWrite={canWriteShipments}

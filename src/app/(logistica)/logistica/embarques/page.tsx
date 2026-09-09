@@ -11,9 +11,13 @@ import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-
 import {
   getShipmentFormCatalogs,
   getShipmentsListData,
+  getShipmentStatusCounts,
   SHIPMENTS_PAGE_SIZE,
+  type ShipmentStatusCounts,
 } from '@/features/logistica/queries/shipments'
 import { getLogisticsCatalogs } from '@/features/logistica/queries/catalogs'
+import { SHIPMENT_STATUS_LABEL } from '@/features/logistica/lib/shipment-status'
+import type { ShipmentStatus } from '@/features/logistica/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -61,8 +65,9 @@ export default async function EmbarquesPage({
     Number(sp.n) || SHIPMENTS_PAGE_SIZE,
   )
 
-  const [page, catalogs, formCatalogs] = await Promise.all([
+  const [page, statusCounts, catalogs, formCatalogs] = await Promise.all([
     getShipmentsListData({ q: sp.q, status: sp.status, limit }),
+    getShipmentStatusCounts(),
     getLogisticsCatalogs(),
     // Puertos/navieras del form solo importan si se puede escribir — para un
     // asesor `getShipmentFormCatalogs` igual devolvería datos reales (ports es
@@ -76,12 +81,10 @@ export default async function EmbarquesPage({
   const nextHref = buildMoreHref(sp, limit + SHIPMENTS_PAGE_SIZE)
 
   return (
-    <section className="section space-y-6">
+    <section className="section mx-auto w-full max-w-295 space-y-6">
       <PageHeader
         title="Embarques"
-        subtitle={`${page.total} ${
-          page.total === 1 ? 'embarque' : 'embarques'
-        }: agrupá vehículos en un contenedor o booking y operá sobre todos a la vez.`}
+        subtitle={`${page.total} ${page.total === 1 ? 'embarque' : 'embarques'}`}
         action={
           permissions.canWriteShipments ? (
             <NewShipmentButton
@@ -92,21 +95,9 @@ export default async function EmbarquesPage({
         }
       />
 
-      <FilterBar
-        placeholder="Buscar por referencia (booking / BL)…"
-        extraFilters={[
-          {
-            param: 'status',
-            label: 'Estado',
-            options: [
-              { value: 'planned', label: 'Planificado' },
-              { value: 'in_transit', label: 'En tránsito' },
-              { value: 'arrived', label: 'Arribado' },
-              { value: 'closed', label: 'Cerrado' },
-            ],
-          },
-        ]}
-      />
+      <StatusTiles counts={statusCounts} q={sp.q} active={sp.status} />
+
+      <FilterBar placeholder="Buscar por referencia (booking / BL)…" />
 
       {page.items.length === 0 ? (
         <EmptyState
@@ -145,4 +136,67 @@ function buildMoreHref(
   }
   params.set('n', String(next))
   return `/logistica/embarques?${params.toString()}`
+}
+
+const STATUS_TILES: ShipmentStatus[] = [
+  'planned',
+  'in_transit',
+  'arrived',
+  'closed',
+]
+
+/**
+ * Las cuatro tiles de `docs/rediseno/logistica.dc.html` — el mismo filtro
+ * `?status=` que ya resolvía `FilterBar`, pero como el atajo de un clic que
+ * dibuja el prototipo. Son links de servidor, no estado de cliente: togglear
+ * una tile reemplaza a `FilterBar` como forma de fijar el estado, así que acá
+ * no se repite ese control (`extraFilters` de la lista de arriba se sacó a
+ * propósito).
+ */
+function StatusTiles({
+  counts,
+  q,
+  active,
+}: {
+  counts: ShipmentStatusCounts
+  q: string | undefined
+  active: string | undefined
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      {STATUS_TILES.map((status) => {
+        const isActive = active === status
+        const params = new URLSearchParams()
+        if (q) {
+          params.set('q', q)
+        }
+        if (!isActive) {
+          params.set('status', status)
+        }
+        const qs = params.toString()
+        return (
+          <Link
+            key={status}
+            href={qs ? `/logistica/embarques?${qs}` : '/logistica/embarques'}
+            className="rounded-xl border px-3.5 py-3 text-left transition-colors"
+            style={{
+              borderColor: isActive
+                ? 'var(--color-copper)'
+                : 'var(--color-line)',
+              background: isActive
+                ? 'var(--color-copper-soft)'
+                : 'var(--color-surface)',
+            }}
+          >
+            <span className="tabular block text-xl font-semibold text-(--color-ink)">
+              {counts[status]}
+            </span>
+            <span className="mt-1 block text-xs text-(--color-ink-faint)">
+              {SHIPMENT_STATUS_LABEL[status]}
+            </span>
+          </Link>
+        )
+      })}
+    </div>
+  )
 }

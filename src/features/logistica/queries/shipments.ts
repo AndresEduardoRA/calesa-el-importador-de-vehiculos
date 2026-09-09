@@ -111,6 +111,35 @@ export async function getShipmentsListData(
   return { items, total: count ?? items.length }
 }
 
+/** Los cuatro conteos por estado — las tiles de `/logistica/embarques`
+ *  (`docs/rediseno/logistica.dc.html`). Sobre TODO el alcance (no la página):
+ *  son filtros, y un filtro que se calcula sobre lo ya paginado mentiría
+ *  apenas hubiera un «Ver 20 más» pendiente. Barato porque `shipments` no es
+ *  una tabla de escala de vehículos — se trae la columna entera, sin `.in()`
+ *  de por medio, mismo criterio que un `count: 'exact', head: true` suelto. */
+export interface ShipmentStatusCounts {
+  planned: number
+  in_transit: number
+  arrived: number
+  closed: number
+}
+
+export async function getShipmentStatusCounts(): Promise<ShipmentStatusCounts> {
+  const supabase = await createClient()
+  const { data } = await supabase.from('shipments').select('status')
+  const counts: ShipmentStatusCounts = {
+    planned: 0,
+    in_transit: 0,
+    arrived: 0,
+    closed: 0,
+  }
+  for (const row of data ?? []) {
+    const status = row.status as ShipmentStatus
+    counts[status] += 1
+  }
+  return counts
+}
+
 export async function getShipmentDetail(
   shipmentId: string,
 ): Promise<ShipmentDetail | null> {
@@ -119,7 +148,7 @@ export async function getShipmentDetail(
   const { data: shipment } = await supabase
     .from('shipments')
     .select(
-      'id, reference, carrier_company_id, origin_port_id, destination_port_id, status, departure_at, eta, arrived_at, notes, carrier:contact_companies(name), origin_port:ports!shipments_origin_port_id_fkey(name), destination_port:ports!shipments_destination_port_id_fkey(name)',
+      'id, reference, carrier_company_id, origin_port_id, destination_port_id, status, created_at, departure_at, eta, arrived_at, notes, carrier:contact_companies(name), origin_port:ports!shipments_origin_port_id_fkey(name), destination_port:ports!shipments_destination_port_id_fkey(name)',
     )
     .eq('id', shipmentId)
     .maybeSingle()
@@ -177,6 +206,7 @@ export async function getShipmentDetail(
     originPortName: originPort?.name ?? null,
     destinationPortName: destinationPort?.name ?? null,
     status: shipment.status as ShipmentStatus,
+    createdAt: shipment.created_at,
     departureAt: shipment.departure_at,
     eta: shipment.eta,
     arrivedAt: shipment.arrived_at,

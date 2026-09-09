@@ -3,14 +3,8 @@
 import { Pencil } from 'lucide-react'
 import { Card } from '@/components/ui/ui'
 import { fmtDate } from '@/lib/utils'
+import { SHIPMENT_STATUS_LABEL } from '../../lib/shipment-status'
 import type { ShipmentDetail } from '../../types'
-
-const STATUS_LABEL: Record<string, string> = {
-  planned: 'Planificado',
-  in_transit: 'En tránsito',
-  arrived: 'Arribado',
-  closed: 'Cerrado',
-}
 
 function Row({ label, value }: { label: string; value: string | null }) {
   return (
@@ -57,7 +51,7 @@ export function ShipmentDataCard({
         )}
       </div>
       <div>
-        <Row label="Estado" value={STATUS_LABEL[shipment.status] ?? null} />
+        <Row label="Estado" value={SHIPMENT_STATUS_LABEL[shipment.status]} />
         <Row label="Naviera" value={shipment.carrierName} />
         <Row label="Origen" value={shipment.originPortName} />
         <Row label="Destino" value={shipment.destinationPortName} />
