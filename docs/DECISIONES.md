@@ -1416,3 +1416,77 @@ no tiene `min-w-0` para permitirlo. Se envolvió cada uno en un
 `<div className="min-w-0">` (el `<input>` además con `max-w-full`) y el
 `<select>` volvió a `w-full` con `sm:w-auto` para conservar el ancho
 compacto en escritorio.
+
+## 2026-09-09 — Modo de cambio por origen: seis columnas aditivas en `app_settings`, el drop va aparte
+
+**Problema.** `app_settings.quote_exchange_mode` / `quote_show_bob` son un
+único default de presentación para los tres orígenes (usa/china/office). El
+estado del cotizador (`new-quote-switcher.tsx`) es compartido entre los tres
+wizards, así que elegir "Oficial" en el tab USA y tabular a China persistía
+`exchange_mode: 'official'` en la fila China sin que el usuario lo hubiera
+visto ni elegido — y en China ese modo pinta el total del **paralelo**
+(`total_usd_blue === total_usd` siempre) con la etiqueta **"Oficial"**. No era
+una opción inerte, era una que mentía. Ver la entrada del 2026-09-06 de más
+arriba ("China no muestra selector de tipo de cambio") para el estado
+previo — sigue vigente hasta que el selector y el header dejen de compartir
+estado (paso posterior a éste).
+
+**Forma elegida: seis columnas, no jsonb ni tabla propia.**
+`quote_exchange_mode_{usa,china,office}` + `quote_show_bob_{usa,china,office}`,
+cada una con su propio CHECK. Se descartaron:
+
+- **`jsonb quote_display_by_source`** — pierde el CHECK por valor (haría
+  falta un trigger o un CHECK con `jsonb_each`, y el tipo generado por
+  `pnpm gen:types` sería `Json`: cast + parseo a mano en cada lectura, lo
+  contrario de "confiar en los tipos generados" que documenta CLAUDE.md).
+- **Tabla propia `quote_display_defaults(import_source pk, …)`** — sigue el
+  precedente de `quote_formula_versions` (una fila por origen), pero suma
+  tabla + RLS + grants + una segunda query en los cinco sitios que hoy leen
+  `app_settings` de un saque. Su único beneficio real —agregar un origen sin
+  migración— es falso: `import_source` ya es un enum de la BD, agregar un
+  origen ya es una migración.
+- **Meterlo en `quote_formula_versions.params`** — refutado por el propio
+  repo: `PRESENTATION_KEYS` (`configuracion/lib/quote-formula.ts`) excluye
+  a propósito el modo y el show_bob del versionado. Cambiar cómo se muestra
+  un precio publicaría una versión N+1 y el historial (`quote_revisions`)
+  registraría un cambio de precio que nunca ocurrió.
+
+**China tiene su propio CHECK, más chico**, y no sólo su propia entrada en
+`EXCHANGE_MODES_BY_SOURCE` de TypeScript
+(`src/features/configuracion/lib/quote-settings.ts`):
+`app_settings_exchange_mode_china_chk` sólo admite `blue`/`unified`. No existe
+una línea "oficial" distinta que mostrar en China, así que `official`
+pintaría el número del paralelo con la etiqueta equivocada y `both` —que
+promete dos líneas— degeneraría en "paralelo + Bs", que ya hace el checkbox
+"Ver total Bs". El CHECK lo impide a nivel de fila aunque alguien escriba
+directo por SQL/PostgREST, sin pasar por la RPC ni por TypeScript. Un test de
+paridad nuevo (`configuracion/lib/quote-exchange-mode-by-source.sql-parity.test.ts`)
+ata `EXCHANGE_MODES_BY_SOURCE` a la definición real de los tres CHECK, así que
+tocar uno sin el otro cae en rojo — esta migración agregó soporte para CHECK
+constraints al lector de `sql-parity` (`test/sql-parity/catalog.ts` /
+`build-snapshot.ts`), que hasta acá sólo congelaba funciones, policies,
+triggers, grants por columna y sondas.
+
+**Backfill, no default ciego.** La fila singleton ya tenía un valor real:
+usa/office heredan literalmente `quote_exchange_mode`/`quote_show_bob`; China
+mapea `official`/`both` → `blue` (el número que ya se veía en pantalla, con
+el oficial todavía visible al lado) y conserva `unified` si ya estaba ahí.
+
+**Por qué el drop va en su propia migración, al final, y no acá.** Esta
+migración (`20260909010000_quote_exchange_mode_by_source.sql`) es
+**puramente aditiva**: agrega las seis columnas y las backfillea, pero
+`quote_exchange_mode`/`quote_show_bob` siguen ahí y `update_quote_constants`
+sigue escribiéndolas exactamente igual que antes — ningún lector de `src/`
+(el ⚙, el header del cotizador, `/configuracion/cotizacion`, los ~12 sitios
+que resuelven `quote.exchange_mode ?? default`) se entera de este cambio ni
+se movió todavía. Es el mismo criterio que
+`app_settings.quote_unified_dollar` / `quotes.unified_dollar` /
+`quotes.computed_total_unified`: quedaron comentadas como vestigiales en vez
+de dropearse de una (ver la entrada de `docs/PLAN.md` sobre `unified`), con
+la diferencia de que acá el motivo es más fuerte — las columnas viejas no son
+vestigiales desde el día uno, **siguen teniendo lectores activos** mientras
+dura la migración de los pasos siguientes. Dropearlas ahora habría roto todo
+lector existente en el mismo commit que agrega el storage nuevo, sin ninguna
+ventana para migrarlos uno por uno. El drop es su propia migración, cuando
+`grep -rn quote_exchange_mode src/` (fuera de `quote_exchange_mode_usa/china/
+office`) no devuelva nada.

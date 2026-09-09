@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest'
+
+import { sqlCheckConstraint } from '../../../../test/sql-parity/catalog'
+
+import { EXCHANGE_MODES_BY_SOURCE, type ExchangeMode } from './quote-settings'
+
+/**
+ * `EXCHANGE_MODES_BY_SOURCE` (`quote-settings.ts`) es la fuente única de qué
+ * modo de cambio tiene lectura válida en cada origen — la usan el segmentado
+ * del cotizador, los radios del ⚙ y la vista previa de
+ * `/configuracion/cotizacion`. Pero esa lista es una promesa de TypeScript, y
+ * `update_quote_constants` es `SECURITY DEFINER`: nada impide que alguien la
+ * cambie sin tocar el CHECK que de verdad impide guardar un modo inválido en
+ * `app_settings` (`app_settings_exchange_mode_{usa,china,office}_chk`,
+ * `20260909010000_quote_exchange_mode_by_source.sql`).
+ *
+ * China es el caso con riesgo real: sólo admite `blue`/`unified` porque no
+ * existe una línea "oficial" distinta que mostrar
+ * (`total_usd_blue === total_usd` siempre, ver `china/lib/build-quote-china.ts`).
+ * Si alguien agrega `'official'` al array de TypeScript sin tocar el CHECK, la
+ * UI ofrecería una opción que la base rechaza al guardar; si alguien lo
+ * relaja en SQL sin tocar TypeScript, el ⚙ seguiría sin ofrecerlo pero un
+ * `PATCH` directo (o un admin bypaseando la RPC) podría dejar un default de
+ * China en un modo que ninguna pantalla sabe mostrar.
+ *
+ * No necesita una base de datos levantada: lee el catálogo congelado en
+ * `test/sql-parity/schema-snapshot.json` — ver la cabecera de
+ * `test/sql-parity/catalog.ts`.
+ */
+
+const CHECK_BY_SOURCE = {
+  usa: 'app_settings_exchange_mode_usa_chk',
+  china: 'app_settings_exchange_mode_china_chk',
+  office: 'app_settings_exchange_mode_office_chk',
+} as const
+
+/** Los valores `'a'` de `ARRAY['a'::text, 'b'::text]`, en el orden del SQL. */
+function extractCheckValues(definition: string): string[] {
+  const matches = [...definition.matchAll(/'([a-z]+)'/g)]
+  if (matches.length === 0) {
+    throw new Error(
+      `No se pudo extraer ningún valor de "${definition}". ¿Cambió la forma del CHECK?`,
+    )
+  }
+  return matches.map((m) => m[1] as string)
+}
+
+describe('EXCHANGE_MODES_BY_SOURCE en sync con los CHECK de app_settings', () => {
+  it.each(Object.entries(CHECK_BY_SOURCE))(
+    '%s: el CHECK admite exactamente los mismos modos que EXCHANGE_MODES_BY_SOURCE',
+    (source, checkName) => {
+      const { definition } = sqlCheckConstraint(checkName)
+      const sqlValues = new Set(extractCheckValues(definition))
+      const tsValues = new Set<ExchangeMode>(
+        EXCHANGE_MODES_BY_SOURCE[source as keyof typeof CHECK_BY_SOURCE],
+      )
+
+      expect(sqlValues).toEqual(tsValues)
+    },
+  )
+})

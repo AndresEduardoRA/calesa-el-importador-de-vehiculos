@@ -85,6 +85,13 @@ export interface SqlTriggerSnapshot {
   enabled: boolean
 }
 
+export interface SqlCheckConstraintSnapshot {
+  table: string
+  /** `pg_get_constraintdef(oid, true)` — forma canónica, ej.
+   *  `CHECK (col = ANY (ARRAY['a'::text, 'b'::text]))`. */
+  definition: string
+}
+
 export interface SchemaSnapshot {
   $comment: string
   /** sha256 de `supabase/migrations/*.sql`. Ver `migrationsDigest()`. */
@@ -95,6 +102,7 @@ export interface SchemaSnapshot {
   /** Por tabla, las columnas con `GRANT UPDATE` a `authenticated`. */
   columnUpdateGrants: Record<string, string[]>
   triggers: Record<string, SqlTriggerSnapshot>
+  checkConstraints: Record<string, SqlCheckConstraintSnapshot>
   /** Por sonda, las funciones de `public` que la mencionan en su cuerpo. */
   probes: Record<string, string[]>
 }
@@ -219,6 +227,14 @@ export function sqlTrigger(name: string): SqlTriggerSnapshot {
     throw missing('el trigger', name)
   }
   return trigger
+}
+
+export function sqlCheckConstraint(name: string): SqlCheckConstraintSnapshot {
+  const check = loadSnapshot().checkConstraints[name]
+  if (check == null) {
+    throw missing('el CHECK constraint', name)
+  }
+  return check
 }
 
 /** Funciones de `public` cuyo cuerpo menciona la sonda, ordenadas. */

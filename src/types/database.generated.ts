@@ -32,6 +32,9 @@ export type Database = {
           quote_commission: number
           quote_documentation: number
           quote_exchange_mode: string
+          quote_exchange_mode_china: string
+          quote_exchange_mode_office: string
+          quote_exchange_mode_usa: string
           quote_fees_percent: number
           quote_flete: number
           quote_ga_percent: number
@@ -49,6 +52,9 @@ export type Database = {
           quote_policy_sales_invoice: number
           quote_policy_storage: number
           quote_show_bob: boolean
+          quote_show_bob_china: boolean
+          quote_show_bob_office: boolean
+          quote_show_bob_usa: boolean
           quote_special_usa_account: number
           quote_sure_percent: number
           quote_transfer_percent: number
@@ -81,6 +87,9 @@ export type Database = {
           quote_commission?: number
           quote_documentation?: number
           quote_exchange_mode?: string
+          quote_exchange_mode_china?: string
+          quote_exchange_mode_office?: string
+          quote_exchange_mode_usa?: string
           quote_fees_percent?: number
           quote_flete?: number
           quote_ga_percent?: number
@@ -98,6 +107,9 @@ export type Database = {
           quote_policy_sales_invoice?: number
           quote_policy_storage?: number
           quote_show_bob?: boolean
+          quote_show_bob_china?: boolean
+          quote_show_bob_office?: boolean
+          quote_show_bob_usa?: boolean
           quote_special_usa_account?: number
           quote_sure_percent?: number
           quote_transfer_percent?: number
@@ -130,6 +142,9 @@ export type Database = {
           quote_commission?: number
           quote_documentation?: number
           quote_exchange_mode?: string
+          quote_exchange_mode_china?: string
+          quote_exchange_mode_office?: string
+          quote_exchange_mode_usa?: string
           quote_fees_percent?: number
           quote_flete?: number
           quote_ga_percent?: number
@@ -147,6 +162,9 @@ export type Database = {
           quote_policy_sales_invoice?: number
           quote_policy_storage?: number
           quote_show_bob?: boolean
+          quote_show_bob_china?: boolean
+          quote_show_bob_office?: boolean
+          quote_show_bob_usa?: boolean
           quote_special_usa_account?: number
           quote_sure_percent?: number
           quote_transfer_percent?: number

@@ -12,6 +12,7 @@
 import { execFileSync } from 'node:child_process'
 
 import {
+  MANIFEST_CHECK_CONSTRAINTS,
   MANIFEST_COLUMN_UPDATE_GRANTS,
   MANIFEST_FUNCTIONS,
   MANIFEST_POLICIES,
@@ -22,6 +23,7 @@ import {
   migrationFiles,
   migrationsDigest,
   type SchemaSnapshot,
+  type SqlCheckConstraintSnapshot,
   type SqlFunctionSnapshot,
   type SqlPolicySnapshot,
   type SqlTriggerSnapshot,
@@ -61,6 +63,8 @@ interface RawSnapshot {
   columnUpdateGrants: Record<string, string[]>
   triggers: Record<string, SqlTriggerSnapshot>
   duplicateTriggers: string[]
+  checkConstraints: Record<string, SqlCheckConstraintSnapshot>
+  duplicateCheckConstraints: string[]
   probes: Record<string, string[]>
 }
 
@@ -131,6 +135,19 @@ trgs as (
      and not t.tgisinternal
      and t.tgname = any(${sqlTextArray(MANIFEST_TRIGGERS)})
 ),
+checks as (
+  select con.conname as name,
+         jsonb_build_object(
+           'table',      t.relname,
+           'definition', pg_get_constraintdef(con.oid, true)
+         ) as obj
+    from pg_constraint con
+    join pg_class      t on t.oid = con.conrelid
+    join pg_namespace   n on n.oid = t.relnamespace
+   where n.nspname = 'public'
+     and con.contype = 'c'
+     and con.conname = any(${sqlTextArray(MANIFEST_CHECK_CONSTRAINTS)})
+),
 probes as (
   -- position() y no LIKE: '_' es comodín en LIKE y varias sondas son nombres
   -- con guiones bajos, así que LIKE devolvería funciones que no la mencionan.
@@ -155,6 +172,9 @@ select jsonb_build_object(
   'triggers',           (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from trgs),
   'duplicateTriggers',  (select coalesce(jsonb_agg(name order by name), '[]'::jsonb)
                            from (select name from trgs group by name having count(*) > 1) d),
+  'checkConstraints',           (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from checks),
+  'duplicateCheckConstraints',  (select coalesce(jsonb_agg(name order by name), '[]'::jsonb)
+                           from (select name from checks group by name having count(*) > 1) d),
   'probes',             (select coalesce(jsonb_object_agg(name, fns), '{}'::jsonb) from probes)
 );
 `
@@ -220,6 +240,12 @@ export function buildSnapshot(): SchemaSnapshot {
       raw.triggers,
       raw.duplicateTriggers,
     ),
+    ...checkComplete(
+      'El CHECK constraint',
+      MANIFEST_CHECK_CONSTRAINTS,
+      raw.checkConstraints,
+      raw.duplicateCheckConstraints,
+    ),
     ...checkComplete('La sonda', MANIFEST_PROBES, raw.probes, []),
   ]
   if (problems.length > 0) {
@@ -237,6 +263,7 @@ export function buildSnapshot(): SchemaSnapshot {
     policies: sortKeys(raw.policies),
     columnUpdateGrants: sortKeys(raw.columnUpdateGrants),
     triggers: sortKeys(raw.triggers),
+    checkConstraints: sortKeys(raw.checkConstraints),
     probes: sortKeys(raw.probes),
   }
 }

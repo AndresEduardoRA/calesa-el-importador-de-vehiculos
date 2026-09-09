@@ -33,7 +33,7 @@ function main(): void {
   const snapshot = buildSnapshot()
   fs.writeFileSync(SNAPSHOT_PATH, `${JSON.stringify(snapshot, null, 2)}\n`)
   console.warn(
-    `✓ ${SNAPSHOT_PATH}\n  ${Object.keys(snapshot.functions).length} funciones · ${Object.keys(snapshot.policies).length} policies · ${Object.keys(snapshot.triggers).length} triggers · ${Object.keys(snapshot.columnUpdateGrants).length} grants · ${Object.keys(snapshot.probes).length} sondas\n  ${snapshot.migrationsDigest}`,
+    `✓ ${SNAPSHOT_PATH}\n  ${Object.keys(snapshot.functions).length} funciones · ${Object.keys(snapshot.policies).length} policies · ${Object.keys(snapshot.triggers).length} triggers · ${Object.keys(snapshot.checkConstraints).length} checks · ${Object.keys(snapshot.columnUpdateGrants).length} grants · ${Object.keys(snapshot.probes).length} sondas\n  ${snapshot.migrationsDigest}`,
   )
 }
 

@@ -77,6 +77,19 @@ export const MANIFEST_COLUMN_UPDATE_GRANTS = ['tasks'] as const
 export const MANIFEST_TRIGGERS = ['trg_leads_lock_created_by'] as const
 
 /**
+ * CHECK constraints de `public`, por nombre. Un nombre de CHECK sólo es único
+ * DENTRO de su tabla (dos tablas distintas pueden repetirlo), así que el
+ * generador verifica ambigüedad igual que con policies/triggers y falla si
+ * hay dos con el mismo nombre en `public`.
+ */
+export const MANIFEST_CHECK_CONSTRAINTS = [
+  // configuracion/lib/quote-exchange-mode-by-source.sql-parity.test.ts
+  'app_settings_exchange_mode_usa_chk',
+  'app_settings_exchange_mode_china_chk',
+  'app_settings_exchange_mode_office_chk',
+] as const
+
+/**
  * Sondas de texto: para cada una, el snapshot guarda **qué funciones de
  * `public` la mencionan en su cuerpo**. Es lo que permite afirmar «esta regla
  * está escrita en un solo lugar» y «estos consumidores la delegan en vez de
