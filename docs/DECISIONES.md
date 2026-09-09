@@ -1304,3 +1304,115 @@ a 380px la página scrolleaba horizontal 63px. Mismo bug, mismo arreglo, que
 ya documentó la entrada de `dashboard` del 2026-09-08 sobre `EventCard`: sin
 `min-w-0` en el contenedor del texto, `truncate` no tiene contra qué
 recortar.
+
+## 2026-09-09 — Rediseño de logística (2/2): Declaraciones + ficha de vehículo, y el dato de aduana que el prompt anterior dejó afuera
+
+Segunda mitad del rediseño de `docs/rediseno/logistica.dc.html`: Declaraciones
+(lista + detalle) y la ficha de vehículo. Embarques y la nav quedaron cerrados
+en la mitad anterior (entrada del 2026-09-09 de arriba) y no se tocaron acá,
+salvo la única pieza que el prompt de esta mitad pedía explícitamente agregar
+—ver el tercer punto.
+
+**El riel de dos tramos de la ficha del vehículo ("JAPÓN"/origen ·
+"BOLIVIA · ACÁ") no se construyó.** El anclaje pedía derivarlo de
+`lib/vehicle-journey.ts`, pero ese archivo no tiene ninguna noción de país —y
+no la puede tener sin agregarla—: `vehicle_states` no tiene una columna que
+diga a qué tramo geográfico pertenece cada fase, y las 12 fases reales de la
+cadena (`supabase/seed/02_catalogos.sql`) tampoco reparten limpio en el "USA /
+MAR / CHILE / BOLIVIA" de cuatro columnas que dibuja el mockup — el catálogo
+real es USA → Chile → Bolivia, sin un estado propio para "en el mar" separado
+de `Embarcado (naviera)`. Clasificar cada fase por su `name` (buscar
+"Chile"/"Bolivia" como substring) o por rango de `sort_order` es exactamente
+el error que `lib/board-phases.ts` ya tiene documentado y corregido en su
+propio comentario: _"ANTES esto derivaba el conjunto de un rango de
+`sort_order`... era un stand-in explícitamente provisorio: `vehicle_states` es
+un catálogo editable, así que el rango se rompía en silencio apenas alguien
+reordenara o agregara un estado desde configuración."_ Repetir esa heurística
+acá —con nombres en vez de rangos, pero el mismo problema de fondo— habría
+sido ignorar una lección que el propio repo ya pagó una vez. La forma correcta
+de resolverlo es agregar el flag que le faltaba a `board-phases.ts` en su
+momento (una columna en `vehicle_states`, con backfill), y este prompt es
+"cero schema, cero migraciones" — así que el dato se cae, no se inventa un
+sustituto fragil. `LogisticsStepper` (el recorrido de 12 nodos, ya construido
+y con tokens) sigue siendo el único riel de la ficha.
+
+**El encabezado de Declaraciones dice `{N} declaraciones · {M} vencidas`, sin
+"hoy".** `getOverdueDeclarationsCount()` (`customs-tax-status.ts`) ya existe y
+es exactamente lo que pide el punto 1 del prompt — se usó tal cual, en
+`--color-rust-ink`, sin reinterpretarla. Lo que sí cambió es la palabra: el
+prototipo dice "vencidos **hoy**", pero la condición real (`logistics_customs_
+overdue_count`, la misma de `taxDueLabel()`) es "`tax_due_date <= hoy` y sin
+pagar", sin importar hace cuántos días — una DUI vencida hace 12 días cuenta
+igual que una que vence hoy. Copiar "hoy" habría prometido una precisión
+horaria que la fecha no tiene.
+
+**Las tiles de Declaraciones son 4, no los 5 "pasos" del prototipo** (`Sin
+número · Tributos por pagar · En aforo/levante · Lista para cerrar ·
+Cerrada`). Ninguno de "en aforo/levante" ni "cerrada" tiene un hecho real
+detrás —`aforo_channel` dice qué tan estricta es la revisión, no si ya se
+hizo; no hay columna de cierre en `customs_declarations`, a propósito, ver su
+`COMMENT`—. Lo que sí existe, ya resuelto y con su propio orden de precedencia
+documentado, es `customsRowAction()`: la misma función que ya decide el botón
+"Siguiente" de cada fila de la tabla. Las tiles (`getCustomsActionCounts()`)
+son ese mismo bucket, contado sobre todo el alcance — cuatro números reales en
+vez de cinco inventados. Son informativas, no filtros: convertir el "paso" en
+un `?paso=` de la URL exigiría traer todas las declaraciones a la app para
+filtrar ahí (la tabla pagina en SQL), más aparato del que un resumen de 4
+números necesita.
+
+**El riel de 4 pasos de la declaración (`lib/customs-journey.ts` +
+`customs-page/customs-stepper.tsx`) es una copia deliberada, no una
+generalización de `shipment-journey.ts`/`shipment-stepper.tsx`.** Las dos
+formas son estructuralmente idénticas (`{label, status, at}`, los mismos tres
+tonos), y lo prolijo habría sido extraer un solo componente genérico — pero
+esos dos archivos son de la mitad de Embarques, que el prompt de esta sesión
+tiene prohibido tocar ("no los retoques"). Refactorizarlos para compartir la
+base habría sido tocarlos. La duplicación (~80 líneas, documentada en el
+comentario de cada archivo) es el costo concreto de esa restricción, igual que
+el README ya documenta para "Prorratear flete vs. Cargar tributos": dos copias
+chicas con un motivo real por delante de un genérico prematuro.
+
+Por el mismo motivo que el de embarques, el último paso ("Lista para cerrar")
+no es un booleano de la base: es "todos los vehículos activos pueden salir de
+nacionalización" (`getEntityVehiclesReadiness()`, ya calculado para la
+tarjeta "Siguiente acción"), pasado como `allReady` en vez de re-derivarlo.
+
+**"Sigue en aduana" se agregó al detalle de embarque — la única pieza de
+Embarques que este prompt tocó, a propósito.** Es el dato que el prompt
+anterior dejó afuera por depender de `customs_declaration_vehicles`, del lado
+de declaraciones. `getShipmentVehiclesCustomsSummary()` (`queries/customs.ts`)
+cruza los vehículos de un embarque contra esa tabla, acotado a ese conjunto
+chico y cerrado — mismo patrón de escala que `getShipmentVehiclesReadiness`.
+**Sin botón "Asignar"**: el prototipo lo dibuja, pero no existe ninguna
+`action` que sume un vehículo a una declaración desde la página del embarque
+—`addVehicleToCustomsDeclaration` y su combobox viven del lado de la
+declaración—. Cablear un botón que navegara mudo a otra pantalla sin llevar el
+vehículo puesto habría sido peor que la tarjeta informativa sin botón, que es
+lo que el prompt pedía hacer en ese caso.
+
+**Los 4 atajos de la ficha del vehículo no son los del prototipo**
+(Documentos/Gastos, con conteos de ejemplo): esta página real ya muestra el
+checklist de documentos y el panel de gastos **completos**, en la misma
+pantalla — el prototipo, que no los dibuja, sí necesitaba un atajo a un panel
+que no existía ahí. Elegidos por lo que la ficha real no muestra ya en otro
+lado: **Ficha comercial** (`/vehiculos/usa/{id}`, la vista de venta — distinta
+del link a Relaciones de `BelongsToCard`, que ancla a la sub-vista de cliente
+y cotización dentro de la misma página, no a la ficha entera), **Archivos**
+(`/logistica/archivos/vehiculo/{id}`, el explorador G9, que trae todo el
+historial de documentos y no solo lo esperado hasta la fase actual),
+**Gastos** (ancla a `ExpensesPanel`, más abajo en la misma página) y **La
+cadena** (`/logistica/cadena?fase={id}`, mismo `?fase=` que ya resuelve esa
+pantalla, filtrado en la fase actual del vehículo).
+
+**Bug de layout encontrado y corregido de paso, mismo patrón que la mitad
+anterior**: el formulario de subida de `DocumentHistoryPanel` (`<select>` de
+tipo de documento + `<input type="file">`) desbordaba 17 px a 380 px. Acá no
+era `min-w-0` faltante en el contenedor del texto, era el mismo problema un
+nivel más abajo: un `<select className="w-auto">` y un `<input type="file">`
+sueltos, sin envoltorio, como hijos directos de un `flex flex-wrap` — los dos
+elementos tienen un ancho intrínseco (la opción más larga; el render nativo
+del picker de archivo) que un `flex-wrap` no puede achicar si el propio ítem
+no tiene `min-w-0` para permitirlo. Se envolvió cada uno en un
+`<div className="min-w-0">` (el `<input>` además con `max-w-full`) y el
+`<select>` volvió a `w-full` con `sm:w-auto` para conservar el ancho
+compacto en escritorio.

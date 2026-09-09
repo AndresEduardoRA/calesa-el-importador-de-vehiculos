@@ -1,15 +1,23 @@
 import { notFound } from 'next/navigation'
-import { PageHeader } from '@/components/ui/ui'
 import { BackLink } from '@/components/ui/back-link'
 import { MarkVisited } from '@/components/ui/mark-visited'
 import { boliviaToday, fmtDate } from '@/lib/dates'
-import { CustomsDetailClient } from '@/features/logistica/components/customs-page'
+import {
+  CustomsDetailClient,
+  CustomsStepper,
+} from '@/features/logistica/components/customs-page'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import { getCustomsDeclarationDetail } from '@/features/logistica/queries/customs'
 import { getDeclarationTaxStatus } from '@/features/logistica/queries/customs-tax-status'
 import { getCustomsVehiclesReadiness } from '@/features/logistica/queries/customs-vehicle-readiness'
 import { getLogisticsCatalogs } from '@/features/logistica/queries/catalogs'
 import { getBoardPhaseStates } from '@/features/logistica/queries/board-states'
+import { deriveCustomsSteps } from '@/features/logistica/lib/customs-journey'
+import {
+  aforoBadgeClass,
+  aforoDotVar,
+  aforoLabel,
+} from '@/features/logistica/lib/aforo'
 
 export const dynamic = 'force-dynamic'
 
@@ -61,7 +69,6 @@ export default async function DeclaracionDetailPage({
   ])
 
   const subtitle = [
-    'Declaración aduanera',
     declaration.brokerName,
     declaration.customsWarehouse,
     declaration.taxDueDate
@@ -71,14 +78,53 @@ export default async function DeclaracionDetailPage({
     .filter((p) => p != null && p !== '')
     .join(' · ')
 
+  const readyCount = declaration.vehicles.filter(
+    (v) =>
+      readiness.get(v.vehicleId)?.blockedReason == null &&
+      readiness.get(v.vehicleId)?.nextState != null,
+  ).length
+  const steps = deriveCustomsSteps({
+    createdAt: declaration.createdAt,
+    acceptedAt: declaration.acceptedAt,
+    tax,
+    vehicleCount: declaration.vehicles.length,
+    allReady:
+      declaration.vehicles.length > 0 &&
+      readyCount === declaration.vehicles.length,
+  })
+
   return (
-    <section className="section space-y-5">
+    <section className="section mx-auto w-full max-w-295 space-y-5">
       <MarkVisited kind="customs" id={declaration.id} />
       <BackLink href="/logistica/declaraciones" label="Declaraciones" />
-      <PageHeader
-        title={declaration.duiNumber ?? 'Declaración sin número'}
-        subtitle={subtitle}
-      />
+
+      <div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="tabular text-3xl leading-none font-bold">
+            {declaration.duiNumber ?? 'Declaración sin número'}
+          </h1>
+          {declaration.aforoChannel && (
+            <span className={aforoBadgeClass(declaration.aforoChannel)}>
+              <span
+                aria-hidden
+                className="size-1.5 shrink-0 rounded-full"
+                style={{ background: aforoDotVar(declaration.aforoChannel) }}
+              />
+              Aforo {aforoLabel(declaration.aforoChannel).toLowerCase()}
+            </span>
+          )}
+        </div>
+        {subtitle && (
+          <p className="mt-3 max-w-2xl text-sm text-(--color-ink-soft)">
+            {subtitle}
+          </p>
+        )}
+      </div>
+
+      <div className="card px-4 py-4 sm:px-5">
+        <CustomsStepper steps={steps} />
+      </div>
+
       <CustomsDetailClient
         declaration={declaration}
         tax={tax}

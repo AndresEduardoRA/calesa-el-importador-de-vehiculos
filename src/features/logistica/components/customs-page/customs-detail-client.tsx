@@ -135,7 +135,20 @@ export function CustomsDetailClient({
 
   return (
     <>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
+      <CustomsNextActionCard
+        declaration={declaration}
+        tax={tax}
+        today={today}
+        canWriteCustoms={canWriteCustoms}
+        canWriteExpenses={canWriteExpenses}
+        readyCount={readyCount}
+        blockedCount={blockedCount}
+        onRegisterPayment={() => setPayOpen(true)}
+        onCloseDeclaration={() => setBulkStateOpen(true)}
+        onEdit={() => setEditOpen(true)}
+      />
+
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
         <EntityVehiclesPanel
           vehicles={declaration.vehicles}
           canWrite={canWriteCustoms}
@@ -216,18 +229,6 @@ export function CustomsDetailClient({
         />
 
         <div className="flex flex-col gap-3.5">
-          <CustomsNextActionCard
-            declaration={declaration}
-            tax={tax}
-            today={today}
-            canWriteCustoms={canWriteCustoms}
-            canWriteExpenses={canWriteExpenses}
-            readyCount={readyCount}
-            blockedCount={blockedCount}
-            onRegisterPayment={() => setPayOpen(true)}
-            onCloseDeclaration={() => setBulkStateOpen(true)}
-            onEdit={() => setEditOpen(true)}
-          />
           <CustomsDataCard
             declaration={declaration}
             canWrite={canWriteCustoms}

@@ -30,6 +30,7 @@ import {
   PhaseNextCard,
   PhaseNowCard,
   RetiredPhaseNotice,
+  VehicleQuickLinks,
   type PhaseSpendRow,
 } from '@/features/logistica/components/vehicle-page'
 import { VehicleStateHistoryCard } from '@/features/vehiculos/components/vehicle-detail-sections/vehicle-state-history-card'
@@ -185,6 +186,11 @@ export function VehicleLogisticsDetail({
     }))
     .sort((a, b) => (b.amount_usd ?? 0) - (a.amount_usd ?? 0))
 
+  const expensesTotalUsd = expenses.reduce(
+    (sum, e) => sum + (e.amount_usd ?? 0),
+    0,
+  )
+
   return (
     <div className="space-y-4">
       <RetiredPhaseNotice
@@ -229,6 +235,13 @@ export function VehicleLogisticsDetail({
           </div>
 
           <VehicleStateHistoryCard history={history} allStates={allStates} />
+
+          <VehicleQuickLinks
+            vehicleId={vehicleId}
+            currentState={currentState}
+            documentsCount={documents.length}
+            expensesTotalUsd={expensesTotalUsd}
+          />
         </div>
 
         <div className="min-w-0 space-y-4">
@@ -264,7 +277,7 @@ export function VehicleLogisticsDetail({
           canWrite={canWriteDocuments}
         />
       </div>
-      <div className="card p-5">
+      <div id="gastos-panel" className="card p-5">
         <ExpensesPanel
           expenses={expenses}
           expenseCategories={expenseCategories}

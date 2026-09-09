@@ -12,6 +12,7 @@ import {
   getShipmentFormCatalogs,
 } from '@/features/logistica/queries/shipments'
 import { getShipmentVehiclesReadiness } from '@/features/logistica/queries/shipment-vehicle-readiness'
+import { getShipmentVehiclesCustomsSummary } from '@/features/logistica/queries/customs'
 import { getLogisticsCatalogs } from '@/features/logistica/queries/catalogs'
 import { getBoardPhaseStates } from '@/features/logistica/queries/board-states'
 import { deriveShipmentSteps } from '@/features/logistica/lib/shipment-journey'
@@ -57,18 +58,23 @@ export default async function EmbarqueDetailPage({
     notFound()
   }
 
-  // Depende del detalle (necesita sus vehículos y su referencia), así que no
-  // puede ir en el `Promise.all` de arriba. Sus `.in()` van acotados a los
+  // Dependen del detalle (necesitan sus vehículos y su referencia), así que no
+  // pueden ir en el `Promise.all` de arriba. Sus `.in()` van acotados a los
   // vehículos de este embarque, que ya es un conjunto chico y cerrado.
-  const readiness = await getShipmentVehiclesReadiness(
-    shipment.id,
-    shipment.reference,
-    shipment.vehicles.map((v) => ({
-      vehicleId: v.vehicleId,
-      currentStateId: v.currentStateId,
-    })),
-    boardStates,
-  )
+  const [readiness, customsSummary] = await Promise.all([
+    getShipmentVehiclesReadiness(
+      shipment.id,
+      shipment.reference,
+      shipment.vehicles.map((v) => ({
+        vehicleId: v.vehicleId,
+        currentStateId: v.currentStateId,
+      })),
+      boardStates,
+    ),
+    getShipmentVehiclesCustomsSummary(
+      shipment.vehicles.map((v) => v.vehicleId),
+    ),
+  ])
 
   const route = [shipment.originPortName, shipment.destinationPortName]
     .filter((p) => p != null)
@@ -116,6 +122,7 @@ export default async function EmbarqueDetailPage({
       <ShipmentDetailClient
         shipment={shipment}
         readiness={readiness}
+        customsSummary={customsSummary}
         canWriteShipments={permissions.canWriteShipments}
         ports={formCatalogs.ports}
         contactCompanies={catalogs.contactCompanies}

@@ -80,6 +80,9 @@ logistica/
 │   ├── shipment-journey.ts      #   deriveShipmentSteps — los 4 pasos del embarque (no confundir con
 │   │                             #   deriveLogisticsSteps: acá no hay `VehicleState`, hay `status`+fechas)
 │   ├── shipment-card-hint.ts    #   shipmentCardHint — el "qué falta/cta" de la card de la lista
+│   ├── customs-journey.ts       #   deriveCustomsSteps — los 4 pasos de la declaración. Copia
+│   │                             #   deliberada de shipment-journey.ts, no una generalización
+│   │                             #   (Embarques quedó cerrado) — ver docs/DECISIONES.md#2026-09-09
 │   ├── stepper-status.ts        #   deriveLogisticsSteps — fuente única del flujo por pasos
 │   ├── state-transition.ts      #   computeTransitionBlock — compartido por cadena, bandeja y lote
 │   └── vehicle-scope.ts         #   logisticsRelationFor/getAdvisorVehicleScope — elige entre
@@ -92,7 +95,8 @@ logistica/
     │                             #   + LogisticsMiniStepper (tira, ficha comercial)
     │                             #   — presentacionales, sobre deriveLogisticsSteps
     ├── vehicle-page/             #   Antes/Ahora/Después, fila de fase, Pertenece a, aviso de fase
-    │                             #   jubilada (G5) y relations-tab + relations/ (mudados en G11)
+    │                             #   jubilada (G5), relations-tab + relations/ (mudados en G11) y
+    │                             #   vehicle-quick-links (4 atajos, rediseño 2/2)
     ├── document-tasks/           #   Archivos por tareas (G9)
     ├── nav/                      #   LogisticsSidebar + LogisticsMobileNav: la nav de la sección (G0)
     ├── where-is-it/              #   ¿Dónde está?: búsqueda + tarjeta de respuesta
@@ -107,10 +111,12 @@ logistica/
     ├── shipment-card.tsx · shipments-list-client.tsx · shipment-form-modal.tsx · new-shipment-button.tsx
     ├── shipment-page/            #   shipment-detail-client (dueño de selección y modales),
     │                             #   shipment-data-card, next-action-card (banner), prorate-freight-modal,
-    │                             #   shipment-stepper (riel de 4 pasos, sobre lib/shipment-journey.ts)
+    │                             #   shipment-stepper (riel de 4 pasos, sobre lib/shipment-journey.ts),
+    │                             #   customs-summary-card ("Sigue en aduana", rediseño 2/2)
     ├── customs-table.tsx · customs-form-modal.tsx · new-customs-button.tsx
     ├── customs-page/             #   customs-detail-client (dueño de selección y modales),
-    │                             #   customs-data-card, next-action-card, allocate-expense-modal
+    │                             #   customs-data-card, next-action-card (banner), allocate-expense-modal,
+    │                             #   customs-stepper (riel de 4 pasos, sobre lib/customs-journey.ts)
     ├── customs-card.tsx · customs-open-drawer.tsx · customs-drawer/
     │                             #   ⚠ los tres mueren juntos en la retirada de ?open= (ver abajo).
     │                             #   `customs-card.tsx` ya no se renderiza; sigue en el árbol solo
@@ -1197,6 +1203,44 @@ del módulo (3 días hábiles desde la aceptación; vencerla cuesta multas y
 almacenaje) y ya tiene índice para eso — es lo que pinta `TaxDueBadge` en la
 card. Se guarda como fecha, no se deriva de `accepted_at`, porque los días
 hábiles dependen de feriados que el sistema no modela.
+
+### Rediseño visual (2/2 del rediseño de logística, `docs/rediseno/logistica.dc.html`)
+
+Segunda mitad del rediseño — la primera (Embarques + nav) quedó cerrada antes,
+ver la sección "Rediseño visual (1/2…)" de arriba y `docs/DECISIONES.md#2026-09-09`.
+Aditivo en datos, capa visual únicamente — no se tocó `lib/tax-payment.ts` ni
+su test de paridad:
+
+- **Aforo inline** en la primera columna de `CustomsTable`, junto al número de
+  DUI, en vez de columna propia (`docs/rediseno/logistica.dc.html`).
+- **Tiles de acción** (`getCustomsActionCounts()`) — 4, no los 5 "pasos" del
+  prototipo: reusan `customsRowAction()` (la misma función que ya decide el
+  botón de cada fila), contado sobre todo el alcance. Informativas, no
+  filtros — ver `docs/DECISIONES.md#2026-09-09` para por qué.
+- **`lib/customs-journey.ts` + `customs-page/customs-stepper.tsx`** — el riel
+  de 4 pasos del detalle (`Armada → DUI aceptada → Tributos pagados → Lista
+para cerrar`). Copia deliberada de `shipment-journey.ts`/
+  `shipment-stepper.tsx` de Embarques, no una generalización: esos dos
+  archivos quedaron cerrados en la mitad anterior.
+- **`CustomsNextActionCard` pasó de tarjeta lateral a banner de ancho
+  completo**, mismo restyle que `NextActionCard` de Embarques — la lógica de
+  `resolveNextAction` no se tocó.
+- **El encabezado de la lista dice `{N} declaraciones · {M} vencidas`**
+  (`--color-rust-ink`), sin "hoy": la condición real de
+  `getOverdueDeclarationsCount()` es "vencida y sin pagar", no "vence hoy".
+- **No se construyó** el riel de dos tramos geográficos de la ficha del
+  vehículo (el prototipo lo llama "JAPÓN"/"BOLIVIA · ACÁ"): `vehicle_states`
+  no tiene una columna de país, y clasificar por nombre o por `sort_order`
+  repetiría el error que `lib/board-phases.ts` ya corrigió una vez (ver su
+  comentario). `LogisticsStepper` (12 nodos) sigue siendo el único riel.
+- **4 atajos nuevos** en la ficha del vehículo
+  (`vehicle-page/vehicle-quick-links.tsx`): Ficha comercial, Archivos, Gastos,
+  La cadena — elegidos por lo que la página no muestra ya en otro lado, no por
+  los del prototipo (ver `docs/DECISIONES.md#2026-09-09`).
+- **`getShipmentVehiclesCustomsSummary()`** (`queries/customs.ts`) alimenta
+  "Sigue en aduana" en el detalle de embarque — la única pieza de Embarques
+  que esta mitad tocó, porque era justo el dato que la mitad anterior había
+  dejado afuera por depender de `customs_declaration_vehicles`.
 
 ## El panel (`/logistica/panel`)
 

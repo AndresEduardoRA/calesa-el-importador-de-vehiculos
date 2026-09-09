@@ -166,6 +166,7 @@ export interface CustomsDeclarationDetail {
   id: string
   duiNumber: string | null
   aforoChannel: AforoChannel | null
+  createdAt: string
   acceptedAt: string | null
   taxDueDate: string | null
   brokerCompanyId: string | null

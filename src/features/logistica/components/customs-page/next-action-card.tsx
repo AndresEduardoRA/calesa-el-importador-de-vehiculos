@@ -1,7 +1,6 @@
 'use client'
 
 import { Clock } from 'lucide-react'
-import { Card } from '@/components/ui/ui'
 import { fmtDayMonth } from '@/lib/dates'
 import { taxDueLabel, type DeclarationTaxStatus } from '../../lib/tax-payment'
 import type { CustomsDeclarationDetail } from '../../types'
@@ -16,9 +15,14 @@ interface NextAction {
 }
 
 /**
- * `Siguiente acción` de `/logistica/declaraciones/[id]` — la tarjeta que le
- * dice al operador qué hacer ahora con esta DUI, y la que **cumple el verbo**
- * que la fila de la tabla anuncia. La tabla es la promesa; esto es el botón.
+ * Banner de ancho completo de `/logistica/declaraciones/[id]` — le dice al
+ * operador qué hacer ahora con esta DUI, y **cumple el verbo** que la fila de
+ * la tabla anuncia. La tabla es la promesa; esto es el botón.
+ *
+ * Mismo restyle que `shipment-page/next-action-card.tsx`: pasó de tarjeta
+ * angosta en la columna derecha a banner arriba de la grilla, calcando el
+ * peso visual que le da el prototipo a "Cerrar la declaración". La lógica de
+ * `resolveNextAction` no se tocó, solo el layout.
  *
  * **El ámbar del prototipo no se copia**, mismo criterio que fijó G7 en la
  * tarjeta de embarques: el repo no tiene token ámbar y `globals.css` deja
@@ -69,36 +73,33 @@ export function CustomsNextActionCard({
         : onEdit
 
   return (
-    <Card
-      className="px-4 py-4"
+    <div
+      className="card flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-5"
       style={{
         borderColor: action.late
           ? 'color-mix(in srgb, var(--color-rust) 30%, transparent)'
           : 'color-mix(in srgb, var(--color-copper) 30%, transparent)',
       }}
     >
-      <h2
-        className="mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] uppercase"
-        style={{ color: accent }}
-      >
-        <Clock size={12} /> Siguiente acción
-      </h2>
-      <p className="mb-1.5 text-base leading-tight font-semibold text-(--color-ink)">
-        {action.title}
-      </p>
-      <p className="text-[12.5px] leading-relaxed text-(--color-ink-soft)">
-        {action.body}
-      </p>
+      <div className="min-w-0">
+        <h2 className="mb-1.5 flex items-center gap-1.5 text-[14.5px] font-semibold text-(--color-ink)">
+          <Clock size={15} style={{ color: accent }} className="shrink-0" />
+          {action.title}
+        </h2>
+        <p className="text-[12.5px] leading-relaxed text-(--color-ink-soft)">
+          {action.body}
+        </p>
+      </div>
       {action.cta != null && allowed && (
         <button
           type="button"
           onClick={onClick}
-          className="btn btn-copper mt-3.5 w-full justify-center"
+          className="btn btn-copper shrink-0"
         >
           {action.ctaLabel}
         </button>
       )}
-    </Card>
+    </div>
   )
 }
 

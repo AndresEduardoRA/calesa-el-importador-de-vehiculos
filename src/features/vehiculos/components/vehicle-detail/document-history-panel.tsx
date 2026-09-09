@@ -162,19 +162,21 @@ export function DocumentHistoryPanel({
 
       {canWrite && documentTypes.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-t border-(--color-line) pt-3">
-          <Field label="Tipo de documento">
-            <select
-              value={documentTypeId}
-              onChange={(e) => setDocumentTypeId(e.target.value)}
-              className="select w-auto text-sm"
-            >
-              {documentTypes.map((dt) => (
-                <option key={dt.id} value={dt.id}>
-                  {dt.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <div className="min-w-0">
+            <Field label="Tipo de documento">
+              <select
+                value={documentTypeId}
+                onChange={(e) => setDocumentTypeId(e.target.value)}
+                className="select text-sm sm:w-auto"
+              >
+                {documentTypes.map((dt) => (
+                  <option key={dt.id} value={dt.id}>
+                    {dt.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
           <input
             ref={fileRef}
             type="file"
@@ -190,7 +192,7 @@ export function DocumentHistoryPanel({
               }
             }}
             disabled={uploading}
-            className="text-sm"
+            className="min-w-0 max-w-full text-sm"
           />
           {uploading ? (
             <Loader2

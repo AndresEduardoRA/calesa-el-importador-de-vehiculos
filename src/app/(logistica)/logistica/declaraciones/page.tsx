@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { permanentRedirect } from 'next/navigation'
 import { FileStack } from 'lucide-react'
-import { PageHeader, EmptyState } from '@/components/ui/ui'
+import { EmptyState } from '@/components/ui/ui'
 import { FilterBar } from '@/components/ui/filter-bar'
 import { boliviaToday } from '@/lib/dates'
 import {
@@ -11,9 +11,12 @@ import {
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import {
   CUSTOMS_PAGE_SIZE,
+  getCustomsActionCounts,
   getCustomsDeclarationsListData,
+  type CustomsActionCounts,
 } from '@/features/logistica/queries/customs'
 import { getLogisticsCatalogs } from '@/features/logistica/queries/catalogs'
+import type { CustomsActionKind } from '@/features/logistica/lib/tax-payment'
 
 export const dynamic = 'force-dynamic'
 
@@ -50,40 +53,44 @@ export default async function DeclaracionesPage({
   const permissions = await getLogisticsPermissions()
   const limit = Math.max(CUSTOMS_PAGE_SIZE, Number(sp.n) || CUSTOMS_PAGE_SIZE)
 
-  const [page, catalogs] = await Promise.all([
+  const [page, actionCounts, catalogs] = await Promise.all([
     getCustomsDeclarationsListData({ q: sp.q, aforo: sp.aforo, limit }),
+    getCustomsActionCounts(),
     getLogisticsCatalogs(),
   ])
-
-  // Los dos números del subtítulo son derivados y salen del mismo `case` de
-  // `logistics_customs_tax_status()` que pinta cada fila, así que no pueden
-  // contradecirla. «Vencidas» es vencida Y sin pagar, en todo el alcance —
-  // el mismo número que el badge de la sidebar.
-  const subtitle = [
-    `${page.total} ${page.total === 1 ? 'declaración aduanera' : 'declaraciones aduaneras'}, ordenadas por el plazo de tributos.`,
-    page.overdue == null
-      ? null
-      : page.overdue === 0
-        ? 'Ninguna vencida.'
-        : `${page.overdue} ${page.overdue === 1 ? 'ya está vencida' : 'ya están vencidas'}.`,
-  ]
-    .filter((p) => p != null)
-    .join(' ')
 
   const remaining = page.total - page.items.length
   const nextHref = buildMoreHref(sp, limit + CUSTOMS_PAGE_SIZE)
 
   return (
-    <section className="section space-y-6">
-      <PageHeader
-        title="Declaraciones"
-        subtitle={subtitle}
-        action={
-          permissions.canWriteCustoms ? (
-            <NewCustomsDeclarationButton brokers={catalogs.contactCompanies} />
-          ) : undefined
-        }
-      />
+    <section className="section mx-auto w-full max-w-295 space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl leading-none font-bold">Declaraciones</h1>
+          {/* «Vencidas» sale del mismo `case` de `logistics_customs_tax_status()`
+              que pinta cada fila (vía `getOverdueDeclarationsCount()`), así que
+              no puede contradecirla — es el mismo número que el badge de la
+              sidebar. No dice "vencidas hoy" como el prototipo: el hecho real es
+              "vencida y sin pagar", sin importar hace cuántos días, y sumarle
+              "hoy" prometería una precisión que la fecha no tiene. */}
+          <p className="mt-1.5 text-[13px] text-(--color-ink-faint)">
+            {page.total} {page.total === 1 ? 'declaración' : 'declaraciones'}
+            {page.overdue != null && page.overdue > 0 && (
+              <>
+                {' · '}
+                <span className="font-medium text-(--color-rust-ink)">
+                  {page.overdue} {page.overdue === 1 ? 'vencida' : 'vencidas'}
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+        {permissions.canWriteCustoms && (
+          <NewCustomsDeclarationButton brokers={catalogs.contactCompanies} />
+        )}
+      </div>
+
+      <ActionTiles counts={actionCounts} />
 
       <FilterBar
         placeholder="Buscar por número de DUI…"
@@ -143,4 +150,62 @@ function buildMoreHref(
   }
   params.set('n', String(next))
   return `/logistica/declaraciones?${params.toString()}`
+}
+
+const TILE_DEF: {
+  kind: CustomsActionKind
+  label: string
+  toneClass: string
+}[] = [
+  {
+    kind: 'cargar-numero',
+    label: 'Sin número de DUI',
+    toneClass: 'text-(--color-ink-faint)',
+  },
+  {
+    kind: 'registrar-pago',
+    label: 'Tributos vencidos o por pagar',
+    toneClass: 'text-(--color-rust-ink)',
+  },
+  {
+    kind: 'ver-plazos',
+    label: 'En trámite, dentro del plazo',
+    toneClass: 'text-(--color-copper-ink)',
+  },
+  {
+    kind: 'cerrar-dui',
+    label: 'Pagadas, listas para cerrar',
+    toneClass: 'text-(--color-pine-ink)',
+  },
+]
+
+/**
+ * Cuatro tiles, no cinco — ver `getCustomsActionCounts()`. Informativas, no
+ * filtros: a diferencia de las tiles de estado de `/logistica/embarques`
+ * (donde `status` ya es una columna filtrable), el "paso" de acá es un
+ * `customsRowAction().kind` calculado en TypeScript; convertirlo en un
+ * `?paso=` de la URL exigiría traer TODAS las declaraciones a la app para
+ * filtrar ahí (la tabla pagina en SQL) — más aparato del que esta pantalla
+ * necesita para 4 números de resumen.
+ */
+function ActionTiles({ counts }: { counts: CustomsActionCounts }) {
+  return (
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      {TILE_DEF.map((t) => (
+        <div
+          key={t.kind}
+          className="rounded-xl border border-(--color-line) bg-(--color-surface) px-3.5 py-3"
+        >
+          <span
+            className={`tabular block text-xl font-semibold ${t.toneClass}`}
+          >
+            {counts[t.kind]}
+          </span>
+          <span className="mt-1 block text-xs text-(--color-ink-faint)">
+            {t.label}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
 }

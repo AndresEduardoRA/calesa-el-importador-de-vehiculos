@@ -1,3 +1,4 @@
+export { CustomsSummaryCard } from './customs-summary-card'
 export { NextActionCard } from './next-action-card'
 export { ProrateFreightModal } from './prorate-freight-modal'
 export { ShipmentDataCard } from './shipment-data-card'

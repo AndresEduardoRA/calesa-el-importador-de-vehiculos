@@ -11,14 +11,16 @@ import type { CustomsDeclarationListItem } from '../types'
 
 /** El hue como color de TEXTO va con su token `-ink`, nunca con el hue base.
  *  Es la misma función que `noteClass` en `entity-vehicles-panel.tsx`. */
-const COLUMNS =
-  'minmax(0,1.15fr) minmax(0,1.1fr) 104px 92px minmax(0,1.2fr) 176px'
+const COLUMNS = 'minmax(0,1.3fr) minmax(0,1.1fr) 92px minmax(0,1.2fr) 176px'
 
 /**
  * La tabla de `/logistica/declaraciones` (§B.6). Reemplaza al grid de
- * `CustomsCard`: seis columnas, `recinto` como sub-línea, y **una acción
- * contextual por fila** —`Registrar pago` · `Ver plazos` · `Cerrar DUI` ·
- * `Cargar número`— que decide `customsRowAction()`.
+ * `CustomsCard`: cinco columnas, `recinto` como sub-línea, el aforo como
+ * píldora inline junto al número de DUI (`docs/rediseno/logistica.dc.html`,
+ * en vez de columna propia — un canal por fila ya cabe al lado del número sin
+ * competir por espacio con el resto), y **una acción contextual por fila** —
+ * `Registrar pago` · `Ver plazos` · `Cerrar DUI` · `Cargar número`— que decide
+ * `customsRowAction()`.
  *
  * Server component: no tiene estado propio. La celda `Declaración` y el botón
  * de acción son los dos `Link` a la misma página de detalle, que es donde el
@@ -53,7 +55,6 @@ export function CustomsTable({
           >
             <div>Declaración</div>
             <div>Despachante</div>
-            <div>Aforo</div>
             <div>Vehículos</div>
             <div>Plazo de tributos</div>
             <div className="text-right">Siguiente</div>
@@ -77,14 +78,26 @@ export function CustomsTable({
                   href={`/logistica/declaraciones/${d.id}`}
                   className="min-w-0 hover:underline"
                 >
-                  <span
-                    className={`tabular block truncate text-[13px] font-semibold ${
-                      d.duiNumber
-                        ? 'text-(--color-ink)'
-                        : 'text-(--color-ink-faint)'
-                    }`}
-                  >
-                    {d.duiNumber ?? 'Sin número todavía'}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={`tabular truncate text-[13px] font-semibold ${
+                        d.duiNumber
+                          ? 'text-(--color-ink)'
+                          : 'text-(--color-ink-faint)'
+                      }`}
+                    >
+                      {d.duiNumber ?? 'Sin número todavía'}
+                    </span>
+                    <span
+                      className={`${aforoBadgeClass(d.aforoChannel)} shrink-0`}
+                    >
+                      <span
+                        aria-hidden
+                        className="size-[6px] shrink-0 rounded-full"
+                        style={{ background: aforoDotVar(d.aforoChannel) }}
+                      />
+                      {aforoLabel(d.aforoChannel)}
+                    </span>
                   </span>
                   <span className="block truncate text-[11.5px] text-(--color-ink-faint)">
                     {d.customsWarehouse ?? 'Sin recinto asignado'}
@@ -93,17 +106,6 @@ export function CustomsTable({
 
                 <span className="min-w-0 truncate text-[12.5px] text-(--color-ink-soft)">
                   {d.brokerName ?? '—'}
-                </span>
-
-                <span>
-                  <span className={aforoBadgeClass(d.aforoChannel)}>
-                    <span
-                      aria-hidden
-                      className="size-[6px] shrink-0 rounded-full"
-                      style={{ background: aforoDotVar(d.aforoChannel) }}
-                    />
-                    {aforoLabel(d.aforoChannel)}
-                  </span>
                 </span>
 
                 <span className="tabular text-[12.5px] text-(--color-ink-soft)">

@@ -3,12 +3,18 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { normalizeSearch } from '@/lib/utils'
 import { escapeLikePattern } from '@/lib/search-pattern'
+import { boliviaToday } from '@/lib/dates'
 import type {
   AforoChannel,
   CustomsDeclarationDetail,
   CustomsDeclarationsPage,
   EntityVehicleRow,
 } from '../types'
+import {
+  customsRowAction,
+  type CustomsActionKind,
+  type DeclarationTaxStatus,
+} from '../lib/tax-payment'
 import {
   getDeclarationsTaxStatus,
   getOverdueDeclarationsCount,
@@ -109,6 +115,63 @@ export async function getCustomsDeclarationsListData(
   return { items, total: count ?? items.length, overdue }
 }
 
+/**
+ * Las cuatro tiles de `/logistica/declaraciones` (`docs/rediseno/logistica.dc.html`).
+ * **No son los 5 "pasos" del prototipo** (`Sin número · Tributos por pagar ·
+ * En aforo/levante · Lista para cerrar · Cerrada`): esos cinco no tienen los
+ * cinco hechos reales que los distinguirían (ver `lib/customs-journey.ts`).
+ * Lo que sí existe, ya resuelto y probado, es `customsRowAction()` — la MISMA
+ * función que decide el botón «Siguiente» de cada fila de la tabla — así que
+ * las tiles son ese mismo bucket, contado sobre TODO el alcance.
+ *
+ * Sobre TODO el alcance y no la página: son un resumen, y un resumen que
+ * cambia con el «Ver 20 más» pendiente mentiría. `getDeclarationsTaxStatus`
+ * viaja por POST (§E.5), así que pasarle todos los ids no toca el techo de la
+ * línea de request.
+ */
+export type CustomsActionCounts = Record<CustomsActionKind, number>
+
+export async function getCustomsActionCounts(): Promise<CustomsActionCounts> {
+  const supabase = await createClient()
+  const counts: CustomsActionCounts = {
+    'cargar-numero': 0,
+    'registrar-pago': 0,
+    'cerrar-dui': 0,
+    'ver-plazos': 0,
+  }
+
+  const { data } = await supabase
+    .from('customs_declarations')
+    .select('id, dui_number, tax_due_date')
+  const rows = data ?? []
+  if (rows.length === 0) {
+    return counts
+  }
+
+  const taxByDeclaration = await getDeclarationsTaxStatus(
+    rows.map((d) => d.id),
+    supabase,
+  )
+  const today = boliviaToday()
+
+  for (const row of rows) {
+    const tax: DeclarationTaxStatus = taxByDeclaration.get(row.id) ?? {
+      declarationId: row.id,
+      taxDueDate: row.tax_due_date,
+      activeVehicles: 0,
+      paidVehicles: 0,
+      lastPaymentDate: null,
+      amountUsd: null,
+      vehiclesWithReceipt: 0,
+      status: 'sin-vehiculos',
+    }
+    const action = customsRowAction({ duiNumber: row.dui_number, tax }, today)
+    counts[action.kind] += 1
+  }
+
+  return counts
+}
+
 export async function getCustomsDeclarationDetail(
   declarationId: string,
 ): Promise<CustomsDeclarationDetail | null> {
@@ -117,7 +180,7 @@ export async function getCustomsDeclarationDetail(
   const { data: declaration } = await supabase
     .from('customs_declarations')
     .select(
-      'id, dui_number, aforo_channel, accepted_at, tax_due_date, broker_company_id, customs_warehouse, notes, broker:contact_companies(name)',
+      'id, dui_number, aforo_channel, created_at, accepted_at, tax_due_date, broker_company_id, customs_warehouse, notes, broker:contact_companies(name)',
     )
     .eq('id', declarationId)
     .maybeSingle()
@@ -163,6 +226,7 @@ export async function getCustomsDeclarationDetail(
     id: declaration.id,
     duiNumber: declaration.dui_number,
     aforoChannel: declaration.aforo_channel as AforoChannel | null,
+    createdAt: declaration.created_at,
     acceptedAt: declaration.accepted_at,
     taxDueDate: declaration.tax_due_date,
     brokerCompanyId: declaration.broker_company_id,
@@ -170,6 +234,69 @@ export async function getCustomsDeclarationDetail(
     customsWarehouse: declaration.customs_warehouse,
     notes: declaration.notes,
     vehicles,
+  }
+}
+
+/** Una declaración que ampara al menos un vehículo del embarque consultado. */
+export interface ShipmentCustomsGroup {
+  id: string
+  duiNumber: string | null
+  /** Cuántos vehículos DE ESTE EMBARQUE ampara — no el total de la
+   *  declaración, que puede tener vehículos de otros embarques también. */
+  vehicleCount: number
+}
+
+export interface ShipmentCustomsSummary {
+  declarations: ShipmentCustomsGroup[]
+  /** Vehículos activos del embarque sin ninguna declaración activa todavía. */
+  vehiclesWithoutDeclaration: number
+}
+
+/**
+ * Para los vehículos de UN embarque: en qué declaraciones (si alguna) ya
+ * están amparados. Es el dato que `shipment-page/customs-summary-card.tsx`
+ * necesita para "Sigue en aduana" — el mismo prompt anterior lo dejó afuera
+ * por depender de `customs_declaration_vehicles`, que es justo lo que esta
+ * función consulta.
+ *
+ * **Acotado a los vehículos de un solo embarque** (conjunto chico y cerrado),
+ * mismo criterio de escala que `getShipmentVehiclesReadiness`.
+ */
+export async function getShipmentVehiclesCustomsSummary(
+  vehicleIds: string[],
+): Promise<ShipmentCustomsSummary> {
+  if (vehicleIds.length === 0) {
+    return { declarations: [], vehiclesWithoutDeclaration: 0 }
+  }
+
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('customs_declaration_vehicles')
+    .select('vehicle_id, declaration:customs_declarations(id, dui_number)')
+    .in('vehicle_id', vehicleIds)
+    .is('removed_at', null)
+
+  const byDeclaration = new Map<string, ShipmentCustomsGroup>()
+  const withDeclaration = new Set<string>()
+  for (const row of data ?? []) {
+    const declaration = Array.isArray(row.declaration)
+      ? row.declaration[0]
+      : row.declaration
+    if (!declaration) {
+      continue
+    }
+    withDeclaration.add(row.vehicle_id)
+    const existing = byDeclaration.get(declaration.id)
+    byDeclaration.set(declaration.id, {
+      id: declaration.id,
+      duiNumber: declaration.dui_number,
+      vehicleCount: (existing?.vehicleCount ?? 0) + 1,
+    })
+  }
+
+  return {
+    declarations: [...byDeclaration.values()],
+    vehiclesWithoutDeclaration: vehicleIds.length - withDeclaration.size,
   }
 }
 

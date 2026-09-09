@@ -13,6 +13,7 @@ import {
 import { fetchActiveShipmentVehicleIds } from '../../queries/shipment-vehicles.client'
 import { uploadShipmentDocument } from '../../queries/shipment-documents.client'
 import type { ShipmentVehicleReadiness } from '../../queries/shipment-vehicle-readiness'
+import type { ShipmentCustomsSummary } from '../../queries/customs'
 import type { EntityVehicleRow, ShipmentDetail } from '../../types'
 import type {
   DocumentType,
@@ -27,6 +28,7 @@ import {
   useEntitySelection,
   type EntityVehicleRowMeta,
 } from '../shared'
+import { CustomsSummaryCard } from './customs-summary-card'
 import { NextActionCard } from './next-action-card'
 import { ProrateFreightModal } from './prorate-freight-modal'
 import { ShipmentDataCard } from './shipment-data-card'
@@ -45,6 +47,7 @@ import { ShipmentDataCard } from './shipment-data-card'
 export function ShipmentDetailClient({
   shipment,
   readiness,
+  customsSummary,
   canWriteShipments,
   ports,
   contactCompanies,
@@ -54,6 +57,7 @@ export function ShipmentDetailClient({
 }: {
   shipment: ShipmentDetail
   readiness: Map<string, ShipmentVehicleReadiness>
+  customsSummary: ShipmentCustomsSummary
   canWriteShipments: boolean
   ports: { id: string; name: string }[]
   contactCompanies: { id: string; name: string }[]
@@ -200,6 +204,7 @@ export function ShipmentDetailClient({
         />
 
         <div className="flex flex-col gap-3.5">
+          <CustomsSummaryCard summary={customsSummary} />
           <ShipmentDataCard
             shipment={shipment}
             canWrite={canWriteShipments}
