@@ -109,6 +109,29 @@ export function MessageList({
     })
   }
 
+  /**
+   * `deleteMessage` no se propaga por realtime (borrado suave — ver README):
+   * quien borra se lo saca de encima acá, en su propia sesión. Además de
+   * quitar la fila, limpia cualquier cita ya hidratada que apuntara a ella
+   * (`reply_to`, no `reply_to_message_id`) para que esa burbuja pase a
+   * mostrar "Mensaje eliminado" (`MessageQuotePreview#wasDeleted`) en vez de
+   * quedarse con el contenido viejo — mismo texto que ya usa una cita cuyo
+   * mensaje no hidrató desde el vamos.
+   */
+  function handleMessageDeleted(id: string) {
+    setMessages((prev) =>
+      prev
+        .filter((m) => m.id !== id)
+        .map((m) => {
+          if (m.reply_to?.id !== id) {
+            return m
+          }
+          const { reply_to: _replyTo, ...rest } = m
+          return rest
+        }),
+    )
+  }
+
   function returnToRecent() {
     getChatMessagesClient(conversationId).then((recent) => {
       setMessages(recent)
@@ -253,6 +276,11 @@ export function MessageList({
                     own={own}
                     showMeta={showMeta}
                     isGroup={isGroup}
+                    canModerate={
+                      currentProfileRole === 'admin' ||
+                      currentProfileRole === 'owner'
+                    }
+                    isBlocked={currentProfileIsBlocked}
                     highlighted={message.id === highlightId}
                     onConvertToTask={(body) =>
                       setModalState({
@@ -263,6 +291,7 @@ export function MessageList({
                     onOpenFicha={(m) => setOpenFichaId(m.id)}
                     onReply={setReplyTo}
                     onJumpToMessage={jumpToMessage}
+                    onDeleted={handleMessageDeleted}
                   />
                 </div>
               )

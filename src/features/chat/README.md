@@ -383,7 +383,7 @@ components/
 │   ├── message-timeline.tsx           # servidor — header + estado vacío sin selección
 │   ├── message-list.tsx               # 'use client' — mensajes en vivo, marca leído, dueño del modal abierto Y de la ficha abierta, separadores de día (`lib/message-day-label.ts`, puro)
 │   ├── message-composer.tsx           # 'use client' — textarea + enviar + botones Evento/Tarea; tarjeta flotante sobre el hilo, aviso propio (sin enviar) si `currentProfileIsBlocked`
-│   ├── message-bubble.tsx             # presentacional — burbuja de texto (+ "convertir en tarea") o ficha
+│   ├── message-bubble.tsx             # 'use client' — burbuja de texto (+ "convertir en tarea") o ficha; dueña de su propio modo edición y de confirmar/ejecutar su borrado, ver "Editar y eliminar un mensaje" abajo
 │   ├── message-card.tsx               # ficha evento/tarea: resuelta (clicable, abre ChatFichaDrawer) o "sin datos" (inerte)
 │   ├── chat-ficha-drawer.tsx          # 'use client' — host de EventQuickDrawer/TaskQuickDrawer de `agenda`, ver "Fichas operables" abajo
 │   ├── chat-create-modal.tsx          # 'use client' — modal compartido evento/tarea
@@ -846,6 +846,71 @@ acotada (30 mensajes alrededor del ancla), no scroll infinito bidireccional
 — seguir desplazándose más allá de esos 15+15 no carga más por ahora
 (mismo criterio de alcance que "Cargar mensajes anteriores" en "Puntos de
 extensión").
+
+### Editar y eliminar un mensaje
+
+`editMessage`/`deleteMessage` (`actions/message-actions.ts`) ya existían —
+esta ronda fue enchufarlas a pantalla, en `/chat` y en el widget (las dos
+reusan `MessageList`/`MessageBubble`, así que no hubo que tocar nada
+específico del widget). Reglas visibles: **editar** — solo el autor, solo
+`kind = 'text'` (el CHECK de la base rechaza editar una ficha, y el pencil
+ni se ofrece para una); **eliminar** — autor o admin/owner, cualquier
+`kind`. El gate de moderación usa `currentProfileRole`
+(`message-list.tsx`), el mismo rol real que evalúa `get_my_role()` dentro
+de `delete_chat_message` — nunca ofrece un botón que la RPC vaya a
+rechazar. Con el usuario bloqueado (`currentProfileIsBlocked`, ya lo leía
+`MessageComposer`) los dos controles se ocultan igual que el composer:
+no se ofrece un control que el servidor va a rechazar de todos modos.
+
+**Dónde vive el estado, y por qué ahí**: a diferencia de "responder"/
+"convertir en tarea"/"abrir ficha" (que coordinan con el resto del hilo —
+precargan el composer, abren un modal o un drawer compartidos, dueños en
+`MessageList`), editar y borrar son mutaciones que empiezan y terminan en
+la propia burbuja — `MessageBubble` dejó de ser puramente presentacional
+y ahora llama `editMessage`/`deleteMessage` directo (mismo criterio que
+`MessageComposer` llamando `sendTextMessage`), con su propio
+`useConfirm()` para "Eliminar mensaje". La fila de acciones ya tenía dos
+botones de texto ("responder"/"convertir en tarea") — el límite de
+espacio en el widget (376px) no daba para dos más, así que editar/borrar
+son un par de íconos (`Pencil`/`Trash2`, `<button>` nativos: focalizables
+y accionables con Enter sin nada especial), no texto ni un kebab nuevo.
+
+**Por qué NO hace falta un segundo mecanismo para propagar la edición**:
+el `UPDATE` de `body` ya vuelve por el canal realtime que escucha
+`useFichaLiveSync` (ver "Realtime" arriba) — esa suscripción no filtra por
+`kind`, así que un mensaje de texto editado se re-consulta y se reemplaza
+en su lugar exactamente igual que una ficha cuyo estado cambió, en TODAS
+las sesiones con esa conversación abierta, incluida la de quien editó.
+`MessageBubble` no parchea su propio estado al guardar — solo cierra el
+modo edición; el cuerpo nuevo llega solo, con el mismo retraso chico
+(`COALESCE_MS`) que cualquier otro `UPDATE`.
+
+**"Editado" es derivado, no una columna nueva**: `updated_at >
+created_at`, calculado en `MessageBubble` — pero SOLO para `kind = 'text'`.
+Para una ficha (`event`/`task`), `trg_events_touch_chat_ficha`/
+`trg_tasks_touch_chat_ficha` (`20260908140000`) también pisan
+`chat_messages.updated_at` cada vez que cambia el evento/tarea ancla (para
+que la señal de realtime de "Fichas operables" viaje), así que la misma
+comparación ahí daría un falso "editado" cada vez que alguien marca una
+tarea hecha. El gate `!isFicha` evita esa lectura cruzada.
+
+**Por qué el borrado SÍ necesita que `MessageList` reaccione**: el
+borrado suave no se propaga por realtime a nadie, ni siquiera a quien
+borró (ver "Corrección sobre el borrado suave" arriba) — así que
+`MessageBubble` avisa (`onDeleted(id)`) y `MessageList` se saca el
+mensaje de encima a mano. Ese mismo handler limpia además cualquier
+`reply_to` ya hidratado que apuntara al mensaje borrado (no
+`reply_to_message_id`, que es la FK y queda intacta) — así una cita ya
+visible en pantalla pasa a mostrar "Mensaje eliminado"
+(`MessageQuotePreview#wasDeleted`) al instante, sin esperar a que esa
+burbuja se vuelva a hidratar. Si el mensaje borrado era la ficha abierta
+en `ChatFichaDrawer`, sacarlo de `messages` alcanza solo: `openFicha =
+messages.find(...) ?? null` pasa a `null` y los dos `*QuickDrawer`
+(montados siempre, cerrados por dato ausente) se cierran solos — cero
+código nuevo para ese caso. Las demás sesiones con esa conversación
+abierta siguen viendo el mensaje/la ficha hasta que reconecten o
+recarguen — mismo límite ya documentado para el borrado de una tarea en
+"Fichas operables".
 
 ## Dependencias
 
