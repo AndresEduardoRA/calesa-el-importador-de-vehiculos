@@ -10,6 +10,7 @@ export type ConfigHubMetadata = {
   team: number
   teamBlocked: number
   contactCompanies: number
+  ports: number
   formulaVersions: { source: ImportSource; version: number }[]
 }
 
@@ -47,6 +48,7 @@ export async function getConfigHubMetadata({
     team,
     teamBlocked,
     contactCompanies,
+    ports,
     { data: formulaRows },
   ] = await Promise.all([
     countOrNull(isOwner, () =>
@@ -81,6 +83,9 @@ export async function getConfigHubMetadata({
         .from('contact_companies')
         .select('id', { count: 'exact', head: true }),
     ),
+    countOrNull(true, () =>
+      supabase.from('ports').select('id', { count: 'exact', head: true }),
+    ),
     supabase
       .from('quote_formula_versions')
       .select('import_source, version')
@@ -96,6 +101,7 @@ export async function getConfigHubMetadata({
     team: team ?? 0,
     teamBlocked: teamBlocked ?? 0,
     contactCompanies: contactCompanies ?? 0,
+    ports: ports ?? 0,
     formulaVersions: (formulaRows ?? [])
       .filter((r) => r.version != null)
       .map((r) => ({ source: r.import_source, version: r.version! })),

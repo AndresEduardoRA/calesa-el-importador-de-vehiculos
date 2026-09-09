@@ -132,7 +132,7 @@ de la tabla (línea 4841 del mismo archivo) no — guardar `unified` pasaba la
 validación de TypeScript y la del RPC, y moría en el CHECK con un error de
 Postgres crudo.
 
-## `configuracion` — `PortsMap` quedó sin ningún punto de entrada en la UI
+## `configuracion` — `PortsMap` quedó sin ningún punto de entrada en la UI · **cerrado 2026-09-09**
 
 Encontrado auditando el rediseño del hub de `/configuracion` (commits
 `986afb5`→`8a812a2`, 2026-09-02). `configuracion/components/ports-map.tsx`
@@ -145,8 +145,22 @@ lee como una decisión diferida — pero no aclara que el componente quedó sin
 ningún punto de entrada real hoy. No se puede determinar del diff si
 perder el acceso fue deliberado (se dejó el componente vivo a propósito
 para una tarjeta futura) o un efecto colateral del reemplazo de
-`ConfiguracionPanel` por `ConfigHub` que nadie notó. No se toca acá — es
-código bajo `src/`, decisión de producto más que de documentación.
+`ConfiguracionPanel` por `ConfigHub` que nadie notó.
+
+**Resuelto**: se dio de alta `/configuracion/puertos`
+(`src/app/(dashboard)/configuracion/puertos/page.tsx`) con
+`requireRole('admin','owner')`, `getPortsData()` nueva en
+`queries/ports.ts`, y una tarjeta "Puertos" en el hub con conteo real. Dos
+problemas que el componente no resolvía solo, arreglados de paso: `PortsMap`
+ahora se monta siempre vía `components/ports-map-loader.tsx`
+(`dynamic(..., { ssr: false })`, MapLibre toca `window` al importarse — sin
+esto Next 16 rompía en el render de servidor) y `deletePort` cuenta
+`shipments`/`vehicles` que referencian el puerto antes de borrar (las tres FK
+son `ON DELETE SET NULL`, así que un borrado directo dejaba embarques
+huérfanos en silencio); con referencias, el modal ofrece deshabilitar en su
+lugar o forzar el borrado tras un checkbox explícito — nunca un solo clic.
+Detalle completo en el README de `configuracion` (sección "Flujo de datos" y
+"Puntos de extensión").
 
 ## Fugas de visibilidad abiertas
 

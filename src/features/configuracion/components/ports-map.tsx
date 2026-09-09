@@ -103,6 +103,11 @@ export default function PortsMap({
   const [formOpen, setFormOpen] = useState(false)
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create')
   const [confirmDelete, setConfirmDelete] = useState<Port | null>(null)
+  const [deleteImpact, setDeleteImpact] = useState<{
+    shipments: number
+    vehicles: number
+  } | null>(null)
+  const [forceDeleteAck, setForceDeleteAck] = useState(false)
   const [saving, setSaving] = useState(false)
 
   // Pending position for new/edited port
@@ -504,25 +509,48 @@ export default function PortsMap({
     )
   }
 
-  async function handleDelete() {
+  async function handleDelete(force = false) {
     if (!confirmDelete) {
       return
     }
     setSaving(true)
-    const res = await deletePort(confirmDelete.id)
+    const res = await deletePort(
+      confirmDelete.id,
+      force ? { force: true } : undefined,
+    )
     setSaving(false)
-    if (res.error) {
+
+    if ('needsConfirmation' in res && res.needsConfirmation) {
+      setDeleteImpact({ shipments: res.shipments, vehicles: res.vehicles })
+      return
+    }
+    if ('error' in res && res.error) {
       toast.error(res.error)
       return
     }
+
     toast.success('Puerto eliminado')
     setPorts((prev) => prev.filter((p) => p.id !== confirmDelete.id))
     if (selectedPort?.id === confirmDelete.id) {
       setSelectedPort(null)
     }
-    setConfirmDelete(null)
     markersRef.current.get(confirmDelete.id)?.remove()
     markersRef.current.delete(confirmDelete.id)
+    closeDeleteConfirm()
+  }
+
+  async function handleDisableInstead() {
+    if (!confirmDelete || !confirmDelete.is_available) {
+      return
+    }
+    await handleToggle(confirmDelete)
+    closeDeleteConfirm()
+  }
+
+  function closeDeleteConfirm() {
+    setConfirmDelete(null)
+    setDeleteImpact(null)
+    setForceDeleteAck(false)
   }
 
   // Map needs resize when rendered inside a parent that was hidden (modal/tab)
@@ -673,7 +701,11 @@ export default function PortsMap({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setConfirmDelete(selectedPort)}
+                  onClick={() => {
+                    setDeleteImpact(null)
+                    setForceDeleteAck(false)
+                    setConfirmDelete(selectedPort)
+                  }}
                   className="btn btn-ghost btn-sm text-red-500"
                 >
                   <Trash2 size={13} /> Eliminar
@@ -876,39 +908,106 @@ export default function PortsMap({
       {/* Delete confirmation modal */}
       <Modal
         open={!!confirmDelete}
-        onClose={() => setConfirmDelete(null)}
+        onClose={closeDeleteConfirm}
         title="Eliminar puerto"
         size="sm"
       >
-        <div className="space-y-4">
-          <p className="text-sm">
-            ¿Eliminar el puerto <strong>{confirmDelete?.name}</strong>? Esta
-            acción no se puede deshacer.
-          </p>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={saving}
-              className="btn btn-sm flex-1"
-              style={{ background: '#ef4444', color: 'white' }}
-            >
-              {saving ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <Trash2 size={14} />
-              )}
-              Eliminar
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(null)}
-              className="btn btn-ghost btn-sm"
-            >
-              Cancelar
-            </button>
+        {deleteImpact ? (
+          <div className="space-y-4">
+            <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-700">
+              <strong>{confirmDelete?.name}</strong> está referenciado por{' '}
+              {deleteImpact.shipments === 1
+                ? '1 embarque'
+                : `${deleteImpact.shipments} embarques`}{' '}
+              y{' '}
+              {deleteImpact.vehicles === 1
+                ? '1 vehículo'
+                : `${deleteImpact.vehicles} vehículos`}
+              . Borrarlo los deja sin puerto asignado.
+            </div>
+
+            {confirmDelete?.is_available && (
+              <button
+                type="button"
+                onClick={handleDisableInstead}
+                disabled={saving}
+                className="btn btn-copper btn-sm w-full"
+              >
+                <ToggleLeft size={14} /> Deshabilitar en su lugar
+              </button>
+            )}
+
+            <div className="flex items-start gap-2 border-t border-(--color-line) pt-3">
+              <input
+                id="forceDeleteAck"
+                type="checkbox"
+                checked={forceDeleteAck}
+                onChange={(e) => setForceDeleteAck(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-(--color-line)"
+              />
+              <label
+                htmlFor="forceDeleteAck"
+                className="text-xs text-(--color-ink-soft) cursor-pointer"
+              >
+                Entiendo el impacto y quiero eliminarlo de todas formas.
+              </label>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => handleDelete(true)}
+                disabled={saving || !forceDeleteAck}
+                className="btn btn-sm flex-1"
+                style={{ background: '#ef4444', color: 'white' }}
+              >
+                {saving ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Trash2 size={14} />
+                )}
+                Eliminar de todas formas
+              </button>
+              <button
+                type="button"
+                onClick={closeDeleteConfirm}
+                className="btn btn-ghost btn-sm"
+              >
+                Cancelar
+              </button>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-sm">
+              ¿Eliminar el puerto <strong>{confirmDelete?.name}</strong>? Esta
+              acción no se puede deshacer.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => handleDelete()}
+                disabled={saving}
+                className="btn btn-sm flex-1"
+                style={{ background: '#ef4444', color: 'white' }}
+              >
+                {saving ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Trash2 size={14} />
+                )}
+                Eliminar
+              </button>
+              <button
+                type="button"
+                onClick={closeDeleteConfirm}
+                className="btn btn-ghost btn-sm"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   )

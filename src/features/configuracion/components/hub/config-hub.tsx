@@ -1,4 +1,5 @@
 import {
+  Anchor,
   Building2,
   Calculator,
   GitBranch,
@@ -108,6 +109,14 @@ export async function ConfigHub({ role }: { role: UserRole }) {
       route: '/configuracion/contactos',
       icon: Building2,
       tone: 'neutral',
+    },
+    {
+      title: 'Puertos',
+      sub: 'Puertos de origen y destino para los embarques: ubicación, zona y disponibilidad.',
+      meta: [`${metadata.ports} puertos`],
+      route: '/configuracion/puertos',
+      icon: Anchor,
+      tone: 'pine',
     },
   ]
 

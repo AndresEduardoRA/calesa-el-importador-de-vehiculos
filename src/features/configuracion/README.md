@@ -13,8 +13,9 @@ grilla de tarjetas — cada sección grande vive en su propia ruta:
 | `/configuracion/flujos`     | El camino del vehículo: fases, transiciones y requisitos documentales                   | `logistics.state_config.write` (admin: lectura) |
 | `/configuracion/roles`      | CRUD de roles + matriz rol × permiso del RBAC                                           | `getEffectivePermissions()` → `rbac.role.read`  |
 | `/configuracion/equipo`     | Listado del equipo, roles asignados, bloqueo, reasignación de asesores                  | `requireRole('admin', 'owner')`                 |
+| `/configuracion/puertos`    | Mapa interactivo + CRUD de puertos de origen/destino para embarques                     | `requireRole('admin', 'owner')`                 |
 
-Las cuatro últimas necesitan URL y gate propios por el mismo motivo que roles
+Las cinco últimas necesitan URL y gate propios por el mismo motivo que roles
 siempre lo tuvo: son editores con estado propio (grafo interactivo, matriz
 con cambios pendientes, historial versionado, búsqueda/filtro + drawer), no
 entran cómodos en una sección apilada. El hub sólo las enlaza — con
@@ -77,7 +78,8 @@ configuracion/
 │   ├── state-config-permissions.ts # canConfigStates + el gate de las server actions
 │   ├── exchange-rates.ts           # getExchangeRates (cache): el tipo de cambio para el topbar
 │   ├── roles.ts                    # getRolesAdminData: roles + catálogo de permisos + dominancia
-│   └── equipo.ts                   # getEquipoData: profiles + roles/asignaciones + importer + cartera de leads por persona
+│   ├── equipo.ts                   # getEquipoData: profiles + roles/asignaciones + importer + cartera de leads por persona
+│   └── ports.ts                    # getPortsData: todos los puertos, ordenados por nombre
 ├── actions/
 │   ├── form-helpers.ts             # num()/s(): parseo de FormData compartido por las actions
 │   ├── role-actions.ts             # createRole/updateRole/deleteRole/setRolePermissions (4 de las 6 RPC del RBAC)
@@ -91,6 +93,7 @@ configuracion/
 │   └── equipo-actions.ts           # grantRole/revokeRole/setUserBlocked/reassignAdvisor/setImporterProfile
 └── components/
     ├── ports-map.tsx                # PortsMap: mapa interactivo + CRUD de puertos (un solo widget cohesivo)
+    ├── ports-map-loader.tsx         # PortsMapLoader: dynamic(..., {ssr:false}) sobre PortsMap — MapLibre toca `window` al importarse
     ├── hub/                         # el hub de /configuracion
     │   ├── index.ts                 #   barrel
     │   ├── config-hub.tsx           #   ConfigHub: arma la data, decide qué se ve por rol/permiso
@@ -175,9 +178,25 @@ su `onBlur`, lo que otra acaba de guardar.
 RPC `rbac_*`, hace `revalidatePath('/configuracion/roles')` y el cliente
 cierra con `router.refresh()`.
 
-`port-actions.ts` sigue con `revalidatePath('/configuracion')` y
-`revalidatePath('/dashboard')`, heredado de cuando el mapa de puertos vivía
-en el panel — ver "Puntos de extensión".
+**`/configuracion/puertos`** hace `requireRole('admin', 'owner')`, llama
+`getPortsData()` (todos los puertos, ordenados por nombre) y monta
+`PortsMapLoader` — un wrapper `'use client'` que hace
+`dynamic(() => import('./ports-map'), { ssr: false })`, porque MapLibre toca
+`window` al importarse y `'use client'` no evita el render de servidor del
+HTML inicial (calco del patrón de `EditorCanvas` en
+`share/editor/components/share-editor.tsx`). `PortsMap` en sí no cambió: sigue
+siendo el widget autosuficiente que hace su propio CRUD optimista contra las 4
+actions de `port-actions.ts`, que revalidan `/configuracion`,
+`/configuracion/puertos` y `/dashboard` (el hub muestra el conteo, el mapa
+necesita su propia ruta, y `/dashboard` queda por si algo la sigue leyendo).
+
+`deletePort(id, { force })` no borra a ciegas: sin `force`, cuenta cuántos
+`shipments`/`vehicles` referencian el puerto (las tres FK son `ON DELETE SET
+NULL`) y, si hay alguno, devuelve `{ needsConfirmation, shipments, vehicles }`
+sin tocar la fila. `PortsMap` usa esa respuesta para reabrir el mismo modal de
+borrado con el conteo, un atajo a `togglePortAvailability` ("Deshabilitar en
+su lugar") y un checkbox que habilita recién ahí un segundo botón que reintenta
+con `force: true` — borrar un puerto en uso nunca es un solo clic.
 
 **`/configuracion/equipo`** hace `requireRole('admin', 'owner')` +
 `getEffectivePermissions()` + `getPerspective()` (mismo gate que tenía
@@ -265,7 +284,8 @@ ni mecanismo de email) en ningún punto del código.
   `flow-inspector`, `flow-checks`).
 - **`ports-map.tsx` (`PortsMap`)** — mapa interactivo (dibujar zonas, pines) +
   CRUD de puertos. Widget grande pero de una sola responsabilidad, no se
-  dividió.
+  dividió. Montado siempre a través de `ports-map-loader.tsx`
+  (`PortsMapLoader`), nunca directo: MapLibre toca `window` al importarse.
 - **`components/roles/` (`RolesAdmin` + 3 hijos)** — CRUD de roles y matriz
   rol × permiso. `RolesAdmin` es el único con estado (rol seleccionado,
   permisos marcados sin guardar, modal abierto); los otros tres son de
@@ -439,19 +459,15 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
   ruta propia si necesita un gate server-side antes del render
   (`depreciation-actions`, ver `cotizaciones/README.md`).
 - **Cambiar el mapa de puertos**: todo vive en `components/ports-map.tsx`
-  (un solo archivo, sin sub-componentes). **Sin ruta ni tarjeta propia
-  todavía** — el hub del rediseño no lo incluyó (`Puertos y zonas` y
-  `Etiquetas del equipo` quedaron fuera, sin implementación decidida).
+  (un solo archivo, sin sub-componentes) — desde 2026-09-09 tiene ruta propia
+  (`/configuracion/puertos`, montada vía `components/ports-map-loader.tsx`) y
+  tarjeta en el hub. `Etiquetas del equipo` sigue fuera, sin implementación
+  decidida.
 - **Nueva clave de permiso**: se siembra por migración en `public.permissions`
   junto con la política que la consulta, y se agrega a `PermissionKey` en
   `src/types/database.ts`. La matriz la muestra sola, agrupada por su
   `module`; si el módulo es nuevo, sumar su etiqueta en `lib/roles-ui.ts`
   (tiene caída al valor crudo, así que no es obligatorio).
-- Los `revalidatePath('/configuracion')`/`('/dashboard')` en `port-actions.ts`
-  son heredados de cuando esta feature pudo haber tenido ruta propia para
-  puertos; hoy `/dashboard` sigue siendo real y `/configuracion` ahora es el
-  hub (no la tarjeta de puertos, que no existe). Si se toca esa action,
-  revisar si sigue teniendo sentido.
 - `subs/settings/states-manager.tsx` (`StatesManager`) quedó sin caller
   cuando `/configuracion/flujos` lo reemplazó, y se borró por no tener
   consumidor — el historial de git es la referencia si hace falta algo

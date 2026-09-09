@@ -31,6 +31,7 @@ export async function createPort(payload: PortPayload) {
     return { error: error.message }
   }
   revalidatePath('/configuracion')
+  revalidatePath('/configuracion/puertos')
   revalidatePath('/dashboard')
   return { ok: true }
 }
@@ -51,21 +52,49 @@ export async function updatePort(id: string, payload: Partial<PortPayload>) {
     return { error: error.message }
   }
   revalidatePath('/configuracion')
+  revalidatePath('/configuracion/puertos')
   revalidatePath('/dashboard')
   return { ok: true }
 }
 
-export async function deletePort(id: string) {
+/**
+ * Sin `force`, cuenta embarques/vehículos que referencian el puerto antes de
+ * borrar: las tres FK (`shipments.origin_port_id`/`destination_port_id`,
+ * `vehicles.port_id`) son `ON DELETE SET NULL`, así que un borrado directo
+ * los deja huérfanos en silencio. Si hay referencias, devuelve el conteo sin
+ * borrar — el llamador decide entre deshabilitar o reintentar con `force`.
+ */
+export async function deletePort(id: string, options?: { force?: boolean }) {
   await requireRole('admin', 'owner')
   const supabase = await createClient()
+
+  if (!options?.force) {
+    const [{ count: shipmentsCount }, { count: vehiclesCount }] =
+      await Promise.all([
+        supabase
+          .from('shipments')
+          .select('id', { count: 'exact', head: true })
+          .or(`origin_port_id.eq.${id},destination_port_id.eq.${id}`),
+        supabase
+          .from('vehicles')
+          .select('id', { count: 'exact', head: true })
+          .eq('port_id', id),
+      ])
+    const shipments = shipmentsCount ?? 0
+    const vehicles = vehiclesCount ?? 0
+    if (shipments > 0 || vehicles > 0) {
+      return { needsConfirmation: true as const, shipments, vehicles }
+    }
+  }
 
   const { error } = await supabase.from('ports').delete().eq('id', id)
   if (error) {
     return { error: error.message }
   }
   revalidatePath('/configuracion')
+  revalidatePath('/configuracion/puertos')
   revalidatePath('/dashboard')
-  return { ok: true }
+  return { ok: true as const }
 }
 
 export async function togglePortAvailability(id: string, isAvailable: boolean) {
@@ -84,6 +113,7 @@ export async function togglePortAvailability(id: string, isAvailable: boolean) {
     return { error: error.message }
   }
   revalidatePath('/configuracion')
+  revalidatePath('/configuracion/puertos')
   revalidatePath('/dashboard')
   return { ok: true }
 }
