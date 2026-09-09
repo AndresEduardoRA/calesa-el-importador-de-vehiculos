@@ -1028,3 +1028,126 @@ propósito: `ChatCreateModal` trata "ausente" igual que `false` (sigue
 marcable, solo sin el chip) — el widget no deja de ofrecer la opción, solo
 no muestra la distinción visual todavía. Queda anotado como punto de
 extensión en el README de `chat`.
+
+## 2026-09-08 — Fichas de evento/tarea en vivo: la señal viaja por `chat_messages`, no publicando `events`/`tasks`
+
+**Problema**: una ficha de evento/tarea embebida en un hilo de chat mostraba
+el estado que tenía al cargar la página. Si alguien marcaba la tarea hecha
+desde la agenda, la ficha en el chat seguía diciendo "pendiente" hasta un
+refresh manual. `ALTER PUBLICATION supabase_realtime` tenía `chat_messages`,
+`chat_conversation_members`, `notifications` y `quote_comments`, pero no
+`events` ni `tasks`, y `chat-realtime.client.ts` abría un único canal sobre
+`chat_messages`.
+
+**Qué se hizo** (`20260908140000_chat_ficha_live_signal.sql`): un trigger
+`AFTER UPDATE` sobre `events` y sobre `tasks` marca (`updated_at = now()`) el
+`chat_messages` que ancla la ficha. Esa tabla ya está publicada, así que el
+`UPDATE` viaja por el canal que ya existía y el cliente lo trata como lo que
+es —una señal— y re-consulta la ficha bajo su propia RLS
+(`fetchChatMessagesByIds` + `useFichaLiveSync`). Cero canales nuevos: un hilo
+con 30 fichas sigue teniendo una sola suscripción, la de la sesión.
+
+### Por qué NO publicar `events` y `tasks`
+
+Era la opción obvia y la que el problema pedía a gritos. Se descartó por tres
+razones, en orden de peso.
+
+**1. El reparto sería el de la RLS de esas tablas, que no es "los miembros de
+esta conversación".** `postgres_changes` decide a quién entregar corriendo la
+policy de SELECT por suscriptor, así que publicar `events` reparte por
+`"events: leer"`: creador, **admin/owner**, **`visibility = 'public'`** y
+**`event_recipients`**. Ninguna de esas tres últimas ramas tiene nada que ver
+con quién está en el hilo. Medido contra el seed y fijado como assert
+(`CHAT-12e` de `leak-guardrails-smoke.sql`): una ficha de evento en una
+conversación de **3 miembros** habría despachado a **7 de 8** usuarios
+activos. Con `tasks` el hueco casi no se abre (`"tasks: leer"` es
+responsable/creador/`can_access_task`, casi la conversación), pero la
+asimetría entre las dos tablas es justamente la trampa: la regla se habría
+visto correcta probándola con una tarea.
+
+Hay que decirlo con precisión, porque es la parte que se presta a confusión:
+**eso no es una fuga**. Walrus aplica la misma policy de SELECT que aplicaría
+un `select`, así que nadie recibe una fila que no pudiera consultar por su
+cuenta — se verificó. Es un reparto 2.3× más ancho del necesario, y un
+acoplamiento: la visibilidad de una ficha en el chat es una regla del chat
+(`can_access_event`, "una ficha concede acceso"), y hacerla depender además
+de que la RLS de agenda siga diciendo lo mismo es dos fuentes de verdad para
+un solo comportamiento.
+
+**2. El costo cae sobre TODO el realtime del proyecto, no sobre el chat.**
+Walrus evalúa la policy una vez por sesión conectada y por cambio, en el
+mismo camino por el que pasan los mensajes de chat y las notificaciones.
+Publicar esas dos tablas metía `can_access_event`/`can_access_task`
+—`SECURITY DEFINER`, 3 y 4 joins— en ese camino, para cada `UPDATE` de
+cualquier evento o tarea de la app.
+
+**3. No resolvía el caso que más se quería resolver.** Ver abajo.
+
+### El límite: `postgres_changes` no puede notificar un borrado suave
+
+Esto no es una limitación de la opción elegida: es de `postgres_changes`, y
+la opción descartada la tenía igual. `realtime.build_prepared_statement_sql`
+arma, por suscriptor, un `select exists(select 1 from <tabla> where <pk> =
+<valor>)` **contra la tabla real**; toda policy de lectura de este repo exige
+`deleted_at IS NULL`. Verificado contra la base local: tras un borrado suave
+esa fila no la ve **nadie** —ni el creador, ni el responsable, ni los
+miembros— así que el cambio no se despacha a ningún suscriptor. (Y en el otro
+extremo, un `DELETE` duro se despacha a **todos** sin pasar por RLS:
+`apply_rls` tiene un `if not is_rls_enabled or action = 'DELETE'` explícito.
+Es una razón más para no sumar tablas de dominio a la publicación a la
+ligera.)
+
+Consecuencia práctica, que quedó asimétrica y conviene saberla:
+
+- **Borrar un evento sí llega en vivo.** `delete_event` solo toca `events`; la
+  ficha sigue viva, el trigger la marca, el cliente re-consulta, el evento ya
+  no resuelve y `MessageCard` degrada al estado "sin acceso" que ya existía.
+- **Borrar una tarea no llega.** `delete_task` borra en suave **también** el
+  `chat_messages` de la ficha (a propósito, ver su `COMMENT`), y ese `UPDATE`
+  tampoco se despacha, por lo mismo. La ficha queda a la vista hasta el
+  siguiente refresh — o hasta la re-sincronización por reconexión.
+
+Se dejó así en vez de reordenar `delete_task` para señalizar antes de borrar
+el mensaje: eso solo movería el problema a "cómo reacciona el cliente a un
+mensaje que ya no resuelve", que es la semántica del borrado de mensajes —
+hoy igual de estancada, y un frente aparte. El camino real, si algún día pesa,
+es `realtime.broadcast_changes` sobre un topic privado (autorizado por la RLS
+de `realtime.messages`), que no depende de que la fila siga siendo legible.
+`CHAT-12f` fija el hecho como assert: si algún día pasa a fallar, es que
+alguien aflojó un `deleted_at IS NULL` en una policy de lectura, que es mucho
+más grave que una ficha vieja.
+
+### Correcciones a documentación previa
+
+El comentario de `subscribeToChatMessages` y el README de `chat` daban por
+sentado que el `UPDATE` del canal cubría el borrado suave de un mensaje ("que
+llega como update con la fila completa"). No lo cubre y no puede, por lo de
+arriba. Corregido en los dos lados.
+
+### Detalles menores, pero deliberados
+
+- **`updated_at` y no una columna nueva**: nada lee
+  `chat_messages.updated_at` (`chat_conversation_summaries` ordena y
+  previsualiza por `created_at`; ningún componente lo toca) y el trigger
+  BEFORE `trg_chat_messages_upd` ya lo mantiene. Lo que viaja como señal es el
+  evento de realtime, no el valor de la columna: una columna nueva habría sido
+  superficie de schema sin un solo lector.
+- **`SECURITY DEFINER` es obligatorio, no comodidad**: `authenticated` tiene
+  `GRANT UPDATE("body")` sobre `chat_messages`, así que escribir cualquier
+  otra columna da 42501 aunque el valor no cambie; y `"chat_messages: editar"`
+  exige `sender_id = auth.uid()`, que casi nunca es quien marca la tarea
+  hecha. La función no escribe datos del usuario ni devuelve nada, y el
+  reparto lo sigue gobernando `"chat_messages: leer"`, no ella.
+- **Sin lista de columnas en el trigger**: la ficha y su drawer muestran
+  título, estado, fecha, responsable, descripción, ubicación y `visibility` —
+  casi la tabla entera. Una lista que hay que acordarse de ampliar es una
+  fuente silenciosa de fichas viejas.
+- **Reconexión**: `postgres_changes` no reenvía lo perdido mientras el socket
+  estuvo caído, así que `subscribeToChatMessages` avisa (`onResync`) cuando el
+  canal vuelve a `SUBSCRIBED` después del primer join. El hilo re-pide la cola
+  en vivo entera; el panel de detalle re-consulta sus fichas. Sin eso, una
+  caída de red dejaba la pantalla vieja indefinidamente — y era el único caso
+  en que la feature parecía andar y no andaba.
+- **El pub-sub local (`emitFichaStatusChange`) no se sacó**: sigue dando el
+  parche instantáneo y sin round-trip a quien tocó el botón. La señal llega un
+  instante después con el mismo valor y aplicarla de nuevo es idempotente.

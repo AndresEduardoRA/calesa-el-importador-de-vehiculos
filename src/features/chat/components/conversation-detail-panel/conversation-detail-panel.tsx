@@ -10,6 +10,7 @@ import { useChatContext } from '../chat-provider'
 import { renameConversation } from '@/features/chat/actions/conversation-actions'
 import { describeConversationEventRule } from '@/features/chat/lib/conversation-rule-text'
 import { applyFichaStatusChange } from '@/features/chat/lib/apply-ficha-status-change'
+import { useFichaLiveSync } from '@/features/chat/hooks/use-ficha-live-sync'
 import type {
   ChatConversationListItem,
   ChatConversationRosterMember,
@@ -42,7 +43,7 @@ export function ConversationDetailPanel({
   const [info, setInfo] = useUrlState('info')
   const router = useRouter()
   const [, startTransition] = useTransition()
-  const { onFichaStatusChange } = useChatContext()
+  const { onFichaStatusChange, onReconnect } = useChatContext()
 
   const [isEditingName, setIsEditingName] = useState(false)
   const [nameDraft, setNameDraft] = useState(conversation.display_name)
@@ -58,6 +59,19 @@ export function ConversationDetailPanel({
       setAgendaItems((prev) => applyFichaStatusChange(prev, change))
     })
   }, [onFichaStatusChange])
+
+  // Mismo mecanismo que el hilo: la señal de realtime sobre el
+  // `chat_messages` que ancla cada ficha (`20260908140000`) mantiene esta
+  // lista al día cuando el cambio vino de OTRA sesión — `onFichaStatusChange`
+  // de arriba solo cubre lo que se tocó en esta pestaña.
+  const resyncAgendaFichas = useFichaLiveSync(
+    conversation.id,
+    agendaItems,
+    setAgendaItems,
+  )
+  useEffect(() => {
+    return onReconnect(resyncAgendaFichas)
+  }, [onReconnect, resyncAgendaFichas])
 
   if (info == null) {
     return null

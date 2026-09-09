@@ -9,21 +9,47 @@ import type {
   ChatMessageWithRefs,
 } from '../types'
 
+/** Tipo de cambio que trae `postgres_changes` para `chat_messages`. */
+export type ChatMessageChangeType = 'INSERT' | 'UPDATE'
+
 /**
  * Único canal de chat: `chat_messages` completo, sin `filter` — a
  * diferencia de `notifications-bell` (que filtra por `recipient_id`),
  * `chat_messages` no tiene una columna de membresía para filtrar
  * server-side; la RLS (`is_chat_member`) ya acota qué llega a cada
  * suscriptor (`supabase/migrations/20260904010000_chat_interno.sql` §11).
- * `UPDATE` cubre el borrado suave, que llega como update con la fila
- * completa por el mismo motivo documentado ahí.
+ *
+ * `UPDATE` NO se usa como fuente de datos, igual que `INSERT`: es la señal
+ * de "esta fila cambió, volvé a consultarla bajo tu propia RLS". Desde
+ * `20260908140000` esa señal cubre además el estado de las fichas de
+ * evento/tarea — un trigger marca el `chat_messages` que ancla la ficha
+ * cuando cambia el `events`/`tasks` que muestra, para no tener que publicar
+ * esas dos tablas (cuyo reparto por RLS es mucho más ancho que la
+ * conversación; ver el encabezado de esa migración y DECISIONES.md).
+ *
+ * **Corrección**: el comentario anterior decía que el `UPDATE` cubría el
+ * borrado suave. No lo cubre, y no puede.
+ * `realtime.build_prepared_statement_sql` arma por suscriptor un
+ * `select exists(select 1 from <tabla> where <pk> = <valor>)` contra la
+ * tabla real, y "chat_messages: leer" exige `deleted_at IS NULL`: una fila
+ * recién borrada en suave no la ve nadie, así que ese cambio no se despacha
+ * a ningún suscriptor (verificado contra la base local). Lo que sí llega de
+ * un `UPDATE` es todo lo que deja la fila legible: una edición de `body` y
+ * la señal de ficha de arriba.
+ *
+ * `onResync` se llama cuando el canal vuelve a `SUBSCRIBED` DESPUÉS del
+ * primer join — es decir, tras una reconexión. `postgres_changes` no tiene
+ * replay: lo que pasó mientras el socket estaba caído se perdió, así que sin
+ * este aviso el hilo quedaba viejo hasta un refresh manual.
  */
 export function subscribeToChatMessages(
-  onChange: (message: ChatMessage) => void,
+  onChange: (message: ChatMessage, type: ChatMessageChangeType) => void,
+  onResync?: () => void,
 ): () => void {
   const supabase = createClient()
   let cancelled = false
   let channel: ReturnType<typeof supabase.channel> | null = null
+  let joinedOnce = false
 
   // El join del canal tiene que salir YA con el JWT de la sesión: sin
   // esperar `getSession()`, el socket se conecta con el token por defecto
@@ -42,14 +68,22 @@ export function subscribeToChatMessages(
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'chat_messages' },
-        (payload) => onChange(payload.new as ChatMessage),
+        (payload) => onChange(payload.new as ChatMessage, 'INSERT'),
       )
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'chat_messages' },
-        (payload) => onChange(payload.new as ChatMessage),
+        (payload) => onChange(payload.new as ChatMessage, 'UPDATE'),
       )
-      .subscribe()
+      .subscribe((status) => {
+        if (status !== 'SUBSCRIBED') {
+          return
+        }
+        if (joinedOnce) {
+          onResync?.()
+        }
+        joinedOnce = true
+      })
   })
 
   return () => {
@@ -88,6 +122,41 @@ export async function fetchChatMessagesSince(
     .is('deleted_at', null)
     .gt('created_at', afterCreatedAt)
     .order('created_at', { ascending: true })
+    .returns<ChatMessage[]>()
+
+  return hydrateChatMessages(supabase, data ?? [])
+}
+
+/**
+ * Re-lee e hidrata un conjunto puntual de mensajes YA en pantalla. Es el
+ * "dato" que sigue a la señal de `subscribeToChatMessages`: un
+ * `postgres_changes` de `UPDATE` avisa que una fila cambió (o que cambió la
+ * ficha de evento/tarea que ancla, vía el trigger de `20260908140000`), y
+ * esto trae el estado nuevo bajo la RLS de QUIEN MIRA — nunca se renderiza
+ * el payload de realtime.
+ *
+ * Acotada por construcción a los ids de lo que ya está en la lista (la regla
+ * de CLAUDE.md de acotar una query de seguimiento a los ids de una página ya
+ * paginada): quien llama junta los ids de su propio estado, no arma un `.in()`
+ * a partir de una lista que nunca tuvo cota.
+ *
+ * Un id que no vuelve (borrado suave del mensaje entre la señal y esta
+ * consulta) simplemente no aparece en el resultado; quien llama deja su copia
+ * como estaba en vez de inventar un hueco.
+ */
+export async function fetchChatMessagesByIds(
+  ids: string[],
+): Promise<ChatMessageWithRefs[]> {
+  if (ids.length === 0) {
+    return []
+  }
+  const supabase = createClient()
+
+  const { data } = await supabase
+    .from('chat_messages')
+    .select('*')
+    .in('id', ids)
+    .is('deleted_at', null)
     .returns<ChatMessage[]>()
 
   return hydrateChatMessages(supabase, data ?? [])

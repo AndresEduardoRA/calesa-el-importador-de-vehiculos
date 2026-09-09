@@ -8,6 +8,7 @@ import {
   getChatMessagesClient,
 } from '@/features/chat/queries/chat-realtime.client'
 import { applyFichaStatusChange } from '@/features/chat/lib/apply-ficha-status-change'
+import { useFichaLiveSync } from '@/features/chat/hooks/use-ficha-live-sync'
 import {
   formatMessageDayLabel,
   isNewMessageDay,
@@ -39,6 +40,11 @@ function toTitlePrefill(body: string): string {
  * `fetchChatMessagesSince` (hidratada, acotada a lo que falta) — cubre por
  * igual un mensaje ajeno y el propio (el `INSERT` de `sendTextMessage`
  * también vuelve por acá).
+ *
+ * Los `UPDATE` no pasan por acá: los toma `useFichaLiveSync`, que re-consulta
+ * SOLO los mensajes ya en pantalla que cambiaron. `fetchChatMessagesSince`
+ * no serviría para eso — avanza por cursor de `created_at`, y una ficha que
+ * cambia de estado no mueve su `created_at`.
  */
 export function MessageList({
   conversation,
@@ -57,7 +63,8 @@ export function MessageList({
   /** Ver `MessageComposer` — deshabilita el compositor con un aviso, en vez de dejar que el único feedback sea el error tras enviar. */
   currentProfileIsBlocked?: boolean
 }) {
-  const { onMessage, markRead, emitFichaStatusChange } = useChatContext()
+  const { onMessage, onReconnect, markRead, emitFichaStatusChange } =
+    useChatContext()
   const [messages, setMessages] = useState(initialMessages)
   const [modalState, setModalState] = useState<{
     mode: 'event' | 'task'
@@ -121,9 +128,17 @@ export function MessageList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const resyncVisibleFichas = useFichaLiveSync(
+    conversationId,
+    messages,
+    setMessages,
+  )
+
   useEffect(() => {
-    return onMessage((message) => {
-      if (message.conversation_id !== conversationId) {
+    return onMessage((message, type) => {
+      // Solo INSERT: el `UPDATE` (edición, o la señal de ficha de
+      // `20260908140000`) lo maneja `useFichaLiveSync`.
+      if (type !== 'INSERT' || message.conversation_id !== conversationId) {
         return
       }
       // Mientras se muestra una ventana histórica (se llegó por un salto a
@@ -157,6 +172,31 @@ export function MessageList({
     currentProfileId,
     markRead,
     viewingHistoricalWindow,
+  ])
+
+  // Reconexión: `postgres_changes` no reenvía lo que pasó con el socket
+  // caído, así que se vuelve a pedir la cola en vivo entera — eso recupera
+  // de una vez los mensajes perdidos Y el estado actual de cada ficha.
+  // Mientras se mira una ventana histórica no se la pisa: ahí alcanza con
+  // re-consultar las fichas visibles.
+  useEffect(() => {
+    return onReconnect(() => {
+      if (viewingHistoricalWindow) {
+        resyncVisibleFichas()
+        return
+      }
+      void getChatMessagesClient(conversationId).then((recent) => {
+        setMessages(recent)
+        latestCreatedAtRef.current =
+          recent.at(-1)?.created_at ?? conversation.created_at
+      })
+    })
+  }, [
+    onReconnect,
+    conversationId,
+    conversation.created_at,
+    viewingHistoricalWindow,
+    resyncVisibleFichas,
   ])
 
   useEffect(() => {

@@ -40,11 +40,12 @@ chat/
 │   ├── apply-ficha-status-change.ts  # applyFichaStatusChange (puro) — parchea .event/.task.status tras "marcar hecho"
 │   └── constants.ts                  # DEFAULT_MESSAGE_LIMIT, MAX_AGENDA_ITEMS
 ├── hooks/
-│   └── use-chat-realtime.ts          # useChatRealtime (client) — el canal único de la sesión
+│   ├── use-chat-realtime.ts          # useChatRealtime (client) — el canal único de la sesión
+│   └── use-ficha-live-sync.ts        # useFichaLiveSync (client) — re-consulta las fichas en pantalla cuando llega la señal
 ├── queries/
 │   ├── chat-conversations.ts         # getChatConversations, getChatUnreadTotal, getChatConversationMembers, getChatConversationCandidates, getChatConversationRoster (server-only)
 │   ├── chat-messages.ts              # getChatMessages, getChatConversationAgendaItems (server-only)
-│   └── chat-realtime.client.ts       # subscribeToChatMessages, getChatUnreadTotalClient, fetchChatMessagesSince + gemelas client-side de las 4 de arriba (para el widget)
+│   └── chat-realtime.client.ts       # subscribeToChatMessages, getChatUnreadTotalClient, fetchChatMessagesSince, fetchChatMessagesByIds + gemelas client-side de las 4 de arriba (para el widget)
 └── actions/
     ├── conversation-actions.ts       # createConversation, createEveryoneConversation, markConversationRead, renameConversation
     ├── message-actions.ts            # sendTextMessage, editMessage, deleteMessage
@@ -84,8 +85,7 @@ problema — "N queries... son N round-trips para algo trivial en SQL".
 solo canal por sesión — `chat_messages` completo (`INSERT`+`UPDATE`, sin
 `filter`: no hay columna de membresía en la tabla para filtrar server-side,
 la RLS `is_chat_member` ya acota qué llega a cada suscriptor, costo
-documentado y aceptado en `20260904010000` §11; `UPDATE` cubre el borrado
-suave, que llega con la fila completa por el mismo motivo). `useChatRealtime`
+documentado y aceptado en `20260904010000` §11). `useChatRealtime`
 expone `onMessage` como un **suscribite-con-callback**, no un valor reactivo:
 la fila cruda no trae `sender_name`/`event`/`task` resueltos (
 `postgres_changes` solo manda columnas de la tabla), así que quien la
@@ -106,6 +106,42 @@ cualquier usuario (emisor incluido). Solo se vio conectando dos sesiones
 reales y mirando el payload crudo por consola — nunca se hubiera encontrado
 leyendo el código. Arreglo: esperar la sesión y llamar
 `supabase.realtime.setAuth(token)` antes de crear el canal.
+
+**Corrección sobre el borrado suave, y de dónde sale la señal de las
+fichas**: el texto anterior de esta sección (y el comentario de
+`subscribeToChatMessages`) decían que el `UPDATE` del canal cubría el borrado
+suave, "que llega con la fila completa". **No lo cubre, y no puede.**
+`realtime.build_prepared_statement_sql` arma por suscriptor un
+`select exists(select 1 from <tabla> where <pk> = <valor>)` contra la tabla
+real, y `"chat_messages: leer"` exige `deleted_at IS NULL`: una fila recién
+borrada en suave no la ve nadie, así que ese cambio no se despacha a ningún
+suscriptor (verificado contra la base local, fijado en `CHAT-12f` de
+`leak-guardrails-smoke.sql`). Lo que sí llega por `UPDATE` es todo lo que
+deja la fila legible — una edición de `body`, y desde `20260908140000` **el
+estado de las fichas de evento/tarea**: un trigger `AFTER UPDATE` sobre
+`events`/`tasks` marca (`updated_at = now()`) el `chat_messages` que ancla la
+ficha, y esa tabla ya está publicada con el reparto correcto (los miembros de
+la conversación, vía `"chat_messages: leer"` — ni uno más). Se descartó
+publicar `events`/`tasks`: su RLS reparte mucho más ancho que el hilo (medido
+sobre el seed: 7 de 8 usuarios para una ficha de un grupo de 3) y mete
+`can_access_event`/`can_access_task` en el camino caliente de todo el
+realtime del proyecto. Detalle, el límite del borrado y las opciones
+descartadas en
+[DECISIONES.md](../../../docs/DECISIONES.md#2026-09-08--fichas-de-eventotarea-en-vivo-la-señal-viaja-por-chat_messages-no-publicando-eventstasks).
+
+`useFichaLiveSync` (`hooks/`) es quien consume esa señal, compartido por el
+hilo y por el panel de detalle: **la suscripción es señal, no dato** — el
+payload de `postgres_changes` solo trae columnas de `chat_messages`
+(`event_id`, `task_id`), nunca el `status`/`title` del evento o la tarea, así
+que lo que se muestra sale de `fetchChatMessagesByIds`, acotada a los ids ya
+en pantalla y corrida bajo la RLS de quien mira. No abre canal propio: un
+hilo con 30 fichas sigue teniendo una sola suscripción.
+
+**Reconexión**: `postgres_changes` no reenvía lo que pasó con el socket
+caído. `subscribeToChatMessages` avisa (`onResync` → `onReconnect` del
+contexto) cuando el canal vuelve a `SUBSCRIBED` después del primer join; el
+hilo re-pide la cola en vivo entera (recupera de una vez mensajes perdidos y
+estados de ficha) y el panel de detalle re-consulta sus fichas.
 
 **Mensajes de una conversación** (`getChatMessages`): pagina de verdad,
 cursor por `created_at` (no `range()` por offset — un chat recibe mensajes
@@ -631,14 +667,31 @@ propósito — no todas necesitan lo mismo:
 - `/agenda`: nada nuevo — `setEventStatus`/`setTaskStatus` ya hacen
   `revalidatePath('/agenda')`.
 
-**Límite conocido, no resuelto a propósito**: esto sincroniza a quien
-actuó y a quien tiene el panel/hilo abierto en su propia sesión. Otra
-sesión/pestaña con la misma conversación abierta en ese instante no ve el
-cambio hasta recargar — el canal de realtime de chat solo escucha
-`INSERT`/`UPDATE` de `chat_messages`, ni `events` ni `tasks` están ahí ni
-en la publicación de realtime. Cerrarlo necesitaría una RPC nueva o sumar
-esas tablas a la replicación; no se hizo porque el pedido fue
-explícitamente no abrir superficie nueva.
+**Cerrado (2026-09-08)**: lo anterior sincronizaba solo a quien actuó y a
+quien tenía el panel/hilo abierto **en su propia sesión**; otra sesión con la
+misma conversación abierta se quedaba vieja hasta recargar. De las dos vías
+que este README anotaba —sumar `events`/`tasks` a la replicación, o "una RPC
+que toque `chat_messages` al cambiar de estado (bloqueada hoy: el
+`GRANT UPDATE` de `chat_messages` solo concede la columna `body`)"— se tomó
+la segunda, con un trigger `SECURITY DEFINER` en vez de una RPC: así se
+dispara sola desde cualquier camino de escritura (`/agenda`, la propia ficha,
+una futura pantalla) en vez de depender de que cada llamante se acuerde de
+invocarla. Ese `GRANT UPDATE("body")` es exactamente el motivo de `DEFINER`;
+no es una comodidad. Los cuatro mecanismos conviven a propósito: el parche
+local es instantáneo y sin round-trip para quien tocó el botón, la señal
+llega un instante después con el mismo valor y aplicarla de nuevo es
+idempotente. Ver `20260908140000` y
+[DECISIONES.md](../../../docs/DECISIONES.md#2026-09-08--fichas-de-eventotarea-en-vivo-la-señal-viaja-por-chat_messages-no-publicando-eventstasks).
+
+**Lo que sigue sin cerrar, y no se puede por esta vía**: el **borrado** de una
+tarea mientras su ficha está a la vista. `delete_task` borra en suave también
+el `chat_messages` de la ficha, y `postgres_changes` no puede notificar un
+borrado suave (walrus re-consulta la fila por PK bajo la RLS del suscriptor y
+toda policy exige `deleted_at IS NULL`). Borrar un **evento** sí llega —
+`delete_event` no toca la ficha, así que el mensaje sigue vivo, el trigger lo
+marca y la tarjeta degrada al estado "sin acceso" de `MessageCard`. La ficha
+de una tarea borrada queda a la vista hasta el próximo refresh o hasta la
+re-sincronización por reconexión.
 
 **Widget flotante**: el drawer se abre igual ahí — `Drawer` hace
 `createPortal` a `document.body` con el mismo `z-[9999]` que `Modal`, así
@@ -884,12 +937,14 @@ extensión").
   Necesitaría suscribir `useChatRealtime` también a
   `chat_conversations`/`chat_conversation_members`, no solo a
   `chat_messages`. Aplica igual al widget flotante.
-- **Sincronía entre sesiones distintas al marcar hecho una ficha**: mismo
-  tipo de límite que el anterior — ver "Límite conocido" en "Fichas
-  operables" más arriba. Necesitaría suscribir `events`/`tasks` a
-  realtime, o una RPC que toque `chat_messages` al cambiar de estado
-  (bloqueada hoy: el `GRANT UPDATE` de `chat_messages` solo concede la
-  columna `body`).
+- **Sincronía entre sesiones distintas al marcar hecho una ficha**: cerrado
+  el 2026-09-08 (`20260908140000`) — ver "Cerrado" en "Fichas operables" más
+  arriba. Lo que queda pendiente de ese frente es acotado y estructural: el
+  **borrado suave** no se puede notificar por `postgres_changes`, así que la
+  ficha de una tarea borrada sobrevive hasta el próximo refresh. El camino,
+  si algún día pesa, es `realtime.broadcast_changes` sobre un topic privado
+  (autorizado por la RLS de `realtime.messages`), que no depende de que la
+  fila siga siendo legible.
 - **Roster con bloqueados marcables**: decisión cerrada — se quedan
   marcables, ahora con chip "Bloqueado" en `ChatCreateModal` (derivado de
   `getChatConversationRoster`, sin tocar `queries/`). El widget flotante

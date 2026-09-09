@@ -1250,3 +1250,145 @@ end;
 $$;
 
 reset role;
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- CHAT-12 · la señal en vivo de las fichas reparte SOLO a la conversación
+-- ═══════════════════════════════════════════════════════════════════════
+-- Desde 20260908140000 el estado de una ficha de evento/tarea se refresca en
+-- vivo. La vía obvia — publicar `events` y `tasks` en `supabase_realtime` —
+-- se descartó porque `postgres_changes` reparte según la RLS de ESA tabla, y
+-- la de events/tasks es mucho más ancha que "los miembros de esta
+-- conversación". En su lugar la señal viaja por un UPDATE del `chat_messages`
+-- que ancla la ficha, tabla ya publicada y con el reparto correcto.
+--
+-- Estos asserts fijan esa decisión. El reparto de realtime se comprueba con
+-- el MISMO chequeo que hace walrus por suscriptor
+-- (`realtime.build_prepared_statement_sql`): un
+-- `select exists(select 1 from <tabla> where <pk> = <valor>)` bajo el rol y
+-- los claims de esa sesión. Si eso da false, ese suscriptor no recibe nada.
+create or replace function pg_temp.walrus_entregaria(p_tbl text, p_id uuid, p_uid uuid)
+returns boolean language plpgsql as $$
+declare r boolean;
+begin
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+  execute format('select exists(select 1 from public.%I where id = %L)', p_tbl, p_id) into r;
+  perform set_config('role', null, true);
+  return r;
+end $$;
+
+do $$
+declare
+  -- Ficha de tarea del seed (supabase/seed/09_chat.sql): la tarea
+  -- "Preparar reporte mensual de ventas" posteada en un grupo de 4.
+  v_msg        constant uuid := '18000000-0000-0000-0000-000000000006';
+  v_task       constant uuid := '19000000-0000-0000-0000-000000000004';
+  v_conv       constant uuid := '17000000-0000-0000-0000-000000000002';
+  v_responsable constant uuid := '00000000-0000-0000-0000-000000000002';
+  -- Miembro de la conversación que NO es creador ni responsable: alcanza la
+  -- ficha solo por `can_access_task`. Es el suscriptor que TIENE que recibir.
+  v_miembro    constant uuid := '00000000-0000-0000-0000-000000000003';
+  -- Valeria: no es miembro de esa conversación. No tiene que recibir nada.
+  v_ajeno      constant uuid := '00000000-0000-0000-0000-000000000009';
+  -- Ficha de EVENTO del seed, en otro hilo: la usa CHAT-12e para medir el
+  -- reparto de la via descartada donde de verdad se abre.
+  v_evento       constant uuid := '13000000-0000-0000-0000-000000000002';
+  v_conv_evento  constant uuid := '17000000-0000-0000-0000-000000000003';
+  v_miembros   int;
+  v_antes      timestamptz;
+  v_despues    timestamptz;
+  v_n          int;
+begin
+  -- ══════════ CHAT-12 · fixture ══════════
+  select count(*) into v_n
+    from public.chat_messages m
+   where m.id = v_msg and m.task_id = v_task and m.conversation_id = v_conv
+     and m.deleted_at is null;
+  if v_n = 1 then
+    raise notice 'LEAK|PASS|CHAT-12|fixture leida: la ficha de tarea del seed existe y esta viva — los asserts de abajo no corren en vacio';
+  else
+    raise notice 'LEAK|FAIL|CHAT-12|la ficha 18000000-…-0006 no existe o no apunta a la tarea esperada: revisar el seed antes de creerle a este bloque';
+    return;
+  end if;
+
+  -- ══════════ CHAT-12a · events/tasks siguen FUERA de la publicación ══════════
+  -- Es el assert que impide que alguien "arregle" esto en el futuro por la
+  -- vía descartada sin volver a discutirla.
+  select count(*) into v_n
+    from pg_publication_tables
+   where pubname = 'supabase_realtime'
+     and schemaname = 'public'
+     and tablename in ('events', 'tasks');
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|CHAT-12a|events/tasks siguen fuera de supabase_realtime: la señal de ficha no se reparte por la RLS de esas tablas';
+  else
+    raise notice 'LEAK|FAIL|CHAT-12a|% tabla(s) de events/tasks entraron a supabase_realtime: el reparto de la señal ya no es la conversacion (ver 20260908140000)', v_n;
+  end if;
+
+  -- ══════════ CHAT-12b · el trigger existe y marca la ficha ══════════
+  select updated_at into v_antes from public.chat_messages where id = v_msg;
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_responsable), true);
+  update public.tasks set status = 'completed' where id = v_task;
+  reset role;
+  perform set_config('request.jwt.claims', null, true);
+
+  select updated_at into v_despues from public.chat_messages where id = v_msg;
+  if v_despues > v_antes then
+    raise notice 'LEAK|PASS|CHAT-12b|marcar la tarea hecha marca el chat_messages que ancla la ficha (trg_tasks_touch_chat_ficha)';
+  else
+    raise notice 'LEAK|FAIL|CHAT-12b|cambiar el estado de la tarea NO toco la ficha: la ficha del chat se queda vieja hasta un refresh manual';
+  end if;
+
+  -- ══════════ CHAT-12c/d · el reparto de esa señal ES la conversacion ══════════
+  if pg_temp.walrus_entregaria('chat_messages', v_msg, v_miembro) then
+    raise notice 'LEAK|PASS|CHAT-12c|un miembro que alcanza la tarea SOLO por la ficha si recibe la señal (walrus le entrega el UPDATE de chat_messages)';
+  else
+    raise notice 'LEAK|FAIL|CHAT-12c|un miembro de la conversacion NO recibe la señal: la ficha no se actualiza para el, la feature no sirve';
+  end if;
+
+  if pg_temp.walrus_entregaria('chat_messages', v_msg, v_ajeno) then
+    raise notice 'LEAK|FAIL|CHAT-12d|un NO miembro recibe la señal de una ficha ajena: el reparto se paso de ancho';
+  else
+    raise notice 'LEAK|PASS|CHAT-12d|un NO miembro no recibe nada — el reparto es exactamente la conversacion, ni uno mas';
+  end if;
+
+  -- ══════════ CHAT-12e · la via descartada habria repartido MAS ancho ══════════
+  -- No es una fuga (walrus aplica la misma policy de SELECT, asi que nadie
+  -- recibe una fila que no pudiera consultar por su cuenta), pero fija con un
+  -- numero por que se eligio la otra. Se mide sobre una ficha de EVENTO, no de
+  -- tarea: "tasks: leer" ya es casi tan angosta como la conversacion
+  -- (responsable/creador/can_access_task), asi que ahi el hueco no se ve. El
+  -- hueco esta en "events: leer", que suma las ramas admin/owner,
+  -- visibility='public' y event_recipients — ninguna de las tres tiene nada
+  -- que ver con quien esta en el hilo.
+  select count(*) into v_n
+    from public.profiles p
+   where p.is_active and pg_temp.walrus_entregaria('events', v_evento, p.id);
+  select count(*) into v_miembros
+    from public.chat_conversation_members where conversation_id = v_conv_evento;
+  if v_n > v_miembros then
+    raise notice 'LEAK|PASS|CHAT-12e|publicar events habria despachado esta ficha a % sesion(es) vs. % miembro(s) del hilo — el motivo del trigger, medido',
+      v_n, v_miembros;
+  else
+    raise notice 'LEAK|PASS|CHAT-12e|publicar events habria despachado a % vs. % miembros: en esta base el hueco no se abre, pero la razon estructural (ramas admin/owner, public y recipients de "events: leer") sigue en pie',
+      v_n, v_miembros;
+  end if;
+
+  -- ══════════ CHAT-12f · el borrado suave NO se despacha (limite conocido) ══════════
+  -- Fijado a proposito: walrus re-consulta la fila por PK bajo la RLS del
+  -- suscriptor, y toda policy de este repo exige deleted_at IS NULL. Si algun
+  -- dia esto pasa a PASS-al-reves, es que alguien aflojo un `deleted_at IS
+  -- NULL` en una policy de lectura — mucho mas grave que la ficha vieja.
+  update public.tasks set deleted_at = now() where id = v_task;
+  if pg_temp.walrus_entregaria('tasks', v_task, v_responsable)
+     or pg_temp.walrus_entregaria('tasks', v_task, v_miembro) then
+    raise notice 'LEAK|FAIL|CHAT-12f|una tarea borrada en suave sigue siendo legible por alguien: alguna policy perdio su deleted_at IS NULL';
+  else
+    raise notice 'LEAK|PASS|CHAT-12f|una tarea borrada en suave no la lee nadie — por eso el borrado NO se puede notificar por postgres_changes (limite documentado en 20260908140000)';
+  end if;
+end;
+$$;
+
+reset role;

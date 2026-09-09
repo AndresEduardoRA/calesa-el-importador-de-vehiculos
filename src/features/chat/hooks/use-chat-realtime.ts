@@ -8,6 +8,7 @@ import { markConversationRead } from '../actions/conversation-actions'
 import {
   getChatUnreadTotalClient,
   subscribeToChatMessages,
+  type ChatMessageChangeType,
 } from '../queries/chat-realtime.client'
 
 /** Ficha de evento/tarea que cambió de estado desde algún `ChatFichaDrawer`. */
@@ -38,16 +39,33 @@ export interface ChatRealtimeState {
    * escucha llama `setState` desde el propio callback, no desde el cuerpo
    * síncrono de un efecto que "vigila" un valor cambiante — el patrón que
    * ya usa `notifications.client.ts`.
+   *
+   * El segundo argumento distingue INSERT de UPDATE porque son dos señales
+   * distintas: INSERT = "hay mensajes nuevos después de tu cursor"; UPDATE =
+   * "esta fila que ya tenés cambió" (una edición, o el estado de la ficha de
+   * evento/tarea que ancla — ver `useFichaLiveSync`).
    */
-  onMessage: (listener: (message: ChatMessage) => void) => () => void
+  onMessage: (
+    listener: (message: ChatMessage, type: ChatMessageChangeType) => void,
+  ) => () => void
+  /**
+   * Se dispara cuando el canal vuelve a conectarse tras una caída.
+   * `postgres_changes` no reenvía lo que pasó mientras el socket estuvo
+   * abajo, así que quien tenga estado local (el hilo, el panel de detalle)
+   * lo re-consulta acá en vez de quedarse viejo hasta un refresh manual.
+   */
+  onReconnect: (listener: () => void) => () => void
   /**
    * Pub-sub chico, mismo patrón que `onMessage`: `ChatFichaDrawer` emite un
    * cambio de estado (marcar hecho/reabrir/cancelar) y quien lo necesite
    * (el hilo donde se tocó, y el panel de detalle de la conversación si
    * está montado) lo escucha para parchear su propia copia local — sin
-   * pasar por el servidor de nuevo. No llega a otra sesión/pestaña con la
-   * misma conversación abierta: el canal de realtime de chat solo escucha
-   * `chat_messages`, no `events`/`tasks` (ver README de `chat`).
+   * pasar por el servidor de nuevo. Sigue siendo local a ESTA pestaña: lo
+   * que sincroniza a las demás sesiones es `useFichaLiveSync` (la señal de
+   * realtime sobre el `chat_messages` que ancla la ficha, `20260908140000`).
+   * Los dos conviven a propósito: este parche es instantáneo y sin
+   * round-trip para quien tocó el botón; la señal llega un instante después
+   * con el mismo valor, y aplicarla de nuevo es idempotente.
    */
   onFichaStatusChange: (
     listener: (change: ChatFichaStatusChange) => void,
@@ -96,7 +114,10 @@ export function useChatRealtime(
   }, [activeConversationId])
 
   const [unreadTotal, setUnreadTotal] = useState(initialUnread)
-  const listenersRef = useRef(new Set<(message: ChatMessage) => void>())
+  const listenersRef = useRef(
+    new Set<(message: ChatMessage, type: ChatMessageChangeType) => void>(),
+  )
+  const reconnectListenersRef = useRef(new Set<() => void>())
 
   // Recalcula, no suma/resta a mano: un contador que se incrementa o
   // decrementa en el cliente es una clase de bug clásica de este patrón
@@ -118,10 +139,20 @@ export function useChatRealtime(
     [refreshUnread],
   )
 
-  const onMessage = useCallback((listener: (message: ChatMessage) => void) => {
-    listenersRef.current.add(listener)
+  const onMessage = useCallback(
+    (listener: (message: ChatMessage, type: ChatMessageChangeType) => void) => {
+      listenersRef.current.add(listener)
+      return () => {
+        listenersRef.current.delete(listener)
+      }
+    },
+    [],
+  )
+
+  const onReconnect = useCallback((listener: () => void) => {
+    reconnectListenersRef.current.add(listener)
     return () => {
-      listenersRef.current.delete(listener)
+      reconnectListenersRef.current.delete(listener)
     }
   }, [])
 
@@ -144,17 +175,30 @@ export function useChatRealtime(
   }, [])
 
   useEffect(() => {
-    const unsubscribe = subscribeToChatMessages((message) => {
-      listenersRef.current.forEach((listener) => listener(message))
-      if (message.sender_id === userId) {
-        return
-      }
-      if (message.conversation_id === activeConversationRef.current) {
-        void markRead(message.conversation_id)
-        return
-      }
-      refreshUnread()
-    })
+    const unsubscribe = subscribeToChatMessages(
+      (message, type) => {
+        listenersRef.current.forEach((listener) => listener(message, type))
+        if (message.sender_id === userId) {
+          return
+        }
+        // `markRead` solo tiene sentido en un INSERT: un UPDATE no crea un
+        // no-leído. Lo que SÍ puede mover el contador es un borrado suave
+        // (deja de contar como pendiente), y por eso se recalcula igual —
+        // `chat_unread_total()` es una fila, ver `refreshUnread`.
+        if (
+          type === 'INSERT' &&
+          message.conversation_id === activeConversationRef.current
+        ) {
+          void markRead(message.conversation_id)
+          return
+        }
+        refreshUnread()
+      },
+      () => {
+        refreshUnread()
+        reconnectListenersRef.current.forEach((listener) => listener())
+      },
+    )
     return unsubscribe
   }, [userId, markRead, refreshUnread])
 
@@ -165,6 +209,7 @@ export function useChatRealtime(
     setWidgetConversationId,
     markRead,
     onMessage,
+    onReconnect,
     onFichaStatusChange,
     emitFichaStatusChange,
   }
