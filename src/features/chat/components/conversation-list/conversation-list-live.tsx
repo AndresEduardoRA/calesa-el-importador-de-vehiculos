@@ -1,10 +1,37 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { MessageCircle } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { useChatContext } from '../chat-provider'
 import { ConversationListItem } from './conversation-list-item'
 import type { ChatConversationListItem } from '@/features/chat/types'
+
+type ConversationFilter = 'all' | 'unread' | 'group' | 'direct'
+
+const FILTERS: { value: ConversationFilter; label: string }[] = [
+  { value: 'all', label: 'Todos' },
+  { value: 'unread', label: 'No leídos' },
+  { value: 'group', label: 'Grupos' },
+  { value: 'direct', label: 'Directos' },
+]
+
+/** Puramente client-side sobre las conversaciones ya cargadas — no pagina ni vuelve a pedir nada al servidor. */
+function matchesFilter(
+  conversation: ChatConversationListItem,
+  filter: ConversationFilter,
+): boolean {
+  switch (filter) {
+    case 'unread':
+      return conversation.unread_count > 0
+    case 'group':
+      return conversation.kind === 'group'
+    case 'direct':
+      return conversation.kind === 'direct'
+    default:
+      return true
+  }
+}
 
 /**
  * Cuerpo reactivo del listado: recibe `initialConversations` del server
@@ -15,6 +42,10 @@ import type { ChatConversationListItem } from '@/features/chat/types'
  * hace falta `sender_name`/`event`/`task` resueltos: la preview de una
  * ficha ya se conforma con el `kind`, ver `ConversationPreview` en
  * `conversation-list-item.tsx`).
+ *
+ * El filtro Todos/No leídos/Grupos/Directos (`chat.dc.html`) es puro estado
+ * de cliente sobre `conversations` — no toca la capa de datos ni el orden
+ * que ya trae `getChatConversations()`.
  */
 export function ConversationListLive({
   initialConversations,
@@ -37,10 +68,15 @@ export function ConversationListLive({
 }) {
   const { onMessage, openConversationId } = useChatContext()
   const [conversations, setConversations] = useState(initialConversations)
+  const [filter, setFilter] = useState<ConversationFilter>('all')
   const effectiveActiveId =
     activeConversationId !== undefined
       ? activeConversationId
       : openConversationId
+  const filteredConversations = useMemo(
+    () => conversations.filter((c) => matchesFilter(c, filter)),
+    [conversations, filter],
+  )
 
   useEffect(() => {
     return onMessage((message) => {
@@ -76,22 +112,52 @@ export function ConversationListLive({
 
   return (
     <>
-      {conversations.map((conversation) => (
-        <ConversationListItem
-          key={conversation.id}
-          // La conversación activa siempre se ve al día: es la misma que
-          // `message-list.tsx` está marcando leída en paralelo, mostrar 0
-          // acá es correcto por construcción y evita un segundo mecanismo
-          // de sincronización solo para esto.
-          conversation={
-            conversation.id === effectiveActiveId
-              ? { ...conversation, unread_count: 0 }
-              : conversation
-          }
-          active={conversation.id === effectiveActiveId}
-          {...(onSelectConversation ? { onSelect: onSelectConversation } : {})}
-        />
-      ))}
+      <div className="mb-2 flex flex-wrap gap-1.5 px-0.5">
+        {FILTERS.map((f) => {
+          const active = filter === f.value
+          return (
+            <button
+              key={f.value}
+              type="button"
+              onClick={() => setFilter(f.value)}
+              aria-pressed={active}
+              className={cn(
+                'rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                active
+                  ? 'border-(--color-copper) bg-copper-soft text-(--color-copper-ink)'
+                  : 'border-(--color-line) text-(--color-ink-faint) hover:border-(--color-line-strong) hover:text-(--color-ink-soft)',
+              )}
+            >
+              {f.label}
+            </button>
+          )
+        })}
+      </div>
+
+      {filteredConversations.length === 0 ? (
+        <p className="px-2.5 py-6 text-center text-xs text-(--color-ink-faint)">
+          Ninguna conversación coincide con este filtro.
+        </p>
+      ) : (
+        filteredConversations.map((conversation) => (
+          <ConversationListItem
+            key={conversation.id}
+            // La conversación activa siempre se ve al día: es la misma que
+            // `message-list.tsx` está marcando leída en paralelo, mostrar 0
+            // acá es correcto por construcción y evita un segundo mecanismo
+            // de sincronización solo para esto.
+            conversation={
+              conversation.id === effectiveActiveId
+                ? { ...conversation, unread_count: 0 }
+                : conversation
+            }
+            active={conversation.id === effectiveActiveId}
+            {...(onSelectConversation
+              ? { onSelect: onSelectConversation }
+              : {})}
+          />
+        ))
+      )}
     </>
   )
 }

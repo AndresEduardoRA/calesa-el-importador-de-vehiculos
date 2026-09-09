@@ -82,7 +82,7 @@ export function MessageBubble({
               'rounded-2xl px-3.5 py-2 text-sm break-words',
               own
                 ? 'rounded-br-md bg-(--color-copper) text-white'
-                : 'rounded-bl-md bg-(--color-surface-2) text-foreground',
+                : 'rounded-bl-md bg-(--color-surface-2) text-(--color-ink)',
             )}
           >
             {message.body}

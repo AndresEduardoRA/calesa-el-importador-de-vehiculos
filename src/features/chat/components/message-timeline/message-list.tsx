@@ -8,6 +8,10 @@ import {
   getChatMessagesClient,
 } from '@/features/chat/queries/chat-realtime.client'
 import { applyFichaStatusChange } from '@/features/chat/lib/apply-ficha-status-change'
+import {
+  formatMessageDayLabel,
+  isNewMessageDay,
+} from '@/features/chat/lib/message-day-label'
 import { MessageBubble } from './message-bubble'
 import { MessageComposer } from './message-composer'
 import { ChatCreateModal } from './chat-create-modal'
@@ -42,6 +46,7 @@ export function MessageList({
   members,
   currentProfileId,
   currentProfileRole,
+  currentProfileIsBlocked = false,
 }: {
   conversation: ChatConversationListItem
   initialMessages: ChatMessageWithRefs[]
@@ -49,6 +54,8 @@ export function MessageList({
   currentProfileId: string
   /** Para el gate de permisos de `ChatFichaDrawer` (`canManageEvent`/`isEventInPersonalAgenda`). */
   currentProfileRole: UserRole
+  /** Ver `MessageComposer` — deshabilita el compositor con un aviso, en vez de dejar que el único feedback sea el error tras enviar. */
+  currentProfileIsBlocked?: boolean
 }) {
   const { onMessage, markRead, emitFichaStatusChange } = useChatContext()
   const [messages, setMessages] = useState(initialMessages)
@@ -180,24 +187,44 @@ export function MessageList({
               const showMeta =
                 !own &&
                 (previous == null || previous.sender_id !== message.sender_id)
+              const showDayDivider = isNewMessageDay(
+                previous?.created_at,
+                message.created_at,
+              )
               return (
-                <MessageBubble
-                  key={message.id}
-                  message={message}
-                  own={own}
-                  showMeta={showMeta}
-                  isGroup={isGroup}
-                  highlighted={message.id === highlightId}
-                  onConvertToTask={(body) =>
-                    setModalState({
-                      mode: 'task',
-                      initialTitle: toTitlePrefill(body),
-                    })
-                  }
-                  onOpenFicha={(m) => setOpenFichaId(m.id)}
-                  onReply={setReplyTo}
-                  onJumpToMessage={jumpToMessage}
-                />
+                <div key={message.id} className="flex flex-col">
+                  {showDayDivider && (
+                    <div className="flex items-center gap-3 py-2.5 first:pt-0">
+                      <span
+                        className="h-px flex-1 bg-(--color-line)"
+                        aria-hidden
+                      />
+                      <span className="shrink-0 text-[10.5px] font-medium tracking-wider text-(--color-ink-faint) uppercase">
+                        {formatMessageDayLabel(message.created_at)}
+                      </span>
+                      <span
+                        className="h-px flex-1 bg-(--color-line)"
+                        aria-hidden
+                      />
+                    </div>
+                  )}
+                  <MessageBubble
+                    message={message}
+                    own={own}
+                    showMeta={showMeta}
+                    isGroup={isGroup}
+                    highlighted={message.id === highlightId}
+                    onConvertToTask={(body) =>
+                      setModalState({
+                        mode: 'task',
+                        initialTitle: toTitlePrefill(body),
+                      })
+                    }
+                    onOpenFicha={(m) => setOpenFichaId(m.id)}
+                    onReply={setReplyTo}
+                    onJumpToMessage={jumpToMessage}
+                  />
+                </div>
               )
             })
           )}
@@ -224,6 +251,7 @@ export function MessageList({
         }
         replyTo={replyTo}
         onCancelReply={() => setReplyTo(null)}
+        isBlocked={currentProfileIsBlocked}
       />
       {modalState && (
         <ChatCreateModal

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { CalendarPlus, Link2, ListTodo, Send } from 'lucide-react'
+import { CalendarPlus, Link2, ListTodo, Lock, Send } from 'lucide-react'
 import { sendTextMessage } from '@/features/chat/actions/message-actions'
 import { ChatReferenceModal } from './chat-reference-modal'
 import { MessageQuotePreview } from './message-quote-preview'
@@ -25,6 +25,7 @@ export function MessageComposer({
   onOpenModal,
   replyTo,
   onCancelReply,
+  isBlocked = false,
 }: {
   conversationId: string
   /** Abre `ChatCreateModal` (dueño del estado en `MessageList`) prellenado con el borrador actual. */
@@ -32,6 +33,14 @@ export function MessageComposer({
   /** Mensaje que este envío va a citar, o `null` si no es una respuesta. Dueño del estado: `MessageList`. */
   replyTo: ChatMessageWithRefs | null
   onCancelReply: () => void
+  /**
+   * `getCurrentProfile().is_blocked` del usuario en sesión (dato ya
+   * resuelto por el gate de autenticación, ver `MessageList`) — puramente
+   * para que el compositor se vea bloqueado de entrada, en vez de que el
+   * único indicio sea el error que `sendTextMessage` igual devolvería tras
+   * enviar (ese chequeo del servidor no se toca ni se duplica acá).
+   */
+  isBlocked?: boolean
 }) {
   const [body, setBody] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -51,8 +60,21 @@ export function MessageComposer({
     })
   }
 
+  if (isBlocked) {
+    return (
+      <div className="mx-4 mb-4 flex flex-none items-center gap-2.5 rounded-2xl border border-(--color-rust-ink)/40 bg-(--color-rust-soft) px-3.5 py-3 text-sm text-(--color-rust-ink)">
+        <Lock size={15} className="shrink-0" />
+        Tu cuenta está bloqueada. Contactá a un administrador para volver a
+        escribir acá.
+      </div>
+    )
+  }
+
   return (
-    <form action={onSubmit} className="border-t border-(--color-line) p-3">
+    <form
+      action={onSubmit}
+      className="mx-4 mb-4 flex-none rounded-2xl border border-(--color-line) bg-(--color-paper-soft) p-3"
+    >
       {error && <p className="mb-2 text-xs text-(--color-rust-ink)">{error}</p>}
       {replyTo && (
         <div className="mb-2">

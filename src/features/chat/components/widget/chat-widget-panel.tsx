@@ -51,6 +51,7 @@ function ChatWidgetConversation({
   conversations,
   currentProfileId,
   currentProfileRole,
+  currentProfileIsBlocked,
   onBack,
   onMinimize,
 }: {
@@ -58,6 +59,8 @@ function ChatWidgetConversation({
   conversations: ChatConversationListItem[]
   currentProfileId: string
   currentProfileRole: UserRole
+  /** Ver `MessageComposer#isBlocked`. */
+  currentProfileIsBlocked: boolean
   onBack: () => void
   onMinimize: () => void
 }) {
@@ -127,17 +130,20 @@ function ChatWidgetConversation({
       </div>
 
       {data == null ? (
-        <div className="flex flex-1 items-center justify-center text-sm text-(--color-ink-faint)">
+        <div className="flex flex-1 items-center justify-center bg-(--color-paper) text-sm text-(--color-ink-faint)">
           Cargando…
         </div>
       ) : (
-        <MessageList
-          conversation={conversation}
-          initialMessages={data.messages}
-          members={data.members}
-          currentProfileId={currentProfileId}
-          currentProfileRole={currentProfileRole}
-        />
+        <div className="flex min-h-0 flex-1 flex-col bg-(--color-paper)">
+          <MessageList
+            conversation={conversation}
+            initialMessages={data.messages}
+            members={data.members}
+            currentProfileId={currentProfileId}
+            currentProfileRole={currentProfileRole}
+            currentProfileIsBlocked={currentProfileIsBlocked}
+          />
+        </div>
       )}
     </div>
   )
@@ -146,6 +152,7 @@ function ChatWidgetConversation({
 export function ChatWidgetPanel({
   currentProfileId,
   currentProfileRole,
+  currentProfileIsBlocked,
   canCreateEveryone,
   conversations,
   candidates,
@@ -156,6 +163,8 @@ export function ChatWidgetPanel({
 }: {
   currentProfileId: string
   currentProfileRole: UserRole
+  /** Ver `MessageComposer#isBlocked`. */
+  currentProfileIsBlocked: boolean
   canCreateEveryone: boolean
   conversations: ChatConversationListItem[]
   candidates: ChatConversationMemberOption[]
@@ -192,7 +201,7 @@ export function ChatWidgetPanel({
       aria-modal="true"
       aria-label="Chat"
       tabIndex={-1}
-      className="fixed right-6 bottom-6 z-40 flex h-[min(560px,calc(100vh-3rem))] w-[376px] max-w-[calc(100vw-3rem)] flex-col overflow-hidden rounded-2xl border border-(--color-line) bg-(--color-paper) shadow-2xl outline-none"
+      className="fixed right-6 bottom-6 z-40 flex h-[min(540px,calc(100vh-3rem))] w-94 max-w-[calc(100vw-3rem)] flex-col overflow-hidden rounded-2xl border border-(--color-line) bg-(--color-paper-soft) shadow-2xl outline-none"
     >
       {/*
         El lado lista queda SIEMPRE montado, oculto por CSS: su `onMessage`
@@ -237,6 +246,7 @@ export function ChatWidgetPanel({
           conversations={conversations}
           currentProfileId={currentProfileId}
           currentProfileRole={currentProfileRole}
+          currentProfileIsBlocked={currentProfileIsBlocked}
           onBack={() => onSelectConversation(null)}
           onMinimize={onMinimize}
         />

@@ -328,7 +328,7 @@ trazó lo más adentro posible, no se convirtió la pantalla entera:
 ```
 components/
 ├── chat-provider.tsx                  # 'use client' — contexto de useChatRealtime, montado en (dashboard)/layout.tsx
-├── chat-screen.tsx                    # servidor — 2 columnas + toggle mobile por `?c=` + panel de detalle superpuesto
+├── chat-screen.tsx                    # servidor — 2-3 columnas (rail/hilo/[detalle a xl]) + toggle mobile por `?c=` + panel de detalle overlay bajo xl
 ├── conversation-detail-panel/
 │   ├── conversation-detail-panel.tsx  # 'use client' — padre dueño del estado: `?info=`, edición inline del nombre
 │   ├── conversation-info-button.tsx   # 'use client' — toggle de `?info=` en el header del hilo
@@ -345,8 +345,8 @@ components/
 │   └── index.ts
 ├── message-timeline/
 │   ├── message-timeline.tsx           # servidor — header + estado vacío sin selección
-│   ├── message-list.tsx               # 'use client' — mensajes en vivo, marca leído, dueño del modal abierto Y de la ficha abierta
-│   ├── message-composer.tsx           # 'use client' — textarea + enviar + botones Evento/Tarea
+│   ├── message-list.tsx               # 'use client' — mensajes en vivo, marca leído, dueño del modal abierto Y de la ficha abierta, separadores de día (`lib/message-day-label.ts`, puro)
+│   ├── message-composer.tsx           # 'use client' — textarea + enviar + botones Evento/Tarea; tarjeta flotante sobre el hilo, aviso propio (sin enviar) si `currentProfileIsBlocked`
 │   ├── message-bubble.tsx             # presentacional — burbuja de texto (+ "convertir en tarea") o ficha
 │   ├── message-card.tsx               # ficha evento/tarea: resuelta (clicable, abre ChatFichaDrawer) o "sin datos" (inerte)
 │   ├── chat-ficha-drawer.tsx          # 'use client' — host de EventQuickDrawer/TaskQuickDrawer de `agenda`, ver "Fichas operables" abajo
@@ -547,11 +547,15 @@ usa estado local porque su conversación activa "no le pertenece" a la URL
 de `/chat`, ver arriba), acá sí hay una URL de la que depender, y
 `shallow: true` evita repetir el fetch de servidor al togglear: los datos
 del panel (roster, fichas) ya viajaron con la página. El mismo elemento
-resuelve mobile y desktop sin un breakpoint nuevo: `absolute inset-0`
-reemplaza por completo la conversación en mobile (el wrapper del hilo ya es
-100% ancho en cuanto hay conversación activa, que es la única situación en
-la que el botón que abre el panel existe) y se angosta a `lg:w-72` con
-`border-l`, superpuesto solo al hilo (no a la lista), a partir de `lg:`.
+resuelve las tres franjas de ancho sin un componente nuevo: `absolute
+inset-0` lo hace overlay a 100% del contenedor hilo+panel por debajo de
+`xl` — reemplaza por completo la conversación en mobile (el wrapper del
+hilo ya es 100% ancho en cuanto hay conversación activa) y tapa solo el
+hilo, nunca la lista, en tablet/desktop angosto — y a partir de `xl`
+(1280px, el punto del rediseño de `chat.dc.html` donde entran las tres
+columnas juntas: rail 290px + hilo + panel 296px sin apretar) deja de ser
+overlay: `xl:static xl:w-74` lo vuelve un hijo flex más del contenedor
+padre, tercera columna real que angosta el hilo en vez de taparlo.
 
 La sección "Miembros" se omite por completo en un directo (sería redundante
 con el header del hilo, que ya nombra a la contraparte) y el lápiz de
@@ -855,8 +859,12 @@ extensión").
   `createChatTask` todavía no aceptan un `replyToMessageId` — falta el
   parámetro y el hilo de UI (composer → `ChatReferenceModal`/
   `ChatCreateModal`) para pasarlo.
-- **Buscador y tabs en el listado**: el prototipo los tiene, esta pasada no
-  (ni en `/chat` ni en el widget).
+- **Buscador en el listado**: el prototipo lo tiene, esta pasada no (ni en
+  `/chat` ni en el widget). El filtro Todos/No leídos/Grupos/Directos del
+  mismo prototipo SÍ se construyó (`conversation-list-live.tsx`, puro
+  client-side sobre las conversaciones ya cargadas, sin tocar la capa de
+  datos) — comparten rail en el prototipo pero son dos piezas
+  independientes.
 - **Salir de una conversación**: `"chat_conversation_members: eliminar"` ya
   lo permite (`member_id = auth.uid()`, creador incluido); falta la action.
   `chat_conversation_summaries` ya exige membresía real
@@ -882,9 +890,14 @@ extensión").
   realtime, o una RPC que toque `chat_messages` al cambiar de estado
   (bloqueada hoy: el `GRANT UPDATE` de `chat_messages` solo concede la
   columna `body`).
-- **Roster con bloqueados marcables**: pendiente de decidir, sin código
-  todavía — ver
-  [DECISIONES.md](../../../docs/DECISIONES.md#2026-09-04--pendiente-de-decidir-el-roster-del-modal-de-chat-muestra-a-los-bloqueados-como-marcables).
+- **Roster con bloqueados marcables**: decisión cerrada — se quedan
+  marcables, ahora con chip "Bloqueado" en `ChatCreateModal` (derivado de
+  `getChatConversationRoster`, sin tocar `queries/`). El widget flotante
+  todavía no lo muestra: su roster sale de
+  `getChatConversationMembersClient`, que no trae `is_blocked` — abrir esa
+  query (o sumar una gemela de `getChatConversationRoster` para el cliente)
+  queda pendiente. Ver
+  [DECISIONES.md](../../../docs/DECISIONES.md#2026-09-08--cierre-el-roster-del-modal-de-chat-muestra-a-los-bloqueados-como-marcables-con-chip-bloqueado).
 - **Referenciar vehículos de China/Oficina**: hoy "Referenciar → Vehículo"
   solo busca en `public.vehicles` (USA) — ver "Límite conocido" en
   "Referenciar un vehículo/lead/cotización" más arriba.

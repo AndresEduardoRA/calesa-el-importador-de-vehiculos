@@ -95,12 +95,15 @@ export function ConversationDetailPanel({
   return (
     <div
       className={cn(
-        // Mobile: toma toda la pantalla del hilo (que ya ES pantalla
-        // completa en mobile en cuanto hay conversación activa — este
-        // botón solo existe dentro de MessageTimeline). Desktop: se angosta
-        // a una franja superpuesta solo sobre el hilo, no sobre la lista.
-        'absolute inset-0 z-20 flex min-h-0 flex-col border-(--color-line) bg-(--color-surface)',
-        'lg:inset-y-0 lg:left-auto lg:right-0 lg:w-72 lg:border-l',
+        // Por debajo de `xl` (mobile incluido, donde el hilo ya ES pantalla
+        // completa en cuanto hay conversación activa — este botón solo
+        // existe dentro de MessageTimeline): overlay a 100% del contenedor
+        // hilo+panel, nunca comprime la columna de al lado.
+        'absolute inset-0 z-20 flex min-h-0 flex-col border-(--color-line) bg-(--color-paper-soft)',
+        // `xl` y en adelante: dejar de ser overlay y volverse un hijo flex
+        // más — tercera columna real de 296px (el mockup), el hilo se
+        // angosta solo porque su contenedor padre es `flex`.
+        'xl:static xl:inset-auto xl:w-74 xl:shrink-0 xl:border-l',
       )}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">

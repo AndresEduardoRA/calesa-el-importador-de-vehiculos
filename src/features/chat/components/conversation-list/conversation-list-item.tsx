@@ -62,7 +62,7 @@ export function ConversationListItem({
     <Link
       href={`/chat?c=${conversation.id}`}
       className={cn(
-        'flex items-center gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-(--color-surface-2)',
+        'relative flex items-center gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-(--color-surface-2)',
         active && 'bg-(--color-surface-2)',
       )}
       {...(onSelect
@@ -74,6 +74,12 @@ export function ConversationListItem({
           }
         : {})}
     >
+      {active && (
+        <span
+          aria-hidden
+          className="absolute top-2.5 bottom-2.5 left-0 w-0.5 rounded-r-sm bg-(--color-copper)"
+        />
+      )}
       <span
         className={cn(
           'flex h-9 w-9 shrink-0 items-center justify-center text-xs font-bold bg-copper-soft text-(--color-copper-dark)',

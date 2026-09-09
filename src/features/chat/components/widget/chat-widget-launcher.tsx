@@ -63,11 +63,14 @@ function useIsDesktopViewport(): boolean {
 export function ChatWidgetLauncher({
   currentProfileId,
   currentProfileRole,
+  currentProfileIsBlocked,
   canCreateEveryone,
 }: {
   currentProfileId: string
   /** Para el gate de permisos de `ChatFichaDrawer`, ver `MessageTimeline`. */
   currentProfileRole: UserRole
+  /** Ver `MessageComposer#isBlocked`. */
+  currentProfileIsBlocked: boolean
   canCreateEveryone: boolean
 }) {
   const pathname = usePathname()
@@ -153,6 +156,7 @@ export function ChatWidgetLauncher({
     <ChatWidgetPanel
       currentProfileId={currentProfileId}
       currentProfileRole={currentProfileRole}
+      currentProfileIsBlocked={currentProfileIsBlocked}
       canCreateEveryone={canCreateEveryone}
       conversations={conversations}
       candidates={candidates}

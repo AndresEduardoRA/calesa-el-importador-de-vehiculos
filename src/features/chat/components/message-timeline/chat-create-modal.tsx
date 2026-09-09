@@ -268,7 +268,14 @@ export function ChatCreateModal({
                           <span className="h-1.5 w-2 -rotate-45 border-b-2 border-l-2 border-white" />
                         )}
                       </span>
-                      {m.full_name}
+                      <span className="min-w-0 flex-1 truncate">
+                        {m.full_name}
+                      </span>
+                      {m.is_blocked && (
+                        <span className="badge badge-rust shrink-0 text-[10px]">
+                          Bloqueado
+                        </span>
+                      )}
                     </label>
                   )
                 })
@@ -298,7 +305,10 @@ export function ChatCreateModal({
         ) : (
           <Field label="Para quién">
             <div className="space-y-1.5 rounded-lg border border-(--color-line) p-3">
-              {[{ id: SOLO_YO, full_name: 'Solo yo' }, ...members].map((m) => {
+              {[
+                { id: SOLO_YO, full_name: 'Solo yo', is_blocked: false },
+                ...members,
+              ].map((m) => {
                 const checked = assigneeChoice === m.id
                 return (
                   <label
@@ -325,7 +335,14 @@ export function ChatCreateModal({
                         <span className="h-1.5 w-1.5 rounded-full bg-(--color-copper)" />
                       )}
                     </span>
-                    {m.full_name}
+                    <span className="min-w-0 flex-1 truncate">
+                      {m.full_name}
+                    </span>
+                    {m.is_blocked && (
+                      <span className="badge badge-rust shrink-0 text-[10px]">
+                        Bloqueado
+                      </span>
+                    )}
                   </label>
                 )
               })}

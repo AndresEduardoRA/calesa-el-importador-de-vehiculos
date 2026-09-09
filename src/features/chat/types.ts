@@ -19,6 +19,15 @@ export type ChatConversationListItem = ChatConversationSummary & {
 export interface ChatConversationMemberOption {
   id: string
   full_name: string
+  /**
+   * Omitido = desconocido (fuente sin esa columna, como
+   * `getChatConversationMembers`/`Client`, sin cambios este round — ver
+   * DECISIONES.md 2026-09-08). `/chat` SÍ lo trae, derivado de
+   * `getChatConversationRoster` en `page.tsx`. `ChatCreateModal` lo trata
+   * igual que `false` cuando falta: sigue siendo marcable, solo no muestra
+   * el chip "Bloqueado" — nunca deja de ofrecer la opción por esto.
+   */
+  is_blocked?: boolean
 }
 
 /**

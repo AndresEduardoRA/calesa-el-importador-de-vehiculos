@@ -100,6 +100,7 @@ export default async function AppLayout({
             <ChatWidgetLauncher
               currentProfileId={profile.id}
               currentProfileRole={profile.role}
+              currentProfileIsBlocked={profile.is_blocked}
               canCreateEveryone={canCreateEveryoneChat}
             />
           </ChatProvider>

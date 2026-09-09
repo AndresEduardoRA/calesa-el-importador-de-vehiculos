@@ -986,3 +986,45 @@ No se tocó `--color-ink-faint` (823 usos con fallo de contraste en claro,
 tarea aparte — ver `2026-09-05`). No se migró ninguna pantalla existente a
 los tokens nuevos ni se tocaron los mockups: esta entrada solo agrega y
 documenta.
+
+## 2026-09-08 — Cierre: el roster del modal de chat muestra a los bloqueados como marcables, con chip "Bloqueado"
+
+Cierra la decisión dejada pendiente en
+`2026-09-04 — Pendiente de decidir` (arriba). Se tomó el camino (A) de los
+dos que quedaron anotados — **dejarlo así**, un bloqueado sigue siendo
+marcable como destinatario de evento o responsable de tarea en
+`ChatCreateModal` — y se lo completa con la mitad visual que faltaba: el
+mockup del rediseño (`chat.dc.html`, roster de `EQUIPO`) muestra a un
+bloqueado en la lista con un chip "Bloqueado" en vez de dejarlo
+indistinguible de cualquier otro miembro. (B) — que la RPC ignore
+bloqueados al contar "todos" y el roster los filtre — sigue sin tomarse:
+cambiar el criterio de `visibility` no es un cambio de UI y el prompt del
+rediseño fue explícito en no tocar `queries/`/`actions/`/RLS.
+
+**Por qué el chip no necesitó abrir `getChatConversationMembers`**: esa
+query (y su gemela `Client` del widget) sigue exactamente igual — el
+prompt del rediseño prohibió tocar `queries/`/`actions/` sin excepción, y
+agregar `is_blocked` a su `SELECT` habría sido justamente eso.
+`getChatConversationRoster` (sin cambios tampoco, ya traía
+`is_blocked`/`is_active`/`role` para el panel de detalle) resultó ser el
+mismo conjunto de filas que `getChatConversationMembers` — la membresía
+completa de la conversación — así que `src/app/(dashboard)/chat/page.tsx`
+(una ruta, no una query) dejó de llamar a `getChatConversationMembers` y en
+su lugar deriva `members` filtrando `roster` para excluir a quien pide.
+Cero SQL nuevo, cero fila pedida dos veces — la única query menos que se
+ejecuta por render. `getChatConversationMembers`/`Client` quedan
+exportadas sin cambios (el widget flotante las sigue usando tal cual, ver
+abajo).
+
+**Asimetría aceptada entre `/chat` y el widget**: el widget flotante
+(`chat-widget-panel.tsx`) sigue pidiendo el roster de `ChatCreateModal` vía
+`getChatConversationMembersClient` (sin `is_blocked` en su `SELECT`,
+tampoco tocado) — no hay, dentro del widget, un fetch de roster completo
+ya resuelto del que derivar el enriquecido gratis como en `/chat`, y crear
+uno nuevo (una `getChatConversationRosterClient`) sí sería una función
+nueva dentro de `queries/`, fuera de alcance de un prompt de rediseño
+visual. `ChatConversationMemberOption['is_blocked']` quedó **opcional** a
+propósito: `ChatCreateModal` trata "ausente" igual que `false` (sigue
+marcable, solo sin el chip) — el widget no deja de ofrecer la opción, solo
+no muestra la distinción visual todavía. Queda anotado como punto de
+extensión en el README de `chat`.
