@@ -10,11 +10,18 @@ import type { OwnerMarginsData } from '../queries/owner-margins'
 
 /**
  * Los dos bloques propios del dueño: cerrados del mes y plata comprometida.
- * Ninguno tiene página propia (no hay listado de ventas ni de gastos en la
- * app), así que sus drawers no llevan pie y el detalle ampliado vive adentro
- * — igual que antes del rediseño del mockup, solo que ahora en un contenedor
- * flex (`flex:1 1 …`) en vez de columnas de grid fijas, para reflowear sin
- * scroll horizontal en pantallas angostas.
+ * Van en un contenedor flex (`flex:1 1 …`) en vez de columnas de grid fijas,
+ * para reflowear sin scroll horizontal en pantallas angostas.
+ *
+ * **Los dos ya tienen página propia: `/finanzas`.** Hasta que existió, el
+ * detalle ampliado vivía únicamente dentro del drawer porque no había listado
+ * de ventas ni de gastos en la app. Ahora sí lo hay, y los drawers llevan pie
+ * hacia allá en vez de ser el único lugar donde el desglose existe: la cifra de
+ * un vistazo se queda acá —es el inicio del dueño y su titular lidera con la
+ * plata— y el detalle tiene un solo dueño. Cambiar el número de esta sección
+ * sigue siendo cambiar `getOwnerMargins`/`getOwnerCommittedMoney`, que son las
+ * **mismas** funciones que consume `/finanzas`: no hay dos definiciones que
+ * puedan derivar, solo dos superficies que muestran una.
  */
 export function FinanceCards({
   margins,
@@ -112,7 +119,11 @@ export function FinanceCards({
       )}
 
       {margins.hasMarginAccess && (
-        <SectionDrawer id="margenes" title={`Cerrados de ${label}`}>
+        <SectionDrawer
+          id="margenes"
+          title={`Cerrados de ${label}`}
+          href="/finanzas"
+        >
           <OwnerMarginsDetail
             rows={margins.rows}
             label={label}
@@ -124,7 +135,12 @@ export function FinanceCards({
       )}
 
       {committed.hasAccess && (
-        <SectionDrawer id="comprometida" title="Plata comprometida" size="xl">
+        <SectionDrawer
+          id="comprometida"
+          title="Plata comprometida"
+          size="xl"
+          href="/finanzas?panel=comprometida"
+        >
           <OwnerCommittedDetail data={committed} />
         </SectionDrawer>
       )}

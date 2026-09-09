@@ -3,7 +3,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import { getVehicleMargin } from '@/features/vehiculos/queries/vehicle-margin'
-import { currentBoliviaMonth } from '../lib/bolivia-month'
+import { boliviaMonthRange, currentBoliviaMonth } from '../lib/bolivia-month'
 
 /**
  * Un vehículo cerrado (con venta registrada) en el mes, con sus números de
@@ -32,7 +32,7 @@ export interface ClosedSaleMargin {
 
 export interface OwnerMarginsData {
   rows: ClosedSaleMargin[]
-  /** `'YYYY-MM'` del mes en curso en hora Bolivia. */
+  /** `'YYYY-MM'` del mes consultado, en hora Bolivia. */
   month: string
   /** Suma de los `marginUsd` NO nulos. */
   totalMarginUsd: number
@@ -82,7 +82,7 @@ async function inBatches<T, R>(
 }
 
 /**
- * Vehículos con venta registrada en el mes en curso, con cotizado, costo real,
+ * Vehículos con venta registrada en un mes, con cotizado, costo real,
  * desviación presupuestaria y margen real.
  *
  * **Los números salen del RPC `get_vehicle_margin`, no de una fórmula propia.**
@@ -95,10 +95,16 @@ async function inBatches<T, R>(
  * exige ese permiso, vive únicamente dentro del RPC. Acá el N está acotado por
  * las ventas de un mes, que son pocas por naturaleza.
  *
- * El corte del mes es de calendario Bolivia (`currentBoliviaMonth`), no UTC.
+ * El corte del mes es de calendario Bolivia, no UTC. `month` (`'YYYY-MM'`) es
+ * el único parámetro y por defecto es el mes en curso: el panel de inicio lo
+ * omite y `/finanzas` lo pasa para poder mirar meses cerrados y armar la serie
+ * de ganancia. **La fórmula no cambia con el parámetro** — sigue siendo la del
+ * RPC, solo se mueve la ventana de `sale_date`.
  */
-export async function getOwnerMargins(): Promise<OwnerMarginsData> {
-  const { month, monthStart, nextMonthStart } = currentBoliviaMonth()
+export async function getOwnerMargins(
+  month: string = currentBoliviaMonth().month,
+): Promise<OwnerMarginsData> {
+  const { monthStart, nextMonthStart } = boliviaMonthRange(month)
 
   const empty: OwnerMarginsData = {
     rows: [],

@@ -347,6 +347,7 @@ componentes principales, dependencias y puntos de extensión.
 | [`configuracion`](src/features/configuracion/README.md)   | Ajustes del cotizador, estados, fiscal, transporte, puertos, equipo (roles/bloqueo)                              |
 | [`contactos`](src/features/contactos/README.md)           | Directorio de empresas/personas de logística (navieras, despachantes, talleres...)                               |
 | [`dashboard`](src/features/dashboard/README.md)           | Inicio por rol (asesor/admin/dueño)                                                                              |
+| [`finanzas`](src/features/finanzas/README.md)             | `/finanzas`: resultado, costos y cobranza del mes — **la única ruta exclusiva del dueño**                        |
 | [`notificaciones`](src/features/notificaciones/README.md) | Campanita + listado + realtime + push                                                                            |
 | [`chat`](src/features/chat/README.md)                     | Chat interno: conversaciones directas/grupales, mensajes en vivo por realtime y fichas de evento/tarea embebidas |
 | [`agenda`](src/features/agenda/README.md)                 | Eventos/recordatorios                                                                                            |

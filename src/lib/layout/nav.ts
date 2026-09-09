@@ -12,6 +12,7 @@ import {
   Ship,
   Building2,
   MessageCircle,
+  Wallet,
 } from 'lucide-react'
 import type { PermissionKey } from '@/types/database'
 
@@ -166,6 +167,18 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         label: 'Agenda',
         icon: CalendarDays,
         roles: ['admin', 'owner'],
+      },
+      {
+        // ⚠ El PRIMER item exclusivo del dueño. Todos los demás items
+        // "administrativos" son admin+owner; este no, y el filtro por
+        // perspectiva de `visibleNav` no es lo que lo protege: la página
+        // repite el chequeo contra el rol REAL y redirige
+        // (`app/(dashboard)/finanzas/page.tsx`). Esconder el link nunca fue
+        // control de acceso — acá es la primera vez que la diferencia importa.
+        href: '/finanzas',
+        label: 'Finanzas',
+        icon: Wallet,
+        roles: ['owner'],
       },
       {
         href: '/actividad',

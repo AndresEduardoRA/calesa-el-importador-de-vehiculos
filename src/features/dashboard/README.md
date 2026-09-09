@@ -26,7 +26,7 @@ dashboard/
 │   └── owner-committed.ts            # getOwnerCommittedMoney: plata comprometida (proxy) + desglose
 ├── lib/
 │   ├── reminder-bucket.ts            # reminderBucket: vencido/hoy/próximo (hora Bolivia)
-│   ├── bolivia-month.ts              # currentBoliviaMonth + monthLabel: mes en curso en La Paz
+│   ├── bolivia-month.ts              # aritmética de meses en La Paz (shiftMonth, rangos, etiquetas)
 │   ├── admin-work-queue.ts           # buildAdminWorkQueue: REGLA DE DEDUPLICACIÓN de los 3 bloques
 │   └── admin-alert-display.ts        # etiquetas de señal + hrefs de los CTA (puro)
 ├── components/
@@ -99,11 +99,18 @@ y alertas es **el mismo componente de la sección** sin recorte de alto
 implementación.
 
 Las tres secciones de operación tienen página propia (`/logistica`) y por eso el
-drawer lleva el pie "Ver más detalles". Los dos bloques de plata del dueño **no
-tienen página** —no existe un listado de ventas ni de gastos en la app—, así que
-su drawer no lleva pie y muestra el detalle ampliado adentro, con `ListSearch` +
-`SimplePagination` filtrando **en memoria** sobre lo que ya llegó por props. Las
-columnas de márgenes viven en `owner-margin-columns.tsx` y el total en
+drawer lleva el pie "Ver más detalles". Los dos bloques de plata del dueño
+**también la tienen desde que existe `/finanzas`**: sus drawers apuntan a
+`/finanzas` y `/finanzas?panel=comprometida`. Hasta entonces no había listado de
+ventas ni de gastos en la app y el desglose vivía únicamente adentro del drawer;
+ahora la cifra de un vistazo se queda acá —es el inicio del dueño y su titular
+lidera con la plata— y el detalle tiene un solo dueño. No hay riesgo de deriva:
+`/finanzas` consume **las mismas** `getOwnerMargins`/`getOwnerCommittedMoney`,
+no una segunda definición.
+
+El detalle ampliado sigue montado adentro del drawer (con `ListSearch` +
+`SimplePagination` filtrando **en memoria** sobre lo que ya llegó por props), y
+las columnas de márgenes viven en `owner-margin-columns.tsx` y el total en
 `owner-margins-summary.tsx` justamente para que la sección y el drawer no puedan
 desincronizarse.
 
@@ -243,9 +250,12 @@ Owner ve **lo mismo que admin** (`OperationsPanel`, el mismo componente, no una
 reimplementación) **más dos bloques propios**. Los que tenía antes —"Vehículos
 recientes" e "Inventario por estado"— salieron.
 
-- **`queries/owner-margins.ts`** — `getOwnerMargins()`: los vehículos con venta
-  registrada en el **mes en curso**, con cotizado, costo real, desviación y
-  margen.
+- **`queries/owner-margins.ts`** — `getOwnerMargins(month?)`: los vehículos con
+  venta registrada en un mes —por defecto el **mes en curso**, que es como lo
+  llama este panel—, con cotizado, costo real, desviación y margen. El
+  parámetro lo usa `/finanzas` para mirar meses cerrados y armar su serie de
+  ganancia; **la fórmula no cambia con él**, solo se mueve la ventana de
+  `sale_date`.
 
   **Los montos salen del RPC `get_vehicle_margin`, no de una fórmula propia**:
   se reusa `getVehicleMargin()` de `vehiculos/queries/vehicle-margin.ts` tal
@@ -298,8 +308,10 @@ recientes" e "Inventario por estado"— salieron.
   real con la perspectiva simulada — es restricción de UI; el candado real sigue
   siendo la RLS y el gate interno del RPC.
 
-- **`lib/bolivia-month.ts`** — `currentBoliviaMonth()` deriva el rango del mes
-  de `boliviaToday()` y avanza el mes con **aritmética de enteros sobre el
+- **`lib/bolivia-month.ts`** — es el **único dueño de la aritmética de meses**
+  del repo: `shiftMonth`, `boliviaMonthRange`, `monthsEndingAt`, `monthLabel` y
+  `shortMonthLabel`, más `currentBoliviaMonth()`, que deriva el rango del mes de
+  `boliviaToday()`. Todo avanza el mes con **aritmética de enteros sobre el
   string**, no con `Date` (ni con `parseDateOnly`, que usa los componentes
   locales del _servidor_). Como `sales.sale_date` es una columna `date`, el
   filtro compara `YYYY-MM-DD` contra `YYYY-MM-DD`: exacto, sin zona en juego.
