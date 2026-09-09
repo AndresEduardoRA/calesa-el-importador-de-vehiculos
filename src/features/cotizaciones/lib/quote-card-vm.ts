@@ -72,16 +72,30 @@ function sumBaseCosts(quote: QuoteDetail): number {
  * elegía entre 4 `computed_*` con un ternario propio (`quote-card.tsx:
  * 185-213`). Mismo fallback `?? 0` que ya usa `quote-appraisal.ts:194-197`
  * para NULL/no-calculado, no uno nuevo.
+ *
+ * `amountBob` sigue la MISMA regla que ya aplican el drawer del listado
+ * (`quote-appraisal.ts` → `resumen-tab.tsx`: `{appraisal.showBob && …}`) y
+ * `lib/export-data.ts` (las tres tarjetas de exportación, vía
+ * `showBob: quote.show_bob`): se muestra si `show_bob` es `true`, sin
+ * condicionarlo al modo. `computed_total_bob` es EL MISMO NÚMERO en los
+ * cuatro modos —"Lo que NO cambia" en `formula-exchange-legend.tsx`—, así que
+ * no hay un "Bs oficial" distinto que resolver en modo `official`: es el
+ * mismo total que en `blue`/`unified`/`both`. Antes acá `amountBob` sólo se
+ * mostraba en modo `both`, ignorando `show_bob` — eso dejaba a China (que
+ * desde que el default es por origen nunca tiene `'both'`) sin Bs en la
+ * tarjeta aunque `quote_show_bob_china` fuera `true`, mientras el drawer y el
+ * export de esa misma cotización sí los mostraban.
  */
 function resolvePrimaryPrice(
   quote: QuoteDetail,
   resolvedExchangeMode: ExchangeMode,
 ): { amountUsd: number; label: string | null; amountBob: number | null } {
+  const amountBob = quote.show_bob ? (quote.computed_total_bob ?? 0) : null
   if (resolvedExchangeMode === 'official') {
     return {
       amountUsd: quote.computed_total_usd ?? 0,
       label: 'Oficial',
-      amountBob: null,
+      amountBob,
     }
   }
   return {
@@ -92,8 +106,7 @@ function resolvePrimaryPrice(
         : resolvedExchangeMode === 'unified'
           ? 'Unificado'
           : null,
-    amountBob:
-      resolvedExchangeMode === 'both' ? (quote.computed_total_bob ?? 0) : null,
+    amountBob,
   }
 }
 

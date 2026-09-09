@@ -221,7 +221,7 @@ describe('toQuoteCardVM — price (montos y spread)', () => {
     })
   })
 
-  it('exchange_mode "official": primary es computed_total_usd con label "Oficial"', () => {
+  it('exchange_mode "official": primary es computed_total_usd con label "Oficial", sin Bs (show_bob false)', () => {
     const vm = toQuoteCardVM(
       baseQuote(),
       baseCtx({ resolvedExchangeMode: 'official' }),
@@ -234,7 +234,7 @@ describe('toQuoteCardVM — price (montos y spread)', () => {
     expect(vm.price.spreadPercent).toBeCloseTo(-30.42, 1)
   })
 
-  it('exchange_mode "blue": primary es computed_total_usd_blue con label "Paralelo"', () => {
+  it('exchange_mode "blue": primary es computed_total_usd_blue con label "Paralelo", sin Bs (show_bob false)', () => {
     const vm = toQuoteCardVM(
       baseQuote(),
       baseCtx({ resolvedExchangeMode: 'blue' }),
@@ -247,7 +247,7 @@ describe('toQuoteCardVM — price (montos y spread)', () => {
     expect(vm.price.spreadPercent).toBeCloseTo(-30.42, 1)
   })
 
-  it('exchange_mode "unified": primary es computed_total_usd_blue con label "Unificado"', () => {
+  it('exchange_mode "unified": primary es computed_total_usd_blue con label "Unificado", sin Bs (show_bob false)', () => {
     const vm = toQuoteCardVM(
       baseQuote(),
       baseCtx({ resolvedExchangeMode: 'unified' }),
@@ -259,9 +259,9 @@ describe('toQuoteCardVM — price (montos y spread)', () => {
     })
   })
 
-  it('exchange_mode "both": primary usa el total blue sin label, más el bob secundario', () => {
+  it('exchange_mode "both": primary usa el total blue sin label, más el bob secundario cuando show_bob es true', () => {
     const vm = toQuoteCardVM(
-      baseQuote(),
+      baseQuote({ show_bob: true }),
       baseCtx({ resolvedExchangeMode: 'both' }),
     )
     expect(vm.price.primary).toEqual({
@@ -269,6 +269,37 @@ describe('toQuoteCardVM — price (montos y spread)', () => {
       label: null,
       amountBob: 34790,
     })
+  })
+
+  it('exchange_mode "both" con show_bob false: sin el bob secundario (antes se mostraba igual, ignorando show_bob)', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ show_bob: false }),
+      baseCtx({ resolvedExchangeMode: 'both' }),
+    )
+    expect(vm.price.primary.amountBob).toBeNull()
+  })
+
+  it('show_bob gobierna el Bs en TODOS los modos, no sólo "both" — mismo criterio que el drawer y el export (amountBob es siempre computed_total_bob, el mismo número en los cuatro modos)', () => {
+    const quote = baseQuote({ show_bob: true, computed_total_bob: 34790 })
+    for (const mode of ['official', 'blue', 'unified', 'both'] as const) {
+      const vm = toQuoteCardVM(quote, baseCtx({ resolvedExchangeMode: mode }))
+      expect(vm.price.primary.amountBob).toBe(34790)
+    }
+  })
+
+  it('China con show_bob true en modo "blue" o "unified" (los únicos válidos ahí desde que el default es por origen): la tarjeta muestra Bs', () => {
+    const chinaQuote = baseQuote({
+      import_source: 'china',
+      show_bob: true,
+      computed_total_bob: 34790,
+    })
+    for (const mode of ['blue', 'unified'] as const) {
+      const vm = toQuoteCardVM(
+        chinaQuote,
+        baseCtx({ resolvedExchangeMode: mode }),
+      )
+      expect(vm.price.primary.amountBob).toBe(34790)
+    }
   })
 
   it('spreadPercent es null cuando blue_dollar es 0 (nunca se registró tasa paralela)', () => {
