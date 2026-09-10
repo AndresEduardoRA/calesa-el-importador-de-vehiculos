@@ -249,6 +249,35 @@ serializar siempre con `serializeDateOnly`, nunca con
    tiene dos write-paths independientes que dejar consistentes entre sí, y
    su lectura llega hasta una pantalla de cliente externo.
 
+**Cerrado (2026-09-09)**: los 11 sitios `type="date"` (9 archivos) están
+migrados a `DateTimePicker mode="date"` (`src/components/ui/date-time-picker.tsx`).
+El componente ganó el mismo doble modo que ya tenía `SegmentedControl`:
+controlado (`value`/`onChange`), o no controlado (`name`+`defaultValue`,
+emite un `<input type="hidden">` sincronizado) para los formularios que
+leen `new FormData(form)` — así ninguna server action cambió de contrato,
+todas siguen recibiendo el mismo string `"YYYY-MM-DD"` de siempre. De paso
+se corrigió un recorte real del popover al abrirse dentro de un `Modal`
+(`overflow-y-auto`/`overflow-hidden`): pasó de `position: absolute` dentro
+del árbol a un portal a `document.body` con `position: fixed`, mismo patrón
+que ya usaba `country-dial-code-select.tsx`.
+
+Para `shipments.departure_at`/`eta`/`arrived_at` (paso 6) se tomó la
+**opción de menor cambio**: anclar el día elegido a medianoche de Bolivia.
+El write-path ya lo hacía desde el commit `91a0e0a` (`parseShipmentFields`
+con `boliviaMidnightISO`); ahora la UI lee ese mismo criterio de vuelta con
+`boliviaDateKey()` antes de sembrar el picker, en vez del `.slice(0,10)`
+anterior. No se migró a `mode="datetime"` con zona horaria explícita — esa
+alternativa más ambiciosa (capturar la hora real de zarpe/ETA/arribo) sigue
+disponible para más adelante, sin que este cambio la bloquee.
+
+Quedan **abiertos, fuera de este cambio** (documentados en `docs/PLAN.md`,
+no tocados a propósito): los 4 hallazgos colaterales de §3.1 (orden sin
+`COALESCE` en `vehicles-list.ts:182`; `notify_customs_tax_due()` sin
+`p_today`; `parseLocalInput`/`toLocalInputValue` duplicados en agenda;
+`parseDateOnly` privada de `filter-params.ts`), el bug de
+`notify_shipment_eta_due()`, y el backfill de las filas de `shipments` ya
+guardadas con el día corrido (pregunta abierta de §7, sigue sin resolver).
+
 ## 7. Preguntas abiertas
 
 - **Shipments, opción A vs. B (§6, paso 6)**: ¿alcanza con anclar el día

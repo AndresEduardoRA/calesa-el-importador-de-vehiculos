@@ -4,8 +4,10 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Ban, Eye, Loader2, Plus, ReceiptText } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { InvoicePreviewModal } from '@/features/cotizaciones/components/invoice-preview-modal'
 import { fmtBob, fmtUsd } from '@/lib/utils'
+import { boliviaToday, parseDateOnly, serializeDateOnly } from '@/lib/dates'
 import type { QuoteInvoiceRow } from '@/features/cotizaciones/queries/quote-invoices.client'
 import {
   issueInvoice,
@@ -221,6 +223,9 @@ function IssueModal({
     : (quote.computed_total_usd_blue ?? quote.computed_total_usd ?? 0)
   const tc = usaOficial ? quote.official_dollar : quote.blue_dollar
 
+  const [issuedAt, setIssuedAt] = useState<Date | null>(() =>
+    parseDateOnly(boliviaToday()),
+  )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -254,7 +259,7 @@ function IssueModal({
       amount_usd: amount,
       amount_bob: num('amount_bob'),
       exchange_rate: num('exchange_rate'),
-      issued_at: str('issued_at'),
+      issued_at: issuedAt ? serializeDateOnly(issuedAt) : null,
       notes: str('notes'),
     }).catch((e: unknown) => ({
       error: e instanceof Error ? e.message : 'Error al emitir.',
@@ -300,15 +305,11 @@ function IssueModal({
             />
           </div>
           <div>
-            <label className="label" htmlFor="issued_at">
-              Fecha
-            </label>
-            <input
-              id="issued_at"
-              name="issued_at"
-              type="date"
-              className="input"
-              defaultValue={new Date().toISOString().slice(0, 10)}
+            <label className="label">Fecha</label>
+            <DateTimePicker
+              mode="date"
+              value={issuedAt}
+              onChange={setIssuedAt}
             />
           </div>
           <div>

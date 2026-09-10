@@ -6,7 +6,8 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
-import { boliviaToday } from '@/lib/dates'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
+import { boliviaToday, parseDateOnly, serializeDateOnly } from '@/lib/dates'
 import {
   allocateCustomsExpense,
   registerCustomsTaxPayment,
@@ -72,7 +73,9 @@ export function AllocateExpenseModal({
   const [totalAmount, setTotalAmount] = useState('')
   const [currency, setCurrency] = useState<'usd' | 'bob'>('usd')
   const [exchangeRate, setExchangeRate] = useState('')
-  const [expenseDate, setExpenseDate] = useState(boliviaToday())
+  const [expenseDate, setExpenseDate] = useState<Date | null>(() =>
+    parseDateOnly(boliviaToday()),
+  )
   const [expenseCategoryId, setExpenseCategoryId] = useState(
     isTributos
       ? TRIBUTOS_EXPENSE_CATEGORY_ID
@@ -129,7 +132,9 @@ export function AllocateExpenseModal({
       contactCompanyId,
       currency,
       exchangeRateApplied: currency === 'bob' ? Number(exchangeRate) : null,
-      expenseDate,
+      expenseDate: expenseDate
+        ? serializeDateOnly(expenseDate)
+        : boliviaToday(),
       targetTotal: total,
     }
 
@@ -277,11 +282,10 @@ export function AllocateExpenseModal({
             />
           </Field>
           <Field label={isTributos ? 'Fecha de pago' : 'Fecha'}>
-            <input
-              type="date"
+            <DateTimePicker
+              mode="date"
               value={expenseDate}
-              onChange={(e) => setExpenseDate(e.target.value)}
-              className="input"
+              onChange={setExpenseDate}
             />
           </Field>
         </div>

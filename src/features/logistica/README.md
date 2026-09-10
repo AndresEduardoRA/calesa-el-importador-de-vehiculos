@@ -826,6 +826,28 @@ barra de embarques como `toolbar`, y `bulk-state-change-modal.tsx`/
   compartida más allá del patrón visual `Row`+badge+botón "Editar", que ya
   es lo bastante chico (~30 líneas) como para que extraerlo sea más
   indirección que ahorro.
+- **Los campos de fecha de ambos modales usan `DateTimePicker mode="date"`**
+  (`@/components/ui/date-time-picker`), no `<input type="date">` — el
+  componente ganó un modo no controlado (`name` + `defaultValue`, emite un
+  `<input type="hidden">` sincronizado, mismo patrón que `SegmentedControl`)
+  justo para poder vivir dentro de un `<form action={submit}>` leído con
+  `new FormData(form)` sin cambiar las actions. `accepted_at`/`tax_due_date`
+  (columnas `date`) siembran el picker con `parseDateOnly(...)` directo. Los
+  3 de `shipment-form-modal.tsx` (`departure_at`/`eta`/`arrived_at`, columnas
+  **timestamptz** ancladas a medianoche Bolivia desde el commit que fija
+  `parseShipmentFields`) siembran con `parseDateOnly(boliviaDateKey(iso))` —
+  `boliviaDateKey()` primero, para leer el día en zona Bolivia y no el día
+  UTC crudo del ISO guardado. Serializar siempre con `serializeDateOnly`
+  (nunca `.toISOString().slice(0,10)`): las actions siguen esperando el
+  mismo string `"YYYY-MM-DD"` de siempre, cero cambios ahí.
+- El campo "Fecha"/"Fecha de pago" de `allocate-expense-modal.tsx` y
+  `prorate-freight-modal.tsx` es el mismo `DateTimePicker`, pero en modo
+  **controlado** (`value`/`onChange` sobre un `Date | null` en `useState`):
+  estos dos modales ya llaman a la server action como función directa
+  (`allocateCustomsExpense`/`registerCustomsTaxPayment`/
+  `prorateShipmentFreight`), no leen `FormData`, así que no necesitan el
+  modo no controlado — el `submit()` de cada uno convierte con
+  `serializeDateOnly` recién al armar `fields.expenseDate`.
 
 ## Embarques
 

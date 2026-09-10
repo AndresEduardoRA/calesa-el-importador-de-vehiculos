@@ -6,6 +6,8 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
+import { parseDateOnly } from '@/lib/dates'
 import type { ActionResult, CustomsDeclarationDetail } from '../types'
 
 const AFORO_OPTIONS: { value: string; label: string }[] = [
@@ -96,19 +98,17 @@ export function CustomsDeclarationFormModal({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Fecha de aceptación">
-            <input
+            <DateTimePicker
+              mode="date"
               name="accepted_at"
-              type="date"
-              defaultValue={declaration?.acceptedAt?.slice(0, 10) ?? ''}
-              className="input"
+              defaultValue={parseDateOnly(declaration?.acceptedAt ?? null)}
             />
           </Field>
           <Field label="Plazo de pago de tributos">
-            <input
+            <DateTimePicker
+              mode="date"
               name="tax_due_date"
-              type="date"
-              defaultValue={declaration?.taxDueDate?.slice(0, 10) ?? ''}
-              className="input"
+              defaultValue={parseDateOnly(declaration?.taxDueDate ?? null)}
             />
           </Field>
         </div>

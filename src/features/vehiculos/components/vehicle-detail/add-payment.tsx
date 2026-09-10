@@ -6,7 +6,8 @@ import { Plus, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
-import { boliviaToday } from '@/lib/dates'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
+import { boliviaToday, parseDateOnly } from '@/lib/dates'
 import type { ActionResult } from '@/features/vehiculos/types'
 
 export function AddPayment({
@@ -82,11 +83,10 @@ export function AddPayment({
               </select>
             </Field>
             <Field label="Fecha">
-              <input
+              <DateTimePicker
+                mode="date"
                 name="payment_date"
-                type="date"
-                className="input"
-                defaultValue={boliviaToday()}
+                defaultValue={parseDateOnly(boliviaToday())}
               />
             </Field>
           </div>

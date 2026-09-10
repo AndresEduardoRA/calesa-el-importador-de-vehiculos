@@ -5,7 +5,8 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
-import { boliviaToday } from '@/lib/dates'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
+import { boliviaToday, parseDateOnly } from '@/lib/dates'
 import type { ActionResult } from '@/features/vehiculos/types'
 import type { VehicleExpenseRow } from '@/features/vehiculos/queries/vehicle-logistics'
 import type { ExpenseCategory } from '@/types/database'
@@ -160,11 +161,12 @@ export function ExpenseFormModal({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Fecha">
-            <input
+            <DateTimePicker
+              mode="date"
               name="expense_date"
-              type="date"
-              className="input"
-              defaultValue={expense?.expense_date ?? boliviaToday()}
+              defaultValue={parseDateOnly(
+                expense?.expense_date ?? boliviaToday(),
+              )}
             />
           </Field>
         </div>

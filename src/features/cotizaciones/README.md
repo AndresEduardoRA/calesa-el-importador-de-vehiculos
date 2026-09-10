@@ -221,6 +221,16 @@ que `buildOfficePrefillParams` las lee directo de la fila. La regla de `kind` e
   mapeo de cada acción.
 - **`components/quote-quick-drawer/`** — el detalle: cascarón `Drawer`, body con
   las tabs y los modales, footer de acciones, y una tab por archivo.
+- **`invoice-tab.tsx`** (`invoice_date`, string `"YYYY-MM-DD"` en
+  `InvoiceFields`) y **`quote-quick-drawer/comprobantes-tab.tsx`**
+  (`IssueModal`, `issued_at`) usan `DateTimePicker mode="date"` **controlado**
+  (`value`/`onChange` sobre `Date | null`, vía `parseDateOnly`/
+  `serializeDateOnly` de `@/lib/dates`) — ninguno de los dos necesita el modo
+  no controlado del picker: `invoice-tab.tsx` no tiene `<form>` propio (estado
+  del wizard padre) y `IssueModal` arma el payload de `issueInvoice` a mano en
+  su `onSubmit`, sin pasar `issued_at` por `FormData`. De paso, el default de
+  `issued_at` pasó de `new Date().toISOString().slice(0,10)` (corría de día
+  cerca de medianoche Bolivia) a `boliviaToday()`.
 - **`list/components/quote-item/`** — piezas compartidas del ítem: hilo de
   comentarios y modales de confirmar/reportar.
 - **`hooks/use-quote-wizard.ts` · `china/hooks/use-china-quote.ts`** — estado +

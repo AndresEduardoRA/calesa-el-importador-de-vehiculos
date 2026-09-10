@@ -6,7 +6,8 @@ import { Loader2, SplitSquareHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
-import { boliviaToday } from '@/lib/dates'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
+import { boliviaToday, parseDateOnly, serializeDateOnly } from '@/lib/dates'
 import { prorateShipmentFreight } from '../../actions/shipments-actions'
 import type { EntityVehicleRow } from '../../types'
 import type { ExpenseCategory } from '@/types/database'
@@ -42,7 +43,9 @@ export function ProrateFreightModal({
   const [totalAmount, setTotalAmount] = useState('')
   const [currency, setCurrency] = useState<'usd' | 'bob'>('usd')
   const [exchangeRate, setExchangeRate] = useState('')
-  const [expenseDate, setExpenseDate] = useState(boliviaToday())
+  const [expenseDate, setExpenseDate] = useState<Date | null>(() =>
+    parseDateOnly(boliviaToday()),
+  )
   const [expenseCategoryId, setExpenseCategoryId] = useState(
     expenseCategories[0]?.id ?? '',
   )
@@ -100,7 +103,9 @@ export function ProrateFreightModal({
         contactCompanyId,
         currency,
         exchangeRateApplied: currency === 'bob' ? Number(exchangeRate) : null,
-        expenseDate,
+        expenseDate: expenseDate
+          ? serializeDateOnly(expenseDate)
+          : boliviaToday(),
         targetTotal: total,
       },
       rows,
@@ -179,11 +184,10 @@ export function ProrateFreightModal({
             />
           </Field>
           <Field label="Fecha">
-            <input
-              type="date"
+            <DateTimePicker
+              mode="date"
               value={expenseDate}
-              onChange={(e) => setExpenseDate(e.target.value)}
-              className="input"
+              onChange={setExpenseDate}
             />
           </Field>
         </div>

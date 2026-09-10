@@ -11,9 +11,12 @@ interface UseClickOutsideOptions {
 }
 
 /**
- * Llama a `onOutside` cuando ocurre un `mousedown` fuera del elemento de `ref`
- * (y, con `escape: true`, al presionar Escape). El `ref` lo provee el caller
- * porque normalmente ya lo usa también en el JSX.
+ * Llama a `onOutside` cuando ocurre un `mousedown` fuera de TODOS los
+ * elementos de `ref` (y, con `escape: true`, al presionar Escape). Acepta un
+ * único ref o un array — un array es para cuando el contenido "de adentro"
+ * quedó partido en dos árboles del DOM (ej. un panel portado con
+ * `createPortal` que ya no es descendiente del root). El/los `ref` los provee
+ * el caller porque normalmente ya los usa también en el JSX.
  *
  * Reemplaza el patrón "cerrar al hacer click fuera" que estaba reimplementado
  * en varios componentes. Usa un ref al handler para mantener la misma cadencia
@@ -21,7 +24,7 @@ interface UseClickOutsideOptions {
  * salvo que cambie `enabled`/`escape`), sin re-suscribir en cada render.
  */
 export function useClickOutside<T extends HTMLElement>(
-  ref: RefObject<T | null>,
+  ref: RefObject<T | null> | RefObject<T | null>[],
   onOutside: () => void,
   { enabled = true, escape = false }: UseClickOutsideOptions = {},
 ): void {
@@ -30,12 +33,19 @@ export function useClickOutside<T extends HTMLElement>(
     handlerRef.current = onOutside
   })
 
+  const refs = Array.isArray(ref) ? ref : [ref]
+  const refsRef = useRef(refs)
+  useEffect(() => {
+    refsRef.current = refs
+  })
+
   useEffect(() => {
     if (!enabled) {
       return
     }
     function onDown(e: MouseEvent) {
-      if (!ref.current?.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (!refsRef.current.some((r) => r.current?.contains(target))) {
         handlerRef.current()
       }
     }
@@ -54,5 +64,5 @@ export function useClickOutside<T extends HTMLElement>(
         document.removeEventListener('keydown', onKey)
       }
     }
-  }, [ref, enabled, escape])
+  }, [enabled, escape])
 }

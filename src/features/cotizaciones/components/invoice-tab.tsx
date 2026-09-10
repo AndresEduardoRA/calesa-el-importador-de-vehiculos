@@ -2,6 +2,8 @@
 
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
+import { parseDateOnly, serializeDateOnly } from '@/lib/dates'
 import type { QuoteKind } from '@/types/database'
 
 /**
@@ -88,11 +90,12 @@ export function InvoiceTab({
           </div>
           <div>
             <label className="label">Fecha invoice</label>
-            <input
-              className="input"
-              type="date"
-              value={state.invoice_date}
-              onChange={(e) => update({ invoice_date: e.target.value })}
+            <DateTimePicker
+              mode="date"
+              value={parseDateOnly(state.invoice_date)}
+              onChange={(d) =>
+                update({ invoice_date: d ? serializeDateOnly(d) : '' })
+              }
             />
           </div>
           <div>

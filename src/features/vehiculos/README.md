@@ -182,7 +182,16 @@ criterio que el resto de `getVehicleDetailData`.
   de la nota ("Prorrateo de flete del embarque..."/"Nacionalización:
   declaración..."), no hay una columna que lo marque —
   `vehicle_expenses` no tiene forma de asociarse a un embarque/declaración,
-  a propósito (ver README de `logistica`).
+  a propósito (ver README de `logistica`). El campo `expense_date` usa
+  `DateTimePicker mode="date"` en su modo no controlado (`name` +
+  `defaultValue`, ver README de `logistica` para el detalle del doble modo)
+  — la action sigue leyendo `FormData.get('expense_date')` como string
+  `"YYYY-MM-DD"`, sin cambios.
+- **Pagos** (`vehicle-detail/payments-panel.tsx` + `add-payment.tsx`) — solo
+  alta, vía `actions/actions.ts` (`addVehiclePayment`). `payment_date`, igual
+  que `expense_date`, es un `DateTimePicker mode="date"` no controlado —
+  `defaultValue={parseDateOnly(boliviaToday())}` porque este formulario solo
+  crea (no hay `payment` existente que precargar).
 - **Embarque activo** — si el vehículo está consolidado en un embarque, la
   tarjeta `Pertenece a` de la página logística del vehículo enlaza a
   `/logistica/embarques/{id}` (`getVehicleActiveShipment`, importada de

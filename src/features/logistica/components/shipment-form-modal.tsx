@@ -7,7 +7,16 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
+import { boliviaDateKey, parseDateOnly } from '@/lib/dates'
 import type { ActionResult, ShipmentDetail } from '../types'
+
+/** Instante timestamptz (ancla a medianoche Bolivia) → día calendario Bolivia,
+ *  para sembrar el picker con el mismo día que ve el usuario en el resto de
+ *  la UI (ver docs/fechas-inventario.md §4). */
+function toPickerDate(iso: string | null | undefined): Date | null {
+  return iso ? parseDateOnly(boliviaDateKey(iso)) : null
+}
 
 const STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: 'planned', label: 'Planificado' },
@@ -150,27 +159,24 @@ export function ShipmentFormModal({
 
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Salida (ETD)">
-            <input
+            <DateTimePicker
+              mode="date"
               name="departure_at"
-              type="date"
-              defaultValue={shipment?.departureAt?.slice(0, 10) ?? ''}
-              className="input"
+              defaultValue={toPickerDate(shipment?.departureAt)}
             />
           </Field>
           <Field label="Llegada estimada (ETA)">
-            <input
+            <DateTimePicker
+              mode="date"
               name="eta"
-              type="date"
-              defaultValue={shipment?.eta?.slice(0, 10) ?? ''}
-              className="input"
+              defaultValue={toPickerDate(shipment?.eta)}
             />
           </Field>
           <Field label="Arribo real">
-            <input
+            <DateTimePicker
+              mode="date"
               name="arrived_at"
-              type="date"
-              defaultValue={shipment?.arrivedAt?.slice(0, 10) ?? ''}
-              className="input"
+              defaultValue={toPickerDate(shipment?.arrivedAt)}
             />
           </Field>
         </div>
