@@ -95,7 +95,7 @@ export default async function EmbarqueDetailPage({
   })
 
   return (
-    <section className="section mx-auto w-full max-w-295 space-y-5">
+    <section className="section mx-auto w-full space-y-5">
       <MarkVisited kind="shipment" id={shipment.id} />
       <BackLink href="/logistica/embarques" label="Embarques" />
 
