@@ -4,6 +4,25 @@ Guía operativa para trabajar en este repo sin re-explorarlo. Conciso a
 propósito: los detalles de cada dominio están en el `README.md` de su feature
 (ver [Índice de features](#índice-de-features)).
 
+## Criterio de terminado
+
+Un trabajo no está terminado hasta que está **commiteado**. Dejarlo en el
+árbol de trabajo (aunque esté staged) no cuenta, sin importar si build/lint/
+typecheck están en verde.
+
+- Antes de reportar una tarea como hecha, correr `git status` y pegar o
+  describir lo que devuelve. No alcanza con recordar que se corrió antes en
+  la conversación: se corre de nuevo, después del último cambio.
+- **Nunca** afirmar que "el árbol está limpio" o que "no queda nada
+  pendiente" sin haber corrido `git status` en ese mismo turno para
+  comprobarlo. Fue precedente real: tres turnos seguidos se reportó como
+  terminado un trabajo que seguía sin commitear.
+- Si el usuario no pidió explícitamente "no commitees" o "dejalo sin
+  commitear", el flujo por defecto termina en un commit siguiendo las
+  convenciones de este archivo (mensaje en español, formato
+  `tipo(scope): descripción`, atribución si corresponde) — no en dejarlo
+  como cambios sueltos para que el usuario lo comitee después.
+
 ## Stack y comandos
 
 - **Next.js 16** (App Router) · **React 19** (React Compiler activo) ·
