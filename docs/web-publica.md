@@ -242,10 +242,21 @@ Nada de esto existe todavía en la UI:
    El recordatorio del olvido es `AvailabilityBanner`, montado en
    `(dashboard)/layout.tsx` — visible en todo el chrome mientras
    `is_available = false`, con un botón «Reactivar» en el momento.
-3. **Tablero de la cola** — en `/configuracion`, sobre la vista
+3. ~~**Tablero de la cola** — en `/configuracion`, sobre la vista
    `public.web_queue_status`. La columna que importa es `tasa_contacto_pct`:
    un asesor con 40 asignados y 12 contactados está dejando ir clientes, y eso
-   no se ve en ninguna otra pantalla.
+   no se ve en ninguna otra pantalla.~~ Hecho: `/configuracion/cola-web`
+   (`ColaWebScreen` + `AdvisorQueueTable` en
+   `src/features/configuracion/components/cola-web/`, sobre
+   `getColaWebDashboardData` en
+   `src/features/configuracion/queries/cola-web.ts`), gateado a admin/owner
+   igual que el resto de `/configuracion`. La métrica más visible es
+   `unassigned` (visitantes que se quedaron con el WhatsApp general), no
+   `tasa_contacto_pct`: esa columna del view es un contador de por vida que
+   nunca se resetea y arrastra para siempre la ventana en la que confirmar un
+   contacto todavía no era posible desde la UI — el tablero calcula su propia
+   tasa, acotada a partir de esa fecha. Detalle completo en
+   `docs/DECISIONES.md` (2026-09-11, "Tablero de la cola web").
 4. **Alta del portal del cliente** — en la ficha del lead, botón que llama a
    `grant_lead_portal_access(lead_id, clave)` y muestra el código `IPV-XXXXX`
    para dictarlo por WhatsApp.

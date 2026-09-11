@@ -3,6 +3,7 @@ import {
   Building2,
   Calculator,
   GitBranch,
+  PhoneCall,
   ShieldCheck,
   UserCog,
 } from 'lucide-react'
@@ -101,6 +102,18 @@ export async function ConfigHub({ role }: { role: UserRole }) {
       route: '/configuracion/equipo',
       icon: UserCog,
       tone: 'neutral',
+    },
+    {
+      title: 'Cola web',
+      sub: 'Reparto de contactos del sitio público: quién está en la rueda y quién deja ir clientes.',
+      meta: [
+        metadata.unassignedLast30Days === 0
+          ? 'Sin pendientes'
+          : `${metadata.unassignedLast30Days} sin asignar (30d)`,
+      ],
+      route: '/configuracion/cola-web',
+      icon: PhoneCall,
+      tone: metadata.unassignedLast30Days > 0 ? 'copper' : 'neutral',
     },
     {
       title: 'Contactos',

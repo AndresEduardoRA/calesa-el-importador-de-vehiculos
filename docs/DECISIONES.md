@@ -1758,3 +1758,54 @@ que no sale a internet mientras falte. Consecuencia esperada: tras esta
 migración, `web.testimonios` devuelve cero filas hasta que alguien cargue el
 consentimiento de al menos una — no hay UI para eso todavía (ítem 7 de
 `PENDIENTES-CRM.md`, sin construir en este cambio).
+
+## 2026-09-11 — Tablero de la cola web: corte de medición y a quién se le muestra
+
+Ítem 3 de `docs/web-publica.md`, `/configuracion/cola-web`
+(`src/features/configuracion/queries/cola-web.ts` +
+`components/cola-web/`).
+
+**El corte `2026-09-11T04:00:00Z`.** El botón «Contacté»
+(`WebContactActions` → `confirm_web_contact`) y «Vincular a lead»
+(`LinkWebContactLeadModal` → `link_web_contact_to_lead`) recién quedaron
+alcanzables desde la UI hoy, commit `45c253f` (02:30 hora de Bolivia). Las
+dos RPC existen en SQL desde el 1 de septiembre, pero
+`web_contact_requests` no tiene policy de `UPDATE` para el asesor — son
+`SECURITY DEFINER`, solo invocables por RPC — así que sin UI no había forma
+humana de llamarlas. Toda solicitud `assigned` anterior a hoy venció por
+`contact_ttl_minutes` y se reasignó por fuerza (`web_expire_stale_requests`,
+hasta 3 intentos). `web_advisor_queue.contacted_total` y `.expired_total`
+son contadores de por vida que nunca se resetean, así que
+`web_queue_status.tasa_contacto_pct` arrastra esa ventana rota para
+siempre: no prescribe sola, y usarla tal cual mediría una falla estructural
+del sistema, no el desempeño de ningún asesor.
+
+Por eso el tablero **no** lee `assigned_total`/`contacted_total`/
+`expired_total`/`tasa_contacto_pct` del view. Calcula su propia tasa (y su
+propio conteo de vencidas) agregando `web_contact_requests` con
+`created_at >= '2026-09-11T04:00:00Z'` — medianoche de Bolivia del día en
+que confirmar se volvió posible, mismo criterio de anclar a medianoche
+boliviana que ya usa `shipments.departure_at`
+(entrada `2026-09-09 — shipments.departure_at/eta/arrived_at se anclan a
+medianoche de Bolivia, no hora real`). Las demás columnas del view sí se
+usan tal cual (`is_enabled`, `is_available`, `abiertas`, `cupo`,
+`last_assigned_at`, `tiene_whatsapp_publico`): son estado en vivo, no
+acumulados históricos, y no tienen el problema de arriba. La métrica
+`unassigned` (visitante que se quedó con el WhatsApp general por falta de
+cupo) tampoco lo tiene — es un problema de disponibilidad, no de
+confirmación — así que se cuenta desde siempre, sin el corte.
+
+Si dentro de unos meses esta fecha parece un número arbitrario: no lo es,
+es el día en que la confirmación de contacto dejó de ser imposible.
+
+**A quién se le muestra.** `/configuracion/cola-web` exige
+`requireRole('admin', 'owner')`, igual que cada `page.tsx` del resto de
+`/configuracion` (`equipo`, `puertos`, `roles`…) y que `actividad`. Se
+decidió así porque el repo ya distingue roles con acceso a métricas de
+equipo (la bitácora de auditoría es el precedente directo) y una tabla con
+la tasa de contacto de cada asesor es una decisión de gestión, no una
+consulta que cualquier asesor necesite sobre sus compañeros. Aparte: la RLS
+de `web_advisor_queue` ya deja leer **todas** las filas a cualquier
+`authenticated` (`web_advisor_queue: leer autenticado`, `USING (true)`) —
+preexistente, no se tocó en este cambio. El guard real de "quién ve el
+tablero" es la ruta del CRM, no la política de la tabla.

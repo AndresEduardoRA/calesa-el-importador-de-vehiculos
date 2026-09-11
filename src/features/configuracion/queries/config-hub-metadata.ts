@@ -12,6 +12,8 @@ export type ConfigHubMetadata = {
   contactCompanies: number
   ports: number
   formulaVersions: { source: ImportSource; version: number }[]
+  /** Visitantes que se quedaron con el WhatsApp general por falta de cupo, últimos 30 días. Ver `queries/cola-web.ts`. */
+  unassignedLast30Days: number
 }
 
 async function countOrNull(
@@ -49,6 +51,7 @@ export async function getConfigHubMetadata({
     teamBlocked,
     contactCompanies,
     ports,
+    unassignedLast30Days,
     { data: formulaRows },
   ] = await Promise.all([
     countOrNull(isOwner, () =>
@@ -86,6 +89,16 @@ export async function getConfigHubMetadata({
     countOrNull(true, () =>
       supabase.from('ports').select('id', { count: 'exact', head: true }),
     ),
+    countOrNull(true, () =>
+      supabase
+        .from('web_contact_requests')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'unassigned')
+        .gte(
+          'created_at',
+          new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
+        ),
+    ),
     supabase
       .from('quote_formula_versions')
       .select('import_source, version')
@@ -102,6 +115,7 @@ export async function getConfigHubMetadata({
     teamBlocked: teamBlocked ?? 0,
     contactCompanies: contactCompanies ?? 0,
     ports: ports ?? 0,
+    unassignedLast30Days: unassignedLast30Days ?? 0,
     formulaVersions: (formulaRows ?? [])
       .filter((r) => r.version != null)
       .map((r) => ({ source: r.import_source, version: r.version! })),
