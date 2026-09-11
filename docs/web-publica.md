@@ -25,13 +25,14 @@ lección que ya está registrada en `20260827020000` / `20260827020001`.
 
 Migraciones posteriores, fuera de esa tanda inicial:
 
-| Migración                                                             | Qué agrega                                                                                            |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `20260911100000_web_retencion_datos.sql`                              | Retención/anonimización de `web_events` y `web_contact_requests` (`pg_cron`)                          |
-| `20260911110000_web_testimonios_consentimiento.sql`                   | Registro de consentimiento en `web_testimonials`, exigido por `web.testimonios`                       |
-| `20260911163000_web_revalidate_webhook.sql`                           | Triggers que avisan a `/api/revalidar` del sitio cuando cambia su contenido                           |
-| `20260911171500_web_faqs_despublicar_y_fix_comentario_revalidate.sql` | Despublica las 10 filas de `web_faqs` (default pasa a `false`) + corrige un `COMMENT`                 |
-| `20260911180000_web_articles_cover_storage.sql`                       | Bucket `web-articles` (portada de guías) + `web.guias` exige `is_public_profile` en el join del autor |
+| Migración                                                             | Qué agrega                                                                                                 |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `20260911100000_web_retencion_datos.sql`                              | Retención/anonimización de `web_events` y `web_contact_requests` (`pg_cron`)                               |
+| `20260911110000_web_testimonios_consentimiento.sql`                   | Registro de consentimiento en `web_testimonials`, exigido por `web.testimonios`                            |
+| `20260911163000_web_revalidate_webhook.sql`                           | Triggers que avisan a `/api/revalidar` del sitio cuando cambia su contenido                                |
+| `20260911171500_web_faqs_despublicar_y_fix_comentario_revalidate.sql` | Despublica las 10 filas de `web_faqs` (default pasa a `false`) + corrige un `COMMENT`                      |
+| `20260911180000_web_articles_cover_storage.sql`                       | Bucket `web-articles` (portada de guías) + `web.guias` exige `is_public_profile` en el join del autor      |
+| `20260911190000_web_testimonios_alcance_y_bucket.sql`                 | Alcance del consentimiento (ciudad/foto/vehículo) + retiro + bucket `web-testimonials` sin lectura pública |
 
 ---
 
@@ -526,6 +527,69 @@ hasta que alguien cargue el consentimiento de al menos una — a mano por SQL,
 o cuando exista una pantalla en el CRM para hacerlo (sigue sin construir; no
 es parte de este cambio).
 
+### Alcance del consentimiento y retiro (`20260911190000`)
+
+Las tres columnas de arriba prueban que el cliente autorizó **algo**, no
+**qué**: P-19 de `elimportador-web/docs/LEGALES-BRIEF.md` ("¿cubre foto,
+nombre y ciudad?, ¿se puede retirar?") seguía abierta y se resuelve por
+testimonio, no en general — un cliente puede autorizar el texto y no la
+foto. `20260911190000_web_testimonios_alcance_y_bucket.sql` agrega el
+alcance y el retiro:
+
+| Columna                 | Tipo        | Default | Qué guarda                                       |
+| ----------------------- | ----------- | ------- | ------------------------------------------------ |
+| `consent_scope_city`    | boolean     | `false` | autorizó publicar `city`                         |
+| `consent_scope_photo`   | boolean     | `false` | autorizó publicar `photo_url`                    |
+| `consent_scope_vehicle` | boolean     | `false` | autorizó publicar `vehicle_label`                |
+| `consent_withdrawn_at`  | timestamptz | `NULL`  | cuándo retiró el permiso; `NULL` = sigue vigente |
+
+`client_name` y `quote` quedan **sin** casilla a propósito: el nombre se
+publica tal cual se carga (si el cliente autorizó solo iniciales, se cargan
+iniciales en esa misma columna, no hay un segundo campo "nombre público");
+sin texto no hay testimonio que mostrar. Las tres casillas de alcance son
+`NOT NULL DEFAULT false` (a diferencia de `consent_given_by/at/channel`,
+nullable): acá no hace falta un tercer estado "no se sabe" — si nadie cargó
+el alcance todavía, lo correcto es no publicar ese dato, y `DEFAULT false`
+alcanza también a las filas que ya existían (`ADD COLUMN ... DEFAULT`
+backfillea solo). Retirar el consentimiento (`consent_withdrawn_at`) no
+borra `consent_given_by`/`consent_given_at`/`consent_channel`: queda
+registrado quién y cuándo autorizó originalmente, y aparte, si y cuándo lo
+retiró — es evidencia acumulativa, no un campo que se pisa.
+
+`web.testimonios` mantiene las mismas 6 columnas y el mismo orden de
+siempre (`cliente/ciudad/texto/vehiculo/foto/orden`): lo que cambia es que
+`ciudad`/`vehiculo`/`foto` salen `NULL` si su casilla está apagada (`CASE
+WHEN consent_scope_x THEN x ELSE NULL END`, no un `WHERE` — la fila sigue
+publicándose, solo que sin ese dato), y que `consent_withdrawn_at IS NULL`
+se suma a las condiciones del `WHERE` que ya exigía `is_published` y las
+tres columnas de consentimiento. `CREATE OR REPLACE VIEW` con la misma
+lista de columnas conserva los grants existentes; se restata el `GRANT
+SELECT` a `anon`/`authenticated`/`service_role` de todas formas, por el
+régimen de grants explícitos del schema `web`.
+
+**Bucket `web-testimonials`, sin lectura pública.** Mismo formato que
+`web-articles` (bucket público a nivel de storage, 5 MB, solo
+`webp/jpeg/png`), pero **sin** su policy `select ... to public`: son caras
+de clientes reales, no material de catálogo, y no tienen que poder
+listarse. La única policy de lectura es `select ... to authenticated using
+(get_my_role() = admin/owner)`. Verificado en local con los tres roles
+reales (`supabase-js`, no `service_role`): la URL pública de un objeto
+conocido (`/storage/v1/object/public/web-testimonials/<path>`) sigue
+sirviendo la imagen a un cliente **sin sesión** (`200`, bytes correctos) —
+el flag `public` del bucket habilita esa ruta de descarga puntual
+independientemente de las policies de `storage.objects` — pero `list()`
+del bucket devuelve **cero objetos** tanto para `anon` como para un asesor
+autenticado sin rol admin/owner; solo admin/owner lista. Insert/update/
+delete siguen bloqueados para ambos con "new row violates row-level
+security policy", igual que en `web-articles`.
+
+No se agrega el trigger de revalidación para `web_testimonials`: el sitio
+no tiene etiqueta `testimonios` en
+`elimportador-web/src/app/api/revalidar/esquemas/entrada.ts` (ver
+[Aviso de revalidación al sitio público](#aviso-de-revalidación-al-sitio-público)
+más abajo) — agregarla sin que exista del otro lado daría `400` sin
+revalidar nada.
+
 ---
 
 ## Aviso de revalidación al sitio público
@@ -778,6 +842,55 @@ values ('Canal Invalido', 'x', true, 'Canal Invalido', now(), 'telepatia');
 ```
 
 Corrida de referencia (2026-09-11): los cuatro casos dan el resultado
+esperado.
+
+### Alcance del consentimiento y bucket de testimonios (`20260911190000`)
+
+```sql
+-- 1. Alcance apagado (consentimiento completo, casillas en false)
+insert into public.web_testimonials
+  (client_name, city, quote, vehicle_label, photo_url, is_published,
+   consent_given_by, consent_given_at, consent_channel)
+values
+  ('Caso Alcance Apagado', 'La Paz', 'Excelente servicio', 'Toyota Hilux 2020',
+   'https://x/foto.webp', true, 'Caso Alcance Apagado', now(), 'whatsapp');
+select cliente, ciudad, texto, vehiculo, foto from web.testimonios
+ where cliente = 'Caso Alcance Apagado';
+-- 1 fila: ciudad/vehiculo/foto en NULL, texto y cliente sí salen
+
+-- 2. Alcance prendido (mismo cliente, las 3 casillas en true)
+update public.web_testimonials
+   set consent_scope_city = true, consent_scope_photo = true, consent_scope_vehicle = true
+ where client_name = 'Caso Alcance Apagado';
+select cliente, ciudad, texto, vehiculo, foto from web.testimonios
+ where cliente = 'Caso Alcance Apagado';
+-- 1 fila: ahora las 6 columnas vienen cargadas
+
+-- 3. Consentimiento retirado
+update public.web_testimonials set consent_withdrawn_at = now()
+ where client_name = 'Caso Alcance Apagado';
+select count(*) from web.testimonios where cliente = 'Caso Alcance Apagado';
+-- 0: ninguna fila con consent_withdrawn_at cargado se publica
+
+delete from public.web_testimonials where client_name = 'Caso Alcance Apagado';
+```
+
+Storage, con los tres roles reales (`supabase-js`, no `service_role`):
+
+```
+admin@importadora.bo sube a 'web-testimonials'          → OK
+admin lista el bucket                                    → OK (ve el objeto)
+fetch anónimo de la URL pública de ese objeto             → 200, bytes correctos
+anon lista el bucket                                      → 0 objetos (no error, vacío)
+asesor1@importadora.bo (no admin/owner) lista el bucket   → 0 objetos
+asesor1@importadora.bo sube                                → bloqueado (RLS)
+anon sube                                                  → bloqueado (RLS)
+```
+
+`select count(*) from public.web_testimonials` y `select count(*) from
+storage.objects where bucket_id = 'web-testimonials'` volvieron a dar `0`
+al terminar. Corrida de referencia (2026-09-11): los tres casos de
+`web.testimonios` y las siete verificaciones de storage dan el resultado
 esperado.
 
 ### Aviso de revalidación al sitio público (`20260911163000`)

@@ -2194,3 +2194,86 @@ ningún test a `test/sql-parity/manifest.ts`, porque esta migración no
 introduce ninguna regla que hoy dependa de TypeScript. `select count(*)
 from public.web_articles` y `select count(*) from storage.objects where
 bucket_id = 'web-articles'` volvieron a dar `0` al terminar.
+
+## 2026-09-11 — Alcance del consentimiento de testimonios (qué autorizó, no solo que autorizó) + bucket sin lectura pública
+
+Cierra P-19 de `elimportador-web/docs/LEGALES-BRIEF.md` ("¿cubre foto,
+nombre y ciudad?, ¿se puede retirar?"), que la entrada anterior
+("Consentimiento de testimonios...") dejó explícitamente abierta: esa
+migración prueba QUIÉN autorizó, CUÁNDO y por QUÉ CANAL, pero no QUÉ
+autorizó — un testimonio con las tres columnas cargadas publicaba ciudad,
+foto y vehículo aunque el cliente solo hubiera autorizado el texto.
+Migración `20260911190000_web_testimonios_alcance_y_bucket.sql` (detalle
+técnico y verificación completa en `docs/web-publica.md`, sección "Alcance
+del consentimiento y retiro").
+
+**Solo base — sin pantalla.** Igual que la migración anterior de
+consentimiento, esto no construye ninguna UI en el CRM para cargar el
+alcance ni para retirarlo; queda para otra pieza de trabajo, explícitamente
+pedida así.
+
+**Tres casillas `NOT NULL DEFAULT false`, no nullable como
+`consent_given_by/at/channel`.** A diferencia de esas tres (donde `NULL`
+significa "todavía no hay registro" y bloquea toda la fila), acá no hace
+falta un tercer estado: si nadie cargó el alcance de un dato, lo correcto
+es no publicar ese dato — no dejarlo en un limbo. `ADD COLUMN ... DEFAULT
+false` alcanza también a las filas que ya existían, así que ningún
+testimonio previamente publicado con foto/ciudad/vehículo sigue
+publicándolos después de esta migración sin que alguien revise
+explícitamente y prenda la casilla — incluso si ya tenía consentimiento
+completo cargado. El nombre (`client_name`) y el texto (`quote`) quedan
+sin casilla a propósito: el nombre se publica tal como se carga (iniciales
+si eso fue lo autorizado, no un segundo campo "nombre público") y sin
+texto no hay testimonio.
+
+**Retirar no borra, se suma.** `consent_withdrawn_at` es otra columna,
+no un `UPDATE` que pisa `consent_given_by/at/channel` a `NULL`: la
+migración anterior ya había decidido que esas tres son "evidencia, no
+display" (ver su propio comentario en `consent_given_by`), y borrarlas al
+retirar destruiría esa evidencia justo cuando más importa (quién autorizó
+originalmente sigue siendo relevante después de un retiro). `web.testimonios`
+excluye con `consent_withdrawn_at IS NULL` en el `WHERE`, junto a las
+condiciones que ya existían.
+
+**El filtro de alcance va en el `SELECT` (`CASE WHEN ... THEN ... ELSE
+NULL END`), no en el `WHERE`.** La fila se sigue publicando aunque una
+casilla esté apagada — solo ese dato puntual sale `NULL` — a diferencia del
+retiro, que si saca la fila entera. Mismas 6 columnas, mismo orden, mismos
+tipos que siempre; `CREATE OR REPLACE VIEW` conserva los grants por no
+cambiar la lista de columnas, y se restatan explícitos igual, por el mismo
+régimen que ya usa el resto del schema `web`.
+
+**Bucket `web-testimonials`: público a nivel de storage, sin policy de
+lectura pública.** Mismo formato que `web-articles` (5 MB,
+`webp`/`jpeg`/`png`), pero con una sola diferencia deliberada: no lleva la
+policy `select ... to public` que sí tienen `office`/`catalog`/
+`web-articles`. Verificado en local que las dos cosas que parecen
+contradictorias son ambas ciertas a la vez: la URL pública de un objeto
+conocido (`/storage/v1/object/public/web-testimonials/<path>`) sigue
+sirviendo la imagen sin sesión (`200`), porque esa ruta de descarga
+puntual la habilita el flag `public` del bucket en sí, independiente de
+las policies de `storage.objects` — pero `list()` del bucket devuelve
+`0` objetos tanto para `anon` como para un asesor autenticado sin rol
+admin/owner, porque esa operación sí pasa por RLS y no hay ninguna policy
+de `select` que la autorice para esos roles. Son caras de clientes reales:
+que se puedan mostrar de a una (el uso real, desde `photo_url`) sin que se
+puedan enumerar todas juntas.
+
+**No se tocó ninguna policy de otro bucket, ninguna RLS existente de
+`public.web_testimonials` (la de "admin/owner gestionar" ya cubre las
+cuatro columnas nuevas, son parte de la misma fila) ni las columnas
+públicas de `web.testimonios`.** Tampoco se agregó el trigger de
+revalidación: el sitio no tiene etiqueta `testimonios` en
+`elimportador-web/src/app/api/revalidar/esquemas/entrada.ts` (documentado
+ya en la migración `20260911163000`).
+
+**Verificado con los tres roles reales (`supabase-js`, no
+`service_role`)** y con los tres casos SQL de `web.testimonios` (alcance
+apagado, alcance prendido, consentimiento retirado) — ver
+`docs/web-publica.md`. `pnpm gen:types` esta vez sí cambió
+`database.generated.ts` (cuatro columnas nuevas en `public`, sin alias
+nuevo en `database.ts` porque ningún código de aplicación consume todavía
+esta tabla); `pnpm gen:sql-snapshot` también, por el hash de la migración.
+`select count(*) from public.web_testimonials` y `select count(*) from
+storage.objects where bucket_id = 'web-testimonials'` volvieron a dar `0`
+al terminar.

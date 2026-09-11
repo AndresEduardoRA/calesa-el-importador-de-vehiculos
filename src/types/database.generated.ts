@@ -6054,6 +6054,10 @@ export type Database = {
           consent_channel: string | null
           consent_given_at: string | null
           consent_given_by: string | null
+          consent_scope_city: boolean
+          consent_scope_photo: boolean
+          consent_scope_vehicle: boolean
+          consent_withdrawn_at: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -6071,6 +6075,10 @@ export type Database = {
           consent_channel?: string | null
           consent_given_at?: string | null
           consent_given_by?: string | null
+          consent_scope_city?: boolean
+          consent_scope_photo?: boolean
+          consent_scope_vehicle?: boolean
+          consent_withdrawn_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -6088,6 +6096,10 @@ export type Database = {
           consent_channel?: string | null
           consent_given_at?: string | null
           consent_given_by?: string | null
+          consent_scope_city?: boolean
+          consent_scope_photo?: boolean
+          consent_scope_vehicle?: boolean
+          consent_withdrawn_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
