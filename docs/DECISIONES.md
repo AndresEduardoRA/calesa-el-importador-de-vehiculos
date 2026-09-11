@@ -1809,3 +1809,44 @@ de `web_advisor_queue` ya deja leer **todas** las filas a cualquier
 `authenticated` (`web_advisor_queue: leer autenticado`, `USING (true)`) —
 preexistente, no se tocó en este cambio. El guard real de "quién ve el
 tablero" es la ruta del CRM, no la política de la tabla.
+
+## 2026-09-11 — Editor de `web_settings` en el CRM: qué campos quedan afuera y por qué
+
+Ítem 6 de `docs/web-publica.md`, `/configuracion/sitio-web`
+(`getSitioWebData`/`updateWebSettings`,
+`src/features/configuracion/components/sitio-web/`). Hasta ahora la fila
+única de `public.web_settings` se cargaba a mano por SQL; esta pantalla
+edita 9 de sus 20 columnas.
+
+**Por qué quedan afuera `site_tagline` y los 8 campos de política de
+cola.** `site_tagline` es una afirmación comercial ("Importamos el auto que
+buscás...") y hoy no hay ninguna validada para poner ahí — el enunciado del
+pedido fue explícito en no inventar una. `queue_enabled`, `show_usa`,
+`show_china`, `show_office`, `show_prices_bob`, `contact_ttl_minutes`,
+`sticky_days` y `max_open_requests_default` ya tienen defaults sanos
+(`DEFAULT` de la migración) y equivocarse ahí no es un error cosmético:
+apagar `show_usa` sin querer esconde un origen entero de la vitrina
+pública, y un `contact_ttl_minutes`/`sticky_days` mal puesto desarma el
+reparto de la cola de asesores documentado en
+`docs/DECISIONES.md` (2026-09-11, "Tablero de la cola web"). Siguen
+cargándose por SQL a propósito, sin UI.
+
+**La regla de `whatsapp_fallback` es más estricta que el `CHECK` de la
+base.** `web_settings_whatsapp_chk` acepta `^\+?[0-9]{8,15}$` — un número
+local de 8 dígitos sin `+` pasa el constraint pero arma un enlace `wa.me`
+que no abre sin código de país. `validateWebSettingsInput`
+(`lib/web-settings-validation.ts`) exige `+` obligatorio y más de 8
+dígitos, y además no deja guardar el campo vacío si ya había un número
+cargado — sólo cambiarlo por otro. El resto del formulario se guarda igual
+mientras `whatsapp_fallback` siga en `NULL`; la pantalla lo avisa arriba,
+de forma fija, en vez de bloquear el resto de los campos.
+
+**`legal_business_name`/`tax_id` no se unifican con
+`app_settings.company_legal_name`/`company_tax_id`.** Son dos columnas
+físicas en dos tablas con el mismo significado de negocio (razón social y
+NIT) pero propósito distinto — `web_settings` alimenta las páginas legales
+del sitio público, `app_settings` los comprobantes de venta — separación ya
+documentada en el `COMMENT ON TABLE` de `web_settings`. La pantalla muestra
+el valor de `app_settings` como referencia de sólo lectura junto a cada
+campo, con un aviso si ambos existen y difieren, pero edita sólo
+`web_settings`: unificarlas invertiría esa separación deliberada.

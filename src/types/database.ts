@@ -66,6 +66,7 @@ export type PermissionKey =
 // ── Tablas ────────────────────────────────────────────────────────────────────
 export type Profile = Tables<'profiles'>
 export type AppSettings = Tables<'app_settings'>
+export type WebSettings = Tables<'web_settings'>
 export type Vehicle = Tables<'vehicles'>
 export type VehicleState = Tables<'vehicle_states'>
 export type VehicleStateTransition = Tables<'vehicle_state_transitions'>

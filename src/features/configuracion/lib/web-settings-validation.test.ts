@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest'
+import {
+  validateWebSettingsInput,
+  type WebSettingsInput,
+} from '@/features/configuracion/lib/web-settings-validation'
+
+function makeInput(
+  overrides: Partial<WebSettingsInput> = {},
+): WebSettingsInput {
+  return {
+    site_name: 'El Importador de Vehículos',
+    whatsapp_fallback: '',
+    office_address: '',
+    office_city: '',
+    office_hours: '',
+    facebook_url: '',
+    tiktok_url: '',
+    legal_business_name: '',
+    tax_id: '',
+    ...overrides,
+  }
+}
+
+describe('validateWebSettingsInput', () => {
+  it('convierte los campos opcionales vacíos o con sólo espacios a null', () => {
+    const result = validateWebSettingsInput(
+      makeInput({ office_address: '   ', office_city: '', office_hours: '  ' }),
+      null,
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.office_address).toBeNull()
+      expect(result.data.office_city).toBeNull()
+      expect(result.data.office_hours).toBeNull()
+    }
+  })
+
+  it('rechaza un site_name vacío', () => {
+    const result = validateWebSettingsInput(
+      makeInput({ site_name: '   ' }),
+      null,
+    )
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.errors.join(' ')).toMatch(/nombre del sitio/)
+    }
+  })
+
+  it('rechaza un WhatsApp sin "+"', () => {
+    const result = validateWebSettingsInput(
+      makeInput({ whatsapp_fallback: '59171234567' }),
+      null,
+    )
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.errors.join(' ')).toMatch(/WhatsApp/)
+    }
+  })
+
+  it('rechaza un WhatsApp con espacios', () => {
+    const result = validateWebSettingsInput(
+      makeInput({ whatsapp_fallback: '+591 71234567' }),
+      null,
+    )
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.errors.join(' ')).toMatch(/WhatsApp/)
+    }
+  })
+
+  it('rechaza vaciar un WhatsApp ya cargado', () => {
+    const result = validateWebSettingsInput(
+      makeInput({ whatsapp_fallback: '' }),
+      '+59170000000',
+    )
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.errors.join(' ')).toMatch(/no vaciar/)
+    }
+  })
+
+  it('acepta cambiar un WhatsApp ya cargado por uno nuevo válido', () => {
+    const result = validateWebSettingsInput(
+      makeInput({ whatsapp_fallback: '+59171234567' }),
+      '+59170000000',
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.whatsapp_fallback).toBe('+59171234567')
+    }
+  })
+
+  it('rechaza una URL de Facebook de otro dominio', () => {
+    const result = validateWebSettingsInput(
+      makeInput({ facebook_url: 'https://example.com/elimportador' }),
+      null,
+    )
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.errors.join(' ')).toMatch(/Facebook/)
+    }
+  })
+
+  it('acepta una URL de Facebook válida y la deja pasar tal cual', () => {
+    const result = validateWebSettingsInput(
+      makeInput({
+        facebook_url: 'https://www.facebook.com/elimportadordevehiculos',
+      }),
+      null,
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.facebook_url).toBe(
+        'https://www.facebook.com/elimportadordevehiculos',
+      )
+    }
+  })
+
+  it('valida el caso completo de éxito con todos los campos cargados', () => {
+    const result = validateWebSettingsInput(
+      makeInput({
+        whatsapp_fallback: '+59171234567',
+        office_address: 'Av. Banzer 3er anillo #450',
+        office_city: 'Santa Cruz de la Sierra',
+        office_hours: 'Lunes a sábado, 8:30 a 18:30',
+        facebook_url: 'https://www.facebook.com/elimportadordevehiculos',
+        tiktok_url: 'https://www.tiktok.com/@elimportadorvehiculosbo',
+        legal_business_name: 'Importadora de Vehículos S.R.L.',
+        tax_id: '1234567890',
+      }),
+      null,
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data).toEqual({
+        site_name: 'El Importador de Vehículos',
+        whatsapp_fallback: '+59171234567',
+        office_address: 'Av. Banzer 3er anillo #450',
+        office_city: 'Santa Cruz de la Sierra',
+        office_hours: 'Lunes a sábado, 8:30 a 18:30',
+        facebook_url: 'https://www.facebook.com/elimportadordevehiculos',
+        tiktok_url: 'https://www.tiktok.com/@elimportadorvehiculosbo',
+        legal_business_name: 'Importadora de Vehículos S.R.L.',
+        tax_id: '1234567890',
+      })
+    }
+  })
+})

@@ -3,6 +3,7 @@ import {
   Building2,
   Calculator,
   GitBranch,
+  Globe,
   PhoneCall,
   ShieldCheck,
   UserCog,
@@ -114,6 +115,29 @@ export async function ConfigHub({ role }: { role: UserRole }) {
       route: '/configuracion/cola-web',
       icon: PhoneCall,
       tone: metadata.unassignedLast30Days > 0 ? 'copper' : 'neutral',
+    },
+    {
+      title: 'Sitio web',
+      sub: 'Contacto, redes y datos legales que ve elimportadordevehiculos.com.',
+      meta:
+        metadata.webSettings == null
+          ? ['Fila no encontrada']
+          : [
+              ...(metadata.webSettings.whatsappMissing
+                ? ['Sin WhatsApp de respaldo']
+                : []),
+              metadata.webSettings.missing === 0
+                ? 'Completo'
+                : `${metadata.webSettings.missing} campo${metadata.webSettings.missing === 1 ? '' : 's'} sin cargar`,
+            ],
+      route: '/configuracion/sitio-web',
+      icon: Globe,
+      tone:
+        metadata.webSettings == null || metadata.webSettings.whatsappMissing
+          ? 'rust'
+          : metadata.webSettings.missing > 0
+            ? 'copper'
+            : 'neutral',
     },
     {
       title: 'Contactos',

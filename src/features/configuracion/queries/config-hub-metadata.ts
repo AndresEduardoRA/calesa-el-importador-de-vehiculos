@@ -14,6 +14,8 @@ export type ConfigHubMetadata = {
   formulaVersions: { source: ImportSource; version: number }[]
   /** Visitantes que se quedaron con el WhatsApp general por falta de cupo, últimos 30 días. Ver `queries/cola-web.ts`. */
   unassignedLast30Days: number
+  /** Estado de los 9 campos que edita `/configuracion/sitio-web`. `null` = la fila `id = 1` de `web_settings` no existe. */
+  webSettings: { missing: number; whatsappMissing: boolean } | null
 }
 
 async function countOrNull(
@@ -53,6 +55,7 @@ export async function getConfigHubMetadata({
     ports,
     unassignedLast30Days,
     { data: formulaRows },
+    { data: webSettingsRow },
   ] = await Promise.all([
     countOrNull(isOwner, () =>
       supabase
@@ -104,7 +107,42 @@ export async function getConfigHubMetadata({
       .select('import_source, version')
       .eq('status', 'published')
       .returns<{ import_source: ImportSource; version: number | null }[]>(),
+    supabase
+      .from('web_settings')
+      .select(
+        'site_name, whatsapp_fallback, office_address, office_city, office_hours, facebook_url, tiktok_url, legal_business_name, tax_id',
+      )
+      .eq('id', 1)
+      .maybeSingle<{
+        site_name: string
+        whatsapp_fallback: string | null
+        office_address: string | null
+        office_city: string | null
+        office_hours: string | null
+        facebook_url: string | null
+        tiktok_url: string | null
+        legal_business_name: string | null
+        tax_id: string | null
+      }>(),
   ])
+
+  const webSettings =
+    webSettingsRow == null
+      ? null
+      : {
+          missing: [
+            webSettingsRow.site_name === '',
+            webSettingsRow.whatsapp_fallback == null,
+            webSettingsRow.office_address == null,
+            webSettingsRow.office_city == null,
+            webSettingsRow.office_hours == null,
+            webSettingsRow.facebook_url == null,
+            webSettingsRow.tiktok_url == null,
+            webSettingsRow.legal_business_name == null,
+            webSettingsRow.tax_id == null,
+          ].filter(Boolean).length,
+          whatsappMissing: webSettingsRow.whatsapp_fallback == null,
+        }
 
   return {
     states,
@@ -119,5 +157,6 @@ export async function getConfigHubMetadata({
     formulaVersions: (formulaRows ?? [])
       .filter((r) => r.version != null)
       .map((r) => ({ source: r.import_source, version: r.version! })),
+    webSettings,
   }
 }

@@ -12,6 +12,10 @@ import {
   FORMULA_KEYS_BY_SOURCE,
   isVersionedQuoteSetting,
 } from '@/features/configuracion/lib/quote-formula'
+import {
+  validateWebSettingsInput,
+  type WebSettingsInput,
+} from '@/features/configuracion/lib/web-settings-validation'
 import type { ImportSource } from '@/types/database'
 
 /** «flete: 900 → 950, desde el cotizador» — el `note` que exige publicar. */
@@ -278,5 +282,88 @@ export async function updateCompanyInfo(formData: FormData) {
   }
 
   revalidatePath('/configuracion')
+  return { ok: true }
+}
+
+/**
+ * Los 9 campos de contenido/contacto/legal de `web_settings` que edita
+ * `/configuracion/sitio-web`. Deja afuera a propósito `site_tagline` (una
+ * afirmación comercial sin validar) y los 8 campos de política de cola
+ * (`queue_enabled`, `show_usa`, `show_china`, `show_office`,
+ * `show_prices_bob`, `contact_ttl_minutes`, `sticky_days`,
+ * `max_open_requests_default`): tienen defaults sanos y equivocarse ahí
+ * esconde un origen entero de la vitrina o deja el botón de contacto sin
+ * respaldo — ver `docs/DECISIONES.md`.
+ *
+ * El gate real de escritura es la policy `"web_settings: admin/owner
+ * gestionar"` (a diferencia de `app_settings`, acá SÍ alcanza con admin), así
+ * que a diferencia de `updateCompanyInfo` el `!data` de abajo no debería
+ * darse por RLS — sólo si la fila `id = 1` desapareciera entre el paso 1 y
+ * el `UPDATE`. Se comprueba igual, por el mismo motivo: un `UPDATE` con RLS
+ * de por medio nunca lanza error con cero filas afectadas.
+ */
+export async function updateWebSettings(formData: FormData) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  const { data: current, error: currentError } = await supabase
+    .from('web_settings')
+    .select('whatsapp_fallback')
+    .eq('id', 1)
+    .maybeSingle<{ whatsapp_fallback: string | null }>()
+
+  if (currentError) {
+    return { error: currentError.message }
+  }
+  if (!current) {
+    return {
+      error: 'No se encontró la fila de configuración del sitio (id = 1).',
+    }
+  }
+
+  const text = (key: string) => String(formData.get(key) ?? '')
+  const input: WebSettingsInput = {
+    site_name: text('site_name'),
+    whatsapp_fallback: text('whatsapp_fallback'),
+    office_address: text('office_address'),
+    office_city: text('office_city'),
+    office_hours: text('office_hours'),
+    facebook_url: text('facebook_url'),
+    tiktok_url: text('tiktok_url'),
+    legal_business_name: text('legal_business_name'),
+    tax_id: text('tax_id'),
+  }
+
+  const result = validateWebSettingsInput(input, current.whatsapp_fallback)
+  if (!result.ok) {
+    return { error: result.errors.join(' · ') }
+  }
+
+  const { data, error } = await supabase
+    .from('web_settings')
+    .update({ ...result.data, updated_by: user?.id ?? null })
+    .eq('id', 1)
+    .select('id')
+    .maybeSingle()
+
+  if (error) {
+    return { error: error.message }
+  }
+  if (!data) {
+    return {
+      error:
+        'No se pudo guardar: no se encontró la fila de configuración del sitio.',
+    }
+  }
+
+  revalidatePath('/configuracion')
+  revalidatePath('/configuracion/sitio-web')
   return { ok: true }
 }

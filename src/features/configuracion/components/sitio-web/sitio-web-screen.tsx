@@ -1,0 +1,243 @@
+'use client'
+
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { AlertTriangle, Check, Loader2 } from 'lucide-react'
+import { Card, EmptyState, Field, PageHeader } from '@/components/ui/ui'
+import { updateWebSettings } from '@/features/configuracion/actions/settings-actions'
+import type { SitioWebData } from '@/features/configuracion/queries/sitio-web'
+
+/** Una referencia de sólo lectura al valor homónimo de `app_settings`
+ * (comprobantes), con aviso si ambos existen y difieren. */
+function CompanyReferenceHint({
+  ownValue,
+  referenceValue,
+}: {
+  ownValue: string | null
+  referenceValue: string | null
+}) {
+  if (referenceValue == null) {
+    return null
+  }
+
+  const differs = ownValue != null && ownValue !== referenceValue
+
+  return (
+    <p className="mt-1 text-xs text-(--color-ink-faint)">
+      En «Datos del negocio» (comprobantes):{' '}
+      <span className="font-mono">{referenceValue}</span>
+      {differs && (
+        <span className="ml-1 text-(--color-rust-ink)">
+          · difiere de este campo
+        </span>
+      )}
+    </p>
+  )
+}
+
+export function SitioWebScreen({ data }: { data: SitioWebData }) {
+  const router = useRouter()
+  const { webSettings, companyReference } = data
+
+  const [saving, setSaving] = useState(false)
+  const [done, setDone] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  if (webSettings == null) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Sitio web"
+          subtitle="Contacto, redes y datos legales que ve elimportadordevehiculos.com."
+        />
+        <EmptyState
+          icon={<AlertTriangle size={28} />}
+          title="No se encontró la fila de configuración del sitio"
+          description="public.web_settings no tiene la fila id = 1. No se puede cargar ni guardar nada acá hasta que exista."
+        />
+      </div>
+    )
+  }
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setSaving(true)
+    setError(null)
+    setDone(false)
+
+    const res = await updateWebSettings(new FormData(e.currentTarget))
+    setSaving(false)
+
+    if (res.error) {
+      setError(res.error)
+      return
+    }
+    setDone(true)
+    router.refresh()
+    setTimeout(() => setDone(false), 2000)
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Sitio web"
+        subtitle="Contacto, redes y datos legales que ve elimportadordevehiculos.com. El tagline y los parámetros de la cola de asesores no se editan acá."
+      />
+
+      {webSettings.whatsapp_fallback == null && (
+        <p className="flex items-start gap-2 rounded-lg border border-(--color-rust) bg-(--color-surface) px-4 py-3 text-sm text-(--color-rust-ink)">
+          <AlertTriangle size={16} className="mt-0.5 flex-none" />
+          Falta el WhatsApp de respaldo: mientras esté vacío, un visitante que
+          la cola no puede asignar se queda sin a quién escribir. El resto de
+          estos datos se puede guardar igual.
+        </p>
+      )}
+
+      <form onSubmit={onSubmit} className="space-y-4">
+        <Card className="space-y-4 p-5">
+          <p className="m-0 text-[11px] font-semibold tracking-[0.12em] text-(--color-ink-faint) uppercase">
+            Identidad
+          </p>
+          <Field label="Nombre del sitio">
+            <input
+              name="site_name"
+              className="input"
+              defaultValue={webSettings.site_name}
+              disabled={saving}
+              required
+            />
+          </Field>
+        </Card>
+
+        <Card className="space-y-4 p-5">
+          <p className="m-0 text-[11px] font-semibold tracking-[0.12em] text-(--color-ink-faint) uppercase">
+            Contacto
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="WhatsApp de respaldo"
+              hint='Con "+" y código de país, sin espacios ni guiones (ej: +59171234567).'
+            >
+              <input
+                name="whatsapp_fallback"
+                className="input"
+                defaultValue={webSettings.whatsapp_fallback ?? ''}
+                disabled={saving}
+              />
+            </Field>
+            <Field label="Ciudad">
+              <input
+                name="office_city"
+                className="input"
+                defaultValue={webSettings.office_city ?? ''}
+                disabled={saving}
+              />
+            </Field>
+            <div className="sm:col-span-2">
+              <Field label="Dirección">
+                <input
+                  name="office_address"
+                  className="input"
+                  defaultValue={webSettings.office_address ?? ''}
+                  disabled={saving}
+                />
+              </Field>
+            </div>
+            <Field label="Horario de atención">
+              <input
+                name="office_hours"
+                className="input"
+                defaultValue={webSettings.office_hours ?? ''}
+                disabled={saving}
+              />
+            </Field>
+          </div>
+        </Card>
+
+        <Card className="space-y-4 p-5">
+          <p className="m-0 text-[11px] font-semibold tracking-[0.12em] text-(--color-ink-faint) uppercase">
+            Redes
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Facebook" hint="URL https de facebook.com, o vacío.">
+              <input
+                name="facebook_url"
+                className="input"
+                defaultValue={webSettings.facebook_url ?? ''}
+                disabled={saving}
+              />
+            </Field>
+            <Field label="TikTok" hint="URL https de tiktok.com, o vacío.">
+              <input
+                name="tiktok_url"
+                className="input"
+                defaultValue={webSettings.tiktok_url ?? ''}
+                disabled={saving}
+              />
+            </Field>
+          </div>
+        </Card>
+
+        <Card className="space-y-4 p-5">
+          <p className="m-0 text-[11px] font-semibold tracking-[0.12em] text-(--color-ink-faint) uppercase">
+            Legal
+          </p>
+          <p className="m-0 text-xs text-(--color-ink-faint)">
+            Se usan en el aviso legal, los términos y la política de privacidad
+            del sitio. Son literales — sin tocar mayúsculas ni puntuación.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Field label="Razón social">
+                <input
+                  name="legal_business_name"
+                  className="input"
+                  defaultValue={webSettings.legal_business_name ?? ''}
+                  disabled={saving}
+                />
+              </Field>
+              <CompanyReferenceHint
+                ownValue={webSettings.legal_business_name}
+                referenceValue={companyReference?.company_legal_name ?? null}
+              />
+            </div>
+            <div>
+              <Field label="NIT">
+                <input
+                  name="tax_id"
+                  className="input"
+                  defaultValue={webSettings.tax_id ?? ''}
+                  disabled={saving}
+                />
+              </Field>
+              <CompanyReferenceHint
+                ownValue={webSettings.tax_id}
+                referenceValue={companyReference?.company_tax_id ?? null}
+              />
+            </div>
+          </div>
+        </Card>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="submit"
+            className="btn btn-copper btn-sm"
+            disabled={saving}
+          >
+            {saving && <Loader2 size={14} className="animate-spin" />}
+            Guardar
+          </button>
+
+          {done && (
+            <span className="flex items-center gap-1 text-sm text-pine">
+              <Check size={15} /> Guardado
+            </span>
+          )}
+          {error && (
+            <span className="text-sm text-(--color-rust)">{error}</span>
+          )}
+        </div>
+      </form>
+    </div>
+  )
+}

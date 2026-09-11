@@ -70,20 +70,25 @@ un turno asignado a alguien sin número deja al visitante sin a quién escribir.
 
 ### 4. Llenar `web_settings`
 
+`site_name`, `whatsapp_fallback`, `office_address`, `office_city`,
+`office_hours`, `facebook_url`, `tiktok_url`, `legal_business_name` y
+`tax_id` se cargan desde `/configuracion/sitio-web` en el CRM (ítem 6 más
+abajo) — ya no hace falta el `UPDATE` manual para esos nueve. Lo que sigue
+siendo sólo por SQL es la política de cola, que a propósito no tiene UI
+(ver el ítem 6):
+
 ```sql
 update public.web_settings
-   set whatsapp_fallback  = '59170000000',
-       office_address     = '...',
-       office_city        = 'Santa Cruz de la Sierra',
-       office_hours       = 'Lunes a sábado, 8:30 a 18:30',
-       contact_ttl_minutes = 30,
+   set contact_ttl_minutes = 30,
        sticky_days         = 30,
        max_open_requests_default = 3
  where id = 1;
 ```
 
-`whatsapp_fallback` es el único que no puede quedar vacío: es lo que se
-muestra cuando la cola no puede asignar a nadie.
+`whatsapp_fallback` es el único de los nueve que no puede quedar vacío: es
+lo que se muestra cuando la cola no puede asignar a nadie —
+`/configuracion/sitio-web` no deja guardar un valor vacío si ya había uno
+cargado, y avisa arriba, fijo, mientras siga sin cargar.
 
 ### 5. Regenerar tipos
 
@@ -263,6 +268,19 @@ Nada de esto existe todavía en la UI:
 5. **Marcar visible para el cliente** — casillas `is_client_visible` en
    `vehicle_states` (con su `client_label`), `vehicle_follow_ups` y
    `vehicle_documents`.
+6. ~~**Editor de `web_settings`** — hasta ahora se cargaba a mano por SQL
+   (paso 4 más arriba).~~ Hecho: `/configuracion/sitio-web`
+   (`SitioWebScreen` en `src/features/configuracion/components/sitio-web/`,
+   sobre `getSitioWebData`/`updateWebSettings`), gateado a admin/owner igual
+   que el resto de `/configuracion`. Edita los 9 campos de
+   contenido/contacto/legal (`site_name`, `whatsapp_fallback`,
+   `office_address`, `office_city`, `office_hours`, `facebook_url`,
+   `tiktok_url`, `legal_business_name`, `tax_id`). Deja afuera a propósito
+   `site_tagline` y los 8 campos de política de cola (`queue_enabled`,
+   `show_usa`, `show_china`, `show_office`, `show_prices_bob`,
+   `contact_ttl_minutes`, `sticky_days`, `max_open_requests_default`), que
+   siguen cargándose por SQL — detalle completo en `docs/DECISIONES.md`
+   (2026-09-11, "Editor de `web_settings` en el CRM").
 
 ---
 
