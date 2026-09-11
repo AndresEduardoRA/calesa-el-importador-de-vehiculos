@@ -174,6 +174,56 @@ Esa función corre por dos vías: `pg_cron` cada 5 minutos y, además, acotada a
 que el mecanismo funcione aunque `pg_cron` esté caído: en una web con tráfico,
 el propio tráfico barre la cola.
 
+### Retención y anonimización
+
+`/legales/privacidad` (`elimportador-web`) declara dos plazos, con una
+asimetría deliberada — no un plazo único para todo:
+
+| Tabla                         | A los 12 meses                                                     |
+| ----------------------------- | ------------------------------------------------------------------ |
+| `public.web_events`           | se **borra** la fila completa                                      |
+| `public.web_contact_requests` | se **anonimiza** solo `visitor_token`, y solo si `lead_id IS NULL` |
+
+Las solicitudes vinculadas a un lead (`link_web_contact_to_lead`) no se
+tocan nunca: `trg_follow_ups_web_contact`
+(`web_contact_confirm_on_follow_up()`) las necesita intactas para confirmar
+el contacto por seguimiento, y además son registro comercial — el plazo que
+exige conservarlas el Código de Comercio boliviano queda `[sin verificar]`
+en `elimportador-web/docs/LEGALES-BRIEF.md`, no se recorta acá.
+
+`web_contact_requests.visitor_token` es `NOT NULL` con un `CHECK` de formato
+que **no** admite `NULL` (a diferencia del de `web_events.visitor_token`),
+así que "anonimizar" no es vaciar a `NULL` sino reemplazar por un centinela
+fijo que cumple el formato y no identifica a nadie:
+`'anonimizado_retencion_12m'`.
+
+Mecanismo, `supabase/migrations/20260911100000_web_retencion_datos.sql`:
+
+- `public.web_purge_old_events()` — `DELETE` de `web_events` con
+  `created_at` de más de 12 meses.
+- `public.web_anonymize_stale_contact_requests()` — `UPDATE` de
+  `visitor_token` al centinela en `web_contact_requests` con `lead_id IS NULL`
+  y `created_at` de más de 12 meses.
+
+Dos jobs de `pg_cron`, siguiendo el mismo patrón versionado que las tres
+alertas de logística (`20260802130003`, horario en UTC, Bolivia es UTC−4):
+
+| Job                        | Horario UTC  | Horario Bolivia | Función                                  |
+| -------------------------- | ------------ | --------------- | ---------------------------------------- |
+| `web-purgar-eventos`       | `0 7 * * *`  | 03:00           | `web_purge_old_events()`                 |
+| `web-anonimizar-contactos` | `10 7 * * *` | 03:10           | `web_anonymize_stale_contact_requests()` |
+
+A diferencia de los automatismos de subastas (que quedaron `active = false`
+por el riesgo de un backlog viejo), estos dos van **activos desde el día
+uno**: la superficie web tiene apenas ~10 días de vida a la fecha de esta
+migración, así que no existe todavía ninguna fila de +12 meses — la primera
+corrida no borra ni anonimiza nada.
+
+Ninguna de las dos funciones tiene ruta caliente (a diferencia de
+`web_expire_stale_requests`): solo las invoca `pg_cron`, así que solo tienen
+`GRANT` a `service_role`, igual que `notify_customs_tax_due()` y las otras
+funciones de alerta de logística.
+
 ### Lo que hay que construir en el CRM
 
 Nada de esto existe todavía en la UI:
@@ -332,6 +382,42 @@ en vez de romperse o volver `NULL`.
 
 ---
 
+## Consentimiento de testimonios
+
+`web.testimonios` corre con `GRANT SELECT` a `anon` (ver
+[Precios: qué sale y qué no](#precios-qué-sale-y-qué-no) sobre
+`security_invoker = false`: el `WHERE` de la vista es la frontera de
+seguridad, no hay RLS por debajo) y expone nombre, ciudad y foto de clientes
+reales. Hasta `20260911110000_web_testimonios_consentimiento.sql` no existía
+ningún registro guardado de que esas personas hubieran autorizado la
+publicación — el permiso real era verbal o por WhatsApp, que vale como
+consentimiento pero no como prueba.
+
+Tres columnas nuevas y **nullable** en `public.web_testimonials`:
+
+| Columna            | Qué guarda                                                                                   |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| `consent_given_by` | nombre de quien autorizó (copia fija, no sigue a `client_name` si se edita después)          |
+| `consent_given_at` | cuándo se obtuvo el permiso                                                                  |
+| `consent_channel`  | medio (`whatsapp` / `llamada` / `presencial` / `email` / `formulario` / `otro`, con `CHECK`) |
+
+`web.testimonios` ahora exige las tres, además de `is_published`, en su
+`WHERE` — misma forma de siempre
+(`cliente/ciudad/texto/vehiculo/foto/orden`), ningún cambio de contrato para
+`elimportador-web`. Son `nullable` a propósito, no `NOT NULL`: la fila puede
+existir como borrador sin permiso todavía, y es la vista —no una constraint
+de tabla— quien decide que no sale a internet mientras falte. Mismo criterio
+que `is_client_visible` en el portal del cliente: preferible mostrar de
+menos.
+
+**Consecuencia esperada e inmediata**: como ningún testimonio existente tiene
+estas columnas cargadas, `web.testimonios` pasa a devolver **cero filas**
+hasta que alguien cargue el consentimiento de al menos una — a mano por SQL,
+o cuando exista una pantalla en el CRM para hacerlo (sigue sin construir; no
+es parte de este cambio).
+
+---
+
 ## Verificación
 
 Las migraciones se probaron con este procedimiento, reproducible:
@@ -361,3 +447,85 @@ select public.web_expire_stale_requests(10);
 
 Resultados obtenidos en la corrida de referencia: los 10 casos pasan; el
 portal no filtra ninguna nota interna ni la jerga de `vehicle_states.name`.
+
+### Retención y anonimización (`20260911100000`)
+
+Mismo procedimiento — `supabase db reset`, después fechas forzadas por SQL,
+sin fixtures permanentes en el seed:
+
+```sql
+-- Jobs versionados y activos desde el día uno
+select jobname, schedule, active from cron.job where jobname like 'web-%';
+
+-- Caso 1: vieja + vinculada a un lead → sobrevive ENTERA
+insert into public.web_contact_requests
+  (ref_code, visitor_token, advisor_id, status, source, lead_id,
+   created_at, assigned_at, contacted_at, contacted_by, contact_signal)
+values
+  ('WEBTEST01', 'visitanteViejaVinculada1', <advisor_id>, 'contacted', 'boton_general', <lead_id>,
+   now() - interval '13 months', now() - interval '13 months',
+   now() - interval '13 months', <advisor_id>, 'manual');
+
+-- Caso 2: vieja + nunca vinculada → queda anonimizada
+insert into public.web_contact_requests
+  (ref_code, visitor_token, advisor_id, status, source, created_at, assigned_at)
+values
+  ('WEBTEST02', 'visitanteViejaSinLead0001', <advisor_id>, 'expired', 'boton_general',
+   now() - interval '13 months', now() - interval '13 months');
+
+-- Caso 3: reciente → no se toca
+insert into public.web_contact_requests
+  (ref_code, visitor_token, advisor_id, status, source, created_at, assigned_at)
+values
+  ('WEBTEST03', 'visitanteReciente00000001', <advisor_id>, 'assigned', 'boton_general', now(), now());
+
+select public.web_anonymize_stale_contact_requests();  -- 1
+
+select ref_code, visitor_token, lead_id from public.web_contact_requests
+ where ref_code in ('WEBTEST01','WEBTEST02','WEBTEST03') order by ref_code;
+-- WEBTEST01 → token original intacto, lead_id intacto
+-- WEBTEST02 → 'anonimizado_retencion_12m'
+-- WEBTEST03 → token original intacto
+
+-- web_events: una vieja se borra, una reciente sobrevive
+insert into public.web_events (visitor_token, event, path, created_at)
+values ('visitanteViejo00000000e', 'page_view', '/', now() - interval '13 months'),
+       ('visitanteReciente0000e1', 'page_view', '/', now());
+
+select public.web_purge_old_events();  -- 1
+select visitor_token from public.web_events where visitor_token like 'visitante%e' or visitor_token like 'visitante%e1';
+-- solo queda la reciente
+```
+
+Corrida de referencia (2026-09-11): los tres casos de retención dan el
+resultado esperado, y `web_purge_old_events()` borra solo la fila de +12
+meses.
+
+### Consentimiento de testimonios (`20260911110000`)
+
+```sql
+insert into public.web_testimonials (client_name, quote, is_published)
+values ('Cliente Sin Consentimiento', 'Excelente servicio', true);
+select count(*) from web.testimonios where cliente = 'Cliente Sin Consentimiento';
+-- 0: sin consentimiento no se publica, aunque is_published = true
+
+update public.web_testimonials
+   set consent_given_by = 'Cliente Sin Consentimiento',
+       consent_given_at = now(),
+       consent_channel = 'whatsapp'
+ where client_name = 'Cliente Sin Consentimiento';
+select * from web.testimonios where cliente = 'Cliente Sin Consentimiento';
+-- 1 fila, mismas 6 columnas de siempre
+
+update public.web_testimonials set is_published = false
+ where client_name = 'Cliente Sin Consentimiento';
+select count(*) from web.testimonios where cliente = 'Cliente Sin Consentimiento';
+-- 0: is_published sigue mandando además del consentimiento
+
+insert into public.web_testimonials (client_name, quote, is_published, consent_given_by, consent_given_at, consent_channel)
+values ('Canal Invalido', 'x', true, 'Canal Invalido', now(), 'telepatia');
+-- ERROR: viola web_testimonials_consent_channel_chk (esperado)
+```
+
+Corrida de referencia (2026-09-11): los cuatro casos dan el resultado
+esperado.

@@ -1694,3 +1694,67 @@ horaria de la que partir para un puerto extranjero. **Si en el futuro hace
 falta hora real, el prerrequisito es agregar esa columna a `ports` primero**;
 mientras no exista, anclar a medianoche es la única opción sin inventar una
 zona horaria implícita.
+
+## 2026-09-11 — Retención de `web_events`/`web_contact_requests`: asimetría borrar-vs-anonimizar, por `pg_cron`
+
+**Problema**: `elimportador-web` publicó `/legales/privacidad` declarando dos
+plazos de retención (`web_events` se borra a los 12 meses; en
+`web_contact_requests` no se borra ninguna fila, pero se anonimiza el
+`visitor_token` a los 12 meses en las que nunca se vincularon a un lead) que
+hoy no tenían ningún mecanismo detrás — la propia página lo admitía
+("el mecanismo automático que los ejecute todavía no está construido").
+Origen: `elimportador-web/docs/LEGALES-BRIEF.md` P-13/P-14 (respondidas
+2026-09-10), anotado como ítem 8 de `elimportador-web/docs/PENDIENTES-CRM.md`.
+
+**Qué se cambió**: dos funciones `SECURITY DEFINER` nuevas
+(`web_purge_old_events()`, `web_anonymize_stale_contact_requests()`) y dos
+`pg_cron.schedule` (`web-purgar-eventos`, `web-anonimizar-contactos`), en
+`supabase/migrations/20260911100000_web_retencion_datos.sql`. La asimetría es
+exacta: `web_events` se borra entero; `web_contact_requests` nunca pierde una
+fila, solo se le vacía `visitor_token` cuando `lead_id IS NULL` y pasaron 12
+meses desde `created_at`. Las vinculadas por `link_web_contact_to_lead`
+quedan intactas para siempre — el trigger `trg_follow_ups_web_contact` las
+necesita así, y son registro comercial.
+
+**Por qué un centinela y no `NULL`**: `web_contact_requests.visitor_token` es
+`NOT NULL` con `CHECK (visitor_token ~ '^[A-Za-z0-9_-]{16,64}$')`, sin el
+`IS NULL OR` que sí tiene el check gemelo de `web_events`. Relajar esa
+constraint hubiera significado tocar un `DROP CONSTRAINT`/`ALTER COLUMN`
+existente; en cambio, "vaciar" el identificador se resolvió con un valor fijo
+que cumple el formato y no identifica a nadie (`'anonimizado_retencion_12m'`),
+manteniendo la migración puramente aditiva.
+
+**Por qué van activos desde el día uno** (a diferencia de los cron de
+subastas de `20260802130003`, que quedaron `active = false` por el riesgo de
+procesar de golpe un backlog viejo): la superficie web tiene ~10 días de vida
+al momento de esta migración, así que no existe ninguna fila de +12 meses
+todavía — la primera corrida de cada job no toca nada.
+
+## 2026-09-11 — Consentimiento de testimonios: el registro vive en la tabla, el filtro vive en la vista
+
+**Problema**: `web.testimonios` ya tenía `GRANT SELECT` a `anon` y expone
+nombre, ciudad y foto de clientes reales sin ningún registro guardado de que
+hayan autorizado la publicación (el permiso existente es verbal o por
+WhatsApp — vale como consentimiento, no como prueba). Bloqueaba la fase 3
+entera del sitio público. Origen: `elimportador-web/docs/LEGALES-BRIEF.md`
+P-18 (respondida 2026-09-10), ítem 7 de
+`elimportador-web/docs/PENDIENTES-CRM.md`.
+
+**Qué se cambió**
+(`supabase/migrations/20260911110000_web_testimonios_consentimiento.sql`):
+tres columnas nuevas y nullable en `public.web_testimonials`
+(`consent_given_by`, `consent_given_at`, `consent_channel`, esta última con
+`CHECK` de valores permitidos), y el `WHERE` de `web.testimonios` ahora exige
+las tres además de `is_published`. La vista no cambia de columnas expuestas
+(`cliente/ciudad/texto/vehiculo/foto/orden`), solo de qué filas devuelve.
+
+**Por qué el filtro va en la vista y no en un `NOT NULL` de tabla**: en el
+schema `web` (`security_invoker = false`) el `WHERE` de cada vista **es** la
+frontera de seguridad — no hay RLS por debajo que la respalde. Un `NOT NULL`
+en la tabla además hubiera roto cualquier fila existente/futura sin permiso
+cargado, cuando lo que se quiere es justo lo contrario: que pueda existir un
+testimonio en borrador sin consentimiento, y que sea la vista la que decida
+que no sale a internet mientras falte. Consecuencia esperada: tras esta
+migración, `web.testimonios` devuelve cero filas hasta que alguien cargue el
+consentimiento de al menos una — no hay UI para eso todavía (ítem 7 de
+`PENDIENTES-CRM.md`, sin construir en este cambio).

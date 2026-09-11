@@ -6051,6 +6051,9 @@ export type Database = {
         Row: {
           city: string | null
           client_name: string
+          consent_channel: string | null
+          consent_given_at: string | null
+          consent_given_by: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -6065,6 +6068,9 @@ export type Database = {
         Insert: {
           city?: string | null
           client_name: string
+          consent_channel?: string | null
+          consent_given_at?: string | null
+          consent_given_by?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -6079,6 +6085,9 @@ export type Database = {
         Update: {
           city?: string | null
           client_name?: string
+          consent_channel?: string | null
+          consent_given_at?: string | null
+          consent_given_by?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -7375,6 +7384,7 @@ export type Database = {
         Args: { p_vehicle_id: string }
         Returns: Json
       }
+      web_anonymize_stale_contact_requests: { Args: never; Returns: number }
       web_expire_stale_requests: { Args: { p_limit?: number }; Returns: number }
       web_new_ref_code: { Args: never; Returns: string }
       web_partir_nombre_vehiculo: {
@@ -7384,6 +7394,7 @@ export type Database = {
           modelo: string
         }[]
       }
+      web_purge_old_events: { Args: never; Returns: number }
       web_slugify: { Args: { p_text: string }; Returns: string }
       web_unique_slug: {
         Args: { p_base: string; p_table: string }
