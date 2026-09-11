@@ -9,6 +9,7 @@ import {
   Check,
   HelpCircle,
   Loader2,
+  MessageSquareQuote,
 } from 'lucide-react'
 import { Card, EmptyState, Field, PageHeader } from '@/components/ui/ui'
 import { updateWebSettings } from '@/features/configuracion/actions/settings-actions'
@@ -111,6 +112,13 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
             >
               <HelpCircle size={14} />
               Preguntas frecuentes
+            </Link>
+            <Link
+              href="/configuracion/sitio-web/testimonios"
+              className="btn btn-ghost btn-sm"
+            >
+              <MessageSquareQuote size={14} />
+              Testimonios
             </Link>
           </div>
         }

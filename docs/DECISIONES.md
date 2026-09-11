@@ -2277,3 +2277,101 @@ esta tabla); `pnpm gen:sql-snapshot` también, por el hash de la migración.
 `select count(*) from public.web_testimonials` y `select count(*) from
 storage.objects where bucket_id = 'web-testimonials'` volvieron a dar `0`
 al terminar.
+
+## 2026-09-11 — Editor de `web_testimonials` en el CRM
+
+Ítem 9 de `docs/web-publica.md`, `/configuracion/sitio-web/testimonios`
+(`getWebTestimonialsData` en `queries/web-testimonials.ts`;
+`createWebTestimonial`, `updateWebTestimonial`,
+`setWebTestimonialPublished`, `withdrawWebTestimonialConsent`,
+`deleteWebTestimonial`, `reorderWebTestimonials` en
+`actions/web-testimonials-actions.ts`; `TestimoniosScreen` en
+`src/features/configuracion/components/testimonios/`), enlazada desde
+`/configuracion/sitio-web`. **Sin migración**: las dos anteriores
+(`20260911110000`, `20260911190000`) ya dejaron toda la base que esta
+pantalla necesita — esto es solo la UI/CRUD encima.
+
+**Calco deliberado de guías, no una pantalla nueva desde cero.** Mismo
+patrón de acciones `'use server'`, mismo `useConfirm` para publicar
+(idéntico texto: "Este texto va a aparecer tal cual en el sitio
+público...") y borrar, mismo `useReorderableList` para el orden por drag &
+drop, y la misma subida de foto con las cuatro capas contra huérfanos
+(commit diferido, rollback si la fila falla tras subir, refcount al
+reemplazar/quitar, cascada al borrar) sobre el bucket `web-testimonials`
+que ya existía. La única pieza nueva de UI ajena a guías es el selector de
+lead: reutiliza `LeadCombobox` (`@/features/leads/components/lead-combobox`)
+tal cual, el mismo componente que usa `LinkWebContactLeadModal` en
+notificaciones — no se escribió un combobox propio.
+
+**El trío quién/cuándo/canal se bloquea después de la primera carga, y
+esa condición vive en la action, no solo en la UI.** `updateWebTestimonial`
+lee `consent_given_by` de la fila actual antes de tocar nada: si no es
+`null`, ignora lo que venga en el `FormData` para los tres campos y
+conserva los valores existentes — aunque alguien manipulara el DOM o
+llamara la action a mano, no hay forma de pisarlos desde el cliente. El
+formulario ni siquiera renderiza esos tres inputs una vez cargados: los
+muestra como texto, con la instrucción explícita de que un error se
+corrige borrando y recreando, no editando.
+
+**Apagar el alcance de foto no es un cambio de columna, es un borrado de
+Storage.** `photo_url` es una URL pública directa a un objeto de un bucket
+público — ocultarla en la vista (`web.testimonios` ya hace esto desde la
+migración anterior) no le saca visibilidad a quien ya tiene el link. Por
+eso `updateWebTestimonial`, cuando `consent_scope_photo` pasa de `true` a
+`false`, fuerza `photo_url = null` en el mismo `UPDATE` sin importar qué
+mandó el cliente, y corre el mismo refcount por hash que usa guías
+(`cleanupOrphanWebTestimonialPhotoObjects`, calco de
+`cleanupOrphanOfficeObjects`) para borrar el objeto del bucket si ya nadie
+más lo referencia.
+
+**Prender una casilla de alcance después de guardar es un permiso nuevo,
+no una edición — y esto se decidió que se aplica siempre, no solo mientras
+el consentimiento sigue sin registrar.** `validateScopeTransition`
+(`lib/web-testimonials-validation.ts`) rechaza cualquier transición
+`false → true` en un `UPDATE`, independientemente de si el testimonio ya
+tiene consentimiento completo o sigue siendo un borrador: la regla pedida
+fue "no prender después de guardadas", sin excepción para el caso
+borrador. Consecuencia práctica: el flujo esperado es cargar contenido +
+consentimiento + alcance completos en una sola alta; un testimonio creado
+sin alcance no puede "completarse" después por edición, solo con una fila
+nueva. Se decidió no suavizar esta regla porque así se pidió
+explícitamente y la alternativa (permitir prender antes de que el
+consentimiento esté completo) reintroduciría la ambigüedad de "qué se
+guardó vs. qué se autorizó" que esta pieza de trabajo vino a cerrar.
+
+**Retirar es idempotente y no toca la evidencia original.**
+`withdrawWebTestimonialConsent` en un testimonio ya retirado devuelve
+`{ ok: true }` sin volver a escribir nada (evita un error confuso si se
+hace doble clic); en uno vigente, fija `consent_withdrawn_at`, despublica,
+borra la foto (mismo refcount) y dejó explícitamente afuera del `UPDATE`
+a `consent_given_by`/`consent_given_at`/`consent_channel` — quién y
+cuándo autorizó siguen siendo ciertos después de un retiro, es el permiso
+de publicar el que se revoca, no el hecho histórico de que alguna vez se
+autorizó. Un testimonio retirado pierde Editar y Publicar en el listado
+(`TestimonialList`) y `updateWebTestimonial` lo rechaza también del lado
+del servidor si igual se lo intentara editar.
+
+**Casos borde, todos cubiertos sin código nuevo porque ya son el patrón
+establecido de guías/preguntas.** Advisor por URL directa →
+`requireRole('admin', 'owner')` en la página, igual que el resto de
+`/configuracion`. Error de base sin perder lo tipeado → el `catch`/rama de
+error del formulario nunca resetea los campos de texto. Fila borrada en
+otra pestaña → mismo mensaje "ya no existe... recargá la lista" que ya
+usan `updateWebArticle`/`updateWebFaq`. Subida de foto que falla a mitad →
+se sube primero desde el cliente (antes de armar el `FormData`); si falla,
+nunca se llama a la action, así que la fila nunca queda a medio escribir.
+
+**Verificación**: sin browser headless disponible en este entorno
+(`chromium-cli` no está instalado), no se pudo manejar la UI a clicks. Se
+verificó en cambio de punta a punta contra la base y el storage reales, con
+dos escenarios completos: alta con consentimiento + foto → publicar →
+apagar el alcance de foto (confirma que se borra el objeto y `foto` sale
+`NULL` en `web.testimonios`); y alta publicada → retirar consentimiento con
+foto (confirma que se despublica, se borra la foto, `web.testimonios` deja
+de devolver la fila, y quién/cuándo/canal siguen intactos). `pnpm build`
+generó la ruta `/configuracion/sitio-web/testimonios` sin errores y las 22
+pruebas puras nuevas cubren fecha futura, canal ajeno, prender una casilla
+después de guardar, publicar sin consentimiento y publicar un retirado.
+`public.web_testimonials` y `storage.objects` (bucket `web-testimonials`)
+quedaron en `0` filas/objetos al terminar. Sin migración: no hubo que
+correr `gen:types` ni `gen:sql-snapshot`.

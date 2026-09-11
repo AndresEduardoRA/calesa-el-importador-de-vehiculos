@@ -354,6 +354,84 @@ Nada de esto existe todavía en la UI:
    `is_public_profile = true` — la portada (`cover_url`) queda fuera de esta
    pantalla a propósito. Detalle completo en `docs/DECISIONES.md`
    (2026-09-11, "Pantalla de administración de `web_articles` en el CRM").
+9. ~~**Editor de `web_testimonials`** — hasta ahora se cargaba y publicaba a
+   mano por SQL.~~ Hecho: `/configuracion/sitio-web/testimonios`
+   (`TestimoniosScreen` en `src/features/configuracion/components/testimonios/`,
+   sobre `getWebTestimonialsData`/`createWebTestimonial`/
+   `updateWebTestimonial`/`setWebTestimonialPublished`/
+   `withdrawWebTestimonialConsent`/`deleteWebTestimonial`/
+   `reorderWebTestimonials`), enlazada desde `/configuracion/sitio-web` y
+   gateada a admin/owner igual que el resto de `/configuracion`. Ver
+   [Editor de `web_testimonials` en el CRM](#editor-de-web_testimonials-en-el-crm)
+   más abajo para el detalle de las reglas de consentimiento/alcance.
+
+---
+
+## Editor de `web_testimonials` en el CRM
+
+`/configuracion/sitio-web/testimonios` (calco de la pantalla de guías:
+mismo patrón de acciones `'use server'`, misma subida de imagen con las
+cuatro capas contra huérfanos de `CLAUDE.md`, mismo `useConfirm` para
+publicar/borrar). Alta, edición, orden (drag & drop, igual que guías/
+preguntas), foto, publicar/despublicar, retirar el consentimiento y borrar.
+El lead opcional se elige con `LeadCombobox`
+(`@/features/leads/components/lead-combobox`), el mismo combobox que usa
+`LinkWebContactLeadModal` en notificaciones.
+
+**Reglas de negocio, todas en funciones puras y testeadas**
+(`src/features/configuracion/lib/web-testimonials-validation.ts` +
+`.test.ts`, 22 casos):
+
+- `client_name`/`quote` obligatorios; `city`/`vehicle_label` opcionales.
+- El trío quién/cuándo/canal (`validateConsentFields`) se carga como unidad:
+  o los tres en blanco (borrador sin consentimiento) o los tres válidos —
+  `consent_given_at` no puede ser futura (`validateConsentGivenAt`, recibe
+  `now` por parámetro para que el test sea determinístico) y
+  `consent_channel` tiene que ser uno de los seis de
+  `web_testimonials_consent_channel_chk` (`isWebTestimonialConsentChannel`).
+- Una vez que el trío está cargado (`consent_given_by != null`), la action
+  lo trata como bloqueado: ignora cualquier valor que llegue del formulario
+  para esos tres campos y conserva el de la fila — el formulario ni
+  siquiera los muestra como inputs, los muestra de solo lectura. Si se
+  cargaron mal, la única salida es borrar el testimonio y cargar uno nuevo.
+- `validateScopeTransition`: una casilla de alcance (`ciudad`/`foto`/
+  `vehiculo`) se puede apagar siempre, pero no prender en un `UPDATE` —
+  prenderla es un permiso nuevo, y la action lo rechaza pidiendo que se
+  cargue un testimonio nuevo. Solo aplica a un testimonio existente; al
+  crear uno no hay nada con qué comparar.
+- `validatePhotoRequiresScope`: no se puede subir/mantener una foto sin
+  `consent_scope_photo` prendido. La action, además, cuando la casilla pasa
+  de `true` a `false`, **fuerza** `photo_url` a `null` sin importar qué
+  mande el cliente — esconder la URL solo en la vista no alcanza, porque
+  sigue siendo un objeto público por URL directa en el bucket; hay que
+  borrar el objeto de Storage (mismo refcount por hash que guías, contando
+  referencias en `web_testimonials.photo_url` antes de borrar).
+- `canPublishWebTestimonial`: mismas condiciones que el `WHERE` de
+  `web.testimonios` (consentimiento completo, no retirado) — la pantalla
+  pide la misma confirmación que guías/preguntas ("Este texto va a
+  aparecer tal cual en el sitio público...") y la action la re-valida del
+  lado del servidor.
+- Retirar consentimiento (`withdrawWebTestimonialConsent`): confirmación
+  propia, fija `consent_withdrawn_at = now()`, despublica y borra la foto
+  (refcount) — sin tocar `consent_given_by`/`consent_given_at`/
+  `consent_channel`. Idempotente: retirar dos veces no es un error. Un
+  testimonio retirado pierde los botones Editar/Publicar en el listado
+  (solo Borrar queda disponible) y la action de `update` lo rechaza
+  explícitamente si igual se lo intentara editar.
+- Casos cubiertos explícitamente: un asesor (no admin/owner) que entra por
+  URL directa lo redirige `requireRole('admin', 'owner')` — mismo guard que
+  guías/preguntas; un error de base no pisa lo tipeado en el formulario (el
+  `catch`/`error` deja el estado tal cual); una fila borrada en otra
+  pestaña devuelve el mismo mensaje "ya no existe... recargá la lista" que
+  usan guías/preguntas; una subida de foto que falla a mitad no llega a
+  llamar la action (se sube primero, client-side, y solo si eso resuelve se
+  arma el `FormData`).
+- Sin testimonio de ejemplo en código, seed ni placeholders. Verificado con
+  dos escenarios de punta a punta contra la base y el bucket reales (alta +
+  consentimiento + foto + publicar + apagar alcance de foto + retirar
+  consentimiento con foto), con `public.web_testimonials` y
+  `storage.objects` (bucket `web-testimonials`) en `0` filas/objetos al
+  terminar.
 
 ---
 
@@ -524,8 +602,9 @@ menos.
 **Consecuencia esperada e inmediata**: como ningún testimonio existente tiene
 estas columnas cargadas, `web.testimonios` pasa a devolver **cero filas**
 hasta que alguien cargue el consentimiento de al menos una — a mano por SQL,
-o cuando exista una pantalla en el CRM para hacerlo (sigue sin construir; no
-es parte de este cambio).
+o desde `/configuracion/sitio-web/testimonios` (ver
+[Editor de `web_testimonials` en el CRM](#editor-de-web_testimonials-en-el-crm)
+más abajo).
 
 ### Alcance del consentimiento y retiro (`20260911190000`)
 
