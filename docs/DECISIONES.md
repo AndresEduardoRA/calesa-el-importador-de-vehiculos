@@ -1913,3 +1913,58 @@ Docker), pero la escritura que dispara el trigger no se abortó, y la
 request desencolada por `pg_net` (capturada antes de que el worker la
 procese) tenía la URL, la cabecera `x-secreto` y el cuerpo
 `{"etiquetas": [...]}` exactos que exige el contrato del sitio.
+
+## 2026-09-11 — `web_faqs` despublicada hasta revisión: qué afirma cada fila sin validar y qué la bloquea
+
+**Problema**: `public.web_faqs` se sembró con
+`20260907130000_restore_seed_data_lost_in_squash.sql` (antes,
+`20260901030000`). Como la columna tenía `is_published DEFAULT true`, las
+diez filas quedaron publicadas en `web.faqs` sin que nadie las contrastara
+contra lo que el sitio puede sostener hoy. Cruzadas con
+`elimportador-web/docs/LEGALES-BRIEF.md`, varias afirman cosas que ese
+documento todavía tiene como pregunta `[bloqueante]` sin responder, o que
+la propia home del sitio ya retiró de su copy:
+
+| Fila(s) (`sort_order`) | Pregunta                                                                | Afirma, textual                                                                                                               | Lo bloquea                                                                                                                                                                                                                                                                        |
+| ---------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1                      | «¿Cuánto tarda importar un vehículo desde Estados Unidos?»              | «Entre 8 y 12 semanas...» / «En el portal del cliente usted ve en qué fase está el suyo, en todo momento.»                    | **P-01** `[bloqueante]`: desde qué hito exacto se cuenta el plazo y hasta cuál, sin responder. Ni siquiera coincide con el plazo que sí publica la home («45 a 70 días», LEGALES-BRIEF.md §3.3). Además, portal (ver fila 7).                                                     |
+| 2                      | «¿El precio que veo en la ficha es el precio final?»                    | «...una cotización cerrada con todo incluido —transporte, flete, impuestos, trámites y nuestro servicio—...»                  | **P-08**/**P-09** `[bloqueantes]`: qué incluye exactamente "Puesto en Bolivia" y qué queda afuera, sin lista cerrada todavía. **P-10**: si el rango puede subir después, sin responder. "Cerrada" es justo la palabra que el brief no puede respaldar hoy.                        |
+| 6                      | «¿Qué diferencia hay entre... Estados Unidos, ... China y ... oficina?» | «Los de China son unidades nuevas... con garantía de fábrica.»                                                                | **P-11**: si la empresa ofrece alguna garantía, sigue sin decidir — a propósito, dejada abierta por el dueño. Mientras tanto "no se escribe la palabra garantía en ninguna de las cinco páginas [legales]"; esta FAQ sí la escribe.                                               |
+| 7                      | «¿Cómo sé en qué anda mi vehículo?»                                     | «Su asesor le entrega un acceso al portal del cliente. Con ese código usted ve la fase..., los documentos..., y los pagos...» | Portal del cliente es **fase 4, sin construir** (LEGALES-BRIEF.md §3.4 y P-15: ni la ruta ni el RPC de sesión existen todavía). La home ya retiró esa misma promesa de su copy («Acceso de solo lectura al estado de tu vehículo», marcada "todavía no existe (fase 4)" en §3.3). |
+| 8                      | «¿Cómo se paga?»                                                        | «Cada pago que usted hace queda registrado y visible en su portal.»                                                           | Mismo bloqueo de portal que la fila 7.                                                                                                                                                                                                                                            |
+| 9                      | «¿Qué pasa si pierdo la subasta?»                                       | «La garantía de participación no se pierde, queda para la próxima puja.»                                                      | **P-04** `[bloqueante]`: si no se gana la subasta, ¿se devuelve el 100 % de lo entregado? Sigue sin responder — la FAQ ya asume una política de devolución que nadie confirmó.                                                                                                    |
+
+Las filas 3, 4, 5 y 10 no se marcan: describen hechos generales (qué es un
+título salvage, qué tributos aplican, que hay límite de antigüedad, que se
+coordina entrega en todo el país) sin comprometer un plazo, un monto
+cerrado o una garantía — no chocan con ningún `P-` `[bloqueante]` de
+LEGALES-BRIEF.md al momento de esta revisión.
+
+**Qué se cambió**:
+`supabase/migrations/20260911171500_web_faqs_despublicar_y_fix_comentario_revalidate.sql`
+pone `is_published = false` en **toda** fila existente de `web_faqs` — no
+solo las diez de arriba: no hay forma de saber desde acá si producción
+tiene otras, y despublicar es reversible, publicar de más no tanto — y
+cambia el `DEFAULT` de la columna a `false`, igual que ya tenía
+`web_articles`. Mismo criterio que `is_client_visible` en el portal del
+cliente y `is_public_listing` en vehículos: preferible que una fila nueva
+no salga a internet hasta que alguien la revise. **Ningún texto se edita ni
+se borra** — decidir qué corregir en cada respuesta es tarea del dueño,
+aparte, y sigue sin pantalla en el CRM (se carga por SQL, igual que antes).
+
+**Por qué no hizo falta un `supabase db reset` para confirmarlo**: se
+revisaron los nueve archivos de `supabase/seed/` (`grep -rn "web_faqs\|
+is_published" supabase/seed/*.sql`, cero resultados) — ninguno vuelve a
+publicar una fila de `web_faqs`, así que aplicar la migración sobre la base
+local ya en pie (`supabase migration up`) alcanza para verificar que
+`web.faqs` pasa a devolver cero filas.
+
+**Bloque aparte, misma migración**: corrige un `COMMENT ON FUNCTION`
+desactualizado de `notify_web_content_revalidate()`
+(`20260911163000_web_revalidate_webhook.sql`, ver la entrada anterior). El
+comentario decía que la función arma la URL concatenando
+`<vault.web_revalidate_url>/api/revalidar`; el código nunca hizo eso —
+siempre usó `v_url` tal cual sale de `vault`, sin agregarle ningún sufijo,
+que es además lo que ya pedía `docs/web-publica.md` (paso 6: cargar la URL
+"con el path completo"). Sin cambio de comportamiento del trigger, solo del
+texto que lo describe.

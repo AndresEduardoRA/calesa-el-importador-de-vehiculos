@@ -25,11 +25,12 @@ lección que ya está registrada en `20260827020000` / `20260827020001`.
 
 Migraciones posteriores, fuera de esa tanda inicial:
 
-| Migración                                           | Qué agrega                                                                      |
-| --------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `20260911100000_web_retencion_datos.sql`            | Retención/anonimización de `web_events` y `web_contact_requests` (`pg_cron`)    |
-| `20260911110000_web_testimonios_consentimiento.sql` | Registro de consentimiento en `web_testimonials`, exigido por `web.testimonios` |
-| `20260911163000_web_revalidate_webhook.sql`         | Triggers que avisan a `/api/revalidar` del sitio cuando cambia su contenido     |
+| Migración                                                             | Qué agrega                                                                            |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `20260911100000_web_retencion_datos.sql`                              | Retención/anonimización de `web_events` y `web_contact_requests` (`pg_cron`)          |
+| `20260911110000_web_testimonios_consentimiento.sql`                   | Registro de consentimiento en `web_testimonials`, exigido por `web.testimonios`       |
+| `20260911163000_web_revalidate_webhook.sql`                           | Triggers que avisan a `/api/revalidar` del sitio cuando cambia su contenido           |
+| `20260911171500_web_faqs_despublicar_y_fix_comentario_revalidate.sql` | Despublica las 10 filas de `web_faqs` (default pasa a `false`) + corrige un `COMMENT` |
 
 ---
 
@@ -550,6 +551,44 @@ para producción). Detalle de la decisión en `docs/DECISIONES.md`
 
 ---
 
+## FAQs despublicadas hasta revisión
+
+`web_faqs` se sembró (`20260907130000_restore_seed_data_lost_in_squash.sql`,
+antes `20260901030000`) con `is_published DEFAULT true`, así que sus diez
+filas quedaron visibles en `web.faqs` sin que nadie las revisara contra lo
+que el sitio puede sostener hoy. Varias afirman cosas que
+`elimportador-web/docs/LEGALES-BRIEF.md` todavía tiene como pregunta
+`[bloqueante]` sin responder, o que el propio sitio ya retiró de su copy:
+
+| Fila(s) | Afirma                                      | Lo bloquea                                                                                                                   |
+| ------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 1, 7, 8 | Portal del cliente disponible hoy           | Fase 4, sin construir (§3.4/P-15 de LEGALES-BRIEF.md); la home ya retiró esa promesa de su copy                              |
+| 6       | Garantía de fábrica (vehículos de China)    | P-11 — sigue sin decidir si hay garantía alguna                                                                              |
+| 9       | «La garantía de participación no se pierde» | P-04 — sigue sin responder si se devuelve el 100 % al perder la subasta                                                      |
+| 1       | «Entre 8 y 12 semanas»                      | P-01 (bloqueante) — no coincide con el plazo publicado en la home («45 a 70 días»), y ninguno de los dos tiene hito definido |
+| 2       | «Cotización cerrada con todo incluido»      | P-08/P-09 (bloqueantes) y P-10 — todavía no hay lista cerrada de qué incluye/excluye ni si puede subir                       |
+
+`20260911171500_web_faqs_despublicar_y_fix_comentario_revalidate.sql`
+despublica **toda** fila existente de `web_faqs` (no solo estas diez: no se
+sabe si producción tiene otras) y cambia el `DEFAULT` de `is_published` a
+`false`, igual que ya tiene `web_articles` — mismo criterio que
+`is_client_visible` en el portal del cliente: preferible publicar de menos.
+Ningún texto se edita ni se borra; corregir cada respuesta sigue siendo
+tarea aparte, sin pantalla en el CRM todavía (se carga por SQL). Detalle
+completo, con cita de cada fila, en `docs/DECISIONES.md` (2026-09-11,
+"web_faqs despublicada hasta revisión").
+
+La misma migración corrige, en un bloque aparte, un `COMMENT ON FUNCTION`
+desactualizado de `notify_web_content_revalidate()`: decía que la función
+arma la URL concatenando `<vault.web_revalidate_url>/api/revalidar`, pero
+el código siempre usó `v_url` tal cual sale de `vault`, sin agregarle
+ningún sufijo — que es, además, lo que ya pedía el
+[paso 6](#6-cargar-los-dos-secretos-de-revalidación--recién-después-de-desplegar-el-sitio)
+de más arriba ("con el path completo"). Sin cambio de comportamiento, solo
+el comentario quedaba mal.
+
+---
+
 ## Verificación
 
 Las migraciones se probaron con este procedimiento, reproducible:
@@ -715,3 +754,30 @@ prueba en `web_testimonials` **no** agregó ninguna fila a
 `net._http_response` — confirma que esa tabla, a propósito, no tiene
 trigger. Corrida de referencia (2026-09-11): los tres casos dan el
 resultado esperado; ninguna fila de prueba quedó en la base.
+
+### FAQs despublicadas hasta revisión (`20260911171500`)
+
+```sql
+select count(*) filter (where is_published) as publicadas, count(*) as total
+  from public.web_faqs;
+-- 0 publicadas, 10 total: ninguna fila sobrevive publicada
+
+select count(*) from web.faqs;
+-- 0: la vista pública no devuelve ninguna FAQ
+
+select column_default from information_schema.columns
+ where table_schema = 'public' and table_name = 'web_faqs'
+   and column_name = 'is_published';
+-- false: el default ya no vuelve a publicar una fila nueva sin querer
+
+select d.description from pg_proc p
+  join pg_description d on d.objoid = p.oid
+ where p.proname = 'notify_web_content_revalidate';
+-- el comment ya no dice que concatena "/api/revalidar"
+```
+
+Se revisaron además los nueve archivos de `supabase/seed/` (`grep -rn
+"web_faqs\|is_published" supabase/seed/*.sql`, cero resultados): ninguno
+vuelve a publicar una FAQ, así que no hizo falta un `supabase db reset`
+para confirmar el resultado. Corrida de referencia (2026-09-11): los cuatro
+casos dan el resultado esperado.
