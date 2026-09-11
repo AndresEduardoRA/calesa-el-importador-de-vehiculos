@@ -6,6 +6,7 @@ import type { Profile } from '@/types/database'
 import { ProfilePersonalForm, ProfileSocialForm } from './profile-form'
 import { AccountCard } from './account-card'
 import { SessionCard } from './session-card'
+import { AvailabilityCard } from './availability-card'
 
 type ActionFn = (fd: FormData) => Promise<{ ok?: boolean; error?: string }>
 
@@ -47,11 +48,14 @@ export function PerfilScreen({
   siteUrl,
   updateProfile,
   updateSocial,
+  isAvailable,
 }: {
   profile: Profile
   siteUrl: string
   updateProfile: ActionFn
   updateSocial: ActionFn
+  /** `web_advisor_queue.is_available`; `null` fuera de `role === 'advisor'`. */
+  isAvailable: boolean | null
 }) {
   const [resetToken, setResetToken] = useState(0)
   const [dirtyPersonal, setDirtyPersonal] = useState<string[]>([])
@@ -107,6 +111,9 @@ export function PerfilScreen({
         </div>
 
         <div className="space-y-5">
+          {isAvailable != null && (
+            <AvailabilityCard isAvailable={isAvailable} />
+          )}
           <AccountCard profile={profile} />
           <SessionCard />
         </div>

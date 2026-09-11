@@ -6,6 +6,7 @@ import { ProfileHeader } from '@/features/perfil/components/profile-header'
 import { PerfilScreen } from '@/features/perfil/components/perfil-screen'
 import { updateProfile, updateSocial } from '@/features/perfil/actions/actions'
 import { getMyTags } from '@/features/perfil/queries/tags'
+import { getMyAvailability } from '@/features/perfil/queries/advisor-queue'
 import { MyTagsManager } from '@/features/perfil/components/my-tags-manager'
 import { ClearVisited } from '@/features/perfil/components/clear-visited'
 
@@ -14,6 +15,8 @@ export const dynamic = 'force-dynamic'
 export default async function PerfilPage() {
   const profile = await requireProfile()
   const myTags = await getMyTags()
+  const isAvailable =
+    profile.role === 'advisor' ? await getMyAvailability(profile.id) : null
 
   // Todos los roles asignados, en píldoras: el rol base primero y después los
   // aditivos. Hoy cada persona tiene exactamente uno, así que se ve igual que
@@ -34,6 +37,7 @@ export default async function PerfilPage() {
         siteUrl={process.env.NEXT_PUBLIC_SITE_URL!}
         updateProfile={updateProfile}
         updateSocial={updateSocial}
+        isAvailable={isAvailable}
       />
 
       {/* ── Mis etiquetas ── */}

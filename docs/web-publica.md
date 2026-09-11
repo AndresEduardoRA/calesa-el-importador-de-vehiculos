@@ -234,9 +234,14 @@ Nada de esto existe todavía en la UI:
    (botón «Contacté» → `confirmWebContact`, «Vincular a lead» →
    `LinkWebContactLeadModal` → `linkWebContactToLead`), en la campanita y en
    `/notificaciones`.
-2. **Switch de disponibilidad** — en `/perfil`, sobre
+2. ~~**Switch de disponibilidad** — en `/perfil`, sobre
    `web_advisor_queue.is_available` (la policy ya permite que cada asesor
-   cambie solo su propia fila).
+   cambie solo su propia fila).~~ Hecho: `AvailabilityCard` en `/perfil`
+   (`src/features/perfil/`) sobre `updateAvailability` (acota el `UPDATE` a
+   `advisor_id = auth.uid()`; la policy además lo exige del lado de la BD).
+   El recordatorio del olvido es `AvailabilityBanner`, montado en
+   `(dashboard)/layout.tsx` — visible en todo el chrome mientras
+   `is_available = false`, con un botón «Reactivar» en el momento.
 3. **Tablero de la cola** — en `/configuracion`, sobre la vista
    `public.web_queue_status`. La columna que importa es `tasa_contacto_pct`:
    un asesor con 40 asignados y 12 contactados está dejando ir clientes, y eso
