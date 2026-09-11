@@ -228,8 +228,12 @@ funciones de alerta de logística.
 
 Nada de esto existe todavía en la UI:
 
-1. **Notificación accionable** — la campanita ya recibe
-   `web_contact_assigned`. Falta el botón «Contacté» y el selector de lead.
+1. ~~**Notificación accionable** — la campanita ya recibe
+   `web_contact_assigned`. Falta el botón «Contacté» y el selector de
+   lead.~~ Hecho: `WebContactActions` en `src/features/notificaciones/`
+   (botón «Contacté» → `confirmWebContact`, «Vincular a lead» →
+   `LinkWebContactLeadModal` → `linkWebContactToLead`), en la campanita y en
+   `/notificaciones`.
 2. **Switch de disponibilidad** — en `/perfil`, sobre
    `web_advisor_queue.is_available` (la policy ya permite que cada asesor
    cambie solo su propia fila).

@@ -7,11 +7,14 @@ import { notificationTypeLabel, relativeTime } from '@/lib/utils'
 import { usePushSubscription } from '@/hooks/use-push-subscription'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import { useNotificationsContext } from './notifications-provider'
+import { useWebContactRequests } from '../hooks/use-web-contact-requests'
+import { WebContactActions } from './web-contact-actions'
 
 export function NotificationsBell() {
   // El estado vive en `NotificationsProvider` (layout) para compartirlo con el
   // badge del sidebar: un solo fetch y un solo canal de realtime.
   const { items, unread, markAll, markOne } = useNotificationsContext()
+  const webContact = useWebContactRequests(items)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const push = usePushSubscription()
@@ -94,36 +97,70 @@ export function NotificationsBell() {
               </p>
             ) : (
               items.map((n) => (
-                <button
+                <div
                   key={n.id}
-                  onClick={() => markOne(n.id)}
-                  className="flex w-full gap-3 border-b border-(--color-line) px-4 py-3 text-left last:border-0 hover:bg-(--color-surface-2)"
+                  className="border-b border-(--color-line) last:border-0"
                 >
-                  <span
-                    className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
-                    style={{
-                      background: n.is_read
-                        ? 'transparent'
-                        : 'var(--color-copper)',
-                    }}
-                  />
-                  <div className="min-w-0">
-                    <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-(--color-ink-faint)">
-                      {notificationTypeLabel[n.type]}
-                    </p>
-                    <p className="text-sm font-medium leading-snug">
-                      {n.title}
-                    </p>
-                    {n.body && (
-                      <p className="mt-0.5 line-clamp-2 text-xs text-(--color-ink-soft)">
-                        {n.body}
+                  <button
+                    onClick={() => markOne(n.id)}
+                    className="flex w-full gap-3 px-4 py-3 text-left hover:bg-(--color-surface-2)"
+                  >
+                    <span
+                      className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{
+                        background: n.is_read
+                          ? 'transparent'
+                          : 'var(--color-copper)',
+                      }}
+                    />
+                    <div className="min-w-0">
+                      <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-(--color-ink-faint)">
+                        {notificationTypeLabel[n.type]}
                       </p>
-                    )}
-                    <p className="mt-1 text-[0.65rem] text-(--color-ink-faint)">
-                      {relativeTime(n.created_at)}
-                    </p>
-                  </div>
-                </button>
+                      <p className="text-sm font-medium leading-snug">
+                        {n.title}
+                      </p>
+                      {n.body && (
+                        <p className="mt-0.5 line-clamp-2 text-xs text-(--color-ink-soft)">
+                          {n.body}
+                        </p>
+                      )}
+                      <p className="mt-1 text-[0.65rem] text-(--color-ink-faint)">
+                        {relativeTime(n.created_at)}
+                      </p>
+                    </div>
+                  </button>
+                  {n.type === 'web_contact_assigned' && (
+                    <div className="px-4 pb-3 pl-6.5">
+                      <WebContactActions
+                        notification={n}
+                        summary={
+                          n.ref_id ? webContact.byId[n.ref_id] : undefined
+                        }
+                        loaded={webContact.loaded}
+                        onConfirmed={() => {
+                          if (n.ref_id) {
+                            webContact.patch(n.ref_id, {
+                              status: 'contacted',
+                            })
+                          }
+                          if (!n.is_read) {
+                            markOne(n.id)
+                          }
+                        }}
+                        onLinked={(leadId) => {
+                          if (n.ref_id) {
+                            webContact.patch(n.ref_id, { lead_id: leadId })
+                            webContact.refetchOne(n.ref_id)
+                          }
+                          if (!n.is_read) {
+                            markOne(n.id)
+                          }
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
               ))
             )}
           </div>

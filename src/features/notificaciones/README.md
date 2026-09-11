@@ -11,16 +11,20 @@ campanita en el topbar con vista rápida en tiempo real.
 ```
 notificaciones/
 ├── types.ts                          # ActionResult
-├── actions.ts                        # markRead, markAllRead (RPC + revalidatePath)
+├── actions.ts                        # markRead, markAllRead, confirmWebContact, linkWebContactToLead (RPC + revalidatePath)
 ├── queries/
 │   ├── notifications-list.ts         # getNotificationsList (server-only, paginado)
-│   └── notifications.client.ts       # fetchRecentNotifications + subscribeToNewNotifications (cliente)
+│   ├── notifications.client.ts       # fetchRecentNotifications + subscribeToNewNotifications (cliente)
+│   └── web-contact-requests.client.ts # fetchWebContactRequests (cliente, por lote de ids)
 ├── hooks/
-│   └── use-notifications-bell.ts     # useNotificationsBell: estado + fetch + realtime + marcar leídas
+│   ├── use-notifications-bell.ts     # useNotificationsBell: estado + fetch + realtime + marcar leídas
+│   └── use-web-contact-requests.ts   # useWebContactRequests: resuelve ref_code/status/lead_id por lote de ids
 └── components/
     ├── notifications-provider.tsx    # NotificationsProvider + useNotificationsContext (montado en el layout)
     ├── notification-list.tsx         # NotificationList: listado completo de la página
-    └── notifications-bell.tsx        # NotificationsBell: campanita del topbar (presentación pura)
+    ├── notifications-bell.tsx        # NotificationsBell: campanita del topbar (presentación pura)
+    ├── web-contact-actions.tsx       # WebContactActions: botón «Contacté» + vincular a lead, por notificación
+    └── link-web-contact-lead-modal.tsx # LinkWebContactLeadModal: LeadCombobox + linkWebContactToLead
 ```
 
 ## Flujo de datos
@@ -50,6 +54,18 @@ lista, que es server-side y paginada.
 de la BD: con más de 15 no leídas el badge se queda corto. Si hiciera falta un
 conteo exacto, el patrón está en `dashboard/queries/stats.ts:29`.
 
+**Notificación accionable `web_contact_assigned`**: `notifications` no tiene
+columna `payload`/`data` — solo `ref_table`/`ref_id`, y para este tipo
+`ref_id` es el `id` (uuid) de la fila en `web_contact_requests`, no su
+`ref_code` humano. `useWebContactRequests` (usado por separado en
+`NotificationsBell` sobre `items` del contexto y en `NotificationList` sobre
+su página) resuelve `ref_code`/`status`/`lead_id` con un `.in('id', ids)`
+acotado a los ids ya en pantalla — nunca una consulta sin cota. `advisor_id`
+en `web_contact_requests` solo tiene policy de `SELECT` para el dueño: si la
+solicitud ya fue reasignada a otro asesor, esa consulta devuelve cero filas
+(no error) para el asesor original, y `WebContactActions` lo muestra como
+"Reasignada a otro asesor" en vez de ocultarlo en silencio.
+
 ## Componentes/hooks principales
 
 - **`notification-list.tsx` (`NotificationList`)** — listado paginado con
@@ -63,12 +79,25 @@ conteo exacto, el patrón está en `dashboard/queries/stats.ts:29`.
   ningún componente lo llama directamente, o habría fetches y canales
   duplicados.
 - **`notifications-provider.tsx`** — el contexto compartido (ver arriba).
+- **`web-contact-actions.tsx` (`WebContactActions`)** — botón «Contacté»
+  (`confirmWebContact`) y «Vincular a lead» (abre `LinkWebContactLeadModal`)
+  para notificaciones `web_contact_assigned`; no renderiza nada para el resto
+  de los tipos. Se usa una instancia por notificación (`key={n.id}`), así que
+  dos asignaciones seguidas al mismo asesor no comparten estado.
+- **`link-web-contact-lead-modal.tsx` (`LinkWebContactLeadModal`)** — `Modal`
+  con `LeadCombobox` (de `leads`) que llama a `linkWebContactToLead`. Mismo
+  patrón que `chat/components/message-timeline/chat-reference-modal.tsx`.
+- **`hooks/use-web-contact-requests.ts`** — ver nota en "Flujo de datos".
 
 ## Dependencias
 
 - **`@/hooks/use-push-subscription`** (`usePushSubscription`) — toggle de
   push notifications, usado solo en `notifications-bell.tsx`.
-- **`@/components/ui`** — `PageHeader`, `PaginationBar`.
+- **`@/components/ui`** — `PageHeader`, `PaginationBar`, `Modal`, `Field`.
+- **`@/features/leads/components/lead-combobox`** (`LeadCombobox`) — usado
+  desde `link-web-contact-lead-modal.tsx` para elegir el lead a vincular;
+  submódulo concreto, no el barrel de `leads` (regla de dirección de
+  dependencias del CLAUDE.md raíz).
 - Montada desde `src/app/(dashboard)/layout.tsx` (provider),
   `src/components/layout/topbar-app.tsx` (campanita) y
   `src/components/layout/sidebar.tsx` (badge) — los tres fuera de

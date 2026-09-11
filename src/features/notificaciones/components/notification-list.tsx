@@ -7,6 +7,8 @@ import { Check, CheckCheck, Bell } from 'lucide-react'
 import { relativeTime, notificationTypeLabel } from '@/lib/utils'
 import type { NotificationRow } from '@/types/database'
 import { useNotificationsContext } from './notifications-provider'
+import { useWebContactRequests } from '../hooks/use-web-contact-requests'
+import { WebContactActions } from './web-contact-actions'
 
 function refHref(n: NotificationRow): string | null {
   if (!n.ref_table || !n.ref_id) {
@@ -36,11 +38,19 @@ export function NotificationList({
   // `router.refresh()` sigue haciendo falta para refrescar ESTA lista, que es
   // server-side y paginada.
   const { markOne, markAll } = useNotificationsContext()
+  const webContact = useWebContactRequests(notifications)
 
   const unread = notifications.filter((n) => !n.is_read).length
 
   async function readOne(id: string) {
     await markOne(id)
+    router.refresh()
+  }
+
+  async function handleWebContactResolved(n: NotificationRow) {
+    if (!n.is_read) {
+      await markOne(n.id)
+    }
     router.refresh()
   }
   async function readAll() {
@@ -104,6 +114,24 @@ export function NotificationList({
                 <span className="mt-1.5 inline-block text-xs text-[var(--color-ink-faint)]">
                   {notificationTypeLabel[n.type]}
                 </span>
+                <WebContactActions
+                  notification={n}
+                  summary={n.ref_id ? webContact.byId[n.ref_id] : undefined}
+                  loaded={webContact.loaded}
+                  onConfirmed={() => {
+                    if (n.ref_id) {
+                      webContact.patch(n.ref_id, { status: 'contacted' })
+                    }
+                    void handleWebContactResolved(n)
+                  }}
+                  onLinked={(leadId) => {
+                    if (n.ref_id) {
+                      webContact.patch(n.ref_id, { lead_id: leadId })
+                      void webContact.refetchOne(n.ref_id)
+                    }
+                    void handleWebContactResolved(n)
+                  }}
+                />
               </div>
               {!n.is_read && (
                 <button
