@@ -3,7 +3,13 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { AlertTriangle, Check, HelpCircle, Loader2 } from 'lucide-react'
+import {
+  AlertTriangle,
+  BookOpen,
+  Check,
+  HelpCircle,
+  Loader2,
+} from 'lucide-react'
 import { Card, EmptyState, Field, PageHeader } from '@/components/ui/ui'
 import { updateWebSettings } from '@/features/configuracion/actions/settings-actions'
 import type { SitioWebData } from '@/features/configuracion/queries/sitio-web'
@@ -91,13 +97,22 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
         title="Sitio web"
         subtitle="Contacto, redes y datos legales que ve elimportadordevehiculos.com. El tagline y los parámetros de la cola de asesores no se editan acá."
         action={
-          <Link
-            href="/configuracion/sitio-web/preguntas"
-            className="btn btn-ghost btn-sm"
-          >
-            <HelpCircle size={14} />
-            Preguntas frecuentes
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/configuracion/sitio-web/guias"
+              className="btn btn-ghost btn-sm"
+            >
+              <BookOpen size={14} />
+              Guías
+            </Link>
+            <Link
+              href="/configuracion/sitio-web/preguntas"
+              className="btn btn-ghost btn-sm"
+            >
+              <HelpCircle size={14} />
+              Preguntas frecuentes
+            </Link>
+          </div>
         }
       />
 

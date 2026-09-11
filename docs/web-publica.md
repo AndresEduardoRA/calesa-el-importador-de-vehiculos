@@ -336,6 +336,22 @@ Nada de esto existe todavía en la UI:
    pregunta nueva nace despublicada. Detalle completo en
    `docs/DECISIONES.md` (2026-09-11, "Pantalla de administración de
    `web_faqs` en el CRM").
+8. ~~**Editor de `web_articles`** — hasta ahora se cargaba y publicaba a mano
+   por SQL.~~ Hecho: `/configuracion/sitio-web/guias`
+   (`GuiasScreen` en `src/features/configuracion/components/guias/`, sobre
+   `getWebArticlesData`/`createWebArticle`/`updateWebArticle`/
+   `setWebArticlePublished`/`deleteWebArticle`/`reorderWebArticles`),
+   enlazada desde `/configuracion/sitio-web` y gateada a admin/owner igual
+   que el resto de `/configuracion`. Vista previa del cuerpo con `micromark`
+   (misma versión y sin opciones que `elimportador-web/src/shared/markdown.ts`,
+   para que la vista previa coincida con el render real). El
+   slug se sugiere desde el título y queda fijo apenas la guía se publicó
+   una vez (cambiarlo rompería su URL); `published_at` se fija en la primera
+   publicación y no se vuelve a tocar; `reading_minutes` se calcula del
+   cuerpo al guardar. El selector de autor solo lista perfiles con
+   `is_public_profile = true` — la portada (`cover_url`) queda fuera de esta
+   pantalla a propósito. Detalle completo en `docs/DECISIONES.md`
+   (2026-09-11, "Pantalla de administración de `web_articles` en el CRM").
 
 ---
 

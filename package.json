@@ -54,6 +54,7 @@
     "konva": "^10.3.0",
     "lucide-react": "^1.16.0",
     "maplibre-gl": "^5.24.0",
+    "micromark": "4.0.2",
     "next": "16.2.6",
     "nuqs": "^2.9.5",
     "photoswipe": "^5.4.4",

@@ -2027,3 +2027,101 @@ borrar, y el caso de guardar una fila ya borrada desde otra pestaña) contra
 filas nuevas creadas y borradas para la prueba —
 `select count(*) filter (where is_published), count(*) from
 public.web_faqs` siguió devolviendo `0, 10` al terminar.
+
+## 2026-09-11 — Pantalla de administración de `web_articles` en el CRM
+
+Ítem 8 de `docs/web-publica.md`, `/configuracion/sitio-web/guias`
+(`getWebArticlesData` en `queries/web-articles.ts`; `createWebArticle`,
+`updateWebArticle`, `setWebArticlePublished`, `deleteWebArticle`,
+`reorderWebArticles` en `actions/web-articles-actions.ts`; `GuiasScreen` en
+`src/features/configuracion/components/guias/`), enlazada desde
+`/configuracion/sitio-web`. Mismo patrón que la entrada anterior
+("Pantalla de administración de `web_faqs` en el CRM"): sin migración —
+`"web_articles: admin/owner gestionar"` ya cubre las cuatro operaciones — y
+mismo mecanismo de confirmación (`useConfirm`) para publicar. La portada
+(`cover_url`) queda fuera de esta pantalla a propósito, por pedido
+explícito: se administra en otra pieza de trabajo aparte.
+
+**La vista previa usa `micromark` en el CRM, la misma versión mayor y sin
+opciones que `elimportador-web/src/shared/markdown.ts`.** Es la única
+dependencia nueva del repo (`"micromark": "4.0.2"`, pineada sin `^`, igual
+que en el sitio). `renderArticleMarkdown()` (`lib/web-articles-markdown.ts`)
+es literalmente `micromark(markdown)`, sin extensiones ni segundo
+argumento: `allowDangerousHtml` queda en su default `false`, que es la
+única frontera de sanitización real (un `<script>` o un `onerror=` salen
+escapados como texto, un enlace `javascript:` sale con `href=""`). El test
+replica los 6 casos de ataque de `markdown.test.ts` del sitio, más uno
+propio: una tabla en sintaxis GFM no se convierte en `<table>`, porque
+ninguno de los dos repos tiene instalada la extensión GFM — es CommonMark
+puro en los dos lados, a propósito, para que la vista previa nunca prometa
+algo que el sitio real no va a renderizar igual.
+
+**El slug se sugiere, no se autogenera en cada tecla.** `slugifyTitle()`
+(`lib/web-articles-slug.ts`, con test) arma una sugerencia a partir del
+título (sin acentos, minúsculas, separado por guiones simples, cumple
+`web_articles_slug_format_chk`) detrás de un botón «sugerir», no un
+`useEffect` que reescriba el campo mientras el usuario tipea el título —
+eso pisotearía una edición manual del slug sin avisar. `sin-guias-publicadas`
+está reservado (`generateStaticParams` del sitio lo usa como slug falso
+para no violar la regla de Next de no poder devolver cero params mientras
+`web_articles` esté vacía) y `validateSlugFormat` lo rechaza explícitamente.
+La unicidad del slug no es una regla pura — se comprueba en la action con
+una consulta a `web_articles` acotada al propio slug, excluyendo la fila
+que se está editando.
+
+**El slug queda fijo desde la primera publicación, no mientras está
+publicada.** La pantalla lee `published_at` (no `is_published`) para
+decidir si el campo se puede editar: una guía despublicada después de
+haber salido alguna vez sigue con el slug bloqueado, porque el pedido fue
+que cambiarlo "rompe su URL" — y esa URL pudo haber quedado indexada o
+compartida aunque hoy la guía esté despublicada. `updateWebArticle`
+repite el mismo chequeo del lado del servidor (comparando el slug entrante
+contra `published_at` de la fila actual), no confía en que el campo
+deshabilitado del formulario alcance.
+
+**`published_at` se fija una sola vez, `setWebArticlePublished` lee antes
+de escribir.** Publicar no es un `UPDATE` directo a `is_published = true`:
+primero lee `published_at` de la fila, y solo lo completa con `now()` si
+todavía es `null` (`web_articles_publicado_chk` exige que no sea nulo
+cuando `is_published`). Publicar, despublicar y volver a publicar un mes
+después deja el mismo `published_at` del principio — el sitio lo muestra
+como "fecha de la guía", no como "última vez que se tocó".
+
+**`reading_minutes` se calcula en el servidor, nunca se manda desde el
+formulario.** `computeReadingMinutes()` (misma función que arma el
+`payload` en `validateWebArticleInput`) cuenta palabras separadas por
+espacio sobre el cuerpo ya recortado, a 200 palabras por minuto, con un
+mínimo de 1 — no desarma la sintaxis de Markdown a propósito, es una
+estimación y no vale la pena que diverja del cálculo del servidor por un
+caso raro de parseo. El formulario muestra la misma estimación en vivo
+junto al editor (llamando a la misma función, solo para mostrar un número
+mientras se escribe) pero el `FormData` que se manda al servidor no incluye
+ningún campo `reading_minutes`: la action siempre lo recalcula del cuerpo
+validado.
+
+**El autor solo sale de perfiles con `is_public_profile = true`.**
+`web.guias` no filtra por esa columna en su `LEFT JOIN` a `profiles` (a
+diferencia de `web.asesores`), así que nada en la base impedía asignar de
+autor a un perfil que nunca activó ser público — el pedido fue restringir
+esto del lado del CRM porque el sitio publica nombre y foto de quien se
+elija ahí. `getWebArticlesData` trae dos conjuntos de perfiles: los
+elegibles para el selector (`is_public_profile = true`) y, aparte, los que
+ya están asignados como autor de alguna guía (elegibles o no), acotados a
+esos ids — para poder seguir mostrando el nombre de un autor al que le
+sacaron `is_public_profile` después de asignarlo, sin que la pantalla lo
+haga desaparecer en silencio.
+
+**Borrar una guía publicada avisa que su URL deja de existir; despublicar
+no pide confirmación.** Mismo mecanismo que "Publicar" en `web_faqs`
+(`useConfirm`, con el mismo texto: "el texto sale tal cual en el sitio,
+confirmá que el dueño ya lo validó"), pero el diálogo de borrado agrega la
+ruta pública (`/guias/<slug>`) cuando `is_published` es `true`. Despublicar
+es reversible (se puede volver a publicar) y no lleva confirmación, igual
+que en preguntas.
+
+**No se creó ninguna guía de ejemplo.** Se probó el flujo completo (alta
+con sugerencia de slug, vista previa, selector de autor restringido,
+publicar con confirmación, edición con slug bloqueado tras publicar, y
+borrado de una guía publicada con el aviso de URL) contra una fila nueva
+creada y borrada para la prueba — `select count(*) from public.web_articles`
+volvió a dar `0` al terminar.
