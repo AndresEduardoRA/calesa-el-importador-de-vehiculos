@@ -1977,3 +1977,53 @@ siempre usó `v_url` tal cual sale de `vault`, sin agregarle ningún sufijo,
 que es además lo que ya pedía `docs/web-publica.md` (paso 6: cargar la URL
 "con el path completo"). Sin cambio de comportamiento del trigger, solo del
 texto que lo describe.
+
+## 2026-09-11 — Pantalla de administración de `web_faqs` en el CRM
+
+Ítem 7 de `docs/web-publica.md`, `/configuracion/sitio-web/preguntas`
+(`getWebFaqs` en `queries/web-faqs.ts`; `createWebFaq`, `updateWebFaq`,
+`setWebFaqPublished`, `deleteWebFaq`, `reorderWebFaqs` en
+`actions/web-faqs-actions.ts`; `PreguntasScreen` en
+`src/features/configuracion/components/preguntas/`), enlazada desde
+`/configuracion/sitio-web`. Cierra el hueco que dejó la entrada anterior
+("`web_faqs` despublicada hasta revisión"): hasta ahora publicar o corregir
+una pregunta se hacía a mano por SQL; ahora hay listado, alta, edición,
+orden, publicar/despublicar y borrar, calcado del patrón de
+`/configuracion/sitio-web` (`web_settings`). No hizo falta ninguna
+migración: la policy `"web_faqs: admin/owner gestionar"` ya cubre las
+cuatro operaciones para admin/owner.
+
+**Publicar exige confirmación explícita, despublicar no.** El pedido fue
+que el diálogo deje explícito que el texto sale tal cual en el sitio y que
+tiene que estar validado por el dueño — mismo mecanismo (`useConfirm`) que
+ya usan `roles-admin.tsx` y `flujos-screen.tsx` para acciones que no se
+pueden deshacer con un click. Despublicar es la operación reversible por
+naturaleza (siempre se puede volver a publicar), así que no lleva el mismo
+paso.
+
+**La respuesta se exige no vacía por UX, no por la base.**
+`web_faqs_q_not_blank_chk` sólo protege la pregunta; una fila con
+`answer = ''` pasaría el `CHECK` pero el sitio la imprimiría en blanco.
+`validateWebFaqInput` (`lib/web-faqs-validation.ts`, con test) agrega esa
+regla y valida `category` contra los 6 valores de
+`web_faqs_category_chk` (`general`, `usa`, `china`, `oficina`, `pagos`,
+`legal`), la misma lista que puebla el `<select>` del formulario.
+
+**El orden se persiste por índice, no por drag nativo con `sort_order`
+ya resuelto en el servidor.** La pantalla usa
+`components/ui/use-reorderable-list.ts` (el mismo hook de los galerías de
+imágenes de `vehiculos`) para el arrastre local y optimista; al confirmar
+con «Guardar orden», `reorderWebFaqs` reescribe `sort_order` de cada fila
+como su índice en el array recibido. El guard de "otra pestaña ya borró la
+fila" es el mismo patrón que `updateWebSettings`: un `UPDATE` con RLS de
+por medio nunca lanza error con cero filas afectadas, así que
+`updateWebFaq`/`setWebFaqPublished` comprueban `!data` tras el
+`.select('id').maybeSingle()` y devuelven un mensaje explícito en vez de
+"Guardado".
+
+**Las diez filas sembradas en la migración anterior no se tocaron.** Se
+probó todo el flujo (alta, edición, publicar/despublicar, reordenar,
+borrar, y el caso de guardar una fila ya borrada desde otra pestaña) contra
+filas nuevas creadas y borradas para la prueba —
+`select count(*) filter (where is_published), count(*) from
+public.web_faqs` siguió devolviendo `0, 10` al terminar.

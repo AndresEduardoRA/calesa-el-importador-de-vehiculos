@@ -326,6 +326,16 @@ Nada de esto existe todavía en la UI:
    `max_open_requests_default`), que siguen cargándose por SQL — detalle
    completo en `docs/DECISIONES.md` (2026-09-11, "Editor de `web_settings`
    en el CRM").
+7. ~~**Editor de `web_faqs`** — hasta ahora se cargaba y publicaba a mano por
+   SQL.~~ Hecho: `/configuracion/sitio-web/preguntas`
+   (`PreguntasScreen` en `src/features/configuracion/components/preguntas/`,
+   sobre `getWebFaqs`/`createWebFaq`/`updateWebFaq`/`setWebFaqPublished`/
+   `deleteWebFaq`/`reorderWebFaqs`), enlazada desde `/configuracion/sitio-web`
+   y gateada a admin/owner igual que el resto de `/configuracion`. Publicar
+   pide confirmación explícita (el texto sale tal cual en el sitio); una
+   pregunta nueva nace despublicada. Detalle completo en
+   `docs/DECISIONES.md` (2026-09-11, "Pantalla de administración de
+   `web_faqs` en el CRM").
 
 ---
 
@@ -583,9 +593,12 @@ sabe si producción tiene otras) y cambia el `DEFAULT` de `is_published` a
 `false`, igual que ya tiene `web_articles` — mismo criterio que
 `is_client_visible` en el portal del cliente: preferible publicar de menos.
 Ningún texto se edita ni se borra; corregir cada respuesta sigue siendo
-tarea aparte, sin pantalla en el CRM todavía (se carga por SQL). **Ninguna
-de las diez queda republicada sin que el dueño la revise, esté marcada acá
-arriba o no.**
+tarea del dueño, aparte. Ahora hay pantalla en el CRM para eso
+(`/configuracion/sitio-web/preguntas`, ver ítem 7 de
+["Lo que hay que construir en el CRM"](#lo-que-hay-que-construir-en-el-crm)),
+pero ninguna de las diez filas de esta tabla se editó, publicó ni borró
+desde ahí al construirla. **Ninguna de las diez queda republicada sin que
+el dueño la revise, esté marcada acá arriba o no.**
 
 La misma migración corrige, en un bloque aparte, un `COMMENT ON FUNCTION`
 desactualizado de `notify_web_content_revalidate()`: decía que la función
