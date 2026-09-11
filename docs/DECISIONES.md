@@ -1851,3 +1851,65 @@ documentada en el `COMMENT ON TABLE` de `web_settings`. La pantalla muestra
 el valor de `app_settings` como referencia de sólo lectura junto a cada
 campo, con un aviso si ambos existen y difieren, pero edita sólo
 `web_settings`: unificarlas invertiría esa separación deliberada.
+
+## 2026-09-11 — Aviso de revalidación al sitio público: por sentencia, con `EXCEPTION`, y la URL también en `vault`
+
+**Problema**: nadie llamaba a `POST /api/revalidar` del sitio
+(`elimportador-web`) cuando cambiaba `web_settings`, `web_faqs` o
+`web_articles` desde el CRM. El perfil de caché más largo (`ajustes`, sobre
+`web_settings`, perfil `max` en
+`elimportador-web/src/app/api/revalidar/esquemas/entrada.ts`) puede tardar
+hasta 30 días en reflejar un cambio si nadie lo purga a mano.
+
+**Qué se cambió**: `supabase/migrations/20260911163000_web_revalidate_webhook.sql`
+agrega `public.notify_web_content_revalidate()` y un trigger **por
+sentencia** (`FOR EACH STATEMENT`, no por fila) `AFTER INSERT OR UPDATE OR
+DELETE` en cada una de las tres tablas, que manda la etiqueta que le
+corresponde: `web_settings` → `ajustes` + `catalogo` (los `show_*` filtran
+las vistas de vehículos), `web_faqs` → `preguntas`, `web_articles` →
+`guias`. `web_testimonials` queda afuera: el sitio no tiene etiqueta de
+testimonios en su esquema de entrada, así que mandarla daría `400` sin
+revalidar nada. `vehicles` y `profiles` también quedan afuera a propósito:
+sus cachés (`catalogo`, `asesores`) vencen solas cada hora y el scraper
+escribe vehículos todo el día — un trigger por fila ahí saturaría el
+webhook sin necesidad.
+
+**Mismo patrón que `notify_push_webhook`** (`20260907123007`: lee un
+secreto de `vault.decrypted_secrets`, llama `net.http_post`), con dos
+diferencias deliberadas:
+
+1. **La URL del sitio también sale de `vault`** (`web_revalidate_url`), no
+   del código. `notify_push_webhook` la tiene hardcodeada porque su backend
+   es siempre el mismo; acá no — el sitio todavía no está desplegado y
+   local/producción van a apuntar a hosts distintos
+   (`localhost:3001` vs. el dominio real). Sin los dos secretos
+   (`web_revalidate_url` y `web_revalidate_secret`, que debe coincidir con
+   `REVALIDATE_SECRET` del sitio) el trigger no hace nada — ni error, ni
+   request.
+2. **Sí tiene `EXCEPTION WHEN OTHERS`.** `notify_push_webhook` no lo tiene,
+   y por eso un fallo suyo aborta la transacción de `notifications` que lo
+   disparó (documentado en `docs/rbac/README.md`). Para contenido del sitio
+   eso sería inaceptable: nadie debería perder un `UPDATE` de
+   `web_settings` porque el sitio esté caído o falte cargar un secreto.
+
+**Por qué por sentencia y no por fila**: la función no necesita ninguna
+columna de la fila tocada, solo la etiqueta según qué tabla cambió. Un
+`UPDATE`/`DELETE` masivo dispara una sola llamada al webhook en vez de una
+por fila — verificado en local: un `UPDATE`/`DELETE` que afecta 0 filas
+igual dispara el trigger una vez (comportamiento estándar de Postgres para
+triggers `FOR EACH STATEMENT`), lo cual es aceptable acá porque el costo de
+una revalidación de más es un `revalidateTag` ocioso, no una operación
+cara.
+
+**Ningún secreto ni URL en migración ni seed**, igual que
+`notifications_push_webhook_secret`: se cargan a mano por entorno. Paso
+agregado a `docs/web-publica.md` (ítem 6 de "Pasos obligatorios después de
+aplicar", explícitamente después de desplegar el sitio, porque recién ahí
+existe una URL real de producción). Verificado en local con los dos
+secretos cargados desde `../elimportador-web/.env.local`: el contenedor de
+la base no llega al `127.0.0.1:3001` del host (visto desde adentro del
+contenedor no es el host — comportamiento esperado, no se tocó la red de
+Docker), pero la escritura que dispara el trigger no se abortó, y la
+request desencolada por `pg_net` (capturada antes de que el worker la
+procese) tenía la URL, la cabecera `x-secreto` y el cuerpo
+`{"etiquetas": [...]}` exactos que exige el contrato del sitio.

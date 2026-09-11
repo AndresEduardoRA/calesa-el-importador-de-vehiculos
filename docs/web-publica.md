@@ -23,6 +23,14 @@ después las pruebas funcionales de la sección [Verificación](#verificación).
 usarse en la misma transacción que consume el valor nuevo. Es la misma
 lección que ya está registrada en `20260827020000` / `20260827020001`.
 
+Migraciones posteriores, fuera de esa tanda inicial:
+
+| Migración                                           | Qué agrega                                                                      |
+| --------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `20260911100000_web_retencion_datos.sql`            | Retención/anonimización de `web_events` y `web_contact_requests` (`pg_cron`)    |
+| `20260911110000_web_testimonios_consentimiento.sql` | Registro de consentimiento en `web_testimonials`, exigido por `web.testimonios` |
+| `20260911163000_web_revalidate_webhook.sql`         | Triggers que avisan a `/api/revalidar` del sitio cuando cambia su contenido     |
+
 ---
 
 ## Pasos obligatorios después de aplicar
@@ -102,6 +110,40 @@ Los tipos del schema `web` no salen por defecto. Si se los quiere tipados en
 ```bash
 supabase gen types typescript --local --schema web > types/web.ts
 ```
+
+### 6. Cargar los dos secretos de revalidación — recién después de desplegar el sitio
+
+`supabase/migrations/20260911163000_web_revalidate_webhook.sql` agrega
+triggers por sentencia en `web_settings`, `web_faqs` y `web_articles` que
+avisan a `POST <sitio>/api/revalidar` (contrato en
+`elimportador-web/src/app/api/revalidar/esquemas/entrada.ts`) para que el
+sitio invalide su caché apenas cambia contenido desde el CRM — ver
+[Aviso de revalidación al sitio público](#aviso-de-revalidación-al-sitio-público).
+Sin los dos secretos de `vault` cargados, el trigger no hace nada (no falla,
+simplemente no manda el aviso):
+
+```sql
+select vault.create_secret(
+  'https://elimportadordevehiculos.com/api/revalidar',  -- URL real del sitio desplegado, con el path completo
+  'web_revalidate_url',
+  'Endpoint de revalidación del sitio público'
+);
+
+select vault.create_secret(
+  '<el mismo valor que REVALIDATE_SECRET en el .env de producción del sitio>',
+  'web_revalidate_secret',
+  'Debe coincidir con REVALIDATE_SECRET del sitio público'
+);
+```
+
+Este paso va **después** de desplegar el sitio (recién ahí existe una URL
+real de producción) y se hace a mano en el Dashboard/SQL editor de
+producción — nunca en una migración ni en el seed, igual que
+`notifications_push_webhook_secret` (ver
+[Aviso de revalidación al sitio público](#aviso-de-revalidación-al-sitio-público)).
+Si alguno de los dos secretos falta o el nombre no coincide exacto, el
+trigger sigue sin mandar nada — no hay error visible, solo la ausencia del
+aviso.
 
 ---
 
@@ -458,6 +500,56 @@ es parte de este cambio).
 
 ---
 
+## Aviso de revalidación al sitio público
+
+Hasta `20260911163000_web_revalidate_webhook.sql` nadie llamaba a
+`POST /api/revalidar` del sitio: el perfil de caché más largo (`ajustes`,
+sobre `web_settings`) tarda hasta 30 días en reflejar un cambio si nadie lo
+purga a mano.
+
+**Qué tabla avisa qué etiqueta**, con triggers por **sentencia** (no por
+fila) `AFTER INSERT OR UPDATE OR DELETE`:
+
+| Tabla          | Etiquetas que dispara                                                |
+| -------------- | -------------------------------------------------------------------- |
+| `web_settings` | `ajustes`, `catalogo` (los `show_*` filtran las vistas de vehículos) |
+| `web_faqs`     | `preguntas`                                                          |
+| `web_articles` | `guias`                                                              |
+
+`web_testimonials` queda afuera a propósito: el sitio todavía no tiene
+etiqueta para testimonios en
+`elimportador-web/src/app/api/revalidar/esquemas/entrada.ts` — agregar una
+acá sin que exista del otro lado daría `400` y no revalidaría nada.
+`vehicles` y `profiles` también quedan afuera: su caché en el sitio
+(`catalogo`, `asesores`) vence sola cada hora, y el scraper escribe
+vehículos todo el día — un trigger por fila ahí saturaría el webhook sin
+necesidad.
+
+**Mismo patrón que `notify_push_webhook`** (`20260907123007`: lee un
+secreto de `vault.decrypted_secrets`, llama `net.http_post`), con dos
+diferencias deliberadas:
+
+1. **La URL también sale de `vault`**, no del código. `notify_push_webhook`
+   la tiene hardcodeada porque el backend de push es siempre el mismo; acá
+   no — el sitio todavía no está desplegado y local/producción van a
+   apuntar a hosts distintos. Sin los dos secretos (`web_revalidate_url`,
+   `web_revalidate_secret`) el trigger no hace nada: ni error, ni request.
+2. **Sí tiene `EXCEPTION WHEN OTHERS`.** `notify_push_webhook` no lo tiene,
+   y por eso un fallo suyo aborta la transacción que lo disparó (`INSERT`
+   en `notifications`) — documentado en `docs/rbac/README.md`. Acá sería
+   inaceptable: nadie debería perder un `UPDATE` de `web_settings` porque
+   el sitio esté caído o falte cargar un secreto.
+
+`public.notify_web_content_revalidate()` arma `{"etiquetas": [...]}` y lo
+manda con cabecera `x-secreto` — el contrato exacto que exige el route
+handler del sitio. Ningún secreto ni URL vive en la migración ni en el
+seed: se cargan a mano por entorno (ver
+[paso 6 más arriba](#6-cargar-los-dos-secretos-de-revalidación--recién-después-de-desplegar-el-sitio)
+para producción). Detalle de la decisión en `docs/DECISIONES.md`
+(2026-09-11, "Aviso de revalidación al sitio público").
+
+---
+
 ## Verificación
 
 Las migraciones se probaron con este procedimiento, reproducible:
@@ -569,3 +661,57 @@ values ('Canal Invalido', 'x', true, 'Canal Invalido', now(), 'telepatia');
 
 Corrida de referencia (2026-09-11): los cuatro casos dan el resultado
 esperado.
+
+### Aviso de revalidación al sitio público (`20260911163000`)
+
+Los dos secretos se cargan solo en la base **local** (nunca en migración ni
+seed), con el `REVALIDATE_SECRET` real de
+`../elimportador-web/.env.local`:
+
+```sql
+select vault.create_secret(
+  'http://127.0.0.1:3001/api/revalidar', 'web_revalidate_url', 'dev local'
+);
+select vault.create_secret(
+  '<REVALIDATE_SECRET de elimportador-web/.env.local>',
+  'web_revalidate_secret', 'dev local'
+);
+```
+
+El contenedor de la base no llega al `3001` del host (es `127.0.0.1` visto
+desde **adentro** del contenedor, no el host) — comportamiento esperado, no
+se tocó la red de Docker ni la config de Supabase local para "arreglarlo".
+La prueba entonces se hizo en dos partes:
+
+```sql
+-- 1. La escritura dispara el intento y NO se aborta
+update public.web_settings set site_name = site_name where id = 1;
+select id, status_code, timed_out, error_msg
+  from net._http_response order by id desc limit 1;
+-- "Couldn't connect to server" — intentó salir, no hay 30 días de caché
+-- ciega: el UPDATE de web_settings se aplicó igual.
+
+-- 2. Antes de que pg_net lo desencole, se ve la request tal cual salió
+begin;
+select net.http_post(
+  (select decrypted_secret from vault.decrypted_secrets where name = 'web_revalidate_url'),
+  jsonb_build_object('etiquetas', '["ajustes","catalogo"]'::jsonb),
+  '{}'::jsonb,
+  jsonb_build_object('Content-type', 'application/json',
+                      'x-secreto', (select decrypted_secret from vault.decrypted_secrets where name = 'web_revalidate_secret')),
+  5000
+) as request_id \gset
+select url, headers, convert_from(body, 'utf8') as body_text
+  from net.http_request_queue where id = :request_id;
+commit;
+-- url:  http://127.0.0.1:3001/api/revalidar
+-- headers: {"x-secreto": "<el REVALIDATE_SECRET real>", "Content-type": "application/json"}
+-- body: {"etiquetas": ["ajustes", "catalogo"]}
+```
+
+`insert`/`update`/`delete` de prueba en `web_faqs` y `web_articles`
+dispararon cada uno su etiqueta (`preguntas`, `guias`); `insert`/`delete` de
+prueba en `web_testimonials` **no** agregó ninguna fila a
+`net._http_response` — confirma que esa tabla, a propósito, no tiene
+trigger. Corrida de referencia (2026-09-11): los tres casos dan el
+resultado esperado; ninguna fila de prueba quedó en la base.
