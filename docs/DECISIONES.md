@@ -2125,3 +2125,72 @@ publicar con confirmación, edición con slug bloqueado tras publicar, y
 borrado de una guía publicada con el aviso de URL) contra una fila nueva
 creada y borrada para la prueba — `select count(*) from public.web_articles`
 volvió a dar `0` al terminar.
+
+## 2026-09-11 — Portada de guías (`cover_url`) + `web.guias` exige autor público en el join
+
+Cierra lo que la entrada anterior ("Pantalla de administración de
+`web_articles`...") dejó explícitamente afuera: "la portada (`cover_url`)
+queda fuera de esta pantalla a propósito... se administra en otra pieza de
+trabajo aparte". Migración `20260911180000_web_articles_cover_storage.sql`
+(detalle técnico en `docs/web-publica.md`, sección "Portada de guías
+(`web-articles`) y autor no público en `web.guias`").
+
+**Bucket propio (`web-articles`), no `catalog`/`office`.** Los objetos se
+nombran por hash de contenido (`uploadImageByHash`), así que dos catálogos
+compartiendo bucket compartirían objeto — y la limpieza de huérfanos de
+uno borraría la foto que el otro seguía usando. Mismo tamaño/mime types que
+`office` (5 MB, `webp`/`jpeg`/`png`, sin HEIC) y mismo patrón de policies
+(lectura pública, escritura `admin`/`owner` vía `public.get_my_role()`).
+
+**Las cuatro capas contra huérfanos, con una sola columna en vez de una
+tabla hija.** A diferencia de `office_vehicle_images`/`catalog_vehicle_images`
+(una fila por foto), `web_articles.cover_url` es una sola columna de texto
+— no hay tabla de imágenes que sincronizar con `syncOfficeImages`. El
+refcount (`cleanupOrphanWebArticleCoverObjects` en
+`web-articles-actions.ts`, calco de `cleanupOrphanOfficeObjects`) cuenta
+filas de `web_articles` con ese `cover_url` exacto antes de borrar el
+objeto, así que dos guías con la misma imagen (mismo hash) comparten objeto
+sin que borrar una se lo lleve a la otra — verificado a mano con dos filas
+compartiendo portada (ver `docs/web-publica.md`). El rollback si la fila
+falla tras subir (slug ocupado, autor inválido, error del `insert`/`update`)
+se resuelve con el mismo refcount: como recién subida no tiene aún ninguna
+fila que la referencie, contar 0 y borrar es exactamente lo que corresponde
+— no hace falta una rama de código aparte para "deshacer". Cascada al
+borrar: `deleteWebArticle` ahora lee `cover_url` antes del `DELETE` (antes
+no leía nada) y corre el refcount después.
+
+**Subida diferida al cliente, no al server action.** Igual que
+`OfficeVehicleModal`: el `File` vive en el estado de `ArticleFormModal`
+hasta que se aprieta Guardar (`uploadNewWebArticleCover`, que comprime con
+`compressImage` y sube con `uploadImageByHash`); cancelar el modal no deja
+nada en Storage. La portada se manda como URL ya subida dentro del mismo
+`FormData` que el resto del formulario (`cover_url`), no como archivo — los
+server actions de Next tienen el límite de 2 MB del `CLAUDE.md` raíz.
+
+**`web.guias` ahora exige `is_public_profile` en el join, no solo en el
+CRM.** La entrada anterior documentó a propósito que esa vista no filtraba
+por esa columna en su `LEFT JOIN` (a diferencia de `web.asesores`) y que la
+restricción vivía solo del lado de `resolveAuthorId`. Se revisa esa
+decisión: con `web.guias` otorgada a `anon`, un `author_id` escrito por
+fuera del CRM, o un autor al que le sacan `is_public_profile` después de
+asignarlo a una guía ya publicada, seguía exponiendo nombre y foto sin que
+nada en la base lo impidiera. Se agrega la condición al `LEFT JOIN`
+(`p.id = a.author_id and p.is_public_profile`), no a un `WHERE`: la guía
+sigue publicándose, solo que `autor`/`autor_avatar`/`autor_handle` salen
+`NULL` en vez de desaparecer la fila o seguir publicando datos de un
+perfil no público. Mismas columnas, mismo orden, mismos tipos — el
+contrato del sitio no cambia. El selector de autor del CRM sigue
+restringido a perfiles públicos como antes; este cambio es la red de
+seguridad del lado de la base, no un reemplazo.
+
+**Verificado con los tres roles reales (`supabase-js`, no
+`service_role`):** `admin@importadora.bo` sube al bucket nuevo y la URL
+pública responde `200` sin sesión; `asesor1@importadora.bo` (no
+admin/owner) y un cliente anónimo reciben ambos "new row violates row-level
+security policy" al intentar subir. `pnpm gen:types` no cambió
+`database.generated.ts` (columna ya existía en `public`); `pnpm
+gen:sql-snapshot` sí, por el hash de la migración nueva — sin agregar
+ningún test a `test/sql-parity/manifest.ts`, porque esta migración no
+introduce ninguna regla que hoy dependa de TypeScript. `select count(*)
+from public.web_articles` y `select count(*) from storage.objects where
+bucket_id = 'web-articles'` volvieron a dar `0` al terminar.

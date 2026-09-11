@@ -8,10 +8,50 @@ import {
   type WebArticleInput,
 } from '@/features/configuracion/lib/web-articles-validation'
 import { validateSlugFormat } from '@/features/configuracion/lib/web-articles-slug'
+import {
+  WEB_ARTICLE_COVER_BUCKET,
+  webArticleCoverPathFromPublicUrl,
+} from '@/features/configuracion/lib/web-article-cover-images'
+
+type ServerClient = Awaited<ReturnType<typeof createClient>>
 
 function revalidateArticlePaths() {
   revalidatePath('/configuracion/sitio-web')
   revalidatePath('/configuracion/sitio-web/guias')
+}
+
+function coverUrlFromFormData(formData: FormData): string | null {
+  return String(formData.get('cover_url') ?? '').trim() || null
+}
+
+/**
+ * Borra del bucket `web-articles` los objetos de `urls` que ya no referencia
+ * ninguna fila de `web_articles`. Calco de `cleanupOrphanOfficeObjects`
+ * (`@/features/catalogo/actions/office-actions.ts`): obligatorio con naming
+ * por hash, porque dos guías pueden compartir el mismo objeto.
+ */
+async function cleanupOrphanWebArticleCoverObjects(
+  supabase: ServerClient,
+  urls: (string | null)[],
+) {
+  const seen = new Set<string>()
+  for (const url of urls) {
+    if (!url || seen.has(url)) {
+      continue
+    }
+    seen.add(url)
+    const path = webArticleCoverPathFromPublicUrl(url)
+    if (!path) {
+      continue
+    } // URL ajena al bucket o formato desconocido: no tocar.
+    const { count } = await supabase
+      .from('web_articles')
+      .select('id', { count: 'exact', head: true })
+      .eq('cover_url', url)
+    if ((count ?? 0) === 0) {
+      await supabase.storage.from(WEB_ARTICLE_COVER_BUCKET).remove([path])
+    }
+  }
 }
 
 function inputFromFormData(formData: FormData): WebArticleInput {
@@ -91,15 +131,26 @@ export async function createWebArticle(formData: FormData) {
   }
 
   const supabase = await createClient()
+  const coverUrl = coverUrlFromFormData(formData)
+
+  // No hay fila previa: cualquier falla de acá en adelante dejaría `coverUrl`
+  // (ya subido por el cliente) sin ninguna fila que lo referencie — rollback
+  // real, no solo refcount en el próximo reemplazo.
+  async function fail(message: string) {
+    if (coverUrl) {
+      await cleanupOrphanWebArticleCoverObjects(supabase, [coverUrl])
+    }
+    return { error: message }
+  }
 
   const slugError = await checkSlugAvailable(supabase, slug, null)
   if (slugError) {
-    return { error: slugError }
+    return fail(slugError)
   }
 
   const authorResult = await resolveAuthorId(supabase, formData)
   if ('error' in authorResult) {
-    return { error: authorResult.error }
+    return fail(authorResult.error)
   }
 
   const { data: last } = await supabase
@@ -115,6 +166,7 @@ export async function createWebArticle(formData: FormData) {
     .insert({
       ...contentResult.data,
       slug,
+      cover_url: coverUrl,
       author_id: authorResult.authorId,
       sort_order: nextOrder,
     })
@@ -122,10 +174,10 @@ export async function createWebArticle(formData: FormData) {
     .maybeSingle()
 
   if (error) {
-    return { error: error.message }
+    return fail(error.message)
   }
   if (!data) {
-    return { error: 'No se pudo crear la guía.' }
+    return fail('No se pudo crear la guía.')
   }
 
   revalidateArticlePaths()
@@ -142,7 +194,7 @@ export async function updateWebArticle(id: string, formData: FormData) {
 
   const { data: current, error: currentError } = await supabase
     .from('web_articles')
-    .select('slug, published_at')
+    .select('slug, published_at, cover_url')
     .eq('id', id)
     .maybeSingle()
 
@@ -179,26 +231,49 @@ export async function updateWebArticle(id: string, formData: FormData) {
     return { error: contentResult.errors.join(' · ') }
   }
 
+  const coverUrl = coverUrlFromFormData(formData)
+  const coverChanged = coverUrl !== current.cover_url
+
+  // Si `coverUrl` es una portada recién subida (distinta a la que ya tenía la
+  // fila), una falla de acá en adelante la deja sin ninguna referencia:
+  // rollback real, igual que en `createWebArticle`.
+  async function fail(message: string) {
+    if (coverChanged && coverUrl) {
+      await cleanupOrphanWebArticleCoverObjects(supabase, [coverUrl])
+    }
+    return { error: message }
+  }
+
   const authorResult = await resolveAuthorId(supabase, formData)
   if ('error' in authorResult) {
-    return { error: authorResult.error }
+    return fail(authorResult.error)
   }
 
   const { data, error } = await supabase
     .from('web_articles')
-    .update({ ...contentResult.data, slug, author_id: authorResult.authorId })
+    .update({
+      ...contentResult.data,
+      slug,
+      cover_url: coverUrl,
+      author_id: authorResult.authorId,
+    })
     .eq('id', id)
     .select('id')
     .maybeSingle()
 
   if (error) {
-    return { error: error.message }
+    return fail(error.message)
   }
   if (!data) {
-    return {
-      error:
-        'No se pudo guardar: esta guía ya no existe (puede que la hayan borrado desde otra pestaña). Recargá la lista.',
-    }
+    return fail(
+      'No se pudo guardar: esta guía ya no existe (puede que la hayan borrado desde otra pestaña). Recargá la lista.',
+    )
+  }
+
+  // Reemplazo/quite de portada: la vieja queda sin usar del lado de esta fila
+  // — refcount antes de borrarla, por si otra guía comparte el mismo objeto.
+  if (coverChanged && current.cover_url) {
+    await cleanupOrphanWebArticleCoverObjects(supabase, [current.cover_url])
   }
 
   revalidateArticlePaths()
@@ -283,10 +358,23 @@ export async function deleteWebArticle(id: string) {
   }
 
   const supabase = await createClient()
+
+  // Se lee ANTES del DELETE: después ya no hay a quién preguntarle qué
+  // portada tenía esta guía.
+  const { data: current } = await supabase
+    .from('web_articles')
+    .select('cover_url')
+    .eq('id', id)
+    .maybeSingle()
+
   const { error } = await supabase.from('web_articles').delete().eq('id', id)
 
   if (error) {
     return { error: error.message }
+  }
+
+  if (current?.cover_url) {
+    await cleanupOrphanWebArticleCoverObjects(supabase, [current.cover_url])
   }
 
   revalidateArticlePaths()

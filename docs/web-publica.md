@@ -25,12 +25,13 @@ lección que ya está registrada en `20260827020000` / `20260827020001`.
 
 Migraciones posteriores, fuera de esa tanda inicial:
 
-| Migración                                                             | Qué agrega                                                                            |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `20260911100000_web_retencion_datos.sql`                              | Retención/anonimización de `web_events` y `web_contact_requests` (`pg_cron`)          |
-| `20260911110000_web_testimonios_consentimiento.sql`                   | Registro de consentimiento en `web_testimonials`, exigido por `web.testimonios`       |
-| `20260911163000_web_revalidate_webhook.sql`                           | Triggers que avisan a `/api/revalidar` del sitio cuando cambia su contenido           |
-| `20260911171500_web_faqs_despublicar_y_fix_comentario_revalidate.sql` | Despublica las 10 filas de `web_faqs` (default pasa a `false`) + corrige un `COMMENT` |
+| Migración                                                             | Qué agrega                                                                                            |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `20260911100000_web_retencion_datos.sql`                              | Retención/anonimización de `web_events` y `web_contact_requests` (`pg_cron`)                          |
+| `20260911110000_web_testimonios_consentimiento.sql`                   | Registro de consentimiento en `web_testimonials`, exigido por `web.testimonios`                       |
+| `20260911163000_web_revalidate_webhook.sql`                           | Triggers que avisan a `/api/revalidar` del sitio cuando cambia su contenido                           |
+| `20260911171500_web_faqs_despublicar_y_fix_comentario_revalidate.sql` | Despublica las 10 filas de `web_faqs` (default pasa a `false`) + corrige un `COMMENT`                 |
+| `20260911180000_web_articles_cover_storage.sql`                       | Bucket `web-articles` (portada de guías) + `web.guias` exige `is_public_profile` en el join del autor |
 
 ---
 
@@ -627,6 +628,46 @@ el comentario quedaba mal.
 
 ---
 
+## Portada de guías (`web-articles`) y autor no público en `web.guias`
+
+`public.web_articles.cover_url` existe desde el schema original pero, hasta
+`20260911180000_web_articles_cover_storage.sql`, ningún código la
+escribía: la pantalla `/configuracion/sitio-web/guias` la dejó fuera a
+propósito (`docs/DECISIONES.md`, 2026-09-11, "Pantalla de administración de
+`web_articles`..."). Esta migración habilita el storage para que esa
+pantalla pueda subir, reemplazar y quitar la portada, en un bloque aparte.
+
+**Bucket `web-articles`** — público, 5 MB, solo `webp/jpeg/png` (sin HEIC:
+se sirve directo en `<img>`/`next/image`, no es evidencia). Bucket propio y
+no `catalog`/`office`: los objetos se nombran por hash de contenido
+(`uploadImageByHash`, dedupe), así que compartir bucket con otro catálogo
+borraría una portada en uso apenas ese otro catálogo corriera su limpieza
+de huérfanos. Nombrado como la tabla dueña, igual que `office` ↔
+`office_vehicles`. Cuatro policies sobre `storage.objects`, mismo patrón
+que las de `bucket_id = 'office'`: lectura pública sin chequeo de rol,
+escritura (`insert`/`update`/`delete`) solo para `admin`/`owner` vía
+`public.get_my_role()`. La subida/reemplazo/borrado sigue las cuatro capas
+contra huérfanos del `CLAUDE.md` raíz (commit diferido en el cliente,
+rollback si la fila falla tras subir, refcount al reemplazar/quitar,
+cascada al borrar la guía) — implementadas en
+`src/features/configuracion/actions/web-articles-actions.ts`
+(`cleanupOrphanWebArticleCoverObjects`).
+
+**`web.guias`: el join del autor ahora exige `is_public_profile`.** Antes,
+el `LEFT JOIN` a `profiles` no filtraba esa columna (a diferencia de
+`web.asesores`), y la restricción de que el autor de una guía sea un perfil
+público vivía solo del lado del CRM (`resolveAuthorId`). Con `web.guias`
+otorgada a `anon`, cualquier `author_id` que llegara a la fila por fuera de
+esa pantalla —o un perfil que deja de ser público después de habérselo
+asignado a una guía ya publicada— seguía exponiendo nombre y foto. Ahora la
+condición vive en el join (`p.id = a.author_id and p.is_public_profile`),
+no en un `WHERE`: la guía se sigue publicando, solo que `autor`/
+`autor_avatar`/`autor_handle` salen `NULL` en vez de desaparecer la fila.
+Mismas columnas, mismo orden, mismos tipos que antes — el contrato del
+sitio no cambia. Ver `docs/DECISIONES.md` (2026-09-11).
+
+---
+
 ## Verificación
 
 Las migraciones se probaron con este procedimiento, reproducible:
@@ -819,3 +860,35 @@ Se revisaron además los nueve archivos de `supabase/seed/` (`grep -rn
 vuelve a publicar una FAQ, así que no hizo falta un `supabase db reset`
 para confirmar el resultado. Corrida de referencia (2026-09-11): los cuatro
 casos dan el resultado esperado.
+
+### Portada de guías y autor no público en `web.guias` (`20260911180000`)
+
+Storage, con los tres roles reales (vía `supabase-js`, no `service_role`):
+
+```
+admin@importadora.bo sube a 'web-articles'         → OK
+fetch anónimo de la URL pública                    → 200
+asesor1@importadora.bo (no admin/owner) sube       → bloqueado (RLS)
+anon sube                                          → bloqueado (RLS)
+```
+
+Refcount de huérfanos (`cleanupOrphanWebArticleCoverObjects`), con dos
+filas de `web_articles` compartiendo el mismo `cover_url` (mismo hash de
+contenido):
+
+```
+borrar guía A (queda B referenciando la misma portada) → objeto se mantiene
+borrar guía B (última referencia)                       → objeto se borra
+```
+
+`web.guias`:
+
+```sql
+select pg_get_viewdef('web.guias'::regclass, true);
+-- ... left join public.profiles p on p.id = a.author_id and p.is_public_profile ...
+```
+
+`select count(*) from public.web_articles` y `select count(*) from
+storage.objects where bucket_id = 'web-articles'` volvieron a dar `0` al
+terminar — ninguna fila ni objeto de prueba quedó en la base. Corrida de
+referencia (2026-09-11).

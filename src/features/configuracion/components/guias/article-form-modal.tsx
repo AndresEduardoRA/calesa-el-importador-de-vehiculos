@@ -14,8 +14,16 @@ import {
 } from '@/features/configuracion/lib/web-articles-validation'
 import { renderArticleMarkdown } from '@/features/configuracion/lib/web-articles-markdown'
 import { slugifyTitle } from '@/features/configuracion/lib/web-articles-slug'
+import {
+  uploadNewWebArticleCover,
+  validateWebArticleCoverFile,
+} from '@/features/configuracion/queries/web-article-cover.client'
 import type { AuthorOption } from '@/features/configuracion/queries/web-articles'
 import type { WebArticle } from '@/types/database'
+
+type CoverItem =
+  | { kind: 'existing'; url: string }
+  | { kind: 'new'; file: File; preview: string }
 
 export function ArticleFormModal({
   article,
@@ -43,6 +51,10 @@ export function ArticleFormModal({
     article?.seo_description ?? '',
   )
   const [authorId, setAuthorId] = useState(article?.author_id ?? '')
+  const [coverItem, setCoverItem] = useState<CoverItem | null>(
+    article?.cover_url ? { kind: 'existing', url: article.cover_url } : null,
+  )
+  const [coverError, setCoverError] = useState<string | null>(null)
   const [tab, setTab] = useState<'editar' | 'vista-previa'>('editar')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -74,10 +86,57 @@ export function ArticleFormModal({
     [bodyMd],
   )
 
+  function onPickCover(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) {
+      return
+    }
+    const invalid = validateWebArticleCoverFile(file)
+    if (invalid) {
+      setCoverError(invalid)
+      return
+    }
+    setCoverError(null)
+    setCoverItem((prev) => {
+      if (prev?.kind === 'new') {
+        URL.revokeObjectURL(prev.preview)
+      }
+      return { kind: 'new', file, preview: URL.createObjectURL(file) }
+    })
+  }
+
+  function onRemoveCover() {
+    setCoverError(null)
+    setCoverItem((prev) => {
+      if (prev?.kind === 'new') {
+        URL.revokeObjectURL(prev.preview)
+      }
+      return null
+    })
+  }
+
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setSaving(true)
     setError(null)
+
+    let coverUrl = ''
+    if (coverItem?.kind === 'existing') {
+      coverUrl = coverItem.url
+    } else if (coverItem?.kind === 'new') {
+      try {
+        coverUrl = await uploadNewWebArticleCover(coverItem.file)
+      } catch (uploadError) {
+        setSaving(false)
+        setError(
+          uploadError instanceof Error
+            ? uploadError.message
+            : 'No se pudo subir la portada.',
+        )
+        return
+      }
+    }
 
     const formData = new FormData()
     formData.set('title', title)
@@ -88,6 +147,7 @@ export function ArticleFormModal({
     formData.set('seo_title', seoTitle)
     formData.set('seo_description', seoDescription)
     formData.set('author_id', authorId)
+    formData.set('cover_url', coverUrl)
 
     const res = article
       ? await updateWebArticle(article.id, formData)
@@ -98,6 +158,9 @@ export function ArticleFormModal({
     if (res.error) {
       setError(res.error)
       return
+    }
+    if (coverItem?.kind === 'new') {
+      URL.revokeObjectURL(coverItem.preview)
     }
     onSaved()
   }
@@ -118,6 +181,57 @@ export function ArticleFormModal({
             disabled={saving}
             required
           />
+        </Field>
+
+        <Field
+          label="Portada"
+          hint="16:9, se comprime automáticamente. El sitio la recorta igual que la vista previa."
+        >
+          <div className="flex items-start gap-3">
+            <div className="aspect-video w-48 flex-none overflow-hidden rounded-lg border border-(--color-line) bg-(--color-paper)">
+              {coverItem ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={
+                    coverItem.kind === 'new' ? coverItem.preview : coverItem.url
+                  }
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center text-xs text-(--color-ink-faint)">
+                  Sin portada
+                </div>
+              )}
+            </div>
+            <div className="flex flex-col items-start gap-2">
+              <label className="btn btn-ghost btn-sm w-fit cursor-pointer">
+                {coverItem ? 'Reemplazar' : 'Subir imagen'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={onPickCover}
+                  disabled={saving}
+                />
+              </label>
+              {coverItem && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm w-fit"
+                  onClick={onRemoveCover}
+                  disabled={saving}
+                >
+                  Quitar
+                </button>
+              )}
+              {coverError && (
+                <span className="text-xs text-(--color-rust)">
+                  {coverError}
+                </span>
+              )}
+            </div>
+          </div>
         </Field>
 
         <Field
