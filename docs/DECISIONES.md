@@ -1933,12 +1933,21 @@ la propia home del sitio ya retiró de su copy:
 | 7                      | «¿Cómo sé en qué anda mi vehículo?»                                     | «Su asesor le entrega un acceso al portal del cliente. Con ese código usted ve la fase..., los documentos..., y los pagos...» | Portal del cliente es **fase 4, sin construir** (LEGALES-BRIEF.md §3.4 y P-15: ni la ruta ni el RPC de sesión existen todavía). La home ya retiró esa misma promesa de su copy («Acceso de solo lectura al estado de tu vehículo», marcada "todavía no existe (fase 4)" en §3.3). |
 | 8                      | «¿Cómo se paga?»                                                        | «Cada pago que usted hace queda registrado y visible en su portal.»                                                           | Mismo bloqueo de portal que la fila 7.                                                                                                                                                                                                                                            |
 | 9                      | «¿Qué pasa si pierdo la subasta?»                                       | «La garantía de participación no se pierde, queda para la próxima puja.»                                                      | **P-04** `[bloqueante]`: si no se gana la subasta, ¿se devuelve el 100 % de lo entregado? Sigue sin responder — la FAQ ya asume una política de devolución que nadie confirmó.                                                                                                    |
+| 3                      | «¿Qué significa que un vehículo tenga título salvage?»                  | «Buena parte del parque importado en Bolivia entra así y queda impecable después de chapería.»                                | Sin `P` todavía; va al brief del sitio. Ninguna cifra ni evidencia del repositorio respalda "buena parte" ni "queda impecable" como resultado general.                                                                                                                            |
+| 4                      | «¿Cuánto cuesta nacionalizar un vehículo en Bolivia?»                   | «...no hay un número escondido al final.»                                                                                     | Sin `P` todavía; va al brief del sitio. Es una garantía de transparencia sobre el desglose que nada en el repositorio compromete ni audita.                                                                                                                                       |
+| 5                      | «¿Puedo importar un vehículo de cualquier año?»                         | «Antes de que usted ponga un peso, verificamos que el vehículo que le gustó sea importable. Es lo primero que revisamos.»     | Sin `P` todavía; va al brief del sitio. Roza **P-03**/**P-35** (qué paga el cliente antes del remate y qué determina si hay anticipo): promete un orden de verificación ("antes de... un peso") que el repositorio no define ni condiciona.                                       |
+| 10                     | «¿Trabajan en todo el país?»                                            | «Coordinamos la entrega en el departamento que le quede cómodo.»                                                              | Sin `P` todavía; va al brief del sitio. No hay cobertura geográfica ni logística de entrega definida en el repositorio que respalde "en el departamento que le quede cómodo".                                                                                                     |
 
-Las filas 3, 4, 5 y 10 no se marcan: describen hechos generales (qué es un
-título salvage, qué tributos aplican, que hay límite de antigüedad, que se
-coordina entrega en todo el país) sin comprometer un plazo, un monto
-cerrado o una garantía — no chocan con ningún `P-` `[bloqueante]` de
-LEGALES-BRIEF.md al momento de esta revisión.
+El criterio no es "choca con una `P-` `[bloqueante]`" — es que **lo que el
+repositorio no respalda no está validado**, tenga o no una pregunta
+numerada del brief detrás. Las filas 3, 4, 5 y 10 no tienen todavía su
+propia `P-` en `LEGALES-BRIEF.md` (dos de ellas, 5 y 10, tocan preguntas
+existentes de refilón), pero afirman resultados, garantías de transparencia
+y procedimientos sin ningún respaldo verificable en el repositorio — el
+mismo motivo por el que se despublican las otras seis. Quedan anotadas acá
+para que, si se agrega una `P-` nueva en el brief del sitio, sea sobre esta
+base y no desde cero. **Ninguna de las diez filas se vuelve a publicar sin
+que el dueño la revise** — marcada con `P-` conocida o no.
 
 **Qué se cambió**:
 `supabase/migrations/20260911171500_web_faqs_despublicar_y_fix_comentario_revalidate.sql`

@@ -560,13 +560,22 @@ que el sitio puede sostener hoy. Varias afirman cosas que
 `elimportador-web/docs/LEGALES-BRIEF.md` todavía tiene como pregunta
 `[bloqueante]` sin responder, o que el propio sitio ya retiró de su copy:
 
-| Fila(s) | Afirma                                      | Lo bloquea                                                                                                                   |
-| ------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| 1, 7, 8 | Portal del cliente disponible hoy           | Fase 4, sin construir (§3.4/P-15 de LEGALES-BRIEF.md); la home ya retiró esa promesa de su copy                              |
-| 6       | Garantía de fábrica (vehículos de China)    | P-11 — sigue sin decidir si hay garantía alguna                                                                              |
-| 9       | «La garantía de participación no se pierde» | P-04 — sigue sin responder si se devuelve el 100 % al perder la subasta                                                      |
-| 1       | «Entre 8 y 12 semanas»                      | P-01 (bloqueante) — no coincide con el plazo publicado en la home («45 a 70 días»), y ninguno de los dos tiene hito definido |
-| 2       | «Cotización cerrada con todo incluido»      | P-08/P-09 (bloqueantes) y P-10 — todavía no hay lista cerrada de qué incluye/excluye ni si puede subir                       |
+| Fila(s) | Afirma                                                                       | Lo bloquea                                                                                                                                  |
+| ------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1, 7, 8 | Portal del cliente disponible hoy                                            | Fase 4, sin construir (§3.4/P-15 de LEGALES-BRIEF.md); la home ya retiró esa promesa de su copy                                             |
+| 6       | Garantía de fábrica (vehículos de China)                                     | P-11 — sigue sin decidir si hay garantía alguna                                                                                             |
+| 9       | «La garantía de participación no se pierde»                                  | P-04 — sigue sin responder si se devuelve el 100 % al perder la subasta                                                                     |
+| 1       | «Entre 8 y 12 semanas»                                                       | P-01 (bloqueante) — no coincide con el plazo publicado en la home («45 a 70 días»), y ninguno de los dos tiene hito definido                |
+| 2       | «Cotización cerrada con todo incluido»                                       | P-08/P-09 (bloqueantes) y P-10 — todavía no hay lista cerrada de qué incluye/excluye ni si puede subir                                      |
+| 3       | «Buena parte del parque... entra así y queda impecable después de chapería»  | Sin P todavía; va al brief del sitio — ninguna cifra ni evidencia del repositorio respalda ese resultado general                            |
+| 4       | «No hay un número escondido al final»                                        | Sin P todavía; va al brief del sitio — garantía de transparencia que nada en el repositorio compromete ni audita                            |
+| 5       | «Verificamos que el vehículo... sea importable. Es lo primero que revisamos» | Sin P todavía; va al brief del sitio — roza P-03/P-35 (qué paga el cliente antes del remate); el orden de verificación no está definido acá |
+| 10      | «Coordinamos la entrega en el departamento que le quede cómodo»              | Sin P todavía; va al brief del sitio — no hay cobertura geográfica ni logística de entrega definida en el repositorio                       |
+
+El criterio no es "choca con una P bloqueante" — es que lo que el
+repositorio no respalda no está validado, tenga o no una pregunta numerada
+detrás. Detalle completo, con la cita textual de cada fila, en
+`docs/DECISIONES.md` (2026-09-11, "web_faqs despublicada hasta revisión").
 
 `20260911171500_web_faqs_despublicar_y_fix_comentario_revalidate.sql`
 despublica **toda** fila existente de `web_faqs` (no solo estas diez: no se
@@ -574,9 +583,9 @@ sabe si producción tiene otras) y cambia el `DEFAULT` de `is_published` a
 `false`, igual que ya tiene `web_articles` — mismo criterio que
 `is_client_visible` en el portal del cliente: preferible publicar de menos.
 Ningún texto se edita ni se borra; corregir cada respuesta sigue siendo
-tarea aparte, sin pantalla en el CRM todavía (se carga por SQL). Detalle
-completo, con cita de cada fila, en `docs/DECISIONES.md` (2026-09-11,
-"web_faqs despublicada hasta revisión").
+tarea aparte, sin pantalla en el CRM todavía (se carga por SQL). **Ninguna
+de las diez queda republicada sin que el dueño la revise, esté marcada acá
+arriba o no.**
 
 La misma migración corrige, en un bloque aparte, un `COMMENT ON FUNCTION`
 desactualizado de `notify_web_content_revalidate()`: decía que la función
