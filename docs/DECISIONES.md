@@ -1818,18 +1818,19 @@ tablero" es la ruta del CRM, no la política de la tabla.
 única de `public.web_settings` se cargaba a mano por SQL; esta pantalla
 edita 9 de sus 20 columnas.
 
-**Por qué quedan afuera `site_tagline` y los 8 campos de política de
-cola.** `site_tagline` es una afirmación comercial ("Importamos el auto que
-buscás...") y hoy no hay ninguna validada para poner ahí — el enunciado del
-pedido fue explícito en no inventar una. `queue_enabled`, `show_usa`,
-`show_china`, `show_office`, `show_prices_bob`, `contact_ttl_minutes`,
-`sticky_days` y `max_open_requests_default` ya tienen defaults sanos
-(`DEFAULT` de la migración) y equivocarse ahí no es un error cosmético:
-apagar `show_usa` sin querer esconde un origen entero de la vitrina
-pública, y un `contact_ttl_minutes`/`sticky_days` mal puesto desarma el
-reparto de la cola de asesores documentado en
-`docs/DECISIONES.md` (2026-09-11, "Tablero de la cola web"). Siguen
-cargándose por SQL a propósito, sin UI.
+**Por qué quedan afuera `site_tagline`, los 4 interruptores de vitrina y
+los 4 campos de política de cola.** `site_tagline` es una afirmación
+comercial ("Importamos el auto que buscás...") y hoy no hay ninguna
+validada para poner ahí — el enunciado del pedido fue explícito en no
+inventar una. `show_usa`, `show_china`, `show_office` y `show_prices_bob`
+son interruptores de **vitrina** (qué inventario y qué precio en
+bolivianos se muestra en el sitio, no la cola de asesores): ya tienen
+defaults sanos (`DEFAULT` de la migración) y apagar uno sin querer esconde
+un origen entero de la vitrina pública. `queue_enabled`,
+`contact_ttl_minutes`, `sticky_days` y `max_open_requests_default` son
+**política de cola**: un valor mal puesto desarma el reparto de contactos
+entre asesores documentado en `docs/DECISIONES.md` (2026-09-11, "Tablero
+de la cola web"). Los 8 siguen cargándose por SQL a propósito, sin UI.
 
 **La regla de `whatsapp_fallback` es más estricta que el `CHECK` de la
 base.** `web_settings_whatsapp_chk` acepta `^\+?[0-9]{8,15}$` — un número

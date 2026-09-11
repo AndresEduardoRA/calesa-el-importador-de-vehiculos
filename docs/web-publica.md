@@ -276,11 +276,13 @@ Nada de esto existe todavía en la UI:
    contenido/contacto/legal (`site_name`, `whatsapp_fallback`,
    `office_address`, `office_city`, `office_hours`, `facebook_url`,
    `tiktok_url`, `legal_business_name`, `tax_id`). Deja afuera a propósito
-   `site_tagline` y los 8 campos de política de cola (`queue_enabled`,
-   `show_usa`, `show_china`, `show_office`, `show_prices_bob`,
-   `contact_ttl_minutes`, `sticky_days`, `max_open_requests_default`), que
-   siguen cargándose por SQL — detalle completo en `docs/DECISIONES.md`
-   (2026-09-11, "Editor de `web_settings` en el CRM").
+   `site_tagline`, los 4 interruptores de vitrina (`show_usa`, `show_china`,
+   `show_office`, `show_prices_bob` — qué inventario y qué precio en
+   bolivianos se muestra) y los 4 campos de política de cola
+   (`queue_enabled`, `contact_ttl_minutes`, `sticky_days`,
+   `max_open_requests_default`), que siguen cargándose por SQL — detalle
+   completo en `docs/DECISIONES.md` (2026-09-11, "Editor de `web_settings`
+   en el CRM").
 
 ---
 

@@ -60,15 +60,15 @@ describe('validateWebSettingsInput', () => {
     }
   })
 
-  it('rechaza un WhatsApp con espacios', () => {
+  it('normaliza un WhatsApp con espacios y guiones en vez de rechazarlo', () => {
     const result = validateWebSettingsInput(
-      makeInput({ whatsapp_fallback: '+591 71234567' }),
+      makeInput({ whatsapp_fallback: '+591 7123-4567' }),
       null,
     )
 
-    expect(result.ok).toBe(false)
-    if (!result.ok) {
-      expect(result.errors.join(' ')).toMatch(/WhatsApp/)
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.whatsapp_fallback).toBe('+59171234567')
     }
   })
 

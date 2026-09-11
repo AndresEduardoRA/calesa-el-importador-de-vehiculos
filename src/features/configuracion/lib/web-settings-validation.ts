@@ -8,7 +8,8 @@
  * deliberadamente MÁS estricto que el `CHECK` de la base: un número local
  * de 8 dígitos pasa `^\+?[0-9]{8,15}$` pero arma un `wa.me` que no abre sin
  * código de país, así que acá el `+` es obligatorio y se exige más de 8
- * dígitos.
+ * dígitos. Espacios, guiones y paréntesis se normalizan antes de validar —
+ * no son un error de tipeo, es como la gente copia un número.
  */
 
 export interface WebSettingsInput {
@@ -49,6 +50,13 @@ const SOCIAL_DOMAINS = {
 function normalize(value: string): string | null {
   const trimmed = value.trim()
   return trimmed === '' ? null : trimmed
+}
+
+/** Además del trim, saca espacios, guiones y paréntesis internos — cómo
+ * la gente suele copiar/pegar un número, no un error a rechazar. */
+function normalizeWhatsapp(value: string): string | null {
+  const stripped = value.replace(/[\s\-()]+/g, '')
+  return stripped === '' ? null : stripped
 }
 
 function validateSocialUrl(
@@ -99,7 +107,7 @@ export function validateWebSettingsInput(
     errors.push('El nombre del sitio no puede quedar vacío')
   }
 
-  const whatsapp = normalize(input.whatsapp_fallback)
+  const whatsapp = normalizeWhatsapp(input.whatsapp_fallback)
   if (whatsapp == null) {
     if (currentWhatsapp != null) {
       errors.push(
@@ -108,7 +116,7 @@ export function validateWebSettingsInput(
     }
   } else if (!WHATSAPP_PATTERN.test(whatsapp)) {
     errors.push(
-      'El WhatsApp de respaldo tiene que tener el código de país, con "+" y sin espacios ni guiones (ej: +59171234567)',
+      'El WhatsApp de respaldo tiene que empezar con "+", seguido del código de país y el número',
     )
   }
 

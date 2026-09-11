@@ -37,7 +37,7 @@ function CompanyReferenceHint({
 
 export function SitioWebScreen({ data }: { data: SitioWebData }) {
   const router = useRouter()
-  const { webSettings, companyReference } = data
+  const { webSettings, companyReference, loadError } = data
 
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState(false)
@@ -52,8 +52,15 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
         />
         <EmptyState
           icon={<AlertTriangle size={28} />}
-          title="No se encontró la fila de configuración del sitio"
-          description="public.web_settings no tiene la fila id = 1. No se puede cargar ni guardar nada acá hasta que exista."
+          title={
+            loadError != null
+              ? 'No se pudo cargar la configuración del sitio'
+              : 'No se encontró la fila de configuración del sitio'
+          }
+          description={
+            loadError ??
+            'public.web_settings no tiene la fila id = 1. No se puede cargar ni guardar nada acá hasta que exista.'
+          }
         />
       </div>
     )
@@ -116,7 +123,7 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
               label="WhatsApp de respaldo"
-              hint='Con "+" y código de país, sin espacios ni guiones (ej: +59171234567).'
+              hint='Empieza con "+", seguido del código de país y el número. Los espacios y guiones no hace falta sacarlos a mano.'
             >
               <input
                 name="whatsapp_fallback"
@@ -183,8 +190,11 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
             Legal
           </p>
           <p className="m-0 text-xs text-(--color-ink-faint)">
-            Se usan en el aviso legal, los términos y la política de privacidad
-            del sitio. Son literales — sin tocar mayúsculas ni puntuación.
+            Hoy salen en las páginas legales publicadas (cookies, privacidad,
+            accesibilidad) y en los datos estructurados (JSON-LD) de todas las
+            páginas del sitio; el aviso legal y los términos de uso todavía no
+            existen como página. Son literales — sin tocar mayúsculas ni
+            puntuación.
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>

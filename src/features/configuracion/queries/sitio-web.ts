@@ -3,21 +3,26 @@ import { createClient } from '@/lib/supabase/server'
 import type { AppSettings, WebSettings } from '@/types/database'
 
 export interface SitioWebData {
-  /** `null` = la fila `id = 1` no existe. */
+  /** `null` = no se pudo traer la fila — por `loadError`, o porque `id = 1`
+   * de verdad no existe (`loadError == null` en ese caso). */
   webSettings: WebSettings | null
   /** Referencia de sólo lectura: los mismos datos en `app_settings`, para
-   * comprobantes. `null` si tampoco existe esa fila. */
+   * comprobantes. `null` si tampoco existe esa fila (no se distingue de un
+   * error de lectura: es sólo una referencia, no bloquea la pantalla). */
   companyReference: Pick<
     AppSettings,
     'company_legal_name' | 'company_tax_id'
   > | null
+  /** Mensaje del error de lectura de `web_settings`, si lo hubo. `null`
+   * cuando la consulta funcionó (haya o no traído fila). */
+  loadError: string | null
 }
 
 export async function getSitioWebData(): Promise<SitioWebData> {
   const supabase = await createClient()
 
-  const [{ data: webSettings }, { data: companyReference }] = await Promise.all(
-    [
+  const [{ data: webSettings, error }, { data: companyReference }] =
+    await Promise.all([
       supabase
         .from('web_settings')
         .select('*')
@@ -28,11 +33,11 @@ export async function getSitioWebData(): Promise<SitioWebData> {
         .select('company_legal_name, company_tax_id')
         .eq('id', 1)
         .maybeSingle(),
-    ],
-  )
+    ])
 
   return {
     webSettings: webSettings ?? null,
     companyReference: companyReference ?? null,
+    loadError: error?.message ?? null,
   }
 }
