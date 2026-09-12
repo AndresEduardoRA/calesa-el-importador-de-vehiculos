@@ -8,7 +8,7 @@ import { Modal } from '@/components/ui/modal'
 import { Field } from '@/components/ui/ui'
 import { useConfirm } from '@/components/ui/use-confirm'
 import { fmtDate, fmtDateTime } from '@/lib/dates'
-import type { LeadPortalAccess } from '@/types/database'
+import type { LeadPortalStatus } from '@/features/leads/queries/lead-portal-access'
 import type { ActionResult } from '@/features/leads/types'
 
 type GrantMode = 'grant' | 'reset' | 'reactivate'
@@ -51,7 +51,7 @@ export function LeadPortalAccessPanel({
   onGrant,
   onRevoke,
 }: {
-  status: LeadPortalAccess | null
+  status: LeadPortalStatus | null
   onGrant: (password: string) => Promise<ActionResult>
   onRevoke: () => Promise<ActionResult>
 }) {
