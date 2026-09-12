@@ -495,6 +495,32 @@ interno) — así la UI de `/configuracion/flujos` nunca puede filtrar el
 nombre interno de una fase aunque alguien prenda la casilla sin cargar la
 etiqueta (`20260912100000_portal_snapshot_requires_client_label.sql`).
 
+`20260912130000_vehicle_states_portal_config.sql` carga la configuración real
+de las 24 fases de `vehicle_states` (hasta esa migración, las 24 tenían
+`is_client_visible = false` y ningún `client_label`/`client_description`
+cargado, así que el portal no mostraba nada). Quedan **11 visibles**, cada una
+con su `client_label`/`client_description`: Subasta ganada → «Vehículo
+confirmado», En patio/warehouse USA → «Preparando el envío», Embarcado
+(naviera) → «En viaje», Arribado a puerto Chile → «Llegó a puerto», Chapería
+finalizada / control de calidad → «Control de calidad», En tránsito terrestre
+a Bolivia → «En camino a Bolivia», En nacionalización (aduana Bolivia) → «En
+nacionalización», RUAT en trámite → «Placa en trámite», En patio → «Listo en
+patio», En proceso de entrega → «Coordinando la entrega», Entregado →
+«Entregado». Las otras **13 quedan ocultas** explícitamente (`false`/`NULL`/
+`NULL`, no por omisión): En subasta, Pendiente de resultado, Grúa a patio USA,
+Alistamiento / preparación final, Subasta perdida, En tránsito, En aduana,
+Liberado de aduana, En chapería (Chile), Reservado, Pago parcial, Pago
+completo, Cancelado.
+
+La migración resuelve por `name`, nunca por `uuid`, y avisa con `RAISE NOTICE`
+si algún nombre no matchea ninguna fila en vez de fallar — es la lección de
+[`sql-parity`](#tests-de-sql-parity) aplicada a datos: el nombre interno es lo
+único estable entre entornos, el `uuid` del seed no lo es. Nota de historia:
+«Alistamiento / preparación final» es el nombre actual de la fase que en algún
+momento se llamó «En reparación / preparación» — el seed
+(`supabase/seed/02_catalogos.sql`) la renombró para no confundirla con las
+fases nuevas de chapería de Chile, y esta migración usa el nombre vigente.
+
 Los documentos salen con nombre, tipo y fecha — **nunca** `url` ni
 `storage_path`. Los buckets `vehicle-files` y `quote-files` son privados y el
 archivo se sirve con `createSignedUrl()` desde el servidor, previa

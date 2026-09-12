@@ -2756,3 +2756,59 @@ repro commiteaba sin error. Control: el refuerzo de `owner` (bloque 1) se
 probó aparte quitándole `rbac.role.write` y se rechazó igual que siempre, sin
 regresión. `pnpm gen:sql-snapshot` y `pnpm typecheck && pnpm run lint &&
 pnpm test && pnpm build` en verde (958 pruebas).
+
+## 2026-09-12 — Carga de la configuración de portal para las 24 fases de `vehicle_states`
+
+Las casillas `is_client_visible`/`client_label`/`client_description` de
+`vehicle_states` existen desde la entrada "Alta del portal del cliente..." de
+más arriba, y `portal_snapshot` ya las filtra correctamente desde
+`20260912100000_portal_snapshot_requires_client_label.sql` — pero nadie había
+cargado todavía la decisión de negocio en las 24 filas: las 24 seguían en
+`is_client_visible = false` con `client_label`/`client_description` en
+`NULL`, así que el portal no tenía nada para mostrar.
+
+**Qué se cambió**: migración nueva
+(`20260912130000_vehicle_states_portal_config.sql`) con un `UPDATE ... FROM
+(VALUES (...))` que resuelve cada fila por `vehicle_states.name` (nunca por
+`uuid`, para no depender de que el `id` fijo del seed sobreviva) y deja **11
+fases visibles** con su `client_label`/`client_description` (Subasta ganada,
+En patio/warehouse USA, Embarcado (naviera), Arribado a puerto Chile,
+Chapería finalizada / control de calidad, En tránsito terrestre a Bolivia, En
+nacionalización (aduana Bolivia), RUAT en trámite, En patio, En proceso de
+entrega, Entregado) y **13 explícitamente ocultas** (`false`/`NULL`/`NULL`,
+no por omisión: En subasta, Pendiente de resultado, Grúa a patio USA,
+Alistamiento / preparación final, Subasta perdida, En tránsito, En aduana,
+Liberado de aduana, En chapería (Chile), Reservado, Pago parcial, Pago
+completo, Cancelado). Un bloque `DO $$ ... $$` posterior recorre la misma
+lista de 24 nombres y hace `RAISE NOTICE` por cualquiera que no matchee
+ninguna fila, sin fallar la migración — no existe otra migración en el repo
+con ese patrón exacto para copiar, se escribió nuevo.
+
+**Corrección de nombre encontrada antes de escribir la migración**: de los 24
+nombres de la lista de negocio, 23 coincidían carácter a carácter con
+`vehicle_states.name` en la base local; el nombre `"En reparación /
+preparación"` no existe más — `supabase/seed/02_catalogos.sql` renombró esa
+fila (mismo `id`, `b0000000-…-008`) a `"Alistamiento / preparación final"`
+para no confundirla con las fases nuevas de chapería de Chile. Se paró antes
+de escribir nada y se confirmó con el dueño usar el nombre vigente en el
+lugar del original, en vez de adivinar el equivalente.
+
+**Verificación**: se confirmó contra la base local, antes de aplicar, que las
+24 filas tenían `is_client_visible = false` y ningún `client_label`/
+`client_description` cargado. Tras `supabase migration up` (sin ningún
+`RAISE NOTICE` disparado, los 24 nombres matchearon), una consulta de las 24
+filas confirma exactamente 11 en `true` con sus etiquetas y 13 en
+`false`/`NULL`/`NULL`. Contra el vehículo Ford F-150 de la prueba de portal
+`IPV-PRUEB` (lot `56008220`, `d0000000-…-060`, mismo vehículo de la entrada
+"`web.portal_snapshot` nunca cae al nombre interno de fase", 14 hitos de
+historial): su fase actual es `Alistamiento / preparación final`, que quedó
+**oculta** con esta carga — hoy el portal no mostraría una fase presente para
+este vehículo, solo la línea de tiempo. De sus 14 hitos de
+`vehicle_state_history`, **5 caen en fases ocultas** (En subasta, Pendiente
+de resultado, Grúa a patio USA, En chapería (Chile), y el hito 14 —
+Alistamiento / preparación final, la fase actual) y **9 quedan visibles** —
+esos 5 son los huecos que va a tener la línea de tiempo de este vehículo en
+el portal. `pnpm gen:sql-snapshot` (el hash de `snapshot-freshness.test.ts`
+se mueve con cualquier migración nueva, la referencie o no `test/sql-parity/
+manifest.ts`) y `pnpm typecheck && pnpm run lint && pnpm test && pnpm build`
+en verde (958 pruebas).
