@@ -31,10 +31,13 @@ export async function uploadVehicleDocument({
   vehicleId,
   documentTypeId,
   file,
+  isClientVisible = false,
 }: {
   vehicleId: string
   documentTypeId: string
   file: File
+  /** Arranca en `false` siempre: nadie lo prende por defecto. */
+  isClientVisible?: boolean
 }): Promise<{ error?: string }> {
   const invalid = validateVehicleDocumentFile(file)
   if (invalid) {
@@ -65,6 +68,7 @@ export async function uploadVehicleDocument({
     mime_type: file.type || null,
     size_bytes: file.size,
     uploaded_by: user?.id ?? null,
+    is_client_visible: isClientVisible,
   })
   if (insErr) {
     // El archivo ya subió pero la fila falló (p. ej. RLS) — no dejarlo huérfano.
@@ -92,6 +96,19 @@ export async function setVehicleDocumentStatus(
       reviewed_at: new Date().toISOString(),
       ...(notes != null ? { notes } : {}),
     })
+    .eq('id', id)
+  return error ? { error: error.message } : {}
+}
+
+/** Marca (o desmarca) un documento como visible para el cliente en el portal. */
+export async function setVehicleDocumentClientVisible(
+  id: string,
+  visible: boolean,
+): Promise<{ error?: string }> {
+  const supabase = createClient()
+  const { error } = await supabase
+    .from('vehicle_documents')
+    .update({ is_client_visible: visible })
     .eq('id', id)
   return error ? { error: error.message } : {}
 }

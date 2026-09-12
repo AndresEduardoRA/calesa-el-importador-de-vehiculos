@@ -326,6 +326,7 @@ export async function addVehicleFollowUp(
     detail: s(formData.get('detail')),
     is_reminder: isReminder,
     reminder_at: isReminder ? s(formData.get('reminder_at')) : null,
+    is_client_visible: formData.get('is_client_visible') === 'on',
   })
   if (error) {
     return { error: error.message }
@@ -350,7 +351,31 @@ export async function updateVehicleFollowUp(
       detail: s(formData.get('detail')),
       is_reminder: isReminder,
       reminder_at: isReminder ? s(formData.get('reminder_at')) : null,
+      is_client_visible: formData.get('is_client_visible') === 'on',
     })
+    .eq('id', followUpId)
+    .eq('vehicle_id', vehicleId)
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
+  return { ok: true }
+}
+
+/**
+ * Toggle inline del listado, sin reabrir el modal de edición completo.
+ * Misma policy que `updateVehicleFollowUp` (`"vehicle_follow_ups: editar"`:
+ * `created_by = auth.uid()` o admin/owner) — no se duplica el chequeo acá.
+ */
+export async function setVehicleFollowUpClientVisible(
+  vehicleId: string,
+  followUpId: string,
+  visible: boolean,
+) {
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('vehicle_follow_ups')
+    .update({ is_client_visible: visible })
     .eq('id', followUpId)
     .eq('vehicle_id', vehicleId)
   if (error) {

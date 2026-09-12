@@ -6,6 +6,7 @@ import { FlujosScreen } from '@/features/configuracion/components/flujos'
 import {
   createState,
   updateState,
+  updateStateClientVisibility,
   addTransition,
   removeTransition,
 } from '@/features/configuracion/actions/vehicle-state-actions'
@@ -73,6 +74,7 @@ export default async function FlujosPage() {
         actions={{
           onCreate: createState,
           onUpdate: updateState,
+          onUpdateClientVisibility: updateStateClientVisibility,
           onAddTransition: addTransition,
           onRemoveTransition: removeTransition,
           onAddRequirement: addRequirement,

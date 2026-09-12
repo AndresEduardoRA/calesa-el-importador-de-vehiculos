@@ -12,7 +12,13 @@ import type { ActionResult } from '@/features/vehiculos/types'
 
 type EditableFollowUp = Pick<
   VehicleFollowUp,
-  'type' | 'visibility' | 'summary' | 'detail' | 'is_reminder' | 'reminder_at'
+  | 'type'
+  | 'visibility'
+  | 'summary'
+  | 'detail'
+  | 'is_reminder'
+  | 'reminder_at'
+  | 'is_client_visible'
 >
 
 export function EditVehicleFollowUpButton({
@@ -125,6 +131,14 @@ export function EditVehicleFollowUpButton({
               />
             </Field>
           )}
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="is_client_visible"
+              defaultChecked={followUp.is_client_visible}
+            />
+            Visible para el cliente (lo ve sin saber quién lo cargó)
+          </label>
           <div className="flex gap-2 border-t border-(--color-line) pt-3">
             <button
               type="submit"

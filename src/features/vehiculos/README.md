@@ -350,6 +350,22 @@ normal) — sin eso, ambos casos se ven idénticos.
   `customs_declaration_vehicles`, bucket privado de Storage `vehicle-files`
   — no tiene dueño de feature: ambas lo consumen por igual.
 
+## Visibilidad para el cliente (`is_client_visible`)
+
+`vehicle_documents` y `vehicle_follow_ups` tienen una columna
+`is_client_visible` (arranca y queda en `false`) que decide qué llega a
+`web.portal_snapshot()`. Se edita en dos lugares por diseño, no solo en un
+modal: al cargar (checkbox en el formulario de subida de
+`document-history-panel.tsx` / en el alta-edición de
+`add-vehicle-follow-up.tsx`/`edit-vehicle-follow-up-button.tsx`) y en el
+propio listado (`Switch` de `@/components/ui/switch` por fila, en
+`DocumentHistoryPanel` y `SeguimientosTab`). El checklist principal de
+documentos (`document-checklist/`) no lleva el toggle — comparte la misma
+lista `documents` que `DocumentHistoryPanel` (ambos paneles se renderizan
+uno debajo del otro en la ficha del vehículo), así que alcanza con tocar uno
+solo, y el checklist mantiene su diseño deliberado de no sumar campos al
+lado del archivo. Detalle en `docs/DECISIONES.md` (2026-09-12).
+
 ## Puntos de extensión
 
 - **Nuevo campo del vehículo**: columna en `vehicles` (BD) → `pnpm gen:types` →

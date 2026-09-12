@@ -18,7 +18,10 @@ import type {
   FlowStateVM,
   FlowRequirement,
 } from '@/features/configuracion/lib/flow-model'
-import type { UpdateStatePatch } from './flujos-screen'
+import type {
+  UpdateStatePatch,
+  UpdateStateClientVisibilityPatch,
+} from './flujos-screen'
 import { StateRequirementsSection } from './state-requirements-section'
 import type { DocumentType } from '@/types/database'
 
@@ -30,6 +33,7 @@ export function FlowInspector({
   busy,
   onClear,
   onUpdate,
+  onUpdateClientVisibility,
   onAddTransition,
   onRemoveTransition,
   onAddRequirement,
@@ -44,6 +48,10 @@ export function FlowInspector({
   busy: boolean
   onClear: () => void
   onUpdate: (id: string, patch: UpdateStatePatch) => void
+  onUpdateClientVisibility: (
+    id: string,
+    patch: UpdateStateClientVisibilityPatch,
+  ) => void
   onAddTransition: (fromId: string, toId: string) => void
   onRemoveTransition: (id: string) => void
   onAddRequirement: (stateId: string, documentTypeId: string) => void
@@ -366,6 +374,70 @@ export function FlowInspector({
             el pasado.
           </p>
         </div>
+      </section>
+
+      <section className="border-t border-(--color-line) px-4 py-3.5">
+        <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+          Portal del cliente
+        </h3>
+        <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+          Esto reemplaza la jerga interna: el cliente ve el nombre de abajo,
+          nunca el nombre de esta fase. Sin ese nombre cargado, la fase no
+          aparece en el portal aunque esta casilla esté prendida.
+        </p>
+        {canWrite ? (
+          <>
+            <label className="mb-2.5 flex items-center gap-2 text-[13px] text-(--color-ink)">
+              <input
+                type="checkbox"
+                checked={state.is_client_visible}
+                onChange={(e) =>
+                  onUpdateClientVisibility(state.id, {
+                    is_client_visible: e.target.checked,
+                  })
+                }
+              />
+              Visible para el cliente
+            </label>
+            <input
+              key={`${state.id}-client_label-${state.updated_at}`}
+              defaultValue={state.client_label ?? ''}
+              onBlur={(e) => {
+                const value = e.target.value.trim()
+                if (value !== (state.client_label ?? '')) {
+                  onUpdateClientVisibility(state.id, {
+                    client_label: value || null,
+                  })
+                }
+              }}
+              placeholder="Nombre para el cliente (ej. «En camino al puerto»)"
+              className="input mb-2.5"
+              aria-label="Nombre de la fase para el cliente"
+            />
+            <textarea
+              key={`${state.id}-client_description-${state.updated_at}`}
+              defaultValue={state.client_description ?? ''}
+              onBlur={(e) => {
+                const value = e.target.value.trim()
+                if (value !== (state.client_description ?? '')) {
+                  onUpdateClientVisibility(state.id, {
+                    client_description: value || null,
+                  })
+                }
+              }}
+              placeholder="Descripción para el cliente (opcional)"
+              rows={2}
+              className="textarea"
+              aria-label="Descripción de la fase para el cliente"
+            />
+          </>
+        ) : (
+          <p className="m-0 text-[13px] text-(--color-ink)">
+            {state.is_client_visible
+              ? `Visible para el cliente como «${state.client_label ?? 'sin nombre cargado'}»`
+              : 'No visible para el cliente'}
+          </p>
+        )}
       </section>
     </div>
   )

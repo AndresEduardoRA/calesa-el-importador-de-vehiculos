@@ -78,6 +78,7 @@ export type Lead = Tables<'leads'>
 export type LeadOriginRow = Tables<'lead_origins'>
 export type LeadFavorite = Tables<'lead_favorites'>
 export type LeadAdvisor = Tables<'lead_advisors'>
+export type LeadPortalAccess = Tables<'lead_portal_access'>
 export type LeadPhone = Tables<'lead_phones'>
 export type LeadTag = Tables<'lead_tags'>
 export type LeadTagAssignment = Tables<'lead_tag_assignments'>

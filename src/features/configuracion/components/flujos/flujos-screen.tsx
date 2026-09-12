@@ -36,12 +36,22 @@ const VIEWS = [
   { value: 'historial', label: 'Historial de cambios' },
 ] as const
 
+export type UpdateStateClientVisibilityPatch = {
+  is_client_visible?: boolean
+  client_label?: string | null
+  client_description?: string | null
+}
+
 export interface FlujosActions {
   onCreate: (fd: FormData) => Promise<ActionResult>
   onUpdate: (
     id: string,
     patch: UpdateStatePatch,
     expectedUpdatedAt?: string,
+  ) => Promise<ActionResult>
+  onUpdateClientVisibility: (
+    id: string,
+    patch: UpdateStateClientVisibilityPatch,
   ) => Promise<ActionResult>
   onAddTransition: (fromId: string, toId: string) => Promise<ActionResult>
   onRemoveTransition: (id: string) => Promise<ActionResult>
@@ -259,6 +269,9 @@ export function FlujosScreen({
                     model.byId.get(id)?.state.updated_at,
                   ),
                 )
+              }
+              onUpdateClientVisibility={(id, patch) =>
+                runMutation(() => actions.onUpdateClientVisibility(id, patch))
               }
               onAddTransition={(fromId, toId) =>
                 runMutation(() => actions.onAddTransition(fromId, toId))

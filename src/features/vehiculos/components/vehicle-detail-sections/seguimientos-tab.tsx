@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import {
   Clock,
   FileText,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react'
 import { ListSearch } from '@/components/ui/list-search'
 import { SimplePagination } from '@/components/ui/simple-pagination'
+import { Switch } from '@/components/ui/switch'
 import { fmtDateTime, followUpTypeLabel } from '@/lib/utils'
 import type { VehicleFollowUp } from '@/types/database'
 import type { ActionResult } from '@/features/vehiculos/types'
@@ -23,6 +25,7 @@ import {
 import {
   addVehicleFollowUp,
   updateVehicleFollowUp,
+  setVehicleFollowUpClientVisible,
 } from '@/features/vehiculos/actions/actions'
 import {
   fetchVehicleFollowUps,
@@ -69,6 +72,19 @@ export function SeguimientosTab({ vehicleId }: { vehicleId: string }) {
       load(1, q)
     }
     return res
+  }
+
+  async function handleToggleClientVisible(fu: VehicleFollowUp) {
+    const res = await setVehicleFollowUpClientVisible(
+      vehicleId,
+      fu.id,
+      !fu.is_client_visible,
+    )
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    load(page, q)
   }
 
   const totalPages = Math.max(
@@ -118,6 +134,12 @@ export function SeguimientosTab({ vehicleId }: { vehicleId: string }) {
                 <span className="ml-auto text-(--color-ink-faint)">
                   {fmtDateTime(fu.happened_at)}
                 </span>
+                <Switch
+                  checked={fu.is_client_visible}
+                  onChange={() => handleToggleClientVisible(fu)}
+                  ariaLabel="Visible para el cliente"
+                  size="sm"
+                />
                 <EditVehicleFollowUpButton
                   followUp={fu}
                   onUpdate={async (fd) => {

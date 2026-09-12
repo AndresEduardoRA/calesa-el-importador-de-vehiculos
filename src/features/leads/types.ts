@@ -9,6 +9,8 @@ export interface ActionResult {
   error?: string
   /** Solo en `addFollowUp`: lo mínimo para pintar el preview sin refetch. */
   followUp?: Pick<FollowUp, 'id' | 'summary' | 'type' | 'happened_at'>
+  /** Solo en `grantLeadPortalAccess`: el código IPV-XXXXX para dictar. */
+  portalCode?: string
 }
 
 /** Oportunidad con su pipeline y stage embebidos (detalle de lead). */

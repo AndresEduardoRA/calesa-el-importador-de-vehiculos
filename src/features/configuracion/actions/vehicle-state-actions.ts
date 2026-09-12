@@ -144,6 +144,53 @@ export async function updateState(
   return { ok: true }
 }
 
+/**
+ * A diferencia de `updateState`, esta va **directo a la tabla**, sin pasar
+ * por `update_vehicle_state`. No es un descuido: la RPC existe para que la
+ * mutación y su fila de `audit_logs` viajen juntas en una transacción
+ * `SECURITY DEFINER` (ver comentario de archivo), y estos tres campos no
+ * tienen requisito de auditoría — la policy `"vehicle_states: owner CRUD"`
+ * (`FOR ALL` a `owner`) ya alcanza para el `UPDATE` completo de la fila.
+ * Antes de "corregir" esto a la RPC, extenderla implicaría sumarle
+ * parámetros que nadie audita.
+ */
+export async function updateStateClientVisibility(
+  id: string,
+  patch: {
+    is_client_visible?: boolean
+    client_label?: string | null
+    client_description?: string | null
+  },
+): Promise<VehicleStateActionResult> {
+  const denied = await denyUnlessCanConfigStates()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase
+    .from('vehicle_states')
+    .update({
+      ...(patch.is_client_visible !== undefined
+        ? { is_client_visible: patch.is_client_visible }
+        : {}),
+      ...(patch.client_label !== undefined
+        ? { client_label: patch.client_label }
+        : {}),
+      ...(patch.client_description !== undefined
+        ? { client_description: patch.client_description }
+        : {}),
+    })
+    .eq('id', id)
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}
+
 export async function addTransition(
   fromStateId: string,
   toStateId: string,

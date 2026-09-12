@@ -411,7 +411,23 @@ vive en estado local del drawer, no en `searchParams` de la ruta.
   compartido con `vehiculos`, colapsados por defecto) para "Datos personales"
   (`LeadPersonalData`, solo si hay algún dato), "Notas" (`LeadNotes`, solo si
   `lead.notes`), "Metadatos" (`LeadMeta`, siempre) y "Acciones"
-  (`TransferOwnershipButton`/`ShareManager`, solo si `canManageActions`).
+  (`TransferOwnershipButton`/`ShareManager`/`LeadPortalAccessPanel`, solo si
+  `canManageActions`).
+
+### Portal del cliente (`LeadPortalAccessPanel`)
+
+Alta, reset de clave y revocación del acceso al portal de `elimportador-web`
+sobre `grantLeadPortalAccess`/`revokeLeadPortalAccess` (RPC
+`grant_lead_portal_access`/`revoke_lead_portal_access`, que ya exigen ser
+asesor vigente del lead o admin/owner) y `getLeadPortalStatus`
+(`queries/lead-portal-access.ts`, un `select` llano — la policy de
+`lead_portal_access` ya scoped la lectura). El código `IPV-XXXXX` lo sortea
+la función; la clave la escribe siempre el asesor (mínimo 8 caracteres,
+validado por la RPC). Visible solo si `canManagePortalAccess` (`canWriteLead`
+
+- admin/owner por rol real en `[id]/page.tsx`) — el mismo predicado que exige
+  la RPC, no una reimplementación aparte. Ver `docs/DECISIONES.md`
+  (2026-09-12).
 
 `FollowUpsCard` y `QuoteHistoryCard` son renderers puros (reciben la página ya
 resuelta); la paginación/búsqueda vive en `[id]/page.tsx` + las queries

@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { Loader2, FileText, Upload, Check, X, Trash2 } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
+import { Switch } from '@/components/ui/switch'
 import { fmtDate } from '@/lib/utils'
 import { useVehicleDocuments } from '@/features/vehiculos/hooks/use-vehicle-documents'
 import type { VehicleDocumentRow } from '@/features/vehiculos/queries/vehicle-logistics'
@@ -43,12 +44,14 @@ export function DocumentHistoryPanel({
   const [documentTypeId, setDocumentTypeId] = useState(
     documentTypes[0]?.id ?? '',
   )
+  const [clientVisibleOnUpload, setClientVisibleOnUpload] = useState(false)
   const {
     uploadingTypeId,
     reviewingId,
     deletingId,
     handleUpload,
     handleReview,
+    handleSetClientVisible,
     handleDelete,
     dialog,
   } = useVehicleDocuments(vehicleId)
@@ -77,6 +80,7 @@ export function DocumentHistoryPanel({
                 <th className="py-2 pr-3 font-medium">Estado</th>
                 <th className="py-2 pr-3 font-medium">Archivo</th>
                 <th className="py-2 pr-3 font-medium">Cargado</th>
+                <th className="py-2 pr-3 font-medium">Cliente</th>
                 {canWrite && <th className="py-2 text-right font-medium" />}
               </tr>
             </thead>
@@ -107,6 +111,22 @@ export function DocumentHistoryPanel({
                   </td>
                   <td className="py-2 pr-3 text-(--color-ink-soft)">
                     {fmtDate(d.created_at)}
+                  </td>
+                  <td className="py-2 pr-3">
+                    {canWrite ? (
+                      <Switch
+                        checked={d.is_client_visible}
+                        onChange={(next) => handleSetClientVisible(d.id, next)}
+                        ariaLabel="Visible para el cliente"
+                        size="sm"
+                      />
+                    ) : d.is_client_visible ? (
+                      <span className="badge badge-pine !text-[10.5px]">
+                        Visible
+                      </span>
+                    ) : (
+                      <span className="text-(--color-ink-faint)">—</span>
+                    )}
                   </td>
                   {canWrite && (
                     <td className="py-2 text-right">
@@ -177,6 +197,14 @@ export function DocumentHistoryPanel({
               </select>
             </Field>
           </div>
+          <label className="flex items-center gap-1.5 text-sm whitespace-nowrap text-(--color-ink-soft)">
+            <input
+              type="checkbox"
+              checked={clientVisibleOnUpload}
+              onChange={(e) => setClientVisibleOnUpload(e.target.checked)}
+            />
+            Visible para el cliente
+          </label>
           <input
             ref={fileRef}
             type="file"
@@ -184,10 +212,15 @@ export function DocumentHistoryPanel({
             onChange={(e) => {
               const file = e.target.files?.[0]
               if (file && documentTypeId) {
-                void handleUpload(documentTypeId, file).then(() => {
+                void handleUpload(
+                  documentTypeId,
+                  file,
+                  clientVisibleOnUpload,
+                ).then(() => {
                   if (fileRef.current) {
                     fileRef.current.value = ''
                   }
+                  setClientVisibleOnUpload(false)
                 })
               }
             }}

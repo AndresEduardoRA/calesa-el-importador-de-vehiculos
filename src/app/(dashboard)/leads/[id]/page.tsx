@@ -26,6 +26,7 @@ import {
   OpportunitiesPanel,
   VehicleInterestsPanel,
   TransferOwnershipButton,
+  LeadPortalAccessPanel,
 } from '@/features/leads/components/lead-detail'
 import {
   LeadContactCard,
@@ -46,6 +47,8 @@ import {
   addVehicleInterest,
   removeVehicleInterest,
   transferLeadOwnership,
+  grantLeadPortalAccess,
+  revokeLeadPortalAccess,
 } from '@/features/leads/actions'
 import { getLeadDetail } from '@/features/leads/queries/lead-detail'
 import {
@@ -132,6 +135,7 @@ export default async function LeadDetailPage({
     vehicleInterests,
     myTags,
     assignedTagIds,
+    portalAccess,
   } = detail
 
   // LECTURA: si el viewer ve el teléfono (o es admin/owner por perspectiva).
@@ -154,7 +158,13 @@ export default async function LeadDetailPage({
   // 2026-09-06): no cambia nada para `isAdvisorOwner`, que ya implica
   // `canWriteLead`.
   const canTransfer = (isAdvisorOwner || isRealOwner) && canWriteLead
-  const canManageActions = canTransfer || canShare
+  // Portal del cliente: mismo predicado que exige `grant/revoke_lead_portal_access()`
+  // en la base (asesor con `lead_advisors` vigente o `created_by`, más el
+  // bypass de admin/owner por ROL REAL) — reusa las dos señales que ya
+  // existen en esta página en vez de reimplementar un tercer chequeo.
+  const canManagePortalAccess =
+    canWriteLead || profile.role === 'admin' || profile.role === 'owner'
+  const canManageActions = canTransfer || canShare || canManagePortalAccess
 
   // Build "Nueva cotización" URL pre-selecting this lead
   const newQuoteParams = new URLSearchParams({
@@ -431,6 +441,13 @@ export default async function LeadDetailPage({
                     sharedWith={sharedWith}
                     onShare={shareLead.bind(null, id)}
                     onUnshare={unshareLead.bind(null, id)}
+                  />
+                )}
+                {canManagePortalAccess && (
+                  <LeadPortalAccessPanel
+                    status={portalAccess}
+                    onGrant={grantLeadPortalAccess.bind(null, id)}
+                    onRevoke={revokeLeadPortalAccess.bind(null, id)}
                   />
                 )}
               </div>

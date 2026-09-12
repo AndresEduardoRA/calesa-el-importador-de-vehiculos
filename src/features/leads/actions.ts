@@ -617,6 +617,63 @@ export async function transferLeadOwnership(
   return { ok: true, data: data as Record<string, unknown> }
 }
 
+/**
+ * Da o resetea el acceso al portal del cliente. La RPC hace upsert: si el
+ * lead ya tiene fila, conserva el `access_code` y solo reemplaza la clave +
+ * `must_change_password = true`. `grant_lead_portal_access()` ya exige ser
+ * asesor vigente del lead o admin/owner (`errcode 42501` si no) — este gate
+ * de app es el mismo que usa `transferLeadOwnership`, no una reimplementación
+ * distinta del mismo chequeo.
+ */
+export async function grantLeadPortalAccess(
+  leadId: string,
+  password: string,
+): Promise<ActionResult> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+  if (!(await canWriteLead(user.id, leadId))) {
+    return { error: 'Sin acceso a este lead' }
+  }
+  const { data, error } = await supabase.rpc('grant_lead_portal_access', {
+    p_lead_id: leadId,
+    p_password: password,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath(`/leads/${leadId}`)
+  return { ok: true, portalCode: data }
+}
+
+/** Revoca el acceso al portal. No borra la fila: conserva el código e historial. */
+export async function revokeLeadPortalAccess(
+  leadId: string,
+): Promise<ActionResult> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+  if (!(await canWriteLead(user.id, leadId))) {
+    return { error: 'Sin acceso a este lead' }
+  }
+  const { error } = await supabase.rpc('revoke_lead_portal_access', {
+    p_lead_id: leadId,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath(`/leads/${leadId}`)
+  return { ok: true }
+}
+
 export async function reportQuote(quoteId: string, reason: string | null) {
   const supabase = await createClient()
   const { error } = await supabase.rpc('report_quote', {

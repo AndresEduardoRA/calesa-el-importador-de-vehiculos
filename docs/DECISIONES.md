@@ -2375,3 +2375,89 @@ después de guardar, publicar sin consentimiento y publicar un retirado.
 `public.web_testimonials` y `storage.objects` (bucket `web-testimonials`)
 quedaron en `0` filas/objetos al terminar. Sin migración: no hubo que
 correr `gen:types` ni `gen:sql-snapshot`.
+
+## 2026-09-12 — Alta del portal del cliente + casillas `is_client_visible` en el CRM
+
+Cierra los puntos 4 y 5 de "Lo que hay que construir en el CRM"
+(`docs/web-publica.md`). Las funciones (`grant_lead_portal_access`,
+`revoke_lead_portal_access`) y las columnas (`is_client_visible`,
+`client_label`, `client_description` en `vehicle_states`;
+`is_client_visible` en `vehicle_documents` y `vehicle_follow_ups`) ya
+existían en la base — trabajo puro de aplicación, **sin migraciones, sin
+policies ni grants nuevos**.
+
+**`vehicle_states` va directo a la tabla, no por `update_vehicle_state()`.**
+El RPC existente (`updateState` en `vehicle-state-actions.ts`) es el único
+camino de escritura hoy en `/configuracion/flujos`, pero no tiene parámetros
+para los tres campos nuevos. Extenderlo hubiera significado sumarle
+parámetros a una función `SECURITY DEFINER` que existe únicamente para que
+la mutación y su fila de `audit_logs` viajen juntas en una transacción (la
+policy de `audit_logs` es `WITH CHECK (false)` para `authenticated`) — y
+estos tres campos no tienen requisito de auditoría en el pedido. La policy
+`"vehicle_states: owner CRUD"` (`FOR ALL` a `owner`) ya cubre un `UPDATE`
+directo por PostgREST, así que `updateStateClientVisibility` (nueva action
+en `vehicle-state-actions.ts`) escribe directo a la tabla, con el mismo gate
+(`denyUnlessCanConfigStates`) y el mismo `revalidateFlujos()` que las otras
+cuatro. Se decidió así en vez de "corregir" después a RPC: la policy ya
+alcanza, y sumar auditoría a estos tres campos no era parte del pedido.
+
+**El gate del panel de portal (`canManagePortalAccess`) reusa señales
+existentes en vez de reimplementar el chequeo de la RPC.** `grant_lead_
+portal_access()`/`revoke_lead_portal_access()` exigen ser asesor con
+`lead_advisors` vigente sobre el lead (cualquier `access_type`, no solo
+`owner`) o admin/owner por **rol real** (`get_my_role()`, no la perspectiva
+simulada). `/leads/[id]/page.tsx` ya calculaba `canWriteLead` (mismo
+predicado, sin el bypass de rol) para gatear edición/tags/oportunidades —
+sumarle `profile.role === 'admin' || profile.role === 'owner'` (rol real,
+no `isAdmin` que sí seguiría la perspectiva) reconstruye exactamente el
+predicado de la RPC sin una tercera implementación del mismo chequeo. Las
+server actions (`grantLeadPortalAccess`/`revokeLeadPortalAccess`) gatean
+además con `canWriteLead(profileId, leadId)` de `queries/lead-scope.ts` —
+mismo helper que ya usan `createOpportunity`/`transferLeadOwnership` — antes
+de llamar al RPC, que queda como defensa en profundidad.
+
+**La lectura del estado del portal no necesitó una función nueva.** La
+policy de `SELECT` sobre `lead_portal_access` (`"lead_portal_access: asesor
+dueño del lead"`) ya scoped a "asesor activo del lead o admin/owner", así
+que `getLeadPortalStatus` es un `.from('lead_portal_access').select('*')`
+llano — la RLS hace todo el trabajo de scoping.
+
+**El código IPV-XXXXX no es secreto, pero el flujo lo trata como si lo
+fuera la primera vez.** El comentario de la tabla en la base ya aclara que
+el código "no es secreto por sí solo — la clave es la que protege", así que
+`LeadPortalAccessPanel` lo sigue mostrando en el estado persistente (con
+copiar) después del alta — no tendría sentido esconderlo si el asesor
+necesita volver a dictarlo en una llamada futura. Lo que sí se refuerza es
+el momento del alta/reset: un modal de resultado aparte, con el código en
+grande y un botón de copiar, para que quede claro que hay que dictarlo
+ahora. La clave la escribe siempre el asesor (mínimo 8, validado por la
+RPC) — no se generó ni se propuso ninguna acá, según lo pedido.
+
+**Reset vs. reactivación vs. alta son la misma RPC, pero el modal avisa
+distinto antes de que la aprieten.** `grant_lead_portal_access()` hace
+upsert y conserva el `access_code` si ya existía una fila (esté habilitada
+o revocada) — la única diferencia visible para el asesor es qué le va a
+pasar a la clave/código. `LeadPortalAccessPanel` deriva el modo (`grant` /
+`reset` / `reactivate`) de `status` y cambia el texto de advertencia antes
+del submit, nunca después.
+
+**Los tres campos de visibilidad arrancan y quedan en `false`/vacío — no se
+sembró ninguno.** Ni las 24 etiquetas de `vehicle_states.client_label` (las
+define el dueño, no este trabajo) ni ningún documento/seguimiento existente
+quedó marcado visible. `is_client_visible` en documentos/seguimientos se
+prende en dos lugares por diseño: al cargar (checkbox en el formulario de
+alta/subida) y en el propio listado (`Switch` de `src/components/ui/
+switch.tsx` en cada fila de `DocumentHistoryPanel`/`SeguimientosTab`) — a
+propósito, no sólo dentro de un modal de edición, porque el pedido fue
+explícito ("visible en el listado, no escondida en un modal"). El checklist
+principal de documentos (`DocumentChecklistPanel`/`TypedUploadButton`) no se
+tocó: comparte la misma lista `documents` que `DocumentHistoryPanel` (ambos
+paneles renderizan uno debajo del otro en la ficha del vehículo), así que el
+toggle de un solo lado ya cubre todos los documentos, y el checklist
+mantiene su diseño deliberado de "nunca un campo extra al lado del archivo".
+
+**Verificación**: `pnpm typecheck && pnpm run lint && pnpm test && pnpm build`
+en verde (958 pruebas, incluidas las nuevas de `grantLeadPortalAccess`/
+`revokeLeadPortalAccess` en `src/features/leads/actions.test.ts`, mismo
+arnés `fakeSupabase`/`canWriteLead` que ya usaba el archivo). Sin migración:
+no hizo falta correr `gen:types` ni `gen:sql-snapshot`.

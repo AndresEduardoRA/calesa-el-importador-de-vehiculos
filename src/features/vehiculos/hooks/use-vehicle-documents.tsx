@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { useConfirm, usePrompt } from '@/components/ui/use-confirm'
 import {
   deleteVehicleDocument,
+  setVehicleDocumentClientVisible,
   setVehicleDocumentStatus,
   uploadVehicleDocument,
 } from '@/features/vehiculos/queries/vehicle-documents.client'
@@ -38,9 +39,18 @@ export function useVehicleDocuments(
     }
   }
 
-  async function handleUpload(documentTypeId: string, file: File) {
+  async function handleUpload(
+    documentTypeId: string,
+    file: File,
+    isClientVisible = false,
+  ) {
     setUploadingTypeId(documentTypeId)
-    const res = await uploadVehicleDocument({ vehicleId, documentTypeId, file })
+    const res = await uploadVehicleDocument({
+      vehicleId,
+      documentTypeId,
+      file,
+      isClientVisible,
+    })
     setUploadingTypeId(null)
     if (res.error) {
       toast.error(res.error)
@@ -82,6 +92,15 @@ export function useVehicleDocuments(
     afterChange()
   }
 
+  async function handleSetClientVisible(id: string, visible: boolean) {
+    const res = await setVehicleDocumentClientVisible(id, visible)
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    afterChange()
+  }
+
   async function handleDelete(id: string) {
     if (!(await confirm('¿Eliminar este documento?'))) {
       return
@@ -103,6 +122,7 @@ export function useVehicleDocuments(
     deletingId,
     handleUpload,
     handleReview,
+    handleSetClientVisible,
     handleDelete,
     dialog: (
       <>

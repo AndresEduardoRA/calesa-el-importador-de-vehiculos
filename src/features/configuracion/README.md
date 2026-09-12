@@ -160,17 +160,28 @@ admin **entra en solo lectura** — antes `requireRole('owner')` lo rebotaba al
 panel sin explicación. Llama `getFlujosData()` + `getFlujosAudit()` y monta
 `FlujosScreen`, que arma el modelo con `lib/flow-model.ts` (puro, testeado).
 
-Las ocho actions **pasan por RPC `SECURITY DEFINER`**, no por PostgREST: la
-policy `"audit_logs: nadie inserta directo"` hace imposible auditar desde una
-server action, así que mutación y fila de auditoría viven juntas en la misma
-transacción SQL. Todas revalidan **`('/', 'layout')`** además de su propia
-ruta, porque `vehicle_states` lo leen ~30 archivos repartidos entre
-`(dashboard)` y `(logistica)`: con la ruta sola, renombrar una fase dejaba el
-nombre viejo en el tablero y en Medición.
+Las ocho actions originales **pasan por RPC `SECURITY DEFINER`**, no por
+PostgREST: la policy `"audit_logs: nadie inserta directo"` hace imposible
+auditar desde una server action, así que mutación y fila de auditoría viven
+juntas en la misma transacción SQL. Todas revalidan **`('/', 'layout')`**
+además de su propia ruta, porque `vehicle_states` lo leen ~30 archivos
+repartidos entre `(dashboard)` y `(logistica)`: con la ruta sola, renombrar
+una fase dejaba el nombre viejo en el tablero y en Medición.
 
 `update_vehicle_state` acepta un `updated_at` esperado y aborta con `40001` si
 no coincide: es el bloqueo optimista que evita que una pestaña vieja pise, con
 su `onBlur`, lo que otra acaba de guardar.
+
+**`updateStateClientVisibility` es la excepción**: escribe directo a
+`vehicle_states` (`is_client_visible`, `client_label`, `client_description`)
+en vez de pasar por `update_vehicle_state()`, porque esos tres campos no
+tienen requisito de auditoría y la policy `"vehicle_states: owner CRUD"`
+(`FOR ALL` a `owner`) ya alcanza para el `UPDATE` completo de la fila — sin
+lock optimista, mismo gate (`denyUnlessCanConfigStates`). Se edita en
+`FlowInspector`, sección "Portal del cliente": checkbox +
+`client_label`/`client_description`, arrancan y quedan en `false`/vacío
+salvo que el dueño los cargue a mano (las 24 etiquetas no se sembraron). Ver
+`docs/DECISIONES.md` (2026-09-12).
 
 **`/configuracion/roles`** hace lo suyo con `getEffectivePermissions()`
 (`rbac.role.read`), llama `getRolesAdminData()` y baja las cuatro actions de

@@ -6,6 +6,7 @@ import {
   getLeadTagAssignments,
 } from '@/features/leads/queries/lead-tags'
 import { getOwnedLeadIds } from '@/features/leads/queries/lead-scope'
+import { getLeadPortalStatus } from '@/features/leads/queries/lead-portal-access'
 import type {
   OppWithPipelineStage,
   PipelineOption,
@@ -184,6 +185,7 @@ export async function getLeadDetail({
     { data: vehicleInterests },
     myTags,
     assignedTagIds,
+    portalAccess,
   ] = await Promise.all([
     supabase
       .from('vehicles')
@@ -201,6 +203,7 @@ export async function getLeadDetail({
       .order('created_at', { ascending: false }),
     getMyLeadTags(),
     getLeadTagAssignments(id),
+    getLeadPortalStatus(id),
   ])
 
   return {
@@ -219,5 +222,6 @@ export async function getLeadDetail({
     vehicleInterests: vehicleInterests ?? [],
     myTags,
     assignedTagIds,
+    portalAccess,
   }
 }

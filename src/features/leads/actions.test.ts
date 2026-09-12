@@ -24,6 +24,8 @@ import {
   createOpportunity,
   changeOpportunityState,
   transferLeadOwnership,
+  grantLeadPortalAccess,
+  revokeLeadPortalAccess,
 } from './actions'
 
 type FakeSupabase = Awaited<ReturnType<typeof createClient>>
@@ -192,6 +194,80 @@ describe('leads/actions.ts — gate de escritura sobre el lead', () => {
       expect(result).toEqual({
         ok: true,
         data: { opportunities_reassigned: 0 },
+      })
+    })
+  })
+
+  describe('grantLeadPortalAccess', () => {
+    it('sin pertenencia sobre el lead: error, sin llamar al RPC', async () => {
+      const supabase = fakeSupabase({ userId: 'admin-1' })
+      vi.mocked(mockedCreateClient).mockResolvedValue(supabase)
+      vi.mocked(canWriteLead).mockResolvedValue(false)
+
+      const result = await grantLeadPortalAccess('lead-ajeno', 'unaClaveOk1')
+
+      expect(result).toEqual({ error: 'Sin acceso a este lead' })
+      expect(supabase.rpc).not.toHaveBeenCalled()
+    })
+
+    it('con pertenencia vigente: llama al RPC y devuelve el código', async () => {
+      const supabase = fakeSupabase({
+        userId: 'advisor-1',
+        rpcData: 'IPV-23456',
+      })
+      vi.mocked(mockedCreateClient).mockResolvedValue(supabase)
+      vi.mocked(canWriteLead).mockResolvedValue(true)
+
+      const result = await grantLeadPortalAccess('lead-1', 'unaClaveOk1')
+
+      expect(result).toEqual({ ok: true, portalCode: 'IPV-23456' })
+      expect(supabase.rpc).toHaveBeenCalledWith('grant_lead_portal_access', {
+        p_lead_id: 'lead-1',
+        p_password: 'unaClaveOk1',
+      })
+    })
+
+    it('la RPC rechaza (ej. clave corta): el mensaje se propaga tal cual', async () => {
+      const supabase = fakeSupabase({ userId: 'advisor-1' })
+      supabase.rpc = vi.fn().mockResolvedValue({
+        data: null,
+        error: {
+          message: 'La clave del portal debe tener al menos 8 caracteres.',
+        },
+      })
+      vi.mocked(mockedCreateClient).mockResolvedValue(supabase)
+      vi.mocked(canWriteLead).mockResolvedValue(true)
+
+      const result = await grantLeadPortalAccess('lead-1', 'corta')
+
+      expect(result).toEqual({
+        error: 'La clave del portal debe tener al menos 8 caracteres.',
+      })
+    })
+  })
+
+  describe('revokeLeadPortalAccess', () => {
+    it('sin pertenencia sobre el lead: error, sin llamar al RPC', async () => {
+      const supabase = fakeSupabase({ userId: 'admin-1' })
+      vi.mocked(mockedCreateClient).mockResolvedValue(supabase)
+      vi.mocked(canWriteLead).mockResolvedValue(false)
+
+      const result = await revokeLeadPortalAccess('lead-ajeno')
+
+      expect(result).toEqual({ error: 'Sin acceso a este lead' })
+      expect(supabase.rpc).not.toHaveBeenCalled()
+    })
+
+    it('con pertenencia vigente: llama al RPC', async () => {
+      const supabase = fakeSupabase({ userId: 'advisor-1' })
+      vi.mocked(mockedCreateClient).mockResolvedValue(supabase)
+      vi.mocked(canWriteLead).mockResolvedValue(true)
+
+      const result = await revokeLeadPortalAccess('lead-1')
+
+      expect(result).toEqual({ ok: true })
+      expect(supabase.rpc).toHaveBeenCalledWith('revoke_lead_portal_access', {
+        p_lead_id: 'lead-1',
       })
     })
   })

@@ -307,12 +307,34 @@ Nada de esto existe todavía en la UI:
    contacto todavía no era posible desde la UI — el tablero calcula su propia
    tasa, acotada a partir de esa fecha. Detalle completo en
    `docs/DECISIONES.md` (2026-09-11, "Tablero de la cola web").
-4. **Alta del portal del cliente** — en la ficha del lead, botón que llama a
+4. ~~**Alta del portal del cliente** — en la ficha del lead, botón que llama a
    `grant_lead_portal_access(lead_id, clave)` y muestra el código `IPV-XXXXX`
-   para dictarlo por WhatsApp.
-5. **Marcar visible para el cliente** — casillas `is_client_visible` en
+   para dictarlo por WhatsApp.~~ Hecho: `LeadPortalAccessPanel` en
+   `src/features/leads/components/lead-detail/`, dentro de la sección
+   "Acciones" de `/leads/[id]`, sobre `grantLeadPortalAccess`/
+   `revokeLeadPortalAccess` (`src/features/leads/actions.ts`) y
+   `getLeadPortalStatus` (`src/features/leads/queries/lead-portal-access.ts`).
+   Cubre alta, reset de clave (mismo código), reactivación tras revocar,
+   bloqueo por intentos fallidos y revocación con confirmación. El gate de
+   visibilidad (`canManagePortalAccess` en `/leads/[id]/page.tsx`) reusa
+   `canWriteLead` + admin/owner por rol real, el mismo predicado que ya exige
+   la RPC — no lo reimplementa. Detalle completo en `docs/DECISIONES.md`
+   (2026-09-12).
+5. ~~**Marcar visible para el cliente** — casillas `is_client_visible` en
    `vehicle_states` (con su `client_label`), `vehicle_follow_ups` y
-   `vehicle_documents`.
+   `vehicle_documents`.~~ Hecho: en `/configuracion/flujos`
+   (`FlowInspector`, sección "Portal del cliente" — checkbox
+   `is_client_visible` + campos `client_label`/`client_description`, vía la
+   action `updateStateClientVisibility`, que escribe directo a la tabla en
+   vez de pasar por `update_vehicle_state()` porque estos tres campos no
+   tienen requisito de auditoría); en el historial de documentos del
+   vehículo (`DocumentHistoryPanel`, columna "Cliente" con un `Switch` por
+   fila, y checkbox al subir); y en los seguimientos del vehículo
+   (`SeguimientosTab`, `Switch` inline por card, y checkbox en el alta/
+   edición). Las tres arrancan y quedan en `false`/vacío: no se prendió
+   ninguna a propósito, ni se cargó ninguna de las 24 etiquetas de estado
+   (eso queda para el dueño). Detalle completo en `docs/DECISIONES.md`
+   (2026-09-12).
 6. ~~**Editor de `web_settings`** — hasta ahora se cargaba a mano por SQL
    (paso 4 más arriba).~~ Hecho: `/configuracion/sitio-web`
    (`SitioWebScreen` en `src/features/configuracion/components/sitio-web/`,
