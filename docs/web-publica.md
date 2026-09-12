@@ -487,6 +487,14 @@ alguien lo marque. Preferimos un portal que muestre de menos.
 «Esperando título ZAC» no le dicen nada al cliente y encima revelan con qué
 proveedores trabaja la empresa. Ahí va «En camino al puerto».
 
+Ese filtro está en el SQL de `portal_snapshot`, no es una convención que el
+front tenga que respetar: una fase con `is_client_visible = true` pero sin
+`client_label` cargado **no sale** ni como `fase` actual (queda `null`) ni
+como hito de `linea_tiempo` (se filtra el join, nunca cae al `name`
+interno) — así la UI de `/configuracion/flujos` nunca puede filtrar el
+nombre interno de una fase aunque alguien prenda la casilla sin cargar la
+etiqueta (`20260912100000_portal_snapshot_requires_client_label.sql`).
+
 Los documentos salen con nombre, tipo y fecha — **nunca** `url` ni
 `storage_path`. Los buckets `vehicle-files` y `quote-files` son privados y el
 archivo se sirve con `createSignedUrl()` desde el servidor, previa

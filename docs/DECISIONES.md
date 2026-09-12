@@ -2461,3 +2461,48 @@ en verde (958 pruebas, incluidas las nuevas de `grantLeadPortalAccess`/
 `revokeLeadPortalAccess` en `src/features/leads/actions.test.ts`, mismo
 arnés `fakeSupabase`/`canWriteLead` que ya usaba el archivo). Sin migración:
 no hizo falta correr `gen:types` ni `gen:sql-snapshot`.
+
+## 2026-09-12 — `web.portal_snapshot` nunca cae al nombre interno de fase
+
+`fase` y cada hito de `linea_tiempo` armaban el nombre con
+`coalesce(s.client_label, s.name)`. Con las tres casillas de visibilidad
+recién dadas de alta (entrada anterior) y todavía en `false`/vacío, el bug
+no se había notado, pero era real: una fase marcada `is_client_visible =
+true` sin `client_label` cargado le mostraba al cliente el nombre interno
+(«En yarda Anai», «Esperando título ZAC»), que además revela con qué
+proveedores trabaja la empresa — exactamente lo que prohíbe
+`.claude/rules/portal.md` de `elimportador-web`, y lo contrario de lo que
+`flow-inspector.tsx` ya le promete al dueño («sin ese nombre cargado, la
+fase no aparece en el portal aunque esta casilla esté prendida»).
+
+**Qué se cambió**: migración nueva
+(`20260912100000_portal_snapshot_requires_client_label.sql`) con
+`CREATE OR REPLACE FUNCTION` sobre `web.portal_snapshot` — no se edita el
+dump (`20260907123007_remote_schema.sql`), la regla del repo es no tocarlo a
+mano. Las dos subqueries de `fase` y `linea_tiempo` agregan `client_label is
+not null` a su `where` (junto al `is_client_visible` que ya estaba), y el
+`coalesce(s.client_label, s.name)` pasa a ser directamente `s.client_label`
+— con el filtro garantizado, el fallback al nombre interno ya no puede
+dispararse, así que dejarlo hubiera sido una promesa falsa en el código
+mismo. `fase` sigue devolviendo `null` sin fila visible (no se envolvió en
+`coalesce`, es el comportamiento pedido); `linea_tiempo` sigue devolviendo
+`[]` sin ningún hito con etiqueta (el `coalesce(..., '[]'::jsonb)` que ya
+envolvía el `jsonb_agg` no cambió).
+
+**Verificado a mano contra la base local**, no hay test automatizado que
+cubra `portal_snapshot` (ni `sql-parity` ni otro): contra el lead de
+`IPV-PRUEB` (Ford F-150, 14 hitos de historial), con las 24 etiquetas reales
+todavía sin cargar la base arrancó en `fase: null` / `linea_tiempo: []`.
+Prendiendo `client_label`/`is_client_visible` en tres fases de prueba (la
+fase actual, un hito del historial, y una tercera con `is_client_visible =
+true` pero **sin** etiqueta) confirmó los tres casos: la fase actual
+etiquetada aparece, el hito etiquetado aparece, y la fase visible-sin-
+etiqueta queda afuera de `linea_tiempo` — y revirtiendo las tres filas
+`portal_snapshot` volvió exactamente al `null`/`[]` de partida. No se dejó
+ninguna casilla real prendida ni ninguna etiqueta cargada; eso lo decide el
+dueño.
+
+**Verificación**: `pnpm typecheck && pnpm run lint && pnpm test && pnpm build`
+en verde tras `pnpm gen:sql-snapshot` (la migración nueva movía el hash que
+vigila `snapshot-freshness.test.ts` — ver
+[Tests de `sql-parity`](web-publica.md) / `CLAUDE.md`).
