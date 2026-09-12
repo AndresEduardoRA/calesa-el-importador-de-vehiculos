@@ -4,14 +4,21 @@ import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 /**
  * Permisos de la pantalla `/configuracion/flujos`.
  *
- * `canConfigStates` es la clave `logistics.state_config.write`, que hoy sólo
- * tiene `owner`. Reemplaza al `requireRole('owner')` que gateaba la ruta antes:
- * aquel comparaba el rol a mano —lo que la regla del proyecto
- * prohíbe desde la Fase 3 del RBAC— y además **rebotaba al admin al panel sin
- * ninguna explicación**, porque `requireRole` hace `redirect`, no `notFound`.
- * Ahora el admin entra y ve la pantalla en solo lectura: la configuración de
- * fases explica por qué un vehículo está trabado, que es información de
- * diagnóstico que necesita.
+ * `canConfigStates` es la clave `logistics.state_config.write`, que desde
+ * `20260912110000_admin_vehicle_state_config_write.sql` tienen `owner` y
+ * `admin` (antes, sólo `owner`). Reemplaza al `requireRole('owner')` que
+ * gateaba la ruta antes: aquel comparaba el rol a mano —lo que la regla del
+ * proyecto prohíbe desde la Fase 3 del RBAC— y además **rebotaba al admin al
+ * panel sin ninguna explicación**, porque `requireRole` hace `redirect`, no
+ * `notFound`.
+ *
+ * El admin administra el flujo completo, igual que el dueño (crear,
+ * renombrar y reordenar fases, jubilarlas, agregar y quitar transiciones, y
+ * las casillas de visibilidad del portal) — no es una pantalla de solo
+ * lectura para admin: la RLS de `vehicle_states`/`vehicle_state_transitions`
+ * y las 4 RPC de `20260907140001_config_vehicle_state_rpcs.sql` se gatean
+ * con esta misma clave, no con el rol base (ver
+ * `20260912110000_admin_vehicle_state_config_write.sql`).
  *
  * Se lee con `getEffectivePermissions()` y no con `getLogisticsPermissions()`
  * para no crear una dependencia de `configuracion` hacia `logistica`; es

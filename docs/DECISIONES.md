@@ -2570,3 +2570,128 @@ ya no existe)."` y el switch quedó sin cambiar tras la respuesta — de control
 creando una nota propia con el mismo usuario y prendiendo su switch se vio el
 toast verde `"Nota registrada"` y el switch sí cambió de estado. Sin
 migración: no hizo falta `gen:types` ni `gen:sql-snapshot`.
+
+## 2026-09-12 — Admin administra `/configuracion/flujos` igual que el dueño (cierra G2)
+
+El encabezado de `20260907140001_config_vehicle_state_rpcs.sql` (líneas
+48-54) documentaba una asimetría deliberadamente no resuelta, marcada "G2":
+`vehicle_state_requirements` se gatea con la clave
+`has_permission('logistics.state_config.write')`, mientras `vehicle_states` y
+`vehicle_state_transitions` —dos policies más las 4 RPC `SECURITY DEFINER`
+que las escriben— se gateaban con el rol base `get_my_role() = 'owner'`.
+Coincidían por accidente (sólo `owner` tenía la clave), no por diseño: en
+cuanto un rol aditivo tuviera la clave sin ser `owner`, `canConfigStates` (ya
+basado en la clave) dejaría escribir por la UI y RLS lo rechazaría igual.
+
+`docs/logistica-redesign-v2.md`, que originalmente definía G2 en su §D y
+decía que el admin entraría en **solo lectura**, ya no existe: se borró junto
+con ~20 docs de diseño/planificación en el commit `9dffd867` ("Refactor code
+structure...", 2026-09-08), sin mover contenido a ningún lado y sin que
+quede sucesor. Esta entrada reemplaza esa decisión vieja y es, desde ahora,
+el único registro de esto: el admin pasa a administrar el flujo **completo**,
+igual que el dueño — crear, renombrar, reordenar y jubilar fases; agregar y
+quitar transiciones; las casillas de visibilidad del portal con
+`client_label`. Ya no es una pantalla de solo lectura para admin.
+
+**Qué se cambió** (migración `20260912110000_admin_vehicle_state_config_write.sql`),
+seis lugares unificados bajo la misma clave:
+
+1. Las 4 RPC (`create_vehicle_state`, `update_vehicle_state` —su versión
+   vigente de 7 parámetros, redefinida en `20260907150000`—,
+   `add_vehicle_state_transition`, `remove_vehicle_state_transition`):
+   `get_my_role() <> 'owner'` → `not has_permission('logistics.state_config.write')`,
+   mismo patrón textual que ya usan `add_state_requirement` y las otras RPC
+   de requisitos.
+2. Las policies `"vehicle_states: owner CRUD"` y
+   `"vehicle_state_transitions: owner CRUD"`: `ALTER POLICY` (no
+   `DROP`+`CREATE`, conserva el nombre — no aparece en ninguna UI y ningún
+   test lo referencia) con el mismo `USING`/`WITH CHECK` que ya usa
+   `"vehicle_state_requirements: gestionar"`.
+
+`updateStateClientVisibility` no se tocó: escribe directo a `vehicle_states`
+confiando en su policy, así que heredó el gate nuevo solo. "Jubilar" un
+estado (`is_active = false`) no tiene HOY ningún camino de escritura en la
+app —ni para owner—, así que no se agregó: la policy reescrita ya lo cubre a
+nivel RLS para cuando exista un botón (es un `UPDATE` de fila completa, sin
+distinguir columnas); se verificó por SQL directo, no por UI.
+
+Seed: `role_permissions` gana `('admin', 'logistics.state_config.write')`, y
+`('owner', 'logistics.state_config.write')` se reinserta con `ON CONFLICT DO
+NOTHING` — defensivo, no se asumió que la fila ya existía (la base local
+puede diferir de producción). El catálogo (`public.permissions`) también se
+actualizó: su `description`/`enforced_at` describían el alcance viejo ("Toca
+el motor de estados entero, por eso queda solo en el rol dueño"), que
+`/configuracion/roles` le sigue mostrando a quien mire qué significa la
+clave — dejarlo así hubiera sido la misma clase de mentira que arreglan las
+policies.
+
+**Ese `INSERT` deshabilita `rbac_guard_permission_admin_role_permissions`
+alrededor suyo.** Hallazgo al correr `supabase db reset`: el `INSERT` (una
+fila nueva de verdad, a diferencia de las migraciones anteriores que sólo
+tocan filas ya sembradas) hacía fallar la migración entera con "Esta
+operación dejaría al sistema sin ninguna persona capaz de administrar
+permisos (§9.1)" — el chequeo de `rbac.*`, no el nuevo. Aislado con
+bisección manual (variando el archivo migración a migración hasta un solo
+`INSERT` de una fila): el mismo `INSERT`, corrido a mano por `psql` directo
+contra el contenedor, respeta bien el GUC transaccional `rbac.admin_before`
+(se salta el chequeo porque todavía no hay perfiles, estamos antes de que
+corran los seeds); corrido por el runner de migraciones de la CLI de
+Supabase, no. Es una particularidad de esa herramienta con esta migración
+puntual, no un bug de la lógica de §9.1. La propia función ya deja escrita
+la salida para este caso (`rbac_guard_permission_admin_exists`, en su
+`hint`): hacerlo en una migración con
+`rbac_guard_permission_admin_role_permissions` deshabilitado alrededor del
+`INSERT`, y documentar por qué — exactamente lo que hace esta migración. Es
+seguro: el `INSERT` sólo agrega la clave, nunca quita ninguna de las 3
+`rbac.*`, así que no había ningún bloqueo real que el trigger estuviera
+evitando en ese momento puntual.
+
+**Extensión de §9.1** (`docs/rbac/00-diseno-rbac.md`): antes de este cambio,
+nada impedía que un owner le quitara `logistics.state_config.write` a `admin`
+(recién otorgada acá) y después también a `owner` vía `/configuracion/roles`
+— ni `rbac_set_role_permissions` ni el `CONSTRAINT TRIGGER`
+(`rbac_guard_permission_admin_exists`) lo bloqueaban, porque ambos sólo
+chequean listas fijas de las 3 claves `rbac.*`. No es una molestia
+recuperable: la regla de dominancia de §4.5 (`rbac_assert_dominates_keys` /
+`rbac_permissions_i_lack`, contra `my_permissions()` del que llama) exige que
+quien otorga un permiso **ya lo tenga**. Si la clave quedara sin ningún rol,
+nadie —ni un owner con `rbac.role.write`— podría volver a otorgarla, porque
+el propio otorgante también la habría perdido: mismo mecanismo de
+irrecuperabilidad que protege a `rbac.*`, de alcance menor (una pantalla, no
+la administración de permisos entera) pero igual de irrecuperable sin
+migración o `service_role`. Se extendieron `rbac_guard_permission_admin_exists()`
+y `rbac_set_role_permissions()` con un refuerzo **absoluto** (sin transición
+vía GUC, a diferencia del chequeo de "¿existe algún administrador de
+`rbac.*`?", que sí tolera arrancar de un sistema ya roto): al menos un rol
+tiene que conservar la clave, análogo al refuerzo de `owner` que ya existía
+para las 3 claves `rbac.*`, pero sin atarlo a un rol fijo. No se tocó el
+`CONSTRAINT TRIGGER` en sí (sigue apuntando a las mismas funciones), ni se
+agregó trigger ni GUC nuevo.
+
+En TypeScript sólo cambiaron comentarios: `canConfigStates` ya leía la clave,
+y `denyUnlessCanConfigStates` no cambió. Se actualizaron los comentarios de
+`state-config-permissions.ts` (ya no dice "que hoy sólo tiene owner" ni "el
+admin ve la pantalla en solo lectura") y de `vehicle-state-actions.ts` (el de
+archivo y el de `updateStateClientVisibility`, que también afirmaban "gate:
+rol base owner" — no estaban en el pedido original, pero dejarlos así habría
+sido un comentario mintiendo).
+
+**Verificación**: `supabase db reset` en verde de punta a punta (antes fallaba
+por lo del párrafo anterior). Tres sesiones reales: por Playwright contra
+`pnpm dev`, `owner@importadora.bo` y `admin@importadora.bo` pudieron los dos
+crear una fase de prueba, renombrarla (misma RPC que reordenar,
+`update_vehicle_state`) y togglear su visibilidad de portal —confirmado en
+pantalla y en la base—; `asesor1@importadora.bo` siguió con 404 en
+`/configuracion/flujos` (gate de página, sin cambios). `add_vehicle_state_transition`/
+`remove_vehicle_state_transition` se probaron con tokens reales contra
+`POST .../rest/v1/rpc/...`: admin pudo las dos, asesor1 recibió el 42501
+nuevo ("No tenés permiso para configurar los estados de vehículo."). El
+`UPDATE is_active` (jubilar, sin botón en la UI) se probó con un `PATCH`
+directo a `vehicle_states`: admin escribe, asesor1 recibe `[]` (RLS lo
+descarta en silencio, como corresponde). El refuerzo de §9.1 se probó
+borrando la clave de los dos roles a la vez (rechazado con el mensaje nuevo)
+y de uno solo (aceptado). Todo lo de prueba quedó borrado por el último
+`supabase db reset` de la tanda, sin dejar ninguna casilla real prendida ni
+ninguna etiqueta real cargada. `pnpm gen:sql-snapshot` (cambian policies y
+funciones) y `pnpm typecheck && pnpm run lint && pnpm test && pnpm build` en
+verde (958 pruebas).

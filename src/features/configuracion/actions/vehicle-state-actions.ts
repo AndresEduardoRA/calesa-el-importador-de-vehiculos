@@ -15,12 +15,17 @@ import { num, s } from './form-helpers'
  * fila de `audit_logs` viven juntas dentro de una función `SECURITY DEFINER`,
  * en la misma transacción — el mismo reparto que `role-actions.ts`.
  *
- * Acá no se replica ninguna regla del servidor: el gate (rol base `owner`, el
- * mismo que exigen las policies `vehicle_states: owner CRUD` y
- * `vehicle_state_transitions: owner CRUD`) y las validaciones viven en la BD y
- * se aplican igual si alguien llama la RPC por fuera de esta UI.
+ * Acá no se replica ninguna regla del servidor: el gate (la clave
+ * `logistics.state_config.write`, la misma que exigen las policies
+ * `vehicle_states: owner CRUD` y `vehicle_state_transitions: owner CRUD` —
+ * nombre viejo, ya no es sólo owner desde
+ * `20260912110000_admin_vehicle_state_config_write.sql`) y las validaciones
+ * viven en la BD y se aplican igual si alguien llama la RPC por fuera de
+ * esta UI.
  *
- * Ver `supabase/migrations/20260907140001_config_vehicle_state_rpcs.sql`.
+ * Ver `supabase/migrations/20260907140001_config_vehicle_state_rpcs.sql` y
+ * `20260912110000_admin_vehicle_state_config_write.sql` (admin igualado a
+ * owner).
  *
  * **Por qué revalidan `('/', 'layout')` y no sólo su propia ruta.** Un estado
  * de vehículo no es dato de esta pantalla: `vehicle_states` lo leen ~30
@@ -150,7 +155,9 @@ export async function updateState(
  * mutación y su fila de `audit_logs` viajen juntas en una transacción
  * `SECURITY DEFINER` (ver comentario de archivo), y estos tres campos no
  * tienen requisito de auditoría — la policy `"vehicle_states: owner CRUD"`
- * (`FOR ALL` a `owner`) ya alcanza para el `UPDATE` completo de la fila.
+ * (`FOR ALL`, gateada por `has_permission('logistics.state_config.write')`
+ * desde `20260912110000_admin_vehicle_state_config_write.sql`; el nombre
+ * quedó del gate viejo) ya alcanza para el `UPDATE` completo de la fila.
  * Antes de "corregir" esto a la RPC, extenderla implicaría sumarle
  * parámetros que nadie audita.
  */
@@ -170,11 +177,13 @@ export async function updateStateClientVisibility(
   const supabase = await createClient()
 
   // `.select()` + comprobar la fila NO es decorativo: la policy de escritura
-  // es `"vehicle_states: owner CRUD"` (owner-only) y la de lectura es
-  // `USING (true)` — cualquier autenticado puede releer, así que `!data` acá
-  // sólo puede significar que el UPDATE fue rechazado por RLS, sin filas
-  // afectadas y sin error. Sin esto, alguien que pasa `denyUnlessCanConfigStates()`
-  // pero no es owner vería "Guardado" sin que nada se guardara.
+  // es `"vehicle_states: owner CRUD"` (gateada por
+  // `has_permission('logistics.state_config.write')`, hoy owner y admin) y
+  // la de lectura es `USING (true)` — cualquier autenticado puede releer, así
+  // que `!data` acá sólo puede significar que el UPDATE fue rechazado por
+  // RLS, sin filas afectadas y sin error. Sin esto, alguien que pasa
+  // `denyUnlessCanConfigStates()` pero perdió la clave entre medio (o la
+  // regla cambia) vería "Guardado" sin que nada se guardara.
   const { data, error } = await supabase
     .from('vehicle_states')
     .update({
