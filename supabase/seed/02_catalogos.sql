@@ -21,7 +21,9 @@
 -- 20260731100001_logistics_reinstate_prep_state y
 -- 20260822130000_logistics_expected_requirements; el bloque 5 lo es de
 -- 20260824040745_quote_depreciation_factors_seed; el bloque 6 lo es del seed
--- de 20260828010000_lead_origins. MANTENERLOS SINCRONIZADOS.
+-- de 20260828010000_lead_origins; el bloque 7 lo es de las migraciones
+-- 20260912130000_vehicle_states_portal_config y
+-- 20260912140000_vehicle_states_portal_config_fix. MANTENERLOS SINCRONIZADOS.
 --
 -- Depende de: 01_base.sql (perfiles y el catálogo base de estados).
 -- =============================================================================
@@ -234,6 +236,79 @@ BEGIN
    )
      AND NOT is_logistics_phase;
 END $$;
+
+-- =============================================================================
+-- 7. CONFIGURACIÓN DE PORTAL DE vehicle_states
+-- -----------------------------------------------------------------------------
+-- Espejo de las migraciones 20260912130000_vehicle_states_portal_config.sql y
+-- 20260912140000_vehicle_states_portal_config_fix.sql. OBLIGATORIO acá, mismo
+-- caso que el bloque 6 de arriba (is_logistics_phase): 01_base.sql hace
+-- TRUNCATE de vehicle_states y las reinserta sin is_client_visible/
+-- client_label/client_description (quedan en su default: false/NULL/NULL), y
+-- esas dos migraciones —que corren ANTES que los seeds— se pierden en cada
+-- `supabase db reset`. Sin este bloque el portal del cliente arranca sin
+-- ninguna fase visible.
+--
+-- Resuelve por vehicle_states.name (nunca por uuid), igual que las
+-- migraciones. Tiene que ir DESPUÉS del bloque 5 de arriba (el que renombra
+-- ...008 a "Alistamiento / preparación final"): antes de ese UPDATE el JOIN
+-- por nombre no encuentra esa fila y queda sin configurar — justo la fase
+-- actual de la F-150 de prueba. MANTENER SINCRONIZADO con esas dos
+-- migraciones.
+-- =============================================================================
+UPDATE public.vehicle_states AS vs
+SET
+  is_client_visible = cfg.is_client_visible,
+  client_label = cfg.client_label,
+  client_description = cfg.client_description,
+  updated_at = now()
+FROM (
+  VALUES
+    ('Subasta ganada', true, 'Vehículo confirmado', 'Tu vehículo quedó asegurado a tu nombre y empieza el proceso de importación.'),
+    ('En patio/warehouse USA', true, 'Preparando el envío', 'Se completa la documentación y se coordina el embarque.'),
+    ('Embarcado (naviera)', true, 'En viaje', 'Tu vehículo salió de origen y está en tránsito marítimo.'),
+    ('Arribado a puerto Chile', true, 'Llegó a puerto', 'Desembarcó y empieza el tramo terrestre.'),
+    ('Chapería finalizada / control de calidad', true, 'Control de calidad', 'Tu vehículo pasó la revisión final de condiciones.'),
+    ('En tránsito terrestre a Bolivia', true, 'En camino a Bolivia', 'Viaja por tierra hacia la frontera.'),
+    ('En nacionalización (aduana Bolivia)', true, 'En nacionalización', 'Trámites aduaneros de importación en curso.'),
+    ('RUAT en trámite', true, 'Placa en trámite', 'Empadronamiento y placa en el municipio.'),
+    ('En patio', true, 'Listo en patio', 'Tu vehículo está en nuestro patio, listo para la entrega.'),
+    ('En proceso de entrega', true, 'Coordinando la entrega', 'Estamos cerrando la transferencia y el día de entrega.'),
+    ('Entregado', true, 'Entregado', 'Tu vehículo fue entregado.'),
+    ('En subasta', false, null, null),
+    ('Pendiente de resultado', false, null, null),
+    ('Grúa a patio USA', false, null, null),
+    ('Alistamiento / preparación final', false, null, null),
+    ('Subasta perdida', false, null, null),
+    ('En tránsito', false, null, null),
+    ('En aduana', false, null, null),
+    ('Liberado de aduana', false, null, null),
+    ('En chapería (Chile)', false, null, null),
+    ('Reservado', false, null, null),
+    ('Pago parcial', false, null, null),
+    ('Pago completo', false, null, null),
+    ('Cancelado', false, null, null)
+) AS cfg(name, is_client_visible, client_label, client_description)
+WHERE vs.name = cfg.name;
+
+-- Corrección de 20260912140000_vehicle_states_portal_config_fix.sql:
+-- "Alistamiento / preparación final" pasa a visible (había quedado en el
+-- grupo de ocultas por error de clasificación) y "En patio" cambia de
+-- etiqueta/descripción para no contradecirla («listo en patio» seguido de
+-- «alistamiento final» no pueden ser verdad a la vez).
+UPDATE public.vehicle_states AS vs
+SET
+  is_client_visible = cfg.is_client_visible,
+  client_label = cfg.client_label,
+  client_description = cfg.client_description,
+  updated_at = now()
+FROM (
+  VALUES
+    ('Alistamiento / preparación final', true, 'Alistamiento final', 'Limpieza, detalles y revisión final antes de entregártelo.'),
+    ('En patio', true, 'Llegó a nuestro patio', 'Tu vehículo ya está en nuestro patio en Bolivia.')
+) AS cfg(name, is_client_visible, client_label, client_description)
+WHERE vs.name = cfg.name;
+
 
 -- =============================================================================
 -- 5. FACTORES DE DEPRECIACIÓN DEL COTIZADOR

@@ -536,6 +536,19 @@ Dos correcciones sobre la carga inicial, y por qué:
   ciertas a la vez. La nueva etiqueta describe la llegada, no un estado
   final, y deja «Alistamiento final» como el paso que sí cierra la secuencia.
 
+En local ambas migraciones corren ANTES que los seeds (`supabase db reset`
+aplica primero las migraciones), y `01_base.sql` hace `TRUNCATE` de
+`vehicle_states` y las reinserta sin `is_client_visible`/`client_label`/
+`client_description` — el backfill de las dos se perdía en cada reset y el
+portal arrancaba sin ninguna fase visible. `02_catalogos.sql` (bloque 7)
+espeja las dos migraciones, mismo caso que ya resuelve para
+`is_logistics_phase` (bloque 6, arriba en el mismo archivo): resuelve por
+`name`, es idempotente, y va después del `UPDATE` que renombra `...008` a
+«Alistamiento / preparación final» — antes de ese renombre el `WHERE
+vs.name = cfg.name` no encuentra esa fila y queda sin configurar, justo la
+fase actual de la Ford F-150 de prueba (ver más abajo). MANTENERLOS
+SINCRONIZADOS con esas dos migraciones.
+
 `embarque` y `aduana` no tienen ningún flag de visibilidad — no hay una
 casilla que marcar por embarque o por declaración — así que la única forma
 de no filtrar datos internos es no seleccionarlos. `embarque` sale con

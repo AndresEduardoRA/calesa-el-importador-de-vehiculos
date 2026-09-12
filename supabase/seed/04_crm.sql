@@ -418,13 +418,16 @@ CROSS JOIN generate_series(1, 2) AS k
 WHERE v.deleted_at IS NULL
   AND (right(v.id::text, 4))::int % 4 = 0;
 
--- Portal del cliente: de las 2 novedades de la Ford F-150, se marca visible
--- la que lee como noticia para el cliente. La otra («falta un documento»,
--- más gestión interna que novedad) queda sin marcar.
+-- Portal del cliente: de las 2 novedades de la Ford F-150, ninguna sirve tal
+-- cual — ambas nombran al proveedor con el que trabajamos («la naviera»,
+-- «el despachante»), justo lo que 20260912160000 sacó de `embarque`/`aduana`
+-- en portal_snapshot. Se marca visible la del documento pendiente, reescrita
+-- para hablar del trámite del vehículo y no del despachante.
 UPDATE public.vehicle_follow_ups
-SET is_client_visible = true
+SET is_client_visible = true,
+    summary = 'Falta un documento para avanzar el trámite de nacionalización.'
 WHERE vehicle_id = 'd0000000-0000-0000-0000-000000000060'
-  AND summary = 'La naviera confirmó espacio para el próximo zarpe.';
+  AND summary = 'El despachante avisó que falta un documento.';
 
 ALTER TABLE public.vehicles ENABLE TRIGGER trg_log_vehicles;
 
