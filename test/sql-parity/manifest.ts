@@ -79,7 +79,13 @@ export const MANIFEST_POLICIES = [
  * `authenticated`: el grant por columna es lo que impide que un
  * `PATCH /rest/v1/<tabla>` escriba una columna que otorga lectura.
  */
-export const MANIFEST_COLUMN_UPDATE_GRANTS = ['tasks'] as const
+export const MANIFEST_COLUMN_UPDATE_GRANTS = [
+  'tasks',
+  // Mismo patrón: 20260912180000_tasks_column_update_grant_hardening.sql
+  'chat_conversations',
+  'chat_messages',
+  'chat_conversation_members',
+] as const
 
 /** Triggers de `public`, por nombre. */
 export const MANIFEST_TRIGGERS = [

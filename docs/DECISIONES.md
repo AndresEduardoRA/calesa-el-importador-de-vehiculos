@@ -3021,3 +3021,51 @@ también. `information_schema.routine_privileges` confirma que solo
 migraciones, no cambia contenido de catálogo — `web` no está cubierto por
 `sql-parity`) y `pnpm typecheck && pnpm run lint && pnpm test && pnpm build`
 en verde (959 pruebas).
+
+## 2026-09-12 — `20260912180000`: reafirmar el `GRANT UPDATE` angosto de `tasks` (nada commiteado estaba mal)
+
+El `GRANT UPDATE` ancho de tabla sobre `public.tasks` para `authenticated`
+reapareció dos veces en la base local, **fuera de toda migración**. No sale
+del repo: `tasks` se crea en la línea 10453 del squash
+(`20260907123007_remote_schema.sql`), su `GRANT` explícito ahí (línea 17515)
+es `SELECT,INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,MAINTAIN` —sin
+`UPDATE`— y el `UPDATE` sólo llega por cuatro `GRANT` de columna (`title`,
+`description`, `due_at`, `status`, líneas 17520-17532). El
+`ALTER DEFAULT PRIVILEGES ... ON TABLES TO authenticated` de la línea 17730
+tampoco explica el ancho: sólo rige tablas creadas DESPUÉS de ese `ALTER`, y
+`tasks` ya existe para entonces. Ningún seed toca privilegios. La fuente del
+ancho quedó sin identificar (alguien lo corrió a mano contra la base local,
+vía Studio o `psql` directo) — no es una migración vieja resucitando.
+
+Es exactamente la fuga que cerró `20260904090000_tasks_assignee_no_writable`
+(2026-09-04, "Corrección: `tasks.assignee_id` no estaba Resuelto", arriba):
+`assignee_id` es rama de `"tasks: leer"`, así que un `GRANT UPDATE` de tabla
+vuelve a dejar auto-asignarse una tarea por `PATCH /rest/v1/tasks` directo,
+saltando `reassign_task` —la única RPC que hace cumplir "reasignar no puede
+conceder acceso"—, y de paso hace escribibles `created_by`, `id`,
+`created_at`, `deleted_at`, que tampoco tienen motivo para serlo.
+
+**La migración no corrige nada commiteado** (lo que hay en el repo ya era el
+estado correcto): `20260912180000_tasks_column_update_grant_hardening.sql`
+lo AFIRMA — `REVOKE UPDATE ON TABLE public.tasks FROM authenticated` (sólo
+ese privilegio; no toca `SELECT`/`INSERT`/`DELETE`/etc. de `tasks` ni ninguna
+otra tabla) seguido de los mismos cuatro `GRANT UPDATE` por columna— para que
+un `supabase db reset` reponga el estado angosto sin depender de que nadie
+recuerde no volver a correr el `GRANT` ancho a mano.
+
+Mismo patrón de agujero en otras tres tablas del chat
+(`chat_conversations.name`/`is_everyone`, `chat_messages.body`,
+`chat_conversation_members.last_read_at`, todas ya angostas en el squash):
+se suman a `MANIFEST_COLUMN_UPDATE_GRANTS` en `test/sql-parity/manifest.ts`
+para que la misma red de `sql-parity` —que lee el catálogo real de Postgres,
+no el texto de la migración— también las vigile. No se les escribió un test
+de paridad dedicado (no hay ninguna regla de negocio nueva que probar,
+`agenda/lib/standalone-task-scope.sql-parity.test.ts` ya cubre `tasks`); con
+sumarlas al manifiesto y regenerar el snapshot alcanza para que un ancho
+futuro en cualquiera de las cuatro se detecte.
+
+**Verificado con `supabase db reset` + `pnpm gen:sql-snapshot`** (sólo mueve
+`columnUpdateGrants` a los 4 grants: `tasks` sin cambios, las tres tablas de
+chat nuevas con exactamente sus columnas angostas) **+ suite completa en
+verde** (`pnpm typecheck && pnpm run lint && pnpm test && pnpm build`, 959
+pruebas, incluido `snapshot-freshness.test.ts` sin regenerar a mano el JSON).
