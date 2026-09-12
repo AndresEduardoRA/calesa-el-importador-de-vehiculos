@@ -536,6 +536,22 @@ Dos correcciones sobre la carga inicial, y por qué:
   ciertas a la vez. La nueva etiqueta describe la llegada, no un estado
   final, y deja «Alistamiento final» como el paso que sí cierra la secuencia.
 
+`embarque` y `aduana` no tienen ningún flag de visibilidad — no hay una
+casilla que marcar por embarque o por declaración — así que la única forma
+de no filtrar datos internos es no seleccionarlos. `embarque` sale con
+`estado`, `zarpe`, `eta` y `arribo`; se recortaron `referencia` (la del
+embarque, no la del pago del cliente — esa sigue en `pagos`), `origen` y
+`destino` (nombre de los puertos, vía `ports`). `aduana` sale con `dui`,
+`aceptada` y `vence_impuesto`; se recortaron `canal` (de aforo) y `almacen`
+(el depósito aduanero). Es el mismo criterio que ya aplicaba
+`client_label` del lado de las fases: el nombre de con qué naviera, puerto
+o almacén trabaja la empresa no es información del cliente
+(`20260912160000_portal_snapshot_trims_embarque_aduana.sql`). Los dos `left
+join public.ports` que alimentaban `origen`/`destino` se sacaron de esta
+función por quedar sin uso — la tabla `ports` en sí sigue viva para
+`/configuracion/puertos`, los filtros de logística/vehículos y las FKs de
+`shipments`/`vehicles`, eso no cambió.
+
 Los documentos salen con nombre, tipo y fecha — **nunca** `url` ni
 `storage_path`. Los buckets `vehicle-files` y `quote-files` son privados y el
 archivo se sirve con `createSignedUrl()` desde el servidor, previa

@@ -2507,6 +2507,47 @@ en verde tras `pnpm gen:sql-snapshot` (la migración nueva movía el hash que
 vigila `snapshot-freshness.test.ts` — ver
 [Tests de `sql-parity`](web-publica.md) / `CLAUDE.md`).
 
+## 2026-09-12 — `web.portal_snapshot` recorta `embarque` y `aduana`
+
+La entrada anterior blindó `fase`/`linea_tiempo` para que nunca revelen el
+nombre interno de una fase (con qué proveedor trabaja la empresa), pero
+`embarque` y `aduana` no tienen ningún flag de visibilidad y salían
+enteros: el cliente recibía el nombre de los puertos de origen y destino,
+la referencia del embarque y el nombre del almacén aduanero — el mismo tipo
+de dato interno que el filtro de fases acababa de esconder del otro lado.
+Con eso adentro, esconder el nombre interno de una fase no protegía nada.
+
+**Qué se cambió**: migración nueva
+(`20260912160000_portal_snapshot_trims_embarque_aduana.sql`) con
+`CREATE OR REPLACE FUNCTION` sobre `web.portal_snapshot`, partiendo del
+cuerpo vigente de `20260912100000` (no del dump). `embarque` pierde
+`referencia`, `origen` y `destino` — quedan `estado`, `zarpe`, `eta`,
+`arribo`. `aduana` pierde `canal` y `almacen` — quedan `dui`, `aceptada`,
+`vence_impuesto`. Los dos `left join public.ports` (alias `po`/`pd`) que
+solo alimentaban `origen`/`destino` se sacaron de la función por quedar sin
+uso; la tabla `ports` sigue viva fuera de ella. `pagos` no se tocó: su
+`referencia` es la del pago del cliente, no un dato de proveedor. El resto
+del cuerpo (`cliente`, `asesor`, `fase`/`linea_tiempo` con su filtro
+`client_label is not null`, `documentos`, `notas`) se copió sin cambios.
+
+**Verificado a mano contra la base local**, mismo lead `IPV-PRUEB` que la
+entrada anterior (recreado a mano tras `supabase db reset`, no persiste en
+seeds): con la fase «Alistamiento / preparación final» prendida a mano
+(`is_client_visible = true`, `client_label = 'Alistamiento final'`, ya que
+en local el `UPDATE` por nombre de `20260912130000`/`20260912140000` no
+matchea nada — corre antes que los seeds que insertan `vehicle_states`) y
+un embarque/declaración de prueba con las 7 columnas que quedan y las 5 que
+se sacan, `portal_snapshot` devolvió `fase.nombre = "Alistamiento final"`,
+`embarque` con exactamente `estado`/`zarpe`/`eta`/`arribo` y `aduana` con
+exactamente `dui`/`aceptada`/`vence_impuesto` — sin `referencia`, `origen`,
+`destino`, `canal` ni `almacen`. Revertido todo después (fase, lead,
+embarque y declaración de prueba): no queda ninguna casilla prendida ni
+dato de prueba en la base local.
+
+**Verificación**: `pnpm typecheck && pnpm run lint && pnpm test && pnpm build`
+en verde tras `pnpm gen:sql-snapshot` (mismo motivo que la entrada
+anterior: la migración nueva mueve el hash de `snapshot-freshness.test.ts`).
+
 ## 2026-09-12 — Cuatro `.update()` que reportaban "Guardado" sin escribir nada
 
 PostgREST no distingue "no había nada que cambiar" de "no tenías permiso": un
