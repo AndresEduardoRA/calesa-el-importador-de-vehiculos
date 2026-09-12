@@ -2855,3 +2855,73 @@ ocultas** (En subasta, Pendiente de resultado, Grúa a patio USA, En chapería
 (Chile) — bajó de 5 porque el hito 14, la fase actual, pasó a visible) y
 **10 quedan visibles**. `pnpm gen:sql-snapshot` y `pnpm typecheck && pnpm run
 lint && pnpm test && pnpm build` en verde.
+
+## 2026-09-12 — `document_types.is_client_visible_allowed`: qué tipo de documento puede mostrarse al cliente
+
+**Problema**: `vehicle_documents.is_client_visible` era una casilla libre por
+fila — nada limitaba de qué TIPO podía ser el documento que se prendía. Entre
+los 15 `document_types` hay varios que son evidencia del costo de adquisición
+del vehículo (`Factura de compra (subasta)`, `Comprobante de retiro de
+subasta`): prender esa casilla por error se lo mostraría al cliente en el
+portal, y nada en el esquema lo impedía.
+
+**Qué se cambió**: migración
+`20260912150000_document_types_client_visible_allowlist.sql`. Agrega
+`document_types.is_client_visible_allowed boolean NOT NULL DEFAULT false` y
+un trigger `BEFORE INSERT OR UPDATE ON vehicle_documents`
+(`trg_vehicle_documents_client_visible_guard` /
+`enforce_vehicle_document_client_visible()`) que rechaza
+`is_client_visible = true` si el `document_type` no lo permite. El mecanismo
+es un trigger, no un CHECK: un CHECK no puede mirar otra tabla, y la regla
+cruza `vehicle_documents` con `document_types`. Solo 4 de los 15 tipos
+quedan en `true` (resueltos por `name` en tiempo de ejecución, con el mismo
+criterio de `RAISE NOTICE` que `20260912130000`): Título de propiedad,
+Evidencia fotográfica post-reparación, RUAT y Checklist de alistamiento. Los
+otros 11 quedan en `false` explícito. Backfill incluido: apaga
+`is_client_visible` en cualquier fila ya cargada de un tipo no permitido
+(0 filas en el entorno local; no se asumió ese resultado, se contó). En
+`document-history-panel.tsx` la columna «Cliente» no ofrece el switch para un
+tipo no permitido — muestra "No disponible para este tipo" en su lugar, para
+no dejar un control que al tocarlo dé error de base.
+
+**Por qué esta opción y no otra**: el rechazo tenía que vivir en la base, no
+solo en la UI, para valer también contra un `PATCH` directo de PostgREST — un
+chequeo de React no protege un `curl` con la service key o un rol con
+`logistics.document.write`.
+
+La verificación por nombre (en vez de por `uuid`) casi rompe `supabase db
+reset`: las migraciones corren TODAS antes que los seeds
+(`supabase/config.toml`), y `seed/01_base.sql` arranca con
+`TRUNCATE ... CASCADE`, que se lleva puesto `document_types` completo — recién
+`seed/02_catalogos.sql` lo reinserta. En un reset limpio, al momento en que
+esta migración corre, 3 de los 4 nombres todavía no existen (mismo problema
+de orden que ya documentó `20260907160000_uncovered_phase_document_requirements.sql`).
+Con un `RAISE EXCEPTION` real si más de un nombre no matchea (tal como se
+pidió, para no adivinar equivalencias ante un rename futuro desde
+`/configuracion`), eso habría abortado la migración — y con ella,
+`supabase db reset` — en cualquier máquina de desarrollo. Se resolvió
+insertando las 4 filas por nombre dentro de la propia migración
+(`ON CONFLICT (name) DO NOTHING`, no-op en cualquier entorno donde el nombre
+ya exista con su propio `uuid` real) ANTES del guard, y espejando el valor
+final de la columna directo en el `INSERT` de `supabase/seed/02_catalogos.sql`
+(igual criterio "ESPEJO OBLIGATORIO" que ya usa esa migración) para que un
+reset limpio también quede con el estado correcto. El `RAISE EXCEPTION`
+sigue siendo real y queda como red contra un rename accidental futuro; hoy no
+dispara porque las 4 filas ya están garantizadas antes del chequeo.
+
+**Verificación**: `supabase db reset` completo sin abortar y sin `RAISE
+NOTICE` de nombres — solo el `NOTICE` esperado del backfill (0 filas). Contra
+la base local: `UPDATE`/`INSERT` directo por SQL confirma que un documento de
+tipo permitido (Título de propiedad) acepta `is_client_visible = true` y uno
+no permitido (Factura de compra) lo rechaza con el mensaje del
+`RAISE EXCEPTION`. Repetido vía PostgREST real
+(`PATCH /rest/v1/vehicle_documents` con la service key): `HTTP 200` para el
+tipo permitido, `HTTP 400` / `code: P0001` para el no permitido — confirma que
+la red vive en la base, no en la UI. En el navegador, sobre un vehículo con
+los 15 tipos de documento cargados: la columna «Cliente» muestra switch
+únicamente en las 4 filas permitidas (Título de propiedad, Evidencia
+fotográfica post-reparación, RUAT, Checklist de alistamiento) y "No
+disponible para este tipo" en las otras 11; tocar el switch de un tipo
+permitido guarda y refresca sin error. `pnpm gen:types`, `pnpm
+gen:sql-snapshot` y `pnpm typecheck && pnpm run lint && pnpm test && pnpm
+build` en verde.

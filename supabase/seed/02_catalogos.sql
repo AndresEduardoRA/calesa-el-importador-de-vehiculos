@@ -43,22 +43,28 @@ BEGIN;
 -- Los 5 últimos cubren las 5 fases que quedaban sin ningún requisito (G3 del
 -- rediseño, 2026-09-07).
 -- Todos is_blocking = false: ver el bloque 3.e de vehicle_state_requirements.
-INSERT INTO public.document_types (id, name, description, sort_order) VALUES
-  ('e1000000-0000-0000-0000-000000000001', 'Título de propiedad',                    'Título del vehículo emitido en el país de origen. Sin él no se embarca.', 10),
-  ('e1000000-0000-0000-0000-000000000002', 'Bill of Lading',                          'Conocimiento de embarque emitido por la naviera.', 20),
-  ('e1000000-0000-0000-0000-000000000003', 'Evidencia fotográfica pre-reparación',    'Fotos del estado del vehículo al ingresar a la chapería.', 30),
-  ('e1000000-0000-0000-0000-000000000004', 'Evidencia fotográfica post-reparación',   'Fotos del vehículo terminado, para control de calidad y respaldo ante el cliente.', 40),
-  ('e1000000-0000-0000-0000-000000000005', 'MIC/DTA',                                 'Manifiesto Internacional de Carga / Declaración de Tránsito Aduanero.', 50),
-  ('e1000000-0000-0000-0000-000000000006', 'DUI',                                     'Declaración Única de Importación (aduana boliviana).', 60),
-  ('e1000000-0000-0000-0000-000000000007', 'RUAT',                                    'Registro Único para la Administración Tributaria Municipal: placa y empadronamiento.', 70),
-  ('e1000000-0000-0000-0000-000000000008', 'Factura de compra (subasta)',             'Comprobante de compra en la subasta de origen. Sustento del costo de adquisición.', 80),
-  ('e1000000-0000-0000-0000-000000000009', 'Póliza de seguro de transporte',          'Póliza que cubre el tramo marítimo y terrestre.', 90),
-  ('e1000000-0000-0000-0000-000000000010', 'Comprobante de pago de tributos aduaneros','Respalda el gasto de nacionalización imputado al vehículo.', 100),
-  ('e1000000-0000-0000-0000-000000000011', 'Comprobante de retiro de subasta',        'Papel que entrega el yard al liberar la unidad hacia el patio/warehouse.', 110),
-  ('e1000000-0000-0000-0000-000000000012', 'Aviso de llegada / descarga',             'Lo emite la naviera al arribar; dispara el plazo de almacenaje en puerto.', 120),
-  ('e1000000-0000-0000-0000-000000000013', 'Carta de porte terrestre',                'Documento del tramo terrestre Chile–Bolivia, distinto del Bill of Lading marítimo.', 130),
-  ('e1000000-0000-0000-0000-000000000014', 'Acta de recepción en patio',              'Cierra la cadena de custodia: quién recibió el vehículo y en qué estado.', 140),
-  ('e1000000-0000-0000-0000-000000000015', 'Checklist de alistamiento',               'Control previo a la entrega: registro de que se hizo el alistamiento final.', 150)
+--
+-- is_client_visible_allowed va explícito acá (no solo por default) porque es
+-- ESPEJO OBLIGATORIO de 20260912150000_document_types_client_visible_allowlist.sql:
+-- esa migración resuelve por nombre en tiempo de ejecución, pero corre ANTES
+-- que este seed en un `supabase db reset` (ver su cabecera) — sin este
+-- espejo, un reset limpio dejaría los 4 tipos permitidos en false.
+INSERT INTO public.document_types (id, name, description, sort_order, is_client_visible_allowed) VALUES
+  ('e1000000-0000-0000-0000-000000000001', 'Título de propiedad',                    'Título del vehículo emitido en el país de origen. Sin él no se embarca.', 10, true),
+  ('e1000000-0000-0000-0000-000000000002', 'Bill of Lading',                          'Conocimiento de embarque emitido por la naviera.', 20, false),
+  ('e1000000-0000-0000-0000-000000000003', 'Evidencia fotográfica pre-reparación',    'Fotos del estado del vehículo al ingresar a la chapería.', 30, false),
+  ('e1000000-0000-0000-0000-000000000004', 'Evidencia fotográfica post-reparación',   'Fotos del vehículo terminado, para control de calidad y respaldo ante el cliente.', 40, true),
+  ('e1000000-0000-0000-0000-000000000005', 'MIC/DTA',                                 'Manifiesto Internacional de Carga / Declaración de Tránsito Aduanero.', 50, false),
+  ('e1000000-0000-0000-0000-000000000006', 'DUI',                                     'Declaración Única de Importación (aduana boliviana).', 60, false),
+  ('e1000000-0000-0000-0000-000000000007', 'RUAT',                                    'Registro Único para la Administración Tributaria Municipal: placa y empadronamiento.', 70, true),
+  ('e1000000-0000-0000-0000-000000000008', 'Factura de compra (subasta)',             'Comprobante de compra en la subasta de origen. Sustento del costo de adquisición.', 80, false),
+  ('e1000000-0000-0000-0000-000000000009', 'Póliza de seguro de transporte',          'Póliza que cubre el tramo marítimo y terrestre.', 90, false),
+  ('e1000000-0000-0000-0000-000000000010', 'Comprobante de pago de tributos aduaneros','Respalda el gasto de nacionalización imputado al vehículo.', 100, false),
+  ('e1000000-0000-0000-0000-000000000011', 'Comprobante de retiro de subasta',        'Papel que entrega el yard al liberar la unidad hacia el patio/warehouse.', 110, false),
+  ('e1000000-0000-0000-0000-000000000012', 'Aviso de llegada / descarga',             'Lo emite la naviera al arribar; dispara el plazo de almacenaje en puerto.', 120, false),
+  ('e1000000-0000-0000-0000-000000000013', 'Carta de porte terrestre',                'Documento del tramo terrestre Chile–Bolivia, distinto del Bill of Lading marítimo.', 130, false),
+  ('e1000000-0000-0000-0000-000000000014', 'Acta de recepción en patio',              'Cierra la cadena de custodia: quién recibió el vehículo y en qué estado.', 140, false),
+  ('e1000000-0000-0000-0000-000000000015', 'Checklist de alistamiento',               'Control previo a la entrega: registro de que se hizo el alistamiento final.', 150, true)
 ON CONFLICT (id) DO NOTHING;
 
 

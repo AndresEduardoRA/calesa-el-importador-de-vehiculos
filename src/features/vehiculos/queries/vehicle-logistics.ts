@@ -12,6 +12,7 @@ export interface VehicleDocumentRow {
   id: string
   document_type_id: string
   document_type_name: string
+  document_type_client_visible_allowed: boolean
   status: string
   storage_path: string | null
   filename: string | null
@@ -121,7 +122,7 @@ export async function getVehicleLogisticsData(
     supabase
       .from('vehicle_documents')
       .select(
-        'id, document_type_id, status, storage_path, filename, mime_type, size_bytes, issued_at, received_at, reviewed_at, notes, created_at, is_client_visible, document_type:document_types(name)',
+        'id, document_type_id, status, storage_path, filename, mime_type, size_bytes, issued_at, received_at, reviewed_at, notes, created_at, is_client_visible, document_type:document_types(name, is_client_visible_allowed)',
       )
       .eq('vehicle_id', vehicleId)
       .is('deleted_at', null)
@@ -174,6 +175,8 @@ export async function getVehicleLogisticsData(
         id: d.id,
         document_type_id: d.document_type_id,
         document_type_name: docType?.name ?? 'Documento',
+        document_type_client_visible_allowed:
+          docType?.is_client_visible_allowed ?? false,
         status: d.status,
         storage_path: d.storage_path,
         filename: d.filename,

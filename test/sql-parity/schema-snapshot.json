@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:1b3f7f2f86d094ff0f7fc5a42f277e2365cd52c2cee19ad9bee45303c38f3d78",
+  "migrationsDigest": "sha256:f0f3dabaed91afb4b50c50d70e3973d0b0bdca05cf576c2455d5ca66b5cdd108",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -29,7 +29,8 @@
     "20260912110000_admin_vehicle_state_config_write.sql",
     "20260912120000_fix_state_config_guard_order.sql",
     "20260912130000_vehicle_states_portal_config.sql",
-    "20260912140000_vehicle_states_portal_config_fix.sql"
+    "20260912140000_vehicle_states_portal_config_fix.sql",
+    "20260912150000_document_types_client_visible_allowlist.sql"
   ],
   "functions": {
     "can_access_lead": {
@@ -85,6 +86,12 @@
       "args": "p_lead_id uuid, p_vehicle_id uuid, p_title text, p_notes text, p_pipeline_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
+    },
+    "enforce_vehicle_document_client_visible": {
+      "src": "\nDECLARE\n  v_allowed boolean;\nBEGIN\n  SELECT dt.is_client_visible_allowed INTO v_allowed\n  FROM public.document_types dt\n  WHERE dt.id = NEW.document_type_id;\n\n  IF NOT COALESCE(v_allowed, false) THEN\n    RAISE EXCEPTION 'Este tipo de documento no admite is_client_visible = true (document_type_id=%)', NEW.document_type_id;\n  END IF;\n\n  RETURN NEW;\nEND;\n",
+      "args": "",
+      "config": [],
+      "securityDefiner": false
     },
     "is_lead_dormant": {
       "src": "\n  select exists (\n    select 1\n    from public.leads l\n    where l.id = p_lead_id\n      and l.deleted_at is null\n      and coalesce(\n            (select max(f.happened_at)\n               from public.follow_ups f\n              where f.lead_id = l.id and f.deleted_at is null),\n            l.created_at\n          ) <= now() - interval '3 months'\n  );\n",
@@ -295,6 +302,13 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "lock_lead_created_by"
+    },
+    "trg_vehicle_documents_client_visible_guard": {
+      "table": "vehicle_documents",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_vehicle_document_client_visible"
     }
   },
   "checkConstraints": {

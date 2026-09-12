@@ -55,6 +55,7 @@ function makeDocType(id: string, name: string): DocumentType {
     name,
     description: null,
     is_active: true,
+    is_client_visible_allowed: false,
     sort_order: 0,
     created_at: '2026-01-01T00:00:00Z',
     created_by: null,

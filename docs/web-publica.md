@@ -541,6 +541,21 @@ Los documentos salen con nombre, tipo y fecha — **nunca** `url` ni
 archivo se sirve con `createSignedUrl()` desde el servidor, previa
 verificación de la sesión.
 
+`is_client_visible` en `vehicle_documents` tampoco alcanza solo: nada limitaba
+de qué TIPO podía ser el documento que se prendía, y entre los 15
+`document_types` hay varios que son evidencia del costo de adquisición (ej.
+«Factura de compra (subasta)», «Comprobante de retiro de subasta») — prender
+esa casilla por error se lo mostraría al cliente. `document_types` tiene su
+propia columna `is_client_visible_allowed` (default `false`); solo 4 tipos la
+tienen en `true`: Título de propiedad, Evidencia fotográfica
+post-reparación, RUAT y Checklist de alistamiento. El rechazo no es una
+convención de la UI: un trigger BEFORE INSERT OR UPDATE en `vehicle_documents`
+(`enforce_vehicle_document_client_visible` /
+`trg_vehicle_documents_client_visible_guard`,
+`20260912150000_document_types_client_visible_allowlist.sql`) bloquea
+`is_client_visible = true` para cualquier otro tipo, así que vale también
+contra un `PATCH` directo de PostgREST.
+
 ### Seguridad de las credenciales
 
 - Clave con bcrypt (`extensions.crypt` + `gen_salt('bf')`). Ni el dueño puede

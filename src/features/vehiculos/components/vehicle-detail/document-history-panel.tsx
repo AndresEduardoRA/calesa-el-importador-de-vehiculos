@@ -113,13 +113,17 @@ export function DocumentHistoryPanel({
                     {fmtDate(d.created_at)}
                   </td>
                   <td className="py-2 pr-3">
-                    {canWrite ? (
+                    {canWrite && d.document_type_client_visible_allowed ? (
                       <Switch
                         checked={d.is_client_visible}
                         onChange={(next) => handleSetClientVisible(d.id, next)}
                         ariaLabel="Visible para el cliente"
                         size="sm"
                       />
+                    ) : canWrite ? (
+                      <span className="text-xs text-(--color-ink-faint)">
+                        No disponible para este tipo
+                      </span>
                     ) : d.is_client_visible ? (
                       <span className="badge badge-pine !text-[10.5px]">
                         Visible

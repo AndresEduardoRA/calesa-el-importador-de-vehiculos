@@ -41,6 +41,9 @@ export const MANIFEST_FUNCTIONS = [
   'is_lead_dormant',
   'claim_lead_by_phone',
   'check_lead_phone',
+
+  // vehiculos/lib/vehicle-document-client-visibility.sql-parity.test.ts
+  'enforce_vehicle_document_client_visible',
 ] as const
 
 /**
@@ -79,7 +82,11 @@ export const MANIFEST_POLICIES = [
 export const MANIFEST_COLUMN_UPDATE_GRANTS = ['tasks'] as const
 
 /** Triggers de `public`, por nombre. */
-export const MANIFEST_TRIGGERS = ['trg_leads_lock_created_by'] as const
+export const MANIFEST_TRIGGERS = [
+  'trg_leads_lock_created_by',
+  // vehiculos/lib/vehicle-document-client-visibility.sql-parity.test.ts
+  'trg_vehicle_documents_client_visible_guard',
+] as const
 
 /**
  * CHECK constraints de `public`, por nombre. Un nombre de CHECK sólo es único
