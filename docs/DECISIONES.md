@@ -2695,3 +2695,64 @@ y de uno solo (aceptado). Todo lo de prueba quedó borrado por el último
 ninguna etiqueta real cargada. `pnpm gen:sql-snapshot` (cambian policies y
 funciones) y `pnpm typecheck && pnpm run lint && pnpm test && pnpm build` en
 verde (958 pruebas).
+
+## 2026-09-12 — El refuerzo de `logistics.state_config.write` en §9.1 quedaba mudo durante la reparación de §9.4
+
+Revisión de la entrada anterior: el bloque (3) que protege
+`logistics.state_config.write` dentro de `rbac_guard_permission_admin_exists()`
+quedó **físicamente después** del `return null;` anticipado del bloque (2) —
+el que se salta cuando `rbac.admin_before = '0'`, el camino de reparación de
+§9.4 (`docs/rbac/00-diseno-rbac.md`). El comentario del bloque (3) decía
+"absoluto... a diferencia del bloque 2", pero el código no cumplía esa
+promesa: con el GUC en `'0'`, la función retornaba antes de llegar al bloque
+(3), así que una operación podía vaciar la clave de todos los roles sin que
+nada la frenara — exactamente el estado irrecuperable que el bloque existe
+para impedir (la dominancia de §4.5 hace que nadie pueda volver a otorgar una
+clave que ya no tiene nadie). El bloque (1) (refuerzo sobre `owner`) sí
+estaba antes del `return` desde el squash original — era el patrón correcto,
+el que el de `state_config.write` debía imitar desde el principio.
+
+**Por qué mover el bloque no interfiere con una reparación legítima de
+§9.4**: se investigó explícitamente esto antes de tocar nada. §9.4 es
+exclusivamente sobre el lockout de las claves `rbac.*`; su único remedio
+concreto (rescate ①) reasigna el **rol** `owner` a una persona vía `insert
+into user_roles (...)` y nunca escribe en `role_permissions`. El bloque de
+`state_config.write` sólo lee `role_permissions` para esa clave puntual, así
+que no puede chocar con un rescate que nunca toca esa tabla — el bloque (1)
+ya lo demuestra, siendo absoluto desde siempre sin haber estorbado nunca a
+§9.4. Rescate ② desactiva el trigger entero (el orden no importa); ③ y ④
+tampoco dependen de él. Gap preexistente y sin agravar: si `role_permissions`
+quedara vaciada de `state_config.write` **y** de las claves `rbac.*` a la
+vez, §9.4 tampoco tendría remedio para la primera parte (el rescate no
+restituye filas de `role_permissions`) — ya era así antes de este fix.
+
+**Qué se cambió**: migración nueva
+(`20260912120000_fix_state_config_guard_order.sql`, no se edita la anterior)
+con `CREATE OR REPLACE` de `rbac_guard_permission_admin_exists()` completa,
+reordenando físicamente los tres bloques (y renumerando sus comentarios para
+que coincidan con la posición real): (1) owner sin cambios, (2) ahora
+`state_config.write` —movido antes del `return` de la transición—, (3) ahora
+el invariante de "algún administrador de `rbac.*` existe" —misma lógica de
+siempre, sólo renumerado—. `rbac_set_role_permissions()` no se tocó: su
+propio refuerzo sobre `state_config.write` ya estaba antes de cualquier
+`return` de esa función, no tenía este bug.
+
+**Sin test automatizado nuevo**: no existe ningún `*.test.ts`, test de
+`sql-parity` ni ninguna otra prueba que cubra
+`rbac_guard_permission_admin_exists()` o el mecanismo de §9.1 en general —
+sólo `scripts/rbac-smoke.sql` (script manual de humo) verifica el estado
+sano actual, nunca fuerza `rbac.admin_before = '0'` ni ejercita la
+reparación. No se montó andamiaje de test nuevo para este fix puntual.
+
+**Verificación**: `supabase db reset` en verde. Prueba manual por SQL
+(reemplaza al test automatizado inexistente): en una transacción,
+`select set_config('rbac.admin_before', '0', true)` a mano —simula lo que
+`rbac_capture_permission_admin_state()` haría de verdad si `profiles`
+estuviera vacía— y después `DELETE FROM role_permissions WHERE
+permission_key = 'logistics.state_config.write'` (las dos filas, owner y
+admin). Con el fix, el `COMMIT` sigue fallando con el mensaje de "dejaría a
+todos los roles sin logistics.state_config.write" — antes del fix este mismo
+repro commiteaba sin error. Control: el refuerzo de `owner` (bloque 1) se
+probó aparte quitándole `rbac.role.write` y se rechazó igual que siempre, sin
+regresión. `pnpm gen:sql-snapshot` y `pnpm typecheck && pnpm run lint &&
+pnpm test && pnpm build` en verde (958 pruebas).
