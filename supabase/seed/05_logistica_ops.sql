@@ -101,6 +101,19 @@ CROSS JOIN LATERAL (
 WHERE v.deleted_at IS NULL
   AND rs.sort_order <= cur.sort_order;
 
+-- Portal del cliente: 3 de los 4 documentos "permitidos" de la Ford F-150
+-- (IPV-PRUEB) se marcan visibles para que el portal tenga algo que mostrar.
+-- «Checklist de alistamiento» queda a propósito en is_client_visible = false:
+-- es un documento existente, de tipo permitido, sin marcar — el caso negativo
+-- del test 5 de portal.md (no aparece, y su URL firmada no se genera). No
+-- "arreglar" esto prendiéndolo también.
+UPDATE public.vehicle_documents d
+SET is_client_visible = true
+FROM public.document_types dt
+WHERE d.document_type_id = dt.id
+  AND d.vehicle_id = 'd0000000-0000-0000-0000-000000000060'
+  AND dt.name IN ('Título de propiedad', 'Evidencia fotográfica post-reparación', 'RUAT');
+
 -- Un vehículo con muchos archivos, para que su pestaña pagine
 -- (FILES_PAGE_SIZE = 24). Van todos contra el mismo tipo de documento porque lo
 -- que se prueba es el listado, no el checklist.

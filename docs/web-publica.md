@@ -572,6 +572,18 @@ convención de la UI: un trigger BEFORE INSERT OR UPDATE en `vehicle_documents`
 `is_client_visible = true` para cualquier otro tipo, así que vale también
 contra un `PATCH` directo de PostgREST.
 
+`05_logistica_ops.sql` y `04_crm.sql` dejan la Ford F-150
+(`d0000000-0000-0000-0000-000000000060`, el vehículo del lead de prueba
+`IPV-PRUEB`) con contenido fijo y reproducible tras `supabase db reset`: 3 de
+sus 4 documentos de tipo permitido quedan `is_client_visible = true` (Título
+de propiedad, Evidencia fotográfica post-reparación, RUAT) y 1 de sus 2
+`vehicle_follow_ups` también. El 4º documento permitido, «Checklist de
+alistamiento», queda a propósito sin marcar: es el caso negativo (documento
+existente, de tipo permitido, no marcado → no aparece y su URL firmada nunca
+se genera). La Chevrolet Silverado (`d0000000-...-005`) no tiene nada
+marcado — es el contraste de un vehículo recién empezado, con el portal
+mostrando las dos secciones vacías.
+
 ### Seguridad de las credenciales
 
 - Clave con bcrypt (`extensions.crypt` + `gen_salt('bf')`). Ni el dueño puede

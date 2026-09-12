@@ -418,6 +418,14 @@ CROSS JOIN generate_series(1, 2) AS k
 WHERE v.deleted_at IS NULL
   AND (right(v.id::text, 4))::int % 4 = 0;
 
+-- Portal del cliente: de las 2 novedades de la Ford F-150, se marca visible
+-- la que lee como noticia para el cliente. La otra («falta un documento»,
+-- más gestión interna que novedad) queda sin marcar.
+UPDATE public.vehicle_follow_ups
+SET is_client_visible = true
+WHERE vehicle_id = 'd0000000-0000-0000-0000-000000000060'
+  AND summary = 'La naviera confirmó espacio para el próximo zarpe.';
+
 ALTER TABLE public.vehicles ENABLE TRIGGER trg_log_vehicles;
 
 
