@@ -15,17 +15,17 @@ todos `@importadora.bo` con contraseña **`password123`**.
 `supabase/config.toml` los lista en orden numérico y cada uno sólo depende de los
 anteriores. No reordenar sin revisar las dependencias de FK.
 
-| Archivo                | Qué siembra                                                                                                                                                          |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `01_base.sql`          | El **único que trunca**. Ajustes, 9 usuarios, estados de vehículo y transiciones                                                                                     |
-| `02_catalogos.sql`     | Tipos de documento, categorías de gasto, estados logísticos, depreciación, puertos, contactos, impuestos, transporte, etiquetas, enlaces de ayuda                    |
-| `03_inventario.sql`    | 70 vehículos USA, 12 modelos del catálogo China, 20 unidades del catálogo Oficina                                                                                    |
-| `04_crm.sql`           | 60 leads, accesos, etiquetas, transiciones del embudo, oportunidades, seguimientos, enlaces vehículo↔lead                                                            |
-| `05_logistica_ops.sql` | Historial de estados, documentos, gastos, embarques y declaraciones de aduana                                                                                        |
-| `06_comercial.sql`     | 53 cotizaciones (USA/China/Oficina), comentarios, adjuntos, comprobantes, reservas, pagos y ventas                                                                   |
-| `07_actividad.sql`     | Agenda, notificaciones, bitácora de auditoría y suscripciones push                                                                                                   |
-| `08_web_publica.sql`   | Puesta en marcha de la web pública: 3 asesores publicados, datos legales de `web_settings` y precios de vitrina de los 8 vehículos USA                               |
-| `09_chat.sql`          | Chat interno: "Equipo completo" + 2 grupos de área + 3 directos, mensajes de los 3 `kind` (uno apunta a un evento real de `07`), 4 tareas y `last_read_at` desparejo |
+| Archivo                | Qué siembra                                                                                                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `01_base.sql`          | El **único que trunca**. Ajustes, 9 usuarios, estados de vehículo y transiciones                                                                                        |
+| `02_catalogos.sql`     | Tipos de documento, categorías de gasto, estados logísticos, depreciación, puertos, contactos, impuestos, transporte, etiquetas, enlaces de ayuda                       |
+| `03_inventario.sql`    | 70 vehículos USA, 12 modelos del catálogo China, 20 unidades del catálogo Oficina                                                                                       |
+| `04_crm.sql`           | 60 leads, accesos, etiquetas, transiciones del embudo, oportunidades, seguimientos, enlaces vehículo↔lead                                                               |
+| `05_logistica_ops.sql` | Historial de estados, documentos, gastos, embarques y declaraciones de aduana                                                                                           |
+| `06_comercial.sql`     | 53 cotizaciones (USA/China/Oficina), comentarios, adjuntos, comprobantes, reservas, pagos y ventas                                                                      |
+| `07_actividad.sql`     | Agenda, notificaciones, bitácora de auditoría y suscripciones push                                                                                                      |
+| `08_web_publica.sql`   | Puesta en marcha de la web pública: 3 asesores publicados, datos legales de `web_settings`, precios de vitrina de los 8 vehículos USA y 4 accesos al portal del cliente |
+| `09_chat.sql`          | Chat interno: "Equipo completo" + 2 grupos de área + 3 directos, mensajes de los 3 `kind` (uno apunta a un evento real de `07`), 4 tareas y `last_read_at` desparejo    |
 
 ## Dos cosas que hay que saber antes de tocarlos
 
@@ -69,7 +69,9 @@ estados de documento, con algunos borrados suaves · gastos internos (sin empres
 y externos (con empresa) · una declaración de aduana con tributos vencidos y un
 embarque con ETA dentro de la ventana de aviso · una cotización reportada y otra
 inválida · un comprobante anulado · un pago devuelto · una venta anulada · un
-acceso compartido revocado.
+acceso compartido revocado · de los 4 accesos al portal del cliente (`08`),
+uno con expediente lleno, uno vacío, uno con cambio de clave obligatorio y uno
+revocado.
 
 Y volumen por encima de los page size reales, para poder probar "cargar más":
 26 unidades en una sola columna del tablero (`BOARD_COLUMN_PAGE_SIZE` = 25),

@@ -640,6 +640,45 @@ lead o un `uuid` inventado.
 - `must_change_password` arranca en `true`: el asesor eligió esa clave y la
   dictó, así que la sabe una segunda persona.
 
+### Seed local de los cuatro accesos (`08_web_publica.sql`, bloque 4)
+
+`lead_portal_access.lead_id` referencia a `leads` con `ON DELETE CASCADE`, y
+`01_base.sql` hace `TRUNCATE ... public.leads CASCADE` en cada
+`supabase db reset` — así que cualquier acceso que se hubiera cargado a mano
+desaparecía en cada reset y había que recrearlo, lo que hacía imposible dejar
+escritos los cinco Playwright que exige
+`../elimportador-web/.claude/rules/portal.md` sin un paso manual antes de
+cada corrida. Por eso el seed siembra cuatro filas fijas, una por caso de esa
+lista de tests. En producción **no corre ningún seed**: los accesos los
+otorga el dueño (o un admin, o el asesor del lead) desde el botón de la ficha
+del lead (`LeadPortalAccessPanel` → `grantLeadPortalAccess` →
+`grant_lead_portal_access()`), nunca por SQL a mano.
+
+| Lead                                         | Código      | Clave                  | Estado                                                                            |
+| -------------------------------------------- | ----------- | ---------------------- | --------------------------------------------------------------------------------- |
+| `c0000000-...-0001` (Ford F-150, ver arriba) | `IPV-PRUEB` | `clave-de-prueba-1234` | Habilitado, `must_change_password = false` — expediente **lleno**                 |
+| `c0000000-...-0047` (sin vehículos)          | `IPV-2V3MQ` | `pppppppp`             | Habilitado, `must_change_password = false` — expediente **vacío**                 |
+| `c0000000-...-0010`                          | `IPV-CAMB2` | `cambiame1`            | Habilitado, `must_change_password = true` — fuerza la pantalla de cambio de clave |
+| `c0000000-...-0020`                          | `IPV-REVK2` | `revocado1`            | **Revocado** (`is_enabled = false`, `revoked_at`/`revoked_by` cargados)           |
+
+El hash no es un literal pegado: el bloque calcula
+`extensions.crypt(clave, extensions.gen_salt('bf'))` para cada fila al
+sembrar, el mismo cálculo que hace `grant_lead_portal_access()` y que
+`web.portal_login()` reproduce para comparar — la clave en texto plano sí
+vive en el archivo (es un seed local, nunca corre en producción), el hash no.
+Los cuatro códigos cumplen `lead_portal_access_code_format_chk`.
+
+El bloque es idempotente (`ON CONFLICT (lead_id) DO UPDATE`) y no asume que
+los cuatro leads existen: si alguno falta o quedó borrado, hace
+`RAISE NOTICE` y sigue con los demás en vez de abortar el resto del seed.
+
+Verificado contra `supabase db reset` + `web.portal_login()` directo: las
+dos claves válidas (`IPV-PRUEB`/`IPV-2V3MQ`) entran y devuelven
+`debe_cambiar_clave = false`; `IPV-CAMB2` entra con `debe_cambiar_clave =
+true`; una clave incorrecta sobre `IPV-PRUEB`, el código `IPV-REVK2`
+(revocado) y un código inventado devuelven los tres **cero filas**,
+indistinguibles entre sí.
+
 ---
 
 ## Precios: qué sale y qué no

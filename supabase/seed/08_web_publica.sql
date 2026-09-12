@@ -7,8 +7,8 @@
 -- hacerlo a mano con los datos reales.
 --
 -- Depende de: 01_base.sql (profiles, web_settings, vehicle_states),
---             03_inventario.sql (vehicles).
--- No trunca nada. Todo es UPDATE sobre filas que ya existen.
+--             03_inventario.sql (vehicles), 04_crm.sql (leads).
+-- No trunca nada. Todo es UPDATE/INSERT sobre filas que ya existen.
 --
 -- Qué NO está acá y por qué:
 --   · vehicle_states.is_public_listing — ya lo pone 01_base.sql (En subasta,
@@ -110,5 +110,97 @@ UPDATE public.vehicles v
     ('d0000000-0000-0000-0000-000000000030'::uuid, 16400.00, 'Precio estimado, puesto en Santa Cruz', false)  -- Toyota Corolla
   ) AS d(id, precio, nota, destacado)
  WHERE v.id = d.id;
+
+-- -----------------------------------------------------------------------------
+-- 4. ACCESOS AL PORTAL DEL CLIENTE (public.lead_portal_access)
+--
+-- Por qué vive en el seed y no en una migración: esto es dato de PRUEBA (una
+-- clave en texto plano), no catálogo. 01_base.sql hace TRUNCATE ...
+-- public.leads CASCADE en cada `supabase db reset`, y
+-- lead_portal_access.lead_id referencia a leads ON DELETE CASCADE, así que
+-- estas cuatro filas se borran junto con los leads en cada reset — antes se
+-- recreaban a mano, lo que hacía imposible dejar corriendo los Playwright de
+-- ../elimportador-web/.claude/rules/portal.md sin un paso manual previo. En
+-- producción no corre ningún seed: los accesos los otorga el dueño (o un
+-- admin, o el asesor del lead) desde el botón de la ficha del lead
+-- (`LeadPortalAccessPanel` → `grantLeadPortalAccess` →
+-- `grant_lead_portal_access()`), nunca por SQL a mano.
+--
+-- El hash NO es un literal pegado: se calcula acá mismo con pgcrypto, con el
+-- mismo algoritmo que usa grant_lead_portal_access() para generarlo y que
+-- web.portal_login() usa para compararlo —
+-- extensions.crypt(clave, extensions.gen_salt('bf'))—, no uno parecido.
+--
+-- Cuatro filas, una por caso de los tests obligatorios de portal.md:
+--   · IPV-PRUEB (lead 1, Ford F-150 + Silverado, ver 05_logistica_ops.sql) —
+--     expediente CON contenido, must_change_password = false → login directo
+--     al expediente lleno.
+--   · IPV-2V3MQ (lead 47, sin vehículos vinculados) — expediente VACÍO,
+--     must_change_password = false → login directo, portal sin nada que
+--     mostrar.
+--   · IPV-CAMB2 (lead 10) — must_change_password = true → tras entrar, la
+--     única pantalla disponible es la de cambio obligatorio de clave.
+--   · IPV-REVK2 (lead 20) — is_enabled = false, revoked_at/revoked_by
+--     cargados → mismo resultado (cero filas) que código inexistente o
+--     clave incorrecta.
+--
+-- Los cuatro códigos cumplen lead_portal_access_code_format_chk (alfabeto de
+-- 32 símbolos sin I, O, 0 ni 1).
+--
+-- Idempotente (ON CONFLICT (lead_id) DO UPDATE) y sin asumir que los leads
+-- existen: si alguno de los cuatro no está (o quedó borrado), RAISE NOTICE y
+-- sigue con los demás en vez de abortar la transacción del seed.
+-- -----------------------------------------------------------------------------
+DO $$
+DECLARE
+  v_row record;
+  v_lead_exists boolean;
+BEGIN
+  FOR v_row IN
+    SELECT * FROM (VALUES
+      ('c0000000-0000-0000-0000-000000000001'::uuid, 'IPV-PRUEB', 'clave-de-prueba-1234', false, false),
+      ('c0000000-0000-0000-0000-000000000047'::uuid, 'IPV-2V3MQ', 'pppppppp',              false, false),
+      ('c0000000-0000-0000-0000-000000000010'::uuid, 'IPV-CAMB2', 'cambiame1',             true,  false),
+      ('c0000000-0000-0000-0000-000000000020'::uuid, 'IPV-REVK2', 'revocado1',             false, true)
+    ) AS t(lead_id, access_code, password, must_change_password, revoked)
+  LOOP
+    SELECT EXISTS (
+      SELECT 1 FROM public.leads WHERE id = v_row.lead_id AND deleted_at IS NULL
+    ) INTO v_lead_exists;
+
+    IF NOT v_lead_exists THEN
+      RAISE NOTICE 'lead_portal_access: lead % no existe (o está borrado) — se omite %',
+        v_row.lead_id, v_row.access_code;
+      CONTINUE;
+    END IF;
+
+    INSERT INTO public.lead_portal_access
+      (lead_id, access_code, password_hash, must_change_password,
+       is_enabled, granted_by, granted_at, revoked_by, revoked_at)
+    VALUES (
+      v_row.lead_id,
+      v_row.access_code,
+      extensions.crypt(v_row.password, extensions.gen_salt('bf')),
+      v_row.must_change_password,
+      NOT v_row.revoked,
+      '00000000-0000-0000-0000-000000000001',                          -- owner: quien otorga en producción
+      now() - interval '3 days',
+      CASE WHEN v_row.revoked THEN '00000000-0000-0000-0000-000000000002'::uuid END, -- admin: quien revoca
+      CASE WHEN v_row.revoked THEN now() - interval '1 day' END
+    )
+    ON CONFLICT (lead_id) DO UPDATE SET
+      access_code           = EXCLUDED.access_code,
+      password_hash         = EXCLUDED.password_hash,
+      must_change_password  = EXCLUDED.must_change_password,
+      is_enabled             = EXCLUDED.is_enabled,
+      granted_by              = EXCLUDED.granted_by,
+      granted_at               = EXCLUDED.granted_at,
+      revoked_by               = EXCLUDED.revoked_by,
+      revoked_at                = EXCLUDED.revoked_at,
+      failed_attempts           = 0,
+      locked_until              = NULL,
+      updated_at                = now();
+  END LOOP;
+END $$;
 
 COMMIT;
