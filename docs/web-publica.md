@@ -597,6 +597,35 @@ se genera). La Chevrolet Silverado (`d0000000-...-005`) no tiene nada
 marcado — es el contraste de un vehículo recién empezado, con el portal
 mostrando las dos secciones vacías.
 
+`portal_snapshot` nunca trae `storage_path` (ver arriba), así que descargar
+un documento necesita una segunda función: `web.portal_document_path(lead_id,
+document_id)`, hermana de `portal_snapshot` y con el mismo otorgamiento —
+únicamente `service_role`. Devuelve `storage_path` y el nombre del TIPO
+(`document_types.name`), **nunca** `filename`: ese campo es texto libre que
+eligió quien subió el archivo y puede nombrar proveedores (misma razón por la
+que `embarque`/`aduana` salen recortados más arriba); el sitio arma el
+nombre de la descarga con el tipo. Es una función de tabla (0 o 1 fila), no
+un `jsonb` escalar, porque tiene que poder devolver **cero filas** cuando
+falta cualquiera de las cuatro condiciones — documento no borrado,
+`is_client_visible`, `document_types.is_client_visible_allowed`, y
+pertenencia del vehículo al lead — todas unidas por `AND` en una sola query,
+para que fallar por cualquier motivo sea indistinguible de fallar por otro
+(mismo criterio de oráculo que ya aplica `portal_login` con código/clave
+incorrectos: si «no existe» se pudiera distinguir de «no es tuyo», el `id`
+de documento serviría para enumerar documentos ajenos).
+
+La regla de pertenencia (`current_lead_id` o una fila activa de
+`vehicle_leads`) es copia textual de la CTE `mis_vehiculos` de
+`portal_snapshot` — a propósito no se extrajo a una función compartida (son
+3 líneas, y unificarla hubiera obligado a tocar de nuevo `portal_snapshot`
+solo para no repetirla). **Si esta regla cambia, hay que cambiar las dos
+funciones juntas** — están en `20260912160000_portal_snapshot_trims_embarque_aduana.sql`
+y `20260912170000_web_portal_document_path.sql` respectivamente. Verificado
+a mano contra el lead de prueba `IPV-PRUEB`: los 3 documentos visibles
+resuelven `storage_path`/tipo; el «Checklist de alistamiento» (existe, tipo
+permitido, sin marcar) devuelve cero filas, igual que un documento de otro
+lead o un `uuid` inventado.
+
 ### Seguridad de las credenciales
 
 - Clave con bcrypt (`extensions.crypt` + `gen_salt('bf')`). Ni el dueño puede

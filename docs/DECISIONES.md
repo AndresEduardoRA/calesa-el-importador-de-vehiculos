@@ -2966,3 +2966,58 @@ disponible para este tipo" en las otras 11; tocar el switch de un tipo
 permitido guarda y refresca sin error. `pnpm gen:types`, `pnpm
 gen:sql-snapshot` y `pnpm typecheck && pnpm run lint && pnpm test && pnpm
 build` en verde.
+
+## 2026-09-12 — `web.portal_document_path`, para resolver el archivo de un documento del portal
+
+**Problema**: el sitio necesita servir el archivo de un documento del portal
+del cliente (`vehicle-files`, bucket privado) firmando su URL desde el
+servidor de Next, sin abrir un join más amplio con la service key. No existía
+en `web` una función equivalente a `web.portal_snapshot` para resolver, dado
+un `lead_id` autenticado y un `id` de documento, cuál es su `storage_path`.
+
+**Qué se cambió**: migración
+`20260912170000_web_portal_document_path.sql`, agrega
+`web.portal_document_path(p_lead_id uuid, p_document_id uuid)` — hermana de
+`web.portal_snapshot`: `SECURITY DEFINER`, `search_path` a `public`,
+otorgada solo a `service_role` (`REVOKE ALL FROM PUBLIC` + `GRANT ALL TO
+service_role`, mismo patrón exacto). Devuelve `storage_path` y el NOMBRE DEL
+TIPO (`document_types.name`), nunca `filename`: es texto libre que eligió
+quien subió el archivo y puede nombrar proveedores — mismo criterio que ya
+aplicó `20260912160000` al sacarle `referencia`/`origen`/`destino` a
+`embarque` y `canal`/`almacen` a `aduana`. El sitio arma el nombre de la
+descarga con el tipo, no con `filename`.
+
+Es `RETURNS TABLE`, no `jsonb` escalar: el requisito es que falte cualquiera
+de las cuatro condiciones (no borrado, `is_client_visible`,
+`document_types.is_client_visible_allowed`, pertenencia del vehículo al
+lead) y el resultado sea **cero filas**, indistinguibles entre sí — mismo
+criterio de oráculo que ya usa `portal_login` con código/clave incorrectos.
+Una función escalar siempre devuelve una fila (con `null` adentro si no hay
+match), así que no alcanzaba para expresar "cero filas".
+
+**Por qué esta opción y no otra** (duplicación de la regla de pertenencia):
+la pertenencia del vehículo al lead (`current_lead_id` o una fila activa de
+`vehicle_leads`) es copia textual de la CTE `mis_vehiculos` de
+`web.portal_snapshot`. Se evaluó extraerla a una función compartida (ej.
+`public.lead_owns_vehicle`) y se decidió NO hacerlo: son 3 líneas, y
+unificarlas hubiera obligado a tocar de nuevo `portal_snapshot` — una función
+ya shippeada y verificada a mano dos veces (`20260912100000`,
+`20260912160000`) — solo para no repetir una condición chica, agrandando el
+blast radius de esta migración sin necesidad. Queda documentado en el cuerpo
+de la nueva función y en el header de la migración: **si esta regla cambia,
+hay que cambiar las dos funciones juntas**.
+
+**Verificado a mano contra la base local** (`supabase db reset`), sobre el
+mismo lead de prueba `IPV-PRUEB`/Ford F-150 (`d0000000-…-060`,
+`c0000000-…-001`) que las entradas anteriores de portal: los 3 documentos
+`is_client_visible = true` (Título de propiedad, Evidencia fotográfica
+post-reparación, RUAT) devuelven `storage_path`/`tipo` correctos; «Checklist
+de alistamiento» (tipo permitido, pero a propósito en
+`is_client_visible = false`) devuelve cero filas; un documento de otro
+vehículo/lead devuelve cero filas; un `uuid` inventado (`gen_random_uuid()`)
+también. `information_schema.routine_privileges` confirma que solo
+`postgres` (dueño) y `service_role` tienen `EXECUTE` — ni `anon` ni
+`authenticated` aparecen. `pnpm gen:sql-snapshot` (solo mueve el hash de
+migraciones, no cambia contenido de catálogo — `web` no está cubierto por
+`sql-parity`) y `pnpm typecheck && pnpm run lint && pnpm test && pnpm build`
+en verde (959 pruebas).
