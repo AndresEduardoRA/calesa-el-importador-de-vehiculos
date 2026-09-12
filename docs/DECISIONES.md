@@ -2812,3 +2812,46 @@ el portal. `pnpm gen:sql-snapshot` (el hash de `snapshot-freshness.test.ts`
 se mueve con cualquier migración nueva, la referencie o no `test/sql-parity/
 manifest.ts`) y `pnpm typecheck && pnpm run lint && pnpm test && pnpm build`
 en verde (958 pruebas).
+
+## 2026-09-12 — Corrección de dos fases mal clasificadas en la carga de portal (`20260912130000`)
+
+Dos correcciones sobre la carga anterior, ambas detectadas por el dueño
+después de ver los datos cargados, no por un fallo técnico de la migración.
+
+**«Alistamiento / preparación final» pasó de oculta a visible.** La entrada
+anterior ya había dejado constancia de que ese nombre reemplazó a «En
+reparación / preparación» en el seed, pero clasificó la fase igual como
+oculta — arrastrando la lectura del nombre viejo (`01_base.sql`) en vez de
+lo que dice `02_catalogos.sql`: la fase no se jubiló, se renombró
+justamente para no confundirla con la chapería de Chile nueva, y sigue en
+uso (`sort_order` 85) como el alistamiento en Bolivia previo a la entrega —
+información que el cliente sí necesita ver. Fue un error de clasificación en
+la carga de datos, no un problema de `portal_snapshot` ni de la migración
+anterior en sí.
+
+**«En patio» cambia de «Listo en patio» a «Llegó a nuestro patio»,
+descripción «Tu vehículo ya está en nuestro patio en Bolivia».** Con la
+etiqueta original, ocultando «Alistamiento final» la contradicción no se
+notaba; al hacerla visible (corrección anterior) la línea de tiempo hubiera
+mostrado «Listo en patio» (orden 80) seguido de «Alistamiento final» (orden 85) — dos afirmaciones que no pueden ser ciertas a la vez. Las dos
+correcciones se pidieron juntas por eso: la segunda es consecuencia directa
+de la primera.
+
+**Qué se cambió**: migración nueva
+(`20260912140000_vehicle_states_portal_config_fix.sql`, no se edita
+`20260912130000`) con el mismo patrón que la anterior — `UPDATE ... FROM
+(VALUES (...))` resuelto por `vehicle_states.name`, nunca por `uuid`, e
+idempotente — sobre las dos filas puntuales, más su `DO $$ ... $$` con
+`RAISE NOTICE` propio para los dos nombres. Quedan **12 fases visibles**
+(antes 11) y **12 ocultas** (antes 13).
+
+**Verificación**: aplicada con `supabase migration up` sin ningún `RAISE
+NOTICE` (los dos nombres matchearon). Contra el vehículo Ford F-150 de
+`IPV-PRUEB` (`d0000000-…-060`, mismo de las dos entradas anteriores): su fase
+actual, `Alistamiento / preparación final`, ahora sale del portal como
+«Alistamiento final» — antes de esta corrección no aparecía ninguna fase
+presente. De sus 14 hitos de `vehicle_state_history`, **4 siguen en fases
+ocultas** (En subasta, Pendiente de resultado, Grúa a patio USA, En chapería
+(Chile) — bajó de 5 porque el hito 14, la fase actual, pasó a visible) y
+**10 quedan visibles**. `pnpm gen:sql-snapshot` y `pnpm typecheck && pnpm run
+lint && pnpm test && pnpm build` en verde.
