@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import { checkCanWriteVehicleDocuments } from '@/features/vehiculos/actions/actions'
 
 const BUCKET = 'vehicle-files'
 
@@ -100,17 +101,52 @@ export async function setVehicleDocumentStatus(
   return error ? { error: error.message } : {}
 }
 
-/** Marca (o desmarca) un documento como visible para el cliente en el portal. */
+/**
+ * Marca (o desmarca) un documento como visible para el cliente en el portal.
+ *
+ * A diferencia de `vehicle_states`/`vehicle_follow_ups`, acá `!data` tras el
+ * `.select()` es ambiguo: la policy de UPDATE exige
+ * `has_permission('logistics.document.write')` y la de SELECT exige
+ * `has_permission('logistics.read.all') OR can_access_vehicle_logistics(vehicle_id)`
+ * — son predicados independientes, y Postgres filtra el `RETURNING` de un
+ * UPDATE por la policy de SELECT. Un rol con `document.write` pero sin
+ * ninguno de los dos caminos de lectura escribiría la fila igual, y el
+ * `.select()` la devolvería vacía de todos modos — indistinguible de un
+ * UPDATE bloqueado. Con los roles de hoy no pasa (owner/admin siempre tienen
+ * ambos permisos juntos), pero nada en el esquema lo garantiza para un rol
+ * custom futuro, así que se desambigua con `checkCanWriteVehicleDocuments()`
+ * (server action que pasa por `getEffectivePermissions()`, el único gate de
+ * permisos permitido — no se llama a `has_permission()` directo acá, el lint
+ * lo prohíbe fuera de `@/features/auth/lib/permissions`).
+ */
 export async function setVehicleDocumentClientVisible(
   id: string,
   visible: boolean,
 ): Promise<{ error?: string }> {
   const supabase = createClient()
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('vehicle_documents')
     .update({ is_client_visible: visible })
     .eq('id', id)
-  return error ? { error: error.message } : {}
+    .select('id')
+    .maybeSingle()
+  if (error) {
+    return { error: error.message }
+  }
+  if (data) {
+    return {}
+  }
+
+  const canWrite = await checkCanWriteVehicleDocuments()
+  if (canWrite) {
+    return {
+      error:
+        'El cambio se guardó, pero no se pudo confirmar por un problema de permisos de lectura. Recargá la página.',
+    }
+  }
+  return {
+    error: 'No tenés permiso para modificar la visibilidad de este documento.',
+  }
 }
 
 /**

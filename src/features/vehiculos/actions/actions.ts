@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { boliviaToday } from '@/lib/dates'
 import { imagesToColumns } from '@/features/vehiculos/lib/vehicle-images'
+import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -335,6 +336,24 @@ export async function addVehicleFollowUp(
   return { ok: true }
 }
 
+/**
+ * Confirma si el usuario actual tiene `logistics.document.write`.
+ *
+ * Único uso: desambiguar el `!data` de
+ * `setVehicleDocumentClientVisible` (`vehicle-documents.client.ts`), donde la
+ * policy de UPDATE de `vehicle_documents` (`has_permission('logistics.document.write')`)
+ * y la de SELECT (`has_permission('logistics.read.all') OR
+ * can_access_vehicle_logistics(vehicle_id)`) son predicados independientes —
+ * un UPDATE que sí escribió puede devolver una fila vacía igual. Pasa por el
+ * único gate de permisos permitido (`getEffectivePermissions()`, vía
+ * `getLogisticsPermissions()`); no llama a `has_permission()` directo, que el
+ * lint prohíbe fuera de `@/features/auth/lib/permissions`.
+ */
+export async function checkCanWriteVehicleDocuments(): Promise<boolean> {
+  const { canWriteDocuments } = await getLogisticsPermissions()
+  return canWriteDocuments
+}
+
 export async function updateVehicleFollowUp(
   vehicleId: string,
   followUpId: string,
@@ -342,7 +361,12 @@ export async function updateVehicleFollowUp(
 ) {
   const supabase = await createClient()
   const isReminder = formData.get('is_reminder') === 'on'
-  const { error } = await supabase
+  // `.select()` + comprobar la fila: la policy `"vehicle_follow_ups: editar"`
+  // exige `created_by = auth.uid()` o admin/owner. Un asesor editando el
+  // seguimiento de un colega no cumple ninguna de las dos, así que el UPDATE
+  // afecta cero filas sin devolver error — sin este chequeo la UI mostraría
+  // "Guardado" sin haber guardado nada.
+  const { data, error } = await supabase
     .from('vehicle_follow_ups')
     .update({
       type: (s(formData.get('type')) ?? 'note') as never,
@@ -355,8 +379,16 @@ export async function updateVehicleFollowUp(
     })
     .eq('id', followUpId)
     .eq('vehicle_id', vehicleId)
+    .select('id')
+    .maybeSingle()
   if (error) {
     return { error: error.message }
+  }
+  if (!data) {
+    return {
+      error:
+        'No se pudo guardar: no tenés permiso para editar este seguimiento (o ya no existe).',
+    }
   }
   revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
@@ -365,7 +397,11 @@ export async function updateVehicleFollowUp(
 /**
  * Toggle inline del listado, sin reabrir el modal de edición completo.
  * Misma policy que `updateVehicleFollowUp` (`"vehicle_follow_ups: editar"`:
- * `created_by = auth.uid()` o admin/owner) — no se duplica el chequeo acá.
+ * `created_by = auth.uid()` o admin/owner) — no se duplica el chequeo de
+ * *qué* permite escribir, pero sí hace falta comprobar *si* escribió: la
+ * policy de SELECT de esta tabla es un superconjunto de la de UPDATE, así
+ * que `!data` tras el `.select()` sólo puede significar que RLS rechazó el
+ * UPDATE, nunca un falso negativo por no poder releer una fila sí escrita.
  */
 export async function setVehicleFollowUpClientVisible(
   vehicleId: string,
@@ -373,13 +409,21 @@ export async function setVehicleFollowUpClientVisible(
   visible: boolean,
 ) {
   const supabase = await createClient()
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('vehicle_follow_ups')
     .update({ is_client_visible: visible })
     .eq('id', followUpId)
     .eq('vehicle_id', vehicleId)
+    .select('id')
+    .maybeSingle()
   if (error) {
     return { error: error.message }
+  }
+  if (!data) {
+    return {
+      error:
+        'No se pudo guardar: no tenés permiso para editar este seguimiento (o ya no existe).',
+    }
   }
   revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }

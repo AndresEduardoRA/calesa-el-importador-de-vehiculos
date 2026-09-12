@@ -2506,3 +2506,67 @@ dueño.
 en verde tras `pnpm gen:sql-snapshot` (la migración nueva movía el hash que
 vigila `snapshot-freshness.test.ts` — ver
 [Tests de `sql-parity`](web-publica.md) / `CLAUDE.md`).
+
+## 2026-09-12 — Cuatro `.update()` que reportaban "Guardado" sin escribir nada
+
+PostgREST no distingue "no había nada que cambiar" de "no tenías permiso": un
+`.update().eq('id', x)` cuya fila rechaza la policy RLS de `UPDATE` devuelve
+`{ data: null, error: null }` — cero filas afectadas, sin error. Cuatro
+escrituras tomaban ese `error: null` como éxito: `updateStateClientVisibility`
+(`vehicle-state-actions.ts`), `updateVehicleFollowUp` y
+`setVehicleFollowUpClientVisible` (`vehiculos/actions/actions.ts`), y
+`setVehicleDocumentClientVisible` (`vehicle-documents.client.ts`). No era
+teórico: la policy `"vehicle_follow_ups: editar"` exige `created_by =
+auth.uid()` o admin/owner, así que un asesor editando el seguimiento de un
+colega veía "Guardado" sin que nada se guardara — y si era la casilla de
+visibilidad para el cliente, el cliente nunca se enteraba de la novedad.
+
+**Qué se cambió**: las cuatro pasan a `.update(...).select('id').maybeSingle()`
+y comprueban `!data` antes de reportar éxito — la misma convención que ya
+usaba `updateCompanyInfo` (`settings-actions.ts`) y las acciones de
+testimonios/FAQs/guías de la web pública. `updateStateClientVisibility` y las
+dos de `vehicle_follow_ups` son inambiguas: la policy de `SELECT` de
+`vehicle_states` es `USING (true)` y la de `vehicle_follow_ups` es un
+superconjunto estricto de la de `UPDATE` (mismo `deleted_at IS NULL AND
+(creador u admin/owner)`, más el caso `visibility = 'public'` que sólo agrega
+la de `SELECT`), así que cualquier fila que el `UPDATE` alcanza a escribir
+siempre se puede releer después — `!data` sólo puede significar que RLS
+rechazó la escritura.
+
+`vehicle_documents` es distinto: su policy de `UPDATE` exige
+`has_permission('logistics.document.write')` y la de `SELECT` exige
+`has_permission('logistics.read.all') OR
+can_access_vehicle_logistics(vehicle_id)` — predicados independientes, sin
+relación entre sí. Postgres filtra el `RETURNING` de un `UPDATE` por la
+policy de `SELECT`, así que un rol con `document.write` pero sin ninguno de
+los dos caminos de lectura escribiría la fila igual y el `.select()` la
+devolvería vacía de todos modos: indistinguible de un `UPDATE` bloqueado. Con
+los roles de hoy (owner/admin siempre tienen ambos permisos juntos; advisor
+no tiene ninguno) esto no ocurre, pero nada en el esquema lo garantiza para un
+rol futuro creado vía `rbac_create_role`. Se resolvió con una desambiguación
+explícita: si `!data`, se llama a la nueva server action
+`checkCanWriteVehicleDocuments()` (`vehiculos/actions/actions.ts`), que
+delega en `getLogisticsPermissions()`/`getEffectivePermissions()` — el único
+gate de permisos permitido por el lint del repo
+(`no-restricted-syntax` en `eslint.config.mjs`, que prohíbe llamar
+`has_permission()`/`my_permissions()`/`my_effective_permissions()` como RPC
+fuera de `@/features/auth/lib/permissions`, precisamente para que no vuelva
+`ROLE_GATE`, la copia en TypeScript del `CASE` de SQL que la Fase 3 del RBAC
+borró — ver `docs/rbac/00-diseno-rbac.md §6.4`). Si el permiso da `true`, la
+fila sí se escribió y el mensaje lo dice explícitamente en vez de reportarla
+como bloqueo; si da `false`, es un bloqueo real.
+
+No se tocó ninguna policy RLS ni se convirtió ninguna de las cuatro en RPC de
+Postgres nueva — `checkCanWriteVehicleDocuments` es una Server Action de
+Next.js que envuelve lectura ya existente, no una función nueva en la base.
+
+**Verificación**: `pnpm typecheck && pnpm run lint && pnpm test && pnpm build`
+en verde (958 pruebas). A mano, con Playwright contra `pnpm dev` y la base
+local: logueado como `asesor1@importadora.bo` (rol Asesor) sobre un
+seguimiento del Subaru Outback (`d0000000-…-068`) creado por
+`admin@importadora.bo`, togglear "visible para el cliente" mostró el toast
+rojo `"No se pudo guardar: no tenés permiso para editar este seguimiento (o
+ya no existe)."` y el switch quedó sin cambiar tras la respuesta — de control,
+creando una nota propia con el mismo usuario y prendiendo su switch se vio el
+toast verde `"Nota registrada"` y el switch sí cambió de estado. Sin
+migración: no hizo falta `gen:types` ni `gen:sql-snapshot`.

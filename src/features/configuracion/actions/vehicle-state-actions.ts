@@ -169,7 +169,13 @@ export async function updateStateClientVisibility(
 
   const supabase = await createClient()
 
-  const { error } = await supabase
+  // `.select()` + comprobar la fila NO es decorativo: la policy de escritura
+  // es `"vehicle_states: owner CRUD"` (owner-only) y la de lectura es
+  // `USING (true)` — cualquier autenticado puede releer, así que `!data` acá
+  // sólo puede significar que el UPDATE fue rechazado por RLS, sin filas
+  // afectadas y sin error. Sin esto, alguien que pasa `denyUnlessCanConfigStates()`
+  // pero no es owner vería "Guardado" sin que nada se guardara.
+  const { data, error } = await supabase
     .from('vehicle_states')
     .update({
       ...(patch.is_client_visible !== undefined
@@ -183,8 +189,16 @@ export async function updateStateClientVisibility(
         : {}),
     })
     .eq('id', id)
+    .select('id')
+    .maybeSingle()
   if (error) {
     return { error: error.message }
+  }
+  if (!data) {
+    return {
+      error:
+        'No se pudo guardar: no tenés permiso para editar la visibilidad de este estado.',
+    }
   }
 
   revalidateFlujos()
