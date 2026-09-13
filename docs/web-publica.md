@@ -679,6 +679,38 @@ true`; una clave incorrecta sobre `IPV-PRUEB`, el código `IPV-REVK2`
 (revocado) y un código inventado devuelven los tres **cero filas**,
 indistinguibles entre sí.
 
+### Fixture de Storage para probar la descarga (`vehicle-files`)
+
+Los cuatro accesos de arriba resuelven el login y el expediente, pero no la
+descarga: `05_logistica_ops.sql` dijo desde el principio que sus
+`storage_path` apuntan a objetos que no existen en el bucket (ver
+«Documentos» más arriba), y eso bastaba mientras el portal solo tenía la
+lectura. Ya no alcanza: los cinco Playwright que exige
+`../elimportador-web/.claude/rules/portal.md` (fase 4d) necesitan que al
+menos una descarga real llegue hasta el archivo, no solo hasta el `404`
+esperado del resto de los casos.
+
+`pnpm seed:storage` (`ip/scripts/seed-storage-fixtures.ts`) sube
+`supabase/seed/fixtures/titulo-de-propiedad-f150.pdf` —un PDF de una página,
+generado, sin datos de nadie, con texto identificable para poder afirmar en
+un test que lo que se descargó es exactamente ese archivo— al bucket
+`vehicle-files`, en el `storage_path` del documento «Título de propiedad» de
+la Ford F-150 (`IPV-PRUEB`). El script no hardcodea el path completo: lo
+resuelve consultando `vehicle_documents`/`document_types` por vehículo y
+nombre de tipo, así que sigue siendo correcto si el UUID del tipo de
+documento cambia. Sube con `x-upsert: true`, así que es idempotente, y hay
+que correrlo **aparte y después** de cada `supabase db reset` —confirmado a
+mano: el reset deja `storage.objects` en cero, igual que trunca las tablas—.
+Ver `supabase/seed/README.md` para el paso a paso.
+
+«Checklist de alistamiento» **no** recibe objeto: sigue siendo el caso
+negativo del test 5 de `portal.md` (documento existente, de tipo permitido,
+`is_client_visible = false`), y `web.portal_document_path()` le sigue
+devolviendo cero filas sin importar el bucket —verificado contra
+`supabase db reset` + `pnpm seed:storage`: la fila de «Título de propiedad»
+resuelve el mismo `storage_path` que quedó en el bucket, y la de «Checklist
+de alistamiento» sigue en cero—.
+
 ---
 
 ## Precios: qué sale y qué no

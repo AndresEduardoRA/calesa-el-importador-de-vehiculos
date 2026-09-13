@@ -85,4 +85,24 @@ Las URLs apuntan a `picsum.photos` (`next.config.ts` permite cualquier host
 https). **Necesitan internet para verse.** Los archivos de Storage —documentos y
 adjuntos— tienen fila en la base pero **el objeto no existe en el bucket**: la
 ficha los lista y sólo falla al abrirlos. Subir binarios de verdad desde un seed
-no es viable.
+no es viable: un `INSERT` no pone bytes en `storage.objects`.
+
+**Una única excepción, a propósito.** El documento «Título de propiedad» de la
+Ford F-150 de prueba (`IPV-PRUEB`) sí tiene un objeto real: `pnpm seed:storage`
+(`scripts/seed-storage-fixtures.ts`) sube
+`supabase/seed/fixtures/titulo-de-propiedad-f150.pdf` —un PDF de una página,
+generado, sin datos de nadie— al bucket `vehicle-files`, en el `storage_path`
+exacto de esa fila (lo resuelve consultando `vehicle_documents`, no lo
+hardcodea). Es idempotente (`x-upsert`) y hay que correrlo aparte, **después**
+de cada `supabase db reset`: el reset vacía `storage.objects` igual que
+trunca las tablas, así que el objeto no sobrevive un reset por sí solo.
+
+```bash
+pnpm supabase db reset
+pnpm seed:storage
+```
+
+Sin este paso, la descarga del portal del cliente (`elimportador-web`) no se
+puede probar de punta a punta. El resto de los `storage_path` sembrados
+—incluido «Checklist de alistamiento», a propósito: es el caso negativo del
+test 5 de `.claude/rules/portal.md` de ese repo— siguen sin objeto real.

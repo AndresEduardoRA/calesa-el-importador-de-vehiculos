@@ -27,7 +27,8 @@
     "verify:chain-scale": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-chain-scale.ts",
     "verify:inbox": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-inbox-partition.ts",
     "verify:customs-tax": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-customs-tax.ts",
-    "verify:document-tasks": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-document-tasks.ts"
+    "verify:document-tasks": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-document-tasks.ts",
+    "seed:storage": "node_modules/.bin/jiti scripts/seed-storage-fixtures.ts"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": [
