@@ -114,6 +114,30 @@ WHERE d.document_type_id = dt.id
   AND d.vehicle_id = 'd0000000-0000-0000-0000-000000000060'
   AND dt.name IN ('Título de propiedad', 'Evidencia fotográfica post-reparación', 'RUAT');
 
+-- La fórmula general de arriba (1 + ((right(v.id,4)::int + sort_order) % 5))
+-- da a estos tres documentos concretos (sort_order 34/44/54 de la F-150) el
+-- mismo status siempre, porque los tres son congruentes módulo 5 — hoy
+-- 'rejected' los tres. No se toca la fórmula general (arrastra el resto del
+-- dato de prueba); este UPDATE dirigido, igual que el de arriba, fija estos
+-- tres a mano para que haya variedad Y ninguno quede 'rejected' (desde
+-- 20260912190000_portal_snapshot_hides_rejected_documents.sql un documento
+-- rechazado no sale en el portal — con los tres rechazados, IPV-PRUEB
+-- mostraría la sección de documentos vacía).
+UPDATE public.vehicle_documents d
+SET status      = x.status,
+    received_at = CASE WHEN x.status <> 'pending' THEN d.received_at END,
+    notes       = NULL,
+    reviewed_by = CASE WHEN x.status IN ('approved', 'rejected') THEN d.reviewed_by END,
+    reviewed_at = CASE WHEN x.status IN ('approved', 'rejected') THEN d.reviewed_at END
+FROM public.document_types dt
+JOIN (VALUES
+  ('Título de propiedad',                   'approved'),
+  ('Evidencia fotográfica post-reparación', 'approved'),
+  ('RUAT',                                  'pending')
+) AS x(name, status) ON x.name = dt.name
+WHERE d.document_type_id = dt.id
+  AND d.vehicle_id = 'd0000000-0000-0000-0000-000000000060';
+
 -- Un vehículo con muchos archivos, para que su pestaña pagine
 -- (FILES_PAGE_SIZE = 24). Van todos contra el mismo tipo de documento porque lo
 -- que se prueba es el listado, no el checklist.

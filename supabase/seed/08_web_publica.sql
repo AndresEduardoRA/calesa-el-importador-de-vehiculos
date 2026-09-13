@@ -118,7 +118,7 @@ UPDATE public.vehicles v
 -- clave en texto plano), no catálogo. 01_base.sql hace TRUNCATE ...
 -- public.leads CASCADE en cada `supabase db reset`, y
 -- lead_portal_access.lead_id referencia a leads ON DELETE CASCADE, así que
--- estas cuatro filas se borran junto con los leads en cada reset — antes se
+-- estas cinco filas se borran junto con los leads en cada reset — antes se
 -- recreaban a mano, lo que hacía imposible dejar corriendo los Playwright de
 -- ../elimportador-web/.claude/rules/portal.md sin un paso manual previo. En
 -- producción no corre ningún seed: los accesos los otorga el dueño (o un
@@ -131,7 +131,8 @@ UPDATE public.vehicles v
 -- web.portal_login() usa para compararlo —
 -- extensions.crypt(clave, extensions.gen_salt('bf'))—, no uno parecido.
 --
--- Cuatro filas, una por caso de los tests obligatorios de portal.md:
+-- Cinco filas, una por caso de los tests obligatorios de portal.md (las
+-- primeras cuatro) más el quinto de la fase 4d (ver más abajo):
 --   · IPV-PRUEB (lead 1, Ford F-150 + Silverado, ver 05_logistica_ops.sql) —
 --     expediente CON contenido, must_change_password = false → login directo
 --     al expediente lleno.
@@ -143,12 +144,23 @@ UPDATE public.vehicles v
 --   · IPV-REVK2 (lead 20) — is_enabled = false, revoked_at/revoked_by
 --     cargados → mismo resultado (cero filas) que código inexistente o
 --     clave incorrecta.
+--   · IPV-HDN29 (lead 29, Ximena Terceros — Jeep Grand Cherokee en
+--     "Reservado") — habilitado, must_change_password = false, login
+--     normal. El caso que prueba no es el login: es que la fase ACTUAL del
+--     vehículo (`Reservado`) tiene is_client_visible = false, así que
+--     web.portal_snapshot devuelve `fase: null` mientras `linea_tiempo`
+--     sigue trayendo los hitos previos que sí fueron visibles (Vehículo
+--     confirmado, En viaje, Llegó a puerto, ...). Sin este caso, las cuatro
+--     filas de arriba no distinguen "sin fase todavía" (IPV-2V3MQ, cero
+--     vehículos) de "con historial pero la fase de hoy no se decidió
+--     mostrar" — el quinto escenario que la fase 4d del portal necesita
+--     cubierto.
 --
--- Los cuatro códigos cumplen lead_portal_access_code_format_chk (alfabeto de
+-- Los cinco códigos cumplen lead_portal_access_code_format_chk (alfabeto de
 -- 32 símbolos sin I, O, 0 ni 1).
 --
 -- Idempotente (ON CONFLICT (lead_id) DO UPDATE) y sin asumir que los leads
--- existen: si alguno de los cuatro no está (o quedó borrado), RAISE NOTICE y
+-- existen: si alguno de los cinco no está (o quedó borrado), RAISE NOTICE y
 -- sigue con los demás en vez de abortar la transacción del seed.
 -- -----------------------------------------------------------------------------
 DO $$
@@ -161,7 +173,8 @@ BEGIN
       ('c0000000-0000-0000-0000-000000000001'::uuid, 'IPV-PRUEB', 'clave-de-prueba-1234', false, false),
       ('c0000000-0000-0000-0000-000000000047'::uuid, 'IPV-2V3MQ', 'pppppppp',              false, false),
       ('c0000000-0000-0000-0000-000000000010'::uuid, 'IPV-CAMB2', 'cambiame1',             true,  false),
-      ('c0000000-0000-0000-0000-000000000020'::uuid, 'IPV-REVK2', 'revocado1',             false, true)
+      ('c0000000-0000-0000-0000-000000000020'::uuid, 'IPV-REVK2', 'revocado1',             false, true),
+      ('c0000000-0000-0000-0000-000000000029'::uuid, 'IPV-HDN29', 'faseoculta1',           false, false)
     ) AS t(lead_id, access_code, password, must_change_password, revoked)
   LOOP
     SELECT EXISTS (

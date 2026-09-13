@@ -33,6 +33,7 @@ Migraciones posteriores, fuera de esa tanda inicial:
 | `20260911171500_web_faqs_despublicar_y_fix_comentario_revalidate.sql` | Despublica las 10 filas de `web_faqs` (default pasa a `false`) + corrige un `COMMENT`                      |
 | `20260911180000_web_articles_cover_storage.sql`                       | Bucket `web-articles` (portada de guías) + `web.guias` exige `is_public_profile` en el join del autor      |
 | `20260911190000_web_testimonios_alcance_y_bucket.sql`                 | Alcance del consentimiento (ciudad/foto/vehículo) + retiro + bucket `web-testimonials` sin lectura pública |
+| `20260912190000_portal_snapshot_hides_rejected_documents.sql`         | `web.portal_snapshot` no muestra documentos con `status = 'rejected'`                                      |
 
 ---
 
@@ -570,6 +571,16 @@ Los documentos salen con nombre, tipo y fecha — **nunca** `url` ni
 archivo se sirve con `createSignedUrl()` desde el servidor, previa
 verificación de la sesión.
 
+Tampoco sale un documento con `status = 'rejected'`, aunque esté marcado
+`is_client_visible`
+(`20260912190000_portal_snapshot_hides_rejected_documents.sql`). Un rechazo
+es control de calidad interno — el seed carga como `notes` «Rechazado: el
+escaneo está cortado, falta el pie del documento», motivo que de todos modos
+nunca sale (`notes` no se selecciona) — y el cliente no puede actuar sobre
+eso: mostrarlo solo genera un llamado preguntando si hay un problema. Cuando
+el asesor sube el reemplazo y lo aprueba, el documento aparece solo, sin que
+nadie tenga que tocar `is_client_visible` de nuevo.
+
 `is_client_visible` en `vehicle_documents` tampoco alcanza solo: nada limitaba
 de qué TIPO podía ser el documento que se prendía, y entre los 15
 `document_types` hay varios que son evidencia del costo de adquisición (ej.
@@ -596,6 +607,19 @@ existente, de tipo permitido, no marcado → no aparece y su URL firmada nunca
 se genera). La Chevrolet Silverado (`d0000000-...-005`) no tiene nada
 marcado — es el contraste de un vehículo recién empezado, con el portal
 mostrando las dos secciones vacías.
+
+El `status` de esos 3 documentos visibles de la F-150 no queda librado a la
+fórmula general del bloque 2 de `05_logistica_ops.sql`
+(`1 + ((right(v.id,4)::int + sort_order) % 5)`, repartida entre `pending`/
+`uploaded`/`approved`/`rejected`): sus `sort_order` (34, 44, 54) son los tres
+congruentes módulo 5, así que la fórmula les da siempre el mismo resultado a
+los tres — y con la semilla actual, `rejected`. Un `UPDATE` dirigido después
+de ese carve-out (mismo archivo) fija Título de propiedad y Evidencia
+fotográfica post-reparación en `approved` y RUAT en `pending`, sin tocar la
+fórmula general (arrastra el resto del dato de prueba). Dos razones: variar
+el estado entre los tres documentos, y que ninguno quede `rejected` — con
+los tres rechazados, el filtro de arriba dejaría la sección de documentos de
+`IPV-PRUEB` vacía.
 
 `portal_snapshot` nunca trae `storage_path` (ver arriba), así que descargar
 un documento necesita una segunda función: `web.portal_document_path(lead_id,
@@ -640,7 +664,7 @@ lead o un `uuid` inventado.
 - `must_change_password` arranca en `true`: el asesor eligió esa clave y la
   dictó, así que la sabe una segunda persona.
 
-### Seed local de los cuatro accesos (`08_web_publica.sql`, bloque 4)
+### Seed local de los cinco accesos (`08_web_publica.sql`, bloque 4)
 
 `lead_portal_access.lead_id` referencia a `leads` con `ON DELETE CASCADE`, y
 `01_base.sql` hace `TRUNCATE ... public.leads CASCADE` en cada
@@ -648,40 +672,58 @@ lead o un `uuid` inventado.
 desaparecía en cada reset y había que recrearlo, lo que hacía imposible dejar
 escritos los cinco Playwright que exige
 `../elimportador-web/.claude/rules/portal.md` sin un paso manual antes de
-cada corrida. Por eso el seed siembra cuatro filas fijas, una por caso de esa
-lista de tests. En producción **no corre ningún seed**: los accesos los
-otorga el dueño (o un admin, o el asesor del lead) desde el botón de la ficha
-del lead (`LeadPortalAccessPanel` → `grantLeadPortalAccess` →
-`grant_lead_portal_access()`), nunca por SQL a mano.
+cada corrida. Por eso el seed siembra cinco filas fijas: una por caso de esa
+lista de tests, más una quinta para el caso que necesita la fase 4d (ver la
+última fila de la tabla). En producción **no corre ningún seed**: los
+accesos los otorga el dueño (o un admin, o el asesor del lead) desde el
+botón de la ficha del lead (`LeadPortalAccessPanel` → `grantLeadPortalAccess`
+→ `grant_lead_portal_access()`), nunca por SQL a mano.
 
-| Lead                                         | Código      | Clave                  | Estado                                                                            |
-| -------------------------------------------- | ----------- | ---------------------- | --------------------------------------------------------------------------------- |
-| `c0000000-...-0001` (Ford F-150, ver arriba) | `IPV-PRUEB` | `clave-de-prueba-1234` | Habilitado, `must_change_password = false` — expediente **lleno**                 |
-| `c0000000-...-0047` (sin vehículos)          | `IPV-2V3MQ` | `pppppppp`             | Habilitado, `must_change_password = false` — expediente **vacío**                 |
-| `c0000000-...-0010`                          | `IPV-CAMB2` | `cambiame1`            | Habilitado, `must_change_password = true` — fuerza la pantalla de cambio de clave |
-| `c0000000-...-0020`                          | `IPV-REVK2` | `revocado1`            | **Revocado** (`is_enabled = false`, `revoked_at`/`revoked_by` cargados)           |
+| Lead                                                       | Código      | Clave                  | Estado                                                                            |
+| ---------------------------------------------------------- | ----------- | ---------------------- | --------------------------------------------------------------------------------- |
+| `c0000000-...-0001` (Ford F-150, ver arriba)               | `IPV-PRUEB` | `clave-de-prueba-1234` | Habilitado, `must_change_password = false` — expediente **lleno**                 |
+| `c0000000-...-0047` (sin vehículos)                        | `IPV-2V3MQ` | `pppppppp`             | Habilitado, `must_change_password = false` — expediente **vacío**                 |
+| `c0000000-...-0010`                                        | `IPV-CAMB2` | `cambiame1`            | Habilitado, `must_change_password = true` — fuerza la pantalla de cambio de clave |
+| `c0000000-...-0020`                                        | `IPV-REVK2` | `revocado1`            | **Revocado** (`is_enabled = false`, `revoked_at`/`revoked_by` cargados)           |
+| `c0000000-...-0029` (Ximena Terceros, Jeep Grand Cherokee) | `IPV-HDN29` | `faseoculta1`          | Habilitado, `must_change_password = false` — fase **actual** no visible           |
 
 El hash no es un literal pegado: el bloque calcula
 `extensions.crypt(clave, extensions.gen_salt('bf'))` para cada fila al
 sembrar, el mismo cálculo que hace `grant_lead_portal_access()` y que
 `web.portal_login()` reproduce para comparar — la clave en texto plano sí
 vive en el archivo (es un seed local, nunca corre en producción), el hash no.
-Los cuatro códigos cumplen `lead_portal_access_code_format_chk`.
+Los cinco códigos cumplen `lead_portal_access_code_format_chk`.
+
+`IPV-HDN29` no agrega un caso de login: es habilitado, sin forzar cambio de
+clave, igual que `IPV-PRUEB`/`IPV-2V3MQ`. Lo que prueba es el expediente que
+devuelve una vez adentro. El Jeep Grand Cherokee del lead 29 está hoy en
+«Reservado», una fase con `is_client_visible = false`
+(`20260912130000_vehicle_states_portal_config.sql`), así que
+`web.portal_snapshot` devuelve `fase: null` para ese vehículo mientras
+`linea_tiempo` sigue trayendo los diez hitos previos que sí fueron visibles.
+Sin este quinto caso, las primeras cuatro filas no permiten distinguir «el
+vehículo nunca tuvo una fase visible» (no hay ninguna fila así entre los
+otros cuatro leads) de «tiene historial visible, pero justo la fase de hoy
+no se marcó» — que es el escenario real más común en producción, porque las
+fases nuevas nacen sin `client_label` hasta que alguien las carga en
+`/configuracion/flujos`.
 
 El bloque es idempotente (`ON CONFLICT (lead_id) DO UPDATE`) y no asume que
-los cuatro leads existen: si alguno falta o quedó borrado, hace
+los cinco leads existen: si alguno falta o quedó borrado, hace
 `RAISE NOTICE` y sigue con los demás en vez de abortar el resto del seed.
 
 Verificado contra `supabase db reset` + `web.portal_login()` directo: las
-dos claves válidas (`IPV-PRUEB`/`IPV-2V3MQ`) entran y devuelven
+tres claves válidas (`IPV-PRUEB`/`IPV-2V3MQ`/`IPV-HDN29`) entran y devuelven
 `debe_cambiar_clave = false`; `IPV-CAMB2` entra con `debe_cambiar_clave =
 true`; una clave incorrecta sobre `IPV-PRUEB`, el código `IPV-REVK2`
 (revocado) y un código inventado devuelven los tres **cero filas**,
-indistinguibles entre sí.
+indistinguibles entre sí. `web.portal_snapshot()` sobre el lead de
+`IPV-HDN29` devuelve `fase: null` con `linea_tiempo` de 10 elementos, tal
+como se espera.
 
 ### Fixture de Storage para probar la descarga (`vehicle-files`)
 
-Los cuatro accesos de arriba resuelven el login y el expediente, pero no la
+Los cinco accesos de arriba resuelven el login y el expediente, pero no la
 descarga: `05_logistica_ops.sql` dijo desde el principio que sus
 `storage_path` apuntan a objetos que no existen en el bucket (ver
 «Documentos» más arriba), y eso bastaba mientras el portal solo tenía la

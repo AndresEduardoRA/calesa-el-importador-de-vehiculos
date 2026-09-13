@@ -3069,3 +3069,94 @@ futuro en cualquiera de las cuatro se detecte.
 chat nuevas con exactamente sus columnas angostas) **+ suite completa en
 verde** (`pnpm typecheck && pnpm run lint && pnpm test && pnpm build`, 959
 pruebas, incluido `snapshot-freshness.test.ts` sin regenerar a mano el JSON).
+
+## 2026-09-12 — `web.portal_snapshot` no muestra documentos `rejected`
+
+Un documento marcado `is_client_visible = true` con `status = 'rejected'`
+igual salía en el portal con `estado: "rejected"` y sin ningún motivo — la
+columna `notes` (donde vive el motivo real, ej. «Rechazado: el escaneo está
+cortado, falta el pie del documento») nunca se selecciona en
+`portal_snapshot`. Un rechazo es control de calidad interno: el cliente no
+puede hacer nada al respecto, y lo único que un estado así le comunica es
+que algo está mal, sin decirle qué — el resultado observado en la práctica
+es un llamado preguntando si hay un problema con su documento.
+
+**Qué se cambió**: migración nueva
+(`20260912190000_portal_snapshot_hides_rejected_documents.sql`) con
+`CREATE OR REPLACE FUNCTION` sobre `web.portal_snapshot`, partiendo del
+cuerpo vigente (`20260912160000`, que ya trae el filtro `client_label is not
+null` de `20260912100000` y el recorte de `embarque`/`aduana` de esa misma
+migración) — no del dump. La subquery de `documentos` agrega
+`and d.status <> 'rejected'` a su `where`, junto a `d.deleted_at is null and
+d.is_client_visible` que ya estaban. El resto del cuerpo se copió sin
+cambios. Cuando el asesor sube el reemplazo y lo aprueba, el documento
+vuelve a aparecer solo — no hace falta que nadie togglee
+`is_client_visible` de nuevo.
+
+**El seed necesitó un ajuste aparte para que la prueba tuviera sentido.** El
+bloque 2 de `05_logistica_ops.sql` reparte el `status` de cada documento con
+`1 + ((right(v.id,4)::int + sort_order) % 5)`, y los tres documentos
+visibles de la Ford F-150 (Título de propiedad, Evidencia fotográfica
+post-reparación, RUAT — `sort_order` 34/44/54) resultaron ser los tres
+congruentes módulo 5: la fórmula les daba siempre el mismo `status` a los
+tres, y con la semilla actual, `rejected` — con este cambio, `IPV-PRUEB`
+hubiera pasado a mostrar la sección de documentos completamente vacía en
+vez de ejercitar el caso nuevo. Se agregó un `UPDATE` dirigido, después del
+carve-out de `is_client_visible` que ya existía en el mismo archivo, que
+fija Título de propiedad y Evidencia fotográfica post-reparación en
+`approved` y RUAT en `pending` — sin tocar la fórmula general, que sigue
+gobernando el resto del dato de prueba. El `UPDATE` también limpia
+`notes`/`reviewed_by`/`reviewed_at`/`received_at` para que cada fila quede
+consistente con su nuevo `status` (mismas reglas que ya aplicaba el
+`INSERT` original: `pending` no tiene fecha de recepción ni revisor,
+`approved`/`rejected` sí, y sólo `rejected` tiene `notes`).
+
+**Verificado con `supabase db reset`**: el expediente de `IPV-PRUEB` trae
+los 3 documentos de la F-150 (`approved`, `approved`, `pending`, ninguno
+`rejected`); una consulta directa a `vehicle_documents` confirma que no
+queda ningún documento `is_client_visible = true` con `status = 'rejected'`
+en toda la base sembrada. `embarque`/`aduana` recortados y el filtro de
+`client_label` de las dos migraciones anteriores se re-verificaron intactos
+sobre el mismo expediente.
+
+**Verificación**: `pnpm gen:sql-snapshot` (mueve el hash de
+`snapshot-freshness.test.ts`) + `pnpm typecheck && pnpm run lint && pnpm
+test && pnpm build` en verde (959 pruebas).
+
+## 2026-09-12 — Quinto acceso de prueba del portal (`IPV-HDN29`): una fase actual sin marcar visible
+
+Los cuatro accesos fijos de `08_web_publica.sql` (bloque 4) cubren los
+cuatro tests de `../elimportador-web/.claude/rules/portal.md`, pero ninguno
+ejercita un caso real y frecuente: un vehículo con historial visible cuya
+fase **de hoy** todavía no fue marcada `is_client_visible` (las fases nuevas
+nacen así hasta que alguien las carga en `/configuracion/flujos`, ver
+"Carga de la configuración de portal para las 24 fases de
+`vehicle_states`" más arriba). Sin ese caso sembrado, `fase: null` en el
+snapshot es indistinguible entre "este lead no tiene ningún vehículo" y
+"tiene vehículo con historial, pero la fase actual no se decidió mostrar" —
+justo lo que una sesión anterior había estado probando a mano con un acceso
+`IPV-HDN29` creado directo en la base local, que no sobrevive a un
+`supabase db reset` (`lead_portal_access.lead_id` referencia `leads` con
+`ON DELETE CASCADE`, y `01_base.sql` trunca `leads` en cada reset).
+
+**Qué se cambió**: se agregó una quinta fila al bloque 4 de
+`08_web_publica.sql`, mismo patrón que las otras cuatro (hash por pgcrypto,
+idempotente vía `ON CONFLICT (lead_id) DO UPDATE`, `RAISE NOTICE` si el
+lead no existe). Usa el lead 29 (Ximena Terceros), que ya en el dato de
+prueba existente tiene un Jeep Grand Cherokee en «Reservado» — una fase con
+`is_client_visible = false` — con diez hitos previos visibles en su
+historial. Código `IPV-HDN29`, clave `faseoculta1`, habilitado y sin forzar
+cambio de clave: no agrega un caso de login nuevo (ya cubierto por
+`IPV-PRUEB`/`IPV-2V3MQ`), lo que prueba es el contenido del expediente una
+vez adentro.
+
+**Verificado con `supabase db reset`**: `web.portal_login('IPV-HDN29',
+'faseoculta1')` entra y `web.portal_snapshot()` para ese lead devuelve
+`fase: null` para el Jeep Grand Cherokee, con `linea_tiempo` trayendo los
+diez hitos visibles previos (Vehículo confirmado → Alistamiento final) sin
+interrupción.
+
+**Verificación**: mismo `pnpm typecheck && pnpm run lint && pnpm test &&
+pnpm build` en verde que la entrada anterior (un seed no mueve el snapshot
+de `sql-parity`, que sólo sigue objetos de catálogo — funciones, policies,
+triggers, checks, grants —, no filas).
