@@ -1,12 +1,17 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { requireRole } from '@/features/auth/lib/auth'
 import {
   CATALOG_BUCKET,
   catalogPathFromPublicUrl,
 } from '@/features/cotizaciones/lib/catalog-images'
+import { getCatalogVehicleQuoteFlags } from '@/features/cotizaciones/queries/sold-vehicles'
+import { chinaCatalogVehicleDeleteGate } from '@/features/cotizaciones/lib/china-catalog-delete-gate'
 import type { CatalogFuelType, TablesInsert } from '@/types/database'
+
+const CATALOGO_PATH = '/vehiculos'
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>
 
@@ -240,6 +245,19 @@ export async function deleteVehicle(id: string) {
   await requireRole('admin', 'owner')
   const supabase = await createClient()
 
+  // `quotes.catalog_vehicle_id` es `ON DELETE SET NULL`, y ese SET NULL
+  // re-evalúa el CHECK `quotes_final_requires_vehicle`: con una `kind='final'`
+  // apuntando acá sin `office_vehicle_id` vinculado, el DELETE de abajo
+  // revienta con un 23514 crudo. Se corta antes, con un mensaje legible.
+  // Único lugar que enforce este gate — cualquier llamador futuro lo hereda
+  // gratis (ver `china-catalog-delete-gate.ts` para por qué difiere del gate
+  // de Oficina).
+  const flags = await getCatalogVehicleQuoteFlags([id])
+  const gate = chinaCatalogVehicleDeleteGate(flags.get(id) ?? [])
+  if (gate.blocked) {
+    return { error: gate.reason }
+  }
+
   // Las URLs/paths se leen ANTES del delete: los FK de `catalog_vehicle_images`
   // y `catalog_vehicle_files` son ON DELETE CASCADE, así que después ya no hay
   // a quién preguntarle qué objetos tenía este vehículo y quedarían huérfanos
@@ -278,6 +296,7 @@ export async function deleteVehicle(id: string) {
       .remove(files.map((f) => f.storage_path))
   }
 
+  revalidatePath(CATALOGO_PATH)
   return { ok: true }
 }
 

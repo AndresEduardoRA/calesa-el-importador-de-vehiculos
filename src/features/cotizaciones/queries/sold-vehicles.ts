@@ -121,3 +121,51 @@ export async function getOfficeVehicleQuoteFlags(
 
   return byOfficeVehicle
 }
+
+/** Una cotización, reducida a lo que el gate de borrado del catálogo China necesita. */
+export interface CatalogVehicleQuoteFlag {
+  kind: string
+  office_vehicle_id: string | null
+}
+
+/**
+ * Para un conjunto de vehículos de catálogo China (`catalog_vehicles`), todas
+ * sus cotizaciones (`kind` + `office_vehicle_id`, sin filtrar por `status`).
+ * Hermana de `getOfficeVehicleQuoteFlags`: la consume
+ * `chinaCatalogVehicleDeleteGate`
+ * (`features/cotizaciones/lib/china-catalog-delete-gate.ts`), que —a
+ * diferencia del gate de Oficina— sí necesita `office_vehicle_id` además de
+ * `kind`, porque para `import_source='china'` el CHECK
+ * `quotes_final_requires_vehicle` se satisface con `catalog_vehicle_id` NOT
+ * NULL **o** `office_vehicle_id` NOT NULL.
+ *
+ * Una sola consulta con `.in()`, acotada a los ids que pida el llamador (la
+ * ficha completa pide uno). El drawer de China pide la lista del browser, así
+ * que usa la variante `.client.ts` hermana de esta función en vez de esta
+ * (`server-only`) — `china/queries/catalog-vehicle-quote-flags.client.ts`.
+ */
+export async function getCatalogVehicleQuoteFlags(
+  catalogVehicleIds: string[],
+): Promise<Map<string, CatalogVehicleQuoteFlag[]>> {
+  const byCatalogVehicle = new Map<string, CatalogVehicleQuoteFlag[]>()
+  if (catalogVehicleIds.length === 0) {
+    return byCatalogVehicle
+  }
+
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('quotes')
+    .select('catalog_vehicle_id, kind, office_vehicle_id')
+    .in('catalog_vehicle_id', catalogVehicleIds)
+
+  for (const row of data ?? []) {
+    if (!row.catalog_vehicle_id) {
+      continue
+    }
+    const list = byCatalogVehicle.get(row.catalog_vehicle_id) ?? []
+    list.push({ kind: row.kind, office_vehicle_id: row.office_vehicle_id })
+    byCatalogVehicle.set(row.catalog_vehicle_id, list)
+  }
+
+  return byCatalogVehicle
+}
