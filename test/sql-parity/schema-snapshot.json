@@ -297,9 +297,38 @@
     }
   },
   "columnUpdateGrants": {
-    "chat_conversation_members": ["last_read_at"],
-    "chat_conversations": ["is_everyone", "name"],
-    "chat_messages": ["body"],
+    "chat_conversation_members": [
+      "conversation_id",
+      "created_at",
+      "id",
+      "last_read_at",
+      "member_id"
+    ],
+    "chat_conversations": [
+      "created_at",
+      "created_by",
+      "id",
+      "is_everyone",
+      "kind",
+      "name",
+      "updated_at"
+    ],
+    "chat_messages": [
+      "body",
+      "conversation_id",
+      "created_at",
+      "deleted_at",
+      "event_id",
+      "id",
+      "kind",
+      "lead_id",
+      "quote_id",
+      "reply_to_message_id",
+      "sender_id",
+      "task_id",
+      "updated_at",
+      "vehicle_id"
+    ],
     "tasks": ["description", "due_at", "status", "title"]
   },
   "triggers": {
