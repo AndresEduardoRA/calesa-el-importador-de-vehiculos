@@ -49,13 +49,21 @@ export interface GlobalSearchVehicle {
   vin: string | null
 }
 
-/** Catálogo China. **Sin `purchase_price_china`**, sin `fob_usd`, sin `note`. */
+/**
+ * Catálogo China. **Sin `purchase_price_china`**, sin `fob_usd`, sin `note`.
+ *
+ * `is_active` viaja siempre: para un asesor —o un admin simulándolo— nunca
+ * llega en `false`, porque la RPC no devuelve archivados salvo que quien
+ * pregunta sea admin/owner real (ver `search_catalog_vehicles`). Solo esos
+ * dos roles, sin simular, pueden recibir una fila con `is_active: false`.
+ */
 export interface GlobalSearchCatalogVehicle {
   id: string
   description: string
   model: string | null
   year: number | null
   image_url: string | null
+  is_active: boolean
 }
 
 /**

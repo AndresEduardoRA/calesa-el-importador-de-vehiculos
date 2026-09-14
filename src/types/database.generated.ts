@@ -7215,11 +7215,12 @@ export type Database = {
         Returns: undefined
       }
       search_catalog_vehicles: {
-        Args: { p_limit?: number; p_q: string }
+        Args: { p_include_inactive?: boolean; p_limit?: number; p_q: string }
         Returns: {
           description: string
           id: string
           image_url: string
+          is_active: boolean
           model: string
           year: number
         }[]

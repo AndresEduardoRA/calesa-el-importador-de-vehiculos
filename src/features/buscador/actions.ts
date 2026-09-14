@@ -29,7 +29,10 @@ import type { GlobalSearchResult } from '@/features/buscador/types'
  * `ownOnly` viajara desde el browser, un asesor podría pedirse el listado
  * completo. La RLS no lo frenaría por sí sola en el caso del admin simulando,
  * porque su bypass mira el rol REAL (`get_my_role()`) y la cookie de
- * perspectiva ni siquiera llega a la BD.
+ * perspectiva ni siquiera llega a la BD. `includeInactive` (archivados del
+ * catálogo China) se deriva del mismo `advisorScopeId`, en sentido opuesto:
+ * también viajaría de más si el browser lo pidiera, y tampoco alcanzaría por
+ * sí solo como gate — eso lo exige `get_my_role()` dentro de la propia RPC.
  *
  * ⚠️ Next encola las server actions concurrentes de una misma página, así que
  * las pulsaciones se sirven de a una. Con el debounce de 250 ms de la fase de
@@ -58,5 +61,8 @@ export async function searchGlobal(
     // simulación vale el id del propio llamante y el buscador recorta como
     // recortan /leads y el tablero.
     ownOnly: advisorScopeId != null,
+    // Mismo `advisorScopeId`, sentido opuesto: null sólo para admin/owner
+    // SIN simular, que es también a quien la RPC deja pedir archivados.
+    includeInactive: advisorScopeId == null,
   })
 }

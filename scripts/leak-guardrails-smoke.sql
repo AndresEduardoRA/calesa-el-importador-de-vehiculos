@@ -253,6 +253,7 @@ declare
   v_col     text;
   v_fn      text;
   v_bad     text[] := '{}';
+  v_bad_row boolean;
 begin
   -- Los dos nombres de fixture se leen como postgres, no como authenticated:
   -- al entrar a este bloque todavia no hay `request.jwt.claims` propias y
@@ -418,7 +419,8 @@ begin
     raise notice 'LEAK|FAIL|BG|columnas prohibidas en la firma de un RPC del buscador: %', v_bad;
   end if;
 
-  -- ── 8. Un archivado no aparece en ninguno de los dos catalogos ──
+  -- ── 8. Archivados: fijo para todos salvo search_catalog_vehicles, que
+  --      admin/owner real puede levantar con p_include_inactive ──
   reset role;
   update public.catalog_vehicles set is_active = false, description = 'ARCHIVADO leak-guardrails-smoke zzqq'
    where id = (select id from public.catalog_vehicles limit 1);
@@ -426,12 +428,33 @@ begin
    where id = (select id from public.office_vehicles limit 1);
   execute 'set local role authenticated';
   perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_laura), true);
+
+  -- 8a. Sin pedirlo (default p_include_inactive=false), ni admin lo ve.
   select (select count(*) from public.search_catalog_vehicles('zzqq', 20))
        + (select count(*) from public.search_office_vehicles('zzqq', 20)) into v_count;
   if v_count = 0 then
-    raise notice 'LEAK|PASS|BG|un catalogo archivado (is_active=false) no aparece en el buscador, ni para admin';
+    raise notice 'LEAK|PASS|BG|un catalogo archivado (is_active=false) no aparece por defecto, ni para admin';
   else
-    raise notice 'LEAK|FAIL|BG|un archivado aparecio % veces en el buscador', v_count;
+    raise notice 'LEAK|FAIL|BG|un archivado aparecio % veces sin pedirlo', v_count;
+  end if;
+
+  -- 8b. El booleano NO es el gate: un asesor que lo pide igual no lo ve.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  select count(*) into v_count from public.search_catalog_vehicles('zzqq', 20, true);
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|BG|search_catalog_vehicles: un asesor con p_include_inactive=true sigue sin ver archivados';
+  else
+    raise notice 'LEAK|FAIL|BG|un asesor con p_include_inactive=true vio % archivados', v_count;
+  end if;
+
+  -- 8c. Admin/owner real, pidiéndolo, sí lo ve — y marcado is_active=false.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_laura), true);
+  select count(*), bool_and(not is_active) into v_count, v_bad_row
+    from public.search_catalog_vehicles('zzqq', 20, true);
+  if v_count = 1 and v_bad_row then
+    raise notice 'LEAK|PASS|BG|admin real con p_include_inactive=true ve el archivado, marcado is_active=false';
+  else
+    raise notice 'LEAK|FAIL|BG|admin real con p_include_inactive=true: % filas, is_active=false en todas: %', v_count, v_bad_row;
   end if;
 
   -- ── 9. Sin contadores: los 4 RPC no devuelven ningun total ──

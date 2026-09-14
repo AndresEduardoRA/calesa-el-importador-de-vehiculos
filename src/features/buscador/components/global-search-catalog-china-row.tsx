@@ -24,9 +24,16 @@ export function GlobalSearchCatalogChinaRow({
       icon={<Ship size={16} />}
       title={item.description}
       onNavigate={onNavigate}
-      subtitle={[item.model, item.year ?? undefined]
-        .filter(Boolean)
-        .join(' · ')}
+      subtitle={
+        <span className="flex items-center gap-1.5">
+          <span>
+            {[item.model, item.year ?? undefined].filter(Boolean).join(' · ')}
+          </span>
+          {!item.is_active && (
+            <span className="badge badge-rust">Inactivo</span>
+          )}
+        </span>
+      }
     />
   )
 }

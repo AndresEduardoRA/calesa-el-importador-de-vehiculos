@@ -18,6 +18,13 @@ export interface GlobalSearchParams {
    * `getLeadsListScope()`; no viaja desde el browser.
    */
   ownOnly: boolean
+  /**
+   * Deja ver archivados del catálogo China. Lo deriva **el servidor**, mismo
+   * criterio que `ownOnly` (`advisorScopeId == null`); no viaja desde el
+   * browser. No es el gate real —eso lo exige `get_my_role()` dentro de la
+   * propia RPC—, es solo para que la perspectiva simulada pueda recortar.
+   */
+  includeInactive: boolean
 }
 
 /** Sección vacía, la misma forma para «no hay nada» y para «no consultamos». */
@@ -77,6 +84,7 @@ function toSection<T>(
 export async function getGlobalSearchResults({
   term,
   ownOnly,
+  includeInactive,
 }: GlobalSearchParams): Promise<GlobalSearchResult> {
   const supabase = await createClient()
 
@@ -94,6 +102,7 @@ export async function getGlobalSearchResults({
       supabase.rpc('search_catalog_vehicles', {
         p_q: term,
         p_limit: SEARCH_SECTION_SIZE,
+        p_include_inactive: includeInactive,
       }),
       supabase.rpc('search_office_vehicles', {
         p_q: term,
