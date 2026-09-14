@@ -156,6 +156,7 @@ export function ChinaCatalogClient({
     transmissions,
     bodyStyles,
     condition,
+    canManage,
   })
   const [prevFiltersKey, setPrevFiltersKey] = useState(filtersKey)
   if (filtersKey !== prevFiltersKey) {
@@ -177,6 +178,7 @@ export function ChinaCatalogClient({
       bodyStyles,
       condition: condition ?? undefined,
       page,
+      includeInactive: canManage,
     })
       .then((res) => {
         if (!active) {
@@ -210,6 +212,7 @@ export function ChinaCatalogClient({
     condition,
     page,
     refreshToken,
+    canManage,
   ])
 
   const totalPages = Math.ceil(total / CATALOG_VEHICLES_PAGE_SIZE)

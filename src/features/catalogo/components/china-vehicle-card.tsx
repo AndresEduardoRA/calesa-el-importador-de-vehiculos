@@ -55,6 +55,11 @@ export function ChinaVehicleCard({
               <ImageOff size={28} />
             </span>
           )}
+          {!v.is_active && (
+            <span className="absolute right-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-[0.65rem] font-semibold text-white">
+              Inactivo
+            </span>
+          )}
           {visitedAt != null && (
             <span className="absolute bottom-2 left-2">
               <VisitedBadge at={visitedAt} last={isLastVisited} onImage />

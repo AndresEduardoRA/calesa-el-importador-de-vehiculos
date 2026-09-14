@@ -24,7 +24,7 @@ export interface CatalogVehiclesResult {
  * server-side (`count: 'exact'` + `.range()`) en vez de traer la tabla completa.
  *
  * Semántica heredada de la lista en memoria que reemplaza:
- *   · Solo ítems activos.
+ *   · Solo ítems activos, salvo `includeInactive`.
  *   · Con término de búsqueda se busca en TODO el catálogo (descripción y
  *     modelo) ignorando la categoría; sin término, se filtra por categoría.
  *   · Orden `sort_order` → `description`, con desempate estable por `id`
@@ -44,6 +44,7 @@ export async function fetchCatalogVehicles({
   bodyStyles,
   condition,
   page,
+  includeInactive = false,
 }: {
   q?: string | undefined
   categoryId?: string | undefined
@@ -58,6 +59,7 @@ export async function fetchCatalogVehicles({
   bodyStyles?: CatalogBodyStyle[] | undefined
   condition?: string | undefined
   page: number
+  includeInactive?: boolean
 }): Promise<CatalogVehiclesResult> {
   const supabase = createClient()
 
@@ -71,12 +73,15 @@ export async function fetchCatalogVehicles({
   let query = supabase
     .from('catalog_vehicles')
     .select(SELECT, { count: 'exact' })
-    .eq('is_active', true)
     .order('sort_order')
     .order('description')
     .order('id')
     .order('sort_order', { referencedTable: 'catalog_vehicle_images' })
     .limit(1, { referencedTable: 'catalog_vehicle_images' })
+
+  if (!includeInactive) {
+    query = query.eq('is_active', true)
+  }
 
   if (term) {
     const pattern = quoteFilterValue(`%${escapeLikePattern(term)}%`)
