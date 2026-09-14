@@ -30,6 +30,129 @@ nuevo los comandos de la sección [Método](#método) — son baratos y son la
   `appraisal-report`, `formulas`, `chain-scale`, `inbox`, `customs-tax`,
   `document-tasks`), varios de los cuales necesitan Supabase local levantado.
 
+## Deuda abierta: `anon` tiene EXECUTE sobre casi todo `public`
+
+`pnpm verify:leaks` falla hoy con **85 OK · 1 FAIL**:
+
+```
+LEAK|FAIL|BG|anon tiene EXECUTE sobre: {search_leads_scoped,search_office_vehicles,search_vehicles_global}
+```
+
+El assert está bien y la base está mal. Investigado el **2026-09-14** contra
+el catálogo de la base local (no contra el texto de las migraciones); nada se
+arregló todavía.
+
+**Causa raíz: `REVOKE ALL … FROM PUBLIC` no le quita nada a `anon`.** `anon`
+no recibe el EXECUTE por PUBLIC sino como entrada propia en la ACL, puesta
+por los privilegios por defecto en el momento del `CREATE FUNCTION`. La base
+viva tiene `pg_default_acl` (grantor `postgres`, schema `public`) con
+`anon=X` para FUNCTIONS —y `anon=arwdDxtm` para TABLES y `anon=rwU` para
+SEQUENCES—, así que toda función nace con `anon=X/postgres` y el `REVOKE …
+FROM PUBLIC` que sigue solo borra la entrada anónima `=X/postgres`.
+Comprobado dentro de un `begin; … rollback;`:
+
+```sql
+create function public.zz_probe() returns int language sql as 'select 1';
+-- nace:                    {=X/postgres,postgres=X,anon=X,authenticated=X,service_role=X}
+revoke all on function public.zz_probe() from public;
+-- tras REVOKE FROM PUBLIC: {postgres=X,anon=X,authenticated=X,service_role=X}  ← anon sobrevive
+revoke all on function public.zz_probe() from anon;
+-- tras REVOKE FROM anon:   {postgres=X,authenticated=X,service_role=X}
+```
+
+Los otros caminos quedan descartados con el catálogo: `aclexplode(proacl)` no
+muestra ninguna entrada PUBLIC en las tres funciones (sí `anon EXECUTE`,
+grantor `postgres`), y `pg_auth_members` dice que `anon` no es miembro de
+ningún rol. `search_catalog_vehicles` es la única de las cuatro que está sana,
+y es porque
+[`20260914100000_search_catalog_vehicles_include_inactive.sql`](../supabase/migrations/20260914100000_search_catalog_vehicles_include_inactive.sql)
+es la única migración del repo que emite `REVOKE ALL … FROM "anon"` explícito.
+Ese archivo ya tiene la forma correcta del arreglo.
+
+**El dump no refleja la base, y eso pesa más que las tres funciones.**
+`20260907123007_remote_schema.sql` emite las `ALTER DEFAULT PRIVILEGES` para
+`postgres`, `authenticated` y `service_role` sobre SEQUENCES (17711-17713),
+FUNCTIONS (17720-17722) y TABLES (17729-17731), y **falta `anon` en los tres
+grupos**. Como `ALTER DEFAULT PRIVILEGES … GRANT` es aditivo, esas líneas se
+suman a la entrada de `anon` en vez de corregirla. Efecto medido a nivel de
+GRANT: `leads`, `vehicles` y `quotes` tienen hoy `anon=arwdm`; `leads_safe`,
+`anon=arwdDxtm`. Lo que las salva es la RLS, no el permiso de tabla. El dump
+sí emite 7 `GRANT … ON FUNCTION … TO "anon"` deliberados, así que sabe
+emitirlos cuando existen: que no emita ninguno para tablas ni para las otras
+~190 funciones apunta a que el remoto al 2026-09-07 no tenía la entrada, y a
+que la local la pone el bootstrap de la CLI antes de las migraciones (no está
+en ningún `.sql` del repo ni del contenedor). **Sin verificar:** si el remoto
+también la tiene, todo lo de abajo es un agujero de producción; si no, es solo
+divergencia local. Comprobarlo exige salir de localhost, que es justo lo que
+`leak-guardrails-smoke.sh` aborta a propósito.
+
+**El barrido: 193 de las 194 rutinas de `public` son ejecutables por `anon`.**
+La única que no, `search_catalog_vehicles`. Quitando las funciones de trigger
+(que `anon` no puede invocar de forma útil):
+
+| Categoría            | Total | No-trigger | Trigger |
+| -------------------- | ----- | ---------- | ------- |
+| **SECURITY DEFINER** | 148   | **115**    | 33      |
+| **SECURITY INVOKER** | 45    | **37**     | 8       |
+
+Las 37 INVOKER son defensa en profundidad: corren con los permisos del
+llamador, y la RLS `TO authenticated` las deja sin filas — lo confirma el
+assert 11b del propio smoke, que pasa. Las 115 DEFINER son el problema, y la
+mayoría igual se defiende sola porque cortan en `assert_authenticated()`
+(probado como `anon`: `acquire_inactive_lead`, `set_user_blocked`,
+`rbac_create_role`, `share_lead`, `claim_lead_by_phone`,
+`update_quote_constants`, `get_analytics`, `check_lead_phone`…). Para
+regenerar las listas:
+
+```sql
+select p.proname, p.prosecdef
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'public' and p.prokind in ('f','p')
+   and pg_get_function_result(p.oid) <> 'trigger'
+   and has_function_privilege('anon', p.oid, 'EXECUTE')
+ order by 2 desc, 1;
+```
+
+Los agujeros **confirmados** ejecutándose como `anon` (DEFINER, sin guarda):
+
+| Función                                            | Qué hace como `anon`                                                                   | Gravedad                                                                                             |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `get_vehicle_estimate(uuid)`                       | Devuelve `quote_id`, `total_usd`, `total_usd_blue`, `total_bob`, `total_unified`       | **Alta** — es «anon leyendo precios sin autenticarse», la fuga que el bloque BG existe para prevenir |
+| `next_invoice_number(text)`                        | **Escribe**: `INSERT … ON CONFLICT DO UPDATE last_number + 1` sobre `invoice_counters` | **Alta** — anon puede quemar números de factura sin límite                                           |
+| `web_purge_old_events()`                           | **Escribe**: purga eventos viejos. Devolvió 0 porque no había vencidos, pero corrió    | **Alta** — purga disparable sin autenticar                                                           |
+| `web_anonymize_stale_contact_requests()`           | **Escribe**: anonimiza solicitudes. Corrió                                             | **Alta**                                                                                             |
+| `web_expire_stale_requests(int)`                   | **Escribe**: vence solicitudes. Corrió                                                 | **Alta**                                                                                             |
+| `process_ended_auctions()`                         | **Escribe**: avanza estado de subastas. Corrió                                         | Media-alta                                                                                           |
+| `seed_default_pipeline(uuid)`                      | **Escribe**: creó un pipeline. Devolvió un uuid nuevo                                  | Media                                                                                                |
+| `my_role_context()`                                | Devolvió el catálogo de roles (`advisor/Asesor`, `admin/…`, `owner/…`)                 | Baja                                                                                                 |
+| `get_owner_id()` · `rbac_permission_admin_count()` | Devolvieron el uuid del dueño y `1`                                                    | Baja                                                                                                 |
+
+Las `web_*` y `process_ended_auctions` están pensadas para cron o
+`service_role`: no tienen guarda porque nadie esperaba que `anon` llegara.
+
+**Qué no cubre el guardrail.** El assert 11a de
+`scripts/leak-guardrails-smoke.sql` usa `has_function_privilege('anon', …)`,
+que resuelve privilegio efectivo (grant directo, PUBLIC y herencia): mide
+exactamente lo correcto y no hay nada que arreglarle. Lo que le falta es
+alcance — 4 funciones de 194 —, ningún assert sobre `pg_default_acl` (la causa
+raíz, que reintroduce el problema en cada migración nueva), y ninguna
+separación DEFINER/INVOKER: el razonamiento de su comentario («anon tampoco
+obtendría filas») vale solo porque esas 4 son INVOKER. Y 11b, que sí llama de
+verdad como `anon`, no tiene equivalente para las DEFINER sin guarda — de
+haberlo tenido, la fuga de `get_vehicle_estimate` se habría visto hace tiempo.
+
+**Opciones, de menos a más alcance** (ninguna aplicada):
+
+| Opción                                                                                                                                          | Costo                 | Qué deja abierto                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A.** Tres `REVOKE … FROM "anon"` sobre los RPC del FAIL                                                                                       | ~15 min, riesgo nulo  | Todo lo demás. Pone el smoke en verde sin cerrar nada — es apagar la alarma, como editar `schema-snapshot.json` a mano                                                                                                                                                                                                                                                                                     |
+| **B.** Tapar los agujeros confirmados: guarda en las cuatro de lectura, y las mutadoras a `service_role`                                        | ~2-3 h, riesgo medio  | La causa raíz. Hay que verificar quién llama a cada una (`next_invoice_number` la usa el cierre de venta; las `web_*`, cron con `service_role`)                                                                                                                                                                                                                                                            |
+| **C.** Cortar la raíz: `ALTER DEFAULT PRIVILEGES … REVOKE EXECUTE ON FUNCTIONS FROM anon` + barrido del schema + allowlist                      | ~3-4 h + QA del sitio | **Riesgo concreto ya medido**: `web.vehiculos_china` depende de `catalog_body_style_label`, `catalog_drivetrain_label` y `transmission_type_label` de `public`, que `anon` ejecuta al hacer `SELECT` sobre la vista (`pg_depend` sobre `pg_rewrite`). Un revoke a ciegas rompe la vitrina China del sitio público. Allowlist mínima: esas 3 + `get_registration_open` + la familia `unaccent`/`f_unaccent` |
+| **D.** Reescribir 11a para barrer todo `public` con allowlist, partido en DEFINER (FAIL duro) / INVOKER (aviso) + assert sobre `pg_default_acl` | ~1-2 h                | Nada por sí sola, pero sin D cualquier migración futura reintroduce el problema en silencio                                                                                                                                                                                                                                                                                                                |
+
+Orden sugerido: **D + B** primero, **C** después de resolver la pregunta del
+remoto. **A sola, no.**
+
 ## Método
 
 ```bash
