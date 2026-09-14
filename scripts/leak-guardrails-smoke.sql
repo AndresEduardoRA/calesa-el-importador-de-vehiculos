@@ -489,21 +489,42 @@ begin
     raise notice 'LEAK|FAIL|BG|una funcion de busqueda es SECURITY DEFINER: %', v_bad;
   end if;
 
-  -- ── 11a. La ACL de los 4 RPC no le da EXECUTE a anon ──
-  -- Hoy anon tampoco obtendria filas (las policies de lectura son TO
-  -- authenticated), pero eso depende de una policy que en este repo YA fue TO
-  -- public una vez: el COMMENT de "vehicles: leer todos autenticado" documenta
-  -- que antes dejaba a anon leer lote, VIN y precios sin autenticarse. El
-  -- REVOKE es la segunda capa; esto lee la ACL, que es lo unico que falsea de
-  -- verdad un GRANT de vuelta.
+  -- ── 11a. La ACL de los 13 RPC (4 de busqueda + 9 agujeros de
+  -- ESTADO.md) no le da EXECUTE a anon ──
+  -- Hoy anon tampoco obtendria filas de los 4 de busqueda (las policies de
+  -- lectura son TO authenticated), pero eso depende de una policy que en
+  -- este repo YA fue TO public una vez: el COMMENT de "vehicles: leer todos
+  -- autenticado" documenta que antes dejaba a anon leer lote, VIN y precios
+  -- sin autenticarse. El REVOKE es la segunda capa; esto lee la ACL, que es
+  -- lo unico que falsea de verdad un GRANT de vuelta.
+  -- De los 4, `search_catalog_vehicles` tiene su REVOKE desde
+  -- 20260914100000 (nacio de ahi, via DROP+CREATE); los otros tres
+  -- (`search_leads_scoped`, `search_office_vehicles`,
+  -- `search_vehicles_global`) son las hermanas que se quedaron sin el suyo
+  -- y que este mismo assert veia en rojo hasta 20260914110000.
+  --
+  -- Las 9 que se suman (docs/ESTADO.md, "Deuda abierta: anon tiene EXECUTE
+  -- sobre casi todo public") no tienen ese respaldo de RLS: son
+  -- SECURITY DEFINER sin guarda, de lectura (`get_vehicle_estimate`,
+  -- `my_role_context`, `get_owner_id`) o de escritura sin limite
+  -- (`next_invoice_number`, las tres `web_*`, `process_ended_auctions`,
+  -- `seed_default_pipeline`) — para esas, la ACL ES la unica defensa, no
+  -- una segunda capa.
+  --
+  -- Las 12 (9 + las 3 hermanas de busqueda) se cerraron juntas en
+  -- 20260914110000_revoke_anon_execute_rpc_holes.sql.
   select array_agg(p.proname order by p.proname) into v_bad
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public'
      and p.proname in ('search_leads_scoped','search_vehicles_global',
-                       'search_catalog_vehicles','search_office_vehicles')
+                       'search_catalog_vehicles','search_office_vehicles',
+                       'get_vehicle_estimate','next_invoice_number',
+                       'web_purge_old_events','web_anonymize_stale_contact_requests',
+                       'web_expire_stale_requests','process_ended_auctions',
+                       'seed_default_pipeline','my_role_context','get_owner_id')
      and has_function_privilege('anon', p.oid, 'EXECUTE');
   if array_length(v_bad, 1) is null then
-    raise notice 'LEAK|PASS|BG|anon no tiene EXECUTE sobre ninguno de los 4 RPC';
+    raise notice 'LEAK|PASS|BG|anon no tiene EXECUTE sobre ninguno de los 13 RPC (4 de busqueda + 9 de 20260914110000)';
   else
     raise notice 'LEAK|FAIL|BG|anon tiene EXECUTE sobre: %', v_bad;
   end if;

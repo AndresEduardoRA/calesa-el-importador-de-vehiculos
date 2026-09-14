@@ -32,15 +32,20 @@ nuevo los comandos de la sección [Método](#método) — son baratos y son la
 
 ## Deuda abierta: `anon` tiene EXECUTE sobre casi todo `public`
 
-`pnpm verify:leaks` falla hoy con **85 OK · 1 FAIL**:
+**Actualización 2026-09-14 (tarde): `pnpm verify:leaks` vuelve a estar en
+verde (86 OK · 0 FAIL).** El resto de esta sección es el diagnóstico
+original, investigado el **2026-09-14** contra el catálogo de la base local
+(no contra el texto de las migraciones) y dejado tal cual porque sigue
+siendo la referencia — lo que cambió está resumido en
+["Cerrado el 2026-09-14"](#cerrado-el-2026-09-14) más abajo. En el momento en
+que se escribió lo de acá abajo, `pnpm verify:leaks` fallaba con **85 OK · 1
+FAIL**:
 
 ```
 LEAK|FAIL|BG|anon tiene EXECUTE sobre: {search_leads_scoped,search_office_vehicles,search_vehicles_global}
 ```
 
-El assert está bien y la base está mal. Investigado el **2026-09-14** contra
-el catálogo de la base local (no contra el texto de las migraciones); nada se
-arregló todavía.
+El assert estaba bien y la base estaba mal.
 
 **Causa raíz: `REVOKE ALL … FROM PUBLIC` no le quita nada a `anon`.** `anon`
 no recibe el EXECUTE por PUBLIC sino como entrada propia en la ACL, puesta
@@ -113,35 +118,44 @@ select p.proname, p.prosecdef
  order by 2 desc, 1;
 ```
 
-Los agujeros **confirmados** ejecutándose como `anon` (DEFINER, sin guarda):
+Los agujeros **confirmados** ejecutándose como `anon` (DEFINER, sin guarda).
+Columna "Cerrada" agregada el 2026-09-14 (tarde) — ver
+["Cerrado el 2026-09-14"](#cerrado-el-2026-09-14):
 
-| Función                                            | Qué hace como `anon`                                                                   | Gravedad                                                                                             |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `get_vehicle_estimate(uuid)`                       | Devuelve `quote_id`, `total_usd`, `total_usd_blue`, `total_bob`, `total_unified`       | **Alta** — es «anon leyendo precios sin autenticarse», la fuga que el bloque BG existe para prevenir |
-| `next_invoice_number(text)`                        | **Escribe**: `INSERT … ON CONFLICT DO UPDATE last_number + 1` sobre `invoice_counters` | **Alta** — anon puede quemar números de factura sin límite                                           |
-| `web_purge_old_events()`                           | **Escribe**: purga eventos viejos. Devolvió 0 porque no había vencidos, pero corrió    | **Alta** — purga disparable sin autenticar                                                           |
-| `web_anonymize_stale_contact_requests()`           | **Escribe**: anonimiza solicitudes. Corrió                                             | **Alta**                                                                                             |
-| `web_expire_stale_requests(int)`                   | **Escribe**: vence solicitudes. Corrió                                                 | **Alta**                                                                                             |
-| `process_ended_auctions()`                         | **Escribe**: avanza estado de subastas. Corrió                                         | Media-alta                                                                                           |
-| `seed_default_pipeline(uuid)`                      | **Escribe**: creó un pipeline. Devolvió un uuid nuevo                                  | Media                                                                                                |
-| `my_role_context()`                                | Devolvió el catálogo de roles (`advisor/Asesor`, `admin/…`, `owner/…`)                 | Baja                                                                                                 |
-| `get_owner_id()` · `rbac_permission_admin_count()` | Devolvieron el uuid del dueño y `1`                                                    | Baja                                                                                                 |
+| Función                                  | Qué hace como `anon`                                                                   | Gravedad                                                                                             | Cerrada                                                                     |
+| ---------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `get_vehicle_estimate(uuid)`             | Devuelve `quote_id`, `total_usd`, `total_usd_blue`, `total_bob`, `total_unified`       | **Alta** — es «anon leyendo precios sin autenticarse», la fuga que el bloque BG existe para prevenir | Sí — `REVOKE` en 20260914110000                                             |
+| `next_invoice_number(text)`              | **Escribe**: `INSERT … ON CONFLICT DO UPDATE last_number + 1` sobre `invoice_counters` | **Alta** — anon puede quemar números de factura sin límite                                           | Sí — `REVOKE` en 20260914110000                                             |
+| `web_purge_old_events()`                 | **Escribe**: purga eventos viejos. Devolvió 0 porque no había vencidos, pero corrió    | **Alta** — purga disparable sin autenticar                                                           | Sí — `REVOKE` en 20260914110000                                             |
+| `web_anonymize_stale_contact_requests()` | **Escribe**: anonimiza solicitudes. Corrió                                             | **Alta**                                                                                             | Sí — `REVOKE` en 20260914110000                                             |
+| `web_expire_stale_requests(int)`         | **Escribe**: vence solicitudes. Corrió                                                 | **Alta**                                                                                             | Sí — `REVOKE` en 20260914110000                                             |
+| `process_ended_auctions()`               | **Escribe**: avanza estado de subastas. Corrió                                         | Media-alta                                                                                           | Sí — `REVOKE` en 20260914110000                                             |
+| `seed_default_pipeline(uuid)`            | **Escribe**: creó un pipeline. Devolvió un uuid nuevo                                  | Media                                                                                                | Sí — `REVOKE` en 20260914110000                                             |
+| `my_role_context()`                      | Devolvió el catálogo de roles (`advisor/Asesor`, `admin/…`, `owner/…`)                 | Baja                                                                                                 | Sí — `REVOKE` en 20260914110000                                             |
+| `get_owner_id()`                         | Devolvió el uuid del dueño                                                             | Baja                                                                                                 | Sí — `REVOKE` en 20260914110000                                             |
+| `rbac_permission_admin_count()`          | Devolvió `1`                                                                           | Baja                                                                                                 | **No** — quedó fuera de las 9 que se cerraron; sigue abierta, ver más abajo |
 
 Las `web_*` y `process_ended_auctions` están pensadas para cron o
 `service_role`: no tienen guarda porque nadie esperaba que `anon` llegara.
 
-**Qué no cubre el guardrail.** El assert 11a de
-`scripts/leak-guardrails-smoke.sql` usa `has_function_privilege('anon', …)`,
-que resuelve privilegio efectivo (grant directo, PUBLIC y herencia): mide
-exactamente lo correcto y no hay nada que arreglarle. Lo que le falta es
-alcance — 4 funciones de 194 —, ningún assert sobre `pg_default_acl` (la causa
-raíz, que reintroduce el problema en cada migración nueva), y ninguna
-separación DEFINER/INVOKER: el razonamiento de su comentario («anon tampoco
-obtendría filas») vale solo porque esas 4 son INVOKER. Y 11b, que sí llama de
-verdad como `anon`, no tiene equivalente para las DEFINER sin guarda — de
-haberlo tenido, la fuga de `get_vehicle_estimate` se habría visto hace tiempo.
+**Qué no cubre el guardrail (estado original, antes del 2026-09-14 tarde).**
+El assert 11a de `scripts/leak-guardrails-smoke.sql` usa
+`has_function_privilege('anon', …)`, que resuelve privilegio efectivo (grant
+directo, PUBLIC y herencia): mide exactamente lo correcto y no hay nada que
+arreglarle. Lo que le faltaba es alcance — 4 funciones de 194 —, ningún
+assert sobre `pg_default_acl` (la causa raíz, que reintroduce el problema en
+cada migración nueva), y ninguna separación DEFINER/INVOKER: el razonamiento
+de su comentario («anon tampoco obtendría filas») vale solo porque esas 4 son
+INVOKER. Y 11b, que sí llama de verdad como `anon`, no tiene equivalente para
+las DEFINER sin guarda — de haberlo tenido, la fuga de `get_vehicle_estimate`
+se habría visto hace tiempo. **Actualización**: 11a ahora cubre 13 funciones
+(las 4 de siempre + las 9 de ESTADO.md), no 4 — sigue siendo una fracción de
+194, y sigue sin `pg_default_acl` ni separación DEFINER/INVOKER; eso es
+exactamente lo que la opción D de abajo dejaría resuelto para siempre y
+todavía no se hizo.
 
-**Opciones, de menos a más alcance** (ninguna aplicada):
+**Opciones, de menos a más alcance** (estado original; ver
+["Cerrado el 2026-09-14"](#cerrado-el-2026-09-14) para qué se aplicó):
 
 | Opción                                                                                                                                          | Costo                 | Qué deja abierto                                                                                                                                                                                                                                                                                                                                                                                           |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -150,8 +164,80 @@ haberlo tenido, la fuga de `get_vehicle_estimate` se habría visto hace tiempo.
 | **C.** Cortar la raíz: `ALTER DEFAULT PRIVILEGES … REVOKE EXECUTE ON FUNCTIONS FROM anon` + barrido del schema + allowlist                      | ~3-4 h + QA del sitio | **Riesgo concreto ya medido**: `web.vehiculos_china` depende de `catalog_body_style_label`, `catalog_drivetrain_label` y `transmission_type_label` de `public`, que `anon` ejecuta al hacer `SELECT` sobre la vista (`pg_depend` sobre `pg_rewrite`). Un revoke a ciegas rompe la vitrina China del sitio público. Allowlist mínima: esas 3 + `get_registration_open` + la familia `unaccent`/`f_unaccent` |
 | **D.** Reescribir 11a para barrer todo `public` con allowlist, partido en DEFINER (FAIL duro) / INVOKER (aviso) + assert sobre `pg_default_acl` | ~1-2 h                | Nada por sí sola, pero sin D cualquier migración futura reintroduce el problema en silencio                                                                                                                                                                                                                                                                                                                |
 
-Orden sugerido: **D + B** primero, **C** después de resolver la pregunta del
-remoto. **A sola, no.**
+Orden sugerido originalmente: **D + B** primero, **C** después de resolver la
+pregunta del remoto. Lo que de verdad se aplicó el 2026-09-14 fue un **A**
+angosto y explícito (por firma, no un barrido) sobre las 9 confirmadas de
+arriba más las 3 hermanas de `search_catalog_vehicles` que el propio FAIL ya
+señalaba — no el "A sola" que este documento desaconsejaba (que era revocar
+solo las 3 del FAIL y llamarlo terminado): acá se cerraron también las 9 de
+mayor gravedad. **D y C siguen sin hacerse.**
+
+### Cerrado el 2026-09-14
+
+`supabase/migrations/20260914110000_revoke_anon_execute_rpc_holes.sql` hace
+`REVOKE ALL ON FUNCTION … FROM "anon"` explícito, uno por firma (el molde de
+`20260914100000`), sobre 12 funciones:
+
+- Las **9 confirmadas** de la tabla de arriba (todas menos
+  `rbac_permission_admin_count`).
+- Las **3 hermanas** de `search_catalog_vehicles` que se habían quedado sin
+  su REVOKE porque no necesitaban el DROP+CREATE que a esa la tocó:
+  `search_leads_scoped`, `search_office_vehicles`, `search_vehicles_global`.
+  Son SECURITY INVOKER con RLS `TO authenticated` como defensa ya existente
+  (assert 11b en verde: 0 filas como `anon` antes y después), así que el
+  REVOKE es config-only ahí — cierra la superficie, no cambia comportamiento
+  observable.
+
+Antes de revocar cada una de las 9 se comprobó, contra el catálogo (no contra
+texto de migraciones), que `anon` no la alcanza por un camino legítimo:
+`pg_depend` sobre `pg_rewrite` no encontró ninguna vista de `web.*`
+(`ajustes`, `asesores`, `faqs`, `guias`, `testimonios`, `vehiculos`,
+`vehiculos_china`, `vehiculos_oficina`, `vehiculos_usa`) que dependa de
+ninguna de las 9, y un grep del texto de esas 9 vistas tampoco encontró sus
+nombres. Los call sites que sí existen en `src/` para algunas de ellas
+(`get_vehicle_estimate`, `next_invoice_number`, `my_role_context`) corren
+todos con el cliente de servidor autenticado, nunca desde una ruta pública
+sin sesión.
+
+`scripts/leak-guardrails-smoke.sql`, assert 11a, pasó de mirar 4 funciones a
+mirar las 13 (las 4 de siempre + las 9 de ESTADO.md) — la misma forma
+`has_function_privilege('anon', p.oid, 'EXECUTE')`, sin cambiar de técnica.
+`pnpm verify:leaks` quedó en **86 OK · 0 FAIL**.
+
+**Lo que sigue abierto, sin tocar:**
+
+- `rbac_permission_admin_count()` — quedó fuera de las 9 nombradas para este
+  trabajo; sigue devolviendo `1` a `anon` sin guarda. Gravedad baja (un
+  conteo, no una fila), pero es la misma forma de agujero que las demás.
+- **Opción C** (causa raíz — `ALTER DEFAULT PRIVILEGES … REVOKE EXECUTE ON
+FUNCTIONS FROM anon` + allowlist) y **opción D** (reescribir 11a para
+  barrer las ~181 rutinas de `public` que siguen sin REVOKE explícito,
+  partido en DEFINER/INVOKER + assert sobre `pg_default_acl`) — ninguna de
+  las dos se tocó, tal cual pedido: son las que requieren decidir primero la
+  pregunta del remoto (¿tiene el mismo `pg_default_acl` a favor de `anon`
+  que local?). Consulta read-only para correr en el SQL editor de producción
+  y contestarla:
+
+  ```sql
+  select defaclrole::regrole as grantor,
+         defaclnamespace::regnamespace as schema,
+         defaclobjtype as tipo_objeto, -- 'f' = functions, 'r' = tables, 'S' = sequences
+         defaclacl
+    from pg_default_acl
+   where defaclnamespace = 'public'::regnamespace
+   order by defaclobjtype;
+  ```
+
+  Si esa consulta muestra una entrada `anon=X` para `defaclobjtype = 'f'`
+  (o `anon=arwdDxtm`/similar para `'r'`, `anon=rwU` para `'S'`), el remoto
+  tiene el mismo problema estructural que local y las opciones C/D pasan de
+  "conviene" a "hay que resolverlo antes de que se abra otro agujero con la
+  próxima función nueva".
+
+- `catalog_body_style_label`, `catalog_drivetrain_label` y
+  `transmission_type_label` — deliberadamente NO revocadas: `anon` las
+  necesita para que `web.vehiculos_china` resuelva (evaluación como
+  invocante). Entran en la allowlist de la opción C cuando se haga.
 
 ## Método
 
