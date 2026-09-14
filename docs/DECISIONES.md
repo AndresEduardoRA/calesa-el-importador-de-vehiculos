@@ -3160,3 +3160,43 @@ interrupción.
 pnpm build` en verde que la entrada anterior (un seed no mueve el snapshot
 de `sql-parity`, que sólo sigue objetos de catálogo — funciones, policies,
 triggers, checks, grants —, no filas).
+
+## 2026-09-14 — Sexto acceso de prueba del portal (`IPV-BLQD2`): ya bloqueado desde el seed
+
+El test obligatorio 2 de `../elimportador-web/.claude/rules/portal.md`
+(«mismo mensaje y mismo tiempo para código inexistente, revocado, clave
+incorrecta **y** acceso bloqueado») necesita un acceso ya en estado
+bloqueado. Ninguno de los cinco accesos fijos lo está, y `web.portal_login()`
+solo llega a la rama `42501` cuando `is_enabled = true AND locked_until >
+now()` — no vuelve a mirar `failed_attempts` ahí —, así que la única forma
+de producir ese estado hoy es gastar 5 intentos reales con clave incorrecta.
+Hacerlo sobre uno de los cinco accesos existentes los habría dejado
+bloqueados 15 minutos, rompiendo los otros tests de Playwright de
+`../elimportador-web/e2e/` que corren en paralelo. `grant_lead_portal_access()`
+tampoco sirve: siempre deja la fila con `failed_attempts = 0, locked_until =
+NULL`, sea alta o reseteo.
+
+**Qué se cambió**: se agregó una sexta fila al bloque 4 de
+`08_web_publica.sql`, mismo patrón que las otras cinco (hash por pgcrypto,
+idempotente vía `ON CONFLICT (lead_id) DO UPDATE`, `RAISE NOTICE` si el
+lead no existe), extendiendo la tupla del `VALUES` con `failed_attempts` y
+`locked_until` (antes el `ON CONFLICT DO UPDATE` los forzaba a `0`/`NULL`
+para las cinco filas — ahora toma `EXCLUDED.failed_attempts`/
+`EXCLUDED.locked_until`, así cada fila conserva su propio estado sembrado en
+cada reset, sin caso especial). Usa el lead 15 (sin ningún otro rol en el
+seed). Código `IPV-BLQD2`, clave `bloqueada1`, `is_enabled = true`,
+`failed_attempts = 5` (por consistencia narrativa; no lo evalúa la función),
+`locked_until = now() + interval '100 years'` — cien años, no los 15 minutos
+de producción, porque el fixture tiene que seguir bloqueado aunque pasen
+días entre un `supabase db reset` y el siguiente, no solo el rato que dura
+una corrida de tests.
+
+**Verificado con `supabase db reset`**: `select web.portal_login('IPV-BLQD2',
+'cualquier-cosa')` lanza `ERROR: Acceso bloqueado temporalmente...` con
+`errcode 42501`, antes de comparar la clave. Los otros cinco accesos quedan
+sin cambios (`failed_attempts = 0`, `locked_until` nulo, salvo `IPV-REVK2`
+que sigue revocado por `is_enabled = false`, no por bloqueo).
+
+**Verificación**: mismo `pnpm typecheck && pnpm run lint && pnpm test &&
+pnpm build` en verde que las dos entradas anteriores de este mismo bloque de
+seed.

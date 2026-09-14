@@ -131,8 +131,8 @@ UPDATE public.vehicles v
 -- web.portal_login() usa para compararlo —
 -- extensions.crypt(clave, extensions.gen_salt('bf'))—, no uno parecido.
 --
--- Cinco filas, una por caso de los tests obligatorios de portal.md (las
--- primeras cuatro) más el quinto de la fase 4d (ver más abajo):
+-- Seis filas, una por caso de los tests obligatorios de portal.md (las
+-- primeras cuatro) más el quinto y el sexto de la fase 4d (ver más abajo):
 --   · IPV-PRUEB (lead 1, Ford F-150 + Silverado, ver 05_logistica_ops.sql) —
 --     expediente CON contenido, must_change_password = false → login directo
 --     al expediente lleno.
@@ -155,8 +155,19 @@ UPDATE public.vehicles v
 --     vehículos) de "con historial pero la fase de hoy no se decidió
 --     mostrar" — el quinto escenario que la fase 4d del portal necesita
 --     cubierto.
+--   · IPV-BLQD2 (lead 15, sin ningún otro rol en el seed) — is_enabled =
+--     true, failed_attempts = 5, locked_until muy en el futuro (no +15
+--     minutos: tiene que seguir bloqueado aunque pasen días entre resets).
+--     web.portal_login() solo mira `is_enabled AND locked_until > now()`
+--     para lanzar el 42501 — no vuelve a chequear failed_attempts en esa
+--     rama —, y grant_lead_portal_access() no puede dejar una fila así (
+--     siempre resetea ambas columnas a 0/NULL). Sin esta fila, el test
+--     obligatorio 2 de portal.md (mismo mensaje y mismo tiempo para
+--     inexistente, revocado, clave incorrecta Y bloqueado) no puede probar
+--     la cuarta rama sin gastar cinco intentos reales contra uno de los
+--     otros cinco códigos, lo que los bloquearía a ELLOS por 15 minutos.
 --
--- Los cinco códigos cumplen lead_portal_access_code_format_chk (alfabeto de
+-- Los seis códigos cumplen lead_portal_access_code_format_chk (alfabeto de
 -- 32 símbolos sin I, O, 0 ni 1).
 --
 -- Idempotente (ON CONFLICT (lead_id) DO UPDATE) y sin asumir que los leads
@@ -170,12 +181,17 @@ DECLARE
 BEGIN
   FOR v_row IN
     SELECT * FROM (VALUES
-      ('c0000000-0000-0000-0000-000000000001'::uuid, 'IPV-PRUEB', 'clave-de-prueba-1234', false, false),
-      ('c0000000-0000-0000-0000-000000000047'::uuid, 'IPV-2V3MQ', 'pppppppp',              false, false),
-      ('c0000000-0000-0000-0000-000000000010'::uuid, 'IPV-CAMB2', 'cambiame1',             true,  false),
-      ('c0000000-0000-0000-0000-000000000020'::uuid, 'IPV-REVK2', 'revocado1',             false, true),
-      ('c0000000-0000-0000-0000-000000000029'::uuid, 'IPV-HDN29', 'faseoculta1',           false, false)
-    ) AS t(lead_id, access_code, password, must_change_password, revoked)
+      ('c0000000-0000-0000-0000-000000000001'::uuid, 'IPV-PRUEB', 'clave-de-prueba-1234', false, false, 0, NULL::timestamptz),
+      ('c0000000-0000-0000-0000-000000000047'::uuid, 'IPV-2V3MQ', 'pppppppp',              false, false, 0, NULL::timestamptz),
+      ('c0000000-0000-0000-0000-000000000010'::uuid, 'IPV-CAMB2', 'cambiame1',             true,  false, 0, NULL::timestamptz),
+      ('c0000000-0000-0000-0000-000000000020'::uuid, 'IPV-REVK2', 'revocado1',             false, true,  0, NULL::timestamptz),
+      ('c0000000-0000-0000-0000-000000000029'::uuid, 'IPV-HDN29', 'faseoculta1',           false, false, 0, NULL::timestamptz),
+      -- Bloqueado desde el seed (no por 5 intentos reales): ver la nota de
+      -- arriba sobre por qué grant_lead_portal_access() no puede producir
+      -- este estado y por qué locked_until va cien años al futuro, no 15
+      -- minutos.
+      ('c0000000-0000-0000-0000-000000000015'::uuid, 'IPV-BLQD2', 'bloqueada1',            false, false, 5, now() + interval '100 years')
+    ) AS t(lead_id, access_code, password, must_change_password, revoked, failed_attempts, locked_until)
   LOOP
     SELECT EXISTS (
       SELECT 1 FROM public.leads WHERE id = v_row.lead_id AND deleted_at IS NULL
@@ -189,7 +205,8 @@ BEGIN
 
     INSERT INTO public.lead_portal_access
       (lead_id, access_code, password_hash, must_change_password,
-       is_enabled, granted_by, granted_at, revoked_by, revoked_at)
+       is_enabled, granted_by, granted_at, revoked_by, revoked_at,
+       failed_attempts, locked_until)
     VALUES (
       v_row.lead_id,
       v_row.access_code,
@@ -199,7 +216,9 @@ BEGIN
       '00000000-0000-0000-0000-000000000001',                          -- owner: quien otorga en producción
       now() - interval '3 days',
       CASE WHEN v_row.revoked THEN '00000000-0000-0000-0000-000000000002'::uuid END, -- admin: quien revoca
-      CASE WHEN v_row.revoked THEN now() - interval '1 day' END
+      CASE WHEN v_row.revoked THEN now() - interval '1 day' END,
+      v_row.failed_attempts,
+      v_row.locked_until
     )
     ON CONFLICT (lead_id) DO UPDATE SET
       access_code           = EXCLUDED.access_code,
@@ -210,8 +229,8 @@ BEGIN
       granted_at               = EXCLUDED.granted_at,
       revoked_by               = EXCLUDED.revoked_by,
       revoked_at                = EXCLUDED.revoked_at,
-      failed_attempts           = 0,
-      locked_until              = NULL,
+      failed_attempts           = EXCLUDED.failed_attempts,
+      locked_until              = EXCLUDED.locked_until,
       updated_at                = now();
   END LOOP;
 END $$;
