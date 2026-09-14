@@ -664,7 +664,7 @@ lead o un `uuid` inventado.
 - `must_change_password` arranca en `true`: el asesor eligió esa clave y la
   dictó, así que la sabe una segunda persona.
 
-### Seed local de los cinco accesos (`08_web_publica.sql`, bloque 4)
+### Seed local de los siete accesos (`08_web_publica.sql`, bloque 4)
 
 `lead_portal_access.lead_id` referencia a `leads` con `ON DELETE CASCADE`, y
 `01_base.sql` hace `TRUNCATE ... public.leads CASCADE` en cada
@@ -672,27 +672,30 @@ lead o un `uuid` inventado.
 desaparecía en cada reset y había que recrearlo, lo que hacía imposible dejar
 escritos los cinco Playwright que exige
 `../elimportador-web/.claude/rules/portal.md` sin un paso manual antes de
-cada corrida. Por eso el seed siembra cinco filas fijas: una por caso de esa
-lista de tests, más una quinta para el caso que necesita la fase 4d (ver la
-última fila de la tabla). En producción **no corre ningún seed**: los
+cada corrida. Por eso el seed siembra siete filas fijas: una por caso de esa
+lista de tests, más una quinta para el caso que necesita la fase 4d, una
+sexta pre-bloqueada para el test 2, y una séptima limpia para el test 3 (ver
+las últimas filas de la tabla). En producción **no corre ningún seed**: los
 accesos los otorga el dueño (o un admin, o el asesor del lead) desde el
 botón de la ficha del lead (`LeadPortalAccessPanel` → `grantLeadPortalAccess`
 → `grant_lead_portal_access()`), nunca por SQL a mano.
 
-| Lead                                                       | Código      | Clave                  | Estado                                                                            |
-| ---------------------------------------------------------- | ----------- | ---------------------- | --------------------------------------------------------------------------------- |
-| `c0000000-...-0001` (Ford F-150, ver arriba)               | `IPV-PRUEB` | `clave-de-prueba-1234` | Habilitado, `must_change_password = false` — expediente **lleno**                 |
-| `c0000000-...-0047` (sin vehículos)                        | `IPV-2V3MQ` | `pppppppp`             | Habilitado, `must_change_password = false` — expediente **vacío**                 |
-| `c0000000-...-0010`                                        | `IPV-CAMB2` | `cambiame1`            | Habilitado, `must_change_password = true` — fuerza la pantalla de cambio de clave |
-| `c0000000-...-0020`                                        | `IPV-REVK2` | `revocado1`            | **Revocado** (`is_enabled = false`, `revoked_at`/`revoked_by` cargados)           |
-| `c0000000-...-0029` (Ximena Terceros, Jeep Grand Cherokee) | `IPV-HDN29` | `faseoculta1`          | Habilitado, `must_change_password = false` — fase **actual** no visible           |
+| Lead                                                       | Código      | Clave                  | Estado                                                                                                         |
+| ---------------------------------------------------------- | ----------- | ---------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `c0000000-...-0001` (Ford F-150, ver arriba)               | `IPV-PRUEB` | `clave-de-prueba-1234` | Habilitado, `must_change_password = false` — expediente **lleno**                                              |
+| `c0000000-...-0047` (sin vehículos)                        | `IPV-2V3MQ` | `pppppppp`             | Habilitado, `must_change_password = false` — expediente **vacío**                                              |
+| `c0000000-...-0010`                                        | `IPV-CAMB2` | `cambiame1`            | Habilitado, `must_change_password = true` — fuerza la pantalla de cambio de clave                              |
+| `c0000000-...-0020`                                        | `IPV-REVK2` | `revocado1`            | **Revocado** (`is_enabled = false`, `revoked_at`/`revoked_by` cargados)                                        |
+| `c0000000-...-0029` (Ximena Terceros, Jeep Grand Cherokee) | `IPV-HDN29` | `faseoculta1`          | Habilitado, `must_change_password = false` — fase **actual** no visible                                        |
+| `c0000000-...-0015` (sin ningún otro rol en el seed)       | `IPV-BLQD2` | `bloqueada1`           | **Bloqueado desde el seed** — `failed_attempts = 5`, `locked_until` cien años al futuro                        |
+| `c0000000-...-0034` (sin ningún otro rol en el seed)       | `IPV-TRABA` | `trabame1`             | Habilitado y limpio — reservado en exclusiva al test 3 (bloqueo por 5 intentos reales); no reusar en otro test |
 
 El hash no es un literal pegado: el bloque calcula
 `extensions.crypt(clave, extensions.gen_salt('bf'))` para cada fila al
 sembrar, el mismo cálculo que hace `grant_lead_portal_access()` y que
 `web.portal_login()` reproduce para comparar — la clave en texto plano sí
 vive en el archivo (es un seed local, nunca corre en producción), el hash no.
-Los cinco códigos cumplen `lead_portal_access_code_format_chk`.
+Los siete códigos cumplen `lead_portal_access_code_format_chk`.
 
 `IPV-HDN29` no agrega un caso de login: es habilitado, sin forzar cambio de
 clave, igual que `IPV-PRUEB`/`IPV-2V3MQ`. Lo que prueba es el expediente que
@@ -709,7 +712,7 @@ fases nuevas nacen sin `client_label` hasta que alguien las carga en
 `/configuracion/flujos`.
 
 El bloque es idempotente (`ON CONFLICT (lead_id) DO UPDATE`) y no asume que
-los cinco leads existen: si alguno falta o quedó borrado, hace
+los siete leads existen: si alguno falta o quedó borrado, hace
 `RAISE NOTICE` y sigue con los demás en vez de abortar el resto del seed.
 
 Verificado contra `supabase db reset` + `web.portal_login()` directo: las
@@ -723,7 +726,7 @@ como se espera.
 
 ### Fixture de Storage para probar la descarga (`vehicle-files`)
 
-Los cinco accesos de arriba resuelven el login y el expediente, pero no la
+Los siete accesos de arriba resuelven el login y el expediente, pero no la
 descarga: `05_logistica_ops.sql` dijo desde el principio que sus
 `storage_path` apuntan a objetos que no existen en el bucket (ver
 «Documentos» más arriba), y eso bastaba mientras el portal solo tenía la

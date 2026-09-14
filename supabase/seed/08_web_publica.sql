@@ -118,7 +118,7 @@ UPDATE public.vehicles v
 -- clave en texto plano), no catálogo. 01_base.sql hace TRUNCATE ...
 -- public.leads CASCADE en cada `supabase db reset`, y
 -- lead_portal_access.lead_id referencia a leads ON DELETE CASCADE, así que
--- estas cinco filas se borran junto con los leads en cada reset — antes se
+-- estas siete filas se borran junto con los leads en cada reset — antes se
 -- recreaban a mano, lo que hacía imposible dejar corriendo los Playwright de
 -- ../elimportador-web/.claude/rules/portal.md sin un paso manual previo. En
 -- producción no corre ningún seed: los accesos los otorga el dueño (o un
@@ -131,8 +131,9 @@ UPDATE public.vehicles v
 -- web.portal_login() usa para compararlo —
 -- extensions.crypt(clave, extensions.gen_salt('bf'))—, no uno parecido.
 --
--- Seis filas, una por caso de los tests obligatorios de portal.md (las
--- primeras cuatro) más el quinto y el sexto de la fase 4d (ver más abajo):
+-- Siete filas, una por caso de los tests obligatorios de portal.md (las
+-- primeras cuatro) más el quinto y el sexto de la fase 4d, y el séptimo
+-- dedicado en exclusiva al test 3 (ver más abajo):
 --   · IPV-PRUEB (lead 1, Ford F-150 + Silverado, ver 05_logistica_ops.sql) —
 --     expediente CON contenido, must_change_password = false → login directo
 --     al expediente lleno.
@@ -166,12 +167,20 @@ UPDATE public.vehicles v
 --     inexistente, revocado, clave incorrecta Y bloqueado) no puede probar
 --     la cuarta rama sin gastar cinco intentos reales contra uno de los
 --     otros cinco códigos, lo que los bloquearía a ELLOS por 15 minutos.
+--   · IPV-TRABA (lead 34, sin ningún otro rol en el seed) — habilitado,
+--     must_change_password = false, failed_attempts = 0, locked_until = NULL.
+--     Existe para un solo propósito: el test 3 de
+--     ../elimportador-web/.claude/rules/portal.md lo bloquea con cinco
+--     intentos fallidos reales y después lo devuelve a su estado. Por eso
+--     tiene que estar habilitado y limpio al sembrarse —is_enabled en true,
+--     failed_attempts en cero, locked_until en null— y por eso nada más
+--     puede usarlo: si otro test entra con él, el bloqueo lo rompe.
 --
--- Los seis códigos cumplen lead_portal_access_code_format_chk (alfabeto de
+-- Los siete códigos cumplen lead_portal_access_code_format_chk (alfabeto de
 -- 32 símbolos sin I, O, 0 ni 1).
 --
 -- Idempotente (ON CONFLICT (lead_id) DO UPDATE) y sin asumir que los leads
--- existen: si alguno de los cinco no está (o quedó borrado), RAISE NOTICE y
+-- existen: si alguno de los siete no está (o quedó borrado), RAISE NOTICE y
 -- sigue con los demás en vez de abortar la transacción del seed.
 -- -----------------------------------------------------------------------------
 DO $$
@@ -190,7 +199,8 @@ BEGIN
       -- arriba sobre por qué grant_lead_portal_access() no puede producir
       -- este estado y por qué locked_until va cien años al futuro, no 15
       -- minutos.
-      ('c0000000-0000-0000-0000-000000000015'::uuid, 'IPV-BLQD2', 'bloqueada1',            false, false, 5, now() + interval '100 years')
+      ('c0000000-0000-0000-0000-000000000015'::uuid, 'IPV-BLQD2', 'bloqueada1',            false, false, 5, now() + interval '100 years'),
+      ('c0000000-0000-0000-0000-000000000034'::uuid, 'IPV-TRABA', 'trabame1',              false, false, 0, NULL::timestamptz)
     ) AS t(lead_id, access_code, password, must_change_password, revoked, failed_attempts, locked_until)
   LOOP
     SELECT EXISTS (
