@@ -1,0 +1,47 @@
+-- =============================================================================
+-- 20260915130000 — Valor de log_action para el reordenamiento de fases
+-- -----------------------------------------------------------------------------
+-- Reordenar las fases por arrastre es UN acto del usuario sobre UNA lista, y se
+-- audita con UNA fila: `state_order_updated`.
+--
+-- POR QUÉ UN VERBO NUEVO Y NO EL `state_updated` QUE YA EXISTE. El precedente
+-- de ayer (`20260915100000`) argumenta lo contrario para `document_types` —
+-- jubilar y reordenar reusan `document_type_updated` en vez de inventar verbos—
+-- y ese criterio NO se extiende acá, por una diferencia de forma, no de gusto:
+--
+--   * `swap_document_type_sort_order` mueve DOS filas nombradas y audita una
+--     fila POR CADA UNA, con su `target_id` y su `name`. Cada fila es
+--     honestamente "este tipo de documento cambió de número".
+--   * Un arrastre entre 24 fases no tiene una fila protagonista. El sujeto es
+--     la lista. Reusar `state_updated` obligaría a elegir un `target_id`
+--     arbitrario entre las 17 que se movieron —una mentira— o a dejarlo NULL
+--     dentro de un verbo que en todo el resto del sistema significa "esta fase
+--     concreta cambió", y `subjectOf()` de `flow-history.tsx` lee `new_data.name`
+--     justamente para titular la fila con esa fase.
+--
+-- El precedente real acá es `quote_constants_updated`: un acto sobre una
+-- configuración entera, con `target_table` pero SIN `target_id`
+-- (`20260909010000_quote_exchange_mode_by_source.sql`).
+--
+-- TERMINA EN `_updated` A PROPÓSITO: `changedKeys()`
+-- (features/actividad/lib/audit-summary.ts) exige ese sufijo para calcular el
+-- diff campo-por-campo, y es la misma razón por la que renombrar es
+-- `state_updated` y no un `state_renamed` — lo documenta la cabecera de
+-- `flow-history.tsx`. Con el sufijo, la fila se dibuja sola como
+-- «Orden: <antes> → <después>» en las dos vistas que la consumen.
+--
+-- POR QUÉ ESTO VA SOLO EN SU ARCHIVO: `ALTER TYPE … ADD VALUE` no puede usarse
+-- en la misma transacción que lo define (55P04). Mismo mecanismo que
+-- `20260907140000_state_config_log_actions.sql` y `20260915100000`.
+--
+-- Comportamiento observable esperado: NINGUNO todavía — `pnpm gen:types`
+-- amplía `Enums<'log_action'>`, y como `ACTION_LABEL`/`ACTION_TONE` son
+-- `Record<LogAction, …>` exhaustivos, el typecheck exige la etiqueta antes de
+-- que nadie consuma el valor. El consumidor (`reorder_vehicle_states`) llega en
+-- la migración siguiente.
+--
+-- Idempotente: ADD VALUE IF NOT EXISTS.
+-- REVERSIÓN: Postgres no permite eliminar valores de un enum.
+-- =============================================================================
+
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'state_order_updated';

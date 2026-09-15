@@ -8,7 +8,7 @@ import { num, s } from './form-helpers'
 /**
  * Escrituras de la pantalla `/configuracion/flujos`.
  *
- * **Las cuatro pasan por RPC, no por PostgREST.** No es preferencia de estilo:
+ * **Las cinco pasan por RPC, no por PostgREST.** No es preferencia de estilo:
  * la policy `"audit_logs: nadie inserta directo"` (`WITH CHECK (false)`)
  * rechaza cualquier `insert` del rol `authenticated`, que es con el que corre
  * una server action. Auditar desde acá es imposible, así que la mutación y su
@@ -137,6 +137,58 @@ export async function updateState(
     ...(patch.sort_order !== undefined
       ? { p_sort_order: patch.sort_order }
       : {}),
+    ...(expectedUpdatedAt !== undefined
+      ? { p_expected_updated_at: expectedUpdatedAt }
+      : {}),
+  })
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}
+
+/**
+ * Reordenar por arrastre. **Una llamada, una transacción, una fila de
+ * auditoría** — no N `updateState`.
+ *
+ * Es el punto entero de que exista `reorder_vehicle_states`: arrastrar una fase
+ * entre 24 mueve muchas a la vez, y hacerlo con `update_vehicle_state` serían N
+ * transacciones (cada una con su ventana para que otro escriba en el medio), N
+ * filas de auditoría por UN gesto del usuario, y un bloqueo optimista por fila
+ * que no dice nada sobre lo único que importa acá: si la LISTA quedó vieja.
+ *
+ * `orderedIds` es el grupo que se arrastró, en su orden nuevo — la cadena, las
+ * salidas o los jubilados, no las 24 fases. Que la lista sea parcial es el caso
+ * normal: la RPC permuta los `sort_order` que esos ids ya ocupaban y no toca
+ * ninguna fila de afuera.
+ *
+ * Acá no se valida nada de eso: los ids repetidos (23514), los inexistentes
+ * (23503) y el permiso (42501) los decide la RPC, que se aplica igual si
+ * alguien la llama por PostgREST salteándose esta UI. Ver el comentario de
+ * archivo.
+ */
+export async function reorderStates(
+  orderedIds: string[],
+  /**
+   * El `updated_at` más nuevo de las filas reordenadas, tal como el cliente las
+   * vio (`expectedListVersion()` de `lib/state-reorder`). Es el bloqueo
+   * optimista a nivel LISTA: si en la base cambió cualquiera de ellas, la RPC
+   * aborta con 40001 en vez de pisar el arrastre ajeno. Omitirlo desactiva el
+   * chequeo.
+   */
+  expectedUpdatedAt?: string,
+): Promise<VehicleStateActionResult> {
+  const denied = await denyUnlessCanConfigStates()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc('reorder_vehicle_states', {
+    p_ids: orderedIds,
     ...(expectedUpdatedAt !== undefined
       ? { p_expected_updated_at: expectedUpdatedAt }
       : {}),

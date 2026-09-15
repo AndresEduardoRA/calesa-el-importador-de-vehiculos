@@ -21,6 +21,11 @@ const FIELD_LABEL: Record<string, string> = {
   advisor: 'Asesor',
   advisor_id: 'Asesor',
   color: 'Color',
+  // El orden entero de un grupo de fases, tal como lo deja un arrastre
+  // (`state_order_updated`). `sort_order` es el número suelto de UNA fase, que
+  // es lo que escribe el campo «Orden» del inspector.
+  order: 'Orden de las fases',
+  sort_order: 'Orden',
   lot: 'Lote',
   handle: 'Usuario',
   label: 'Etiqueta',

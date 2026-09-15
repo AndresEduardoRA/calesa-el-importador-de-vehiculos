@@ -44,6 +44,12 @@ export const MANIFEST_FUNCTIONS = [
 
   // vehiculos/lib/vehicle-document-client-visibility.sql-parity.test.ts
   'enforce_vehicle_document_client_visible',
+
+  // configuracion/lib/state-reorder.sql-parity.test.ts
+  'reorder_vehicle_states',
+  // …y su vecina: el arrastre y la edición de una fase tienen que seguir
+  // pidiendo la MISMA clave de permiso.
+  'update_vehicle_state',
 ] as const
 
 /**

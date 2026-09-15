@@ -65,6 +65,7 @@ configuracion/
 │   ├── quote-formula.ts            # qué clave va a la versión de qué origen (5 conjuntos + guarda de exhaustividad), tipos de params, QuoteRates
 │   ├── quote-formula-rows.ts       # bandas/filas/precedentes en el orden real de cálculo (CIF → impuestos → póliza → lado origen) — consumida por la grilla de cotizaciones, con su propio test de cobertura
 │   ├── flow-model.ts               # modelo de la pantalla de flujos: cadena/salidas/jubiladas, requisitos resueltos, franja «Revisar» — puro, con tests
+│   ├── state-reorder.ts            # el arrastre de fases en puro: permuta los sort_order ya ocupados + el «esperado» de la lista — con tests y sql-parity contra la RPC
 │   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
 │   ├── roles-ui.ts                 # moduleLabel + roleKeyFromName
 │   ├── equipo-can-copy.ts          # ROLE_CAN_COPY: resumen fijo de "Puede" por rol de sistema, para la columna homónima
@@ -74,7 +75,7 @@ configuracion/
 │   ├── config-hub-metadata.ts      # getConfigHubMetadata: conteos reales de las tarjetas, sólo los que hacen falta según isOwner/canReadRoles
 │   ├── cotizacion-config.ts        # getCotizacionConfigData: settings + historial de fórmula de los 3 orígenes
 │   ├── flujos.ts                   # getFlujosData: estados + transiciones + requisitos + tipos de documento + conteos + duraciones
-│   ├── flujos-audit.ts             # getFlujosAudit: las 9 acciones de configuración del flujo, desde audit_logs
+│   ├── flujos-audit.ts             # getFlujosAudit: las 10 acciones de configuración del flujo, desde audit_logs
 │   ├── state-config-permissions.ts # canConfigStates + el gate de las server actions
 │   ├── exchange-rates.ts           # getExchangeRates (cache): el tipo de cambio para el topbar
 │   ├── roles.ts                    # getRolesAdminData: roles + catálogo de permisos + dominancia
@@ -84,7 +85,7 @@ configuracion/
 │   ├── form-helpers.ts             # num()/s(): parseo de FormData compartido por las actions
 │   ├── role-actions.ts             # createRole/updateRole/deleteRole/setRolePermissions (4 de las 6 RPC del RBAC)
 │   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen, updateVisitedTtl, updateCompanyInfo
-│   ├── vehicle-state-actions.ts    # CRUD de vehicle_states/vehicle_state_transitions
+│   ├── vehicle-state-actions.ts    # CRUD de vehicle_states/vehicle_state_transitions + reorderStates (arrastre)
 │   ├── formula-actions.ts          # saveFormulaDraft/publishFormulaDraft/revertFormulaVersion — escriben quote_formula_versions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
 │   ├── transport-actions.ts        # CRUD de transport_routes/transport_rates (payloads tipados)
@@ -160,7 +161,7 @@ admin **entra en solo lectura** — antes `requireRole('owner')` lo rebotaba al
 panel sin explicación. Llama `getFlujosData()` + `getFlujosAudit()` y monta
 `FlujosScreen`, que arma el modelo con `lib/flow-model.ts` (puro, testeado).
 
-Las ocho actions originales **pasan por RPC `SECURITY DEFINER`**, no por
+Las nueve actions **pasan por RPC `SECURITY DEFINER`**, no por
 PostgREST: la policy `"audit_logs: nadie inserta directo"` hace imposible
 auditar desde una server action, así que mutación y fila de auditoría viven
 juntas en la misma transacción SQL. Todas revalidan **`('/', 'layout')`**
@@ -171,6 +172,35 @@ una fase dejaba el nombre viejo en el tablero y en Medición.
 `update_vehicle_state` acepta un `updated_at` esperado y aborta con `40001` si
 no coincide: es el bloqueo optimista que evita que una pestaña vieja pise, con
 su `onBlur`, lo que otra acaba de guardar.
+
+**Reordenar es su propia RPC, y su «esperado» es la lista entera.**
+`reorderStates()` → `reorder_vehicle_states(p_ids, p_expected_updated_at)`
+(`20260915140000`): un arrastre es UN acto, así que es una llamada, una
+transacción y **una** fila de auditoría (`state_order_updated`, sin `target_id`
+— el sujeto es la lista, no una fase). Hacerlo con N `update_vehicle_state`
+serían N filas de auditoría por gesto, y el `limit 40` de `getFlujosAudit()`
+haría que un solo arrastre de la cadena se comiera casi la mitad del historial
+visible.
+
+Tres cosas que hay que saber antes de tocarla:
+
+- **Permuta los `sort_order` que los ids ya ocupan; no renumera a 0..N-1.** La
+  pantalla arrastra **uno** de los tres grupos de `buildFlowModel()`, pero los
+  tres comparten una sola secuencia y están entrelazados («Subasta perdida»
+  vive en 35, entre las fases 34 y 36 de la cadena; «Cancelado» en 999 es un
+  centinela de «siempre al final»). Renumerar el grupo arrastrado movería en
+  silencio a todo lo que nadie tocó.
+- **Una lista parcial es el caso normal**, no un error: el contrato es «permutá
+  exactamente estos ids entre sus propios huecos». Se rechazan ids repetidos
+  (`23514`) e inexistentes (`23503`); menos de dos ids es un no-op.
+- **`p_expected_updated_at` es el máximo `updated_at` de las filas
+  reordenadas** (`expectedListVersion()` de `lib/state-reorder`), y el
+  `FOR UPDATE ORDER BY id` de adentro es lo que lo hace sano: sin él, dos
+  arrastres simultáneos pasan los dos el chequeo y sus UPDATE se intercalan.
+
+`lib/state-reorder.ts` es el mismo cálculo en puro, para repintar al soltar sin
+esperar al servidor; `state-reorder.sql-parity.test.ts` fija los dos contra el
+catálogo para que no puedan divergir. Ver `docs/DECISIONES.md` (2026-09-15).
 
 **`updateStateClientVisibility` es la excepción**: escribe directo a
 `vehicle_states` (`is_client_visible`, `client_label`, `client_description`)

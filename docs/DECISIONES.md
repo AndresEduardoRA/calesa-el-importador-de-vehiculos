@@ -4127,3 +4127,177 @@ guía siempre; ficha de asesor solo si además es `advisor`), y el
 `hint` de la pantalla aclara que `handle`/cargo/WhatsApp siguen siendo
 SQL manual (ver `docs/web-publica.md`) — este toggle no los reemplaza,
 solo agrega el que faltaba para `is_public_profile`.
+
+## 2026-09-15 — Reordenar fases por arrastre: una RPC que permuta huecos, un candado de lista y una sola fila de auditoría
+
+**Problema**: `sort_order` de `vehicle_states` se escribía sólo por
+`update_vehicle_state`, que edita UNA fila, la audita y valida
+`p_expected_updated_at` contra el `updated_at` de ESA fila. Arrastrar una fase
+entre 24 mueve muchas a la vez: con esa RPC serían N llamadas, N transacciones,
+N filas de auditoría por UN gesto, y N ventanas para que otro escriba en el
+medio.
+
+Se agrega `reorder_vehicle_states(p_ids uuid[], p_expected_updated_at
+timestamptz)` (`20260915140000`) más el valor de enum `state_order_updated`
+(`20260915130000`, en archivo aparte por el 55P04 de `ALTER TYPE … ADD VALUE`).
+Esto es sólo el camino de escritura y su verificación: la UI de arrastre de
+`/configuracion/flujos` no se tocó.
+
+### Una RPC nueva, no N llamadas a la que ya existe
+
+Lo que había no alcanza, y no por volumen sino por semántica: el bloqueo
+optimista por fila responde «¿cambió esta fase?», y la pregunta de un arrastre
+es «¿cambió la LISTA?». Las dos son distintas — un reordenamiento ajeno puede
+dejar intacta la fila que yo estoy mirando y aun así invalidar por completo el
+orden que arrastré.
+
+### El arrastre NO renumera a 0,1,2… ni reparte huecos nuevos: permuta los que ya ocupa
+
+La pregunta estaba planteada como «renumerar o conservar los huecos de 10 en 10
+que genera `nextSortOrder`», y la respuesta es una tercera: los ids reciben, en
+el orden pedido, **los mismos `sort_order` que ese conjunto ya ocupaba**.
+Conserva los huecos, pero no por estética — por los datos reales:
+
+- `buildFlowModel()` parte los 24 estados en **tres grupos** (cadena =
+  `is_active ∧ ¬is_final`, salidas = `is_active ∧ is_final`, jubilados =
+  `¬is_active`) y la pantalla arrastra **uno** de ellos. Pero los tres comparten
+  **una sola secuencia** de `sort_order` y están **entrelazados**: «Subasta
+  perdida» (salida) vive en 35, entre las fases 34 y 36 de la cadena; los
+  jubilados están en 40, 50 y 60, en medio de la cadena; «Cancelado» está en
+  999, que es un centinela de «siempre al final». Renumerar a 0..N-1 el grupo
+  arrastrado empujaría fuera de lugar, en silencio, a todo lo que nadie tocó, y
+  borraría el significado del 999.
+- `is_logistics_phase` es además una banda **contigua** (30..85) dentro de esa
+  misma secuencia: es lo que `/logistica` usa como "la cadena". Renumerar un
+  subconjunto la parte.
+- Una permutación no puede crear un empate que no existiera ya. Es el mismo
+  argumento que hace seguro al swap de `swap_document_type_sort_order`,
+  extendido de 2 filas a N.
+
+**El índice único se verificó, no se supuso**: `sort_order` NO lo tiene (el
+catálogo sólo trae `vehicle_states_pkey` y `vehicle_states_name_key`), así que
+no hace falta el baile de dos pasadas con offset negativo que necesitaría una
+tabla con UNIQUE sobre la columna de orden. Permutando un multiconjunto tampoco
+haría falta: ningún valor nuevo entra en juego.
+
+**Empates preexistentes**: si dos fases arrastradas ya comparten número, la
+permutación les devuelve el mismo par y su orden relativo sigue sin definirse.
+Es deliberado — inventar un valor intermedio para desempatarlas podría pisar el
+de una fase que nadie arrastró, creando un empate nuevo. El empate lo denuncia
+la franja «Revisar» (`flow-model.ts`, check `orden-duplicado`) y se arregla con
+el campo numérico «Orden» del inspector, que por esto no es un resto del pasado
+sino la salida de emergencia del arrastre.
+
+### Lista incompleta: es el caso normal, no un error
+
+Exigir los 24 ids rompería la propia pantalla, que arrastra dentro de un grupo.
+El contrato es «permutá exactamente estos ids entre sus propios huecos», bien
+definido para cualquier subconjunto y que no toca ninguna fila de afuera. Lo que
+sí se rechaza: ids repetidos (23514 — no definen una permutación: una fase se
+quedaría sin lugar y otra ocuparía dos) y un id que no es una fase (23503,
+nombrándolo). Menos de dos ids es un no-op silencioso.
+
+**«Un id de otro flujo» no se chequea, y es a propósito**: no existe ninguna
+columna que particione las fases en flujos, así que ese chequeo sería inventar
+una regla que el esquema no tiene. Mezclar ids de dos grupos no corrompe nada
+—sigue siendo una permutación del multiconjunto— y la UI nunca lo hace.
+
+**Fases jubiladas o finales**: entran si el llamante las manda. No se filtra por
+`is_active`, porque los jubilados son un grupo visible y ordenable de la
+pantalla (§E.1) y filtrarlos acá descartaría en silencio ids que el llamante
+mandó, que es la peor de las dos opciones.
+
+### Auditoría: UNA fila, con un verbo propio
+
+Un arrastre es un acto del usuario, no 24 — pero la decisión se tomó mirando
+para qué se usa la auditoría de fases, que son dos consumidores concretos:
+
+1. `/actividad`, que hace un diff campo-por-campo con `changedKeys()`.
+2. `getFlujosAudit()`, el «Historial de cambios» de `/configuracion/flujos`,
+   **con `limit 40`**.
+
+Ese `limit 40` es lo que decide: un solo arrastre de la cadena (17 fases)
+consumiría 17 de las 40 filas visibles, y dos arrastres seguidos dejarían fuera
+de la pantalla el historial de todo lo demás. La auditoría de fases existe para
+responder «quién cambió qué en el flujo» —el vacío de `flow-history.tsx` ya
+promete «renombres, **reordenes**, transiciones y requisitos»— y 17 filas que
+dicen cada una «un número cambió» responden eso peor que una que trae el orden
+entero de antes y de después.
+
+- **Verbo propio `state_order_updated`, no el `state_updated` existente.** El
+  precedente de ese mismo día (`20260915100000`) argumenta lo contrario para
+  `document_types` —jubilar y reordenar reusan `document_type_updated`— y no se
+  extiende acá por una diferencia de forma: `swap_document_type_sort_order` mueve
+  dos filas nombradas y audita una por cada una, con su `target_id` y su `name`;
+  un arrastre entre 24 fases no tiene fila protagonista. Reusar `state_updated`
+  obligaría a elegir un `target_id` arbitrario entre las 17 que se movieron —una
+  mentira— o a dejarlo NULL dentro de un verbo que en todo el resto del sistema
+  significa «esta fase concreta cambió», y `subjectOf()` de `flow-history.tsx`
+  lee `new_data.name` justamente para titular la fila con esa fase. El
+  precedente real es `quote_constants_updated`: un acto sobre una configuración
+  entera, con `target_table` pero sin `target_id`.
+- **Termina en `_updated` a propósito**: `changedKeys()` exige ese sufijo para
+  calcular el diff, la misma razón por la que renombrar es `state_updated` y no
+  un `state_renamed`. Con él, la fila se dibuja sola como «Orden de las fases:
+  <antes> → <después>» en las dos vistas.
+- **Guarda nombres, no uuids**, como el resto de las RPC de esta pantalla: la
+  fila se lee sin joins y sigue leyéndose igual después de que una fase se
+  renombre o se borre.
+- **Sin cambio real, sin fila**: soltar el ítem donde estaba no es un evento.
+
+### Concurrencia: el «esperado» es la lista, y el `FOR UPDATE` es lo que lo hace sano
+
+`p_expected_updated_at` es el **máximo `updated_at` de las filas que se
+reordenan**, tal como el cliente las vio. Cualquier escritura sobre cualquiera
+de ellas mueve ese máximo vía `trg_vehicle_states_upd`, así que un solo escalar
+cubre la lista entera y reusa el 40001 y la redacción del bloqueo optimista de
+una fila que ya existía. Es deliberadamente conservador: un renombre ajeno
+también invalida el arrastre, porque la lista que el cliente tiene en pantalla
+efectivamente quedó vieja.
+
+**El `FOR UPDATE` no es un extra.** Sin él el chequeo no sirve: dos arrastres
+simultáneos leen el mismo máximo, los dos pasan la comparación y sus UPDATE se
+intercalan, dejando un orden que no es ninguno de los dos pedidos. Con él, el
+segundo espera el commit del primero, relee un `updated_at` más nuevo y sale por
+40001 en vez de pisar. `ORDER BY id` (y no el orden de `p_ids`) es para que dos
+arrastres con conjuntos que se solapan tomen los candados en la misma secuencia
+y se serialicen en vez de abrazarse en un deadlock (40P01).
+
+**La redacción del 40001 importa funcionalmente**: `flujos-screen.tsx` hace
+`/cambió en otra pestaña/i.test(res.error)` para levantar el botón «Recargar».
+Un mensaje que no diga esa frase deja al usuario con el error y sin salida.
+
+### Gate
+
+`has_permission('logistics.state_config.write')` — exactamente la misma clave
+que `update_vehicle_state`, más el candado de afuera
+`denyUnlessCanConfigStates()` en la server action. Reordenar es editar una fase,
+así que no puede pedir ni más ni menos que editarla; en particular **no** es
+`logistics.catalog.write`, que es la del catálogo de documentos y hoy da el
+mismo resultado por caminos separados, no por diseño. Un `sql-parity` fija que
+las dos funciones sigan pidiendo la misma clave.
+
+`REVOKE ALL … FROM PUBLIC` **y** `FROM anon` explícitos antes de los GRANT: una
+función nueva nace con EXECUTE para `anon` por `pg_default_acl` (ver la deuda
+documentada en ESTADO.md y `20260914110000`).
+
+### Verificación
+
+`pnpm test` corre sin docker, así que el reordenamiento se testea como el resto
+del repo: una función pura (`lib/state-reorder.ts`, que además es el cálculo
+optimista que la futura UI de arrastre necesita para repintar al soltar) con sus
+tests, y un `state-reorder.sql-parity.test.ts` que fija esa función contra el
+cuerpo real de la RPC en el catálogo congelado — si divergen, la pantalla
+mostraría un orden y la base guardaría otro, la peor falla posible acá porque
+nadie la ve hasta que alguien recarga. Se comprobó que la red atrapa:
+reemplazando la RPC por una que renumera 1..N, 12 de los 16 asserts se ponen
+rojos.
+
+Además se ejercitó la RPC **contra la base local**, que es la única forma de
+probar la concurrencia de verdad: dos sesiones psql que dibujan la pantalla con
+el mismo `expected`, arrastran ambas sobre las mismas 6 fases y una commitea
+primero — la segunda se bloquea en el `FOR UPDATE`, sale por 40001 y hace
+rollback; el estado final es exactamente el orden de la primera, con **una** fila
+de auditoría y ninguna de la segunda. Se verificó también que las filas de otros
+grupos (35, 40, 50, 60, 130, 999) no se movieron, y los rechazos 23514 / 23503 /
+42501 / cuenta bloqueada / 40001 por `expected` viejo.

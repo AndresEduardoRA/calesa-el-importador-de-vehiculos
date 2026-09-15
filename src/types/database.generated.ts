@@ -7249,6 +7249,10 @@ export type Database = {
         Args: { p_id: string; p_name: string }
         Returns: undefined
       }
+      reorder_vehicle_states: {
+        Args: { p_expected_updated_at?: string; p_ids: string[] }
+        Returns: undefined
+      }
       reply_target_in_conversation: {
         Args: { p_conversation_id: string; p_reply_to_message_id: string }
         Returns: boolean
@@ -7567,6 +7571,7 @@ export type Database = {
         | 'state_requirement_deleted'
         | 'document_type_updated'
         | 'document_type_created'
+        | 'state_order_updated'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -7823,6 +7828,7 @@ export const Constants = {
         'state_requirement_deleted',
         'document_type_updated',
         'document_type_created',
+        'state_order_updated',
       ],
       notification_type: [
         'auction_ended',
