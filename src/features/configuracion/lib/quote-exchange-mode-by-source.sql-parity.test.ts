@@ -14,14 +14,17 @@ import { EXCHANGE_MODES_BY_SOURCE, type ExchangeMode } from './quote-settings'
  * `app_settings` (`app_settings_exchange_mode_{usa,china,office}_chk`,
  * `20260909010000_quote_exchange_mode_by_source.sql`).
  *
- * China es el caso con riesgo real: sólo admite `blue`/`unified` porque no
- * existe una línea "oficial" distinta que mostrar
- * (`total_usd_blue === total_usd` siempre, ver `china/lib/build-quote-china.ts`).
- * Si alguien agrega `'official'` al array de TypeScript sin tocar el CHECK, la
- * UI ofrecería una opción que la base rechaza al guardar; si alguien lo
- * relaja en SQL sin tocar TypeScript, el ⚙ seguiría sin ofrecerlo pero un
- * `PATCH` directo (o un admin bypaseando la RPC) podría dejar un default de
- * China en un modo que ninguna pantalla sabe mostrar.
+ * China admite los cuatro desde 20260914130000 (antes sólo `blue`/`unified`:
+ * `total_usd_blue === total_usd` sigue siendo cierto siempre —
+ * `china/lib/build-quote-china.ts` no cambió— pero `chinaNominalTotalUsd`
+ * deriva un total "oficial" real desde `china_snapshot`, así que `official`/
+ * `both` ya tienen algo que mostrar). El riesgo que este test cierra sigue
+ * siendo el mismo en cualquier dirección: si alguien agrega un modo al array
+ * de TypeScript sin tocar el CHECK correspondiente, la UI ofrecería una
+ * opción que la base rechaza al guardar; si alguien lo relaja en SQL sin
+ * tocar TypeScript, el ⚙ seguiría sin ofrecerlo pero un `PATCH` directo (o un
+ * admin bypaseando la RPC) podría dejar un default en un modo que ninguna
+ * pantalla sabe mostrar.
  *
  * No necesita una base de datos levantada: lee el catálogo congelado en
  * `test/sql-parity/schema-snapshot.json` — ver la cabecera de

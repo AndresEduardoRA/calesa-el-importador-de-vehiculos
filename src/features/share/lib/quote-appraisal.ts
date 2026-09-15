@@ -82,11 +82,18 @@ export type QuoteAppraisalData = {
 
   totalUsdBlue: number
   /**
-   * `null` cuando el origen NO tiene un total "oficial" separado (China y
-   * Oficina). Es además la única señal que la tarjeta necesita para decidir
-   * qué totales pinta: antes había un `isChina: boolean` al lado que decía
-   * exactamente lo mismo con nombre de país, y se borró al aparecer un tercer
-   * origen que también carece de total oficial.
+   * `null` cuando el origen NO tiene un total "oficial" separado (hoy, sólo
+   * Oficina: precio cerrado, sin un USD oficial distinto del acordado). Es
+   * además la única señal que la tarjeta necesita para decidir qué totales
+   * pinta: antes había un `isChina: boolean` al lado que decía lo mismo con
+   * nombre de país, y se borró al aparecer un tercer origen sin total
+   * oficial.
+   *
+   * China SÍ lo tiene (derivado de `china_snapshot`, nunca `null` para una
+   * cotización escrita por el motor — ver `chinaNominalTotalUsd`): antes no
+   * había una lectura "oficial" distinta del paralelo que mostrar, ahora hay
+   * un número real y `EXCHANGE_MODES_BY_SOURCE.china` ofrece `'official'`/
+   * `'both'` para mostrarlo.
    */
   totalUsdOfficial: number | null
   totalBob: number

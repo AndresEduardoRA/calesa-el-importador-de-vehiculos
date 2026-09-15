@@ -558,12 +558,19 @@ convierte a qué tipo de cambio.
 
 Al lado del selector de tipo de cambio de la vista previa,
 `FormulaExchangeLegend` explica los cuatro modos (`official`/`blue`/`unified`/
-`both`) con el monto real de cada uno, que «unificado» no es una tasa nueva
-—reutiliza `blue_dollar`/`computed_total_usd_blue`, por eso oficial y paralelo
-coinciden en pantalla—, y que el total en bolivianos guardado es **el mismo en
-los cuatro**. En USA suma el efecto de la cuenta especial (entra a la base de
-la comisión por giro y a los costos al paralelo, nunca al CIF); en China
-explica por qué no hay selector.
+`both`, los mismos cuatro en USA y en China desde `20260914130000`) con el
+monto real de cada uno, que «unificado» no es una tasa nueva —reutiliza
+`blue_dollar`/`computed_total_usd_blue`, por eso oficial y paralelo coinciden
+en pantalla—, y que el total en bolivianos guardado es el mismo en los cuatro
+**en USA**. En China esa invariancia sólo vale entre `official`/`blue`/`both`:
+`unified` coacciona el dólar oficial al paralelo antes de que llegue al motor
+(`use-china-quote.ts`), así que sí mueve `computed_total_bob` frente a los
+otros tres — la leyenda lo aclara en vez de afirmar la invariancia para los
+cuatro. En USA suma el efecto de la cuenta especial (entra a la base de la
+comisión por giro y a los costos al paralelo, nunca al CIF); en China explica
+en cambio por qué el total oficial (`chinaNominalTotalUsd`, derivado de
+`china_snapshot`) es un número real y distinto del paralelo, y no el mismo
+paralelo con la etiqueta cambiada.
 
 El header (arriba de la grilla) tiene el badge verde de versión publicada, un
 badge ámbar con el conteo de cambios sin publicar (sólo si hay), y

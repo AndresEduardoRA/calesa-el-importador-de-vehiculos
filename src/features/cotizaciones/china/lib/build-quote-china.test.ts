@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  chinaNominalTotalUsd,
   chinaQuoteRow,
   computeChinaQuote,
   type ChinaInputs,
@@ -58,5 +59,42 @@ describe('chinaQuoteRow — exchange_mode', () => {
     const computed = computeChinaQuote(BASE_INPUTS)
     const row = chinaQuoteRow(BASE_INPUTS, computed)
     expect(row.exchange_mode).toBeNull()
+  })
+})
+
+describe('chinaNominalTotalUsd — el total "oficial" derivado', () => {
+  it('la brecha contra el paralelo (total_usd) es exactamente policy_usd * (1 - oficial/paralelo)', () => {
+    const computed = computeChinaQuote(BASE_INPUTS)
+    const nominal = chinaNominalTotalUsd(
+      computed.snapshot as unknown as Record<string, unknown>,
+    )
+    const expectedGap =
+      computed.snapshot.policy_usd *
+      (1 - BASE_INPUTS.official_dollar / BASE_INPUTS.blue_dollar)
+
+    expect(nominal - computed.snapshot.total_usd).toBeCloseTo(expectedGap, 6)
+  })
+
+  it('es la suma llana de los ocho componentes en dólares del snapshot', () => {
+    const computed = computeChinaQuote(BASE_INPUTS)
+    const s = computed.snapshot
+    const expected =
+      s.purchase_china +
+      s.export_docs +
+      s.transfer +
+      s.crane +
+      s.transport +
+      s.logistics_commission +
+      s.entry_docs +
+      s.policy_usd
+
+    expect(
+      chinaNominalTotalUsd(s as unknown as Record<string, unknown>),
+    ).toBeCloseTo(expected, 6)
+  })
+
+  it('da 0 si al snapshot le faltan los campos (ej. filas sembradas a mano)', () => {
+    expect(chinaNominalTotalUsd({ export_docs: 1500, crane: 1000 })).toBe(2500)
+    expect(chinaNominalTotalUsd(null)).toBe(0)
   })
 })

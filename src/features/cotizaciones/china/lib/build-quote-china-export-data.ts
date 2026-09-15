@@ -6,6 +6,7 @@ import type {
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import { snapNum } from '../../list/components/quote-item/utils'
 import { formatAdvisorName } from '../../utils'
+import { chinaNominalTotalUsd } from './build-quote-china'
 
 /**
  * Convierte un `china_snapshot` (jsonb) al formato de `QuoteExportCard`.
@@ -131,6 +132,12 @@ export function buildChinaExportData(params: {
     asesor: formatAdvisorName(params.asesor, 'first-two-initials'),
     groups,
     totalUsd,
+    // Derivado del mismo `s`, no guardado (ver `chinaNominalTotalUsd`): el
+    // render (`client-quote-result-image.tsx`) sólo lo usa cuando
+    // `exchangeMode === 'official'` (`d.totalUsdOfficial ?? d.totalUsd`); se
+    // computa siempre igual, sin condicionarlo acá, mismo criterio que
+    // `totalUsd`.
+    totalUsdOfficial: chinaNominalTotalUsd(s),
     totalBob,
     exchangeMode: params.exchangeMode,
     showBob: params.showBob,

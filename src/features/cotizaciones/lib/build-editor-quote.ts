@@ -1,5 +1,6 @@
 import type { EditorQuote } from '@/features/share/editor/types'
 import type { QuoteForShare } from '@/features/cotizaciones/queries/quote-for-share'
+import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
 import type { ImportSource } from '@/types/database'
 
 /** El orden lo define el usuario en el catálogo; PostgREST no ordena embeds
@@ -65,10 +66,17 @@ export function buildEditorQuote(quote: QuoteForShare): EditorQuote {
 
   // Mismo criterio que el arte social y las listas: solo el modo "official"
   // muestra el total al cambio oficial; "blue" y "both" usan el paralelo.
-  // En Oficina los dos son el mismo número (ver `computeOfficeQuote`).
+  // En Oficina los dos son el mismo número (ver `computeOfficeQuote`). En
+  // China `computed_total_usd` guarda el PARALELO (el motor arma `total_bob`
+  // y recién después divide por el paralelo, nunca suma dólares), así que el
+  // total oficial real sale de `china_snapshot` (`chinaNominalTotalUsd`) y no
+  // de esa columna — usarla acá pintaría el mismo número que "blue" bajo la
+  // etiqueta "Oficial".
   const totalUsd =
     (quote.exchange_mode ?? 'both') === 'official'
-      ? quote.computed_total_usd
+      ? source === 'china'
+        ? chinaNominalTotalUsd(quote.china_snapshot)
+        : quote.computed_total_usd
       : quote.computed_total_usd_blue
 
   return {

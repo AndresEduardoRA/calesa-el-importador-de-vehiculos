@@ -76,15 +76,21 @@ export type ExchangeMode = (typeof EXCHANGE_MODE_VALUES)[number]
 /**
  * Qué modos tienen una LECTURA VÁLIDA en cada origen.
  *
- * CHINA SOLO TIENE DOS, y no es una limitación de la UI. `computeChinaQuote`
- * arma primero el total en bolivianos y recién después lo divide por el
- * paralelo (`china/lib/build-quote-china.ts`), así que
- * `total_usd_blue === total_usd` siempre: no existe una línea "oficial"
- * distinta que mostrar. `official` pintaría el número del paralelo con la
- * etiqueta equivocada, y `both` —que promete dos líneas— degeneraría en
- * "paralelo + Bs", justo lo que ya hace el checkbox «Ver total Bs». Lo que sí
- * decide el modo en China es si la cotización reconoce dos dólares o uno: con
- * `unified` el wizard deshabilita el dólar oficial y relabela el paralelo.
+ * CHINA TIENE LOS CUATRO desde que existe un total "oficial" derivable: el
+ * motor (`computeChinaQuote`, `china/lib/build-quote-china.ts`) arma primero
+ * el total en bolivianos y recién después lo divide por el paralelo —
+ * `total_usd_blue === total_usd` sigue siendo cierto siempre, esa columna
+ * sigue siendo el paralelo — pero `china_snapshot` guarda los ocho
+ * componentes en dólares (`purchase_china`, `export_docs`, `transfer`,
+ * `crane`, `transport`, `logistics_commission`, `entry_docs`, `policy_usd`)
+ * y sumarlos da un total "oficial" real, distinto del paralelo por la
+ * póliza (el único tramo pagado al TC oficial): ver
+ * `chinaNominalTotalUsd` en `china/lib/build-quote-china.ts`. `official` y
+ * `both` pasaron de "no tienen nada que mostrar" a "se derivan en
+ * presentación, sin tocar ninguna columna". Lo que ya decidía el modo en
+ * China antes de esto sigue igual: con `unified` el wizard deshabilita el
+ * dólar oficial (lo coacciona al paralelo, ver `use-china-quote.ts`) y
+ * relabela el paralelo.
  *
  * Es la fuente única de la que salen los segmentados del cotizador, los radios
  * del ⚙ y la vista previa de `/configuracion/cotizacion`, que antes armaban su
@@ -92,7 +98,11 @@ export type ExchangeMode = (typeof EXCHANGE_MODE_VALUES)[number]
  */
 export const EXCHANGE_MODES_BY_SOURCE = {
   usa: EXCHANGE_MODE_VALUES,
-  china: ['blue', 'unified'],
+  // 'blue'/'unified' primero: son los dos modos que ya tenía China antes de
+  // ganar 'official'/'both', y el orden decide el default (`[0]`, ver
+  // `defaultExchangeModeForSource`/`resolvePreviewControls`) y el orden del
+  // segmentado — agregar los dos nuevos al final no reordena los que ya había.
+  china: ['blue', 'unified', 'official', 'both'],
   office: EXCHANGE_MODE_VALUES,
 } as const satisfies Record<ImportSource, readonly ExchangeMode[]>
 

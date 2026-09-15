@@ -17,16 +17,24 @@ export type RateBasis = 'parallel' | 'official'
 /**
  * Cómo se expresa la columna de dólares del informe.
  *
- * - `nominal` — el monto en USD tal cual (USA, Oficina). La suma de los tramos
- *   es `computed_total_usd`.
- * - `parallel-equivalent` — el monto en Bs reexpresado al paralelo (China). El
- *   motor de China no arma su total sumando dólares: calcula `total_bob` y
- *   después `total_usd = total_bob / paralelo`, así que los montos nominales de
- *   sus tramos NO sumarían el total guardado.
+ * - `nominal` — el monto en USD tal cual. Para USA/Oficina la suma de los
+ *   tramos es siempre `computed_total_usd`, sin importar el modo. Para China
+ *   sólo se usa en modo `'official'`: ahí el monto es
+ *   `chinaNominalTotalUsd(china_snapshot)` (suma de los ocho componentes en
+ *   dólares del snapshot), el total "oficial" que China gana desde que ese
+ *   número se puede derivar retroactivamente (ver
+ *   `china/lib/build-quote-china.ts`).
+ * - `parallel-equivalent` — el monto en Bs reexpresado al paralelo. Es el
+ *   único que usa China fuera de `'official'` (`'blue'`/`'unified'`/`'both'`):
+ *   el motor de China no arma su total sumando dólares, calcula `total_bob` y
+ *   después `total_usd = total_bob / paralelo`, así que los montos nominales
+ *   de sus tramos NO sumarían ESE total.
  *
- * Reemplaza a la señal `totalUsdOfficial == null` de `QuoteAppraisalData`: dice
- * lo mismo (China y Oficina no tienen un total oficial separado) y además dice
- * cómo se expresa el dólar, sin inventar un número ni nombrar un país.
+ * Antes reemplazaba a la señal `totalUsdOfficial == null` de
+ * `QuoteAppraisalData` (China y Oficina no tenían un total oficial separado);
+ * desde que China lo tiene, la señal por origen ya no alcanza — `usdBasis`
+ * ahora puede variar POR COTIZACIÓN según su `exchangeMode` resuelto, no sólo
+ * por origen.
  */
 export type UsdBasis = 'nominal' | 'parallel-equivalent'
 

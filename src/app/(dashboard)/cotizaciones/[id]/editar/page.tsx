@@ -105,10 +105,13 @@ export default async function EditarCotizacionPage({
 
   // El valor PROPIO de la cotización se muestra tal cual, sin reescribirlo —
   // incluida una China vieja guardada en 'official'/'both' (deep-link previo
-  // a que `EXCHANGE_MODES_BY_SOURCE` existiera): es historia, no default, y
-  // el segmentado de China simplemente no la resalta. Sólo cuando NUNCA se
-  // guardó un modo propio (`NULL`) cae al default DE ESE ORIGEN — ya no al
-  // 'both' fijo de antes, que en China ni siquiera es una opción ofrecida.
+  // a que `EXCHANGE_MODES_BY_SOURCE` existiera, o de antes de
+  // 20260914130000, cuando China sólo admitía blue/unified): es historia, no
+  // default. Desde 20260914130000 el segmentado de China SÍ la resalta como
+  // cualquier otro modo válido (dejó de ser un valor fuera de su set de
+  // `options`) y además ahora tiene un total oficial real que mostrar (ver
+  // `chinaNominalTotalUsd`). Sólo cuando NUNCA se guardó un modo propio
+  // (`NULL`) cae al default DE ESE ORIGEN.
   const exchangeMode = settings
     ? (quote.exchange_mode ??
       defaultExchangeModeForSource(editSource, settings))

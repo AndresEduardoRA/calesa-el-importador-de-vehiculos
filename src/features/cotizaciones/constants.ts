@@ -59,7 +59,7 @@ export const EXCHANGE_MODE_LABEL: Record<string, string> = {
 /**
  * Opciones `{ value, label }` de un segmentado/radio para ese origen, en el
  * orden que declara `EXCHANGE_MODES_BY_SOURCE` — que es quien decide qué modos
- * significan algo en cada origen (China solo tiene dos; ver su docblock).
+ * significan algo en cada origen (ver su docblock).
  */
 export function exchangeModeOptions(
   source: ImportSource,

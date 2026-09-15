@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fmtUsd } from '@/lib/utils'
 import {
+  chinaNominalTotalUsd,
   computeChinaQuote,
   type ChinaInputs,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
@@ -48,7 +49,7 @@ describe('resolvePreviewControls', () => {
     expect(controls.specialAccountSupported).toBe(true)
   })
 
-  it('china: selector de 2 modos habilitado (blue/unified), sin cuenta especial', () => {
+  it('china: selector de 4 modos habilitado, default paralelo, sin cuenta especial', () => {
     const controls = resolvePreviewControls('china')
     expect(controls.exchangeMode.selectable).toBe(true)
     expect(controls.exchangeMode.default).toBe('blue')
@@ -57,11 +58,19 @@ describe('resolvePreviewControls', () => {
 })
 
 describe('chinaComputedForPreview', () => {
-  it('mapea los 3 totales de China a los campos computed_* de QuoteComputed', () => {
+  it('mapea el total oficial (derivado, no china.total_usd) y los otros dos totales de China a QuoteComputed', () => {
     const china = computeChinaQuote(CHINA_INPUTS)
     const preview = chinaComputedForPreview(china)
 
-    expect(preview.computed_total_usd).toBe(china.total_usd)
+    expect(preview.computed_total_usd).toBe(
+      chinaNominalTotalUsd(
+        china.snapshot as unknown as Record<string, unknown>,
+      ),
+    )
+    // El paralelo (`total_usd`) es un número distinto del oficial derivado:
+    // si acá se leyera `china.total_usd`, el modo "official" de la vista
+    // previa mostraría el paralelo mal etiquetado — el bug de este cambio.
+    expect(preview.computed_total_usd).not.toBe(china.total_usd)
     expect(preview.computed_total_usd_blue).toBe(china.total_usd_blue)
     expect(preview.computed_total_bob).toBe(china.total_bob)
   })

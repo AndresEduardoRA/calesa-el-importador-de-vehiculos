@@ -239,6 +239,49 @@ export function chinaInputsFromSnapshot(
   return out
 }
 
+/**
+ * Total "oficial" de una cotización China, DERIVADO en presentación —
+ * `computeChinaQuote` no lo arma (calcula `total_bob` y de ahí `total_usd`
+ * dividiendo por el paralelo, nunca sumando dólares), así que no existe una
+ * columna que lo guarde ni la va a haber: es la suma de los ocho componentes
+ * en dólares que `china_snapshot` ya guarda para toda cotización escrita por
+ * el motor (`purchase_china`, `export_docs`, `transfer`, `crane`,
+ * `transport`, `logistics_commission`, `entry_docs`, `policy_usd`).
+ *
+ * Identidad contra el paralelo (`total_usd` del snapshot): la brecha es
+ * exactamente `policy_usd * (1 - tc_oficial / tc_paralelo)` — la póliza es el
+ * único tramo que el motor paga al oficial en vez de al paralelo, así que es
+ * el único que diverge entre las dos formas de expresar el dólar. Ver el test
+ * que fija esta identidad en `build-quote-china.test.ts`.
+ *
+ * Devuelve `0` si al snapshot le faltan estos campos — no es una garantía de
+ * cotización inválida, es la señal de que el snapshot es anterior a este
+ * cálculo o no salió del motor (ej. las filas sembradas por
+ * `supabase/seed/06_comercial.sql`, que no llevan `purchase_china` ni
+ * `policy_usd`).
+ */
+export function chinaNominalTotalUsd(
+  snapshot: Record<string, unknown> | null | undefined,
+): number {
+  if (!snapshot) {
+    return 0
+  }
+  const num = (key: string): number => {
+    const v = snapshot[key]
+    return typeof v === 'number' && !Number.isNaN(v) ? v : 0
+  }
+  return round(
+    num('purchase_china') +
+      num('export_docs') +
+      num('transfer') +
+      num('crane') +
+      num('transport') +
+      num('logistics_commission') +
+      num('entry_docs') +
+      num('policy_usd'),
+  )
+}
+
 export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
   const poliza = computeQuote(toPolizaInputs(i))
 

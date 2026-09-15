@@ -3270,3 +3270,117 @@ motor).
 
 **Verificación**: `pnpm typecheck && pnpm run lint && pnpm build` en 0/0,
 `pnpm test` (978 tests) y `pnpm verify:formulas` en verde.
+
+## 2026-09-14 — China gana los modos "oficial" y "ambos": el total nominal se deriva, no se guarda
+
+**Deroga la entrada del 2026-09-09** ("China SÍ muestra selector de tipo de
+cambio, pero de sólo dos modos"), que fijó `blue`/`unified` porque en ese
+momento no existía una línea "oficial" distinta que mostrar: `total_usd_blue
+=== total_usd` siempre (`computeChinaQuote` arma primero el total en
+bolivianos y recién después lo divide por el paralelo,
+`china/lib/build-quote-china.ts`) — **eso sigue siendo cierto, no se tocó**.
+
+**Lo que cambió es que ese "no hay nada que mostrar" era falso.**
+`china_snapshot` guarda, para toda cotización escrita por el motor, los ocho
+componentes en dólares del cálculo: `purchase_china`, `export_docs`,
+`transfer`, `crane`, `transport`, `logistics_commission`, `entry_docs`,
+`policy_usd`. Sumarlos da un total "oficial" real y distinto del paralelo —
+`chinaNominalTotalUsd()` (`china/lib/build-quote-china.ts`). La identidad
+contra el paralelo (`total_usd` del snapshot) es exacta: la brecha es
+`policy_usd * (1 - tc_oficial / tc_paralelo)`, porque la póliza es el único
+tramo que el motor paga al TC oficial en vez de al paralelo — todos los
+demás componentes se pagan al mismo TC en las dos lecturas, así que no
+aportan brecha. Fijado con un test (`build-quote-china.test.ts`).
+
+**Es un número DERIVADO EN PRESENTACIÓN, no una columna.** No se agregó
+ninguna columna a `quotes` ni se backfilleó nada; `computed_total_bob`,
+`computed_total_usd` y `computed_total_usd_blue` no se tocaron —
+`log_quote_revision` sigue diffeando las mismas columnas de siempre y
+`get_vehicle_margin` sigue usando `computed_total_usd` (el paralelo) como
+línea base de `cost_variance_usd`, sin cambios.
+
+**La decisión de diseño** (`buildChinaAmounts` en
+`cotizaciones/lib/quote-appraisal-amounts.ts`, que fijaba `usdBasis:
+'parallel-equivalent'` siempre): pasa a depender del modo, pero sólo para el
+valor estricto `'official'` — no para `'both'`. Ese es el mismo criterio que
+ya usaba el resto de la app para un total "primario" antes de este cambio
+(`resolvePrimaryPrice`/`official` en `quote-card-vm.ts`, `showOfficial = mode
+=== 'official'` en `buildChinaExportData`/`client-quote-result-image.tsx`):
+`'both'` siempre mostró el paralelo como número primario y expone el oficial
+aparte (`totalUsdOfficial`) para quien quiera pintar los dos. Se eligió esta
+opción y no "usdBasis nominal siempre que el mode active un show oficial"
+porque es la que menos prosa falsa deja: mantiene un solo criterio
+(`=== 'official'`) en todos los lugares que ya lo usaban, en vez de
+inventar una regla nueva sólo para la barra apilada del informe de avalúo.
+Con esto, la barra sigue sumando exactamente el total que muestra en los dos
+casos (nominal cuando el modo resuelto de la cotización es `'official'`,
+paralelo en los otros tres).
+
+**Consumidores poblados** (todos con el mismo criterio: `computed_total_usd`
+sigue siendo el paralelo en la fila de `quotes`, nunca se lee como "el
+oficial" para China sin pasar por `chinaNominalTotalUsd`):
+`chinaComputedForPreview` (vista previa de `/configuracion/cotizacion`),
+`buildChinaAppraisalData`/`totalUsdOfficial` (ya no `null` — la señal
+`hasOfficialTotal` que ya leían `resumen-tab.tsx`/`quote-quick-drawer-body.tsx`
+empieza a activarse sola para China en modo oficial/ambos, sin tocar esa
+lógica), `resolveOfficialTotalUsd`/`resolvePrimaryPrice` en `quote-card-vm.ts`,
+`buildEditorQuote` (imagen para compartir) y `buildChinaExportData` (tarjeta
+exportable — `d.totalUsdOfficial ?? d.totalUsd` dejó de caer siempre al
+fallback).
+
+**Migración de una sola sentencia** sobre `app_settings_exchange_mode_china_chk`
+(`20260914130000`, `DROP CONSTRAINT` + `ADD CONSTRAINT` con los cuatro
+valores) — además se actualizó `update_quote_constants` en la misma
+migración para que su validación previa de `quote_exchange_mode_china` deje
+de rechazar `official`/`both`: sin eso el CHECK los admitiría pero la RPC
+seguiría devolviendo "Modo de cambio inválido para china" antes de llegar a
+la base, y el ⚙ no podría guardar el default nuevo. `EXCHANGE_MODES_BY_SOURCE.china`
+pasa a `['blue', 'unified', 'official', 'both']` — los dos que ya tenía
+primero (no reordena el default ni el segmentado existente), los dos nuevos
+al final.
+
+**Efecto colateral que se arregla solo**: las 10 filas China del seed local
+(`supabase/seed/06_comercial.sql`) están en `exchange_mode: 'official'` y
+hasta ahora pintaban el número del paralelo bajo la etiqueta "Oficial" (el
+bug que motivó este cambio). Con esto dejan de hacerlo — sin reescribir
+ninguna fila — pero **no muestran el número correcto**: ese seed no lleva
+`purchase_china` ni `policy_usd` en su `china_snapshot` (sólo
+`export_docs`/`crane`/`logistics_commission`/`entry_docs`, ver el INSERT en
+`06_comercial.sql`), así que `chinaNominalTotalUsd` da ~$4200 para las 10,
+muy por debajo del total real. Es un dato de seed incompleto desde antes de
+este cambio (nunca fue un snapshot real de motor), no una regresión de esta
+derivación — **se decidió no arreglar el seed** en este cambio y verificar la
+identidad con cotizaciones reales del motor (tests unitarios +
+`computeChinaQuote`) en vez de contra ese dato; arreglarlo queda pendiente
+como tarea de mantenimiento aparte si alguna vez se necesita ver el número
+correcto en local con datos sembrados.
+
+**Prosa corregida** (afirmaciones que dependían de "China sólo tiene dos
+modos" o "China no tiene total oficial"): el docblock de
+`EXCHANGE_MODES_BY_SOURCE`, el de
+`quote-exchange-mode-by-source.sql-parity.test.ts`, el de `UsdBasis`
+(`share/lib/quote-appraisal-amounts.ts`) y el de `totalUsdOfficial`
+(`share/lib/quote-appraisal.ts`), el de `resolvePrimaryPrice`
+(`quote-card-vm.ts`), el párrafo China de `formula-exchange-legend.tsx` y los
+comentarios de `quote-config-header.tsx` y de
+`cotizaciones/nuevo/page.tsx`/`cotizaciones/[id]/editar/page.tsx`.
+
+**El recuadro ámbar "Lo que NO cambia" de `formula-exchange-legend.tsx`**
+también se corrigió, mezclado con un hallazgo aparte: afirmaba que el total
+en bolivianos es idéntico en los cuatro modos, cosa que la entrada anterior
+(2026-09-09, "China: unified coacciona el dólar oficial...") ya había
+probado falsa para China en modo `unified` — ese modo coacciona
+`official_dollar` al paralelo ANTES de llegar al motor
+(`use-china-quote.ts`), así que sí mueve `computed_total_bob` frente a
+`official`/`blue`/`both` (que usan el oficial real). El recuadro ahora es
+condicional por origen: para USA sigue afirmando la invariancia (cierta:
+`UsaQuote` nunca coacciona `official_dollar` según el modo,
+`usa/components/quote/index.tsx` lee `state.official_dollar` tal cual); para
+China aclara que sólo `unified` es la excepción, y que el sandbox de esta
+vista previa no recalcula al cambiar de botón (es una demostración de qué
+línea se muestra, no una simulación de la coacción real del wizard).
+
+**Verificación**: `pnpm typecheck && pnpm run lint && pnpm build` en 0/0,
+`pnpm test` (982 tests) y `pnpm verify:formulas` en verde. `pnpm gen:types`
+no movió nada (el CHECK y el COMMENT no entran a los tipos generados);
+`pnpm gen:sql-snapshot` sí, por el CHECK nuevo.

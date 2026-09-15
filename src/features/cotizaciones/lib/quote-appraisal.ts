@@ -20,6 +20,7 @@ import type {
   QuoteAppraisalVehicle,
 } from '@/features/share/lib/quote-appraisal'
 import { buildAppraisalAmounts } from './quote-appraisal-amounts'
+import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
 
 // `QuoteDetail` vive en `types.ts` (junto a `QuoteWithLinks`, del que es
 // superset); se re-exporta aquí porque los builders son su consumidor principal.
@@ -280,7 +281,14 @@ export function buildChinaAppraisalData(
     amounts: buildAppraisalAmounts(quote, { exchangeMode: opts.exchangeMode }),
     totalUsdBlue:
       snapNum(cs, 'total_usd') ?? quote.computed_total_usd_blue ?? 0,
-    totalUsdOfficial: null,
+    // Derivado, no guardado (ver `chinaNominalTotalUsd`): China gana un total
+    // "oficial" real, distinto del paralelo por la póliza (el único tramo
+    // pagado al TC oficial). `0` cuando el snapshot no trae los ocho
+    // componentes (una fila anterior a este cálculo, o sembrada a mano) — no
+    // hay forma de distinguir eso de "de verdad no hay póliza", así que la
+    // tarjeta lo trata igual que cualquier otro `totalUsdOfficial` real; un
+    // `hasOfficialTotal` en `null` seguiría sin aplicar acá.
+    totalUsdOfficial: chinaNominalTotalUsd(cs),
     totalBob: snapNum(cs, 'total_bob') ?? quote.computed_total_bob ?? 0,
     totalBobOfficial: null,
     showBob: opts.showBob,

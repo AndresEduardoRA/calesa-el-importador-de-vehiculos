@@ -3,6 +3,7 @@ import {
   KIND_LABEL,
 } from '@/features/cotizaciones/constants'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
+import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import type { UserRole } from '@/types/database'
@@ -68,6 +69,23 @@ function sumBaseCosts(quote: QuoteDetail): number {
 }
 
 /**
+ * El total "oficial" en USD de una cotización, para cualquier origen.
+ *
+ * En USA/Oficina `computed_total_usd` YA ES ese número (el motor lo arma
+ * sumando dólares). En China esa columna guarda el paralelo
+ * (`total_usd_blue === total_usd` siempre, el motor arma `total_bob` y recién
+ * después divide por el paralelo) — el total oficial real se deriva de
+ * `china_snapshot` (`chinaNominalTotalUsd`, `china/lib/build-quote-china.ts`).
+ * Único lugar donde vive este `if`: `resolvePrimaryPrice` y `official` de
+ * abajo lo comparten para no poder divergir.
+ */
+function resolveOfficialTotalUsd(quote: QuoteDetail): number {
+  return quote.import_source === 'china'
+    ? chinaNominalTotalUsd(quote.china_snapshot)
+    : (quote.computed_total_usd ?? 0)
+}
+
+/**
  * El monto que "manda" en la card, resuelto una sola vez acá — antes la card
  * elegía entre 4 `computed_*` con un ternario propio (`quote-card.tsx:
  * 185-213`). Mismo fallback `?? 0` que ya usa `quote-appraisal.ts:194-197`
@@ -82,9 +100,9 @@ function sumBaseCosts(quote: QuoteDetail): number {
  * no hay un "Bs oficial" distinto que resolver en modo `official`: es el
  * mismo total que en `blue`/`unified`/`both`. Antes acá `amountBob` sólo se
  * mostraba en modo `both`, ignorando `show_bob` — eso dejaba a China (que
- * desde que el default es por origen nunca tiene `'both'`) sin Bs en la
- * tarjeta aunque `quote_show_bob_china` fuera `true`, mientras el drawer y el
- * export de esa misma cotización sí los mostraban.
+ * hasta 20260914130000 no tenía `'both'` como opción) sin Bs en la tarjeta
+ * aunque `quote_show_bob_china` fuera `true`, mientras el drawer y el export
+ * de esa misma cotización sí los mostraban.
  */
 function resolvePrimaryPrice(
   quote: QuoteDetail,
@@ -93,7 +111,7 @@ function resolvePrimaryPrice(
   const amountBob = quote.show_bob ? (quote.computed_total_bob ?? 0) : null
   if (resolvedExchangeMode === 'official') {
     return {
-      amountUsd: quote.computed_total_usd ?? 0,
+      amountUsd: resolveOfficialTotalUsd(quote),
       label: 'Oficial',
       amountBob,
     }
@@ -267,7 +285,7 @@ export function toQuoteCardVM(
     ctx.status !== 'invalid' &&
     (quote.kind === 'final' ? isAdminOrOwner : canDelete)
 
-  const official = quote.computed_total_usd ?? 0
+  const official = resolveOfficialTotalUsd(quote)
   const parallel = quote.computed_total_usd_blue ?? 0
 
   const actionKey = PRIMARY_ACTION_LABEL[level]

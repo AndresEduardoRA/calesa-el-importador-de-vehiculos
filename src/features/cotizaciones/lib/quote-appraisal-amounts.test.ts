@@ -12,6 +12,7 @@ import {
   type QuoteInputs,
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
 import { snapNum } from '@/features/cotizaciones/list/components/quote-item/utils'
+import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
 
 const BLUE = 12.6
@@ -217,6 +218,20 @@ describe('buildAppraisalAmounts — la suma de los tramos es el total', () => {
     const a = buildAppraisalAmounts(quote, OPTS)
     expect(sumTramosUsd(a.tramos)).toBe(a.totalUsd)
     expect(sumTramosBob(a.tramos)).toBe(a.totalBob)
+  })
+
+  it('China en modo "official": usdBasis pasa a nominal y los tramos suman el total oficial, no el paralelo', () => {
+    const quote = chinaQuote()
+    const a = buildAppraisalAmounts(quote, { exchangeMode: 'official' })
+    expect(a.usdBasis).toBe('nominal')
+    expect(sumTramosUsd(a.tramos)).toBe(a.totalUsd)
+    // El total oficial (nominal) es purchase + origen + policy_usd — distinto
+    // del paralelo guardado en el snapshot, salvo que tc_oficial === tc_paralelo.
+    const nominal = chinaNominalTotalUsd(quote.china_snapshot)
+    expect(a.totalUsd).toBeCloseTo(nominal, 1)
+    expect(a.totalUsd).not.toBe(snapNum(quote.china_snapshot, 'total_usd'))
+    // El Bs no se mueve con el modo: sigue siendo el mismo total guardado.
+    expect(a.totalBob).toBe(snapNum(quote.china_snapshot, 'total_bob'))
   })
 
   it('Oficina: el tramo único es el total', () => {

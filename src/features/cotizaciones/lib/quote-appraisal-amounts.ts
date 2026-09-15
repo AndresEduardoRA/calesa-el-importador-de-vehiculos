@@ -1,5 +1,6 @@
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import { officeDisplayRate } from '@/features/cotizaciones/office/lib/build-quote-office'
+import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
 import { snapNum } from '@/features/cotizaciones/list/components/quote-item/utils'
 import type {
   AppraisalAmountLine,
@@ -339,13 +340,28 @@ function buildUsaAmounts(
  * Impuestos y póliza vienen **fusionados** en `policy_usd`: el snapshot no
  * guarda el desglose, así que no se pueden separar en dos tramos.
  *
- * `usdBasis: 'parallel-equivalent'` porque el motor no arma el total en dólares
- * sumando: calcula `total_bob` y después `total_usd = total_bob / paralelo`.
- * Con los montos nominales la columna USD no sumaría el total guardado.
+ * `usdBasis` depende del modo, y es la única derivación de esta tabla que lo
+ * hace (USA y Oficina son siempre `'nominal'` sin mirar `exchangeMode`,
+ * porque para esos dos orígenes el nominal YA ES el total oficial — no hay
+ * una segunda lectura en dólares que el modo pueda activar).
+ *
+ * China sí tiene dos lecturas genuinamente distintas: el motor no arma el
+ * total en dólares sumando (calcula `total_bob` y después `total_usd =
+ * total_bob / paralelo` — con los montos nominales la columna USD no sumaría
+ * el total guardado), pero `chinaNominalTotalUsd` sí puede sumarlos porque
+ * tiene los ocho componentes del snapshot. En modo `'official'` la tabla
+ * tiene que mostrar ESE número (para que el informe no diga "Oficial" y
+ * pinte el paralelo, el bug que motivó este cambio), así que ahí `usdBasis`
+ * pasa a `'nominal'` y los tramos usan el monto crudo en vez de reexpresarlo
+ * al paralelo. `'blue'`/`'unified'`/`'both'` no lo activan: mismo criterio
+ * que el resto de la app para un total "primario" (`resolvePrimaryPrice` en
+ * `quote-card-vm.ts`, `buildChinaExportData` con su `showOfficial = mode ===
+ * 'official'`) — `'both'` muestra el oficial como un segundo número aparte
+ * (`totalUsdOfficial`), no como el total de ESTA barra.
  */
 function buildChinaAmounts(
   quote: QuoteDetail,
-  _opts: BuildAmountsOpts,
+  opts: BuildAmountsOpts,
 ): AppraisalAmounts {
   const cs = quote.china_snapshot
   const constantsUsed =
@@ -405,15 +421,18 @@ function buildChinaAmounts(
     },
   ]
 
+  const isOfficialBasis = opts.exchangeMode === 'official'
+
   return finalize({
-    usdBasis: 'parallel-equivalent',
+    usdBasis: isOfficialBasis ? 'nominal' : 'parallel-equivalent',
     rates: {
       parallel: snapRate(cs, 'tc_paralelo', quote.blue_dollar),
       official: snapRate(cs, 'tc_oficial', quote.official_dollar),
     },
     drafts,
-    storedTotalUsd:
-      snapNum(cs, 'total_usd') > 0
+    storedTotalUsd: isOfficialBasis
+      ? chinaNominalTotalUsd(cs)
+      : snapNum(cs, 'total_usd') > 0
         ? snapNum(cs, 'total_usd')
         : (quote.computed_total_usd ?? 0),
     storedTotalBob:

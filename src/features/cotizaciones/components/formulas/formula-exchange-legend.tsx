@@ -25,13 +25,12 @@ export function FormulaExchangeLegend({
   exchangeMode: ExchangeMode
   specialAccountEnabled?: boolean
 }) {
-  // China sólo tiene lectura válida para dos de los cuatro modos: no existe
-  // una línea "oficial" distinta que mostrar ahí (`total_usd_blue ===
-  // total_usd` siempre, ver `china/lib/build-quote-china.ts`), así que
-  // `official`/`both` quedarían describiendo un número que el segmentado real
-  // ni siquiera ofrece elegir. `EXCHANGE_MODES_BY_SOURCE` es la misma fuente
-  // que arma ese segmentado (`quote-config-header.tsx`), así que esta lista y
-  // los botones de arriba nunca pueden mostrar conjuntos distintos.
+  // China tiene lectura válida en los cuatro modos. `EXCHANGE_MODES_BY_SOURCE`
+  // es la misma fuente que arma el segmentado real (`quote-config-header.tsx`),
+  // así que esta lista y los botones de arriba nunca pueden mostrar conjuntos
+  // distintos — hoy es un no-op para los dos orígenes (ambos ofrecen los
+  // cuatro), pero se deja explícito por si algún día alguno vuelve a tener
+  // menos.
   const validModes = new Set<ExchangeMode>(EXCHANGE_MODES_BY_SOURCE[source])
 
   return (
@@ -39,16 +38,16 @@ export function FormulaExchangeLegend({
       {source === 'china' && (
         <p className="text-(--color-ink-soft)">
           <span className="font-semibold">
-            China no distingue oficial de paralelo.
+            China: oficial y paralelo son números distintos.
           </span>{' '}
           El motor arma primero el total en bolivianos y recién después lo
-          divide por el paralelo, así que el total oficial y el paralelo son
-          literalmente el mismo número: no existe una línea «oficial» distinta
-          que mostrar, y por eso el selector de acá arriba —igual que el del
-          cotizador real— sólo ofrece los dos modos que sí cambian algo. Los dos
-          tipos de cambio actúan por debajo igual: se ven en el panel «Totales»,
-          en las dos patas del total en bolivianos. Tampoco hay cuenta especial:
-          es un input del motor de USA que en China no existe.
+          divide por el paralelo (así sale <em>Paralelo</em> acá abajo), pero el
+          total <em>Oficial</em> no es el mismo número relabeleado: es la suma
+          de los ocho componentes en dólares del cálculo (compra, gastos de
+          origen y la póliza), y difiere del paralelo justo por la póliza — es
+          el único tramo que se paga al TC oficial en vez de al paralelo.
+          Tampoco hay cuenta especial: es un input del motor de USA que en China
+          no existe.
         </p>
       )}
       <ul className="space-y-1.5">
@@ -87,11 +86,30 @@ export function FormulaExchangeLegend({
             'color-mix(in oklab, var(--color-amber) 8%, var(--color-card-bg))',
         }}
       >
-        <span className="font-semibold">Lo que NO cambia:</span> el total en
-        bolivianos que se guarda en la cotización es el mismo en los cuatro
-        modos — {fmtBob(computed.computed_total_bob)}. El modo sólo decide qué
-        línea en dólares se muestra en pantalla; ningún motor lo mira, y cambiar
-        de modo no recalcula nada.
+        {source === 'china' ? (
+          <>
+            <span className="font-semibold">
+              Lo que NO cambia (con un OJO):
+            </span>{' '}
+            entre <em>Oficial</em>, <em>Paralelo</em> y <em>Ambos</em> el total
+            en bolivianos es el mismo — {fmtBob(computed.computed_total_bob)}.{' '}
+            <em>Unificado</em> es la excepción real, no sólo de presentación: en
+            el cotizador de verdad coacciona el dólar oficial al paralelo antes
+            de que llegue al motor (ver use-china-quote.ts), así que ESE número
+            sí cambia frente a los otros tres para los mismos montos en dólares.
+            Este sandbox no recalcula al cambiar de botón (por eso el de acá
+            arriba no se mueve): es sólo una demostración de qué línea se
+            muestra, no una simulación de la coacción real.
+          </>
+        ) : (
+          <>
+            <span className="font-semibold">Lo que NO cambia:</span> el total en
+            bolivianos que se guarda en la cotización es el mismo en los cuatro
+            modos — {fmtBob(computed.computed_total_bob)}. El modo sólo decide
+            qué línea en dólares se muestra en pantalla; ningún motor lo mira, y
+            cambiar de modo no recalcula nada.
+          </>
+        )}
       </p>
 
       {specialAccountEnabled != null && (

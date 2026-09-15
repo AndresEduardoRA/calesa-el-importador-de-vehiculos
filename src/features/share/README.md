@@ -398,10 +398,15 @@ miniaturas, así que solo se monta el que toca.
   nombre parecido en dos features distintas a propósito, no duplicación.
   Detalle del contrato: **no hay un flag por origen**. `QuoteAppraisalData` tuvo
   un `isChina: boolean` que solo servía para decidir qué totales pinta la
-  tarjeta; se borró al aparecer un tercer origen que también carece de total
+  tarjeta; se borró al aparecer un tercer origen que también carecía de total
   oficial. La señal es **`totalUsdOfficial == null`** — "este origen no tiene un
-  total al cambio oficial separado", cierto para China y para Oficina. Así el
-  vocabulario de `cotizaciones` no se filtra dentro de `share`.
+  total al cambio oficial separado", cierto sólo para Oficina (precio cerrado,
+  sin un USD oficial distinto del acordado). China lo tiene desde
+  `20260914130000`: se deriva de `china_snapshot`
+  (`chinaNominalTotalUsd`, `cotizaciones/china/lib/build-quote-china.ts`) en vez
+  de salir de una columna, así que sigue sin filtrar vocabulario de
+  `cotizaciones` dentro de `share` — el productor resuelve el número, acá sólo
+  se lee el campo ya resuelto.
 - **`share/lib/quote-appraisal-amounts.ts`** es el mismo reparto una segunda
   vez, para el **informe de avalúo**: define `AppraisalTramo` /
   `AppraisalAmounts` / `AppraisalTaxBase` / `AppraisalAside` y las dos sumas
@@ -417,10 +422,14 @@ miniaturas, así que solo se monta el que toca.
     tipos.** `AppraisalAside` vive fuera de `tramos` (que es `readonly`) y su
     monto se llama **`asideUsd`, no `amountUsd`**: meterla en el arreglo deja de
     compilar en vez de sumar de más en silencio.
-  - `usdBasis` reemplaza acá a la señal `totalUsdOfficial == null` del párrafo
-    anterior: dice lo mismo y además dice **cómo** se expresa el dólar
-    (`nominal` en USA/Oficina, `parallel-equivalent` en China, que no arma su
-    total sumando dólares sino dividiendo el boliviano por el paralelo).
+  - `usdBasis` es la misma idea que la señal `totalUsdOfficial == null` del
+    párrafo anterior, pero puede variar **por cotización**, no sólo por
+    origen: dice **cómo** se expresa el dólar de la barra apilada — siempre
+    `nominal` en USA/Oficina; en China, `nominal` cuando el modo resuelto de
+    ESA cotización es `'official'` (el total oficial derivado) y
+    `parallel-equivalent` en los otros tres (el motor arma `total_bob` y
+    recién después divide por el paralelo, así que ahí los montos nominales
+    de los tramos no sumarían ese total).
 - **`@/components/ui/`**: `modal` (y `use-confirm`, que se apoya en él —
   confirmar antes de eliminar una plantilla), `date-time-picker`,
   `color-picker`, `segmented-control`.

@@ -2,21 +2,23 @@ import { fmtUsd } from '@/lib/utils'
 import { EXCHANGE_MODES_BY_SOURCE } from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { QuoteComputed } from '@/features/cotizaciones/usa/types'
-import type { ChinaComputed } from '@/features/cotizaciones/china/lib/build-quote-china'
+import {
+  chinaNominalTotalUsd,
+  type ChinaComputed,
+} from '@/features/cotizaciones/china/lib/build-quote-china'
 
 /**
  * Qué controles ofrecer en la vista previa "como la ve el cliente" (usada en
  * `/configuracion/cotizacion`), por origen.
  *
- * China no tiene un total "solo oficial" distinto del paralelo
- * (`total_usd_blue === total_usd` siempre — ver `computeChinaQuote` en
- * `build-quote-china.ts`), así que `official`/`both` no aplican — pero
- * `blue`/`unified` sí cambian algo real (el XCell "Dólar oficial" se
- * deshabilita en `unified`), y por eso el selector SÍ se muestra, igual que el
- * cotizador real desde que tiene su propio segmentado de dos opciones
- * (`quote-config-header.tsx`, `EXCHANGE_MODES_BY_SOURCE.china`). La cuenta
- * especial USA es un input real del motor de USA que no existe en el de
- * China.
+ * China ofrece los cuatro modos, igual que el cotizador real
+ * (`quote-config-header.tsx`, `EXCHANGE_MODES_BY_SOURCE.china`): el motor no
+ * arma un total oficial sumando dólares (`total_usd_blue === total_usd`
+ * siempre — ver `computeChinaQuote` en `build-quote-china.ts`), pero ese
+ * total SÍ existe derivado del snapshot (`chinaNominalTotalUsd`), y
+ * `chinaComputedForPreview` lo pone en `computed_total_usd` para que `'official'`
+ * muestre el número real y no el paralelo mal etiquetado. La cuenta especial
+ * USA es un input real del motor de USA que no existe en el de China.
  */
 export function resolvePreviewControls(source: 'usa' | 'china'): {
   exchangeMode: { default: ExchangeMode; selectable: boolean }
@@ -96,11 +98,21 @@ export function describeExchangeModes(
  * China) y le pisa solo los 4 campos que `QuoteTotalCard` muestra, con los
  * totales reales de China. China no tiene garantía de participación, así
  * que ese campo se fuerza a 0.
+ *
+ * `computed_total_usd` NO es `china.total_usd` (ese es el paralelo — ver
+ * `ChinaComputed`): es `chinaNominalTotalUsd(china.snapshot)`, el total
+ * oficial derivado. `QuoteTotalCard`/`describeExchangeModes` leen ese campo
+ * como "el total oficial" para cualquier origen, así que si acá se dejara el
+ * paralelo, el modo `'official'` de esta vista previa mostraría el mismo
+ * número que `'blue'` con la etiqueta cambiada — el bug que este cambio
+ * corrige en el resto de la app.
  */
 export function chinaComputedForPreview(china: ChinaComputed): QuoteComputed {
   return {
     ...china.poliza,
-    computed_total_usd: china.total_usd,
+    computed_total_usd: chinaNominalTotalUsd(
+      china.snapshot as unknown as Record<string, unknown>,
+    ),
     computed_total_usd_blue: china.total_usd_blue,
     computed_total_bob: china.total_bob,
     computed_participation_guarantee: 0,

@@ -70,10 +70,11 @@ export default async function NuevoPage({
       ? sp.source
       : 'usa'
 
-  // Se valida contra los modos del ORIGEN, no contra la lista entera: un
-  // `?source=china&exchange_mode=official` pide un modo que en China no tiene
-  // lectura (ver `EXCHANGE_MODES_BY_SOURCE`), así que se descarta y se cae al
-  // default, igual que con cualquier otro valor inválido del querystring.
+  // Se valida contra los modos del ORIGEN, no contra la lista entera: hoy los
+  // tres orígenes ofrecen los cuatro modos (ver `EXCHANGE_MODES_BY_SOURCE`),
+  // pero esto sigue vivo por si alguno vuelve a tener menos — un valor que el
+  // origen elegido no ofrece se descarta y cae al default, igual que
+  // cualquier otro valor inválido del querystring.
   const initialExchangeMode =
     sp.exchange_mode != null &&
     isExchangeModeForSource(initialSource, sp.exchange_mode)
