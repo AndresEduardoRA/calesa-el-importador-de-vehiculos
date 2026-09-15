@@ -1,18 +1,17 @@
 'use client'
 
 import { GripVertical, Pencil, Trash2 } from 'lucide-react'
-import { WEB_ARTICLE_CATEGORIES } from '@/features/configuracion/lib/web-articles-validation'
 import { cn } from '@/lib/utils'
-import type { AuthorOption } from '@/features/configuracion/queries/web-articles'
+import type {
+  AuthorOption,
+  CategoryOption,
+} from '@/features/configuracion/queries/web-articles'
 import type { WebArticle } from '@/types/database'
-
-const CATEGORY_LABELS = Object.fromEntries(
-  WEB_ARTICLE_CATEGORIES.map((c) => [c.value, c.label]),
-)
 
 export function ArticleList({
   articles,
   authorsById,
+  categoriesById,
   busyId,
   dragIndex,
   overIndex,
@@ -26,6 +25,7 @@ export function ArticleList({
 }: {
   articles: WebArticle[]
   authorsById: Record<string, AuthorOption>
+  categoriesById: Record<string, CategoryOption>
   busyId: string | null
   dragIndex: number | null
   overIndex: number | null
@@ -65,7 +65,8 @@ export function ArticleList({
             <div className="min-w-0 flex-1">
               <div className="mb-1 flex flex-wrap items-center gap-2">
                 <span className="badge">
-                  {CATEGORY_LABELS[article.category] ?? article.category}
+                  {categoriesById[article.category_id]?.label ??
+                    article.category_id}
                 </span>
                 {article.is_published ? (
                   <span className="badge badge-pine">Publicada</span>

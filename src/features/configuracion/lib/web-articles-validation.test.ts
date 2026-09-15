@@ -5,12 +5,14 @@ import {
   type WebArticleInput,
 } from './web-articles-validation'
 
+const GUIA_CATEGORY_ID = '11111111-1111-1111-1111-111111111111'
+
 function input(overrides: Partial<WebArticleInput> = {}): WebArticleInput {
   return {
     title: 'Cómo importar un vehículo desde Estados Unidos',
-    bodyMd:
-      'Un cuerpo de guía con suficiente contenido para pasar la validación.',
-    category: 'guia',
+    bodyHtml:
+      '<p>Un cuerpo de guía con suficiente contenido para pasar la validación.</p>',
+    categoryId: GUIA_CATEGORY_ID,
     excerpt: '',
     seoTitle: '',
     seoDescription: '',
@@ -33,7 +35,7 @@ describe('validateWebArticleInput', () => {
   })
 
   it('rechaza el cuerpo en blanco', () => {
-    const result = validateWebArticleInput(input({ bodyMd: '' }))
+    const result = validateWebArticleInput(input({ bodyHtml: '' }))
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.errors).toContain('El cuerpo no puede quedar vacío')
@@ -41,17 +43,15 @@ describe('validateWebArticleInput', () => {
   })
 
   it('rechaza el cuerpo con solo espacios', () => {
-    const result = validateWebArticleInput(input({ bodyMd: '   ' }))
+    const result = validateWebArticleInput(input({ bodyHtml: '   ' }))
     expect(result.ok).toBe(false)
   })
 
-  it('rechaza una categoría ajena a web_articles_category_chk', () => {
-    const result = validateWebArticleInput(input({ category: 'inventada' }))
+  it('rechaza una categoría vacía', () => {
+    const result = validateWebArticleInput(input({ categoryId: '' }))
     expect(result.ok).toBe(false)
     if (!result.ok) {
-      expect(result.errors).toContain(
-        'La categoría no es una de las permitidas',
-      )
+      expect(result.errors).toContain('La categoría es obligatoria')
     }
   })
 
@@ -71,7 +71,7 @@ describe('validateWebArticleInput', () => {
     const result = validateWebArticleInput(
       input({
         title: '  Título con espacios  ',
-        bodyMd: '  Cuerpo con espacios  ',
+        bodyHtml: '  Cuerpo con espacios  ',
         excerpt: '  bajada  ',
         seoTitle: '  título seo  ',
         seoDescription: '  descripción seo  ',
@@ -80,16 +80,24 @@ describe('validateWebArticleInput', () => {
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.data.title).toBe('Título con espacios')
-      expect(result.data.body_md).toBe('Cuerpo con espacios')
+      expect(result.data.body_html).toBe('Cuerpo con espacios')
       expect(result.data.excerpt).toBe('bajada')
       expect(result.data.seo_title).toBe('título seo')
       expect(result.data.seo_description).toBe('descripción seo')
     }
   })
 
+  it('conserva el category_id elegido', () => {
+    const result = validateWebArticleInput(input())
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.category_id).toBe(GUIA_CATEGORY_ID)
+    }
+  })
+
   it('calcula reading_minutes a partir del cuerpo, sin que se tipee', () => {
     const result = validateWebArticleInput(
-      input({ bodyMd: Array(400).fill('palabra').join(' ') }),
+      input({ bodyHtml: Array(400).fill('palabra').join(' ') }),
     )
     expect(result.ok).toBe(true)
     if (result.ok) {

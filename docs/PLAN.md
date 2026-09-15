@@ -195,6 +195,42 @@ lugar o forzar el borrado tras un checkbox explícito — nunca un solo clic.
 Detalle completo en el README de `configuracion` (sección "Flujo de datos" y
 "Puntos de extensión").
 
+## `configuracion` — guías: editor enriquecido, sanitizador y CRUD de categorías (2026-09-15)
+
+`docs/DECISIONES.md` (2026-09-15, "Cuerpo de las guías: HTML sanitizado en
+origen...") decidió el esquema completo — `web_articles.body_html`,
+`web_article_categories` — pero el alcance de la migración que lo implementó
+se cortó deliberadamente en la base + los ajustes de TypeScript
+imprescindibles. Queda pendiente, sin implementar todavía:
+
+- **El editor WYSIWYG** (Tiptap: títulos `[2,3]`, imagen, tabla) sobre
+  `components/ui/rich-text-editor.tsx` o uno propio de guías — a decidir en
+  la implementación, ver la entrada de DECISIONES.md. Hoy
+  `article-form-modal.tsx` edita `body_html` con un `<textarea>` crudo, sin
+  vista previa: lo que el dueño tipee ahí se guarda tal cual.
+- **`sanitizeArticleHtml()`** (`lib/web-articles-html.server.ts`, todavía no
+  existe) — la allowlist de edición, la extracción de `text` para
+  `computeReadingMinutes`/el chequeo de vacío, y la lista de `imagePaths`
+  para el refcount. Sin esto, `computeReadingMinutes` sigue contando
+  palabras sobre el HTML crudo (cuenta etiquetas) en vez de sobre texto
+  real — aproximación a propósito basta, documentada en su propio
+  docstring.
+- **Imágenes intercaladas en el cuerpo** (sección 2 de la decisión): subida
+  diferida al bucket `web-articles`, y extender
+  `cleanupOrphanWebArticleCoverObjects` para contar referencias contra
+  `cover_url` **y** `body_html` (hoy solo cuenta `cover_url` — sacar tablas o
+  imágenes del allowlist sin extender el refcount primero puede dejar un
+  objeto en uso sin ninguna fila que lo cuente, o borrar uno que sigue
+  referenciado desde el cuerpo).
+- **CRUD del catálogo `web_article_categories`** en la UI (alta, jubilar,
+  reordenar) — mismo patrón que `document_type_catalog_rpcs.sql`, pero para
+  categorías. La tabla nació sembrada con las 5 categorías de siempre y se
+  administra por ahora desde la base; el formulario de guías ya lee el
+  catálogo (`getWebArticlesData` → `categoryOptions`/`categoriesById`) pero
+  no hay pantalla para darlo de alta ni jubilar una fila.
+- **`docs/web-publica.md`**: sección del contrato de `web.guias` (columnas
+  `cuerpo_html`/`categoria`/`categoria_etiqueta`) sin actualizar todavía.
+
 ## Fugas de visibilidad abiertas
 
 Del inventario que se hizo para diseñar el buscador global. **F1, F2, F3 y F5

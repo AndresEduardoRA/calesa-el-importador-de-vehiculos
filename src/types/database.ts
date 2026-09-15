@@ -69,6 +69,7 @@ export type AppSettings = Tables<'app_settings'>
 export type WebSettings = Tables<'web_settings'>
 export type WebFaq = Tables<'web_faqs'>
 export type WebArticle = Tables<'web_articles'>
+export type WebArticleCategory = Tables<'web_article_categories'>
 export type WebTestimonial = Tables<'web_testimonials'>
 export type Vehicle = Tables<'vehicles'>
 export type VehicleState = Tables<'vehicle_states'>

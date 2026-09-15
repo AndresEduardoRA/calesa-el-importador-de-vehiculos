@@ -5669,11 +5669,47 @@ export type Database = {
           },
         ]
       }
+      web_article_categories: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          label: string
+          slug: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          label: string
+          slug: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          label?: string
+          slug?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       web_articles: {
         Row: {
           author_id: string | null
-          body_md: string
-          category: string
+          body_html: string
+          category_id: string
           cover_url: string | null
           created_at: string
           created_by: string | null
@@ -5692,8 +5728,8 @@ export type Database = {
         }
         Insert: {
           author_id?: string | null
-          body_md: string
-          category?: string
+          body_html: string
+          category_id: string
           cover_url?: string | null
           created_at?: string
           created_by?: string | null
@@ -5712,8 +5748,8 @@ export type Database = {
         }
         Update: {
           author_id?: string | null
-          body_md?: string
-          category?: string
+          body_html?: string
+          category_id?: string
           cover_url?: string | null
           created_at?: string
           created_by?: string | null
@@ -5736,6 +5772,13 @@ export type Database = {
             columns: ['author_id']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_articles_category_id_fkey'
+            columns: ['category_id']
+            isOneToOne: false
+            referencedRelation: 'web_article_categories'
             referencedColumns: ['id']
           },
           {

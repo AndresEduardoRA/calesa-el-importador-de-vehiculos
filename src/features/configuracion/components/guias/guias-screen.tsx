@@ -180,6 +180,7 @@ export function GuiasScreen({ data }: { data: WebArticlesData }) {
         <ArticleList
           articles={articles}
           authorsById={data.authorsById}
+          categoriesById={data.categoriesById}
           busyId={busyId}
           dragIndex={dragIndex}
           overIndex={overIndex}
@@ -198,6 +199,8 @@ export function GuiasScreen({ data }: { data: WebArticlesData }) {
           article={modalArticle}
           authorOptions={data.authorOptions}
           authorsById={data.authorsById}
+          categoryOptions={data.categoryOptions}
+          categoriesById={data.categoriesById}
           onClose={() => setModalArticle(undefined)}
           onSaved={() => {
             setModalArticle(undefined)

@@ -8,17 +8,16 @@ import {
   createWebArticle,
   updateWebArticle,
 } from '@/features/configuracion/actions/web-articles-actions'
-import {
-  computeReadingMinutes,
-  WEB_ARTICLE_CATEGORIES,
-} from '@/features/configuracion/lib/web-articles-validation'
-import { renderArticleMarkdown } from '@/features/configuracion/lib/web-articles-markdown'
+import { computeReadingMinutes } from '@/features/configuracion/lib/web-articles-validation'
 import { slugifyTitle } from '@/features/configuracion/lib/web-articles-slug'
 import {
   uploadNewWebArticleCover,
   validateWebArticleCoverFile,
 } from '@/features/configuracion/queries/web-article-cover.client'
-import type { AuthorOption } from '@/features/configuracion/queries/web-articles'
+import type {
+  AuthorOption,
+  CategoryOption,
+} from '@/features/configuracion/queries/web-articles'
 import type { WebArticle } from '@/types/database'
 
 type CoverItem =
@@ -29,6 +28,8 @@ export function ArticleFormModal({
   article,
   authorOptions,
   authorsById,
+  categoryOptions,
+  categoriesById,
   onClose,
   onSaved,
 }: {
@@ -36,14 +37,16 @@ export function ArticleFormModal({
   article: WebArticle | null
   authorOptions: AuthorOption[]
   authorsById: Record<string, AuthorOption>
+  categoryOptions: CategoryOption[]
+  categoriesById: Record<string, CategoryOption>
   onClose: () => void
   onSaved: () => void
 }) {
   const [title, setTitle] = useState(article?.title ?? '')
   const [slug, setSlug] = useState(article?.slug ?? '')
-  const [bodyMd, setBodyMd] = useState(article?.body_md ?? '')
-  const [category, setCategory] = useState(
-    article?.category ?? WEB_ARTICLE_CATEGORIES[0].value,
+  const [bodyHtml, setBodyHtml] = useState(article?.body_html ?? '')
+  const [categoryId, setCategoryId] = useState(
+    article?.category_id ?? categoryOptions[0]?.id ?? '',
   )
   const [excerpt, setExcerpt] = useState(article?.excerpt ?? '')
   const [seoTitle, setSeoTitle] = useState(article?.seo_title ?? '')
@@ -55,7 +58,6 @@ export function ArticleFormModal({
     article?.cover_url ? { kind: 'existing', url: article.cover_url } : null,
   )
   const [coverError, setCoverError] = useState<string | null>(null)
-  const [tab, setTab] = useState<'editar' | 'vista-previa'>('editar')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -80,10 +82,25 @@ export function ArticleFormModal({
     return authorOptions
   }, [article, authorOptions, authorsById])
 
-  const previewHtml = useMemo(() => renderArticleMarkdown(bodyMd), [bodyMd])
+  const effectiveCategoryOptions = useMemo(() => {
+    if (
+      article?.category_id != null &&
+      !categoryOptions.some((c) => c.id === article.category_id)
+    ) {
+      const stale = categoriesById[article.category_id]
+      if (stale) {
+        return [
+          ...categoryOptions,
+          { ...stale, label: `${stale.label} (jubilada)` },
+        ]
+      }
+    }
+    return categoryOptions
+  }, [article, categoryOptions, categoriesById])
+
   const estimatedMinutes = useMemo(
-    () => computeReadingMinutes(bodyMd),
-    [bodyMd],
+    () => computeReadingMinutes(bodyHtml),
+    [bodyHtml],
   )
 
   function onPickCover(e: React.ChangeEvent<HTMLInputElement>) {
@@ -141,8 +158,8 @@ export function ArticleFormModal({
     const formData = new FormData()
     formData.set('title', title)
     formData.set('slug', slug)
-    formData.set('body_md', bodyMd)
-    formData.set('category', category)
+    formData.set('body_html', bodyHtml)
+    formData.set('category_id', categoryId)
     formData.set('excerpt', excerpt)
     formData.set('seo_title', seoTitle)
     formData.set('seo_description', seoDescription)
@@ -267,12 +284,13 @@ export function ArticleFormModal({
         <Field label="Categoría">
           <select
             className="select"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
             disabled={saving}
+            required
           >
-            {WEB_ARTICLE_CATEGORIES.map((c) => (
-              <option key={c.value} value={c.value}>
+            {effectiveCategoryOptions.map((c) => (
+              <option key={c.id} value={c.id}>
                 {c.label}
               </option>
             ))}
@@ -309,46 +327,19 @@ export function ArticleFormModal({
         </Field>
 
         <div>
-          <div className="mb-1.5 flex items-center justify-between">
-            <label className="label m-0">Cuerpo (Markdown)</label>
-            <div className="flex gap-1">
-              <button
-                type="button"
-                className={`btn btn-sm ${tab === 'editar' ? 'btn-copper' : 'btn-ghost'}`}
-                onClick={() => setTab('editar')}
-              >
-                Editar
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${tab === 'vista-previa' ? 'btn-copper' : 'btn-ghost'}`}
-                onClick={() => setTab('vista-previa')}
-              >
-                Vista previa
-              </button>
-            </div>
-          </div>
-          {tab === 'editar' ? (
-            <textarea
-              className="input font-mono text-xs"
-              rows={12}
-              value={bodyMd}
-              onChange={(e) => setBodyMd(e.target.value)}
-              disabled={saving}
-              required
-            />
-          ) : (
-            <div
-              // Misma vista que el sitio: micromark con allowDangerousHtml=false
-              // ya escapa lo peligroso, ver web-articles-markdown.ts.
-              className="cuerpo-guia rounded-lg border border-(--color-line) bg-(--color-paper) p-4 text-sm"
-              dangerouslySetInnerHTML={{ __html: previewHtml }}
-            />
-          )}
+          <label className="label mb-1.5">Cuerpo (HTML)</label>
+          <textarea
+            className="input font-mono text-xs"
+            rows={12}
+            value={bodyHtml}
+            onChange={(e) => setBodyHtml(e.target.value)}
+            disabled={saving}
+            required
+          />
           <p className="mt-1 text-xs text-(--color-ink-faint)">
             ≈ {estimatedMinutes} min de lectura estimados (se recalcula al
-            guardar, no se tipea). CommonMark puro: una tabla en sintaxis GFM no
-            se muestra como tabla.
+            guardar, no se tipea). Editor enriquecido pendiente: por ahora se
+            guarda tal cual lo que se tipee acá, sin vista previa ni sanitizado.
           </p>
         </div>
 

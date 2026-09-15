@@ -57,8 +57,8 @@ async function cleanupOrphanWebArticleCoverObjects(
 function inputFromFormData(formData: FormData): WebArticleInput {
   return {
     title: String(formData.get('title') ?? ''),
-    bodyMd: String(formData.get('body_md') ?? ''),
-    category: String(formData.get('category') ?? ''),
+    bodyHtml: String(formData.get('body_html') ?? ''),
+    categoryId: String(formData.get('category_id') ?? ''),
     excerpt: String(formData.get('excerpt') ?? ''),
     seoTitle: String(formData.get('seo_title') ?? ''),
     seoDescription: String(formData.get('seo_description') ?? ''),
