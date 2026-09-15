@@ -2,20 +2,33 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import { denyUnlessCanConfigStates } from '@/features/configuracion/queries/state-config-permissions'
+import {
+  denyUnlessCanConfigStates,
+  denyUnlessCanWriteCatalog,
+} from '@/features/configuracion/queries/state-config-permissions'
 
 /**
  * La mitad documental de `/configuracion/flujos`: qué documento pide cada fase
- * para dejar entrar un vehículo, y el nombre visible del catálogo de tipos.
+ * para dejar entrar un vehículo, y la administración del catálogo de tipos
+ * (nombre, alta, jubilar/reactivar, orden).
  *
  * **Es la primera escritura del repo sobre `vehicle_state_requirements`.** La
  * tabla existía desde el principio y sus 9 usos eran todos `SELECT`; la RLS
  * (`"vehicle_state_requirements: gestionar"`) y el permiso
  * (`logistics.state_config.write`) ya estaban listos y sin nadie del otro lado.
  *
- * Las cuatro pasan por RPC `SECURITY DEFINER` por la misma razón que las de
+ * Todas pasan por RPC `SECURITY DEFINER` por la misma razón que las de
  * `vehicle-state-actions.ts`: `audit_logs` no admite `insert` desde una server
- * action. Ver `20260907150000_config_state_requirement_rpcs.sql`.
+ * action. Ver `20260907150000_config_state_requirement_rpcs.sql` (requisitos y
+ * renombre) y `20260915110000_document_type_catalog_rpcs.sql` (alta, jubilar/
+ * reactivar, reordenar).
+ *
+ * **Dos gates distintos a propósito.** Los requisitos de fase van con
+ * `denyUnlessCanConfigStates` (`logistics.state_config.write`); todo lo que
+ * toca `document_types` —renombrar, y ahora alta/jubilar/reordenar— va con
+ * `denyUnlessCanWriteCatalog` (`logistics.catalog.write`), que es la clave que
+ * de verdad protege esa tabla. Hoy ambas dan owner+admin, pero no hay que
+ * comparar roles a mano ni asumir que coinciden para siempre.
  *
  * `revalidatePath('/', 'layout')` acompaña siempre: un requisito no lo lee sólo
  * esta pantalla — `computeDocumentProgress` alimenta el medidor
@@ -139,6 +152,95 @@ export async function renameDocumentType(
   const { error } = await supabase.rpc('rename_document_type', {
     p_id: documentTypeId,
     p_name: trimmed,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}
+
+/**
+ * Alta de tipo de documento. Gate por `logistics.catalog.write`
+ * (`denyUnlessCanWriteCatalog`), no por `logistics.state_config.write`: es la
+ * clave que de verdad protege `document_types` (ver el comentario de
+ * `denyUnlessCanWriteCatalog`).
+ */
+export async function createDocumentType(
+  name: string,
+  description?: string,
+): Promise<RequirementActionResult> {
+  const denied = await denyUnlessCanWriteCatalog()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const trimmed = name.trim()
+  if (!trimmed) {
+    return { error: 'El nombre del tipo de documento no puede estar vacío.' }
+  }
+
+  const supabase = await createClient()
+  const trimmedDescription = description?.trim()
+  const { error } = await supabase.rpc('create_document_type', {
+    p_name: trimmed,
+    ...(trimmedDescription ? { p_description: trimmedDescription } : {}),
+  })
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}
+
+/**
+ * Jubilar (`false`) o reactivar (`true`) un tipo de documento. No pregunta acá
+ * cuántas fases o documentos lo usan: eso lo tiene que decir la pantalla
+ * *antes* de llamar a esto, no la acción — ver `state-requirements-section.tsx`.
+ */
+export async function setDocumentTypeActive(
+  documentTypeId: string,
+  isActive: boolean,
+): Promise<RequirementActionResult> {
+  const denied = await denyUnlessCanWriteCatalog()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_document_type_active', {
+    p_id: documentTypeId,
+    p_is_active: isActive,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}
+
+/**
+ * Mover un tipo de documento en el orden: intercambia su `sort_order` con el
+ * de otro (el vecino de arriba/abajo). Swap, no un número suelto — ver
+ * `swap_document_type_sort_order` en
+ * `20260915110000_document_type_catalog_rpcs.sql` para por qué.
+ */
+export async function swapDocumentTypeOrder(
+  idA: string,
+  idB: string,
+): Promise<RequirementActionResult> {
+  const denied = await denyUnlessCanWriteCatalog()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('swap_document_type_sort_order', {
+    p_id_a: idA,
+    p_id_b: idB,
   })
   if (error) {
     return { error: error.message }

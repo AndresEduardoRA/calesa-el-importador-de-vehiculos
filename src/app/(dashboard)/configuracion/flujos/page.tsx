@@ -12,9 +12,12 @@ import {
 } from '@/features/configuracion/actions/vehicle-state-actions'
 import {
   addRequirement,
+  createDocumentType,
   removeRequirement,
   renameDocumentType,
+  setDocumentTypeActive,
   setRequirementBlocking,
+  swapDocumentTypeOrder,
 } from '@/features/configuracion/actions/state-requirement-actions'
 import { getFlujosData } from '@/features/configuracion/queries/flujos'
 import { getFlujosAudit } from '@/features/configuracion/queries/flujos-audit'
@@ -44,11 +47,9 @@ export default async function FlujosPage() {
     notFound()
   }
 
-  const [data, audit, { canConfigStates }] = await Promise.all([
-    getFlujosData(),
-    getFlujosAudit(),
-    getStateConfigPermissions(),
-  ])
+  const [data, audit, { canConfigStates, canWriteCatalog }] = await Promise.all(
+    [getFlujosData(), getFlujosAudit(), getStateConfigPermissions()],
+  )
 
   const inChain = data.states.filter((s) => s.is_active && !s.is_final).length
 
@@ -71,6 +72,7 @@ export default async function FlujosPage() {
         data={data}
         audit={audit}
         canWrite={canConfigStates}
+        canWriteCatalog={canWriteCatalog}
         actions={{
           onCreate: createState,
           onUpdate: updateState,
@@ -81,6 +83,9 @@ export default async function FlujosPage() {
           onSetRequirementBlocking: setRequirementBlocking,
           onRemoveRequirement: removeRequirement,
           onRenameDocumentType: renameDocumentType,
+          onCreateDocumentType: createDocumentType,
+          onSetDocumentTypeActive: setDocumentTypeActive,
+          onSwapDocumentTypeOrder: swapDocumentTypeOrder,
         }}
       />
     </div>

@@ -56,3 +56,21 @@ export async function denyUnlessCanConfigStates(): Promise<string | null> {
     ? null
     : 'No tenés permiso para configurar el flujo de estados.'
 }
+
+/**
+ * El mismo candado de afuera que `denyUnlessCanConfigStates`, pero para la
+ * clave que de verdad gatea `document_types`: `logistics.catalog.write`, no
+ * `logistics.state_config.write`. Hoy las dos las tienen owner y admin, pero
+ * son permisos distintos que llegaron a ese mismo resultado por caminos
+ * separados (ver el comentario de arriba) — usar la de estados acá sería
+ * casualidad, no la clave que realmente protege el catálogo. La usan
+ * `create_document_type`, `set_document_type_active` y
+ * `swap_document_type_sort_order` (`20260915110000_document_type_catalog_rpcs.sql`),
+ * la misma que ya exige `rename_document_type`.
+ */
+export async function denyUnlessCanWriteCatalog(): Promise<string | null> {
+  const { canWriteCatalog } = await getStateConfigPermissions()
+  return canWriteCatalog
+    ? null
+    : 'No tenés permiso para editar el catálogo de documentos.'
+}

@@ -23,6 +23,12 @@ export interface FlujosData {
   vehicleCounts: Record<string, number>
   /** Vehículos que tienen la fase en su historial: lo que impide borrarla. */
   historyCounts: Record<string, number>
+  /**
+   * `vehicle_documents` no borrados por `document_type_id`. Es lo que hace
+   * que jubilar un tipo no sea sorpresa: cuántos documentos reales quedan
+   * atados a él. Clave ausente = cero.
+   */
+  documentUsageCounts: Record<string, number>
   durations: PhaseDuration[]
   /** `app_settings.logistics_stale_days_default`: el umbral que todas heredan. */
   staleDefaultDays: number
@@ -91,19 +97,24 @@ export async function getFlujosData(): Promise<FlujosData> {
   ])
 
   const stateList = states ?? []
+  const documentTypeList = documentTypes ?? []
 
-  const [vehicleCounts, historyCounts] = await Promise.all([
-    countVehiclesByState(supabase, stateList),
-    countHistoryByState(supabase, stateList),
-  ])
+  const [vehicleCounts, historyCounts, documentUsageCounts] = await Promise.all(
+    [
+      countVehiclesByState(supabase, stateList),
+      countHistoryByState(supabase, stateList),
+      countDocumentsByType(supabase, documentTypeList),
+    ],
+  )
 
   return {
     states: stateList,
     transitions: transitions ?? [],
     requirements: requirements ?? [],
-    documentTypes: documentTypes ?? [],
+    documentTypes: documentTypeList,
     vehicleCounts,
     historyCounts,
+    documentUsageCounts,
     durations: (durations ?? []).map((d) => ({
       stateId: d.state_id as string,
       avgDays: d.avg_days as number | null,
@@ -152,6 +163,29 @@ async function countHistoryByState(
         .select('id', { count: 'exact', head: true })
         .eq('to_state_id', s.id)
       return [s.id, count ?? 0] as const
+    }),
+  )
+  return Object.fromEntries(results)
+}
+
+/**
+ * `vehicle_documents` no borrados por tipo: lo que hace verdadero (o falso)
+ * el "no puede ser sorpresa" de jubilar un tipo de documento. Filtra
+ * `deleted_at is null` porque un documento borrado (suave) ya no es evidencia
+ * viva para nadie, aunque la fila siga existiendo por el refcount de Storage.
+ */
+async function countDocumentsByType(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  documentTypes: DocumentType[],
+): Promise<Record<string, number>> {
+  const results = await Promise.all(
+    documentTypes.map(async (d) => {
+      const { count } = await supabase
+        .from('vehicle_documents')
+        .select('id', { count: 'exact', head: true })
+        .eq('document_type_id', d.id)
+        .is('deleted_at', null)
+      return [d.id, count ?? 0] as const
     }),
   )
   return Object.fromEntries(results)

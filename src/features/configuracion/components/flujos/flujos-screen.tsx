@@ -2,15 +2,18 @@
 
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Eye, Plus, RotateCw, TriangleAlert } from 'lucide-react'
+import { BookText, Eye, Plus, RotateCw, TriangleAlert } from 'lucide-react'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useConfirm } from '@/components/ui/use-confirm'
 import {
+  buildDocumentTypeCatalog,
   buildFlowModel,
+  type DocumentTypeUsage,
   type FlowRequirement,
 } from '@/features/configuracion/lib/flow-model'
 import type { FlujosData } from '@/features/configuracion/queries/flujos'
 import type { FlujosAuditRow } from '@/features/configuracion/queries/flujos-audit'
+import { DocumentCatalogModal } from './document-catalog-modal'
 import { FlowChain } from './flow-chain'
 import { FlowChecks } from './flow-checks'
 import { FlowHistory } from './flow-history'
@@ -65,17 +68,34 @@ export interface FlujosActions {
   ) => Promise<ActionResult>
   onRemoveRequirement: (id: string) => Promise<ActionResult>
   onRenameDocumentType: (id: string, name: string) => Promise<ActionResult>
+  onCreateDocumentType: (
+    name: string,
+    description?: string,
+  ) => Promise<ActionResult>
+  onSetDocumentTypeActive: (
+    id: string,
+    isActive: boolean,
+  ) => Promise<ActionResult>
+  onSwapDocumentTypeOrder: (idA: string, idB: string) => Promise<ActionResult>
 }
 
 export function FlujosScreen({
   data,
   audit,
   canWrite,
+  canWriteCatalog,
   actions,
 }: {
   data: FlujosData
   audit: FlujosAuditRow[]
   canWrite: boolean
+  /**
+   * Gate del catálogo de tipos de documento (`logistics.catalog.write`),
+   * distinto de `canWrite` (`logistics.state_config.write`). Hoy dan owner+
+   * admin los dos, pero son permisos separados — ver
+   * `denyUnlessCanWriteCatalog`.
+   */
+  canWriteCatalog: boolean
   actions: FlujosActions
 }) {
   const router = useRouter()
@@ -85,6 +105,7 @@ export function FlujosScreen({
   const [view, setView] = useState<View>('camino')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [newStateOpen, setNewStateOpen] = useState(false)
+  const [catalogOpen, setCatalogOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [stale, setStale] = useState(false)
 
@@ -100,6 +121,16 @@ export function FlujosScreen({
         durations: data.durations,
         staleDefaultDays: data.staleDefaultDays,
       }),
+    [data],
+  )
+
+  const documentCatalog = useMemo(
+    () =>
+      buildDocumentTypeCatalog(
+        data.documentTypes,
+        data.requirements,
+        data.documentUsageCounts,
+      ),
     [data],
   )
 
@@ -150,6 +181,43 @@ export function FlujosScreen({
     runMutation(() => actions.onSetRequirementBlocking(id, isBlocking))
   }
 
+  /**
+   * Jubilar no rompe nada —`change_vehicle_state()` no mira `is_active`—,
+   * pero puede ser sorpresa si nadie ve que N fases lo siguen pidiendo como
+   * bloqueante. El confirm sólo aparece cuando hay algo que contar; jubilar
+   * un tipo sin uso no necesita frenar a nadie.
+   */
+  async function handleSetDocumentTypeActive(
+    doc: DocumentTypeUsage,
+    isActive: boolean,
+  ) {
+    if (!isActive && (doc.phaseCount > 0 || doc.documentCount > 0)) {
+      const ok = await confirm(
+        `«${doc.name}» sigue siendo requisito de ${doc.phaseCount} fase${doc.phaseCount === 1 ? '' : 's'}${
+          doc.blockingPhaseCount > 0
+            ? ` (${doc.blockingPhaseCount} como bloqueante)`
+            : ''
+        } y tiene ${doc.documentCount} documento${doc.documentCount === 1 ? '' : 's'} cargado${doc.documentCount === 1 ? '' : 's'}. Jubilarlo no cambia nada de eso — esas fases lo van a seguir exigiendo igual —, sólo deja de ofrecerse para requisitos nuevos.`,
+        { title: 'Jubilar tipo de documento', confirmLabel: 'Jubilar' },
+      )
+      if (!ok) {
+        return
+      }
+    }
+    runMutation(() => actions.onSetDocumentTypeActive(doc.id, isActive))
+  }
+
+  function handleMoveDocumentType(id: string, direction: 'up' | 'down') {
+    const active = documentCatalog.filter((d) => d.isActive)
+    const idx = active.findIndex((d) => d.id === id)
+    const otherIdx = direction === 'up' ? idx - 1 : idx + 1
+    const other = active[otherIdx]
+    if (idx === -1 || !other) {
+      return
+    }
+    runMutation(() => actions.onSwapDocumentTypeOrder(id, other.id))
+  }
+
   async function handleRemoveTransition(id: string, name: string) {
     const ok = await confirm(
       `¿Quitar la salida hacia «${name}»? Los vehículos que estén en esta fase pierden ese destino.`,
@@ -183,19 +251,28 @@ export function FlujosScreen({
           size="sm"
           ariaLabel="Vista de la configuración del flujo"
         />
-        {canWrite ? (
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setNewStateOpen(true)}
-            className="btn btn-copper btn-sm"
+            onClick={() => setCatalogOpen(true)}
+            className="btn btn-ghost btn-sm"
           >
-            <Plus size={15} /> Nueva fase
+            <BookText size={15} /> Catálogo de documentos
           </button>
-        ) : (
-          <span className="badge badge-copper">
-            <Eye size={12} /> Solo lectura
-          </span>
-        )}
+          {canWrite ? (
+            <button
+              type="button"
+              onClick={() => setNewStateOpen(true)}
+              className="btn btn-copper btn-sm"
+            >
+              <Plus size={15} /> Nueva fase
+            </button>
+          ) : (
+            <span className="badge badge-copper">
+              <Eye size={12} /> Solo lectura
+            </span>
+          )}
+        </div>
       </div>
 
       {!canWrite && (
@@ -311,6 +388,22 @@ export function FlujosScreen({
           onSubmit={handleCreate}
         />
       )}
+
+      <DocumentCatalogModal
+        open={catalogOpen}
+        documentTypes={documentCatalog}
+        canWrite={canWriteCatalog}
+        busy={pending}
+        error={error}
+        onClose={() => setCatalogOpen(false)}
+        onCreate={(name, description) =>
+          runMutation(() => actions.onCreateDocumentType(name, description))
+        }
+        onSetActive={(doc, isActive) => {
+          void handleSetDocumentTypeActive(doc, isActive)
+        }}
+        onMove={handleMoveDocumentType}
+      />
 
       {dialog}
     </div>

@@ -6717,6 +6717,10 @@ export type Database = {
         }
         Returns: string
       }
+      create_document_type: {
+        Args: { p_description?: string; p_name: string }
+        Returns: string
+      }
       create_lead: {
         Args: {
           p_address?: string
@@ -7323,6 +7327,10 @@ export type Database = {
         }[]
       }
       seed_default_pipeline: { Args: { p_owner_id: string }; Returns: string }
+      set_document_type_active: {
+        Args: { p_id: string; p_is_active: boolean }
+        Returns: undefined
+      }
       set_payment_refund: {
         Args: {
           p_amount_bob?: number
@@ -7349,6 +7357,10 @@ export type Database = {
       }
       share_lead: {
         Args: { p_advisor_id: string; p_lead_id: string }
+        Returns: undefined
+      }
+      swap_document_type_sort_order: {
+        Args: { p_id_a: string; p_id_b: string }
         Returns: undefined
       }
       toggle_lead_favorite: { Args: { p_lead_id: string }; Returns: Json }
@@ -7511,6 +7523,7 @@ export type Database = {
         | 'state_requirement_updated'
         | 'state_requirement_deleted'
         | 'document_type_updated'
+        | 'document_type_created'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -7766,6 +7779,7 @@ export const Constants = {
         'state_requirement_updated',
         'state_requirement_deleted',
         'document_type_updated',
+        'document_type_created',
       ],
       notification_type: [
         'auction_ended',

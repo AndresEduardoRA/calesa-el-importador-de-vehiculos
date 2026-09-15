@@ -268,6 +268,73 @@ export function buildFlowChecks(chain: FlowStateVM[]): FlowCheck[] {
   return checks
 }
 
+/** Un tipo de documento con su uso real, para la administración del catálogo. */
+export interface DocumentTypeUsage {
+  id: string
+  name: string
+  description: string | null
+  isActive: boolean
+  sortOrder: number
+  /** Fases que lo piden, bloqueante o no. */
+  phaseCount: number
+  /** De esas, cuántas lo piden como bloqueante — jubilar no las afloja. */
+  blockingPhaseCount: number
+  /** `vehicle_documents` no borrados que lo usan. */
+  documentCount: number
+}
+
+/**
+ * El catálogo completo de tipos de documento con su uso real, para
+ * `/configuracion/flujos` → administrar catálogo. A diferencia de
+ * `FlowStateVM.requirements` (que sólo ve los tipos que la fase SELECCIONADA
+ * pide), esto recorre el catálogo entero — es lo que hace visibles los tipos
+ * que ninguna fase pide hoy.
+ *
+ * Jubilar un tipo no afloja nada: `change_vehicle_state()` no mira
+ * `document_types.is_active`, sólo `is_blocking` y si hay un
+ * `vehicle_documents` aprobado. Por eso `blockingPhaseCount` es la cifra que
+ * la pantalla tiene que mostrar ANTES de jubilar — no cambia el
+ * comportamiento del motor, pero si nadie la ve, jubilar un tipo que 3 fases
+ * piden como bloqueante parece "sin efecto" cuando en realidad esas 3 fases
+ * lo van a seguir exigiendo igual.
+ */
+export function buildDocumentTypeCatalog(
+  documentTypes: DocumentType[],
+  requirements: VehicleStateRequirement[],
+  documentUsageCounts: Record<string, number>,
+): DocumentTypeUsage[] {
+  const phaseCounts = new Map<string, number>()
+  const blockingCounts = new Map<string, number>()
+  for (const r of requirements) {
+    phaseCounts.set(
+      r.document_type_id,
+      (phaseCounts.get(r.document_type_id) ?? 0) + 1,
+    )
+    if (r.is_blocking) {
+      blockingCounts.set(
+        r.document_type_id,
+        (blockingCounts.get(r.document_type_id) ?? 0) + 1,
+      )
+    }
+  }
+
+  return [...documentTypes]
+    .sort(
+      (a, b) =>
+        a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'es'),
+    )
+    .map((d) => ({
+      id: d.id,
+      name: d.name,
+      description: d.description,
+      isActive: d.is_active,
+      sortOrder: d.sort_order,
+      phaseCount: phaseCounts.get(d.id) ?? 0,
+      blockingPhaseCount: blockingCounts.get(d.id) ?? 0,
+      documentCount: documentUsageCounts[d.id] ?? 0,
+    }))
+}
+
 /** «Bill of Lading · Póliza de transporte (solo avisa)», como la vista Lista. */
 export function formatRequirements(reqs: FlowRequirement[]): string {
   if (reqs.length === 0) {

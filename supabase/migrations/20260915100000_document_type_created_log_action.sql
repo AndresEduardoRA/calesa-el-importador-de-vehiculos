@@ -1,0 +1,32 @@
+-- =============================================================================
+-- 20260915100000 — Valor de log_action para alta de tipo de documento
+-- -----------------------------------------------------------------------------
+-- `/configuracion/flujos` gana administración del catálogo de tipos de
+-- documento (crear, jubilar/reactivar, reordenar) — hoy sólo tenía
+-- `rename_document_type`. De las tres operaciones nuevas, sólo el ALTA es un
+-- verbo que el enum no tiene: `document_type_created`.
+--
+-- Jubilar/reactivar y reordenar SE AUDITAN CON EL `document_type_updated` QUE
+-- YA EXISTE, a propósito — mismo criterio que `set_state_requirement_blocking`
+-- (que reusa `state_requirement_updated` en vez de inventar un verbo para
+-- "bloquea ⇄ solo avisa"), no el de `user_blocked`/`user_unblocked`: ese es de
+-- otra feature (auth) y no es el precedente directo acá. `document_type_id` es
+-- el `target_id` y `is_active`/`sort_order` son las claves que cambian —
+-- `changedKeys()` de `/actividad` ya sabe mostrar eso sin ayuda.
+--
+-- POR QUÉ ESTO VA SOLO EN SU ARCHIVO: `ALTER TYPE … ADD VALUE` no puede
+-- usarse en la misma transacción que lo define (55P04). Ver
+-- `20260907140000_state_config_log_actions.sql`, mismo mecanismo.
+--
+-- Comportamiento observable esperado: NINGUNO todavía — `pnpm gen:types`
+-- amplía `Enums<'log_action'>`, y como `ACTION_LABEL`/`ACTION_TONE`
+-- (features/actividad/lib/action-labels.ts) son `Record<LogAction, …>`
+-- exhaustivos, el typecheck exige agregar la etiqueta antes de consumir el
+-- valor. El consumidor (`create_document_type`) llega en la migración
+-- siguiente.
+--
+-- Idempotente: ADD VALUE IF NOT EXISTS.
+-- REVERSIÓN: Postgres no permite eliminar valores de un enum.
+-- =============================================================================
+
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'document_type_created';

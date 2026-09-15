@@ -4,9 +4,10 @@ import type { AuditLog, LogAction } from '@/types/database'
 
 /**
  * Las acciones que produce la pantalla de configuración de fases: las cinco que
- * G1 empezó a emitir más las cuatro que estrena G2. Es la lista completa de lo
- * que puede aparecer en este historial, y filtrar por ella es lo que lo
- * distingue de `/actividad`, que muestra las 60.
+ * G1 empezó a emitir, las cuatro que estrenó G2, más `document_type_created`
+ * (administración del catálogo de tipos de documento). Es la lista completa de
+ * lo que puede aparecer en este historial, y filtrar por ella es lo que lo
+ * distingue de `/actividad`, que muestra las 61.
  */
 export const FLUJOS_ACTIONS = [
   'state_created',
@@ -17,6 +18,7 @@ export const FLUJOS_ACTIONS = [
   'state_requirement_created',
   'state_requirement_updated',
   'state_requirement_deleted',
+  'document_type_created',
   'document_type_updated',
 ] as const satisfies readonly LogAction[]
 

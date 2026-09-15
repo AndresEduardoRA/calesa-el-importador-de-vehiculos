@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildDocumentTypeCatalog,
   buildFlowModel,
   formatRequirements,
   type BuildFlowModelInput,
@@ -49,7 +50,11 @@ function makeTransition(id: string, from: string, to: string) {
   } satisfies VehicleStateTransition
 }
 
-function makeDocType(id: string, name: string): DocumentType {
+function makeDocType(
+  id: string,
+  name: string,
+  overrides: Partial<DocumentType> = {},
+): DocumentType {
   return {
     id,
     name,
@@ -61,6 +66,7 @@ function makeDocType(id: string, name: string): DocumentType {
     created_by: null,
     updated_at: '2026-01-01T00:00:00Z',
     updated_by: null,
+    ...overrides,
   }
 }
 
@@ -189,6 +195,68 @@ describe('buildFlowModel: requisitos', () => {
       requirements: [makeRequirement('r1', 'a', 'fantasma', true)],
     })
     expect(model.byId.get('a')?.requirements[0]?.documentTypeName).toBe('—')
+  })
+})
+
+describe('buildDocumentTypeCatalog: el catálogo entero, no sólo lo que una fase pide', () => {
+  it('incluye un tipo que ninguna fase pide hoy, con conteos en cero', () => {
+    const catalog = buildDocumentTypeCatalog(
+      [makeDocType('d1', 'Sin usar', { sort_order: 10 })],
+      [],
+      {},
+    )
+    expect(catalog).toEqual([
+      expect.objectContaining({
+        id: 'd1',
+        name: 'Sin usar',
+        phaseCount: 0,
+        blockingPhaseCount: 0,
+        documentCount: 0,
+      }),
+    ])
+  })
+
+  it('cuenta fases que lo piden y, de esas, cuántas lo piden bloqueante', () => {
+    const catalog = buildDocumentTypeCatalog(
+      [makeDocType('d1', 'DUI')],
+      [
+        makeRequirement('r1', 'a', 'd1', true),
+        makeRequirement('r2', 'b', 'd1', true),
+        makeRequirement('r3', 'c', 'd1', false),
+      ],
+      {},
+    )
+    expect(catalog[0]?.phaseCount).toBe(3)
+    expect(catalog[0]?.blockingPhaseCount).toBe(2)
+  })
+
+  it('trae el conteo de documentos cargados desde el mapa de uso', () => {
+    const catalog = buildDocumentTypeCatalog([makeDocType('d1', 'DUI')], [], {
+      d1: 7,
+    })
+    expect(catalog[0]?.documentCount).toBe(7)
+  })
+
+  it('ordena por sort_order y desempata por nombre', () => {
+    const catalog = buildDocumentTypeCatalog(
+      [
+        makeDocType('d2', 'Zeta', { sort_order: 10 }),
+        makeDocType('d1', 'Alfa', { sort_order: 10 }),
+        makeDocType('d3', 'Primero', { sort_order: 5 }),
+      ],
+      [],
+      {},
+    )
+    expect(catalog.map((d) => d.id)).toEqual(['d3', 'd1', 'd2'])
+  })
+
+  it('un tipo jubilado sigue en la lista, marcado', () => {
+    const catalog = buildDocumentTypeCatalog(
+      [makeDocType('d1', 'Viejo', { is_active: false })],
+      [],
+      {},
+    )
+    expect(catalog[0]?.isActive).toBe(false)
   })
 })
 
