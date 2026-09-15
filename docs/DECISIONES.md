@@ -3200,3 +3200,73 @@ que sigue revocado por `is_enabled = false`, no por bloqueo).
 **Verificación**: mismo `pnpm typecheck && pnpm run lint && pnpm test &&
 pnpm build` en verde que las dos entradas anteriores de este mismo bloque de
 seed.
+
+## 2026-09-14 — La entrada del 2026-09-09 sobre China describía un selector que no estaba: se termina de cablear + `unified` deja de mentir
+
+**La entrada "China SÍ muestra selector de tipo de cambio..." (2026-09-09,
+más arriba) afirmaba que `quote-config-header.tsx` ya leía
+`EXCHANGE_MODES_BY_SOURCE.china` para el segmentado del cotizador real. Eso
+era cierto del lado de `exchangeModeOptions(source)`, pero el componente
+seguía envolviendo ese segmentado en `{!live && source !== 'china' && (...)}`
+— un gate de un commit anterior (2026-07-23, previo a todo el trabajo de
+modo-por-origen) que nadie sacó al cablear lo demás. Resultado real: el
+asesor nunca veía el selector para China, pasara lo que pasara con la
+constante. La vista previa de `/configuracion/cotizacion`
+(`quote-client-preview.ts`) sí lo mostraba (`resolvePreviewControls` marca
+`selectable: true` para China), así que preview y cotizador real divergían
+exactamente en el punto que la entrada anterior decía haber unificado.
+
+**Se saca el gate**, no se reconstruye nada: `exchangeModeOptions('china')`
+ya devuelve solo `blue`/`unified` vía `EXCHANGE_MODES_BY_SOURCE`, así que
+quitar la condición alcanza para que China muestre el mismo segmentado de
+dos opciones que preview y `⚙` ya ofrecían.
+
+**Segundo bug, en la misma superficie**: el XCell "Dólar oficial" del wizard
+China (`china/components/quote/index.tsx`) se deshabilita en `unified` con
+el mensaje "No aplica en modo unificado: un solo dólar (el paralelo)", pero
+`use-china-quote.ts` no coaccionaba nada — `state.official_dollar` seguía
+llegando tal cual a `computeChinaQuote`, y la póliza se seguía convirtiendo
+al oficial que hubiera quedado tipeado (o al default), así que el mensaje
+era falso: el campo "no aplicaba" en la UI pero sí aplicaba en el total.
+
+A diferencia de USA/Oficina — donde los cuatro modos son estrictamente de
+presentación y `computed_total_bob` es el mismo sea cual sea el elegido,
+invariante que sí sigue intacto y que cubre
+`build-quote-china.test.ts` (mismos `ChinaInputs` → mismo `computed_total_*`
+entre `blue` y `unified`) — el propio comentario de
+`EXCHANGE_MODES_BY_SOURCE.china` (`configuracion/lib/quote-settings.ts`) ya
+declaraba que en China `unified` decide algo real: "si la cotización
+reconoce dos dólares o uno". La implementación no llegaba a cumplirlo.
+
+**El arreglo vive en el límite cliente↔motor, no en el motor**: `use-china-
+quote.ts` calcula `engineOfficialDollar` (= `blue_dollar` cuando el modo es
+`unified`, `official_dollar` tal cual en cualquier otro caso) y ese es el
+valor que entra tanto a `computed` (lo que ve el asesor) como a
+`engineInputs` en `handleSave` (lo que se persiste y lo que el servidor
+vuelve a calcular en `saveChinaQuote`/`updateChinaQuote`). `computeChinaQuote`
+y `chinaQuoteRow` no cambiaron una línea — siguen recibiendo `ChinaInputs`
+normal, así que el test de paridad de `build-quote-china.test.ts` (que
+pasa el MISMO `ChinaInputs` a `blue` y `unified` y espera el mismo
+`computed_*`) sigue en verde: la coacción ocurre antes de que esa función
+vea nada, en el hook del wizard, no dentro del motor.
+
+**No afecta a las 10 cotizaciones China históricas en `'official'`**: la
+coacción sólo dispara cuando `exchangeMode === 'unified'`; `'official'` no
+entra en esa rama y `state.official_dollar` viaja intacto, igual que antes.
+Verificado a mano contra el seed (`f1000000-…-000000000001`, `'official'`,
+`kind: 'final'`): el segmentado no resalta ninguna opción (como ya preveía
+la entrada del 2026-09-09) y guardar sin tocar el modo no mueve
+`computed_total_bob`.
+
+**Verificado a mano** con `pnpm dev` + Supabase local: cotización China
+nueva con oficial=9/paralelo=13/compra=5000 — en Paralelo guarda
+`official_dollar: 9`, `computed_total_bob: 137038.99`; la misma cotización
+en Unificado guarda `official_dollar: 13` (coaccionado a paralelo) y
+`computed_total_bob: 143287.43` — el total SÍ cambia entre modos en China,
+a propósito, porque el modo ahí no es sólo presentación. Confirmado también
+que volver a Paralelo en el mismo wizard revierte el total exacto sin
+perder el oficial tipeado (no se muta `state`, sólo el valor que llega al
+motor).
+
+**Verificación**: `pnpm typecheck && pnpm run lint && pnpm build` en 0/0,
+`pnpm test` (978 tests) y `pnpm verify:formulas` en verde.

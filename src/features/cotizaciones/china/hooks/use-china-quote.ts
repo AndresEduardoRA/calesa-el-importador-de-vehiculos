@@ -126,9 +126,21 @@ export function useChinaQuote({
     ? state.fob_or_msrp
     : state.negotiated_price
 
+  // En modo unificado el wizard declara un solo dólar (el paralelo): el motor
+  // nunca ve el oficial que haya quedado tipeado en el XCell deshabilitado
+  // (`china/components/quote/index.tsx`), para que su mensaje "no aplica en
+  // modo unificado" sea cierto y no solo cosmético.
+  const engineOfficialDollar =
+    exchangeMode === 'unified' ? state.blue_dollar : state.official_dollar
+
   const computed = useMemo(
-    () => computeChinaQuote({ ...state, fob_or_msrp: effectivePurchase }),
-    [state, effectivePurchase],
+    () =>
+      computeChinaQuote({
+        ...state,
+        fob_or_msrp: effectivePurchase,
+        official_dollar: engineOfficialDollar,
+      }),
+    [state, effectivePurchase, engineOfficialDollar],
   )
 
   // Escribe la compra: si está sincronizada, mantiene MSRP y negociado en par;
@@ -385,8 +397,14 @@ export function useChinaQuote({
     void _iu
     void _ia
     void _id
-    // Usa la compra efectiva (negociado si está desvinculado) en el cálculo.
-    const engineInputs = { ...inputs, fob_or_msrp: effectivePurchase }
+    // Usa la compra efectiva (negociado si está desvinculado) y el oficial
+    // coaccionado (unificado) en el cálculo — el mismo par que ya usa
+    // `computed`, para que lo persistido no diverja de lo que se vio en pantalla.
+    const engineInputs = {
+      ...inputs,
+      fob_or_msrp: effectivePurchase,
+      official_dollar: engineOfficialDollar,
+    }
     const links = {
       catalog_vehicle_id: state.catalog_vehicle_id,
       office_vehicle_id: state.office_vehicle_id,

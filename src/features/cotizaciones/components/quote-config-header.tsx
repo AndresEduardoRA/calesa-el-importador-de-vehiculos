@@ -30,9 +30,10 @@ const SOURCE_OPTIONS = [
 
 /**
  * Controles de nivel superior de la cotización (encabezado de la zona
- * central): modo USA/China/Oficina, tipo de cambio paralelo/oficial (China no
- * tiene selector) y total en bolivianos. En modo live los dos últimos se
- * ocultan (la cotización va siempre en paralelo, sin bolivianos).
+ * central): modo USA/China/Oficina, tipo de cambio (paralelo/oficial/ambos en
+ * USA y Oficina; solo paralelo/unificado en China, vía
+ * `exchangeModeOptions(source)`) y total en bolivianos. En modo live los dos
+ * últimos se ocultan (la cotización va siempre en paralelo, sin bolivianos).
  */
 export function QuoteConfigHeader({
   source,
@@ -65,10 +66,13 @@ export function QuoteConfigHeader({
         />
       </div>
 
-      {/* China no tiene selector de tipo de cambio. En Oficina el selector es
-          SOLO de presentación: cambia el TC y el Bs que se imprimen, nunca la
-          columna `computed_total_bob` — ver `officeDisplayRate`. */}
-      {!live && source !== 'china' && (
+      {/* En Oficina el selector es SOLO de presentación: cambia el TC y el Bs
+          que se imprimen, nunca la columna `computed_total_bob` — ver
+          `officeDisplayRate`. En China el selector ofrece solo dos modos
+          (`EXCHANGE_MODES_BY_SOURCE.china`: paralelo/unificado) y "unificado"
+          SÍ es real: coacciona el dólar oficial al paralelo antes de que
+          llegue al motor — ver `use-china-quote.ts`. */}
+      {!live && (
         <div>
           <SegmentedControl
             ariaLabel="Tipo de cambio"
