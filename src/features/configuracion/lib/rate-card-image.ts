@@ -1,6 +1,7 @@
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { format12h } from '@/lib/dates'
+import type { ExchangeMode } from './quote-settings'
 
 export interface RateCardOptions {
   oficial: number
@@ -8,6 +9,9 @@ export interface RateCardOptions {
   format: 'square' | 'story'
   theme: 'light' | 'dark'
   disclaimer?: string
+  /** `'unified'` dibuja un solo valor ("DÓLAR"), sin paralelo ni pill de
+   * brecha. Default `'both'` — el layout de dos dólares de siempre. */
+  mode?: ExchangeMode
 }
 
 export type RateCardFormat = RateCardOptions['format']
@@ -56,6 +60,26 @@ export interface RateCardLayout {
   disclaimerBaseline: number
 }
 
+/** Layout de `mode: 'unified'` — un solo bloque de valor, sin paralelo ni
+ * pill de brecha. */
+export interface RateCardLayoutUnified {
+  width: number
+  height: number
+  padding: number
+  topBarHeight: number
+  headerTop: number
+  headerBottom: number
+  titleBaseline: number
+  titleBottom: number
+  subtitleBaseline: number
+  subtitleBottom: number
+  oficialLabelBaseline: number
+  oficialValueBaseline: number
+  oficialValueBottom: number
+  footerSeparatorY: number
+  disclaimerBaseline: number
+}
+
 const DEFAULT_DISCLAIMER = 'Dato informativo. No constituye una cotización.'
 const LOGO_SRC = '/img/logo-text.png'
 
@@ -100,6 +124,23 @@ const GAP_SEPARATOR_LABEL = 28
 const GAP_VALUE_PILL = 32
 const GAP_PILL_SEPARATOR = 32
 const GAP_SEPARATOR_DISCLAIMER = 5
+
+/** Modo unificado: del único bloque de valor al separador del footer. No hay
+ * segundo dólar ni pill que dibujar ahí, pero se reserva el mismo espacio
+ * que ocupan en modo `'both'` (ver `computeLayout`) para que el footer caiga
+ * a la misma altura en los dos modos — la marca queda consistente aunque
+ * cambie cuántos dólares se muestran, en vez de un footer flotando distinto
+ * por cuenta. Separado en parte fija (alturas de bloque, no escalan con
+ * `airFactor`) y parte escalada (gaps entre secciones, sí escalan) — replica
+ * la misma mezcla que la cadena de `computeLayout`, no una sola constante. */
+const UNIFIED_VALUE_TO_FOOTER_FIXED =
+  LABEL_HEIGHT + VALUE_HEIGHT + PILL_HEIGHT + SEPARATOR_HEIGHT
+const UNIFIED_VALUE_TO_FOOTER_SCALED =
+  GAP_VALUE_SEPARATOR +
+  GAP_SEPARATOR_LABEL +
+  GAP_LABEL_VALUE +
+  GAP_VALUE_PILL +
+  GAP_PILL_SEPARATOR
 
 const PALETTES: Record<RateCardTheme, RateCardPalette> = {
   light: {
@@ -211,10 +252,22 @@ export function computeLogoDrawWidth(
   )
 }
 
-/** Y acumuladas desde arriba — depende solo de `format` (vía `dims`), nunca
- * de `theme`: el tema solo cambia colores y agrega la placa del logo en
- * dark, sin desplazar el resto del layout. */
-export function computeLayout(dims: RateCardDimensions): RateCardLayout {
+/** Tramo compartido por `computeLayout` y `computeLayoutUnified`: header →
+ * título → subtítulo → label+valor del primer (y en modo unificado, único)
+ * dólar. Devuelve también el cursor `y` posterior, para que cada caller
+ * continúe con su propio tramo (paralelo+pill, o directo a footer). */
+function computeHeaderTitleAndFirstValueBlock(dims: RateCardDimensions): {
+  headerTop: number
+  headerBottom: number
+  titleBaseline: number
+  titleBottom: number
+  subtitleBaseline: number
+  subtitleBottom: number
+  oficialLabelBaseline: number
+  oficialValueBaseline: number
+  oficialValueBottom: number
+  y: number
+} {
   const air = dims.airFactor
   let y = dims.padding
 
@@ -239,7 +292,29 @@ export function computeLayout(dims: RateCardDimensions): RateCardLayout {
   const oficialValueTop = y
   const oficialValueBaseline = oficialValueTop + VALUE_FONT_SIZE * ASCENT_RATIO
   const oficialValueBottom = oficialValueTop + VALUE_HEIGHT
-  y = oficialValueBottom + GAP_VALUE_SEPARATOR * air
+  y = oficialValueBottom
+
+  return {
+    headerTop,
+    headerBottom,
+    titleBaseline,
+    titleBottom,
+    subtitleBaseline,
+    subtitleBottom,
+    oficialLabelBaseline,
+    oficialValueBaseline,
+    oficialValueBottom,
+    y,
+  }
+}
+
+/** Y acumuladas desde arriba — depende solo de `format` (vía `dims`), nunca
+ * de `theme`: el tema solo cambia colores y agrega la placa del logo en
+ * dark, sin desplazar el resto del layout. */
+export function computeLayout(dims: RateCardDimensions): RateCardLayout {
+  const air = dims.airFactor
+  const shared = computeHeaderTitleAndFirstValueBlock(dims)
+  let y = shared.y + GAP_VALUE_SEPARATOR * air
 
   const separator1Y = y
   y = separator1Y + SEPARATOR_HEIGHT + GAP_SEPARATOR_LABEL * air
@@ -270,21 +345,58 @@ export function computeLayout(dims: RateCardDimensions): RateCardLayout {
     height: dims.height,
     padding: dims.padding,
     topBarHeight: TOP_BAR_HEIGHT,
-    headerTop,
-    headerBottom,
-    titleBaseline,
-    titleBottom,
-    subtitleBaseline,
-    subtitleBottom,
-    oficialLabelBaseline,
-    oficialValueBaseline,
-    oficialValueBottom,
+    headerTop: shared.headerTop,
+    headerBottom: shared.headerBottom,
+    titleBaseline: shared.titleBaseline,
+    titleBottom: shared.titleBottom,
+    subtitleBaseline: shared.subtitleBaseline,
+    subtitleBottom: shared.subtitleBottom,
+    oficialLabelBaseline: shared.oficialLabelBaseline,
+    oficialValueBaseline: shared.oficialValueBaseline,
+    oficialValueBottom: shared.oficialValueBottom,
     separator1Y,
     paraleloLabelBaseline,
     paraleloValueBaseline,
     paraleloValueBottom,
     pillTop,
     pillBottom,
+    footerSeparatorY,
+    disclaimerBaseline,
+  }
+}
+
+/** Layout de `mode: 'unified'`: del bloque de valor va directo al footer,
+ * sin paralelo ni pill de brecha en el medio. */
+export function computeLayoutUnified(
+  dims: RateCardDimensions,
+): RateCardLayoutUnified {
+  const air = dims.airFactor
+  const shared = computeHeaderTitleAndFirstValueBlock(dims)
+  let y =
+    shared.y +
+    UNIFIED_VALUE_TO_FOOTER_FIXED +
+    UNIFIED_VALUE_TO_FOOTER_SCALED * air
+
+  const footerSeparatorY = y
+  y = footerSeparatorY + SEPARATOR_HEIGHT + GAP_SEPARATOR_DISCLAIMER * air
+
+  const disclaimerTop = y
+  const disclaimerBaseline = disclaimerTop + DISCLAIMER_FONT_SIZE * ASCENT_RATIO
+
+  return {
+    width: dims.width,
+    height: dims.height,
+    padding: dims.padding,
+    topBarHeight: TOP_BAR_HEIGHT,
+    headerTop: shared.headerTop,
+    headerBottom: shared.headerBottom,
+    titleBaseline: shared.titleBaseline,
+    titleBottom: shared.titleBottom,
+    subtitleBaseline: shared.subtitleBaseline,
+    subtitleBottom: shared.subtitleBottom,
+    oficialLabelBaseline: shared.oficialLabelBaseline,
+    oficialValueBaseline: shared.oficialValueBaseline,
+    oficialValueBottom: shared.oficialValueBottom,
     footerSeparatorY,
     disclaimerBaseline,
   }
@@ -386,10 +498,22 @@ function drawLogoPlate(
   ctx.fill()
 }
 
+/** Campos de layout usados por `drawHeader`/`drawTitleBlock`/`drawFooter` —
+ * comunes a `RateCardLayout` y `RateCardLayoutUnified`, para que esas tres
+ * funciones de dibujo sirvan para ambos modos sin duplicarse. */
+type RateCardLayoutCommon = Pick<
+  RateCardLayout,
+  | 'headerTop'
+  | 'titleBaseline'
+  | 'subtitleBaseline'
+  | 'footerSeparatorY'
+  | 'disclaimerBaseline'
+>
+
 function drawHeader(
   ctx: CanvasRenderingContext2D,
   dims: RateCardDimensions,
-  layout: RateCardLayout,
+  layout: RateCardLayoutCommon,
   palette: RateCardPalette,
   theme: RateCardTheme,
   logo: HTMLImageElement | null,
@@ -425,7 +549,7 @@ function drawHeader(
 function drawTitleBlock(
   ctx: CanvasRenderingContext2D,
   dims: RateCardDimensions,
-  layout: RateCardLayout,
+  layout: RateCardLayoutCommon,
   palette: RateCardPalette,
 ): void {
   ctx.fillStyle = palette.ink
@@ -518,7 +642,7 @@ function drawGapPill(
 function drawFooter(
   ctx: CanvasRenderingContext2D,
   dims: RateCardDimensions,
-  layout: RateCardLayout,
+  layout: RateCardLayoutCommon,
   palette: RateCardPalette,
   disclaimer: string | undefined,
 ): void {
@@ -548,11 +672,11 @@ function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 /** Genera un PNG compartible con el tipo de cambio del día. Nunca rechaza
  * por el logo: si no carga, dibuja un placeholder en su lugar. */
 export async function buildRateCardPng(opts: RateCardOptions): Promise<Blob> {
+  const mode = opts.mode ?? 'both'
   const oficial = sanitizeRate(opts.oficial)
   const paralelo = sanitizeRate(opts.paralelo)
   const dims = resolveDimensions(opts.format)
   const palette = resolvePalette(opts.theme)
-  const layout = computeLayout(dims)
 
   const canvas = document.createElement('canvas')
   canvas.width = dims.width
@@ -566,31 +690,50 @@ export async function buildRateCardPng(opts: RateCardOptions): Promise<Blob> {
 
   drawBackground(ctx, dims, palette)
   drawTopBar(ctx, dims, palette)
-  drawHeader(ctx, dims, layout, palette, opts.theme, logo, new Date())
-  drawTitleBlock(ctx, dims, layout, palette)
-  drawRateBlock(
-    ctx,
-    dims,
-    palette,
-    'DÓLAR OFICIAL',
-    oficial,
-    palette.blue,
-    layout.oficialLabelBaseline,
-    layout.oficialValueBaseline,
-  )
-  drawSeparator(ctx, dims, layout.separator1Y, palette)
-  drawRateBlock(
-    ctx,
-    dims,
-    palette,
-    'DÓLAR PARALELO',
-    paralelo,
-    palette.red,
-    layout.paraleloLabelBaseline,
-    layout.paraleloValueBaseline,
-  )
-  drawGapPill(ctx, dims, layout, palette, oficial, paralelo)
-  drawFooter(ctx, dims, layout, palette, opts.disclaimer)
+
+  if (mode === 'unified') {
+    const layout = computeLayoutUnified(dims)
+    drawHeader(ctx, dims, layout, palette, opts.theme, logo, new Date())
+    drawTitleBlock(ctx, dims, layout, palette)
+    drawRateBlock(
+      ctx,
+      dims,
+      palette,
+      'DÓLAR',
+      oficial,
+      palette.blue,
+      layout.oficialLabelBaseline,
+      layout.oficialValueBaseline,
+    )
+    drawFooter(ctx, dims, layout, palette, opts.disclaimer)
+  } else {
+    const layout = computeLayout(dims)
+    drawHeader(ctx, dims, layout, palette, opts.theme, logo, new Date())
+    drawTitleBlock(ctx, dims, layout, palette)
+    drawRateBlock(
+      ctx,
+      dims,
+      palette,
+      'DÓLAR OFICIAL',
+      oficial,
+      palette.blue,
+      layout.oficialLabelBaseline,
+      layout.oficialValueBaseline,
+    )
+    drawSeparator(ctx, dims, layout.separator1Y, palette)
+    drawRateBlock(
+      ctx,
+      dims,
+      palette,
+      'DÓLAR PARALELO',
+      paralelo,
+      palette.red,
+      layout.paraleloLabelBaseline,
+      layout.paraleloValueBaseline,
+    )
+    drawGapPill(ctx, dims, layout, palette, oficial, paralelo)
+    drawFooter(ctx, dims, layout, palette, opts.disclaimer)
+  }
 
   return canvasToPngBlob(canvas)
 }

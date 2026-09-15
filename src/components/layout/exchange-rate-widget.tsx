@@ -2,8 +2,9 @@
 
 import { useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
+import dynamic from 'next/dynamic'
+import { Loader2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
-import { DollarInputs } from '@/features/configuracion/components/subs/dollar-inputs'
 import type { ExchangeRates } from '@/features/configuracion/queries/exchange-rates'
 import { fmtDateTime, relativeTime } from '@/lib/dates'
 
@@ -13,15 +14,51 @@ const RATE = new Intl.NumberFormat('es-BO', {
   maximumFractionDigits: 2,
 })
 
+function RateModalSkeleton() {
+  return (
+    <div className="flex h-40 items-center justify-center">
+      <Loader2 className="animate-spin text-(--color-ink-faint)" size={20} />
+    </div>
+  )
+}
+
+/**
+ * El formulario de edición (y, adentro, la vista de compartir + el dibujo a
+ * canvas de `rate-card-image.ts`) pesa y solo hace falta al abrir el modal —
+ * afuera del bundle inicial del topbar, que se descarga en cada ruta de
+ * `(dashboard)` para todos los roles. Dos `dynamic()` separados en vez de un
+ * wrapper: ambos módulos comparten el mismo chunk async de
+ * `rate-card-share-view` (que `DollarInputs` también importa por su cuenta),
+ * así que el bundler lo deduplica sin descargarlo dos veces.
+ */
+const DollarInputsLazy = dynamic(
+  () =>
+    import('@/features/configuracion/components/subs/dollar-inputs').then(
+      (m) => m.DollarInputs,
+    ),
+  { ssr: false, loading: () => <RateModalSkeleton /> },
+)
+
+const RateCardShareViewLazy = dynamic(
+  () =>
+    import('@/features/configuracion/components/subs/rate-card-share-view').then(
+      (m) => m.RateCardShareView,
+    ),
+  { ssr: false, loading: () => <RateModalSkeleton /> },
+)
+
 /**
  * El tipo de cambio en el topbar: visible en todas las rutas de `(dashboard)`
  * porque es un dato que se consulta desde cualquier pantalla, no una tarjeta del
  * panel de inicio.
  *
- * `canEdit` decide si los valores son un botón que abre el formulario o texto
- * plano. Es gating de UI, nada más: `updateDollarRates` valida el rol en el
- * servidor y el RPC `update_quote_constants` lo valida otra vez en la base, así
- * que un asesor que arme el POST a mano es rechazado igual.
+ * El widget es clickeable para cualquier rol: owner/admin abren el
+ * formulario de edición (con acceso a "Compartir con clientes" adentro); el
+ * resto (asesor) va directo a la vista de compartir, sin que el formulario
+ * de edición llegue a montarse. `canEdit` decide justo eso — qué se monta
+ * dentro del modal — y es gating de UI, nada más: `updateDollarRates` valida
+ * el rol en el servidor y el RPC `update_quote_constants` lo valida otra vez
+ * en la base, así que un asesor que arme el POST a mano es rechazado igual.
  *
  * El estado del modal vive acá — a diferencia de `HelpDrawer`, cuyo trigger está
  * dentro del menú de perfil y por eso lo tiene elevado al topbar.
@@ -82,27 +119,13 @@ export function ExchangeRateWidget({
     </span>
   )
 
-  if (!canEdit) {
-    return (
-      <span className="flex items-center gap-2">
-        <span
-          className={`${shared} text-(--color-ink-soft)`}
-          title="Tipo de cambio"
-        >
-          {values}
-        </span>
-        {lastUpdated}
-      </span>
-    )
-  }
-
   return (
     <>
       <span className="flex items-center gap-2">
         <button
           type="button"
           onClick={() => setOpen(true)}
-          title="Editar tipo de cambio"
+          title={canEdit ? 'Editar tipo de cambio' : 'Compartir tipo de cambio'}
           className={`${shared} btn btn-secondary rounded-lg px-2 py-1 transition-colors hover:bg-(--color-surface-2)`}
         >
           {values}
@@ -116,16 +139,24 @@ export function ExchangeRateWidget({
         title="Tipo de cambio"
         size="md"
       >
-        <DollarInputs
-          hideHeading
-          initialOfficial={rates.official}
-          initialBlue={rates.blue}
-          exchangeMode={rates.mode}
-          onSaved={() => {
-            setOpen(false)
-            router.refresh()
-          }}
-        />
+        {canEdit ? (
+          <DollarInputsLazy
+            hideHeading
+            initialOfficial={rates.official}
+            initialBlue={rates.blue}
+            exchangeMode={rates.mode}
+            onSaved={() => {
+              setOpen(false)
+              router.refresh()
+            }}
+          />
+        ) : (
+          <RateCardShareViewLazy
+            oficial={rates.official}
+            paralelo={rates.blue}
+            mode={rates.mode}
+          />
+        )}
       </Modal>
     </>
   )

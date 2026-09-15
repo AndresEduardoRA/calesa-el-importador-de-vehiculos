@@ -3,6 +3,7 @@ import {
   buildRateCardPng,
   computeGapPercent,
   computeLayout,
+  computeLayoutUnified,
   computeLogoDrawWidth,
   formatGapLabel,
   formatGapPercent,
@@ -185,6 +186,63 @@ describe('computeLayout', () => {
   })
 })
 
+describe('computeLayoutUnified', () => {
+  it('las secciones aparecen en orden creciente (square)', () => {
+    const layout = computeLayoutUnified(resolveDimensions('square'))
+    expect(layout.headerBottom).toBeGreaterThan(layout.headerTop)
+    expect(layout.titleBaseline).toBeGreaterThan(layout.headerBottom)
+    expect(layout.subtitleBaseline).toBeGreaterThan(layout.titleBaseline)
+    expect(layout.oficialLabelBaseline).toBeGreaterThan(layout.subtitleBottom)
+    expect(layout.oficialValueBaseline).toBeGreaterThan(
+      layout.oficialLabelBaseline,
+    )
+    expect(layout.footerSeparatorY).toBeGreaterThan(layout.oficialValueBottom)
+    expect(layout.disclaimerBaseline).toBeGreaterThan(layout.footerSeparatorY)
+  })
+
+  it('story tiene más aire que square en cada gap entre secciones', () => {
+    const square = computeLayoutUnified(resolveDimensions('square'))
+    const story = computeLayoutUnified(resolveDimensions('story'))
+    expect(story.titleBaseline - story.headerBottom).toBeGreaterThan(
+      square.titleBaseline - square.headerBottom,
+    )
+    expect(story.subtitleBaseline - story.titleBottom).toBeGreaterThan(
+      square.subtitleBaseline - square.titleBottom,
+    )
+    expect(story.oficialLabelBaseline - story.subtitleBottom).toBeGreaterThan(
+      square.oficialLabelBaseline - square.subtitleBottom,
+    )
+    expect(story.footerSeparatorY - story.oficialValueBottom).toBeGreaterThan(
+      square.footerSeparatorY - square.oficialValueBottom,
+    )
+  })
+
+  it('nunca se pasa del padding inferior (square y story)', () => {
+    for (const format of ['square', 'story'] as const) {
+      const dims = resolveDimensions(format)
+      const layout = computeLayoutUnified(dims)
+      expect(layout.disclaimerBaseline).toBeLessThan(dims.height - dims.padding)
+    }
+  })
+
+  it('el tramo compartido con computeLayout es idéntico (mismo helper interno)', () => {
+    for (const format of ['square', 'story'] as const) {
+      const dims = resolveDimensions(format)
+      const both = computeLayout(dims)
+      const unified = computeLayoutUnified(dims)
+      expect(unified.headerTop).toBe(both.headerTop)
+      expect(unified.headerBottom).toBe(both.headerBottom)
+      expect(unified.titleBaseline).toBe(both.titleBaseline)
+      expect(unified.titleBottom).toBe(both.titleBottom)
+      expect(unified.subtitleBaseline).toBe(both.subtitleBaseline)
+      expect(unified.subtitleBottom).toBe(both.subtitleBottom)
+      expect(unified.oficialLabelBaseline).toBe(both.oficialLabelBaseline)
+      expect(unified.oficialValueBaseline).toBe(both.oficialValueBaseline)
+      expect(unified.oficialValueBottom).toBe(both.oficialValueBottom)
+    }
+  })
+})
+
 // ─── buildRateCardPng: única función impura, requiere fakes de document/canvas/Image ───
 
 function createFakeCtx() {
@@ -304,6 +362,37 @@ describe('buildRateCardPng', () => {
       paralelo: NaN,
       format: 'square',
       theme: 'light',
+    })
+    expect(blob.type).toBe('image/png')
+  })
+
+  it.each([
+    ['square', 'light'],
+    ['square', 'dark'],
+    ['story', 'light'],
+    ['story', 'dark'],
+  ] as const)(
+    'mode unified: resuelve un Blob PNG para %s/%s',
+    async (format, theme) => {
+      const blob = await buildRateCardPng({
+        oficial: 6.96,
+        paralelo: 7.5,
+        format,
+        theme,
+        mode: 'unified',
+      })
+      expect(blob).toBeInstanceOf(Blob)
+      expect(blob.type).toBe('image/png')
+    },
+  )
+
+  it('mode unified: valores no numéricos no lanzan y resuelven un Blob', async () => {
+    const blob = await buildRateCardPng({
+      oficial: NaN,
+      paralelo: NaN,
+      format: 'square',
+      theme: 'light',
+      mode: 'unified',
     })
     expect(blob.type).toBe('image/png')
   })
