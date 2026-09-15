@@ -40,22 +40,7 @@ type CoverItem =
   | { kind: 'existing'; url: string }
   | { kind: 'new'; file: File; preview: string }
 
-/**
- * Alta/edición de una guía, como página propia
- * (`/configuracion/sitio-web/guias/nueva` y `.../[id]/editar`) — reemplaza a
- * `article-form-modal.tsx`, retirado. El editor visual necesita su propio
- * espacio (títulos, tabla) y el gate de admin/owner de una guía FINAL-ish
- * (publicada) tiene que resolverse antes de renderizar, mismo criterio que
- * `/cotizaciones/[id]/editar`.
- */
-export function ArticleForm({
-  article,
-  authorOptions,
-  authorsById,
-  categoryOptions,
-  categoriesById,
-  returnTo,
-}: {
+interface ArticleFormProps {
   /** `null` = alta. Con una fila, edición de esa fila. */
   article: WebArticle | null
   authorOptions: AuthorOption[]
@@ -63,7 +48,38 @@ export function ArticleForm({
   categoryOptions: CategoryOption[]
   categoriesById: Record<string, CategoryOption>
   returnTo: string | null
-}) {
+}
+
+/**
+ * Alta/edición de una guía, como página propia
+ * (`/configuracion/sitio-web/guias/nueva` y `.../[id]/editar`) — reemplaza a
+ * `article-form-modal.tsx`, retirado. El editor visual necesita su propio
+ * espacio (títulos, tabla) y el gate de admin/owner de una guía FINAL-ish
+ * (publicada) tiene que resolverse antes de renderizar, mismo criterio que
+ * `/cotizaciones/[id]/editar`.
+ *
+ * Todo el estado de abajo (`title`, `bodyHtml`, etc.) se siembra una sola
+ * vez desde `article` vía `useState(article?.x ?? …)` — si dos guías
+ * distintas llegaran a compartir la misma instancia de este componente (dos
+ * navegaciones a `.../[id]/editar` sin que React lo desmonte de por medio),
+ * la segunda se quedaría con el estado de la primera. Hoy React sí lo
+ * desmonta en cada navegación de este repo, pero eso es un detalle de
+ * implementación del router, no un contrato: `key={article?.id ?? 'new'}`
+ * hace que la identidad de la guía sea explícita y fuerce el remount
+ * incluso si esa casualidad cambiara.
+ */
+export function ArticleForm(props: ArticleFormProps) {
+  return <ArticleFormFields key={props.article?.id ?? 'new'} {...props} />
+}
+
+function ArticleFormFields({
+  article,
+  authorOptions,
+  authorsById,
+  categoryOptions,
+  categoriesById,
+  returnTo,
+}: ArticleFormProps) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
 
