@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { getConfigHubData } from '@/features/configuracion/queries/config-hub'
 import { getConfigHubMetadata } from '@/features/configuracion/queries/config-hub-metadata'
+import { canSeeQuoteFormulas } from '@/features/configuracion/queries/quote-formula-visibility'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import { RegistrationToggle } from '@/features/configuracion/components/subs/settings/registration-toggle'
 import { VisitedTtlForm } from '@/features/configuracion/components/subs/settings/visited-ttl-form'
@@ -25,13 +26,18 @@ export async function ConfigHub({ role }: { role: UserRole }) {
   const isOwner = role === 'owner'
   const isAdminOrOwner = role === 'admin' || role === 'owner'
 
-  const [{ settings }, can] = await Promise.all([
+  const [{ settings }, can, canSeeFormulas] = await Promise.all([
     getConfigHubData(),
     getEffectivePermissions(),
+    canSeeQuoteFormulas(),
   ])
   const canReadRoles = can.has('rbac.role.read')
 
-  const metadata = await getConfigHubMetadata({ isOwner, canReadRoles })
+  const metadata = await getConfigHubMetadata({
+    isOwner,
+    canReadRoles,
+    canSeeFormulas,
+  })
 
   const cotizacionMeta = [...metadata.formulaVersions]
     .sort((a, b) => SOURCE_ORDER[a.source] - SOURCE_ORDER[b.source])

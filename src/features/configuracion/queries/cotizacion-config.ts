@@ -13,7 +13,14 @@ export type CotizacionConfigData = {
   officeHistory: FormulaVersionHistoryRow[]
 }
 
-export async function getCotizacionConfigData(): Promise<CotizacionConfigData> {
+/**
+ * `canSeeFormulas` en falso (ver `canSeeQuoteFormulas()`) salta las tres
+ * lecturas de historial: un admin no las va a ver en pantalla, así que no
+ * hace falta traerlas.
+ */
+export async function getCotizacionConfigData(
+  canSeeFormulas: boolean,
+): Promise<CotizacionConfigData> {
   const supabase = await createClient()
 
   const [{ data: settings }, usaHistory, chinaHistory, officeHistory] =
@@ -23,9 +30,9 @@ export async function getCotizacionConfigData(): Promise<CotizacionConfigData> {
         .select('*')
         .eq('id', 1)
         .maybeSingle<AppSettings>(),
-      getFormulaVersionHistory('usa'),
-      getFormulaVersionHistory('china'),
-      getFormulaVersionHistory('office'),
+      canSeeFormulas ? getFormulaVersionHistory('usa') : Promise.resolve([]),
+      canSeeFormulas ? getFormulaVersionHistory('china') : Promise.resolve([]),
+      canSeeFormulas ? getFormulaVersionHistory('office') : Promise.resolve([]),
     ])
 
   return {

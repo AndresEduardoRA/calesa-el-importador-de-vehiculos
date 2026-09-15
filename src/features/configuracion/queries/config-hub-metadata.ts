@@ -33,14 +33,19 @@ async function countOrNull(
  * Metadatos reales de las tarjetas del hub, en un solo `Promise.all` armado
  * según lo que el hub va a mostrar: no cuenta `vehicle_states` para un admin
  * que no va a ver la tarjeta de Flujos, ni `roles`/`permissions` para quien
- * no tiene `rbac.role.read`.
+ * no tiene `rbac.role.read`, ni `formulaVersions` para quien no puede ver
+ * fórmulas armadas (`canSeeQuoteFormulas()` — restricción de presentación,
+ * no de permiso; ver docs/DECISIONES.md 2026-09-15).
  */
 export async function getConfigHubMetadata({
   isOwner,
   canReadRoles,
+  canSeeFormulas,
 }: {
   isOwner: boolean
   canReadRoles: boolean
+  /** Ver `canSeeQuoteFormulas()`. En falso, `formulaVersions` vuelve vacío. */
+  canSeeFormulas: boolean
 }): Promise<ConfigHubMetadata> {
   const supabase = await createClient()
 
@@ -102,11 +107,15 @@ export async function getConfigHubMetadata({
           new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
         ),
     ),
-    supabase
-      .from('quote_formula_versions')
-      .select('import_source, version')
-      .eq('status', 'published')
-      .returns<{ import_source: ImportSource; version: number | null }[]>(),
+    canSeeFormulas
+      ? supabase
+          .from('quote_formula_versions')
+          .select('import_source, version')
+          .eq('status', 'published')
+          .returns<{ import_source: ImportSource; version: number | null }[]>()
+      : Promise.resolve({
+          data: [] as { import_source: ImportSource; version: number | null }[],
+        }),
     supabase
       .from('web_settings')
       .select(

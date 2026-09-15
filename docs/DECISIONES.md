@@ -3384,3 +3384,63 @@ línea se muestra, no una simulación de la coacción real del wizard).
 `pnpm test` (982 tests) y `pnpm verify:formulas` en verde. `pnpm gen:types`
 no movió nada (el CHECK y el COMMENT no entran a los tipos generados);
 `pnpm gen:sql-snapshot` sí, por el CHECK nuevo.
+
+## 2026-09-15 — El admin deja de ver las fórmulas de cotización armadas: restricción de presentación, no de permiso
+
+**Problema**: `/configuracion` (la tarjeta «Cotización») y
+`/configuracion/cotizacion` mostraban la fórmula armada de cada origen —la
+grilla de celdas de `FormulasAdmin` y el historial de versiones publicadas
+(«USA v3, China v1»)— a cualquiera con `requireRole('admin', 'owner')`. Se
+pidió que dejaran de verla el admin y también un dueño simulando admin (o
+cualquier perspectiva que no sea dueño).
+
+**Qué NO es esto**: no es una restricción de capacidad. El admin conserva el
+⚙ del cotizador (`QuoteModeDefaultModal`, abierto desde el wizard): tocar una
+celda de impuestos, costos o póliza sigue creando y publicando al instante la
+versión siguiente de la fórmula de ese origen, exactamente igual que antes.
+Lo único que cambia es que `/configuracion` no la muestra armada. **Por
+eso no se creó ni se tocó ninguna clave de RBAC** — hacerlo habría exigido
+revocarle al admin algo que el wizard necesita para seguir escribiendo, y
+habría sido un candado que no protege nada (la RPC de publicar sigue abierta
+por el mismo permiso de siempre). Si en el futuro alguien "arregla" esto
+agregando o revocando un permiso, va a romper el wizard sin darse cuenta.
+
+**Qué se cambió**: `canSeeQuoteFormulas()`
+(`features/configuracion/queries/quote-formula-visibility.ts`) — dos
+condiciones, ninguna de más, mismo criterio que ya usa `/finanzas`
+(`profile.role !== 'owner' || role !== 'owner'` → afuera): rol real
+`owner` **y** perspectiva activa (`getPerspective()`) también `owner`. Un
+admin real la da en falso sin mirar la perspectiva; un dueño simulando
+cualquier cosa que no sea dueño también.
+
+Dos superficies la consultan:
+
+- `ConfigHub` (`components/hub/config-hub.tsx`): la tarjeta «Cotización»
+  sigue ahí para todos —el admin todavía necesita llegar a
+  `/configuracion/cotizacion` para el modo de cambio—, pero su `meta` (las
+  versiones publicadas por origen) sólo se calcula cuando
+  `canSeeQuoteFormulas()` da verdadero; `getConfigHubMetadata()` ni siquiera
+  corre la consulta a `quote_formula_versions` si no hace falta, mismo
+  patrón que ya usaba para `vehicle_states`/`roles`.
+- `/configuracion/cotizacion` (`page.tsx`): `requireRole('admin', 'owner')`
+  **no cambia** — el admin conserva la ruta. Lo que cambia es qué renderiza:
+  `FormulasAdmin` desaparece completo (y `getCotizacionConfigData()` ni
+  siquiera trae el historial de versiones cuando no hace falta);
+  `QuoteDisplayDefaultsCard` queda igual, porque el ⚙ del wizard
+  (`quote-mode-default-modal.tsx:115`) enlaza esta URL explícitamente para
+  editar el modo de cambio de los otros dos orígenes — tocar esa mitad
+  habría sido daño colateral. El `PageHeader` y el texto informativo de
+  abajo cambian de copy cuando no hay fórmula que mostrar: el título deja de
+  prometer «Fórmula de cotización» con «celdas amarillas» que el admin no va
+  a encontrar.
+
+**Verificación manual** de los cinco casos (dueño real, dueño simulando
+admin, admin real, dueño simulando asesor, admin escribiendo la URL a mano):
+los tres primeros ven exactamente lo esperado y el quinto confirma que no
+hace falta pasar por el hub para llegar a la versión reducida — `requireRole`
+deja entrar a la ruta igual, `canSeeQuoteFormulas()` decide qué se pinta
+adentro.
+
+**Verificación**: `pnpm typecheck && pnpm run lint && pnpm build` en 0/0 y
+`pnpm test` (987 tests) en verde. Sin cambios de schema — no hace falta
+`gen:types` ni `gen:sql-snapshot`.
