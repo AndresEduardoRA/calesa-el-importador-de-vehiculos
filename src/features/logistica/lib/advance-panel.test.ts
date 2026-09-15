@@ -1,0 +1,156 @@
+import { describe, expect, it } from 'vitest'
+import type { VehicleState } from '@/types/database'
+import {
+  buildAdvancePlan,
+  isAdvanceTargetReachable,
+  type AdvanceDocument,
+} from './advance-panel'
+import type { DecisionRequirementRow } from './decision-card'
+import type { PhaseRequirement } from './vehicle-journey'
+
+function state(id: string): VehicleState {
+  return {
+    id,
+    name: id,
+    description: null,
+    color: '#111111',
+    icon: null,
+    is_initial: false,
+    is_final: false,
+    allowed_roles: [],
+    sort_order: 30,
+    created_by: 'u',
+    updated_by: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    is_active: true,
+    is_logistics_phase: true,
+    stale_after_days: null,
+    is_public_listing: false,
+    is_client_visible: false,
+    client_label: null,
+    client_description: null,
+  } as VehicleState
+}
+
+function row(
+  id: string,
+  name: string,
+  blocking: boolean,
+): DecisionRequirementRow<PhaseRequirement> {
+  return {
+    requirement: {
+      documentTypeId: id,
+      documentTypeName: name,
+      isBlocking: true,
+    },
+    blocking,
+  }
+}
+
+function doc(status: string, notes: string | null = null): AdvanceDocument {
+  return { status, notes }
+}
+
+describe('buildAdvancePlan', () => {
+  it('sin requisitos bloqueantes, deja confirmar', () => {
+    const plan = buildAdvancePlan({ rows: [], latestByType: new Map() })
+    expect(plan.steps).toEqual([])
+    expect(plan.blockingCount).toBe(0)
+    expect(plan.canConfirm).toBe(true)
+  })
+
+  it('copia el `blocking` de la tarjeta, no lo recalcula', () => {
+    // La fila dice que NO frena aunque el vigente esté rechazado: quien manda
+    // es `approvedTypeIds` (existe OTRO documento aprobado de ese tipo), igual
+    // que en el RPC.
+    const plan = buildAdvancePlan({
+      rows: [row('dui', 'DUI', false)],
+      latestByType: new Map([['dui', doc('rejected', 'ilegible')]]),
+    })
+    expect(plan.steps[0]?.blocking).toBe(false)
+    expect(plan.steps[0]?.state).toBe('aprobado')
+    expect(plan.canConfirm).toBe(true)
+  })
+
+  it('un documento recién subido queda en revisión y SIGUE frenando', () => {
+    // El RPC exige `status = 'approved'`: subir no destraba, aprobar sí.
+    const plan = buildAdvancePlan({
+      rows: [row('mic', 'MIC/DTA', true)],
+      latestByType: new Map([['mic', doc('uploaded')]]),
+    })
+    expect(plan.steps[0]?.state).toBe('en_revision')
+    expect(plan.steps[0]?.blocking).toBe(true)
+    expect(plan.blockingCount).toBe(1)
+    expect(plan.canConfirm).toBe(false)
+  })
+
+  it('distingue nunca subido de rechazado, y conserva el motivo', () => {
+    const plan = buildAdvancePlan({
+      rows: [row('mic', 'MIC/DTA', true), row('dui', 'DUI', true)],
+      latestByType: new Map([['dui', doc('rejected', 'DUI ilegible')]]),
+    })
+    expect(plan.steps[0]?.state).toBe('falta')
+    expect(plan.steps[0]?.document).toBeUndefined()
+    expect(plan.steps[1]?.state).toBe('rechazado')
+    expect(plan.steps[1]?.document?.notes).toBe('DUI ilegible')
+    expect(plan.canConfirm).toBe(false)
+  })
+
+  it('con todo aprobado deja confirmar, y con uno solo pendiente no', () => {
+    const rows = [row('mic', 'MIC/DTA', false), row('dui', 'DUI', false)]
+    expect(buildAdvancePlan({ rows, latestByType: new Map() }).canConfirm).toBe(
+      true,
+    )
+    expect(
+      buildAdvancePlan({
+        rows: [...rows, row('ruat', 'RUAT', true)],
+        latestByType: new Map(),
+      }).canConfirm,
+    ).toBe(false)
+  })
+
+  it('respeta el orden que trajo la tarjeta', () => {
+    const plan = buildAdvancePlan({
+      rows: [row('b', 'DUI', true), row('a', 'MIC/DTA', false)],
+      latestByType: new Map(),
+    })
+    expect(plan.steps.map((s) => s.requirement.documentTypeId)).toEqual([
+      'b',
+      'a',
+    ])
+  })
+})
+
+describe('isAdvanceTargetReachable', () => {
+  const nacionalizacion = state('nacionalizacion')
+
+  it('sin destino, no hay paso guiado', () => {
+    expect(
+      isAdvanceTargetReachable({ target: null, targets: [nacionalizacion] }),
+    ).toBe(false)
+  })
+
+  it('alcanzable ≠ desbloqueado: el destino tiene que estar en `targets`', () => {
+    // El riel y la tarjeta nombran la fase siguiente igual (son diagnóstico);
+    // el botón, que es acción, no.
+    expect(
+      isAdvanceTargetReachable({
+        target: nacionalizacion,
+        targets: [state('otra')],
+      }),
+    ).toBe(false)
+    expect(
+      isAdvanceTargetReachable({ target: nacionalizacion, targets: [] }),
+    ).toBe(false)
+  })
+
+  it('con el destino entre los targets, abre', () => {
+    expect(
+      isAdvanceTargetReachable({
+        target: nacionalizacion,
+        targets: [state('otra'), nacionalizacion],
+      }),
+    ).toBe(true)
+  })
+})

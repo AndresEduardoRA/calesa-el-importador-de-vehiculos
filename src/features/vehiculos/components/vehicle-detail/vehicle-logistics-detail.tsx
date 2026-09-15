@@ -51,10 +51,9 @@ import { MarginCard } from './margin-card'
 /**
  * Cuerpo del detalle logístico de un vehículo, opción `1a` del rediseño de
  * `docs/rediseno/detalle-vehiculo.md` — **este commit cubre escritorio
- * (`≥lg`): identidad (sin cambios), riel de 3 fases, tarjeta de decisión y
- * los cuatro cajones.** El paso guiado (el botón primario de la tarjeta de
- * decisión sigue abriendo el `StateChanger` de siempre) y la hoja inferior de
- * teléfono son commits posteriores.
+ * (`≥lg`): identidad (sin cambios), riel de 3 fases, tarjeta de decisión con
+ * su paso guiado, y los cuatro cajones.** La hoja inferior de teléfono es un
+ * commit posterior.
  *
  * **Los bloqueantes son los de la fase DESTINO, no la actual** — es la causa
  * de la confusión que el rediseño corrige: `PhaseNowCard` (retirada en el
@@ -68,6 +67,12 @@ import { MarginCard } from './margin-card'
  * predicado que ya armaba `missingRequirementsByState` en
  * `vehicle-logistics.ts`): ninguna regla nueva, la misma que ya alimentaba
  * `StateChanger`.
+ *
+ * **El botón de la tarjeta abre el paso guiado** (`AdvancePanel`), un panel
+ * lateral sobre el destino del camino feliz: mismas filas —no una segunda
+ * lectura—, subida y aprobación ahí mismo, nota opcional, y el movimiento
+ * recién al confirmar, por la misma action. `StateChanger` no cambió y sigue
+ * en la cabecera de la página como camino para cualquier otro destino.
  *
  * **Los cuatro cajones reusan los paneles que ya existen, tal cual, sin
  * reescribirlos.** `DocumentChecklistPanel` + `DocumentHistoryPanel`
@@ -128,7 +133,6 @@ export function VehicleLogisticsDetail({
   transitionsFrom,
   steps,
   targets,
-  blockedReasons,
   onChangeState,
   documents,
   documentTypes,
@@ -162,11 +166,15 @@ export function VehicleLogisticsDetail({
    *  Alimenta `nextBoardPhase()` para elegir el destino del camino feliz. */
   transitionsFrom: Map<string, Set<string>>
   steps: LogisticsStep[]
+  /** Destinos que `resolveStateTargets` ya filtró por `is_active` y
+   *  `allowed_roles`. La tarjeta de decisión los mira para decidir si el
+   *  destino del camino feliz es ACCIONABLE (alcanzable ≠ desbloqueado);
+   *  `blockedReasons` no baja acá porque es del `StateChanger` de la cabecera,
+   *  que sigue listando todos los destinos. */
   targets: VehicleState[]
-  blockedReasons: Record<string, string>
   /** El mismo `changeVehicleStatePhase` que ya usa el `StateChanger` de la
-   *  cabecera — la tarjeta de decisión monta OTRA instancia del mismo
-   *  componente, no una acción distinta. */
+   *  cabecera — el paso guiado confirma por el mismo camino, no por una
+   *  acción distinta. */
   onChangeState: (
     toStateId: string,
     note: string | null,
@@ -340,9 +348,10 @@ export function VehicleLogisticsDetail({
 
       <DecisionCard
         data={decision}
-        current={currentState}
         targets={targets}
-        blockedReasons={blockedReasons}
+        vehicleId={vehicleId}
+        documents={documents}
+        canWriteDocuments={canWriteDocuments}
         onChangeState={onChangeState}
       />
 

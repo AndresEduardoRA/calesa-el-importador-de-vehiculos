@@ -72,6 +72,10 @@ logistica/
 │   │                             #   ⚠ el "board" del nombre quedó del tablero que G11 retiró
 │   ├── document-progress.ts     #   computeDocumentProgress + approvedDocumentTypeIds — REGLA ÚNICA
 │   │                             #   de aprobados/esperados hasta la fase actual (detalle, lista, drawer)
+│   │                             #   + latestDocumentByType (el vigente por tipo: checklist y paso guiado)
+│   ├── advance-panel.ts         #   buildAdvancePlan + isAdvanceTargetReachable — las filas del paso
+│   │                             #   guiado (sobre las de DecisionCard, sin releer requisitos) y
+│   │                             #   "alcanzable ≠ desbloqueado" para el botón
 │   ├── days-in-state.ts         #   daysInCurrentState/daysSince/formatDaysInState — días en la fase actual
 │   ├── files-filters.ts         #   esquema de filtros del explorador de archivos + FILES_PAGE_SIZE
 │   ├── logistics-filters.ts     #   LOGISTICS_FILTER_PARAMS/parseLogisticsFilters/resolveBoardStates/
@@ -104,7 +108,9 @@ logistica/
     │                             #   (tabs por tramo + LogisticsStepper reusado + modal por fase) —
     │                             #   ver sección "El explicador del flujo" arriba
     ├── vehicle-page/             #   PhaseRail (riel de 3 fases) + DecisionCard (tarjeta de
-    │                             #   decisión), Pertenece a, aviso de fase jubilada (G5),
+    │                             #   decisión) + AdvancePanel (el paso guiado: valida la fase
+    │                             #   destino, deja subir/aprobar y recién ahí confirma),
+    │                             #   Pertenece a, aviso de fase jubilada (G5),
     │                             #   relations-tab + relations/ (mudados en G11) y
     │                             #   vehicle-quick-links (4 atajos, rediseño 2/2). Reemplazó a
     │                             #   Antes/Ahora/Después (rediseño detalle-vehiculo, escritorio)
@@ -463,7 +469,10 @@ vehículo en dos pestañas.
 - **La regla** vive en `lib/document-progress.ts` y en ningún otro lado:
   `computeDocumentProgress` (qué se espera) + `approvedDocumentTypeIds` (qué
   cuenta como aprobado). `vehiculos` la importa desde acá, igual que ya
-  importaba `deriveLogisticsSteps`.
+  importaba `deriveLogisticsSteps`. Ahí vive también `latestDocumentByType`
+  —**el vigente por tipo**, que no es lo mismo que "cubierto"— para elegir el
+  botón y el motivo de una fila; estaba inline en dos lugares y el paso guiado
+  habría sido el tercero.
 - **El medidor** es `@/components/ui/documents-progress-meter`, con dos
   densidades (`inline` para celda y fila, `header` para encabezado de sección).
   Está en `@/components/ui` porque lo consumen dos features.
@@ -485,6 +494,37 @@ Dos decisiones que estaban implícitas y ahora son explícitas:
 El **candado** de cada fila del checklist es aparte y sigue usando el
 `sort_order` real del estado: un vehículo fuera de la cadena tiene que poder
 subir documentos igual.
+
+### El paso guiado de la tarjeta de decisión (`AdvancePanel`)
+
+El botón de `DecisionCard`, en `/logistica/vehiculo/[id]`, abre un panel
+lateral sobre **un** destino —el del camino feliz, el mismo que arma el riel—
+en vez del `StateChanger`, que sigue vivo y sin cambios en la cabecera como
+camino para cualquier otro destino.
+
+- **Nada se mueve hasta confirmar.** Subir o aprobar un documento toca
+  `vehicle_documents` y nada más; la fase cambia únicamente en el botón del
+  pie, por `changeVehicleStatePhase` → `change_vehicle_state()`.
+- **La guarda de pantalla no reemplaza al servidor.** `canConfirm`
+  (`lib/advance-panel.ts`) deshabilita el botón mientras algo frena, pero el
+  rechazo del RPC se muestra **en el panel**, sin cerrarlo y sin perder la
+  nota: el mapa de requisitos puede haber quedado viejo entre el render y el
+  clic. Mismo criterio que el `blockedReasons` de `StateChanger`.
+- **Ni una regla nueva ni una segunda lectura.** Al panel entran las mismas
+  filas que ya resolvió `buildDecisionCard`; `buildAdvancePlan` solo les pega
+  el documento vigente al lado para redactar el motivo y elegir el botón.
+- **Subir no destraba; aprobar sí.** `uploadVehicleDocument` inserta con
+  `status = 'uploaded'` y el RPC exige `'approved'`: una fila recién subida
+  pasa a «esperando revisión» y **sigue frenando**. Por eso el panel ofrece
+  también «Aprobar», sobre el mismo `useVehicleDocuments` del checklist y bajo
+  el mismo permiso (`logistics.document.write`) — sin eso el paso guiado sería
+  un callejón que obliga a abrir el cajón _Documentos_ por la mitad.
+- **«Alcanzable ≠ desbloqueado»** (`isAdvanceTargetReachable`): el riel y la
+  tarjeta nombran la fase siguiente aunque `resolveStateTargets` no la ofrezca
+  —son diagnóstico—, pero el botón, que es acción, solo aparece si el destino
+  está entre los `targets`. La asimetría admin/owner que el RPC exime (mira
+  `allowed_roles` de la _transición_) se resuelve del lado del RPC; la pantalla
+  no la replica.
 
 ## La Bandeja del día (`/logistica`)
 

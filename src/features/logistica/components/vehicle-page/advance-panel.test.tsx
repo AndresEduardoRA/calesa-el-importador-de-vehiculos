@@ -1,0 +1,224 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type {
+  VehicleDocumentRequirement,
+  VehicleDocumentRow,
+} from '@/features/vehiculos/queries/vehicle-logistics'
+import type { VehicleState } from '@/types/database'
+import type { DecisionRequirementRow } from '../../lib/decision-card'
+import { AdvancePanel } from './advance-panel'
+
+/**
+ * El camino de validación del paso guiado, que la lib pura no puede cubrir:
+ * que **nada se mueva** hasta confirmar (ni al abrir, ni al subir), que el
+ * botón esté deshabilitado mientras algo frena, y que un rechazo del RPC deje
+ * el panel abierto con la nota puesta.
+ *
+ * Se mockea `vehicle-documents.client` (la capa que toca Storage y la tabla)
+ * y **no** el hook: así corre el `useVehicleDocuments` de verdad, que es
+ * justamente lo que se quiere probar reusado.
+ */
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+}))
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn() },
+}))
+
+const uploadVehicleDocument = vi.fn(
+  async (_args: unknown) => ({}) as { error?: string },
+)
+
+vi.mock('@/features/vehiculos/queries/vehicle-documents.client', () => ({
+  uploadVehicleDocument: (args: unknown) => uploadVehicleDocument(args),
+  setVehicleDocumentStatus: vi.fn(async () => ({})),
+  setVehicleDocumentClientVisible: vi.fn(async () => ({})),
+  deleteVehicleDocument: vi.fn(async () => ({})),
+}))
+
+const nacionalizacion = {
+  id: 'nac',
+  name: 'En nacionalización',
+  color: '#111111',
+  allowed_roles: [],
+  is_active: true,
+} as unknown as VehicleState
+
+function row(
+  id: string,
+  name: string,
+  blocking: boolean,
+): DecisionRequirementRow<VehicleDocumentRequirement> {
+  return {
+    requirement: {
+      documentTypeId: id,
+      documentTypeName: name,
+      isBlocking: true,
+    },
+    blocking,
+  }
+}
+
+function uploadedDoc(typeId: string): VehicleDocumentRow {
+  return {
+    id: `doc-${typeId}`,
+    document_type_id: typeId,
+    document_type_name: typeId,
+    document_type_client_visible_allowed: false,
+    status: 'uploaded',
+    storage_path: 'p',
+    filename: 'f.pdf',
+    mime_type: 'application/pdf',
+    size_bytes: 10,
+    issued_at: null,
+    received_at: null,
+    reviewed_at: null,
+    notes: null,
+    created_at: '2026-01-02T00:00:00Z',
+  } as VehicleDocumentRow
+}
+
+function buttonByText(text: string): HTMLButtonElement {
+  const found = [...document.body.querySelectorAll('button')].find((b) =>
+    (b.textContent ?? '').includes(text),
+  )
+  if (!found) {
+    throw new Error(
+      `No hay botón con "${text}". Hay: ${[
+        ...document.body.querySelectorAll('button'),
+      ]
+        .map((b) => b.textContent)
+        .join(' | ')}`,
+    )
+  }
+  return found as HTMLButtonElement
+}
+
+describe('AdvancePanel — nada se mueve hasta confirmar', () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    uploadVehicleDocument.mockClear()
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  function render(
+    rows: DecisionRequirementRow<VehicleDocumentRequirement>[],
+    documents: VehicleDocumentRow[],
+    onConfirm: ReturnType<typeof vi.fn>,
+  ) {
+    act(() => {
+      root.render(
+        <AdvancePanel
+          vehicleId="v1"
+          target={nacionalizacion}
+          rows={rows}
+          documents={documents}
+          canWriteDocuments
+          onConfirm={onConfirm as never}
+        />,
+      )
+    })
+  }
+
+  it('con algo que frena, confirmar está deshabilitado y no llama a la action', async () => {
+    const onConfirm = vi.fn(async () => ({ ok: true }))
+    render(
+      [row('mic', 'MIC/DTA', true), row('dui', 'DUI', false)],
+      [],
+      onConfirm,
+    )
+
+    act(() => buttonByText('Destrabar y avanzar').click())
+
+    const confirm = buttonByText('Confirmar y mover a')
+    expect(confirm.disabled).toBe(true)
+    await act(async () => confirm.click())
+    expect(onConfirm).not.toHaveBeenCalled()
+    // Y la fila que frena está rotulada como tal.
+    expect(document.body.textContent).toContain('Frena')
+  })
+
+  it('subir un documento no mueve la fase, y la fila se actualiza sin cerrar el panel', async () => {
+    const onConfirm = vi.fn(async () => ({ ok: true }))
+    const rows = [row('mic', 'MIC/DTA', true)]
+    render(rows, [], onConfirm)
+
+    act(() => buttonByText('Destrabar y avanzar').click())
+    // El motivo nombra la FASE destino, no el documento de la fila.
+    expect(document.body.textContent).toContain(
+      'rechaza el paso a En nacionalización',
+    )
+
+    const input = document.body.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement
+    const file = new File(['x'], 'mic.pdf', { type: 'application/pdf' })
+    Object.defineProperty(input, 'files', { value: [file] })
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+
+    expect(uploadVehicleDocument).toHaveBeenCalledTimes(1)
+    expect(onConfirm).not.toHaveBeenCalled()
+
+    // Lo que hace `router.refresh()`: los mismos props, con el documento ya
+    // subido. El panel sigue abierto y la fila cambió de motivo.
+    render(rows, [uploadedDoc('mic')], onConfirm)
+    expect(buttonByText('Confirmar y mover a').disabled).toBe(true)
+    expect(document.body.textContent).toContain('esperando revisión')
+  })
+
+  it('sin nada que frene, confirma por la action con la nota; un rechazo del RPC no cierra ni borra la nota', async () => {
+    const onConfirm = vi
+      .fn(async () => ({}) as { ok?: boolean; error?: string })
+      .mockResolvedValueOnce({ error: 'Faltan documentos obligatorios' })
+      .mockResolvedValueOnce({ ok: true })
+    render([row('dui', 'DUI', false)], [], onConfirm)
+
+    act(() => buttonByText('Avanzar a En nacionalización').click())
+
+    const note = document.body.querySelector('textarea') as HTMLTextAreaElement
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )!.set!
+    act(() => {
+      setter.call(note, 'Llega el martes')
+      note.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    const confirm = buttonByText('Confirmar y mover a')
+    expect(confirm.disabled).toBe(false)
+    await act(async () => confirm.click())
+
+    expect(onConfirm).toHaveBeenCalledWith('nac', 'Llega el martes')
+    expect(document.body.textContent).toContain(
+      'Faltan documentos obligatorios',
+    )
+    expect(
+      (document.body.querySelector('textarea') as HTMLTextAreaElement).value,
+    ).toBe('Llega el martes')
+
+    // Reintentar por el mismo camino: el segundo intento pasa y el panel cierra.
+    await act(async () => buttonByText('Confirmar y mover a').click())
+    expect(onConfirm).toHaveBeenCalledTimes(2)
+    // `Drawer` mantiene el nodo 300 ms para la animación de salida.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350))
+    })
+    expect(document.body.querySelector('textarea')).toBeNull()
+  })
+})

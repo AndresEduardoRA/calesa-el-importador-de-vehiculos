@@ -1,41 +1,56 @@
-import { Check, Info, Lock } from 'lucide-react'
-import { StateChanger } from '@/features/vehiculos/components/state-changer'
+import { Check, Clock, Info, Lock } from 'lucide-react'
+import type {
+  VehicleDocumentRequirement,
+  VehicleDocumentRow,
+} from '@/features/vehiculos/queries/vehicle-logistics'
 import type { VehicleState } from '@/types/database'
+import { isAdvanceTargetReachable } from '../../lib/advance-panel'
 import type { DecisionCardData } from '../../lib/decision-card'
-import type { PhaseRequirement } from '../../lib/vehicle-journey'
+import { latestDocumentByType } from '../../lib/document-progress'
+import { AdvancePanel } from './advance-panel'
 
 /**
  * La tarjeta de decisión de `1a`: la única con sombra y borde índigo, la
  * cara visible de "qué falta para seguir".
  *
- * **El botón primario, en este commit, sigue abriendo el `StateChanger`
- * de siempre** (todos los destinos, con su candado de siempre) — el paso
- * guiado de un solo destino es un commit posterior. Por eso monta el mismo
- * `StateChanger` que la cabecera, con `showPill={false}` porque el estado
- * actual ya lo dice el riel de arriba, y `buttonClassName` para pintarlo
- * como CTA primario en vez del `btn-ghost` de siempre — dos props
- * aditivas, ningún cambio de comportamiento para quien ya lo usa
- * (`/vehiculos/usa/[id]`).
+ * **El botón primario abre el paso guiado** (`AdvancePanel`), no el
+ * `StateChanger`: un panel lateral sobre UN destino —el del camino feliz— que
+ * valida, deja subir lo que frena y confirma. `StateChanger` sigue vivo y sin
+ * cambios en la cabecera de la página, que es el camino para mover a un
+ * destino que **no** es el siguiente.
+ *
+ * **"Alcanzable ≠ desbloqueado"**: la tarjeta nombra el destino y sus
+ * requisitos aunque `resolveStateTargets` no lo ofrezca (es diagnóstico, y el
+ * riel hace lo mismo), pero el botón —que es acción— solo aparece si el
+ * destino está entre los `targets`. Ver `isAdvanceTargetReachable`.
  *
  * `data` ya viene resuelto por `buildDecisionCard()` (`lib/decision-card.ts`):
- * este componente no decide qué frena, solo lo pinta.
+ * este componente no decide qué frena, solo lo pinta — y le pasa esas mismas
+ * filas al panel, que tampoco las recalcula.
  */
-export function DecisionCard<T extends PhaseRequirement>({
+export function DecisionCard({
   data,
-  current,
   targets,
-  blockedReasons,
+  vehicleId,
+  documents,
+  canWriteDocuments,
   onChangeState,
 }: {
-  data: DecisionCardData<T>
-  current: VehicleState | null
+  data: DecisionCardData<VehicleDocumentRequirement>
+  /** Destinos que `resolveStateTargets` devolvió para este rol. */
   targets: VehicleState[]
-  blockedReasons: Record<string, string>
+  vehicleId: string
+  /** Documentos del vehículo, `created_at desc`. */
+  documents: VehicleDocumentRow[]
+  canWriteDocuments: boolean
   onChangeState: (
     toStateId: string,
     note: string | null,
   ) => Promise<{ ok?: boolean; error?: string }>
 }) {
+  const reachable = isAdvanceTargetReachable({ target: data.target, targets })
+  const latestByType = latestDocumentByType(documents)
+
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-(--color-copper)/45 bg-(--color-surface) px-5 py-4 shadow-(--shadow-theme-md)">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -52,73 +67,87 @@ export function DecisionCard<T extends PhaseRequirement>({
         </div>
 
         <div className="flex shrink-0 flex-col items-end gap-1.5">
-          <StateChanger
-            current={current}
-            targets={targets}
-            blockedReasons={blockedReasons}
-            onChange={onChangeState}
-            showPill={false}
-            label="Destrabar y avanzar"
-            buttonClassName="btn btn-copper"
-          />
-          {/* El botón de `StateChanger` no se renderiza sin `targets`
-           *  (fin de la cadena, sin transición configurada) — la pista
-           *  describe ESE botón, así que tampoco tiene sentido sin él. */}
-          {targets.length > 0 && (
-            <span className="text-[11.5px] text-(--color-ink-faint)">
-              Valida sin mover nada · podés dejar nota
-            </span>
+          {data.target && reachable ? (
+            <>
+              <AdvancePanel
+                vehicleId={vehicleId}
+                target={data.target}
+                rows={data.rows}
+                documents={documents}
+                canWriteDocuments={canWriteDocuments}
+                onConfirm={onChangeState}
+              />
+              <span className="text-[11.5px] text-(--color-ink-faint)">
+                Valida sin mover nada · podés dejar nota
+              </span>
+            </>
+          ) : (
+            data.target && (
+              <span className="max-w-56 text-right text-[11.5px] text-(--color-ink-faint)">
+                Tu rol no tiene esta transición habilitada. «Cambiar estado»,
+                arriba, sigue disponible.
+              </span>
+            )
           )}
         </div>
       </div>
 
       {data.rows.length > 0 && (
         <div className="flex flex-col gap-1">
-          {data.rows.map((row) => (
-            <div
-              key={row.requirement.documentTypeId}
-              className={`flex items-center gap-3 rounded-lg border px-3.5 py-1.5 ${
-                row.blocking
-                  ? 'border-(--color-rust-ink)/35 bg-(--color-rust-soft)'
-                  : 'border-(--color-pine-ink)/28 bg-(--color-pine-soft)'
-              }`}
-            >
-              <span
-                className={
+          {data.rows.map((row) => {
+            // Mismo criterio que el paso guiado: el vigente solo matiza el
+            // motivo, nunca cambia si la fila frena. `row.blocking` manda.
+            const latest = latestByType.get(row.requirement.documentTypeId)
+            const inReview = row.blocking && latest?.status === 'uploaded'
+            const Icon = row.blocking ? (inReview ? Clock : Lock) : Check
+            return (
+              <div
+                key={row.requirement.documentTypeId}
+                className={`flex items-center gap-3 rounded-lg border px-3.5 py-1.5 ${
                   row.blocking
-                    ? 'shrink-0 text-(--color-rust-ink)'
-                    : 'shrink-0 text-(--color-pine-ink)'
-                }
-              >
-                {row.blocking ? <Lock size={15} /> : <Check size={15} />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13.5px] font-semibold text-(--color-ink)">
-                  {row.requirement.documentTypeName}
-                </p>
-                <p
-                  className={`mt-0.5 text-[11.5px] ${
-                    row.blocking
-                      ? 'text-(--color-rust-ink)'
-                      : 'text-(--color-ink-soft)'
-                  }`}
-                >
-                  {row.blocking
-                    ? `Falta. Sin este documento aprobado, el servidor rechaza el paso a ${data.target?.name ?? 'esta fase'}.`
-                    : `Aprobado. No frena el paso a ${data.target?.name ?? 'esta fase'}.`}
-                </p>
-              </div>
-              <span
-                className={`shrink-0 text-[10.5px] font-semibold tracking-[0.09em] uppercase ${
-                  row.blocking
-                    ? 'text-(--color-rust-ink)'
-                    : 'text-(--color-pine-ink)'
+                    ? 'border-(--color-rust-ink)/35 bg-(--color-rust-soft)'
+                    : 'border-(--color-pine-ink)/28 bg-(--color-pine-soft)'
                 }`}
               >
-                {row.blocking ? 'Frena' : 'Subido'}
-              </span>
-            </div>
-          ))}
+                <span
+                  className={
+                    row.blocking
+                      ? 'shrink-0 text-(--color-rust-ink)'
+                      : 'shrink-0 text-(--color-pine-ink)'
+                  }
+                >
+                  <Icon size={15} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13.5px] font-semibold text-(--color-ink)">
+                    {row.requirement.documentTypeName}
+                  </p>
+                  <p
+                    className={`mt-0.5 text-[11.5px] ${
+                      row.blocking
+                        ? 'text-(--color-rust-ink)'
+                        : 'text-(--color-ink-soft)'
+                    }`}
+                  >
+                    {!row.blocking
+                      ? `Aprobado. No frena el paso a ${data.target?.name ?? 'esta fase'}.`
+                      : inReview
+                        ? 'Subido, esperando revisión. Sigue frenando hasta que se apruebe.'
+                        : `Falta. Sin este documento aprobado, el servidor rechaza el paso a ${data.target?.name ?? 'esta fase'}.`}
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 text-[10.5px] font-semibold tracking-[0.09em] uppercase ${
+                    row.blocking
+                      ? 'text-(--color-rust-ink)'
+                      : 'text-(--color-pine-ink)'
+                  }`}
+                >
+                  {row.blocking ? 'Frena' : 'Subido'}
+                </span>
+              </div>
+            )
+          })}
         </div>
       )}
 

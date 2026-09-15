@@ -79,3 +79,36 @@ export function computeDocumentProgress({
   }
   return { approved, expected }
 }
+
+/**
+ * El documento **vigente** de cada tipo: el primero que aparece por tipo en una
+ * lista ya ordenada `created_at desc`.
+ *
+ * Estaba derivado inline en `DocumentChecklistPanel` y en la tarjeta `Ahora`
+ * (retirada); el paso guiado habría sido la tercera copia. Vive junto a
+ * `approvedDocumentTypeIds`, que es su hermano exacto: el uno dice "de este
+ * tipo hay algo aprobado", el otro "lo último que pasó con este tipo".
+ *
+ * **No sirve para saber si un tipo está cubierto** — para eso está
+ * `approvedDocumentTypeIds`, y la diferencia es deliberada: una re-subida
+ * encima de un aprobado deja el vigente en `uploaded` sin des-aprobar lo ya
+ * revisado, igual que lo ve `change_vehicle_state()` (le alcanza con que
+ * EXISTA una fila `approved` no borrada). Esto sirve para contar qué pasó
+ * último: si hay uno esperando revisión, si el anterior se rechazó y con qué
+ * motivo, y por lo tanto si el botón dice "Subir", "Reemplazar" o "Volver a
+ * subir".
+ *
+ * `documents` tiene que venir `created_at desc` — es como lo devuelven
+ * `getVehicleLogisticsData` y el fetch del drawer.
+ */
+export function latestDocumentByType<T extends { document_type_id: string }>(
+  documents: T[],
+): Map<string, T> {
+  const latest = new Map<string, T>()
+  for (const doc of documents) {
+    if (!latest.has(doc.document_type_id)) {
+      latest.set(doc.document_type_id, doc)
+    }
+  }
+  return latest
+}

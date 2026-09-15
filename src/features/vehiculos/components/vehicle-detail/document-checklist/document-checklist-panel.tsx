@@ -11,6 +11,7 @@ import type {
 import {
   approvedDocumentTypeIds,
   computeDocumentProgress,
+  latestDocumentByType,
 } from '@/features/logistica/lib/document-progress'
 import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
 import type { VehicleState } from '@/types/database'
@@ -74,13 +75,9 @@ export function DocumentChecklistPanel({
 
   // `documents` ya viene ordenado `created_at desc`: el primer match por tipo
   // es el vigente (una fila rechazada + una re-subida más nueva del mismo
-  // tipo → gana la nueva).
-  const latestByType = new Map<string, VehicleDocumentRow>()
-  for (const d of documents) {
-    if (!latestByType.has(d.document_type_id)) {
-      latestByType.set(d.document_type_id, d)
-    }
-  }
+  // tipo → gana la nueva). El criterio se comparte con el paso guiado, así
+  // que vive en `logistica/lib/document-progress`, no inline acá.
+  const latestByType = latestDocumentByType(documents)
 
   // El total NO se cuenta acá: sale de `computeDocumentProgress`, la misma
   // función que alimenta la columna de la lista y el tab Resumen del drawer.

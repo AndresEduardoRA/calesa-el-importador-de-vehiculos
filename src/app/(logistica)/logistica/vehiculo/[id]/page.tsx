@@ -185,7 +185,6 @@ export default async function VehicleLogisticsPage({
         transitionsFrom={transitionsFrom}
         steps={steps}
         targets={targets}
-        blockedReasons={blockedReasons}
         onChangeState={changeVehicleStatePhase.bind(null, id)}
         documents={logistics.documents}
         documentTypes={logistics.documentTypes}
