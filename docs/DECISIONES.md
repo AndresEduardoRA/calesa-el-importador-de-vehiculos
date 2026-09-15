@@ -3444,3 +3444,497 @@ adentro.
 **Verificación**: `pnpm typecheck && pnpm run lint && pnpm build` en 0/0 y
 `pnpm test` (987 tests) en verde. Sin cambios de schema — no hace falta
 `gen:types` ni `gen:sql-snapshot`.
+
+## 2026-09-15 — Cuerpo de las guías: HTML sanitizado en origen, imágenes intercaladas en el mismo bucket, y las categorías dejan de estar clavadas en tres lados
+
+**Problema**: el dueño tiene que poder escribir una guía con H2/H3, imágenes
+intercaladas, tablas, citas y listas desde un editor WYSIWYG, sin tipear
+sintaxis. Hoy el cuerpo es Markdown (`web_articles.body_md`) renderizado
+**dos veces, en dos repos**: `renderArticleMarkdown()`
+(`features/configuracion/lib/web-articles-markdown.ts`) para la vista previa
+del CRM y `renderizarMarkdown()`
+(`../elimportador-web/src/shared/markdown.ts`) para la página pública. Los
+dos son `micromark(markdown)` sin opciones, la misma versión pineada a mano
+(`"micromark": "4.0.2"`, sin `^`, en los dos `package.json`) — CommonMark
+puro: **no hay tablas**, y el HTML escrito a mano sale escapado como texto
+(`allowDangerousHtml: false`). O sea: el formato pedido no entra, y la
+garantía de que los dos lados pintan igual es una convención humana sobre dos
+`package.json` que nadie verifica.
+
+`web_articles` está **vacía** (`select count(*)` → 0) y el sitio todavía no
+está desplegado. No hay backfill ni compatibilidad hacia atrás que respetar:
+esta es la última ventana para cambiar el formato sin migrar contenido.
+
+---
+
+### 1. El cuerpo se guarda como HTML ya sanitizado, y el sitio no lo renderiza: lo imprime
+
+`body_md` se reemplaza por **`body_html`**: el HTML que produce Tiptap, ya
+pasado por el sanitizador del servidor, guardado tal cual. El sitio no
+convierte nada — `ContenidoGuia` deja de llamar a un renderizador y hace
+`dangerouslySetInnerHTML` con la columna.
+
+**Por qué esto y no seguir con Markdown**: el requisito no es "que los dos
+renderizadores coincidan", es que **no puedan divergir**. Mientras el
+renderizado ocurra en la lectura hay dos ejecuciones y la coincidencia es una
+promesa. Moviéndolo a la escritura hay **una sola ejecución, una sola vez, en
+un solo repo**, y lo que la vista previa muestra es literalmente la cadena que
+se guarda y que el sitio imprime. La divergencia de contenido deja de ser un
+riesgo a vigilar y pasa a ser imposible por construcción.
+
+Como efecto lateral, **la pestaña «Vista previa» deja de ser necesaria para
+saber cómo va a quedar**: en un WYSIWYG la superficie de edición ya es la
+vista previa. Se conserva igual (renderiza la misma cadena que se guarda,
+sin el chrome del editor), pero su promesa cambia y hay que decirlo en el
+`hint`: **promete estructura, no tipografía** (ver "lo que sigue siendo
+paper", abajo).
+
+**Opciones descartadas**
+
+- **Markdown + GFM en los dos repos, y Tiptap serializando a Markdown.**
+  Costo: una dependencia más en ip para serializar (`tiptap-markdown` o un
+  serializador propio), la extensión GFM pineada en los dos repos (tres
+  paquetes más por lado), y el ida y vuelta HTML↔Markdown de un WYSIWYG es
+  lossy por naturaleza — una tabla con una celda vacía o una imagen dentro de
+  un ítem de lista no sobrevive el round-trip. Y sobre todo: **sigue habiendo
+  dos renderizadores**. Resuelve el formato y no resuelve el problema del
+  enunciado.
+- **Guardar el JSON de ProseMirror (formato nativo de Tiptap).** Es lossless y
+  estructuralmente inerte (no hay HTML que sanitizar, se valida el tipo de
+  nodo). Costo: el sitio necesitaría `generateHTML()` de `@tiptap/html` **con
+  la lista de extensiones idéntica** a la del CRM para reconstruir el HTML —
+  es decir, Tiptap + ProseMirror completos en un repo de marketing con
+  presupuesto de JS, y el problema de sincronización **amplificado**: ya no
+  hay que mantener dos versiones de una librería iguales, sino dos listas de
+  extensiones iguales. Es la peor opción para el requisito que se pidió.
+- **Guardar los dos (JSON canónico + `body_html` derivado).** Elimina la
+  divergencia igual que la elegida, y agrega una columna que puede quedar
+  desincronizada de la otra. Ganaría si hiciera falta reprocesar todo el
+  contenido a otro formato de salida algún día; para un puñado de guías de
+  marketing es costo sin beneficio.
+
+**Las dos allowlists, y por qué el sitio igual sanitiza**
+
+El sitio **no vuelve a renderizar, pero sí vuelve a sanitizar**. Son dos
+allowlists con dos trabajos distintos, y esa distinción es la que evita
+reintroducir el problema:
+
+|                  | Dónde          | Qué decide                                                       | Cada cuánto cambia        |
+| ---------------- | -------------- | ---------------------------------------------------------------- | ------------------------- |
+| **De edición**   | ip, al guardar | Exactamente las etiquetas que la barra del editor puede producir | Cuando se agrega un botón |
+| **De seguridad** | sitio, al leer | "nada que ejecute" — el conjunto de etiquetas inertes            | Casi nunca                |
+
+La invariante es **allowlist de edición ⊆ allowlist de seguridad**. Como la
+del sitio se define por una regla ("todo lo que no ejecuta") y no por una
+lista de features, se escribe una vez —`sanitizeHtml.defaults.allowedTags`
+más `h1`, `h2` e `img`— y no se toca cuando el CRM agrega una viñeta nueva.
+Si algún día el CRM se saliera del superconjunto, el modo de falla es "una
+etiqueta desaparece en el sitio y no en la vista previa": ruidoso y visible,
+no un XSS silencioso.
+
+Por qué no confiar solo en el sanitizado de escritura: es exactamente el
+argumento de la entrada del 2026-09-11 ("`web.guias` exige autor público en
+el join"), donde la restricción vivía solo del lado del CRM y se movió a la
+base porque _algo que escriba por fuera de esa pantalla_ seguiría publicando.
+Acá es peor: la RLS `"web_articles: admin/owner gestionar"` acota quién
+escribe, pero `service_role`, un `psql` y cualquier bug futuro del CRM no
+pasan por el sanitizador, y el sitio serviría esos bytes tal cual a un
+visitante anónimo. Hoy esa garantía la da `allowDangerousHtml: false`; si se
+cambia el formato sin reponerla, se pierde. **El sitio no tiene CSP**
+(`next.config.ts` no declara `headers()`), así que no hay una segunda red
+esperando abajo — y un `script-src` estricto no es la respuesta acá: con
+`cacheComponents: true` el nonce obliga a render dinámico y saca la vitrina
+del prerender.
+
+`allowedSchemes: ['http','https','mailto','tel']`, `allowProtocolRelative:
+false` y `disallowedTagsMode: 'discard'` se heredan de `rich-text.server.ts`.
+Nada de `class` ni `style`: la tipografía la manda la dirección de arte del
+sitio, no el portapapeles.
+
+**Qué le pasa a una guía ya publicada si después se restringe el sanitizador**
+
+Nada, y ese es justamente el riesgo. Como no se re-sanitiza en la lectura, una
+fila guardada con `<table>` **sigue publicando su `<table>`** aunque mañana se
+saquen las tablas del allowlist. Dos consecuencias que hay que dejar escritas
+porque no se deducen del código:
+
+1. **Restringir el allowlist de edición es un cambio con backfill en el mismo
+   commit.** Se re-sanitizan todas las filas (son un puñado; la acción de
+   servidor ya tiene la función, es un `select` + `update` sobre cada una). Si
+   la restricción es por seguridad, el backfill no es opcional ni se puede
+   dejar para después: el sitio está sirviendo esos bytes ahora.
+2. **Abrir y guardar una guía vieja la normaliza en silencio.** Tiptap
+   descarta al parsear cualquier nodo para el que no tenga extensión, así que
+   editar la ortografía de una guía con tablas, después de haber sacado las
+   tablas, borra las tablas. No es un bug: es la única forma de que el editor
+   no muestre algo que no sabe editar. Pero conviene saberlo antes de que
+   pase.
+
+Al revés —**ampliar** el allowlist— es gratis y no toca ninguna fila
+guardada, pero exige agregar la regla CSS de esa etiqueta en el sitio o se
+publica sin estilo.
+
+**Qué pasa cuando alguien pega desde Word o Google Docs**
+
+Ya está resuelto por construcción, en tres capas, y ninguna es nueva:
+
+- **El schema de ProseMirror filtra al pegar.** El `clipboardParser` mapea el
+  HTML del portapapeles contra los nodos y marcas registrados y **tira todo lo
+  demás**: los `<span style="mso-...">`, los `<o:p>`, las clases de Google
+  Docs, los tamaños de fuente. Sobrevive lo que tenga extensión instalada
+  (títulos, listas, tablas, negrita) y nada más.
+- **El sanitizador del servidor es la autoridad igual.** Nunca se confía en lo
+  que manda el browser — es la regla que ya encabeza `rich-text.server.ts`.
+- **Las imágenes pegadas son el caso que sí necesita una decisión** y está en
+  la sección 2.
+
+El efecto práctico para el dueño: pegar desde Docs conserva la estructura y
+pierde los colores y tamaños. Eso es lo que se quiere.
+
+**Cómo se evita que los dos repos queden en versiones distintas del renderizador**
+
+Se evita **eliminando el renderizador del sitio**. `micromark` sale de los dos
+`package.json`; `src/shared/markdown.ts` y su test se borran; el único
+artefacto compartido pasa a ser la cadena HTML guardada en la base. No hay dos
+versiones que sincronizar porque no hay dos ejecuciones.
+
+Lo que **sigue siendo paper**, dicho sin maquillaje:
+
+- La relación ⊆ entre las dos allowlists. Ningún test de ip puede leer un
+  archivo del otro repo. Mitigación: la allowlist de edición vive en una sola
+  constante exportada con un test que la fija contra una lista literal (mismo
+  criterio que `test/sql-parity`: que ampliarla sea un diff visible en
+  revisión, no un cambio que se cuela), y la lista queda documentada en
+  `../elimportador-web/docs/SUPERFICIE-PUBLICA.md`, que es el archivo que ese
+  repo está obligado a leer antes de tocar el backend.
+- **El CSS.** `.cuerpo-guia` vive en `../elimportador-web/design/tokens.css` y
+  **el CRM nunca lo tuvo**: la vista previa de hoy ya usa `className="cuerpo-guia"`
+  contra una clase que en este repo no existe. Es decir, la divergencia
+  tipográfica ya estaba y no la introduce este cambio. Se resuelve
+  reconociéndola en vez de fingiendo lo contrario: el CRM gana su propio
+  bloque `.cuerpo-guia` en `globals.css`, con los tokens del panel y su modo
+  oscuro, cubriendo exactamente las etiquetas del allowlist. **No es una copia
+  del sitio y no debe serlo** — la dirección de arte de una vitrina de
+  marketing dentro de un panel oscuro se ve mal, y prometer fidelidad de
+  píxel sería prometer algo que no se puede sostener. La vista previa promete
+  **estructura idéntica**; eso es lo que se verifica y lo que dice el `hint`.
+
+Se descartó renderizar la vista previa dentro de un `<iframe>` a una ruta del
+sitio (fidelidad total): exigiría que el sitio leyera guías **no publicadas**,
+y `web.guias` filtra por `is_published` — habría que abrir una superficie
+pública nueva para que el CRM se vea lindo. No vale ese precio.
+
+---
+
+### 2. Las imágenes del cuerpo van al mismo bucket `web-articles`, y las cuatro capas se aplican sobre el HTML
+
+Mismo bucket que la portada (`20260911180000_web_articles_cover_storage.sql`):
+misma tabla dueña, misma audiencia (material público del sitio), mismas
+policies (`admin`/`owner` escriben, lectura pública), mismo límite de 5 MB y
+mismos mime types. Un bucket nuevo sería una migración entera para separar dos
+cosas que tienen exactamente el mismo dueño y el mismo ciclo de vida.
+
+Y son **fotos**, no evidencia: se comprimen con `compressImage()`, igual que
+la portada y siguiendo la regla de CLAUDE.md (comprimir fotos, nunca
+documentos).
+
+**El `src` tiene que apuntar al bucket, y nada más.** El sanitizador rechaza
+cualquier `<img>` cuyo `src` no sea la URL pública de `web-articles`. Tres
+razones: un `src` externo filtra la IP del visitante a un tercero, se cae
+solo con el tiempo (las URL de `googleusercontent` que pega Google Docs
+caducan), y sin esa restricción "leer las imágenes de una guía" deja de ser
+una función total — habría `<img>` que no corresponden a ningún objeto y el
+refcount no sabría qué hacer con ellos.
+
+**Consecuencia directa de pegar desde Word/Docs**: la imagen pegada llega como
+`data:` (Word, o un archivo en el portapapeles) o como URL remota (Docs). Se
+tratan distinto a propósito:
+
+- **Archivo/`data:` en el portapapeles** → entra por el camino de subida
+  diferida, igual que si se hubiera usado el botón.
+- **`<img src>` remoto de un documento pegado** → se descarta, con aviso
+  visible en el editor ("insertá la imagen con el botón"). No se descarga ni
+  desde el browser (CORS lo bloquea la mitad de las veces) ni desde el
+  servidor (buscarse un SSRF para ahorrarle dos clics al dueño es un mal
+  negocio).
+
+**Las cuatro capas de CLAUDE.md, sobre imágenes que no son una columna**
+
+La dificultad real: las referencias no viven en `cover_url`, viven en
+atributos `src=` dentro de un blob. Capa por capa:
+
+1. **Commit diferido** — sobrevive intacto, y es la capa que más se parecía a
+   una baja. Al insertar, el `<img>` entra con una URL `blob:` de
+   `URL.createObjectURL(file)` y el archivo queda en un `Map<blobUrl, File>`
+   del estado del componente. Recién al confirmar se suben todos y se
+   reescriben los `src` del HTML antes de mandarlo. Es el patrón `CoverItem`
+   de `article-form-modal.tsx` (`kind: 'new'`, `preview`) generalizado a N
+   imágenes. Cancelar el formulario no deja nada en el bucket → **sigue sin
+   hacer falta TTL**. Con una guarda que no existe en el caso de la portada:
+   si al enviar queda algún `blob:` sin resolver, **se falla fuerte antes de
+   llamar a la action**. Si no, el sanitizador lo descartaría por esquema y
+   la imagen desaparecería en silencio.
+2. **Rollback** — igual que hoy, sobre una lista en vez de un valor: si la
+   fila falla después de subir, se hace `remove()` de lo que acaba de
+   aparecer. La función `fail()` de `createWebArticle`/`updateWebArticle` ya
+   tiene la forma; cambia el argumento de `[coverUrl]` al conjunto completo
+   (portada + imágenes del cuerpo).
+3. **Refcount al reemplazar/quitar** — es la capa que **rompe lo que ya está
+   commiteado**, y por eso se anota explícito:
+   `cleanupOrphanWebArticleCoverObjects()` cuenta referencias con
+   `.eq('cover_url', url)`. En cuanto una imagen del cuerpo comparta el bucket
+   —y con nombrado por hash, la portada de una guía **puede ser exactamente el
+   mismo objeto** que una imagen dentro de otra— esa cuenta da 0 para un
+   objeto que sí está en uso y **borra una imagen viva**. La cuenta tiene que
+   mirar las dos columnas:
+
+   ```sql
+   select count(*) from web_articles
+   where cover_url like '%' || :path || '%'
+      or body_html like '%' || :path || '%'
+   ```
+
+   Se compara contra el **path** (`{sha256}.{ext}`), no contra la URL
+   completa: el hash es hexadecimal, así que no puede contener `%` ni `_` y no
+   hay que escapar comodines de `LIKE`. Es un seq scan sin índice, y está bien
+   **mientras `web_articles` sea un puñado de filas**: con un par de cientos
+   sigue siendo irrelevante, y recién ahí conviene una tabla lateral
+   `web_article_images` o una columna generada con GIN. Anotado el umbral acá
+   para que quien lo cruce sepa que era una decisión y no un descuido.
+
+   Se descartó la tabla lateral desde el día uno: sería un índice referencial
+   de verdad, pero es un segundo camino de escritura que puede quedar
+   desincronizado del HTML — y el HTML es la verdad.
+
+4. **Cascada al borrar** — igual que hoy, leyendo **antes** del `DELETE`, pero
+   leyendo `cover_url` **y** `body_html`, y pasando todo por el refcount
+   después.
+
+**Una sola pasada lee el HTML.** Extraer los `src` con una regex sería un
+segundo lector que puede no coincidir con el sanitizador sobre qué es un
+`<img src>` (es la misma lección que los tests de `sql-parity`: se lee el
+catálogo, no el texto). Como el sanitizador ya parsea, la pasada de servidor
+devuelve las tres cosas de un solo parseo:
+
+```ts
+sanitizeArticleHtml(html) // → { html, text, imagePaths }
+```
+
+`text` no es un extra decorativo — arregla dos cosas que el cambio de formato
+rompe y que no se ven a simple vista:
+
+- **`computeReadingMinutes()`** cuenta hoy palabras separadas por espacio
+  sobre el cuerpo crudo. Con HTML contaría `<p>` y `class="…"` como palabras.
+  Pasa a contar sobre `text`.
+- **La validación "el cuerpo no puede quedar vacío"** compara contra `''`. El
+  documento vacío de Tiptap es `<p></p>`, que como cadena no está vacío. Pasa
+  a comparar `text.trim()`.
+
+Del lado del cliente, la estimación en vivo sale de `editor.getText()` (misma
+idea, otro camino) y **el servidor siempre recalcula**, que es la regla que ya
+estaba escrita para `reading_minutes` en la entrada del 2026-09-11.
+
+**Detalles que se deciden ahora para no tener que decidirlos apurado después**
+
+- **`h1` no entra en el allowlist.** El `<h1>` de la página es el título de la
+  guía (`CabeceraGuia`); un segundo `h1` en el cuerpo es un error de SEO. La
+  extensión de títulos se configura con `levels: [2, 3]`, que es exactamente
+  lo que se pidió.
+- **La tabla no lleva `<div>` envoltorio.** Haría falta meter `div` con
+  `class` en el allowlist para poder darle `overflow-x` en el móvil. El
+  desborde se resuelve del lado del sitio con `.cuerpo-guia table` bajo una
+  `@media`, sin agregar superficie al sanitizador.
+- **Las imágenes van con `width`, `height`, `loading="lazy"` y
+  `decoding="async"`**, inyectados por el `transformTags` del sanitizador. El
+  cuerpo no pasa por `next/image` (son `<img>` dentro de un blob de HTML, como
+  ya pasaba con el Markdown — no es una regresión), así que sin dimensiones el
+  CLS se come el presupuesto de LCP del sitio. El CRM las conoce: acaba de
+  comprimir la imagen en el browser.
+- **Sin `<figure>`/`<figcaption>` por ahora.** El `alt` sí, y el formulario lo
+  pide. Los epígrafes se agregan cuando alguien los pida, con su regla CSS del
+  otro lado.
+
+---
+
+### 3. Catálogo de categorías: una tabla, y `web.guias` publica la etiqueta
+
+Hoy las cinco categorías están clavadas en tres lugares que nadie mantiene
+juntos: `WEB_ARTICLE_CATEGORIES` en
+`features/configuracion/lib/web-articles-validation.ts`, el CHECK
+`web_articles_category_chk`, y el mapa `ETIQUETAS` de
+`../elimportador-web/src/entities/guia/categoria.ts`. Agregar una categoría
+son tres ediciones en dos repos y una migración; olvidarse del mapa del sitio
+publica una etiqueta capitalizada a mano ("Novedades" → "Novedades" por
+casualidad, "post-venta" → "Post-venta" por suerte).
+
+**Catálogo en tabla**, calcado del precedente de ayer
+(`20260915110000_document_type_catalog_rpcs.sql`, `document_types`):
+
+```sql
+public.web_article_categories (
+  id uuid primary key,
+  slug text not null unique,   -- 'guia', 'proceso', …  clave estable
+  label text not null,         -- 'Guía', 'Proceso', …  lo que lee el visitante
+  is_active boolean not null default true,
+  sort_order integer not null default 0,
+  created_by, updated_by, created_at, updated_at
+)
+```
+
+`web_articles.category text` (con su CHECK y su `default 'guia'`) se reemplaza
+por `category_id uuid not null references web_article_categories(id)`. FK al
+`id`, no al `slug`, por lo mismo que dice el comentario de
+`rename_document_type`: la identidad es el `id`, y así renombrar un slug no
+arrastra nada.
+
+`web.guias` gana dos columnas y deja de obligar al sitio a saber nada:
+
+- **`categoria`** — `c.slug`. La clave estable. El sitio hoy no filtra por
+  categoría, así que el mapper **no la baja al dominio**, igual que ya hace
+  con `orden`. Viaja en la vista igual, porque la vista es el contrato y el
+  día que la biblioteca filtre por categoría no debería hacer falta una
+  migración para eso.
+- **`categoria_etiqueta`** — `c.label`. Lo único que el sitio muestra hoy
+  (`cabecera-guia.tsx`, `banda-guia.tsx`). `entities/guia/categoria.ts` y su
+  test se borran; `Guia.categoria` sigue siendo la etiqueta y ningún
+  componente cambia.
+
+**El join es `JOIN`, no `LEFT JOIN`, y es una diferencia con el autor.**
+`category_id` es `NOT NULL` con FK al PK del catálogo: la fila existe
+demostrablemente, un inner join no puede perder una guía, y así la vista no
+necesita un `coalesce` que invente una etiqueta. El autor es `LEFT JOIN`
+porque `author_id` es nullable y `is_public_profile` puede apagarse después —
+ahí sí hay una ausencia real que la vista tiene que tolerar sin despublicar la
+guía (2026-09-11). Son dos casos distintos, no una inconsistencia.
+
+**No hacen falta GRANT nuevos para `anon`.** Las vistas de `web` corren como
+`postgres` (`security_invoker = false`, lo dice el propio
+`COMMENT ON SCHEMA "web"`), así que el join a una tabla de `public` funciona
+sin exponer la tabla. La RLS del catálogo es el calco de la de `web_articles`
+(`"…: leer autenticado"` + `"…: admin/owner gestionar"` con `get_my_role()`),
+**no** el patrón de RPC `SECURITY DEFINER` de `document_types`: ese existe
+porque su compuerta es una clave de permiso (`logistics.catalog.write`), y
+acá la compuerta es el rol, que la RLS ya resuelve sola.
+
+**Jubilar, no borrar** — misma decisión y mismo motivo que `document_types`:
+`on delete restrict` y `is_active = false`. Jubilar una categoría **no
+despublica ni oculta** las guías que ya la usan (la vista no filtra por
+`is_active`); solo deja de ofrecerse para guías nuevas. El selector del
+formulario muestra las activas más, si la guía que se edita tiene una
+jubilada, esa — que es exactamente el patrón `effectiveAuthorOptions` que ese
+mismo formulario ya usa para un autor que dejó de ser público.
+
+La migración siembra los cinco valores actuales con sus etiquetas y
+`sort_order` 0..4: visualmente no cambia nada.
+
+**Opciones descartadas**
+
+- **Dejar el CHECK y poner un `CASE` en la vista** para que el sitio lea la
+  etiqueta. Mueve el mapa del sitio a SQL y no lo elimina: agregar una
+  categoría sigue siendo migración (CHECK + `CASE`) más la constante de ip.
+  Tres ediciones, dos de ellas en el mismo archivo. No resuelve nada, solo lo
+  cambia de lugar.
+- **Un `ENUM` de Postgres.** Las etiquetas seguirían en TypeScript (un enum no
+  tiene columna `label`), no hay `sort_order` ni forma de jubilar un valor, y
+  `ALTER TYPE … ADD VALUE` no se puede usar en la misma transacción que lo
+  agrega. Menos capaz que el CHECK que ya existe.
+- **Texto libre sin catálogo.** El mapa de etiquetas del sitio existe
+  precisamente porque el texto libre no es presentable.
+
+---
+
+### Qué cambia concretamente en cada repo
+
+**`ip` (este repo) — migración**
+
+- `public.web_article_categories`: tabla, RLS, dos policies, siembra de los
+  cinco valores.
+- `public.web_articles`: `body_md` → `body_html`; `category` + su CHECK →
+  `category_id uuid not null references web_article_categories(id)`;
+  `COMMENT ON TABLE` actualizado (hoy dice "body_md es Markdown, se renderiza
+  en el servidor de Next" — pasa a decir que es HTML ya sanitizado y que el
+  sitio no renderiza).
+- `web.guias`: `a.body_html as cuerpo_html` (el **rename del nombre de columna
+  es deliberado**: el repo del sitio genera tipos solo del schema `web`, así
+  que el `pnpm gen:types` de allá rompe `FilaGuia` y el mapper **no compila**
+  hasta que se saque `renderizarMarkdown` — es la forma de que el cambio de
+  contrato no pase inadvertido), más `categoria` (slug) y `categoria_etiqueta`
+  (label) desde el nuevo join.
+- Después: `pnpm gen:types` **y** `pnpm gen:sql-snapshot` (cambia el sha256 de
+  las migraciones; sin eso `snapshot-freshness.test.ts` queda en rojo). Ningún
+  `*.sql-parity.test.ts` toca `web_articles`, así que no hay que agregar
+  objetos al manifiesto.
+- El trigger `notify_web_content_revalidate` es `FOR EACH STATEMENT` sobre la
+  tabla: sigue funcionando sin tocarlo.
+
+**`ip` — código**
+
+- `lib/rich-text.server.ts`: **no se toca su allowlist**. Es la de
+  `follow_ups.detail`, alineada 1:1 con los botones de su editor, y meterle
+  `img`/`h2`/`table` le abriría a las notas de seguimiento un formato que
+  nadie pidió. Las guías llevan la suya, en
+  `lib/web-articles-html.server.ts`, y ahí vive `sanitizeArticleHtml()`.
+- `components/ui/rich-text-editor.tsx`: necesita títulos (`levels: [2,3]`),
+  imagen y tabla, que hoy están apagados o ausentes. **Se decide en la
+  implementación si se extiende con props opcionales o si las guías tienen su
+  propio editor**; lo que no puede pasar es que el editor de seguimientos
+  gane botones por efecto colateral.
+- `lib/web-articles-markdown.ts` y su test: se borran. `micromark` sale del
+  `package.json`.
+- `lib/web-articles-validation.ts`: `WEB_ARTICLE_CATEGORIES` se borra (las
+  categorías salen de una query); `bodyMd` → `bodyHtml`;
+  `computeReadingMinutes` y el chequeo de vacío pasan a operar sobre el texto.
+- `actions/web-articles-actions.ts`: sanitizar al guardar; `fail()` sobre la
+  lista completa de imágenes; `cleanupOrphanWebArticleCoverObjects` pasa a
+  contar contra `cover_url` **y** `body_html` (y se renombra: ya no es "cover").
+- `lib/web-article-cover-images.ts`: su comentario ("la limpieza de huérfanos
+  cuenta referencias contra UNA tabla") queda desactualizado y es justo el que
+  hay que corregir — sigue siendo una tabla, pero dos columnas.
+- `queries/web-article-cover.client.ts`: gana la subida de imágenes de cuerpo
+  (mismo `compressImage` + `uploadImageByHash`).
+- `components/guias/article-form-modal.tsx`: editor WYSIWYG en vez del
+  `<textarea>`; el `hint` "CommonMark puro: una tabla en sintaxis GFM no se
+  muestra como tabla" se cae; selector de categoría desde la query.
+- `globals.css`: bloque `.cuerpo-guia` propio del panel.
+- `docs/web-publica.md`: sección del contrato de `web.guias`.
+
+**`../elimportador-web` — no toca `public`, y casi no toca nada**
+
+- `src/shared/markdown.ts` y `markdown.test.ts`: se borran. `micromark` sale
+  del `package.json`.
+- `src/shared/html-guia.ts` (nuevo): la pasada de seguridad, una función.
+- `src/secciones/guias/contenido-guia.tsx`: imprime la columna pasada por esa
+  función, sin convertir nada.
+- `src/entities/guia/categoria.ts` y `categoria.test.ts`: se borran.
+- `src/entities/guia/mapper.ts` + `tipos.ts`: `cuerpo` ← `cuerpo_html`,
+  `categoria` ← `categoria_etiqueta`, y el comentario "Markdown crudo" se
+  corrige.
+- `design/tokens.css`: `.cuerpo-guia` gana `img`, `table/thead/tbody/tr/th/td`
+  y el `@media` del desborde.
+- `pnpm gen:types` (solo `--schema web`), `docs/SUPERFICIE-PUBLICA.md`
+  (incluyendo la allowlist de seguridad) y `docs/DECISIONES.md` del lado de
+  allá.
+- Ningún cambio en `src/infra/` ni en el presupuesto de JS: el sanitizador es
+  server-only y corre en el prerender, detrás del `'use cache'` que ya tiene
+  el repositorio de guías.
+
+### Dependencias nuevas (no se instalaron)
+
+| Repo                  | Alta                                                                                                        | Baja        |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- | ----------- |
+| `ip`                  | `@tiptap/extension-image`, `@tiptap/extension-table` (`^3.30.2`, a la par de los `@tiptap/*` ya instalados) | `micromark` |
+| `../elimportador-web` | `sanitize-html`, `@types/sanitize-html` (dev)                                                               | `micromark` |
+
+`sanitize-html` ya está en `ip` (`^2.17.7`). `@tiptap/pm` ya trae
+`prosemirror-tables`, así que la extensión de tabla no suma ProseMirror
+aparte. En Tiptap v3 las cuatro piezas de tabla (Table/Row/Header/Cell) vienen
+en el mismo paquete — **confirmar el nombre exacto al instalar**, no está
+verificado contra el registry.
+
+### Lo que esta entrada NO decide
+
+La migración no está escrita, la pantalla de guías no está tocada y no se
+instaló nada. Tampoco se decide acá la pantalla de administración del catálogo
+de categorías (alta/jubilar/reordenar): igual que pasó con `document_types`,
+la tabla puede nacer sembrada y administrarse por ahora desde la base, y la
+pantalla es una pieza de trabajo aparte.
