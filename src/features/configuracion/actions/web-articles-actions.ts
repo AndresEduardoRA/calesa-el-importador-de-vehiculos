@@ -26,29 +26,34 @@ function coverUrlFromFormData(formData: FormData): string | null {
 }
 
 /**
- * Borra del bucket `web-articles` los objetos de `urls` que ya no referencia
- * ninguna fila de `web_articles`. Calco de `cleanupOrphanOfficeObjects`
- * (`@/features/catalogo/actions/office-actions.ts`): obligatorio con naming
- * por hash, porque dos guías pueden compartir el mismo objeto.
+ * Borra del bucket `web-articles` los objetos de `paths` que ya no
+ * referencia ninguna fila de `web_articles`, ni como portada (`cover_url`)
+ * ni intercalados en el cuerpo (`body_html`). Con nombrado por hash, un
+ * mismo objeto puede ser la portada de una guía Y una imagen dentro del
+ * cuerpo de otra —o de la misma—, así que las dos columnas cuentan siempre
+ * juntas (ver `docs/DECISIONES.md`, 2026-09-15: contar solo `cover_url`
+ * borraba un objeto que `body_html` seguía usando). Calco de
+ * `cleanupOrphanOfficeObjects` (`@/features/catalogo/actions/office-actions.ts`)
+ * en el resto: obligatorio con naming por hash, porque dos guías pueden
+ * compartir el mismo objeto.
+ *
+ * Compara contra el PATH (`{sha256}.{ext}`), no la URL completa: el hash es
+ * hexadecimal, así que no hay comodines de `LIKE` (`%`/`_`) que escapar.
  */
-async function cleanupOrphanWebArticleCoverObjects(
+async function cleanupOrphanWebArticleObjects(
   supabase: ServerClient,
-  urls: (string | null)[],
+  paths: (string | null)[],
 ) {
   const seen = new Set<string>()
-  for (const url of urls) {
-    if (!url || seen.has(url)) {
+  for (const path of paths) {
+    if (!path || seen.has(path)) {
       continue
     }
-    seen.add(url)
-    const path = webArticleCoverPathFromPublicUrl(url)
-    if (!path) {
-      continue
-    } // URL ajena al bucket o formato desconocido: no tocar.
+    seen.add(path)
     const { count } = await supabase
       .from('web_articles')
       .select('id', { count: 'exact', head: true })
-      .eq('cover_url', url)
+      .or(`cover_url.like.%${path}%,body_html.like.%${path}%`)
     if ((count ?? 0) === 0) {
       await supabase.storage.from(WEB_ARTICLE_COVER_BUCKET).remove([path])
     }
@@ -58,21 +63,32 @@ async function cleanupOrphanWebArticleCoverObjects(
 /**
  * El HTML que manda el browser (el `editor.getHTML()` de
  * `article-body-editor.tsx`) nunca es de fiar: se sanitiza acá, una sola
- * vez, y `bodyHtml`/`bodyText` que ve `validateWebArticleInput` ya son el
- * resultado — el mismo parseo entrega los dos (`sanitizeArticleHtml`).
+ * vez, y `bodyHtml`/`bodyText`/`imagePaths` que ven el resto de esta acción
+ * ya son el resultado — el mismo parseo entrega las tres
+ * (`sanitizeArticleHtml`). `imagePaths` son los paths de las imágenes
+ * intercaladas que sobrevivieron el sanitizado (ya subidas por el cliente al
+ * bucket `web-articles`): las usa el rollback/refcount de acá abajo.
  */
-function inputFromFormData(formData: FormData): WebArticleInput {
-  const { html: bodyHtml, text: bodyText } = sanitizeArticleHtml(
-    String(formData.get('body_html') ?? ''),
-  )
+function inputFromFormData(formData: FormData): {
+  input: WebArticleInput
+  imagePaths: string[]
+} {
+  const {
+    html: bodyHtml,
+    text: bodyText,
+    imagePaths,
+  } = sanitizeArticleHtml(String(formData.get('body_html') ?? ''))
   return {
-    title: String(formData.get('title') ?? ''),
-    bodyHtml,
-    bodyText,
-    categoryId: String(formData.get('category_id') ?? ''),
-    excerpt: String(formData.get('excerpt') ?? ''),
-    seoTitle: String(formData.get('seo_title') ?? ''),
-    seoDescription: String(formData.get('seo_description') ?? ''),
+    input: {
+      title: String(formData.get('title') ?? ''),
+      bodyHtml,
+      bodyText,
+      categoryId: String(formData.get('category_id') ?? ''),
+      excerpt: String(formData.get('excerpt') ?? ''),
+      seoTitle: String(formData.get('seo_title') ?? ''),
+      seoDescription: String(formData.get('seo_description') ?? ''),
+    },
+    imagePaths,
   }
 }
 
@@ -136,21 +152,23 @@ export async function createWebArticle(formData: FormData) {
     return { error: slugResult.error }
   }
 
-  const contentResult = validateWebArticleInput(inputFromFormData(formData))
+  const { input, imagePaths } = inputFromFormData(formData)
+  const contentResult = validateWebArticleInput(input)
   if (!contentResult.ok) {
     return { error: contentResult.errors.join(' · ') }
   }
 
   const supabase = await createClient()
   const coverUrl = coverUrlFromFormData(formData)
+  const coverPath = coverUrl ? webArticleCoverPathFromPublicUrl(coverUrl) : null
+  const newPaths = [coverPath, ...imagePaths]
 
   // No hay fila previa: cualquier falla de acá en adelante dejaría `coverUrl`
-  // (ya subido por el cliente) sin ninguna fila que lo referencie — rollback
-  // real, no solo refcount en el próximo reemplazo.
+  // y las imágenes intercaladas del cuerpo (ya subidos por el cliente) sin
+  // ninguna fila que los referencie — rollback real, no solo refcount en el
+  // próximo reemplazo.
   async function fail(message: string) {
-    if (coverUrl) {
-      await cleanupOrphanWebArticleCoverObjects(supabase, [coverUrl])
-    }
+    await cleanupOrphanWebArticleObjects(supabase, newPaths)
     return { error: message }
   }
 
@@ -205,7 +223,7 @@ export async function updateWebArticle(id: string, formData: FormData) {
 
   const { data: current, error: currentError } = await supabase
     .from('web_articles')
-    .select('slug, published_at, cover_url')
+    .select('slug, published_at, cover_url, body_html')
     .eq('id', id)
     .maybeSingle()
 
@@ -237,21 +255,27 @@ export async function updateWebArticle(id: string, formData: FormData) {
     }
   }
 
-  const contentResult = validateWebArticleInput(inputFromFormData(formData))
+  const { input, imagePaths: newImagePaths } = inputFromFormData(formData)
+  const contentResult = validateWebArticleInput(input)
   if (!contentResult.ok) {
     return { error: contentResult.errors.join(' · ') }
   }
 
+  const oldImagePaths = sanitizeArticleHtml(current.body_html ?? '').imagePaths
   const coverUrl = coverUrlFromFormData(formData)
   const coverChanged = coverUrl !== current.cover_url
+  const coverPath = coverUrl ? webArticleCoverPathFromPublicUrl(coverUrl) : null
 
-  // Si `coverUrl` es una portada recién subida (distinta a la que ya tenía la
-  // fila), una falla de acá en adelante la deja sin ninguna referencia:
-  // rollback real, igual que en `createWebArticle`.
+  // Si `coverUrl`/`newImagePaths` son objetos recién subidos por el cliente,
+  // una falla de acá en adelante los deja sin ninguna referencia: rollback
+  // real, igual que en `createWebArticle`. Seguro de llamar incondicional —
+  // lo que la fila (sin tocar, porque el update falló) sigue referenciando
+  // no se borra: el refcount lo protege igual.
   async function fail(message: string) {
-    if (coverChanged && coverUrl) {
-      await cleanupOrphanWebArticleCoverObjects(supabase, [coverUrl])
-    }
+    await cleanupOrphanWebArticleObjects(supabase, [
+      coverPath,
+      ...newImagePaths,
+    ])
     return { error: message }
   }
 
@@ -281,11 +305,20 @@ export async function updateWebArticle(id: string, formData: FormData) {
     )
   }
 
-  // Reemplazo/quite de portada: la vieja queda sin usar del lado de esta fila
-  // — refcount antes de borrarla, por si otra guía comparte el mismo objeto.
-  if (coverChanged && current.cover_url) {
-    await cleanupOrphanWebArticleCoverObjects(supabase, [current.cover_url])
-  }
+  // Reemplazo/quite de portada e imágenes del cuerpo: lo que se dejó de usar
+  // de este lado de la fila — refcount antes de borrarlo, por si otra guía
+  // comparte el mismo objeto (portada de una, imagen intercalada de otra).
+  const droppedCoverPath =
+    coverChanged && current.cover_url
+      ? webArticleCoverPathFromPublicUrl(current.cover_url)
+      : null
+  const droppedImagePaths = oldImagePaths.filter(
+    (path) => !newImagePaths.includes(path),
+  )
+  await cleanupOrphanWebArticleObjects(supabase, [
+    droppedCoverPath,
+    ...droppedImagePaths,
+  ])
 
   revalidateArticlePaths()
   return { ok: true }
@@ -371,10 +404,10 @@ export async function deleteWebArticle(id: string) {
   const supabase = await createClient()
 
   // Se lee ANTES del DELETE: después ya no hay a quién preguntarle qué
-  // portada tenía esta guía.
+  // portada o imágenes intercaladas en el cuerpo tenía esta guía.
   const { data: current } = await supabase
     .from('web_articles')
-    .select('cover_url')
+    .select('cover_url, body_html')
     .eq('id', id)
     .maybeSingle()
 
@@ -384,8 +417,12 @@ export async function deleteWebArticle(id: string) {
     return { error: error.message }
   }
 
-  if (current?.cover_url) {
-    await cleanupOrphanWebArticleCoverObjects(supabase, [current.cover_url])
+  if (current) {
+    const coverPath = current.cover_url
+      ? webArticleCoverPathFromPublicUrl(current.cover_url)
+      : null
+    const { imagePaths } = sanitizeArticleHtml(current.body_html ?? '')
+    await cleanupOrphanWebArticleObjects(supabase, [coverPath, ...imagePaths])
   }
 
   revalidateArticlePaths()

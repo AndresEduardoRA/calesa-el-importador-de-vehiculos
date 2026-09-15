@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Loader2, Wand2 } from 'lucide-react'
@@ -13,8 +13,9 @@ import {
 import { computeReadingMinutes } from '@/features/configuracion/lib/web-articles-validation'
 import { slugifyTitle } from '@/features/configuracion/lib/web-articles-slug'
 import {
+  resolveWebArticleBodyImages,
   uploadNewWebArticleCover,
-  validateWebArticleCoverFile,
+  validateWebArticleImageFile,
 } from '@/features/configuracion/queries/web-article-cover.client'
 import type {
   AuthorOption,
@@ -86,6 +87,13 @@ export function ArticleForm({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
+
+  // `blobUrl -> File original` de las imágenes que se fueron insertando en
+  // el cuerpo (botón, pegado de archivo o de `data:` de Word) — las llena
+  // `ArticleBodyEditor` a medida que se insertan; `resolveWebArticleBodyImages`
+  // las sube recién acá, al confirmar. `useRef` porque no necesita re-render:
+  // solo lo lee `onSubmit`.
+  const pendingBodyImagesRef = useRef<Map<string, File>>(new Map())
 
   const slugLocked = article != null && article.published_at != null
   const destination = returnTo ?? GUIAS_LIST_HREF
@@ -165,7 +173,7 @@ export function ArticleForm({
     if (!file) {
       return
     }
-    const invalid = validateWebArticleCoverFile(file)
+    const invalid = validateWebArticleImageFile(file)
     if (invalid) {
       setCoverError(invalid)
       return
@@ -213,10 +221,26 @@ export function ArticleForm({
       }
     }
 
+    let resolvedBodyHtml = bodyHtml
+    try {
+      resolvedBodyHtml = await resolveWebArticleBodyImages(
+        bodyHtml,
+        pendingBodyImagesRef.current,
+      )
+    } catch (uploadError) {
+      setSaving(false)
+      setError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : 'No se pudieron subir las imágenes del cuerpo.',
+      )
+      return
+    }
+
     const formData = new FormData()
     formData.set('title', title)
     formData.set('slug', slug)
-    formData.set('body_html', bodyHtml)
+    formData.set('body_html', resolvedBodyHtml)
     formData.set('category_id', categoryId)
     formData.set('excerpt', excerpt)
     formData.set('seo_title', seoTitle)
@@ -237,6 +261,10 @@ export function ArticleForm({
     if (coverItem?.kind === 'new') {
       URL.revokeObjectURL(coverItem.preview)
     }
+    for (const blobUrl of pendingBodyImagesRef.current.keys()) {
+      URL.revokeObjectURL(blobUrl)
+    }
+    pendingBodyImagesRef.current.clear()
     setDirty(false)
     router.push(destination)
   }
@@ -421,6 +449,9 @@ export function ArticleForm({
               setBodyHtml(html)
             }}
             onTextChange={setBodyText}
+            onRegisterPendingImage={(blobUrl, file) => {
+              pendingBodyImagesRef.current.set(blobUrl, file)
+            }}
             placeholder="Escribí la guía…"
             ariaLabel="Cuerpo de la guía"
           />

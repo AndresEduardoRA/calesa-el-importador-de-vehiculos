@@ -195,41 +195,50 @@ lugar o forzar el borrado tras un checkbox explícito — nunca un solo clic.
 Detalle completo en el README de `configuracion` (sección "Flujo de datos" y
 "Puntos de extensión").
 
-## `configuracion` — guías: imágenes intercaladas, CRUD de categorías y `web-publica.md` (2026-09-15)
+## `configuracion` — guías: CRUD de categorías y `web-publica.md` (2026-09-15)
 
 `docs/DECISIONES.md` (2026-09-15, "Cuerpo de las guías: HTML sanitizado en
-origen...") decidió el esquema completo. Lo que se implementó en dos pasadas
-—la migración (`body_html`/`web_article_categories`) primero, el editor
-visual después—: `article-form-modal.tsx` se retiró; alta y edición viven
-en `/configuracion/sitio-web/guias/nueva` y `.../[id]/editar`, cada una con
+origen...") decidió el esquema completo. Lo que se implementó en tres
+pasadas —la migración (`body_html`/`web_article_categories`) primero, el
+editor visual después, las imágenes intercaladas el mismo día—:
+`article-form-modal.tsx` se retiró; alta y edición viven en
+`/configuracion/sitio-web/guias/nueva` y `.../[id]/editar`, cada una con
 `components/guias/article-body-editor.tsx` (Tiptap: H2/H3, negrita, cita,
-listas, tabla, enlaces — sin imagen, cursiva, subrayado, tachado ni código,
-a propósito, y sin editor de código ni tabla anidada) y
+listas, tabla, enlaces, imágenes intercaladas — sin cursiva, subrayado,
+tachado ni código, a propósito, y sin editor de código ni tabla anidada) y
 `lib/web-articles-html.server.ts#sanitizeArticleHtml()` (allowlist propia,
-separada de `@/lib/rich-text.server.ts`; devuelve `{ html, text }` de un
-solo parseo — `computeReadingMinutes` y el chequeo de cuerpo vacío
-(`web-articles-validation.ts`) operan sobre `text`, nunca sobre HTML crudo).
-Verificado en vivo (Playwright contra la base local, no solo tests
-unitarios): el round-trip guardar→recargar preserva encabezados, negrita,
-listas, tabla y enlaces, y el sanitizador descarta `class`/`style`/
+separada de `@/lib/rich-text.server.ts`; devuelve `{ html, text,
+imagePaths }` de un solo parseo — `computeReadingMinutes` y el chequeo de
+cuerpo vacío (`web-articles-validation.ts`) operan sobre `text`, nunca sobre
+HTML crudo; `imagePaths` alimenta el refcount de huérfanos).
+Verificado en vivo (Playwright contra la base local, tanto en `pnpm dev`
+como contra un build de producción, no solo tests unitarios): el
+round-trip guardar→recargar preserva encabezados, negrita, listas, tabla,
+enlaces e imágenes con su `alt`, y el sanitizador descarta `class`/`style`/
 `colspan`/`rowspan`/el `<div class="tableWrapper">` que agrega Tiptap al
 editar. Cambios sin guardar están guardados por un diálogo de confirmación
 (`beforeunload` + los botones propios "Volver"/"Cancelar", ya que Next no
 expone un bloqueo de router); una URL de edición con id inexistente da 404
 real vía `notFound()`.
 
+**Imágenes intercaladas en el cuerpo — cerrado (2026-09-15)**: botón en la
+barra del editor, pegado de archivo/captura desde el portapapeles y pegado
+de `data:` de Word (se suben, no se embeben); un `<img src>` remoto pegado
+desde un documento se descarta con aviso en pantalla. Comparten el bucket
+`web-articles` con la portada, comprimidas igual que ella, con commit
+diferido (`blob:` local hasta guardar). `cleanupOrphanWebArticleObjects`
+(renombrada desde `cleanupOrphanWebArticleCoverObjects`) cuenta referencias
+contra `cover_url` **y** `body_html` juntas — el caso que rompía antes de
+este cierre (un objeto portada de una guía y a la vez dentro del
+`body_html` de otra) tiene test dedicado en
+`actions/web-articles-actions.test.ts`. El `src` de un `<img>` se valida
+contra el host real de `NEXT_PUBLIC_SUPABASE_URL`, no solo contra el path
+del bucket (ese chequeo más débil alcanza para el refcount, que lee datos
+propios de la base, pero no para decidir qué `<img>` sobrevive el
+sanitizado, que lee HTML ajeno).
+
 Sigue pendiente, sin implementar todavía:
 
-- **Imágenes intercaladas en el cuerpo** (sección 2 de la decisión): subida
-  diferida al bucket `web-articles` desde `article-body-editor.tsx` (hoy sin
-  botón ni extensión de imagen), y extender
-  `cleanupOrphanWebArticleCoverObjects` para contar referencias contra
-  `cover_url` **y** `body_html` (hoy solo cuenta `cover_url` — agregar
-  imágenes al allowlist sin extender el refcount primero puede dejar un
-  objeto en uso sin ninguna fila que lo cuente, o borrar uno que sigue
-  referenciado desde el cuerpo). `sanitizeArticleHtml()` tendría que sumar
-  `imagePaths` a su shape (`{ html, text, imagePaths }`, tal como lo
-  describe DECISIONES.md), de un solo parseo igual que `text`.
 - **CRUD del catálogo `web_article_categories`** en la UI (alta, jubilar,
   reordenar) — mismo patrón que `document_type_catalog_rpcs.sql`, pero para
   categorías. La tabla nació sembrada con las 5 categorías de siempre y se

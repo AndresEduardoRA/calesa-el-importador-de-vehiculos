@@ -75,7 +75,7 @@ function consentGivenAtToTimestamp(dateOnly: string): string {
 /**
  * Borra del bucket `web-testimonials` los objetos de `urls` que ya no
  * referencia ninguna fila de `web_testimonials`. Calco de
- * `cleanupOrphanWebArticleCoverObjects`
+ * `cleanupOrphanWebArticleObjects`
  * (`@/features/configuracion/actions/web-articles-actions.ts`): obligatorio
  * con naming por hash, porque dos testimonios pueden compartir el mismo
  * objeto.

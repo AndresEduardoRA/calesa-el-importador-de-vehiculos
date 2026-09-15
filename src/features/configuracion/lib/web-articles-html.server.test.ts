@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ARTICLE_BODY_ALLOWED_TAGS,
   sanitizeArticleHtml,
 } from './web-articles-html.server'
+
+const OWN_BUCKET_URL =
+  'https://proyecto.supabase.co/storage/v1/object/public/web-articles/abc123.webp'
 
 describe('ARTICLE_BODY_ALLOWED_TAGS', () => {
   it('está fijada contra una lista literal — ampliarla es un diff visible en revisión', () => {
@@ -17,6 +20,7 @@ describe('ARTICLE_BODY_ALLOWED_TAGS', () => {
       'ol',
       'li',
       'a',
+      'img',
       'table',
       'thead',
       'tbody',
@@ -28,6 +32,14 @@ describe('ARTICLE_BODY_ALLOWED_TAGS', () => {
 })
 
 describe('sanitizeArticleHtml', () => {
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://proyecto.supabase.co')
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   it('conserva las etiquetas del allowlist tal cual', () => {
     const html =
       '<h2>Título</h2><p>Un párrafo con <strong>negrita</strong>.</p>' +
@@ -44,11 +56,55 @@ describe('sanitizeArticleHtml', () => {
     expect(result.html).toBe('Duplicado<p>Texto</p>')
   })
 
-  it('descarta img: las imágenes intercaladas no están implementadas todavía', () => {
+  it('conserva un <img> del propio bucket y le agrega loading/decoding', () => {
     const result = sanitizeArticleHtml(
-      '<p>Antes</p><img src="https://evil.example/x.png"><p>Después</p>',
+      `<p>Antes</p><img src="${OWN_BUCKET_URL}" alt="Un auto" width="800" height="450"><p>Después</p>`,
+    )
+    expect(result.html).toContain(`src="${OWN_BUCKET_URL}"`)
+    expect(result.html).toContain('alt="Un auto"')
+    expect(result.html).toContain('width="800"')
+    expect(result.html).toContain('height="450"')
+    expect(result.html).toContain('loading="lazy"')
+    expect(result.html).toContain('decoding="async"')
+  })
+
+  it('descarta un <img> de un dominio ajeno: no basta con que la URL contenga el path del bucket', () => {
+    const result = sanitizeArticleHtml(
+      '<p>Antes</p>' +
+        '<img src="https://evil.example/x?y=/storage/v1/object/public/web-articles/abc123.webp">' +
+        '<p>Después</p>',
     )
     expect(result.html).toBe('<p>Antes</p><p>Después</p>')
+  })
+
+  it('descarta un <img src="data:..."> que se haya colado sin pasar por la subida diferida', () => {
+    const result = sanitizeArticleHtml(
+      '<p>Antes</p><img src="data:image/png;base64,aGVsbG8="><p>Después</p>',
+    )
+    expect(result.html).toBe('<p>Antes</p><p>Después</p>')
+  })
+
+  it('descarta un <img> sin src', () => {
+    const result = sanitizeArticleHtml(
+      '<p>Antes</p><img alt="roto"><p>Después</p>',
+    )
+    expect(result.html).toBe('<p>Antes</p><p>Después</p>')
+  })
+
+  it('imagePaths trae el path de cada <img> del propio bucket que sobrevivió, sin duplicados', () => {
+    const otherUrl =
+      'https://proyecto.supabase.co/storage/v1/object/public/web-articles/def456.jpg'
+    const result = sanitizeArticleHtml(
+      `<img src="${OWN_BUCKET_URL}">` +
+        `<img src="${OWN_BUCKET_URL}">` +
+        `<img src="${otherUrl}">` +
+        '<img src="https://evil.example/z.png">',
+    )
+    expect(result.imagePaths).toEqual(['abc123.webp', 'def456.jpg'])
+  })
+
+  it('imagePaths es vacío cuando no hay imágenes propias', () => {
+    expect(sanitizeArticleHtml('<p>Texto</p>').imagePaths).toEqual([])
   })
 
   it('descarta script y su contenido (disallowedTagsMode: discard)', () => {

@@ -551,6 +551,10 @@
     @apply my-2 pl-3 italic;
   }
 
+  .cuerpo-guia img {
+    @apply my-3 block h-auto max-w-full rounded-lg;
+  }
+
   /* Sin `<div>` envoltorio (metería `class` en el allowlist del
      sanitizador): el desborde en mobile se resuelve acá, con `overflow-x`
      directo sobre `table`. */
