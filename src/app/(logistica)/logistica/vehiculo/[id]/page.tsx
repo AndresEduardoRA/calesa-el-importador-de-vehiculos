@@ -139,12 +139,12 @@ export default async function VehicleLogisticsPage({
     .join(' · ')
 
   return (
-    <section className="section space-y-6">
+    <section className="section space-y-4">
       <MarkVisited kind="vehicle" id={id} />
       <BackLink href="/logistica" label="Logística" />
 
       {/* Cabecera: identidad + avance de fase, el par que se mira junto */}
-      <div className="card px-4 py-4">
+      <div className="card px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="mb-1.5 flex flex-wrap items-center gap-2">

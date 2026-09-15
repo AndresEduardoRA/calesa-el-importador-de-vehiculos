@@ -37,16 +37,16 @@ export function DecisionCard<T extends PhaseRequirement>({
   ) => Promise<{ ok?: boolean; error?: string }>
 }) {
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-(--color-copper)/45 bg-(--color-surface) px-6 py-5 shadow-(--shadow-theme-md)">
+    <div className="flex flex-col gap-3 rounded-xl border border-(--color-copper)/45 bg-(--color-surface) px-5 py-4 shadow-(--shadow-theme-md)">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <p className="text-[10.5px] font-semibold tracking-[0.12em] text-(--color-copper-ink) uppercase">
             Para continuar
           </p>
-          <h2 className="mt-2 text-xl leading-tight font-semibold text-(--color-ink)">
+          <h2 className="mt-1.5 text-xl leading-tight font-semibold text-(--color-ink)">
             {data.title}
           </h2>
-          <p className="mt-1.5 text-[13px] leading-relaxed text-(--color-ink-soft)">
+          <p className="mt-1 text-[13px] leading-relaxed text-(--color-ink-soft)">
             {data.subtitle}
           </p>
         </div>
@@ -73,11 +73,11 @@ export function DecisionCard<T extends PhaseRequirement>({
       </div>
 
       {data.rows.length > 0 && (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1">
           {data.rows.map((row) => (
             <div
               key={row.requirement.documentTypeId}
-              className={`flex items-center gap-3 rounded-lg border px-3.5 py-2.5 ${
+              className={`flex items-center gap-3 rounded-lg border px-3.5 py-1.5 ${
                 row.blocking
                   ? 'border-(--color-rust-ink)/35 bg-(--color-rust-soft)'
                   : 'border-(--color-pine-ink)/28 bg-(--color-pine-soft)'
@@ -122,7 +122,7 @@ export function DecisionCard<T extends PhaseRequirement>({
         </div>
       )}
 
-      <div className="flex items-center gap-2.5 border-t border-(--color-line) pt-3.5">
+      <div className="flex items-center gap-2.5 border-t border-(--color-line) pt-2.5">
         <Info size={14} className="shrink-0 text-(--color-ink-faint)" />
         <p className="text-xs text-(--color-ink-faint)">
           Lo que frena la salida son los documentos que pide la fase{' '}

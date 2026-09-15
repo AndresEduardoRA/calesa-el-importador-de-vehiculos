@@ -1,0 +1,187 @@
+import { describe, expect, it } from 'vitest'
+import type { VehicleState } from '@/types/database'
+import type { LogisticsStep, LogisticsStepStatus } from './stepper-status'
+import {
+  bitacoraTileSummary,
+  documentsTileSummary,
+  plataTileSummary,
+  viajaConTileSummary,
+} from './vehicle-drawers'
+
+function state(id: string, sortOrder: number): VehicleState {
+  return {
+    id,
+    name: id,
+    description: null,
+    color: '#111111',
+    icon: null,
+    is_initial: false,
+    is_final: false,
+    allowed_roles: [],
+    sort_order: sortOrder,
+    created_by: 'u',
+    updated_by: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    is_active: true,
+    is_logistics_phase: true,
+    stale_after_days: null,
+    is_public_listing: false,
+    is_client_visible: false,
+    client_label: null,
+    client_description: null,
+  } as VehicleState
+}
+
+function step(
+  id: string,
+  sortOrder: number,
+  status: LogisticsStepStatus,
+): LogisticsStep {
+  return {
+    state: state(id, sortOrder),
+    status,
+    completedAt: null,
+    blockedReason: null,
+  }
+}
+
+describe('documentsTileSummary', () => {
+  const STEPS = [
+    step('a', 30, 'completo'),
+    step('b', 32, 'en_curso'),
+    step('c', 34, 'sin_registro'),
+  ]
+
+  it('cuenta aprobados hasta la fase actual, ignora los de fases posteriores', () => {
+    const out = documentsTileSummary({
+      requirementsByState: {
+        a: [{ documentTypeId: 'x1', documentTypeName: 'X1', isBlocking: true }],
+        b: [{ documentTypeId: 'x2', documentTypeName: 'X2', isBlocking: true }],
+        c: [{ documentTypeId: 'x3', documentTypeName: 'X3', isBlocking: true }],
+      },
+      approvedTypeIds: new Set(['x1', 'x2']),
+      steps: STEPS,
+      currentState: STEPS[1]!.state,
+      documents: [{ status: 'approved' }, { status: 'approved' }],
+    })
+    // x1 y x2 (hasta la actual) están aprobados; x3 (posterior) no cuenta.
+    expect(out.value).toBe('2 de 2')
+  })
+
+  it('sin nada esperado hasta la actual, "—" en vez de 0 de 0', () => {
+    const out = documentsTileSummary({
+      requirementsByState: {},
+      approvedTypeIds: new Set(),
+      steps: STEPS,
+      currentState: STEPS[1]!.state,
+      documents: [],
+    })
+    expect(out.value).toBe('—')
+  })
+
+  it('sin fase actual (fuera de la cadena), también "—"', () => {
+    const out = documentsTileSummary({
+      requirementsByState: {
+        a: [{ documentTypeId: 'x1', documentTypeName: 'X1', isBlocking: true }],
+      },
+      approvedTypeIds: new Set(),
+      steps: STEPS,
+      currentState: null,
+      documents: [],
+    })
+    expect(out.value).toBe('—')
+  })
+
+  it('el hint cuenta los "uploaded", no los aprobados ni rechazados', () => {
+    const out = documentsTileSummary({
+      requirementsByState: {},
+      approvedTypeIds: new Set(),
+      steps: STEPS,
+      currentState: null,
+      documents: [
+        { status: 'uploaded' },
+        { status: 'uploaded' },
+        { status: 'approved' },
+        { status: 'rejected' },
+      ],
+    })
+    expect(out.hint).toBe('2 por revisar')
+  })
+})
+
+describe('plataTileSummary', () => {
+  it('con margen: gastado de presupuestado · margen', () => {
+    const out = plataTileSummary({
+      expensesTotalUsd: 4819,
+      margin: { quotedTotalUsd: 5240, marginUsd: 23665 },
+    })
+    expect(out.value).toBe('$4,819 de $5,240')
+    expect(out.hint).toBe('margen $23,665')
+  })
+
+  it('sin permiso (margin null): solo lo gastado, sin margen ni presupuesto', () => {
+    const out = plataTileSummary({ expensesTotalUsd: 4819, margin: null })
+    expect(out.value).toBe('$4,819')
+    expect(out.hint).toBe('')
+  })
+
+  it('con permiso pero sin cotización activa: quotedTotalUsd/marginUsd en null, mismo trato que sin permiso', () => {
+    const out = plataTileSummary({
+      expensesTotalUsd: 4819,
+      margin: { quotedTotalUsd: null, marginUsd: null },
+    })
+    expect(out.value).toBe('$4,819')
+    expect(out.hint).toBe('')
+  })
+})
+
+describe('viajaConTileSummary', () => {
+  it('con embarque, declaración y plazo de tributos', () => {
+    const out = viajaConTileSummary({
+      activeShipment: { reference: 'MSCU-2026-0512' },
+      activeCustomsDeclaration: { duiNumber: '2026-C-104588' },
+      customsTaxDue: { text: 'Vence en 3 d', tone: 'aviso', hint: null },
+    })
+    expect(out.value).toBe('MSCU-2026-0512')
+    expect(out.hint).toBe('2026-C-104588 · Vence en 3 d')
+  })
+
+  it('sin embarque ni declaración, lo dice sin inventar', () => {
+    const out = viajaConTileSummary({
+      activeShipment: null,
+      activeCustomsDeclaration: null,
+      customsTaxDue: null,
+    })
+    expect(out.value).toBe('Sin embarque asignado')
+    expect(out.hint).toBe('sin declaración asignada')
+  })
+})
+
+describe('bitacoraTileSummary', () => {
+  it('pasos, días acumulados y fecha del último movimiento', () => {
+    const out = bitacoraTileSummary({
+      history: [
+        { changed_at: '2026-09-03T18:00:00Z' },
+        { changed_at: '2026-08-28T18:00:00Z' },
+      ],
+      elapsedDays: 41,
+    })
+    expect(out.value).toBe('2 pasos')
+    expect(out.hint).toBe('41 d de recorrido · último el 03 sep')
+  })
+
+  it('singular con un solo paso', () => {
+    const out = bitacoraTileSummary({
+      history: [{ changed_at: '2026-09-03T18:00:00Z' }],
+      elapsedDays: 0,
+    })
+    expect(out.value).toBe('1 paso')
+  })
+
+  it('sin historial, ni pasos ni recorrido inventado', () => {
+    const out = bitacoraTileSummary({ history: [], elapsedDays: null })
+    expect(out.value).toBe('0 pasos')
+    expect(out.hint).toBe('Sin movimientos registrados')
+  })
+})

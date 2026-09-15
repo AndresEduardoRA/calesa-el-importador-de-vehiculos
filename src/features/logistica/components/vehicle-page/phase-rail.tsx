@@ -44,7 +44,7 @@ export function PhaseRail({ columns }: { columns: PhaseRailColumn[] }) {
         return (
           <div
             key={col.key}
-            className={`flex flex-col gap-2 rounded-xl border px-4 py-3.5 ${
+            className={`flex flex-col gap-1.5 rounded-xl border px-4 py-3 ${
               blocked
                 ? 'border-(--color-rust-ink)/35 bg-(--color-rust-soft)'
                 : isActual

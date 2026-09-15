@@ -1,86 +1,56 @@
 import Link from 'next/link'
-import { Car, FolderOpen, Receipt, Workflow } from 'lucide-react'
-import { fmtUsd } from '@/lib/utils'
-import type { VehicleState } from '@/types/database'
+import { Car, FolderOpen } from 'lucide-react'
 
 /**
- * Los 4 atajos de `docs/rediseno/logistica.dc.html` ("Vehículo · ficha").
+ * Los dos atajos que **no** tienen ya un lugar en la pantalla nueva.
  *
- * **No son los del prototipo** (Documentos/Gastos con conteos de ejemplo):
- * esta página ya muestra el checklist de documentos y el panel de gastos
- * COMPLETOS, en la misma pantalla (`DocumentChecklistPanel`,
- * `ExpensesPanel`) — el prototipo, que no los dibuja, sí necesita un atajo a
- * un panel que no existía ahí. Elegidos por lo que la ficha real *no* muestra
- * ya en otro lado:
+ * Antes eran 4 (`docs/rediseno/logistica.dc.html`, "Vehículo · ficha"), en
+ * una fila de tarjetas. Con los cuatro cajones de `1a`, dos quedaron
+ * duplicados y se sacaron — no por gusto, por presupuesto de alto: a
+ * 1440×900 sin ellos la pantalla entraba justo, con ellos se pasaba por el
+ * alto exacto de esta fila:
+ *
+ * - **Gastos** → ya es el cajón *Plata*, un clic arriba.
+ * - **La cadena** → ya está en la sidebar de la sección (`LogisticsSidebar`,
+ *   siempre visible), y el riel de 3 fases ya dice en qué fase está.
+ *
+ * Quedan como texto, no como tarjetas, porque una fila de 2 tarjetas pesa
+ * lo mismo que una de 4 (mismo alto, columnas más anchas) — lo que hacía
+ * falta ahorrar era la fila entera, no las columnas.
  *
  * - **Ficha comercial** (`/vehiculos/usa/{id}`) — la vista de venta de este
- *   mismo vehículo. `BelongsToCard` linkea a la sección Relaciones (cliente y
- *   cotización), que es otra cosa; esto es la ficha entera.
+ *   mismo vehículo. `BelongsToCard` (cajón *Viaja con*) linkea a la sección
+ *   Relaciones (cliente y cotización), que es otra cosa; esto es la ficha
+ *   entera.
  * - **Archivos** (`/logistica/archivos/vehiculo/{id}`) — el explorador de
  *   archivos por vehículo (G9), que trae también los documentos de otras
- *   fases y el historial de subida; el checklist de esta página solo muestra
- *   lo esperado hasta la fase actual.
- * - **Gastos** — ancla a `ExpensesPanel`, más abajo en la misma página.
- * - **La cadena** — vuelve al agrupado por fase, filtrado en la fase actual
- *   de este vehículo (mismo `?fase=` que ya resuelve `/logistica/cadena`).
+ *   fases y el historial de subida; el checklist del cajón *Documentos*
+ *   solo muestra lo esperado hasta la fase actual.
  */
 export function VehicleQuickLinks({
   vehicleId,
-  currentState,
   documentsCount,
-  expensesTotalUsd,
 }: {
   vehicleId: string
-  currentState: VehicleState | null
   documentsCount: number
-  expensesTotalUsd: number
 }) {
-  const links = [
-    {
-      href: `/vehiculos/usa/${vehicleId}`,
-      icon: Car,
-      label: 'Ficha comercial',
-      hint: 'Ver venta',
-    },
-    {
-      href: `/logistica/archivos/vehiculo/${vehicleId}`,
-      icon: FolderOpen,
-      label: 'Archivos',
-      hint: `${documentsCount} ${documentsCount === 1 ? 'archivo' : 'archivos'}`,
-    },
-    {
-      href: '#gastos-panel',
-      icon: Receipt,
-      label: 'Gastos',
-      hint: fmtUsd(expensesTotalUsd),
-    },
-    {
-      href: currentState
-        ? `/logistica/cadena?fase=${currentState.id}`
-        : '/logistica/cadena',
-      icon: Workflow,
-      label: 'La cadena',
-      hint: currentState?.name ?? 'Ver fases',
-    },
-  ]
+  const linkClassName =
+    'inline-flex items-center gap-1.5 text-[12.5px] font-medium text-(--color-copper-ink) hover:underline'
 
   return (
-    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-      {links.map((l) => (
-        <Link
-          key={l.label}
-          href={l.href}
-          className="min-w-0 rounded-xl border border-(--color-line) bg-(--color-surface) px-3.5 py-3 hover:border-(--color-line-strong)"
-        >
-          <l.icon size={16} className="text-(--color-copper-ink)" />
-          <p className="mt-2 text-[12.5px] font-medium text-(--color-ink)">
-            {l.label}
-          </p>
-          <p className="tabular mt-0.5 truncate text-[11.5px] text-(--color-ink-faint)">
-            {l.hint}
-          </p>
-        </Link>
-      ))}
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 px-1">
+      <Link href={`/vehiculos/usa/${vehicleId}`} className={linkClassName}>
+        <Car size={14} /> Ficha comercial
+      </Link>
+      <Link
+        href={`/logistica/archivos/vehiculo/${vehicleId}`}
+        className={linkClassName}
+      >
+        <FolderOpen size={14} /> Archivos
+        <span className="tabular text-(--color-ink-faint)">
+          ({documentsCount})
+        </span>
+      </Link>
     </div>
   )
 }
