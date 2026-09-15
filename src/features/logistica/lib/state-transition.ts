@@ -1,3 +1,5 @@
+import { joinWithY } from './decision-card'
+
 /**
  * Motivo por el que un vehículo NO puede pasar de `fromStateId` a `toStateId`,
  * o `null` si el movimiento es válido. Espeja (sin llamarlo) el orden de
@@ -39,4 +41,27 @@ export function computeTransitionBlock({
     return `Falta: ${missing.map((r) => r.name).join(', ')}`
   }
   return null
+}
+
+/**
+ * Reviste el motivo de `computeTransitionBlock()` con el nombre de la fase
+ * destino, en las mismas palabras que `buildDecisionCard()` (`Falta A y B
+ * para entrar a X`). El bug de origen era rotular esto como si lo pidiera la
+ * fase actual; el dato siempre fue de la fase destino, esto solo lo dice
+ * explícito. **No se re-redacta el helper**: esto es un paso aparte, para
+ * los puntos de render que consumen su salida y ya tienen a mano el nombre
+ * del destino.
+ */
+export function nameTransitionBlock(
+  reason: string | null,
+  targetName: string | null,
+): string | null {
+  if (reason == null || targetName == null || !reason.startsWith('Falta: ')) {
+    return reason
+  }
+  const names = reason
+    .slice('Falta: '.length)
+    .split(', ')
+    .filter((n) => n.length > 0)
+  return `Falta ${joinWithY(names)} para entrar a ${targetName}`
 }

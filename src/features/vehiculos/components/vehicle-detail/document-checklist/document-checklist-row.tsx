@@ -116,13 +116,17 @@ export function DocumentChecklistRow({
         </div>
       )}
 
+      {/* `h-11`/`size-11` (44px): el mínimo tocable en teléfono. Solo acá —los
+          botones de `.btn-icon`/`.btn-sm` de otros paneles (`ExpensesPanel`,
+          etc.) se quedan en su tamaño de siempre, no es un cambio a la clase
+          compartida. */}
       <div className="flex shrink-0 items-center gap-1">
         {document?.signedUrl && (
           <a
             href={document.signedUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="btn btn-ghost btn-sm"
+            className="btn btn-ghost btn-sm h-11"
           >
             Ver
           </a>
@@ -134,7 +138,7 @@ export function DocumentChecklistRow({
               type="button"
               onClick={() => onReview(document.id, 'approved')}
               disabled={reviewingId === document.id}
-              className="btn btn-icon btn-icon-success"
+              className="btn btn-icon btn-icon-success size-11"
               title="Aprobar"
             >
               {reviewingId === document.id ? (
@@ -147,7 +151,7 @@ export function DocumentChecklistRow({
               type="button"
               onClick={() => onReview(document.id, 'rejected')}
               disabled={reviewingId === document.id}
-              className="btn btn-icon btn-icon-danger"
+              className="btn btn-icon btn-icon-danger size-11"
               title="Rechazar"
             >
               <X size={13} />
@@ -161,6 +165,7 @@ export function DocumentChecklistRow({
             status === 'approved') && (
             <TypedUploadButton
               documentTypeId={requirement.documentTypeId}
+              className="btn btn-ghost btn-sm h-11"
               label={
                 status === 'empty' ? (
                   <>

@@ -6,6 +6,7 @@ import { CheckCircle2, Loader2, XCircle } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { usePrompt } from '@/components/ui/use-confirm'
+import { nameTransitionBlock } from '../../lib/state-transition'
 import type {
   BulkTransitionApplyInput,
   BulkTransitionPreviewRow,
@@ -192,6 +193,10 @@ export function BulkStateChangeModal({
 
   const eligibleCount = previewRows.filter((r) => !r.blocked).length
   const blockedCount = previewRows.length - eligibleCount
+  // `bulk-transition.ts` no tiene el nombre de la fase a mano (solo el id);
+  // acá sí, así que la redacción con destino se compone en el render.
+  const targetStateName =
+    states.find((s) => s.id === targetStateId)?.name ?? null
 
   return (
     <Modal open={open} onClose={handleClose} title="Cambiar fase en lote">
@@ -300,7 +305,7 @@ export function BulkStateChangeModal({
                     </span>
                     {r.blocked && r.reason && (
                       <p className="text-xs text-(--color-rust-ink)">
-                        {r.reason}
+                        {nameTransitionBlock(r.reason, targetStateName)}
                       </p>
                     )}
                   </span>

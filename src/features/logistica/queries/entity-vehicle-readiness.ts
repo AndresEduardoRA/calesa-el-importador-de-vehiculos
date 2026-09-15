@@ -1,8 +1,10 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
-import { computeTransitionBlock } from '../lib/state-transition'
-import { missingDocsLabel } from '../lib/inbox-buckets'
+import {
+  computeTransitionBlock,
+  nameTransitionBlock,
+} from '../lib/state-transition'
 import { nextBoardPhase } from '../lib/next-phase'
 import { getBoardTransitionContext } from './transition-context'
 import type { VehicleState } from '@/types/database'
@@ -110,29 +112,16 @@ export async function getEntityVehiclesReadiness(
       requirementsByState: transitionContext.requirementsByState,
       approvedTypeIds: approvedByVehicle.get(v.vehicleId) ?? new Set<string>(),
     })
+    // Nombra la fase destino en las mismas palabras que `DecisionCard`: lo
+    // que frena es lo que pide `target`, no la fase actual.
+    const namedReason = nameTransitionBlock(reason, target.name)
     out.set(v.vehicleId, {
       nextState: { id: target.id, name: target.name },
       blockedReason: reason,
-      // `computeTransitionBlock` devuelve `Falta: A, B`; el prototipo redacta
-      // `Faltan A y B`. `missingDocsLabel` es la misma pluralización que usa
-      // la Bandeja, así que las dos pantallas dicen lo mismo del mismo hecho.
-      note: reason == null ? 'Listo para avanzar' : prettyReason(reason),
+      note: namedReason ?? 'Listo para avanzar',
       noteTone: reason == null ? 'pine' : 'rust',
     })
   }
 
   return out
-}
-
-/** `Falta: A, B` → `Faltan A y B`. Cualquier otro motivo pasa tal cual. */
-function prettyReason(reason: string): string {
-  if (!reason.startsWith('Falta: ')) {
-    return reason
-  }
-  return missingDocsLabel(
-    reason
-      .slice('Falta: '.length)
-      .split(', ')
-      .filter((n) => n.length > 0),
-  )
 }

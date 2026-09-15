@@ -54,6 +54,7 @@ import {
 import { getVehicleDetailData } from '@/features/vehiculos/queries/vehicle-detail'
 import { getVehicleLogisticsReference } from '@/features/vehiculos/queries/vehicle-logistics-reference'
 import { deriveLogisticsSteps } from '@/features/logistica/lib/stepper-status'
+import { joinWithY } from '@/features/logistica/lib/decision-card'
 
 export const dynamic = 'force-dynamic'
 
@@ -100,10 +101,17 @@ export default async function VehicleDetailPage({
   const logistics = await getVehicleLogisticsReference(id)
 
   const blockedReasons: Record<string, string> = {}
+  // Mismas palabras que `buildDecisionCard`, pero solo para `StateChanger`:
+  // el mini-stepper ya nombra la fase destino con `step.state.name` en su
+  // propio título (`{fase} — Bloqueado: …`), así que sumarlo acá también
+  // repetiría el nombre dos veces en la misma línea.
+  const stateChangerBlockedReasons: Record<string, string> = {}
   for (const t of targets) {
     const missing = logistics.missingRequirementsByState[t.id]
     if (missing?.length) {
       blockedReasons[t.id] = `Falta: ${missing.join(', ')}`
+      stateChangerBlockedReasons[t.id] =
+        `Falta ${joinWithY(missing)} para entrar a ${t.name}`
     }
   }
 
@@ -203,7 +211,7 @@ export default async function VehicleDetailPage({
             <StateChanger
               current={currentState}
               targets={targets}
-              blockedReasons={blockedReasons}
+              blockedReasons={stateChangerBlockedReasons}
               onChange={changeVehicleState.bind(null, id)}
             />
             <EditVehicleButton vehicle={vehicle} />

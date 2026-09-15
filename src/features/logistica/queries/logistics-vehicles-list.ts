@@ -7,7 +7,10 @@ import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import { getAdvisorVehicleScope } from '../lib/vehicle-scope'
 import { isBoardPhaseState } from '../lib/board-phases'
 import { nextBoardPhase } from '../lib/next-phase'
-import { computeTransitionBlock } from '../lib/state-transition'
+import {
+  computeTransitionBlock,
+  nameTransitionBlock,
+} from '../lib/state-transition'
 import { getBoardTransitionContext } from './transition-context'
 import { getBoardPhaseStates, getChainStates } from './board-states'
 import {
@@ -382,15 +385,18 @@ export async function getLogisticsVehiclesList(
       // un bloqueo: no hay a dónde ir, no falta nada.
       return { nextState: null, nextBlockedReason: null }
     }
+    const reason = computeTransitionBlock({
+      fromStateId: stateId,
+      toStateId: target.id,
+      transitionsFrom: transitionContext.transitionsFrom,
+      requirementsByState: transitionContext.requirementsByState,
+      approvedTypeIds,
+    })
     return {
       nextState: { id: target.id, name: target.name },
-      nextBlockedReason: computeTransitionBlock({
-        fromStateId: stateId,
-        toStateId: target.id,
-        transitionsFrom: transitionContext.transitionsFrom,
-        requirementsByState: transitionContext.requirementsByState,
-        approvedTypeIds,
-      }),
+      // Nombra la fase destino en las mismas palabras que `DecisionCard`: lo
+      // que frena es lo que pide `target`, no la fase actual.
+      nextBlockedReason: nameTransitionBlock(reason, target.name),
     }
   }
 

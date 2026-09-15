@@ -26,8 +26,15 @@ export interface DecisionCardData<T extends PhaseRequirement> {
   rows: DecisionRequirementRow<T>[]
 }
 
-/** `[a]`, `[a, b]` → `"a y b"`; `[a, b, c]` → `"a, b y c"`. */
-function joinWithY(items: string[]): string {
+/**
+ * `[a]`, `[a, b]` → `"a y b"`; `[a, b, c]` → `"a, b y c"`.
+ *
+ * Exportada porque es la misma redacción que usan los puntos de render que
+ * nombran la fase destino fuera de esta tarjeta (`StateChanger`, La cadena,
+ * el cambio de estado en lote): una sola forma de decir «falta A y B», no
+ * una por pantalla.
+ */
+export function joinWithY(items: string[]): string {
   if (items.length <= 1) {
     return items[0] ?? ''
   }
