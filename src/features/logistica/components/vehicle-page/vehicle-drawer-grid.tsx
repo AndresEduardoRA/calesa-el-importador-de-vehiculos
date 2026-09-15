@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import type { DrawerKey, DrawerTileSummary } from '../../lib/vehicle-drawers'
 
 const TILE_META: Record<DrawerKey, { label: string; icon: LucideIcon }> = {
@@ -51,8 +52,19 @@ const HASH_TO_KEY: Record<string, DrawerKey> = {
  * abrir, enfoca su propio panel (`role="dialog" aria-labelledby={titleId}`),
  * así que no hace falta lógica de foco acá — solo abrir el cajón correcto.
  *
- * Solo escritorio (`side="right"`): la hoja inferior de teléfono es un commit
- * aparte (`FilterShell` ya sienta el criterio bottom-sheet para esa forma).
+ * **Dos formas, una por ancho** (traducción 2 de `2a`). En `≥lg` las cuatro
+ * carátulas van en una fila y el cajón entra desde la derecha; por debajo van
+ * en 2×2 y el cajón es **hoja por abajo** — un panel lateral de 452 px sobre
+ * 390 px de ancho es una pantalla entera sin contexto. Es el mismo criterio
+ * que `FilterShell` ya aplica a los filtros (`filter-shell.tsx:295`), con su
+ * `max-h-[85dvh]`, su cierre por fondo y su cabecera con `×`; acá se le suma
+ * la agarradera (`handle`, opt-in en `Drawer`), que `FilterShell` no pide.
+ *
+ * El lado se elige con `useMediaQuery` y no con clases: `Drawer` monta por
+ * portal sobre `document.body` con `position: fixed`, así que un `lg:hidden`
+ * en el árbol de React no alcanzaría para tener dos variantes — el `side` es
+ * una prop, no una clase. `serverValue = false` (teléfono) para que el primer
+ * pintado del servidor sea el más angosto y la hidratación no salte.
  */
 export function VehicleDrawerGrid({
   summaries,
@@ -62,6 +74,7 @@ export function VehicleDrawerGrid({
   bodies: Record<DrawerKey, React.ReactNode>
 }) {
   const [openKey, setOpenKey] = useState<DrawerKey | null>(null)
+  const isDesktop = useMediaQuery('(min-width: 64rem)')
 
   useEffect(() => {
     function syncFromHash() {
@@ -77,7 +90,7 @@ export function VehicleDrawerGrid({
 
   return (
     <>
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-3">
         {ORDER.map((key) => {
           const { label, icon: Icon } = TILE_META[key]
           const summary = summaries[key]
@@ -86,7 +99,7 @@ export function VehicleDrawerGrid({
               key={key}
               type="button"
               onClick={() => setOpenKey(key)}
-              className="flex flex-col gap-2 rounded-xl border border-(--color-line) bg-(--color-surface) px-4 py-3 text-left hover:border-(--color-line-strong) hover:bg-(--color-surface-2)"
+              className="flex min-h-11 flex-col gap-1.5 rounded-xl border border-(--color-line) bg-(--color-surface) px-3.5 py-3 text-left hover:border-(--color-line-strong) hover:bg-(--color-surface-2) lg:gap-2 lg:px-4"
             >
               <span className="flex items-center gap-2">
                 <Icon size={16} className="text-(--color-copper-ink)" />
@@ -102,8 +115,12 @@ export function VehicleDrawerGrid({
               <span className="tabular text-[19px] leading-none font-semibold tracking-[-0.01em] text-(--color-ink)">
                 {summary.value}
               </span>
+              {/* En teléfono la carátula mide ~147 px de texto útil y un hint
+                  como «DUI 2026-0512 · vence en 3 d» no entra en una línea:
+                  envuelve en vez de recortarse. `lg:truncate` deja el
+                  escritorio exactamente como estaba. */}
               {summary.hint && (
-                <span className="truncate text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+                <span className="text-[11.5px] leading-relaxed text-(--color-ink-faint) lg:truncate">
                   {summary.hint}
                 </span>
               )}
@@ -118,7 +135,9 @@ export function VehicleDrawerGrid({
           open={openKey === key}
           onClose={() => setOpenKey(null)}
           title={TILE_META[key].label}
+          side={isDesktop ? 'right' : 'bottom'}
           size="xl"
+          handle={!isDesktop}
         >
           {bodies[key]}
         </Drawer>

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Check, Clock, Loader2, Lock, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Drawer } from '@/components/ui/drawer'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { TypedUploadButton } from '@/features/vehiculos/components/vehicle-detail/document-checklist'
 import { useVehicleDocuments } from '@/features/vehiculos/hooks/use-vehicle-documents'
 import type {
@@ -19,6 +20,15 @@ import {
   type AdvanceStepState,
 } from '../../lib/advance-panel'
 import type { DecisionRequirementRow } from '../../lib/decision-card'
+
+/**
+ * El botón de una fila de requisito. En teléfono ocupa 44 px de alto y se
+ * reparte el ancho con su hermano (`flex-1`): es un objetivo de pulgar, no un
+ * botón de escritorio achicado. En `≥lg` los tres `lg:` lo devuelven a
+ * exactamente `btn btn-secondary btn-sm`, que es lo que había.
+ */
+const ROW_BUTTON =
+  'btn btn-secondary h-11 flex-1 px-3 text-[13px] lg:h-auto lg:flex-none lg:py-1.5 lg:text-xs'
 
 const STEP_ICON: Record<
   AdvanceStepState,
@@ -71,8 +81,22 @@ const STEP_ICON: Record<
  * el estado del `Drawer` y la nota son estado de cliente y sobreviven al
  * refresh.
  *
- * Solo escritorio (`side="right"`), igual que `VehicleDrawerGrid`: la hoja
- * inferior de teléfono es el commit siguiente.
+ * **Dos formas, una por ancho** (traducciones 3 y 4 de `2a`). En `≥lg` el
+ * disparador vive en la tarjeta y el panel entra desde la derecha. En teléfono
+ * el panel es **hoja por abajo** —mismo criterio que `FilterShell` y que los
+ * cuatro cajones— y el disparador se **ancla** en una barra fija al pie, para
+ * que la acción principal no dependa de dónde quedó el scroll. No compite con
+ * ninguna nav: `LogisticsMobileNav` es el botón de hamburguesa de la cabecera
+ * de `(logistica)`, no una barra inferior, así que abajo no hay nada más que
+ * esta. La barra respeta `env(safe-area-inset-bottom)` y el detalle reserva su
+ * alto con `pb-*` para que no tape la última tarjeta.
+ *
+ * **Toques de 44 px en teléfono**: los botones de la fila y el de confirmar
+ * pasan a `h-11`/`h-12` por debajo de `lg` y vuelven al tamaño `btn-sm` /
+ * `btn` de siempre en escritorio — nada se achica por debajo de lo legible ni
+ * se esconde en un menú. Cada fila queda en **dos renglones**: estado arriba
+ * (nombre + `FRENA`/`SUBIDO` + el motivo) y acciones abajo, que es lo único
+ * que entra en 390 px sin recortar el nombre de un tipo de documento.
  */
 export function AdvancePanel({
   vehicleId,
@@ -98,6 +122,7 @@ export function AdvancePanel({
   ) => Promise<{ ok?: boolean; error?: string }>
 }) {
   const router = useRouter()
+  const isDesktop = useMediaQuery('(min-width: 64rem)')
   const noteId = useId()
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState('')
@@ -110,6 +135,9 @@ export function AdvancePanel({
     rows,
     latestByType: latestDocumentByType(documents),
   })
+  const triggerLabel = plan.canConfirm
+    ? `Avanzar a ${target.name}`
+    : 'Destrabar y avanzar'
 
   async function confirm() {
     setPending(true)
@@ -131,19 +159,37 @@ export function AdvancePanel({
 
   return (
     <>
+      {/* Escritorio: el CTA vive en la tarjeta de decisión, donde está el
+          diagnóstico que lo justifica. */}
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="btn btn-copper"
+        className="btn btn-copper hidden lg:inline-flex"
       >
-        {plan.canConfirm ? `Avanzar a ${target.name}` : 'Destrabar y avanzar'}
+        {triggerLabel}
       </button>
+
+      {/* Teléfono: la misma acción, anclada al pie. */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-(--color-line) bg-(--color-paper) px-4 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="btn btn-copper h-12 w-full"
+        >
+          {triggerLabel}
+        </button>
+        <p className="mt-1.5 text-center text-[11px] text-(--color-ink-faint)">
+          Valida sin mover nada · podés dejar nota
+        </p>
+      </div>
 
       <Drawer
         open={open}
         onClose={() => setOpen(false)}
         title="Paso guiado"
+        side={isDesktop ? 'right' : 'bottom'}
         size="md"
+        handle={!isDesktop}
         footer={
           <div className="space-y-2">
             {error && (
@@ -163,7 +209,11 @@ export function AdvancePanel({
                   ? undefined
                   : 'Falta al menos un documento aprobado que pide la fase destino'
               }
-              className="btn btn-copper w-full"
+              // `.btn` trae `white-space: nowrap`: en 390 px el nombre de una
+              // fase larga se recortaba dentro del botón. Envuelve en
+              // teléfono (por eso `min-h` y no `h`), y en `≥lg` vuelve a ser
+              // una línea de 38 px, que es lo que entraba en el panel de 448.
+              className="btn btn-copper min-h-12 w-full whitespace-normal lg:min-h-0 lg:whitespace-nowrap"
             >
               {pending && <Loader2 size={14} className="animate-spin" />}
               Confirmar y mover a {target.name}
@@ -305,7 +355,7 @@ function AdvanceStepRow({
           </p>
         </div>
         <span
-          className={`shrink-0 text-[10.5px] font-semibold tracking-[0.09em] uppercase ${inkTone}`}
+          className={`mt-0.5 shrink-0 text-[10.5px] font-semibold tracking-[0.09em] uppercase ${inkTone}`}
         >
           {step.blocking ? 'Frena' : 'Subido'}
         </span>
@@ -315,13 +365,13 @@ function AdvanceStepRow({
        *  es la mitad del trabajo del panel— y no ofrece una acción que la RLS
        *  rechazaría. */}
       {canWrite && step.blocking && (
-        <div className="mt-2 flex items-center justify-end gap-2">
+        <div className="mt-2 flex items-center gap-2 lg:justify-end">
           {reviewable && (
             <button
               type="button"
               onClick={() => onApprove(reviewable.id)}
               disabled={reviewingId === reviewable.id}
-              className="btn btn-secondary btn-sm"
+              className={ROW_BUTTON}
             >
               {reviewingId === reviewable.id ? (
                 <Loader2 size={13} className="animate-spin" />
@@ -342,7 +392,7 @@ function AdvanceStepRow({
             }
             onUpload={onUpload}
             uploading={uploading}
-            className="btn btn-secondary btn-sm"
+            className={ROW_BUTTON}
             icon
           />
         </div>

@@ -69,6 +69,7 @@ export function Drawer({
   footer,
   side = 'right',
   size = 'md',
+  handle = false,
 }: {
   open: boolean
   onClose: () => void
@@ -80,6 +81,14 @@ export function Drawer({
   footer?: React.ReactNode
   side?: DrawerSide
   size?: DrawerSize
+  /** Agarradera de hoja inferior: la barrita gris de arrastre que un pulgar
+   *  espera arriba de un bottom-sheet. Solo tiene sentido con
+   *  `side="bottom"`, y es **opt-in** porque el otro bottom-sheet de la app
+   *  (`FilterShell`) se diseñó sin ella y cambiársela de arriba sería tocar
+   *  su aspecto en todas las listas desde una pantalla que no es la suya.
+   *  Es un adorno: no arrastra —el cierre sigue siendo el fondo, la `×` y
+   *  Escape—, así que no lleva rol ni foco. */
+  handle?: boolean
 }) {
   const [mounted, setMounted] = useState(false)
   const [visible, setVisible] = useState(false)
@@ -207,6 +216,11 @@ export function Drawer({
         className={`${cfg.panel} ${visible ? '' : cfg.closed} outline-none`}
         onClick={(e) => e.stopPropagation()}
       >
+        {handle && side === 'bottom' && (
+          <div className="flex shrink-0 justify-center pt-2" aria-hidden>
+            <span className="h-1 w-9 rounded-full bg-(--color-line-strong)" />
+          </div>
+        )}
         <div className="flex shrink-0 items-center justify-between border-b border-(--color-line) p-4">
           <h2 id={titleId} className="truncate font-semibold">
             {title}

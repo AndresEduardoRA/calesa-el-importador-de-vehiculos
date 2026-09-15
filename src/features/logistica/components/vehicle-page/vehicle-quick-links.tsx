@@ -14,9 +14,16 @@ import { Car, FolderOpen } from 'lucide-react'
  * - **La cadena** → ya está en la sidebar de la sección (`LogisticsSidebar`,
  *   siempre visible), y el riel de 3 fases ya dice en qué fase está.
  *
- * Quedan como texto, no como tarjetas, porque una fila de 2 tarjetas pesa
- * lo mismo que una de 4 (mismo alto, columnas más anchas) — lo que hacía
- * falta ahorrar era la fila entera, no las columnas.
+ * **En escritorio quedan como texto**, no como tarjetas, porque una fila de 2
+ * tarjetas pesa lo mismo que una de 4 (mismo alto, columnas más anchas) — lo
+ * que hacía falta ahorrar era la fila entera, no las columnas.
+ *
+ * **En teléfono, no.** Un enlace de 12,5 px al pie es un objetivo de ~18 px de
+ * alto: por debajo del mínimo de 44 px que pide `2a` y, en la práctica, la
+ * única forma de salir de esta pantalla hacia la ficha o hacia los archivos.
+ * Por debajo de `lg` son dos botones de 48 px en 2×2, alineados con la rejilla
+ * de cajones que tienen justo encima — el mismo gesto para las seis salidas
+ * de la pantalla. Los `lg:` devuelven el texto exacto de antes.
  *
  * - **Ficha comercial** (`/vehiculos/usa/{id}`) — la vista de venta de este
  *   mismo vehículo. `BelongsToCard` (cajón *Viaja con*) linkea a la sección
@@ -35,10 +42,10 @@ export function VehicleQuickLinks({
   documentsCount: number
 }) {
   const linkClassName =
-    'inline-flex items-center gap-1.5 text-[12.5px] font-medium text-(--color-copper-ink) hover:underline'
+    'flex h-12 items-center justify-center gap-1.5 rounded-xl border border-(--color-line) bg-(--color-surface) text-[13px] font-medium text-(--color-copper-ink) lg:inline-flex lg:h-auto lg:justify-start lg:rounded-none lg:border-0 lg:bg-transparent lg:text-[12.5px] lg:hover:underline'
 
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 px-1">
+    <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center lg:gap-x-5 lg:gap-y-1.5 lg:px-1">
       <Link href={`/vehiculos/usa/${vehicleId}`} className={linkClassName}>
         <Car size={14} /> Ficha comercial
       </Link>

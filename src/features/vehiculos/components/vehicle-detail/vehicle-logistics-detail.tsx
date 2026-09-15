@@ -17,6 +17,7 @@ import { approvedDocumentTypeIds } from '@/features/logistica/lib/document-progr
 import { nextBoardPhase } from '@/features/logistica/lib/next-phase'
 import { buildPhaseRailColumns } from '@/features/logistica/lib/phase-rail'
 import { buildDecisionCard } from '@/features/logistica/lib/decision-card'
+import { isAdvanceTargetReachable } from '@/features/logistica/lib/advance-panel'
 import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
 import type { TaxDueLabel } from '@/features/logistica/lib/tax-payment'
 import {
@@ -238,6 +239,14 @@ export function VehicleLogisticsDetail({
     approvedTypeIds,
   })
 
+  // Una sola lectura de «alcanzable ≠ desbloqueado»: decide si la tarjeta
+  // ofrece el paso guiado Y si la pantalla tiene que reservar, por debajo de
+  // `lg`, el alto de la barra anclada que ese paso guiado monta al pie.
+  const guidedAdvance = isAdvanceTargetReachable({
+    target: decision.target,
+    targets,
+  })
+
   const avgDaysInCurrentPhase = currentState
     ? (phaseDurations.find((row) => row.stateId === currentState.id)?.avgDays ??
       null)
@@ -336,7 +345,10 @@ export function VehicleLogisticsDetail({
   }
 
   return (
-    <div className="space-y-2">
+    // El `pb` de teléfono reserva el alto de la barra anclada del paso guiado
+    // (botón de 48 px + pista + safe area): sin él la barra fija taparía la
+    // última fila de la pantalla. Solo cuando esa barra existe.
+    <div className={`space-y-2 ${guidedAdvance ? 'pb-28 lg:pb-0' : ''}`}>
       <RetiredPhaseNotice
         standing={standing}
         currentState={currentState}
@@ -348,7 +360,7 @@ export function VehicleLogisticsDetail({
 
       <DecisionCard
         data={decision}
-        targets={targets}
+        reachable={guidedAdvance}
         vehicleId={vehicleId}
         documents={documents}
         canWriteDocuments={canWriteDocuments}

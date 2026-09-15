@@ -30,7 +30,11 @@ export function TypedUploadButton({
   icon = false,
 }: {
   documentTypeId: string
-  label: string
+  /** Nodo y no `string`: el checklist antepone «Subir» al nombre del tipo, y
+   *  ese nombre se esconde por debajo de `lg` —donde la fila mide 390 px y el
+   *  botón se comería el ancho del texto que tiene al lado— sin cambiar una
+   *  letra de lo que se lee en escritorio. */
+  label: React.ReactNode
   onUpload: (documentTypeId: string, file: File) => void
   uploading?: boolean
   className?: string

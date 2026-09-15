@@ -92,14 +92,18 @@ export function DocumentChecklistRow({
     <div className="flex items-center gap-3 border-b border-(--color-line)/60 py-2.5 last:border-b-0">
       <StatusIcon status={status} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">
+        {/* `lg:truncate`, no `truncate`: en la hoja inferior de teléfono la
+            fila mide ~200 px de texto útil y «Comprobante de retiro de
+            subasta» se cortaba a la mitad. En escritorio sigue truncando
+            igual que siempre. */}
+        <p className="text-sm font-medium lg:truncate">
           {requirement.documentTypeName}
         </p>
         <p
           className={
             status === 'rejected'
-              ? 'truncate text-xs text-(--color-rust)'
-              : 'truncate text-xs text-(--color-ink-faint)'
+              ? 'text-xs text-(--color-rust) lg:truncate'
+              : 'text-xs text-(--color-ink-faint) lg:truncate'
           }
         >
           {metaText}
@@ -158,11 +162,19 @@ export function DocumentChecklistRow({
             <TypedUploadButton
               documentTypeId={requirement.documentTypeId}
               label={
-                status === 'empty'
-                  ? `Subir ${requirement.documentTypeName}`
-                  : status === 'rejected'
-                    ? 'Volver a subir'
-                    : 'Reemplazar'
+                status === 'empty' ? (
+                  <>
+                    Subir
+                    <span className="hidden lg:inline">
+                      {' '}
+                      {requirement.documentTypeName}
+                    </span>
+                  </>
+                ) : status === 'rejected' ? (
+                  'Volver a subir'
+                ) : (
+                  'Reemplazar'
+                )
               }
               onUpload={onUpload}
             />

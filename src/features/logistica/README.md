@@ -526,6 +526,40 @@ camino para cualquier otro destino.
   `allowed_roles` de la _transición_) se resuelve del lado del RPC; la pantalla
   no la replica.
 
+### Teléfono (`2a`): las cuatro traducciones de esta pantalla
+
+Por debajo de `lg`, `/logistica/vehiculo/[id]` cambia de forma. Ningún cambio
+cruza el breakpoint: cada clase nueva viene con su `lg:` que devuelve el valor
+exacto que tenía escritorio.
+
+1. **El riel pasa a filas** (`PhaseRail`): punto a la izquierda, nombre
+   completo arriba, kicker + paso + meta debajo. Son dos armados y uno se
+   oculta por breakpoint, porque el punto cuelga de un padre distinto en cada
+   uno.
+2. **Los cajones son hojas por abajo** (`VehicleDrawerGrid`), carátulas en
+   2×2. Mismo criterio que `FilterShell` —`max-h-[85dvh]`, cierre por fondo,
+   cabecera con `×`— más la agarradera, que `Drawer` expone como `handle`
+   opt-in para no cambiarle el aspecto a los filtros de toda la app.
+3. **El paso guiado también es hoja** (`AdvancePanel`), y su acción principal
+   se **ancla** en una barra fija al pie. No compite con ninguna nav:
+   `LogisticsMobileNav` es el botón de hamburguesa de la cabecera del group,
+   no una barra inferior. `VehicleLogisticsDetail` reserva el alto de esa
+   barra con `pb-28`, y solo cuando la barra existe.
+4. **Toques de 44 px** en todo lo que esta pantalla dibuja: los botones de
+   fila del paso guiado (`h-11`), el de confirmar y el de la barra (`h-12`), y
+   las dos salidas —Ficha comercial y Archivos—, que en escritorio siguen
+   siendo texto y en teléfono son dos botones de 48 px.
+
+**El lado del `Drawer` se elige con `useMediaQuery`, no con clases**: monta por
+portal con `position: fixed`, así que `side` tiene que ser una prop. Su
+`serverValue` es `false` (teléfono), el armado más angosto.
+
+**Lo que se recortaba y dejó de hacerlo**: el nombre y el estado de
+`DocumentChecklistRow` y el hint de las carátulas pasaron de `truncate` a
+`lg:truncate`, y el botón de confirmar de `nowrap` a `whitespace-normal` por
+debajo de `lg`. `DocumentChecklistPanel` tiene un solo punto de montaje —esta
+pantalla—, así que el cambio no alcanza a ninguna otra.
+
 ## La Bandeja del día (`/logistica`)
 
 Fase **G6** del rediseño. Reemplaza a

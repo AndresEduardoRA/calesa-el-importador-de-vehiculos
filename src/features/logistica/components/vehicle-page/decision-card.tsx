@@ -3,8 +3,6 @@ import type {
   VehicleDocumentRequirement,
   VehicleDocumentRow,
 } from '@/features/vehiculos/queries/vehicle-logistics'
-import type { VehicleState } from '@/types/database'
-import { isAdvanceTargetReachable } from '../../lib/advance-panel'
 import type { DecisionCardData } from '../../lib/decision-card'
 import { latestDocumentByType } from '../../lib/document-progress'
 import { AdvancePanel } from './advance-panel'
@@ -30,15 +28,18 @@ import { AdvancePanel } from './advance-panel'
  */
 export function DecisionCard({
   data,
-  targets,
+  reachable,
   vehicleId,
   documents,
   canWriteDocuments,
   onChangeState,
 }: {
   data: DecisionCardData<VehicleDocumentRequirement>
-  /** Destinos que `resolveStateTargets` devolvió para este rol. */
-  targets: VehicleState[]
+  /** ¿El destino está entre los `targets` de este rol? Lo resuelve
+   *  `isAdvanceTargetReachable` una sola vez, arriba, porque el alto que la
+   *  barra anclada de teléfono reserva al pie de la pantalla depende de lo
+   *  mismo. */
+  reachable: boolean
   vehicleId: string
   /** Documentos del vehículo, `created_at desc`. */
   documents: VehicleDocumentRow[]
@@ -48,7 +49,6 @@ export function DecisionCard({
     note: string | null,
   ) => Promise<{ ok?: boolean; error?: string }>
 }) {
-  const reachable = isAdvanceTargetReachable({ target: data.target, targets })
   const latestByType = latestDocumentByType(documents)
 
   return (
@@ -77,13 +77,16 @@ export function DecisionCard({
                 canWriteDocuments={canWriteDocuments}
                 onConfirm={onChangeState}
               />
-              <span className="text-[11.5px] text-(--color-ink-faint)">
+              {/* En teléfono esta misma pista viaja dentro de la barra
+                  anclada, debajo del botón — acá quedaría suelta bajo una
+                  tarjeta cuyo botón no se está mostrando. */}
+              <span className="hidden text-[11.5px] text-(--color-ink-faint) lg:inline">
                 Valida sin mover nada · podés dejar nota
               </span>
             </>
           ) : (
             data.target && (
-              <span className="max-w-56 text-right text-[11.5px] text-(--color-ink-faint)">
+              <span className="text-[11.5px] text-(--color-ink-faint) lg:max-w-56 lg:text-right">
                 Tu rol no tiene esta transición habilitada. «Cambiar estado»,
                 arriba, sigue disponible.
               </span>

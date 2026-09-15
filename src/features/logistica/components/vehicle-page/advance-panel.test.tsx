@@ -21,6 +21,24 @@ import { AdvancePanel } from './advance-panel'
  * justamente lo que se quiere probar reusado.
  */
 
+/**
+ * jsdom no implementa `matchMedia` y `useMediaQuery` (el que elige si el panel
+ * entra de costado o por abajo) lo consulta en el primer render. Se stubea en
+ * ancho de teléfono: el paso guiado completo tiene que poder hacerse ahí, que
+ * es lo que estos casos prueban.
+ */
+let matchesDesktop = false
+window.matchMedia = ((query: string) => ({
+  matches: matchesDesktop,
+  media: query,
+  onchange: null,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+  dispatchEvent: () => false,
+})) as typeof window.matchMedia
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }))
@@ -112,6 +130,7 @@ describe('AdvancePanel — nada se mueve hasta confirmar', () => {
   afterEach(() => {
     act(() => root.unmount())
     container.remove()
+    matchesDesktop = false
   })
 
   function render(
@@ -220,5 +239,28 @@ describe('AdvancePanel — nada se mueve hasta confirmar', () => {
       await new Promise((resolve) => setTimeout(resolve, 350))
     })
     expect(document.body.querySelector('textarea')).toBeNull()
+  })
+
+  it('en teléfono el panel es hoja por abajo y la acción va anclada; en escritorio, panel lateral', () => {
+    const onConfirm = vi.fn(async () => ({ ok: true }))
+    render([row('dui', 'DUI', false)], [], onConfirm)
+
+    const bar = document.body.querySelector('.fixed.inset-x-0.bottom-0')
+    expect(bar).not.toBeNull()
+    expect(bar?.className).toContain('lg:hidden')
+
+    act(() => buttonByText('Avanzar a En nacionalización').click())
+    expect(
+      (document.body.querySelector('[role="dialog"]') as HTMLElement).className,
+    ).toContain('bottom-0')
+
+    act(() => root.unmount())
+    matchesDesktop = true
+    root = createRoot(container)
+    render([row('dui', 'DUI', false)], [], onConfirm)
+    act(() => buttonByText('Avanzar a En nacionalización').click())
+    expect(
+      (document.body.querySelector('[role="dialog"]') as HTMLElement).className,
+    ).toContain('right-0')
   })
 })
