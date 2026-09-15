@@ -6,6 +6,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Car,
+  ChevronDown,
   Lock,
   MousePointerClick,
   Plus,
@@ -13,10 +14,15 @@ import {
 } from 'lucide-react'
 import { ColorPicker } from '@/components/ui/color-picker'
 import { cn } from '@/lib/utils'
-import type {
-  FlowModel,
-  FlowStateVM,
-  FlowRequirement,
+import {
+  checkPhaseColor,
+  PHASE_PRESET_COLORS,
+} from '@/features/configuracion/lib/flow-color'
+import {
+  flowDisplayOrder,
+  type FlowModel,
+  type FlowStateVM,
+  type FlowRequirement,
 } from '@/features/configuracion/lib/flow-model'
 import type {
   UpdateStatePatch,
@@ -60,6 +66,15 @@ export function FlowInspector({
   onRenameDocumentType: (id: string, name: string) => void
 }) {
   const [addingTarget, setAddingTarget] = useState('')
+  /**
+   * Mensaje del último color rechazado por el picker (contraste insuficiente
+   * o muy parecido a la fase de al lado). Se guarda con el id de la fase para
+   * no arrastrarlo a otra selección sin necesidad de un efecto de reseteo.
+   */
+  const [colorRejection, setColorRejection] = useState<{
+    stateId: string
+    message: string
+  } | null>(null)
 
   if (!vm) {
     return (
@@ -82,6 +97,24 @@ export function FlowInspector({
   const candidates = [...model.chain, ...model.exits].filter(
     (c) => !taken.has(c.state.id),
   )
+
+  // Vecinas en el orden mostrado (`flowDisplayOrder`, el mismo criterio que
+  // arma la vista Lista): son las que importan para "dos fases contiguas con
+  // colores casi iguales", no las 24 fases del catálogo.
+  const displayOrder = flowDisplayOrder(model)
+  const ownIndex = displayOrder.findIndex((v) => v.state.id === state.id)
+  const neighborColors = [
+    displayOrder[ownIndex - 1],
+    displayOrder[ownIndex + 1],
+  ]
+    .filter((v): v is FlowStateVM => v != null)
+    .map((v) => ({ name: v.state.name, color: v.state.color }))
+
+  const colorCheck = (hex: string) =>
+    checkPhaseColor(hex, neighborColors) === null
+  const currentColorIssue = checkPhaseColor(state.color, neighborColors)
+  const colorWarning =
+    colorRejection?.stateId === state.id ? colorRejection.message : null
 
   return (
     <div className="overflow-hidden rounded-2xl border border-(--color-line) bg-(--color-surface)">
@@ -136,7 +169,19 @@ export function FlowInspector({
             />
             <ColorPicker
               value={state.color}
-              onChange={(color) => onUpdate(state.id, { color })}
+              onChange={(color) => {
+                setColorRejection(null)
+                onUpdate(state.id, { color })
+              }}
+              colors={PHASE_PRESET_COLORS}
+              legibilityCheck={colorCheck}
+              onRejected={(hex) => {
+                const issue = checkPhaseColor(hex, neighborColors)
+                setColorRejection({
+                  stateId: state.id,
+                  message: issue?.message ?? '',
+                })
+              }}
               size="sm"
               showTitles={false}
             />
@@ -148,6 +193,11 @@ export function FlowInspector({
           El color es sólo para reconocer la fase de un vistazo. Nunca es el
           único indicador: siempre va con el nombre al lado.
         </p>
+        {(colorWarning ?? currentColorIssue?.message) && (
+          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
+            {colorWarning ?? currentColorIssue?.message}
+          </p>
+        )}
       </section>
 
       <section className="border-t border-(--color-line) px-4 py-3.5">
@@ -155,35 +205,58 @@ export function FlowInspector({
           Dónde va en la cadena
         </h3>
         <div className="flex items-center gap-2">
-          {canWrite ? (
-            <input
-              key={`${state.id}-order-${state.updated_at}`}
-              type="number"
-              defaultValue={state.sort_order}
-              onBlur={(e) => {
-                const value = Number(e.target.value)
-                if (Number.isFinite(value) && value !== state.sort_order) {
-                  onUpdate(state.id, { sort_order: value })
-                }
-              }}
-              className="input w-[86px] text-center font-mono"
-              aria-label="Número de orden"
-            />
-          ) : (
-            <span className="font-mono text-[13px] text-(--color-ink)">
-              #{state.sort_order}
-            </span>
-          )}
+          <span className="font-mono text-[13px] text-(--color-ink)">
+            #{state.sort_order}
+          </span>
           <span className="text-[12.5px] text-(--color-ink-soft)">
-            número de orden
+            número de orden — se arrastra desde la vista Lista
           </span>
         </div>
         {vm.duplicateOrder && (
           <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
             Otra fase tiene este mismo número. Mientras estén empatadas, el
-            orden entre las dos lo decide el nombre — elegí números distintos
-            para que la cadena diga lo que querés.
+            orden entre las dos lo decide el nombre — arrastrarlas entre sí no
+            alcanza para desempatarlas, hace falta el número manual de
+            «Avanzado», abajo.
           </p>
+        )}
+        {canWrite && (
+          <details className="group mt-2.5">
+            <summary className="flex cursor-pointer list-none items-center gap-1 text-[11.5px] font-medium text-(--color-ink-soft) select-none">
+              <ChevronDown
+                size={12}
+                className="transition-transform group-open:rotate-180"
+              />
+              Avanzado: número de orden a mano
+            </summary>
+            <div className="mt-2 pl-4">
+              <p className="m-0 mb-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+                Arrastrar en la vista Lista permuta los números que las fases ya
+                tienen, no los renumera: si dos ya comparten uno, arrastrarlas
+                entre sí les devuelve el mismo par y no las desempata. Este
+                campo es la única salida para ese caso — cambiá el número de una
+                para que quede sin empate.
+              </p>
+              <div className="flex items-center gap-2">
+                <input
+                  key={`${state.id}-order-${state.updated_at}`}
+                  type="number"
+                  defaultValue={state.sort_order}
+                  onBlur={(e) => {
+                    const value = Number(e.target.value)
+                    if (Number.isFinite(value) && value !== state.sort_order) {
+                      onUpdate(state.id, { sort_order: value })
+                    }
+                  }}
+                  className="input w-[86px] text-center font-mono"
+                  aria-label="Número de orden"
+                />
+                <span className="text-[12.5px] text-(--color-ink-soft)">
+                  nuevo número
+                </span>
+              </div>
+            </div>
+          </details>
         )}
       </section>
 

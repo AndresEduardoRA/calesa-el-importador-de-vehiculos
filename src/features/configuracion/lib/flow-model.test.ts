@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  applyOrderOverride,
   buildDocumentTypeCatalog,
   buildFlowModel,
+  flowDisplayOrder,
   formatRequirements,
   type BuildFlowModelInput,
 } from '@/features/configuracion/lib/flow-model'
@@ -400,5 +402,64 @@ describe('formatRequirements', () => {
 
   it('dice «Nada» cuando la fase no pide nada', () => {
     expect(formatRequirements([])).toBe('Nada')
+  })
+})
+
+describe('flowDisplayOrder', () => {
+  it('concatena cadena, salidas y jubilados, en ese orden', () => {
+    const model = build({
+      states: [
+        makeState({ id: 'a', sort_order: 10, is_initial: true }),
+        makeState({ id: 'b', sort_order: 20 }),
+        makeState({ id: 'fin', sort_order: 30, is_final: true }),
+        makeState({ id: 'viejo', sort_order: 40, is_active: false }),
+      ],
+    })
+    expect(flowDisplayOrder(model).map((v) => v.state.id)).toEqual([
+      'a',
+      'b',
+      'fin',
+      'viejo',
+    ])
+  })
+})
+
+describe('applyOrderOverride: el repintado optimista del arrastre', () => {
+  it('reordena según los ids pedidos', () => {
+    const model = build({
+      states: [
+        makeState({ id: 'a', sort_order: 10, is_initial: true }),
+        makeState({ id: 'b', sort_order: 20 }),
+        makeState({ id: 'c', sort_order: 30 }),
+      ],
+    })
+    expect(
+      applyOrderOverride(model.chain, ['c', 'a', 'b']).map((v) => v.state.id),
+    ).toEqual(['c', 'a', 'b'])
+  })
+
+  it('un override que no cubre el grupo entero se ignora, no se recorta', () => {
+    const model = build({
+      states: [
+        makeState({ id: 'a', sort_order: 10, is_initial: true }),
+        makeState({ id: 'b', sort_order: 20 }),
+        makeState({ id: 'c', sort_order: 30 }),
+      ],
+    })
+    expect(
+      applyOrderOverride(model.chain, ['a', 'b']).map((v) => v.state.id),
+    ).toEqual(['a', 'b', 'c'])
+  })
+
+  it('un id que no pertenece al grupo se ignora igual, sin perder filas', () => {
+    const model = build({
+      states: [
+        makeState({ id: 'a', sort_order: 10, is_initial: true }),
+        makeState({ id: 'b', sort_order: 20 }),
+      ],
+    })
+    expect(
+      applyOrderOverride(model.chain, ['a', 'fantasma']).map((v) => v.state.id),
+    ).toEqual(['a', 'b'])
   })
 })

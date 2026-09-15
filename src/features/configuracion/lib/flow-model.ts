@@ -268,6 +268,43 @@ export function buildFlowChecks(chain: FlowStateVM[]): FlowCheck[] {
   return checks
 }
 
+/** Los tres grupos que `buildFlowModel` reparte, en el mismo orden que los pinta la pantalla. */
+export type FlowGroup = 'chain' | 'exits' | 'retired'
+
+/**
+ * El orden mostrado de punta a punta: cadena, luego salidas, luego jubilados.
+ * Es el mismo criterio que ya usaba `FlowList` armado a mano (`[...chain,
+ * ...exits, ...retired]`); vive acá para que `flow-inspector.tsx` pueda
+ * calcular con qué fases es "contigua" una fase dada (para el chequeo de
+ * color de `flow-color.ts`) sin duplicar el criterio.
+ */
+export function flowDisplayOrder(model: FlowModel): FlowStateVM[] {
+  return [...model.chain, ...model.exits, ...model.retired]
+}
+
+/**
+ * Aplica un orden local (ids en el orden nuevo) sobre un grupo ya calculado
+ * por `buildFlowModel`, para repintar el arrastre antes de que vuelva la
+ * confirmación del servidor. `overrideIds` tiene que ser una permutación
+ * completa de `vms` — si no lo es (no debería pasar: se arma a partir del
+ * mismo grupo que se está reordenando), se ignora en vez de arriesgar perder
+ * una fila.
+ */
+export function applyOrderOverride(
+  vms: readonly FlowStateVM[],
+  overrideIds: readonly string[],
+): FlowStateVM[] {
+  if (overrideIds.length !== vms.length) {
+    return [...vms]
+  }
+  const byId = new Map(vms.map((v) => [v.state.id, v]))
+  const reordered = overrideIds.flatMap((id) => {
+    const vm = byId.get(id)
+    return vm ? [vm] : []
+  })
+  return reordered.length === vms.length ? reordered : [...vms]
+}
+
 /** Un tipo de documento con su uso real, para la administración del catálogo. */
 export interface DocumentTypeUsage {
   id: string

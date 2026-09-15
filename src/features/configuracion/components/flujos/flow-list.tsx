@@ -1,67 +1,98 @@
 'use client'
 
-import { Info } from 'lucide-react'
+import { GripVertical, Info } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   formatRequirements,
-  type FlowModel,
+  type FlowGroup,
   type FlowStateVM,
 } from '@/features/configuracion/lib/flow-model'
+import {
+  useFlowDragGroup,
+  type FlowDragHandleProps,
+} from './use-flow-drag-group'
 
 const COLS =
   'grid grid-cols-[54px_minmax(0,1.5fr)_92px_minmax(0,1.35fr)_96px_96px_108px] gap-3.5'
 
 /**
- * Vista «Lista»: las 7 columnas del prototipo.
- *
- * Los dos ceros de las columnas de transiciones se pintan distinto a propósito:
- * `Va hacia 0` es siempre un problema —el vehículo entra y no puede seguir—,
- * pero `Llega desde 0` es **correcto** en el estado inicial y sólo es alarma en
- * los demás, donde significa que la fase es inalcanzable.
+ * Vista «Lista»: las 7 columnas del prototipo, partidas en tres tablas — una
+ * por grupo de `buildFlowModel()` — para que el orden se entienda de un
+ * vistazo (mismo criterio de agrupar-y-explicar que «El camino», ver
+ * `flow-chain.tsx`) y para que arrastrar quede acotado al grupo, tal como
+ * exige `reorder_vehicle_states`: nunca se arma una lista que mezcle cadena,
+ * salidas y jubilados.
  */
 export function FlowList({
-  model,
+  chain,
+  exits,
+  retired,
+  canWrite,
+  reordering,
   selectedId,
   onSelect,
+  onReorderPreview,
+  onReorderCommit,
 }: {
-  model: FlowModel
+  chain: FlowStateVM[]
+  exits: FlowStateVM[]
+  retired: FlowStateVM[]
+  canWrite: boolean
+  /** Hay una escritura en curso (de cualquier tipo): frena un segundo arrastre hasta que la primera responda. */
+  reordering: boolean
   selectedId: string | null
   onSelect: (id: string) => void
+  onReorderPreview: (group: FlowGroup, ids: string[]) => void
+  onReorderCommit: (group: FlowGroup, ids: string[]) => void
 }) {
-  const rows = [...model.chain, ...model.exits, ...model.retired]
-  const sinSalida = model.chain.filter((v) => v.outgoing.length === 0).length
+  const sinSalida = chain.filter((v) => v.outgoing.length === 0).length
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-(--color-line) bg-(--color-surface)">
-      <div className="overflow-x-auto">
-        <div className="min-w-[900px]">
-          <div
-            className={cn(
-              COLS,
-              'border-b border-(--color-line) bg-(--color-paper-soft) px-5 py-2.5 text-[10.5px] font-semibold tracking-[0.08em] text-(--color-ink-faint) uppercase',
-            )}
-          >
-            <div>Orden</div>
-            <div>Fase</div>
-            <div>Vehículos</div>
-            <div>Qué pide para entrar</div>
-            <div>Llega desde</div>
-            <div>Va hacia</div>
-            <div className="text-right">Umbral</div>
-          </div>
+    <div className="space-y-5">
+      <FlowListGroup
+        group="chain"
+        title="En la cadena"
+        description="El orden en que un vehículo pasa de una fase a la siguiente."
+        items={chain}
+        canWrite={canWrite}
+        reordering={reordering}
+        selectedId={selectedId}
+        onSelect={onSelect}
+        onReorderPreview={onReorderPreview}
+        onReorderCommit={onReorderCommit}
+      />
 
-          {rows.map((vm) => (
-            <FlowListRow
-              key={vm.state.id}
-              vm={vm}
-              selected={vm.state.id === selectedId}
-              onSelect={() => onSelect(vm.state.id)}
-            />
-          ))}
-        </div>
-      </div>
+      {exits.length > 0 && (
+        <FlowListGroup
+          group="exits"
+          title="Salidas del camino"
+          description="Estados finales: el vehículo se va de la cadena y no vuelve."
+          items={exits}
+          canWrite={canWrite}
+          reordering={reordering}
+          selectedId={selectedId}
+          onSelect={onSelect}
+          onReorderPreview={onReorderPreview}
+          onReorderCommit={onReorderCommit}
+        />
+      )}
 
-      <div className="flex items-center gap-2.5 bg-(--color-paper-soft) px-5 py-3">
+      {retired.length > 0 && (
+        <FlowListGroup
+          group="retired"
+          title="Jubiladas"
+          description="Fuera de las opciones futuras, pero siguen siendo el estado actual de vehículos viejos."
+          items={retired}
+          canWrite={canWrite}
+          reordering={reordering}
+          selectedId={selectedId}
+          onSelect={onSelect}
+          onReorderPreview={onReorderPreview}
+          onReorderCommit={onReorderCommit}
+        />
+      )}
+
+      <div className="flex items-center gap-2.5 rounded-2xl border border-(--color-line) bg-(--color-paper-soft) px-5 py-3">
         <Info size={14} className="flex-none text-(--color-ink-faint)" />
         <span className="text-[12.5px] text-(--color-ink-faint)">
           {sinSalida > 0
@@ -75,13 +106,119 @@ export function FlowList({
   )
 }
 
+function FlowListGroup({
+  group,
+  title,
+  description,
+  items,
+  canWrite,
+  reordering,
+  selectedId,
+  onSelect,
+  onReorderPreview,
+  onReorderCommit,
+}: {
+  group: FlowGroup
+  title: string
+  description: string
+  items: FlowStateVM[]
+  canWrite: boolean
+  reordering: boolean
+  selectedId: string | null
+  onSelect: (id: string) => void
+  onReorderPreview: (group: FlowGroup, ids: string[]) => void
+  onReorderCommit: (group: FlowGroup, ids: string[]) => void
+}) {
+  const drag = useFlowDragGroup({
+    items: items.map((v) => ({ id: v.state.id, name: v.state.name })),
+    disabled: !canWrite || reordering,
+    onPreview: (ids) => onReorderPreview(group, ids),
+    onCommit: (ids) => onReorderCommit(group, ids),
+  })
+  const instructionsId = `flow-reorder-instructions-${group}`
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-(--color-line) bg-(--color-surface)">
+      <header className="border-b border-(--color-line) bg-(--color-paper-soft) px-5 py-2.5">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <h3 className="m-0 text-[12.5px] font-semibold text-(--color-ink)">
+            {title}
+          </h3>
+          <span className="font-mono text-[11px] text-(--color-ink-faint)">
+            {items.length}
+          </span>
+        </div>
+        <p className="m-0 mt-0.5 text-[11.5px] leading-snug text-(--color-ink-faint)">
+          {description}
+        </p>
+      </header>
+
+      {canWrite && (
+        <p id={instructionsId} className="sr-only">
+          Fila reordenable. Con el mouse o el dedo, arrastrá desde el ícono de
+          agarre. Con teclado: flecha arriba o abajo para mover un lugar, Inicio
+          o Fin para ir a los extremos.
+        </p>
+      )}
+      <div aria-live="polite" className="sr-only">
+        {drag.announcement}
+      </div>
+
+      <div className="overflow-x-auto">
+        <div className="min-w-[900px]">
+          <div
+            className={cn(
+              'flex items-center border-b border-(--color-line) py-2.5 text-[10.5px] font-semibold tracking-[0.08em] text-(--color-ink-faint) uppercase',
+            )}
+          >
+            {canWrite && <span className="w-9 flex-none" aria-hidden />}
+            <div className={cn(COLS, 'flex-1 px-5')}>
+              <div>Orden</div>
+              <div>Fase</div>
+              <div>Vehículos</div>
+              <div>Qué pide para entrar</div>
+              <div>Llega desde</div>
+              <div>Va hacia</div>
+              <div className="text-right">Umbral</div>
+            </div>
+          </div>
+
+          {items.map((vm, index) => (
+            <FlowListRow
+              key={vm.state.id}
+              vm={vm}
+              selected={vm.state.id === selectedId}
+              canWrite={canWrite}
+              dragging={drag.isDragging(index)}
+              rowRef={drag.getRowRef(index)}
+              handleProps={drag.getHandleProps(index)}
+              instructionsId={instructionsId}
+              onSelect={() => onSelect(vm.state.id)}
+            />
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 function FlowListRow({
   vm,
   selected,
+  canWrite,
+  dragging,
+  rowRef,
+  handleProps,
+  instructionsId,
   onSelect,
 }: {
   vm: FlowStateVM
   selected: boolean
+  canWrite: boolean
+  dragging: boolean
+  rowRef: (el: HTMLElement | null) => void
+  handleProps: FlowDragHandleProps
+  instructionsId: string
   onSelect: () => void
 }) {
   const { state } = vm
@@ -89,99 +226,121 @@ function FlowListRow({
   const dead = vm.outgoing.length === 0 && !state.is_final
 
   return (
-    <button
-      type="button"
-      onClick={onSelect}
+    <div
+      ref={rowRef}
       className={cn(
-        COLS,
-        'w-full items-center border-b border-(--color-line) px-5 py-3 text-left last:border-b-0',
-        selected ? 'bg-(--color-copper-soft)' : 'hover:bg-(--color-paper-soft)',
+        'flex items-stretch border-b border-(--color-line) last:border-b-0',
+        dragging && 'opacity-50',
       )}
     >
-      <div className="flex items-center gap-1 font-mono text-[12px] text-(--color-ink-faint)">
-        #{state.sort_order}
-        {vm.duplicateOrder && (
-          <span className="text-(--color-rust-ink)" title="Orden duplicado">
-            !
-          </span>
-        )}
-      </div>
+      {canWrite && (
+        <button
+          type="button"
+          {...handleProps}
+          aria-describedby={instructionsId}
+          aria-roledescription="fase reordenable"
+          className="flex w-9 flex-none touch-none items-center justify-center text-(--color-ink-faint) hover:text-(--color-ink-soft) disabled:opacity-30 disabled:hover:text-(--color-ink-faint)"
+        >
+          <GripVertical size={14} />
+        </button>
+      )}
 
-      <div className="flex min-w-0 items-center gap-2">
-        <span
-          className="h-2 w-2 flex-none rounded-full"
-          style={{ background: state.color }}
-        />
-        <span
+      <button
+        type="button"
+        onClick={onSelect}
+        className={cn(
+          COLS,
+          'min-w-0 flex-1 items-center px-5 py-3 text-left',
+          selected
+            ? 'bg-(--color-copper-soft)'
+            : 'hover:bg-(--color-paper-soft)',
+        )}
+      >
+        <div className="flex items-center gap-1 font-mono text-[12px] text-(--color-ink-faint)">
+          #{state.sort_order}
+          {vm.duplicateOrder && (
+            <span className="text-(--color-rust-ink)" title="Orden duplicado">
+              !
+            </span>
+          )}
+        </div>
+
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className="h-2 w-2 flex-none rounded-full"
+            style={{ background: state.color }}
+          />
+          <span
+            className={cn(
+              'min-w-0 flex-1 truncate text-[13px] font-medium text-(--color-ink)',
+              !state.is_active && 'opacity-60',
+            )}
+          >
+            {state.name}
+          </span>
+          {state.is_initial && (
+            <span className="badge badge-pine flex-none !px-1.5 !text-[9.5px]">
+              inicio
+            </span>
+          )}
+          {state.is_final && (
+            <span className="flex-none rounded-lg bg-(--color-surface-3) px-1.5 py-px text-[9.5px] font-semibold text-(--color-ink-soft)">
+              fin
+            </span>
+          )}
+          {!state.is_active && (
+            <span className="flex-none rounded-lg bg-(--color-surface-3) px-1.5 py-px text-[9.5px] font-semibold text-(--color-ink-soft)">
+              jubilada
+            </span>
+          )}
+        </div>
+
+        <div
           className={cn(
-            'min-w-0 flex-1 truncate text-[13px] font-medium text-(--color-ink)',
-            !state.is_active && 'opacity-60',
+            'font-mono text-[12.5px] font-medium',
+            vm.vehicles >= 20
+              ? 'font-semibold text-(--color-rust-ink)'
+              : vm.vehicles === 0
+                ? 'text-(--color-ink-faint)'
+                : 'text-(--color-ink)',
           )}
         >
-          {state.name}
-        </span>
-        {state.is_initial && (
-          <span className="badge badge-pine flex-none !px-1.5 !text-[9.5px]">
-            inicio
-          </span>
-        )}
-        {state.is_final && (
-          <span className="flex-none rounded-lg bg-(--color-surface-3) px-1.5 py-px text-[9.5px] font-semibold text-(--color-ink-soft)">
-            fin
-          </span>
-        )}
-        {!state.is_active && (
-          <span className="flex-none rounded-lg bg-(--color-surface-3) px-1.5 py-px text-[9.5px] font-semibold text-(--color-ink-soft)">
-            jubilada
-          </span>
-        )}
-      </div>
+          {vm.vehicles}
+        </div>
 
-      <div
-        className={cn(
-          'font-mono text-[12.5px] font-medium',
-          vm.vehicles >= 20
-            ? 'font-semibold text-(--color-rust-ink)'
-            : vm.vehicles === 0
-              ? 'text-(--color-ink-faint)'
-              : 'text-(--color-ink)',
-        )}
-      >
-        {vm.vehicles}
-      </div>
+        <div
+          className={cn(
+            'min-w-0 text-[12px] leading-snug',
+            vm.blockingCount > 0
+              ? 'text-(--color-ink)'
+              : 'text-(--color-ink-faint)',
+          )}
+        >
+          {formatRequirements(vm.requirements)}
+        </div>
 
-      <div
-        className={cn(
-          'min-w-0 text-[12px] leading-snug',
-          vm.blockingCount > 0
-            ? 'text-(--color-ink)'
-            : 'text-(--color-ink-faint)',
-        )}
-      >
-        {formatRequirements(vm.requirements)}
-      </div>
+        <div
+          className={cn(
+            'font-mono text-[12px]',
+            unreachable ? 'text-(--color-rust-ink)' : 'text-(--color-ink-soft)',
+          )}
+        >
+          {vm.incoming.length}
+        </div>
 
-      <div
-        className={cn(
-          'font-mono text-[12px]',
-          unreachable ? 'text-(--color-rust-ink)' : 'text-(--color-ink-soft)',
-        )}
-      >
-        {vm.incoming.length}
-      </div>
+        <div
+          className={cn(
+            'font-mono text-[12px]',
+            dead ? 'text-(--color-rust-ink)' : 'text-(--color-ink-soft)',
+          )}
+        >
+          {vm.outgoing.length}
+        </div>
 
-      <div
-        className={cn(
-          'font-mono text-[12px]',
-          dead ? 'text-(--color-rust-ink)' : 'text-(--color-ink-soft)',
-        )}
-      >
-        {vm.outgoing.length}
-      </div>
-
-      <div className="text-right text-[12px] text-(--color-ink-faint)">
-        {vm.staleDays} d{vm.staleInherited ? ' · heredado' : ''}
-      </div>
-    </button>
+        <div className="text-right text-[12px] text-(--color-ink-faint)">
+          {vm.staleDays} d{vm.staleInherited ? ' · heredado' : ''}
+        </div>
+      </button>
+    </div>
   )
 }

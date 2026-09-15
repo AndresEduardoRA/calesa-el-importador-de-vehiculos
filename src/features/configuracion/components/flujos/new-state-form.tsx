@@ -28,28 +28,16 @@ export function NewStateForm({
         <Field label="Descripción">
           <input name="description" className="input" />
         </Field>
-        <div className="flex gap-3">
-          <div className="flex-1">
-            <Field label="Color">
-              <input
-                name="color"
-                type="color"
-                defaultValue="#a8541f"
-                className="input h-10 p-1"
-              />
-            </Field>
-          </div>
-          <div className="w-24 flex-none">
-            <Field label="Orden">
-              <input
-                name="sort_order"
-                type="number"
-                defaultValue={nextSortOrder}
-                className="input"
-              />
-            </Field>
-          </div>
-        </div>
+        <Field label="Color">
+          <input
+            name="color"
+            type="color"
+            defaultValue="#a8541f"
+            className="input h-10 p-1"
+          />
+        </Field>
+        {/* El orden lo calcula el sistema, no es un campo de alta — ver el avanzado del inspector para reubicar una fase puntual. */}
+        <input type="hidden" name="sort_order" value={nextSortOrder} />
         <div className="flex gap-4">
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="is_initial" /> Estado inicial

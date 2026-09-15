@@ -6,11 +6,17 @@ import { BookText, Eye, Plus, RotateCw, TriangleAlert } from 'lucide-react'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useConfirm } from '@/components/ui/use-confirm'
 import {
+  applyOrderOverride,
   buildDocumentTypeCatalog,
   buildFlowModel,
   type DocumentTypeUsage,
+  type FlowGroup,
   type FlowRequirement,
 } from '@/features/configuracion/lib/flow-model'
+import {
+  expectedListVersion,
+  reorderToSlots,
+} from '@/features/configuracion/lib/state-reorder'
 import type { FlujosData } from '@/features/configuracion/queries/flujos'
 import type { FlujosAuditRow } from '@/features/configuracion/queries/flujos-audit'
 import { DocumentCatalogModal } from './document-catalog-modal'
@@ -68,6 +74,14 @@ export interface FlujosActions {
   ) => Promise<ActionResult>
   onRemoveRequirement: (id: string) => Promise<ActionResult>
   onRenameDocumentType: (id: string, name: string) => Promise<ActionResult>
+  /**
+   * `orderedIds` es UN grupo (cadena, salidas o jubilados), nunca las 24
+   * fases — ver el comentario de archivo de `reorderStates`.
+   */
+  onReorder: (
+    orderedIds: string[],
+    expectedUpdatedAt?: string,
+  ) => Promise<ActionResult>
   onCreateDocumentType: (
     name: string,
     description?: string,
@@ -109,6 +123,24 @@ export function FlujosScreen({
   const [error, setError] = useState<string | null>(null)
   const [stale, setStale] = useState(false)
 
+  /**
+   * Repintado optimista de un arrastre en curso o recién soltado, para UN
+   * grupo. Se resincroniza solo cuando llega `data` fresco del servidor (el
+   * patrón de `CategoriesScreen`/`GuiasScreen`: comparar contra el `data`
+   * anterior durante el render, no en un efecto) — así que un `router.
+   * refresh()` exitoso lo reemplaza sin parpadeo, y no hace falta limpiarlo a
+   * mano en el `then` del éxito.
+   */
+  const [orderOverride, setOrderOverride] = useState<{
+    group: FlowGroup
+    ids: string[]
+  } | null>(null)
+  const [prevData, setPrevData] = useState(data)
+  if (data !== prevData) {
+    setPrevData(data)
+    setOrderOverride(null)
+  }
+
   const model = useMemo(
     () =>
       buildFlowModel({
@@ -135,6 +167,58 @@ export function FlujosScreen({
   )
 
   const selected = selectedId ? (model.byId.get(selectedId) ?? null) : null
+
+  const naturalGroup = (group: FlowGroup) =>
+    group === 'chain'
+      ? model.chain
+      : group === 'exits'
+        ? model.exits
+        : model.retired
+
+  function orderedGroup(group: FlowGroup) {
+    const natural = naturalGroup(group)
+    return orderOverride && orderOverride.group === group
+      ? applyOrderOverride(natural, orderOverride.ids)
+      : natural
+  }
+
+  const chainOrdered = orderedGroup('chain')
+  const exitsOrdered = orderedGroup('exits')
+  const retiredOrdered = orderedGroup('retired')
+
+  function handleReorderPreview(group: FlowGroup, ids: string[]) {
+    setOrderOverride({ group, ids })
+  }
+
+  /**
+   * El único de los handlers de `FlowList` que golpea el servidor. Si la RPC
+   * rechaza (40001 por lista vieja, o cualquier otro error), el override se
+   * limpia y la lista vuelve a como estaba — nunca se queda mostrando un
+   * orden que no se guardó.
+   */
+  function handleReorderCommit(group: FlowGroup, ids: string[]) {
+    setOrderOverride({ group, ids })
+
+    const rows = naturalGroup(group).map((v) => v.state)
+    const result = reorderToSlots(rows, ids)
+    if (!result.ok || result.changes.length === 0) {
+      setOrderOverride(null)
+      return
+    }
+
+    setError(null)
+    startTransition(async () => {
+      const res = await actions.onReorder(ids, expectedListVersion(rows))
+      if (res.error) {
+        setError(res.error)
+        setStale(/cambió en otra pestaña/i.test(res.error))
+        setOrderOverride(null)
+        return
+      }
+      setStale(false)
+      router.refresh()
+    })
+  }
 
   /**
    * Toda mutación pasa por acá. Si la RPC devuelve el conflicto de edición
@@ -283,7 +367,10 @@ export function FlujosScreen({
       )}
 
       {error && (
-        <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-(--color-rust-ink)/30 bg-(--color-rust-soft) px-3.5 py-2.5">
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2.5 rounded-xl border border-(--color-rust-ink)/30 bg-(--color-rust-soft) px-3.5 py-2.5"
+        >
           <TriangleAlert
             size={15}
             className="flex-none text-(--color-rust-ink)"
@@ -323,9 +410,15 @@ export function FlujosScreen({
               />
             ) : (
               <FlowList
-                model={model}
+                chain={chainOrdered}
+                exits={exitsOrdered}
+                retired={retiredOrdered}
+                canWrite={canWrite}
+                reordering={pending}
                 selectedId={selectedId}
                 onSelect={setSelectedId}
+                onReorderPreview={handleReorderPreview}
+                onReorderCommit={handleReorderCommit}
               />
             )}
           </div>
