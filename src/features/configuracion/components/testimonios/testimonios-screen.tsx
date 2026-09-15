@@ -14,7 +14,7 @@ import {
 } from '@/features/configuracion/actions/web-testimonials-actions'
 import type { WebTestimonialsData } from '@/features/configuracion/queries/web-testimonials'
 import type { WebTestimonial } from '@/types/database'
-import { TestimonialFormModal } from './testimonial-form-modal'
+import { TestimonialFormDrawer } from './testimonial-form-drawer'
 import { TestimonialList } from './testimonial-list'
 
 export function TestimoniosScreen({ data }: { data: WebTestimonialsData }) {
@@ -220,7 +220,7 @@ export function TestimoniosScreen({ data }: { data: WebTestimonialsData }) {
       )}
 
       {modalTestimonial !== undefined && (
-        <TestimonialFormModal
+        <TestimonialFormDrawer
           testimonial={modalTestimonial}
           leadsById={data.leadsById}
           onClose={() => setModalTestimonial(undefined)}
