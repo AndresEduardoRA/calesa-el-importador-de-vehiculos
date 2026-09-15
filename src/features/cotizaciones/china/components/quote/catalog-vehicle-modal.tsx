@@ -11,6 +11,7 @@ import {
   GripVertical,
   Plus,
   ImagePlus,
+  Settings,
 } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
@@ -368,7 +369,7 @@ export function CatalogVehicleModal({
                           title="Gestionar categorías"
                           className="btn btn-ghost btn-sm shrink-0"
                         >
-                          <Plus size={14} />
+                          <Settings size={14} />
                         </button>
                       </div>
                     </Field>

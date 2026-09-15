@@ -72,6 +72,9 @@ export async function createCategory(payload: CategoryPayload) {
     created_by: profile.id,
   })
   if (error) {
+    if (error.code === '23505') {
+      return { error: `Ya existe una categoría llamada «${payload.name}».` }
+    }
     return { error: error.message }
   }
   return { ok: true }
@@ -93,6 +96,11 @@ export async function updateCategory(
     })
     .eq('id', id)
   if (error) {
+    if (error.code === '23505') {
+      return {
+        error: `Ya existe una categoría llamada «${payload.name}».`,
+      }
+    }
     return { error: error.message }
   }
   return { ok: true }
