@@ -89,3 +89,82 @@ export async function getWebArticlesData(): Promise<WebArticlesData> {
     loadError: error?.message ?? null,
   }
 }
+
+/** Una guía por id, para `/configuracion/sitio-web/guias/[id]/editar`.
+ * `null` cuando no existe — la página hace `notFound()`. */
+export async function getWebArticleById(
+  id: string,
+): Promise<WebArticle | null> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('web_articles')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle()
+  return data ?? null
+}
+
+export interface WebArticleFormOptions {
+  authorOptions: AuthorOption[]
+  authorsById: Record<string, AuthorOption>
+  categoryOptions: CategoryOption[]
+  categoriesById: Record<string, CategoryOption>
+}
+
+/**
+ * Opciones para `ArticleForm` (alta o edición) — a diferencia de
+ * `getWebArticlesData()`, no trae la tabla `web_articles` entera: una
+ * pantalla de un solo registro no necesita las filas de las demás guías.
+ *
+ * `currentAuthorId` es el `author_id` de la guía que se está editando (si
+ * no viene, se asume alta): si ese autor ya no es un perfil público —y por
+ * eso no está en `authorOptions`— se trae aparte para poder seguir
+ * mostrando su nombre, mismo criterio que `authorsById` en
+ * `getWebArticlesData`.
+ */
+export async function getWebArticleFormOptions(
+  currentAuthorId?: string | null,
+): Promise<WebArticleFormOptions> {
+  const supabase = await createClient()
+
+  const [{ data: authorOptions }, { data: categories }] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('id, full_name, avatar_url')
+      .eq('is_public_profile', true)
+      .order('full_name'),
+    supabase
+      .from('web_article_categories')
+      .select('id, slug, label, is_active')
+      .order('sort_order', { ascending: true }),
+  ])
+
+  const authorsById: Record<string, AuthorOption> = Object.fromEntries(
+    (authorOptions ?? []).map((p) => [p.id, p]),
+  )
+
+  if (currentAuthorId != null && !authorsById[currentAuthorId]) {
+    const { data: staleAuthor } = await supabase
+      .from('profiles')
+      .select('id, full_name, avatar_url')
+      .eq('id', currentAuthorId)
+      .maybeSingle()
+    if (staleAuthor) {
+      authorsById[staleAuthor.id] = staleAuthor
+    }
+  }
+
+  return {
+    authorOptions: authorOptions ?? [],
+    authorsById,
+    categoryOptions: (categories ?? [])
+      .filter((c) => c.is_active)
+      .map(({ id, slug, label }) => ({ id, slug, label })),
+    categoriesById: Object.fromEntries(
+      (categories ?? []).map((c) => [
+        c.id,
+        { id: c.id, slug: c.slug, label: c.label },
+      ]),
+    ),
+  }
+}

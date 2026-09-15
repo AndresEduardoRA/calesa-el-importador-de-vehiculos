@@ -12,6 +12,8 @@ function input(overrides: Partial<WebArticleInput> = {}): WebArticleInput {
     title: 'Cómo importar un vehículo desde Estados Unidos',
     bodyHtml:
       '<p>Un cuerpo de guía con suficiente contenido para pasar la validación.</p>',
+    bodyText:
+      'Un cuerpo de guía con suficiente contenido para pasar la validación.',
     categoryId: GUIA_CATEGORY_ID,
     excerpt: '',
     seoTitle: '',
@@ -34,17 +36,27 @@ describe('validateWebArticleInput', () => {
     expect(result.ok).toBe(false)
   })
 
-  it('rechaza el cuerpo en blanco', () => {
-    const result = validateWebArticleInput(input({ bodyHtml: '' }))
+  it('rechaza el cuerpo cuyo texto plano quedó vacío', () => {
+    const result = validateWebArticleInput(input({ bodyText: '' }))
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.errors).toContain('El cuerpo no puede quedar vacío')
     }
   })
 
-  it('rechaza el cuerpo con solo espacios', () => {
-    const result = validateWebArticleInput(input({ bodyHtml: '   ' }))
+  it('rechaza el cuerpo con solo espacios en el texto plano', () => {
+    const result = validateWebArticleInput(input({ bodyText: '   ' }))
     expect(result.ok).toBe(false)
+  })
+
+  it('el documento vacío de Tiptap (<p></p>) no pasa: bodyHtml no está vacío pero bodyText sí', () => {
+    const result = validateWebArticleInput(
+      input({ bodyHtml: '<p></p>', bodyText: '' }),
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.errors).toContain('El cuerpo no puede quedar vacío')
+    }
   })
 
   it('rechaza una categoría vacía', () => {
@@ -71,7 +83,8 @@ describe('validateWebArticleInput', () => {
     const result = validateWebArticleInput(
       input({
         title: '  Título con espacios  ',
-        bodyHtml: '  Cuerpo con espacios  ',
+        bodyHtml: '  <p>Cuerpo con espacios</p>  ',
+        bodyText: '  Cuerpo con espacios  ',
         excerpt: '  bajada  ',
         seoTitle: '  título seo  ',
         seoDescription: '  descripción seo  ',
@@ -80,7 +93,7 @@ describe('validateWebArticleInput', () => {
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.data.title).toBe('Título con espacios')
-      expect(result.data.body_html).toBe('Cuerpo con espacios')
+      expect(result.data.body_html).toBe('<p>Cuerpo con espacios</p>')
       expect(result.data.excerpt).toBe('bajada')
       expect(result.data.seo_title).toBe('título seo')
       expect(result.data.seo_description).toBe('descripción seo')
@@ -95,9 +108,9 @@ describe('validateWebArticleInput', () => {
     }
   })
 
-  it('calcula reading_minutes a partir del cuerpo, sin que se tipee', () => {
+  it('calcula reading_minutes a partir del TEXTO, sin que se tipee', () => {
     const result = validateWebArticleInput(
-      input({ bodyHtml: Array(400).fill('palabra').join(' ') }),
+      input({ bodyText: Array(400).fill('palabra').join(' ') }),
     )
     expect(result.ok).toBe(true)
     if (result.ok) {

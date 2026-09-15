@@ -195,39 +195,47 @@ lugar o forzar el borrado tras un checkbox explícito — nunca un solo clic.
 Detalle completo en el README de `configuracion` (sección "Flujo de datos" y
 "Puntos de extensión").
 
-## `configuracion` — guías: editor enriquecido, sanitizador y CRUD de categorías (2026-09-15)
+## `configuracion` — guías: imágenes intercaladas, CRUD de categorías y `web-publica.md` (2026-09-15)
 
 `docs/DECISIONES.md` (2026-09-15, "Cuerpo de las guías: HTML sanitizado en
-origen...") decidió el esquema completo — `web_articles.body_html`,
-`web_article_categories` — pero el alcance de la migración que lo implementó
-se cortó deliberadamente en la base + los ajustes de TypeScript
-imprescindibles. Queda pendiente, sin implementar todavía:
+origen...") decidió el esquema completo. Lo que se implementó en dos pasadas
+—la migración (`body_html`/`web_article_categories`) primero, el editor
+visual después—: `article-form-modal.tsx` se retiró; alta y edición viven
+en `/configuracion/sitio-web/guias/nueva` y `.../[id]/editar`, cada una con
+`components/guias/article-body-editor.tsx` (Tiptap: H2/H3, negrita, cita,
+listas, tabla, enlaces — sin imagen, cursiva, subrayado, tachado ni código,
+a propósito, y sin editor de código ni tabla anidada) y
+`lib/web-articles-html.server.ts#sanitizeArticleHtml()` (allowlist propia,
+separada de `@/lib/rich-text.server.ts`; devuelve `{ html, text }` de un
+solo parseo — `computeReadingMinutes` y el chequeo de cuerpo vacío
+(`web-articles-validation.ts`) operan sobre `text`, nunca sobre HTML crudo).
+Verificado en vivo (Playwright contra la base local, no solo tests
+unitarios): el round-trip guardar→recargar preserva encabezados, negrita,
+listas, tabla y enlaces, y el sanitizador descarta `class`/`style`/
+`colspan`/`rowspan`/el `<div class="tableWrapper">` que agrega Tiptap al
+editar. Cambios sin guardar están guardados por un diálogo de confirmación
+(`beforeunload` + los botones propios "Volver"/"Cancelar", ya que Next no
+expone un bloqueo de router); una URL de edición con id inexistente da 404
+real vía `notFound()`.
 
-- **El editor WYSIWYG** (Tiptap: títulos `[2,3]`, imagen, tabla) sobre
-  `components/ui/rich-text-editor.tsx` o uno propio de guías — a decidir en
-  la implementación, ver la entrada de DECISIONES.md. Hoy
-  `article-form-modal.tsx` edita `body_html` con un `<textarea>` crudo, sin
-  vista previa: lo que el dueño tipee ahí se guarda tal cual.
-- **`sanitizeArticleHtml()`** (`lib/web-articles-html.server.ts`, todavía no
-  existe) — la allowlist de edición, la extracción de `text` para
-  `computeReadingMinutes`/el chequeo de vacío, y la lista de `imagePaths`
-  para el refcount. Sin esto, `computeReadingMinutes` sigue contando
-  palabras sobre el HTML crudo (cuenta etiquetas) en vez de sobre texto
-  real — aproximación a propósito basta, documentada en su propio
-  docstring.
+Sigue pendiente, sin implementar todavía:
+
 - **Imágenes intercaladas en el cuerpo** (sección 2 de la decisión): subida
-  diferida al bucket `web-articles`, y extender
+  diferida al bucket `web-articles` desde `article-body-editor.tsx` (hoy sin
+  botón ni extensión de imagen), y extender
   `cleanupOrphanWebArticleCoverObjects` para contar referencias contra
-  `cover_url` **y** `body_html` (hoy solo cuenta `cover_url` — sacar tablas o
-  imágenes del allowlist sin extender el refcount primero puede dejar un
+  `cover_url` **y** `body_html` (hoy solo cuenta `cover_url` — agregar
+  imágenes al allowlist sin extender el refcount primero puede dejar un
   objeto en uso sin ninguna fila que lo cuente, o borrar uno que sigue
-  referenciado desde el cuerpo).
+  referenciado desde el cuerpo). `sanitizeArticleHtml()` tendría que sumar
+  `imagePaths` a su shape (`{ html, text, imagePaths }`, tal como lo
+  describe DECISIONES.md), de un solo parseo igual que `text`.
 - **CRUD del catálogo `web_article_categories`** en la UI (alta, jubilar,
   reordenar) — mismo patrón que `document_type_catalog_rpcs.sql`, pero para
   categorías. La tabla nació sembrada con las 5 categorías de siempre y se
   administra por ahora desde la base; el formulario de guías ya lee el
-  catálogo (`getWebArticlesData` → `categoryOptions`/`categoriesById`) pero
-  no hay pantalla para darlo de alta ni jubilar una fila.
+  catálogo (`getWebArticleFormOptions` → `categoryOptions`/`categoriesById`)
+  pero no hay pantalla para darlo de alta ni jubilar una fila.
 - **`docs/web-publica.md`**: sección del contrato de `web.guias` (columnas
   `cuerpo_html`/`categoria`/`categoria_etiqueta`) sin actualizar todavía.
 

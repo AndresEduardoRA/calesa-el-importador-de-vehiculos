@@ -1,9 +1,11 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { Loader2, Wand2 } from 'lucide-react'
-import { Modal } from '@/components/ui/modal'
-import { Field } from '@/components/ui/ui'
+import { useEffect, useMemo, useState } from 'react'
+import dynamic from 'next/dynamic'
+import { useRouter } from 'next/navigation'
+import { ArrowLeft, Loader2, Wand2 } from 'lucide-react'
+import { Field, PageHeader } from '@/components/ui/ui'
+import { useConfirm } from '@/components/ui/use-confirm'
 import {
   createWebArticle,
   updateWebArticle,
@@ -20,18 +22,38 @@ import type {
 } from '@/features/configuracion/queries/web-articles'
 import type { WebArticle } from '@/types/database'
 
+export const GUIAS_LIST_HREF = '/configuracion/sitio-web/guias'
+
+// ProseMirror pesa: fuera del bundle inicial, se carga al montar la página.
+const ArticleBodyEditor = dynamic(
+  () => import('./article-body-editor').then((m) => m.ArticleBodyEditor),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-40 animate-pulse rounded-lg bg-(--color-surface-2)" />
+    ),
+  },
+)
+
 type CoverItem =
   | { kind: 'existing'; url: string }
   | { kind: 'new'; file: File; preview: string }
 
-export function ArticleFormModal({
+/**
+ * Alta/edición de una guía, como página propia
+ * (`/configuracion/sitio-web/guias/nueva` y `.../[id]/editar`) — reemplaza a
+ * `article-form-modal.tsx`, retirado. El editor visual necesita su propio
+ * espacio (títulos, tabla) y el gate de admin/owner de una guía FINAL-ish
+ * (publicada) tiene que resolverse antes de renderizar, mismo criterio que
+ * `/cotizaciones/[id]/editar`.
+ */
+export function ArticleForm({
   article,
   authorOptions,
   authorsById,
   categoryOptions,
   categoriesById,
-  onClose,
-  onSaved,
+  returnTo,
 }: {
   /** `null` = alta. Con una fila, edición de esa fila. */
   article: WebArticle | null
@@ -39,12 +61,15 @@ export function ArticleFormModal({
   authorsById: Record<string, AuthorOption>
   categoryOptions: CategoryOption[]
   categoriesById: Record<string, CategoryOption>
-  onClose: () => void
-  onSaved: () => void
+  returnTo: string | null
 }) {
+  const router = useRouter()
+  const { confirm, dialog } = useConfirm()
+
   const [title, setTitle] = useState(article?.title ?? '')
   const [slug, setSlug] = useState(article?.slug ?? '')
   const [bodyHtml, setBodyHtml] = useState(article?.body_html ?? '')
+  const [bodyText, setBodyText] = useState('')
   const [categoryId, setCategoryId] = useState(
     article?.category_id ?? categoryOptions[0]?.id ?? '',
   )
@@ -60,8 +85,26 @@ export function ArticleFormModal({
   const [coverError, setCoverError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [dirty, setDirty] = useState(false)
 
   const slugLocked = article != null && article.published_at != null
+  const destination = returnTo ?? GUIAS_LIST_HREF
+  const touch = () => setDirty(true)
+
+  // Cierre de pestaña, recarga o navegación externa con cambios sin
+  // guardar. No cubre la navegación in-app (Next no expone un bloqueo de
+  // router): por eso "Volver" y "Cancelar" repiten el chequeo a mano antes
+  // de salir (`handleLeave`).
+  useEffect(() => {
+    if (!dirty) {
+      return
+    }
+    function handler(e: BeforeUnloadEvent) {
+      e.preventDefault()
+    }
+    window.addEventListener('beforeunload', handler)
+    return () => window.removeEventListener('beforeunload', handler)
+  }, [dirty])
 
   const effectiveAuthorOptions = useMemo(() => {
     if (
@@ -99,9 +142,22 @@ export function ArticleFormModal({
   }, [article, categoryOptions, categoriesById])
 
   const estimatedMinutes = useMemo(
-    () => computeReadingMinutes(bodyHtml),
-    [bodyHtml],
+    () => computeReadingMinutes(bodyText),
+    [bodyText],
   )
+
+  async function handleLeave() {
+    if (dirty) {
+      const ok = await confirm(
+        'Vas a perder los cambios sin guardar de esta guía.',
+        { title: 'Salir sin guardar', confirmLabel: 'Salir' },
+      )
+      if (!ok) {
+        return
+      }
+    }
+    router.push(destination)
+  }
 
   function onPickCover(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -115,6 +171,7 @@ export function ArticleFormModal({
       return
     }
     setCoverError(null)
+    touch()
     setCoverItem((prev) => {
       if (prev?.kind === 'new') {
         URL.revokeObjectURL(prev.preview)
@@ -125,6 +182,7 @@ export function ArticleFormModal({
 
   function onRemoveCover() {
     setCoverError(null)
+    touch()
     setCoverItem((prev) => {
       if (prev?.kind === 'new') {
         URL.revokeObjectURL(prev.preview)
@@ -179,22 +237,35 @@ export function ArticleFormModal({
     if (coverItem?.kind === 'new') {
       URL.revokeObjectURL(coverItem.preview)
     }
-    onSaved()
+    setDirty(false)
+    router.push(destination)
   }
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title={article ? 'Editar guía' : 'Nueva guía'}
-      size="2xl"
-    >
-      <form onSubmit={onSubmit} className="space-y-4">
+    <div className="section space-y-6">
+      <PageHeader
+        kicker="Guías"
+        title={article ? 'Editar guía' : 'Nueva guía'}
+        action={
+          <button
+            type="button"
+            onClick={handleLeave}
+            className="btn btn-secondary btn-sm"
+          >
+            <ArrowLeft size={14} /> Volver
+          </button>
+        }
+      />
+
+      <form onSubmit={onSubmit} className="card space-y-4 p-6">
         <Field label="Título">
           <input
             className="input"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              touch()
+              setTitle(e.target.value)
+            }}
             disabled={saving}
             required
           />
@@ -202,7 +273,7 @@ export function ArticleFormModal({
 
         <Field
           label="Portada"
-          hint="16:9, se comprime automáticamente. El sitio la recorta igual que la vista previa."
+          hint="16:9, se comprime automáticamente. El sitio la recorta igual que se ve acá."
         >
           <div className="flex items-start gap-3">
             <div className="aspect-video w-48 flex-none overflow-hidden rounded-lg border border-(--color-line) bg-(--color-paper)">
@@ -263,7 +334,10 @@ export function ArticleFormModal({
             <input
               className="input"
               value={slug}
-              onChange={(e) => setSlug(e.target.value)}
+              onChange={(e) => {
+                touch()
+                setSlug(e.target.value)
+              }}
               disabled={saving || slugLocked}
               required
             />
@@ -271,7 +345,10 @@ export function ArticleFormModal({
               <button
                 type="button"
                 className="btn btn-ghost btn-sm flex-none"
-                onClick={() => setSlug(slugifyTitle(title))}
+                onClick={() => {
+                  touch()
+                  setSlug(slugifyTitle(title))
+                }}
                 disabled={saving || title.trim() === ''}
                 title="Sugerir desde el título"
               >
@@ -285,7 +362,10 @@ export function ArticleFormModal({
           <select
             className="select"
             value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
+            onChange={(e) => {
+              touch()
+              setCategoryId(e.target.value)
+            }}
             disabled={saving}
             required
           >
@@ -304,7 +384,10 @@ export function ArticleFormModal({
           <select
             className="select"
             value={authorId}
-            onChange={(e) => setAuthorId(e.target.value)}
+            onChange={(e) => {
+              touch()
+              setAuthorId(e.target.value)
+            }}
             disabled={saving}
           >
             <option value="">Sin autor</option>
@@ -321,25 +404,29 @@ export function ArticleFormModal({
             className="input"
             rows={2}
             value={excerpt}
-            onChange={(e) => setExcerpt(e.target.value)}
+            onChange={(e) => {
+              touch()
+              setExcerpt(e.target.value)
+            }}
             disabled={saving}
           />
         </Field>
 
         <div>
-          <label className="label mb-1.5">Cuerpo (HTML)</label>
-          <textarea
-            className="input font-mono text-xs"
-            rows={12}
+          <label className="label mb-1.5">Cuerpo</label>
+          <ArticleBodyEditor
             value={bodyHtml}
-            onChange={(e) => setBodyHtml(e.target.value)}
-            disabled={saving}
-            required
+            onChange={(html) => {
+              touch()
+              setBodyHtml(html)
+            }}
+            onTextChange={setBodyText}
+            placeholder="Escribí la guía…"
+            ariaLabel="Cuerpo de la guía"
           />
           <p className="mt-1 text-xs text-(--color-ink-faint)">
             ≈ {estimatedMinutes} min de lectura estimados (se recalcula al
-            guardar, no se tipea). Editor enriquecido pendiente: por ahora se
-            guarda tal cual lo que se tipee acá, sin vista previa ni sanitizado.
+            guardar, no se tipea).
           </p>
         </div>
 
@@ -350,7 +437,10 @@ export function ArticleFormModal({
           <input
             className="input"
             value={seoTitle}
-            onChange={(e) => setSeoTitle(e.target.value)}
+            onChange={(e) => {
+              touch()
+              setSeoTitle(e.target.value)
+            }}
             disabled={saving}
           />
         </Field>
@@ -363,12 +453,15 @@ export function ArticleFormModal({
             className="input"
             rows={2}
             value={seoDescription}
-            onChange={(e) => setSeoDescription(e.target.value)}
+            onChange={(e) => {
+              touch()
+              setSeoDescription(e.target.value)
+            }}
             disabled={saving}
           />
         </Field>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 border-t border-(--color-line) pt-4">
           <button
             type="submit"
             className="btn btn-copper btn-sm"
@@ -380,7 +473,7 @@ export function ArticleFormModal({
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={onClose}
+            onClick={handleLeave}
             disabled={saving}
           >
             Cancelar
@@ -390,6 +483,8 @@ export function ArticleFormModal({
           )}
         </div>
       </form>
-    </Modal>
+
+      {dialog}
+    </div>
   )
 }

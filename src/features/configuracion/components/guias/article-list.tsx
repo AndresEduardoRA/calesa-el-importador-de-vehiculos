@@ -1,7 +1,10 @@
 'use client'
 
+import Link from 'next/link'
 import { GripVertical, Pencil, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { withReturnTo } from '@/lib/return-to'
+import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import type {
   AuthorOption,
   CategoryOption,
@@ -19,7 +22,6 @@ export function ArticleList({
   onDragOver,
   onDrop,
   onDragEnd,
-  onEdit,
   onTogglePublished,
   onDelete,
 }: {
@@ -33,10 +35,11 @@ export function ArticleList({
   onDragOver: (e: React.DragEvent, i: number) => void
   onDrop: (e: React.DragEvent, i: number) => void
   onDragEnd: () => void
-  onEdit: (article: WebArticle) => void
   onTogglePublished: (article: WebArticle) => void
   onDelete: (article: WebArticle) => void
 }) {
+  const currentReturnTo = useCurrentReturnTo()
+
   return (
     <ul className="space-y-2">
       {articles.map((article, i) => {
@@ -93,15 +96,16 @@ export function ArticleList({
             </div>
 
             <div className="flex flex-none items-center gap-2">
-              <button
-                type="button"
+              <Link
+                href={withReturnTo(
+                  `/configuracion/sitio-web/guias/${article.id}/editar`,
+                  currentReturnTo,
+                )}
                 className="btn btn-ghost btn-sm"
-                onClick={() => onEdit(article)}
-                disabled={busyId === article.id}
                 aria-label="Editar"
               >
                 <Pencil size={14} />
-              </button>
+              </Link>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"

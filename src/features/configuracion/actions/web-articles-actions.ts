@@ -7,6 +7,7 @@ import {
   validateWebArticleInput,
   type WebArticleInput,
 } from '@/features/configuracion/lib/web-articles-validation'
+import { sanitizeArticleHtml } from '@/features/configuracion/lib/web-articles-html.server'
 import { validateSlugFormat } from '@/features/configuracion/lib/web-articles-slug'
 import {
   WEB_ARTICLE_COVER_BUCKET,
@@ -54,10 +55,20 @@ async function cleanupOrphanWebArticleCoverObjects(
   }
 }
 
+/**
+ * El HTML que manda el browser (el `editor.getHTML()` de
+ * `article-body-editor.tsx`) nunca es de fiar: se sanitiza acá, una sola
+ * vez, y `bodyHtml`/`bodyText` que ve `validateWebArticleInput` ya son el
+ * resultado — el mismo parseo entrega los dos (`sanitizeArticleHtml`).
+ */
 function inputFromFormData(formData: FormData): WebArticleInput {
+  const { html: bodyHtml, text: bodyText } = sanitizeArticleHtml(
+    String(formData.get('body_html') ?? ''),
+  )
   return {
     title: String(formData.get('title') ?? ''),
-    bodyHtml: String(formData.get('body_html') ?? ''),
+    bodyHtml,
+    bodyText,
     categoryId: String(formData.get('category_id') ?? ''),
     excerpt: String(formData.get('excerpt') ?? ''),
     seoTitle: String(formData.get('seo_title') ?? ''),

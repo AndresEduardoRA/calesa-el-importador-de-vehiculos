@@ -1,11 +1,14 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, BookOpen, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '@/components/ui/ui'
 import { useConfirm } from '@/components/ui/use-confirm'
 import { useReorderableList } from '@/components/ui/use-reorderable-list'
+import { withReturnTo } from '@/lib/return-to'
+import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import {
   deleteWebArticle,
   reorderWebArticles,
@@ -13,17 +16,18 @@ import {
 } from '@/features/configuracion/actions/web-articles-actions'
 import type { WebArticlesData } from '@/features/configuracion/queries/web-articles'
 import type { WebArticle } from '@/types/database'
-import { ArticleFormModal } from './article-form-modal'
 import { ArticleList } from './article-list'
 
 export function GuiasScreen({ data }: { data: WebArticlesData }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
+  const currentReturnTo = useCurrentReturnTo()
+  const newArticleHref = withReturnTo(
+    '/configuracion/sitio-web/guias/nueva',
+    currentReturnTo,
+  )
 
   const [articles, setArticles] = useState<WebArticle[]>(data.articles)
-  const [modalArticle, setModalArticle] = useState<
-    WebArticle | null | undefined
-  >(undefined)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [savingOrder, setSavingOrder] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -127,14 +131,10 @@ export function GuiasScreen({ data }: { data: WebArticlesData }) {
         title="Guías"
         subtitle="Guías del sitio público (public.web_articles). Publicar exige que el dueño haya validado el texto."
         action={
-          <button
-            type="button"
-            className="btn btn-copper btn-sm"
-            onClick={() => setModalArticle(null)}
-          >
+          <Link href={newArticleHref} className="btn btn-copper btn-sm">
             <Plus size={14} />
             Nueva guía
-          </button>
+          </Link>
         }
       />
 
@@ -166,14 +166,10 @@ export function GuiasScreen({ data }: { data: WebArticlesData }) {
           title="Todavía no hay guías cargadas"
           description="Creá la primera guía del sitio."
           action={
-            <button
-              type="button"
-              className="btn btn-copper btn-sm"
-              onClick={() => setModalArticle(null)}
-            >
+            <Link href={newArticleHref} className="btn btn-copper btn-sm">
               <Plus size={14} />
               Nueva guía
-            </button>
+            </Link>
           }
         />
       ) : (
@@ -188,24 +184,8 @@ export function GuiasScreen({ data }: { data: WebArticlesData }) {
           onDragOver={onDragOver}
           onDrop={onDrop}
           onDragEnd={onDragEnd}
-          onEdit={setModalArticle}
           onTogglePublished={handleTogglePublished}
           onDelete={handleDelete}
-        />
-      )}
-
-      {modalArticle !== undefined && (
-        <ArticleFormModal
-          article={modalArticle}
-          authorOptions={data.authorOptions}
-          authorsById={data.authorsById}
-          categoryOptions={data.categoryOptions}
-          categoriesById={data.categoriesById}
-          onClose={() => setModalArticle(undefined)}
-          onSaved={() => {
-            setModalArticle(undefined)
-            router.refresh()
-          }}
         />
       )}
 

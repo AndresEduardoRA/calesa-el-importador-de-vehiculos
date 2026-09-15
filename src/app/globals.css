@@ -487,6 +487,102 @@
     @apply pointer-events-none float-left h-0;
   }
 
+  /* ── Cuerpo de guías (Tiptap) ──────────────────────────────────────────── */
+  /* Render de `web_articles.body_html`, ya sanitizado por
+     `web-articles-html.server.ts`. No hay plugin de typography de Tailwind,
+     así que los estilos van explícitos — igual que `.rich-text`, del que es
+     hermana (allowlist distinta: títulos H2/H3 y tabla, sin cursiva/
+     subrayado/tachado/código). Promete ESTRUCTURA, no tipografía: no es una
+     copia de `.cuerpo-guia` del sitio (`../elimportador-web`), que tiene su
+     propia dirección de arte — ver docs/DECISIONES.md, 2026-09-15. Un hue de
+     texto va con su token `-ink` (CLAUDE.md), nunca el hue base. */
+  .cuerpo-guia {
+    @apply text-sm leading-relaxed;
+  }
+
+  .cuerpo-guia p {
+    @apply my-2;
+  }
+
+  .cuerpo-guia p:first-child {
+    @apply mt-0;
+  }
+
+  .cuerpo-guia p:last-child {
+    @apply mb-0;
+  }
+
+  .cuerpo-guia h2 {
+    @apply mt-6 mb-2 text-xl font-bold;
+  }
+
+  .cuerpo-guia h2:first-child {
+    @apply mt-0;
+  }
+
+  .cuerpo-guia h3 {
+    @apply mt-5 mb-2 text-base font-semibold;
+  }
+
+  .cuerpo-guia strong {
+    @apply font-semibold;
+  }
+
+  .cuerpo-guia ul {
+    @apply my-2 list-disc pl-5;
+  }
+
+  .cuerpo-guia ol {
+    @apply my-2 list-decimal pl-5;
+  }
+
+  .cuerpo-guia li p {
+    @apply my-0;
+  }
+
+  .cuerpo-guia a {
+    color: var(--color-copper-ink);
+    @apply underline underline-offset-2;
+  }
+
+  .cuerpo-guia blockquote {
+    border-left: 2px solid var(--color-line);
+    color: var(--color-ink-soft);
+    @apply my-2 pl-3 italic;
+  }
+
+  /* Sin `<div>` envoltorio (metería `class` en el allowlist del
+     sanitizador): el desborde en mobile se resuelve acá, con `overflow-x`
+     directo sobre `table`. */
+  .cuerpo-guia table {
+    border-collapse: collapse;
+    @apply my-3 block w-full overflow-x-auto text-left align-top;
+  }
+
+  .cuerpo-guia th,
+  .cuerpo-guia td {
+    border: 1px solid var(--color-line);
+    @apply px-2 py-1.5;
+  }
+
+  .cuerpo-guia th {
+    background: var(--color-surface-3);
+    @apply font-semibold;
+  }
+
+  /* Superficie editable de `article-body-editor.tsx`: mismo aspecto que
+     `.textarea`, con el tipográfico de `.cuerpo-guia` arriba — la superficie
+     de edición ES la vista previa, no hay una segunda pasada que renderice. */
+  .article-body-editor-content {
+    @apply min-h-64 w-full px-3 py-2 outline-none;
+  }
+
+  .article-body-editor-content p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    color: var(--color-gray-400);
+    @apply pointer-events-none float-left h-0;
+  }
+
   /* Input color variants — combined selector wins over .input specificity */
   .input.input-yellow,
   .select.input-yellow {
