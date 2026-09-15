@@ -14,6 +14,9 @@ export function StateChanger({
   targets,
   blockedReasons,
   onChange,
+  showPill = true,
+  label = 'Cambiar estado',
+  buttonClassName = 'btn btn-ghost btn-sm',
 }: {
   current: VehicleState | null
   targets: VehicleState[]
@@ -31,6 +34,16 @@ export function StateChanger({
     toStateId: string,
     note: string | null,
   ) => Promise<{ ok?: boolean; error?: string }>
+  /** `false` oculta el `StatePill` del estado actual — para reusar el mismo
+   *  modal como botón primario de otra tarjeta que ya muestra el estado
+   *  actual por su cuenta (la tarjeta de decisión de `1a`). Default `true`:
+   *  el uso de siempre, en la cabecera. */
+  showPill?: boolean
+  /** Texto del botón que abre el modal. Default: el de siempre. */
+  label?: string
+  /** Clase del botón que abre el modal, para pintarlo como CTA primario en
+   *  vez del `btn-ghost` de siempre. */
+  buttonClassName?: string
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -58,13 +71,12 @@ export function StateChanger({
     <div>
       {dialog}
       <div className="flex items-center gap-2">
-        <StatePill name={current?.name ?? null} color={current?.color} />
+        {showPill && (
+          <StatePill name={current?.name ?? null} color={current?.color} />
+        )}
         {targets.length > 0 && (
-          <button
-            onClick={() => setOpen(true)}
-            className="btn btn-ghost btn-sm"
-          >
-            <ArrowRightLeft size={14} /> Cambiar estado
+          <button onClick={() => setOpen(true)} className={buttonClassName}>
+            <ArrowRightLeft size={14} /> {label}
           </button>
         )}
       </div>

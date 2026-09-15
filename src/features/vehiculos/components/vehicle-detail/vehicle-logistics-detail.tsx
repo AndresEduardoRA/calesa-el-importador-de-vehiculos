@@ -14,24 +14,24 @@ import type {
   VehicleStateHistory,
 } from '@/types/database'
 import { approvedDocumentTypeIds } from '@/features/logistica/lib/document-progress'
+import { nextBoardPhase } from '@/features/logistica/lib/next-phase'
+import { buildPhaseRailColumns } from '@/features/logistica/lib/phase-rail'
+import { buildDecisionCard } from '@/features/logistica/lib/decision-card'
 import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
 import type { TaxDueLabel } from '@/features/logistica/lib/tax-payment'
+import type { PhaseDurationRow } from '@/features/logistica/queries/logistics-metrics'
 import {
   chainStanding,
   journeyElapsedDays,
   remainingSteps,
-  splitPhaseRequirements,
 } from '@/features/logistica/lib/vehicle-journey'
 import { LogisticsStepper } from '@/features/logistica/components/stepper'
 import {
   BelongsToCard,
-  PhaseBeforeCard,
-  PhaseHeaderRow,
-  PhaseNextCard,
-  PhaseNowCard,
+  DecisionCard,
+  PhaseRail,
   RetiredPhaseNotice,
   VehicleQuickLinks,
-  type PhaseSpendRow,
 } from '@/features/logistica/components/vehicle-page'
 import { VehicleStateHistoryCard } from '@/features/vehiculos/components/vehicle-detail-sections/vehicle-state-history-card'
 import { DocumentChecklistPanel } from './document-checklist'
@@ -40,22 +40,31 @@ import { ExpensesPanel } from './expenses-panel'
 import { MarginCard } from './margin-card'
 
 /**
- * Cuerpo del detalle logístico de un vehículo, en la forma que pide el screen 4
- * del rediseño: **el recorrido horizontal de 12 nodos arriba**, y debajo dos
- * columnas cuya primera lectura son las tarjetas `Antes` · `Ahora` · `Después`.
+ * Cuerpo del detalle logístico de un vehículo, opción `1a` del rediseño de
+ * `docs/rediseno/detalle-vehiculo.md` — **este commit cubre escritorio
+ * (`≥lg`): identidad (sin cambios), riel de 3 fases y tarjeta de decisión.**
+ * Los cuatro cajones y el paso guiado son commits posteriores; hasta que
+ * existan, el resto de la pantalla (recorrido de 12 nodos, checklist,
+ * gastos, margen, historial, relaciones) sigue viviendo tal cual, debajo.
  *
- * Lo que cambió respecto de la versión anterior no es la información, es el
- * orden de las preguntas. Antes esto era el inventario completo de todo lo que
- * existe para el vehículo —12 acordeones, el historial, el margen, el checklist
- * entero, los gastos— y "¿qué falta hoy?" había que armarla a mano leyendo
- * cuatro paneles. Ahora esa respuesta es lo primero, y el inventario queda
- * abajo, intacto: `DocumentChecklistPanel`, `DocumentHistoryPanel`,
- * `ExpensesPanel` y `VehicleStateHistoryCard` se conservan tal cual.
+ * **Los bloqueantes son los de la fase DESTINO, no la actual** — es la causa
+ * de la confusión que el rediseño corrige: `PhaseNowCard` (retirada en este
+ * commit) mostraba los requisitos de la fase actual y decía "es lo que frena
+ * la salida", que no era cierto: `change_vehicle_state()` valida los
+ * requisitos de la fase a la que se entra, nunca los de la que se deja. El
+ * riel y la tarjeta de decisión resuelven el destino con `nextBoardPhase()`
+ * —el mismo camino feliz que usa `logistics_chain_summary()` en SQL— y
+ * parten sus requisitos con `buildDecisionCard`, que reusa
+ * `splitPhaseRequirements` (el mismo predicado que ya armaba
+ * `missingRequirementsByState` en `vehicle-logistics.ts`): ninguna regla
+ * nueva, la misma que ya alimentaba `StateChanger`.
  *
  * **Deriva presentación, no datos.** Todo lo que calcula sale de
- * `lib/vehicle-journey` (puro, con test) sobre lo que `getVehicleFlow` ya
- * trajo: ni una query nueva, ni un `.in()` sin cota. El único dato agregado es
- * el promedio por fase, que la página pide una vez a una vista pre-agregada.
+ * `lib/vehicle-journey`, `lib/phase-rail` y `lib/decision-card` (puro, con
+ * test) sobre lo que `getVehicleFlow` ya trajo: ni una query nueva, ni un
+ * `.in()` sin cota. El promedio por fase y las transiciones los pide la
+ * página una vez (una vista pre-agregada y `vehicle_state_transitions`,
+ * respectivamente) y bajan enteros por props.
  *
  * Sigue en `features/vehiculos` y no en `features/logistica` aunque solo lo use
  * una página de logística: lo que es *por vehículo* es de `vehiculos` por
@@ -65,7 +74,9 @@ import { MarginCard } from './margin-card'
  * Quién lo ve lo decide la página según la **perspectiva** activa; qué puede
  * escribir, los flags de `getLogisticsPermissions()` que bajan por props.
  * `hasAccess` es otra cosa: es el alcance por vehículo
- * (`can_access_vehicle_logistics`), no el permiso del usuario.
+ * (`can_access_vehicle_logistics`), no el permiso del usuario — y sigue
+ * cortando ANTES de esta lógica: sin acceso, ni el riel ni la tarjeta de
+ * decisión llegan a montarse.
  */
 export function VehicleLogisticsDetail({
   vehicleId,
@@ -73,12 +84,13 @@ export function VehicleLogisticsDetail({
   history,
   allStates,
   currentState,
-  stateEnteredAt,
   daysInState,
-  avgDaysInCurrentPhase,
+  phaseDurations,
+  transitionsFrom,
   steps,
   targets,
   blockedReasons,
+  onChangeState,
   documents,
   documentTypes,
   requirementsByState,
@@ -102,14 +114,24 @@ export function VehicleLogisticsDetail({
   history: VehicleStateHistory[]
   allStates: VehicleState[]
   currentState: VehicleState | null
-  /** `changed_at` de la entrada al estado actual. `null` si nunca se registró. */
-  stateEnteredAt: string | null
   daysInState: number | null
-  /** Promedio de estadías cerradas de la fase actual. `null` = sin datos. */
-  avgDaysInCurrentPhase: number | null
+  /** Promedios de estadías cerradas, una fila por fase (vista pre-agregada,
+   *  ver `getAvgDaysByPhase()`). Entero, no un solo número: el riel necesita
+   *  el de la fase actual, y a futuro puede necesitar el de otras. */
+  phaseDurations: PhaseDurationRow[]
+  /** stateId origen -> Set de stateId destino con transición configurada.
+   *  Alimenta `nextBoardPhase()` para elegir el destino del camino feliz. */
+  transitionsFrom: Map<string, Set<string>>
   steps: LogisticsStep[]
   targets: VehicleState[]
   blockedReasons: Record<string, string>
+  /** El mismo `changeVehicleStatePhase` que ya usa el `StateChanger` de la
+   *  cabecera — la tarjeta de decisión monta OTRA instancia del mismo
+   *  componente, no una acción distinta. */
+  onChangeState: (
+    toStateId: string,
+    note: string | null,
+  ) => Promise<{ ok?: boolean; error?: string }>
   documents: VehicleDocumentRow[]
   documentTypes: DocumentType[]
   requirementsByState: Record<string, VehicleDocumentRequirement[]>
@@ -149,42 +171,41 @@ export function VehicleLogisticsDetail({
   const remaining = remainingSteps(steps)
 
   const approvedTypeIds = approvedDocumentTypeIds(documents)
-  const split = splitPhaseRequirements({
-    requirements: currentState
-      ? (requirementsByState[currentState.id] ?? [])
+
+  // El destino del camino feliz — UNA sola vez, para que el riel y la
+  // tarjeta de decisión no puedan nombrar fases distintas para el mismo
+  // vehículo. Mismo criterio que `logistics_chain_summary()` en SQL.
+  const nextState = currentState
+    ? nextBoardPhase(
+        currentState.id,
+        steps.map((s) => s.state),
+        transitionsFrom,
+      )
+    : null
+
+  const decision = buildDecisionCard({
+    target: nextState,
+    requirementsByDestination: nextState
+      ? (requirementsByState[nextState.id] ?? [])
       : [],
     approvedTypeIds,
   })
 
-  // La fase completa inmediatamente anterior a la actual en el orden de la
-  // cadena. Se busca hacia atrás desde la actual y no "la última del historial"
-  // porque un vehículo puede haber retrocedido: lo que `Antes` cuenta es de
-  // dónde viene en la cadena, no cuál fue el último movimiento.
-  const currentIndex = steps.findIndex((s) => s.status === 'en_curso')
-  const previousStep =
-    currentIndex > 0
-      ? (steps
-          .slice(0, currentIndex)
-          .reverse()
-          .find((s) => s.status === 'completo') ?? null)
-      : null
+  const avgDaysInCurrentPhase = currentState
+    ? (phaseDurations.find((row) => row.stateId === currentState.id)?.avgDays ??
+      null)
+    : null
 
-  // Gasto agregado por categoría — `vehicle_expenses` no tiene `state_id`, así
-  // que por fase no se puede sin inventar (ver `PhaseBeforeCard`).
-  const spendByCategory = new Map<string, number>()
-  for (const expense of expenses) {
-    spendByCategory.set(
-      expense.expense_category_name,
-      (spendByCategory.get(expense.expense_category_name) ?? 0) +
-        (expense.amount_usd ?? 0),
-    )
-  }
-  const spend: PhaseSpendRow[] = [...spendByCategory]
-    .map(([expense_category_name, amount_usd]) => ({
-      expense_category_name,
-      amount_usd,
-    }))
-    .sort((a, b) => (b.amount_usd ?? 0) - (a.amount_usd ?? 0))
+  const railColumns = buildPhaseRailColumns({
+    steps,
+    currentState,
+    nextState,
+    daysInState,
+    avgDaysInCurrentPhase,
+    // Mismo número que ya partió `buildDecisionCard` arriba: ninguna regla
+    // nueva, ni un segundo cálculo.
+    missingBlockingCount: decision.rows.filter((r) => r.blocking).length,
+  })
 
   const expensesTotalUsd = expenses.reduce(
     (sum, e) => sum + (e.amount_usd ?? 0),
@@ -200,6 +221,16 @@ export function VehicleLogisticsDetail({
         totalSteps={steps.length}
       />
 
+      <PhaseRail columns={railColumns} />
+
+      <DecisionCard
+        data={decision}
+        current={currentState}
+        targets={targets}
+        blockedReasons={blockedReasons}
+        onChangeState={onChangeState}
+      />
+
       <LogisticsStepper
         steps={steps}
         daysInCurrentPhase={daysInState}
@@ -209,31 +240,6 @@ export function VehicleLogisticsDetail({
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-4">
-          <PhaseHeaderRow
-            currentState={currentState}
-            daysInState={daysInState}
-            avgDays={avgDaysInCurrentPhase}
-            blockingCount={split.blocking.length}
-            expectedCount={split.expected.length}
-          />
-
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <PhaseBeforeCard
-              previousStep={previousStep}
-              enteredAt={stateEnteredAt}
-              spend={spend}
-            />
-            <PhaseNowCard
-              vehicleId={vehicleId}
-              phaseName={currentState?.name ?? null}
-              split={split}
-              documents={documents}
-              canWrite={canWriteDocuments}
-              isInChain={standing === 'in_chain'}
-            />
-            <PhaseNextCard targets={targets} blockedReasons={blockedReasons} />
-          </div>
-
           <VehicleStateHistoryCard history={history} allStates={allStates} />
 
           <VehicleQuickLinks

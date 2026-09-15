@@ -4,6 +4,7 @@ import type { LogisticsStep, LogisticsStepStatus } from './stepper-status'
 import {
   chainStanding,
   journeyElapsedDays,
+  previousCompletedStep,
   remainingSteps,
   splitPhaseRequirements,
 } from './vehicle-journey'
@@ -38,11 +39,15 @@ function state(
   } as VehicleState
 }
 
-function step(id: string, status: LogisticsStepStatus): LogisticsStep {
+function step(
+  id: string,
+  status: LogisticsStepStatus,
+  completedAt: string | null = null,
+): LogisticsStep {
   return {
     state: state(id, 30),
     status,
-    completedAt: null,
+    completedAt,
     blockedReason: null,
   }
 }
@@ -114,6 +119,41 @@ describe('remainingSteps', () => {
   it('devuelve null sin fase actual — no se inventa por dónde entraría', () => {
     expect(
       remainingSteps([step('a', 'completo'), step('b', 'sin_registro')]),
+    ).toBeNull()
+  })
+})
+
+describe('previousCompletedStep', () => {
+  it('encuentra la última fase completa antes de la actual', () => {
+    const prev = previousCompletedStep([
+      step('a', 'completo', '2026-08-01T00:00:00Z'),
+      step('b', 'completo', '2026-08-10T00:00:00Z'),
+      step('c', 'en_curso'),
+      step('d', 'sin_registro'),
+    ])
+    expect(prev?.state.id).toBe('b')
+  })
+
+  it('salta un bloqueado buscando hacia atrás hasta la última completa', () => {
+    // Un vehículo puede haber retrocedido: lo que "Antes" cuenta es de dónde
+    // viene en la cadena, no la fila más reciente del historial.
+    const prev = previousCompletedStep([
+      step('a', 'completo', '2026-08-01T00:00:00Z'),
+      step('b', 'bloqueado'),
+      step('c', 'en_curso'),
+    ])
+    expect(prev?.state.id).toBe('a')
+  })
+
+  it('null en la primera fase de la cadena — no hay anterior', () => {
+    expect(
+      previousCompletedStep([step('a', 'en_curso'), step('b', 'sin_registro')]),
+    ).toBeNull()
+  })
+
+  it('null sin ningún paso en_curso', () => {
+    expect(
+      previousCompletedStep([step('a', 'completo'), step('b', 'sin_registro')]),
     ).toBeNull()
   })
 })

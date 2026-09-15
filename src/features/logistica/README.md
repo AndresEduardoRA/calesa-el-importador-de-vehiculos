@@ -103,9 +103,11 @@ logistica/
     ├── flow-explainer/            #   FlowExplainerButton: el botón de info del header y su drawer
     │                             #   (tabs por tramo + LogisticsStepper reusado + modal por fase) —
     │                             #   ver sección "El explicador del flujo" arriba
-    ├── vehicle-page/             #   Antes/Ahora/Después, fila de fase, Pertenece a, aviso de fase
-    │                             #   jubilada (G5), relations-tab + relations/ (mudados en G11) y
-    │                             #   vehicle-quick-links (4 atajos, rediseño 2/2)
+    ├── vehicle-page/             #   PhaseRail (riel de 3 fases) + DecisionCard (tarjeta de
+    │                             #   decisión), Pertenece a, aviso de fase jubilada (G5),
+    │                             #   relations-tab + relations/ (mudados en G11) y
+    │                             #   vehicle-quick-links (4 atajos, rediseño 2/2). Reemplazó a
+    │                             #   Antes/Ahora/Después (rediseño detalle-vehiculo, escritorio)
     ├── document-tasks/           #   Archivos por tareas (G9)
     ├── nav/                      #   LogisticsSidebar + LogisticsMobileNav: la nav de la sección (G0)
     ├── where-is-it/              #   ¿Dónde está?: búsqueda + tarjeta de respuesta

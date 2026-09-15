@@ -16,6 +16,27 @@ export interface LogisticsPageVehicle {
   vin: string | null
   year: number | null
   current_state_id: string | null
+  current_lead_id: string | null
+  /** `leads.full_name` del cliente actual, o `null` sin cliente asignado (o
+   *  sin acceso por RLS). Aplanado desde el embed `lead:leads(full_name)`
+   *  para que quien consuma esto no tenga que repetir el
+   *  `Array.isArray(...)` de todos los embeds de esta capa. */
+  leadName: string | null
+}
+
+/** Fila cruda del `select`, antes de aplanar el embed de `leads`. */
+interface RawLogisticsPageVehicleRow {
+  id: string
+  lot: string
+  name: string
+  vin: string | null
+  year: number | null
+  current_state_id: string | null
+  current_lead_id: string | null
+  // PostgREST puede devolver el embed como objeto o como array de uno según
+  // cómo infiera la cardinalidad de la FK — mismo caso que
+  // `document_type:document_types(...)` en `vehicle-logistics.ts`.
+  lead: { full_name: string } | { full_name: string }[] | null
 }
 
 export interface VehicleLogisticsPageData {
@@ -24,6 +45,11 @@ export interface VehicleLogisticsPageData {
   currentState: VehicleState | null
   targets: VehicleState[]
   history: VehicleStateHistory[]
+  /** stateId origen -> Set de stateId destino con transición configurada.
+   *  Es el mismo `transitions` que ya se leía para `resolveStateTargets`,
+   *  indexado para poder llamar a `nextBoardPhase()` (el riel de 3 fases y
+   *  la tarjeta de decisión lo necesitan para elegir el camino feliz). */
+  transitionsFrom: Map<string, Set<string>>
 }
 
 /**
@@ -53,15 +79,31 @@ export async function getVehicleLogisticsPageData(
 ): Promise<VehicleLogisticsPageData | null> {
   const supabase = await createClient()
 
-  const { data: vehicle } = await supabase
+  const { data: rawVehicle } = await supabase
     .from('vehicles')
-    .select('id, lot, name, vin, year, current_state_id')
+    .select(
+      'id, lot, name, vin, year, current_state_id, current_lead_id, lead:leads(full_name)',
+    )
     .eq('id', id)
     .is('deleted_at', null)
-    .maybeSingle<LogisticsPageVehicle>()
+    .maybeSingle<RawLogisticsPageVehicleRow>()
 
-  if (!vehicle) {
+  if (!rawVehicle) {
     return null
+  }
+
+  const leadEmbed = Array.isArray(rawVehicle.lead)
+    ? rawVehicle.lead[0]
+    : rawVehicle.lead
+  const vehicle: LogisticsPageVehicle = {
+    id: rawVehicle.id,
+    lot: rawVehicle.lot,
+    name: rawVehicle.name,
+    vin: rawVehicle.vin,
+    year: rawVehicle.year,
+    current_state_id: rawVehicle.current_state_id,
+    current_lead_id: rawVehicle.current_lead_id,
+    leadName: leadEmbed?.full_name ?? null,
   }
 
   const [{ data: states }, { data: transitions }, { data: history }] =
@@ -89,6 +131,13 @@ export async function getVehicleLogisticsPageData(
   const currentState =
     allStates.find((st) => st.id === vehicle.current_state_id) ?? null
 
+  const transitionsFrom = new Map<string, Set<string>>()
+  for (const t of transitions ?? []) {
+    const set = transitionsFrom.get(t.from_state_id) ?? new Set<string>()
+    set.add(t.to_state_id)
+    transitionsFrom.set(t.from_state_id, set)
+  }
+
   return {
     vehicle,
     allStates,
@@ -100,5 +149,6 @@ export async function getVehicleLogisticsPageData(
       role,
     }),
     history: history ?? [],
+    transitionsFrom,
   }
 }

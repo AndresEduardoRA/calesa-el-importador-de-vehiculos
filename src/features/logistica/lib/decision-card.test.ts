@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest'
+import type { VehicleState } from '@/types/database'
+import { buildDecisionCard } from './decision-card'
+import type { PhaseRequirement } from './vehicle-journey'
+
+function state(
+  id: string,
+  overrides: Partial<VehicleState> = {},
+): VehicleState {
+  return {
+    id,
+    name: id,
+    description: null,
+    color: '#111111',
+    icon: null,
+    is_initial: false,
+    is_final: false,
+    allowed_roles: [],
+    sort_order: 30,
+    created_by: 'u',
+    updated_by: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    is_active: true,
+    is_logistics_phase: true,
+    stale_after_days: null,
+    is_public_listing: false,
+    is_client_visible: false,
+    client_label: null,
+    client_description: null,
+    ...overrides,
+  } as VehicleState
+}
+
+const nacionalizacion = state('nacionalizacion', {
+  name: 'En nacionalización (aduana Bolivia)',
+})
+
+const REQS: PhaseRequirement[] = [
+  { documentTypeId: 'mic', documentTypeName: 'MIC/DTA', isBlocking: true },
+  { documentTypeId: 'dui', documentTypeName: 'DUI', isBlocking: true },
+  { documentTypeId: 'ruat', documentTypeName: 'RUAT', isBlocking: false },
+]
+
+describe('buildDecisionCard', () => {
+  it('sin destino, lo dice y no lista requisitos', () => {
+    const card = buildDecisionCard({
+      target: null,
+      requirementsByDestination: REQS,
+      approvedTypeIds: new Set(),
+    })
+    expect(card.target).toBeNull()
+    expect(card.rows).toEqual([])
+    expect(card.title).toMatch(/no hay una fase siguiente/i)
+  })
+
+  it('nombra lo que falta, solo bloqueantes, ordenado por nombre', () => {
+    const card = buildDecisionCard({
+      target: nacionalizacion,
+      requirementsByDestination: REQS,
+      approvedTypeIds: new Set(),
+    })
+    expect(card.title).toBe(
+      'Falta DUI y MIC/DTA para entrar a En nacionalización (aduana Bolivia)',
+    )
+    expect(card.rows.map((r) => r.requirement.documentTypeId)).toEqual([
+      'dui',
+      'mic',
+    ])
+    expect(card.rows.every((r) => r.blocking)).toBe(true)
+  })
+
+  it('un aprobado se tagea SUBIDO (blocking: false), no desaparece de la lista', () => {
+    const card = buildDecisionCard({
+      target: nacionalizacion,
+      requirementsByDestination: REQS,
+      approvedTypeIds: new Set(['mic']),
+    })
+    const mic = card.rows.find((r) => r.requirement.documentTypeId === 'mic')
+    const dui = card.rows.find((r) => r.requirement.documentTypeId === 'dui')
+    expect(mic?.blocking).toBe(false)
+    expect(dui?.blocking).toBe(true)
+    expect(card.title).toBe(
+      'Falta DUI para entrar a En nacionalización (aduana Bolivia)',
+    )
+  })
+
+  it('todo aprobado: nada frena, y lo dice sin alarma', () => {
+    const card = buildDecisionCard({
+      target: nacionalizacion,
+      requirementsByDestination: REQS,
+      approvedTypeIds: new Set(['mic', 'dui']),
+    })
+    expect(card.title).toBe(
+      'Nada frena el paso a En nacionalización (aduana Bolivia)',
+    )
+    expect(card.rows.every((r) => !r.blocking)).toBe(true)
+  })
+
+  it('nunca lista un requisito no bloqueante (esperado)', () => {
+    const card = buildDecisionCard({
+      target: nacionalizacion,
+      requirementsByDestination: REQS,
+      approvedTypeIds: new Set(),
+    })
+    expect(card.rows.some((r) => r.requirement.documentTypeId === 'ruat')).toBe(
+      false,
+    )
+  })
+})

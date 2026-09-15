@@ -67,6 +67,33 @@ export function remainingSteps(steps: LogisticsStep[]): number | null {
   return steps.length - currentIndex - 1
 }
 
+/**
+ * La fase completa inmediatamente anterior a la actual en el orden de la
+ * cadena — la columna `Antes` del riel de 3 fases (extraída de
+ * `vehicle-logistics-detail.tsx`, donde vivía inline antes del rediseño).
+ *
+ * Se busca hacia atrás desde la actual y no "la última del historial" porque
+ * un vehículo puede haber retrocedido: lo que `Antes` cuenta es de dónde
+ * viene en la cadena, no cuál fue el último movimiento.
+ *
+ * `null` sin fase actual (`currentIndex < 0`) o cuando la actual es la
+ * primera del recorrido — no hay ninguna anterior que mostrar.
+ */
+export function previousCompletedStep(
+  steps: LogisticsStep[],
+): LogisticsStep | null {
+  const currentIndex = steps.findIndex((s) => s.status === 'en_curso')
+  if (currentIndex <= 0) {
+    return null
+  }
+  for (let i = currentIndex - 1; i >= 0; i -= 1) {
+    if (steps[i]!.status === 'completo') {
+      return steps[i]!
+    }
+  }
+  return null
+}
+
 /** Cómo está el vehículo respecto de las 12 fases de la cadena. */
 export type ChainStanding = 'in_chain' | 'retired_phase' | 'outside'
 

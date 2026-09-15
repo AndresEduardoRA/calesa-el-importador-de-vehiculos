@@ -1,0 +1,103 @@
+import type { VehicleState } from '@/types/database'
+import {
+  splitPhaseRequirements,
+  type PhaseRequirement,
+} from './vehicle-journey'
+
+export interface DecisionRequirementRow<T extends PhaseRequirement> {
+  requirement: T
+  /** `true` = todavía falta y frena la salida (`FRENA`); `false` = ya
+   *  aprobado (`SUBIDO`). */
+  blocking: boolean
+}
+
+export interface DecisionCardData<T extends PhaseRequirement> {
+  /** Destino del camino feliz. `null` = fin del camino sembrado, o sin
+   *  transición hacia adelante configurada — la tarjeta lo dice en vez de
+   *  mostrar una lista vacía que se lea como "nada frena". */
+  target: VehicleState | null
+  title: string
+  subtitle: string
+  /** Solo requisitos BLOQUEANTES del destino, uno por fila, ordenados por
+   *  nombre — mismo orden que arma el SQL de `change_vehicle_state()`
+   *  (`order by dt.name`). Los no bloqueantes ("esperado") no entran acá:
+   *  no frenan nada y mezclarlos volvería a leerse como la confusión que
+   *  este rediseño corrige. */
+  rows: DecisionRequirementRow<T>[]
+}
+
+/** `[a]`, `[a, b]` → `"a y b"`; `[a, b, c]` → `"a, b y c"`. */
+function joinWithY(items: string[]): string {
+  if (items.length <= 1) {
+    return items[0] ?? ''
+  }
+  return `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`
+}
+
+/**
+ * La tarjeta de decisión de `1a`: nombra el destino del camino feliz y sus
+ * requisitos bloqueantes, cada uno ya resuelto en `FRENA` o `SUBIDO`.
+ *
+ * **No es una regla nueva.** `rows` sale de partir los requisitos del
+ * destino con `splitPhaseRequirements` —la misma función que ya separaba
+ * `blocking`/`done` para la fase actual en la pantalla vieja— filtrados
+ * antes a solo bloqueantes: lo que queda en `blocking` es exactamente el
+ * conjunto que arma `missingRequirementsByState[destino]` en
+ * `vehicle-logistics.ts` (mismo predicado: `is_blocking && !approved`), y lo
+ * que queda en `done` son esos mismos bloqueantes ya aprobados.
+ *
+ * `requirementsByDestination` y `target` los resuelve quien llama (mismo
+ * `nextState` que arma el riel, para no calcularlo dos veces).
+ */
+export function buildDecisionCard<T extends PhaseRequirement>({
+  target,
+  requirementsByDestination,
+  approvedTypeIds,
+}: {
+  target: VehicleState | null
+  /** Requisitos (bloqueantes y no) del estado destino, tal como vienen de
+   *  `requirementsByState[destino]`. */
+  requirementsByDestination: T[]
+  /** `document_type_id` ya aprobados para este vehículo. */
+  approvedTypeIds: Set<string>
+}): DecisionCardData<T> {
+  if (!target) {
+    return {
+      target: null,
+      title: 'No hay una fase siguiente configurada en la cadena',
+      subtitle:
+        'El camino sembrado termina acá, o falta una transición hacia adelante configurada. «Cambiar estado» sigue disponible para un destino que no sea el siguiente.',
+      rows: [],
+    }
+  }
+
+  const blockingReqs = requirementsByDestination.filter((r) => r.isBlocking)
+  const split = splitPhaseRequirements({
+    requirements: blockingReqs,
+    approvedTypeIds,
+  })
+
+  const rows: DecisionRequirementRow<T>[] = [
+    ...split.blocking.map((r) => ({ requirement: r, blocking: true })),
+    ...split.done.map((r) => ({ requirement: r, blocking: false })),
+  ].sort((a, b) =>
+    a.requirement.documentTypeName.localeCompare(
+      b.requirement.documentTypeName,
+      'es',
+    ),
+  )
+
+  const missingNames = rows
+    .filter((r) => r.blocking)
+    .map((r) => r.requirement.documentTypeName)
+  const title =
+    missingNames.length === 0
+      ? `Nada frena el paso a ${target.name}`
+      : `Falta ${joinWithY(missingNames)} para entrar a ${target.name}`
+  const subtitle =
+    missingNames.length === 0
+      ? `Los requisitos bloqueantes de ${target.name} ya están aprobados.`
+      : `Son los documentos que pide ${target.name} — la fase destino, no la actual. Sin ellos, el servidor rechaza el movimiento.`
+
+  return { target, title, subtitle, rows }
+}

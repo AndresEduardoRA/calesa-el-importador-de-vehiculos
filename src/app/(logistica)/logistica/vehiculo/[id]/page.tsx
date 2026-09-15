@@ -79,7 +79,14 @@ export default async function VehicleLogisticsPage({
   }
 
   const { pageData, logistics, blockedReasons, steps } = flow
-  const { vehicle, allStates, currentState, targets, history } = pageData
+  const {
+    vehicle,
+    allStates,
+    currentState,
+    targets,
+    history,
+    transitionsFrom,
+  } = pageData
 
   // El plazo de tributos de la declaración que ampara al vehículo, para la fila
   // «Declaración de aduana» de `Pertenece a`. Es la única cosa que el drawer
@@ -118,11 +125,6 @@ export default async function VehicleLogisticsPage({
   // Sin fila de entrada no se inventa un número: `null` significa "no sé desde
   // cuándo", que es distinto de "hace 0 días".
   const daysInState = stateEnteredAt ? daysSince(stateEnteredAt) : null
-
-  const avgDaysInCurrentPhase = currentState
-    ? (phaseDurations.find((row) => row.stateId === currentState.id)?.avgDays ??
-      null)
-    : null
 
   // Depende de `permissions.canReadMargin`, así que no puede ir en el mismo
   // Promise.all — `getVehicleMargin` ya corta antes de llamar al RPC cuando es
@@ -178,12 +180,13 @@ export default async function VehicleLogisticsPage({
         history={history}
         allStates={allStates}
         currentState={currentState}
-        stateEnteredAt={stateEnteredAt}
         daysInState={daysInState}
-        avgDaysInCurrentPhase={avgDaysInCurrentPhase}
+        phaseDurations={phaseDurations}
+        transitionsFrom={transitionsFrom}
         steps={steps}
         targets={targets}
         blockedReasons={blockedReasons}
+        onChangeState={changeVehicleStatePhase.bind(null, id)}
         documents={logistics.documents}
         documentTypes={logistics.documentTypes}
         requirementsByState={logistics.requirementsByState}
