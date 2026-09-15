@@ -195,7 +195,7 @@ lugar o forzar el borrado tras un checkbox explícito — nunca un solo clic.
 Detalle completo en el README de `configuracion` (sección "Flujo de datos" y
 "Puntos de extensión").
 
-## `configuracion` — guías: CRUD de categorías y `web-publica.md` (2026-09-15)
+## `configuracion` — guías: CRUD de categorías y `web-publica.md` · **cerrado 2026-09-15**
 
 `docs/DECISIONES.md` (2026-09-15, "Cuerpo de las guías: HTML sanitizado en
 origen...") decidió el esquema completo. Lo que se implementó en tres
@@ -237,16 +237,49 @@ del bucket (ese chequeo más débil alcanza para el refcount, que lee datos
 propios de la base, pero no para decidir qué `<img>` sobrevive el
 sanitizado, que lee HTML ajeno).
 
-Sigue pendiente, sin implementar todavía:
+**CRUD del catálogo `web_article_categories` — cerrado (2026-09-15)**:
+`/configuracion/sitio-web/guias/categorias` (`CategoriesScreen` en
+`components/guias/`, sobre `getWebArticleCategoriesData` y las cuatro
+actions de `web-article-categories-actions.ts`: crear, editar, jubilar/
+reactivar, reordenar). Sin RPC — la compuerta de esta tabla es el rol
+(RLS), no una clave de permiso, así que las actions escriben directo contra
+la tabla, mismo patrón que `web_faqs`/`web_articles`. El slug se bloquea
+apenas alguna guía referencia la categoría (antes de eso se edita libre);
+jubilar avisa cuántas guías la usan (total y publicadas) pero no bloquea,
+mismo criterio que `document_types`; un nombre duplicado (sin distinguir
+mayúsculas) se rechaza en TypeScript, no con un `UNIQUE` nuevo. Detalle
+completo y las opciones descartadas en `docs/DECISIONES.md` (2026-09-15,
+"Pantalla de administración de `web_article_categories`…").
 
-- **CRUD del catálogo `web_article_categories`** en la UI (alta, jubilar,
-  reordenar) — mismo patrón que `document_type_catalog_rpcs.sql`, pero para
-  categorías. La tabla nació sembrada con las 5 categorías de siempre y se
-  administra por ahora desde la base; el formulario de guías ya lee el
-  catálogo (`getWebArticleFormOptions` → `categoryOptions`/`categoriesById`)
-  pero no hay pantalla para darlo de alta ni jubilar una fila.
-- **`docs/web-publica.md`**: sección del contrato de `web.guias` (columnas
-  `cuerpo_html`/`categoria`/`categoria_etiqueta`) sin actualizar todavía.
+**`docs/web-publica.md` — cerrado (2026-09-15)**: sección nueva bajo
+"Portada de guías…" con la tabla de columnas que cambiaron (`cuerpo` →
+`cuerpo_html`, `categoria`/`categoria_etiqueta` nuevas), el punto 9 de "Lo
+que hay que construir en el CRM" para la pantalla de categorías, y el punto
+8 actualizado (ya no describe la vista previa con `micromark`, que se sacó
+el 2026-09-15).
+
+## `configuracion` — selector de «Autor» de una guía, vacío sin explicación · **cerrado 2026-09-15**
+
+El selector de autor de `article-form.tsx` lee perfiles con
+`is_public_profile = true` (`getWebArticleFormOptions`), pero esa columna
+no tenía ningún punto de la UI para prenderla — solo un `UPDATE` manual
+(`docs/web-publica.md`, "Publicar a los asesores"). El selector aparecía
+vacío sin decir por qué.
+
+Antes de agregar el toggle había que decidir si "puede firmar una guía" y
+"aparece en `web.asesores`" tenían que ser el mismo permiso o dos —
+`is_public_profile` es también la condición que exige esa vista. Se decidió
+mantener un solo flag (ver `docs/DECISIONES.md`, 2026-09-15, "Firmar una
+guía y aparecer como asesor: un solo permiso, no dos", con el porqué y lo
+que NO decide para un caso futuro que sí los necesite separados).
+
+Con eso resuelto: toggle en `PersonDrawer` (`/configuracion/equipo` → abrir
+persona → «Perfil público del sitio»), sobre
+`equipo-actions.ts#setPublicProfile()` (sin RPC, RLS de `profiles` ya
+alcanza). El campo del formulario de guías pasó de "Autor" a "Firma
+(autor)" con un hint que dice qué hace, y cuando no hay ningún perfil
+público todavía, un aviso debajo del `<select>` explica por qué está vacío
+y enlaza a Equipo — antes solo se veía "Sin autor" sin ninguna pista.
 
 ## Fugas de visibilidad abiertas
 

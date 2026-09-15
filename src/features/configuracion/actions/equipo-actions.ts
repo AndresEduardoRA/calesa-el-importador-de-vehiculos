@@ -109,6 +109,48 @@ export async function reassignAdvisor(
   }
 }
 
+/**
+ * Prende/apaga `profiles.is_public_profile` — el toggle "Perfil público del
+ * sitio" de `PersonDrawer`. Escritura directa contra la tabla, sin RPC: las
+ * policies "profiles: admin editar" / "profiles: owner editar" ya dejan que
+ * admin/owner editen cualquier columna de otra fila (menos `role`/
+ * `is_blocked`/`is_active`, que esas sí tienen su propio candado), mismo
+ * criterio que `setImporterProfile()` acá abajo escribiendo `app_settings`
+ * directo. Ver `docs/DECISIONES.md` (2026-09-15, "Firmar una guía vs.
+ * aparecer como asesor: un solo permiso, no dos") para qué implica prender
+ * este flag y por qué no se dividió en dos.
+ */
+export async function setPublicProfile(
+  userId: string,
+  isPublic: boolean,
+): Promise<EquipoActionResult> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({ is_public_profile: isPublic })
+    .eq('id', userId)
+    .select('id')
+    .maybeSingle()
+  if (error) {
+    return { error: error.message }
+  }
+  if (!data) {
+    // La policy "profiles: admin editar" excluye filas `role = 'owner'`: un
+    // admin que intente esto sobre el dueño no rompe nada, pero el UPDATE
+    // afecta cero filas sin que Supabase lo reporte como error — sin este
+    // chequeo el toggle parecería haber funcionado sin haber tocado nada.
+    return {
+      error: 'No se pudo actualizar: no tenés permiso sobre esta persona.',
+    }
+  }
+  revalidatePath('/configuracion/equipo')
+  // El formulario de guías lee `profiles.is_public_profile` para ofrecer
+  // autor — mismo precedente que `setUserBlocked` revalidando `/configuracion`
+  // porque el hub muestra metadata derivada.
+  revalidatePath('/configuracion/sitio-web/guias')
+  return { ok: true }
+}
+
 export async function setImporterProfile(
   profileId: string | null,
 ): Promise<EquipoActionResult> {

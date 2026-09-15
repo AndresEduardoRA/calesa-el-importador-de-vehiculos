@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Loader2, Wand2 } from 'lucide-react'
 import { Field, PageHeader } from '@/components/ui/ui'
@@ -422,8 +423,8 @@ function ArticleFormFields({
         </Field>
 
         <Field
-          label="Autor"
-          hint="Opcional. El sitio publica nombre y foto de quien se elija acá."
+          label="Firma (autor)"
+          hint="Opcional. Quien se elija acá aparece con su nombre y foto al pie de la guía, en el sitio público."
         >
           <select
             className="select"
@@ -441,6 +442,16 @@ function ArticleFormFields({
               </option>
             ))}
           </select>
+          {authorOptions.length === 0 && (
+            <p className="mt-1 text-xs text-(--color-ink-faint)">
+              Nadie tiene el perfil público activado todavía, así que no hay
+              nadie para elegir acá.{' '}
+              <Link href="/configuracion/equipo" className="underline">
+                Activalo desde Equipo
+              </Link>{' '}
+              → abrí a la persona → «Perfil público del sitio».
+            </p>
+          )}
         </Field>
 
         <Field label="Bajada (excerpt)" hint="Opcional.">

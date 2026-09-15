@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Ban, ShieldCheck } from 'lucide-react'
+import { Loader2, Ban, Globe, ShieldCheck } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
 import { Field } from '@/components/ui/ui'
 import { useConfirm, usePrompt } from '@/components/ui/use-confirm'
@@ -37,6 +37,7 @@ export function PersonDrawer({
   canCreateRoles,
   canBlock,
   canManage,
+  canManagePublicProfile,
   roles,
   assignments,
   permissionAdminCount,
@@ -47,6 +48,7 @@ export function PersonDrawer({
   onCreateRole,
   onSetBlocked,
   onReassignAdvisor,
+  onSetPublicProfile,
 }: {
   user: Profile | null
   onClose: () => void
@@ -58,6 +60,10 @@ export function PersonDrawer({
   canBlock: boolean
   /** Owner-only: habilita la reasignación de leads al dar de baja. */
   canManage: boolean
+  /** Puede prender/apagar `is_public_profile` de esta persona. Misma
+   * población que `canBlock` (admin u owner) — nombre propio porque es una
+   * capacidad distinta, no un alias. */
+  canManagePublicProfile: boolean
   roles: AssignableRole[]
   assignments: Record<string, string[]>
   permissionAdminCount: number
@@ -75,6 +81,10 @@ export function PersonDrawer({
     advisorId: string,
     toAdvisorId: string | null,
   ) => Promise<EquipoActionResult>
+  onSetPublicProfile: (
+    userId: string,
+    isPublic: boolean,
+  ) => Promise<EquipoActionResult>
 }) {
   const router = useRouter()
   const { confirm, dialog: confirmDialog } = useConfirm()
@@ -87,6 +97,10 @@ export function PersonDrawer({
     ok?: boolean
     text: string
   } | null>(null)
+  const [publicProfileBusy, setPublicProfileBusy] = useState(false)
+  const [publicProfileError, setPublicProfileError] = useState<string | null>(
+    null,
+  )
 
   const isSelf = user != null && user.id === currentUserId
 
@@ -107,6 +121,35 @@ export function PersonDrawer({
     setBlockBusy(false)
     if (res.error) {
       setBlockError(res.error)
+      return
+    }
+    router.refresh()
+  }
+
+  async function togglePublicProfile() {
+    if (!user) {
+      return
+    }
+    const turningOn = !user.is_public_profile
+    if (turningOn) {
+      const advisorNote =
+        user.role === 'advisor'
+          ? ' Si además tiene usuario (handle) y WhatsApp cargados, también va a aparecer en la página de asesores del sitio.'
+          : ''
+      const ok = await confirm(
+        `Su nombre y foto van a poder mostrarse en el sitio público (por ahora, como autor de una guía).${advisorNote}`,
+        { title: 'Hacer público el perfil', confirmLabel: 'Confirmar' },
+      )
+      if (!ok) {
+        return
+      }
+    }
+    setPublicProfileBusy(true)
+    setPublicProfileError(null)
+    const res = await onSetPublicProfile(user.id, turningOn)
+    setPublicProfileBusy(false)
+    if (res.error) {
+      setPublicProfileError(res.error)
       return
     }
     router.refresh()
@@ -178,6 +221,58 @@ export function PersonDrawer({
               </p>
             </div>
           </div>
+
+          {canManagePublicProfile && (
+            <div className="card space-y-2 p-4">
+              <p className="kicker mb-1 flex items-center gap-1.5">
+                <Globe size={13} /> Perfil público del sitio
+              </p>
+              <label className="flex cursor-pointer items-start gap-2.5 text-[13px]">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={user.is_public_profile}
+                  onChange={togglePublicProfile}
+                  disabled={publicProfileBusy}
+                />
+                <span>
+                  <strong className="text-(--color-ink)">
+                    Puede firmar guías del blog
+                  </strong>{' '}
+                  con su nombre y foto.
+                  {user.role === 'advisor' ? (
+                    <>
+                      {' '}
+                      Con usuario (handle) y WhatsApp cargados, además lo
+                      publica en la página de asesores del sitio: es el mismo
+                      interruptor a propósito.
+                    </>
+                  ) : (
+                    <>
+                      {' '}
+                      No lo lista en la página de asesores — esa es solo para
+                      asesores.
+                    </>
+                  )}
+                </span>
+              </label>
+              <p className="text-xs text-(--color-ink-faint)">
+                Usuario (handle), cargo y WhatsApp públicos todavía se cargan
+                por SQL — ver <code>docs/web-publica.md</code>.
+              </p>
+              {publicProfileBusy && (
+                <Loader2
+                  size={13}
+                  className="animate-spin text-(--color-ink-faint)"
+                />
+              )}
+              {publicProfileError && (
+                <p role="alert" className="text-xs text-(--color-rust)">
+                  {publicProfileError}
+                </p>
+              )}
+            </div>
+          )}
 
           {canBlock && !isSelf && (
             <div className="card space-y-3 border-(--color-rust)/40 p-4">

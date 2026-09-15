@@ -3938,3 +3938,192 @@ instaló nada. Tampoco se decide acá la pantalla de administración del catálo
 de categorías (alta/jubilar/reordenar): igual que pasó con `document_types`,
 la tabla puede nacer sembrada y administrarse por ahora desde la base, y la
 pantalla es una pieza de trabajo aparte.
+
+## 2026-09-15 — Pantalla de administración de `web_article_categories`: slug bloqueado en uso, jubilar avisa pero no frena
+
+**Problema**: la entrada anterior dejó la tabla `web_article_categories`
+sembrada con 5 filas y administrable solo por SQL — `docs/PLAN.md` lo
+listaba como pendiente ("CRUD del catálogo `web_article_categories` en la
+UI"). Esta entrada cierra esa pantalla, en
+`/configuracion/sitio-web/guias/categorias`
+(`components/guias/categories-screen.tsx`).
+
+**Sin RPC ni migración nueva.** La entrada del 2026-09-15 anterior ya lo
+decidió: la compuerta de esta tabla es el rol (`get_my_role()` en las
+policies "web_article_categories: admin/owner gestionar" / "…: leer
+autenticado"), no una clave de permiso, así que las acciones
+(`actions/web-article-categories-actions.ts`) escriben directo contra la
+tabla vía RLS — mismo patrón que `web-faqs-actions.ts` y
+`web-articles-actions.ts`, no el de `document_type_catalog_rpcs.sql` (esa
+tabla sí necesita `SECURITY DEFINER` porque su compuerta es
+`has_permission('logistics.catalog.write')`, una clave, no un rol).
+
+### 1. El slug de una categoría ya usada no se puede cambiar
+
+**Decisión**: `updateWebArticleCategory()` bloquea el cambio de `slug` en
+cuanto exista al menos una fila de `web_articles` con ese `category_id` —
+publicada o no. La `label` (lo que el visitante lee) sigue editable siempre;
+solo el `slug` (el identificador estable) se congela.
+
+**Por qué "usada" y no "publicada"**: `slug` es la clave que un futuro
+consumidor externo (una URL `/guias/categoria/<slug>`, un caché de CDN, un
+enlace externo) va a citar. `docs/web-publica.md` ya advierte que
+`categoria` viaja en `web.guias` "para cuando la biblioteca filtre por
+categoría" — el día que eso pase, cambiar un slug ya citado rompe esa URL
+exactamente igual que cambiar el slug de una guía rompe `/guias/<slug>`
+(`article-form.tsx`, `slugLocked = article.published_at != null`). La
+diferencia con el slug de una guía es el disparador: una guía se bloquea
+recién al **publicarse** (antes de eso nadie pudo haberla enlazado); una
+categoría se bloquea apenas la **referencia una guía**, publicada o no,
+porque el slug de la categoría no es del propio dueño de esa guía — es
+compartido por todas las que la usan, y una de ellas puede publicarse en
+cualquier momento sin que quien edita la categoría se entere. Esperar a que
+haya una guía publicada sería más permisivo, pero dejaría una ventana real:
+editar el slug de "Costos" con una guía en borrador ya guardada, y que esa
+guía se publique un minuto después con un slug que ya no es el que alguien
+pudo haber visto en la pantalla de categorías.
+
+Verificado contra la base local: `SLUG_FORMAT` se reusa de
+`web-articles-slug.ts` pero **no** su `RESERVED_SLUGS` — esa lista existe
+por la ruta `/guias/sin-guias-publicadas` que arma el build del sitio
+cuando `web_articles` está vacía, y no tiene equivalente para categorías (el
+sitio hoy no tiene ninguna ruta por categoría).
+
+### 2. Jubilar avisa cuántas guías la usan, pero no las cuenta como bloqueo
+
+**Decisión**: `setWebArticleCategoryActive()` nunca chequea referencias —
+mismo criterio, con el mismo razonamiento, que
+`set_document_type_active()` (`20260915110000_document_type_catalog_rpcs.sql`):
+jubilar no destruye nada, `web.guias` no filtra por `is_active`
+(confirmado leyendo la vista en `20260915120000`), así que una guía
+publicada con una categoría jubilada se sigue mostrando exactamente igual —
+la categoría jubilada solo deja de ofrecerse para guías **nuevas**
+(`getWebArticleFormOptions`/`getWebArticlesData` ya filtran
+`categoryOptions` por `is_active`, desde la entrada anterior).
+
+Lo que sí es nuevo acá es el aviso: `CategoriesScreen` trae de
+`getWebArticleCategoriesData()` cuántas guías usa cada categoría (total y
+publicadas) y arma el texto de confirmación con esos números antes de
+jubilar — "«Costos» la usan 3 guías (2 publicadas). Jubilarla no las
+despublica ni les cambia la categoría — solo deja de ofrecerse para guías
+nuevas." Es exactamente el patrón que ya pedía el comentario de
+`document_type_catalog_rpcs.sql`: "la pantalla es la que tiene que avisar
+ANTES de jubilar cuántas [referencias] lo piden […] eso es UI, no un
+chequeo que la BD pueda hacer sin acceso a esos números." Jubilar una
+categoría sin ninguna guía no muestra ese número — solo confirma la baja.
+
+### 3. Nombre duplicado se rechaza por UX, no por `CHECK`
+
+La tabla no tiene `UNIQUE(label)` (solo `UNIQUE(slug)`): dos categorías con
+la misma etiqueta visible no rompen ninguna integridad referencial, pero
+confunden al armar una guía (dos filas iguales en el mismo `<select>`) y en
+el sitio (dos secciones con el mismo título). `findDuplicateCategoryLabel()`
+(`lib/web-article-categories-validation.ts`) compara sin distinguir
+mayúsculas ni espacios al borde, y las dos actions (`create`/`update`) lo
+corren antes de escribir. Se resolvió en TypeScript, no con un índice
+`UNIQUE` funcional en la base, porque es una regla de presentación
+("¿se leen igual?"), no de identidad de datos — el mismo motivo por el que
+`slug` (la identidad) sí tiene su `UNIQUE` en la base y `label` no.
+
+### 4. Reordenar sí entra en este cierre
+
+`docs/PLAN.md` listaba "alta, jubilar, reordenar" como el alcance
+pendiente. Reordenar se implementó igual que en `web_faqs`/`web_articles`
+(`useReorderableList` + botón "Guardar orden", reescribiendo `sort_order`
+por índice) y no como el swap atómico de dos filas de
+`swap_document_type_sort_order()`: no hay ninguna vista que necesite negar
+un empate de `sort_order` en este catálogo (a diferencia de
+`vehicle_states`), así que no hace falta la garantía extra que ese swap
+compra, y el patrón de índice ya es el que usan las otras dos pantallas de
+contenido de `/configuracion/sitio-web`.
+
+### Verificado
+
+El trigger `trg_web_article_categories_revalidate` (`AFTER INSERT OR
+UPDATE OR DELETE … FOR EACH STATEMENT EXECUTE FUNCTION
+notify_web_content_revalidate()`) ya existe sobre `web_article_categories`
+desde la migración anterior — confirmado contra el catálogo de la base
+local (`pg_trigger`, no el texto de la migración, mismo criterio que
+`sql-parity`). `updateWebArticleCategory()` hace un `UPDATE` real por cada
+rename (no un no-op si no cambió nada), que es justo lo que dispara ese
+trigger por sentencia — el camino se recorre. Lo que el trigger hace
+después (`net.http_post` a `vault.web_revalidate_url`) no se pudo probar
+de punta a punta sin los dos secretos de `vault` cargados, igual que
+cualquier otro cambio de contenido de este repo (ver
+[Aviso de revalidación al sitio público](web-publica.md#aviso-de-revalidación-al-sitio-público)).
+
+## 2026-09-15 — Firmar una guía y aparecer como asesor: un solo permiso, no dos
+
+**Problema**: el selector de "Autor" del formulario de guías lee perfiles
+con `is_public_profile = true`, y esa misma columna es la que decide quién
+sale en `web.asesores` (junto con `role = 'advisor'`, `handle`, `is_active`
+y `not is_blocked`). Antes de exponer un toggle para prenderla desde
+`PersonDrawer`, había que decidir si reusar la misma columna para "puede
+firmar una guía" es aceptable, o si hace falta una segunda columna para
+separar ambos permisos.
+
+**Decisión: un solo flag, reusado.** No se agrega ninguna columna nueva.
+`is_public_profile` pasa a tener dos efectos — firma de guía y (si además
+es asesor) ficha pública — y el toggle de `PersonDrawer` explica los dos
+en el momento de prenderlo, en vez de separarlos en dos permisos.
+
+**Por qué es seguro para admin/owner**: `web.asesores`
+(`20260907123007_remote_schema.sql:11224`) exige `role = 'advisor'` además
+de `is_public_profile` — "Un dueño o admin NO aparece acá aunque prenda
+`is_public_profile`: la web publica a quien vende" (comentario ya existente
+en la vista). O sea que para un admin/owner, prender el flag **solo**
+habilita la firma de guía: no hay ningún efecto colateral sobre la ficha de
+asesor, porque el rol ya se lo impide. Este es el caso más común esperado
+del toggle: alguien de administración escribe contenido y quiere firmarlo
+sin pasar a ser un punto de contacto público.
+
+**Por qué es aceptable para un asesor, aunque ahí sí hay acoplamiento
+real**: para un asesor, prender `is_public_profile` sí puede sumarlo a
+`web.asesores` — pero solo si además tiene `handle` y `public_whatsapp`
+cargados, que hoy siguen siendo por SQL (`docs/web-publica.md`, paso 3).
+Tres razones para no separarlo en dos flags igual:
+
+1. **Es una ampliación de exposición, no una nueva.** Un asesor que ya es
+   público (tiene `handle`/`whatsapp` cargados) firma una guía con
+   nombre+foto — un dato _menos_ sensible que el WhatsApp directo que ya
+   expone. No hay ningún asesor para el que "puede firmar" sea _más_
+   invasivo que "aparece en la web con su número".
+2. **La cola de turnos (`web_advisor_queue`) ya está desacoplada de este
+   flag.** Verificado contra el catálogo (`candidatos` en
+   `web.solicitar_asesor`, `20260907123007_remote_schema.sql:7379-7392`):
+   los candidatos a recibir un contacto por WhatsApp se filtran por
+   `is_enabled`, `is_available`, `is_active`, `not is_blocked`, `role =
+'advisor'` y `public_whatsapp is not null` — **nunca** por
+   `is_public_profile`. O sea que un asesor puede estar recibiendo
+   contactos de la cola sin ser públicamente listado, y viceversa. El
+   único efecto real de `is_public_profile` es la ficha de `/a/<handle>` y,
+   desde esta entrada, la firma de guías — dos superficies de exposición
+   comparables, no una superficie "leve" (firma) acoplada a una "pesada"
+   (recibir clientes).
+3. **El costo de separarlo no se justifica sin un caso real.** Una segunda
+   columna exige su propia migración, su propio filtro en
+   `getWebArticleFormOptions`/`getWebArticlesData`
+   (`is_public_profile OR can_author_guides`), su propio `LEFT JOIN` en
+   `web.guias` (que hoy exige `is_public_profile` a secas) y su propio
+   control en `PersonDrawer`. Nadie pidió todavía "que alguien firme sin
+   ser listado como asesor" como caso de negocio — el toggle nuevo ya dejó
+   escrito el efecto exacto (ver el texto de confirmación en
+   `person-drawer.tsx`), así que quien lo prende decide con la información
+   completa delante, caso por caso.
+
+**Lo que esta entrada NO decide**: si en algún momento aparece un caso real
+de un asesor a quien se quiera dejar firmar contenido sin exponerlo como
+punto de contacto (o viceversa), la salida es una columna nueva
+(`can_author_guides boolean default false`) con su propio `OR` en las dos
+queries de autor — no reinterpretar `is_public_profile`. Se anota acá para
+que quien lo necesite no tenga que redescubrir esta decisión.
+
+**Toggle**: `PersonDrawer` (`equipo-actions.ts#setPublicProfile()`, sin
+RPC — mismo argumento de RLS que la sección de categorías más arriba:
+"profiles: admin editar" / "profiles: owner editar" ya permiten que
+admin/owner editen esta columna de otra fila). El copy de la confirmación
+al prender el flag es explícito sobre el efecto según el rol (firma de
+guía siempre; ficha de asesor solo si además es `advisor`), y el
+`hint` de la pantalla aclara que `handle`/cargo/WhatsApp siguen siendo
+SQL manual (ver `docs/web-publica.md`) — este toggle no los reemplaza,
+solo agrega el que faltaba para `is_public_profile`.

@@ -26,6 +26,7 @@ export function EquipoScreen({
   canCreateRoles,
   canBlock,
   canManage,
+  canManagePublicProfile,
   users,
   roles,
   assignments,
@@ -38,6 +39,7 @@ export function EquipoScreen({
   onSetBlocked,
   onReassignAdvisor,
   onSetImporter,
+  onSetPublicProfile,
 }: {
   currentUserId: string
   canManageRoles: boolean
@@ -47,6 +49,8 @@ export function EquipoScreen({
   canBlock: boolean
   /** Owner-only: reasignación de leads y dar de baja. */
   canManage: boolean
+  /** Puede prender/apagar el perfil público (misma población que canBlock). */
+  canManagePublicProfile: boolean
   users: Profile[]
   roles: AssignableRole[]
   assignments: Record<string, string[]>
@@ -66,6 +70,10 @@ export function EquipoScreen({
     toAdvisorId: string | null,
   ) => Promise<EquipoActionResult>
   onSetImporter: (profileId: string | null) => Promise<EquipoActionResult>
+  onSetPublicProfile: (
+    userId: string,
+    isPublic: boolean,
+  ) => Promise<EquipoActionResult>
 }) {
   const isMobile = useMediaQuery('(max-width: 767px)')
 
@@ -194,6 +202,7 @@ export function EquipoScreen({
         canCreateRoles={canCreateRoles}
         canBlock={canBlock}
         canManage={canManage}
+        canManagePublicProfile={canManagePublicProfile}
         roles={roles}
         assignments={assignments}
         permissionAdminCount={permissionAdminCount}
@@ -204,6 +213,7 @@ export function EquipoScreen({
         onCreateRole={onCreateRole}
         onSetBlocked={onSetBlocked}
         onReassignAdvisor={onReassignAdvisor}
+        onSetPublicProfile={onSetPublicProfile}
       />
 
       {canManage && (

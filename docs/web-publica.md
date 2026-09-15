@@ -25,15 +25,16 @@ lección que ya está registrada en `20260827020000` / `20260827020001`.
 
 Migraciones posteriores, fuera de esa tanda inicial:
 
-| Migración                                                             | Qué agrega                                                                                                 |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `20260911100000_web_retencion_datos.sql`                              | Retención/anonimización de `web_events` y `web_contact_requests` (`pg_cron`)                               |
-| `20260911110000_web_testimonios_consentimiento.sql`                   | Registro de consentimiento en `web_testimonials`, exigido por `web.testimonios`                            |
-| `20260911163000_web_revalidate_webhook.sql`                           | Triggers que avisan a `/api/revalidar` del sitio cuando cambia su contenido                                |
-| `20260911171500_web_faqs_despublicar_y_fix_comentario_revalidate.sql` | Despublica las 10 filas de `web_faqs` (default pasa a `false`) + corrige un `COMMENT`                      |
-| `20260911180000_web_articles_cover_storage.sql`                       | Bucket `web-articles` (portada de guías) + `web.guias` exige `is_public_profile` en el join del autor      |
-| `20260911190000_web_testimonios_alcance_y_bucket.sql`                 | Alcance del consentimiento (ciudad/foto/vehículo) + retiro + bucket `web-testimonials` sin lectura pública |
-| `20260912190000_portal_snapshot_hides_rejected_documents.sql`         | `web.portal_snapshot` no muestra documentos con `status = 'rejected'`                                      |
+| Migración                                                             | Qué agrega                                                                                                    |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `20260911100000_web_retencion_datos.sql`                              | Retención/anonimización de `web_events` y `web_contact_requests` (`pg_cron`)                                  |
+| `20260911110000_web_testimonios_consentimiento.sql`                   | Registro de consentimiento en `web_testimonials`, exigido por `web.testimonios`                               |
+| `20260911163000_web_revalidate_webhook.sql`                           | Triggers que avisan a `/api/revalidar` del sitio cuando cambia su contenido                                   |
+| `20260911171500_web_faqs_despublicar_y_fix_comentario_revalidate.sql` | Despublica las 10 filas de `web_faqs` (default pasa a `false`) + corrige un `COMMENT`                         |
+| `20260911180000_web_articles_cover_storage.sql`                       | Bucket `web-articles` (portada de guías) + `web.guias` exige `is_public_profile` en el join del autor         |
+| `20260911190000_web_testimonios_alcance_y_bucket.sql`                 | Alcance del consentimiento (ciudad/foto/vehículo) + retiro + bucket `web-testimonials` sin lectura pública    |
+| `20260912190000_portal_snapshot_hides_rejected_documents.sql`         | `web.portal_snapshot` no muestra documentos con `status = 'rejected'`                                         |
+| `20260915120000_web_articles_body_html_category_catalog.sql`          | `body_md` → `body_html`; catálogo `web_article_categories`; `web.guias` gana `categoria`/`categoria_etiqueta` |
 
 ---
 
@@ -67,18 +68,31 @@ filas — y eso es correcto, no un error.
 
 ### 3. Publicar a los asesores
 
+**Desde el 2026-09-15, `is_public_profile` ya no es solo SQL**: tiene un
+toggle en `/configuracion/equipo` → abrir a la persona → «Perfil público del
+sitio» (`PersonDrawer`, `equipo-actions.ts#setPublicProfile()`). Los otros
+tres campos (`handle`, `public_title`, `public_whatsapp`) siguen siendo
+manuales — no hay pantalla para ellos todavía —, así que para que alguien
+aparezca de verdad en `web.asesores` sigue haciendo falta este SQL para lo
+que el toggle no cubre:
+
 ```sql
 update public.profiles
-   set is_public_profile = true,
-       public_title      = 'Asesor de importación',
+   set public_title      = 'Asesor de importación',
        public_whatsapp   = '59171234567'
+       -- handle ya debería existir (es el usuario de la app); si no, cargarlo acá también
  where handle = 'ana';
 ```
 
 Para aparecer en `web.asesores` hacen falta las cinco condiciones a la vez:
-`is_public_profile`, `is_active`, `not is_blocked`, `handle` no nulo y
-`role = 'advisor'`. Sin `public_whatsapp` el asesor **no entra en la cola**:
-un turno asignado a alguien sin número deja al visitante sin a quién escribir.
+`is_public_profile` (toggle), `is_active`, `not is_blocked`, `handle` no nulo
+y `role = 'advisor'`. Sin `public_whatsapp` el asesor **no entra en la
+cola**: un turno asignado a alguien sin número deja al visitante sin a quién
+escribir. Prender `is_public_profile` sin los otros tres campos no rompe
+nada: la persona no aparece en `web.asesores` (le siguen faltando
+condiciones) pero ya queda habilitada para firmar una guía — ver
+`docs/DECISIONES.md` (2026-09-15, "Firmar una guía y aparecer como asesor:
+un solo permiso, no dos") para por qué es el mismo flag para las dos cosas.
 
 ### 4. Llenar `web_settings`
 
@@ -367,26 +381,57 @@ Nada de esto existe todavía en la UI:
    `getWebArticlesData`/`createWebArticle`/`updateWebArticle`/
    `setWebArticlePublished`/`deleteWebArticle`/`reorderWebArticles`),
    enlazada desde `/configuracion/sitio-web` y gateada a admin/owner igual
-   que el resto de `/configuracion`. Vista previa del cuerpo con `micromark`
-   (misma versión y sin opciones que `elimportador-web/src/shared/markdown.ts`,
-   para que la vista previa coincida con el render real). El
-   slug se sugiere desde el título y queda fijo apenas la guía se publicó
-   una vez (cambiarlo rompería su URL); `published_at` se fija en la primera
-   publicación y no se vuelve a tocar; `reading_minutes` se calcula del
-   cuerpo al guardar. El selector de autor solo lista perfiles con
-   `is_public_profile = true` — la portada (`cover_url`) queda fuera de esta
-   pantalla a propósito. Detalle completo en `docs/DECISIONES.md`
-   (2026-09-11, "Pantalla de administración de `web_articles` en el CRM").
-9. ~~**Editor de `web_testimonials`** — hasta ahora se cargaba y publicaba a
-   mano por SQL.~~ Hecho: `/configuracion/sitio-web/testimonios`
-   (`TestimoniosScreen` en `src/features/configuracion/components/testimonios/`,
-   sobre `getWebTestimonialsData`/`createWebTestimonial`/
-   `updateWebTestimonial`/`setWebTestimonialPublished`/
-   `withdrawWebTestimonialConsent`/`deleteWebTestimonial`/
-   `reorderWebTestimonials`), enlazada desde `/configuracion/sitio-web` y
-   gateada a admin/owner igual que el resto de `/configuracion`. Ver
-   [Editor de `web_testimonials` en el CRM](#editor-de-web_testimonials-en-el-crm)
-   más abajo para el detalle de las reglas de consentimiento/alcance.
+   que el resto de `/configuracion`. **Desde el 2026-09-15 el cuerpo ya no es
+   Markdown**: `body_md` se renombró a `body_html` y se edita con un Tiptap
+   propio (`components/guias/article-body-editor.tsx` — H2/H3, negrita,
+   cita, listas, tabla, enlaces, imágenes intercaladas) en dos páginas
+   (`/configuracion/sitio-web/guias/nueva` y `.../[id]/editar`, que
+   reemplazaron al modal original); el HTML se sanitiza en el servidor
+   (`lib/web-articles-html.server.ts#sanitizeArticleHtml()`) y el sitio ya
+   no lo renderiza, lo imprime tal cual (`micromark` salió del todo — el
+   párrafo anterior de este punto, sobre la vista previa con esa librería,
+   quedó obsoleto). Portada e imágenes del cuerpo comparten el bucket
+   `web-articles`, con las cuatro capas contra huérfanos del `CLAUDE.md`
+   raíz. El slug se sugiere desde el título y queda fijo apenas la guía se
+   publicó una vez (cambiarlo rompería su URL); `published_at` se fija en la
+   primera publicación y no se vuelve a tocar; `reading_minutes` se calcula
+   del cuerpo al guardar. El selector de autor solo lista perfiles con
+   `is_public_profile = true` — desde el 2026-09-15 ese flag tiene su propio
+   toggle en `/configuracion/equipo` (ver el punto 2 más arriba y
+   ["Publicar a los asesores"](#3-publicar-a-los-asesores)), así que ya no
+   hace falta el `UPDATE` manual solo para esto. Detalle completo en
+   `docs/DECISIONES.md` (2026-09-11, "Pantalla de administración de
+   `web_articles` en el CRM", y 2026-09-15, "Cuerpo de las guías…" y
+   "Firmar una guía y aparecer como asesor…").
+9. ~~**Categoría de una guía** — hasta el 2026-09-15, un `text` con `CHECK`
+   de 5 valores hardcodeados en tres lugares (la base, `ip` y
+   `../elimportador-web`).~~ Hecho: catálogo en tabla
+   (`public.web_article_categories`), administrable sin SQL desde
+   `/configuracion/sitio-web/guias/categorias`
+   (`CategoriesScreen`/`CategoryFormModal`/`CategoryList` en
+   `components/guias/`, sobre
+   `getWebArticleCategoriesData`/`createWebArticleCategory`/
+   `updateWebArticleCategory`/`setWebArticleCategoryActive`/
+   `reorderWebArticleCategories`). Alta, edición de etiqueta, jubilar/
+   reactivar (con aviso de cuántas guías la usan, sin bloquear) y reordenar.
+   El slug se bloquea apenas alguna guía la referencia — antes de eso se
+   puede editar libremente. Sin RPC: la compuerta es el rol, igual que
+   `web_faqs`/`web_articles`, así que las acciones escriben directo contra
+   la tabla vía RLS. `web.guias` publica `categoria` (el slug — el sitio hoy
+   no lo consume, viaja para cuando la biblioteca filtre por categoría) y
+   `categoria_etiqueta` (el label, lo único que se muestra hoy). Detalle
+   completo en `docs/DECISIONES.md` (2026-09-15, "Pantalla de
+   administración de `web_article_categories`…").
+10. ~~**Editor de `web_testimonials`** — hasta ahora se cargaba y publicaba a
+    mano por SQL.~~ Hecho: `/configuracion/sitio-web/testimonios`
+    (`TestimoniosScreen` en `src/features/configuracion/components/testimonios/`,
+    sobre `getWebTestimonialsData`/`createWebTestimonial`/
+    `updateWebTestimonial`/`setWebTestimonialPublished`/
+    `withdrawWebTestimonialConsent`/`deleteWebTestimonial`/
+    `reorderWebTestimonials`), enlazada desde `/configuracion/sitio-web` y
+    gateada a admin/owner igual que el resto de `/configuracion`. Ver
+    [Editor de `web_testimonials` en el CRM](#editor-de-web_testimonials-en-el-crm)
+    más abajo para el detalle de las reglas de consentimiento/alcance.
 
 ---
 
@@ -1080,6 +1125,29 @@ no en un `WHERE`: la guía se sigue publicando, solo que `autor`/
 `autor_avatar`/`autor_handle` salen `NULL` en vez de desaparecer la fila.
 Mismas columnas, mismo orden, mismos tipos que antes — el contrato del
 sitio no cambia. Ver `docs/DECISIONES.md` (2026-09-11).
+
+### El contrato de `web.guias` cambió el 2026-09-15: `cuerpo` → `cuerpo_html`, más `categoria`/`categoria_etiqueta`
+
+A diferencia del cambio de arriba, este sí toca el contrato — a propósito,
+para que el `pnpm gen:types --schema web` de `../elimportador-web` rompa en
+tiempo de compilación hasta que se actualice el lado que consume la
+columna, en vez de fallar en silencio en producción:
+
+| Columna                      | Antes                                                                                                             | Ahora                                                                                                                                              |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cuerpo` → `cuerpo_html`     | Markdown (`body_md`), el sitio lo renderizaba con `micromark`                                                     | HTML ya sanitizado (`body_html`); el sitio lo imprime tal cual, **no** lo vuelve a renderizar (sí lo vuelve a sanitizar, ver `docs/DECISIONES.md`) |
+| `categoria` (nueva)          | —                                                                                                                 | slug del catálogo `web_article_categories` (`c.slug`). El sitio hoy no filtra por categoría; viaja para cuando la biblioteca lo haga               |
+| `categoria_etiqueta` (nueva) | `categoria` era directamente el texto capitalizado a mano en `../elimportador-web/src/entities/guia/categoria.ts` | `c.label` del catálogo — lo único que el sitio muestra hoy                                                                                         |
+
+`category_id` es `NOT NULL` con FK al catálogo, así que el `JOIN` (no
+`LEFT JOIN`) nunca puede perder una guía por esta columna — a diferencia del
+autor, que sí puede salir `NULL` (párrafo de arriba). El catálogo
+(`web_article_categories`) se administra sin SQL desde
+`/configuracion/sitio-web/guias/categorias` — ver el punto 9 de
+["Lo que hay que construir en el CRM"](#lo-que-hay-que-construir-en-el-crm)
+más arriba. Detalle completo del porqué de cada decisión en
+`docs/DECISIONES.md` (2026-09-15, "Cuerpo de las guías: HTML sanitizado en
+origen…" y "Pantalla de administración de `web_article_categories`…").
 
 ---
 

@@ -10,6 +10,7 @@ import {
   setUserBlocked,
   reassignAdvisor,
   setImporterProfile,
+  setPublicProfile,
 } from '@/features/configuracion/actions/equipo-actions'
 import { createRole } from '@/features/configuracion/actions/role-actions'
 import { getEquipoData } from '@/features/configuracion/queries/equipo'
@@ -69,6 +70,9 @@ export default async function EquipoPage() {
         // Los admins pueden bloquear/desbloquear, además del dueño.
         canBlock={canManage || isAdmin}
         canManage={canManage}
+        // Misma población que canBlock (admin u owner) — ver RLS
+        // "profiles: admin editar" / "profiles: owner editar".
+        canManagePublicProfile={canManage || isAdmin}
         users={users}
         roles={roles}
         assignments={assignments}
@@ -81,6 +85,7 @@ export default async function EquipoPage() {
         onSetBlocked={setUserBlocked}
         onReassignAdvisor={reassignAdvisor}
         onSetImporter={setImporterProfile}
+        onSetPublicProfile={setPublicProfile}
       />
     </div>
   )

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, BookOpen, Plus } from 'lucide-react'
+import { AlertTriangle, BookOpen, FolderOpen, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '@/components/ui/ui'
 import { useConfirm } from '@/components/ui/use-confirm'
 import { useReorderableList } from '@/components/ui/use-reorderable-list'
@@ -131,10 +131,19 @@ export function GuiasScreen({ data }: { data: WebArticlesData }) {
         title="Guías"
         subtitle="Guías del sitio público (public.web_articles). Publicar exige que el dueño haya validado el texto."
         action={
-          <Link href={newArticleHref} className="btn btn-copper btn-sm">
-            <Plus size={14} />
-            Nueva guía
-          </Link>
+          <>
+            <Link
+              href="/configuracion/sitio-web/guias/categorias"
+              className="btn btn-ghost btn-sm"
+            >
+              <FolderOpen size={14} />
+              Categorías
+            </Link>
+            <Link href={newArticleHref} className="btn btn-copper btn-sm">
+              <Plus size={14} />
+              Nueva guía
+            </Link>
+          </>
         }
       />
 
