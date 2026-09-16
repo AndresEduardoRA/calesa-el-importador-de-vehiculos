@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<meta name="design_doc_mode" content="canvas">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  body{margin:0;background:#eceef1;font-family:Geist,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  a{color:#3641f5;text-decoration:none}
+  a:hover{color:#2a31d8}
+  .dv-turn{padding:40px 44px 34px;border-bottom:1px solid rgba(16,24,40,.08)}
+  .dv-thd{display:flex;align-items:baseline;gap:10px;margin:0 0 20px}
+  .dv-tid{font:600 10px Geist Mono,ui-monospace,monospace;padding:3px 7px;background:#101828;color:#fff;border-radius:4px}
+  .dv-tname{font:600 13px/1.2 Geist,system-ui,sans-serif;color:#101828}
+  .dv-opts{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start}
+  .dv-opt{flex:none;display:flex;flex-direction:column;gap:9px;scroll-margin-top:16px}
+  .dv-oid{font:600 10.5px Geist Mono,ui-monospace,monospace;padding:3px 7px;background:rgba(16,24,40,.09);color:#101828;border-radius:5px}
+  .dv-olabel{display:flex;align-items:baseline;gap:8px;font:400 11.5px/1.3 Geist,system-ui,sans-serif;color:rgba(16,24,40,.55)}
+  .dv-card{background:#f7f8fa;border:1px solid rgba(16,24,40,.1);border-radius:10px;box-shadow:0 1px 3px rgba(16,24,40,.07);overflow:hidden}
+  .dv-opt:target .dv-oid{background:#465fff;color:#fff}
+  .dv-next{margin:24px 0 0;font:12px/1.6 Geist,system-ui,sans-serif;color:rgba(16,24,40,.5)}
+  .nav-a{display:flex;align-items:center;gap:12px;border-radius:8px;padding:8px 12px;font-size:14px;color:#475467}
+  .nav-on{background:#ecf3ff;color:#2a31d8;font-weight:500}
+</style>
+</helmet>
+
+<section class="dv-turn" id="t1">
+  <div class="dv-thd"><span class="dv-tid">1</span><span class="dv-tname">Contactos — rediseño completo de /configuracion/contactos</span></div>
+  <div class="dv-opts">
+
+    <div class="dv-opt" id="1a">
+      <div class="dv-olabel"><span class="dv-oid">1a</span>Agenda por categoría — fichero de 2 columnas, encargado y teléfono a la vista, guía en panel lateral</div>
+      <div class="dv-card" style="width:1640px">
+        <div style="display:flex;min-height:1010px;background:#f7f8fa">
+
+          <aside style="width:240px;flex:none;display:flex;flex-direction:column;background:#fdfdfe;border-right:1px solid #e7e9ee">
+            <div style="display:flex;padding:32px 20px"><img src="assets/logo-text.png" alt="Importadora" style="display:block;margin:0 auto;width:150px;height:auto"></div>
+            <nav style="flex:1;padding:0 20px 32px">
+              <button type="button" style="margin-bottom:24px;display:flex;width:100%;align-items:center;justify-content:center;gap:8px;border-radius:8px;border:1px solid #e7e9ee;background:#fff;padding:8px 12px;font:500 12px Geist,sans-serif;color:#48526b"><i data-lucide="refresh-cw" width="14" height="14"></i>Dueño</button>
+              <a href="#1a" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-bottom:24px;border-radius:8px;background:#465fff;border:1px solid #465fff;padding:8px 16px;font:500 14px Geist,sans-serif;color:#fff;box-shadow:0 2px 6px rgba(15,23,42,.04)"><i data-lucide="plus" width="16" height="16"></i>Nueva cotización</a>
+              <p style="margin:0 0 16px;font:400 12px/20px Geist,sans-serif;text-transform:uppercase;color:#717c93">Comunicación</p>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:16px">
+                <a href="#1a" class="nav-a"><i data-lucide="message-circle" width="20" height="20"></i>Chat</a>
+              </div>
+              <p style="margin:0 0 16px;font:400 12px/20px Geist,sans-serif;text-transform:uppercase;color:#717c93">Panel</p>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:16px">
+                <a href="#1a" class="nav-a"><i data-lucide="layout-dashboard" width="20" height="20"></i>Inicio</a>
+                <a href="#1a" class="nav-a"><i data-lucide="users" width="20" height="20"></i>Leads</a>
+                <a href="#1a" class="nav-a"><i data-lucide="library" width="20" height="20"></i>Vehículos<i data-lucide="chevron-down" width="16" height="16" style="margin-left:auto"></i></a>
+                <a href="#1a" class="nav-a"><i data-lucide="calculator" width="20" height="20"></i>Cotizaciones</a>
+                <a href="#1a" class="nav-a"><i data-lucide="calendar-days" width="20" height="20"></i>Agenda</a>
+                <a href="#1a" class="nav-a"><i data-lucide="wallet" width="20" height="20"></i>Finanzas</a>
+                <a href="#1a" class="nav-a"><i data-lucide="history" width="20" height="20"></i>Actividad</a>
+                <a href="#1a" class="nav-a nav-on"><i data-lucide="settings" width="20" height="20"></i>Configuración</a>
+              </div>
+              <p style="margin:0 0 16px;font:400 12px/20px Geist,sans-serif;text-transform:uppercase;color:#717c93">Logística</p>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <a href="#1a" class="nav-a"><i data-lucide="truck" width="20" height="20"></i>Logística</a>
+              </div>
+            </nav>
+            <div style="border-top:1px solid #e7e9ee;padding:12px">
+              <div style="display:flex;align-items:center;gap:12px;padding:8px">
+                <span style="display:flex;height:32px;width:32px;flex:none;align-items:center;justify-content:center;border-radius:9999px;background:rgba(70,95,255,.12);font:700 12px Geist,sans-serif;color:#3641f5">O</span>
+                <div style="min-width:0"><p style="margin:0;font:500 14px Geist,sans-serif;color:#1c2333">Owner Demo</p><p style="margin:0;font:400 12px Geist,sans-serif;color:#717c93">Dueño</p></div>
+              </div>
+            </div>
+          </aside>
+
+          <div style="display:flex;min-width:0;flex:1;flex-direction:column">
+            <header style="display:flex;height:64px;flex:none;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #e7e9ee;background:#fdfdfe;padding:0 24px">
+              <div style="display:flex;align-items:center;gap:12px">
+                <span style="display:flex;height:36px;width:36px;align-items:center;justify-content:center;border-radius:8px;color:#48526b"><i data-lucide="panel-left-close" width="18" height="18"></i></span>
+                <p style="margin:0;font:500 14px Geist,sans-serif;color:#1c2333">Hola, Owner Demo 👋</p>
+                <div style="display:flex;align-items:center;gap:8px;border-radius:9999px;border:1px solid #e7e9ee;background:#fff;padding:5px 12px;font:500 12px Geist,sans-serif;color:#48526b"><span style="height:6px;width:6px;border-radius:9999px;background:#027a48"></span>Oficial 6,96 · Paralelo 10,80</div>
+              </div>
+              <div style="display:flex;flex:none;align-items:center;gap:8px">
+                <span style="display:flex;height:36px;width:36px;align-items:center;justify-content:center;border-radius:8px;color:#48526b"><i data-lucide="search" width="18" height="18"></i></span>
+                <span style="display:flex;height:36px;width:36px;align-items:center;justify-content:center;border-radius:8px;color:#48526b"><i data-lucide="bell" width="18" height="18"></i></span>
+                <div style="display:flex;height:44px;align-items:center;gap:8px;border-radius:9999px;border:1px solid #d3d7e0;background:#fdfdfe;padding:4px 14px 4px 8px">
+                  <span style="display:flex;height:28px;width:28px;align-items:center;justify-content:center;border-radius:9999px;background:rgba(70,95,255,.12);font:700 12px Geist,sans-serif;color:#3641f5">O</span>
+                  <span style="font:500 14px Geist,sans-serif;color:#1c2333">Owner</span>
+                </div>
+              </div>
+            </header>
+
+            <main style="flex:1;padding:24px">
+              <div style="display:flex;flex-direction:column;gap:24px;border-radius:8px;background:#fafbfc;padding:40px 32px;min-height:882px">
+
+                <a href="#1a" style="display:inline-flex;align-items:center;gap:6px;font:400 14px Geist,sans-serif;color:#48526b;align-self:flex-start"><span aria-hidden="true">←</span> Configuración</a>
+
+                <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+                  <div>
+                    <p style="margin:0 0 8px;font:600 12px Geist,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#465fff">Configuración</p>
+                    <h1 style="margin:0;font:700 30px/1 Geist,sans-serif;letter-spacing:-.02em;color:#1c2333">Contactos</h1>
+                    <p style="margin:12px 0 0;max-width:620px;font:400 14px/1.55 Geist,sans-serif;color:#48526b;text-wrap:pretty">La agenda de con quién trabajás afuera: navieras, despachantes, talleres, grúas, patios y subastas. Cada empresa con su encargado, su teléfono y su historial.</p>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <button type="button" onClick="{{ toggleHelpA }}" style="display:inline-flex;align-items:center;gap:8px;border-radius:8px;border:1px solid #e7e9ee;background:#fff;padding:8px 16px;font:500 14px Geist,sans-serif;color:#344054"><i data-lucide="help-circle" width="15" height="15"></i>¿Cómo funciona?</button>
+                    <button type="button" style="display:inline-flex;align-items:center;gap:8px;border-radius:8px;border:1px solid #465fff;background:#465fff;padding:8px 16px;font:500 14px Geist,sans-serif;color:#fff"><i data-lucide="plus" width="15" height="15"></i>Nueva empresa</button>
+                  </div>
+                </div>
+
+                <div style="display:flex;align-items:center;gap:14px;border-radius:12px;border:1px solid #e7e9ee;background:#fdfdfe;padding:6px 6px 6px 16px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                  <i data-lucide="search" width="18" height="18" style="color:#98a2b3;flex:none"></i>
+                  <input type="text" value="{{ qA }}" onInput="{{ onSearchA }}" placeholder="Buscá por empresa, ciudad, teléfono o nombre del encargado…" style="flex:1;min-width:0;border:0;background:transparent;outline:none;font:400 15px Geist,sans-serif;color:#1c2333">
+                  <span style="flex:none;font:400 12.5px Geist,sans-serif;color:#717c93">{{ countLabelA }}</span>
+                  <button type="button" style="flex:none;border-radius:8px;border:1px solid #e7e9ee;background:#fff;padding:7px 12px;font:500 12.5px Geist,sans-serif;color:#48526b">Compartidas y privadas</button>
+                </div>
+
+                <div style="display:grid;grid-template-columns:208px minmax(0,1fr) 372px;gap:20px;align-items:start">
+
+                  <div style="display:flex;flex-direction:column;gap:3px;position:sticky;top:0">
+                    <p style="margin:0 0 6px;font:600 11px Geist,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#667085">Rubro</p>
+                    <sc-for list="{{ railA }}" as="r" hint-placeholder-count="7">
+                      <button type="button" onClick="{{ r.onPick }}" style="display:flex;width:100%;align-items:center;gap:9px;border-radius:8px;border:1px solid transparent;padding:8px 10px;text-align:left;font-size:13.5px;font-family:Geist,sans-serif;background: {{ r.bg }};color: {{ r.fg }};font-weight: {{ r.weight }}">
+                        <span style="height:8px;width:8px;flex:none;border-radius:9999px;background: {{ r.dot }}"></span>
+                        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.name }}</span>
+                        <span style="flex:none;font:500 11.5px Geist Mono,monospace;color: {{ r.countFg }}">{{ r.count }}</span>
+                      </button>
+                    </sc-for>
+                    <div style="margin:10px 0;height:1px;background:#e7e9ee"></div>
+                    <button type="button" style="display:flex;width:100%;align-items:center;gap:9px;border-radius:8px;border:1px solid transparent;background:transparent;padding:8px 10px;text-align:left;font:400 13.5px Geist,sans-serif;color:#48526b">
+                      <i data-lucide="lock" width="14" height="14" style="color:#98a2b3;flex:none"></i><span style="flex:1">Solo privadas</span><span style="font:500 11.5px Geist Mono,monospace;color:#667085">2</span>
+                    </button>
+                    <button type="button" style="display:flex;width:100%;align-items:center;gap:9px;border-radius:8px;border:1px solid transparent;background:transparent;padding:8px 10px;text-align:left;font:400 13.5px Geist,sans-serif;color:#48526b">
+                      <i data-lucide="tag" width="14" height="14" style="color:#98a2b3;flex:none"></i><span style="flex:1">Editar rubros</span><i data-lucide="chevron-right" width="14" height="14" style="color:#98a2b3"></i>
+                    </button>
+                  </div>
+
+                  <div style="display:flex;flex-direction:column;gap:22px;min-width:0">
+                    <sc-for list="{{ groupsA }}" as="g" hint-placeholder-count="3">
+                      <div style="min-width:0">
+                        <div style="display:flex;align-items:center;gap:9px;margin-bottom:10px">
+                          <span style="height:9px;width:9px;flex:none;border-radius:9999px;background: {{ g.color }}"></span>
+                          <h2 style="margin:0;font:600 14px Geist,sans-serif;letter-spacing:-.01em;color:#1c2333">{{ g.name }}</h2>
+                          <span style="border-radius:9999px;background:#f2f4f7;padding:1px 8px;font:500 11.5px Geist Mono,monospace;color:#48526b">{{ g.count }}</span>
+                          <span style="flex:1;height:1px;background:#e7e9ee"></span>
+                          <button type="button" style="flex:none;display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;padding:2px 0;font:500 12px Geist,sans-serif;color:#3641f5"><i data-lucide="plus" width="12" height="12"></i>Agregar</button>
+                        </div>
+                        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+                          <sc-for list="{{ g.items }}" as="c" hint-placeholder-count="2">
+                            <button type="button" onClick="{{ c.onPick }}" style="display:flex;flex-direction:column;gap:0;border-radius:12px;background:#fdfdfe;padding:0;text-align:left;box-shadow:0 2px 6px rgba(15,23,42,.04);border:1px solid {{ c.border }}">
+                              <div style="display:flex;width:100%;align-items:flex-start;justify-content:space-between;gap:8px;padding:13px 14px 0">
+                                <div style="min-width:0">
+                                  <p style="margin:0;font:600 14.5px/1.25 Geist,sans-serif;letter-spacing:-.01em;color:#1c2333;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.name }}</p>
+                                  <p style="margin:3px 0 0;font:400 12.5px Geist,sans-serif;color:#717c93">{{ c.place }}</p>
+                                </div>
+                                <span style="flex:none;font:500 10.5px Geist,sans-serif;letter-spacing:.06em;text-transform:uppercase;color: {{ c.visFg }}">{{ c.visLabel }}</span>
+                              </div>
+                              <div style="width:100%;padding:11px 14px 0">
+                                <div style="display:flex;align-items:center;gap:8px;border-radius:8px;background:#f2f4f7;padding:7px 9px">
+                                  <span style="display:flex;height:24px;width:24px;flex:none;align-items:center;justify-content:center;border-radius:9999px;font:700 10.5px Geist,sans-serif;background: {{ c.leadBg }};color: {{ c.leadFg }}">{{ c.leadInitial }}</span>
+                                  <div style="min-width:0;flex:1">
+                                    <p style="margin:0;font:500 12.5px/1.2 Geist,sans-serif;color:#1c2333;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.leadName }}</p>
+                                    <p style="margin:1px 0 0;font:400 11px/1.2 Geist,sans-serif;color:#48526b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.leadRole }}</p>
+                                  </div>
+                                  <span style="flex:none;font:400 11.5px Geist Mono,monospace;color:#48526b">{{ c.leadPhone }}</span>
+                                </div>
+                              </div>
+                              <div style="display:flex;width:100%;align-items:center;gap:6px;padding:11px 14px 12px">
+                                <span style="display:inline-flex;align-items:center;gap:5px;border-radius:7px;border:1px solid #e7e9ee;background:#fff;padding:5px 9px;font:500 11.5px Geist,sans-serif;color:#344054"><i data-lucide="phone" width="12" height="12"></i>Llamar</span>
+                                <span style="display:inline-flex;align-items:center;gap:5px;border-radius:7px;border:1px solid #e7e9ee;background:#fff;padding:5px 9px;font:500 11.5px Geist,sans-serif;color:#344054"><i data-lucide="message-square" width="12" height="12"></i>WhatsApp</span>
+                                <span style="display:inline-flex;align-items:center;justify-content:center;border-radius:7px;border:1px solid #e7e9ee;background:#fff;padding:5px 7px;color:#344054"><i data-lucide="mail" width="12" height="12"></i></span>
+                                <span style="margin-left:auto;font:400 11px Geist,sans-serif;color:#667085">{{ c.usoLabel }}</span>
+                              </div>
+                            </button>
+                          </sc-for>
+                        </div>
+                      </div>
+                    </sc-for>
+                  </div>
+
+                  <div style="position:sticky;top:0;min-width:0">
+                    <sc-if value="{{ helpA }}" hint-placeholder-val="{{ true }}">
+                      <div style="border-radius:12px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 10px 24px rgba(15,23,42,.08);overflow:hidden">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #e7e9ee;padding:14px 16px">
+                          <h3 style="margin:0;font:600 14px Geist,sans-serif;color:#1c2333">Cómo funciona</h3>
+                          <button type="button" onClick="{{ toggleHelpA }}" style="display:flex;height:28px;width:28px;align-items:center;justify-content:center;border-radius:8px;border:0;background:transparent;color:#717c93"><i data-lucide="x" width="14" height="14"></i></button>
+                        </div>
+                        <div style="padding:16px">
+                          <p style="margin:0 0 16px;font:400 13px/1.6 Geist,sans-serif;color:#48526b;text-wrap:pretty">Tres cosas y ya está. No hace falta saber nada más para usar esta pantalla.</p>
+                          <div style="display:flex;flex-direction:column;gap:14px">
+                            <div style="display:flex;gap:11px">
+                              <span style="display:flex;height:24px;width:24px;flex:none;align-items:center;justify-content:center;border-radius:7px;background:rgba(70,95,255,.1);font:600 11.5px Geist Mono,monospace;color:#3641f5">1</span>
+                              <div><p style="margin:0;font:600 13px Geist,sans-serif;color:#1c2333">Acá anotás a la empresa una sola vez</p><p style="margin:3px 0 0;font:400 12.5px/1.55 Geist,sans-serif;color:#48526b;text-wrap:pretty">Con su teléfono, su correo y quién es el encargado que te atiende.</p></div>
+                            </div>
+                            <div style="display:flex;gap:11px">
+                              <span style="display:flex;height:24px;width:24px;flex:none;align-items:center;justify-content:center;border-radius:7px;background:#ecfdf3;font:600 11.5px Geist Mono,monospace;color:#027a48">2</span>
+                              <div><p style="margin:0;font:600 13px Geist,sans-serif;color:#1c2333">Después la elegís, nunca la escribís</p><p style="margin:3px 0 0;font:400 12.5px/1.55 Geist,sans-serif;color:#48526b;text-wrap:pretty">Al cargar un gasto del vehículo, un embarque o una DUI, la empresa sale de esta lista.</p></div>
+                            </div>
+                            <div style="display:flex;gap:11px">
+                              <span style="display:flex;height:24px;width:24px;flex:none;align-items:center;justify-content:center;border-radius:7px;background:#fff6ed;font:600 11.5px Geist Mono,monospace;color:#c2410c">3</span>
+                              <div><p style="margin:0;font:600 13px Geist,sans-serif;color:#1c2333">Y el historial se arma solo</p><p style="margin:3px 0 0;font:400 12.5px/1.55 Geist,sans-serif;color:#48526b;text-wrap:pretty">Cuánto le pagaste, cuántas DUI movió y en qué embarques estuvo — sin cargar nada extra.</p></div>
+                            </div>
+                          </div>
+                          <div style="margin:18px 0 0;border-top:1px solid #e7e9ee;padding-top:16px;display:flex;flex-direction:column;gap:12px">
+                            <div style="display:flex;gap:10px"><i data-lucide="eye-off" width="15" height="15" style="color:#98a2b3;flex:none;margin-top:2px"></i><p style="margin:0;font:400 12.5px/1.55 Geist,sans-serif;color:#48526b;text-wrap:pretty"><strong style="font-weight:600;color:#1c2333">Privada</strong> la ves solo vos. <strong style="font-weight:600;color:#1c2333">Compartida</strong> la ve y la usa todo el equipo.</p></div>
+                            <div style="display:flex;gap:10px"><i data-lucide="alert-triangle" width="15" height="15" style="color:#dc6803;flex:none;margin-top:2px"></i><p style="margin:0;font:400 12.5px/1.55 Geist,sans-serif;color:#48526b;text-wrap:pretty"><strong style="font-weight:600;color:#1c2333">Mejor desactivar que borrar.</strong> Si borrás, los gastos y embarques que la nombraban quedan sin empresa.</p></div>
+                          </div>
+                        </div>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{ fichaA }}" hint-placeholder-val="{{ false }}">
+                      <div style="border-radius:12px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 10px 24px rgba(15,23,42,.08);overflow:hidden">
+                        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border-bottom:1px solid #e7e9ee;padding:14px 16px">
+                          <div style="min-width:0">
+                            <p style="margin:0;font:600 15px/1.25 Geist,sans-serif;color:#1c2333">{{ selA.name }}</p>
+                            <p style="margin:4px 0 0;font:400 12.5px Geist,sans-serif;color:#717c93">{{ selA.relLabel }} · {{ selA.place }}</p>
+                          </div>
+                          <button type="button" onClick="{{ closeFichaA }}" style="display:flex;height:28px;width:28px;flex:none;align-items:center;justify-content:center;border-radius:8px;border:0;background:transparent;color:#717c93"><i data-lucide="x" width="14" height="14"></i></button>
+                        </div>
+                        <div style="padding:16px;display:flex;flex-direction:column;gap:16px">
+                          <div style="display:flex;gap:7px">
+                            <span style="flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:8px;border:1px solid #465fff;background:#465fff;padding:8px;font:500 12.5px Geist,sans-serif;color:#fff"><i data-lucide="phone" width="13" height="13"></i>Llamar</span>
+                            <span style="flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:8px;border:1px solid #e7e9ee;background:#fff;padding:8px;font:500 12.5px Geist,sans-serif;color:#344054"><i data-lucide="message-square" width="13" height="13"></i>WhatsApp</span>
+                            <span style="flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid #e7e9ee;background:#fff;padding:8px 10px;color:#344054"><i data-lucide="mail" width="13" height="13"></i></span>
+                          </div>
+                          <div style="display:flex;flex-direction:column;gap:8px">
+                            <p style="margin:0;font:600 11px Geist,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#667085">Datos</p>
+                            <div style="display:grid;grid-template-columns:78px minmax(0,1fr);row-gap:6px;column-gap:10px;font-family:Geist,sans-serif;font-size:12.5px">
+                              <span style="color:#667085">Teléfono</span><span style="font-family:Geist Mono,monospace;color:#1c2333">{{ selA.phone }}</span>
+                              <span style="color:#667085">Correo</span><span style="color:#1c2333;overflow:hidden;text-overflow:ellipsis">{{ selA.email }}</span>
+                              <span style="color:#667085">Dirección</span><span style="color:#48526b">{{ selA.addr }}</span>
+                            </div>
+                          </div>
+                          <div style="display:flex;flex-direction:column;gap:8px">
+                            <p style="margin:0;font:600 11px Geist,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#667085">Encargados · {{ selA.peopleCount }}</p>
+                            <sc-for list="{{ selA.people }}" as="p" hint-placeholder-count="2">
+                              <div style="display:flex;align-items:center;gap:9px;border-radius:9px;border:1px solid #e7e9ee;background:#fff;padding:8px 10px">
+                                <span style="display:flex;height:26px;width:26px;flex:none;align-items:center;justify-content:center;border-radius:9999px;background:#f2f4f7;font:700 11px Geist,sans-serif;color:#48526b">{{ p.initial }}</span>
+                                <div style="min-width:0;flex:1"><p style="margin:0;font:500 12.5px/1.2 Geist,sans-serif;color:#1c2333">{{ p.n }}</p><p style="margin:1px 0 0;font:400 11px/1.2 Geist,sans-serif;color:#717c93">{{ p.p }}</p></div>
+                                <span style="flex:none;font:400 11px Geist Mono,monospace;color:#48526b">{{ p.ph }}</span>
+                              </div>
+                            </sc-for>
+                          </div>
+                          <div style="display:flex;flex-direction:column;gap:8px;border-top:1px solid #e7e9ee;padding-top:14px">
+                            <p style="margin:0;font:600 11px Geist,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#667085">Dónde aparece</p>
+                            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px">
+                              <div style="border-radius:9px;border:1px solid #e7e9ee;background:#fff;padding:9px 10px"><p style="margin:0;font:600 17px Geist Mono,monospace;color:#1c2333">{{ selA.uEmb }}</p><p style="margin:1px 0 0;font:400 11px Geist,sans-serif;color:#717c93">embarques</p></div>
+                              <div style="border-radius:9px;border:1px solid #e7e9ee;background:#fff;padding:9px 10px"><p style="margin:0;font:600 17px Geist Mono,monospace;color:#1c2333">{{ selA.uDui }}</p><p style="margin:1px 0 0;font:400 11px Geist,sans-serif;color:#717c93">DUI</p></div>
+                              <div style="border-radius:9px;border:1px solid #e7e9ee;background:#fff;padding:9px 10px"><p style="margin:0;font:600 17px Geist Mono,monospace;color:#1c2333">{{ selA.uGas }}</p><p style="margin:1px 0 0;font:400 11px Geist,sans-serif;color:#717c93">gastos</p></div>
+                            </div>
+                          </div>
+                          <div style="display:flex;gap:7px;border-top:1px solid #e7e9ee;padding-top:14px">
+                            <span style="flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:8px;border:1px solid #e7e9ee;background:#fff;padding:7px;font:500 12.5px Geist,sans-serif;color:#344054"><i data-lucide="pencil" width="13" height="13"></i>Editar</span>
+                            <span style="flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:8px;border:1px solid #e7e9ee;background:#fff;padding:7px;font:500 12.5px Geist,sans-serif;color:#344054"><i data-lucide="user-plus" width="13" height="13"></i>Sumar encargado</span>
+                          </div>
+                        </div>
+                      </div>
+                    </sc-if>
+                  </div>
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dv-opt" id="1b">
+      <div class="dv-olabel"><span class="dv-oid">1b</span>Lista + ficha fija — rubros plegables a la izquierda, la empresa entera siempre a la derecha</div>
+      <div class="dv-card" style="width:1640px">
+        <div style="display:flex;min-height:900px;background:#f7f8fa">
+
+          <aside style="width:240px;flex:none;display:flex;flex-direction:column;background:#fdfdfe;border-right:1px solid #e7e9ee">
+            <div style="display:flex;padding:32px 20px"><img src="assets/logo-text.png" alt="Importadora" style="display:block;margin:0 auto;width:150px;height:auto"></div>
+            <nav style="flex:1;padding:0 20px 32px">
+              <button type="button" style="margin-bottom:24px;display:flex;width:100%;align-items:center;justify-content:center;gap:8px;border-radius:8px;border:1px solid #e7e9ee;background:#fff;padding:8px 12px;font:500 12px Geist,sans-serif;color:#48526b"><i data-lucide="refresh-cw" width="14" height="14"></i>Dueño</button>
+              <a href="#1b" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-bottom:24px;border-radius:8px;background:#465fff;border:1px solid #465fff;padding:8px 16px;font:500 14px Geist,sans-serif;color:#fff;box-shadow:0 2px 6px rgba(15,23,42,.04)"><i data-lucide="plus" width="16" height="16"></i>Nueva cotización</a>
+              <p style="margin:0 0 16px;font:400 12px/20px Geist,sans-serif;text-transform:uppercase;color:#717c93">Comunicación</p>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:16px">
+                <a href="#1b" class="nav-a"><i data-lucide="message-circle" width="20" height="20"></i>Chat</a>
+              </div>
+              <p style="margin:0 0 16px;font:400 12px/20px Geist,sans-serif;text-transform:uppercase;color:#717c93">Panel</p>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:16px">
+                <a href="#1b" class="nav-a"><i data-lucide="layout-dashboard" width="20" height="20"></i>Inicio</a>
+                <a href="#1b" class="nav-a"><i data-lucide="users" width="20" height="20"></i>Leads</a>
+                <a href="#1b" class="nav-a"><i data-lucide="library" width="20" height="20"></i>Vehículos<i data-lucide="chevron-down" width="16" height="16" style="margin-left:auto"></i></a>
+                <a href="#1b" class="nav-a"><i data-lucide="calculator" width="20" height="20"></i>Cotizaciones</a>
+                <a href="#1b" class="nav-a"><i data-lucide="calendar-days" width="20" height="20"></i>Agenda</a>
+                <a href="#1b" class="nav-a"><i data-lucide="wallet" width="20" height="20"></i>Finanzas</a>
+                <a href="#1b" class="nav-a"><i data-lucide="history" width="20" height="20"></i>Actividad</a>
+                <a href="#1b" class="nav-a nav-on"><i data-lucide="settings" width="20" height="20"></i>Configuración</a>
+              </div>
+              <p style="margin:0 0 16px;font:400 12px/20px Geist,sans-serif;text-transform:uppercase;color:#717c93">Logística</p>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <a href="#1b" class="nav-a"><i data-lucide="truck" width="20" height="20"></i>Logística</a>
+              </div>
+            </nav>
+            <div style="border-top:1px solid #e7e9ee;padding:12px">
+              <div style="display:flex;align-items:center;gap:12px;padding:8px">
+                <span style="display:flex;height:32px;width:32px;flex:none;align-items:center;justify-content:center;border-radius:9999px;background:rgba(70,95,255,.12);font:700 12px Geist,sans-serif;color:#3641f5">O</span>
+                <div style="min-width:0"><p style="margin:0;font:500 14px Geist,sans-serif;color:#1c2333">Owner Demo</p><p style="margin:0;font:400 12px Geist,sans-serif;color:#717c93">Dueño</p></div>
+              </div>
+            </div>
+          </aside>
+
+          <div style="display:flex;min-width:0;flex:1;flex-direction:column">
+            <header style="display:flex;height:64px;flex:none;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #e7e9ee;background:#fdfdfe;padding:0 24px">
+              <div style="display:flex;align-items:center;gap:12px">
+                <span style="display:flex;height:36px;width:36px;align-items:center;justify-content:center;border-radius:8px;color:#48526b"><i data-lucide="panel-left-close" width="18" height="18"></i></span>
+                <p style="margin:0;font:500 14px Geist,sans-serif;color:#1c2333">Hola, Owner Demo 👋</p>
+                <div style="display:flex;align-items:center;gap:8px;border-radius:9999px;border:1px solid #e7e9ee;background:#fff;padding:5px 12px;font:500 12px Geist,sans-serif;color:#48526b"><span style="height:6px;width:6px;border-radius:9999px;background:#027a48"></span>Oficial 6,96 · Paralelo 10,80</div>
+              </div>
+              <div style="display:flex;flex:none;align-items:center;gap:8px">
+                <span style="display:flex;height:36px;width:36px;align-items:center;justify-content:center;border-radius:8px;color:#48526b"><i data-lucide="search" width="18" height="18"></i></span>
+                <span style="display:flex;height:36px;width:36px;align-items:center;justify-content:center;border-radius:8px;color:#48526b"><i data-lucide="bell" width="18" height="18"></i></span>
+                <div style="display:flex;height:44px;align-items:center;gap:8px;border-radius:9999px;border:1px solid #d3d7e0;background:#fdfdfe;padding:4px 14px 4px 8px">
+                  <span style="display:flex;height:28px;width:28px;align-items:center;justify-content:center;border-radius:9999px;background:rgba(70,95,255,.12);font:700 12px Geist,sans-serif;color:#3641f5">O</span>
+                  <span style="font:500 14px Geist,sans-serif;color:#1c2333">Owner</span>
+                </div>
+              </div>
+            </header>
+
+            <main style="flex:1;padding:24px">
+              <div style="display:flex;flex-direction:column;gap:22px;border-radius:8px;background:#fafbfc;padding:40px 32px">
+
+                <a href="#1b" style="display:inline-flex;align-items:center;gap:6px;font:400 14px Geist,sans-serif;color:#48526b;align-self:flex-start"><span aria-hidden="true">←</span> Configuración</a>
+
+                <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+                  <div>
+                    <p style="margin:0 0 8px;font:600 12px Geist,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#465fff">Configuración</p>
+                    <h1 style="margin:0;font:700 30px/1 Geist,sans-serif;letter-spacing:-.02em;color:#1c2333">Contactos</h1>
+                    <p style="margin:12px 0 0;max-width:620px;font:400 14px/1.55 Geist,sans-serif;color:#48526b;text-wrap:pretty">Elegí una empresa de la izquierda y tenés todo de ella a la derecha: teléfono, encargados y dónde se la usó.</p>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <button type="button" onClick="{{ toggleHelpB }}" style="display:inline-flex;align-items:center;gap:8px;border-radius:8px;border:1px solid #e7e9ee;background:#fff;padding:8px 16px;font:500 14px Geist,sans-serif;color:#344054"><i data-lucide="help-circle" width="15" height="15"></i>¿Cómo funciona?</button>
+                    <button type="button" style="display:inline-flex;align-items:center;gap:8px;border-radius:8px;border:1px solid #465fff;background:#465fff;padding:8px 16px;font:500 14px Geist,sans-serif;color:#fff"><i data-lucide="plus" width="15" height="15"></i>Nueva empresa</button>
+                  </div>
+                </div>
+
+                <div style="display:grid;grid-template-columns:400px minmax(0,1fr);gap:20px;align-items:start">
+
+                  <div style="border-radius:12px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04);overflow:hidden">
+                    <div style="border-bottom:1px solid #e7e9ee;padding:12px">
+                      <div style="display:flex;align-items:center;gap:9px;border-radius:9px;border:1px solid #e7e9ee;background:#fff;padding:8px 11px">
+                        <i data-lucide="search" width="15" height="15" style="color:#98a2b3;flex:none"></i>
+                        <input type="text" value="{{ qB }}" onInput="{{ onSearchB }}" placeholder="Empresa, ciudad, teléfono, encargado…" style="flex:1;min-width:0;border:0;background:transparent;outline:none;font:400 13.5px Geist,sans-serif;color:#1c2333">
+                      </div>
+                      <p style="margin:9px 2px 0;font:400 11.5px Geist,sans-serif;color:#667085">{{ countLabelB }}</p>
+                    </div>
+                    <div>
+                      <sc-for list="{{ groupsB }}" as="g" hint-placeholder-count="6">
+                        <div>
+                          <div style="display:flex;align-items:center;gap:8px;background:#f2f4f7;padding:7px 13px;border-bottom:1px solid #e7e9ee">
+                            <span style="height:8px;width:8px;flex:none;border-radius:9999px;background: {{ g.color }}"></span>
+                            <span style="flex:1;font:600 12px Geist,sans-serif;letter-spacing:.02em;color:#344054">{{ g.name }}</span>
+                            <span style="font:500 11px Geist Mono,monospace;color:#717c93">{{ g.count }}</span>
+                          </div>
+                          <sc-for list="{{ g.items }}" as="c" hint-placeholder-count="2">
+                            <button type="button" onClick="{{ c.onPick }}" style="display:flex;width:100%;align-items:center;gap:11px;border:0;border-bottom:1px solid #f2f4f7;padding:10px 13px;text-align:left;background: {{ c.rowBg }}">
+                              <span style="display:flex;height:30px;width:30px;flex:none;align-items:center;justify-content:center;border-radius:9px;font:700 11.5px Geist,sans-serif;background: {{ c.leadBg }};color: {{ c.leadFg }}">{{ c.initial }}</span>
+                              <div style="min-width:0;flex:1">
+                                <p style="margin:0;font:500 13.5px/1.25 Geist,sans-serif;color:#1c2333;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.name }}</p>
+                                <p style="margin:2px 0 0;font:400 11.5px/1.2 Geist,sans-serif;color:#717c93;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.sub }}</p>
+                              </div>
+                              <i data-lucide="chevron-right" width="15" height="15" style="color:#c3c9d4;flex:none"></i>
+                            </button>
+                          </sc-for>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </div>
+
+                  <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+                    <sc-if value="{{ helpB }}" hint-placeholder-val="{{ false }}">
+                      <div style="display:flex;gap:14px;border-radius:12px;border:1px solid rgba(70,95,255,.3);background:rgba(70,95,255,.05);padding:16px 18px">
+                        <i data-lucide="help-circle" width="18" height="18" style="color:#3641f5;flex:none;margin-top:1px"></i>
+                        <div style="min-width:0;flex:1">
+                          <p style="margin:0;font:600 13.5px Geist,sans-serif;color:#1c2333">Se anota una vez acá, se elige en la operación, y el historial se arma solo.</p>
+                          <p style="margin:5px 0 0;font:400 12.5px/1.6 Geist,sans-serif;color:#48526b;text-wrap:pretty">Al cargar un gasto, un embarque o una DUI, la empresa sale de esta lista — nunca se escribe a mano. <strong style="font-weight:600;color:#1c2333">Privada</strong> la ves solo vos; <strong style="font-weight:600;color:#1c2333">compartida</strong> la usa todo el equipo. Y conviene desactivar antes que borrar: al borrar, lo que la nombraba queda sin empresa.</p>
+                        </div>
+                        <button type="button" onClick="{{ toggleHelpB }}" style="display:flex;height:26px;width:26px;flex:none;align-items:center;justify-content:center;border-radius:7px;border:0;background:transparent;color:#717c93"><i data-lucide="x" width="14" height="14"></i></button>
+                      </div>
+                    </sc-if>
+
+                    <div style="border-radius:12px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04);overflow:hidden">
+                      <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:14px;border-bottom:1px solid #e7e9ee;padding:18px 20px">
+                        <div style="min-width:0">
+                          <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
+                            <h2 style="margin:0;font:600 21px/1.2 Geist,sans-serif;letter-spacing:-.015em;color:#1c2333">{{ selB.name }}</h2>
+                            <span style="border-radius:9999px;padding:2px 9px;font:500 11.5px Geist,sans-serif;background: {{ selB.catBg }};border:1px solid {{ selB.catColor }};color: {{ selB.catColor }}">{{ selB.catName }}</span>
+                            <span style="border-radius:9999px;border:1px solid #e4e7ec;padding:2px 9px;font:500 11.5px Geist,sans-serif;color:#344054">{{ selB.relLabel }}</span>
+                            <span style="border-radius:9999px;padding:2px 9px;font:500 11.5px Geist,sans-serif;background: {{ selB.visBg }};border:1px solid {{ selB.visBorder }};color: {{ selB.visFg }}">{{ selB.visLabel }}</span>
+                          </div>
+                          <p style="margin:8px 0 0;font:400 13.5px Geist,sans-serif;color:#48526b">{{ selB.addr }} · {{ selB.place }}</p>
+                        </div>
+                        <div style="display:flex;flex:none;gap:7px">
+                          <span style="display:inline-flex;align-items:center;gap:6px;border-radius:8px;border:1px solid #e7e9ee;background:#fff;padding:7px 12px;font:500 12.5px Geist,sans-serif;color:#344054"><i data-lucide="pencil" width="13" height="13"></i>Editar</span>
+                          <span style="display:inline-flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid #e7e9ee;background:#fff;padding:7px 9px;color:#344054"><i data-lucide="more-horizontal" width="14" height="14"></i></span>
+                        </div>
+                      </div>
+
+                      <div style="display:flex;gap:9px;border-bottom:1px solid #e7e9ee;padding:14px 20px">
+                        <span style="display:inline-flex;align-items:center;gap:7px;border-radius:9px;border:1px solid #465fff;background:#465fff;padding:9px 16px;font:500 13.5px Geist,sans-serif;color:#fff"><i data-lucide="phone" width="14" height="14"></i>{{ selB.phone }}</span>
+                        <span style="display:inline-flex;align-items:center;gap:7px;border-radius:9px;border:1px solid #e7e9ee;background:#fff;padding:9px 16px;font:500 13.5px Geist,sans-serif;color:#344054"><i data-lucide="message-square" width="14" height="14"></i>WhatsApp</span>
+                        <span style="display:inline-flex;align-items:center;gap:7px;border-radius:9px;border:1px solid #e7e9ee;background:#fff;padding:9px 16px;font:500 13.5px Geist,sans-serif;color:#344054"><i data-lucide="mail" width="14" height="14"></i>{{ selB.email }}</span>
+                        <span style="margin-left:auto;display:inline-flex;align-items:center;gap:7px;border-radius:9px;border:1px solid #e7e9ee;background:#fff;padding:9px 12px;font:500 13.5px Geist,sans-serif;color:#344054"><i data-lucide="copy" width="14" height="14"></i>Copiar datos</span>
+                      </div>
+
+                      <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0">
+                        <div style="border-right:1px solid #e7e9ee;padding:18px 20px">
+                          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
+                            <p style="margin:0;font:600 11px Geist,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#667085">Encargados · {{ selB.peopleCount }}</p>
+                            <button type="button" style="display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;padding:0;font:500 12px Geist,sans-serif;color:#3641f5"><i data-lucide="user-plus" width="13" height="13"></i>Sumar</button>
+                          </div>
+                          <div style="display:flex;flex-direction:column;gap:9px">
+                            <sc-for list="{{ selB.people }}" as="p" hint-placeholder-count="2">
+                              <div style="display:flex;align-items:center;gap:11px;border-radius:10px;border:1px solid #e7e9ee;background:#fff;padding:10px 12px">
+                                <span style="display:flex;height:32px;width:32px;flex:none;align-items:center;justify-content:center;border-radius:9999px;background:#f2f4f7;font:700 12px Geist,sans-serif;color:#48526b">{{ p.initial }}</span>
+                                <div style="min-width:0;flex:1">
+                                  <p style="margin:0;font:500 13.5px/1.25 Geist,sans-serif;color:#1c2333">{{ p.n }}</p>
+                                  <p style="margin:2px 0 0;font:400 11.5px/1.3 Geist,sans-serif;color:#717c93">{{ p.p }} · {{ p.ph }}</p>
+                                </div>
+                                <span style="flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;border:1px solid #e7e9ee;background:#fff;padding:5px 7px;color:#344054"><i data-lucide="phone" width="12" height="12"></i></span>
+                                <span style="flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;border:1px solid #e7e9ee;background:#fff;padding:5px 7px;color:#344054"><i data-lucide="message-square" width="12" height="12"></i></span>
+                              </div>
+                            </sc-for>
+                            <sc-if value="{{ selB.noPeople }}" hint-placeholder-val="{{ false }}">
+                              <div style="border-radius:10px;border:1px dashed #d3d7e0;padding:20px;text-align:center">
+                                <p style="margin:0;font:400 12.5px Geist,sans-serif;color:#717c93">Todavía no anotaste a nadie de esta empresa.</p>
+                                <button type="button" style="margin-top:9px;display:inline-flex;align-items:center;gap:6px;border-radius:8px;border:1px solid #e7e9ee;background:#fff;padding:6px 12px;font:500 12.5px Geist,sans-serif;color:#344054"><i data-lucide="user-plus" width="13" height="13"></i>Sumar encargado</button>
+                              </div>
+                            </sc-if>
+                          </div>
+                        </div>
+
+                        <div style="padding:18px 20px">
+                          <p style="margin:0 0 12px;font:600 11px Geist,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#667085">Dónde aparece</p>
+                          <div style="display:flex;flex-direction:column;gap:8px">
+                            <div style="display:flex;align-items:center;gap:11px;border-radius:10px;border:1px solid #e7e9ee;background:#fff;padding:11px 13px">
+                              <i data-lucide="ship" width="16" height="16" style="color:#465fff;flex:none"></i>
+                              <span style="flex:1;font:400 13px Geist,sans-serif;color:#48526b">Embarques</span>
+                              <span style="font:600 16px Geist Mono,monospace;color:#1c2333">{{ selB.uEmb }}</span>
+                              <i data-lucide="chevron-right" width="15" height="15" style="color:#c3c9d4"></i>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:11px;border-radius:10px;border:1px solid #e7e9ee;background:#fff;padding:11px 13px">
+                              <i data-lucide="file-text" width="16" height="16" style="color:#7c3aed;flex:none"></i>
+                              <span style="flex:1;font:400 13px Geist,sans-serif;color:#48526b">Declaraciones de aduana</span>
+                              <span style="font:600 16px Geist Mono,monospace;color:#1c2333">{{ selB.uDui }}</span>
+                              <i data-lucide="chevron-right" width="15" height="15" style="color:#c3c9d4"></i>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:11px;border-radius:10px;border:1px solid #e7e9ee;background:#fff;padding:11px 13px">
+                              <i data-lucide="receipt" width="16" height="16" style="color:#d97706;flex:none"></i>
+                              <span style="flex:1;font:400 13px Geist,sans-serif;color:#48526b">Gastos de vehículos</span>
+                              <span style="font:600 16px Geist Mono,monospace;color:#1c2333">{{ selB.uGas }}</span>
+                              <i data-lucide="chevron-right" width="15" height="15" style="color:#c3c9d4"></i>
+                            </div>
+                          </div>
+                          <div style="margin-top:14px;border-top:1px solid #e7e9ee;padding-top:14px">
+                            <p style="margin:0 0 7px;font:600 11px Geist,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#667085">Nota interna</p>
+                            <p style="margin:0;font:400 13px/1.6 Geist,sans-serif;color:#48526b;text-wrap:pretty">{{ selB.notes }}</p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <p class="dv-next">Probá: «quedate con <span class="dv-oid">1b</span> pero con las tarjetas de <span class="dv-oid">1a</span> en la lista» · «en <span class="dv-oid">1a</span> quiero ver la ficha y la guía al mismo tiempo» · «sumá el alta de empresa a <span class="dv-oid">1b</span>». Las dos son navegables: buscá, cambiá de rubro, tocá una empresa y abrí «¿Cómo funciona?».</p>
+</section>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1760,&quot;height&quot;:1120}}">
+const CATS = [
+  { id: 'nav', name: 'Naviera', color: '#2563eb' },
+  { id: 'desp', name: 'Despachante', color: '#7c3aed' },
+  { id: 'taller', name: 'Chapería / taller', color: '#d97706' },
+  { id: 'grua', name: 'Grúa / transporte', color: '#059669' },
+  { id: 'wh', name: 'Warehouse / patio', color: '#0891b2' },
+  { id: 'sub', name: 'Subasta', color: '#dc2626' },
+]
+
+const REL = { company: 'Empresa', intermediary: 'Intermediario', both: 'Empresa e intermediario' }
+
+const EMPRESAS = [
+  { id: 'e1', cat: 'nav', name: 'Mediterranean Shipping Company', rel: 'company', city: 'Iquique', country: 'Chile', addr: 'Av. Arturo Prat 1250, of. 802', phone: '+56 57 241 5500', email: 'ops.iquique@mscbo.example', vis: 'shared', notes: 'Naviera principal. Zarpes semanales desde Long Beach.', uEmb: 8, uDui: 0, uGas: 3,
+    people: [
+      { n: 'Rodrigo Alcayaga', p: 'Ejecutivo de cuenta', ph: '+56 9 7766 1100' },
+      { n: 'Camila Fuentes', p: 'Documentación', ph: '+56 9 7766 1101' },
+    ] },
+  { id: 'e2', cat: 'nav', name: 'Hapag-Lloyd Chile', rel: 'company', city: 'Valparaíso', country: 'Chile', addr: 'Blanco 1199, piso 5', phone: '+56 32 227 8800', email: 'chile@hapag.example', vis: 'shared', notes: 'Alternativa cuando MSC no tiene espacio. Un poco más cara.', uEmb: 2, uDui: 0, uGas: 0, people: [] },
+  { id: 'e3', cat: 'desp', name: 'Aduanera del Sur SRL', rel: 'intermediary', city: 'Santa Cruz', country: 'Bolivia', addr: 'Av. Cristóbal de Mendoza 245', phone: '+591 3 355 8890', email: 'tramites@aduanerasur.example', vis: 'shared', notes: 'Despachante de cabecera. Maneja el 80% de las DUI.', uEmb: 0, uDui: 11, uGas: 11,
+    people: [
+      { n: 'Javier Montaño', p: 'Despachante titular', ph: '+591 7 1234 5566' },
+      { n: 'Nadia Roca', p: 'Asistente de trámites', ph: '+591 7 1234 5567' },
+    ] },
+  { id: 'e4', cat: 'desp', name: 'Despachos Andinos', rel: 'intermediary', city: 'La Paz', country: 'Bolivia', addr: 'Calle Loayza 233, of. 12', phone: '+591 2 231 4477', email: 'info@andinos.example', vis: 'shared', notes: 'Se usa para lo que entra por Arica.', uEmb: 0, uDui: 3, uGas: 3, people: [] },
+  { id: 'e5', cat: 'taller', name: 'Chapería Iquique Norte', rel: 'both', city: 'Iquique', country: 'Chile', addr: 'Manzana 12, sitio 4, ZOFRI', phone: '+56 9 8877 2211', email: 'taller@chnorte.example', vis: 'private', notes: 'Chapería propia asociada. Es donde se repara antes de cruzar la frontera.', uEmb: 0, uDui: 0, uGas: 14,
+    people: [{ n: 'Luis Paredes', p: 'Jefe de taller', ph: '+56 9 5544 8877' }] },
+  { id: 'e6', cat: 'taller', name: 'Detailing Premium SCZ', rel: 'company', city: 'Santa Cruz', country: 'Bolivia', addr: 'Av. Roca y Coronado 780', phone: '+591 3 344 9911', email: 'hola@detailingscz.example', vis: 'private', notes: 'Alistamiento final antes de entregar: limpieza, pulido, detalles.', uEmb: 0, uDui: 0, uGas: 6,
+    people: [{ n: 'Gabriela Áñez', p: 'Encargada', ph: '+591 7 5566 3344' }] },
+  { id: 'e7', cat: 'grua', name: 'Grúas Pacífico', rel: 'company', city: 'Long Beach', country: 'Estados Unidos', addr: '1440 W Anaheim St', phone: '+1 562 555 0142', email: 'dispatch@gpacific.example', vis: 'shared', notes: 'Retiro desde subastas de California al warehouse.', uEmb: 0, uDui: 0, uGas: 22,
+    people: [{ n: 'Mike Donnelly', p: 'Dispatcher', ph: '+1 562 555 0143' }] },
+  { id: 'e8', cat: 'grua', name: 'Southeast Auto Transport', rel: 'company', city: 'Savannah', country: 'Estados Unidos', addr: '210 Bourne Ave', phone: '+1 912 555 0188', email: 'ops@seat.example', vis: 'shared', notes: 'Grúa para las subastas de la costa este.', uEmb: 0, uDui: 0, uGas: 9, people: [] },
+  { id: 'e9', cat: 'grua', name: 'Transportes Altiplano', rel: 'both', city: 'Oruro', country: 'Bolivia', addr: 'Av. 6 de Octubre 1890', phone: '+591 2 527 3344', email: 'cargas@altiplano.example', vis: 'shared', notes: 'Tramo terrestre Iquique–Santa Cruz. Trabaja con plataforma para 3 unidades.', uEmb: 4, uDui: 0, uGas: 12,
+    people: [{ n: 'Freddy Mamani', p: 'Dueño', ph: '+591 7 3344 2211' }] },
+  { id: 'e10', cat: 'wh', name: 'ZOFRI Warehouse 214', rel: 'company', city: 'Iquique', country: 'Chile', addr: 'Recinto ZOFRI, galpón 214', phone: '+56 57 240 1122', email: 'bodega214@zofri.example', vis: 'shared', notes: 'Patio de consolidación. Cobra por día de estadía.', uEmb: 0, uDui: 0, uGas: 17,
+    people: [{ n: 'Paola Vega', p: 'Encargada de bodega', ph: '+56 9 3322 7788' }] },
+  { id: 'e11', cat: 'sub', name: 'Copart Inc.', rel: 'company', city: 'Dallas', country: 'Estados Unidos', addr: '14185 Dallas Pkwy, Suite 300', phone: '+1 972 555 0100', email: 'support@copart.example', vis: 'shared', notes: 'Casa de subasta. La mayoría del inventario sale de acá.', uEmb: 0, uDui: 0, uGas: 0, people: [] },
+  { id: 'e12', cat: 'sub', name: 'IAAI', rel: 'company', city: 'Westchester', country: 'Estados Unidos', addr: '2 Westbrook Corporate Ctr', phone: '+1 708 555 0155', email: 'support@iaai.example', vis: 'shared', notes: 'Segunda casa de subasta.', uEmb: 0, uDui: 0, uGas: 0, people: [] },
+]
+
+function catOf(id) {
+  return CATS.find((c) => c.id === id) || { id: '', name: 'Sin rubro', color: '#94a3b8' }
+}
+
+function initials(name) {
+  const parts = String(name).trim().split(/\s+/)
+  const a = parts[0] ? parts[0][0] : '?'
+  const b = parts.length > 1 ? parts[parts.length - 1][0] : ''
+  return (a + b).toUpperCase()
+}
+
+function matches(e, q) {
+  if (!q) { return true }
+  const hay = [e.name, e.city, e.country, e.phone, e.email, e.addr, catOf(e.cat).name]
+    .concat(e.people.map((p) => p.n + ' ' + p.p))
+    .join(' ')
+    .toLowerCase()
+  return hay.includes(q.trim().toLowerCase())
+}
+
+class Component extends DCLogic {
+  state = { catA: 'all', qA: '', selA: 'e1', helpA: true, qB: '', selB: 'e3', helpB: false }
+
+  componentDidMount() { this.drawIcons() }
+  componentDidUpdate() { this.drawIcons() }
+
+  drawIcons() {
+    if (window.lucide && window.lucide.createIcons) {
+      try { window.lucide.createIcons() } catch (e) { /* noop */ }
+    }
+  }
+
+  usoLabel(e) {
+    const bits = []
+    if (e.uEmb) { bits.push(e.uEmb + ' embarque' + (e.uEmb === 1 ? '' : 's')) }
+    if (e.uDui) { bits.push(e.uDui + ' DUI') }
+    if (e.uGas) { bits.push(e.uGas + ' gasto' + (e.uGas === 1 ? '' : 's')) }
+    return bits.length ? bits.join(' · ') : 'Sin uso todavía'
+  }
+
+  decorate(e) {
+    const c = catOf(e.cat)
+    const lead = e.people[0] || null
+    return {
+      id: e.id,
+      name: e.name,
+      place: e.city + ', ' + e.country,
+      sub: c.name + ' · ' + e.city + ' · ' + e.phone,
+      initial: initials(e.name),
+      catName: c.name,
+      catColor: c.color,
+      catBg: c.color + '1f',
+      relLabel: REL[e.rel] || 'Empresa',
+      phone: e.phone,
+      email: e.email,
+      addr: e.addr,
+      notes: e.notes,
+      leadName: lead ? lead.n : 'Sin encargado anotado',
+      leadRole: lead ? lead.p : 'Sumá a quien te atiende',
+      leadPhone: lead ? lead.ph : '—',
+      leadInitial: lead ? initials(lead.n) : '+',
+      leadBg: lead ? c.color + '1f' : '#f2f4f7',
+      leadFg: lead ? c.color : '#48526b',
+      visLabel: e.vis === 'private' ? 'Privada' : 'Compartida',
+      // Compartida es el estado por defecto: va sin color, como manda la regla
+      // de badges del proyecto (si todo es verde, el verde no dice nada).
+      visFg: e.vis === 'private' ? '#a15d05' : '#48526b',
+      visBg: e.vis === 'private' ? '#fffaeb' : '#f2f4f7',
+      visBorder: e.vis === 'private' ? 'rgba(161,93,5,.4)' : '#e4e7ec',
+      usoLabel: this.usoLabel(e),
+      uEmb: e.uEmb,
+      uDui: e.uDui,
+      uGas: e.uGas,
+      peopleCount: e.people.length,
+      noPeople: e.people.length === 0,
+      people: e.people.map((p) => ({ n: p.n, p: p.p, ph: p.ph, initial: initials(p.n) })),
+    }
+  }
+
+  groupFor(rows, pick, selectedId) {
+    return CATS.map((c) => {
+      const items = rows.filter((e) => e.cat === c.id)
+      return {
+        id: c.id,
+        name: c.name,
+        color: c.color,
+        count: items.length,
+        items: items.map((e) => {
+          const d = this.decorate(e)
+          d.onPick = () => pick(e.id)
+          d.border = selectedId === e.id ? '#465fff' : '#e7e9ee'
+          d.rowBg = selectedId === e.id ? '#ecf3ff' : 'transparent'
+          return d
+        }),
+      }
+    }).filter((g) => g.count > 0)
+  }
+
+  renderVals() {
+    const s = this.state
+
+    // ── 1a ─────────────────────────────────────────────────────────────────
+    const foundA = EMPRESAS.filter((e) => matches(e, s.qA))
+    const shownA = foundA.filter((e) => s.catA === 'all' || e.cat === s.catA)
+    const pickA = (id) => this.setState({ selA: id, helpA: false })
+
+    const railA = [{ id: 'all', name: 'Todos los rubros', color: '#98a2b3', count: foundA.length }]
+      .concat(CATS.map((c) => ({ id: c.id, name: c.name, color: c.color, count: foundA.filter((e) => e.cat === c.id).length })))
+      .map((r) => {
+        const on = s.catA === r.id
+        return {
+          name: r.name,
+          count: r.count,
+          dot: r.color,
+          bg: on ? '#ecf3ff' : 'transparent',
+          fg: on ? '#2a31d8' : '#48526b',
+          weight: on ? '600' : '400',
+          countFg: on ? '#3641f5' : '#667085',
+          onPick: () => this.setState({ catA: r.id }),
+        }
+      })
+
+    const selEmpA = EMPRESAS.find((e) => e.id === s.selA) || EMPRESAS[0]
+
+    // ── 1b ─────────────────────────────────────────────────────────────────
+    const foundB = EMPRESAS.filter((e) => matches(e, s.qB))
+    const selEmpB = EMPRESAS.find((e) => e.id === s.selB) || foundB[0] || EMPRESAS[0]
+
+    return {
+      qA: s.qA,
+      onSearchA: (ev) => this.setState({ qA: ev.target.value }),
+      countLabelA: shownA.length + ' de ' + EMPRESAS.length + ' empresas · 9 encargados',
+      railA,
+      groupsA: this.groupFor(shownA, pickA, s.selA),
+      helpA: s.helpA,
+      fichaA: !s.helpA,
+      selA: this.decorate(selEmpA),
+      toggleHelpA: () => this.setState({ helpA: !s.helpA }),
+      closeFichaA: () => this.setState({ helpA: true }),
+
+      qB: s.qB,
+      onSearchB: (ev) => this.setState({ qB: ev.target.value }),
+      countLabelB: foundB.length === EMPRESAS.length
+        ? EMPRESAS.length + ' empresas en 6 rubros'
+        : foundB.length + ' de ' + EMPRESAS.length + ' empresas',
+      groupsB: this.groupFor(foundB, (id) => this.setState({ selB: id }), s.selB),
+      selB: this.decorate(selEmpB),
+      helpB: s.helpB,
+      toggleHelpB: () => this.setState({ helpB: !s.helpB }),
+    }
+  }
+}
+
+</script>
+</body>
+</html>

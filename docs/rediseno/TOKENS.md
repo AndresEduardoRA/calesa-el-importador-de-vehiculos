@@ -195,3 +195,8 @@ configuran), no de una variable CSS fija:
 
 Ninguna pantalla real necesita escribir estos hexes a mano tampoco: en la
 implementación saldrían del registro de la fase/estado, igual que hoy.
+
+Este archivo cubre únicamente el frente **oscuro** de los cuatro mockups de
+arriba. El mapeo del primer mockup **claro** (`Contactos`, opción `1b`) vive
+en [`docs/rediseno/TOKENS-claro.md`](./TOKENS-claro.md), con el mismo método
+pero medido contra los valores claros de `globals.css`.
