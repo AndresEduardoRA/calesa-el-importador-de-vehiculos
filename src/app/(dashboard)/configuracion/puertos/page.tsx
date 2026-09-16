@@ -2,7 +2,7 @@ import { requireRole } from '@/features/auth/lib/auth'
 import { BackLink } from '@/components/ui/back-link'
 import { PageHeader } from '@/components/ui/ui'
 import { getPortsData } from '@/features/configuracion/queries/ports'
-import { PortsMapLoader } from '@/features/configuracion/components/ports-map-loader'
+import { PuertosLoader } from '@/features/configuracion/components/puertos-loader'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +19,7 @@ export default async function PuertosPage() {
         subtitle="Puertos disponibles para embarques: ubicación, zona y disponibilidad."
       />
 
-      <PortsMapLoader userId={profile.id} initialPorts={ports} />
+      <PuertosLoader userId={profile.id} initialPorts={ports} />
     </div>
   )
 }

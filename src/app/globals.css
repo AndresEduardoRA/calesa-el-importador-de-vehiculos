@@ -226,6 +226,31 @@
     --viz-grid: var(--color-line);
     --viz-track: var(--color-line);
     --viz-reference: var(--color-ink-faint);
+
+    /* ── Mapa político (--map-*) ──────────────────────────────────────────────
+       Pintura cartográfica de Configuración › Puertos, no chrome de UI: por
+       eso van acá y no a `@theme`, mismo motivo que `--viz-*` arriba —
+       `getComputedStyle` los lee desde JS (MapLibre no entiende `var()` en sus
+       `paint`), y Tailwind 4 tree-shakea del scope claro lo que ningún archivo
+       referencia por clase.
+
+       Los 6 `--map-tint-*` alternan entre divisiones (estados/provincias) sin
+       codificar nada — la leyenda del mapa lo dice explícito. Que dos tintes
+       adyacentes casi no se distingan es a propósito (mockup `Puertos.html`,
+       `TINTS`): son separadores sutiles, no una escala. */
+    --map-water: #d9e4f1;
+    --map-neighbor: #e2e6ed;
+    --map-focus: #f5f7fa;
+    --map-adm-line: #cbd3de;
+    --map-outline: #7d8798;
+    --map-city: #8f99ab;
+    --map-port-off: #94a3b8;
+    --map-tint-1: #eef2fb;
+    --map-tint-2: #eef6f1;
+    --map-tint-3: #fdf5ec;
+    --map-tint-4: #f4f1fa;
+    --map-tint-5: #edf5f8;
+    --map-tint-6: #f7f1f1;
   }
 
   /* Dark mode: override all semantic tokens on <html> */
@@ -268,6 +293,24 @@
 
     --viz-status-good: #12b76a;
     --viz-status-warn: #f79009;
+
+    /* Mapa político: pasos propios del oscuro, no un volteo de los de
+       arriba — misma razón que `--viz-*`. `--map-focus` y `--map-adm-line`
+       apuntan a tokens que este bloque ya redefinió más arriba
+       (surface-2/line-strong) porque son exactamente ese rol. */
+    --map-water: #1a2230;
+    --map-neighbor: #262d3a;
+    --map-focus: var(--color-surface-2);
+    --map-adm-line: var(--color-line-strong);
+    --map-outline: #8892a6;
+    --map-city: #98a2b3;
+    --map-port-off: #64748b;
+    --map-tint-1: #202a3d;
+    --map-tint-2: #1e2b23;
+    --map-tint-3: #2b2419;
+    --map-tint-4: #241f2e;
+    --map-tint-5: #1b2830;
+    --map-tint-6: #2a1f20;
   }
 
   body {

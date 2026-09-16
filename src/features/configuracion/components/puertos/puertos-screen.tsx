@@ -1,44 +1,47 @@
 'use client'
 
-import { useEffect, useRef, useState, useCallback } from 'react'
-import maplibregl from 'maplibre-gl'
-import 'maplibre-gl/dist/maplibre-gl.css'
-import {
-  TerraDraw,
-  TerraDrawPolygonMode,
-  TerraDrawRenderMode,
-} from 'terra-draw'
-import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   Plus,
-  Pencil,
-  Trash2,
-  ToggleLeft,
-  ToggleRight,
+  Check,
   Loader2,
   MapPin,
-  Check,
+  Pencil,
+  Pentagon,
+  ToggleLeft,
+  ToggleRight,
+  Trash2,
   X,
   Anchor,
-  Pentagon,
 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { Field } from '@/components/ui/ui'
 import { ColorPicker } from '@/components/ui/color-picker'
+import { useUrlState } from '@/hooks/use-url-state'
 import {
   createPort,
   updatePort,
   deletePort,
   togglePortAvailability,
 } from '@/features/configuracion/actions/port-actions'
+import {
+  parseArea,
+  type PortFeature,
+} from '@/features/configuracion/lib/port-area'
+import { resolveCountryGeography } from '@/features/configuracion/lib/map-geography'
+import {
+  defaultActiveCountry,
+  groupPortsByCountry,
+} from '@/features/configuracion/lib/ports-country'
+import { CountryTabs } from '@/features/configuracion/components/puertos/country-tabs'
+import {
+  PoliticalMap,
+  type PoliticalMapHandle,
+} from '@/features/configuracion/components/puertos/political-map'
+import { PortsTable } from '@/features/configuracion/components/puertos/ports-table'
+import { MapLegend } from '@/features/configuracion/components/puertos/map-legend'
 import type { Port, Json } from '@/types/database'
-
-const MAP_STYLE =
-  process.env.NEXT_PUBLIC_MAP_STYLE_URL ??
-  'https://demotiles.maplibre.org/style.json'
-const DEFAULT_CENTER: [number, number] = [-63.5, -16.5]
-const DEFAULT_ZOOM = 4
 
 const PRESET_COLORS = [
   '#3b82f6',
@@ -55,48 +58,15 @@ const PRESET_COLORS = [
   '#a16207',
 ]
 
-type PortFeature = {
-  type: 'Feature'
-  geometry: { type: 'Polygon'; coordinates: number[][][] }
-  properties: Record<string, unknown>
-}
-
-function parseArea(area: Json | null): PortFeature | null {
-  if (!area || typeof area !== 'object' || Array.isArray(area)) {
-    return null
-  }
-  const a = area as Record<string, unknown>
-  if (a.type === 'Feature') {
-    return a as unknown as PortFeature
-  }
-  if (a.type === 'Polygon') {
-    return {
-      type: 'Feature',
-      geometry: a as unknown as PortFeature['geometry'],
-      properties: {},
-    }
-  }
-  return null
-}
-
-const AREAS_SOURCE = 'ports-areas'
-const AREAS_FILL = 'ports-areas-fill'
-const AREAS_LINE = 'ports-areas-line'
-
-export default function PortsMap({
+export function PuertosScreen({
   userId,
   initialPorts,
 }: {
   userId: string
   initialPorts: Port[]
 }) {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<maplibregl.Map | null>(null)
-  const drawRef = useRef<TerraDraw | null>(null)
-  const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map())
-  const placingMarkerRef = useRef<maplibregl.Marker | null>(null)
+  const mapHandleRef = useRef<PoliticalMapHandle>(null)
 
-  const [mapReady, setMapReady] = useState(false)
   const [ports, setPorts] = useState<Port[]>(initialPorts)
   const [mode, setMode] = useState<'view' | 'placing' | 'drawing'>('view')
   const [selectedPort, setSelectedPort] = useState<Port | null>(null)
@@ -110,12 +80,10 @@ export default function PortsMap({
   const [forceDeleteAck, setForceDeleteAck] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  // Pending position for new/edited port
   const [pendingLat, setPendingLat] = useState<number | null>(null)
   const [pendingLng, setPendingLng] = useState<number | null>(null)
   const [pendingArea, setPendingArea] = useState<PortFeature | null>(null)
 
-  // Form fields
   const [fName, setFName] = useState('')
   const [fCode, setFCode] = useState('')
   const [fCountry, setFCountry] = useState('')
@@ -125,249 +93,14 @@ export default function PortsMap({
   const [fColor, setFColor] = useState(PRESET_COLORS[0]!)
   const [fAvailable, setFAvailable] = useState(true)
 
-  // Update polygon layers whenever ports change
-  const syncPolygons = useCallback(() => {
-    const map = mapRef.current
-    if (!map || !map.isStyleLoaded()) {
-      return
-    }
-
-    const features: GeoJSON.Feature[] = ports
-      .map((p) => {
-        const f = parseArea(p.area)
-        if (!f) {
-          return null
-        }
-        return {
-          ...f,
-          properties: {
-            color: p.color,
-            is_available: p.is_available,
-            port_id: p.id,
-          },
-        } as GeoJSON.Feature
-      })
-      .filter((f): f is GeoJSON.Feature => f !== null)
-
-    const collection: GeoJSON.FeatureCollection = {
-      type: 'FeatureCollection',
-      features,
-    }
-
-    const existing = map.getSource(AREAS_SOURCE) as
-      maplibregl.GeoJSONSource | undefined
-    if (existing) {
-      existing.setData(collection)
-    } else {
-      map.addSource(AREAS_SOURCE, { type: 'geojson', data: collection })
-      map.addLayer({
-        id: AREAS_FILL,
-        type: 'fill',
-        source: AREAS_SOURCE,
-        paint: {
-          'fill-color': ['get', 'color'],
-          'fill-opacity': ['case', ['get', 'is_available'], 0.15, 0.07],
-        },
-      })
-      map.addLayer({
-        id: AREAS_LINE,
-        type: 'line',
-        source: AREAS_SOURCE,
-        paint: {
-          'line-color': ['get', 'color'],
-          'line-width': 2,
-          'line-opacity': ['case', ['get', 'is_available'], 1, 0.4],
-          'line-dasharray': [
-            'case',
-            ['get', 'is_available'],
-            ['literal', [1, 0]],
-            ['literal', [3, 3]],
-          ],
-        },
-      })
-    }
-  }, [ports])
-
-  // Update HTML markers whenever ports change
-  const syncMarkers = useCallback(() => {
-    const map = mapRef.current
-    if (!map) {
-      return
-    }
-
-    // Remove stale markers
-    const currentIds = new Set(ports.map((p) => p.id))
-    markersRef.current.forEach((m, id) => {
-      if (!currentIds.has(id)) {
-        m.remove()
-        markersRef.current.delete(id)
-      }
-    })
-
-    // Add or update markers
-    for (const port of ports) {
-      const existing = markersRef.current.get(port.id)
-      if (existing) {
-        existing.setLngLat([port.longitude, port.latitude])
-        // Update colour in the DOM element
-        const el = existing.getElement()
-        el.style.background = port.is_available ? port.color : '#94a3b8'
-        el.style.opacity = port.is_available ? '1' : '0.6'
-        continue
-      }
-
-      const el = document.createElement('div')
-      el.style.cssText = [
-        'width:26px',
-        'height:26px',
-        'border-radius:50% 50% 50% 0',
-        'transform:rotate(-45deg)',
-        `background:${port.is_available ? port.color : '#94a3b8'}`,
-        'border:2px solid white',
-        'box-shadow:0 2px 6px rgba(0,0,0,0.35)',
-        'cursor:pointer',
-        `opacity:${port.is_available ? 1 : 0.6}`,
-        'transition:transform 0.15s',
-      ].join(';')
-      el.addEventListener('mouseenter', () => {
-        el.style.transform = 'rotate(-45deg) scale(1.15)'
-      })
-      el.addEventListener('mouseleave', () => {
-        el.style.transform = 'rotate(-45deg) scale(1)'
-      })
-
-      const marker = new maplibregl.Marker({
-        element: el,
-        anchor: 'bottom-left',
-      })
-        .setLngLat([port.longitude, port.latitude])
-        .addTo(map)
-
-      el.addEventListener('click', (e) => {
-        e.stopPropagation()
-        setSelectedPort(port)
-      })
-
-      markersRef.current.set(port.id, marker)
-    }
-  }, [ports])
-
-  // Initialize map on mount
-  useEffect(() => {
-    if (!containerRef.current || mapRef.current) {
-      return
-    }
-
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: MAP_STYLE,
-      center: DEFAULT_CENTER,
-      zoom: DEFAULT_ZOOM,
-    })
-    mapRef.current = map
-    map.addControl(new maplibregl.NavigationControl(), 'top-right')
-
-    map.on('load', () => {
-      // Initialize terra-draw
-      const draw = new TerraDraw({
-        adapter: new TerraDrawMapLibreGLAdapter({ map }),
-        modes: [
-          new TerraDrawRenderMode({ modeName: 'static', styles: {} }),
-          new TerraDrawPolygonMode(),
-        ],
-      })
-      draw.start()
-      drawRef.current = draw
-
-      draw.on('finish', (id) => {
-        const snapshot = draw.getSnapshot()
-        const feat = snapshot.find((f) => f.id === id)
-        if (feat && feat.geometry.type === 'Polygon') {
-          setPendingArea({
-            type: 'Feature',
-            geometry: feat.geometry as PortFeature['geometry'],
-            properties: {},
-          })
-          // startDrawingZone() cierra el formulario para destapar el mapa;
-          // sin reabrirlo acá, el polígono recién trazado queda en estado
-          // pero no hay ningún botón "Guardar cambios" visible para
-          // persistirlo, y la próxima apertura del formulario lo pisa con
-          // el área guardada en la base (openEditForm/openCreateForm).
-          setFormOpen(true)
-        }
-        // Return to static (non-drawing) mode
-        try {
-          draw.setMode('static')
-        } catch {
-          /* ignore */
-        }
-        setMode('view')
-      })
-
-      setMapReady(true)
-    })
-
-    const markers = markersRef.current
-
-    return () => {
-      drawRef.current?.stop()
-      drawRef.current = null
-      markers.forEach((m) => m.remove())
-      markers.clear()
-      map.remove()
-      mapRef.current = null
-    }
-  }, [])
-
-  // Sync map layers after map is ready or ports change
-  useEffect(() => {
-    if (!mapReady) {
-      return
-    }
-    syncMarkers()
-    syncPolygons()
-  }, [mapReady, syncMarkers, syncPolygons])
-
-  // Handle map click in "placing" mode
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map) {
-      return
-    }
-
-    if (mode === 'placing') {
-      map.getCanvas().style.cursor = 'crosshair'
-      const currentMap = map
-
-      function onMapClick(e: maplibregl.MapMouseEvent) {
-        const { lat, lng } = e.lngLat
-        setPendingLat(lat)
-        setPendingLng(lng)
-        currentMap.getCanvas().style.cursor = ''
-
-        // Show a temporary marker
-        if (placingMarkerRef.current) {
-          placingMarkerRef.current.remove()
-        }
-        const el = document.createElement('div')
-        el.style.cssText =
-          'width:16px;height:16px;border-radius:50%;background:#3b82f6;border:2px solid white;box-shadow:0 2px 4px rgba(0,0,0,0.3)'
-        placingMarkerRef.current = new maplibregl.Marker({ element: el })
-          .setLngLat([lng, lat])
-          .addTo(currentMap)
-
-        setMode('view')
-        setFormOpen(true)
-      }
-
-      map.once('click', onMapClick)
-      return () => {
-        map.off('click', onMapClick as unknown as maplibregl.Listener)
-        map.getCanvas().style.cursor = ''
-      }
-    }
-    return undefined
-  }, [mode])
+  const groups = useMemo(() => groupPortsByCountry(ports), [ports])
+  const [urlCountry, setUrlCountry] = useUrlState('pais', {
+    history: 'replace',
+  })
+  const active = urlCountry ?? defaultActiveCountry(groups)
+  const activeGroup = groups.find((g) => g.country === active) ?? null
+  const activePorts = activeGroup?.ports ?? []
+  const countryGeo = active ? resolveCountryGeography(active) : null
 
   function openCreateForm() {
     setFormMode('create')
@@ -377,7 +110,9 @@ export default function PortsMap({
     setPendingLng(null)
     setFName('')
     setFCode('')
-    setFCountry('')
+    // El país del alta arranca en la pestaña activa — es lo que el usuario
+    // está mirando.
+    setFCountry(active && active !== 'Sin país' ? active : '')
     setFCity('')
     setFAddress('')
     setFNotes('')
@@ -404,20 +139,13 @@ export default function PortsMap({
   }
 
   function startDrawingZone() {
-    const draw = drawRef.current
-    if (!draw) {
-      return
-    }
-    draw.clear()
-    draw.setMode('polygon')
+    mapHandleRef.current?.startDrawingZone()
     setMode('drawing')
     setFormOpen(false)
   }
 
   function closeForm() {
     setFormOpen(false)
-    placingMarkerRef.current?.remove()
-    placingMarkerRef.current = null
     if (mode === 'placing') {
       setMode('view')
     }
@@ -466,19 +194,17 @@ export default function PortsMap({
       formMode === 'create' ? 'Puerto creado' : 'Puerto actualizado',
     )
 
-    // Optimistic update
+    let savedPort: Port | null = null
     if (formMode === 'create') {
-      setPorts((prev) => [
-        ...prev,
-        {
-          ...payload,
-          id: crypto.randomUUID(),
-          created_by: userId,
-          updated_by: null,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-      ])
+      savedPort = {
+        ...payload,
+        id: crypto.randomUUID(),
+        created_by: userId,
+        updated_by: null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }
+      setPorts((prev) => [...prev, savedPort!])
     } else {
       setPorts((prev) =>
         prev.map((p) =>
@@ -487,12 +213,14 @@ export default function PortsMap({
             : p,
         ),
       )
+      savedPort = { ...selectedPort!, ...payload, updated_by: userId }
     }
 
     closeForm()
-    setSelectedPort(null)
-    placingMarkerRef.current?.remove()
-    placingMarkerRef.current = null
+    setSelectedPort(savedPort)
+    if (savedPort.country?.trim() && savedPort.country !== active) {
+      void setUrlCountry(savedPort.country)
+    }
   }
 
   async function handleToggle(port: Port) {
@@ -540,8 +268,6 @@ export default function PortsMap({
     if (selectedPort?.id === confirmDelete.id) {
       setSelectedPort(null)
     }
-    markersRef.current.get(confirmDelete.id)?.remove()
-    markersRef.current.delete(confirmDelete.id)
     closeDeleteConfirm()
   }
 
@@ -559,17 +285,8 @@ export default function PortsMap({
     setForceDeleteAck(false)
   }
 
-  // Map needs resize when rendered inside a parent that was hidden (modal/tab)
-  useEffect(() => {
-    if (!mapReady) {
-      return
-    }
-    const timer = setTimeout(() => mapRef.current?.resize(), 50)
-    return () => clearTimeout(timer)
-  }, [mapReady])
-
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -613,7 +330,7 @@ export default function PortsMap({
             <button
               type="button"
               onClick={() => {
-                drawRef.current?.setMode('static')
+                mapHandleRef.current?.cancelDrawingZone()
                 setMode('view')
                 setFormOpen(true)
               }}
@@ -625,132 +342,175 @@ export default function PortsMap({
         </div>
       </div>
 
-      {/* Map + side panel */}
-      <div className="grid gap-3 lg:grid-cols-3">
-        {/* Map */}
-        <div className="lg:col-span-2 overflow-hidden rounded-xl border border-(--color-line)">
-          <div ref={containerRef} style={{ height: '420px' }} />
+      {groups.length === 0 ? (
+        <div className="rounded-xl border border-(--color-line) bg-(--color-surface) p-10 text-center text-sm text-(--color-ink-faint) flex flex-col items-center gap-3">
+          <MapPin size={28} className="text-(--color-ink-faint)" />
+          <span>Todavía no hay puertos cargados.</span>
+          <button
+            type="button"
+            onClick={openCreateForm}
+            className="btn btn-copper btn-sm"
+          >
+            <Plus size={14} /> Nuevo puerto
+          </button>
         </div>
-
-        {/* Side panel: selected port details or empty state */}
-        <div className="flex flex-col gap-3">
-          {selectedPort ? (
-            <div className="rounded-xl border border-(--color-line) bg-(--color-paper) p-4 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="h-3 w-3 shrink-0 rounded-full"
-                    style={{ background: selectedPort.color }}
-                  />
-                  <p className="font-semibold truncate">{selectedPort.name}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedPort(null)}
-                  className="btn btn-ghost btn-sm shrink-0"
-                >
-                  <X size={13} />
-                </button>
-              </div>
-
-              {selectedPort.code && (
-                <p className="text-xs font-mono text-(--color-ink-soft)">
-                  {selectedPort.code}
-                </p>
-              )}
-
-              <div className="text-sm space-y-1 text-(--color-ink-soft)">
-                {(selectedPort.city || selectedPort.country) && (
-                  <p>
-                    {[selectedPort.city, selectedPort.country]
-                      .filter(Boolean)
-                      .join(', ')}
-                  </p>
-                )}
-                {selectedPort.address && <p>{selectedPort.address}</p>}
-                {selectedPort.notes && (
-                  <p className="italic text-xs">{selectedPort.notes}</p>
-                )}
-              </div>
-
-              <div>
-                <span
-                  className={`badge text-xs ${selectedPort.is_available ? 'badge-pine' : ''}`}
-                >
-                  {selectedPort.is_available ? 'Disponible' : 'No disponible'}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap gap-2 pt-1 border-t border-(--color-line)">
-                <button
-                  type="button"
-                  onClick={() => openEditForm(selectedPort)}
-                  className="btn btn-ghost btn-sm"
-                >
-                  <Pencil size={13} /> Editar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleToggle(selectedPort)}
-                  className="btn btn-ghost btn-sm"
-                >
-                  {selectedPort.is_available ? (
-                    <>
-                      <ToggleRight size={14} className="text-(--color-pine)" />{' '}
-                      Desactivar
-                    </>
-                  ) : (
-                    <>
-                      <ToggleLeft size={14} /> Activar
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDeleteImpact(null)
-                    setForceDeleteAck(false)
-                    setConfirmDelete(selectedPort)
-                  }}
-                  className="btn btn-ghost btn-sm text-red-500"
-                >
-                  <Trash2 size={13} /> Eliminar
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-xl border border-(--color-line) bg-(--color-surface) p-4 text-center text-sm text-(--color-ink-faint) flex flex-col items-center gap-2">
-              <MapPin size={24} className="text-(--color-ink-faint)" />
-              <span>
-                Selecciona un puerto en el mapa para ver sus detalles.
-              </span>
-            </div>
+      ) : (
+        <>
+          {active && (
+            <CountryTabs
+              groups={groups}
+              active={active}
+              onChange={(country) => {
+                setSelectedPort(null)
+                void setUrlCountry(country)
+              }}
+            />
           )}
 
-          {/* Legend */}
-          <div className="rounded-xl border border-(--color-line) p-3 space-y-1.5 text-xs text-(--color-ink-soft)">
-            <p className="font-semibold text-(--color-ink)">Leyenda</p>
-            <div className="flex items-center gap-2">
-              <span
-                className="h-3 w-3 rounded-full border-2 border-white shadow"
-                style={{ background: '#22c55e' }}
+          <div className="grid gap-3 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <PoliticalMap
+                ref={mapHandleRef}
+                countryGeo={countryGeo}
+                ports={activePorts}
+                selectedPortId={selectedPort?.id ?? null}
+                onSelectPort={setSelectedPort}
+                mode={mode}
+                onPlacePoint={(lat, lng) => {
+                  setPendingLat(lat)
+                  setPendingLng(lng)
+                  setMode('view')
+                  setFormOpen(true)
+                }}
+                pendingLat={pendingLat}
+                pendingLng={pendingLng}
+                onAreaDrawn={(feature) => {
+                  setPendingArea(feature)
+                  setFormOpen(true)
+                }}
               />
-              Disponible
             </div>
-            <div className="flex items-center gap-2">
-              <span
-                className="h-3 w-3 rounded-full border-2 border-white shadow opacity-50"
-                style={{ background: '#94a3b8' }}
-              />
-              No disponible
-            </div>
-            <div className="flex items-center gap-2">
-              <Pentagon size={12} />
-              Área definida (polígono)
+
+            <div className="flex flex-col gap-3">
+              {selectedPort ? (
+                <div className="rounded-xl border border-(--color-line) bg-(--color-paper) p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-full"
+                        style={{ background: selectedPort.color }}
+                      />
+                      <p className="font-semibold truncate">
+                        {selectedPort.name}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPort(null)}
+                      className="btn btn-ghost btn-sm shrink-0"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+
+                  {selectedPort.code && (
+                    <p className="text-xs font-mono text-(--color-ink-soft)">
+                      {selectedPort.code}
+                    </p>
+                  )}
+
+                  <div className="text-sm space-y-1 text-(--color-ink-soft)">
+                    {(selectedPort.city || selectedPort.country) && (
+                      <p>
+                        {[selectedPort.city, selectedPort.country]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </p>
+                    )}
+                    {selectedPort.address && <p>{selectedPort.address}</p>}
+                    {selectedPort.notes && (
+                      <p className="italic text-xs">{selectedPort.notes}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <span
+                      className={`badge text-xs ${selectedPort.is_available ? 'badge-pine' : ''}`}
+                    >
+                      {selectedPort.is_available
+                        ? 'Disponible'
+                        : 'No disponible'}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 pt-1 border-t border-(--color-line)">
+                    <button
+                      type="button"
+                      onClick={() => openEditForm(selectedPort)}
+                      className="btn btn-ghost btn-sm"
+                    >
+                      <Pencil size={13} /> Editar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggle(selectedPort)}
+                      className="btn btn-ghost btn-sm"
+                    >
+                      {selectedPort.is_available ? (
+                        <>
+                          <ToggleRight
+                            size={14}
+                            className="text-(--color-pine)"
+                          />{' '}
+                          Desactivar
+                        </>
+                      ) : (
+                        <>
+                          <ToggleLeft size={14} /> Activar
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteImpact(null)
+                        setForceDeleteAck(false)
+                        setConfirmDelete(selectedPort)
+                      }}
+                      className="btn btn-ghost btn-sm text-(--color-rust-ink)"
+                    >
+                      <Trash2 size={13} /> Eliminar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-(--color-line) bg-(--color-surface) p-4 text-center text-sm text-(--color-ink-faint) flex flex-col items-center gap-2">
+                  <MapPin size={24} className="text-(--color-ink-faint)" />
+                  <span>Selecciona un puerto en el mapa o en la tabla.</span>
+                </div>
+              )}
+
+              <MapLegend />
             </div>
           </div>
-        </div>
-      </div>
+
+          {active && (
+            <PortsTable
+              country={active}
+              ports={activePorts}
+              selectedPortId={selectedPort?.id ?? null}
+              onSelectPort={setSelectedPort}
+              onEditPort={openEditForm}
+              onToggleAvailability={handleToggle}
+              onDeletePort={(port) => {
+                setDeleteImpact(null)
+                setForceDeleteAck(false)
+                setConfirmDelete(port)
+              }}
+            />
+          )}
+        </>
+      )}
 
       {/* Create / Edit form modal */}
       <Modal
@@ -780,7 +540,7 @@ export default function PortsMap({
               )}
             </div>
           ) : (
-            <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-700">
+            <div className="rounded-lg border border-(--color-amber-ink)/40 bg-amber-50 px-3 py-2 text-xs text-(--color-amber-ink) dark:bg-amber-500/15">
               Cierra este formulario y haz clic en el mapa para colocar el
               puerto.
             </div>
@@ -883,7 +643,7 @@ export default function PortsMap({
               <button
                 type="button"
                 onClick={() => setPendingArea(null)}
-                className="btn btn-ghost btn-sm text-xs text-red-500"
+                className="btn btn-ghost btn-sm text-xs text-(--color-rust-ink)"
               >
                 <X size={12} /> Quitar zona
               </button>
@@ -920,7 +680,7 @@ export default function PortsMap({
       >
         {deleteImpact ? (
           <div className="space-y-4">
-            <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-700">
+            <div className="rounded-lg border border-(--color-amber-ink)/40 bg-amber-50 px-3 py-2 text-sm text-(--color-amber-ink) dark:bg-amber-500/15">
               <strong>{confirmDelete?.name}</strong> está referenciado por{' '}
               {deleteImpact.shipments === 1
                 ? '1 embarque'
