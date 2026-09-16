@@ -288,6 +288,12 @@ export default function PortsMap({
             geometry: feat.geometry as PortFeature['geometry'],
             properties: {},
           })
+          // startDrawingZone() cierra el formulario para destapar el mapa;
+          // sin reabrirlo acá, el polígono recién trazado queda en estado
+          // pero no hay ningún botón "Guardar cambios" visible para
+          // persistirlo, y la próxima apertura del formulario lo pisa con
+          // el área guardada en la base (openEditForm/openCreateForm).
+          setFormOpen(true)
         }
         // Return to static (non-drawing) mode
         try {
