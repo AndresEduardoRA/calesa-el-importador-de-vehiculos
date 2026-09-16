@@ -12,6 +12,7 @@ import {
   MessageSquareQuote,
 } from 'lucide-react'
 import { Card, EmptyState, Field, PageHeader } from '@/components/ui/ui'
+import { Switch } from '@/components/ui/switch'
 import { updateWebSettings } from '@/features/configuracion/actions/settings-actions'
 import type { SitioWebData } from '@/features/configuracion/queries/sitio-web'
 
@@ -50,6 +51,16 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // `Switch` es controlado y no emite `input`: el estado vive acá y viaja en
+  // el submit por los `input type="hidden"` de la Card «Vitrina». El `?? true`
+  // sólo cubre el caso sin fila (ahí la pantalla ni llega a renderizar el
+  // formulario); en la base las 4 columnas son `NOT NULL DEFAULT true`.
+  const [showUsa, setShowUsa] = useState(webSettings?.show_usa ?? true)
+  const [showChina, setShowChina] = useState(webSettings?.show_china ?? true)
+  const [showOffice, setShowOffice] = useState(webSettings?.show_office ?? true)
+  const [showPricesBob, setShowPricesBob] = useState(
+    webSettings?.show_prices_bob ?? true,
+  )
 
   if (webSettings == null) {
     return (
@@ -96,7 +107,7 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
     <div className="space-y-6">
       <PageHeader
         title="Sitio web"
-        subtitle="Contacto, redes y datos legales que ve elimportadordevehiculos.com. El tagline y los parámetros de la cola de asesores no se editan acá."
+        subtitle="Contacto, redes, datos legales y qué inventario muestra elimportadordevehiculos.com. El tagline y los parámetros de la cola de asesores no se editan acá."
         action={
           <div className="flex items-center gap-2">
             <Link
@@ -256,6 +267,74 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
               <CompanyReferenceHint
                 ownValue={webSettings.tax_id}
                 referenceValue={companyReference?.company_tax_id ?? null}
+              />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="space-y-4 p-5">
+          <p className="m-0 text-[11px] font-semibold tracking-[0.12em] text-(--color-ink-faint) uppercase">
+            Vitrina
+          </p>
+          <p className="m-0 text-xs text-(--color-ink-faint)">
+            Qué muestra el sitio público. Son interruptores globales: apagar uno
+            esconde ese origen entero, por más que cada vehículo siga publicado.
+          </p>
+          <div className="space-y-4">
+            <div>
+              <Switch
+                checked={showUsa}
+                onChange={setShowUsa}
+                label="Mostrar inventario de EE. UU."
+                hint="Si lo apagás, ningún vehículo de EE. UU. aparece en el sitio, aunque esté publicado."
+                disabled={saving}
+              />
+              <input
+                type="hidden"
+                name="show_usa"
+                value={showUsa ? 'true' : 'false'}
+              />
+            </div>
+            <div>
+              <Switch
+                checked={showChina}
+                onChange={setShowChina}
+                label="Mostrar inventario de China"
+                hint="Si lo apagás, ningún vehículo de China aparece en el sitio, aunque esté publicado."
+                disabled={saving}
+              />
+              <input
+                type="hidden"
+                name="show_china"
+                value={showChina ? 'true' : 'false'}
+              />
+            </div>
+            <div>
+              <Switch
+                checked={showOffice}
+                onChange={setShowOffice}
+                label="Mostrar inventario de oficina"
+                hint="Si lo apagás, ningún vehículo de oficina aparece en el sitio, aunque esté publicado."
+                disabled={saving}
+              />
+              <input
+                type="hidden"
+                name="show_office"
+                value={showOffice ? 'true' : 'false'}
+              />
+            </div>
+            <div>
+              <Switch
+                checked={showPricesBob}
+                onChange={setShowPricesBob}
+                label="Mostrar precio en bolivianos"
+                hint="Además del precio en dólares, que siempre se muestra."
+                disabled={saving}
+              />
+              <input
+                type="hidden"
+                name="show_prices_bob"
+                value={showPricesBob ? 'true' : 'false'}
               />
             </div>
           </div>

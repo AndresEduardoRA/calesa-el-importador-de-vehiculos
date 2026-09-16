@@ -17,6 +17,11 @@ function makeInput(
     tiktok_url: '',
     legal_business_name: '',
     tax_id: '',
+    // Mismo default que la base: `NOT NULL DEFAULT true` en las 4 columnas.
+    show_usa: true,
+    show_china: true,
+    show_office: true,
+    show_prices_bob: true,
     ...overrides,
   }
 }
@@ -151,7 +156,58 @@ describe('validateWebSettingsInput', () => {
         tiktok_url: 'https://www.tiktok.com/@elimportadorvehiculosbo',
         legal_business_name: 'Importadora de Vehículos S.R.L.',
         tax_id: '1234567890',
+        show_usa: true,
+        show_china: true,
+        show_office: true,
+        show_prices_bob: true,
       })
+    }
+  })
+
+  it('deja pasar los 4 interruptores de vitrina prendidos', () => {
+    const result = validateWebSettingsInput(makeInput(), null)
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.show_usa).toBe(true)
+      expect(result.data.show_china).toBe(true)
+      expect(result.data.show_office).toBe(true)
+      expect(result.data.show_prices_bob).toBe(true)
+    }
+  })
+
+  it('deja pasar los 4 interruptores de vitrina apagados: no hay regla que los rechace', () => {
+    const result = validateWebSettingsInput(
+      makeInput({
+        show_usa: false,
+        show_china: false,
+        show_office: false,
+        show_prices_bob: false,
+      }),
+      null,
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.show_usa).toBe(false)
+      expect(result.data.show_china).toBe(false)
+      expect(result.data.show_office).toBe(false)
+      expect(result.data.show_prices_bob).toBe(false)
+    }
+  })
+
+  it('preserva campo por campo una mezcla de interruptores de vitrina', () => {
+    const result = validateWebSettingsInput(
+      makeInput({ show_usa: true, show_china: false, show_office: false }),
+      null,
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.show_usa).toBe(true)
+      expect(result.data.show_china).toBe(false)
+      expect(result.data.show_office).toBe(false)
+      expect(result.data.show_prices_bob).toBe(true)
     }
   })
 })

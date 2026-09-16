@@ -22,6 +22,10 @@ export interface WebSettingsInput {
   tiktok_url: string
   legal_business_name: string
   tax_id: string
+  show_usa: boolean
+  show_china: boolean
+  show_office: boolean
+  show_prices_bob: boolean
 }
 
 export interface WebSettingsUpdatePayload {
@@ -34,6 +38,10 @@ export interface WebSettingsUpdatePayload {
   tiktok_url: string | null
   legal_business_name: string | null
   tax_id: string | null
+  show_usa: boolean
+  show_china: boolean
+  show_office: boolean
+  show_prices_bob: boolean
 }
 
 export type WebSettingsValidationResult =
@@ -92,7 +100,7 @@ function validateSocialUrl(
 }
 
 /**
- * Valida y normaliza los 9 campos editables desde `/configuracion/sitio-web`.
+ * Valida y normaliza los 13 campos editables desde `/configuracion/sitio-web`.
  * `currentWhatsapp` es el valor hoy guardado en la base: hace falta para
  * la regla "si ya hay número, se puede cambiar, no vaciar".
  */
@@ -150,6 +158,13 @@ export function validateWebSettingsInput(
       tiktok_url: tiktok.value,
       legal_business_name: normalize(input.legal_business_name),
       tax_id: normalize(input.tax_id),
+      // Los 4 interruptores de vitrina son booleans puros: `NOT NULL DEFAULT
+      // true` sin `CHECK` propio, así que no hay ninguna regla de la base que
+      // replicar acá. Pasan tal cual.
+      show_usa: input.show_usa,
+      show_china: input.show_china,
+      show_office: input.show_office,
+      show_prices_bob: input.show_prices_bob,
     },
   }
 }

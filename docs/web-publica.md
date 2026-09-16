@@ -354,17 +354,19 @@ Nada de esto existe todavía en la UI:
    (paso 4 más arriba).~~ Hecho: `/configuracion/sitio-web`
    (`SitioWebScreen` en `src/features/configuracion/components/sitio-web/`,
    sobre `getSitioWebData`/`updateWebSettings`), gateado a admin/owner igual
-   que el resto de `/configuracion`. Edita los 9 campos de
+   que el resto de `/configuracion`. Edita 13 campos: los 9 de
    contenido/contacto/legal (`site_name`, `whatsapp_fallback`,
    `office_address`, `office_city`, `office_hours`, `facebook_url`,
-   `tiktok_url`, `legal_business_name`, `tax_id`). Deja afuera a propósito
-   `site_tagline`, los 4 interruptores de vitrina (`show_usa`, `show_china`,
-   `show_office`, `show_prices_bob` — qué inventario y qué precio en
-   bolivianos se muestra) y los 4 campos de política de cola
-   (`queue_enabled`, `contact_ttl_minutes`, `sticky_days`,
-   `max_open_requests_default`), que siguen cargándose por SQL — detalle
-   completo en `docs/DECISIONES.md` (2026-09-11, "Editor de `web_settings`
-   en el CRM").
+   `tiktok_url`, `legal_business_name`, `tax_id`) más los 4 interruptores de
+   vitrina (`show_usa`, `show_china`, `show_office`, `show_prices_bob` — qué
+   inventario y qué precio en bolivianos se muestra), estos últimos
+   incorporados el 2026-09-16 porque son la única forma de controlar qué
+   aparece en el sitio público. Deja afuera a propósito `site_tagline` y los
+   4 campos de política de cola (`queue_enabled`, `contact_ttl_minutes`,
+   `sticky_days`, `max_open_requests_default`), que siguen cargándose por
+   SQL — detalle completo en `docs/DECISIONES.md` (2026-09-11, "Editor de
+   `web_settings` en el CRM"; 2026-09-16, "Los 4 interruptores de vitrina
+   pasan de «sólo SQL» a UI").
 7. ~~**Editor de `web_faqs`** — hasta ahora se cargaba y publicaba a mano por
    SQL.~~ Hecho: `/configuracion/sitio-web/preguntas`
    (`PreguntasScreen` en `src/features/configuracion/components/preguntas/`,

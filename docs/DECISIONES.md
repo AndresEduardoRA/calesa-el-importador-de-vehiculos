@@ -4336,3 +4336,44 @@ teléfono pasan a ser dos botones de 48 px en 2×2 (`2a`), porque un enlace de
 pantalla y, en la práctica, la única salida hacia la ficha o hacia los
 archivos. Ver `src/features/logistica/README.md` (sección del riel de 3
 fases) y el propio comentario de `vehicle-page/vehicle-quick-links.tsx`.
+
+## 2026-09-16 — Los 4 interruptores de vitrina pasan de «sólo SQL» a UI en `/configuracion/sitio-web`
+
+Revierte una parte de la entrada del 2026-09-11 ("Editor de `web_settings`
+en el CRM"): `show_usa`, `show_china`, `show_office` y `show_prices_bob`
+ahora se editan desde la pantalla (`SitioWebScreen`, Card «Vitrina»), que
+pasa de 9 a 13 campos.
+
+**Por qué cambió.** El motivo original —apagar uno sin querer esconde un
+origen entero de la vitrina pública— sigue siendo cierto, pero dejarlos sin
+ninguna forma de prenderlos convirtió ese riesgo en el problema de todos los
+días: nadie podía encenderlos a propósito, y cuando el catálogo público
+aparecía vacío no había forma de diagnosticarlo desde el CRM. Un interruptor
+que sólo se puede tocar con `psql` no es una salvaguarda, es un estado
+oculto. El riesgo original se atiende donde corresponde: cada switch lleva su
+advertencia inline ("ningún vehículo de EE. UU. aparece en el sitio, aunque
+esté publicado"), que es lo que evita el error, no la ausencia de UI.
+
+**Qué NO cambia.** `site_tagline` y los 4 campos de política de cola
+(`queue_enabled`, `contact_ttl_minutes`, `sticky_days`,
+`max_open_requests_default`) siguen fuera, por su propia razón ya
+documentada en la entrada del 2026-09-11: el tagline es una afirmación
+comercial que nadie validó, y la política de cola desarma el reparto de
+contactos entre asesores si se toca un valor de más. Ese motivo es distinto
+del que se cae acá y no lo arrastra.
+
+**Cambio 100% de aplicación, sin migración.** Las 4 columnas ya existen como
+`boolean NOT NULL DEFAULT true`, sin `CHECK` propio, y la policy
+`"web_settings: admin/owner gestionar"` ya cubre la fila entera — no hacía
+falta tocar SQL, sólo dejar de ignorar las columnas. Por eso
+`validateWebSettingsInput` los pasa tal cual: no hay ninguna regla de la base
+que replicar en TypeScript.
+
+**Por qué un `input type="hidden"` al lado de cada `Switch`.** `Switch`
+(`src/components/ui/switch.tsx`) es controlado y a propósito no emite ningún
+`input` — el dueño del estado decide cómo enviarlo. El formulario ya guarda
+con `new FormData(e.currentTarget)`, así que el hidden es lo que mantiene
+intacto el mecanismo de guardado. Consecuencia para quien lea la action: los
+valores llegan como `"true"`/`"false"` (siempre presentes), no como el
+`"on"`/ausente de un checkbox nativo — de ahí el `formData.get(k) === 'true'`
+de `updateWebSettings` en vez de un chequeo de presencia.

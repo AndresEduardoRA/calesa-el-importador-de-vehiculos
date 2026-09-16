@@ -286,14 +286,18 @@ export async function updateCompanyInfo(formData: FormData) {
 }
 
 /**
- * Los 9 campos de contenido/contacto/legal de `web_settings` que edita
- * `/configuracion/sitio-web`. Deja afuera a propósito `site_tagline` (una
- * afirmación comercial sin validar) y los 8 campos de política de cola
- * (`queue_enabled`, `show_usa`, `show_china`, `show_office`,
- * `show_prices_bob`, `contact_ttl_minutes`, `sticky_days`,
- * `max_open_requests_default`): tienen defaults sanos y equivocarse ahí
- * esconde un origen entero de la vitrina o deja el botón de contacto sin
- * respaldo — ver `docs/DECISIONES.md`.
+ * Los 13 campos de `web_settings` que edita `/configuracion/sitio-web`: los 9
+ * de contenido/contacto/legal más los 4 interruptores de vitrina (`show_usa`,
+ * `show_china`, `show_office`, `show_prices_bob`). Estos últimos entraron acá
+ * porque son la única forma de controlar qué aparece en el sitio público: sin
+ * UI nadie podía prenderlos ni apagarlos a propósito, y un catálogo público
+ * vacío no se podía diagnosticar desde el CRM (ver `docs/DECISIONES.md`).
+ *
+ * Siguen afuera a propósito `site_tagline` (una afirmación comercial sin
+ * validar) y los 4 campos de política de cola (`queue_enabled`,
+ * `contact_ttl_minutes`, `sticky_days`, `max_open_requests_default`): tienen
+ * defaults sanos y un valor mal puesto desarma el reparto de contactos entre
+ * asesores — ver `docs/DECISIONES.md`.
  *
  * El gate real de escritura es la policy `"web_settings: admin/owner
  * gestionar"` (a diferencia de `app_settings`, acá SÍ alcanza con admin), así
@@ -329,6 +333,10 @@ export async function updateWebSettings(formData: FormData) {
   }
 
   const text = (key: string) => String(formData.get(key) ?? '')
+  // Los interruptores no son checkboxes nativos (que llegarían como `"on"` o
+  // ausentes): el `Switch` de la pantalla es controlado y emite su valor por
+  // un `input` oculto, siempre presente, con `"true"`/`"false"`.
+  const flag = (key: string) => formData.get(key) === 'true'
   const input: WebSettingsInput = {
     site_name: text('site_name'),
     whatsapp_fallback: text('whatsapp_fallback'),
@@ -339,6 +347,10 @@ export async function updateWebSettings(formData: FormData) {
     tiktok_url: text('tiktok_url'),
     legal_business_name: text('legal_business_name'),
     tax_id: text('tax_id'),
+    show_usa: flag('show_usa'),
+    show_china: flag('show_china'),
+    show_office: flag('show_office'),
+    show_prices_bob: flag('show_prices_bob'),
   }
 
   const result = validateWebSettingsInput(input, current.whatsapp_fallback)
