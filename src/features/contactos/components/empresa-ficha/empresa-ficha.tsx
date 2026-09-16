@@ -42,7 +42,11 @@ export function EmpresaFicha({
         onDelete={onDelete}
       />
       <ContactoBar empresa={empresa} categorias={categorias} />
-      <div className="grid grid-cols-1 sm:grid-cols-2">
+      {/* `md:`, no `sm:`: es el breakpoint que ya usa la pantalla
+          (`useMediaQuery('(max-width: 767px)')` en `empresas-screen.tsx`) para
+          decidir lista+ficha vs. apilado — no uno nuevo. En el orden del DOM
+          ya queda encargados → dónde aparece → nota interna al apilarse. */}
+      <div className="grid grid-cols-1 md:grid-cols-2">
         <EncargadosPanel
           empresa={empresa}
           onCreatePersona={onCreatePersona}

@@ -88,7 +88,7 @@ export function FichaHeader({
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        <button type="button" onClick={onEdit} className="btn btn-ghost btn-sm">
+        <button type="button" onClick={onEdit} className="btn btn-ghost h-11">
           <Pencil size={13} /> Editar
         </button>
         <div ref={menuRef} className="relative">
@@ -96,7 +96,7 @@ export function FichaHeader({
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
             aria-label="Más acciones"
-            className="btn btn-ghost btn-sm px-2"
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-(--color-line) text-(--color-ink-soft) hover:bg-(--color-surface-2)"
           >
             <MoreHorizontal size={14} />
           </button>
@@ -108,7 +108,7 @@ export function FichaHeader({
                   setMenuOpen(false)
                   onToggleVisibility()
                 }}
-                className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-(--color-surface-2)"
+                className="flex min-h-11 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-(--color-surface-2)"
               >
                 {empresa.visibility === 'private'
                   ? 'Compartir con el equipo'
@@ -120,7 +120,7 @@ export function FichaHeader({
                   setMenuOpen(false)
                   onDelete()
                 }}
-                className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-(--color-rust) hover:bg-(--color-rust-soft)"
+                className="flex min-h-11 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-(--color-rust) hover:bg-(--color-rust-soft)"
               >
                 Eliminar empresa
               </button>

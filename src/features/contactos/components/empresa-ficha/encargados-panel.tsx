@@ -28,13 +28,13 @@ export function EncargadosPanel({
   const [formState, setFormState] = useState<PersonaFormState | null>(null)
 
   return (
-    <div className="border-(--color-line) p-5 max-sm:border-b sm:border-r">
+    <div className="border-(--color-line) p-5 max-md:border-b md:border-r">
       <div className="mb-3 flex items-center justify-between gap-2">
         <p className="kicker">Encargados · {empresa.people.length}</p>
         <button
           type="button"
           onClick={() => setFormState({ mode: 'create' })}
-          className="inline-flex items-center gap-1 text-xs font-medium text-(--color-copper-ink) hover:underline"
+          className="relative inline-flex items-center gap-1 text-xs font-medium text-(--color-copper-ink) after:absolute after:-inset-4 after:content-[''] hover:underline"
         >
           <UserPlus size={13} /> Sumar
         </button>
@@ -48,7 +48,7 @@ export function EncargadosPanel({
           <button
             type="button"
             onClick={() => setFormState({ mode: 'create' })}
-            className="btn btn-ghost btn-sm mt-2.5"
+            className="btn btn-ghost btn-sm relative mt-2.5 after:absolute after:-inset-2 after:content-['']"
           >
             <UserPlus size={13} /> Sumar encargado
           </button>

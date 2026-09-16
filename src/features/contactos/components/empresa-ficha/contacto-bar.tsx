@@ -52,13 +52,22 @@ export function ContactoBar({
     : null
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-(--color-line) p-4">
+    // Apilada y a ancho completo en teléfono (el teléfono es la acción
+    // primaria, el resto va debajo); en fila desde `md:` — mismo breakpoint
+    // que usa `empresas-screen.tsx` para lista+ficha vs. apilado.
+    <div className="flex flex-col gap-2 border-b border-(--color-line) p-4 md:flex-row md:flex-wrap md:items-center">
       {empresa.phone ? (
-        <a href={`tel:${empresa.phone}`} className="btn btn-copper btn-sm">
+        <a
+          href={`tel:${empresa.phone}`}
+          className="btn btn-copper h-11 w-full justify-center md:h-auto md:w-auto md:justify-start"
+        >
           <Phone size={14} /> {empresa.phone}
         </a>
       ) : empresa.email ? (
-        <a href={`mailto:${empresa.email}`} className="btn btn-copper btn-sm">
+        <a
+          href={`mailto:${empresa.email}`}
+          className="btn btn-copper h-11 w-full justify-center md:h-auto md:w-auto md:justify-start"
+        >
           <Mail size={14} /> {empresa.email}
         </a>
       ) : (
@@ -72,14 +81,17 @@ export function ContactoBar({
           href={waHref}
           target="_blank"
           rel="noopener noreferrer"
-          className="btn btn-ghost btn-sm"
+          className="btn btn-ghost h-11 w-full justify-center md:h-auto md:w-auto md:justify-start"
         >
           <MessageSquare size={14} /> WhatsApp
         </a>
       )}
 
       {empresa.phone && empresa.email && (
-        <a href={`mailto:${empresa.email}`} className="btn btn-ghost btn-sm">
+        <a
+          href={`mailto:${empresa.email}`}
+          className="btn btn-ghost h-11 w-full justify-center md:h-auto md:w-auto md:justify-start"
+        >
           <Mail size={14} /> {empresa.email}
         </a>
       )}
@@ -87,7 +99,7 @@ export function ContactoBar({
       <button
         type="button"
         onClick={() => copiarDatos(buildCopyText(empresa, categorias))}
-        className="btn btn-ghost btn-sm ml-auto"
+        className="btn btn-ghost h-11 w-full justify-center md:ml-auto md:h-auto md:w-auto md:justify-start"
       >
         <Copy size={14} /> Copiar datos
       </button>

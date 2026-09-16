@@ -24,9 +24,9 @@ export function PersonaRow({ persona }: { persona: EmpresaPersonSummary }) {
         <a
           href={`tel:${persona.phone}`}
           aria-label="Llamar"
-          className="btn btn-ghost btn-sm px-2"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-(--color-line) text-(--color-ink-soft) hover:bg-(--color-surface-2)"
         >
-          <Phone size={12} />
+          <Phone size={14} />
         </a>
       )}
       {waHref && (
@@ -35,9 +35,9 @@ export function PersonaRow({ persona }: { persona: EmpresaPersonSummary }) {
           target="_blank"
           rel="noopener noreferrer"
           aria-label="WhatsApp"
-          className="btn btn-ghost btn-sm px-2"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-(--color-line) text-(--color-ink-soft) hover:bg-(--color-surface-2)"
         >
-          <MessageSquare size={12} />
+          <MessageSquare size={14} />
         </a>
       )}
     </div>
