@@ -4301,3 +4301,38 @@ rollback; el estado final es exactamente el orden de la primera, con **una** fil
 de auditoría y ninguna de la segunda. Se verificó también que las filas de otros
 grupos (35, 40, 50, 60, 130, 999) no se movieron, y los rechazos 23514 / 23503 /
 42501 / cuenta bloqueada / 40001 por `expected` viejo.
+
+## 2026-09-15 — `VehicleQuickLinks` pierde "Gastos" y "La cadena" (rediseño detalle-vehiculo, commit `7e98eae5`)
+
+Los 4 atajos que sembró la entrada del 2026-09-09 (`Rediseño de logística
+(2/2)`) bajan a 2: **Ficha comercial** y **Archivos**. No es un cambio de
+gusto, es presupuesto de alto: `docs/rediseno/detalle-vehiculo.md` exige que
+`/logistica/vehiculo/[id]` entre sin scroll a 1440×900, y con los cuatro
+cajones nuevos (Documentos · Plata · Viaja con · Bitácora) sumados a la fila
+de 4 atajos, la pantalla se pasaba por exactamente el alto de esa fila.
+
+**Por qué esos dos y no otros dos.** Los que se van quedaron redundantes con
+algo que la pantalla nueva ya muestra en otro lado, no con algo que dejó de
+existir:
+
+- **Gastos** → ya es el cajón _Plata_ (`ExpensesPanel` + `MarginCard`), un
+  clic arriba en vez de un scroll hacia abajo.
+- **La cadena** → ya está siempre visible en `LogisticsSidebar`, y el riel de
+  3 fases de la pantalla principal ya dice en qué fase está el vehículo — el
+  atajo no aportaba nada que el resto de la pantalla no dijera ya.
+
+Los que quedan (**Ficha comercial**, la vista de venta del mismo vehículo, y
+**Archivos**, el explorador G9 con el historial completo) no tienen ningún
+otro camino en `/logistica/vehiculo/[id]`: `BelongsToCard` (cajón _Viaja con_)
+enlaza a la sub-vista de cliente/cotización, que es otra cosa, no a la ficha
+entera; y el checklist del cajón _Documentos_ solo muestra lo esperado hasta
+la fase actual, no el historial de subida de otras fases.
+
+En escritorio los dos que quedan siguen siendo texto, no tarjetas: una fila de
+2 tarjetas pesa lo mismo (mismo alto, columnas más anchas) que una de 4 — lo
+que había que ahorrar era la fila entera, no el número de columnas. En
+teléfono pasan a ser dos botones de 48 px en 2×2 (`2a`), porque un enlace de
+12,5 px al pie mide ~18 px de alto, por debajo del mínimo de 44 px de esa
+pantalla y, en la práctica, la única salida hacia la ficha o hacia los
+archivos. Ver `src/features/logistica/README.md` (sección del riel de 3
+fases) y el propio comentario de `vehicle-page/vehicle-quick-links.tsx`.

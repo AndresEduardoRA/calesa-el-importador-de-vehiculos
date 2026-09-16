@@ -94,6 +94,8 @@ logistica/
 │   ├── flow-explainer-model.ts  #   buildFlowExplainerModel — agrupa el catálogo en 4 tramos
 │   │                             #   (antes/cadena/después/jubiladas) para el drawer de info; puro
 │   ├── state-transition.ts      #   computeTransitionBlock — compartido por cadena, bandeja y lote
+│   │                             #   + nameTransitionBlock — le suma el nombre de la fase destino,
+│   │                             #   para los puntos de render que no son la Bandeja (ver abajo)
 │   └── vehicle-scope.ts         #   logisticsRelationFor/getAdvisorVehicleScope — elige entre
 │                                 #   `logistics_vehicles` y `logistics_vehicles_scoped` según el rol real
 └── components/
@@ -109,11 +111,15 @@ logistica/
     │                             #   ver sección "El explicador del flujo" arriba
     ├── vehicle-page/             #   PhaseRail (riel de 3 fases) + DecisionCard (tarjeta de
     │                             #   decisión) + AdvancePanel (el paso guiado: valida la fase
-    │                             #   destino, deja subir/aprobar y recién ahí confirma),
+    │                             #   destino, deja subir/aprobar y recién ahí confirma) +
+    │                             #   VehicleDrawerGrid (los cuatro cajones: Documentos · Plata ·
+    │                             #   Viaja con · Bitácora — ver sección propia más abajo),
     │                             #   Pertenece a, aviso de fase jubilada (G5),
     │                             #   relations-tab + relations/ (mudados en G11) y
-    │                             #   vehicle-quick-links (4 atajos, rediseño 2/2). Reemplazó a
-    │                             #   Antes/Ahora/Después (rediseño detalle-vehiculo, escritorio)
+    │                             #   vehicle-quick-links (2 atajos: Ficha comercial y Archivos —
+    │                             #   bajó de 4 en el rediseño de detalle-vehiculo, ver
+    │                             #   docs/DECISIONES.md). Reemplazó a Antes/Ahora/Después
+    │                             #   (rediseño detalle-vehiculo, escritorio y teléfono)
     ├── document-tasks/           #   Archivos por tareas (G9)
     ├── nav/                      #   LogisticsSidebar + LogisticsMobileNav: la nav de la sección (G0)
     ├── where-is-it/              #   ¿Dónde está?: búsqueda + tarjeta de respuesta
@@ -420,10 +426,10 @@ estado está cada fase —`completo` · `en_curso` · `bloqueado` · `sin_regist
 y los tres componentes que lo dibujan son presentacionales puros. La diferencia
 entre ellos es **cuánto ancho tienen**, no qué saben:
 
-| Componente             | Dónde                                          | Forma                                   |
-| ---------------------- | ---------------------------------------------- | --------------------------------------- |
-| `LogisticsStepper`     | página del vehículo                            | recorrido horizontal de 12 nodos        |
-| `LogisticsMiniStepper` | ficha comercial (`vehiculos`), columna angosta | tira de 12 segmentos + la fase en texto |
+| Componente             | Dónde                                                                                                                                      | Forma                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| `LogisticsStepper`     | cajón _Bitácora_ de `/logistica/vehiculo/[id]` (rediseño detalle-vehiculo: dejó de ser lo primero que se ve, ver sección propia más abajo) | recorrido horizontal de 12 nodos        |
+| `LogisticsMiniStepper` | ficha comercial (`vehiculos`), columna angosta                                                                                             | tira de 12 segmentos + la fase en texto |
 
 Eran tres hasta G11: `LogisticsStepList`, el acordeón vertical con fecha por
 paso, solo lo montaba el tab «Flujo» del drawer operativo y se fue con él.
@@ -456,6 +462,52 @@ es la lectura correcta (no se está describiendo el recorrido de nadie). Para
 esto `LogisticsStepper` ganó dos props opcionales, `title` y `showMeta`
 (ambas con el default de siempre), en vez de un fork: `vehicle-logistics-
 detail.tsx` sigue llamándolo exactamente igual que antes.
+
+## El riel de 3 fases reemplazó al recorrido de 12 nodos (`/logistica/vehiculo/[id]`)
+
+Rediseño de `docs/rediseno/detalle-vehiculo.md` (opción `1a` escritorio / `2a`
+teléfono). Lo primero que se ve en la pantalla del vehículo dejó de ser el
+recorrido horizontal completo: es un riel de **3** columnas — anterior, actual,
+siguiente — que arma `buildPhaseRailColumns` (`lib/phase-rail.ts`). El
+recorrido de 12 nodos no desapareció, se mudó al cajón _Bitácora_ (ver tabla de
+arriba y `VehicleDrawerGrid` más abajo), donde sigue siendo el mismo
+`LogisticsStepper` de siempre — nadie lo reescribió.
+
+Los cinco componentes que armaban la pantalla vieja ya no existen:
+`phase-before-card.tsx`, `phase-block-card.tsx`, `phase-header-row.tsx`,
+`phase-next-card.tsx` y `phase-now-card.tsx`. Los reemplazan cuatro, cada uno
+resolviendo una sola cosa:
+
+- **`PhaseRail`** — el riel de 3 columnas, con su traducción a filas por
+  debajo de `lg` (`2a`).
+- **`DecisionCard`** — la tarjeta de decisión: nombra el destino del camino
+  feliz y sus requisitos bloqueantes, ya resueltos en `FRENA`/`SUBIDO`.
+- **`AdvancePanel`** — el paso guiado que abre el botón de `DecisionCard`:
+  valida el destino, deja subir/aprobar el documento que falta ahí mismo, y
+  recién entonces confirma el movimiento (detalle en la sección de abajo).
+- **`VehicleDrawerGrid`** — el contenedor de los cuatro cajones (Documentos ·
+  Plata · Viaja con · Bitácora), que reusan los paneles existentes tal cual;
+  lo nuevo es el contenedor y el número de la carátula, no el contenido.
+
+### Lo que la implementación descubrió, y no estaba en la especificación
+
+- **El bug era de rótulo, no de dato.** `blockedReasons` ya era, desde antes
+  de este rediseño, solo los requisitos de la fase **destino**
+  (`vehiculos/queries/vehicle-flow.ts`, indexado por `req.state_id`) — coincide
+  predicado a predicado con `change_vehicle_state()`. La pantalla vieja
+  (`phase-now-card.tsx`) recibía ese mismo dato correcto y lo rotulaba «lo que
+  frena la salida» al lado de la fase **actual**. No hizo falta escribir
+  ninguna regla nueva: alcanzó con dejar de mostrar la lista equivocada.
+- **`nameTransitionBlock` existe porque `computeTransitionBlock` no se puede
+  re-redactar.** Su texto (`Falta: A, B`) está fijado por
+  `inbox-buckets.test.ts` — la pluralización de la Bandeja del día
+  (`missingDocsLabel`) depende de ese formato exacto. Nombrar la fase destino
+  en los demás puntos de render que muestran un bloqueo de transición
+  (`StateChanger` de la ficha comercial, La cadena, ¿Dónde está?, el cambio de
+  estado en lote de embarques/declaraciones) se resolvió con
+  `nameTransitionBlock` (`lib/state-transition.ts`), una función aparte que
+  reviste el motivo con las mismas palabras que `DecisionCard` — el helper
+  compartido no se tocó.
 
 ## Progreso documental: una regla, un medidor
 
@@ -725,9 +777,10 @@ señalar fases distintas sobre los mismos datos.
 
 Desvío declarado del prototipo, que deja esta columna en solo texto. La celda
 `Siguiente` es la acción, con tres finales distintos y ninguno silencioso:
-destino disponible → botón (sin modal ni nota); bloqueado → **qué falta**,
-con el texto de `computeTransitionBlock`; sin destino → «Fin de la cadena», que
-no es lo mismo que estar trabado.
+destino disponible → botón (sin modal ni nota); bloqueado → **qué falta**, con
+el texto de `computeTransitionBlock` revestido por `nameTransitionBlock` para
+nombrar la fase destino (mismas palabras que `DecisionCard`); sin destino →
+«Fin de la cadena», que no es lo mismo que estar trabado.
 
 El destino lo elige `lib/next-phase.ts`: la fase de la cadena alcanzable con el
 menor `sort_order` mayor al actual. Hace falta una regla porque **el grafo no es
@@ -1459,11 +1512,17 @@ para cerrar`). Copia deliberada de `shipment-journey.ts`/
   vehículo (el prototipo lo llama "JAPÓN"/"BOLIVIA · ACÁ"): `vehicle_states`
   no tiene una columna de país, y clasificar por nombre o por `sort_order`
   repetiría el error que `lib/board-phases.ts` ya corrigió una vez (ver su
-  comentario). `LogisticsStepper` (12 nodos) sigue siendo el único riel.
+  comentario). `LogisticsStepper` (12 nodos) era entonces el único riel — el
+  rediseño de detalle-vehiculo (ver sección propia más arriba) le sumó
+  `PhaseRail` como riel de 3 columnas para la pantalla principal y movió este
+  recorrido de 12 al cajón _Bitácora_.
 - **4 atajos nuevos** en la ficha del vehículo
   (`vehicle-page/vehicle-quick-links.tsx`): Ficha comercial, Archivos, Gastos,
   La cadena — elegidos por lo que la página no muestra ya en otro lado, no por
-  los del prototipo (ver `docs/DECISIONES.md#2026-09-09`).
+  los del prototipo (ver `docs/DECISIONES.md#2026-09-09`). **Bajaron a 2**
+  (Ficha comercial, Archivos) en el rediseño de detalle-vehiculo: Gastos y La
+  cadena quedaron redundantes con el cajón _Plata_ y la sidebar de la sección
+  (ver `docs/DECISIONES.md`, entrada de ese rediseño).
 - **`getShipmentVehiclesCustomsSummary()`** (`queries/customs.ts`) alimenta
   "Sigue en aduana" en el detalle de embarque — la única pieza de Embarques
   que esta mitad tocó, porque era justo el dato que la mitad anterior había

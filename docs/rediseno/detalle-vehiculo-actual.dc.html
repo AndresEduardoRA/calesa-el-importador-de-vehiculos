@@ -1,0 +1,3086 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="./support.js"></script>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..600&display=swap"
+          rel="stylesheet"
+        />
+        <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+        <style>
+          html,
+          body {
+            margin: 0;
+            padding: 0;
+            background: #151922;
+          }
+          * {
+            box-sizing: border-box;
+          }
+          a {
+            color: #9cb9ff;
+            text-decoration: none;
+          }
+          a:hover {
+            color: #c2d6ff;
+          }
+          summary::-webkit-details-marker {
+            display: none;
+          }
+          ::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+          }
+          ::-webkit-scrollbar-thumb {
+            background: #313847;
+            border-radius: 8px;
+          }
+          ::-webkit-scrollbar-track {
+            background: transparent;
+          }
+        </style>
+      </helmet>
+
+      <div
+        style="
+          display: flex;
+          min-height: 100vh;
+          width: 100%;
+          min-width: 1400px;
+          background: #151922;
+          color: #f5f7fa;
+          font-family: 'Geist', system-ui, sans-serif;
+          font-size: 14px;
+          -webkit-font-smoothing: antialiased;
+        "
+      >
+        <aside
+          style="
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            flex: none;
+            width: 240px;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #313847;
+            background: #232936;
+          "
+        >
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              padding: 16px 16px 20px;
+            "
+          >
+            <a
+              href="#"
+              style="
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                font-size: 12.5px;
+                color: #c8cfdb;
+              "
+              style-hover="color:#f5f7fa;"
+              ><span
+                data-icon="arrow-left"
+                data-size="15"
+                style="display: inline-flex; flex: none"
+              ></span
+              >Panel</a
+            >
+            <span
+              style="
+                margin-left: auto;
+                font:
+                  600 10.5px 'Geist',
+                  sans-serif;
+                letter-spacing: 0.1em;
+                text-transform: uppercase;
+                color: #f5f7fa;
+              "
+              >Logística</span
+            >
+          </div>
+
+          <nav style="flex: 1; overflow-y: auto; padding: 0 12px 32px">
+            <div style="margin-bottom: 20px">
+              <p
+                style="
+                  margin: 0 0 8px;
+                  padding: 0 8px;
+                  font:
+                    600 10px 'Geist',
+                    sans-serif;
+                  letter-spacing: 0.11em;
+                  text-transform: uppercase;
+                  color: #9099ab;
+                "
+              >
+                Trabajo
+              </p>
+              <ul
+                style="
+                  list-style: none;
+                  margin: 0;
+                  padding: 0;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 2px;
+                "
+              >
+                <li>
+                  <a
+                    href="#"
+                    style="
+                      display: flex;
+                      align-items: center;
+                      gap: 12px;
+                      border-radius: 8px;
+                      padding: 8px 12px;
+                      font-size: 13px;
+                      color: #9099ab;
+                    "
+                    style-hover="background:rgba(255,255,255,0.05); color:rgba(255,255,255,0.9);"
+                    ><span
+                      data-icon="inbox"
+                      data-size="17"
+                      style="display: inline-flex; flex: none"
+                    ></span
+                    ><span style="min-width: 0; flex: 1">Bandeja del día</span
+                    ><span
+                      style="
+                        flex: none;
+                        border-radius: 9999px;
+                        background: #333c4d;
+                        padding: 1px 6px;
+                        font:
+                          600 11px 'Geist Mono',
+                          monospace;
+                        letter-spacing: -0.02em;
+                        color: #c8cfdb;
+                      "
+                      >12</span
+                    ></a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="#"
+                    style="
+                      display: flex;
+                      align-items: center;
+                      gap: 12px;
+                      border-radius: 8px;
+                      padding: 8px 12px;
+                      font-size: 13px;
+                      color: #9099ab;
+                    "
+                    style-hover="background:rgba(255,255,255,0.05); color:rgba(255,255,255,0.9);"
+                    ><span
+                      data-icon="workflow"
+                      data-size="17"
+                      style="display: inline-flex; flex: none"
+                    ></span
+                    ><span style="min-width: 0; flex: 1">La cadena</span
+                    ><span
+                      style="
+                        flex: none;
+                        border-radius: 9999px;
+                        background: #333c4d;
+                        padding: 1px 6px;
+                        font:
+                          600 11px 'Geist Mono',
+                          monospace;
+                        letter-spacing: -0.02em;
+                        color: #c8cfdb;
+                      "
+                      >34</span
+                    ></a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="#"
+                    style="
+                      display: flex;
+                      align-items: center;
+                      gap: 12px;
+                      border-radius: 8px;
+                      padding: 8px 12px;
+                      font-size: 13px;
+                      color: #9099ab;
+                    "
+                    style-hover="background:rgba(255,255,255,0.05); color:rgba(255,255,255,0.9);"
+                    ><span
+                      data-icon="search"
+                      data-size="17"
+                      style="display: inline-flex; flex: none"
+                    ></span
+                    ><span style="min-width: 0; flex: 1">¿Dónde está?</span></a
+                  >
+                </li>
+              </ul>
+            </div>
+            <div style="margin-bottom: 20px">
+              <p
+                style="
+                  margin: 0 0 8px;
+                  padding: 0 8px;
+                  font:
+                    600 10px 'Geist',
+                    sans-serif;
+                  letter-spacing: 0.11em;
+                  text-transform: uppercase;
+                  color: #9099ab;
+                "
+              >
+                Se agrupan en
+              </p>
+              <ul
+                style="
+                  list-style: none;
+                  margin: 0;
+                  padding: 0;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 2px;
+                "
+              >
+                <li>
+                  <a
+                    href="#"
+                    style="
+                      display: flex;
+                      align-items: center;
+                      gap: 12px;
+                      border-radius: 8px;
+                      padding: 8px 12px;
+                      font-size: 13px;
+                      color: #9099ab;
+                    "
+                    style-hover="background:rgba(255,255,255,0.05); color:rgba(255,255,255,0.9);"
+                    ><span
+                      data-icon="ship"
+                      data-size="17"
+                      style="display: inline-flex; flex: none"
+                    ></span
+                    ><span style="min-width: 0; flex: 1">Embarques</span
+                    ><span
+                      style="
+                        flex: none;
+                        font:
+                          500 11px 'Geist',
+                          sans-serif;
+                        color: #c8cfdb;
+                      "
+                      >6</span
+                    ></a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="#"
+                    style="
+                      display: flex;
+                      align-items: center;
+                      gap: 12px;
+                      border-radius: 8px;
+                      padding: 8px 12px;
+                      font-size: 13px;
+                      color: #9099ab;
+                    "
+                    style-hover="background:rgba(255,255,255,0.05); color:rgba(255,255,255,0.9);"
+                    ><span
+                      data-icon="file-stack"
+                      data-size="17"
+                      style="display: inline-flex; flex: none"
+                    ></span
+                    ><span style="min-width: 0; flex: 1">Declaraciones</span
+                    ><span
+                      style="
+                        flex: none;
+                        font:
+                          500 11px 'Geist',
+                          sans-serif;
+                        color: #fda29b;
+                      "
+                      >2 vencidas</span
+                    ></a
+                  >
+                </li>
+              </ul>
+            </div>
+            <div>
+              <p
+                style="
+                  margin: 0 0 8px;
+                  padding: 0 8px;
+                  font:
+                    600 10px 'Geist',
+                    sans-serif;
+                  letter-spacing: 0.11em;
+                  text-transform: uppercase;
+                  color: #9099ab;
+                "
+              >
+                Respaldo
+              </p>
+              <ul
+                style="
+                  list-style: none;
+                  margin: 0;
+                  padding: 0;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 2px;
+                "
+              >
+                <li>
+                  <a
+                    href="#"
+                    style="
+                      display: flex;
+                      align-items: center;
+                      gap: 12px;
+                      border-radius: 8px;
+                      padding: 8px 12px;
+                      font-size: 13px;
+                      color: #9099ab;
+                    "
+                    style-hover="background:rgba(255,255,255,0.05); color:rgba(255,255,255,0.9);"
+                    ><span
+                      data-icon="files"
+                      data-size="17"
+                      style="display: inline-flex; flex: none"
+                    ></span
+                    ><span style="min-width: 0; flex: 1">Archivos</span></a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="#"
+                    style="
+                      display: flex;
+                      align-items: center;
+                      gap: 12px;
+                      border-radius: 8px;
+                      padding: 8px 12px;
+                      font-size: 13px;
+                      color: #9099ab;
+                    "
+                    style-hover="background:rgba(255,255,255,0.05); color:rgba(255,255,255,0.9);"
+                    ><span
+                      data-icon="bar-chart-3"
+                      data-size="17"
+                      style="display: inline-flex; flex: none"
+                    ></span
+                    ><span style="min-width: 0; flex: 1">Medición</span></a
+                  >
+                </li>
+              </ul>
+            </div>
+          </nav>
+        </aside>
+
+        <div
+          style="display: flex; min-width: 0; flex: 1; flex-direction: column"
+        >
+          <header
+            style="
+              flex: none;
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              border-bottom: 1px solid #313847;
+              background: #232936;
+              padding: 10px 24px;
+            "
+          >
+            <div style="margin-left: auto">
+              <button
+                type="button"
+                aria-label="Cambiar tema"
+                style="
+                  cursor: pointer;
+                  height: 36px;
+                  width: 36px;
+                  display: inline-flex;
+                  align-items: center;
+                  justify-content: center;
+                  border-radius: 8px;
+                  border: 1px solid transparent;
+                  background: transparent;
+                  color: #9099ab;
+                "
+                style-hover="background:#333c4d; color:#fff;"
+              >
+                <span
+                  data-icon="moon"
+                  data-size="16"
+                  style="display: inline-flex"
+                ></span>
+              </button>
+            </div>
+          </header>
+
+          <main style="flex: 1; padding: 24px">
+            <div style="margin: 0 auto; width: 100%">
+              <section
+                style="
+                  border-radius: 8px;
+                  background: #1b202b;
+                  padding: 40px 32px;
+                  min-height: calc(100vh - 7rem);
+                  display: flex;
+                  flex-direction: column;
+                  gap: 24px;
+                "
+              >
+                <a
+                  href="#"
+                  style="
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 6px;
+                    align-self: flex-start;
+                    font-size: 13px;
+                    color: #9099ab;
+                  "
+                  style-hover="color:#c8cfdb;"
+                  ><span
+                    data-icon="arrow-left"
+                    data-size="15"
+                    style="display: inline-flex; flex: none"
+                  ></span
+                  >Logística</a
+                >
+
+                <div
+                  style="
+                    border-radius: 16px;
+                    border: 1px solid #313847;
+                    background: #232936;
+                    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+                    padding: 16px;
+                  "
+                >
+                  <div
+                    style="
+                      display: flex;
+                      flex-wrap: wrap;
+                      align-items: center;
+                      justify-content: space-between;
+                      gap: 16px;
+                    "
+                  >
+                    <div style="min-width: 0">
+                      <div
+                        style="
+                          margin-bottom: 6px;
+                          display: flex;
+                          flex-wrap: wrap;
+                          align-items: center;
+                          gap: 8px;
+                        "
+                      >
+                        <span
+                          style="
+                            display: inline-flex;
+                            align-items: center;
+                            gap: 4px;
+                            border-radius: 9999px;
+                            border: 1px solid rgba(255, 255, 255, 0.1);
+                            padding: 4px 10px;
+                            font:
+                              500 12px 'Geist',
+                              sans-serif;
+                            color: #d1d5db;
+                          "
+                          >Lote 56008631</span
+                        >
+                        <span
+                          style="
+                            display: inline-flex;
+                            align-items: center;
+                            gap: 4px;
+                            border-radius: 9999px;
+                            border: 1px solid rgba(255, 255, 255, 0.1);
+                            padding: 4px 10px;
+                            font:
+                              500 12px 'Geist',
+                              sans-serif;
+                            color: #d1d5db;
+                          "
+                          >2 documento(s) por revisar</span
+                        >
+                      </div>
+                      <h1
+                        style="
+                          margin: 0;
+                          font:
+                            700 30px 'Geist',
+                            sans-serif;
+                          letter-spacing: -0.02em;
+                          line-height: 1.15;
+                        "
+                      >
+                        Toyota Prius
+                      </h1>
+                      <p
+                        style="margin: 4px 0 0; font-size: 14px; color: #9099ab"
+                      >
+                        2021 · VIN JTDKARFU8M3RS041882
+                      </p>
+                    </div>
+
+                    <div style="display: flex; align-items: center; gap: 8px">
+                      <span
+                        style="
+                          display: inline-flex;
+                          align-items: center;
+                          gap: 4px;
+                          border-radius: 9999px;
+                          border: 1px solid transparent;
+                          background: #f59e0b;
+                          padding: 4px 10px;
+                          font:
+                            500 12px 'Geist',
+                            sans-serif;
+                          color: #101828;
+                        "
+                        >En tránsito terrestre a Bolivia</span
+                      >
+                      <button
+                        type="button"
+                        style="
+                          cursor: pointer;
+                          display: inline-flex;
+                          align-items: center;
+                          justify-content: center;
+                          gap: 8px;
+                          border-radius: 8px;
+                          border: 1px solid #1f2937;
+                          background: transparent;
+                          padding: 6px 12px;
+                          font:
+                            500 12px 'Geist',
+                            sans-serif;
+                          color: #d1d5db;
+                        "
+                        style-hover="background:rgba(255,255,255,0.05); color:rgba(255,255,255,0.9);"
+                      >
+                        <span
+                          data-icon="arrow-right-left"
+                          data-size="14"
+                          style="display: inline-flex"
+                        ></span
+                        >Cambiar estado
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 16px">
+                  <div
+                    style="
+                      border-radius: 16px;
+                      border: 1px solid #313847;
+                      background: #232936;
+                      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+                      padding: 16px 20px;
+                    "
+                  >
+                    <div
+                      style="
+                        margin-bottom: 16px;
+                        display: flex;
+                        align-items: center;
+                        gap: 12px;
+                      "
+                    >
+                      <span
+                        style="
+                          font:
+                            600 10.5px 'Geist',
+                            sans-serif;
+                          letter-spacing: 0.1em;
+                          text-transform: uppercase;
+                          color: #9099ab;
+                        "
+                        >El camino de este vehículo</span
+                      >
+                      <span
+                        style="height: 1px; flex: 1; background: #313847"
+                      ></span>
+                      <span style="font-size: 12px; color: #9099ab"
+                        >recorrido
+                        <span
+                          style="
+                            font:
+                              600 12px 'Geist Mono',
+                              monospace;
+                            letter-spacing: -0.02em;
+                            color: #f5f7fa;
+                          "
+                          >41 d</span
+                        >
+                        · quedan 4 pasos</span
+                      >
+                    </div>
+                    <ol
+                      style="
+                        list-style: none;
+                        margin: 0;
+                        padding: 0;
+                        display: flex;
+                        align-items: flex-start;
+                        gap: 0;
+                        overflow-x: auto;
+                        overflow-y: hidden;
+                      "
+                    >
+                      <sc-for
+                        list="{{ pasos }}"
+                        as="p"
+                        hint-placeholder-count="12"
+                      >
+                        <li
+                          style="
+                            position: relative;
+                            min-width: 64px;
+                            flex: 1;
+                            padding-top: 26px;
+                          "
+                          title="{{ p.title }}"
+                        >
+                          <span
+                            style="position:absolute; top:9px; right:0; left:0; height:2px; background:{{ p.rail }};"
+                          ></span>
+                          <span
+                            style="position:absolute; top:0; left:50%; margin-left:-10px; display:flex; height:20px; width:20px; align-items:center; justify-content:center; border-radius:9999px; border:2px solid {{ p.nodeBd }}; background:{{ p.nodeBg }}; color:{{ p.nodeFg }}; box-shadow:{{ p.nodeShadow }};"
+                          >
+                            <span
+                              data-icon="{{ p.ico }}"
+                              data-size="10"
+                              style="display: inline-flex"
+                            ></span>
+                          </span>
+                          <div style="padding: 0 4px; text-align: center">
+                            <div
+                              style="height:26px; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; font-size:9.5px; line-height:1.35; word-break:break-word; font-weight:{{ p.labelWeight }}; color:{{ p.labelFg }};"
+                            >
+                              {{ p.name }}
+                            </div>
+                            <div
+                              style="
+                                margin-top: 4px;
+                                font:
+                                  400 10px 'Geist Mono',
+                                  monospace;
+                                letter-spacing: -0.02em;
+                                line-height: 1;
+                                color: #9099ab;
+                              "
+                            >
+                              {{ p.meta }}
+                            </div>
+                          </div>
+                        </li>
+                      </sc-for>
+                    </ol>
+                  </div>
+
+                  <div
+                    style="
+                      display: grid;
+                      gap: 16px;
+                      grid-template-columns: minmax(0, 1fr) 320px;
+                      align-items: start;
+                    "
+                  >
+                    <div
+                      style="
+                        min-width: 0;
+                        display: flex;
+                        flex-direction: column;
+                        gap: 16px;
+                      "
+                    >
+                      <div
+                        style="
+                          display: flex;
+                          flex-wrap: wrap;
+                          align-items: center;
+                          gap: 8px 10px;
+                        "
+                      >
+                        <span
+                          style="
+                            flex: none;
+                            height: 8px;
+                            width: 8px;
+                            border-radius: 9999px;
+                            background: #f59e0b;
+                          "
+                        ></span>
+                        <span
+                          style="
+                            font:
+                              600 15px 'Geist',
+                              sans-serif;
+                          "
+                          >En tránsito terrestre a Bolivia</span
+                        >
+                        <span
+                          style="
+                            flex: none;
+                            font:
+                              400 12px 'Geist Mono',
+                              monospace;
+                            letter-spacing: -0.02em;
+                            color: #9099ab;
+                          "
+                          >6 d · lo normal acá son 4</span
+                        >
+                        <span
+                          style="
+                            flex: none;
+                            height: 4px;
+                            width: 64px;
+                            overflow: hidden;
+                            border-radius: 9999px;
+                            background: #313847;
+                          "
+                        >
+                          <span
+                            style="
+                              display: block;
+                              height: 100%;
+                              width: 100%;
+                              border-radius: 9999px;
+                              background: #f04438;
+                            "
+                          ></span>
+                        </span>
+                        <span style="flex: 1"></span>
+                        <span
+                          style="
+                            display: inline-flex;
+                            align-items: center;
+                            gap: 4px;
+                            border-radius: 9999px;
+                            border: 1px solid rgba(255, 255, 255, 0.1);
+                            padding: 4px 10px;
+                            font:
+                              500 12px 'Geist',
+                              sans-serif;
+                            color: #d1d5db;
+                          "
+                          title="Ninguno frena la salida de esta fase"
+                          >1 requisito sin cumplir</span
+                        >
+                      </div>
+
+                      <div
+                        style="
+                          display: grid;
+                          gap: 12px;
+                          grid-template-columns: repeat(3, minmax(0, 1fr));
+                        "
+                      >
+                        <section
+                          style="
+                            display: flex;
+                            flex-direction: column;
+                            border-radius: 12px;
+                            border: 1px solid #313847;
+                            background: #232936;
+                            padding: 14px 16px;
+                          "
+                        >
+                          <h3
+                            style="
+                              margin: 0 0 12px;
+                              display: flex;
+                              align-items: center;
+                              gap: 6px;
+                              font:
+                                600 10.5px 'Geist',
+                                sans-serif;
+                              letter-spacing: 0.1em;
+                              text-transform: uppercase;
+                              color: #32d583;
+                            "
+                          >
+                            <span
+                              data-icon="check"
+                              data-size="12"
+                              style="display: inline-flex"
+                            ></span
+                            >Antes
+                          </h3>
+                          <div
+                            style="
+                              display: flex;
+                              flex: 1;
+                              flex-direction: column;
+                              gap: 10px;
+                            "
+                          >
+                            <div
+                              style="
+                                display: flex;
+                                align-items: flex-start;
+                                gap: 8px;
+                              "
+                            >
+                              <span
+                                style="
+                                  margin-top: 7px;
+                                  flex: none;
+                                  height: 6px;
+                                  width: 6px;
+                                  border-radius: 9999px;
+                                  background: #027a48;
+                                "
+                              ></span>
+                              <div style="min-width: 0; flex: 1">
+                                <p
+                                  style="
+                                    margin: 0;
+                                    font-size: 12.5px;
+                                    line-height: 1.625;
+                                    color: #c8cfdb;
+                                  "
+                                >
+                                  Venía de Chapería finalizada / control de
+                                  calidad, cerrada el 31 ago 2026.
+                                </p>
+                              </div>
+                            </div>
+                            <div
+                              style="
+                                display: flex;
+                                align-items: flex-start;
+                                gap: 8px;
+                              "
+                            >
+                              <span
+                                style="
+                                  margin-top: 7px;
+                                  flex: none;
+                                  height: 6px;
+                                  width: 6px;
+                                  border-radius: 9999px;
+                                  background: #027a48;
+                                "
+                              ></span>
+                              <div style="min-width: 0; flex: 1">
+                                <p
+                                  style="
+                                    margin: 0;
+                                    font-size: 12.5px;
+                                    line-height: 1.625;
+                                    color: #c8cfdb;
+                                  "
+                                >
+                                  Entró a la fase actual el 3 sep 2026.
+                                </p>
+                              </div>
+                            </div>
+                            <div
+                              style="
+                                display: flex;
+                                align-items: flex-start;
+                                gap: 8px;
+                              "
+                            >
+                              <span
+                                style="
+                                  margin-top: 7px;
+                                  flex: none;
+                                  height: 6px;
+                                  width: 6px;
+                                  border-radius: 9999px;
+                                  background: #027a48;
+                                "
+                              ></span>
+                              <div style="min-width: 0; flex: 1">
+                                <p
+                                  style="
+                                    margin: 0;
+                                    font-size: 12.5px;
+                                    line-height: 1.625;
+                                    color: #c8cfdb;
+                                  "
+                                >
+                                  Flete marítimo: $1.850 imputados.
+                                </p>
+                              </div>
+                            </div>
+                            <div
+                              style="
+                                display: flex;
+                                align-items: flex-start;
+                                gap: 8px;
+                              "
+                            >
+                              <span
+                                style="
+                                  margin-top: 7px;
+                                  flex: none;
+                                  height: 6px;
+                                  width: 6px;
+                                  border-radius: 9999px;
+                                  background: #027a48;
+                                "
+                              ></span>
+                              <div style="min-width: 0; flex: 1">
+                                <p
+                                  style="
+                                    margin: 0;
+                                    font-size: 12.5px;
+                                    line-height: 1.625;
+                                    color: #c8cfdb;
+                                  "
+                                >
+                                  Transporte terrestre: $704 imputados.
+                                </p>
+                              </div>
+                            </div>
+                            <div
+                              style="
+                                display: flex;
+                                align-items: flex-start;
+                                gap: 8px;
+                              "
+                            >
+                              <span
+                                style="
+                                  margin-top: 7px;
+                                  flex: none;
+                                  height: 6px;
+                                  width: 6px;
+                                  border-radius: 9999px;
+                                  background: #3e4658;
+                                "
+                              ></span>
+                              <div style="min-width: 0; flex: 1">
+                                <p
+                                  style="
+                                    margin: 0;
+                                    font-size: 12.5px;
+                                    line-height: 1.625;
+                                    color: #c8cfdb;
+                                  "
+                                >
+                                  Y 5 categorías más: $4.819 en total. El gasto
+                                  se imputa por categoría, no por fase.
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        </section>
+
+                        <section
+                          style="
+                            display: flex;
+                            flex-direction: column;
+                            border-radius: 12px;
+                            border: 1px solid rgba(240, 68, 56, 0.3);
+                            background: #232936;
+                            padding: 14px 16px;
+                          "
+                        >
+                          <h3
+                            style="
+                              margin: 0 0 12px;
+                              display: flex;
+                              align-items: center;
+                              gap: 6px;
+                              font:
+                                600 10.5px 'Geist',
+                                sans-serif;
+                              letter-spacing: 0.1em;
+                              text-transform: uppercase;
+                              color: #fda29b;
+                            "
+                          >
+                            <span
+                              data-icon="lock"
+                              data-size="12"
+                              style="display: inline-flex"
+                            ></span
+                            >Ahora
+                          </h3>
+                          <div
+                            style="
+                              display: flex;
+                              flex: 1;
+                              flex-direction: column;
+                              gap: 10px;
+                            "
+                          >
+                            <div
+                              style="
+                                display: flex;
+                                align-items: flex-start;
+                                gap: 8px;
+                              "
+                            >
+                              <span
+                                style="
+                                  margin-top: 7px;
+                                  flex: none;
+                                  height: 6px;
+                                  width: 6px;
+                                  border-radius: 9999px;
+                                  background: #f79009;
+                                "
+                              ></span>
+                              <div style="min-width: 0; flex: 1">
+                                <p
+                                  style="
+                                    margin: 0;
+                                    font-size: 12.5px;
+                                    line-height: 1.625;
+                                    color: #c8cfdb;
+                                  "
+                                >
+                                  Falta Carta de porte terrestre — se espera en
+                                  esta fase, pero no frena el avance. Hay uno
+                                  subido esperando revisión.
+                                </p>
+                                <div style="margin-top: 6px">
+                                  <button
+                                    type="button"
+                                    style="
+                                      cursor: pointer;
+                                      width: 100%;
+                                      display: inline-flex;
+                                      align-items: center;
+                                      justify-content: center;
+                                      gap: 8px;
+                                      border-radius: 8px;
+                                      border: 1px solid #374151;
+                                      background: #1a2231;
+                                      padding: 6px 12px;
+                                      font:
+                                        500 12px 'Geist',
+                                        sans-serif;
+                                      color: #e5e7eb;
+                                    "
+                                    style-hover="background:#1d2939;"
+                                  >
+                                    <span
+                                      data-icon="upload"
+                                      data-size="13"
+                                      style="display: inline-flex"
+                                    ></span
+                                    >Reemplazar
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </section>
+
+                        <section
+                          style="
+                            display: flex;
+                            flex-direction: column;
+                            border-radius: 12px;
+                            border: 1px solid #313847;
+                            background: #1b202b;
+                            padding: 14px 16px;
+                          "
+                        >
+                          <h3
+                            style="
+                              margin: 0 0 12px;
+                              display: flex;
+                              align-items: center;
+                              gap: 6px;
+                              font:
+                                600 10.5px 'Geist',
+                                sans-serif;
+                              letter-spacing: 0.1em;
+                              text-transform: uppercase;
+                              color: #9099ab;
+                            "
+                          >
+                            <span
+                              data-icon="arrow-right"
+                              data-size="12"
+                              style="display: inline-flex"
+                            ></span
+                            >Después
+                          </h3>
+                          <div
+                            style="
+                              display: flex;
+                              flex: 1;
+                              flex-direction: column;
+                              gap: 10px;
+                            "
+                          >
+                            <div
+                              style="
+                                display: flex;
+                                align-items: flex-start;
+                                gap: 8px;
+                              "
+                            >
+                              <span
+                                style="
+                                  margin-top: 7px;
+                                  flex: none;
+                                  height: 6px;
+                                  width: 6px;
+                                  border-radius: 9999px;
+                                  background: #f04438;
+                                "
+                              ></span>
+                              <div style="min-width: 0; flex: 1">
+                                <p
+                                  style="
+                                    margin: 0;
+                                    font-size: 12.5px;
+                                    line-height: 1.625;
+                                    font-weight: 600;
+                                    color: #f5f7fa;
+                                  "
+                                >
+                                  En nacionalización (aduana Bolivia) —
+                                  <span
+                                    data-icon="lock"
+                                    data-size="11"
+                                    style="
+                                      display: inline-flex;
+                                      vertical-align: -1px;
+                                      color: #fda29b;
+                                    "
+                                  ></span>
+                                  Falta: MIC/DTA, DUI
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        </section>
+                      </div>
+
+                      <div
+                        style="
+                          border-radius: 16px;
+                          border: 1px solid #313847;
+                          background: #232936;
+                          box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+                          padding: 20px;
+                        "
+                      >
+                        <h2
+                          style="
+                            margin: 0 0 12px;
+                            display: flex;
+                            align-items: center;
+                            gap: 8px;
+                            font:
+                              600 16px 'Geist',
+                              sans-serif;
+                          "
+                        >
+                          <span
+                            data-icon="history"
+                            data-size="16"
+                            style="display: inline-flex; color: #465fff"
+                          ></span
+                          >Historial de estados
+                        </h2>
+                        <ol
+                          style="
+                            list-style: none;
+                            margin: 0;
+                            padding: 0;
+                            display: flex;
+                            flex-direction: column;
+                            gap: 12px;
+                          "
+                        >
+                          <sc-for
+                            list="{{ historial }}"
+                            as="h"
+                            hint-placeholder-count="8"
+                          >
+                            <li
+                              style="display: flex; gap: 12px; font-size: 14px"
+                            >
+                              <span
+                                style="
+                                  margin-top: 6px;
+                                  flex: none;
+                                  height: 6px;
+                                  width: 6px;
+                                  border-radius: 9999px;
+                                  background: #465fff;
+                                "
+                              ></span>
+                              <div>
+                                <p style="margin: 0">
+                                  <span style="color: #9099ab"
+                                    >{{ h.from }}</span
+                                  >
+                                  →
+                                  <span style="font-weight: 500"
+                                    >{{ h.to }}</span
+                                  >
+                                </p>
+                                <p
+                                  style="
+                                    margin: 0;
+                                    font-size: 12px;
+                                    color: #9099ab;
+                                  "
+                                >
+                                  {{ h.at }}
+                                </p>
+                                <p
+                                  style="
+                                    margin: 2px 0 0;
+                                    font-size: 12px;
+                                    color: #c8cfdb;
+                                  "
+                                >
+                                  {{ h.note }}
+                                </p>
+                              </div>
+                            </li>
+                          </sc-for>
+                        </ol>
+                      </div>
+
+                      <div
+                        style="
+                          display: grid;
+                          gap: 10px;
+                          grid-template-columns: repeat(4, minmax(0, 1fr));
+                        "
+                      >
+                        <a
+                          href="#"
+                          style="
+                            min-width: 0;
+                            border-radius: 12px;
+                            border: 1px solid #313847;
+                            background: #232936;
+                            padding: 12px 14px;
+                          "
+                          style-hover="border-color:#3e4658;"
+                        >
+                          <span
+                            data-icon="car"
+                            data-size="16"
+                            style="display: inline-flex; color: #9cb9ff"
+                          ></span>
+                          <p
+                            style="
+                              margin: 8px 0 0;
+                              font:
+                                500 12.5px 'Geist',
+                                sans-serif;
+                              color: #f5f7fa;
+                            "
+                          >
+                            Ficha comercial
+                          </p>
+                          <p
+                            style="
+                              margin: 2px 0 0;
+                              font:
+                                400 11.5px 'Geist Mono',
+                                monospace;
+                              letter-spacing: -0.02em;
+                              color: #9099ab;
+                            "
+                          >
+                            Ver venta
+                          </p>
+                        </a>
+                        <a
+                          href="#"
+                          style="
+                            min-width: 0;
+                            border-radius: 12px;
+                            border: 1px solid #313847;
+                            background: #232936;
+                            padding: 12px 14px;
+                          "
+                          style-hover="border-color:#3e4658;"
+                        >
+                          <span
+                            data-icon="folder-open"
+                            data-size="16"
+                            style="display: inline-flex; color: #9cb9ff"
+                          ></span>
+                          <p
+                            style="
+                              margin: 8px 0 0;
+                              font:
+                                500 12.5px 'Geist',
+                                sans-serif;
+                              color: #f5f7fa;
+                            "
+                          >
+                            Archivos
+                          </p>
+                          <p
+                            style="
+                              margin: 2px 0 0;
+                              font:
+                                400 11.5px 'Geist Mono',
+                                monospace;
+                              letter-spacing: -0.02em;
+                              color: #9099ab;
+                            "
+                          >
+                            9 archivos
+                          </p>
+                        </a>
+                        <a
+                          href="#"
+                          style="
+                            min-width: 0;
+                            border-radius: 12px;
+                            border: 1px solid #313847;
+                            background: #232936;
+                            padding: 12px 14px;
+                          "
+                          style-hover="border-color:#3e4658;"
+                        >
+                          <span
+                            data-icon="receipt"
+                            data-size="16"
+                            style="display: inline-flex; color: #9cb9ff"
+                          ></span>
+                          <p
+                            style="
+                              margin: 8px 0 0;
+                              font:
+                                500 12.5px 'Geist',
+                                sans-serif;
+                              color: #f5f7fa;
+                            "
+                          >
+                            Gastos
+                          </p>
+                          <p
+                            style="
+                              margin: 2px 0 0;
+                              font:
+                                400 11.5px 'Geist Mono',
+                                monospace;
+                              letter-spacing: -0.02em;
+                              color: #9099ab;
+                            "
+                          >
+                            $4.819
+                          </p>
+                        </a>
+                        <a
+                          href="#"
+                          style="
+                            min-width: 0;
+                            border-radius: 12px;
+                            border: 1px solid #313847;
+                            background: #232936;
+                            padding: 12px 14px;
+                          "
+                          style-hover="border-color:#3e4658;"
+                        >
+                          <span
+                            data-icon="workflow"
+                            data-size="16"
+                            style="display: inline-flex; color: #9cb9ff"
+                          ></span>
+                          <p
+                            style="
+                              margin: 8px 0 0;
+                              font:
+                                500 12.5px 'Geist',
+                                sans-serif;
+                              color: #f5f7fa;
+                            "
+                          >
+                            La cadena
+                          </p>
+                          <p
+                            style="
+                              margin: 2px 0 0;
+                              font:
+                                400 11.5px 'Geist Mono',
+                                monospace;
+                              letter-spacing: -0.02em;
+                              overflow: hidden;
+                              text-overflow: ellipsis;
+                              white-space: nowrap;
+                              color: #9099ab;
+                            "
+                          >
+                            En tránsito terrestre a Bolivia
+                          </p>
+                        </a>
+                      </div>
+                    </div>
+
+                    <div
+                      style="
+                        min-width: 0;
+                        display: flex;
+                        flex-direction: column;
+                        gap: 16px;
+                      "
+                    >
+                      <div
+                        style="
+                          border-radius: 16px;
+                          border: 1px solid #313847;
+                          background: #232936;
+                          box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+                          padding: 16px;
+                        "
+                      >
+                        <h2
+                          style="
+                            margin: 0 0 12px;
+                            font:
+                              600 10.5px 'Geist',
+                              sans-serif;
+                            letter-spacing: 0.1em;
+                            text-transform: uppercase;
+                            color: #9099ab;
+                          "
+                        >
+                          Pertenece a
+                        </h2>
+                        <div
+                          style="
+                            display: flex;
+                            flex-direction: column;
+                            gap: 8px;
+                          "
+                        >
+                          <a
+                            href="#"
+                            style="
+                              display: flex;
+                              align-items: center;
+                              gap: 10px;
+                              border-radius: 8px;
+                              border: 1px solid #313847;
+                              background: #232936;
+                              padding: 10px 12px;
+                            "
+                            style-hover="border-color:#3e4658;"
+                          >
+                            <span
+                              style="
+                                flex: none;
+                                display: inline-flex;
+                                color: #c8cfdb;
+                              "
+                              ><span
+                                data-icon="ship"
+                                data-size="15"
+                                style="display: inline-flex"
+                              ></span
+                            ></span>
+                            <span style="min-width: 0; flex: 1">
+                              <span
+                                style="
+                                  display: block;
+                                  font:
+                                    600 10px 'Geist',
+                                    sans-serif;
+                                  letter-spacing: 0.09em;
+                                  text-transform: uppercase;
+                                  color: #9099ab;
+                                "
+                                >Embarque</span
+                              >
+                              <span
+                                style="
+                                  display: block;
+                                  overflow: hidden;
+                                  text-overflow: ellipsis;
+                                  white-space: nowrap;
+                                  font:
+                                    500 13px 'Geist',
+                                    sans-serif;
+                                  color: #9cb9ff;
+                                "
+                                >MSCU-2026-0512</span
+                              >
+                            </span>
+                            <span
+                              data-icon="chevron-right"
+                              data-size="14"
+                              style="
+                                display: inline-flex;
+                                flex: none;
+                                color: #9099ab;
+                              "
+                            ></span>
+                          </a>
+                          <a
+                            href="#"
+                            style="
+                              display: flex;
+                              align-items: center;
+                              gap: 10px;
+                              border-radius: 8px;
+                              border: 1px solid #313847;
+                              background: #232936;
+                              padding: 10px 12px;
+                            "
+                            style-hover="border-color:#3e4658;"
+                          >
+                            <span
+                              style="
+                                flex: none;
+                                display: inline-flex;
+                                color: #c8cfdb;
+                              "
+                              ><span
+                                data-icon="file-stack"
+                                data-size="15"
+                                style="display: inline-flex"
+                              ></span
+                            ></span>
+                            <span style="min-width: 0; flex: 1">
+                              <span
+                                style="
+                                  display: block;
+                                  font:
+                                    600 10px 'Geist',
+                                    sans-serif;
+                                  letter-spacing: 0.09em;
+                                  text-transform: uppercase;
+                                  color: #9099ab;
+                                "
+                                >Declaración de aduana</span
+                              >
+                              <span
+                                style="
+                                  display: block;
+                                  overflow: hidden;
+                                  text-overflow: ellipsis;
+                                  white-space: nowrap;
+                                  font:
+                                    500 13px 'Geist',
+                                    sans-serif;
+                                  color: #9cb9ff;
+                                "
+                                >2026-C-104588</span
+                              >
+                              <span
+                                style="
+                                  display: block;
+                                  overflow: hidden;
+                                  text-overflow: ellipsis;
+                                  white-space: nowrap;
+                                  font:
+                                    500 11.5px 'Geist',
+                                    sans-serif;
+                                  color: #9cb9ff;
+                                "
+                                >Vence en 3 d</span
+                              >
+                            </span>
+                            <span
+                              data-icon="chevron-right"
+                              data-size="14"
+                              style="
+                                display: inline-flex;
+                                flex: none;
+                                color: #9099ab;
+                              "
+                            ></span>
+                          </a>
+                          <a
+                            href="#"
+                            style="
+                              display: flex;
+                              align-items: center;
+                              gap: 10px;
+                              border-radius: 8px;
+                              border: 1px solid #313847;
+                              background: #232936;
+                              padding: 10px 12px;
+                            "
+                            style-hover="border-color:#3e4658;"
+                          >
+                            <span
+                              style="
+                                flex: none;
+                                display: inline-flex;
+                                color: #c8cfdb;
+                              "
+                              ><span
+                                data-icon="user-round"
+                                data-size="15"
+                                style="display: inline-flex"
+                              ></span
+                            ></span>
+                            <span style="min-width: 0; flex: 1">
+                              <span
+                                style="
+                                  display: block;
+                                  font:
+                                    600 10px 'Geist',
+                                    sans-serif;
+                                  letter-spacing: 0.09em;
+                                  text-transform: uppercase;
+                                  color: #9099ab;
+                                "
+                                >Cliente y cotizaciones</span
+                              >
+                              <span
+                                style="
+                                  display: block;
+                                  overflow: hidden;
+                                  text-overflow: ellipsis;
+                                  white-space: nowrap;
+                                  font:
+                                    500 13px 'Geist',
+                                    sans-serif;
+                                  color: #9cb9ff;
+                                "
+                                >Ver la ficha comercial</span
+                              >
+                            </span>
+                            <span
+                              data-icon="chevron-right"
+                              data-size="14"
+                              style="
+                                display: inline-flex;
+                                flex: none;
+                                color: #9099ab;
+                              "
+                            ></span>
+                          </a>
+                        </div>
+                      </div>
+
+                      <div
+                        style="
+                          border-radius: 16px;
+                          border: 1px solid #313847;
+                          background: #232936;
+                          box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+                          padding: 20px;
+                          display: flex;
+                          flex-direction: column;
+                          gap: 16px;
+                        "
+                      >
+                        <h2
+                          style="
+                            margin: 0;
+                            display: flex;
+                            align-items: center;
+                            gap: 8px;
+                            font:
+                              600 16px 'Geist',
+                              sans-serif;
+                          "
+                        >
+                          <span
+                            data-icon="scale"
+                            data-size="16"
+                            style="display: inline-flex; color: #465fff"
+                          ></span
+                          >Costo real vs. cotizado
+                        </h2>
+                        <div style="display: grid; gap: 12px">
+                          <div
+                            style="
+                              border-radius: 4px;
+                              border: 1px solid #313847;
+                              padding: 12px;
+                            "
+                          >
+                            <p
+                              style="
+                                margin: 0;
+                                font:
+                                  600 12px 'Geist',
+                                  sans-serif;
+                                letter-spacing: 0.16em;
+                                text-transform: uppercase;
+                                color: #465fff;
+                              "
+                            >
+                              Desviación presupuestaria
+                            </p>
+                            <p
+                              style="
+                                margin: 2px 0 0;
+                                font:
+                                  600 18px 'Geist Mono',
+                                  monospace;
+                                letter-spacing: -0.02em;
+                                color: #027a48;
+                              "
+                            >
+                              $421
+                            </p>
+                            <p
+                              style="
+                                margin: 4px 0 0;
+                                font-size: 12px;
+                                color: #9099ab;
+                              "
+                            >
+                              Cotizado ($5.240) menos gastado. ¿Nos pasamos del
+                              presupuesto?
+                            </p>
+                          </div>
+                          <div
+                            style="
+                              border-radius: 4px;
+                              border: 1px solid #313847;
+                              padding: 12px;
+                            "
+                          >
+                            <p
+                              style="
+                                margin: 0;
+                                font:
+                                  600 12px 'Geist',
+                                  sans-serif;
+                                letter-spacing: 0.16em;
+                                text-transform: uppercase;
+                                color: #465fff;
+                              "
+                            >
+                              Margen real
+                            </p>
+                            <p
+                              style="
+                                margin: 2px 0 0;
+                                font:
+                                  600 18px 'Geist Mono',
+                                  monospace;
+                                letter-spacing: -0.02em;
+                                color: #027a48;
+                              "
+                            >
+                              $23.665
+                            </p>
+                            <p
+                              style="
+                                margin: 4px 0 0;
+                                font-size: 12px;
+                                color: #9099ab;
+                              "
+                            >
+                              Vendido en $28.484 menos gastado. ¿Ganamos?
+                            </p>
+                          </div>
+                        </div>
+                        <div style="font-size: 14px">
+                          <div
+                            style="
+                              display: flex;
+                              align-items: baseline;
+                              justify-content: space-between;
+                              gap: 12px;
+                              padding: 6px 0;
+                            "
+                          >
+                            <span style="color: #9099ab">Gasto externo</span
+                            ><span
+                              style="
+                                font:
+                                  500 14px 'Geist Mono',
+                                  monospace;
+                                letter-spacing: -0.02em;
+                              "
+                              >$4.310</span
+                            >
+                          </div>
+                          <div
+                            style="
+                              display: flex;
+                              align-items: baseline;
+                              justify-content: space-between;
+                              gap: 12px;
+                              padding: 6px 0;
+                              border-top: 1px solid #313847;
+                            "
+                          >
+                            <span style="color: #9099ab"
+                              >Gasto interno (chapería propia)</span
+                            ><span
+                              style="
+                                font:
+                                  500 14px 'Geist Mono',
+                                  monospace;
+                                letter-spacing: -0.02em;
+                              "
+                              >$509</span
+                            >
+                          </div>
+                          <div
+                            style="
+                              display: flex;
+                              align-items: baseline;
+                              justify-content: space-between;
+                              gap: 12px;
+                              padding: 6px 0;
+                              border-top: 1px solid #313847;
+                            "
+                          >
+                            <span style="color: #9099ab">Gasto real total</span
+                            ><span
+                              style="
+                                font:
+                                  600 14px 'Geist Mono',
+                                  monospace;
+                                letter-spacing: -0.02em;
+                                color: #465fff;
+                              "
+                              >$4.819</span
+                            >
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    style="
+                      border-radius: 16px;
+                      border: 1px solid #313847;
+                      background: #232936;
+                      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+                      padding: 20px;
+                      display: flex;
+                      flex-direction: column;
+                      gap: 16px;
+                    "
+                  >
+                    <div
+                      style="
+                        display: flex;
+                        flex-wrap: wrap;
+                        align-items: center;
+                        justify-content: space-between;
+                        gap: 12px;
+                      "
+                    >
+                      <h2
+                        style="
+                          margin: 0;
+                          display: flex;
+                          align-items: center;
+                          gap: 8px;
+                          font:
+                            600 16px 'Geist',
+                            sans-serif;
+                        "
+                      >
+                        <span
+                          data-icon="file-check-2"
+                          data-size="16"
+                          style="display: inline-flex; color: #465fff"
+                        ></span
+                        >Documentación
+                      </h2>
+                      <div
+                        style="
+                          display: flex;
+                          align-items: center;
+                          gap: 8px;
+                          font-size: 14px;
+                        "
+                      >
+                        <span
+                          style="
+                            font-weight: 500;
+                            font-variant-numeric: tabular-nums;
+                          "
+                          >6 de 9</span
+                        >
+                        <div
+                          style="
+                            flex: none;
+                            height: 6px;
+                            width: 112px;
+                            overflow: hidden;
+                            border-radius: 9999px;
+                            background: #313847;
+                          "
+                        >
+                          <div
+                            style="
+                              height: 100%;
+                              width: 67%;
+                              border-radius: 9999px;
+                              background: #027a48;
+                            "
+                          ></div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      style="display: flex; flex-direction: column; gap: 8px"
+                    >
+                      <sc-for
+                        list="{{ gruposAntes }}"
+                        as="g"
+                        hint-placeholder-count="7"
+                      >
+                        <details
+                          style="
+                            border-radius: 16px;
+                            border: 1px solid #313847;
+                            background: #232936;
+                            overflow: hidden;
+                          "
+                        >
+                          <summary
+                            style="
+                              cursor: pointer;
+                              list-style: none;
+                              display: flex;
+                              align-items: center;
+                              gap: 8px;
+                              padding: 16px 20px;
+                              font-weight: 600;
+                              user-select: none;
+                            "
+                          >
+                            {{ g.name }}
+                            <span
+                              style="
+                                margin-left: auto;
+                                font:
+                                  400 12px 'Geist',
+                                  sans-serif;
+                                color: #9099ab;
+                              "
+                              >{{ g.meta }}</span
+                            >
+                            <span
+                              data-icon="chevron-down"
+                              data-size="14"
+                              style="
+                                margin-left: 8px;
+                                display: inline-flex;
+                                flex: none;
+                                color: #9099ab;
+                              "
+                            ></span>
+                          </summary>
+                        </details>
+                      </sc-for>
+
+                      <details
+                        open="true"
+                        style="
+                          border-radius: 16px;
+                          border: 1px solid #313847;
+                          background: #232936;
+                          overflow: hidden;
+                        "
+                      >
+                        <summary
+                          style="
+                            cursor: pointer;
+                            list-style: none;
+                            display: flex;
+                            align-items: center;
+                            gap: 8px;
+                            border-bottom: 1px solid #313847;
+                            padding: 16px 20px;
+                            font-weight: 600;
+                            user-select: none;
+                          "
+                        >
+                          En tránsito terrestre a Bolivia
+                          <span
+                            style="
+                              margin-left: auto;
+                              font:
+                                400 12px 'Geist',
+                                sans-serif;
+                              color: #9099ab;
+                            "
+                            >0/1</span
+                          >
+                          <span
+                            data-icon="chevron-down"
+                            data-size="14"
+                            style="
+                              margin-left: 8px;
+                              display: inline-flex;
+                              flex: none;
+                              transform: rotate(180deg);
+                              color: #9099ab;
+                            "
+                          ></span>
+                        </summary>
+                        <div style="padding: 16px 20px 20px">
+                          <div
+                            style="
+                              display: flex;
+                              align-items: center;
+                              gap: 12px;
+                              padding: 10px 0;
+                            "
+                          >
+                            <span
+                              data-icon="clock"
+                              data-size="14"
+                              style="
+                                display: inline-flex;
+                                flex: none;
+                                color: #465fff;
+                              "
+                            ></span>
+                            <div style="min-width: 0; flex: 1">
+                              <p
+                                style="
+                                  margin: 0;
+                                  overflow: hidden;
+                                  text-overflow: ellipsis;
+                                  white-space: nowrap;
+                                  font:
+                                    500 14px 'Geist',
+                                    sans-serif;
+                                "
+                              >
+                                Carta de porte terrestre
+                              </p>
+                              <p
+                                style="
+                                  margin: 0;
+                                  overflow: hidden;
+                                  text-overflow: ellipsis;
+                                  white-space: nowrap;
+                                  font-size: 12px;
+                                  color: #9099ab;
+                                "
+                              >
+                                Por revisar
+                              </p>
+                            </div>
+                            <div
+                              style="
+                                display: flex;
+                                flex: none;
+                                align-items: center;
+                                gap: 4px;
+                              "
+                            >
+                              <a
+                                href="#"
+                                style="
+                                  display: inline-flex;
+                                  align-items: center;
+                                  justify-content: center;
+                                  gap: 8px;
+                                  border-radius: 8px;
+                                  border: 1px solid #1f2937;
+                                  padding: 6px 12px;
+                                  font:
+                                    500 12px 'Geist',
+                                    sans-serif;
+                                  color: #d1d5db;
+                                "
+                                style-hover="background:rgba(255,255,255,0.05); color:#fff;"
+                                >Ver</a
+                              >
+                              <button
+                                type="button"
+                                title="Aprobar"
+                                style="
+                                  cursor: pointer;
+                                  height: 36px;
+                                  width: 36px;
+                                  display: inline-flex;
+                                  align-items: center;
+                                  justify-content: center;
+                                  border-radius: 8px;
+                                  border: 1px solid transparent;
+                                  background: transparent;
+                                  color: #027a48;
+                                "
+                                style-hover="background:rgba(2,122,72,0.15);"
+                              >
+                                <span
+                                  data-icon="check"
+                                  data-size="13"
+                                  style="display: inline-flex"
+                                ></span>
+                              </button>
+                              <button
+                                type="button"
+                                title="Rechazar"
+                                style="
+                                  cursor: pointer;
+                                  height: 36px;
+                                  width: 36px;
+                                  display: inline-flex;
+                                  align-items: center;
+                                  justify-content: center;
+                                  border-radius: 8px;
+                                  border: 1px solid transparent;
+                                  background: transparent;
+                                  color: #f04438;
+                                "
+                                style-hover="background:rgba(240,68,56,0.15);"
+                              >
+                                <span
+                                  data-icon="x"
+                                  data-size="13"
+                                  style="display: inline-flex"
+                                ></span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </details>
+
+                      <sc-for
+                        list="{{ gruposDespues }}"
+                        as="g"
+                        hint-placeholder-count="4"
+                      >
+                        <details
+                          style="
+                            border-radius: 16px;
+                            border: 1px solid #313847;
+                            background: #232936;
+                            overflow: hidden;
+                          "
+                        >
+                          <summary
+                            style="
+                              cursor: pointer;
+                              list-style: none;
+                              display: flex;
+                              align-items: center;
+                              gap: 8px;
+                              padding: 16px 20px;
+                              font-weight: 600;
+                              user-select: none;
+                            "
+                          >
+                            {{ g.name }}
+                            <span
+                              style="
+                                margin-left: auto;
+                                font:
+                                  400 12px 'Geist',
+                                  sans-serif;
+                                color: #9099ab;
+                              "
+                              >{{ g.meta }}</span
+                            >
+                            <span
+                              data-icon="chevron-down"
+                              data-size="14"
+                              style="
+                                margin-left: 8px;
+                                display: inline-flex;
+                                flex: none;
+                                color: #9099ab;
+                              "
+                            ></span>
+                          </summary>
+                        </details>
+                      </sc-for>
+                    </div>
+                  </div>
+
+                  <div
+                    style="
+                      border-radius: 16px;
+                      border: 1px solid #313847;
+                      background: #232936;
+                      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+                      padding: 20px;
+                      display: flex;
+                      flex-direction: column;
+                      gap: 16px;
+                    "
+                  >
+                    <h2
+                      style="
+                        margin: 0;
+                        display: flex;
+                        align-items: center;
+                        gap: 8px;
+                        font:
+                          600 16px 'Geist',
+                          sans-serif;
+                      "
+                    >
+                      <span
+                        data-icon="file-text"
+                        data-size="16"
+                        style="display: inline-flex; color: #465fff"
+                      ></span
+                      >Historial de documentos
+                    </h2>
+                    <div style="overflow-x: auto">
+                      <table
+                        style="
+                          width: 100%;
+                          border-collapse: collapse;
+                          font-size: 14px;
+                        "
+                      >
+                        <thead>
+                          <tr
+                            style="
+                              border-bottom: 1px solid #313847;
+                              text-align: left;
+                              font-size: 12px;
+                              color: #9099ab;
+                            "
+                          >
+                            <th
+                              style="padding: 8px 12px 8px 0; font-weight: 500"
+                            >
+                              Tipo
+                            </th>
+                            <th
+                              style="padding: 8px 12px 8px 0; font-weight: 500"
+                            >
+                              Estado
+                            </th>
+                            <th
+                              style="padding: 8px 12px 8px 0; font-weight: 500"
+                            >
+                              Archivo
+                            </th>
+                            <th
+                              style="padding: 8px 12px 8px 0; font-weight: 500"
+                            >
+                              Cargado
+                            </th>
+                            <th style="padding: 8px 0; font-weight: 500"></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <sc-for
+                            list="{{ docs }}"
+                            as="d"
+                            hint-placeholder-count="9"
+                          >
+                            <tr
+                              style="
+                                border-bottom: 1px solid rgba(49, 56, 71, 0.6);
+                              "
+                            >
+                              <td style="padding: 8px 12px 8px 0">
+                                {{ d.tipo }}
+                              </td>
+                              <td style="padding: 8px 12px 8px 0">
+                                <span
+                                  style="display:inline-flex; align-items:center; gap:4px; border-radius:9999px; border:1px solid {{ d.bd }}; background:{{ d.bg }}; padding:4px 10px; font:500 12px 'Geist',sans-serif; color:{{ d.fg }};"
+                                  >{{ d.estado }}</span
+                                >
+                              </td>
+                              <td style="padding: 8px 12px 8px 0">
+                                <a
+                                  href="#"
+                                  style="color: #465fff"
+                                  style-hover="text-decoration:underline;"
+                                  >{{ d.archivo }}</a
+                                >
+                              </td>
+                              <td
+                                style="padding: 8px 12px 8px 0; color: #c8cfdb"
+                              >
+                                {{ d.cargado }}
+                              </td>
+                              <td style="padding: 8px 0; text-align: right">
+                                <div
+                                  style="
+                                    display: flex;
+                                    align-items: center;
+                                    justify-content: flex-end;
+                                    gap: 4px;
+                                  "
+                                >
+                                  <button
+                                    type="button"
+                                    title="Eliminar"
+                                    style="
+                                      cursor: pointer;
+                                      height: 36px;
+                                      width: 36px;
+                                      display: inline-flex;
+                                      align-items: center;
+                                      justify-content: center;
+                                      border-radius: 8px;
+                                      border: 1px solid transparent;
+                                      background: transparent;
+                                      color: #f04438;
+                                    "
+                                    style-hover="background:rgba(240,68,56,0.15);"
+                                  >
+                                    <span
+                                      data-icon="trash-2"
+                                      data-size="13"
+                                      style="display: inline-flex"
+                                    ></span>
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          </sc-for>
+                        </tbody>
+                      </table>
+                    </div>
+                    <div
+                      style="
+                        display: flex;
+                        flex-wrap: wrap;
+                        align-items: center;
+                        gap: 8px;
+                        border-top: 1px solid #313847;
+                        padding-top: 12px;
+                      "
+                    >
+                      <div style="min-width: 0">
+                        <label
+                          style="
+                            margin-bottom: 6px;
+                            display: block;
+                            font:
+                              600 12px 'Geist',
+                              sans-serif;
+                            letter-spacing: 0.12em;
+                            color: #9ca3af;
+                          "
+                          >Tipo de documento</label
+                        >
+                        <select
+                          style="
+                            border-radius: 8px;
+                            border: 1px solid #1f2937;
+                            background: #1a2231;
+                            padding: 8px 12px;
+                            font-size: 14px;
+                            color: rgba(255, 255, 255, 0.9);
+                          "
+                        >
+                          <option>Título de propiedad</option>
+                          <option>Bill of Lading</option>
+                          <option>MIC/DTA</option>
+                          <option>DUI</option>
+                        </select>
+                      </div>
+                      <input
+                        type="file"
+                        style="
+                          min-width: 0;
+                          max-width: 100%;
+                          font-size: 14px;
+                          color: #c8cfdb;
+                        "
+                      />
+                      <span
+                        data-icon="upload"
+                        data-size="14"
+                        style="display: inline-flex; color: #9099ab"
+                      ></span>
+                    </div>
+                  </div>
+
+                  <div
+                    style="
+                      border-radius: 16px;
+                      border: 1px solid #313847;
+                      background: #232936;
+                      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+                      padding: 20px;
+                      display: flex;
+                      flex-direction: column;
+                      gap: 16px;
+                    "
+                  >
+                    <div
+                      style="
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                      "
+                    >
+                      <h2
+                        style="
+                          margin: 0;
+                          display: flex;
+                          align-items: center;
+                          gap: 8px;
+                          font:
+                            600 16px 'Geist',
+                            sans-serif;
+                        "
+                      >
+                        <span
+                          data-icon="receipt"
+                          data-size="16"
+                          style="display: inline-flex; color: #465fff"
+                        ></span
+                        >Gastos
+                      </h2>
+                      <button
+                        type="button"
+                        style="
+                          cursor: pointer;
+                          display: inline-flex;
+                          align-items: center;
+                          gap: 8px;
+                          border-radius: 8px;
+                          border: 1px solid #1f2937;
+                          background: transparent;
+                          padding: 6px 12px;
+                          font:
+                            500 12px 'Geist',
+                            sans-serif;
+                          color: #d1d5db;
+                        "
+                        style-hover="background:rgba(255,255,255,0.05); color:#fff;"
+                      >
+                        <span
+                          data-icon="plus"
+                          data-size="14"
+                          style="display: inline-flex"
+                        ></span
+                        >Registrar gasto
+                      </button>
+                    </div>
+                    <div
+                      style="display: flex; align-items: baseline; gap: 12px"
+                    >
+                      <span
+                        style="
+                          font:
+                            600 12px 'Geist',
+                            sans-serif;
+                          letter-spacing: 0.16em;
+                          text-transform: uppercase;
+                          color: #465fff;
+                        "
+                        >Total</span
+                      >
+                      <span
+                        style="
+                          font:
+                            600 18px 'Geist Mono',
+                            monospace;
+                          letter-spacing: -0.02em;
+                          color: #465fff;
+                        "
+                        >$4.819</span
+                      >
+                    </div>
+                    <div style="overflow-x: auto">
+                      <table
+                        style="
+                          width: 100%;
+                          border-collapse: collapse;
+                          font-size: 14px;
+                        "
+                      >
+                        <thead>
+                          <tr
+                            style="
+                              border-bottom: 1px solid #313847;
+                              text-align: left;
+                              font-size: 12px;
+                              color: #9099ab;
+                            "
+                          >
+                            <th
+                              style="padding: 8px 12px 8px 0; font-weight: 500"
+                            >
+                              Categoría
+                            </th>
+                            <th
+                              style="padding: 8px 12px 8px 0; font-weight: 500"
+                            >
+                              Tipo
+                            </th>
+                            <th
+                              style="padding: 8px 12px 8px 0; font-weight: 500"
+                            >
+                              Proveedor
+                            </th>
+                            <th
+                              style="padding: 8px 12px 8px 0; font-weight: 500"
+                            >
+                              Fecha
+                            </th>
+                            <th
+                              style="
+                                padding: 8px 12px 8px 0;
+                                font-weight: 500;
+                                text-align: right;
+                              "
+                            >
+                              Monto
+                            </th>
+                            <th
+                              style="
+                                padding: 8px 12px 8px 0;
+                                font-weight: 500;
+                                text-align: right;
+                              "
+                            >
+                              TC
+                            </th>
+                            <th
+                              style="
+                                padding: 8px 0;
+                                font-weight: 500;
+                                text-align: right;
+                              "
+                            >
+                              USD
+                            </th>
+                            <th style="padding: 8px 0"></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <sc-for
+                            list="{{ gastos }}"
+                            as="g"
+                            hint-placeholder-count="7"
+                          >
+                            <tr
+                              style="
+                                border-bottom: 1px solid rgba(49, 56, 71, 0.6);
+                              "
+                            >
+                              <td style="padding: 8px 12px 8px 0">
+                                {{ g.cat }}
+                              </td>
+                              <td
+                                style="padding: 8px 12px 8px 0; color: #c8cfdb"
+                              >
+                                {{ g.kind }}
+                              </td>
+                              <td
+                                style="padding: 8px 12px 8px 0; color: #c8cfdb"
+                              >
+                                {{ g.prov }}
+                              </td>
+                              <td
+                                style="padding: 8px 12px 8px 0; color: #c8cfdb"
+                              >
+                                {{ g.fecha }}
+                              </td>
+                              <td
+                                style="
+                                  padding: 8px 12px 8px 0;
+                                  text-align: right;
+                                  font-family: 'Geist Mono', monospace;
+                                  letter-spacing: -0.02em;
+                                "
+                              >
+                                {{ g.monto }}
+                              </td>
+                              <td
+                                style="
+                                  padding: 8px 12px 8px 0;
+                                  text-align: right;
+                                  font-family: 'Geist Mono', monospace;
+                                  letter-spacing: -0.02em;
+                                  color: #9099ab;
+                                "
+                              >
+                                {{ g.tc }}
+                              </td>
+                              <td
+                                style="
+                                  padding: 8px 0;
+                                  text-align: right;
+                                  font-family: 'Geist Mono', monospace;
+                                  letter-spacing: -0.02em;
+                                "
+                              >
+                                {{ g.usd }}
+                              </td>
+                              <td style="padding: 8px 0; text-align: right">
+                                <div
+                                  style="
+                                    display: flex;
+                                    align-items: center;
+                                    justify-content: flex-end;
+                                    gap: 4px;
+                                  "
+                                >
+                                  <button
+                                    type="button"
+                                    title="Editar"
+                                    style="
+                                      cursor: pointer;
+                                      height: 36px;
+                                      width: 36px;
+                                      display: inline-flex;
+                                      align-items: center;
+                                      justify-content: center;
+                                      border-radius: 8px;
+                                      border: 1px solid transparent;
+                                      background: transparent;
+                                      color: #9099ab;
+                                    "
+                                    style-hover="background:#1d2939; color:#fff;"
+                                  >
+                                    <span
+                                      data-icon="pencil"
+                                      data-size="13"
+                                      style="display: inline-flex"
+                                    ></span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Eliminar"
+                                    style="
+                                      cursor: pointer;
+                                      height: 36px;
+                                      width: 36px;
+                                      display: inline-flex;
+                                      align-items: center;
+                                      justify-content: center;
+                                      border-radius: 8px;
+                                      border: 1px solid transparent;
+                                      background: transparent;
+                                      color: #f04438;
+                                    "
+                                    style-hover="background:rgba(240,68,56,0.15);"
+                                  >
+                                    <span
+                                      data-icon="trash-2"
+                                      data-size="13"
+                                      style="display: inline-flex"
+                                    ></span>
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          </sc-for>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <section
+                    style="
+                      border-radius: 16px;
+                      border: 1px solid #313847;
+                      background: #232936;
+                      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+                      padding: 20px;
+                      display: flex;
+                      flex-direction: column;
+                      gap: 16px;
+                    "
+                  >
+                    <div
+                      style="display: flex; flex-direction: column; gap: 8px"
+                    >
+                      <button
+                        type="button"
+                        style="
+                          cursor: pointer;
+                          width: 100%;
+                          text-align: left;
+                          display: flex;
+                          align-items: center;
+                          justify-content: space-between;
+                          gap: 12px;
+                          border-radius: 16px;
+                          border: 1px solid #313847;
+                          background: #232936;
+                          padding: 12px;
+                        "
+                        style-hover="border-color:#3e4658;"
+                      >
+                        <span
+                          style="
+                            display: flex;
+                            min-width: 0;
+                            align-items: center;
+                            gap: 8px;
+                          "
+                        >
+                          <span style="color: #465fff"
+                            ><span
+                              data-icon="car"
+                              data-size="15"
+                              style="display: inline-flex"
+                            ></span
+                          ></span>
+                          <span style="min-width: 0">
+                            <span
+                              style="
+                                display: block;
+                                font-size: 12px;
+                                color: #9099ab;
+                              "
+                              >Ficha comercial</span
+                            >
+                            <span
+                              style="
+                                display: block;
+                                overflow: hidden;
+                                text-overflow: ellipsis;
+                                white-space: nowrap;
+                                font:
+                                  500 14px 'Geist',
+                                  sans-serif;
+                              "
+                              >Toyota Prius</span
+                            >
+                          </span>
+                        </span>
+                        <span
+                          data-icon="chevron-right"
+                          data-size="15"
+                          style="
+                            display: inline-flex;
+                            flex: none;
+                            color: #9099ab;
+                          "
+                        ></span>
+                      </button>
+                      <button
+                        type="button"
+                        style="
+                          cursor: pointer;
+                          width: 100%;
+                          text-align: left;
+                          display: flex;
+                          align-items: center;
+                          justify-content: space-between;
+                          gap: 12px;
+                          border-radius: 16px;
+                          border: 1px solid #313847;
+                          background: #232936;
+                          padding: 12px;
+                        "
+                        style-hover="border-color:#3e4658;"
+                      >
+                        <span
+                          style="
+                            display: flex;
+                            min-width: 0;
+                            align-items: center;
+                            gap: 8px;
+                          "
+                        >
+                          <span style="color: #465fff"
+                            ><span
+                              data-icon="user-round"
+                              data-size="15"
+                              style="display: inline-flex"
+                            ></span
+                          ></span>
+                          <span style="min-width: 0">
+                            <span
+                              style="
+                                display: block;
+                                font-size: 12px;
+                                color: #9099ab;
+                              "
+                              >Cliente</span
+                            >
+                            <span
+                              style="
+                                display: block;
+                                overflow: hidden;
+                                text-overflow: ellipsis;
+                                white-space: nowrap;
+                                font:
+                                  500 14px 'Geist',
+                                  sans-serif;
+                              "
+                              >Marcela Vaca</span
+                            >
+                          </span>
+                        </span>
+                        <span
+                          data-icon="chevron-right"
+                          data-size="15"
+                          style="
+                            display: inline-flex;
+                            flex: none;
+                            color: #9099ab;
+                          "
+                        ></span>
+                      </button>
+                    </div>
+
+                    <div>
+                      <div
+                        style="
+                          margin-bottom: 6px;
+                          display: flex;
+                          align-items: center;
+                          justify-content: space-between;
+                          gap: 8px;
+                        "
+                      >
+                        <h3
+                          style="
+                            margin: 0;
+                            font:
+                              600 14px 'Geist',
+                              sans-serif;
+                          "
+                        >
+                          Cotizaciones del vehículo
+                        </h3>
+                        <span style="font-size: 12px; color: #9099ab">1</span>
+                      </div>
+                      <ul style="list-style: none; margin: 0; padding: 0">
+                        <li>
+                          <button
+                            type="button"
+                            style="
+                              cursor: pointer;
+                              width: 100%;
+                              text-align: left;
+                              display: flex;
+                              align-items: center;
+                              justify-content: space-between;
+                              gap: 12px;
+                              border: 0;
+                              background: transparent;
+                              padding: 8px 0;
+                            "
+                          >
+                            <span style="min-width: 0">
+                              <span
+                                style="
+                                  display: flex;
+                                  align-items: center;
+                                  gap: 6px;
+                                "
+                              >
+                                <span
+                                  data-icon="file-text"
+                                  data-size="13"
+                                  style="
+                                    display: inline-flex;
+                                    flex: none;
+                                    color: #9099ab;
+                                  "
+                                ></span>
+                                <span
+                                  style="
+                                    overflow: hidden;
+                                    text-overflow: ellipsis;
+                                    white-space: nowrap;
+                                    font:
+                                      500 14px 'Geist',
+                                      sans-serif;
+                                  "
+                                  >Toyota Prius 2021</span
+                                >
+                                <span
+                                  style="
+                                    display: inline-flex;
+                                    align-items: center;
+                                    gap: 4px;
+                                    border-radius: 9999px;
+                                    border: 1px solid rgba(156, 185, 255, 0.4);
+                                    background: rgba(70, 95, 255, 0.2);
+                                    padding: 4px 10px;
+                                    font:
+                                      500 12px 'Geist',
+                                      sans-serif;
+                                    color: #9cb9ff;
+                                  "
+                                  >USA</span
+                                >
+                              </span>
+                              <span
+                                style="
+                                  margin-top: 2px;
+                                  display: block;
+                                  font-size: 12px;
+                                  color: #9099ab;
+                                "
+                                >hace 2 meses</span
+                              >
+                            </span>
+                            <span
+                              style="
+                                flex: none;
+                                font:
+                                  500 14px 'Geist',
+                                  sans-serif;
+                              "
+                              >$28.484</span
+                            >
+                          </button>
+                        </li>
+                      </ul>
+                    </div>
+                  </section>
+                </div>
+              </section>
+            </div>
+          </main>
+        </div>
+      </div>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script>
+      const GREEN = '#027a48'
+      const LINE = '#313847'
+
+      function paso(name, status, meta, reached) {
+        const base = { name, meta, title: name }
+        const map = {
+          completo: { ico: 'check', nodeBd: 'rgba(50,213,131,0.4)', nodeBg: 'rgba(2,122,72,0.15)', nodeFg: '#32d583', nodeShadow: 'none', labelWeight: '500', labelFg: '#f5f7fa' },
+          en_curso: { ico: 'circle-dot', nodeBd: '#465fff', nodeBg: '#465fff', nodeFg: '#ffffff', nodeShadow: '0 0 0 4px rgba(70,95,255,0.12)', labelWeight: '600', labelFg: '#f5f7fa' },
+          bloqueado: { ico: 'lock', nodeBd: 'rgba(253,162,155,0.4)', nodeBg: 'rgba(240,68,56,0.15)', nodeFg: '#fda29b', labelWeight: '600', labelFg: '#fda29b', nodeShadow: 'none' },
+          sin_registro: { ico: 'circle', nodeBd: LINE, nodeBg: '#232936', nodeFg: '#3e4658', nodeShadow: 'none', labelWeight: '500', labelFg: '#9099ab' },
+        }
+        return Object.assign(base, map[status], { rail: reached ? GREEN : LINE })
+      }
+
+      const PASOS = [
+        paso('Subasta ganada', 'completo', '30 jul', false),
+        paso('Grúa a patio USA', 'completo', '31 jul', true),
+        paso('En patio/warehouse USA', 'completo', '03 ago', true),
+        paso('Embarcado (naviera)', 'completo', '09 ago', true),
+        paso('Arribado a puerto Chile', 'completo', '26 ago', true),
+        paso('En chapería (Chile)', 'completo', '28 ago', true),
+        paso('Chapería finalizada / control de calidad', 'completo', '31 ago', true),
+        paso('En tránsito terrestre a Bolivia', 'en_curso', '6 d', true),
+        paso('En nacionalización (aduana Bolivia)', 'bloqueado', 'bloqueado', false),
+        paso('RUAT en trámite', 'sin_registro', '', false),
+        paso('En patio', 'sin_registro', '', false),
+        paso('Alistamiento / preparación final', 'sin_registro', '', false),
+      ]
+
+      const HISTORIAL = [
+        { from: 'Chapería finalizada / control de calidad', to: 'En tránsito terrestre a Bolivia', at: '3 sep 2026, 09:10', note: 'Sale con Transportes Altiplano, plataforma de 3 unidades.' },
+        { from: 'En chapería (Chile)', to: 'Chapería finalizada / control de calidad', at: '31 ago 2026, 17:45', note: '' },
+        { from: 'Arribado a puerto Chile', to: 'En chapería (Chile)', at: '28 ago 2026, 11:20', note: 'Golpe lateral derecho, presupuesto aprobado.' },
+        { from: 'Embarcado (naviera)', to: 'Arribado a puerto Chile', at: '26 ago 2026, 07:50', note: '' },
+        { from: 'En patio/warehouse USA', to: 'Embarcado (naviera)', at: '9 ago 2026, 15:05', note: '' },
+        { from: 'Grúa a patio USA', to: 'En patio/warehouse USA', at: '3 ago 2026, 09:30', note: '' },
+        { from: 'Subasta ganada', to: 'Grúa a patio USA', at: '31 jul 2026, 10:15', note: '' },
+        { from: 'Pendiente de resultado', to: 'Subasta ganada', at: '30 jul 2026, 08:40', note: '' },
+      ]
+
+      const BADGE = {
+        revisar: { bd: 'rgba(156,185,255,0.4)', bg: 'rgba(70,95,255,0.2)', fg: '#9cb9ff' },
+        aprobado: { bd: 'rgba(50,213,131,0.4)', bg: 'rgba(2,122,72,0.15)', fg: '#32d583' },
+        rechazado: { bd: 'rgba(253,162,155,0.4)', bg: 'rgba(240,68,56,0.15)', fg: '#fda29b' },
+      }
+
+      function doc(tipo, estado, tone, archivo, cargado) {
+        return Object.assign({ tipo, estado, archivo, cargado }, BADGE[tone])
+      }
+
+      const DOCS = [
+        doc('Comprobante de pago de tributos aduaneros', 'Por revisar', 'revisar', 'tributos-104588.pdf', '8 sep 2026'),
+        doc('Carta de porte terrestre', 'Por revisar', 'revisar', 'carta-porte-altiplano.pdf', '3 sep 2026'),
+        doc('Evidencia fotográfica post-reparación', 'Aprobado', 'aprobado', 'post-chaperia-prius.jpg', '31 ago 2026'),
+        doc('Evidencia fotográfica pre-reparación', 'Aprobado', 'aprobado', 'pre-chaperia-prius.jpg', '28 ago 2026'),
+        doc('Aviso de llegada / descarga', 'Rechazado', 'rechazado', 'aviso-iquique.pdf', '26 ago 2026'),
+        doc('Póliza de seguro de transporte', 'Aprobado', 'aprobado', 'poliza-msc-0512.pdf', '12 ago 2026'),
+        doc('Bill of Lading', 'Aprobado', 'aprobado', 'bl-mscu20260512.pdf', '9 ago 2026'),
+        doc('Título de propiedad', 'Aprobado', 'aprobado', 'title-jtdkarfu8m3.pdf', '2 ago 2026'),
+        doc('Factura de compra (subasta)', 'Aprobado', 'aprobado', 'copart-56008631.pdf', '31 jul 2026'),
+      ]
+
+      const GASTOS = [
+        { cat: 'Flete marítimo', kind: 'Externo', prov: 'Mediterranean Shipping Company', fecha: '9 ago 2026', monto: '$1.850', tc: '—', usd: '$1.850' },
+        { cat: 'Transporte terrestre', kind: 'Externo', prov: 'Transportes Altiplano', fecha: '3 sep 2026', monto: 'Bs 4.900,00', tc: '6.9600', usd: '$704' },
+        { cat: 'Chapería / reparación', kind: 'Externo', prov: 'Chapería Iquique Norte', fecha: '31 ago 2026', monto: '$620', tc: '—', usd: '$620' },
+        { cat: 'Tributos aduaneros', kind: 'Externo', prov: 'Aduanera del Sur SRL', fecha: '6 sep 2026', monto: '$616', tc: '—', usd: '$616' },
+        { cat: 'Chapería / reparación', kind: 'Interno', prov: '—', fecha: '30 ago 2026', monto: '$509', tc: '—', usd: '$509' },
+        { cat: 'Grúa / traslado a patio USA', kind: 'Externo', prov: 'Grúas Pacífico', fecha: '1 ago 2026', monto: '$340', tc: '—', usd: '$340' },
+        { cat: 'Almacenaje / warehouse USA', kind: 'Externo', prov: 'ZOFRI Warehouse 214', fecha: '8 ago 2026', monto: '$180', tc: '—', usd: '$180' },
+      ]
+
+      const GRUPOS_ANTES = [
+        { name: 'Subasta ganada', meta: '1/1' },
+        { name: 'Grúa a patio USA', meta: '0/1' },
+        { name: 'En patio/warehouse USA', meta: '1/1' },
+        { name: 'Embarcado (naviera)', meta: '2/2' },
+        { name: 'Arribado a puerto Chile', meta: '0/1' },
+        { name: 'En chapería (Chile)', meta: '1/1' },
+        { name: 'Chapería finalizada / control de calidad', meta: '1/1' },
+      ]
+
+      const GRUPOS_DESPUES = [
+        { name: 'En nacionalización (aduana Bolivia)', meta: '0/3' },
+        { name: 'RUAT en trámite', meta: '0/1' },
+        { name: 'En patio', meta: '0/1' },
+        { name: 'Alistamiento / preparación final', meta: '0/1' },
+      ]
+
+      class Component extends DCLogic {
+        componentDidMount() {
+          this.paint()
+          this.timer = setInterval(() => this.paint(), 250)
+          setTimeout(() => clearInterval(this.timer), 12000)
+        }
+        componentDidUpdate() { this.paint() }
+        componentWillUnmount() { clearInterval(this.timer) }
+
+        paint() {
+          const L = window.lucide
+          if (!L || !L.icons) { return }
+          document.querySelectorAll('[data-icon]:empty').forEach((el) => {
+            const key = String(el.dataset.icon || '').split('-').map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join('')
+            const node = L.icons[key]
+            if (!node) { return }
+            const svg = L.createElement(node)
+            const s = el.dataset.size || '16'
+            svg.setAttribute('width', s)
+            svg.setAttribute('height', s)
+            el.appendChild(svg)
+          })
+        }
+
+        renderVals() {
+          return {
+            pasos: PASOS,
+            historial: HISTORIAL,
+            docs: DOCS,
+            gastos: GASTOS,
+            gruposAntes: GRUPOS_ANTES,
+            gruposDespues: GRUPOS_DESPUES,
+          }
+        }
+      }
+    </script>
+  </body>
+</html>
