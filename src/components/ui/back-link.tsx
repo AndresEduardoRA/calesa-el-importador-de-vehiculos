@@ -28,7 +28,7 @@ export function BackLink({ href, label }: { href: string; label: string }) {
     <Link
       href={href}
       onClick={handleClick}
-      className="inline-flex items-center gap-1.5 text-sm text-[var(--color-ink-soft)] hover:text-[var(--color-copper)]"
+      className="relative inline-flex items-center gap-1.5 text-sm text-[var(--color-ink-soft)] after:absolute after:-inset-4 after:content-[''] hover:text-[var(--color-copper)]"
     >
       <span aria-hidden>←</span> {label}
     </Link>

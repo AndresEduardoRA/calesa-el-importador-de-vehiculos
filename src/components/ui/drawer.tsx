@@ -230,7 +230,7 @@ export function Drawer({
             <button
               type="button"
               onClick={onClose}
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm relative after:absolute after:-inset-2 after:content-['']"
               aria-label="Cerrar"
             >
               <X size={14} />
