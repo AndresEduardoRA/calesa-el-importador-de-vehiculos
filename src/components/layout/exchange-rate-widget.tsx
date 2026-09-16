@@ -154,7 +154,6 @@ export function ExchangeRateWidget({
           <RateCardShareViewLazy
             oficial={rates.official}
             paralelo={rates.blue}
-            mode={rates.mode}
           />
         )}
       </Modal>

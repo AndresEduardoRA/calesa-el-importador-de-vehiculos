@@ -12,7 +12,6 @@ import {
   type RateCardFormat,
   type RateCardTheme,
 } from '@/features/configuracion/lib/rate-card-image'
-import type { ExchangeMode } from '@/features/configuracion/lib/quote-settings'
 import {
   copyBlobToClipboard,
   createLatestRequestGuard,
@@ -27,18 +26,18 @@ import {
  * No es dueña del tipo de cambio en sí (lo recibe por props de
  * `DollarInputs`, que conserva `oficial`/`paralelo` al volver atrás) — solo
  * orquesta la generación de la imagen y las acciones de compartir.
+ *
+ * La tarjeta muestra **siempre** dólar oficial y paralelo, sin importar el
+ * `exchange_mode` configurado: es material para el cliente y los dos valores
+ * son los que él espera ver.
  */
 export function RateCardShareView({
   oficial,
   paralelo,
-  mode = 'both',
   onBack,
 }: {
   oficial: number
   paralelo: number
-  /** `'unified'` muestra un solo valor ("Dólar"), sin "oficial"/"paralelo".
-   * Default `'both'`, el caso de siempre. */
-  mode?: ExchangeMode
   /** Sin ella, no hay flecha de "volver" — el caso del asesor, que llega
    * directo a esta vista y no tiene un formulario de edición al que volver. */
   onBack?: () => void
@@ -56,7 +55,7 @@ export function RateCardShareView({
   // `loading` se DERIVA (no es un setState al inicio del efecto — eso
   // dispara cascading renders): mientras `appliedKey` no coincida con la
   // combinación vigente de props/toggles, la preview está desactualizada.
-  const currentKey = `${oficial}|${paralelo}|${format}|${theme}|${mode}`
+  const currentKey = `${oficial}|${paralelo}|${format}|${theme}`
   const [appliedKey, setAppliedKey] = useState<string | null>(null)
   const loading = appliedKey !== currentKey
 
@@ -66,7 +65,7 @@ export function RateCardShareView({
   useEffect(() => {
     const requestId = guardRef.current.start()
     const key = currentKey
-    buildRateCardPng({ oficial, paralelo, format, theme, mode })
+    buildRateCardPng({ oficial, paralelo, format, theme, mode: 'both' })
       .then((nextBlob) => {
         if (!guardRef.current.isCurrent(requestId)) {
           return
@@ -87,7 +86,7 @@ export function RateCardShareView({
         setAppliedKey(key)
         toast.error('No se pudo generar la imagen del tipo de cambio')
       })
-  }, [oficial, paralelo, format, theme, mode, currentKey])
+  }, [oficial, paralelo, format, theme, currentKey])
 
   useEffect(() => {
     return () => {
@@ -133,10 +132,7 @@ export function RateCardShareView({
 
   async function handleCopyText() {
     const date = formatRateCardDate(new Date())
-    const text =
-      mode === 'unified'
-        ? `Tipo de cambio ${date} / Dólar: Bs ${formatRateBs(oficial)}`
-        : `Tipo de cambio ${date} / Dólar oficial: Bs ${formatRateBs(oficial)} / Dólar paralelo: Bs ${formatRateBs(paralelo)}`
+    const text = `Tipo de cambio ${date} / Dólar oficial: Bs ${formatRateBs(oficial)} / Dólar paralelo: Bs ${formatRateBs(paralelo)}`
     try {
       await navigator.clipboard.writeText(text)
       toast.success('Texto copiado')

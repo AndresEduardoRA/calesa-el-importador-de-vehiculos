@@ -117,7 +117,6 @@ export function DollarInputs({
       <RateCardShareView
         oficial={Number(official)}
         paralelo={Number(blue)}
-        mode={exchangeMode}
         onBack={() => setView('edit')}
       />
     )
