@@ -13,7 +13,7 @@ grilla de tarjetas — cada sección grande vive en su propia ruta:
 | `/configuracion/flujos`     | El camino del vehículo: fases, transiciones y requisitos documentales                   | `logistics.state_config.write` (admin: lectura) |
 | `/configuracion/roles`      | CRUD de roles + matriz rol × permiso del RBAC                                           | `getEffectivePermissions()` → `rbac.role.read`  |
 | `/configuracion/equipo`     | Listado del equipo, roles asignados, bloqueo, reasignación de asesores                  | `requireRole('admin', 'owner')`                 |
-| `/configuracion/puertos`    | Mapa interactivo + CRUD de puertos de origen/destino para embarques                     | `requireRole('admin', 'owner')`                 |
+| `/configuracion/puertos`    | Mapa político por país, buscador, más cercano, país predeterminado y CRUD de puertos    | `requireRole('admin', 'owner')`                 |
 
 Las cinco últimas necesitan URL y gate propios por el mismo motivo que roles
 siempre lo tuvo: son editores con estado propio (grafo interactivo, matriz
@@ -69,7 +69,16 @@ configuracion/
 │   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
 │   ├── roles-ui.ts                 # moduleLabel + roleKeyFromName
 │   ├── equipo-can-copy.ts          # ROLE_CAN_COPY: resumen fijo de "Puede" por rol de sistema, para la columna homónima
-│   └── equipo-filters.ts           # búsqueda/filtro/conteo de /configuracion/equipo — puro, con tests
+│   ├── equipo-filters.ts           # búsqueda/filtro/conteo de /configuracion/equipo — puro, con tests
+│   ├── port-area.ts                # PortFeature + parseArea(): el modelo del área de un puerto (sin tocar desde el rediseño)
+│   ├── polygon-centroid.ts         # centroide de un Polygon/MultiPolygon (shoelace) — para las etiquetas de división del mapa, con tests
+│   ├── map-geography.ts            # COUNTRY_GEOGRAPHY: país → cc/bbox/adm1/ciudades de referencia, resolución laxa de ports.country, con tests
+│   ├── ports-country.ts            # groupPortsByCountry + defaultActiveCountry — pestañas, siempre derivadas de los datos, con tests
+│   ├── geo-distance.ts             # distanceKm (haversine) + nearestPort (global, sólo disponibles) — con tests
+│   ├── port-search.ts              # parseCoords + resolveSearch: los tres comportamientos del buscador, con tests
+│   ├── use-political-map-dressing.ts  # hook compartido por political-map.tsx y area-editor.tsx: capas, tokens, marcadores, encuadre — nunca el editor
+│   ├── ports-default-shared.ts     # PORTS_COUNTRY_COOKIE (client-safe) — calco de PERSPECTIVE_COOKIE
+│   └── ports-default.ts            # getPersonalDefaultCountry — server-only, cache(), lee la cookie
 ├── queries/
 │   ├── config-hub.ts               # getConfigHubData: settings para el hub
 │   ├── config-hub-metadata.ts      # getConfigHubMetadata: conteos reales de las tarjetas, sólo los que hacen falta según isOwner/canReadRoles
@@ -80,21 +89,33 @@ configuracion/
 │   ├── exchange-rates.ts           # getExchangeRates (cache): el tipo de cambio para el topbar
 │   ├── roles.ts                    # getRolesAdminData: roles + catálogo de permisos + dominancia
 │   ├── equipo.ts                   # getEquipoData: profiles + roles/asignaciones + importer + cartera de leads por persona
-│   └── ports.ts                    # getPortsData: todos los puertos, ordenados por nombre
+│   └── ports.ts                    # getPortsData: todos los puertos, ordenados por nombre; getPortsDefaultCountry: la capa global del predeterminado
 ├── actions/
 │   ├── form-helpers.ts             # num()/s(): parseo de FormData compartido por las actions
 │   ├── role-actions.ts             # createRole/updateRole/deleteRole/setRolePermissions (4 de las 6 RPC del RBAC)
-│   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen, updateVisitedTtl, updateCompanyInfo
+│   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen, updateVisitedTtl, updateCompanyInfo, updatePortsDefaultCountry
 │   ├── vehicle-state-actions.ts    # CRUD de vehicle_states/vehicle_state_transitions + reorderStates (arrastre)
 │   ├── formula-actions.ts          # saveFormulaDraft/publishFormulaDraft/revertFormulaVersion — escriben quote_formula_versions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
 │   ├── transport-actions.ts        # CRUD de transport_routes/transport_rates (payloads tipados)
 │   ├── depreciation-actions.ts     # CRUD de quote_depreciation_factors; alta = upsert que reactiva, baja = lógica (is_active)
-│   ├── port-actions.ts             # CRUD de ports (createPort/updatePort/deletePort/togglePortAvailability)
+│   ├── port-actions.ts             # CRUD de ports (createPort/updatePort/deletePort/togglePortAvailability) — sin cambios desde el rediseño
+│   ├── ports-default-actions.ts    # setPortsDefaultCountry — 'use server', escribe la cookie personal, calco de setPerspective()
 │   └── equipo-actions.ts           # grantRole/revokeRole/setUserBlocked/reassignAdvisor/setImporterProfile
 └── components/
-    ├── ports-map.tsx                # PortsMap: mapa interactivo + CRUD de puertos (un solo widget cohesivo)
-    ├── ports-map-loader.tsx         # PortsMapLoader: dynamic(..., {ssr:false}) sobre PortsMap — MapLibre toca `window` al importarse
+    ├── puertos-loader.tsx           # PuertosLoader: dynamic(..., {ssr:false}) sobre PuertosScreen — MapLibre toca `window` al importarse
+    ├── puertos/                     # pantalla de puertos (ruta propia /configuracion/puertos)
+    │   ├── index.ts                 #   barrel
+    │   ├── puertos-screen.tsx       #   PuertosScreen: dueño del estado (país activo, selección, búsqueda, más cercano, los dos modales)
+    │   ├── country-tabs.tsx         #   pestañas de país con conteo — siempre derivadas de los datos, nunca una lista fija
+    │   ├── ports-search-field.tsx   #   el campo + debounce 220ms; la lógica de qué reconoce vive en lib/port-search.ts
+    │   ├── nearest-port-card.tsx    #   tarjeta "Puerto más cercano" — vacío / con resultado / sin ningún disponible
+    │   ├── default-country-panel.tsx #  panel colapsable de país predeterminado (global + personal)
+    │   ├── political-map.tsx        #   el mapa de la pantalla: dressing político (vía el hook) + clic para más cercano + "placing" al crear/editar
+    │   ├── area-editor.tsx          #   el editor de áreas — el bloque de terra-draw movido tal cual de `27a21ff5`, sin reescribir
+    │   ├── expand-map-modal.tsx     #   "Ampliar mapa": mismo mapa en grande + lista de puertos ⇄ editor de área del seleccionado
+    │   ├── map-legend.tsx           #   leyenda del mapa
+    │   └── ports-table.tsx          #   tabla "Puertos de <País>", mismas acciones de fila de siempre
     ├── hub/                         # el hub de /configuracion
     │   ├── index.ts                 #   barrel
     │   ├── config-hub.tsx           #   ConfigHub: arma la data, decide qué se ve por rol/permiso
@@ -219,25 +240,55 @@ salvo que el dueño los cargue a mano (las 24 etiquetas no se sembraron). Ver
 RPC `rbac_*`, hace `revalidatePath('/configuracion/roles')` y el cliente
 cierra con `router.refresh()`.
 
-**`/configuracion/puertos`** hace `requireRole('admin', 'owner')`, llama
-`getPortsData()` (todos los puertos, ordenados por nombre) y monta
-`PortsMapLoader` — un wrapper `'use client'` que hace
-`dynamic(() => import('./ports-map'), { ssr: false })`, porque MapLibre toca
-`window` al importarse y `'use client'` no evita el render de servidor del
-HTML inicial (calco del patrón de `EditorCanvas` en
-`share/editor/components/share-editor.tsx`). `PortsMap` en sí no cambió: sigue
-siendo el widget autosuficiente que hace su propio CRUD optimista contra las 4
-actions de `port-actions.ts`, que revalidan `/configuracion`,
-`/configuracion/puertos` y `/dashboard` (el hub muestra el conteo, el mapa
-necesita su propia ruta, y `/dashboard` queda por si algo la sigue leyendo).
+**`/configuracion/puertos`** hace `requireRole('admin', 'owner')`, y resuelve
+server-side el país con el que arranca la pantalla antes de bajar nada al
+cliente: `?pais=` de la URL → `getPersonalDefaultCountry()` (cookie) →
+`getPortsDefaultCountry()` (`app_settings.ports_default_country`) → el
+primer país con puertos en orden alfabético — cada candidato validado contra
+los países que la base tiene **hoy** (`groupPortsByCountry`), así que un país
+que se quedó sin ninguno nunca gana. El resultado se pasa como prop, no se
+recalcula en el cliente: sin esto habría un salto visible entre el país que
+pinta primero y el que la cookie termina fijando. Monta `PuertosLoader` — un
+wrapper `'use client'` que hace `dynamic(() => import('./puertos/puertos-screen'), { ssr: false })`,
+porque MapLibre toca `window` al importarse y `'use client'` no evita el
+render de servidor del HTML inicial (calco del patrón de `EditorCanvas` en
+`share/editor/components/share-editor.tsx`).
 
-`deletePort(id, { force })` no borra a ciegas: sin `force`, cuenta cuántos
-`shipments`/`vehicles` referencian el puerto (las tres FK son `ON DELETE SET
-NULL`) y, si hay alguno, devuelve `{ needsConfirmation, shipments, vehicles }`
-sin tocar la fila. `PortsMap` usa esa respuesta para reabrir el mismo modal de
+`PuertosScreen` es el dueño del estado; el mapa se separó en dos según qué
+hace falta dibujar dónde:
+
+- **`political-map.tsx`** — el mapa de la pantalla, de consulta. Vecinos,
+  país en foco, divisiones internas con tinte, ciudades de referencia y
+  marcadores de puerto vía el hook compartido `use-political-map-dressing.ts`;
+  clic en modo `view` calcula el más cercano (`lib/geo-distance.ts`, global,
+  no acotado a la pestaña activa), clic en modo `placing` coloca/reposiciona
+  el puerto que se está dando de alta o editando. **No** tiene terra-draw.
+- **`area-editor.tsx`** — el editor de áreas, exclusivo de la modal "Ampliar
+  mapa" (`expand-map-modal.tsx`). Mismo hook de dressing + el bloque de
+  terra-draw movido tal cual desde `ports-map.tsx` (commit `27a21ff5`, que
+  arregló el único bug real que tuvo este frente: `draw.on('finish')` no
+  reabría el formulario y el polígono recién dibujado se perdía siempre).
+
+Las 4 actions de `port-actions.ts` no cambiaron; `updatePort` desde la modal
+sólo manda `{ area }`, sin tocar el resto de la fila. `deletePort(id, { force })`
+no borra a ciegas: sin `force`, cuenta cuántos `shipments`/`vehicles`
+referencian el puerto (las tres FK son `ON DELETE SET NULL`) y, si hay
+alguno, devuelve `{ needsConfirmation, shipments, vehicles }` sin tocar la
+fila. `PuertosScreen` usa esa respuesta para reabrir el mismo modal de
 borrado con el conteo, un atajo a `togglePortAvailability` ("Deshabilitar en
 su lugar") y un checkbox que habilita recién ahí un segundo botón que reintenta
 con `force: true` — borrar un puerto en uso nunca es un solo clic.
+
+**País predeterminado, en dos capas** (`docs/rediseno/puertos-rediseno.md`
+§2.c): la global vive en `app_settings.ports_default_country`
+(`updatePortsDefaultCountry`, mismo patrón que `updateCompanyInfo` — sólo
+`owner` por RLS, `.select('id').maybeSingle()` para distinguir "sin permiso"
+de "nada que cambiar") y la personal en una cookie
+(`PORTS_COUNTRY_COOKIE`, `setPortsDefaultCountry` en
+`ports-default-actions.ts`, calco exacto de `PERSPECTIVE_COOKIE`/
+`setPerspective()`). La personal pisa a la global; la etiqueta del panel lo
+dice cuando eso pasa ("Predeterminado: Chile · solo para vos") para que la
+pantalla no abra distinto para cada persona sin que se entienda por qué.
 
 **`/configuracion/equipo`** hace `requireRole('admin', 'owner')` +
 `getEffectivePermissions()` + `getPerspective()` (mismo gate que tenía
@@ -323,10 +374,13 @@ ni mecanismo de email) en ningún punto del código.
   `share/ShareModal`/`oportunidades/pipeline-config`: un padre con estado,
   hijos de presentación (`flow-chain`, `flow-list`, `flow-history`,
   `flow-inspector`, `flow-checks`).
-- **`ports-map.tsx` (`PortsMap`)** — mapa interactivo (dibujar zonas, pines) +
-  CRUD de puertos. Widget grande pero de una sola responsabilidad, no se
-  dividió. Montado siempre a través de `ports-map-loader.tsx`
-  (`PortsMapLoader`), nunca directo: MapLibre toca `window` al importarse.
+- **`puertos/puertos-screen.tsx` (`PuertosScreen`)** — dueño del estado de
+  `/configuracion/puertos`: país activo, selección, búsqueda, más cercano,
+  el form de alta/edición y la modal "Ampliar mapa". El mapa de la pantalla
+  (`political-map.tsx`) y el editor de áreas (`area-editor.tsx`, exclusivo
+  de la modal) son hijos separados a propósito — ver Flujo de datos. Montado
+  siempre a través de `puertos-loader.tsx` (`PuertosLoader`), nunca directo:
+  MapLibre toca `window` al importarse.
 - **`components/roles/` (`RolesAdmin` + 3 hijos)** — CRUD de roles y matriz
   rol × permiso. `RolesAdmin` es el único con estado (rol seleccionado,
   permisos marcados sin guardar, modal abierto); los otros tres son de
@@ -499,11 +553,14 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
   wizard si es una ayuda puntual (`tax-actions`, `transport-actions`), o con
   ruta propia si necesita un gate server-side antes del render
   (`depreciation-actions`, ver `cotizaciones/README.md`).
-- **Cambiar el mapa de puertos**: todo vive en `components/ports-map.tsx`
-  (un solo archivo, sin sub-componentes) — desde 2026-09-09 tiene ruta propia
-  (`/configuracion/puertos`, montada vía `components/ports-map-loader.tsx`) y
-  tarjeta en el hub. `Etiquetas del equipo` sigue fuera, sin implementación
-  decidida.
+- **Cambiar el mapa de puertos**: vive en `components/puertos/`, partido por
+  responsabilidad (mapa de consulta vs. editor de áreas vs. tabla vs.
+  búsqueda — ver Flujo de datos), con ruta propia (`/configuracion/puertos`,
+  montada vía `components/puertos-loader.tsx`) y tarjeta en el hub. Sumar un
+  país nuevo (China, el día que exista un puerto chino) es agregar su entrada
+  a `lib/map-geography.ts` y su `adm1-CN.topo.json` a `public/geo/` con
+  `scripts/gen-map-geometry.ts` — nada más: las pestañas ya se derivan de los
+  datos. `Etiquetas del equipo` sigue fuera, sin implementación decidida.
 - **Nueva clave de permiso**: se siembra por migración en `public.permissions`
   junto con la política que la consulta, y se agrega a `PermissionKey` en
   `src/types/database.ts`. La matriz la muestra sola, agrupada por su

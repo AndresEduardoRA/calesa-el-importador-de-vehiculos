@@ -82,12 +82,14 @@ Reglas:
 
 Grilla `minmax(0,1fr)` + `340px`.
 
-- **El mapa es político**, no de tiles: contorno del país, divisiones
-  internas y unas pocas ciudades de referencia rotuladas. Eso es lo que hace
-  legible «Iquique está acá arriba y Antofagasta más abajo» sin saber leer un
-  mapa satelital. Cabecera del mapa: «<País> · mapa político con estados y
-  ciudades de referencia» a la izquierda y «Tocá cualquier punto para ver el
-  puerto más cercano» a la derecha.
+- **El mapa es político**, no de tiles: vecinos, país en foco, divisiones
+  internas con 6 tintes alternados sin significado (lo dice la leyenda),
+  contorno y ciudades de referencia rotuladas — todo generado de
+  `public/geo/*.topo.json`, sin ningún fetch a un proveedor de tiles. Eso es
+  lo que hace legible «Iquique está acá arriba y Antofagasta más abajo» sin
+  saber leer un mapa satelital. No tiene una cabecera de texto propia — el
+  hint «Haz clic en el mapa para colocar el puerto…» sólo aparece mientras se
+  posiciona un puerto nuevo.
 - Marcadores: un punto por puerto, del color configurado del puerto, con el
   código al lado. El puerto seleccionado y el «más cercano» se distinguen del
   resto.
@@ -95,18 +97,23 @@ Grilla `minmax(0,1fr)` + `340px`.
 - **Leyenda** al pie del mapa, explicando los tres estados de punto y la
   línea.
 - **Panel derecho**, en este orden: la tarjeta «Puerto más cercano» (punto
-  clicado en mono, puerto, distancia en km, y dos acciones: «Ver ficha» y
-  «Crear acá»), y debajo, cuando corresponde, el form de alta/edición. Sin
-  clic todavía, el panel muestra su vacío: «Tocá un punto del mapa — te digo
-  qué puerto queda más cerca y a cuántos kilómetros».
+  clicado en mono, puerto, distancia en km, y dos acciones — «Seleccionar»
+  cuando el más cercano es del país activo, «Cambiar a `<país>`» cuando es de
+  otro, más «Crear acá» siempre), el detalle del puerto seleccionado cuando
+  hay uno, y la leyenda. El form de alta/edición **no** vive acá: es una
+  modal aparte, como ya era antes de este rediseño. Sin clic todavía, el
+  panel muestra su vacío: «Tocá un punto del mapa — te digo qué puerto queda
+  más cerca y a cuántos kilómetros».
 
 ### 2.e Tabla de puertos del país
 
-Card ancha al pie, con cabecera «Puertos de <País>» y un «Agregar acá» que
-crea ya con el país fijado. Una fila por puerto: punto de color, nombre,
-código en mono, ciudad, coordenadas en mono, estado de disponibilidad y
-acciones (editar, activar/desactivar, borrar, «ver en el mapa»). La fila
-sigue al mapa y el mapa a la fila: seleccionar en una resalta en la otra.
+Card ancha al pie, con cabecera «Puertos de <País>». «Nuevo puerto» (§2.a)
+ya crea con el país de la pestaña activa fijado, así que no hace falta un
+«Agregar acá» aparte en la tabla. Una fila por puerto: punto de color,
+nombre, código en mono, ciudad y estado de disponibilidad, con las acciones
+de siempre (editar, activar/desactivar, borrar). La fila sigue al mapa y el
+mapa a la fila: seleccionar en una resalta en la otra — clic en la fila o en
+el marcador hacen lo mismo.
 
 ### 2.f «Ampliar mapa»
 
@@ -117,16 +124,15 @@ No se reescribe ese editor: se mueve.
 
 ## 3. Estados no felices
 
-| Estado                                              | Qué se ve                                                                                                                                                                                           |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sin ningún puerto cargado                           | La pantalla arranca en el vacío grande con el CTA «Nuevo puerto» y una línea de para qué sirven. No un mapa vacío con pestañas vacías.                                                              |
-| País sin puertos                                    | El país no aparece como pestaña.                                                                                                                                                                    |
-| Búsqueda sin resultados                             | Vacío en la tabla con el término buscado, y la aclaración del mockup: si reconoció el lugar, el mapa ya se movió y arriba está el más cercano.                                                      |
-| Puerto sin coordenadas                              | Aparece en la tabla con las coordenadas en «—» y no se dibuja en el mapa; la tabla lo señala para que se completen. Nunca se dibuja en `0,0`.                                                       |
-| Puerto desactivado                                  | Punto atenuado en el mapa y chip en la tabla. **Se excluye del cálculo de «más cercano»**: recomendar un puerto que no se puede usar es peor que no recomendar nada.                                |
-| Clic en el mapa sin ningún puerto activo en el país | El panel dice que no hay puerto disponible con el que comparar y ofrece «Crear acá».                                                                                                                |
-| Sin permiso de escritura                            | Sin «Nuevo puerto», sin «Agregar acá», sin acciones de fila, sin el form, y sin la acción «Fijar global». El mapa, la tabla, la búsqueda y el cálculo de cercanía siguen funcionando: son consulta. |
-| Borrar un puerto en uso                             | Se explica qué lo referencia (embarques) antes de confirmar, y se ofrece desactivar como salida.                                                                                                    |
+| Estado                                              | Qué se ve                                                                                                                                                                                                                                                                              |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sin ningún puerto cargado                           | La pantalla arranca en el vacío grande con el CTA «Nuevo puerto» y una línea de para qué sirven. No un mapa vacío con pestañas vacías.                                                                                                                                                 |
+| País sin puertos                                    | El país no aparece como pestaña.                                                                                                                                                                                                                                                       |
+| Búsqueda sin resultados                             | Vacío en la tabla con el término buscado, y la aclaración del mockup: si reconoció el lugar, el mapa ya se movió y arriba está el más cercano.                                                                                                                                         |
+| Puerto desactivado                                  | Punto atenuado en el mapa y chip en la tabla. **Se excluye del cálculo de «más cercano»**: recomendar un puerto que no se puede usar es peor que no recomendar nada.                                                                                                                   |
+| Clic en el mapa sin ningún puerto activo en el país | El panel dice que no hay puerto disponible con el que comparar y ofrece «Crear acá».                                                                                                                                                                                                   |
+| ~~Sin permiso de escritura~~                        | **Inalcanzable, a propósito.** `page.tsx` exige `admin`/`owner` (`requireRole`) y la policy de `ports` es `"ports: admin/owner gestionar"`: todo el que ve la pantalla puede escribir en ella. Misma conclusión que Contactos §0.8 del plan de esa pantalla — `canWrite` no se cablea. |
+| Borrar un puerto en uso                             | Se explica qué lo referencia (embarques) antes de confirmar, y se ofrece desactivar como salida.                                                                                                                                                                                       |
 
 ## 4. La distancia
 
@@ -142,17 +148,51 @@ externo (el reconocimiento de lugares se resuelve con la lista acotada de
 ciudades/países de referencia que ya necesita el mapa político), importación
 masiva de puertos, y cambiar el modelo del área del puerto.
 
-## 6. Preguntas abiertas
+## 6. Preguntas que tenía este documento, resueltas
 
-1. **De dónde sale la geometría del mapa político.** Es la decisión técnica
-   grande: seguir con el motor de mapas que ya está en el proyecto y darle
-   una fuente de contornos, o dibujar el mapa con una proyección propia a
-   partir de un archivo de contornos versionado en el repo. Decide el primer
-   prompt, no la implementación, y pesa: peso del bundle, si el mapa tiene que
-   andar sin internet, y que el editor de áreas de «Ampliar mapa» **no se
-   reescriba** por el cambio.
-2. **Dónde se calcula el más cercano.** Con la cantidad de puertos que maneja
-   la empresa, en el cliente sobra. Confirmarlo mirando el volumen real antes
-   de meter nada en la base.
-3. **Las ciudades de referencia rotuladas**: qué lista, por país, y quién la
-   mantiene. Si son fijas, van versionadas con el resto de la geometría.
+Quedan acá para que se entienda qué se decidió y por qué — el detalle vive en
+`docs/rediseno/puertos-plan.md`.
+
+1. **De dónde sale la geometría del mapa político** → ruta A: MapLibre
+   alimentado con contornos versionados (`public/geo/*.topo.json`, generados
+   por `scripts/gen-map-geometry.ts`), no una proyección propia. Es la única
+   ruta que no obliga a reescribir el editor de terra-draw (plan §1.c).
+2. **Dónde se calcula el más cercano** → en el cliente
+   (`lib/geo-distance.ts`), confirmado: 7 puertos hoy, un techo realista de
+   20-30 en años, muy por debajo de donde el cálculo dolería (plan §4.a).
+3. **Las ciudades de referencia rotuladas** → versionadas junto a la
+   geometría, en `lib/map-geography.ts` (no en la base): son ~17 filas que
+   cambian una vez cada varios años, y ponerlas en la base hubiera pedido una
+   migración, una policy y una pantalla de ABM que este frente tenía
+   prohibido inventar.
+
+## 7. Estado — 2026-09-16
+
+Implementado completo, en dos tramos.
+
+**Primer tramo**: la geometría (`world`/`adm1-US`/`adm1-CL`, versionada y
+generada por script) y el mapa político — pestañas de país, tabla, tokens
+`--map-*` en claro/oscuro. De paso, un bug real: el editor de áreas heredado
+de la pantalla vieja no tenía ninguna forma de guardar un polígono recién
+dibujado (`draw.on('finish')` nunca reabría el formulario) — arreglado en
+`27a21ff5` antes de mover una sola línea de ese código, como pedía la
+restricción de «no reescribir el editor».
+
+**Segundo tramo**: país predeterminado en sus dos capas (global en
+`app_settings.ports_default_country`, migración `20260916150000`; personal
+en cookie, calco de `PERSPECTIVE_COOKIE`), el buscador de tres
+comportamientos, el panel «Puerto más cercano» y la modal «Ampliar mapa» con
+el editor de áreas mudado adentro — el mismo código de `27a21ff5`, ahora en
+`area-editor.tsx`, verificado de nuevo de punta a punta (dibujar, guardar,
+recargar, re-dibujar, guardar, quitar zona, guardar, recargar) desde su
+ubicación nueva.
+
+Divergencias respecto de este documento, ya corregidas arriba: el panel
+derecho del mapa no incluye el form de alta/edición (sigue siendo una modal
+aparte, como ya era antes del rediseño); el mapa no tiene una cabecera de
+texto propia; la tabla no tiene «Agregar acá» propio porque «Nuevo puerto»
+ya fija el país de la pestaña activa.
+
+Verificado en el navegador con login real (Playwright contra Supabase
+local), en claro y oscuro, escritorio y 390px con áreas táctiles de 44px
+reales, sin errores de consola.
