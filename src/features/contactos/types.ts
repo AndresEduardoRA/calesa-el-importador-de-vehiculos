@@ -22,7 +22,7 @@ export const RELATION_OPTIONS: EmpresaRadioOption<ContactCompanyRelation>[] = [
   },
   {
     value: 'both',
-    label: 'Ambos',
+    label: 'Empresa e intermediario',
     description: 'Es empresa e intermediario a la vez.',
   },
 ]

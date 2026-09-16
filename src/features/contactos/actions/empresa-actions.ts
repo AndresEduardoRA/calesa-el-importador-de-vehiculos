@@ -195,6 +195,31 @@ export async function updateEmpresa(
   return { ok: true, empresaId: id }
 }
 
+/** Cambia solo `visibility` — el menú "…" de la ficha no reenvía el resto de los campos. */
+export async function toggleEmpresaVisibility(
+  id: string,
+  visibility: ContactCompanyVisibility,
+): Promise<EmpresaActionResult> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+
+  const { error } = await supabase
+    .from('contact_companies')
+    .update({ visibility, updated_by: user.id })
+    .eq('id', id)
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidatePath(CONTACTOS_PATH)
+  return { ok: true, empresaId: id }
+}
+
 export async function deleteEmpresa(id: string): Promise<EmpresaActionResult> {
   const supabase = await createClient()
   const { error } = await supabase

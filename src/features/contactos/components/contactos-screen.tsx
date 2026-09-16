@@ -16,7 +16,10 @@ import type {
 import type { CategoriaActionResult } from '@/features/contactos/actions/categoria-actions'
 import type { EmpresaWithCategories } from '@/features/contactos/queries/empresas'
 import type { CategoriaWithCounts } from '@/features/contactos/queries/categorias'
-import type { ContactCategory } from '@/types/database'
+import type {
+  ContactCategory,
+  ContactCompanyVisibility,
+} from '@/types/database'
 
 type TabKey = 'empresas' | 'categorias' | 'como-se-usa'
 
@@ -27,6 +30,7 @@ export function ContactosScreen({
   onCreate,
   onUpdate,
   onDelete,
+  onToggleVisibility,
   onFetchUsage,
   onFetchPersonas,
   onCreatePersona,
@@ -41,6 +45,10 @@ export function ContactosScreen({
   onCreate: (formData: FormData) => Promise<EmpresaActionResult>
   onUpdate: (id: string, formData: FormData) => Promise<EmpresaActionResult>
   onDelete: (id: string) => Promise<EmpresaActionResult>
+  onToggleVisibility: (
+    id: string,
+    visibility: ContactCompanyVisibility,
+  ) => Promise<EmpresaActionResult>
   onFetchUsage: (companyId: string) => Promise<EmpresaUsageResult>
   onFetchPersonas: (companyId: string) => Promise<PersonasListResult>
   onCreatePersona: (
@@ -85,6 +93,7 @@ export function ContactosScreen({
           onCreate={onCreate}
           onUpdate={onUpdate}
           onDelete={onDelete}
+          onToggleVisibility={onToggleVisibility}
           onFetchUsage={onFetchUsage}
           onFetchPersonas={onFetchPersonas}
           onCreatePersona={onCreatePersona}

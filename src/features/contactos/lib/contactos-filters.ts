@@ -10,20 +10,35 @@ function fold(value: string): string {
     .toLowerCase()
 }
 
-/** Busca por nombre, ciudad o país, sin distinguir mayúsculas ni acentos. */
+/**
+ * Busca por nombre, ciudad, país, teléfono, email, dirección, nombre del
+ * rubro y nombre/puesto de los encargados — sin distinguir mayúsculas ni
+ * acentos. `categoryNamesById` es opcional (default `{}`) para no romper los
+ * llamados existentes que todavía no tienen ese lookup a mano.
+ */
 export function matchesEmpresaSearch(
   empresa: EmpresaWithCategories,
   search: string,
+  categoryNamesById: Record<string, string> = {},
 ): boolean {
   const q = fold(search.trim())
   if (q === '') {
     return true
   }
-  return (
-    fold(empresa.name).includes(q) ||
-    fold(empresa.city ?? '').includes(q) ||
-    fold(empresa.country ?? '').includes(q)
-  )
+  const haystack = [
+    empresa.name,
+    empresa.city,
+    empresa.country,
+    empresa.phone,
+    empresa.email,
+    empresa.address,
+    ...empresa.categoryIds.map((id) => categoryNamesById[id]),
+    ...empresa.people.flatMap((p) => [p.full_name, p.position]),
+  ]
+    .filter((v): v is string => v != null)
+    .map(fold)
+    .join(' ')
+  return haystack.includes(q)
 }
 
 /**
@@ -57,10 +72,11 @@ export function filterEmpresas(
   search: string,
   visibility: VisibilityFilterValue,
   selectedCategoryIds: ReadonlySet<string>,
+  categoryNamesById: Record<string, string> = {},
 ): EmpresaWithCategories[] {
   return empresas.filter(
     (e) =>
-      matchesEmpresaSearch(e, search) &&
+      matchesEmpresaSearch(e, search, categoryNamesById) &&
       matchesVisibilityFilter(e, visibility) &&
       matchesCategoryFilter(e, selectedCategoryIds),
   )

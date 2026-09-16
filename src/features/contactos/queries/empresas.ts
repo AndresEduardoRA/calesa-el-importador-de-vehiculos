@@ -2,9 +2,17 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import type { ContactCategory, ContactCompany } from '@/types/database'
 
+export interface EmpresaPersonSummary {
+  id: string
+  full_name: string
+  position: string | null
+  phone: string | null
+}
+
 export interface EmpresaWithCategories extends ContactCompany {
   categoryIds: string[]
   personCount: number
+  people: EmpresaPersonSummary[]
 }
 
 export interface EmpresasData {
@@ -45,7 +53,16 @@ export async function getEmpresasData(): Promise<EmpresasData> {
     supabase
       .from('contact_company_categories')
       .select('company_id, category_id'),
-    supabase.from('contact_people').select('id, company_id'),
+    // Trae nombre/puesto/teléfono, no solo el id: la ficha siempre visible de
+    // `1b` muestra el panel de encargados a partir de este payload (sin un
+    // fetch propio por empresa seleccionada). Mismo orden que
+    // `queries/personas.ts#getContactPeople`.
+    supabase
+      .from('contact_people')
+      .select('id, company_id, full_name, position, phone')
+      .order('sort_order', { ascending: true })
+      .order('full_name', { ascending: true })
+      .returns<(EmpresaPersonSummary & { company_id: string })[]>(),
   ])
 
   const categoryIdsByCompany = new Map<string, string[]>()
@@ -55,19 +72,19 @@ export async function getEmpresasData(): Promise<EmpresasData> {
     categoryIdsByCompany.set(link.company_id, list)
   }
 
-  const personCountByCompany = new Map<string, number>()
-  for (const person of people ?? []) {
-    personCountByCompany.set(
-      person.company_id,
-      (personCountByCompany.get(person.company_id) ?? 0) + 1,
-    )
+  const peopleByCompany = new Map<string, EmpresaPersonSummary[]>()
+  for (const { company_id, ...person } of people ?? []) {
+    const list = peopleByCompany.get(company_id) ?? []
+    list.push(person)
+    peopleByCompany.set(company_id, list)
   }
 
   return {
     empresas: (empresas ?? []).map((e) => ({
       ...e,
       categoryIds: categoryIdsByCompany.get(e.id) ?? [],
-      personCount: personCountByCompany.get(e.id) ?? 0,
+      personCount: peopleByCompany.get(e.id)?.length ?? 0,
+      people: peopleByCompany.get(e.id) ?? [],
     })),
     categorias: categorias ?? [],
   }

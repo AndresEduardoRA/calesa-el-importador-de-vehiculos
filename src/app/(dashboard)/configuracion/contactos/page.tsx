@@ -8,6 +8,7 @@ import {
   createEmpresa,
   deleteEmpresa,
   fetchEmpresaUsage,
+  toggleEmpresaVisibility,
   updateEmpresa,
 } from '@/features/contactos/actions/empresa-actions'
 import {
@@ -46,6 +47,7 @@ export default async function ContactosPage() {
         onCreate={createEmpresa}
         onUpdate={updateEmpresa}
         onDelete={deleteEmpresa}
+        onToggleVisibility={toggleEmpresaVisibility}
         onFetchUsage={fetchEmpresaUsage}
         onFetchPersonas={fetchPersonas}
         onCreatePersona={createPersona}
