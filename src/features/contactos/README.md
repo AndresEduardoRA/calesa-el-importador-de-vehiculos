@@ -8,9 +8,13 @@ aduana, talleres, grúas, warehouses, casas de subasta) en
 operación diaria: se administra poco y se consulta mucho, desde otras
 features. Gate `requireRole('admin','owner')`, idéntico al resto de
 `/configuracion/*` (`equipo`, `roles`). Tres pestañas: **Empresas**
-(listado/filtro/alta/edición/borrado + drawer de detalle con personas y
-referencias), **Categorías** (catálogo compartido, activar/desactivar) y
-**Cómo se usa** (contenido estático, sin datos).
+(lista agrupada por rubro a la izquierda + ficha completa siempre visible a
+la derecha, sin abrir nada — rediseño «1b», ver
+`docs/rediseno/contactos-rediseno.md`), **Categorías** (catálogo compartido,
+alta y activar/desactivar) y **Cómo se usa** (contenido estático, sin
+datos). Las tres, más la tab bar y el drawer de alta/edición, comparten un
+mismo lenguaje visual: cards, bordes, chips y la misma escala de
+espaciado/tipografía.
 
 ## Estructura de carpetas
 
@@ -34,19 +38,29 @@ contactos/
 └── components/
     ├── contactos-screen.tsx        # raíz: dueña de activeTab, arma el tab bar y reenvía props
     ├── contactos-tab-bar.tsx       # tabs subrayados, genérico (label + count opcional)
-    ├── empresas-screen.tsx         # pestaña Empresas: estado, filtros, drawer, form
-    ├── empresas-filters.tsx / empresas-table.tsx / empresas-card-list.tsx
-    ├── empresa-form-drawer.tsx     # alta/edición de empresa (Drawer, controlado)
+    ├── empresas-screen.tsx         # pestaña Empresas: estado, filtros, URL (`?empresa=`),
+    │                               # decide escritorio (lista + ficha) vs. móvil (apilado)
+    ├── empresas-list/
+    │   ├── empresas-list-column.tsx     # columna izquierda: buscador, chips, grupos por rubro
+    │   ├── grupo-header.tsx             # cabecera de grupo: punto de color + nombre + conteo
+    │   └── empresa-row.tsx              # fila de la lista (iniciales, nombre, subtítulo, chevron)
+    ├── empresas-card-list.tsx      # equivalente en tarjetas para el listado apilado de móvil
+    ├── empresa-ficha/
+    │   ├── empresa-ficha.tsx            # shell: header + barra de contacto + 2 paneles
+    │   ├── ficha-header.tsx             # nombre, chips de rubro/relación/visibilidad, editar/menú
+    │   ├── contacto-bar.tsx             # teléfono/WhatsApp/email + «Copiar datos»
+    │   ├── encargados-panel.tsx         # lista de encargados + «Sumar» (abre `persona-form-modal`)
+    │   ├── persona-row.tsx              # fila de encargado (solo lectura, acciones llamar/WhatsApp)
+    │   └── donde-aparece-panel.tsx      # 3 conteos de uso (embarques/DUI/gastos) + nota interna
+    ├── como-funciona-panel.tsx     # panel «¿Cómo funciona?» colapsable de la pestaña Empresas
+    ├── empresa-form-drawer/
+    │   ├── empresa-form-drawer.tsx      # alta/edición de empresa (Drawer, controlado)
+    │   └── encargados-field.tsx         # encargados dentro del form (alta/baja sin «Guardar»)
     ├── empresa-drawer/
-    │   ├── empresa-drawer.tsx           # shell Drawer (título, footer editar/eliminar)
-    │   ├── empresa-drawer-body.tsx      # arma los 3 DetailTabs: datos/personas/usado-en
-    │   ├── datos-tab.tsx                # campos + categorías (lookup contra la lista completa)
-    │   ├── personas-tab.tsx             # encargados de la empresa, fetch bajo demanda
-    │   ├── persona-form-modal.tsx       # alta/edición de persona (Modal, no Drawer anidado)
-    │   └── usado-en-tab.tsx             # conteo de referencias, mismo query que el borrado
+    │   └── persona-form-modal.tsx       # alta/edición de una persona (Modal, no Drawer anidado)
     ├── profile-combobox.tsx        # vincular una persona a un usuario del sistema (SearchCombobox)
     ├── categorias-screen.tsx       # pestaña Categorías: tabla + alta inline + toggle
-    └── como-se-usa-tab.tsx         # pestaña Cómo se usa: contenido estático
+    └── como-se-usa-tab.tsx         # pestaña Cómo se usa: contenido estático (versión larga)
 ```
 
 ## Flujo de datos
@@ -67,54 +81,78 @@ solo activas) y el **lookup de badges** de una empresa ya guardada (debe
 poder resolver una categoría ya asignada aunque se haya desactivado
 después, o el badge desaparecería de fichas que la tenían). El split vive
 en `empresas-screen.tsx` (`activeCategorias`, filtrado local con
-`useMemo`) — pasado solo a `EmpresasFilters`/`EmpresaFormDrawer`; el resto
-de los consumidores (`EmpresasTable`/`EmpresasCardList`/`EmpresaDrawer`)
-sigue recibiendo la lista completa.
+`useMemo`) — pasado solo a `EmpresaFormDrawer`; el resto de los
+consumidores (`EmpresasListColumn`/`EmpresasCardList`/`EmpresaFicha`) sigue
+recibiendo la lista completa.
 
-**Drawer de empresa con 3 tabs bajo demanda**: `EmpresaDrawerBody` arma
-`DetailTabs` con `key={empresa.id}` (remonta al cambiar de empresa,
-resetea el estado de sus tabs). `usado-en-tab.tsx` y `personas-tab.tsx`
-fetchean su propio contenido al montarse, vía una action pasada por props
-desde la página — no llegan precargados en el prop `empresas` de la
-pantalla, porque son datos de una sola empresa a la vez, no de todo el
-listado. `personas-tab.tsx` además recarga su lista local tras cada
-mutación (`reload()`): el `key={empresa.id}` del padre solo protege contra
-cambiar de empresa, no contra editar/borrar una persona de la empresa ya
-abierta.
+**Empresa seleccionada en la URL (`?empresa=<id>`)**: sobrevive al refresh
+y es compartible (`useUrlState`, `history: 'push'`). Sin parámetro, se
+selecciona la primera del primer rubro (derivado de la lista completa, sin
+escribirlo en la URL). En escritorio, `empresas-screen.tsx` renderiza lista
+
+- ficha lado a lado; en móvil (`useMediaQuery('(max-width: 767px)')`) se
+  apilan y se navega entre ellas — el drawer de **consulta** que existía
+  antes del rediseño se borró en los dos anchos, tocar una fila lleva
+  siempre a `EmpresaFicha`. El de **alta/edición** (`EmpresaFormDrawer`) es
+  independiente de esa selección y sigue siendo un `Drawer` propio.
+
+**`DondeAparecePanel` fetchea bajo demanda, `EncargadosPanel` no**:
+`getEmpresasData()` ya trae los encargados embebidos (`empresa.people`,
+join contra `contact_people`), pero **no** los tres conteos de uso —
+esos piden `onFetchUsage(companyId)` al montarse (una acción por props, no
+una query nueva de la pantalla: es la misma que ya usaba el borrado para
+el mensaje de impacto). `EmpresaFicha` remonta con `key={empresa.id}` al
+cambiar de empresa, así que `DondeAparecePanel` arranca con estado fresco
+en cada una.
 
 ## Componentes principales
 
 - **`contactos-screen.tsx` / `contactos-tab-bar.tsx`** — shell de tabs de
   nivel superior. El tab bar es genérico (no sabe nada de empresas ni
-  categorías), reusable si se necesita en otra pantalla.
-- **`empresas-screen.tsx`** — orquestador de la pestaña Empresas: filtros
-  client-side (`lib/contactos-filters.ts`), tabla/tarjetas responsive
-  (`useMediaQuery`), drawer de detalle y drawer de alta/edición,
-  `useConfirm()` propio para el borrado con mensaje dinámico de impacto
-  (`fetchEmpresaUsage` antes de confirmar).
-- **`empresa-drawer/personas-tab.tsx` + `persona-form-modal.tsx`** — CRUD
-  de encargados de una empresa. El formulario es un `Modal` (no otro
-  `Drawer` anidado — sin precedente de `Drawer` dentro de `Drawer` en el
-  proyecto, sí de `Modal` sobre un `Drawer` ya abierto, ej.
-  `configuracion/equipo/importer-modal.tsx`).
+  categorías), reusable si se necesita en otra pantalla; sus pestañas
+  llevan 44px de área táctil real en móvil (`min-h-11`).
+- **`empresas-screen.tsx`** — orquestador de la pestaña Empresas: decide
+  escritorio (lista + ficha lado a lado) vs. móvil (apiladas, navegación
+  con "← Empresas") vía `useMediaQuery`, sostiene la selección en la URL
+  (`?empresa=`), el panel de ayuda colapsable (`ComoFuncionaPanel`) y el
+  drawer de alta/edición, con `useConfirm()` propio para el borrado con
+  mensaje dinámico de impacto (`fetchEmpresaUsage` antes de confirmar).
+- **`empresas-list/`** — columna izquierda de escritorio: buscador propio,
+  chips de visibilidad y grupos por rubro (`groupEmpresasByCategoria`),
+  con el punto de color de `GrupoHeader` — el mismo dibujo que usa
+  `categorias-screen.tsx` para el mismo dato.
+- **`empresa-ficha/`** — la ficha completa a la derecha (o pantalla
+  apilada en móvil): cabecera con chips y menú de acciones, barra de
+  contacto, y dos paneles lado a lado (Encargados / Dónde aparece + nota
+  interna). Nunca se abre como drawer de solo lectura — es la pantalla
+  misma.
+- **`empresa-form-drawer/` + `empresa-drawer/persona-form-modal.tsx`** —
+  alta/edición de empresa (`Drawer`, tres zonas: identidad, contacto,
+  encargados) y de una persona (`Modal`, no otro `Drawer` anidado — sin
+  precedente de `Drawer` dentro de `Drawer` en el proyecto, sí de `Modal`
+  sobre un `Drawer` ya abierto, ej. `configuracion/equipo/importer-modal.tsx`).
 - **`profile-combobox.tsx`** — vincula opcionalmente una persona a un
   usuario del sistema (`profile_id`). Sin `UNIQUE` en esa columna: el
   mismo usuario puede quedar vinculado a más de una persona, a propósito
   (verificado en vivo, sin bloquear).
 - **`categorias-screen.tsx`** — catálogo compartido: alta inline (nombre +
   descripción, sin modal) y `Switch` de activar/desactivar. Sin editar
-  nombre ni eliminar — el diseño no lo pide.
+  nombre ni eliminar — el diseño no lo pide. Un conteo en cero (empresas o
+  personas) se atenúa en vez de pesar igual que uno real, mismo
+  tratamiento que los conteos de `DondeAparecePanel`.
 - **`como-se-usa-tab.tsx`** — contenido estático (flujo de 3 pasos + 4
-  reglas de negocio), sin queries ni actions.
+  reglas de negocio), sin queries ni actions. Es la versión larga de lo
+  que `ComoFuncionaPanel` resume corto en la pestaña Empresas — si un
+  párrafo quedara duplicado casi literal entre ambos, se recorta del
+  panel, no de acá.
 
 ## Dependencias
 
 - Depende de `auth` (`requireRole`) y de `configuracion` solo como host de
   ruta (vive bajo `/configuracion/contactos`, mismo patrón que `equipo`/
   `roles`) — no importa nada más de esa feature.
-- **`@/components/ui`** — `Drawer`, `Modal`, `DetailTabs`, `DataTable`,
-  `SearchCombobox`, `SegmentedControl`, `Switch`, `TagPill`, `ListSearch`,
-  `use-confirm`.
+- **`@/components/ui`** — `Drawer`, `Modal`, `DataTable`, `SearchCombobox`,
+  `Switch`, `TagPill`, `ListSearch`, `EmptyState`, `use-confirm`.
 - **Consumida por `logistica`** (`shipment-form-modal.tsx` selecciona de
   `contact_companies` para `carrier_company_id`; el formulario de DUI, para
   `broker_company_id`) y por **`vehiculos`** (`expense-form-modal.tsx`,

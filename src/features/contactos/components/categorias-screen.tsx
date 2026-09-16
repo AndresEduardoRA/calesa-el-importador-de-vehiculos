@@ -4,11 +4,15 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Plus } from 'lucide-react'
 import { DataTable, type Column } from '@/components/ui/table'
+import { EmptyState } from '@/components/ui/ui'
 import { Switch } from '@/components/ui/switch'
 import { categoryColor } from '@/features/contactos/lib/category-colors'
 import type { CategoriaActionResult } from '@/features/contactos/actions/categoria-actions'
 import type { CategoriaWithCounts } from '@/features/contactos/queries/categorias'
 
+/** Mismo punto —tamaño, forma y color— que `GrupoHeader` en la lista de
+ * empresas: es el mismo dato (color de rubro) y no puede tratarse distinto
+ * en dos pantallas de la misma feature. */
 function CategoriaNombreCell({
   categoria,
 }: {
@@ -18,13 +22,26 @@ function CategoriaNombreCell({
     <div className="flex min-w-0 items-center gap-2">
       <span
         aria-hidden
-        className="h-2 w-2 shrink-0 rounded-[3px]"
+        className="h-2 w-2 shrink-0 rounded-full"
         style={{ background: categoryColor(categoria.name) }}
       />
       <span className="truncate text-[13.5px] font-medium">
         {categoria.name}
       </span>
     </div>
+  )
+}
+
+/** Mismo tratamiento que los conteos de `DondeAparecePanel`: el cero es
+ * información («esta categoría todavía no se usó»), no un dato roto — se
+ * muestra atenuado en vez de con el mismo peso que un conteo real. */
+function CountCell({ value }: { value: number }) {
+  return (
+    <span
+      className={value > 0 ? 'text-(--color-ink)' : 'text-(--color-ink-faint)'}
+    >
+      {value}
+    </span>
   )
 }
 
@@ -128,14 +145,14 @@ export function CategoriasScreen({
       header: 'Empresas',
       variant: 'mono',
       className: 'w-[96px]',
-      cell: (c) => c.companyCount,
+      cell: (c) => <CountCell value={c.companyCount} />,
     },
     {
       key: 'personas',
       header: 'Personas',
       variant: 'mono',
       className: 'w-[96px]',
-      cell: (c) => c.personCount,
+      cell: (c) => <CountCell value={c.personCount} />,
     },
     {
       key: 'activa',
@@ -159,8 +176,15 @@ export function CategoriasScreen({
         cada encargado. Desactivar una la saca de los selectores nuevos sin
         borrar las asignaciones existentes.
       </p>
-      <div className="overflow-hidden rounded-2xl border border-(--color-line)">
-        <DataTable columns={columns} rows={categorias} rowKey={(c) => c.id} />
+      <div className="card overflow-hidden">
+        {categorias.length === 0 ? (
+          <EmptyState
+            title="Todavía no creaste ninguna categoría"
+            description="Naviera, despachante, taller, grúa, warehouse o subasta: agregá la primera con el formulario de abajo."
+          />
+        ) : (
+          <DataTable columns={columns} rows={categorias} rowKey={(c) => c.id} />
+        )}
         <div className="border-t border-(--color-line)">
           <CategoriaCreateRow onCreate={onCreate} />
         </div>

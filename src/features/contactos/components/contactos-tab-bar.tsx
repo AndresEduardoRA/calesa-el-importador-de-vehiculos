@@ -33,7 +33,7 @@ export function ContactosTabBar({
             aria-selected={isActive}
             onClick={() => onChange(tab.key)}
             className={cn(
-              'flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-[13.5px] transition-colors',
+              'flex min-h-11 items-center gap-1.5 border-b-2 px-3.5 text-[13.5px] transition-colors',
               isActive
                 ? 'border-(--color-copper) font-semibold text-(--color-ink)'
                 : 'border-transparent font-medium text-(--color-ink-faint) hover:text-(--color-ink-soft)',

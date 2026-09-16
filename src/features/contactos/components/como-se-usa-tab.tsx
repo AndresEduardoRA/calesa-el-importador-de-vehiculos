@@ -2,8 +2,7 @@ import { ArrowRight } from 'lucide-react'
 
 interface PasoItem {
   n: string
-  numBg: string
-  numFg: string
+  tone: 'copper' | 'pine' | 'amber'
   titulo: string
   desc: string
   items: string[]
@@ -12,8 +11,7 @@ interface PasoItem {
 
 interface ReglaItem {
   tag: string
-  bg: string
-  fg: string
+  badgeClassName: string
   titulo: string
   texto: string
   code: string
@@ -22,8 +20,7 @@ interface ReglaItem {
 const PASOS: PasoItem[] = [
   {
     n: '01',
-    numBg: 'rgba(70,95,255,.1)',
-    numFg: '#3641f5',
+    tone: 'copper',
     titulo: 'Se crea acá',
     desc: 'El directorio vive en Configuración porque es catálogo, no operación diaria.',
     items: [
@@ -35,8 +32,7 @@ const PASOS: PasoItem[] = [
   },
   {
     n: '02',
-    numBg: '#ecfdf3',
-    numFg: '#027a48',
+    tone: 'pine',
     titulo: 'Se elige en la operación',
     desc: 'Nunca se escribe a mano el nombre del tercero: siempre se selecciona del directorio.',
     items: [
@@ -48,24 +44,22 @@ const PASOS: PasoItem[] = [
   },
   {
     n: '03',
-    numBg: '#fff6ed',
-    numFg: '#c2410c',
+    tone: 'amber',
     titulo: 'Vuelve como reporte',
     desc: 'Con la empresa referenciada, cada tercero acumula historia sin trabajo extra.',
     items: [
       'Cuánto se le pagó y en qué unidades.',
       'Cuántas DUI o embarques movió.',
-      'Desde el detalle del contacto se llega a esos registros.',
+      'Desde la ficha del contacto se llega a esos registros.',
     ],
-    ruta: 'pestaña "Usado en" del contacto',
+    ruta: 'panel «Dónde aparece» de la ficha',
   },
 ]
 
 const REGLAS: ReglaItem[] = [
   {
     tag: 'Permisos',
-    bg: 'rgba(70,95,255,.1)',
-    fg: '#3641f5',
+    badgeClassName: 'badge badge-copper',
     titulo: 'Solo admin y dueño',
     texto:
       'La política de lectura ya exige rol admin u owner. Un asesor no ve el directorio, así que el selector de empresa en gastos solo aparece para esos roles.',
@@ -73,8 +67,7 @@ const REGLAS: ReglaItem[] = [
   },
   {
     tag: 'Visibilidad',
-    bg: '#f2f4f7',
-    fg: '#48526b',
+    badgeClassName: 'badge',
     titulo: 'Privada vs compartida',
     texto:
       'Compartida: la ven todos los admin/owner. Privada: solo quien la creó, incluso para editar y borrar. El filtro de la lista refleja exactamente esa regla.',
@@ -82,8 +75,7 @@ const REGLAS: ReglaItem[] = [
   },
   {
     tag: 'Personas',
-    bg: '#ecfdf3',
-    fg: '#027a48',
+    badgeClassName: 'badge badge-pine',
     titulo: 'Heredan el acceso',
     texto:
       'Los encargados no tienen visibilidad propia: se accede a ellos si se accede a su empresa. Pueden vincularse a un usuario del sistema, o quedar como registro suelto.',
@@ -91,22 +83,30 @@ const REGLAS: ReglaItem[] = [
   },
   {
     tag: 'Borrado',
-    bg: '#fef3f2',
-    fg: '#b42318',
+    badgeClassName: 'badge badge-rust',
     titulo: 'Qué se rompe al eliminar',
     texto:
-      'Los encargados se borran en cascada. Las referencias en DUI, embarques y gastos quedan en null: el gasto sobrevive sin empresa, así que conviene desactivar antes que borrar.',
+      'Los encargados se borran en cascada. Las referencias en DUI, embarques y gastos quedan sin empresa asociada — el registro sobrevive, solo pierde el vínculo. No hay estado "desactivada" para una empresa: si todavía se referencia en algún lado, eliminar es la única acción, y esta es su consecuencia real.',
     code: 'on delete cascade · on delete set null',
   },
 ]
 
+const TONE_CLASSES: Record<PasoItem['tone'], { bg: string; fg: string }> = {
+  copper: { bg: 'bg-(--color-copper-soft)', fg: 'text-(--color-copper-ink)' },
+  pine: { bg: 'bg-(--color-pine-soft)', fg: 'text-(--color-pine-ink)' },
+  amber: {
+    bg: 'bg-amber-50 dark:bg-amber-500/15',
+    fg: 'text-(--color-amber-ink)',
+  },
+}
+
 function PasoCard({ paso }: { paso: PasoItem }) {
+  const tone = TONE_CLASSES[paso.tone]
   return (
-    <div className="rounded-xl border border-(--color-line) bg-(--color-paper) p-4 shadow-sm">
+    <div className="card p-4">
       <div className="mb-2.5 flex items-center gap-2">
         <span
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] font-mono text-[11.5px] font-semibold"
-          style={{ background: paso.numBg, color: paso.numFg }}
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] font-mono text-[11.5px] font-semibold ${tone.bg} ${tone.fg}`}
         >
           {paso.n}
         </span>
@@ -135,14 +135,9 @@ function PasoCard({ paso }: { paso: PasoItem }) {
 
 function ReglaCard({ regla }: { regla: ReglaItem }) {
   return (
-    <div className="rounded-xl border border-(--color-line) bg-(--color-paper) p-4">
+    <div className="card p-4">
       <div className="mb-2 flex items-center gap-2">
-        <span
-          className="rounded-[5px] px-2 py-0.5 text-[10.5px] font-semibold tracking-[0.08em] uppercase"
-          style={{ background: regla.bg, color: regla.fg }}
-        >
-          {regla.tag}
-        </span>
+        <span className={regla.badgeClassName}>{regla.tag}</span>
         <span className="text-[13px] font-semibold">{regla.titulo}</span>
       </div>
       <p className="text-[12.5px] leading-relaxed text-(--color-ink-faint)">

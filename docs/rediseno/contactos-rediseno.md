@@ -155,3 +155,34 @@ filtrada (el chevron queda, el destino se decide aparte).
    rubros, teléfono, email, dirección, ciudad y país, omitiendo los campos
    ausentes (no se copia una línea vacía). Confirmación con el mismo toast
    (`sonner`) que ya usa el resto de la app para copiar al portapapeles.
+
+## 8. Estado — 2026-09-16
+
+Implementado completo, en el orden de este documento: la pantalla de
+empresas (`1b`) primero, después tab bar, Categorías, Cómo se usa y el
+drawer de alta/edición.
+
+- **Tab bar**: reestilizada (ya usaba los tokens correctos) y con
+  `min-h-11` en sus pestañas para el área táctil de 44px en móvil.
+- **Categorías**: el punto de color pasó de cuadrado (`rounded-[3px]`) a
+  círculo (`rounded-full`), igual que `GrupoHeader`. La tabla se envolvió
+  en `.card` (antes replicaba el look a mano). Los conteos en cero se
+  atenúan, mismo tratamiento que «Dónde aparece», y una lista vacía
+  muestra el mismo `EmptyState` que usa la pantalla de empresas.
+- **Cómo se usa**: no había párrafo duplicado casi literal con el panel
+  «¿Cómo funciona?» (los dos ya decían lo mismo con palabras distintas),
+  así que no se recortó nada del panel. Sí había una contradicción real: la
+  regla de «Borrado» recomendaba «desactivar antes que borrar», un estado
+  que no existe para una empresa (solo las categorías se desactivan) — se
+  corrigió el texto para explicar la consecuencia real (queda sin empresa
+  asociada). El paso 03 también apuntaba a una pestaña "Usado en" que ya
+  no existe; ahora referencia el panel «Dónde aparece» real. Los colores
+  hardcodeados de los pasos/reglas (hexes fijos, sin variante oscura) se
+  reemplazaron por los tokens `copper`/`pine`/`amber`/`rust` y las clases
+  `badge`/`badge-copper`/`badge-pine`/`badge-rust` ya existentes.
+- **Drawer de alta/edición**: ya estaba hecho (commit `39032779`, previo a
+  este cierre) — las tres zonas identidad/contacto/encargados.
+
+Verificado en vivo (Playwright contra Supabase local, login real) en
+escritorio, 390px y con `prefers-color-scheme: dark`, sin errores de
+consola.
