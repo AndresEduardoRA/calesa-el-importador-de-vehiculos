@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Foto tomada el **2026-09-15** sobre `HEAD` en `ac337ddf`. Es una **foto**, no
+Foto tomada el **2026-09-16** sobre `HEAD` en `a260ef80`. Es una **foto**, no
 un log: qué es cada feature hoy y qué conviene saber antes de tocarla. El
 historial vive en `git log`; los pendientes abiertos, en
 [PLAN.md](PLAN.md); el porqué de las decisiones que todavía restringen el
@@ -287,3 +287,21 @@ fiscal y tarifa de transporte que alimenta al cotizador China se edita desde
 `/configuracion` y **vive en las filas de la base, no en código** — el porqué,
 en
 [DECISIONES.md](DECISIONES.md#2026-08-31--mapeo-carroceríacombustible--tipo-fiscal-y-transporte-por-qué-vive-en-las-filas-y-por-qué-el-combustible-manda).
+
+Otra que tampoco es de una feature: **el rediseño se cerró del todo el
+2026-09-16** con un barrido final sobre infraestructura compartida
+(`src/components/`), no sobre una pantalla — por eso no tiene fila propia
+arriba. Cuatro controles que Contactos y Puertos habían dejado fuera de
+alcance por no ser parte de esas pantallas (`Drawer` — la ×, que entra en
+~12 drawers de todo el repo; `SearchCombobox` — el trigger; `TopbarApp` — el
+hamburger móvil; `BackLink`) quedaron con 44px de área táctil real en
+teléfono, medida con Playwright a 390px (no a ojo). `Drawer` y `BackLink`
+usan área invisible más grande que el visual (mismo truco que ya usaba
+`contactos`) porque agrandar la caja real rompía pantallas ajenas al
+rediseño (encabezado de drawer angosto, título corrido); `SearchCombobox` y
+el hamburger crecieron de verdad porque tenían margen de sobra alrededor.
+Verificado sin regresión en tres pantallas ajenas a Contactos/Puertos por
+componente. De paso, `docs/rediseno/` se limpió del rastro commiteable del
+frente anterior a Contactos/Puertos (mockups y plan de `detalle-vehiculo`,
+ya absorbidos por `src/features/logistica/README.md`); sobreviven
+`TOKENS.md`/`TOKENS-claro.md`, el registro hex→token de todo el rediseño.
