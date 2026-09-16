@@ -154,12 +154,12 @@ function PersonaForm({
         <button
           type="submit"
           disabled={busy}
-          className="btn btn-copper flex-1 justify-center"
+          className="btn btn-copper h-11 flex-1 justify-center"
         >
           {busy && <Loader2 size={14} className="animate-spin" />}
           {state.mode === 'edit' ? 'Guardar cambios' : 'Agregar persona'}
         </button>
-        <button type="button" onClick={onClose} className="btn btn-ghost">
+        <button type="button" onClick={onClose} className="btn btn-ghost h-11">
           Cancelar
         </button>
       </div>

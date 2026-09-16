@@ -13,6 +13,8 @@ import {
 } from '@/features/contactos/actions/empresa-actions'
 import {
   createPersona,
+  deletePersona,
+  fetchPersonas,
   updatePersona,
 } from '@/features/contactos/actions/persona-actions'
 import {
@@ -47,8 +49,10 @@ export default async function ContactosPage() {
         onDelete={deleteEmpresa}
         onToggleVisibility={toggleEmpresaVisibility}
         onFetchUsage={fetchEmpresaUsage}
+        onFetchPersonas={fetchPersonas}
         onCreatePersona={createPersona}
         onUpdatePersona={updatePersona}
+        onDeletePersona={deletePersona}
         onCreateCategoria={createCategoria}
         onSetCategoriaActive={setCategoriaActive}
       />

@@ -18,7 +18,10 @@ import type {
   EmpresaActionResult,
   EmpresaUsageResult,
 } from '@/features/contactos/actions/empresa-actions'
-import type { PersonaActionResult } from '@/features/contactos/actions/persona-actions'
+import type {
+  PersonaActionResult,
+  PersonasListResult,
+} from '@/features/contactos/actions/persona-actions'
 import type { EmpresaWithCategories } from '@/features/contactos/queries/empresas'
 import type {
   ContactCategory,
@@ -51,8 +54,10 @@ export function EmpresasScreen({
   onDelete,
   onToggleVisibility,
   onFetchUsage,
+  onFetchPersonas,
   onCreatePersona,
   onUpdatePersona,
+  onDeletePersona,
 }: {
   empresas: EmpresaWithCategories[]
   categorias: ContactCategory[]
@@ -64,6 +69,7 @@ export function EmpresasScreen({
     visibility: ContactCompanyVisibility,
   ) => Promise<EmpresaActionResult>
   onFetchUsage: (companyId: string) => Promise<EmpresaUsageResult>
+  onFetchPersonas: (companyId: string) => Promise<PersonasListResult>
   onCreatePersona: (
     companyId: string,
     formData: FormData,
@@ -72,6 +78,7 @@ export function EmpresasScreen({
     id: string,
     formData: FormData,
   ) => Promise<PersonaActionResult>
+  onDeletePersona: (id: string) => Promise<PersonaActionResult>
 }) {
   const router = useRouter()
   const isMobile = useMediaQuery('(max-width: 767px)')
@@ -267,6 +274,10 @@ export function EmpresasScreen({
         onClose={() => setFormState(null)}
         onCreate={handleCreate}
         onUpdate={onUpdate}
+        onFetchPersonas={onFetchPersonas}
+        onCreatePersona={onCreatePersona}
+        onUpdatePersona={onUpdatePersona}
+        onDeletePersona={onDeletePersona}
       />
     </div>
   )
