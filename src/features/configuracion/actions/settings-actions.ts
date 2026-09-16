@@ -367,3 +367,45 @@ export async function updateWebSettings(formData: FormData) {
   revalidatePath('/configuracion/sitio-web')
   return { ok: true }
 }
+
+/**
+ * País predeterminado global de Configuración › Puertos — capa `app_settings`
+ * de las dos que pide la especificación (la otra es la cookie personal,
+ * `ports-default-actions.ts`). Mismo patrón que `updateCompanyInfo`: escribe
+ * directo sobre `app_settings`, `null` es "sin fijar" (vuelve al primer país
+ * con puertos), y el `.select('id').maybeSingle()` es lo que distingue "no
+ * tenías permiso" de "no había nada que cambiar" — la policy de escritura es
+ * `"app_settings: owner editar"`, sólo owner, así que un admin pasa el
+ * `checkAdminOrOwner` de abajo pero la RLS le filtra la fila.
+ */
+export async function updatePortsDefaultCountry(country: string | null) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  const { data, error } = await supabase
+    .from('app_settings')
+    .update({
+      ports_default_country: country,
+      updated_by: user?.id ?? null,
+    })
+    .eq('id', 1)
+    .select('id')
+    .maybeSingle()
+
+  if (error) {
+    return { error: error.message }
+  }
+  if (!data) {
+    return { error: 'Sólo el dueño puede fijar el país global.' }
+  }
+
+  revalidatePath('/configuracion/puertos')
+  return { ok: true }
+}

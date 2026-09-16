@@ -81,7 +81,7 @@ export function PortsTable({
                           e.stopPropagation()
                           onEditPort(port)
                         }}
-                        className="btn btn-ghost btn-sm"
+                        className="btn btn-ghost btn-sm min-h-11 min-w-11 md:min-h-0 md:min-w-0"
                         title="Editar"
                       >
                         <Pencil size={13} />
@@ -92,7 +92,7 @@ export function PortsTable({
                           e.stopPropagation()
                           onToggleAvailability(port)
                         }}
-                        className="btn btn-ghost btn-sm"
+                        className="btn btn-ghost btn-sm min-h-11 min-w-11 md:min-h-0 md:min-w-0"
                         title={port.is_available ? 'Desactivar' : 'Activar'}
                       >
                         {port.is_available ? (
@@ -110,7 +110,7 @@ export function PortsTable({
                           e.stopPropagation()
                           onDeletePort(port)
                         }}
-                        className="btn btn-ghost btn-sm text-(--color-rust-ink)"
+                        className="btn btn-ghost btn-sm min-h-11 min-w-11 md:min-h-0 md:min-w-0 text-(--color-rust-ink)"
                         title="Eliminar"
                       >
                         <Trash2 size={13} />

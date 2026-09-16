@@ -1,14 +1,14 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
   Plus,
   Check,
   Loader2,
+  Maximize2,
   MapPin,
   Pencil,
-  Pentagon,
   ToggleLeft,
   ToggleRight,
   Trash2,
@@ -25,23 +25,30 @@ import {
   deletePort,
   togglePortAvailability,
 } from '@/features/configuracion/actions/port-actions'
-import {
-  parseArea,
-  type PortFeature,
-} from '@/features/configuracion/lib/port-area'
+import { updatePortsDefaultCountry } from '@/features/configuracion/actions/settings-actions'
+import { setPortsDefaultCountry } from '@/features/configuracion/actions/ports-default-actions'
 import { resolveCountryGeography } from '@/features/configuracion/lib/map-geography'
 import {
   defaultActiveCountry,
   groupPortsByCountry,
 } from '@/features/configuracion/lib/ports-country'
+import {
+  nearestPort,
+  type GeoPoint,
+} from '@/features/configuracion/lib/geo-distance'
+import type { SearchResult } from '@/features/configuracion/lib/port-search'
 import { CountryTabs } from '@/features/configuracion/components/puertos/country-tabs'
 import {
   PoliticalMap,
-  type PoliticalMapHandle,
+  type NearestQuery,
 } from '@/features/configuracion/components/puertos/political-map'
 import { PortsTable } from '@/features/configuracion/components/puertos/ports-table'
 import { MapLegend } from '@/features/configuracion/components/puertos/map-legend'
-import type { Port, Json } from '@/types/database'
+import { PortsSearchField } from '@/features/configuracion/components/puertos/ports-search-field'
+import { NearestPortCard } from '@/features/configuracion/components/puertos/nearest-port-card'
+import { DefaultCountryPanel } from '@/features/configuracion/components/puertos/default-country-panel'
+import { ExpandMapModal } from '@/features/configuracion/components/puertos/expand-map-modal'
+import type { Port } from '@/types/database'
 
 const PRESET_COLORS = [
   '#3b82f6',
@@ -61,14 +68,20 @@ const PRESET_COLORS = [
 export function PuertosScreen({
   userId,
   initialPorts,
+  initialCountry,
+  globalDefaultCountry,
+  personalDefaultCountry,
+  canSetGlobalDefault,
 }: {
   userId: string
   initialPorts: Port[]
+  initialCountry: string | null
+  globalDefaultCountry: string | null
+  personalDefaultCountry: string | null
+  canSetGlobalDefault: boolean
 }) {
-  const mapHandleRef = useRef<PoliticalMapHandle>(null)
-
   const [ports, setPorts] = useState<Port[]>(initialPorts)
-  const [mode, setMode] = useState<'view' | 'placing' | 'drawing'>('view')
+  const [mode, setMode] = useState<'view' | 'placing'>('view')
   const [selectedPort, setSelectedPort] = useState<Port | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create')
@@ -82,7 +95,6 @@ export function PuertosScreen({
 
   const [pendingLat, setPendingLat] = useState<number | null>(null)
   const [pendingLng, setPendingLng] = useState<number | null>(null)
-  const [pendingArea, setPendingArea] = useState<PortFeature | null>(null)
 
   const [fName, setFName] = useState('')
   const [fCode, setFCode] = useState('')
@@ -93,21 +105,52 @@ export function PuertosScreen({
   const [fColor, setFColor] = useState(PRESET_COLORS[0]!)
   const [fAvailable, setFAvailable] = useState(true)
 
+  const [nearestQuery, setNearestQuery] = useState<NearestQuery | null>(null)
+  const [searchHint, setSearchHint] = useState('')
+  const [textFilter, setTextFilter] = useState('')
+
+  const [globalDefault, setGlobalDefault] = useState(globalDefaultCountry)
+  const [personalDefault, setPersonalDefault] = useState(personalDefaultCountry)
+
+  const [expandOpen, setExpandOpen] = useState(false)
+
   const groups = useMemo(() => groupPortsByCountry(ports), [ports])
   const [urlCountry, setUrlCountry] = useUrlState('pais', {
     history: 'replace',
   })
-  const active = urlCountry ?? defaultActiveCountry(groups)
+  const active = urlCountry ?? initialCountry ?? defaultActiveCountry(groups)
   const activeGroup = groups.find((g) => g.country === active) ?? null
   const activePorts = activeGroup?.ports ?? []
   const countryGeo = active ? resolveCountryGeography(active) : null
 
-  function openCreateForm() {
+  const filteredPorts = textFilter
+    ? activePorts.filter((p) =>
+        `${p.name} ${p.code ?? ''} ${p.city ?? ''} ${p.country ?? ''}`
+          .toLowerCase()
+          .includes(textFilter.toLowerCase()),
+      )
+    : activePorts
+
+  function switchCountry(country: string) {
+    setSelectedPort(null)
+    void setUrlCountry(country)
+  }
+
+  /** cc ('US'/'CL') → el string crudo de `ports.country` que de verdad usa
+   * alguna pestaña — nunca el `label` canónico a secas, porque `ports.country`
+   * es texto libre y podría no coincidir letra por letra. */
+  function rawCountryForCc(cc: string): string | null {
+    return (
+      groups.find((g) => resolveCountryGeography(g.country)?.cc === cc)
+        ?.country ?? null
+    )
+  }
+
+  function openCreateForm(at?: GeoPoint) {
     setFormMode('create')
     setSelectedPort(null)
-    setPendingArea(null)
-    setPendingLat(null)
-    setPendingLng(null)
+    setPendingLat(at?.lat ?? null)
+    setPendingLng(at?.lng ?? null)
     setFName('')
     setFCode('')
     // El país del alta arranca en la pestaña activa — es lo que el usuario
@@ -118,7 +161,8 @@ export function PuertosScreen({
     setFNotes('')
     setFColor(PRESET_COLORS[0]!)
     setFAvailable(true)
-    setMode('placing')
+    setMode(at ? 'view' : 'placing')
+    setFormOpen(!!at)
   }
 
   function openEditForm(port: Port) {
@@ -126,7 +170,6 @@ export function PuertosScreen({
     setSelectedPort(port)
     setPendingLat(port.latitude)
     setPendingLng(port.longitude)
-    setPendingArea(parseArea(port.area))
     setFName(port.name)
     setFCode(port.code ?? '')
     setFCountry(port.country ?? '')
@@ -136,12 +179,6 @@ export function PuertosScreen({
     setFColor(port.color)
     setFAvailable(port.is_available)
     setFormOpen(true)
-  }
-
-  function startDrawingZone() {
-    mapHandleRef.current?.startDrawingZone()
-    setMode('drawing')
-    setFormOpen(false)
   }
 
   function closeForm() {
@@ -171,7 +208,6 @@ export function PuertosScreen({
       notes: fNotes.trim() || null,
       latitude: pendingLat,
       longitude: pendingLng,
-      area: (pendingArea as unknown as Json) ?? null,
       color: fColor,
       is_available: fAvailable,
     }
@@ -194,17 +230,18 @@ export function PuertosScreen({
       formMode === 'create' ? 'Puerto creado' : 'Puerto actualizado',
     )
 
-    let savedPort: Port | null = null
+    let savedPort: Port
     if (formMode === 'create') {
       savedPort = {
         ...payload,
+        area: null,
         id: crypto.randomUUID(),
         created_by: userId,
         updated_by: null,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       }
-      setPorts((prev) => [...prev, savedPort!])
+      setPorts((prev) => [...prev, savedPort])
     } else {
       setPorts((prev) =>
         prev.map((p) =>
@@ -219,7 +256,7 @@ export function PuertosScreen({
     closeForm()
     setSelectedPort(savedPort)
     if (savedPort.country?.trim() && savedPort.country !== active) {
-      void setUrlCountry(savedPort.country)
+      switchCountry(savedPort.country)
     }
   }
 
@@ -285,6 +322,76 @@ export function PuertosScreen({
     setForceDeleteAck(false)
   }
 
+  // Clic en el mapa (modo "view"): calcula el más cercano — global, no
+  // acotado al país activo (decisión 3). No cambia de pestaña sola: el
+  // panel ofrece el botón para eso (a diferencia de la búsqueda, que sí
+  // salta sola — ver `handleSearchResult`).
+  function handleMapClick(lat: number, lng: number) {
+    const point = { lat, lng }
+    setNearestQuery({ point, near: nearestPort(point, ports) })
+  }
+
+  function handleSearchResult(result: SearchResult) {
+    switch (result.kind) {
+      case 'empty': {
+        setNearestQuery(null)
+        setSearchHint('')
+        setTextFilter('')
+        return
+      }
+      case 'coordinates': {
+        setNearestQuery({ point: result.point, near: result.near })
+        setSearchHint(result.hint)
+        setTextFilter('')
+        if (result.near && result.near.port.country !== active) {
+          switchCountry(result.near.port.country!)
+        }
+        return
+      }
+      case 'city': {
+        setNearestQuery({ point: result.point, near: result.near })
+        setSearchHint(result.hint)
+        setTextFilter('')
+        const target = result.near?.port.country ?? rawCountryForCc(result.cc)
+        if (target && target !== active) {
+          switchCountry(target)
+        }
+        return
+      }
+      case 'country': {
+        setNearestQuery(null)
+        setSearchHint(result.hint)
+        setTextFilter('')
+        const target = rawCountryForCc(result.cc)
+        if (target && target !== active) {
+          switchCountry(target)
+        }
+        return
+      }
+      case 'port': {
+        setNearestQuery(null)
+        setSearchHint(result.hint)
+        setTextFilter('')
+        setSelectedPort(result.port)
+        if (result.port.country && result.port.country !== active) {
+          switchCountry(result.port.country)
+        }
+        return
+      }
+      case 'text': {
+        setNearestQuery(null)
+        setTextFilter(result.query)
+        const matches = activePorts.some((p) =>
+          `${p.name} ${p.code ?? ''} ${p.city ?? ''} ${p.country ?? ''}`
+            .toLowerCase()
+            .includes(result.query.toLowerCase()),
+        )
+        setSearchHint(matches ? '' : 'Sin coincidencias')
+        return
+      }
+    }
+  }
+
   return (
     <div className="space-y-4">
       {/* Toolbar */}
@@ -303,40 +410,33 @@ export function PuertosScreen({
               Haz clic en el mapa para colocar el puerto…
             </span>
           )}
-          {mode === 'drawing' && (
-            <span className="text-xs text-(--color-copper) animate-pulse">
-              Dibuja la zona (doble clic para cerrar)…
-            </span>
-          )}
-          {mode !== 'placing' && mode !== 'drawing' && (
-            <button
-              type="button"
-              onClick={openCreateForm}
-              className="btn btn-copper btn-sm"
-            >
-              <Plus size={14} /> Nuevo puerto
-            </button>
+          {mode !== 'placing' && (
+            <>
+              {groups.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setExpandOpen(true)}
+                  className="btn btn-ghost btn-sm min-h-11 md:min-h-0"
+                >
+                  <Maximize2 size={14} /> Ampliar mapa
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => openCreateForm()}
+                className="btn btn-copper btn-sm min-h-11 md:min-h-0"
+              >
+                <Plus size={14} /> Nuevo puerto
+              </button>
+            </>
           )}
           {mode === 'placing' && (
             <button
               type="button"
               onClick={() => setMode('view')}
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm min-h-11 md:min-h-0"
             >
               <X size={14} /> Cancelar
-            </button>
-          )}
-          {mode === 'drawing' && (
-            <button
-              type="button"
-              onClick={() => {
-                mapHandleRef.current?.cancelDrawingZone()
-                setMode('view')
-                setFormOpen(true)
-              }}
-              className="btn btn-ghost btn-sm"
-            >
-              <X size={14} /> Cancelar zona
             </button>
           )}
         </div>
@@ -348,8 +448,8 @@ export function PuertosScreen({
           <span>Todavía no hay puertos cargados.</span>
           <button
             type="button"
-            onClick={openCreateForm}
-            className="btn btn-copper btn-sm"
+            onClick={() => openCreateForm()}
+            className="btn btn-copper btn-sm min-h-11 md:min-h-0"
           >
             <Plus size={14} /> Nuevo puerto
           </button>
@@ -357,24 +457,56 @@ export function PuertosScreen({
       ) : (
         <>
           {active && (
+            <DefaultCountryPanel
+              activeCountry={active}
+              globalDefaultCountry={globalDefault}
+              personalDefaultCountry={personalDefault}
+              canSetGlobalDefault={canSetGlobalDefault}
+              onSetGlobal={async (country) => {
+                const res = await updatePortsDefaultCountry(country)
+                if (res.error) {
+                  toast.error(res.error)
+                  return
+                }
+                setGlobalDefault(country)
+                toast.success(`País global fijado en ${country}`)
+              }}
+              onSetPersonal={async (country) => {
+                await setPortsDefaultCountry(country)
+                setPersonalDefault(country)
+                toast.success(
+                  country
+                    ? `Preferencia personal fijada en ${country}`
+                    : 'Preferencia personal eliminada',
+                )
+              }}
+            />
+          )}
+
+          <PortsSearchField
+            ports={ports}
+            onResult={handleSearchResult}
+            hint={searchHint}
+          />
+
+          {active && (
             <CountryTabs
               groups={groups}
               active={active}
-              onChange={(country) => {
-                setSelectedPort(null)
-                void setUrlCountry(country)
-              }}
+              onChange={switchCountry}
             />
           )}
 
           <div className="grid gap-3 lg:grid-cols-3">
             <div className="lg:col-span-2">
               <PoliticalMap
-                ref={mapHandleRef}
                 countryGeo={countryGeo}
                 ports={activePorts}
                 selectedPortId={selectedPort?.id ?? null}
-                onSelectPort={setSelectedPort}
+                onSelectPort={(port) => {
+                  setNearestQuery(null)
+                  setSelectedPort(port)
+                }}
                 mode={mode}
                 onPlacePoint={(lat, lng) => {
                   setPendingLat(lat)
@@ -384,14 +516,25 @@ export function PuertosScreen({
                 }}
                 pendingLat={pendingLat}
                 pendingLng={pendingLng}
-                onAreaDrawn={(feature) => {
-                  setPendingArea(feature)
-                  setFormOpen(true)
-                }}
+                onMapClick={handleMapClick}
+                nearestQuery={nearestQuery}
               />
             </div>
 
             <div className="flex flex-col gap-3">
+              {nearestQuery && (
+                <NearestPortCard
+                  nearestQuery={nearestQuery}
+                  activeCountry={active ?? ''}
+                  onSwitchCountry={switchCountry}
+                  onSelectPort={(port) => {
+                    setNearestQuery(null)
+                    setSelectedPort(port)
+                  }}
+                  onCreateHere={(point) => openCreateForm(point)}
+                />
+              )}
+
               {selectedPort ? (
                 <div className="rounded-xl border border-(--color-line) bg-(--color-paper) p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -407,7 +550,7 @@ export function PuertosScreen({
                     <button
                       type="button"
                       onClick={() => setSelectedPort(null)}
-                      className="btn btn-ghost btn-sm shrink-0"
+                      className="btn btn-ghost btn-sm min-h-11 min-w-11 md:min-h-0 md:min-w-0 shrink-0"
                     >
                       <X size={13} />
                     </button>
@@ -447,14 +590,14 @@ export function PuertosScreen({
                     <button
                       type="button"
                       onClick={() => openEditForm(selectedPort)}
-                      className="btn btn-ghost btn-sm"
+                      className="btn btn-ghost btn-sm min-h-11 md:min-h-0"
                     >
                       <Pencil size={13} /> Editar
                     </button>
                     <button
                       type="button"
                       onClick={() => handleToggle(selectedPort)}
-                      className="btn btn-ghost btn-sm"
+                      className="btn btn-ghost btn-sm min-h-11 md:min-h-0"
                     >
                       {selectedPort.is_available ? (
                         <>
@@ -477,17 +620,19 @@ export function PuertosScreen({
                         setForceDeleteAck(false)
                         setConfirmDelete(selectedPort)
                       }}
-                      className="btn btn-ghost btn-sm text-(--color-rust-ink)"
+                      className="btn btn-ghost btn-sm min-h-11 md:min-h-0 text-(--color-rust-ink)"
                     >
                       <Trash2 size={13} /> Eliminar
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl border border-(--color-line) bg-(--color-surface) p-4 text-center text-sm text-(--color-ink-faint) flex flex-col items-center gap-2">
-                  <MapPin size={24} className="text-(--color-ink-faint)" />
-                  <span>Selecciona un puerto en el mapa o en la tabla.</span>
-                </div>
+                !nearestQuery && (
+                  <div className="rounded-xl border border-(--color-line) bg-(--color-surface) p-4 text-center text-sm text-(--color-ink-faint) flex flex-col items-center gap-2">
+                    <MapPin size={24} className="text-(--color-ink-faint)" />
+                    <span>Selecciona un puerto en el mapa o en la tabla.</span>
+                  </div>
+                )
               )}
 
               <MapLegend />
@@ -497,9 +642,12 @@ export function PuertosScreen({
           {active && (
             <PortsTable
               country={active}
-              ports={activePorts}
+              ports={filteredPorts}
               selectedPortId={selectedPort?.id ?? null}
-              onSelectPort={setSelectedPort}
+              onSelectPort={(port) => {
+                setNearestQuery(null)
+                setSelectedPort(port)
+              }}
               onEditPort={openEditForm}
               onToggleAvailability={handleToggle}
               onDeletePort={(port) => {
@@ -625,30 +773,22 @@ export function PuertosScreen({
             </label>
           </div>
 
-          <div className="flex items-center gap-2 border-t border-(--color-line) pt-3">
-            <button
-              type="button"
-              onClick={startDrawingZone}
-              className="btn btn-ghost btn-sm"
-            >
-              <Pentagon size={14} />
-              {pendingArea ? 'Re-dibujar zona' : 'Dibujar zona (opcional)'}
-            </button>
-            {pendingArea && (
-              <span className="text-xs text-(--color-pine) flex items-center gap-1">
-                <Check size={12} /> Zona guardada
-              </span>
-            )}
-            {pendingArea && (
+          {formMode === 'edit' && (
+            <p className="text-xs text-(--color-ink-faint) border-t border-(--color-line) pt-3">
+              El área del puerto se dibuja desde{' '}
               <button
                 type="button"
-                onClick={() => setPendingArea(null)}
-                className="btn btn-ghost btn-sm text-xs text-(--color-rust-ink)"
+                onClick={() => {
+                  closeForm()
+                  setExpandOpen(true)
+                }}
+                className="text-(--color-copper) hover:underline"
               >
-                <X size={12} /> Quitar zona
+                Ampliar mapa
               </button>
-            )}
-          </div>
+              .
+            </p>
+          )}
 
           <div className="flex gap-2 pt-1">
             <button
@@ -775,6 +915,25 @@ export function PuertosScreen({
           </div>
         )}
       </Modal>
+
+      {active && (
+        <ExpandMapModal
+          open={expandOpen}
+          onClose={() => setExpandOpen(false)}
+          countryGeo={countryGeo}
+          activeCountry={active}
+          ports={activePorts}
+          initialSelectedPortId={
+            selectedPort && selectedPort.country === active
+              ? selectedPort.id
+              : null
+          }
+          onPortUpdated={(port) => {
+            setPorts((prev) => prev.map((p) => (p.id === port.id ? port : p)))
+            setSelectedPort((prev) => (prev?.id === port.id ? port : prev))
+          }}
+        />
+      )}
     </div>
   )
 }

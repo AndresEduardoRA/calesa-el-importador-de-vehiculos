@@ -24,7 +24,7 @@ export function CountryTabs({ groups, active, onChange }: CountryTabsProps) {
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(group.country)}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+            className={`flex min-h-11 items-center rounded-lg px-3 py-1.5 text-sm font-medium transition md:min-h-0 ${
               isActive
                 ? 'bg-(--color-copper) text-white'
                 : 'text-(--color-ink-soft) hover:bg-(--color-surface-2)'

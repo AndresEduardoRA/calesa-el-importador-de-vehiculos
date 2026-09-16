@@ -18,6 +18,13 @@ const PuertosScreen = dynamic(
   },
 )
 
-export function PuertosLoader(props: { userId: string; initialPorts: Port[] }) {
+export function PuertosLoader(props: {
+  userId: string
+  initialPorts: Port[]
+  initialCountry: string | null
+  globalDefaultCountry: string | null
+  personalDefaultCountry: string | null
+  canSetGlobalDefault: boolean
+}) {
   return <PuertosScreen {...props} />
 }
