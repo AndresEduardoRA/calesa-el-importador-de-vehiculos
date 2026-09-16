@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:5714f7b7dfdc01a7fe293656709bc2283e09aca7d5a7b430f49b676a1d654f4e",
+  "migrationsDigest": "sha256:5a7d348e2a0efbc9604e9eab8d52323af0998011b7175bb5c4876319be923219",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -43,7 +43,8 @@
     "20260915110000_document_type_catalog_rpcs.sql",
     "20260915120000_web_articles_body_html_category_catalog.sql",
     "20260915130000_state_order_updated_log_action.sql",
-    "20260915140000_reorder_vehicle_states.sql"
+    "20260915140000_reorder_vehicle_states.sql",
+    "20260916150000_ports_default_country.sql"
   ],
   "functions": {
     "can_access_lead": {

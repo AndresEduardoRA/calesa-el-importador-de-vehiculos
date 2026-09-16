@@ -21,6 +21,7 @@ export type Database = {
           logistics_eta_warn_days: number
           logistics_stale_days_default: number
           logistics_tax_due_warn_days: number
+          ports_default_country: string | null
           quote_blue_dollar: number
           quote_china_crane: number
           quote_china_entry_docs: number
@@ -74,6 +75,7 @@ export type Database = {
           logistics_eta_warn_days?: number
           logistics_stale_days_default?: number
           logistics_tax_due_warn_days?: number
+          ports_default_country?: string | null
           quote_blue_dollar?: number
           quote_china_crane?: number
           quote_china_entry_docs?: number
@@ -127,6 +129,7 @@ export type Database = {
           logistics_eta_warn_days?: number
           logistics_stale_days_default?: number
           logistics_tax_due_warn_days?: number
+          ports_default_country?: string | null
           quote_blue_dollar?: number
           quote_china_crane?: number
           quote_china_entry_docs?: number
