@@ -20,8 +20,18 @@ export interface FlowRequirement {
 export interface FlowStateVM {
   state: VehicleState
   vehicles: number
-  /** Vehículos que la tienen en su historial: por qué no se puede borrar. */
+  /**
+   * Vehículos que la tienen en su historial (`vehicle_state_history`, de
+   * cualquiera de los dos lados: `from_state_id` o `to_state_id`) — una de
+   * las razones por las que no se puede borrar.
+   */
   inHistory: number
+  /**
+   * Vehículos que la usan como `auction_auto_state_id` (autoclasificación de
+   * subasta). Esa FK es `RESTRICT`: borrar la fase con esto en más de cero
+   * falla en la base, así que se cuenta para poder explicarlo antes.
+   */
+  autoAssignCount: number
   requirements: FlowRequirement[]
   blockingCount: number
   incoming: { transitionId: string; state: VehicleState }[]
@@ -64,6 +74,7 @@ export interface BuildFlowModelInput {
   documentTypes: DocumentType[]
   vehicleCounts: Record<string, number>
   historyCounts: Record<string, number>
+  autoAssignCounts: Record<string, number>
   durations: { stateId: string; avgDays: number | null }[]
   staleDefaultDays: number
 }
@@ -87,6 +98,7 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
     documentTypes,
     vehicleCounts,
     historyCounts,
+    autoAssignCounts,
     durations,
     staleDefaultDays,
   } = input
@@ -138,6 +150,7 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
       state,
       vehicles: vehicleCounts[state.id] ?? 0,
       inHistory: historyCounts[state.id] ?? 0,
+      autoAssignCount: autoAssignCounts[state.id] ?? 0,
       requirements: reqs,
       blockingCount: reqs.filter((r) => r.isBlocking).length,
       incoming,
@@ -303,6 +316,58 @@ export function applyOrderOverride(
     return vm ? [vm] : []
   })
   return reordered.length === vms.length ? reordered : [...vms]
+}
+
+/** Una razón concreta por la que una fase no se puede borrar de verdad. */
+export interface StateDeletionBlocker {
+  key: 'initial' | 'vehicles' | 'history' | 'auto-assign'
+  label: string
+}
+
+/**
+ * Las cuatro condiciones que `delete_vehicle_state` exige, en TypeScript, para
+ * que el diálogo pueda explicar el motivo con el número concreto ANTES de
+ * llamar a la RPC — no para reemplazarla: la RPC reafirma las cuatro igual
+ * (es la que de verdad decide, y la que cubre la carrera de "alguien la usó
+ * entre el render y el click"), esto es sólo la vista previa.
+ *
+ * Vacío ⇒ se puede borrar de verdad.
+ */
+export function stateDeletionBlockers(vm: FlowStateVM): StateDeletionBlocker[] {
+  const blockers: StateDeletionBlocker[] = []
+
+  if (vm.state.is_initial) {
+    blockers.push({
+      key: 'initial',
+      label: 'Es la fase inicial: todo vehículo nuevo entra por acá.',
+    })
+  }
+  if (vm.vehicles > 0) {
+    blockers.push({
+      key: 'vehicles',
+      label: `${vm.vehicles} vehículo${vm.vehicles === 1 ? '' : 's'} ${
+        vm.vehicles === 1 ? 'está' : 'están'
+      } acá ahora.`,
+    })
+  }
+  if (vm.inHistory > 0) {
+    blockers.push({
+      key: 'history',
+      label: `${vm.inHistory} vehículo${vm.inHistory === 1 ? '' : 's'} la ${
+        vm.inHistory === 1 ? 'tiene' : 'tienen'
+      } en su historial.`,
+    })
+  }
+  if (vm.autoAssignCount > 0) {
+    blockers.push({
+      key: 'auto-assign',
+      label: `${vm.autoAssignCount} vehículo${vm.autoAssignCount === 1 ? '' : 's'} la ${
+        vm.autoAssignCount === 1 ? 'usa' : 'usan'
+      } para autoclasificación de subasta.`,
+    })
+  }
+
+  return blockers
 }
 
 /** Un tipo de documento con su uso real, para la administración del catálogo. */

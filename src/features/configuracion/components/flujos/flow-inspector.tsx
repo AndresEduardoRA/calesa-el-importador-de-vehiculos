@@ -10,6 +10,7 @@ import {
   Lock,
   MousePointerClick,
   Plus,
+  Trash2,
   X,
 } from 'lucide-react'
 import { ColorPicker } from '@/components/ui/color-picker'
@@ -20,6 +21,7 @@ import {
 } from '@/features/configuracion/lib/flow-color'
 import {
   flowDisplayOrder,
+  stateDeletionBlockers,
   type FlowModel,
   type FlowStateVM,
   type FlowRequirement,
@@ -42,6 +44,7 @@ export function FlowInspector({
   onUpdateClientVisibility,
   onAddTransition,
   onRemoveTransition,
+  onDeleteState,
   onAddRequirement,
   onSetRequirementBlocking,
   onRemoveRequirement,
@@ -60,6 +63,7 @@ export function FlowInspector({
   ) => void
   onAddTransition: (fromId: string, toId: string) => void
   onRemoveTransition: (id: string) => void
+  onDeleteState: (vm: FlowStateVM) => void
   onAddRequirement: (stateId: string, documentTypeId: string) => void
   onSetRequirementBlocking: (id: string, isBlocking: boolean) => void
   onRemoveRequirement: (r: FlowRequirement) => void
@@ -92,6 +96,7 @@ export function FlowInspector({
   }
 
   const { state } = vm
+  const deleteBlockers = stateDeletionBlockers(vm)
   const taken = new Set(vm.outgoing.map((o) => o.state.id))
   taken.add(state.id)
   const candidates = [...model.chain, ...model.exits].filter(
@@ -435,17 +440,41 @@ export function FlowInspector({
             ? 'Aparece en el tablero y en Medición.'
             : 'No aparece en el tablero ni en Medición; los vehículos que estén acá quedan invisibles para logística.'}
         </p>
-        <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-(--color-line) bg-(--color-paper-soft) px-3 py-2.5">
-          <Lock
-            size={13}
-            className="mt-0.5 flex-none text-(--color-ink-faint)"
-          />
-          <p className="m-0 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-            No se puede borrar: <strong>{vm.inHistory}</strong>{' '}
-            {vm.inHistory === 1 ? 'vehículo la tiene' : 'vehículos la tienen'}{' '}
-            en su historial. Jubilarla la saca de las opciones futuras sin tocar
-            el pasado.
-          </p>
+        <div className="mt-2.5 rounded-xl border border-(--color-line) bg-(--color-paper-soft) px-3 py-2.5">
+          {deleteBlockers.length > 0 ? (
+            <>
+              <p className="m-0 mb-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-(--color-ink)">
+                <Lock
+                  size={13}
+                  className="flex-none text-(--color-ink-faint)"
+                />
+                No se puede borrar
+              </p>
+              <ul className="m-0 mb-2.5 list-disc pl-5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+                {deleteBlockers.map((b) => (
+                  <li key={b.key}>{b.label}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+              No tiene vehículos, historial ni autoclasificación de subasta
+              asociados: se puede borrar de verdad.
+            </p>
+          )}
+          {canWrite && (deleteBlockers.length === 0 || state.is_active) && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onDeleteState(vm)}
+              className="btn btn-ghost btn-sm text-(--color-rust-ink)"
+            >
+              <Trash2 size={13} />
+              {deleteBlockers.length > 0
+                ? 'Jubilar en su lugar'
+                : 'Borrar fase'}
+            </button>
+          )}
         </div>
       </section>
 

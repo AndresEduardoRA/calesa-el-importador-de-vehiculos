@@ -21,8 +21,18 @@ export interface FlujosData {
   documentTypes: DocumentType[]
   /** Vehículos vivos por `current_state_id`. Clave ausente = cero. */
   vehicleCounts: Record<string, number>
-  /** Vehículos que tienen la fase en su historial: lo que impide borrarla. */
+  /**
+   * Vehículos que tienen la fase en su historial (`vehicle_state_history`,
+   * de cualquiera de los dos lados) — una de las cuatro condiciones que
+   * `delete_vehicle_state` exige para borrar de verdad.
+   */
   historyCounts: Record<string, number>
+  /**
+   * Vehículos que la usan como `auction_auto_state_id` (autoclasificación de
+   * subasta). Esa FK es `RESTRICT`, así que es otra de las cuatro
+   * condiciones de `delete_vehicle_state`.
+   */
+  autoAssignCounts: Record<string, number>
   /**
    * `vehicle_documents` no borrados por `document_type_id`. Es lo que hace
    * que jubilar un tipo no sea sorpresa: cuántos documentos reales quedan
@@ -99,13 +109,13 @@ export async function getFlujosData(): Promise<FlujosData> {
   const stateList = states ?? []
   const documentTypeList = documentTypes ?? []
 
-  const [vehicleCounts, historyCounts, documentUsageCounts] = await Promise.all(
-    [
+  const [vehicleCounts, historyCounts, autoAssignCounts, documentUsageCounts] =
+    await Promise.all([
       countVehiclesByState(supabase, stateList),
       countHistoryByState(supabase, stateList),
+      countAutoAssignByState(supabase, stateList),
       countDocumentsByType(supabase, documentTypeList),
-    ],
-  )
+    ])
 
   return {
     states: stateList,
@@ -114,6 +124,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     documentTypes: documentTypeList,
     vehicleCounts,
     historyCounts,
+    autoAssignCounts,
     documentUsageCounts,
     durations: (durations ?? []).map((d) => ({
       stateId: d.state_id as string,
@@ -129,10 +140,10 @@ export async function getFlujosData(): Promise<FlujosData> {
  * ni una fila, sólo el número del `Content-Range`, así que el costo no crece
  * con el inventario.
  *
- * Son dos funciones y no una parametrizada porque el cliente de Supabase tipa
- * la columna de `.eq()` contra la relación concreta: unificarlas obligaría a
- * un cast que anularía justamente la comprobación que destapó bugs reales en
- * este repo.
+ * Son tres funciones y no una parametrizada porque el cliente de Supabase
+ * tipa la columna de `.eq()` contra la relación concreta: unificarlas
+ * obligaría a un cast que anularía justamente la comprobación que destapó
+ * bugs reales en este repo.
  */
 async function countVehiclesByState(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -151,7 +162,17 @@ async function countVehiclesByState(
   return Object.fromEntries(results)
 }
 
-/** Vehículos que pasaron por la fase: lo que impide borrarla. */
+/**
+ * Vehículos que pasaron por la fase: lo que impide borrarla.
+ *
+ * **Cuenta los dos lados**, no sólo `to_state_id`: una fase puede tener
+ * historial SOLO como `from_state_id` y nunca como `to_state_id` — el caso
+ * típico es la fase inicial, de la que todo vehículo SALE pero a la que casi
+ * nadie vuelve a ENTRAR. Contar un solo lado la mostraría "sin historial"
+ * cuando en realidad `delete_vehicle_state` la va a rechazar igual (las dos
+ * FK de `vehicle_state_history` son `NO ACTION`) — con el número mal, no con
+ * el rechazo mal.
+ */
 async function countHistoryByState(
   supabase: Awaited<ReturnType<typeof createClient>>,
   states: VehicleState[],
@@ -161,7 +182,29 @@ async function countHistoryByState(
       const { count } = await supabase
         .from('vehicle_state_history')
         .select('id', { count: 'exact', head: true })
-        .eq('to_state_id', s.id)
+        .or(`from_state_id.eq.${s.id},to_state_id.eq.${s.id}`)
+      return [s.id, count ?? 0] as const
+    }),
+  )
+  return Object.fromEntries(results)
+}
+
+/**
+ * Vehículos que usan la fase como `auction_auto_state_id`
+ * (autoclasificación de subasta). Esa FK es `RESTRICT`: nadie la contaba
+ * hasta que `delete_vehicle_state` necesitó poder explicar el rechazo antes
+ * de que la base lo tire como error crudo.
+ */
+async function countAutoAssignByState(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  states: VehicleState[],
+): Promise<Record<string, number>> {
+  const results = await Promise.all(
+    states.map(async (s) => {
+      const { count } = await supabase
+        .from('vehicles')
+        .select('id', { count: 'exact', head: true })
+        .eq('auction_auto_state_id', s.id)
       return [s.id, count ?? 0] as const
     }),
   )

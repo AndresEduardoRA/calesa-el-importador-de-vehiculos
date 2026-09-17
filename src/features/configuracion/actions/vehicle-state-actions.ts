@@ -106,6 +106,13 @@ export async function updateState(
     is_initial?: boolean
     is_final?: boolean
     sort_order?: number
+    /**
+     * "Jubilar" (`false`) / reactivar (`true`). Es el único camino de
+     * escritura que `20260912110000` dejó pendiente a propósito para esta
+     * columna; lo estrena `20260917100000_delete_vehicle_state_rpc.sql`, que
+     * lo ofrece como alternativa cuando `deleteState` rechaza el borrado.
+     */
+    is_active?: boolean
   },
   /**
    * `updated_at` que el cliente tenía cuando dibujó el formulario. Si en la
@@ -140,6 +147,7 @@ export async function updateState(
     ...(expectedUpdatedAt !== undefined
       ? { p_expected_updated_at: expectedUpdatedAt }
       : {}),
+    ...(patch.is_active !== undefined ? { p_is_active: patch.is_active } : {}),
   })
   if (error) {
     return { error: error.message }
@@ -300,6 +308,36 @@ export async function removeTransition(
   const supabase = await createClient()
 
   const { error } = await supabase.rpc('remove_vehicle_state_transition', {
+    p_id: id,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}
+
+/**
+ * Borrado real de una fase. Sólo se cumple si `delete_vehicle_state` (RPC)
+ * confirma las cuatro condiciones de negocio (sin vehículos, sin
+ * autoclasificación de subasta, sin historial, no inicial) — acá no se
+ * replica ninguna, la RPC las reafirma igual si alguien la llama por fuera de
+ * esta UI. `flujos-screen.tsx` calcula la vista previa del motivo con
+ * `stateDeletionBlockers()` antes de llegar hasta acá, pero el rechazo real
+ * (y su mensaje con el número concreto) siempre sale de la RPC.
+ */
+export async function deleteState(
+  id: string,
+): Promise<VehicleStateActionResult> {
+  const denied = await denyUnlessCanConfigStates()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc('delete_vehicle_state', {
     p_id: id,
   })
   if (error) {

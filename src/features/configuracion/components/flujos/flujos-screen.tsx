@@ -9,9 +9,11 @@ import {
   applyOrderOverride,
   buildDocumentTypeCatalog,
   buildFlowModel,
+  stateDeletionBlockers,
   type DocumentTypeUsage,
   type FlowGroup,
   type FlowRequirement,
+  type FlowStateVM,
 } from '@/features/configuracion/lib/flow-model'
 import {
   expectedListVersion,
@@ -35,6 +37,7 @@ export type UpdateStatePatch = {
   is_initial?: boolean
   is_final?: boolean
   sort_order?: number
+  is_active?: boolean
 }
 
 type View = 'camino' | 'lista' | 'historial'
@@ -64,6 +67,8 @@ export interface FlujosActions {
   ) => Promise<ActionResult>
   onAddTransition: (fromId: string, toId: string) => Promise<ActionResult>
   onRemoveTransition: (id: string) => Promise<ActionResult>
+  /** Borrado real (`delete_vehicle_state`) — sólo tiene efecto si la fase nunca se usó. */
+  onDelete: (id: string) => Promise<ActionResult>
   onAddRequirement: (
     stateId: string,
     documentTypeId: string,
@@ -135,25 +140,38 @@ export function FlujosScreen({
     group: FlowGroup
     ids: string[]
   } | null>(null)
+  /**
+   * Repintado optimista de un borrado en curso: la fase desaparece de las
+   * tres listas apenas se confirma el diálogo, sin esperar el viaje al
+   * servidor. Mismo patrón que `orderOverride` — se descarta si la RPC
+   * rechaza (la fase vuelve a aparecer) y se resincroniza solo cuando llega
+   * `data` fresco (ver el `if` de abajo), así que un `router.refresh()`
+   * exitoso lo reemplaza sin parpadeo.
+   */
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [prevData, setPrevData] = useState(data)
   if (data !== prevData) {
     setPrevData(data)
     setOrderOverride(null)
+    setDeletingId(null)
   }
 
   const model = useMemo(
     () =>
       buildFlowModel({
-        states: data.states,
+        states: deletingId
+          ? data.states.filter((s) => s.id !== deletingId)
+          : data.states,
         transitions: data.transitions,
         requirements: data.requirements,
         documentTypes: data.documentTypes,
         vehicleCounts: data.vehicleCounts,
         historyCounts: data.historyCounts,
+        autoAssignCounts: data.autoAssignCounts,
         durations: data.durations,
         staleDefaultDays: data.staleDefaultDays,
       }),
-    [data],
+    [data, deletingId],
   )
 
   const documentCatalog = useMemo(
@@ -312,6 +330,85 @@ export function FlujosScreen({
     }
   }
 
+  /**
+   * Un solo botón en `FlowInspector` cubre los dos caminos: si
+   * `stateDeletionBlockers()` encuentra algo, el confirm ofrece jubilar en su
+   * lugar (`is_active = false`, vía `onUpdate` — el `runMutation` genérico
+   * alcanza, no hace falta el repintado optimista); si no encuentra nada, el
+   * confirm cuenta cuántas transiciones y requisitos se van en cascada antes
+   * de borrar de verdad.
+   *
+   * **La carrera "alguien la usó entre el render y el click"**: si la RPC
+   * rechaza el borrado (por ejemplo porque el vehículo entró justo ahora),
+   * `deletingId` se limpia para que la fase reaparezca, Y ADEMÁS se llama
+   * `router.refresh()` — no sólo en el éxito. Sin el refresh en el rechazo,
+   * un rechazo por "ya no existe" (alguien más la borró primero) dejaría la
+   * lista mostrando una fase que la base ya no tiene.
+   */
+  async function handleDeleteState(vm: FlowStateVM) {
+    const blockers = stateDeletionBlockers(vm)
+
+    if (blockers.length > 0) {
+      const ok = await confirm(
+        `No se puede borrar «${vm.state.name}»: ${blockers
+          .map((b) => b.label)
+          .join(
+            ' ',
+          )} Podés jubilarla para sacarla de las opciones futuras sin tocar lo ya ocurrido.`,
+        { title: 'No se puede borrar', confirmLabel: 'Jubilar en su lugar' },
+      )
+      if (ok) {
+        runMutation(() =>
+          actions.onUpdate(
+            vm.state.id,
+            { is_active: false },
+            vm.state.updated_at,
+          ),
+        )
+      }
+      return
+    }
+
+    const transitionsCount = vm.incoming.length + vm.outgoing.length
+    const requirementsCount = vm.requirements.length
+    const cascadeParts = [
+      transitionsCount > 0
+        ? `${transitionsCount} transición${transitionsCount === 1 ? '' : 'es'}`
+        : null,
+      requirementsCount > 0
+        ? `${requirementsCount} requisito${requirementsCount === 1 ? '' : 's'} de documento`
+        : null,
+    ].filter((p): p is string => p != null)
+
+    const ok = await confirm(
+      `¿Borrar «${vm.state.name}»? No se puede deshacer.${
+        cascadeParts.length > 0
+          ? ` Se van a borrar también ${cascadeParts.join(' y ')} asociados.`
+          : ''
+      }`,
+      { title: 'Borrar fase', confirmLabel: 'Borrar' },
+    )
+    if (!ok) {
+      return
+    }
+
+    setError(null)
+    setSelectedId(null)
+    setDeletingId(vm.state.id)
+    startTransition(async () => {
+      const res = await actions.onDelete(vm.state.id)
+      if (res.error) {
+        setError(res.error)
+        setStale(/cambió en otra pestaña/i.test(res.error))
+        setDeletingId(null)
+        router.refresh()
+        return
+      }
+      setStale(false)
+      router.refresh()
+    })
+  }
+
   function handleCreate(fd: FormData) {
     setError(null)
     startTransition(async () => {
@@ -451,6 +548,9 @@ export function FlujosScreen({
                   (o) => o.transitionId === id,
                 )
                 void handleRemoveTransition(id, target?.state.name ?? '')
+              }}
+              onDeleteState={(vm) => {
+                void handleDeleteState(vm)
               }}
               onAddRequirement={(stateId, docId) =>
                 runMutation(() => actions.onAddRequirement(stateId, docId))

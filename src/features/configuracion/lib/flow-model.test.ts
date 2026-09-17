@@ -5,6 +5,7 @@ import {
   buildFlowModel,
   flowDisplayOrder,
   formatRequirements,
+  stateDeletionBlockers,
   type BuildFlowModelInput,
 } from '@/features/configuracion/lib/flow-model'
 import type {
@@ -97,6 +98,7 @@ function build(overrides: Partial<BuildFlowModelInput> = {}) {
     documentTypes: [],
     vehicleCounts: {},
     historyCounts: {},
+    autoAssignCounts: {},
     durations: [],
     staleDefaultDays: 15,
     ...overrides,
@@ -461,5 +463,59 @@ describe('applyOrderOverride: el repintado optimista del arrastre', () => {
     expect(
       applyOrderOverride(model.chain, ['a', 'fantasma']).map((v) => v.state.id),
     ).toEqual(['a', 'b'])
+  })
+})
+
+describe('stateDeletionBlockers: vista previa de las cuatro condiciones de delete_vehicle_state', () => {
+  it('sin vehículos, sin historial, sin autoasignación y no inicial: se puede borrar', () => {
+    const model = build({
+      states: [makeState({ id: 'a', sort_order: 10 })],
+    })
+    expect(stateDeletionBlockers(model.byId.get('a')!)).toEqual([])
+  })
+
+  it('la fase inicial nunca se puede borrar', () => {
+    const model = build({
+      states: [makeState({ id: 'a', sort_order: 10, is_initial: true })],
+    })
+    const blockers = stateDeletionBlockers(model.byId.get('a')!)
+    expect(blockers.map((b) => b.key)).toEqual(['initial'])
+  })
+
+  it('junta las cuatro razones a la vez, cada una con su número', () => {
+    const model = build({
+      states: [makeState({ id: 'a', sort_order: 10, is_initial: true })],
+      vehicleCounts: { a: 3 },
+      historyCounts: { a: 7 },
+      autoAssignCounts: { a: 2 },
+    })
+    const blockers = stateDeletionBlockers(model.byId.get('a')!)
+    expect(blockers.map((b) => b.key)).toEqual([
+      'initial',
+      'vehicles',
+      'history',
+      'auto-assign',
+    ])
+    expect(blockers.map((b) => b.label)).toEqual([
+      'Es la fase inicial: todo vehículo nuevo entra por acá.',
+      '3 vehículos están acá ahora.',
+      '7 vehículos la tienen en su historial.',
+      '2 vehículos la usan para autoclasificación de subasta.',
+    ])
+  })
+
+  it('singular cuando el número es uno', () => {
+    const model = build({
+      states: [makeState({ id: 'a', sort_order: 10 })],
+      vehicleCounts: { a: 1 },
+      historyCounts: { a: 1 },
+      autoAssignCounts: { a: 1 },
+    })
+    const blockers = stateDeletionBlockers(model.byId.get('a')!)
+    expect(blockers.map((b) => b.label)).toEqual([
+      '1 vehículo está acá ahora.',
+      '1 vehículo la tiene en su historial.',
+      '1 vehículo la usa para autoclasificación de subasta.',
+    ])
   })
 })

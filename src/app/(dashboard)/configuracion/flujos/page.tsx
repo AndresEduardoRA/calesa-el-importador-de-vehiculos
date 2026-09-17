@@ -9,6 +9,7 @@ import {
   updateStateClientVisibility,
   addTransition,
   removeTransition,
+  deleteState,
   reorderStates,
 } from '@/features/configuracion/actions/vehicle-state-actions'
 import {
@@ -80,6 +81,7 @@ export default async function FlujosPage() {
           onUpdateClientVisibility: updateStateClientVisibility,
           onAddTransition: addTransition,
           onRemoveTransition: removeTransition,
+          onDelete: deleteState,
           onReorder: reorderStates,
           onAddRequirement: addRequirement,
           onSetRequirementBlocking: setRequirementBlocking,

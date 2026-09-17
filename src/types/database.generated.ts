@@ -6835,6 +6835,7 @@ export type Database = {
         Args: { p_expense_id: string; p_vehicle_id: string }
         Returns: undefined
       }
+      delete_vehicle_state: { Args: { p_id: string }; Returns: undefined }
       f_unaccent: { Args: { '': string }; Returns: string }
       get_analytics: { Args: { p_from?: string; p_to?: string }; Returns: Json }
       get_lead_phone: { Args: { p_lead_id: string }; Returns: string }
@@ -7446,6 +7447,7 @@ export type Database = {
           p_color?: string
           p_expected_updated_at?: string
           p_id: string
+          p_is_active?: boolean
           p_is_final?: boolean
           p_is_initial?: boolean
           p_name?: string
