@@ -11,15 +11,28 @@ import type { Database } from '@/types/database'
  * `proxy.ts` decide antes qué requests ejecutan este archivo, y excluye por
  * extensión todo `.svg|.png|.jpg|.jpeg|.gif|.webp`, además de `_next/static`,
  * `_next/image`, `favicon.ico`, `sitemap.xml` y `robots.txt`. Una entrada de
- * imagen acá no abre nada: nunca se evalúa. Por eso quedan solo cuatro, y las
+ * imagen acá no abre nada: nunca se evalúa. Por eso quedan solo cinco, y las
  * dos de archivo son justamente las que el matcher NO excluye —`.json` y `.js`
  * no están en su lista de extensiones—:
  *
- *   · `/auth/login`     la pantalla de acceso.
- *   · `/auth/callback`  el Route Handler que cierra el flujo de Supabase.
- *   · `/manifest.json`  lo pide el navegador sin cookies (PWA).
- *   · `/sw.js`          el service worker, ídem. En producción lo reescribe
- *                       `next.config.ts` a `/api/sw`.
+ *   · `/auth/login`        la pantalla de acceso.
+ *   · `/auth/callback`     el Route Handler que cierra el flujo de Supabase.
+ *   · `/manifest.json`     lo pide el navegador sin cookies (PWA).
+ *   · `/sw.js`             el service worker, ídem. En producción lo reescribe
+ *                          `next.config.ts` a `/api/sw`.
+ *   · `/api/push/webhook`  la única ruta de API exenta a propósito. La llama
+ *                          `pg_net` (el webhook de Postgres tras un INSERT en
+ *                          `notifications`), que no manda cookies de sesión —
+ *                          por eso el gate la redirigía a `/auth/login` y el
+ *                          webhook nunca corrió un solo día (ver
+ *                          `docs/diagnostico-push.md`). No es una excepción
+ *                          del mismo tipo que las cuatro de arriba: no la
+ *                          pide el navegador, se autentica sola con el header
+ *                          `x-push-secret` (comparado en tiempo constante en
+ *                          `route.ts`), y esa ruta **falla cerrada** si falta
+ *                          `PUSH_WEBHOOK_SECRET`. Ninguna otra ruta de API
+ *                          entra a esta lista: las demás sí dependen de este
+ *                          gate para exigir sesión.
  *
  * Solo debe entrar acá lo que existe. `/auth/panel`, `/inventario`, `/asesores`
  * y `/u` se quitaron porque sus páginas se borraron en `c74af7b`: una entrada
@@ -38,6 +51,7 @@ const PUBLIC_PATHS = [
   '/auth/callback',
   '/manifest.json',
   '/sw.js',
+  '/api/push/webhook',
 ]
 
 export async function updateSession(request: NextRequest) {
