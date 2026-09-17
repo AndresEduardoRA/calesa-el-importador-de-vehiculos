@@ -6,6 +6,7 @@ import {
   BellRing,
   CheckCircle2,
   Loader2,
+  MonitorOff,
   Send,
   ShieldOff,
   Smartphone,
@@ -14,10 +15,12 @@ import { isIOS, usePushSubscription } from '@/hooks/use-push-subscription'
 
 /**
  * Panel de estado de las notificaciones push, visible siempre (no en un
- * `title`) en la campanita. Seis estados posibles, cada uno con su propio
+ * `title`) en la campanita. Siete estados posibles, cada uno con su propio
  * texto y — cuando aplica — su acción, para que a nadie le vuelva a pasar lo
  * que documenta `docs/diagnostico-push.md`: tres meses sin una sola
- * suscripción y ningún lugar donde ver por qué.
+ * suscripción y ningún lugar donde ver por qué. `browser-error` no tiene
+ * botón de Reintentar a propósito: es el navegador el que no puede, no algo
+ * que un segundo intento vaya a arreglar.
  */
 export function PushStatus() {
   const push = usePushSubscription()
@@ -85,6 +88,21 @@ export function PushStatus() {
           Reintentar
         </button>
       </div>
+    )
+  }
+
+  if (push.state === 'browser-error') {
+    return (
+      <StatusRow
+        icon={<MonitorOff size={16} />}
+        tone="copper"
+        text="Este navegador no puede activar notificaciones push: le faltan
+          las claves de Google que necesita para el servicio de push (pasa en
+          builds de Chromium de Linux — Snap, Flatpak, paquetes de la
+          distro). No es un problema de la app ni de tu cuenta: probá desde
+          el celular o desde una instalación oficial de Chrome, Firefox o
+          Safari."
+      />
     )
   }
 

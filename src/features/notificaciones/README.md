@@ -129,15 +129,28 @@ publicada en `supabase_realtime` (si no, el canal se suscribe pero nunca
 recibe).
 
 **Estado visible en la campanita** (`components/push-status.tsx`,
-`hooks/use-push-subscription.ts`): seis estados excluyentes, cada uno con su
+`hooks/use-push-subscription.ts`): siete estados excluyentes, cada uno con su
 propio texto renderizado en el panel (nunca en un `title` — en un teléfono no
 hay hover) — navegador sin soporte, iOS/Safari sin la PWA instalada (con los
 pasos para instalarla), permiso todavía no pedido, permiso denegado (texto
 distinto en iOS vs. el resto, según dónde se revierte), suscripción activa
-(con el botón de prueba) y error al suscribirse. El caso de iPhone sin
-instalar se detecta con `isIOS()` (UA sniffing) combinado con la ausencia de
-`PushManager` — Safari no lo expone fuera de una PWA agregada a la pantalla
-de inicio, así que no hace falta comprobar el modo standalone por separado.
+(con el botón de prueba), error al suscribirse (de nuestro lado, con botón
+Reintentar) y el navegador sin poder hablar con su propio push service (sin
+botón: reintentar no cambia nada). El caso de iPhone sin instalar se detecta
+con `isIOS()` (UA sniffing) combinado con la ausencia de `PushManager` —
+Safari no lo expone fuera de una PWA agregada a la pantalla de inicio, así
+que no hace falta comprobar el modo standalone por separado.
+
+El séptimo estado (`browser-error`) es Chromium empaquetado sin las claves de
+Google API (Snap, Flatpak, algunos repos de distro Linux): `subscribe()`
+falla con un `DOMException` `name: 'AbortError'` y `message: "Registration
+failed - push service error"` aunque permiso, service worker y VAPID estén
+perfectos — comprobado en producción con los cuatro puntos verificados uno
+por uno, y la misma cuenta suscribiendo sin problema desde el teléfono y
+desde otro navegador. `isBrowserPushServiceError()` en el hook distingue esto
+de un fallo de servidor mirando `name`/`message` reales: los errores de
+nuestro código siempre son `new Error(...)`, nunca `DOMException`, así que no
+hay confusión posible entre ambos.
 
 ## Puntos de extensión
 

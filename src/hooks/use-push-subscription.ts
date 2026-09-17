@@ -3,11 +3,18 @@
 import { useEffect, useState, useCallback } from 'react'
 
 /**
- * Seis estados excluyentes entre sí, cada uno con su propio texto en
- * `push-status.tsx` — no hay un séptimo "no sé": todo lo que puede pasarle a
- * un usuario real (navegador sin soporte, iPhone sin instalar como PWA,
- * permiso sin pedir, permiso denegado, activo, error al suscribirse) tiene
- * que caer en uno de estos, nunca quedar mudo en un `title`.
+ * Siete estados excluyentes entre sí, cada uno con su propio texto en
+ * `push-status.tsx` — no hay un "no sé": todo lo que puede pasarle a un
+ * usuario real (navegador sin soporte, iPhone sin instalar como PWA, permiso
+ * sin pedir, permiso denegado, activo, error al suscribirse, o el navegador
+ * mismo sin poder hablar con su push service) tiene que caer en uno de
+ * estos, nunca quedar mudo en un `title`.
+ *
+ * `browser-error` es distinto de `error`: `error` es "algo de nuestro lado
+ * falló" (sin service worker, VAPID mal configurada, el servidor rechazó la
+ * suscripción) y tiene sentido reintentar. `browser-error` es "este
+ * navegador no puede", ver `isBrowserPushServiceError` — reintentar ahí no
+ * cambia nada, así que `push-status.tsx` no le pone botón.
  */
 type PushState =
   | 'unsupported'
@@ -16,6 +23,7 @@ type PushState =
   | 'unsubscribed'
   | 'subscribed'
   | 'error'
+  | 'browser-error'
   | 'loading'
 
 type TestState = 'idle' | 'sending' | 'sent' | 'error'
@@ -65,6 +73,30 @@ function swReady(timeoutMs = 5000): Promise<ServiceWorkerRegistration | null> {
 
 const NO_SW =
   'No se encontró el service worker activo. Recargá la página e intentá de nuevo; si persiste, es un problema del lado del servidor.'
+
+/**
+ * Chromium empaquetado sin las claves de Google API (Snap, Flatpak, algunos
+ * repos de distro Linux) hace fallar `pushManager.subscribe()` con un
+ * `DOMException` cuyo `name` es `'AbortError'` y cuyo `message` es
+ * literalmente "Registration failed - push service error", aunque permiso,
+ * service worker y VAPID estén perfectos — comprobado en producción:
+ * mismo build, mismo VAPID, misma cuenta, funciona desde el teléfono y desde
+ * otro navegador. Es el único fallo de `subscribe()` que llega como
+ * `DOMException` con ese texto puntual: los fallos de nuestro código (sin
+ * service worker, VAPID faltante, servidor que rechaza) siempre son
+ * `new Error(...)`, nunca `DOMException`, así que el chequeo no los confunde.
+ * Otros `AbortError` reales del navegador (SW inactivo, sin conexión al
+ * daemon de push del sistema) traen un texto distinto y caen en el `error`
+ * genérico — a propósito: no hay evidencia de que esos también sean
+ * "el navegador, no la app".
+ */
+function isBrowserPushServiceError(e: unknown): e is DOMException {
+  return (
+    e instanceof DOMException &&
+    e.name === 'AbortError' &&
+    /push service/i.test(e.message)
+  )
+}
 
 export function usePushSubscription() {
   const [state, setState] = useState<PushState>('loading')
@@ -143,6 +175,11 @@ export function usePushSubscription() {
 
       setState('subscribed')
     } catch (e) {
+      if (isBrowserPushServiceError(e)) {
+        setError(e.message)
+        setState('browser-error')
+        return
+      }
       setError(e instanceof Error ? e.message : 'No se pudo activar el push.')
       setState('error')
     }
