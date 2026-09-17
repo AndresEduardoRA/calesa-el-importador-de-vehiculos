@@ -237,6 +237,7 @@ export function PendingAttachmentsSection({
       <input
         ref={fileRef}
         type="file"
+        accept=".pdf,application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif"
         onChange={handleFileChange}
         className="sr-only"
       />

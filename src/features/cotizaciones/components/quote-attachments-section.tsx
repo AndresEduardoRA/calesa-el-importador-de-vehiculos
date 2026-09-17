@@ -219,6 +219,7 @@ export function QuoteAttachmentsSection({
             <input
               ref={fileRef}
               type="file"
+              accept=".pdf,application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif"
               onChange={(e) => {
                 const file = e.target.files?.[0]
 

@@ -142,6 +142,16 @@ snapshot de constantes y hacen `revalidatePath`. Comentarios y adjuntos usan
 clientes realtime (`*.client.ts`) suscritos vía Supabase channels; la moderación
 (`actions.ts`) revalida y el cliente hace `router.refresh()`.
 
+**Dos buckets de Storage propios de esta feature** (tabla completa de los 8
+buckets del repo, con compresión/MIME/HEIC, en
+[`catalogo/README.md`](../catalogo/README.md#storage-los-8-buckets-del-repo-auditoría-2026-09-17)):
+`quote-files` (privado, documentos — factura/otro adjunto de una cotización,
+`queries/quote-attachments.client.ts#uploadQuoteAttachment`; valida tipo/tamaño
+con el mismo `validateFile` que `vehicle-files`/`catalog-files` antes de subir,
+agregado en la auditoría de 2026-09-17 — antes subía sin validar) y `catalog`
+(público, fotos del catálogo China, comprimidas con `compressImage` antes de
+subir vía `lib/catalog-images.ts` → `@/lib/images/uploads`).
+
 ## Los tres SELECT de `quotes`
 
 `queries/quote-select.ts` es el único lugar donde vive la lista de columnas.

@@ -4,6 +4,35 @@ import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-apprai
 const BUCKET = 'quote-files'
 const SIGNED_URL_TTL_SECONDS = 60 * 60
 
+// Mismos límites que el bucket. Duplicado a propósito de
+// vehiculos/queries/vehicle-documents.client.ts y
+// logistica/queries/common-document-upload.client.ts: mismo criterio de
+// "documento", cada feature mantiene su propia copia (ver CLAUDE.md,
+// "Dirección de dependencia entre features"). Sin esta validación, un
+// archivo sin MIME reconocible por el navegador llegaba a `.upload()` sin
+// `contentType`, lo que hoy no falla porque `quote-files` no tiene
+// `allowed_mime_types` — pero rompería en cuanto la tuviera.
+const MAX_FILE_BYTES = 20 * 1024 * 1024
+const ALLOWED_MIME_TYPES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+])
+
+/** Valida tipo y tamaño antes de subir. `null` = válido. */
+function validateFile(file: File): string | null {
+  if (!ALLOWED_MIME_TYPES.has(file.type)) {
+    return 'Formato no admitido. Usa PDF, JPG, PNG, WEBP o HEIC.'
+  }
+  if (file.size > MAX_FILE_BYTES) {
+    return 'El archivo supera los 20MB.'
+  }
+  return null
+}
+
 /**
  * Adjuntos de la cotización, ya con su signed URL de descarga (1 h).
  * Fetch on-demand desde el drawer (RLS bajo la sesión del browser).
@@ -48,6 +77,11 @@ export async function uploadQuoteAttachment({
   file: File
   kind: 'invoice' | 'other'
 }): Promise<{ error?: string }> {
+  const invalid = validateFile(file)
+  if (invalid) {
+    return { error: invalid }
+  }
+
   const supabase = createClient()
   const path = `${quoteId}/${Date.now()}-${file.name}`
   const { error: upErr } = await supabase.storage

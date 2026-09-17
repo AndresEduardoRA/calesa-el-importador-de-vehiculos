@@ -500,6 +500,22 @@ al navegador.
 Los porcentajes se guardan en decimal (`0.12` = 12%). La conversión desde el
 entero que escribe el usuario ocurre siempre en la UI del cotizador.
 
+## Buckets de Storage: portada de guías y foto de testimonios
+
+`sitio-web/guias` sube la portada y las imágenes intercaladas del cuerpo al
+bucket `web-articles`; `sitio-web/testimonios` sube la foto del cliente a
+`web-testimonials`. Los dos comprimen siempre con `compressImage` antes de
+subir (`lib/web-article-cover-images.ts`, `lib/web-testimonial-photo-images.ts`
+→ `@/lib/images/uploads`) y ya tenían `allowed_mime_types` (`webp/jpeg/png`)
+desde que se crearon. Tabla completa de los 8 buckets del repo (compresión,
+MIME, huecos cerrados) en
+[`catalogo/README.md`](../catalogo/README.md#storage-los-8-buckets-del-repo-auditoría-2026-09-17).
+Lo que sí cambió en la auditoría de 2026-09-17: los gates
+`validateWebArticleImageFile`/`validateWebTestimonialPhotoFile` rechazaban un
+HEIC sin MIME asociado en el SO (`file.type === ''`) con el mensaje genérico
+"El archivo debe ser una imagen" en vez de dejarlo llegar a `compressImage`,
+que da el mensaje específico de HEIC.
+
 ## Dependencias
 
 - Consumida por el **chrome** (`app/(dashboard)/layout.tsx` +

@@ -23,9 +23,18 @@ import { uploadWebArticleCoverByHash } from '@/features/configuracion/lib/web-ar
 /** Límite del bucket `web-articles` (ver la migración que lo crea). */
 export const MAX_WEB_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024
 
-/** `null` si el archivo es una imagen válida; si no, el mensaje a mostrar. */
+/**
+ * `null` si el archivo es una imagen válida; si no, el mensaje a mostrar.
+ *
+ * Solo rechaza cuando el navegador informa un MIME no-imagen con certeza. Un
+ * HEIC de iPhone sin asociación de MIME en el SO (típico en Chrome/Windows
+ * sin el codec pack) llega con `file.type === ''` — dejarlo pasar acá es lo
+ * que permite que `compressImage`/`decodeImageFile` dé su mensaje específico
+ * de HEIC en vez de este genérico, o peor, que el archivo se descarte
+ * silencioso antes de llegar a comprimir.
+ */
 export function validateWebArticleImageFile(file: File): string | null {
-  if (!file.type.startsWith('image/')) {
+  if (file.type && !file.type.startsWith('image/')) {
     return 'El archivo debe ser una imagen.'
   }
   return null

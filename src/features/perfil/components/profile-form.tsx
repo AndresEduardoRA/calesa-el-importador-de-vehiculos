@@ -236,7 +236,10 @@ export function ProfilePersonalForm({
     if (!file) {
       return
     }
-    if (!file.type.startsWith('image/')) {
+    // Solo rechaza si el navegador informa un MIME no-imagen con certeza: un
+    // HEIC sin MIME asociado (`file.type === ''`) pasa igual, y
+    // `resizeToWebp`/`decodeImageFile` da su mensaje específico más abajo.
+    if (file.type && !file.type.startsWith('image/')) {
       setPickError('El archivo no es una imagen')
       return
     }
@@ -256,8 +259,10 @@ export function ProfilePersonalForm({
       setPreview(objUrlRef.current)
       setPickError(null)
       markDirty('Foto de perfil')
-    } catch {
-      setPickError('No se pudo procesar la imagen')
+    } catch (err) {
+      setPickError(
+        err instanceof Error ? err.message : 'No se pudo procesar la imagen',
+      )
     } finally {
       setProcessing(false)
     }

@@ -179,7 +179,10 @@ export function OfficeVehicleModal({
   }, [open, vehicle?.id])
 
   function addFiles(files: File[]) {
-    const images = files.filter((f) => f.type.startsWith('image/'))
+    // Solo descarta lo que el navegador informa con certeza que no es
+    // imagen: un HEIC sin MIME asociado (`file.type === ''`) pasa igual, y
+    // `compressImage` da su mensaje específico recién al guardar.
+    const images = files.filter((f) => !f.type || f.type.startsWith('image/'))
     if (!images.length) {
       return
     }

@@ -60,7 +60,12 @@ tocar nada del servidor.
   handle, bio, dirección) y `ProfileSocialForm` (7 redes/sitio web, con chip
   "visible"/"vacío" por campo). Comparten helpers internos
   (`useFormAction`, `SaveStatusLine`) — un solo archivo porque son dos
-  formularios chicos y relacionados.
+  formularios chicos y relacionados. Sube al bucket `avatars` (`webp/jpeg/png`,
+  ver la tabla completa de buckets en
+  [`catalogo/README.md`](../catalogo/README.md#storage-los-8-buckets-del-repo-auditoría-2026-09-17));
+  el `catch` de `onPick` alrededor de `resizeToWebp` muestra el `.message` del
+  error si es un HEIC ilegible por el navegador, no un genérico — antes lo
+  reemplazaba siempre (auditoría 2026-09-17).
 - **`profile-header.tsx` (`ProfileHeader`)** — avatar de **solo lectura**
   (la edición sigue exclusivamente en `ProfilePersonalForm`; ponerla también
   acá requeriría sacar el estado del avatar del formulario, fuera de

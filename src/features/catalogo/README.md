@@ -174,6 +174,90 @@ evitan huérfanos, todas activas aquí:
    `DELETE` (el FK es `ON DELETE CASCADE`) y pasa esas URLs por el refcount
    después.
 
+## Storage: los 8 buckets del repo (auditoría 2026-09-17)
+
+Referencia cruzada, no propia de esta feature: documentada acá porque
+`office` es el bucket que implementa las cuatro capas contra huérfanos (arriba)
+y porque CLAUDE.md ya apunta a este README como ejemplo del patrón completo.
+Cubre TODOS los caminos de subida del repo, auditados de punta a punta contra
+un `grep` exhaustivo de `.storage.from(...).upload(...)` en `src/` (no hay
+ninguno fuera de los 6 archivos de abajo).
+
+| Camino (`upload()`)                                                                                                                                           | Bucket             | Foto / Documento | ¿Comprime?                                                                      | `contentType`                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ---------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `@/lib/supabase/avatar#uploadAvatar` (vía `resizeToWebp`)                                                                                                     | `avatars`          | Foto             | Sí — pipeline propio, mismo decode/canvas que `compressImage`, recorte cuadrado | `'image/webp'` fijo                                                                             |
+| `cotizaciones/lib/catalog-images.ts` → `@/lib/images/uploads#uploadImageByHash` (llamado desde `cotizaciones/china/queries/catalog-vehicle-images.client.ts`) | `catalog`          | Foto             | Sí (`compressImage`)                                                            | condicional `file.type` (siempre presente: sale de `compressImage`)                             |
+| `catalogo/lib/office-images.ts` → `uploadImageByHash` (`office-vehicle-images.client.ts`, esta feature)                                                       | `office`           | Foto             | Sí                                                                              | condicional `file.type`                                                                         |
+| `configuracion/lib/web-article-cover-images.ts` → `uploadImageByHash` (`web-article-cover.client.ts`, portada + imágenes del cuerpo de guías)                 | `web-articles`     | Foto             | Sí                                                                              | condicional `file.type`                                                                         |
+| `configuracion/lib/web-testimonial-photo-images.ts` → `uploadImageByHash` (`web-testimonial-photo.client.ts`)                                                 | `web-testimonials` | Foto             | Sí                                                                              | condicional `file.type`                                                                         |
+| `logistica/queries/common-document-upload.client.ts#uploadDocumentObject`                                                                                     | `vehicle-files`    | Documento        | No (a propósito — comprimir destruye evidencia)                                 | condicional `file.type`, validado antes con `validateFile`                                      |
+| `vehiculos/queries/vehicle-documents.client.ts#uploadVehicleDocument`                                                                                         | `vehicle-files`    | Documento        | No                                                                              | condicional `file.type`, validado antes                                                         |
+| `cotizaciones/queries/quote-attachments.client.ts#uploadQuoteAttachment`                                                                                      | `quote-files`      | Documento        | No                                                                              | condicional `file.type`, validado antes (`validateFile` agregado en esta auditoría — ver abajo) |
+| `catalogo/queries/catalog-vehicle-files.client.ts#uploadCatalogVehicleFile`                                                                                   | `catalog-files`    | Documento        | No                                                                              | incondicional `file.type` (seguro: `validateFile` ya garantiza no vacío)                        |
+
+**Ningún camino de foto subía sin comprimir.** El único agujero real era
+`quote-attachments.client.ts`: no validaba tipo/tamaño, así que un archivo sin
+MIME reconocible por el navegador llegaba a `.upload()` sin `contentType` —
+inofensivo mientras `quote-files` no tuviera `allowed_mime_types`, pero
+hubiera roto el día que la tuviera. Se le agregó el mismo `validateFile`
+(mismo MIME set que `vehicle-files`/`catalog-files`: PDF + JPEG/PNG/WEBP/
+HEIC/HEIF) **antes** de la migración de abajo, en el mismo commit.
+
+**`allowed_mime_types`**: `office`, `web-articles`, `web-testimonials`,
+`vehicle-files` y `catalog-files` ya lo tenían. `avatars`/`catalog` (mismo
+trío `webp/jpeg/png` que los otros buckets de fotos — el `png` cubre el caso
+raro en que `canvas.toBlob('image/webp', …)` cae a PNG en un navegador sin
+soporte de codificación WebP, documentado en `canvasToBlob`) y `quote-files`
+(mismo set que `vehicle-files`/`catalog-files`) lo recibieron en
+`20260917140000_storage_mime_allowlist_avatars_catalog_quote_files.sql`.
+`file_size_limit` no se tocó: no es parte de esta migración.
+
+**Gates de HEIC cerrados.** Cinco caminos de foto tenían un pre-chequeo
+`file.type.startsWith('image/')` corriendo ANTES de `compressImage`/
+`resizeToWebp`: avatar, `office-vehicle-modal.tsx`, `catalog-vehicle-modal.tsx`
+(China), portada de guías y foto de testimonio. Un HEIC de iPhone sin
+asociación de MIME en el SO (típico en Chrome/Windows sin el codec pack) llega
+con `file.type === ''`, y `''.startsWith('image/')` es `false` — dos de esos
+cinco caminos (office, China) descartaban el archivo **en silencio**, sin
+ningún mensaje; los otros tres mostraban un genérico ("no es una imagen") en
+vez del mensaje específico de HEIC que da `decodeImageFile`. Los cinco gates
+ahora solo rechazan cuando el navegador informa un MIME no-imagen **con
+certeza** (`file.type && !file.type.startsWith('image/')`), dejando pasar los
+de tipo vacío hasta `compressImage`, que es quien de verdad sabe si puede
+decodificarlos. `profile-form.tsx` también tenía un `catch {}` sin binding que
+reemplazaba cualquier error de `resizeToWebp` (incluido el de HEIC) por un
+mensaje genérico — pasó a `catch (err)` con `err.message` si es `Error`, igual
+que ya hacían los otros cuatro caminos de foto.
+
+**1280 px / calidad 0.72, medido de nuevo.** No hay fotos reales de vehículos
+disponibles en este entorno (sin acceso a producción ni al celular del
+dueño): se midió corriendo el `compressImage` **real** (código idéntico,
+ejecutado en Chromium headless vía Playwright, no una aproximación) contra 4
+imágenes sintéticas construidas para estresar los casos pedidos — foto de
+celular grande (4032×3024 + ruido de sensor simulado), render limpio (áreas
+planas), una con texto/patente legible, y una oscura (bajo tono, riesgo de
+banding):
+
+| Fuente                  | 1280/0.72 (actual) | 1440/0.78 | 1600/0.80 | 1920/0.82 |
+| ----------------------- | ------------------ | --------- | --------- | --------- |
+| Foto de celular (ruido) | 91 kB              | 176 kB    | 235 kB    | 379 kB    |
+| Render limpio           | 5.9 kB             | 7.1 kB    | 8.5 kB    | 10.8 kB   |
+| Texto/patente legible   | 12.3 kB            | 35.9 kB   | 58.5 kB   | 126.3 kB  |
+| Oscura                  | 4.0 kB             | 6.0 kB    | 7.8 kB    | 17.2 kB   |
+
+Lectura visual (inspeccionando cada salida): en las 4 fuentes, 1280/0.72 no
+mostró pérdida visible frente a los tres candidatos más grandes — ni el texto
+de la patente se degrada, ni la imagen oscura banding perceptible — mientras
+el peso sube entre 2× y 10× según la fuente. **Con baja confianza** por ser
+fuentes sintéticas (texto vectorial nítido, ruido uniforme, no el detalle real
+de una foto de vehículo), la lectura es que **1280/0.72 sigue alcanzando** —
+resultado válido según el propio criterio de esta tarea. Si el dueño quiere
+subir el margen para el editor Konva/la vitrina pública (usos que no existían
+cuando se fijó 1280/0.72), 1440/0.78 es un paso moderado (~2× peso) sin saltar
+al 4× de 1920/0.82. No se tocaron `IMAGE_MAX_SIDE`/`IMAGE_QUALITY` en
+`@/lib/images/compress`: es una decisión de producto, no de código, y necesita
+fotos reales para confirmarse con confianza alta.
+
 ## Componentes y hooks principales
 
 | Componente            | Rol                                                                                                                                                                                                                                                                                                                                                                                                                                            |

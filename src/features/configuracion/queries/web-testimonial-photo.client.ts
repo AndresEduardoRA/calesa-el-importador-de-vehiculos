@@ -5,9 +5,15 @@ import { uploadWebTestimonialPhotoByHash } from '@/features/configuracion/lib/we
 /** Límite del bucket `web-testimonials` (ver la migración que lo crea). */
 export const MAX_TESTIMONIAL_PHOTO_BYTES = 5 * 1024 * 1024
 
-/** `null` si el archivo es válido para foto; si no, el mensaje a mostrar. */
+/**
+ * `null` si el archivo es válido para foto; si no, el mensaje a mostrar.
+ *
+ * Solo rechaza cuando el navegador informa un MIME no-imagen con certeza —
+ * ver el mismo criterio en `validateWebArticleImageFile`, para que un HEIC
+ * sin MIME asociado llegue a `compressImage` y dé su mensaje específico.
+ */
 export function validateWebTestimonialPhotoFile(file: File): string | null {
-  if (!file.type.startsWith('image/')) {
+  if (file.type && !file.type.startsWith('image/')) {
     return 'El archivo debe ser una imagen.'
   }
   return null
