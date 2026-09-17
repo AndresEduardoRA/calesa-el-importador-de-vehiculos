@@ -27,10 +27,14 @@ import {
 } from '@/features/configuracion/actions/port-actions'
 import { updatePortsDefaultCountry } from '@/features/configuracion/actions/settings-actions'
 import { setPortsDefaultCountry } from '@/features/configuracion/actions/ports-default-actions'
-import { resolveCountryGeography } from '@/features/configuracion/lib/map-geography'
+import {
+  resolveCountryGeography,
+  fallbackCountryGeography,
+} from '@/features/configuracion/lib/map-geography'
 import {
   defaultActiveCountry,
   groupPortsByCountry,
+  NO_COUNTRY_LABEL,
 } from '@/features/configuracion/lib/ports-country'
 import {
   nearestPort,
@@ -118,10 +122,21 @@ export function PuertosScreen({
   const [urlCountry, setUrlCountry] = useUrlState('pais', {
     history: 'replace',
   })
-  const active = urlCountry ?? initialCountry ?? defaultActiveCountry(groups)
+  // Con `ports` vacía no hay `groups`, así que `defaultActiveCountry` no
+  // tiene de dónde elegir y devuelve `null` — sin un país activo el mapa no
+  // tiene bbox que encuadrar (ver `usePoliticalMapDressing`) y nunca se
+  // muestra, que es la causa exacta de que hoy sea imposible cargar el
+  // primer puerto. `fallbackCountryGeography()` cubre ese hueco con un país
+  // de la lista cerrada — nunca `null` — para que el mapa siempre tenga
+  // dónde centrarse, incluso antes de que exista un solo registro.
+  const active: string =
+    urlCountry ??
+    initialCountry ??
+    defaultActiveCountry(groups) ??
+    fallbackCountryGeography().label
   const activeGroup = groups.find((g) => g.country === active) ?? null
   const activePorts = activeGroup?.ports ?? []
-  const countryGeo = active ? resolveCountryGeography(active) : null
+  const countryGeo = resolveCountryGeography(active)
 
   const filteredPorts = textFilter
     ? activePorts.filter((p) =>
@@ -255,8 +270,11 @@ export function PuertosScreen({
 
     closeForm()
     setSelectedPort(savedPort)
-    if (savedPort.country?.trim() && savedPort.country !== active) {
-      switchCountry(savedPort.country)
+    // Mismo agrupamiento que `groupPortsByCountry`: un país en blanco cae en
+    // `NO_COUNTRY_LABEL`, no se queda sin pestaña a la que saltar.
+    const savedCountry = savedPort.country?.trim() || NO_COUNTRY_LABEL
+    if (savedCountry !== active) {
+      switchCountry(savedCountry)
     }
   }
 
@@ -442,223 +460,210 @@ export function PuertosScreen({
         </div>
       </div>
 
-      {groups.length === 0 ? (
-        <div className="rounded-xl border border-(--color-line) bg-(--color-surface) p-10 text-center text-sm text-(--color-ink-faint) flex flex-col items-center gap-3">
-          <MapPin size={28} className="text-(--color-ink-faint)" />
-          <span>Todavía no hay puertos cargados.</span>
-          <button
-            type="button"
-            onClick={() => openCreateForm()}
-            className="btn btn-copper btn-sm min-h-11 md:min-h-0"
-          >
-            <Plus size={14} /> Nuevo puerto
-          </button>
+      {groups.length === 0 && (
+        <div className="rounded-xl border border-dashed border-(--color-line-strong) bg-(--color-surface) px-4 py-3 text-sm text-(--color-ink-faint) flex items-center gap-2">
+          <MapPin size={16} className="shrink-0 text-(--color-ink-faint)" />
+          <span>
+            Todavía no hay puertos cargados. Hacé clic en el mapa o pegá una
+            coordenada en el buscador para crear el primero.
+          </span>
         </div>
-      ) : (
-        <>
-          {active && (
-            <DefaultCountryPanel
-              activeCountry={active}
-              globalDefaultCountry={globalDefault}
-              personalDefaultCountry={personalDefault}
-              canSetGlobalDefault={canSetGlobalDefault}
-              onSetGlobal={async (country) => {
-                const res = await updatePortsDefaultCountry(country)
-                if (res.error) {
-                  toast.error(res.error)
-                  return
-                }
-                setGlobalDefault(country)
-                toast.success(`País global fijado en ${country}`)
-              }}
-              onSetPersonal={async (country) => {
-                await setPortsDefaultCountry(country)
-                setPersonalDefault(country)
-                toast.success(
-                  country
-                    ? `Preferencia personal fijada en ${country}`
-                    : 'Preferencia personal eliminada',
-                )
-              }}
-            />
-          )}
+      )}
 
-          <PortsSearchField
-            ports={ports}
-            onResult={handleSearchResult}
-            hint={searchHint}
+      {/* El panel de país predeterminado opera sobre países que ya
+          tienen puertos — antes del primero no hay nada que fijar. */}
+      {groups.length > 0 && (
+        <DefaultCountryPanel
+          activeCountry={active}
+          globalDefaultCountry={globalDefault}
+          personalDefaultCountry={personalDefault}
+          canSetGlobalDefault={canSetGlobalDefault}
+          onSetGlobal={async (country) => {
+            const res = await updatePortsDefaultCountry(country)
+            if (res.error) {
+              toast.error(res.error)
+              return
+            }
+            setGlobalDefault(country)
+            toast.success(`País global fijado en ${country}`)
+          }}
+          onSetPersonal={async (country) => {
+            await setPortsDefaultCountry(country)
+            setPersonalDefault(country)
+            toast.success(
+              country
+                ? `Preferencia personal fijada en ${country}`
+                : 'Preferencia personal eliminada',
+            )
+          }}
+        />
+      )}
+
+      <PortsSearchField
+        ports={ports}
+        onResult={handleSearchResult}
+        hint={searchHint}
+      />
+
+      {groups.length > 0 && (
+        <CountryTabs groups={groups} active={active} onChange={switchCountry} />
+      )}
+
+      <div className="grid gap-3 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <PoliticalMap
+            countryGeo={countryGeo}
+            ports={activePorts}
+            selectedPortId={selectedPort?.id ?? null}
+            onSelectPort={(port) => {
+              setNearestQuery(null)
+              setSelectedPort(port)
+            }}
+            mode={mode}
+            onPlacePoint={(lat, lng) => {
+              setPendingLat(lat)
+              setPendingLng(lng)
+              setMode('view')
+              setFormOpen(true)
+            }}
+            pendingLat={pendingLat}
+            pendingLng={pendingLng}
+            onMapClick={handleMapClick}
+            nearestQuery={nearestQuery}
           />
+        </div>
 
-          {active && (
-            <CountryTabs
-              groups={groups}
-              active={active}
-              onChange={switchCountry}
-            />
-          )}
-
-          <div className="grid gap-3 lg:grid-cols-3">
-            <div className="lg:col-span-2">
-              <PoliticalMap
-                countryGeo={countryGeo}
-                ports={activePorts}
-                selectedPortId={selectedPort?.id ?? null}
-                onSelectPort={(port) => {
-                  setNearestQuery(null)
-                  setSelectedPort(port)
-                }}
-                mode={mode}
-                onPlacePoint={(lat, lng) => {
-                  setPendingLat(lat)
-                  setPendingLng(lng)
-                  setMode('view')
-                  setFormOpen(true)
-                }}
-                pendingLat={pendingLat}
-                pendingLng={pendingLng}
-                onMapClick={handleMapClick}
-                nearestQuery={nearestQuery}
-              />
-            </div>
-
-            <div className="flex flex-col gap-3">
-              {nearestQuery && (
-                <NearestPortCard
-                  nearestQuery={nearestQuery}
-                  activeCountry={active ?? ''}
-                  onSwitchCountry={switchCountry}
-                  onSelectPort={(port) => {
-                    setNearestQuery(null)
-                    setSelectedPort(port)
-                  }}
-                  onCreateHere={(point) => openCreateForm(point)}
-                />
-              )}
-
-              {selectedPort ? (
-                <div className="rounded-xl border border-(--color-line) bg-(--color-paper) p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="h-3 w-3 shrink-0 rounded-full"
-                        style={{ background: selectedPort.color }}
-                      />
-                      <p className="font-semibold truncate">
-                        {selectedPort.name}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPort(null)}
-                      className="btn btn-ghost btn-sm min-h-11 min-w-11 md:min-h-0 md:min-w-0 shrink-0"
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-
-                  {selectedPort.code && (
-                    <p className="text-xs font-mono text-(--color-ink-soft)">
-                      {selectedPort.code}
-                    </p>
-                  )}
-
-                  <div className="text-sm space-y-1 text-(--color-ink-soft)">
-                    {(selectedPort.city || selectedPort.country) && (
-                      <p>
-                        {[selectedPort.city, selectedPort.country]
-                          .filter(Boolean)
-                          .join(', ')}
-                      </p>
-                    )}
-                    {selectedPort.address && <p>{selectedPort.address}</p>}
-                    {selectedPort.notes && (
-                      <p className="italic text-xs">{selectedPort.notes}</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <span
-                      className={`badge text-xs ${selectedPort.is_available ? 'badge-pine' : ''}`}
-                    >
-                      {selectedPort.is_available
-                        ? 'Disponible'
-                        : 'No disponible'}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2 pt-1 border-t border-(--color-line)">
-                    <button
-                      type="button"
-                      onClick={() => openEditForm(selectedPort)}
-                      className="btn btn-ghost btn-sm min-h-11 md:min-h-0"
-                    >
-                      <Pencil size={13} /> Editar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggle(selectedPort)}
-                      className="btn btn-ghost btn-sm min-h-11 md:min-h-0"
-                    >
-                      {selectedPort.is_available ? (
-                        <>
-                          <ToggleRight
-                            size={14}
-                            className="text-(--color-pine)"
-                          />{' '}
-                          Desactivar
-                        </>
-                      ) : (
-                        <>
-                          <ToggleLeft size={14} /> Activar
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDeleteImpact(null)
-                        setForceDeleteAck(false)
-                        setConfirmDelete(selectedPort)
-                      }}
-                      className="btn btn-ghost btn-sm min-h-11 md:min-h-0 text-(--color-rust-ink)"
-                    >
-                      <Trash2 size={13} /> Eliminar
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                !nearestQuery && (
-                  <div className="rounded-xl border border-(--color-line) bg-(--color-surface) p-4 text-center text-sm text-(--color-ink-faint) flex flex-col items-center gap-2">
-                    <MapPin size={24} className="text-(--color-ink-faint)" />
-                    <span>Selecciona un puerto en el mapa o en la tabla.</span>
-                  </div>
-                )
-              )}
-
-              <MapLegend />
-            </div>
-          </div>
-
-          {active && (
-            <PortsTable
-              country={active}
-              ports={filteredPorts}
-              selectedPortId={selectedPort?.id ?? null}
+        <div className="flex flex-col gap-3">
+          {nearestQuery && (
+            <NearestPortCard
+              nearestQuery={nearestQuery}
+              activeCountry={active}
+              onSwitchCountry={switchCountry}
               onSelectPort={(port) => {
                 setNearestQuery(null)
                 setSelectedPort(port)
               }}
-              onEditPort={openEditForm}
-              onToggleAvailability={handleToggle}
-              onDeletePort={(port) => {
-                setDeleteImpact(null)
-                setForceDeleteAck(false)
-                setConfirmDelete(port)
-              }}
+              onCreateHere={(point) => openCreateForm(point)}
             />
           )}
-        </>
-      )}
+
+          {selectedPort ? (
+            <div className="rounded-xl border border-(--color-line) bg-(--color-paper) p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="h-3 w-3 shrink-0 rounded-full"
+                    style={{ background: selectedPort.color }}
+                  />
+                  <p className="font-semibold truncate">{selectedPort.name}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPort(null)}
+                  className="btn btn-ghost btn-sm min-h-11 min-w-11 md:min-h-0 md:min-w-0 shrink-0"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+
+              {selectedPort.code && (
+                <p className="text-xs font-mono text-(--color-ink-soft)">
+                  {selectedPort.code}
+                </p>
+              )}
+
+              <div className="text-sm space-y-1 text-(--color-ink-soft)">
+                {(selectedPort.city || selectedPort.country) && (
+                  <p>
+                    {[selectedPort.city, selectedPort.country]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </p>
+                )}
+                {selectedPort.address && <p>{selectedPort.address}</p>}
+                {selectedPort.notes && (
+                  <p className="italic text-xs">{selectedPort.notes}</p>
+                )}
+              </div>
+
+              <div>
+                <span
+                  className={`badge text-xs ${selectedPort.is_available ? 'badge-pine' : ''}`}
+                >
+                  {selectedPort.is_available ? 'Disponible' : 'No disponible'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-1 border-t border-(--color-line)">
+                <button
+                  type="button"
+                  onClick={() => openEditForm(selectedPort)}
+                  className="btn btn-ghost btn-sm min-h-11 md:min-h-0"
+                >
+                  <Pencil size={13} /> Editar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggle(selectedPort)}
+                  className="btn btn-ghost btn-sm min-h-11 md:min-h-0"
+                >
+                  {selectedPort.is_available ? (
+                    <>
+                      <ToggleRight size={14} className="text-(--color-pine)" />{' '}
+                      Desactivar
+                    </>
+                  ) : (
+                    <>
+                      <ToggleLeft size={14} /> Activar
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteImpact(null)
+                    setForceDeleteAck(false)
+                    setConfirmDelete(selectedPort)
+                  }}
+                  className="btn btn-ghost btn-sm min-h-11 md:min-h-0 text-(--color-rust-ink)"
+                >
+                  <Trash2 size={13} /> Eliminar
+                </button>
+              </div>
+            </div>
+          ) : (
+            !nearestQuery && (
+              <div className="rounded-xl border border-(--color-line) bg-(--color-surface) p-4 text-center text-sm text-(--color-ink-faint) flex flex-col items-center gap-2">
+                <MapPin size={24} className="text-(--color-ink-faint)" />
+                <span>
+                  {ports.length === 0
+                    ? 'Todavía no hay puertos. Hacé clic en el mapa para crear el primero.'
+                    : 'Selecciona un puerto en el mapa o en la tabla.'}
+                </span>
+              </div>
+            )
+          )}
+
+          <MapLegend />
+        </div>
+      </div>
+
+      <PortsTable
+        country={active}
+        ports={filteredPorts}
+        selectedPortId={selectedPort?.id ?? null}
+        onSelectPort={(port) => {
+          setNearestQuery(null)
+          setSelectedPort(port)
+        }}
+        onEditPort={openEditForm}
+        onToggleAvailability={handleToggle}
+        onDeletePort={(port) => {
+          setDeleteImpact(null)
+          setForceDeleteAck(false)
+          setConfirmDelete(port)
+        }}
+      />
 
       {/* Create / Edit form modal */}
       <Modal
@@ -916,24 +921,22 @@ export function PuertosScreen({
         )}
       </Modal>
 
-      {active && (
-        <ExpandMapModal
-          open={expandOpen}
-          onClose={() => setExpandOpen(false)}
-          countryGeo={countryGeo}
-          activeCountry={active}
-          ports={activePorts}
-          initialSelectedPortId={
-            selectedPort && selectedPort.country === active
-              ? selectedPort.id
-              : null
-          }
-          onPortUpdated={(port) => {
-            setPorts((prev) => prev.map((p) => (p.id === port.id ? port : p)))
-            setSelectedPort((prev) => (prev?.id === port.id ? port : prev))
-          }}
-        />
-      )}
+      <ExpandMapModal
+        open={expandOpen}
+        onClose={() => setExpandOpen(false)}
+        countryGeo={countryGeo}
+        activeCountry={active}
+        ports={activePorts}
+        initialSelectedPortId={
+          selectedPort && selectedPort.country === active
+            ? selectedPort.id
+            : null
+        }
+        onPortUpdated={(port) => {
+          setPorts((prev) => prev.map((p) => (p.id === port.id ? port : p)))
+          setSelectedPort((prev) => (prev?.id === port.id ? port : prev))
+        }}
+      />
     </div>
   )
 }

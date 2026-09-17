@@ -87,6 +87,23 @@ export const COUNTRY_GEOGRAPHY: readonly CountryGeography[] = [
   },
 ]
 
+/**
+ * País con el que arranca el mapa cuando `ports` está vacía: sin filas no
+ * hay `groups`, así que `defaultActiveCountry` (que elige el primero en
+ * orden alfabético) no tiene de dónde elegir y devuelve `null`. El mapa
+ * necesita igual una `CountryGeography` para centrarse — sin ella
+ * `usePoliticalMapDressing` no tiene bbox que encuadrar y el mapa queda
+ * flotando en la vista mundial inicial, sin país en foco. Mismo criterio de
+ * desempate que `defaultActiveCountry` (alfabético) pero aplicado a esta
+ * lista cerrada en lugar de a los grupos, porque sin puertos no hay grupos
+ * que ordenar.
+ */
+export function fallbackCountryGeography(): CountryGeography {
+  return [...COUNTRY_GEOGRAPHY].sort((a, b) =>
+    a.label.localeCompare(b.label, 'es'),
+  )[0]!
+}
+
 function normalize(value: string): string {
   return value
     .normalize('NFD')

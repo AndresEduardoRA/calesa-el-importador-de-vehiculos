@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   COUNTRY_GEOGRAPHY,
+  fallbackCountryGeography,
   resolveCountryGeography,
 } from '@/features/configuracion/lib/map-geography'
 
@@ -34,5 +35,20 @@ describe('resolveCountryGeography', () => {
     for (const country of COUNTRY_GEOGRAPHY) {
       expect(country.cities.length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('fallbackCountryGeography', () => {
+  it('nunca es null — hay al menos un país en la lista cerrada', () => {
+    expect(fallbackCountryGeography()).not.toBeNull()
+  })
+
+  it('devuelve el primero en orden alfabético, mismo criterio que defaultActiveCountry', () => {
+    expect(fallbackCountryGeography().label).toBe('Chile')
+  })
+
+  it('resuelve por resolveCountryGeography contra su propio label', () => {
+    const fallback = fallbackCountryGeography()
+    expect(resolveCountryGeography(fallback.label)?.cc).toBe(fallback.cc)
   })
 })
