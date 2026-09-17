@@ -6107,6 +6107,7 @@ export type Database = {
           queue_enabled: boolean
           show_china: boolean
           show_office: boolean
+          show_price_ranges: boolean
           show_prices_bob: boolean
           show_usa: boolean
           site_name: string
@@ -6133,6 +6134,7 @@ export type Database = {
           queue_enabled?: boolean
           show_china?: boolean
           show_office?: boolean
+          show_price_ranges?: boolean
           show_prices_bob?: boolean
           show_usa?: boolean
           site_name?: string
@@ -6159,6 +6161,7 @@ export type Database = {
           queue_enabled?: boolean
           show_china?: boolean
           show_office?: boolean
+          show_price_ranges?: boolean
           show_prices_bob?: boolean
           show_usa?: boolean
           site_name?: string

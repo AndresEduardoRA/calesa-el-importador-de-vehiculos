@@ -1436,3 +1436,80 @@ end;
 $$;
 
 reset role;
+
+-- ═══ WEB · el schema web no filtra el margen de la fórmula de precio público ═══
+-- docs/precio-publico.md §9.2, Red 2 — la propiedad que el catálogo congelado
+-- de sql-parity (Red 1, test/sql-parity/web-price-leak.sql-parity.test.ts) NO
+-- puede ver: qué alcanza a leer `anon` EN RUNTIME. `pg_get_viewdef()` no pide
+-- permisos (§2.1) y `anon` tiene USAGE sobre `web`, así que todo lo que esté
+-- escrito en el cuerpo de una vista está publicado, sea o no columna del
+-- SELECT final.
+do $$
+declare
+  v_view          text;
+  v_def           text;
+  v_bad           text[] := '{}';
+  v_col           text;
+  v_count         integer;
+  v_formula_cols  text[];
+  v_slack_cols    text[];
+begin
+  reset role;
+
+  -- 1. Ningún coeficiente de fórmula (columnas quote_% de app_settings,
+  -- salvo los dos tipos de cambio que el sello de §5.3 SÍ nombra a
+  -- propósito: son "los dos tipos de cambio que cualquiera conoce", no un
+  -- coeficiente) ni el nombre de ninguna columna price_range_slack_% (la
+  -- holgura) puede aparecer en el cuerpo de ninguna de las 4 vistas.
+  select array_agg(column_name order by column_name) into v_formula_cols
+    from information_schema.columns
+   where table_schema = 'public' and table_name = 'app_settings'
+     and column_name like 'quote\_%' escape '\'
+     and column_name not in ('quote_blue_dollar', 'quote_official_dollar');
+
+  select array_agg(column_name order by column_name) into v_slack_cols
+    from information_schema.columns
+   where table_schema = 'public' and table_name = 'web_settings'
+     and column_name like 'price\_range\_slack\_%' escape '\';
+
+  foreach v_view in array array['vehiculos_usa','vehiculos_china','vehiculos_oficina','vehiculos']
+  loop
+    select pg_get_viewdef(('web.' || v_view)::regclass, true) into v_def;
+    foreach v_col in array (v_formula_cols || v_slack_cols)
+    loop
+      if v_def ilike ('%' || v_col || '%') then
+        v_bad := v_bad || (v_view || '.' || v_col);
+      end if;
+    end loop;
+  end loop;
+  if array_length(v_bad, 1) is null then
+    raise notice 'LEAK|PASS|WEB|ninguna de las 4 vistas de web menciona un coeficiente de formula ni la holgura en su cuerpo (pg_get_viewdef, como lo leeria anon)';
+  else
+    raise notice 'LEAK|FAIL|WEB|coeficiente de formula u holgura expuestos en el cuerpo de una vista: %', v_bad;
+  end if;
+
+  -- 2. anon no puede leer directo ninguna de las 5 tablas base: las tres de
+  -- vehiculos, mas app_settings y quote_formula_versions (que hoy tienen su
+  -- propia policy "TO authenticated" — bien, pero eso no es razon para no
+  -- fijarlo el dia que el sitio dependa de que siga siendo asi).
+  v_bad := '{}';
+  foreach v_view in array array['catalog_vehicles','office_vehicles','vehicles','app_settings','quote_formula_versions']
+  loop
+    begin
+      execute 'set local role anon';
+      execute format('select count(*) from public.%I', v_view) into v_count;
+      v_bad := v_bad || v_view;
+    exception when others then
+      null;  -- se esperaba que falle por permisos
+    end;
+    execute 'set local role postgres';
+  end loop;
+  if array_length(v_bad, 1) is null then
+    raise notice 'LEAK|PASS|WEB|anon no puede leer directo ninguna de las 5 tablas base (catalog_vehicles, office_vehicles, vehicles, app_settings, quote_formula_versions)';
+  else
+    raise notice 'LEAK|FAIL|WEB|anon pudo leer directo: %', v_bad;
+  end if;
+end;
+$$;
+
+reset role;

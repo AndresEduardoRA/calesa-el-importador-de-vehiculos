@@ -26,6 +26,7 @@ export interface WebSettingsInput {
   show_china: boolean
   show_office: boolean
   show_prices_bob: boolean
+  show_price_ranges: boolean
   price_range_slack_usa: number
   price_range_slack_china: number
   price_range_slack_office: number
@@ -45,6 +46,7 @@ export interface WebSettingsUpdatePayload {
   show_china: boolean
   show_office: boolean
   show_prices_bob: boolean
+  show_price_ranges: boolean
   price_range_slack_usa: number
   price_range_slack_china: number
   price_range_slack_office: number
@@ -178,13 +180,14 @@ export function validateWebSettingsInput(
       tiktok_url: tiktok.value,
       legal_business_name: normalize(input.legal_business_name),
       tax_id: normalize(input.tax_id),
-      // Los 4 interruptores de vitrina son booleans puros: `NOT NULL DEFAULT
-      // true` sin `CHECK` propio, así que no hay ninguna regla de la base que
-      // replicar acá. Pasan tal cual.
+      // Los interruptores de vitrina son booleans puros: `NOT NULL DEFAULT
+      // true`/`false` sin `CHECK` propio, así que no hay ninguna regla de la
+      // base que replicar acá. Pasan tal cual.
       show_usa: input.show_usa,
       show_china: input.show_china,
       show_office: input.show_office,
       show_prices_bob: input.show_prices_bob,
+      show_price_ranges: input.show_price_ranges,
       price_range_slack_usa: input.price_range_slack_usa,
       price_range_slack_china: input.price_range_slack_china,
       price_range_slack_office: input.price_range_slack_office,

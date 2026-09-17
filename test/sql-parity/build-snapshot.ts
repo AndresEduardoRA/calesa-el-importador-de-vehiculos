@@ -18,6 +18,7 @@ import {
   MANIFEST_POLICIES,
   MANIFEST_PROBES,
   MANIFEST_TRIGGERS,
+  MANIFEST_VIEW_COLUMN_USAGE,
 } from './manifest'
 import {
   migrationFiles,
@@ -27,6 +28,7 @@ import {
   type SqlFunctionSnapshot,
   type SqlPolicySnapshot,
   type SqlTriggerSnapshot,
+  type SqlViewColumnUsage,
 } from './catalog'
 
 const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
@@ -66,6 +68,7 @@ interface RawSnapshot {
   checkConstraints: Record<string, SqlCheckConstraintSnapshot>
   duplicateCheckConstraints: string[]
   probes: Record<string, string[]>
+  viewColumnUsage: Record<string, SqlViewColumnUsage[]>
 }
 
 function query(): string {
@@ -160,6 +163,15 @@ probes as (
               and position(pr in p.prosrc) > 0
          ), '[]'::jsonb) as fns
     from unnest(${sqlTextArray(MANIFEST_PROBES)}) as pr
+),
+view_cols as (
+  select vcu.view_name as name,
+         jsonb_agg(jsonb_build_object('table', vcu.table_name, 'column', vcu.column_name)
+                   order by vcu.table_name, vcu.column_name) as cols
+    from information_schema.view_column_usage vcu
+   where vcu.view_schema = 'web'
+     and vcu.view_name = any(${sqlTextArray(MANIFEST_VIEW_COLUMN_USAGE)})
+   group by vcu.view_name
 )
 select jsonb_build_object(
   'functions',          (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from fns),
@@ -175,7 +187,8 @@ select jsonb_build_object(
   'checkConstraints',           (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from checks),
   'duplicateCheckConstraints',  (select coalesce(jsonb_agg(name order by name), '[]'::jsonb)
                            from (select name from checks group by name having count(*) > 1) d),
-  'probes',             (select coalesce(jsonb_object_agg(name, fns), '{}'::jsonb) from probes)
+  'probes',             (select coalesce(jsonb_object_agg(name, fns), '{}'::jsonb) from probes),
+  'viewColumnUsage',    (select coalesce(jsonb_object_agg(name, cols), '{}'::jsonb) from view_cols)
 );
 `
 }
@@ -247,6 +260,12 @@ export function buildSnapshot(): SchemaSnapshot {
       raw.duplicateCheckConstraints,
     ),
     ...checkComplete('La sonda', MANIFEST_PROBES, raw.probes, []),
+    ...checkComplete(
+      'La vista web.',
+      MANIFEST_VIEW_COLUMN_USAGE,
+      raw.viewColumnUsage,
+      [],
+    ),
   ]
   if (problems.length > 0) {
     throw new Error(
@@ -265,5 +284,6 @@ export function buildSnapshot(): SchemaSnapshot {
     triggers: sortKeys(raw.triggers),
     checkConstraints: sortKeys(raw.checkConstraints),
     probes: sortKeys(raw.probes),
+    viewColumnUsage: sortKeys(raw.viewColumnUsage),
   }
 }

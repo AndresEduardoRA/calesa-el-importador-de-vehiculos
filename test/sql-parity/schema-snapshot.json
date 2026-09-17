@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:9303781357e4359e896f201bd234b47180b65f70737b7f2bf0561ceb09d35ffc",
+  "migrationsDigest": "sha256:fbe09b69914e8f844593c53b4146a9d0a7fadac33c2cd65b01677e0b2d493ea7",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -48,7 +48,8 @@
     "20260916160000_fix_update_quote_constants_stale_columns.sql",
     "20260917100000_delete_vehicle_state_rpc.sql",
     "20260917110000_web_revalidate_vehiculos.sql",
-    "20260917120000_public_price_range.sql"
+    "20260917120000_public_price_range.sql",
+    "20260917130000_public_price_range_web_contract.sql"
   ],
   "functions": {
     "can_access_lead": {
@@ -365,6 +366,1156 @@
     "logistics_customs_tax_status": [
       "logistics_customs_overdue_count",
       "logistics_inbox_facts"
+    ]
+  },
+  "viewColumnUsage": {
+    "vehiculos": [
+      {
+        "table": "vehiculos_china",
+        "column": "acepta_permuta"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "actualizado_en"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "anio"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "banderas_subasta"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "carroceria"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "categoria"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "cilindros"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "codigo_titulo"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "color"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "combustible"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "compra_inmediata_usd"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "condicion"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "dano_principal"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "dano_secundario"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "descripcion"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "destacado"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "enciende_y_anda"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "estado_subasta"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "fecha_subasta"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "fin_subasta_utc"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "id"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "imagen"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "imagenes"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "km"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "lote"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "marca"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "modelo"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "motor"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "negociable"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "nota_subasta"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "origen"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "precio_bob"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "precio_bob_hasta"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "precio_hasta_usd"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "precio_nota"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "precio_usd"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "publicado_en"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "slug"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "tiene_llave"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "tipo"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "titulo"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "traccion"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "transmision"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "ubicacion"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "valor_mercado_usa_usd"
+      },
+      {
+        "table": "vehiculos_china",
+        "column": "vin_parcial"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "acepta_permuta"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "actualizado_en"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "anio"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "banderas_subasta"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "carroceria"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "categoria"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "cilindros"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "codigo_titulo"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "color"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "combustible"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "compra_inmediata_usd"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "condicion"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "dano_principal"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "dano_secundario"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "descripcion"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "destacado"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "enciende_y_anda"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "estado_subasta"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "fecha_subasta"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "fin_subasta_utc"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "id"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "imagen"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "imagenes"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "km"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "lote"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "marca"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "modelo"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "motor"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "negociable"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "nota_subasta"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "origen"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "precio_bob"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "precio_bob_hasta"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "precio_hasta_usd"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "precio_nota"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "precio_usd"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "publicado_en"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "slug"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "tiene_llave"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "tipo"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "titulo"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "traccion"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "transmision"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "ubicacion"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "valor_mercado_usa_usd"
+      },
+      {
+        "table": "vehiculos_oficina",
+        "column": "vin_parcial"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "acepta_permuta"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "actualizado_en"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "anio"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "banderas_subasta"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "carroceria"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "categoria"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "cilindros"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "codigo_titulo"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "color"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "combustible"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "compra_inmediata_usd"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "condicion"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "dano_principal"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "dano_secundario"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "descripcion"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "destacado"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "enciende_y_anda"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "estado_subasta"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "fecha_subasta"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "fin_subasta_utc"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "id"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "imagen"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "imagenes"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "km"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "lote"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "marca"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "modelo"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "motor"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "negociable"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "nota_subasta"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "origen"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "precio_bob"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "precio_bob_hasta"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "precio_hasta_usd"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "precio_nota"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "precio_usd"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "publicado_en"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "slug"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "tiene_llave"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "tipo"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "titulo"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "traccion"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "transmision"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "ubicacion"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "valor_mercado_usa_usd"
+      },
+      {
+        "table": "vehiculos_usa",
+        "column": "vin_parcial"
+      }
+    ],
+    "vehiculos_china": [
+      {
+        "table": "app_settings",
+        "column": "id"
+      },
+      {
+        "table": "app_settings",
+        "column": "quote_blue_dollar"
+      },
+      {
+        "table": "app_settings",
+        "column": "quote_official_dollar"
+      },
+      {
+        "table": "catalog_categories",
+        "column": "id"
+      },
+      {
+        "table": "catalog_categories",
+        "column": "is_active"
+      },
+      {
+        "table": "catalog_categories",
+        "column": "name"
+      },
+      {
+        "table": "catalog_vehicle_images",
+        "column": "catalog_vehicle_id"
+      },
+      {
+        "table": "catalog_vehicle_images",
+        "column": "created_at"
+      },
+      {
+        "table": "catalog_vehicle_images",
+        "column": "sort_order"
+      },
+      {
+        "table": "catalog_vehicle_images",
+        "column": "url"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "body_style"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "brand"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "category_id"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "condition"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "created_at"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "description"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "displacement_cc"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "drivetrain"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "fuel_type"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "id"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "is_active"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "is_public"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "mileage_km"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "model"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "public_highlight"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "public_price_blue"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "public_price_from_usd"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "public_price_note"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "public_price_official"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "public_price_to_usd"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "public_price_usd"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "public_price_version_id"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "public_slug"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "transmission"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "updated_at"
+      },
+      {
+        "table": "catalog_vehicles",
+        "column": "year"
+      },
+      {
+        "table": "quote_formula_versions",
+        "column": "id"
+      },
+      {
+        "table": "quote_formula_versions",
+        "column": "import_source"
+      },
+      {
+        "table": "quote_formula_versions",
+        "column": "status"
+      },
+      {
+        "table": "web_settings",
+        "column": "id"
+      },
+      {
+        "table": "web_settings",
+        "column": "show_china"
+      },
+      {
+        "table": "web_settings",
+        "column": "show_price_ranges"
+      },
+      {
+        "table": "web_settings",
+        "column": "show_prices_bob"
+      }
+    ],
+    "vehiculos_oficina": [
+      {
+        "table": "app_settings",
+        "column": "id"
+      },
+      {
+        "table": "app_settings",
+        "column": "quote_blue_dollar"
+      },
+      {
+        "table": "app_settings",
+        "column": "quote_official_dollar"
+      },
+      {
+        "table": "office_vehicle_images",
+        "column": "created_at"
+      },
+      {
+        "table": "office_vehicle_images",
+        "column": "office_vehicle_id"
+      },
+      {
+        "table": "office_vehicle_images",
+        "column": "sort_order"
+      },
+      {
+        "table": "office_vehicle_images",
+        "column": "url"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "accepts_trade_in"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "body_style"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "brand"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "color"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "condition"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "created_at"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "description"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "drivetrain"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "engine_type"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "fuel_type"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "id"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "is_active"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "is_negotiable"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "is_public"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "location"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "mileage_km"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "model"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "price_bob"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "price_usd"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "public_highlight"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "public_price_blue"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "public_price_from_usd"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "public_price_official"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "public_price_to_usd"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "public_price_version_id"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "public_slug"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "published_at"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "status"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "title"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "transmission"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "updated_at"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "vin"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "year"
+      },
+      {
+        "table": "web_settings",
+        "column": "id"
+      },
+      {
+        "table": "web_settings",
+        "column": "show_office"
+      },
+      {
+        "table": "web_settings",
+        "column": "show_price_ranges"
+      },
+      {
+        "table": "web_settings",
+        "column": "show_prices_bob"
+      }
+    ],
+    "vehiculos_usa": [
+      {
+        "table": "app_settings",
+        "column": "id"
+      },
+      {
+        "table": "app_settings",
+        "column": "quote_blue_dollar"
+      },
+      {
+        "table": "app_settings",
+        "column": "quote_official_dollar"
+      },
+      {
+        "table": "quote_formula_versions",
+        "column": "id"
+      },
+      {
+        "table": "quote_formula_versions",
+        "column": "import_source"
+      },
+      {
+        "table": "quote_formula_versions",
+        "column": "status"
+      },
+      {
+        "table": "vehicle_states",
+        "column": "id"
+      },
+      {
+        "table": "vehicle_states",
+        "column": "is_active"
+      },
+      {
+        "table": "vehicle_states",
+        "column": "is_public_listing"
+      },
+      {
+        "table": "vehicles",
+        "column": "auction_date"
+      },
+      {
+        "table": "vehicles",
+        "column": "auction_end_utc"
+      },
+      {
+        "table": "vehicles",
+        "column": "auction_note"
+      },
+      {
+        "table": "vehicles",
+        "column": "body_style"
+      },
+      {
+        "table": "vehicles",
+        "column": "brand"
+      },
+      {
+        "table": "vehicles",
+        "column": "color"
+      },
+      {
+        "table": "vehicles",
+        "column": "created_at"
+      },
+      {
+        "table": "vehicles",
+        "column": "current_state_id"
+      },
+      {
+        "table": "vehicles",
+        "column": "cylinders"
+      },
+      {
+        "table": "vehicles",
+        "column": "deleted_at"
+      },
+      {
+        "table": "vehicles",
+        "column": "drivetrain"
+      },
+      {
+        "table": "vehicles",
+        "column": "engine_type"
+      },
+      {
+        "table": "vehicles",
+        "column": "estimated_retail_value"
+      },
+      {
+        "table": "vehicles",
+        "column": "fuel_type"
+      },
+      {
+        "table": "vehicles",
+        "column": "has_key"
+      },
+      {
+        "table": "vehicles",
+        "column": "id"
+      },
+      {
+        "table": "vehicles",
+        "column": "image_url"
+      },
+      {
+        "table": "vehicles",
+        "column": "image_url_2"
+      },
+      {
+        "table": "vehicles",
+        "column": "image_url_3"
+      },
+      {
+        "table": "vehicles",
+        "column": "image_url_4"
+      },
+      {
+        "table": "vehicles",
+        "column": "image_url_5"
+      },
+      {
+        "table": "vehicles",
+        "column": "is_public"
+      },
+      {
+        "table": "vehicles",
+        "column": "location"
+      },
+      {
+        "table": "vehicles",
+        "column": "lot"
+      },
+      {
+        "table": "vehicles",
+        "column": "mileage"
+      },
+      {
+        "table": "vehicles",
+        "column": "model"
+      },
+      {
+        "table": "vehicles",
+        "column": "name"
+      },
+      {
+        "table": "vehicles",
+        "column": "primary_damage"
+      },
+      {
+        "table": "vehicles",
+        "column": "public_highlight"
+      },
+      {
+        "table": "vehicles",
+        "column": "public_price_blue"
+      },
+      {
+        "table": "vehicles",
+        "column": "public_price_from_usd"
+      },
+      {
+        "table": "vehicles",
+        "column": "public_price_note"
+      },
+      {
+        "table": "vehicles",
+        "column": "public_price_official"
+      },
+      {
+        "table": "vehicles",
+        "column": "public_price_to_usd"
+      },
+      {
+        "table": "vehicles",
+        "column": "public_price_usd"
+      },
+      {
+        "table": "vehicles",
+        "column": "public_price_version_id"
+      },
+      {
+        "table": "vehicles",
+        "column": "public_slug"
+      },
+      {
+        "table": "vehicles",
+        "column": "run_and_drive"
+      },
+      {
+        "table": "vehicles",
+        "column": "sale_flags"
+      },
+      {
+        "table": "vehicles",
+        "column": "sale_status"
+      },
+      {
+        "table": "vehicles",
+        "column": "secondary_damage"
+      },
+      {
+        "table": "vehicles",
+        "column": "title_code"
+      },
+      {
+        "table": "vehicles",
+        "column": "transmission"
+      },
+      {
+        "table": "vehicles",
+        "column": "updated_at"
+      },
+      {
+        "table": "vehicles",
+        "column": "vehicle_type"
+      },
+      {
+        "table": "vehicles",
+        "column": "vin"
+      },
+      {
+        "table": "vehicles",
+        "column": "year"
+      },
+      {
+        "table": "web_settings",
+        "column": "id"
+      },
+      {
+        "table": "web_settings",
+        "column": "show_price_ranges"
+      },
+      {
+        "table": "web_settings",
+        "column": "show_prices_bob"
+      },
+      {
+        "table": "web_settings",
+        "column": "show_usa"
+      }
     ]
   }
 }

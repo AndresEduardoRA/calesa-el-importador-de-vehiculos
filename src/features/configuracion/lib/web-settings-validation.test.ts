@@ -22,6 +22,8 @@ function makeInput(
     show_china: true,
     show_office: true,
     show_prices_bob: true,
+    // Mismo default que la base: `NOT NULL DEFAULT false` (docs/precio-publico.md §7).
+    show_price_ranges: false,
     // Mismo default que la base: `NOT NULL DEFAULT 0.15` en las 3 columnas.
     price_range_slack_usa: 0.15,
     price_range_slack_china: 0.15,
@@ -164,6 +166,7 @@ describe('validateWebSettingsInput', () => {
         show_china: true,
         show_office: true,
         show_prices_bob: true,
+        show_price_ranges: false,
         price_range_slack_usa: 0.15,
         price_range_slack_china: 0.15,
         price_range_slack_office: 0.15,

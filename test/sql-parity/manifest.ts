@@ -123,6 +123,29 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
  * `LIKE`: `_` es comodín en `LIKE` y varias sondas son nombres con guiones
  * bajos.
  */
+/**
+ * Vistas de `web`, por nombre. El snapshot guarda, por vista, el conjunto de
+ * `(tabla, columna)` que su cuerpo referencia en cualquier parte —
+ * `information_schema.view_column_usage`, no el texto: la misma fuente
+ * canónica que `pg_policies.qual`, por la misma razón (cabecera de
+ * `catalog.ts`). Lo consume
+ * `test/sql-parity/web-price-leak.sql-parity.test.ts` (docs/precio-publico.md
+ * §9.2, Red 1): ninguna de las tres vistas hoja puede LEER una columna de
+ * costo (`catalog_vehicles.purchase_price_china`/`fob_usd`,
+ * `office_vehicles.min_price_usd`/`sold_price_usd`,
+ * `vehicles.buy_now_price`), esté o no en su `SELECT` final — una columna
+ * referenciada dentro de un `CASE` que nunca se alcanza cuenta igual (medido
+ * contra la base local: `view_column_usage` marca la columna por su sola
+ * presencia textual). `vehiculos` (la unión) tiene su propio assert: su
+ * conjunto tiene que ser exactamente la unión de las otras tres.
+ */
+export const MANIFEST_VIEW_COLUMN_USAGE = [
+  'vehiculos_usa',
+  'vehiculos_china',
+  'vehiculos_oficina',
+  'vehiculos',
+] as const
+
 export const MANIFEST_PROBES = [
   // La categoría de gasto «Tributos aduaneros». Tiene que aparecer en UNA sola
   // función: la condición de «pagada» se escribe una vez.

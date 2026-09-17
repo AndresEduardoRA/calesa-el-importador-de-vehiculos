@@ -54,12 +54,19 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
   // `Switch` es controlado y no emite `input`: el estado vive acá y viaja en
   // el submit por los `input type="hidden"` de la Card «Vitrina». El `?? true`
   // sólo cubre el caso sin fila (ahí la pantalla ni llega a renderizar el
-  // formulario); en la base las 4 columnas son `NOT NULL DEFAULT true`.
+  // formulario); en la base esas 4 columnas son `NOT NULL DEFAULT true`. La
+  // 5ta, `show_price_ranges`, es la excepción: `NOT NULL DEFAULT false` (ver
+  // su propio `useState` más abajo).
   const [showUsa, setShowUsa] = useState(webSettings?.show_usa ?? true)
   const [showChina, setShowChina] = useState(webSettings?.show_china ?? true)
   const [showOffice, setShowOffice] = useState(webSettings?.show_office ?? true)
   const [showPricesBob, setShowPricesBob] = useState(
     webSettings?.show_prices_bob ?? true,
+  )
+  // A diferencia de los otros 4, el default acá es `false`: docs/precio-publico.md
+  // §7 — mientras esté apagado, las vistas de `web` son un no-op para el sitio.
+  const [showPriceRanges, setShowPriceRanges] = useState(
+    webSettings?.show_price_ranges ?? false,
   )
 
   if (webSettings == null) {
@@ -335,6 +342,20 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
                 type="hidden"
                 name="show_prices_bob"
                 value={showPricesBob ? 'true' : 'false'}
+              />
+            </div>
+            <div>
+              <Switch
+                checked={showPriceRanges}
+                onChange={setShowPriceRanges}
+                label="Mostrar el precio como rango"
+                hint="Mientras esté apagado, el sitio sigue mostrando el precio de hoy (un solo número, cuando hay uno cargado). Prendelo recién cuando el sitio ya sepa pintar «desde – hasta» (docs/precio-publico.md §7)."
+                disabled={saving}
+              />
+              <input
+                type="hidden"
+                name="show_price_ranges"
+                value={showPriceRanges ? 'true' : 'false'}
               />
             </div>
           </div>

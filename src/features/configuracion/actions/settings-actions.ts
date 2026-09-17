@@ -314,12 +314,17 @@ export async function updateCompanyInfo(formData: FormData) {
 }
 
 /**
- * Los 13 campos de `web_settings` que edita `/configuracion/sitio-web`: los 9
- * de contenido/contacto/legal más los 4 interruptores de vitrina (`show_usa`,
- * `show_china`, `show_office`, `show_prices_bob`). Estos últimos entraron acá
+ * Los 17 campos de `web_settings` que edita `/configuracion/sitio-web`: los 9
+ * de contenido/contacto/legal, los 5 interruptores de vitrina (`show_usa`,
+ * `show_china`, `show_office`, `show_prices_bob`, `show_price_ranges` —
+ * docs/precio-publico.md §7) y las 3 holguras del rango de precio público
+ * (`price_range_slack_usa/china/office`). Los interruptores entraron acá
  * porque son la única forma de controlar qué aparece en el sitio público: sin
  * UI nadie podía prenderlos ni apagarlos a propósito, y un catálogo público
  * vacío no se podía diagnosticar desde el CRM (ver `docs/DECISIONES.md`).
+ * `show_price_ranges` es la salvaguarda del §7: mientras esté en `false`, las
+ * vistas de `web` son un no-op para el sitio — apagarlo desde acá (no sólo
+ * `psql`) es la misma lección del 2026-09-16 que ya motivó a los otros 4.
  *
  * Siguen afuera a propósito `site_tagline` (una afirmación comercial sin
  * validar) y los 4 campos de política de cola (`queue_enabled`,
@@ -384,6 +389,7 @@ export async function updateWebSettings(formData: FormData) {
     show_china: flag('show_china'),
     show_office: flag('show_office'),
     show_prices_bob: flag('show_prices_bob'),
+    show_price_ranges: flag('show_price_ranges'),
     price_range_slack_usa: numberField('price_range_slack_usa'),
     price_range_slack_china: numberField('price_range_slack_china'),
     price_range_slack_office: numberField('price_range_slack_office'),

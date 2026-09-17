@@ -323,6 +323,15 @@ precio y no como una salida. Los escalones por magnitud dan números redondos en
 todo el rango de inventario y mantienen la cuantización relativa entre 1 % y
 2,5 %.
 
+**Tensión abierta, sin resolver (pendiente del dueño):** en la banda ≥ 30.000
+el escalón de piso es 1.000, así que `desde` puede quedar hasta USD 1.000 por
+debajo de la base real — dentro de lo que promete el invariante de arriba
+("a lo sumo un escalón de grilla"), pero un escalón absoluto grande en
+dólares igual se lee como que el rango "crece hacia abajo" más de lo que la
+regla de dirección de este punto pretende comunicar. No se tocó al construir
+la fase 2 (20260917130000): se deja como está hasta que el dueño decida si
+el escalón de la banda alta debe achicarse.
+
 **Regla que acompaña al redondeo**: `hasta` nunca se deriva de `desde` con una
 razón fija visible. Si `hasta / desde` fuera exactamente `1 + holgura` para
 todas las filas, el rango sería una sola incógnita. El redondeo independiente

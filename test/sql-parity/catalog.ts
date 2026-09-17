@@ -92,6 +92,13 @@ export interface SqlCheckConstraintSnapshot {
   definition: string
 }
 
+/** Una columna de tabla base leída por el cuerpo de una vista (`information_
+ *  schema.view_column_usage`), esté o no en su `SELECT` final. */
+export interface SqlViewColumnUsage {
+  table: string
+  column: string
+}
+
 export interface SchemaSnapshot {
   $comment: string
   /** sha256 de `supabase/migrations/*.sql`. Ver `migrationsDigest()`. */
@@ -105,6 +112,8 @@ export interface SchemaSnapshot {
   checkConstraints: Record<string, SqlCheckConstraintSnapshot>
   /** Por sonda, las funciones de `public` que la mencionan en su cuerpo. */
   probes: Record<string, string[]>
+  /** Por vista de `web`, las columnas de tabla base que su cuerpo lee. */
+  viewColumnUsage: Record<string, SqlViewColumnUsage[]>
 }
 
 const REGEN = 'Regenerá el snapshot con `pnpm gen:sql-snapshot`.'
@@ -244,4 +253,13 @@ export function functionsMentioning(probe: string): string[] {
     throw missing('la sonda', probe)
   }
   return fns
+}
+
+/** Columnas de tabla base que lee el cuerpo de `web.<viewName>`, ordenadas. */
+export function viewColumnUsage(viewName: string): SqlViewColumnUsage[] {
+  const cols = loadSnapshot().viewColumnUsage[viewName]
+  if (cols == null) {
+    throw missing('la vista web.', viewName)
+  }
+  return cols
 }
