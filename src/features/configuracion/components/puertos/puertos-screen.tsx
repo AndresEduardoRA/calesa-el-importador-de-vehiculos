@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   Plus,
@@ -33,6 +33,7 @@ import {
 } from '@/features/configuracion/lib/map-geography'
 import {
   defaultActiveCountry,
+  ensureActiveGroup,
   groupPortsByCountry,
   NO_COUNTRY_LABEL,
 } from '@/features/configuracion/lib/ports-country'
@@ -40,8 +41,18 @@ import {
   nearestPort,
   type GeoPoint,
 } from '@/features/configuracion/lib/geo-distance'
+import {
+  resolveCountryFromPoint,
+  type ResolvedPointCountry,
+} from '@/features/configuracion/lib/point-in-country'
+import {
+  listWorldCountries,
+  loadWorldCountryFeatures,
+  type WorldCountryOption,
+} from '@/features/configuracion/lib/world-features'
 import type { SearchResult } from '@/features/configuracion/lib/port-search'
 import { CountryTabs } from '@/features/configuracion/components/puertos/country-tabs'
+import { CountryPicker } from '@/features/configuracion/components/puertos/country-picker'
 import {
   PoliticalMap,
   type NearestQuery,
@@ -118,25 +129,57 @@ export function PuertosScreen({
 
   const [expandOpen, setExpandOpen] = useState(false)
 
-  const groups = useMemo(() => groupPortsByCountry(ports), [ports])
+  const rawGroups = useMemo(() => groupPortsByCountry(ports), [ports])
   const [urlCountry, setUrlCountry] = useUrlState('pais', {
     history: 'replace',
   })
-  // Con `ports` vacía no hay `groups`, así que `defaultActiveCountry` no
+  // Con `ports` vacía no hay `rawGroups`, así que `defaultActiveCountry` no
   // tiene de dónde elegir y devuelve `null` — sin un país activo el mapa no
   // tiene bbox que encuadrar (ver `usePoliticalMapDressing`) y nunca se
   // muestra, que es la causa exacta de que hoy sea imposible cargar el
   // primer puerto. `fallbackCountryGeography()` cubre ese hueco con un país
-  // de la lista cerrada — nunca `null` — para que el mapa siempre tenga
-  // dónde centrarse, incluso antes de que exista un solo registro.
+  // curado — nunca `null` — para que el mapa siempre tenga dónde centrarse,
+  // incluso antes de que exista un solo registro.
   const active: string =
     urlCountry ??
     initialCountry ??
-    defaultActiveCountry(groups) ??
+    defaultActiveCountry(rawGroups) ??
     fallbackCountryGeography().label
+  // `active` puede ser un país recién elegido en `CountryPicker` que
+  // todavía no tiene ningún puerto — `ensureActiveGroup` le arma una
+  // pestaña vacía en vez de dejarlo sin ninguna (la tabla vacía no puede
+  // volver a esconder la navegación).
+  const groups = useMemo(
+    () => ensureActiveGroup(rawGroups, active),
+    [rawGroups, active],
+  )
   const activeGroup = groups.find((g) => g.country === active) ?? null
   const activePorts = activeGroup?.ports ?? []
   const countryGeo = resolveCountryGeography(active)
+
+  const [worldCountries, setWorldCountries] = useState<WorldCountryOption[]>([])
+  useEffect(() => {
+    let cancelled = false
+    listWorldCountries()
+      .then((options) => {
+        if (!cancelled) {
+          setWorldCountries(options)
+        }
+      })
+      .catch(() => {
+        // El selector es una comodidad — si `world.topo.json` no carga (sin
+        // red, 404), la pantalla sigue funcionando igual sobre los países
+        // que ya tienen puertos, sólo sin la opción de navegar a uno nuevo.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Evita que la resolución async del punto (point-in-polygon contra
+  // `world.topo.json`) pise un país que el usuario ya escribió a mano en el
+  // campo País mientras esa resolución todavía estaba en vuelo.
+  const fCountryDirtyRef = useRef(false)
 
   const filteredPorts = textFilter
     ? activePorts.filter((p) =>
@@ -151,14 +194,29 @@ export function PuertosScreen({
     void setUrlCountry(country)
   }
 
-  /** cc ('US'/'CL') → el string crudo de `ports.country` que de verdad usa
-   * alguna pestaña — nunca el `label` canónico a secas, porque `ports.country`
-   * es texto libre y podría no coincidir letra por letra. */
+  /** cc ('US'/'CL'/...) → el string crudo de `ports.country` que de verdad
+   * usa alguna pestaña — nunca el `label` canónico a secas, porque
+   * `ports.country` es texto libre y podría no coincidir letra por letra.
+   * Se busca en `rawGroups` (países con puertos de verdad), no en `groups`
+   * (que puede traer una pestaña vacía sintética para el país activo). */
   function rawCountryForCc(cc: string): string | null {
     return (
-      groups.find((g) => resolveCountryGeography(g.country)?.cc === cc)
+      rawGroups.find((g) => resolveCountryGeography(g.country)?.cc === cc)
         ?.country ?? null
     )
+  }
+
+  /** Resuelve el país del punto recién colocado por point-in-polygon y
+   * completa el campo — salvo que el usuario ya haya escrito algo a mano
+   * mientras la resolución estaba en vuelo (`fCountryDirtyRef`). */
+  function applyResolvedCountry(lat: number, lng: number) {
+    void loadWorldCountryFeatures().then((features) => {
+      if (fCountryDirtyRef.current) {
+        return
+      }
+      const resolved = resolveCountryFromPoint(lat, lng, features)
+      setFCountry(resolved?.label ?? '')
+    })
   }
 
   function openCreateForm(at?: GeoPoint) {
@@ -168,9 +226,15 @@ export function PuertosScreen({
     setPendingLng(at?.lng ?? null)
     setFName('')
     setFCode('')
-    // El país del alta arranca en la pestaña activa — es lo que el usuario
-    // está mirando.
-    setFCountry(active && active !== 'Sin país' ? active : '')
+    fCountryDirtyRef.current = false
+    // El país del alta lo gobierna el punto (point-in-polygon), no se
+    // tipea: si ya se conoce el punto (coordenadas del buscador, "crear
+    // aquí" del más cercano), se resuelve de una — si no, arranca en la
+    // pestaña activa como mejor estimación hasta que el clic en el mapa
+    // (`onPlacePoint`, más abajo) lo confirme. El campo queda editable
+    // igual: es el escape para un punto que no resuelve (mar, país sin
+    // geometría) o para corregir a mano.
+    setFCountry(at ? '' : active && active !== NO_COUNTRY_LABEL ? active : '')
     setFCity('')
     setFAddress('')
     setFNotes('')
@@ -178,6 +242,9 @@ export function PuertosScreen({
     setFAvailable(true)
     setMode(at ? 'view' : 'placing')
     setFormOpen(!!at)
+    if (at) {
+      applyResolvedCountry(at.lat, at.lng)
+    }
   }
 
   function openEditForm(port: Port) {
@@ -340,6 +407,16 @@ export function PuertosScreen({
     setForceDeleteAck(false)
   }
 
+  /** `PoliticalMap` ya resolvió el punto contra `world.topo.json` (tiene el
+   * fetch de features a mano por su propio dibujo) — acá sólo se aplica,
+   * respetando el mismo guard que `applyResolvedCountry`. */
+  function handlePointCountryResolved(resolved: ResolvedPointCountry | null) {
+    if (fCountryDirtyRef.current) {
+      return
+    }
+    setFCountry(resolved?.label ?? '')
+  }
+
   // Clic en el mapa (modo "view"): calcula el más cercano — global, no
   // acotado al país activo (decisión 3). No cambia de pestaña sola: el
   // panel ofrece el botón para eso (a diferencia de la búsqueda, que sí
@@ -430,7 +507,7 @@ export function PuertosScreen({
           )}
           {mode !== 'placing' && (
             <>
-              {groups.length > 0 && (
+              {rawGroups.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setExpandOpen(true)}
@@ -460,7 +537,7 @@ export function PuertosScreen({
         </div>
       </div>
 
-      {groups.length === 0 && (
+      {rawGroups.length === 0 && (
         <div className="rounded-xl border border-dashed border-(--color-line-strong) bg-(--color-surface) px-4 py-3 text-sm text-(--color-ink-faint) flex items-center gap-2">
           <MapPin size={16} className="shrink-0 text-(--color-ink-faint)" />
           <span>
@@ -472,7 +549,7 @@ export function PuertosScreen({
 
       {/* El panel de país predeterminado opera sobre países que ya
           tienen puertos — antes del primero no hay nada que fijar. */}
-      {groups.length > 0 && (
+      {rawGroups.length > 0 && (
         <DefaultCountryPanel
           activeCountry={active}
           globalDefaultCountry={globalDefault}
@@ -505,9 +582,10 @@ export function PuertosScreen({
         hint={searchHint}
       />
 
-      {groups.length > 0 && (
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <CountryTabs groups={groups} active={active} onChange={switchCountry} />
-      )}
+        <CountryPicker options={worldCountries} onPick={switchCountry} />
+      </div>
 
       <div className="grid gap-3 lg:grid-cols-3">
         <div className="lg:col-span-2">
@@ -521,11 +599,13 @@ export function PuertosScreen({
             }}
             mode={mode}
             onPlacePoint={(lat, lng) => {
+              fCountryDirtyRef.current = false
               setPendingLat(lat)
               setPendingLng(lng)
               setMode('view')
               setFormOpen(true)
             }}
+            onPointCountryResolved={handlePointCountryResolved}
             pendingLat={pendingLat}
             pendingLng={pendingLng}
             onMapClick={handleMapClick}
@@ -718,11 +798,17 @@ export function PuertosScreen({
                 placeholder="IQQ"
               />
             </Field>
-            <Field label="País">
+            <Field
+              label="País"
+              hint="Se completa solo al hacer clic en el mapa — editable si no resuelve"
+            >
               <input
                 className="input"
                 value={fCountry}
-                onChange={(e) => setFCountry(e.target.value)}
+                onChange={(e) => {
+                  setFCountry(e.target.value)
+                  fCountryDirtyRef.current = true
+                }}
                 placeholder="Chile"
               />
             </Field>

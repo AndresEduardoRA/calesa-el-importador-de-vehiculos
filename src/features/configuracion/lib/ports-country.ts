@@ -9,12 +9,25 @@ export interface CountryGroup {
   availableCount: number
 }
 
+/** Orden alfabético con `NO_COUNTRY_LABEL` siempre al final — lo comparten
+ * `groupPortsByCountry` y `ensureActiveGroup` (abajo) para no ordenar cada
+ * uno a su manera. */
+function compareCountryGroups(a: CountryGroup, b: CountryGroup): number {
+  if (a.country === NO_COUNTRY_LABEL) {
+    return 1
+  }
+  if (b.country === NO_COUNTRY_LABEL) {
+    return -1
+  }
+  return a.country.localeCompare(b.country, 'es')
+}
+
 /**
- * Agrupa por `country` tal cual está en la base (texto libre, no la lista
- * cerrada de `map-geography.ts`) — las pestañas reflejan lo que hay, aunque
- * el valor no tenga geometría todavía (§2.d). Orden alfabético, con
- * `NO_COUNTRY_LABEL` siempre al final: una fila invisible no se puede
- * arreglar, así que `null` se agrupa en vez de desaparecer.
+ * Agrupa por `country` tal cual está en la base (texto libre, no una lista
+ * cerrada) — las pestañas reflejan lo que hay, aunque el valor no tenga
+ * geometría todavía. Orden alfabético, con `NO_COUNTRY_LABEL` siempre al
+ * final: una fila invisible no se puede arreglar, así que `null` se agrupa
+ * en vez de desaparecer.
  */
 export function groupPortsByCountry(ports: readonly Port[]): CountryGroup[] {
   const byCountry = new Map<string, Port[]>()
@@ -36,17 +49,33 @@ export function groupPortsByCountry(ports: readonly Port[]): CountryGroup[] {
     }),
   )
 
-  groups.sort((a, b) => {
-    if (a.country === NO_COUNTRY_LABEL) {
-      return 1
-    }
-    if (b.country === NO_COUNTRY_LABEL) {
-      return -1
-    }
-    return a.country.localeCompare(b.country, 'es')
-  })
+  groups.sort(compareCountryGroups)
 
   return groups
+}
+
+/**
+ * Garantiza que el país activo tenga una pestaña, aunque todavía no tenga
+ * ningún puerto — sin esto, navegar a un país recién elegido en el selector
+ * (`CountryPicker`) no tendría pestaña a la que volver hasta crear el primer
+ * puerto ahí, y la tabla vacía volvería a esconder la navegación (el mismo
+ * problema de fondo que el alta del primer puerto, generalizado a
+ * "cualquier país", no sólo "toda la base"). Si `active` ya tiene grupo, no
+ * hace nada — no inventa un duplicado.
+ */
+export function ensureActiveGroup(
+  groups: readonly CountryGroup[],
+  active: string,
+): CountryGroup[] {
+  if (groups.some((g) => g.country === active)) {
+    return [...groups]
+  }
+  const virtual: CountryGroup = {
+    country: active,
+    ports: [],
+    availableCount: 0,
+  }
+  return [...groups, virtual].sort(compareCountryGroups)
 }
 
 /**

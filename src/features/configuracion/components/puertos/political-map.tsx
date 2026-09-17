@@ -8,6 +8,11 @@ import {
   SATELLITE_STYLE_URL,
   usePoliticalMapDressing,
 } from '@/features/configuracion/lib/use-political-map-dressing'
+import { loadWorldCountryFeatures } from '@/features/configuracion/lib/world-features'
+import {
+  resolveCountryFromPoint,
+  type ResolvedPointCountry,
+} from '@/features/configuracion/lib/point-in-country'
 import type {
   GeoPoint,
   NearestPortResult,
@@ -30,6 +35,11 @@ export interface PoliticalMapProps {
   onSelectPort: (port: Port) => void
   mode: 'view' | 'placing'
   onPlacePoint: (lat: number, lng: number) => void
+  /** Resultado del point-in-polygon contra `world.topo.json` para el punto
+   * recién colocado — `null` si cayó fuera de los países que hoy tienen
+   * geometría (mar abierto incluido). Opcional: el consumidor decide si le
+   * interesa autocompletar el país del alta con esto. */
+  onPointCountryResolved?: (resolved: ResolvedPointCountry | null) => void
   pendingLat: number | null
   pendingLng: number | null
   /** Clic en el mapa en modo "view": pide calcular el más cercano a ese punto. */
@@ -44,6 +54,7 @@ export function PoliticalMap({
   onSelectPort,
   mode,
   onPlacePoint,
+  onPointCountryResolved,
   pendingLat,
   pendingLng,
   onMapClick,
@@ -222,6 +233,11 @@ export function PoliticalMap({
         .setLngLat([lng, lat])
         .addTo(currentMap)
       onPlacePoint(lat, lng)
+      if (onPointCountryResolved) {
+        void loadWorldCountryFeatures().then((features) =>
+          onPointCountryResolved(resolveCountryFromPoint(lat, lng, features)),
+        )
+      }
     }
 
     map.once('click', onClick)
@@ -229,7 +245,7 @@ export function PoliticalMap({
       map.off('click', onClick as unknown as maplibregl.Listener)
       map.getCanvas().style.cursor = ''
     }
-  }, [mode, onPlacePoint])
+  }, [mode, onPlacePoint, onPointCountryResolved])
 
   // Click en modo "view" — calcular el más cercano al punto
   useEffect(() => {

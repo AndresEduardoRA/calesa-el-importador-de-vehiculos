@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   COUNTRY_GEOGRAPHY,
+  countryNameEs,
   fallbackCountryGeography,
   resolveCountryGeography,
 } from '@/features/configuracion/lib/map-geography'
 
 describe('resolveCountryGeography', () => {
-  it('resuelve los dos valores que hoy tiene ports.country en la base', () => {
+  it('resuelve los dos países curados', () => {
     expect(resolveCountryGeography('Chile')?.cc).toBe('CL')
     expect(resolveCountryGeography('Estados Unidos')?.cc).toBe('US')
   })
@@ -21,9 +22,27 @@ describe('resolveCountryGeography', () => {
     expect(resolveCountryGeography('  estados   unidos  ')?.cc).toBe('US')
   })
 
-  it('no resuelve un país sin geometría — el llamador degrada, no explota', () => {
-    expect(resolveCountryGeography('China')).toBeNull()
-    expect(resolveCountryGeography('Bolivia')).toBeNull()
+  it('resuelve genéricamente cualquier país de world.topo.json, sin entrada curada', () => {
+    // Ya no es una lista cerrada de dos: China entró a `world.topo.json`
+    // (§ objetivo de este prompt) y resuelve igual que Chile/EE. UU., sólo
+    // que sin bbox/adm1/ciudades curados a mano.
+    expect(resolveCountryGeography('China')).toEqual({
+      cc: 'CN',
+      label: 'China',
+      cities: [],
+    })
+    expect(resolveCountryGeography('Bolivia')).toEqual({
+      cc: 'BO',
+      label: 'Bolivia',
+      cities: [],
+    })
+    // Coincidencia laxa también en el camino genérico.
+    expect(resolveCountryGeography('  china  ')?.cc).toBe('CN')
+  })
+
+  it('no resuelve un país fuera de world.topo.json ni texto vacío/irreconocible', () => {
+    expect(resolveCountryGeography('Francia')).toBeNull()
+    expect(resolveCountryGeography('Wakanda')).toBeNull()
     expect(resolveCountryGeography('')).toBeNull()
   })
 
@@ -31,10 +50,23 @@ describe('resolveCountryGeography', () => {
     expect(resolveCountryGeography(null)).toBeNull()
   })
 
-  it('cada país de la lista cerrada trae ciudades de referencia', () => {
+  it('cada país curado trae ciudades de referencia', () => {
     for (const country of COUNTRY_GEOGRAPHY) {
       expect(country.cities.length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('countryNameEs', () => {
+  it('nombre canónico en español para un cc real', () => {
+    expect(countryNameEs('CL')).toBe('Chile')
+    expect(countryNameEs('US')).toBe('Estados Unidos')
+    expect(countryNameEs('CN')).toBe('China')
+  })
+
+  it('null para un código que ICU no reconoce como país', () => {
+    expect(countryNameEs('XX')).toBeNull()
+    expect(countryNameEs('')).toBeNull()
   })
 })
 

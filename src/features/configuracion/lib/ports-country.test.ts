@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   NO_COUNTRY_LABEL,
   defaultActiveCountry,
+  ensureActiveGroup,
   groupPortsByCountry,
 } from '@/features/configuracion/lib/ports-country'
 import type { Port } from '@/types/database'
@@ -85,5 +86,39 @@ describe('defaultActiveCountry', () => {
 
   it('null si no hay ningún puerto', () => {
     expect(defaultActiveCountry([])).toBeNull()
+  })
+})
+
+describe('ensureActiveGroup', () => {
+  it('no toca nada si el país activo ya tiene grupo', () => {
+    const groups = groupPortsByCountry([makePort({ country: 'Chile' })])
+    expect(ensureActiveGroup(groups, 'Chile')).toEqual(groups)
+  })
+
+  it('agrega una pestaña vacía para un país sin puertos todavía', () => {
+    const groups = groupPortsByCountry([makePort({ country: 'Chile' })])
+    const withChina = ensureActiveGroup(groups, 'China')
+    expect(withChina.map((g) => g.country)).toEqual(['Chile', 'China'])
+    const china = withChina.find((g) => g.country === 'China')
+    expect(china).toMatchObject({ ports: [], availableCount: 0 })
+  })
+
+  it('funciona igual partiendo de cero grupos', () => {
+    expect(ensureActiveGroup([], 'Chile').map((g) => g.country)).toEqual([
+      'Chile',
+    ])
+  })
+
+  it('mantiene "Sin país" al final aunque el país activo entre en el medio', () => {
+    const groups = groupPortsByCountry([
+      makePort({ country: 'Chile' }),
+      makePort({ country: null }),
+    ])
+    const result = ensureActiveGroup(groups, 'Argentina')
+    expect(result.map((g) => g.country)).toEqual([
+      'Argentina',
+      'Chile',
+      NO_COUNTRY_LABEL,
+    ])
   })
 })

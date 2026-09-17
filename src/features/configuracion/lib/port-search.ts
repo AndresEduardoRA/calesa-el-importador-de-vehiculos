@@ -42,12 +42,12 @@ export type SearchResult =
   | { kind: 'port'; port: Port; hint: string }
   | {
       kind: 'city'
-      cc: 'US' | 'CL'
+      cc: string
       point: GeoPoint
       near: NearestPortResult | null
       hint: string
     }
-  | { kind: 'country'; cc: 'US' | 'CL'; hint: string }
+  | { kind: 'country'; cc: string; hint: string }
   // `hint` no vive acá: depende de si el filtro por texto libre —que corre
   // río abajo, sobre la tabla— encontró filas o no ("Sin coincidencias").
   | { kind: 'text'; query: string }

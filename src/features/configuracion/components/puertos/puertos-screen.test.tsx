@@ -49,6 +49,14 @@ vi.mock('@/features/configuracion/components/puertos/expand-map-modal', () => ({
   ExpandMapModal: () => null,
 }))
 
+// `world.topo.json` se carga por `fetch()`, que no resuelve rutas relativas
+// bajo jsdom (no hay servidor) — se mockea para no depender de red y para
+// controlar determinísticamente qué país "resuelve" cada test.
+vi.mock('@/features/configuracion/lib/world-features', () => ({
+  listWorldCountries: () => Promise.resolve([{ cc: 'CN', label: 'China' }]),
+  loadWorldCountryFeatures: () => Promise.resolve([]),
+}))
+
 let lastMapProps: PoliticalMapProps | null = null
 vi.mock('@/features/configuracion/components/puertos/political-map', () => ({
   PoliticalMap: (props: PoliticalMapProps) => {
@@ -270,5 +278,184 @@ describe('PuertosScreen — alta del primer puerto con la tabla vacía', () => {
     expect(container.textContent).toContain('Puerto de Houston')
     // …sin perder el puerto que ya existía en la otra.
     expect(container.textContent).toContain('Chile')
+  })
+})
+
+/**
+ * Objetivo de este prompt: el país deja de ser una lista cerrada — sale del
+ * punto clicado (point-in-polygon contra `world.topo.json`, resuelto por
+ * `PoliticalMap`) y hay un selector para llegar a un país sin puertos
+ * todavía. `PoliticalMap` está mockeado (ver arriba): expone
+ * `onPointCountryResolved` en `lastMapProps` para simular que la resolución
+ * real ya volvió, sin depender de `world.topo.json`/maplibre de verdad.
+ */
+describe('PuertosScreen — país gobernado por el punto y navegación a un país nuevo', () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    lastMapProps = null
+    createPort.mockReset()
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    vi.clearAllMocks()
+  })
+
+  function renderScreen(initialPorts: Port[] = []) {
+    act(() => {
+      root.render(
+        <PuertosScreen
+          userId="user-1"
+          initialPorts={initialPorts}
+          initialCountry={null}
+          globalDefaultCountry={null}
+          personalDefaultCountry={null}
+          canSetGlobalDefault={true}
+        />,
+      )
+    })
+  }
+
+  function findButton(text: string): HTMLButtonElement {
+    const button = Array.from(document.body.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes(text),
+    )
+    if (!button) {
+      throw new Error(`No se encontró un botón con texto «${text}»`)
+    }
+    return button as HTMLButtonElement
+  }
+
+  const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    'value',
+  )!.set!
+
+  function typeInto(input: HTMLInputElement, value: string) {
+    nativeInputValueSetter.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+
+  const nativeSelectValueSetter = Object.getOwnPropertyDescriptor(
+    window.HTMLSelectElement.prototype,
+    'value',
+  )!.set!
+
+  function selectOption(select: HTMLSelectElement, value: string) {
+    nativeSelectValueSetter.call(select, value)
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+
+  it('el país resuelto por el clic llena el campo del alta', async () => {
+    renderScreen([])
+
+    await act(async () => {
+      findButton('Nuevo puerto').click()
+    })
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="fake-map-click"]')!
+        .click()
+    })
+
+    const countryInput = document.body.querySelector<HTMLInputElement>(
+      'input[placeholder="Chile"]',
+    )!
+
+    await act(async () => {
+      lastMapProps?.onPointCountryResolved?.({ cc: 'CN', label: 'China' })
+    })
+
+    expect(countryInput.value).toBe('China')
+  })
+
+  it('un país escrito a mano no se pisa si la resolución llega después', async () => {
+    renderScreen([])
+
+    await act(async () => {
+      findButton('Nuevo puerto').click()
+    })
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="fake-map-click"]')!
+        .click()
+    })
+
+    const countryInput = document.body.querySelector<HTMLInputElement>(
+      'input[placeholder="Chile"]',
+    )!
+    await act(async () => {
+      typeInto(countryInput, 'Bolivia')
+    })
+
+    // La resolución "llega" después de que el usuario ya escribió a mano —
+    // no debe pisarlo (`fCountryDirtyRef`).
+    await act(async () => {
+      lastMapProps?.onPointCountryResolved?.({ cc: 'CN', label: 'China' })
+    })
+
+    expect(countryInput.value).toBe('Bolivia')
+  })
+
+  it('un clic sin país resuelto (mar abierto) deja el campo en blanco, editable', async () => {
+    renderScreen([])
+
+    await act(async () => {
+      findButton('Nuevo puerto').click()
+    })
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="fake-map-click"]')!
+        .click()
+    })
+
+    const countryInput = document.body.querySelector<HTMLInputElement>(
+      'input[placeholder="Chile"]',
+    )!
+    expect(countryInput.value).toBe('Chile') // sembrado por la pestaña activa
+
+    await act(async () => {
+      lastMapProps?.onPointCountryResolved?.(null)
+    })
+
+    expect(countryInput.value).toBe('')
+  })
+
+  it('el selector de país navega a un país sin puertos y le arma su pestaña vacía', async () => {
+    renderScreen([makePort({ country: 'Chile', name: 'Puerto de Iquique' })])
+
+    // `listWorldCountries` (mockeada) resuelve async — deja que el efecto
+    // que puebla el selector termine antes de buscarlo.
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    const findTab = (text: string) =>
+      Array.from(container.querySelectorAll('[role="tab"]')).find((t) =>
+        t.textContent?.includes(text),
+      )
+
+    expect(findTab('China')).toBeUndefined()
+
+    const picker = document.body.querySelector<HTMLSelectElement>(
+      'select[aria-label="Ver otro país"]',
+    )
+    expect(picker).not.toBeNull()
+
+    await act(async () => {
+      selectOption(picker!, 'China')
+    })
+
+    expect(findTab('China')).not.toBeUndefined()
+    expect(lastMapProps?.countryGeo?.cc).toBe('CN')
+    // El puerto que ya existía en Chile sigue ahí, sin romperse.
+    expect(findTab('Chile')).not.toBeUndefined()
   })
 })

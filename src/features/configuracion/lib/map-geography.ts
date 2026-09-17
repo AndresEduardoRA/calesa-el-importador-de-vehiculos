@@ -1,16 +1,29 @@
+import worldCountryCodes from '@/features/configuracion/lib/world-country-codes.generated.json'
+
 /**
  * Puente entre `ports.country` (texto libre) y la geometría versionada en
- * `public/geo/*.topo.json`. La lista de abajo **es** la lista cerrada de
- * países que decisión 4 de `docs/rediseno/puertos-plan.md` pide: sale de qué
- * contornos existen, no al revés.
+ * `public/geo/world.topo.json`. Antes era una lista cerrada (sólo EE. UU./
+ * Chile): ahora el país de un puerto sale del PUNTO en el mapa, resuelto por
+ * point-in-polygon (`point-in-country.ts`) contra `world.topo.json` —
+ * cualquier país con geometría ahí resuelve, sin tocar este archivo.
+ * `COUNTRY_GEOGRAPHY` deja de ser la lista de países permitidos y pasa a ser
+ * sólo el detalle opcional —divisiones adm1 y ciudades de referencia— de los
+ * países que lo tienen hoy (EE. UU. y Chile); el resto del mundo funciona
+ * igual, con menos detalle (sin adm1, sin ciudades, con un bbox calculado de
+ * su propio contorno en vez de uno curado a mano — ver `geometryBounds` en
+ * `point-in-country.ts`, usado desde `use-political-map-dressing.ts`).
  *
- * `resolveCountryGeography()` compara por coincidencia laxa (sin acentos, sin
- * puntos, minúsculas) para que "Estados Unidos", "EE. UU.", "EEUU" y "USA"
- * caigan en la misma entrada. Un valor que no resuelve —o `null`— no es un
- * error: la pestaña de ese país igual se arma (agrupando por el valor crudo
- * de `country`), sólo que sin geometría ni ciudades de referencia (§2.d del
- * plan). Es el camino por el que China entra el día que exista un puerto
- * chino, sin tocar este archivo.
+ * `resolveCountryGeography()` compara por coincidencia laxa (sin acentos,
+ * sin puntos, minúsculas) para que "Estados Unidos", "EE. UU.", "EEUU" y
+ * "USA" caigan en la misma entrada. Además de esos alias históricos, resuelve
+ * genéricamente cualquier nombre canónico en español de los países que
+ * `world.topo.json` trae hoy, vía `Intl.DisplayNames` — sumar un país a
+ * `world-country-codes.generated.json` (generado por
+ * `scripts/gen-map-geometry.ts`, no a mano) alcanza para que su nombre
+ * resuelva, sin escribirlo en ningún diccionario. Un valor que no resuelve
+ * —o `null`— no es un error: la pestaña de ese país igual se arma (agrupando
+ * por el valor crudo de `country`), sólo que sin geometría ni ciudades de
+ * referencia.
  */
 
 export interface ReferenceCity {
@@ -20,12 +33,15 @@ export interface ReferenceCity {
 }
 
 export interface CountryGeography {
-  /** Código de dos letras — matchea `properties.cc` de `world.topo.json`. */
-  cc: 'US' | 'CL'
+  /** Código ISO 3166-1 alpha-2 — matchea `properties.cc` de `world.topo.json`
+   * cuando hay geometría para este país. */
+  cc: string
   /** Nombre canónico, el que se muestra en la pestaña. */
   label: string
-  /** `[[lngOeste, latSur], [lngEste, latNorte]]` — encuadre cuando no hay `adm1`. */
-  bbox: [[number, number], [number, number]]
+  /** `[[lngOeste, latSur], [lngEste, latNorte]]` — encuadre cuando no hay
+   * `adm1`. Sólo los países curados de `COUNTRY_GEOGRAPHY` traen uno a mano;
+   * el resto se calcula de su propio contorno (`geometryBounds`). */
+  bbox?: [[number, number], [number, number]]
   /** Archivo `adm1-<adm1>.topo.json` con las divisiones internas, si hay uno. */
   adm1?: 'US' | 'CL'
   cities: ReferenceCity[]
@@ -55,11 +71,11 @@ const CL_CITIES: ReferenceCity[] = [
 ]
 
 /**
- * Países con geometría versionada hoy. China queda deliberadamente afuera
- * (§2.a/§2.e del plan): sus 5 puertos son "la propuesta nueva" del mockup, no
- * datos reales, y su geometría (medida en §2.b) no se versiona hasta que
- * exista un puerto chino de verdad — el día que exista, este archivo suma su
- * entrada y `adm1-CN.topo.json` al lado de los otros dos.
+ * Detalle curado a mano —adm1, ciudades de referencia y bbox fijo— para los
+ * países que lo tienen hoy. Ya NO es la lista de países permitidos (ver
+ * arriba): un país fuera de esta lista igual arma su pestaña y su mapa, con
+ * geometría genérica si `world.topo.json` la tiene y sin geometría (pero sin
+ * romper nada) si no.
  */
 export const COUNTRY_GEOGRAPHY: readonly CountryGeography[] = [
   {
@@ -95,7 +111,7 @@ export const COUNTRY_GEOGRAPHY: readonly CountryGeography[] = [
  * `usePoliticalMapDressing` no tiene bbox que encuadrar y el mapa queda
  * flotando en la vista mundial inicial, sin país en foco. Mismo criterio de
  * desempate que `defaultActiveCountry` (alfabético) pero aplicado a esta
- * lista cerrada en lugar de a los grupos, porque sin puertos no hay grupos
+ * lista curada en lugar de a los grupos, porque sin puertos no hay grupos
  * que ordenar.
  */
 export function fallbackCountryGeography(): CountryGeography {
@@ -114,21 +130,67 @@ function normalize(value: string): string {
     .replace(/\s+/g, ' ')
 }
 
-/** Alias normalizado → `cc`. Cada país de `COUNTRY_GEOGRAPHY` entra por su `label`. */
-const ALIASES: Record<string, CountryGeography['cc']> = {
-  [normalize('Estados Unidos')]: 'US',
+/**
+ * Alias históricos que no son el nombre canónico en español de ningún país
+ * — `resolveCountryGeography` los prueba antes del match genérico de abajo.
+ * Un alias nuevo sólo si `ports.country` de verdad trae una variante así (no
+ * se inventan "por las dudas").
+ */
+const ALIASES: Record<string, string> = {
   [normalize('EE. UU.')]: 'US',
   [normalize('EE UU')]: 'US',
   [normalize('EEUU')]: 'US',
   [normalize('USA')]: 'US',
   [normalize('US')]: 'US',
-  [normalize('Chile')]: 'CL',
+}
+
+let genericNameIndex: Map<string, string> | null = null
+
+/**
+ * normalize(nombre canónico en español) → cc, para cada país de
+ * `world-country-codes.generated.json` (los que `world.topo.json` trae hoy).
+ * Se computa una sola vez — no cambia en la vida del proceso.
+ */
+function genericIndex(): Map<string, string> {
+  if (!genericNameIndex) {
+    const displayNames = new Intl.DisplayNames(['es'], { type: 'region' })
+    const map = new Map<string, string>()
+    for (const cc of worldCountryCodes as readonly string[]) {
+      const name = displayNames.of(cc)
+      if (name && name !== cc) {
+        map.set(normalize(name), cc)
+      }
+    }
+    genericNameIndex = map
+  }
+  return genericNameIndex
+}
+
+/**
+ * `cc` ISO 3166-1 → nombre canónico en español, vía `Intl.DisplayNames` —
+ * nunca hardcodeado, así que un `cc` nuevo (resuelto por point-in-polygon,
+ * por ejemplo) nunca implica agregar su nombre en algún lado.
+ */
+export function countryNameEs(cc: string): string | null {
+  try {
+    const name = new Intl.DisplayNames(['es'], { type: 'region' }).of(cc)
+    return name && name !== cc ? name : null
+  } catch {
+    return null
+  }
+}
+
+function resolveCc(country: string): string | null {
+  const key = normalize(country)
+  return ALIASES[key] ?? genericIndex().get(key) ?? null
 }
 
 /**
  * Resuelve un `ports.country` (texto libre, puede ser `null`) contra la
- * geometría conocida. `null` si no hay match — la pestaña se arma igual del
- * lado de quien la llama, sin geometría (§2.d).
+ * geometría conocida — cualquier país de `world-country-codes.generated.json`,
+ * no una lista cerrada. `null` si no hay match (texto irreconocible, país sin
+ * geometría, vacío...) — la pestaña se arma igual del lado de quien llama,
+ * sin geometría.
  */
 export function resolveCountryGeography(
   country: string | null,
@@ -136,9 +198,17 @@ export function resolveCountryGeography(
   if (country == null) {
     return null
   }
-  const cc = ALIASES[normalize(country)]
+  const cc = resolveCc(country)
   if (!cc) {
     return null
   }
-  return COUNTRY_GEOGRAPHY.find((c) => c.cc === cc) ?? null
+  const curated = COUNTRY_GEOGRAPHY.find((c) => c.cc === cc)
+  if (curated) {
+    return curated
+  }
+  const label = countryNameEs(cc)
+  if (!label) {
+    return null
+  }
+  return { cc, label, cities: [] }
 }

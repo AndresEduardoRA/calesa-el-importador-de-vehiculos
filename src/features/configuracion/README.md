@@ -72,8 +72,11 @@ configuracion/
 │   ├── equipo-filters.ts           # búsqueda/filtro/conteo de /configuracion/equipo — puro, con tests
 │   ├── port-area.ts                # PortFeature + parseArea(): el modelo del área de un puerto (sin tocar desde el rediseño)
 │   ├── polygon-centroid.ts         # centroide de un Polygon/MultiPolygon (shoelace) — para las etiquetas de división del mapa, con tests
-│   ├── map-geography.ts            # COUNTRY_GEOGRAPHY: país → cc/bbox/adm1/ciudades de referencia, resolución laxa de ports.country, con tests
-│   ├── ports-country.ts            # groupPortsByCountry + defaultActiveCountry — pestañas, siempre derivadas de los datos, con tests
+│   ├── point-in-country.ts         # resolveCountryFromPoint (point-in-polygon puro, con agujeros/MultiPolygon) + geometryBounds — con tests contra world.topo.json real
+│   ├── world-features.ts           # fetch + cache de world.topo.json/adm1-*.topo.json (compartido por el mapa, el clic y el selector) + listWorldCountries
+│   ├── world-country-codes.generated.json  # sólo los `cc` de world.topo.json — auto-generado por gen-map-geometry.ts, no editar a mano
+│   ├── map-geography.ts            # COUNTRY_GEOGRAPHY: detalle curado (cc/bbox/adm1/ciudades) de EE. UU./Chile; resolveCountryGeography()/countryNameEs() resuelven CUALQUIER país de world-country-codes.generated.json, con tests
+│   ├── ports-country.ts            # groupPortsByCountry + defaultActiveCountry + ensureActiveGroup (pestaña vacía para el país activo sin puertos) — con tests
 │   ├── geo-distance.ts             # distanceKm (haversine) + nearestPort (global, sólo disponibles) — con tests
 │   ├── port-search.ts              # parseCoords + resolveSearch: los tres comportamientos del buscador, con tests
 │   ├── use-political-map-dressing.ts  # hook compartido por political-map.tsx y area-editor.tsx: capas, tokens, marcadores, encuadre — nunca el editor
@@ -109,6 +112,7 @@ configuracion/
     │   ├── index.ts                 #   barrel
     │   ├── puertos-screen.tsx       #   PuertosScreen: dueño del estado (país activo, selección, búsqueda, más cercano, los dos modales)
     │   ├── country-tabs.tsx         #   pestañas de país con conteo — siempre derivadas de los datos, nunca una lista fija
+    │   ├── country-picker.tsx       #   selector para navegar a un país sin puertos todavía — opciones de world.topo.json, no una lista a mano
     │   ├── ports-search-field.tsx   #   el campo + debounce 220ms; la lógica de qué reconoce vive en lib/port-search.ts
     │   ├── nearest-port-card.tsx    #   tarjeta "Puerto más cercano" — vacío / con resultado / sin ningún disponible
     │   ├── default-country-panel.tsx #  panel colapsable de país predeterminado (global + personal)
@@ -282,6 +286,24 @@ hace falta dibujar dónde:
   terra-draw movido tal cual desde `ports-map.tsx` (commit `27a21ff5`, que
   arregló el único bug real que tuvo este frente: `draw.on('finish')` no
   reabría el formulario y el polígono recién dibujado se perdía siempre).
+
+**El país de un puerto lo gobierna el punto clicado, no una lista cerrada.**
+Al colocar el marcador (clic en `political-map.tsx`, modo `placing`), el
+componente resuelve el punto contra `world.topo.json` por point-in-polygon
+(`lib/point-in-country.ts#resolveCountryFromPoint`) y avisa a `PuertosScreen`
+vía `onPointCountryResolved`, que completa el campo País del formulario con
+el nombre en español (`countryNameEs`, `Intl.DisplayNames`) — el campo sigue
+siendo un `<input>` editable a mano: es el escape para un punto que no
+resuelve (mar abierto, un país fuera de `world.topo.json`) o para corregir.
+Un guard (`fCountryDirtyRef`) evita que la resolución —asíncrona, primer fetch
+de `world.topo.json` en la sesión— pise algo que el usuario ya haya escrito
+mientras tanto. Para llegar a un país sin puertos todavía (el primer clic en
+uno nuevo), `CountryPicker` lista los países de `world.topo.json`
+(`lib/world-features.ts#listWorldCountries`) y `ensureActiveGroup`
+(`lib/ports-country.ts`) le arma una pestaña vacía en `CountryTabs` al
+navegar — sin esto la tabla vacía volvería a esconder el mapa, el mismo bug
+que arregló `0393a2b` para "toda la base vacía", generalizado a "cualquier
+país todavía vacío".
 
 Las 4 actions de `port-actions.ts` no cambiaron; `updatePort` desde la modal
 sólo manda `{ area }`, sin tocar el resto de la fila. `deletePort(id, { force })`
@@ -586,11 +608,22 @@ que da el mensaje específico de HEIC.
 - **Cambiar el mapa de puertos**: vive en `components/puertos/`, partido por
   responsabilidad (mapa de consulta vs. editor de áreas vs. tabla vs.
   búsqueda — ver Flujo de datos), con ruta propia (`/configuracion/puertos`,
-  montada vía `components/puertos-loader.tsx`) y tarjeta en el hub. Sumar un
-  país nuevo (China, el día que exista un puerto chino) es agregar su entrada
-  a `lib/map-geography.ts` y su `adm1-CN.topo.json` a `public/geo/` con
-  `scripts/gen-map-geometry.ts` — nada más: las pestañas ya se derivan de los
-  datos. `Etiquetas del equipo` sigue fuera, sin implementación decidida.
+  montada vía `components/puertos-loader.tsx`) y tarjeta en el hub. El país de
+  un puerto ya no es una lista cerrada: sale del punto clicado, resuelto por
+  point-in-polygon contra `public/geo/world.topo.json`
+  (`lib/point-in-country.ts`, `resolveCountryFromPoint`) — cualquier país que
+  el archivo traiga hoy funciona, con o sin puertos todavía (`CountryPicker`
+  navega a uno vacío; `lib/ports-country.ts#ensureActiveGroup` le arma la
+  pestaña). Sumar un país nuevo es sumar su `id` numérico ISO a
+  `WORLD_COUNTRIES` en `scripts/gen-map-geometry.ts` y correr
+  `pnpm gen:map-geometry` (regenera `world.topo.json` **y**
+  `lib/world-country-codes.generated.json`, del que sale el nombre en español
+  vía `Intl.DisplayNames` — nada hardcodeado) — nada más: las pestañas, el
+  selector y el nombre ya salen de ahí. `lib/map-geography.ts#COUNTRY_GEOGRAPHY`
+  quedó como el detalle opcional (adm1 + ciudades de referencia + bbox a
+  mano) de EE. UU./Chile únicamente; sumarle adm1 a otro país (China
+  incluido) sigue siendo trabajo aparte, no bloquea tener sus puertos.
+  `Etiquetas del equipo` sigue fuera, sin implementación decidida.
 - **Nueva clave de permiso**: se siembra por migración en `public.permissions`
   junto con la política que la consulta, y se agrega a `PermissionKey` en
   `src/types/database.ts`. La matriz la muestra sola, agrupada por su

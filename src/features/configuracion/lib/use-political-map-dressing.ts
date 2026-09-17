@@ -1,9 +1,17 @@
 'use client'
 
-import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import maplibregl from 'maplibre-gl'
 import { parseArea } from '@/features/configuracion/lib/port-area'
 import { polygonCentroid } from '@/features/configuracion/lib/polygon-centroid'
+import { geometryBounds } from '@/features/configuracion/lib/point-in-country'
+import {
+  loadAdm1,
+  loadUsNation,
+  loadWorldCountryFeatures,
+  type Adm1Feature,
+  type WorldCountryFeature,
+} from '@/features/configuracion/lib/world-features'
 import type { GeoPoint } from '@/features/configuracion/lib/geo-distance'
 import type { CountryGeography } from '@/features/configuracion/lib/map-geography'
 import type { Port } from '@/types/database'
@@ -57,85 +65,6 @@ function readMapTokens(): MapTokens {
       read(`--map-tint-${i + 1}`),
     ),
   }
-}
-
-interface Adm1Feature {
-  type: 'Feature'
-  geometry: {
-    type: 'Polygon' | 'MultiPolygon'
-    coordinates: number[][][] | number[][][][]
-  }
-  properties: { name: string }
-}
-
-interface WorldFeature {
-  type: 'Feature'
-  geometry: {
-    type: 'Polygon' | 'MultiPolygon'
-    coordinates: number[][][] | number[][][][]
-  }
-  properties: { cc: string }
-  id?: string | number
-}
-
-async function fetchTopoFeatures<T>(
-  url: string,
-  objectName: string,
-): Promise<T[]> {
-  const res = await fetch(url)
-  if (!res.ok) {
-    throw new Error(`No se pudo cargar ${url}`)
-  }
-  const topo = await res.json()
-  const topojson = await import('topojson-client')
-  const object = topo.objects[objectName]
-  if (!object) {
-    return []
-  }
-  const fc = topojson.feature(topo, object) as unknown as {
-    type: 'FeatureCollection'
-    features: T[]
-  }
-  return fc.features
-}
-
-const worldCache = new Map<string, Promise<WorldFeature[]>>()
-const adm1Cache = new Map<string, Promise<Adm1Feature[]>>()
-
-function loadWorld(): Promise<WorldFeature[]> {
-  let cached = worldCache.get('world')
-  if (!cached) {
-    cached = fetchTopoFeatures<WorldFeature>(
-      '/geo/world.topo.json',
-      'countries',
-    )
-    worldCache.set('world', cached)
-  }
-  return cached
-}
-
-function loadAdm1(adm1: 'US' | 'CL'): Promise<Adm1Feature[]> {
-  let cached = adm1Cache.get(adm1)
-  if (!cached) {
-    const file = adm1 === 'US' ? 'adm1-US' : 'adm1-CL'
-    const objectName = adm1 === 'US' ? 'states' : 'regions'
-    cached = fetchTopoFeatures<Adm1Feature>(
-      `/geo/${file}.topo.json`,
-      objectName,
-    )
-    adm1Cache.set(adm1, cached)
-  }
-  return cached
-}
-
-function loadUsNation(): Promise<WorldFeature[]> {
-  const key = 'us-nation'
-  let cached = worldCache.get(key)
-  if (!cached) {
-    cached = fetchTopoFeatures<WorldFeature>('/geo/adm1-US.topo.json', 'nation')
-    worldCache.set(key, cached)
-  }
-  return cached
 }
 
 function ringDegreeArea(geometry: Adm1Feature['geometry']): number {
@@ -215,6 +144,14 @@ export function usePoliticalMapDressing({
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map())
   const labelMarkersRef = useRef<maplibregl.Marker[]>([])
   const lastBoundsRef = useRef<maplibregl.LngLatBoundsLike | null>(null)
+  /** Bbox calculado del contorno real para un país sin `bbox` curado —
+   * poblado por el efecto de geografía (abajo), leído por el de encuadre.
+   * Estado (no ref): el cálculo depende de un fetch async, así que el
+   * efecto de encuadre necesita re-correr cuando el valor llega — un ref no
+   * dispara eso. */
+  const [derivedBounds, setDerivedBounds] = useState<
+    [[number, number], [number, number]] | null
+  >(null)
 
   // Limpieza de markers al desmontar
   useEffect(() => {
@@ -292,7 +229,7 @@ export function usePoliticalMapDressing({
       }
       const activeCc = countryGeo?.cc ?? null
 
-      const world = activeCc ? await loadWorld() : []
+      const world = activeCc ? await loadWorldCountryFeatures() : []
       if (cancelled || !activeMap) {
         return
       }
@@ -336,7 +273,7 @@ export function usePoliticalMapDressing({
           : ['==', ['get', 'cc'], '__none__'],
       )
 
-      let outlineFeature: WorldFeature | null =
+      let outlineFeature: WorldCountryFeature | null =
         world.find((f) => f.properties.cc === activeCc) ?? null
       let adm1Features: Adm1Feature[] = []
       if (countryGeo?.adm1 === 'US') {
@@ -355,6 +292,18 @@ export function usePoliticalMapDressing({
           return
         }
       }
+
+      // Países curados (`COUNTRY_GEOGRAPHY`) traen su bbox a mano; el resto
+      // —cualquier país que resuelva por point-in-polygon pero no tenga
+      // detalle curado— no tiene de dónde sacar uno, así que se calcula del
+      // contorno real recién cargado. Sin esto el encuadre (efecto de abajo)
+      // no tendría bbox la primera vez que se navega a un país sin puertos
+      // todavía.
+      setDerivedBounds(
+        countryGeo && !countryGeo.bbox && outlineFeature
+          ? geometryBounds(outlineFeature.geometry)
+          : null,
+      )
 
       const outlineFc: GeoJSON.FeatureCollection = {
         type: 'FeatureCollection',
@@ -500,9 +449,14 @@ export function usePoliticalMapDressing({
     }
 
     let maxZoom: number | undefined
-    if (countryGeo) {
-      extend(countryGeo.bbox[0][1], countryGeo.bbox[0][0])
-      extend(countryGeo.bbox[1][1], countryGeo.bbox[1][0])
+    // Curado (`COUNTRY_GEOGRAPHY`) o calculado del contorno real
+    // (`derivedBounds`, para un país sin detalle curado) — cualquiera de los
+    // dos sirve para encuadrar. Sin ninguno (país sin geometría en
+    // `world.topo.json`), se cae al bbox de los propios puertos.
+    const bbox = countryGeo?.bbox ?? derivedBounds
+    if (bbox) {
+      extend(bbox[0][1], bbox[0][0])
+      extend(bbox[1][1], bbox[1][0])
     } else {
       for (const p of ports) {
         extend(p.latitude - 1, p.longitude - 1)
@@ -543,7 +497,7 @@ export function usePoliticalMapDressing({
       map.fitBounds(bounds, fitOptions)
     })
     return () => cancelAnimationFrame(frame)
-  }, [mapRef, mapReady, countryGeo, ports, extraFitPoints])
+  }, [mapRef, mapReady, countryGeo, ports, extraFitPoints, derivedBounds])
 
   // Áreas dibujadas (una por puerto que tenga una)
   const syncPolygons = useCallback(() => {
