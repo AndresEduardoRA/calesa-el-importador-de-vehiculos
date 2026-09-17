@@ -2,9 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { FileText, Images, Info } from 'lucide-react'
+import { FileText, Globe, Images, Info } from 'lucide-react'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
+import {
+  PublishToWebPanel,
+  type WebVisibility,
+} from '@/components/ui/publish-to-web'
 import { updateVehicle } from '@/features/cotizaciones/catalog-actions'
+import { setCatalogVehiclePublishing } from '@/features/catalogo/actions/publish-actions'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 import { ResumenTab, type ChinaPriceDraft } from './resumen-tab'
 import { FotosTab } from './fotos-tab'
@@ -21,6 +26,12 @@ import { FichaTecnicaTab } from './ficha-tecnica-tab'
  * Este componente sí se desmonta/monta entero en cada apertura del drawer
  * (`{vehicle && <ChinaQuickDrawerBody .../>}` en el shell), así que sembrar
  * el draft desde `vehicle` al montar es correcto sin necesitar un reset aparte.
+ *
+ * **Vitrina es un tab propio, no una sección del Resumen.** `DetailTabs` monta
+ * sólo el tab activo, así que los controles de publicación nunca quedan al
+ * lado del precio de compra China ni del FOB — que son costo interno y no
+ * salen al sitio por ninguna columna de `web.vehiculos_china`. Separarlos es
+ * la forma barata de que no se confundan.
  */
 export function ChinaQuickDrawerBody({
   vehicle,
@@ -30,6 +41,7 @@ export function ChinaQuickDrawerBody({
   onSaved,
   onEdit,
   extraTabs,
+  webVisibility,
 }: {
   vehicle: CatalogVehicleCard
   /** Param de la URL donde guardar el tab activo; sin él, estado local. */
@@ -42,6 +54,12 @@ export function ChinaQuickDrawerBody({
    *  completa (`/vehiculos/china/[id]`) para «Cotizaciones»; el drawer no
    *  pasa nada. */
   extraTabs?: DetailTabItem[] | undefined
+  /**
+   * Estado de vitrina ya resuelto por `chinaWebVisibility()`. Sin él —o sin
+   * `canManage`— el tab Vitrina no se monta: quien no puede publicar tampoco
+   * necesita el diagnóstico.
+   */
+  webVisibility?: WebVisibility | undefined
 }) {
   const [draft, setDraft] = useState<ChinaPriceDraft>({
     purchase_price_china: vehicle.purchase_price_china,
@@ -146,6 +164,34 @@ export function ChinaQuickDrawerBody({
       icon: <FileText size={14} />,
       content: <FichaTecnicaTab vehicle={vehicle} canManage={canManage} />,
     },
+    ...(canManage && webVisibility
+      ? [
+          {
+            key: 'vitrina',
+            label: 'Vitrina',
+            showLabel: false,
+            icon: <Globe size={14} />,
+            content: (
+              <PublishToWebPanel
+                visibility={webVisibility}
+                defaultsPublic={false}
+                canManage
+                highlight={vehicle.public_highlight}
+                priceOverride={{
+                  usd: vehicle.public_price_usd,
+                  note: vehicle.public_price_note,
+                }}
+                priceSource="Hoy el sitio publica este número tal cual. Cuando exista el rango automático (docs/precio-publico.md) el precio se va a derivar de la fórmula del cotizador, y este campo pasa a ser el override de la BASE de ese cálculo: si tiene valor, manda y la fórmula no corre para este vehículo. No es un precio paralelo ni convive con el calculado."
+                internalNote="La «Compra China» y el FOB del tab Resumen son costo de compra: no salen al sitio por ninguna columna de la vista pública, y este campo no se deriva de ellos."
+                onChange={(patch) =>
+                  setCatalogVehiclePublishing(vehicle.id, patch)
+                }
+                onSaved={onSaved}
+              />
+            ),
+          },
+        ]
+      : []),
     ...(extraTabs ?? []),
   ]
 

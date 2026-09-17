@@ -8,6 +8,10 @@ import {
   visitedCardClass,
   visitedTitleClass,
 } from '@/components/ui/visited'
+import {
+  PublishedBadge,
+  type WebVisibility,
+} from '@/components/ui/publish-to-web'
 import type {
   OfficeStatus,
   OfficeVehicleCard as Card,
@@ -22,6 +26,7 @@ export function OfficeVehicleCard({
   vehicle: v,
   visitedAt,
   isLastVisited,
+  webVisibility,
   onOpen,
 }: {
   vehicle: Card
@@ -29,6 +34,12 @@ export function OfficeVehicleCard({
   visitedAt: number | null
   /** Si esta es la card del "último visto" de `catalog-office`. Lo baja el listado. */
   isLastVisited?: boolean
+  /**
+   * Estado de vitrina, resuelto por el listado. Va en la grilla y no sólo
+   * adentro de la ficha: publicar manda algo a internet y tiene que leerse de
+   * un vistazo.
+   */
+  webVisibility?: WebVisibility | undefined
   onOpen: () => void
 }) {
   const cover = v.images[0]?.url
@@ -71,9 +82,13 @@ export function OfficeVehicleCard({
           >
             {OFFICE_STATUS_LABEL[status]}
           </span>
+          {/* `is_active` es el catálogo INTERNO (si el asesor lo ve al
+              cotizar), no la vitrina web — que ahora tiene su propio badge
+              abajo. Decirle "Sin publicar" a esto era el nombre equivocado el
+              día que publicar de verdad existe. */}
           {!v.is_active && (
             <span className="absolute right-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-[0.65rem] font-semibold text-white">
-              Sin publicar
+              Inactivo
             </span>
           )}
           {visitedAt != null && (
@@ -96,6 +111,14 @@ export function OfficeVehicleCard({
           <p className="truncate text-xs text-(--color-ink-faint)">
             {[v.brand, v.model, v.year].filter(Boolean).join(' · ')}
           </p>
+          {webVisibility && (
+            <div className="pt-1">
+              <PublishedBadge
+                visibility={webVisibility}
+                className="!text-[0.65rem]"
+              />
+            </div>
+          )}
           <p className="tabular pt-1 text-base font-bold text-(--color-copper)">
             {fmtUsd(v.price_usd)}
           </p>

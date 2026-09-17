@@ -9,6 +9,7 @@ import {
   Wallet,
   Settings2,
   Truck,
+  Globe,
 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
@@ -18,6 +19,7 @@ import { BackLink } from '@/components/ui/back-link'
 import { MarkVisited } from '@/components/ui/mark-visited'
 import { OriginTag } from '@/components/ui/origin-tag'
 import { AccordionSection } from '@/components/ui/accordion-section'
+import { PublishedBadge } from '@/components/ui/publish-to-web'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
 import { fmtDateTime } from '@/lib/dates'
 import { StateChanger } from '@/features/vehiculos/components/state-changer'
@@ -29,6 +31,7 @@ import {
   PaymentsPanel,
   EditVehicleButton,
   VehicleLogisticsReference,
+  VehicleWebShowcase,
 } from '@/features/vehiculos/components/vehicle-detail'
 import {
   VehicleOverviewCard,
@@ -53,6 +56,9 @@ import {
 } from '@/features/vehiculos/actions/actions'
 import { getVehicleDetailData } from '@/features/vehiculos/queries/vehicle-detail'
 import { getVehicleLogisticsReference } from '@/features/vehiculos/queries/vehicle-logistics-reference'
+import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-showcase'
+import { usaWebVisibility } from '@/features/vehiculos/lib/web-visibility'
+import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
 import { deriveLogisticsSteps } from '@/features/logistica/lib/stepper-status'
 import { joinWithY } from '@/features/logistica/lib/decision-card'
 
@@ -98,7 +104,27 @@ export default async function VehicleDetailPage({
   // necesitando: los requisitos bloqueantes que atenúan destinos en
   // `StateChanger` —que no es un control logístico, también cubre los estados
   // de venta— y la referencia de solo lectura del sidebar.
-  const logistics = await getVehicleLogisticsReference(id)
+  const [logistics, showcase] = await Promise.all([
+    getVehicleLogisticsReference(id),
+    getWebShowcaseSwitches(),
+  ])
+
+  // Espeja el `WHERE` de `web.vehiculos_usa`: publicar el vehículo y marcar su
+  // fase como vitrina son DOS cosas, y se hacen en dos pantallas distintas.
+  const webVisibility = usaWebVisibility({
+    isPublic: vehicle.is_public,
+    deletedAt: vehicle.deleted_at,
+    state: currentState
+      ? {
+          name: currentState.name,
+          isPublicListing: currentState.is_public_listing,
+          isActive: currentState.is_active,
+        }
+      : null,
+    publicPriceUsd: vehicle.public_price_usd,
+    imageCount: vehicleImageUrls(vehicle).length,
+    showcaseOn: showcase.showUsa,
+  })
 
   const blockedReasons: Record<string, string> = {}
   // Mismas palabras que `buildDecisionCard`, pero solo para `StateChanger`:
@@ -201,6 +227,7 @@ export default async function VehicleDetailPage({
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
               <OriginTag source="usa" />
               <span className="badge">Lote {vehicle.lot}</span>
+              {isAdminOrOwner && <PublishedBadge visibility={webVisibility} />}
             </div>
             <h1 className="truncate text-2xl font-bold leading-tight sm:text-3xl">
               {vehicle.name}
@@ -257,6 +284,19 @@ export default async function VehicleDetailPage({
               canOpenLogistics={isAdminOrOwner}
             />
           </AccordionSection>
+
+          {isAdminOrOwner && (
+            <AccordionSection
+              title="Vitrina web"
+              icon={<Globe size={16} className="text-(--color-copper)" />}
+            >
+              <VehicleWebShowcase
+                vehicleId={vehicle.id}
+                visibility={webVisibility}
+                canManage={isAdminOrOwner}
+              />
+            </AccordionSection>
+          )}
 
           {isAdminOrOwner && (
             <AccordionSection

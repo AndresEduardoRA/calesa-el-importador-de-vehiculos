@@ -7,6 +7,7 @@ import {
   createState,
   updateState,
   updateStateClientVisibility,
+  updateStatePublicListing,
   addTransition,
   removeTransition,
   deleteState,
@@ -24,6 +25,7 @@ import {
 import { getFlujosData } from '@/features/configuracion/queries/flujos'
 import { getFlujosAudit } from '@/features/configuracion/queries/flujos-audit'
 import { getStateConfigPermissions } from '@/features/configuracion/queries/state-config-permissions'
+import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-showcase'
 
 export const dynamic = 'force-dynamic'
 
@@ -49,9 +51,13 @@ export default async function FlujosPage() {
     notFound()
   }
 
-  const [data, audit, { canConfigStates, canWriteCatalog }] = await Promise.all(
-    [getFlujosData(), getFlujosAudit(), getStateConfigPermissions()],
-  )
+  const [data, audit, { canConfigStates, canWriteCatalog }, showcase] =
+    await Promise.all([
+      getFlujosData(),
+      getFlujosAudit(),
+      getStateConfigPermissions(),
+      getWebShowcaseSwitches(),
+    ])
 
   const inChain = data.states.filter((s) => s.is_active && !s.is_final).length
 
@@ -75,10 +81,12 @@ export default async function FlujosPage() {
         audit={audit}
         canWrite={canConfigStates}
         canWriteCatalog={canWriteCatalog}
+        showUsa={showcase.showUsa}
         actions={{
           onCreate: createState,
           onUpdate: updateState,
           onUpdateClientVisibility: updateStateClientVisibility,
+          onUpdatePublicListing: updateStatePublicListing,
           onAddTransition: addTransition,
           onRemoveTransition: removeTransition,
           onDelete: deleteState,

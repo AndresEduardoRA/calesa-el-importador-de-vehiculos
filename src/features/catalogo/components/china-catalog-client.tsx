@@ -15,6 +15,7 @@ import { CatalogVehicleModal } from '@/features/cotizaciones/china/components/qu
 import { ChinaQuickDrawer } from '@/features/catalogo/components/china-quick-drawer'
 import { ChinaVehicleCard } from '@/features/catalogo/components/china-vehicle-card'
 import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
+import { chinaWebVisibility } from '@/features/catalogo/lib/web-visibility'
 import type {
   CatalogBodyStyle,
   CatalogCategory,
@@ -58,6 +59,7 @@ export function ChinaCatalogClient({
   condition,
   canManage,
   quoteReady,
+  showChina,
 }: {
   categories: CatalogCategory[]
   q: string
@@ -73,6 +75,12 @@ export function ChinaCatalogClient({
   condition: string | null
   canManage: boolean
   quoteReady?: boolean | undefined
+  /**
+   * `web_settings.show_china`. Sin él no se puede decir si publicar un
+   * vehículo tiene algún efecto visible: la vista pública de China lo exige
+   * junto con `is_public`, `is_active` y la categoría activa.
+   */
+  showChina: boolean
 }) {
   const router = useRouter()
   const [page, setPage] = useState(1)
@@ -217,6 +225,23 @@ export function ChinaCatalogClient({
 
   const totalPages = Math.ceil(total / CATALOG_VEHICLES_PAGE_SIZE)
 
+  // `getCatalogCategories()` trae también las inactivas (el editor las ofrece
+  // marcadas), así que el mapa alcanza para resolver la cuarta condición de
+  // `web.vehiculos_china` sin una lectura extra. Una categoría ausente queda
+  // en `null`: "no se puede afirmar", no "inactiva".
+  const categoryActiveById = new Map(categories.map((c) => [c.id, c.is_active]))
+
+  function visibilityOf(v: CatalogVehicleCard) {
+    return chinaWebVisibility({
+      isPublic: v.is_public,
+      isActive: v.is_active,
+      categoryActive: categoryActiveById.get(v.category_id) ?? null,
+      publicPriceUsd: v.public_price_usd,
+      imageCount: v.images.length,
+      showcaseOn: showChina,
+    })
+  }
+
   return (
     <div className="space-y-4">
       {!loaded ? (
@@ -251,6 +276,7 @@ export function ChinaCatalogClient({
                   isLastVisited={
                     visitedAt != null && visitedAt === lastVisitedAt
                   }
+                  webVisibility={visibilityOf(v)}
                   onOpen={() => {
                     markVisited('catalog-china', v.id)
                     setDetailId(v.id)
@@ -270,6 +296,7 @@ export function ChinaCatalogClient({
 
       <ChinaQuickDrawer
         vehicle={detail}
+        {...(detail ? { webVisibility: visibilityOf(detail) } : {})}
         onClose={() => setDetailId(null)}
         tabParam="ctab"
         quoteReady={quoteReady}

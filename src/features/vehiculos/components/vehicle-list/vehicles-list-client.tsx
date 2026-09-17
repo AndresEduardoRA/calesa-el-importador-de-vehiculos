@@ -10,6 +10,8 @@ import type {
 import type { Vehicle, VehicleState } from '@/types/database'
 import type { ResSummary } from '@/features/vehiculos/types'
 import { PhotoSwipeViewer } from '@/components/ui/photo-swipe-viewer'
+import { usaWebVisibility } from '@/features/vehiculos/lib/web-visibility'
+import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
 import { VehicleCard } from './vehicle-card'
 import { VehicleQuickDrawer } from './vehicle-quick-drawer'
 
@@ -24,6 +26,7 @@ export function VehiclesListClient({
   currentUserId,
   currentUserRole,
   quoteReady,
+  showUsa,
 }: {
   list: Vehicle[]
   stateMap: Map<string, VehicleState>
@@ -35,6 +38,12 @@ export function VehiclesListClient({
   currentUserId?: string | undefined
   currentUserRole?: string | undefined
   quoteReady?: boolean | undefined
+  /**
+   * `web_settings.show_usa`. `undefined` = la pantalla no lo resolvió (el
+   * cotizador monta esta lista sin él), y entonces no se pinta ningún badge de
+   * vitrina: mejor no decir nada que decir algo que no se verificó.
+   */
+  showUsa?: boolean | undefined
 }) {
   // Qué vehículo está abierto vive en la URL (`?vehiculo=`): volver desde el
   // menú, recargar o compartir el enlace reabre el mismo detalle.
@@ -74,6 +83,27 @@ export function VehiclesListClient({
           const firstQuote = quotesByVehicle.get(v.id)?.[0]
           const visitedAt = visited.at('vehicle', v.id)
 
+          // La visibilidad se arma con la fase YA resuelta del `stateMap`: es
+          // el mismo `JOIN vehicle_states` que hace `web.vehiculos_usa`, sin
+          // una lectura extra.
+          const webVisibility =
+            showUsa === undefined
+              ? undefined
+              : usaWebVisibility({
+                  isPublic: v.is_public,
+                  deletedAt: v.deleted_at,
+                  state: st
+                    ? {
+                        name: st.name,
+                        isPublicListing: st.is_public_listing,
+                        isActive: st.is_active,
+                      }
+                    : null,
+                  publicPriceUsd: v.public_price_usd,
+                  imageCount: vehicleImageUrls(v).length,
+                  showcaseOn: showUsa,
+                })
+
           return (
             <VehicleCard
               key={v.id}
@@ -84,6 +114,7 @@ export function VehiclesListClient({
               exchangeMode={exchangeMode}
               visitedAt={visitedAt}
               isLastVisited={visitedAt != null && visitedAt === lastVisitedAt}
+              {...(webVisibility ? { webVisibility } : {})}
               onOpenDetail={() => {
                 markVisited('vehicle', v.id)
                 setSelectedId(v.id)

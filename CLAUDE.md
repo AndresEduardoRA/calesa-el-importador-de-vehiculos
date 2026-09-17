@@ -109,7 +109,11 @@ cosa — nunca lo contrario, y nunca contra el barrel raíz de la otra:
 
 - **`src/components/`** — UI compartida por **2+ features**. `ui/` = genérico
   (Modal, Drawer, SearchCombobox, DateTimePicker, ColorPicker, TagPill,
-  SegmentedControl, PhotoSwipeViewer, use-confirm…); `ui/filters/` = panel de
+  SegmentedControl, PhotoSwipeViewer, use-confirm…); `ui/publish-to-web/` =
+  el panel y el badge de vitrina del sitio público, compartidos por
+  `catalogo` (China/Oficina) y `vehiculos` (USA) — presentacionales: cada
+  feature calcula su propio `WebVisibility` en su `lib/web-visibility.ts`,
+  que espeja el `WHERE` de SU vista de `web`; `ui/filters/` = panel de
   filtros declarativo de los listados grandes (`FilterShell`: sidebar plegable
   en desktop + bottom-sheet en mobile, chips, accordions; lo usan vehículos,
   leads y cotizaciones). Su estado vive en la URL con **nuqs**

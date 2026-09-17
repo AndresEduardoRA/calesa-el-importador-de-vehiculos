@@ -55,6 +55,10 @@ Desde el cliente: `supabase.schema('web').from('vehiculos')`.
 
 ### 2. Decidir qué estados de vehículo son vitrina
 
+**Desde el 2026-09-17 esto ya no es SQL**: se marca fase por fase en
+`/configuracion/flujos` → elegir la fase → inspector, sección «Vitrina del
+sitio público». El equivalente en SQL, para referencia:
+
 ```sql
 update public.vehicle_states
    set is_public_listing = true
@@ -65,6 +69,23 @@ update public.vehicle_states
 existen. Es deliberado: hasta que alguien lo decida, ningún vehículo sale a
 internet. Mientras esta tabla no se toque, `web.vehiculos_usa` devuelve cero
 filas — y eso es correcto, no un error.
+
+### 2 bis. Publicar cada vehículo (`is_public`)
+
+Marcar la fase no alcanza: `web.vehiculos_usa` exige **las dos cosas**, el
+vehículo marcado `is_public` y su fase marcada vitrina. Desde el 2026-09-17
+las tres tablas tienen pantalla, y ninguna necesita `psql`:
+
+| Origen  | Dónde                                               | Qué se edita                                                             |
+| ------- | --------------------------------------------------- | ------------------------------------------------------------------------ |
+| USA     | ficha del vehículo → sidebar «Vitrina web»          | `is_public`                                                              |
+| China   | ficha o drawer del catálogo China → tab «Vitrina»   | `is_public`, `public_highlight`, `public_price_usd`, `public_price_note` |
+| Oficina | ficha o drawer del catálogo Oficina → tab «Vitrina» | `is_public`, `public_highlight`                                          |
+
+El panel dice además por qué algo marcado como público **no se ve**
+(ficha inactiva, categoría inactiva, vendido/reservado, fase que no es
+vitrina, `show_*` apagado) y qué va a ver el visitante si se publica sin fotos
+o sin precio. Ver `docs/DECISIONES.md` (2026-09-17).
 
 ### 3. Publicar a los asesores
 
@@ -820,8 +841,11 @@ segunda red debajo. Por eso:
 | `*.note`, `*.created_by`, `*.updated_by`           | notas internas y autoría     |
 | `vehicles.vin` completo                            | se enmascara: `JTM·····8A31` |
 
-Lo que sí se publica es `public_price_usd`, una columna nueva que **escribe un
-humano**. No se calcula sola.
+Lo que sí se publica es `public_price_usd`, una columna que **escribe un
+humano**. No se calcula sola. Desde el 2026-09-17 la escribe el tab «Vitrina»
+de la ficha de China; en USA la columna sigue sin pantalla (todo el inventario
+USA sale con «Consultar precio»), y en Oficina no existe: ahí el precio
+público **es** `price_usd`.
 
 ### Pendiente conocido: precio automático
 
@@ -839,6 +863,13 @@ y `anon` puede leer el cuerpo: la aritmética adentro de un objeto de `web`
 publica la fórmula. El precio se calcula en `src/` con los motores reales y se
 materializa con un sello que la vista compara. Ver también `docs/DECISIONES.md`
 (2026-09-17).
+
+El prerrequisito que ese documento marcaba como más urgente que el precio
+—poder publicar un vehículo desde el CRM— **sí está hecho** desde el
+2026-09-17: ver el paso «2 bis» de arriba. La revalidación del sitio también
+(`20260917110000_web_revalidate_vehiculos.sql`): publicar un vehículo o marcar
+una fase como vitrina dispara el webhook con la etiqueta `catalogo`, así que
+el sitio no sigue sirviendo su caché anterior.
 
 ---
 

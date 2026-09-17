@@ -11,6 +11,7 @@ import { QuoteButton } from '@/components/ui/quote-button'
 import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import { withReturnTo } from '@/lib/return-to'
 import { officeQuoteHref } from '@/features/catalogo/lib/quote-links'
+import type { WebVisibility } from '@/components/ui/publish-to-web'
 import type { OfficeVehicleCard } from '@/features/catalogo/types'
 import { OfficeQuickDrawerBody } from './office-quick-drawer-body'
 
@@ -27,6 +28,7 @@ export function OfficeQuickDrawer({
   deleteDisabled,
   deleteDisabledReason,
   busy,
+  webVisibility,
 }: {
   vehicle: OfficeVehicleCard | null
   onClose: () => void
@@ -40,6 +42,8 @@ export function OfficeQuickDrawer({
   deleteDisabled?: boolean | undefined
   deleteDisabledReason?: string | null | undefined
   busy?: boolean | undefined
+  /** Ya resuelto por el listado, que es quien tiene `show_office`. */
+  webVisibility?: WebVisibility | undefined
 }) {
   const router = useRouter()
   const returnTo = useCurrentReturnTo()
@@ -157,6 +161,7 @@ export function OfficeQuickDrawer({
             deleteDisabled={deleteDisabled}
             deleteDisabledReason={deleteDisabledReason}
             busy={busy}
+            {...(webVisibility ? { webVisibility } : {})}
           />
         )}
       </Drawer>

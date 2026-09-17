@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   Car,
   ChevronDown,
+  Globe,
   Lock,
   MousePointerClick,
   Plus,
@@ -39,9 +40,11 @@ export function FlowInspector({
   documentTypes,
   canWrite,
   busy,
+  showUsa,
   onClear,
   onUpdate,
   onUpdateClientVisibility,
+  onUpdatePublicListing,
   onAddTransition,
   onRemoveTransition,
   onDeleteState,
@@ -55,12 +58,19 @@ export function FlowInspector({
   documentTypes: DocumentType[]
   canWrite: boolean
   busy: boolean
+  /**
+   * `web_settings.show_usa`. Marcar una fase como vitrina con el interruptor
+   * global apagado no hace nada visible, y eso hay que decirlo acá — es el
+   * único lugar donde se toma esta decisión.
+   */
+  showUsa: boolean
   onClear: () => void
   onUpdate: (id: string, patch: UpdateStatePatch) => void
   onUpdateClientVisibility: (
     id: string,
     patch: UpdateStateClientVisibilityPatch,
   ) => void
+  onUpdatePublicListing: (id: string, isPublicListing: boolean) => void
   onAddTransition: (fromId: string, toId: string) => void
   onRemoveTransition: (id: string) => void
   onDeleteState: (vm: FlowStateVM) => void
@@ -476,6 +486,56 @@ export function FlowInspector({
             </button>
           )}
         </div>
+      </section>
+
+      <section className="border-t border-(--color-line) px-4 py-3.5">
+        <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+          <Globe size={11} /> Vitrina del sitio público
+        </h3>
+        <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+          Los vehículos que estén en esta fase <strong>pueden</strong> salir en
+          elimportadordevehiculos.com, donde los ve cualquiera sin iniciar
+          sesión. «Pueden» y no «salen»: hacen falta las dos cosas, la fase
+          marcada acá y cada vehículo publicado desde su ficha. No confundir con
+          el portal del cliente de abajo, que es para una persona que ya compró.
+        </p>
+        {canWrite ? (
+          <label className="flex items-center gap-2 text-[13px] text-(--color-ink)">
+            <input
+              type="checkbox"
+              checked={state.is_public_listing}
+              disabled={busy}
+              onChange={(e) =>
+                onUpdatePublicListing(state.id, e.target.checked)
+              }
+            />
+            Fase vitrina
+          </label>
+        ) : (
+          <p className="m-0 text-[13px] text-(--color-ink)">
+            {state.is_public_listing ? 'Es fase vitrina' : 'No es fase vitrina'}
+          </p>
+        )}
+        {state.is_public_listing && !showUsa && (
+          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
+            El catálogo USA del sitio está apagado en Configuración → Sitio web,
+            así que hoy esto no muestra nada, por más vehículos publicados que
+            haya acá.
+          </p>
+        )}
+        {state.is_public_listing && !state.is_active && (
+          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
+            Esta fase está jubilada, y la vista pública sólo cruza contra fases
+            activas: marcarla como vitrina no la hace aparecer.
+          </p>
+        )}
+        {state.is_public_listing && vm.vehicles > 0 && (
+          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+            Hay <strong>{vm.vehicles}</strong>{' '}
+            {vm.vehicles === 1 ? 'vehículo' : 'vehículos'} acá ahora: los que
+            estén publicados se ven en el sitio.
+          </p>
+        )}
       </section>
 
       <section className="border-t border-(--color-line) px-4 py-3.5">

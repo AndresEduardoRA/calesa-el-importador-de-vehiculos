@@ -17,6 +17,7 @@ import { BackLink } from '@/components/ui/back-link'
 import { MarkVisited } from '@/components/ui/mark-visited'
 import { OriginTag } from '@/components/ui/origin-tag'
 import { AccordionSection } from '@/components/ui/accordion-section'
+import { PublishedBadge } from '@/components/ui/publish-to-web'
 import type { DetailTabItem } from '@/components/ui/detail-tabs'
 import { fmtDate, fmtDateTime } from '@/lib/dates'
 import { fmtUsd } from '@/lib/utils'
@@ -34,6 +35,8 @@ import {
   getOfficeVehicleQuoteFlags,
 } from '@/features/cotizaciones/queries/sold-vehicles'
 import { officeVehicleDeleteGate } from '@/features/catalogo/lib/office-delete-gate'
+import { officeWebVisibility } from '@/features/catalogo/lib/web-visibility'
+import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-showcase'
 import {
   OFFICE_STATUS_LABEL,
   OFFICE_STATUS_BADGE_CLASS,
@@ -62,17 +65,28 @@ export default async function OfficeVehicleDetailPage({
   const canManage = role === 'admin' || role === 'owner'
   const live = await getLiveMode()
 
-  const [vehicle, { byOfficeVehicle }, quoteReady] = await Promise.all([
-    getOfficeVehicle(id),
-    getSoldVehicleInfo({ vehicleIds: [], officeVehicleIds: [id] }),
-    isQuotingReady(),
-  ])
+  const [vehicle, { byOfficeVehicle }, quoteReady, showcase] =
+    await Promise.all([
+      getOfficeVehicle(id),
+      getSoldVehicleInfo({ vehicleIds: [], officeVehicleIds: [id] }),
+      isQuotingReady(),
+      getWebShowcaseSwitches(),
+    ])
   if (!vehicle) {
     notFound()
   }
 
   const status = (vehicle.status as OfficeStatus) ?? 'available'
   const soldInfo = byOfficeVehicle.get(id) ?? null
+
+  const webVisibility = officeWebVisibility({
+    isPublic: vehicle.is_public,
+    isActive: vehicle.is_active,
+    status,
+    priceUsd: vehicle.price_usd,
+    imageCount: vehicle.images.length,
+    showcaseOn: showcase.showOffice,
+  })
 
   const [deleteGate, internal, reservedLeadName, sourceVehicle] =
     await Promise.all([
@@ -123,9 +137,10 @@ export default async function OfficeVehicleDetailPage({
               <span className={OFFICE_STATUS_BADGE_CLASS[status]}>
                 {OFFICE_STATUS_LABEL[status]}
               </span>
-              {!vehicle.is_active && (
-                <span className="badge badge-rust">Sin publicar</span>
-              )}
+              {/* `is_active` es el catálogo interno, no la vitrina web: la
+                  vitrina va en el badge de al lado. */}
+              {!vehicle.is_active && <span className="badge">Inactivo</span>}
+              <PublishedBadge visibility={webVisibility} />
             </div>
             <h1 className="truncate text-2xl font-bold leading-tight sm:text-3xl">
               {vehicle.title}
@@ -140,7 +155,8 @@ export default async function OfficeVehicleDetailPage({
         </div>
         {!vehicle.is_active && (
           <p className="mt-2 text-xs text-(--color-ink-faint)">
-            Este vehículo no está publicado en el catálogo.
+            Este vehículo está inactivo: no se ofrece al cotizar y tampoco sale
+            en el sitio público, aunque esté marcado como publicado.
           </p>
         )}
       </div>
@@ -151,6 +167,7 @@ export default async function OfficeVehicleDetailPage({
             vehicle={vehicle}
             canManage={canManage}
             extraTabs={extraTabs}
+            webVisibility={webVisibility}
           />
         </div>
 
@@ -272,10 +289,28 @@ export default async function OfficeVehicleDetailPage({
               icon={<Megaphone size={16} className="text-(--color-copper)" />}
             >
               <div className="divide-y divide-(--color-line)">
+                {/* Antes este bloque rotulaba `is_active` como «Publicado»,
+                    que era el nombre de la columna equivocada. Publicar en el
+                    sitio es `is_public` y se hace en el tab Vitrina; acá queda
+                    lo que de verdad es: si la ficha está activa. */}
                 <div className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
-                  <span className="text-(--color-ink-faint)">Publicado</span>
+                  <span className="text-(--color-ink-faint)">
+                    Activo en el catálogo
+                  </span>
                   <span className="text-right font-medium">
                     {vehicle.is_active ? 'Sí' : 'No'}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
+                  <span className="text-(--color-ink-faint)">
+                    En el sitio público
+                  </span>
+                  <span className="text-right font-medium">
+                    {webVisibility.visible
+                      ? 'Sí'
+                      : webVisibility.published
+                        ? 'Marcado, pero no se ve'
+                        : 'No'}
                   </span>
                 </div>
                 {vehicle.published_at && (

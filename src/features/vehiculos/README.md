@@ -23,7 +23,8 @@ vehiculos/
 │   ├── vehicle-crud.ts              #   create/updateVehicleFromForm, fetchVehicleById, lookupVehicleByLot
 │   ├── search.ts                    #   searchVehicles (para VehicleCombobox)
 │   ├── actions-copart.ts            #   scrapeVehicle (Copart+IAAI vía apibara.tech); re-exporta CopartScrapedData
-│   └── logistics-actions.ts         #   add/update/deleteVehicleExpense (gastos reales; soft delete)
+│   ├── logistics-actions.ts         #   add/update/deleteVehicleExpense (gastos reales; soft delete)
+│   └── publish-actions.ts           #   setVehiclePublishing (vehicles.is_public → vitrina del sitio público)
 ├── queries/                         # lecturas server-only, salvo los *.client.ts (fetch on-demand desde el browser)
 │   ├── vehicles-list.ts             #   getVehiclesListData (paginado + filtros; previews tope 3 por vehículo para la card)
 │   ├── vehicle-filter-options.ts    #   getVehicleFilterOptions (estados, puertos y distintos acotados para el panel de filtros)
@@ -39,6 +40,7 @@ vehiculos/
 ├── lib/
 │   ├── vehicle-auction/             #   proveedor aislado (apibara.tech): fetch.ts (transporte), parse.ts (mapeo puro), types.ts
 │   ├── vehicle-images.ts            #   fuente única de image_url..image_url_5 (IMAGE_URL_COLUMNS, vehicleImageUrls…)
+│   ├── web-visibility.ts            #   espejo puro del WHERE de web.vehiculos_usa (is_public ∧ fase vitrina ∧ show_usa)
 │   ├── form-fields.ts · vehicle-fields.ts   # descriptores declarativos del formulario
 │   ├── auction-options.ts           #   SALE_STATUS_OPTIONS / SALE_FLAG_OPTIONS (formulario + panel de filtros)
 │   ├── vehicles-filters.ts          #   esquema del panel de filtros del listado + parseVehicleFilters
@@ -365,6 +367,43 @@ lista `documents` que `DocumentHistoryPanel` (ambos paneles se renderizan
 uno debajo del otro en la ficha del vehículo), así que alcanza con tocar uno
 solo, y el checklist mantiene su diseño deliberado de no sumar campos al
 lado del archivo. Detalle en `docs/DECISIONES.md` (2026-09-12).
+
+## Vitrina del sitio público (`is_public` + fase vitrina)
+
+`web.vehiculos_usa` exige **las dos cosas a la vez**, y se marcan en dos
+pantallas distintas:
+
+```sql
+FROM vehicles v JOIN vehicle_states s ON s.id = v.current_state_id
+WHERE v.is_public AND v.deleted_at IS NULL
+  AND s.is_public_listing AND s.is_active
+  AND (SELECT show_usa FROM web_settings WHERE id = 1)
+```
+
+- `vehicles.is_public` → ficha del vehículo, sidebar «Vitrina web»
+  (`VehicleWebShowcase` → `setVehiclePublishing`). Sólo admin/owner: la policy
+  `"vehicles: editar"` también deja escribir al asesor que creó el vehículo,
+  lo cual está bien para el resto de la ficha y **no** para mandar algo a
+  internet, así que el gate real para esta columna vive en la action.
+- `vehicle_states.is_public_listing` → `/configuracion/flujos`, inspector de
+  fase (es `features/configuracion`, no esta feature).
+
+`lib/web-visibility.ts` (puro, con test) resuelve las dos mitades y produce el
+motivo redactado: el badge de la card del listado y el panel de la ficha salen
+de ahí. En producción eso explica un estado que si no parece un bug: **289 de
+289 vehículos están marcados como públicos** (el `DEFAULT` de la columna es
+`true`) y casi ninguno se ve, porque su fase no es vitrina. El `JOIN` —no
+`LEFT JOIN`— hace que un vehículo sin fase asignada tampoco aparezca.
+
+**No hay panel de publicación en el drawer rápido del listado**:
+`VehicleQuickDrawerBody` lo monta también el cotizador (maestro-detalle en
+mobile), y un control de publicación ahí aparecería en medio de armar una
+cotización. Desde la grilla se lee el badge; para cambiarlo se entra a la
+ficha, que además es donde se cambia la fase.
+
+`public_highlight` y `public_price_usd` existen en `vehicles` y en la vista
+pero todavía no tienen pantalla en USA (sí en China) — ver
+`docs/precio-publico.md`.
 
 ## Puntos de extensión
 

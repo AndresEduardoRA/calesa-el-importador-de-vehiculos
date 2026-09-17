@@ -8,6 +8,10 @@ import {
   visitedCardClass,
   visitedTitleClass,
 } from '@/components/ui/visited'
+import {
+  PublishedBadge,
+  type WebVisibility,
+} from '@/components/ui/publish-to-web'
 import { CATALOG_BODY_STYLE_LABEL } from '@/features/cotizaciones/china/lib/catalog-vehicle-options'
 import type { CatalogVehicleCard as Card } from '@/features/cotizaciones/types'
 
@@ -16,6 +20,7 @@ export function ChinaVehicleCard({
   vehicle: v,
   visitedAt,
   isLastVisited,
+  webVisibility,
   onOpen,
 }: {
   vehicle: Card
@@ -23,6 +28,12 @@ export function ChinaVehicleCard({
   visitedAt: number | null
   /** Si esta es la card del "último visto" de `catalog-china`. Lo baja el listado. */
   isLastVisited?: boolean
+  /**
+   * Estado de vitrina, resuelto por el listado. Publicar manda algo a
+   * internet, así que el estado tiene que leerse desde la grilla y no sólo
+   * abriendo la ficha.
+   */
+  webVisibility?: WebVisibility | undefined
   onOpen: () => void
 }) {
   const visited = visitedAt != null
@@ -79,6 +90,14 @@ export function ChinaVehicleCard({
           <p className="truncate text-xs text-(--color-ink-faint)">
             {[v.model, v.year].filter(Boolean).join(' · ') || '—'}
           </p>
+          {webVisibility && (
+            <div className="pt-1">
+              <PublishedBadge
+                visibility={webVisibility}
+                className="!text-[0.65rem]"
+              />
+            </div>
+          )}
           <p className="tabular pt-1 text-base font-bold text-(--color-copper)">
             {fmtUsd(v.fob_usd)}
           </p>

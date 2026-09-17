@@ -65,6 +65,11 @@ export interface FlujosActions {
     id: string,
     patch: UpdateStateClientVisibilityPatch,
   ) => Promise<ActionResult>
+  /** `vehicle_states.is_public_listing`: si la fase es vitrina del sitio. */
+  onUpdatePublicListing: (
+    id: string,
+    isPublicListing: boolean,
+  ) => Promise<ActionResult>
   onAddTransition: (fromId: string, toId: string) => Promise<ActionResult>
   onRemoveTransition: (id: string) => Promise<ActionResult>
   /** Borrado real (`delete_vehicle_state`) — sólo tiene efecto si la fase nunca se usó. */
@@ -103,6 +108,7 @@ export function FlujosScreen({
   audit,
   canWrite,
   canWriteCatalog,
+  showUsa,
   actions,
 }: {
   data: FlujosData
@@ -115,6 +121,12 @@ export function FlujosScreen({
    * `denyUnlessCanWriteCatalog`.
    */
   canWriteCatalog: boolean
+  /**
+   * `web_settings.show_usa`, para que el inspector pueda decir que marcar una
+   * fase como vitrina no muestra nada mientras el catálogo USA del sitio esté
+   * apagado.
+   */
+  showUsa: boolean
   actions: FlujosActions
 }) {
   const router = useRouter()
@@ -527,6 +539,7 @@ export function FlujosScreen({
               documentTypes={data.documentTypes}
               canWrite={canWrite}
               busy={pending}
+              showUsa={showUsa}
               onClear={() => setSelectedId(null)}
               onUpdate={(id, patch) =>
                 runMutation(() =>
@@ -539,6 +552,11 @@ export function FlujosScreen({
               }
               onUpdateClientVisibility={(id, patch) =>
                 runMutation(() => actions.onUpdateClientVisibility(id, patch))
+              }
+              onUpdatePublicListing={(id, isPublicListing) =>
+                runMutation(() =>
+                  actions.onUpdatePublicListing(id, isPublicListing),
+                )
               }
               onAddTransition={(fromId, toId) =>
                 runMutation(() => actions.onAddTransition(fromId, toId))

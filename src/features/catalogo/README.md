@@ -31,7 +31,8 @@ la publicación, o queda NULL si se compró en plaza.
 ```
 features/catalogo/
 ├── actions/
-│   └── office-actions.ts              # 'use server' — CRUD + syncOfficeImages + refcount
+│   ├── office-actions.ts              # 'use server' — CRUD + syncOfficeImages + refcount
+│   └── publish-actions.ts             # 'use server' — vitrina web (is_public/destacado/override)
 ├── queries/
 │   ├── office-vehicles.ts             # 'server-only' — listado paginado y fichas
 │   ├── catalog-categories.ts          # 'server-only' — categorías para el tab China
@@ -41,6 +42,7 @@ features/catalogo/
 │   ├── catalog-filters.ts             # FilterGroupDef declarativos: uno por origen (FilterShell)
 │   ├── office-images.ts               # bucket `office` + naming por hash
 │   ├── office-vehicle-draft.ts        # draft del formulario ⇄ payload
+│   ├── web-visibility.ts              # espejo puro del WHERE de las vistas de `web`
 │   └── quote-links.ts                 # chinaQuoteHref / officeQuoteHref → /cotizaciones/nuevo
 ├── components/
 │   ├── catalogo-tabs.tsx              # conmutador USA / China / Oficina (enlaces `?origen=`)
@@ -92,6 +94,43 @@ se cuele en el otro (`useFilterMemory` namespacea por esa clave).
 
 Mutar: las actions hacen `revalidatePath('/vehiculos')` y el cliente
 `router.refresh()` tras el `toast`.
+
+### Vitrina web (`is_public`, `public_highlight`, `public_price_usd`)
+
+Publicar una ficha en `elimportadordevehiculos.com` es un **tab propio**
+(«Vitrina», `PublishToWebPanel` de `@/components/ui/publish-to-web`), no un
+campo del editor: el editor guarda ~30 campos de una vez, así que con
+`is_public` adentro corregir un kilometraje mandaría el vehículo a internet de
+rebote. Escribe `actions/publish-actions.ts` — actions angostas con
+`.select()` + comprobación de fila, porque un `UPDATE` rechazado por la RLS
+vuelve sin error y sin filas.
+
+`lib/web-visibility.ts` espeja el `WHERE` de las dos vistas y es lo que
+contesta «si publico esto, ¿se va a ver?»:
+
+| Origen  | La vista además exige                                             |
+| ------- | ----------------------------------------------------------------- |
+| China   | `is_active`, la **categoría** activa, y `web_settings.show_china` |
+| Oficina | `is_active`, `status = 'available'`, y `web_settings.show_office` |
+
+De ahí que el badge del listado tenga **tres** estados y no dos: «En la web»,
+«No se ve» (marcado público pero algo lo bloquea) y «Fuera de la web». Un
+vehículo vendido o reservado sale del sitio **solo**, sin que nadie
+despublique nada.
+
+La asimetría de los `DEFAULT` es real y la UI la dice en vez de esconderla:
+`catalog_vehicles.is_public` nace en `false` (China se publica de a uno) y
+`office_vehicles.is_public` en `true` (Oficina nace dentro de la vitrina).
+
+**Oficina no tiene override de precio** porque no tiene columna: su precio
+público **es** `price_usd`, el mismo que edita el editor de precio del tab
+Resumen. China sí lo tiene (`public_price_usd`/`public_price_note`), y el copy
+dice lo que decidió `docs/precio-publico.md` §3 — es un override de la **base**
+del cálculo futuro, no un precio paralelo.
+
+⚠️ `is_active` **no** es «publicado»: es si la ficha se ofrece al cotizar. La
+ficha decía «Publicado / Sin publicar» sobre esa columna y ahora dice «Activo
+en el catálogo / Inactivo».
 
 ### Campos internos
 
@@ -191,9 +230,10 @@ lectura es un `ChinaQuickDrawer` propio (ver más abajo), no `CatalogDetailBody`
 - **Vender de verdad**: hoy `status`/`sold_at`/`sold_price_usd` se editan a
   mano. El paso natural es enlazar con `leads` (`reserved_for_lead_id` ya
   existe) y con `sales`.
-- **Publicar hacia afuera**: `published_at` y `is_active` están en el schema
-  pero no hay portal público. Las fotos ya son URLs públicas estables, así que
-  el trabajo es la vista, no el storage.
+- **Precio público de China**: hoy `public_price_usd` es el número tal cual.
+  El rango derivado de la fórmula está diseñado en `docs/precio-publico.md` y
+  todavía no implementado (faltan `public_price_from_usd`/`_to_usd` y el
+  sello).
 - **Compartir**: `features/share` podría generar imagen/texto de una ficha de
   oficina como ya lo hace con cotizaciones y vehículos.
 - **`source_vehicle_id`**: no hay UI que lo setee. Lo natural es un botón

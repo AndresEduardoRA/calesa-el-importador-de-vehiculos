@@ -11,7 +11,11 @@ import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import { deleteOfficeVehicle } from '@/features/catalogo/actions/office-actions'
 import { OFFICE_DELETE_BLOCKED_REASON } from '@/features/catalogo/lib/office-delete-gate'
 import { fetchOfficeVehicleForEdit } from '@/features/catalogo/queries/office-vehicle-edit.client'
-import type { OfficeVehicleCard as Card } from '@/features/catalogo/types'
+import { officeWebVisibility } from '@/features/catalogo/lib/web-visibility'
+import type {
+  OfficeStatus,
+  OfficeVehicleCard as Card,
+} from '@/features/catalogo/types'
 import type { OfficeVehicle } from '@/types/database'
 import { OfficeVehicleCard } from './office-vehicle-card'
 import { OfficeQuickDrawer } from './office-quick-drawer'
@@ -31,12 +35,19 @@ export function OfficeCatalogClient({
   canManage,
   quoteReady,
   deleteBlockedIds = [],
+  showOffice,
 }: {
   rows: Card[]
   canManage: boolean
   quoteReady?: boolean | undefined
   /** Ids con una cotización `kind='final'` — Eliminar va deshabilitado. */
   deleteBlockedIds?: string[] | undefined
+  /**
+   * `web_settings.show_office`. La vitrina de Oficina lo exige junto con
+   * `is_public`, `is_active` y `status = 'available'`: sin él no se puede
+   * decir si publicar tiene efecto visible.
+   */
+  showOffice: boolean
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
@@ -143,6 +154,17 @@ export function OfficeCatalogClient({
     router.refresh()
   }
 
+  function visibilityOf(v: Card) {
+    return officeWebVisibility({
+      isPublic: v.is_public,
+      isActive: v.is_active,
+      status: (v.status as OfficeStatus) ?? 'available',
+      priceUsd: v.price_usd,
+      imageCount: v.images.length,
+      showcaseOn: showOffice,
+    })
+  }
+
   return (
     <div className="space-y-4">
       {rows.length === 0 ? (
@@ -176,6 +198,7 @@ export function OfficeCatalogClient({
                 vehicle={v}
                 visitedAt={visitedAt}
                 isLastVisited={visitedAt != null && visitedAt === lastVisitedAt}
+                webVisibility={visibilityOf(v)}
                 onOpen={() => {
                   markVisited('catalog-office', v.id)
                   setDetailId(v.id)
@@ -188,6 +211,7 @@ export function OfficeCatalogClient({
 
       <OfficeQuickDrawer
         vehicle={detail}
+        {...(detail ? { webVisibility: visibilityOf(detail) } : {})}
         onClose={() => setDetailId(null)}
         tabParam="otab"
         quoteReady={quoteReady}

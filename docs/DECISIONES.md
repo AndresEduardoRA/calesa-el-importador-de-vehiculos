@@ -4459,3 +4459,94 @@ recomendación del documento es no cerrarlo.
 lector ni escritor en `src/`. Sin pantalla para publicar un vehículo, el precio
 público es una función sobre un conjunto vacío — las 89 filas de
 `catalog_vehicles` en producción están en `is_public = false`.
+
+## 2026-09-17 — Publicar en el sitio es una acción propia, no un campo del editor; y la revalidación se extiende a los vehículos
+
+Prerrequisito que `docs/precio-publico.md` §11 declaraba fuera de alcance:
+hasta hoy `catalog_vehicles.is_public`, `vehicles.is_public`,
+`public_highlight`, `public_price_usd` y `vehicle_states.is_public_listing`
+**no tenían un solo lector ni escritor en `src/`**. Con `is_public = false` en
+las 89 filas de `catalog_vehicles` de producción, la pestaña China del sitio
+devolvía cero, y no había forma de arreglarlo sin `psql`.
+
+**Publicar es un tab/panel propio («Vitrina»), no un campo más del editor.**
+El editor completo (`CatalogVehicleModal`, `OfficeVehicleModal`) guarda ~30
+campos de una vez y difiere la subida de imágenes al Guardar. Con `is_public`
+adentro, corregir un kilometraje mandaría el vehículo a internet de rebote —
+o lo despublicaría, si el formulario se abrió antes de que otro lo publicara.
+Tres consecuencias más que decidieron lo mismo: despublicar tiene que ser un
+clic desde el detalle y no abrir treinta campos; el panel tiene que **mostrar
+la consecuencia** (sin fotos, sin precio, categoría inactiva, `show_*`
+apagado), que son datos que el draft del editor no tiene; y la escritura es
+una action angosta con `.select()` + comprobación de fila, el mismo reparto
+que ya usa `updateOfficeVehiclePrice`. `DetailTabs` monta sólo el tab activo,
+así que los controles públicos nunca quedan al lado de la compra China ni del
+FOB, que son costo interno.
+
+**`published` y `visible` son dos cosas distintas, y la UI lo dice.** Cada
+vista de `web` pide más que `is_public`: China cruza contra `is_active` y la
+categoría activa; Oficina contra `is_active` y `status = 'available'`; USA
+contra `deleted_at`, la fase (`JOIN`, no `LEFT JOIN`) con
+`is_public_listing ∧ is_active`, y las tres contra su `show_*` de
+`web_settings`. Eso está espejado en dos `lib/web-visibility.ts` puros
+(`catalogo` y `vehiculos`, con tests) que producen un `WebVisibility` con
+bloqueos y advertencias ya redactados. El badge del listado tiene **tres**
+estados, no dos: «En la web» (pine), «No se ve» (rust, con el motivo en el
+`title`) y «Fuera de la web» (neutro, porque el estado de reposo no lleva
+color).
+
+**La asimetría de los `DEFAULT` no se esconde, se muestra.**
+`catalog_vehicles.is_public` nace en `false` y `vehicles`/`office_vehicles` en
+`true`. No se tocó ningún default: el panel lo dice en el hint del switch
+(«en este origen los vehículos nacen dentro/fuera de la vitrina»). En USA eso
+explica el estado real de producción: 289 de 289 marcados públicos y casi
+ninguno visible, porque su fase no es vitrina.
+
+**En USA el gate de rol vive en la action, no sólo en la RLS.** La policy
+`"vehicles: editar"` deja escribir también al asesor que creó el vehículo
+(`created_by = auth.uid()`), lo cual está bien para el resto de la ficha y no
+lo está para mandar algo a internet. `setVehiclePublishing` exige admin/owner;
+la RLS es más ancha a propósito y no se toca.
+
+**`vehicle_states.is_public_listing` va en `/configuracion/flujos`**, en el
+inspector de fase, con el mismo reparto que `updateStateClientVisibility`:
+directo a la tabla (no hay requisito de auditoría que obligue a pasar por
+`update_vehicle_state`), mismo gate `logistics.state_config.write`, y
+`.select()` + comprobar la fila porque la lectura es `USING (true)` — un
+`UPDATE` rechazado por RLS vuelve **sin error y sin filas** (verificado: un
+asesor recibe `UPDATE 0`). Es una columna distinta de `is_client_visible` y
+la sección lo aclara: aquélla es el portal de quien ya compró, ésta es el
+catálogo que ve cualquier anónimo.
+
+**Oficina no recibe override de precio porque no tiene columna.**
+`office_vehicles` no tiene `public_price_usd`/`public_price_note`: su precio
+público **es** `price_usd`, el mismo que edita el editor de precio de la
+ficha. Inventar la columna habría sido agregar precio, que es el prompt
+siguiente. En China el panel sí lo edita, y el copy dice lo que
+`docs/precio-publico.md` §3 decidió: es un **override de la BASE** del cálculo
+futuro, no un precio paralelo.
+
+**`notify_web_content_revalidate()` se extiende a `catalog_vehicles`,
+`office_vehicles`, `vehicles` y `vehicle_states`** (20260917110000), con
+etiqueta `["catalogo"]` y trigger **por sentencia**. Revierte lo que
+20260911163000 había decidido para `vehicles` («su caché vence sola cada
+hora» + «un trigger por fila saturaría el webhook»): la primera razón era
+inocua mientras no hubiera nada que publicar, y la segunda hablaba de un
+trigger por fila, que no es el que se agrega. Costo asumido: cualquier
+escritura sobre `vehicles` dispara una llamada aunque no toque una columna
+que el sitio muestre — acotar el trigger a una lista de columnas sería una
+segunda copia, mantenida a mano, de qué lee `web.vehiculos_usa`. `pg_net` es
+asíncrono y el endpoint es idempotente. `vehicle_states` entra porque
+`is_public_listing` gatea `web.vehiculos_usa`: sin el trigger, marcar una fase
+como vitrina no se vería hasta que expirara el caché.
+
+**Trampa del `CREATE OR REPLACE` de esa función**: 20260915120000 le había
+sumado la rama `web_article_categories`. Reescribirla sin esa rama habría
+dejado de revalidar al renombrar una categoría de guías, sin que nada fallara
+en rojo. La migración la reescribe explícitamente.
+
+**Renombres de copy que corrigen un nombre equivocado**: la ficha de China y
+la de Oficina rotulaban `is_active` como «Publicado» / «Sin publicar». Eso era
+el catálogo **interno** (si el vehículo se ofrece al cotizar). Ahora dicen
+«Activo en el catálogo» / «Inactivo», y «publicado» queda reservado para
+`is_public`.

@@ -274,6 +274,58 @@ export async function updateStateClientVisibility(
   return { ok: true }
 }
 
+/**
+ * `vehicle_states.is_public_listing`: qué fases son **vitrina** del sitio
+ * público.
+ *
+ * Mismo reparto que `updateStateClientVisibility`, y por las mismas dos
+ * razones: va directo a la tabla (la policy `"vehicle_states: owner CRUD"`,
+ * gateada por `has_permission('logistics.state_config.write')`, ya alcanza
+ * para el `UPDATE` completo de la fila, y esta columna no tiene requisito de
+ * auditoría que obligue a pasar por `update_vehicle_state`), y lleva
+ * `.select()` + comprobar la fila porque la lectura es `USING (true)`: un
+ * `UPDATE` rechazado por RLS vuelve sin error y sin filas, así que sin este
+ * chequeo alguien que perdió la clave entre medio vería «Guardado» sin que
+ * nada se hubiera guardado.
+ *
+ * Es una columna distinta de `is_client_visible` y no hay que confundirlas:
+ * aquélla es el **portal del cliente** (una persona con su vehículo, que ya
+ * compró); ésta es el **catálogo público** (`web.vehiculos_usa`, cualquier
+ * anónimo). Una fase puede ser una y no la otra, y de hecho lo normal es que
+ * casi ninguna sea vitrina: sólo las fases en las que un vehículo todavía se
+ * puede vender.
+ */
+export async function updateStatePublicListing(
+  id: string,
+  isPublicListing: boolean,
+): Promise<VehicleStateActionResult> {
+  const denied = await denyUnlessCanConfigStates()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('vehicle_states')
+    .update({ is_public_listing: isPublicListing })
+    .eq('id', id)
+    .select('id')
+    .maybeSingle()
+  if (error) {
+    return { error: error.message }
+  }
+  if (!data) {
+    return {
+      error:
+        'No se pudo guardar: no tenés permiso para editar la vitrina de este estado.',
+    }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}
+
 export async function addTransition(
   fromStateId: string,
   toStateId: string,

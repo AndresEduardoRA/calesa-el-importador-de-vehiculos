@@ -87,6 +87,7 @@ configuracion/
 │   ├── flujos-audit.ts             # getFlujosAudit: las 10 acciones de configuración del flujo, desde audit_logs
 │   ├── state-config-permissions.ts # canConfigStates + el gate de las server actions
 │   ├── exchange-rates.ts           # getExchangeRates (cache): el tipo de cambio para el topbar
+│   ├── web-showcase.ts             # getWebShowcaseSwitches: show_usa/show_china/show_office — los leen /vehiculos y las 3 fichas
 │   ├── roles.ts                    # getRolesAdminData: roles + catálogo de permisos + dominancia
 │   ├── equipo.ts                   # getEquipoData: profiles + roles/asignaciones + importer + cartera de leads por persona
 │   └── ports.ts                    # getPortsData: todos los puertos, ordenados por nombre; getPortsDefaultCountry: la capa global del predeterminado
@@ -94,7 +95,7 @@ configuracion/
 │   ├── form-helpers.ts             # num()/s(): parseo de FormData compartido por las actions
 │   ├── role-actions.ts             # createRole/updateRole/deleteRole/setRolePermissions (4 de las 6 RPC del RBAC)
 │   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen, updateVisitedTtl, updateCompanyInfo, updatePortsDefaultCountry
-│   ├── vehicle-state-actions.ts    # CRUD de vehicle_states/vehicle_state_transitions + reorderStates (arrastre)
+│   ├── vehicle-state-actions.ts    # CRUD de vehicle_states/vehicle_state_transitions + reorderStates (arrastre) + is_client_visible / is_public_listing
 │   ├── formula-actions.ts          # saveFormulaDraft/publishFormulaDraft/revertFormulaVersion — escriben quote_formula_versions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
 │   ├── transport-actions.ts        # CRUD de transport_routes/transport_rates (payloads tipados)
@@ -233,6 +234,19 @@ lock optimista, mismo gate (`denyUnlessCanConfigStates`). Se edita en
 `client_label`/`client_description`, arrancan y quedan en `false`/vacío
 salvo que el dueño los cargue a mano (las 24 etiquetas no se sembraron). Ver
 `docs/DECISIONES.md` (2026-09-12).
+
+**`updateStatePublicListing` sigue el mismo reparto, para una columna
+distinta**: `is_public_listing` decide qué fases son **vitrina del catálogo
+público** (`web.vehiculos_usa` cruza el vehículo contra su fase; sin fase
+vitrina, un vehículo marcado `is_public` no aparece). Va directo a la tabla por
+el mismo motivo —sin requisito de auditoría, la policy ya cubre la fila— y con
+el mismo `.select()` + comprobar la fila: la lectura es `USING (true)`, así que
+un `UPDATE` rechazado por RLS vuelve sin error y sin filas, y sin el chequeo la
+pantalla diría «Guardado» sin haber guardado nada. Se edita en `FlowInspector`,
+sección "Vitrina del sitio público", que además avisa si `web_settings.show_usa`
+está apagado o si la fase está jubilada. **No es lo mismo que
+`is_client_visible`**: aquélla es el portal de quien ya compró, ésta es lo que
+ve cualquier anónimo. Ver `docs/DECISIONES.md` (2026-09-17).
 
 **`/configuracion/roles`** hace lo suyo con `getEffectivePermissions()`
 (`rbac.role.read`), llama `getRolesAdminData()` y baja las cuatro actions de

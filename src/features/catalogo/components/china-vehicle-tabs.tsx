@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { ChinaQuickDrawerBody } from '@/features/catalogo/components/china-quick-drawer/china-quick-drawer-body'
 import type { DetailTabItem } from '@/components/ui/detail-tabs'
+import type { WebVisibility } from '@/components/ui/publish-to-web'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 
 /**
@@ -15,10 +16,14 @@ export function ChinaVehicleTabs({
   vehicle,
   canManage,
   extraTabs,
+  webVisibility,
 }: {
   vehicle: CatalogVehicleCard
   canManage: boolean
   extraTabs: DetailTabItem[]
+  /** Resuelto en el servidor (page.tsx), que es donde viven la categoría y
+   *  los interruptores de `web_settings`. */
+  webVisibility?: WebVisibility | undefined
 }) {
   const router = useRouter()
 
@@ -29,6 +34,7 @@ export function ChinaVehicleTabs({
       canManage={canManage}
       onSaved={() => router.refresh()}
       extraTabs={extraTabs}
+      {...(webVisibility ? { webVisibility } : {})}
     />
   )
 }

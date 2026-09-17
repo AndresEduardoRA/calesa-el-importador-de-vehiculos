@@ -98,6 +98,7 @@ function makeActions(overrides: Partial<FlujosActions> = {}): FlujosActions {
     onCreate: noop,
     onUpdate: noop,
     onUpdateClientVisibility: noop,
+    onUpdatePublicListing: noop,
     onAddTransition: noop,
     onRemoveTransition: noop,
     onDelete: noop,
@@ -172,6 +173,7 @@ describe('FlujosScreen — arrastre de fases', () => {
           audit={[]}
           canWrite
           canWriteCatalog
+          showUsa
           actions={makeActions({ onReorder })}
         />,
       )
@@ -210,6 +212,7 @@ describe('FlujosScreen — arrastre de fases', () => {
           audit={[]}
           canWrite
           canWriteCatalog
+          showUsa
           actions={makeActions({ onReorder })}
         />,
       )

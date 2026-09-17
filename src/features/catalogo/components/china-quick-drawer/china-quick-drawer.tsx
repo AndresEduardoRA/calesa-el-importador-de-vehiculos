@@ -13,6 +13,7 @@ import { withReturnTo } from '@/lib/return-to'
 import { chinaQuoteHref } from '@/features/catalogo/lib/quote-links'
 import { chinaCatalogVehicleDeleteGate } from '@/features/cotizaciones/lib/china-catalog-delete-gate'
 import { fetchCatalogVehicleQuoteFlags } from '@/features/cotizaciones/china/queries/catalog-vehicle-quote-flags.client'
+import type { WebVisibility } from '@/components/ui/publish-to-web'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 import { ChinaVehicleDeleteButton } from '@/features/catalogo/components/china-vehicle-delete-button'
 import { ChinaQuickDrawerBody } from './china-quick-drawer-body'
@@ -26,6 +27,7 @@ export function ChinaQuickDrawer({
   canManage,
   onSaved,
   onEdit,
+  webVisibility,
 }: {
   vehicle: CatalogVehicleCard | null
   onClose: () => void
@@ -35,6 +37,9 @@ export function ChinaQuickDrawer({
   canManage?: boolean | undefined
   onSaved?: (() => void) | undefined
   onEdit?: (() => void) | undefined
+  /** Ya resuelto por el listado, que es quien tiene las categorías y el
+   *  interruptor `show_china`. */
+  webVisibility?: WebVisibility | undefined
 }) {
   const router = useRouter()
   const returnTo = useCurrentReturnTo()
@@ -195,6 +200,7 @@ export function ChinaQuickDrawer({
             onDirtyChange={setDirty}
             onSaved={onSaved}
             onEdit={onEdit}
+            {...(webVisibility ? { webVisibility } : {})}
           />
         )}
       </Drawer>

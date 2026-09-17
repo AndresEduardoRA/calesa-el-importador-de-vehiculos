@@ -18,6 +18,10 @@ export const OFFICE_VEHICLES_PAGE_SIZE = 12
  * `OfficeInternalField` en `../types`). Un `*` las traería y la ficha que el
  * asesor abre delante del cliente filtraría el margen.
  *
+ * `is_public` y `public_highlight` SÍ están: no son internas, son el estado de
+ * vitrina que el listado pinta con `PublishedBadge` y que el panel de
+ * publicación edita. Lo interno es el margen, no dónde se publica la ficha.
+ *
  * `images:office_vehicle_images(url)` + `.limit(1, ...)` trae solo la portada
  * en la misma consulta, sin N+1 — igual que `fetchCatalogVehicles`.
  */
@@ -52,6 +56,8 @@ const PUBLIC_COLUMNS = [
   'location',
   'has_plates',
   'is_active',
+  'is_public',
+  'public_highlight',
   'sort_order',
   'published_at',
   'custom_fields',

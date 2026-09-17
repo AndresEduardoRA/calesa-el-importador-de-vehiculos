@@ -8,6 +8,10 @@ import {
   visitedCardClass,
   visitedTitleClass,
 } from '@/components/ui/visited'
+import {
+  PublishedBadge,
+  type WebVisibility,
+} from '@/components/ui/publish-to-web'
 import { fmtUsd, fmtBob } from '@/lib/utils'
 import { auctionZoneTimes, DEFAULT_YARD_TZ } from '@/lib/dates'
 import type {
@@ -30,6 +34,7 @@ export function VehicleCard({
   exchangeMode,
   visitedAt,
   isLastVisited,
+  webVisibility,
   onOpenDetail,
 }: {
   vehicle: Vehicle
@@ -42,6 +47,13 @@ export function VehicleCard({
   visitedAt: number | null
   /** Si esta es la card del "último visto" del kind `vehicle`. Lo baja el listado. */
   isLastVisited?: boolean
+  /**
+   * Estado de vitrina web, resuelto por el listado (`usaWebVisibility`). En
+   * USA casi todos los vehículos nacen con `is_public = true` y aun así no se
+   * ven, porque su fase no es vitrina: el badge existe para que eso no sea un
+   * misterio desde la grilla.
+   */
+  webVisibility?: WebVisibility | undefined
   onOpenDetail: () => void
 }) {
   const visited = visitedAt != null
@@ -127,6 +139,15 @@ export function VehicleCard({
               <StatePill name={st?.name ?? null} color={st?.color} />
             </div>
           </div>
+
+          {webVisibility && (
+            <div>
+              <PublishedBadge
+                visibility={webVisibility}
+                className="!text-[0.65rem]"
+              />
+            </div>
+          )}
 
           <div className="flex flex-1 items-end justify-between gap-2">
             <div className="flex min-w-0 flex-col gap-0.5">

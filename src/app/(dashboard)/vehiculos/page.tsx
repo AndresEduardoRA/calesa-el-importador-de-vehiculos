@@ -34,6 +34,7 @@ import {
   isOfficeStatus,
   type OfficeStatus,
 } from '@/features/catalogo/types'
+import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-showcase'
 import { isQuotingReady } from '@/features/cotizaciones/queries/new-quote'
 import { getOfficeVehicleQuoteFlags } from '@/features/cotizaciones/queries/sold-vehicles'
 import { officeVehicleDeleteGate } from '@/features/catalogo/lib/office-delete-gate'
@@ -65,9 +66,10 @@ export default async function VehiculosPage({
   const quoteReady = await isQuotingReady()
 
   if (origen === 'china') {
-    const [categories, filterOptions] = await Promise.all([
+    const [categories, filterOptions, showcase] = await Promise.all([
       getCatalogCategories(),
       getCatalogFilterOptions(),
+      getWebShowcaseSwitches(),
     ])
     const filters = parseChinaFilters(sp)
     return (
@@ -90,6 +92,7 @@ export default async function VehiculosPage({
             {...filters}
             canManage={canManage}
             quoteReady={quoteReady}
+            showChina={showcase.showChina}
           />
         </FilterShell>
       </div>
@@ -103,12 +106,15 @@ export default async function VehiculosPage({
       : undefined
 
     // Admin/owner ven también las fichas despublicadas: son quienes las publican.
-    const { rows, total } = await getOfficeVehicles({
-      q,
-      ...(status ? { status } : {}),
-      page,
-      includeInactive: canManage,
-    })
+    const [{ rows, total }, showcase] = await Promise.all([
+      getOfficeVehicles({
+        q,
+        ...(status ? { status } : {}),
+        page,
+        includeInactive: canManage,
+      }),
+      getWebShowcaseSwitches(),
+    ])
 
     // Solo quien ve el botón Eliminar necesita saber si está bloqueado —
     // acotado a los ids de esta página (nunca a todo el catálogo).
@@ -141,6 +147,7 @@ export default async function VehiculosPage({
             canManage={canManage}
             quoteReady={quoteReady}
             deleteBlockedIds={deleteBlockedIds}
+            showOffice={showcase.showOffice}
           />
           <PaginationBar
             page={page}
@@ -168,9 +175,11 @@ export default async function VehiculosPage({
       exchangeMode,
     },
     filterOptions,
+    showcase,
   ] = await Promise.all([
     getVehiclesListData({ searchParams: sp, page }),
     getVehicleFilterOptions(),
+    getWebShowcaseSwitches(),
   ])
 
   return (
@@ -210,6 +219,7 @@ export default async function VehiculosPage({
               currentUserId={profile.id}
               currentUserRole={role}
               quoteReady={quoteReady}
+              showUsa={showcase.showUsa}
             />
             <PaginationBar
               page={page}
