@@ -2,13 +2,13 @@
 
 import { useRef, useState } from 'react'
 import Link from 'next/link'
-import { Bell, Check, BellOff, BellRing } from 'lucide-react'
+import { Bell, Check } from 'lucide-react'
 import { notificationTypeLabel, relativeTime } from '@/lib/utils'
-import { usePushSubscription } from '@/hooks/use-push-subscription'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import { useNotificationsContext } from './notifications-provider'
 import { useWebContactRequests } from '../hooks/use-web-contact-requests'
 import { WebContactActions } from './web-contact-actions'
+import { PushStatus } from './push-status'
 
 export function NotificationsBell() {
   // El estado vive en `NotificationsProvider` (layout) para compartirlo con el
@@ -17,7 +17,6 @@ export function NotificationsBell() {
   const webContact = useWebContactRequests(items)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  const push = usePushSubscription()
 
   useClickOutside(ref, () => setOpen(false))
 
@@ -40,56 +39,16 @@ export function NotificationsBell() {
         <div className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded border border-(--color-line-strong) bg-(--color-surface) shadow-xl">
           <div className="flex items-center justify-between border-b border-(--color-line) px-4 py-2.5">
             <span className="text-sm font-semibold">Notificaciones</span>
-            <div className="flex items-center gap-2">
-              {/* Push toggle. Si el navegador no soporta push no se muestra,
-                  pero si falta el service worker sí: aparece deshabilitado con
-                  el motivo en el `title`, en vez de desaparecer sin más. */}
-              {(push.state !== 'unsupported' || push.error) && (
-                <button
-                  onClick={
-                    push.state === 'subscribed'
-                      ? push.unsubscribe
-                      : push.subscribe
-                  }
-                  disabled={
-                    push.state === 'loading' ||
-                    push.state === 'denied' ||
-                    push.state === 'unsupported'
-                  }
-                  title={
-                    push.error
-                      ? push.error
-                      : push.state === 'subscribed'
-                        ? 'Desactivar notificaciones push'
-                        : push.state === 'denied'
-                          ? 'Permiso denegado en el navegador'
-                          : 'Activar notificaciones push'
-                  }
-                  className={`flex items-center gap-1 text-xs transition-colors ${
-                    push.state === 'subscribed'
-                      ? 'text-(--color-copper) hover:text-(--color-ink-soft)'
-                      : push.state === 'denied'
-                        ? 'cursor-not-allowed text-(--color-ink-faint)'
-                        : 'text-(--color-ink-faint) hover:text-(--color-copper)'
-                  }`}
-                >
-                  {push.state === 'subscribed' ? (
-                    <BellRing size={13} />
-                  ) : (
-                    <BellOff size={13} />
-                  )}
-                </button>
-              )}
-              {unread > 0 && (
-                <button
-                  onClick={markAll}
-                  className="flex items-center gap-1 text-xs text-(--color-copper) hover:underline"
-                >
-                  <Check size={13} /> Marcar todo
-                </button>
-              )}
-            </div>
+            {unread > 0 && (
+              <button
+                onClick={markAll}
+                className="flex items-center gap-1 text-xs text-(--color-copper) hover:underline"
+              >
+                <Check size={13} /> Marcar todo
+              </button>
+            )}
           </div>
+          <PushStatus />
           <div className="max-h-96 overflow-y-auto">
             {items.length === 0 ? (
               <p className="px-4 py-8 text-center text-sm text-(--color-ink-faint)">

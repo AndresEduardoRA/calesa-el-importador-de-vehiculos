@@ -2,8 +2,23 @@
 
 import { useEffect, useState, useCallback } from 'react'
 
+/**
+ * Seis estados excluyentes entre sí, cada uno con su propio texto en
+ * `push-status.tsx` — no hay un séptimo "no sé": todo lo que puede pasarle a
+ * un usuario real (navegador sin soporte, iPhone sin instalar como PWA,
+ * permiso sin pedir, permiso denegado, activo, error al suscribirse) tiene
+ * que caer en uno de estos, nunca quedar mudo en un `title`.
+ */
 type PushState =
-  'unsupported' | 'denied' | 'unsubscribed' | 'subscribed' | 'loading'
+  | 'unsupported'
+  | 'ios-unsupported'
+  | 'denied'
+  | 'unsubscribed'
+  | 'subscribed'
+  | 'error'
+  | 'loading'
+
+type TestState = 'idle' | 'sending' | 'sent' | 'error'
 
 function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
@@ -14,6 +29,23 @@ function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
     arr[i] = raw.charCodeAt(i)
   }
   return arr.buffer
+}
+
+/**
+ * iPadOS se anuncia como Mac en el UA salvo por `maxTouchPoints`. Sin ese
+ * chequeo un iPad quedaría clasificado como "navegador de escritorio sin
+ * soporte" en vez de "iPadOS sin la PWA instalada", que es el mensaje
+ * correcto y accionable.
+ */
+export function isIOS(): boolean {
+  if (typeof navigator === 'undefined') {
+    return false
+  }
+  const ua = navigator.userAgent
+  return (
+    /iPad|iPhone|iPod/.test(ua) ||
+    (ua.includes('Macintosh') && navigator.maxTouchPoints > 1)
+  )
 }
 
 /**
@@ -32,18 +64,20 @@ function swReady(timeoutMs = 5000): Promise<ServiceWorkerRegistration | null> {
 }
 
 const NO_SW =
-  'No hay service worker registrado (revisa NEXT_PUBLIC_ENABLE_SW en el hosting).'
+  'No se encontró el service worker activo. Recargá la página e intentá de nuevo; si persiste, es un problema del lado del servidor.'
 
 export function usePushSubscription() {
   const [state, setState] = useState<PushState>('loading')
   const [error, setError] = useState<string | null>(null)
+  const [testState, setTestState] = useState<TestState>('idle')
+  const [testMessage, setTestMessage] = useState<string | null>(null)
 
   useEffect(() => {
     // Detección de soporte del navegador al montar: no hay prop de la que
     // derivar este estado (SSR no tiene navigator/Notification/PushManager).
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setState('unsupported')
+      setState(isIOS() ? 'ios-unsupported' : 'unsupported')
       return
     }
     if (Notification.permission === 'denied') {
@@ -52,7 +86,7 @@ export function usePushSubscription() {
     }
     swReady().then((reg) => {
       if (!reg) {
-        setState('unsupported')
+        setState('error')
         setError(NO_SW)
         return
       }
@@ -68,6 +102,8 @@ export function usePushSubscription() {
     }
     setState('loading')
     setError(null)
+    setTestState('idle')
+    setTestMessage(null)
     try {
       const permission = await Notification.requestPermission()
       if (permission !== 'granted') {
@@ -108,7 +144,7 @@ export function usePushSubscription() {
       setState('subscribed')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo activar el push.')
-      setState('unsubscribed')
+      setState('error')
     }
   }, [])
 
@@ -118,6 +154,8 @@ export function usePushSubscription() {
     }
     setState('loading')
     setError(null)
+    setTestState('idle')
+    setTestMessage(null)
     try {
       const reg = await swReady()
       const sub = await reg?.pushManager.getSubscription()
@@ -137,5 +175,50 @@ export function usePushSubscription() {
     }
   }, [])
 
-  return { state, error, subscribe, unsubscribe }
+  /**
+   * Recorre el camino real (POST autenticado → `web-push` → teléfono) en vez
+   * de simular. Es la única forma de confirmar que quedó andando sin esperar
+   * a que ocurra un evento real en la app.
+   */
+  const sendTest = useCallback(async () => {
+    setTestState('sending')
+    setTestMessage(null)
+    try {
+      const res = await fetch('/api/push/test', { method: 'POST' })
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string
+        sent?: number
+        failed?: number
+      }
+      if (!res.ok) {
+        setTestMessage(
+          res.status === 404
+            ? 'El navegador dice que están activadas, pero el servidor no tiene ninguna suscripción guardada para tu usuario. Desactivá y volvé a activarlas.'
+            : (json.error ?? `No se pudo enviar (${res.status}).`),
+        )
+        setTestState('error')
+        return
+      }
+      const sent = json.sent ?? 0
+      setTestMessage(
+        sent > 0
+          ? `Enviada a ${sent} dispositivo${sent === 1 ? '' : 's'}. Si no te llegó en unos segundos, revisá que las notificaciones del navegador estén permitidas en el sistema operativo.`
+          : 'El servidor no pudo entregarla a ningún dispositivo.',
+      )
+      setTestState(sent > 0 ? 'sent' : 'error')
+    } catch {
+      setTestMessage('No se pudo conectar con el servidor.')
+      setTestState('error')
+    }
+  }, [])
+
+  return {
+    state,
+    error,
+    subscribe,
+    unsubscribe,
+    sendTest,
+    testState,
+    testMessage,
+  }
 }

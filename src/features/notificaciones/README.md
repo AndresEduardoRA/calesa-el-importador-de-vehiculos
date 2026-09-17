@@ -23,6 +23,7 @@ notificaciones/
     ├── notifications-provider.tsx    # NotificationsProvider + useNotificationsContext (montado en el layout)
     ├── notification-list.tsx         # NotificationList: listado completo de la página
     ├── notifications-bell.tsx        # NotificationsBell: campanita del topbar (presentación pura)
+    ├── push-status.tsx               # PushStatus: estado legible de push + prueba, en la campanita
     ├── web-contact-actions.tsx       # WebContactActions: botón «Contacté» + vincular a lead, por notificación
     └── link-web-contact-lead-modal.tsx # LinkWebContactLeadModal: LeadCombobox + linkWebContactToLead
 ```
@@ -72,8 +73,9 @@ solicitud ya fue reasignada a otro asesor, esa consulta devuelve cero filas
   botón "marcar todas" y "marcar leída" por ítem; agrupa el link de destino
   según `ref_table` (`vehicles`/`leads`/`events`).
 - **`notifications-bell.tsx` (`NotificationsBell`)** — dropdown del topbar:
-  últimas 15 notificaciones + contador de no leídas + toggle de
-  notificaciones push.
+  últimas 15 notificaciones + contador de no leídas + `PushStatus`.
+- **`push-status.tsx` (`PushStatus`)** — panel de estado de push (ver sección
+  dedicada más abajo). Presentación pura sobre `usePushSubscription`.
 - **`hooks/use-notifications-bell.ts`** — toda la lógica de datos (fetch,
   realtime, marcar leídas). Se consume **solo** desde `NotificationsProvider`;
   ningún componente lo llama directamente, o habría fetches y canales
@@ -91,8 +93,8 @@ solicitud ya fue reasignada a otro asesor, esa consulta devuelve cero filas
 
 ## Dependencias
 
-- **`@/hooks/use-push-subscription`** (`usePushSubscription`) — toggle de
-  push notifications, usado solo en `notifications-bell.tsx`.
+- **`@/hooks/use-push-subscription`** (`usePushSubscription`, `isIOS`) —
+  estado + acciones de push notifications, usado solo en `push-status.tsx`.
 - **`@/components/ui`** — `PageHeader`, `PaginationBar`, `Modal`, `Field`.
 - **`@/features/leads/components/lead-combobox`** (`LeadCombobox`) — usado
   desde `link-web-contact-lead-modal.tsx` para elegir el lead a vincular;
@@ -113,12 +115,29 @@ suscripciones muertas (410). El alta/baja de suscripción vive en
 —`public/sw.js` en desarrollo, `/api/sw` en producción vía rewrite— maneja
 `push` y `notificationclick`. **Ambos deben mantenerse equivalentes.**
 
+`/api/push/test` es un tercer endpoint, aparte del webhook real: autenticado
+por sesión (no por `x-push-secret`), le manda al propio usuario una push de
+prueba a todas sus suscripciones. Existe para que alguien pueda confirmar que
+le llega sin esperar a que ocurra un evento real — antes de esto, esa
+confirmación no existía (ver `docs/diagnostico-push.md`).
+
 Requisitos de entorno: `NEXT_PUBLIC_ENABLE_SW=true` (sin él nadie registra el
 SW y el push es inalcanzable), `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (se inlinea en
 build → cambiarla exige redeploy), `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
 `PUSH_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, y la tabla `notifications`
 publicada en `supabase_realtime` (si no, el canal se suscribe pero nunca
 recibe).
+
+**Estado visible en la campanita** (`components/push-status.tsx`,
+`hooks/use-push-subscription.ts`): seis estados excluyentes, cada uno con su
+propio texto renderizado en el panel (nunca en un `title` — en un teléfono no
+hay hover) — navegador sin soporte, iOS/Safari sin la PWA instalada (con los
+pasos para instalarla), permiso todavía no pedido, permiso denegado (texto
+distinto en iOS vs. el resto, según dónde se revierte), suscripción activa
+(con el botón de prueba) y error al suscribirse. El caso de iPhone sin
+instalar se detecta con `isIOS()` (UA sniffing) combinado con la ausencia de
+`PushManager` — Safari no lo expone fuera de una PWA agregada a la pantalla
+de inicio, así que no hace falta comprobar el modo standalone por separado.
 
 ## Puntos de extensión
 
