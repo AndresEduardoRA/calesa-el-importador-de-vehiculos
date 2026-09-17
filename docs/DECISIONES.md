@@ -4550,3 +4550,57 @@ la de Oficina rotulaban `is_active` como «Publicado» / «Sin publicar». Eso e
 el catálogo **interno** (si el vehículo se ofrece al cotizar). Ahora dicen
 «Activo en el catálogo» / «Inactivo», y «publicado» queda reservado para
 `is_public`.
+
+## 2026-09-17 — Una ruta que llama una máquina no puede vivir detrás del gate de sesión: el webhook de push nunca corrió
+
+**Problema**: las push notifications nunca llegaron a nadie, desde que se
+implementaron (`95835f61`, 2026-06-17). El diagnóstico completo, con las
+mediciones, está en [`docs/diagnostico-push.md`](diagnostico-push.md); acá
+queda lo que restringe el código de acá en adelante.
+
+`notify_push_webhook()` hace `net.http_post` a `/api/push/webhook`. Esa ruta
+—como toda ruta que no esté en `PUBLIC_PATHS` de
+`src/lib/supabase/session.ts`— pasa por el gate de sesión de `src/proxy.ts`,
+y `pg_net` llega **sin cookies**: para el gate es un anónimo, así que lo
+redirige a `/auth/login`. El handler del webhook **no se ejecutó nunca, ni una
+vez**. Verificado con `curl` contra producción: `307` con
+`location: /auth/login?next=%2Fapi%2Fpush%2Fwebhook`.
+
+**La regla**: **toda ruta cuyo llamante es una máquina** (webhook de la base,
+cron externo, health check, callback de un tercero) **va en `PUBLIC_PATHS` y
+se autentica con su propio secreto, y ese secreto es obligatorio**. El gate de
+sesión protege personas con cookies; no sabe distinguir "no autenticado" de
+"autenticado de otra forma". Hoy `PUBLIC_PATHS` no tiene ninguna ruta de
+`/api/`: la primera que entre tiene que entrar con su guardia propia en la
+misma línea, no después.
+
+Lo segundo no es opcional. `webhook/route.ts` valida con
+`if (secret && req.headers.get('x-push-secret') !== secret)`: si
+`PUSH_WEBHOOK_SECRET` no está en el entorno, `secret` es `undefined` y **la
+ruta acepta a cualquiera**. Mientras el gate la tapaba, eso era invisible; al
+sacarla del gate pasa a ser un endpoint público que dispara pushes. Sin
+secreto cargado, la ruta tiene que negarse a procesar.
+
+**Por qué no se excluye `/api/` entero del `matcher`**: `/api/logistica/*`,
+`/api/share/*` y `/api/build-id` sí dependen del gate. La exclusión es por
+ruta, explícita, no por prefijo.
+
+**Dos trampas de diagnóstico que costaron tres meses, y que van a repetirse**:
+
+1. **Un `200` en `net._http_response` no prueba que el webhook haya corrido.**
+   El gate responde `307` (no `401`), `pg_net` sigue redirects, `/auth/login`
+   es una página que contesta `200` a un `POST`, y lo que queda guardado es
+   `status_code = 200` con el HTML del login. Al auditar `net._http_response`
+   hay que mirar el **cuerpo y el `content_type`**: un `text/html` desde un
+   endpoint que solo devuelve JSON es un fallo, aunque el código sea 200.
+2. **Buscar `src/middleware.ts` para descartar que haya middleware da un falso
+   negativo.** Next.js 16 renombró `middleware.ts` a **`proxy.ts`**, y este
+   repo ya está en el nombre nuevo (`src/proxy.ts`). El archivo no existe; el
+   middleware sí.
+
+**Lo que no se decidió acá**: por qué `push_subscriptions` tiene 0 filas. Es
+una falla **independiente** y anterior —sin suscripciones no hay a quién
+enviarle, aunque el webhook corriera— y quedó acotada, no cerrada, en el
+diagnóstico. Lo que sí quedó medido es que **no** es `NEXT_PUBLIC_ENABLE_SW`
+(está en `'true'` en el build de producción, verificado en el JavaScript
+servido) ni la RLS de la tabla.
