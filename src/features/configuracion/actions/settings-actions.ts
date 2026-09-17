@@ -16,7 +16,20 @@ import {
   validateWebSettingsInput,
   type WebSettingsInput,
 } from '@/features/configuracion/lib/web-settings-validation'
+import {
+  recalculatePublicPricesAfterFormulaPublish,
+  recalculatePublicPricesAfterRateChange,
+} from '@/features/cotizaciones/public-price-actions'
 import type { ImportSource } from '@/types/database'
+
+/** Las dos claves de `RATE_KEYS` que de verdad alimentan el motor de precio
+ * público — `quote_unified_dollar` no entra en `computeQuote`/`computeChinaQuote`
+ * (`QuoteRates` sólo tiene `blue_dollar`/`official_dollar`), así que moverla
+ * sola no es uno de los tres momentos del §5.2. */
+const PUBLIC_PRICE_RATE_KEYS = new Set([
+  'quote_official_dollar',
+  'quote_blue_dollar',
+])
 
 /** «flete: 900 → 950, desde el cotizador» — el `note` que exige publicar. */
 function autoNote(key: string, before: unknown, after: QuoteSettingValue) {
@@ -73,6 +86,9 @@ export async function updateQuoteSetting(
     if (error) {
       return { error: error.message }
     }
+    if (PUBLIC_PRICE_RATE_KEYS.has(key)) {
+      await recalculatePublicPricesAfterRateChange()
+    }
     return { ok: true }
   }
 
@@ -127,6 +143,7 @@ export async function updateQuoteSetting(
   if (publishError) {
     return { error: publishError.message }
   }
+  await recalculatePublicPricesAfterFormulaPublish(source)
   return { ok: true }
 }
 
@@ -164,6 +181,17 @@ export async function updateDollarRates(formData: FormData) {
   if (error) {
     return { error: error.message }
   }
+
+  // Momento 2 de docs/precio-publico.md §5.2: mover el TC recalcula USA y
+  // China en una action aparte, NO en la misma transacción que
+  // `update_quote_constants` (evitar tocar de nuevo esa función — historial de
+  // regresiones por copia/pega, ver `20260916160000_fix_update_quote_constants_stale_columns.sql`).
+  // La ventana entre el UPDATE y este recálculo no es cero, pero el precio
+  // público no lo lee ninguna vista todavía: el costo real es cuando se
+  // conecte `web.vehiculos_*` con el sello del §5.3, y ahí la falla es seria y
+  // visible (el sitio muestra "sin precio"), no un número viejo.
+  await recalculatePublicPricesAfterRateChange()
+
   // El tipo de cambio lo lee el layout de `(dashboard)` para el topbar, así que
   // el dato vive en todas las rutas del grupo, no en una página.
   revalidatePath('/', 'layout')
@@ -337,6 +365,11 @@ export async function updateWebSettings(formData: FormData) {
   // ausentes): el `Switch` de la pantalla es controlado y emite su valor por
   // un `input` oculto, siempre presente, con `"true"`/`"false"`.
   const flag = (key: string) => formData.get(key) === 'true'
+  // A diferencia de los interruptores, estos SÍ son inputs numéricos nativos:
+  // `Number('')` da `0`, que ya cae dentro del rango válido — así que un campo
+  // vacío no revienta acá, lo agarra `validateWebSettingsInput` si hiciera
+  // falta rechazarlo (no hace falta: 0 es una holgura válida, sólo inusual).
+  const numberField = (key: string) => Number(formData.get(key))
   const input: WebSettingsInput = {
     site_name: text('site_name'),
     whatsapp_fallback: text('whatsapp_fallback'),
@@ -351,6 +384,9 @@ export async function updateWebSettings(formData: FormData) {
     show_china: flag('show_china'),
     show_office: flag('show_office'),
     show_prices_bob: flag('show_prices_bob'),
+    price_range_slack_usa: numberField('price_range_slack_usa'),
+    price_range_slack_china: numberField('price_range_slack_china'),
+    price_range_slack_office: numberField('price_range_slack_office'),
   }
 
   const result = validateWebSettingsInput(input, current.whatsapp_fallback)

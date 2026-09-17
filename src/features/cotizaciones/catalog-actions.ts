@@ -9,6 +9,7 @@ import {
 } from '@/features/cotizaciones/lib/catalog-images'
 import { getCatalogVehicleQuoteFlags } from '@/features/cotizaciones/queries/sold-vehicles'
 import { chinaCatalogVehicleDeleteGate } from '@/features/cotizaciones/lib/china-catalog-delete-gate'
+import { recalculateChinaVehiclePublicPrice } from '@/features/cotizaciones/public-price-actions'
 import type { CatalogFuelType, TablesInsert } from '@/types/database'
 
 const CATALOGO_PATH = '/vehiculos'
@@ -212,6 +213,7 @@ export async function createVehicle(payload: VehiclePayload) {
   if (error) {
     return { error: error.message }
   }
+  await recalculateChinaVehiclePublicPrice(data.id)
   return { ok: true, id: data.id }
 }
 
@@ -246,6 +248,7 @@ export async function updateVehicle(
         'El vehículo pudo haber sido eliminado. Cerrá el detalle e intentá de nuevo.',
     }
   }
+  await recalculateChinaVehiclePublicPrice(id)
   return { ok: true }
 }
 

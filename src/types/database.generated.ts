@@ -390,8 +390,14 @@ export type Database = {
           model: string | null
           note: string | null
           public_highlight: boolean
+          public_price_at: string | null
+          public_price_blue: number | null
+          public_price_from_usd: number | null
           public_price_note: string | null
+          public_price_official: number | null
+          public_price_to_usd: number | null
           public_price_usd: number | null
+          public_price_version_id: string | null
           public_slug: string | null
           purchase_price_china: number | null
           qty_per_40hq: number | null
@@ -422,8 +428,14 @@ export type Database = {
           model?: string | null
           note?: string | null
           public_highlight?: boolean
+          public_price_at?: string | null
+          public_price_blue?: number | null
+          public_price_from_usd?: number | null
           public_price_note?: string | null
+          public_price_official?: number | null
+          public_price_to_usd?: number | null
           public_price_usd?: number | null
+          public_price_version_id?: string | null
           public_slug?: string | null
           purchase_price_china?: number | null
           qty_per_40hq?: number | null
@@ -454,8 +466,14 @@ export type Database = {
           model?: string | null
           note?: string | null
           public_highlight?: boolean
+          public_price_at?: string | null
+          public_price_blue?: number | null
+          public_price_from_usd?: number | null
           public_price_note?: string | null
+          public_price_official?: number | null
+          public_price_to_usd?: number | null
           public_price_usd?: number | null
+          public_price_version_id?: string | null
           public_slug?: string | null
           purchase_price_china?: number | null
           qty_per_40hq?: number | null
@@ -478,6 +496,13 @@ export type Database = {
             columns: ['created_by']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'catalog_vehicles_public_price_version_id_fkey'
+            columns: ['public_price_version_id']
+            isOneToOne: false
+            referencedRelation: 'quote_formula_versions'
             referencedColumns: ['id']
           },
           {
@@ -2091,6 +2116,12 @@ export type Database = {
           price_bob: number | null
           price_usd: number | null
           public_highlight: boolean
+          public_price_at: string | null
+          public_price_blue: number | null
+          public_price_from_usd: number | null
+          public_price_official: number | null
+          public_price_to_usd: number | null
+          public_price_version_id: string | null
           public_slug: string | null
           published_at: string | null
           reserved_for_lead_id: string | null
@@ -2135,6 +2166,12 @@ export type Database = {
           price_bob?: number | null
           price_usd?: number | null
           public_highlight?: boolean
+          public_price_at?: string | null
+          public_price_blue?: number | null
+          public_price_from_usd?: number | null
+          public_price_official?: number | null
+          public_price_to_usd?: number | null
+          public_price_version_id?: string | null
           public_slug?: string | null
           published_at?: string | null
           reserved_for_lead_id?: string | null
@@ -2179,6 +2216,12 @@ export type Database = {
           price_bob?: number | null
           price_usd?: number | null
           public_highlight?: boolean
+          public_price_at?: string | null
+          public_price_blue?: number | null
+          public_price_from_usd?: number | null
+          public_price_official?: number | null
+          public_price_to_usd?: number | null
+          public_price_version_id?: string | null
           public_slug?: string | null
           published_at?: string | null
           reserved_for_lead_id?: string | null
@@ -2200,6 +2243,13 @@ export type Database = {
             columns: ['created_by']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'office_vehicles_public_price_version_id_fkey'
+            columns: ['public_price_version_id']
+            isOneToOne: false
+            referencedRelation: 'quote_formula_versions'
             referencedColumns: ['id']
           },
           {
@@ -5387,8 +5437,14 @@ export type Database = {
           port_id: string | null
           primary_damage: string | null
           public_highlight: boolean
+          public_price_at: string | null
+          public_price_blue: number | null
+          public_price_from_usd: number | null
           public_price_note: string | null
+          public_price_official: number | null
+          public_price_to_usd: number | null
           public_price_usd: number | null
+          public_price_version_id: string | null
           public_slug: string | null
           run_and_drive: boolean | null
           sale_flags: string[]
@@ -5445,8 +5501,14 @@ export type Database = {
           port_id?: string | null
           primary_damage?: string | null
           public_highlight?: boolean
+          public_price_at?: string | null
+          public_price_blue?: number | null
+          public_price_from_usd?: number | null
           public_price_note?: string | null
+          public_price_official?: number | null
+          public_price_to_usd?: number | null
           public_price_usd?: number | null
+          public_price_version_id?: string | null
           public_slug?: string | null
           run_and_drive?: boolean | null
           sale_flags?: string[]
@@ -5503,8 +5565,14 @@ export type Database = {
           port_id?: string | null
           primary_damage?: string | null
           public_highlight?: boolean
+          public_price_at?: string | null
+          public_price_blue?: number | null
+          public_price_from_usd?: number | null
           public_price_note?: string | null
+          public_price_official?: number | null
+          public_price_to_usd?: number | null
           public_price_usd?: number | null
+          public_price_version_id?: string | null
           public_slug?: string | null
           run_and_drive?: boolean | null
           sale_flags?: string[]
@@ -5582,6 +5650,13 @@ export type Database = {
             columns: ['port_id']
             isOneToOne: false
             referencedRelation: 'ports'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_public_price_version_id_fkey'
+            columns: ['public_price_version_id']
+            isOneToOne: false
+            referencedRelation: 'quote_formula_versions'
             referencedColumns: ['id']
           },
           {
@@ -6026,6 +6101,9 @@ export type Database = {
           office_address: string | null
           office_city: string | null
           office_hours: string | null
+          price_range_slack_china: number
+          price_range_slack_office: number
+          price_range_slack_usa: number
           queue_enabled: boolean
           show_china: boolean
           show_office: boolean
@@ -6049,6 +6127,9 @@ export type Database = {
           office_address?: string | null
           office_city?: string | null
           office_hours?: string | null
+          price_range_slack_china?: number
+          price_range_slack_office?: number
+          price_range_slack_usa?: number
           queue_enabled?: boolean
           show_china?: boolean
           show_office?: boolean
@@ -6072,6 +6153,9 @@ export type Database = {
           office_address?: string | null
           office_city?: string | null
           office_hours?: string | null
+          price_range_slack_china?: number
+          price_range_slack_office?: number
+          price_range_slack_usa?: number
           queue_enabled?: boolean
           show_china?: boolean
           show_office?: boolean

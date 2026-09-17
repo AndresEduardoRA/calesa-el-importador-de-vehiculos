@@ -15,6 +15,7 @@ import {
   type OfficeCondition,
   type OfficeStatus,
 } from '@/features/catalogo/types'
+import { recalculateOfficeVehiclePublicPrice } from '@/features/cotizaciones/public-price-actions'
 import type { CatalogFuelType, TransmissionType } from '@/types/database'
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>
@@ -238,6 +239,7 @@ export async function createOfficeVehicle(input: OfficeVehiclePayload) {
     return { error: error.message }
   }
 
+  await recalculateOfficeVehiclePublicPrice(data.id)
   revalidatePath(CATALOGO_PATH)
   return { ok: true, id: data.id }
 }
@@ -273,6 +275,7 @@ export async function updateOfficeVehicle(
     return { error: error.message }
   }
 
+  await recalculateOfficeVehiclePublicPrice(id)
   revalidatePath(CATALOGO_PATH)
   return { ok: true }
 }
@@ -324,6 +327,7 @@ export async function updateOfficeVehiclePrice(
     }
   }
 
+  await recalculateOfficeVehiclePublicPrice(id)
   revalidatePath(CATALOGO_PATH)
   return { ok: true }
 }

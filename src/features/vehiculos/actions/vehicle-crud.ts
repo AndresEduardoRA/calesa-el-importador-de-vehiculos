@@ -8,6 +8,7 @@ import {
   normalizedVinOrNull,
 } from '@/features/vehiculos/lib/duplicate-detection'
 import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
+import { recalculateUsaVehiclePublicPrice } from '@/features/cotizaciones/public-price-actions'
 import type { Vehicle, AuctionPlatform } from '@/types/database'
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -358,6 +359,7 @@ export async function updateVehicleFromForm(
         'Este vehículo fue eliminado del inventario y ya no se puede actualizar.',
     }
   }
+  await recalculateUsaVehiclePublicPrice(id)
   revalidatePath(`/vehiculos/usa/${id}`)
   // El listado también: ahora que nadie navega, la fila detrás del drawer
   // tiene que reflejar el cambio.
@@ -461,5 +463,6 @@ export async function createVehicleFromForm(
     }
     return { error: error.message }
   }
+  await recalculateUsaVehiclePublicPrice(data.id)
   return { id: data.id }
 }

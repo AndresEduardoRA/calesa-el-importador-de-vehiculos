@@ -22,6 +22,10 @@ function makeInput(
     show_china: true,
     show_office: true,
     show_prices_bob: true,
+    // Mismo default que la base: `NOT NULL DEFAULT 0.15` en las 3 columnas.
+    price_range_slack_usa: 0.15,
+    price_range_slack_china: 0.15,
+    price_range_slack_office: 0.15,
     ...overrides,
   }
 }
@@ -160,6 +164,9 @@ describe('validateWebSettingsInput', () => {
         show_china: true,
         show_office: true,
         show_prices_bob: true,
+        price_range_slack_usa: 0.15,
+        price_range_slack_china: 0.15,
+        price_range_slack_office: 0.15,
       })
     }
   })
@@ -193,6 +200,49 @@ describe('validateWebSettingsInput', () => {
       expect(result.data.show_china).toBe(false)
       expect(result.data.show_office).toBe(false)
       expect(result.data.show_prices_bob).toBe(false)
+    }
+  })
+
+  it('acepta los bordes 0 y 1 de la holgura', () => {
+    const result = validateWebSettingsInput(
+      makeInput({
+        price_range_slack_usa: 0,
+        price_range_slack_china: 1,
+        price_range_slack_office: 0.5,
+      }),
+      null,
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.price_range_slack_usa).toBe(0)
+      expect(result.data.price_range_slack_china).toBe(1)
+      expect(result.data.price_range_slack_office).toBe(0.5)
+    }
+  })
+
+  it('rechaza una holgura fuera de [0, 1], por origen', () => {
+    const result = validateWebSettingsInput(
+      makeInput({ price_range_slack_usa: 1.5, price_range_slack_china: -0.1 }),
+      null,
+    )
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.errors.join(' ')).toMatch(/holgura de USA/)
+      expect(result.errors.join(' ')).toMatch(/holgura de China/)
+    }
+  })
+
+  it('rechaza una holgura no numérica', () => {
+    const result = validateWebSettingsInput(
+      makeInput({ price_range_slack_office: NaN }),
+      null,
+    )
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.errors.join(' ')).toMatch(/holgura de Oficina/)
     }
   })
 

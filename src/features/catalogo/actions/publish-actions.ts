@@ -3,6 +3,10 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { checkAdminOrOwner } from '@/features/auth/lib/auth'
+import {
+  recalculateChinaVehiclePublicPrice,
+  recalculateOfficeVehiclePublicPrice,
+} from '@/features/cotizaciones/public-price-actions'
 import type { PublishResult } from '@/components/ui/publish-to-web/types'
 
 /**
@@ -109,6 +113,7 @@ export async function setCatalogVehiclePublishing(
     return { error: RLS_REJECTED }
   }
 
+  await recalculateChinaVehiclePublicPrice(id)
   revalidatePath(CATALOGO_PATH)
   revalidatePath(`/vehiculos/china/${id}`)
   return { ok: true }
@@ -149,6 +154,7 @@ export async function setOfficeVehiclePublishing(
     return { error: RLS_REJECTED }
   }
 
+  await recalculateOfficeVehiclePublicPrice(id)
   revalidatePath(CATALOGO_PATH)
   revalidatePath(`/vehiculos/oficina/${id}`)
   return { ok: true }

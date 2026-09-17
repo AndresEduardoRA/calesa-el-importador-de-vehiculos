@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { checkAdminOrOwner } from '@/features/auth/lib/auth'
 import { validateFormulaParams } from '@/features/configuracion/lib/quote-formula'
+import { recalculatePublicPricesAfterFormulaPublish } from '@/features/cotizaciones/public-price-actions'
 import type { ImportSource } from '@/types/database'
 
 // ── Escritura de quote_formula_versions, desde /cotizaciones/formulas ──────
@@ -114,6 +115,13 @@ export async function publishFormulaDraft(
   if (error) {
     return { error: error.message }
   }
+
+  // La RPC devuelve la fila completa ya publicada: `import_source` dice qué
+  // origen recalcular, sin una segunda consulta. Ver
+  // `public-price-actions.ts` — momento 1 de docs/precio-publico.md §5.2.
+  await recalculatePublicPricesAfterFormulaPublish(
+    data.import_source as ImportSource,
+  )
 
   revalidateFormulas()
   return { ok: true, version: data.version ?? 0 }

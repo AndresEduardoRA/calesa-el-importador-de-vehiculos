@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { checkAdminOrOwner } from '@/features/auth/lib/auth'
+import { recalculateUsaVehiclePublicPrice } from '@/features/cotizaciones/public-price-actions'
 import type { PublishResult } from '@/components/ui/publish-to-web/types'
 
 /**
@@ -69,6 +70,7 @@ export async function setVehiclePublishing(
     }
   }
 
+  await recalculateUsaVehiclePublicPrice(id)
   revalidatePath('/vehiculos')
   revalidatePath(`/vehiculos/usa/${id}`)
   return { ok: true }

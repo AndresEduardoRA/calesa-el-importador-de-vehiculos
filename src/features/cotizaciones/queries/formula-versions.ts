@@ -103,6 +103,31 @@ export async function getPublishedFormulaVersions(): Promise<PublishedFormulas |
 }
 
 /**
+ * La versión PUBLICADA de un solo origen, o `null` si no hay una o está
+ * incompleta.
+ *
+ * A diferencia de `getPublishedFormulaVersions()` (las tres a la vez), esta NO
+ * falla si a otro origen le falta la suya — la usa el recálculo de precio
+ * público (`public-price-actions.ts`), donde justamente uno de los tres casos
+ * a soportar es "no hay versión publicada para ESTE origen" sin que eso tumbe
+ * a los otros dos (docs/precio-publico.md §6: en producción `office` no tiene
+ * ninguna, y eso no puede dejar a USA/China sin precio).
+ */
+export async function getPublishedFormulaVersion<S extends ImportSource>(
+  source: S,
+): Promise<FormulaVersionOf<S> | null> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('quote_formula_versions')
+    .select(SELECT)
+    .eq('import_source', source)
+    .eq('status', 'published')
+    .maybeSingle<Raw>()
+
+  return toVersion(source, data ?? undefined)
+}
+
+/**
  * Una versión por id, para editar una cotización con **su** fórmula y no con la
  * vigente.
  *

@@ -26,6 +26,9 @@ export interface WebSettingsInput {
   show_china: boolean
   show_office: boolean
   show_prices_bob: boolean
+  price_range_slack_usa: number
+  price_range_slack_china: number
+  price_range_slack_office: number
 }
 
 export interface WebSettingsUpdatePayload {
@@ -42,6 +45,9 @@ export interface WebSettingsUpdatePayload {
   show_china: boolean
   show_office: boolean
   show_prices_bob: boolean
+  price_range_slack_usa: number
+  price_range_slack_china: number
+  price_range_slack_office: number
 }
 
 export type WebSettingsValidationResult =
@@ -142,6 +148,20 @@ export function validateWebSettingsInput(
     errors.push(tiktok.error)
   }
 
+  // Espeja el CHECK `web_settings_price_range_slack_{usa,china,office}_chk`
+  // (0 a 1): docs/precio-publico.md §4, una holgura por origen.
+  const slackFields: [key: keyof WebSettingsInput, label: string][] = [
+    ['price_range_slack_usa', 'La holgura de USA'],
+    ['price_range_slack_china', 'La holgura de China'],
+    ['price_range_slack_office', 'La holgura de Oficina'],
+  ]
+  for (const [key, label] of slackFields) {
+    const value = input[key] as number
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      errors.push(`${label} tiene que ser un número entre 0 y 1`)
+    }
+  }
+
   if (errors.length > 0) {
     return { ok: false, errors }
   }
@@ -165,6 +185,9 @@ export function validateWebSettingsInput(
       show_china: input.show_china,
       show_office: input.show_office,
       show_prices_bob: input.show_prices_bob,
+      price_range_slack_usa: input.price_range_slack_usa,
+      price_range_slack_china: input.price_range_slack_china,
+      price_range_slack_office: input.price_range_slack_office,
     },
   }
 }

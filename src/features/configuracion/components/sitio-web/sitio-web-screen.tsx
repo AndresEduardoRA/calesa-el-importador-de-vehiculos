@@ -338,6 +338,54 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
               />
             </div>
           </div>
+
+          <div className="grid gap-4 border-t border-(--color-line) pt-4 sm:grid-cols-3">
+            <Field
+              label="Holgura del rango — USA"
+              hint="0 a 1 (0.15 = 15%). Cuánto se abre el techo del precio público sobre la base."
+            >
+              <input
+                type="number"
+                name="price_range_slack_usa"
+                className="input"
+                min={0}
+                max={1}
+                step={0.01}
+                defaultValue={webSettings.price_range_slack_usa}
+                disabled={saving}
+                required
+              />
+            </Field>
+            <Field label="Holgura del rango — China" hint="0 a 1 (0.15 = 15%).">
+              <input
+                type="number"
+                name="price_range_slack_china"
+                className="input"
+                min={0}
+                max={1}
+                step={0.01}
+                defaultValue={webSettings.price_range_slack_china}
+                disabled={saving}
+                required
+              />
+            </Field>
+            <Field
+              label="Holgura del rango — Oficina"
+              hint="0 a 1 (0.15 = 15%)."
+            >
+              <input
+                type="number"
+                name="price_range_slack_office"
+                className="input"
+                min={0}
+                max={1}
+                step={0.01}
+                defaultValue={webSettings.price_range_slack_office}
+                disabled={saving}
+                required
+              />
+            </Field>
+          </div>
         </Card>
 
         <div className="flex items-center gap-3">
