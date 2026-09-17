@@ -4377,3 +4377,85 @@ intacto el mecanismo de guardado. Consecuencia para quien lea la action: los
 valores llegan como `"true"`/`"false"` (siempre presentes), no como el
 `"on"`/ausente de un checkbox nativo — de ahí el `formData.get(k) === 'true'`
 de `updateWebSettings` en vez de un chequeo de presencia.
+
+## 2026-09-17 — Precio público: rango calculado en `src/`, materializado con sello, y qué no puede coexistir en una vista de `web`
+
+Diseño de la fase 2 que `docs/web-publica.md` dejó anotada como «Pendiente
+conocido: precio automático». **Es sólo diseño**: no hay migración, ni cambio
+de vistas, ni código. El documento completo es `docs/precio-publico.md`; acá
+queda lo que restringe al código de mañana.
+
+**El precio público es un rango** —decisión del dueño— derivado del mismo
+motor que el cotizador, con holgura configurable, mostrado sólo con el símbolo
+de la moneda.
+
+**El hecho que decide dónde se calcula: la definición de una vista de `web` es
+pública.** `pg_get_viewdef()` no hace control de permisos y `anon` tiene
+`USAGE` sobre el schema; verificado contra la base local, `set role anon` lee
+el cuerpo entero de `web.vehiculos_china`. Por eso **la aritmética no puede
+vivir en la vista ni en una función**: inlinear la fórmula la publica
+coeficiente por coeficiente, e inlinear la holgura convierte el rango en una
+sola incógnita (`desde` vuelve a ser el precio exacto). Lo mismo vale para
+`pg_get_functiondef()`.
+
+**Dónde se calcula, entonces**: el rango lo computa una server action con
+`computeQuote`/`computeChinaQuote` —los motores reales, los que ya vigila
+`pnpm verify:formulas`— y lo **escribe ya redondeado** en columnas de
+`catalog_vehicles`/`vehicles`/`office_vehicles`, junto a un sello (versión de
+fórmula + los dos tipos de cambio). La vista **no calcula: compara** el sello
+con lo que rige ahora y devuelve `NULL` si no coincide. Descartadas: calcularlo
+en la vista o en una función (publican la fórmula), un trigger en plpgsql (sería
+una **segunda implementación de la fórmula** mantenida a mano, el peor lugar
+posible para una segunda copia), y un job periódico (entre corridas el sitio
+muestra un precio que ya no rige y nadie se entera).
+
+Consecuencia querida del sello: si el recálculo no corrió, el sitio muestra
+**«sin precio»**, nunca un precio viejo. Un precio equivocado es peor que
+ninguno, y la falla cae siempre del lado seguro.
+
+**Entrada por origen, salida única.** Los tres orígenes devuelven el mismo par
+de columnas con el mismo redondeo —para que el visitante no distinga cuál se
+calculó y cuál se escribió a mano— pero la base es de cada uno: China corre la
+fórmula sobre `purchase_price_china`; USA sólo sobre `buy_now_price` y sólo
+cuando existe (un lote en subasta abierta **no tiene precio**, y estimar el
+martillo sería un segundo modelo de precios sin dueño); Oficina usa `price_usd`
+tal cual, porque `OFFICE_FORMULA_KEYS` está vacío a propósito desde el
+2026-08-27 y en producción no hay versión publicada para `office`.
+`public_price_usd` sobrevive como override **de la base**, no del resultado.
+`min_price_usd` no participa de nada: un piso de negociación publicado es peor
+que un margen publicado.
+
+**La restricción dura, en su forma operativa.** La fórmula es afín en el costo
+base (medido: USA `precio = 1,419 × subasta + 2.089`; China
+`precio = 1,125 × compra + 4.924`), así que publicar a la vez una base y su
+precio derivado deja despejar el margen con dos filas. No pueden coexistir en
+una vista de `web`: un precio derivado con `compra_inmediata_usd`
+(`vehicles.buy_now_price`) — que por eso pasa a `NULL` fijo el día que USA
+publique rango —; un precio derivado con `purchase_price_china`/`fob_usd`;
+cualquier precio con `min_price_usd` o `sold_price_usd`; y `precio_usd` con
+`precio_hasta_usd` si la razón entre ambos fuera fija (lo rompe el redondeo
+independiente de cada extremo, y **por eso el redondeo es defensa y no
+presentación**).
+
+**Las dos redes que lo verifican** (una regla nueva viene con su red):
+`web-price-leak.sql-parity.test.ts` sobre `information_schema.view_column_usage`
+—el catálogo, no el texto de las migraciones: misma lección del squash del
+2026-09-07— congelado en `schema-snapshot.json` para que corra sin docker y sin
+skipearse; y una sección `WEB` en `pnpm verify:leaks` que, como `anon`, lee
+`pg_get_viewdef()` de las cuatro vistas y falla si aparece una clave `quote_%` o
+el nombre de la holgura.
+
+**Dónde el diseño choca con la decisión del dueño, sin acomodarlo.** En USA el
+costo base **ya es observable desde afuera**: publicamos `lote`, `ubicacion` y
+`vin_parcial`, y con eso cualquiera abre la subasta y ve el precio. El rango y
+el redondeo protegen contra el cliente que mira un auto con una calculadora —el
+ataque frecuente— pero no contra quien scrapea el catálogo y corre una
+regresión: la cuantización se promedia a cero. La palanca para cerrarlo es
+dejar de publicar el lote, y eso es una decisión comercial, no técnica. La
+recomendación del documento es no cerrarlo.
+
+**Prerrequisito que es más urgente que esto**: `catalog_vehicles.is_public`,
+`vehicles.is_public` y `vehicle_states.is_public_listing` no tienen un solo
+lector ni escritor en `src/`. Sin pantalla para publicar un vehículo, el precio
+público es una función sobre un conjunto vacío — las 89 filas de
+`catalog_vehicles` en producción están en `is_public = false`.

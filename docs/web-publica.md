@@ -832,6 +832,14 @@ de martillo estimado y llene `public_price_usd`. **No está hecho**, y el
 riesgo de hacerlo mal es publicar el margen; conviene que lo diseñe quien
 conoce la fórmula.
 
+**Ese diseño existe desde el 2026-09-17: `docs/precio-publico.md`** (sigue sin
+implementarse). Descarta la forma que propone el párrafo de arriba —una función
+en la base— porque `pg_get_functiondef()`/`pg_get_viewdef()` no piden permisos
+y `anon` puede leer el cuerpo: la aritmética adentro de un objeto de `web`
+publica la fórmula. El precio se calcula en `src/` con los motores reales y se
+materializa con un sello que la vista compara. Ver también `docs/DECISIONES.md`
+(2026-09-17).
+
 ---
 
 ## Ficha técnica de China en `web.vehiculos_china`
