@@ -5,6 +5,10 @@ Cubre el 100% de los hexes usados en los cuatro mockups
 `dashboard-actual.dc.html` queda afuera, es la referencia del estado
 **actual**, no un mockup del rediseño). 57 hexes únicos, ~1620 usos.
 
+**Desde 2026-09-18** esta tabla también cubre la zona oscura del editor de
+guías (`Guias.dc.html`) — ver la sección [«Guías»](#guías-zona-oscura-del-editor)
+más abajo.
+
 - **Uso**: cuántas veces aparece el hex (literal, ya normalizado a 6 dígitos)
   en los cuatro archivos.
 - **Nota "exacto"**: el hex ya es, dígito por dígito, el valor oscuro (o base)
@@ -196,7 +200,40 @@ configuran), no de una variable CSS fija:
 Ninguna pantalla real necesita escribir estos hexes a mano tampoco: en la
 implementación saldrían del registro de la fase/estado, igual que hoy.
 
-Este archivo cubre únicamente el frente **oscuro** de los cuatro mockups de
-arriba. El mapeo del primer mockup **claro** (`Contactos`, opción `1b`) vive
-en [`docs/rediseno/TOKENS-claro.md`](./TOKENS-claro.md), con el mismo método
-pero medido contra los valores claros de `globals.css`.
+## Guías (zona oscura del editor)
+
+Cubre los 18 hexes / 125 usos de la zona oscura de `Guias.dc.html`
+(encabezado, lienzo, panel, barra de estado) — el detalle línea por línea
+vive en `docs/rediseno/guias-plan.md` §5.a y §5.d. Mismo método: distancia
+RGB euclidiana contra los valores oscuros de `globals.css`.
+
+| Hex                                           | Token                                                       | Mockups | Usos | Nota                                                                                                              |
+| --------------------------------------------- | ----------------------------------------------------------- | ------- | ---- | ----------------------------------------------------------------------------------------------------------------- |
+| `#313847`                                     | `--color-line`                                              | guías   | 23   | exacto                                                                                                            |
+| `#9099ab`                                     | `--color-ink-faint`                                         | guías   | 23   | exacto (excepción: la bajada va en `--color-ink-soft`)                                                            |
+| `#f5f7fa`                                     | `--color-ink`                                               | guías   | 9    | exacto                                                                                                            |
+| `#1b202b`                                     | `--color-paper-soft`                                        | guías   | 9    | exacto                                                                                                            |
+| `#465fff`                                     | `--color-copper`                                            | guías   | 8    | exacto                                                                                                            |
+| `#3e4658`                                     | `--color-line-strong`                                       | guías   | 8    | exacto                                                                                                            |
+| `#151922`                                     | `--color-paper`                                             | guías   | 7    | exacto                                                                                                            |
+| `#c8cfdb`                                     | `--color-ink-soft`                                          | guías   | 7    | exacto                                                                                                            |
+| `#9cb9ff`                                     | `--color-copper-ink` (dark)                                 | guías   | 6    | exacto                                                                                                            |
+| `#232936`                                     | `--color-surface`                                           | guías   | 5    | exacto (salvo el `th`, que va en `--color-surface-3`)                                                             |
+| `#ffffff`                                     | `--color-white` (sobre copper) / `--color-ink` (`strong`)   | guías   | 3    | **nuevo, por rol**                                                                                                |
+| `#fda29b`                                     | `--color-rust-ink` (dark)                                   | guías   | 3    | exacto · **nuevo**                                                                                                |
+| `#e6eaf2`                                     | `--color-ink`                                               | guías   | 1    | dist. 21.4 · ya en la tabla (desde `chat`)                                                                        |
+| `#3641f5`                                     | `--color-copper-dark`                                       | guías   | 1    | exacto · ya en la tabla                                                                                           |
+| `#ffb95e`                                     | `--color-amber-ink` (dark)                                  | guías   | 1    | exacto · ya en la tabla                                                                                           |
+| `#32d583`                                     | `--color-pine-ink` (dark)                                   | guías   | 1    | exacto · ya en la tabla                                                                                           |
+| `#0d1017`                                     | `--color-paper-dim`                                         | guías   | 2    | dist. 9.4 · **nuevo**                                                                                             |
+| `#c2d6ff`                                     | —                                                           | guías   | 1    | N/A — `a:hover` genérico del mockup; en la app solo toca el `←`, que ya resuelve el hover con `--color-surface-2` |
+| `#2b3240`                                     | —                                                           | guías   | 1    | N/A — fondo del toast; lo pinta `sonner`, no se fija a mano                                                       |
+| `rgba(70,95,255,.16)`                         | `--color-copper-soft`                                       | guías   | 2    | **nuevo** — Ajustes / «⋯» activos                                                                                 |
+| `rgba(50,213,131,.35)` + `rgba(2,122,72,.15)` | `badge badge-pine` (borde `pine-ink/40`, fondo `pine-soft`) | guías   | 1    | **nuevo** — chip «Publicada»                                                                                      |
+| `rgba(27,32,43,.92)`                          | `bg-(--color-paper-soft)/92` + `backdrop-blur`              | guías   | 1    | **nuevo** — barra de formato translúcida                                                                          |
+
+Este archivo cubre el frente **oscuro** de los cuatro mockups de arriba más
+la zona oscura del editor de guías. El mapeo del primer mockup **claro**
+(`Contactos`, opción `1b`), y la pestaña «Sitio»/resultado de búsqueda de
+`Guias.dc.html`, viven en [`docs/rediseno/TOKENS-claro.md`](./TOKENS-claro.md),
+con el mismo método pero medido contra los valores claros de `globals.css`.

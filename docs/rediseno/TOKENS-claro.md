@@ -98,10 +98,51 @@ de UI fija — el mismo patrón que `TOKENS.md` ya documenta para
 exactamente `TagPill` (`src/components/ui/tag-pill.tsx`, que usa
 `${color}20`): se reusa tal cual, no se reescribe.
 
+## Guías (pestaña «Sitio» y resultado de búsqueda)
+
+Cubre los 14 hexes de la zona clara de `Guias.dc.html`: la pestaña «Sitio»
+(`.vista-sitio`, dentro del editor pero medida contra los valores claros
+porque fija `color-scheme: light`) y la tarjeta de resultado de búsqueda que
+imita a Google. El detalle línea por línea vive en
+`docs/rediseno/guias-plan.md` §5.b y §5.c.
+
+### Pestaña «Sitio»
+
+| Hex del mockup       | Usos | Token                | Nota                                                                                                          |
+| -------------------- | ---- | -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `#101828`            | 4    | `--color-ink`        | 19.6 · fila nueva                                                                                             |
+| `#e7e9ee`            | 3    | `--color-line`       | exacto · ya                                                                                                   |
+| `#48526b`            | 2    | `--color-ink-soft`   | exacto · ya                                                                                                   |
+| `#667085`            | 2    | `--color-ink-faint`  | 21.5 · ya                                                                                                     |
+| `#1c2333`            | 1    | `--color-ink`        | exacto · ya                                                                                                   |
+| `#3641f5`            | 1    | `--color-copper-ink` | exacto · ya                                                                                                   |
+| `#465fff`            | 1    | `--color-copper`     | exacto · ya — hue base en un borde decorativo, lo que `CLAUDE.md` permite                                     |
+| `#f2f4f7`            | 1    | `--color-surface-3`  | exacto · ya                                                                                                   |
+| `#ffffff`            | 1    | `--color-surface-2`  | exacto en claro · fila nueva — la página                                                                      |
+| `#2a31d8`            | 1    | `--color-copper-ink` | 35.2 · fila nueva (misma resolución que `puertos-plan.md` §7.b, que nunca llegó a este archivo)               |
+| `#ecf3ff`            | 1    | —                    | N/A acá — ya tiene fila arriba (→ `copper-soft`), pero en Sitio no hay píldora de categoría, es etiqueta mono |
+| `#e4e7ec`            | 1    | `--color-surface-3`  | fila nueva por rol — relleno del avatar sin foto (arriba, el mismo hex es un borde y va a `--color-line`)     |
+| `#98a2b3`            | 1    | —                    | N/A — el placeholder de portada ausente no existe en Sitio (el sitio no dibuja portada ausente)               |
+| `#eef1f6`, `#e4e8ef` | 1+1  | —                    | N/A — ídem, rayado del placeholder de portada                                                                 |
+
+### Resultado de búsqueda
+
+Imita la paleta de Google; se resuelve por rol, no por distancia — la
+tarjeta sigue el tema (queda fuera de `.vista-sitio`).
+
+| Hex       | Token                | Distancia / motivo                                                                                                            |
+| --------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `#ffffff` | `--color-surface`    | 2.4 · fila nueva                                                                                                              |
+| `#5f6368` | `--color-ink-faint`  | 52.9 · fila nueva — el más cercano sería `--color-ink-soft` (28.8) pero se deja para la descripción, conservando la jerarquía |
+| `#1a0dab` | `--color-copper-ink` | 94.7 · fila nueva                                                                                                             |
+| `#4d5156` | `--color-ink-soft`   | 21.6 · fila nueva                                                                                                             |
+| `#313847` | `--color-line`       | ya tiene fila — borde de la tarjeta                                                                                           |
+
 ## Ver también
 
 `TOKENS.md` cubre el frente oscuro (`chat`, `dashboard`, `finanzas`,
-`logistica`); este archivo cubre el primer mockup claro (`Contactos`, opción
-`1b`). Ninguno de los dos se fusiona con el otro: los métodos de medición son
-distintos (oscuro vs. claro) y mezclarlos perdería la trazabilidad de contra
-qué valores se midió cada fila.
+`logistica`, y la zona oscura de `Guias.dc.html`); este archivo cubre los
+mockups claros: `Contactos` (opción `1b`) y la pestaña «Sitio»/resultado de
+búsqueda de `Guias.dc.html`. Ninguno de los dos se fusiona con el otro: los
+métodos de medición son distintos (oscuro vs. claro) y mezclarlos perdería la
+trazabilidad de contra qué valores se midió cada fila.
