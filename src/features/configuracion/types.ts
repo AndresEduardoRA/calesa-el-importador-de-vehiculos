@@ -52,6 +52,16 @@ export interface TransportRouteInput {
   note: string | null
 }
 
+/** `total` no va acá: es columna generada (venta + transporte + grúa). */
+export interface ChinaCommissionRateInput {
+  category: string
+  venta: number
+  transporte: number
+  grua: number
+  sort_order: number
+  is_active?: boolean
+}
+
 /**
  * Las tres variantes de la tabla de depreciación. Espejo del CHECK
  * `quote_depreciation_factors_scope_chk`; si se agrega una variante hay que

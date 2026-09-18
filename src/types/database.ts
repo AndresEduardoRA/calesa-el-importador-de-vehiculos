@@ -164,6 +164,10 @@ export type TaxIceBracket = Tables<'tax_ice_brackets'>
 export type TransportRoute = Tables<'transport_routes'>
 export type TransportRate = Tables<'transport_rates'>
 export type QuoteDepreciationFactor = Tables<'quote_depreciation_factors'>
+// `total` es GENERATED ALWAYS AS (venta + transporte + grúa) STORED — el
+// generador la tipa `number | null` porque Postgres no distingue una columna
+// generada de una nullable, pero nunca es null en una fila ya insertada.
+export type ChinaCommissionRate = Tables<'china_commission_rates'>
 
 // ── Logística ───────────────────────────────────────────────────────────────
 export type DocumentType = Tables<'document_types'>

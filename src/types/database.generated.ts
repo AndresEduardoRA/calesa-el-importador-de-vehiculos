@@ -761,6 +761,66 @@ export type Database = {
           },
         ]
       }
+      china_commission_rates: {
+        Row: {
+          category: string
+          created_at: string
+          created_by: string | null
+          grua: number
+          id: string
+          is_active: boolean
+          sort_order: number
+          total: number | null
+          transporte: number
+          updated_at: string
+          updated_by: string | null
+          venta: number
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          created_by?: string | null
+          grua: number
+          id?: string
+          is_active?: boolean
+          sort_order?: number
+          total?: number | null
+          transporte: number
+          updated_at?: string
+          updated_by?: string | null
+          venta: number
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          grua?: number
+          id?: string
+          is_active?: boolean
+          sort_order?: number
+          total?: number | null
+          transporte?: number
+          updated_at?: string
+          updated_by?: string | null
+          venta?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'china_commission_rates_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_commission_rates_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       contact_categories: {
         Row: {
           created_at: string
