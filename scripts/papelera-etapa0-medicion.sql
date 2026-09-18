@@ -18,11 +18,21 @@
 --
 -- QUÉ MIDE
 --   Por cada vehículo USA (`vehicles`) con `deleted_at IS NOT NULL`: sus
---   pagos, gastos, reservas, documentos, embarques, DUIs, ventas,
+--   pagos, gastos, reservas, documentos, embarques, DUIs, intereses de lead,
+--   historial de estados, seguimientos, reportes de sus cotizaciones, ventas,
 --   cotizaciones (desglosadas por `kind`/`status`), comprobantes
 --   (`quote_invoices`, vía las cotizaciones ancladas a ese vehículo) y
 --   fichas de chat (`chat_messages` de tipo `vehicle` sobre el vehículo, y
 --   de tipo `quote` sobre sus cotizaciones).
+--
+--   Las diez primeras columnas de hijo (pagos … reportes) son exactamente los
+--   hijos con RESTRICTIVE propia de la papelera — `restrictiveTrashChildren()`
+--   en `test/sql-parity/manifest.ts` (`TRASH_FOREIGN_KEYS`) es la lista única
+--   de la que salen; `trash-measurement-script.sql-parity.test.ts` falla si
+--   esta consulta deja de mencionar alguna. Es la lección del incidente del
+--   2026-09-18 (docs/DECISIONES.md): esta medición sólo cubría seis de las
+--   diez, y las políticas de la etapa 3b abortaron en producción por las
+--   cuatro que faltaban.
 --
 -- QUÉ SE DECIDE CON EL RESULTADO
 --   La Etapa 6 va a envolver cada uno de estos vehículos en un lote
@@ -83,6 +93,15 @@ fichas_chat_por_cotizacion as (
   join public.chat_messages cm on cm.kind = 'quote' and cm.quote_id = qu.id
   where qu.vehicle_id is not null
   group by qu.vehicle_id
+),
+-- quote_reports cuelga de `quote_id`, no de `vehicle_id`: se llega por las
+-- cotizaciones ancladas al vehículo, igual que comprobantes_por_vehiculo.
+reportes_por_vehiculo as (
+  select qu.vehicle_id, count(qr.id) as reportes_total
+  from public.quotes qu
+  join public.quote_reports qr on qr.quote_id = qu.id
+  where qu.vehicle_id is not null
+  group by qu.vehicle_id
 )
 select
   v.id as vehicle_id,
@@ -103,6 +122,12 @@ select
   coalesce((select count(distinct sv.shipment_id) from public.shipment_vehicles sv where sv.vehicle_id = v.id and sv.removed_at is null), 0) as embarques_activos,
   coalesce((select count(distinct cdv.declaration_id) from public.customs_declaration_vehicles cdv where cdv.vehicle_id = v.id), 0) as duis_total,
   coalesce((select count(distinct cdv.declaration_id) from public.customs_declaration_vehicles cdv where cdv.vehicle_id = v.id and cdv.removed_at is null), 0) as duis_activas,
+  coalesce((select count(*) from public.vehicle_interests vi where vi.vehicle_id = v.id), 0) as intereses_total,
+  coalesce((select count(*) from public.vehicle_interests vi where vi.vehicle_id = v.id and vi.is_active), 0) as intereses_activos,
+  coalesce((select count(*) from public.vehicle_state_history h where h.vehicle_id = v.id), 0) as historial_total,
+  coalesce((select count(*) from public.vehicle_follow_ups f where f.vehicle_id = v.id), 0) as seguimientos_total,
+  coalesce((select count(*) from public.vehicle_follow_ups f where f.vehicle_id = v.id and f.deleted_at is null), 0) as seguimientos_activos,
+  coalesce(rpv.reportes_total, 0) as reportes_total,
   coalesce((select count(*) from public.sales s where s.vehicle_id = v.id), 0) as ventas_total,
   coalesce((select count(*) from public.sales s where s.vehicle_id = v.id and s.deleted_at is null), 0) as ventas_activas,
   coalesce(qpv.cotizaciones_total, 0) as cotizaciones_total,
@@ -116,5 +141,6 @@ left join quotes_por_vehiculo qpv on qpv.vehicle_id = v.id
 left join comprobantes_por_vehiculo cpv on cpv.vehicle_id = v.id
 left join fichas_chat_por_vehiculo fcv on fcv.vehicle_id = v.id
 left join fichas_chat_por_cotizacion fcc on fcc.vehicle_id = v.id
+left join reportes_por_vehiculo rpv on rpv.vehicle_id = v.id
 where v.deleted_at is not null
 order by v.deleted_at asc;

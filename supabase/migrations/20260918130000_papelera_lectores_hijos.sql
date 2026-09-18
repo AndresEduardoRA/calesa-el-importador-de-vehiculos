@@ -44,13 +44,20 @@
 -- `trash_preview`, ni `trash_vehicles`, ni UI; `delete_vehicle` y los gates de
 -- China/Oficina no se tocan. Ninguna fila se marca.
 --
--- QUÉ VE PRODUCCIÓN: nada. La etapa 0 midió producción el 2026-09-18 (entrada
--- en docs/DECISIONES.md): los seis USA con `deleted_at` tienen 0 pagos, 0
--- gastos, 0 reservas, 0 documentos, 0 embarques, 0 DUIs. Así que estas
--- políticas no esconden ninguna fila existente — /finanzas, el dashboard y
--- logística quedan igual — y la tabla de §11 que anunciaba el «único cambio
--- visible antes de la papelera» queda en cero. El bloque 4 lo exige en
--- cualquier base donde corra.
+-- QUÉ VE PRODUCCIÓN: nada en el grupo duro (§4a). La medición del 2026-09-18
+-- (docs/DECISIONES.md) sólo cubrió seis de los diez hijos —
+-- `scripts/papelera-etapa0-medicion.sql` no medía `vehicle_state_history`,
+-- `vehicle_interests`, `vehicle_follow_ups` ni `quote_reports` — y el primer
+-- intento de aplicar esta migración abortó en producción: 1 fila de
+-- `vehicle_interests` y 1 de `vehicle_state_history`, ambas hoy visibles fuera
+-- de la ficha del vehículo (el panel de intereses de un lead, y el gráfico de
+-- avances en la cadena de logística). Se volvió a medir, se clasificó cada uno
+-- de los cuatro contra dónde se lee (docs/DECISIONES.md tiene el detalle y el
+-- porqué), y el bloque 4 quedó partido en dos: el grupo duro exige cero como
+-- antes (financiero/operativo — /finanzas, el dashboard, logística no pueden
+-- cambiar en silencio) y el grupo permisivo (§4b) avisa y sigue, porque lo que
+-- esconde es un conteo chico en una pantalla secundaria, no una cifra de
+-- cierre. Los seis del grupo duro siguen en 0 en producción.
 --
 -- CONTEO (base local tras `pnpm supabase db reset`, antes de commitear):
 --   Las columnas de papelera — `total` / `deleted_at no nulo` /
@@ -60,19 +67,25 @@
 --     · quotes:           53 / 0 / 0
 --     · vehicles:         70 / 4 / 4   (el legado del seed, en lotes `legacy`)
 --   Las filas hijas que estas políticas esconden (hijos de un padre con
---   `deleted_at`), la consulta que se corre también en producción:
+--   `deleted_at`), la consulta que se corre también en producción, partida en
+--   los dos grupos del bloque 4:
 --
 --     select 'vehicle_payments' as hijo, count(*) from public.vehicle_payments c
 --       join public.vehicles v on v.id = c.vehicle_id where v.deleted_at is not null
---     union all … (ídem por cada hijo de USA)
+--     union all … (ídem por cada hijo del grupo duro, §4a)
 --     union all select 'quote_reports', count(*) from public.quote_reports c
---       join public.quotes q on q.id = c.quote_id where q.deleted_at is not null;
+--       join public.quotes q on q.id = c.quote_id where q.deleted_at is not null
+--     union all … (ídem por cada hijo del grupo permisivo, §4b)
 --
---   Local: 0 en las diez tablas. Producción (etapa 0): 0.
---   El bloque 4 corre la misma cuenta y aborta si no da cero. En un `db
---   reset` corre antes del seed (sobre tablas vacías), así que la cuenta local
---   de arriba se tomó aparte, con el seed cargado; en producción corre sobre
---   los datos reales.
+--   Local: 0 en las diez tablas. Producción (re-medida tras el aborto, misma
+--   fecha 2026-09-18): 0 en el grupo duro; 1 fila en `vehicle_interests` y 1 en
+--   `vehicle_state_history` en el grupo permisivo (0 en `vehicle_follow_ups` y
+--   en `quote_reports`) — el detalle de esas dos filas está en
+--   docs/DECISIONES.md.
+--   El bloque 4a corre la cuenta del grupo duro y aborta si no da cero; el 4b
+--   corre la del grupo permisivo y sólo avisa. En un `db reset` corre antes
+--   del seed (sobre tablas vacías), así que la cuenta local de arriba se tomó
+--   aparte, con el seed cargado; en producción corre sobre los datos reales.
 --
 -- LA RED (docs/papelera-vehiculos.md §1.6), en test/sql-parity/:
 --   Red 3 — manifest.ts + trash-policies.sql-parity.test.ts: cada RESTRICTIVE
@@ -433,24 +446,18 @@ begin
 end; $function$;
 
 -- -----------------------------------------------------------------------------
--- 4. Los dos invariantes, exigidos y no sólo contados
+-- 4. Los invariantes, exigidos y no sólo contados
 -- -----------------------------------------------------------------------------
--- (a) "Sin vehículos invisibles" (§11), igual que en la 3a: ningún escritor
---     existe todavía, así que una fila marcada en China, Oficina o
---     cotizaciones la escribió algo por fuera del diseño.
--- (b) La premisa de esta etapa: la medición de producción del 2026-09-18 dio
---     cero hijos bajo un padre borrado, y eso es lo que hace que la 3b no
---     tenga cambio visible. Si en la base donde corre da otra cosa, estas
---     políticas esconderían filas que hoy cuentan en /finanzas, el dashboard
---     o logística — números de meses cerrados (§11). No se aplica a ciegas:
---     se vuelve a medir y se decide.
+-- "Sin vehículos invisibles" (§11), igual que en la 3a: ningún escritor
+-- existe todavía, así que una fila marcada en China, Oficina o cotizaciones
+-- la escribió algo por fuera del diseño. Esto aborta siempre — no depende de
+-- la clasificación de abajo.
 
 DO $$
 DECLARE
   v_catalog bigint;
   v_office  bigint;
   v_quotes  bigint;
-  v_hidden  text;
 BEGIN
   SELECT count(*) INTO v_catalog FROM public.catalog_vehicles
    WHERE deleted_at IS NOT NULL OR trash_batch_id IS NOT NULL;
@@ -464,26 +471,71 @@ BEGIN
       'Papelera 3b: hay filas marcadas sin que exista escritor (catalog_vehicles %, office_vehicles %, quotes %). Revisar antes de aplicar.',
       v_catalog, v_office, v_quotes;
   END IF;
+END
+$$;
 
+-- 4a. Grupo duro — aborta. `/finanzas`, el dashboard y logística leen estos
+-- seis directamente (pagos, gastos, reservas y documentos entran a costos y
+-- estado documental; embarques y DUIs a la cadena y aduana): esconder una
+-- fila existente cambiaría una cifra de cierre en silencio. La premisa es la
+-- medición de producción del 2026-09-18: cero hijos bajo un padre borrado en
+-- estos seis. Si en la base donde corre da otra cosa, no se aplica a ciegas —
+-- se vuelve a medir y se decide.
+
+DO $$
+DECLARE
+  v_hidden text;
+BEGIN
   SELECT string_agg(format('%s %s', hijo, n), ', ' ORDER BY hijo) INTO v_hidden
     FROM (
       SELECT 'vehicle_payments' AS hijo, count(*) AS n FROM public.vehicle_payments c
         JOIN public.vehicles v ON v.id = c.vehicle_id WHERE v.deleted_at IS NOT NULL
-      UNION ALL SELECT 'vehicle_reservations', count(*) FROM public.vehicle_reservations c
-        JOIN public.vehicles v ON v.id = c.vehicle_id WHERE v.deleted_at IS NOT NULL
-      UNION ALL SELECT 'vehicle_follow_ups', count(*) FROM public.vehicle_follow_ups c
-        JOIN public.vehicles v ON v.id = c.vehicle_id WHERE v.deleted_at IS NOT NULL
       UNION ALL SELECT 'vehicle_expenses', count(*) FROM public.vehicle_expenses c
         JOIN public.vehicles v ON v.id = c.vehicle_id WHERE v.deleted_at IS NOT NULL
-      UNION ALL SELECT 'vehicle_documents', count(*) FROM public.vehicle_documents c
+      UNION ALL SELECT 'vehicle_reservations', count(*) FROM public.vehicle_reservations c
         JOIN public.vehicles v ON v.id = c.vehicle_id WHERE v.deleted_at IS NOT NULL
-      UNION ALL SELECT 'vehicle_state_history', count(*) FROM public.vehicle_state_history c
+      UNION ALL SELECT 'vehicle_documents', count(*) FROM public.vehicle_documents c
         JOIN public.vehicles v ON v.id = c.vehicle_id WHERE v.deleted_at IS NOT NULL
       UNION ALL SELECT 'shipment_vehicles', count(*) FROM public.shipment_vehicles c
         JOIN public.vehicles v ON v.id = c.vehicle_id WHERE v.deleted_at IS NOT NULL
       UNION ALL SELECT 'customs_declaration_vehicles', count(*) FROM public.customs_declaration_vehicles c
         JOIN public.vehicles v ON v.id = c.vehicle_id WHERE v.deleted_at IS NOT NULL
+    ) h
+   WHERE h.n > 0;
+
+  IF v_hidden IS NOT NULL THEN
+    RAISE EXCEPTION
+      'Papelera 3b: estas políticas esconderían filas que hoy se ven en /finanzas, el dashboard o logística (%). La medición de producción del 2026-09-18 dio cero y la etapa se aprobó sobre esa premisa: volver a medir y decidir antes de aplicar.',
+      v_hidden;
+  END IF;
+END
+$$;
+
+-- 4b. Grupo permisivo — avisa y sigue. Estos cuatro sí se leen fuera de la
+-- ficha del vehículo, pero en una pantalla secundaria y con un cambio chico,
+-- no una cifra de cierre: `vehicle_interests` en el panel de intereses de la
+-- ficha del LEAD (hoy una fila de un vehículo en la papelera se ve como
+-- "Vehículo eliminado"; con esta política, la fila entera desaparece del
+-- listado y de su contador); `vehicle_state_history` en el gráfico de avances
+-- en la cadena de logística (una transición de un vehículo ya en la papelera
+-- deja de sumar al mes en que ocurrió); `vehicle_follow_ups` y `quote_reports`
+-- no tienen hoy ningún lector que no filtre ya por el padre vivo. El motivo
+-- de que esto sea RAISE NOTICE y no RAISE EXCEPTION — a diferencia del grupo
+-- de arriba — está en docs/DECISIONES.md (entrada del 2026-09-18): la
+-- medición original sólo cubría el grupo duro, y estos cuatro nunca se
+-- midieron hasta el aborto en producción.
+
+DO $$
+DECLARE
+  v_hidden text;
+BEGIN
+  SELECT string_agg(format('%s %s', hijo, n), ', ' ORDER BY hijo) INTO v_hidden
+    FROM (
+      SELECT 'vehicle_state_history' AS hijo, count(*) AS n FROM public.vehicle_state_history c
+        JOIN public.vehicles v ON v.id = c.vehicle_id WHERE v.deleted_at IS NOT NULL
       UNION ALL SELECT 'vehicle_interests', count(*) FROM public.vehicle_interests c
+        JOIN public.vehicles v ON v.id = c.vehicle_id WHERE v.deleted_at IS NOT NULL
+      UNION ALL SELECT 'vehicle_follow_ups', count(*) FROM public.vehicle_follow_ups c
         JOIN public.vehicles v ON v.id = c.vehicle_id WHERE v.deleted_at IS NOT NULL
       UNION ALL SELECT 'quote_reports', count(*) FROM public.quote_reports c
         JOIN public.quotes q ON q.id = c.quote_id WHERE q.deleted_at IS NOT NULL
@@ -491,8 +543,8 @@ BEGIN
    WHERE h.n > 0;
 
   IF v_hidden IS NOT NULL THEN
-    RAISE EXCEPTION
-      'Papelera 3b: estas políticas esconderían filas que hoy se ven (%). La medición de producción del 2026-09-18 dio cero y la etapa se aprobó sobre esa premisa: volver a medir y decidir antes de aplicar.',
+    RAISE NOTICE
+      'Papelera 3b: estas políticas van a esconder filas que hoy se ven fuera de la ficha del vehículo (%). Grupo permisivo — se aplica igual; el detalle de qué pantalla cambia está en docs/DECISIONES.md.',
       v_hidden;
   END IF;
 END

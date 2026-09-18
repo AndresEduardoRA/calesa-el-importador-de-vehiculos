@@ -4844,6 +4844,79 @@ aplicarla. Lo que se decidió al escribirla:
   sólo owner», pero `20260912110000` le dio la clave al admin a propósito.
   Corregir la transcripción del smoke es tarea aparte.
 
+## 2026-09-18 — Papelera, etapa 3b: el deploy abortó en producción — la etapa 0 midió 6 de 10 hijos
+
+El primer intento de aplicar `20260918130000_papelera_lectores_hijos.sql` en
+producción abortó, con la guarda propia del bloque 4: «estas políticas
+esconderían filas que hoy se ven (vehicle_interests 1, vehicle_state_history
+1)». La guarda funcionó — es exactamente para esto que existe —, pero el
+hueco estaba en la medición que la había aprobado.
+
+**Causa.** La entrada de la etapa 0 (arriba) midió seis hijos: pagos, gastos,
+reservas, documentos, embarques, DUIs — los mismos seis que
+`scripts/papelera-etapa0-medicion.sql` sabía contar. Las RESTRICTIVE de la 3b
+cubren diez: a esos seis se suman `vehicle_state_history`, `vehicle_interests`,
+`vehicle_follow_ups` y `quote_reports` (§2.2 los nombra a los diez desde el
+principio; nadie cruzó esa lista contra lo que el script de medición
+efectivamente contaba). La transacción revirtió entera: ninguna de las diez
+políticas quedó creada, y las cuatro RESTRICTIVE que sí están en producción
+son las raíces de la etapa 3a.
+
+**Qué eran las dos filas.** `vehicle_state_history`: una transición de estado
+del Ram 1500 Rebel (lote a confirmar), vehículo borrado el 2026-06-09.
+`vehicle_interests`: pendiente de identificar — queda para completar esta
+entrada con la próxima consulta a producción.
+
+**Reclasificación de los cuatro que faltaban**, leyendo dónde se lee cada uno
+en el código (no alcanza con que la RESTRICTIVE los cubra; importa si alguien
+mira una pantalla que cambiaría):
+
+- **`vehicle_state_history` — sí cambia algo, chico.** Alimenta
+  `getThroughputByMonth` (`logistica/queries/logistics-metrics.ts`), el
+  gráfico de "avances en la cadena" del panel de logística: cuenta
+  transiciones por mes sin filtrar por vehículo vivo. Hoy una transición de un
+  vehículo ya en la papelera sigue sumando al mes en que ocurrió; con la
+  RESTRICTIVE, deja de contarse — es la fila del Ram 1500 Rebel de arriba.
+- **`vehicle_interests` — sí cambia algo, chico.** Se lee directo por
+  `lead_id` en `leads/queries/lead-detail.ts`, sin filtrar el vehículo
+  embebido. El panel (`vehicle-interests-panel.tsx`) ya maneja con gracia un
+  vehículo escondido por la RESTRICTIVE raíz de `vehicles` (etapa 3a): muestra
+  "Vehículo eliminado" en vez de un enlace, y la fila sigue contando en el
+  badge. Con la RESTRICTIVE de la 3b, la fila entera desaparece de la lista y
+  del badge en vez de mostrarse como "Vehículo eliminado".
+- **`vehicle_follow_ups` — sin cambio.** Fuera de la ficha del vehículo, sólo
+  se lee desde `vehiculos/queries/vehicles-list.ts`, que ya filtra
+  `deleted_at is null` sobre `vehicles` antes de pedir los ids de seguimiento
+  — un vehículo en la papelera nunca llega a esa segunda consulta. Su otro
+  lector es la propia pestaña "Seguimientos" de la ficha, que no cuenta.
+- **`quote_reports` — sin cambio.** Sólo se lee acotado a `quote_id`s que ya
+  pasaron por la RESTRICTIVE raíz de `quotes` (etapa 3a) — la moderación no
+  tiene una vista que enumere reportes sin partir de una cotización viva. El
+  badge/filtro de moderación (`reported`, en `quotes-list.ts`) lee
+  `quotes.reports_count`, una columna mantenida por trigger, no una consulta
+  en vivo de `quote_reports`.
+
+**Decisión: los cuatro quedan en un grupo permisivo, separado del duro.** El
+bloque 4 de la migración se partió en 4a (los seis de siempre: aborta si hay
+alguno, porque son cifras de `/finanzas`, el dashboard o logística que no
+pueden cambiar en silencio) y 4b (los cuatro de acá: `RAISE NOTICE` y sigue).
+Los dos con cambio real (`state_history`, `interests`) igual quedan del lado
+permisivo: lo que esconden es un conteo de a uno en una pantalla secundaria —
+un placeholder que desaparece de la ficha de un lead, un mes que baja en 1 en
+un gráfico de tendencia — no una cifra de cierre. Bloquear el deploy por eso
+sería tratar un cambio cosmético como si fuera dinero.
+
+**La medición se amplió a los diez, de una fuente única.**
+`scripts/papelera-etapa0-medicion.sql` suma `intereses_total`/`activos`,
+`historial_total`, `seguimientos_total`/`activos` y `reportes_total` a las
+columnas que ya tenía. Para que esto no se desincronice otra vez,
+`test/sql-parity/trash-measurement-script.sql-parity.test.ts` (nuevo) exige
+que el script mencione cada tabla que `restrictiveTrashChildren()`
+(`test/sql-parity/manifest.ts`, ya la fuente única de la Red 3) clasifica como
+`restrictiva` — la misma lista de la que salen las diez `CREATE POLICY` de la
+migración. Un hijo nuevo que se sume a `TRASH_FOREIGN_KEYS` sin sumarse a la
+medición ahora es rojo, no un supuesto sin verificar.
+
 ## 2026-09-18 — Papelera, etapa 6: adopción del legado
 
 `20260918150000_papelera_legado.sql`. Por cada `vehicles` con `deleted_at`
