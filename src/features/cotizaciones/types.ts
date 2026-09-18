@@ -132,6 +132,7 @@ export type QuoteWithLinks = Omit<
     | 'invoice_date'
     | 'exchange_mode'
     | 'show_bob'
+    | 'card_template_version_id'
   >,
   'exchange_mode'
 > & {

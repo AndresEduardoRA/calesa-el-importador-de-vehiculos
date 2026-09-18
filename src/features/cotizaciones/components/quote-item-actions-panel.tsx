@@ -15,6 +15,7 @@ import {
   fetchQuoteDetailById,
   fetchQuoteFavoriteStatus,
 } from '@/features/cotizaciones/queries/quote-detail.client'
+import { useResolvedCardTemplate } from '@/features/cotizaciones/hooks/use-resolved-card-template'
 import {
   deleteQuote,
   reportQuote,
@@ -121,6 +122,7 @@ function QuoteItemActionsPanelLoaded({
 }) {
   const live = useLive()
   const [shareOpen, setShareOpen] = useState(false)
+  const cardDefinition = useResolvedCardTemplate(quote)
 
   const {
     confirming,
@@ -177,6 +179,7 @@ function QuoteItemActionsPanelLoaded({
     resolvedExchangeMode,
     advisorName: advisor?.name,
     live,
+    cardDefinition,
   })
 
   const isAdminOrOwner =

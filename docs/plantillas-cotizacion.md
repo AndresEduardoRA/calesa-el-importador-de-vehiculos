@@ -1150,15 +1150,22 @@ style.ts`) reproduce esto con tres "shapes" fijos de emisión y una lista
   desaparece con las tres tarjetas legadas en la etapa 6 (§7.3).
 - **`color: '#111'` (3 dígitos) de las tres tarjetas legadas** se preserva
   literal en la semilla TS (`palette.ink-soft`), en vez de normalizarse a
-  `#111111`: son el mismo color, pero como strings son bytes distintos, y
-  `validate_quote_card_definition` (ya en la migración `20260917190000`,
-  etapa 2) exige exactamente 6 dígitos hex — el validador TS
-  (`validateCardDefinition`) se aflojó a 3 O 6 para poder validar esta
-  semilla. Es una divergencia real entre las dos capas de validación
-  (§9), a reconciliar cuando exista `pnpm gen:card-seed` (§7.1): o el
-  validador SQL se afloja igual, o la semilla se normaliza a 6 dígitos y
-  ese único caso pasa a la lista de arriba (divergencia aceptada, con
-  comentario).
+  `#111111`. Verificado en la etapa 4: los tres literales JSON de la
+  migración `20260917190000` (etapa 2, ya commiteada) SÍ usan `#111111` para
+  ese mismo token — es una divergencia real de bytes entre la semilla TS y la
+  fila que va a leer producción, y por eso el validador TS
+  (`validateCardDefinition`) sigue aflojado a 3 O 6 dígitos, contra el `^#…
+{6}$` estricto de `validate_quote_card_definition` (§9.2). Se acepta sin
+  reconciliar porque **no es una divergencia visual**: `#111` es la notación
+  corta de `#111111` (CSS expande cada dígito duplicándolo), así que el
+  navegador — y `html-to-image` — pintan los dos exactamente igual. La
+  semilla TS lo necesita en 3 dígitos para la paridad byte a byte contra
+  `client-quote-result-image.tsx` (que también escribe `'#111'` literal, sin
+  pasar por ningún token); la fila ya commiteada en la migración/el seed SQL
+  se queda en 6 dígitos, porque editarla contradice "la migración es
+  historia" (§7.1). Si algún día existe `pnpm gen:card-seed`, ahí se decide
+  una sola grafía para las dos capas — hasta entonces esto queda cerrado, no
+  pendiente.
 
 ### 7.3 Después de borrar los componentes viejos
 

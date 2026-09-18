@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
 import { checkFormulaVersion } from '@/features/cotizaciones/queries/formula-versions'
+import { getPublishedCardTemplateVersionId } from '@/features/cotizaciones/queries/card-template-versions'
 import { getDeliveredQuoteForVehicleLink } from '@/features/cotizaciones/actions'
 import {
   computeOfficeQuote,
@@ -43,13 +44,24 @@ export async function saveOfficeQuote(
 
   // Recalcula en el servidor (no confía en el cliente).
   const c = computeOfficeQuote(inputs)
+  // La versión publicada de la plantilla al momento de guardar (§10 etapa 5).
+  // No puede tumbar el guardado: si no se resuelve, viaja NULL y el fallback
+  // de lectura (`resolveCardTemplate`, §6.3) la cubre igual con la v1.
+  const cardTemplateVersionId = await getPublishedCardTemplateVersionId(
+    supabase,
+    'office',
+  )
 
   // Se pide el id de vuelta y se devuelve, en vez de `redirect()` acá dentro:
   // el wizard necesita decidir a dónde ir (y el modo edición va a otro lado).
   // Espeja lo que ya hacen `saveQuote` (USA) y `saveChinaQuote`.
   const { data: created, error } = await supabase
     .from('quotes')
-    .insert({ ...officeQuoteRow(inputs, c, links), created_by: user.id })
+    .insert({
+      ...officeQuoteRow(inputs, c, links),
+      created_by: user.id,
+      card_template_version_id: cardTemplateVersionId,
+    })
     .select('id')
     .single()
 
@@ -102,6 +114,10 @@ export async function updateOfficeQuote(
   }
 
   const c = computeOfficeQuote(inputs)
+  const cardTemplateVersionId = await getPublishedCardTemplateVersionId(
+    supabase,
+    'office',
+  )
 
   // `.select()` + comprobar que volvió una fila NO es decorativo.
   //
@@ -116,7 +132,10 @@ export async function updateOfficeQuote(
   // como excepción y cae en la rama `error`. Las dos defensas son necesarias.
   const { data, error } = await supabase
     .from('quotes')
-    .update(officeQuoteRow(inputs, c, links))
+    .update({
+      ...officeQuoteRow(inputs, c, links),
+      card_template_version_id: cardTemplateVersionId,
+    })
     .eq('id', id)
     .select('id')
     .maybeSingle()

@@ -28,6 +28,7 @@ import {
   type QuoteInvoiceRow,
 } from '@/features/cotizaciones/queries/quote-invoices.client'
 import { fetchQuoteAttachments } from '@/features/cotizaciones/queries/quote-attachments.client'
+import { useResolvedCardTemplate } from '@/features/cotizaciones/hooks/use-resolved-card-template'
 import {
   deleteQuote,
   invalidateQuote,
@@ -220,10 +221,16 @@ export function QuoteQuickDrawerBody({
     hasOfficialTotal &&
     (resolvedExchangeMode === 'official' || resolvedExchangeMode === 'both')
 
+  // El drawer se abre una sola vez (no se repite N veces por listado, a
+  // diferencia de `QuoteCard`), así que resolver acá, al montar, no reproduce
+  // el problema que evita el gate de `QuoteCard` (§10).
+  const cardDefinition = useResolvedCardTemplate(quote)
+
   const exportData = buildAccordionExportData(quote, {
     resolvedExchangeMode,
     advisorName: advisor?.name,
     live,
+    cardDefinition,
   })
 
   const isAdminOrOwner =

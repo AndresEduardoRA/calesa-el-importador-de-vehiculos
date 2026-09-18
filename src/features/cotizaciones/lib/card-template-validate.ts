@@ -33,9 +33,11 @@ const MAX_ITEM_ROWS_SOFT = 40
 const MAX_CELL_TEXT_SOFT = 200
 // Nota: acepta 3 O 6 dígitos, más laxo que `validate_quote_card_definition`
 // (que exige exactamente 6 — ver §9.2). La semilla v1 usa `#111` (3 dígitos)
-// para reproducir bit a bit el `color: '#111'` de las tres tarjetas legadas;
-// reconciliar esto con el candado SQL (o normalizar la semilla a 6 dígitos)
-// es trabajo de una etapa posterior, no de ésta — ver el reporte de la etapa 3.
+// para reproducir bit a bit el `color: '#111'` literal de las tres tarjetas
+// legadas; la migración ya commiteada usa `#111111` para el mismo token. Es
+// una divergencia de bytes entre las dos capas, verificada e inocua (`#111`
+// es la notación corta de `#111111`, mismo color pintado) — ver docs/
+// plantillas-cotizacion.md §7.2, cerrada ahí, no pendiente.
 const HEX_COLOR_RE = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/
 
 export function validateCardDefinition(
@@ -110,11 +112,26 @@ export function validateCardDefinition(
     checkContent(cell.content, where)
   }
 
-  const checkFixedRow = (row: FixedRow, where: string) => {
+  // Valida celdas/hideWhen de una `FixedRow`, sin exigir que sus `span` por sí
+  // solos cubran la grilla entera: eso es correcto para header/footer (que no
+  // tienen `aside`), pero NO para las filas de `totals` — esas cubren sólo
+  // `label`/`value` a propósito, y el resto lo cubre `totals.aside` con
+  // `rowSpan: 'block'` sobre el bloque completo (§3.1). Por eso
+  // `checkFixedRowCells` es la mitad reusable y `checkFixedRow` (que sí exige
+  // cobertura fila por fila) es sólo para header/footer; `totals.rows` se
+  // valida con `checkFixedRowCells` + la cobertura agregada de
+  // `checkBlockCoverage` más abajo, nunca con las dos cosas por separado —
+  // hacerlo con las dos marca "columna descubierta" en cada fila de totals,
+  // aunque el `aside` la cubra (bug real, encontrado corriendo esto contra
+  // las semillas v1 en la etapa 4).
+  const checkFixedRowCells = (row: FixedRow, where: string) => {
     row.hideWhen?.forEach((rule, i) =>
       checkHideRule(rule, `${where}.hideWhen[${i}]`),
     )
     row.cells.forEach((cell, i) => checkFixedCell(cell, `${where}.cells[${i}]`))
+  }
+  const checkFixedRow = (row: FixedRow, where: string) => {
+    checkFixedRowCells(row, where)
     checkRowCoverage(
       definition.columns,
       row.cells.map((c) => c.span),
@@ -148,7 +165,7 @@ export function validateCardDefinition(
   }
 
   definition.totals.rows.forEach((row, i) =>
-    checkFixedRow(row, `totals.rows[${i}]`),
+    checkFixedRowCells(row, `totals.rows[${i}]`),
   )
   definition.totals.aside.forEach((cell, i) =>
     checkFixedCell(cell, `totals.aside[${i}]`),

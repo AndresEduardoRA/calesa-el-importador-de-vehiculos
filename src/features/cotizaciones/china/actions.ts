@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
 import { checkFormulaVersion } from '@/features/cotizaciones/queries/formula-versions'
+import { getPublishedCardTemplateVersionId } from '@/features/cotizaciones/queries/card-template-versions'
 import {
   chinaQuoteRow,
   computeChinaQuote,
@@ -43,6 +44,13 @@ export async function saveChinaQuote(
   // explícitos en `inputs`, así que no se resuelve ningún default acá: el
   // `formula_version_id` dice con cuál calculó el cliente y se persiste.
   const c = computeChinaQuote(inputs)
+  // La versión publicada de la plantilla al momento de guardar (§10 etapa 5).
+  // No puede tumbar el guardado: si no se resuelve, viaja NULL y el fallback
+  // de lectura (`resolveCardTemplate`, §6.3) la cubre igual con la v1.
+  const cardTemplateVersionId = await getPublishedCardTemplateVersionId(
+    supabase,
+    'china',
+  )
 
   // Se pide el id de vuelta y se devuelve, en vez de `redirect()` acá dentro:
   // el wizard necesita decidir a dónde ir (y el modo edición va a otro lado),
@@ -50,7 +58,11 @@ export async function saveChinaQuote(
   // NEXT_REDIRECT de sus `catch`. Espeja lo que ya hacía `saveQuote` (USA).
   const { data: created, error } = await supabase
     .from('quotes')
-    .insert({ ...chinaQuoteRow(inputs, c, links), created_by: user.id })
+    .insert({
+      ...chinaQuoteRow(inputs, c, links),
+      created_by: user.id,
+      card_template_version_id: cardTemplateVersionId,
+    })
     .select('id')
     .single()
 
@@ -104,6 +116,10 @@ export async function updateChinaQuote(
   }
 
   const c = computeChinaQuote(inputs)
+  const cardTemplateVersionId = await getPublishedCardTemplateVersionId(
+    supabase,
+    'china',
+  )
 
   // `.select()` + comprobar que volvió una fila NO es decorativo.
   //
@@ -118,7 +134,10 @@ export async function updateChinaQuote(
   // como excepción y cae en la rama `error`. Las dos defensas son necesarias.
   const { data, error } = await supabase
     .from('quotes')
-    .update(chinaQuoteRow(inputs, c, links))
+    .update({
+      ...chinaQuoteRow(inputs, c, links),
+      card_template_version_id: cardTemplateVersionId,
+    })
     .eq('id', id)
     .select('id')
     .maybeSingle()

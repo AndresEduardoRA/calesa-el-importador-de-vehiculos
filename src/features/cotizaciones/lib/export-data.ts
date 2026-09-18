@@ -1,7 +1,13 @@
 import { buildChinaExportData } from '@/features/cotizaciones/china/lib/build-quote-china-export-data'
 import { buildOfficeExportData } from '@/features/cotizaciones/office/lib/build-quote-office-export-data'
-import { buildExportData } from '@/features/cotizaciones/usa/lib/export-data'
+import {
+  buildExportData,
+  buildUsaCardContextFromQuote,
+} from '@/features/cotizaciones/usa/lib/export-data'
+import { buildChinaCardContext } from '@/features/cotizaciones/lib/card-context/china'
+import { buildOfficeCardContext } from '@/features/cotizaciones/lib/card-context/office'
 import type { QuoteExportData } from '@/features/share/quote-export'
+import type { QuoteCardDefinition } from '@/features/share/quote-card-definition'
 import type {
   ExchangeMode,
   QuoteWithLinks,
@@ -38,6 +44,14 @@ function advisorOf(
  * Ensambla el `QuoteExportData` de una cotización del listado, eligiendo el
  * builder USA, China u Oficina según `import_source` y aplicando `hideCurrency`
  * (live).
+ *
+ * Etapa 4 (docs/plantillas-cotizacion.md §10): además arma el `cardContext`
+ * (§4) del mismo `quote` — pura computación, sin I/O — y lo adjunta junto con
+ * `cardDefinition`, que el llamante ya tiene que haber resuelto por su cuenta
+ * (`resolveCardTemplate`/`useResolvedCardTemplate`, la única pieza async).
+ * Un llamante que no pasa `cardDefinition` obtiene el mismo `QuoteExportData`
+ * de siempre más un `cardContext` que nadie mira — `resolveExportTemplate`
+ * sólo renderiza `QuoteCard` cuando las dos cosas están presentes.
  */
 export function buildAccordionExportData(
   quote: QuoteWithLinks,
@@ -45,10 +59,12 @@ export function buildAccordionExportData(
     resolvedExchangeMode,
     advisorName,
     live,
+    cardDefinition,
   }: {
     resolvedExchangeMode: ExchangeMode
     advisorName?: string | null | undefined
     live: boolean
+    cardDefinition?: QuoteCardDefinition | null | undefined
   },
 ): QuoteExportData {
   const title = (quote.title ?? quote.vehicle?.name ?? '‎').toUpperCase()
@@ -65,6 +81,18 @@ export function buildAccordionExportData(
         showBob: quote.show_bob,
       }),
       hideCurrency: live,
+      cardDefinition,
+      cardContext: {
+        ...buildChinaCardContext({
+          date: fmtQuoteDate(quote.created_at),
+          title,
+          asesor: advisorOf(quote, advisorName),
+          snapshot: quote.china_snapshot,
+          exchangeMode: resolvedExchangeMode,
+          showBob: quote.show_bob,
+          hideCurrency: live,
+        }),
+      },
     }
   }
 
@@ -85,11 +113,32 @@ export function buildAccordionExportData(
         showBob: quote.show_bob,
       }),
       hideCurrency: live,
+      cardDefinition,
+      cardContext: {
+        ...buildOfficeCardContext({
+          date: fmtQuoteDate(quote.created_at),
+          title,
+          asesor: advisorOf(quote, advisorName),
+          agreedPriceUsd: quote.fob_or_msrp,
+          discountUsd: quote.discount_usd ?? 0,
+          blueDollar: quote.blue_dollar,
+          officialDollar: quote.official_dollar,
+          totalUsd: quote.computed_total_usd ?? 0,
+          exchangeMode: resolvedExchangeMode,
+          showBob: quote.show_bob,
+          hideCurrency: live,
+        }),
+      },
     }
   }
 
   return {
     ...buildExportData(quote, resolvedExchangeMode, advisorName),
     hideCurrency: live,
+    cardDefinition,
+    cardContext: {
+      ...buildUsaCardContextFromQuote(quote, resolvedExchangeMode, advisorName),
+      hide_currency: live,
+    },
   }
 }

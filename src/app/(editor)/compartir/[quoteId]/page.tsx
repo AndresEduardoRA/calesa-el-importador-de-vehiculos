@@ -1,8 +1,10 @@
 import { notFound } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getLiveMode } from '@/lib/layout/live'
 import { getQuoteForShare } from '@/features/cotizaciones/queries/quote-for-share'
 import { getQuoteDisplaySettings } from '@/features/cotizaciones/queries/quotes-list'
+import { resolveCardTemplate } from '@/features/cotizaciones/queries/card-template-versions'
 import { displayDefaultsFor } from '@/features/configuracion/lib/quote-settings'
 import { buildEditorQuote } from '@/features/cotizaciones/lib/build-editor-quote'
 import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-data'
@@ -34,6 +36,13 @@ export default async function CompartirPage({
     notFound()
   }
 
+  // Etapa 4 (docs/plantillas-cotizacion.md §10): la definición de plantilla de
+  // ESTA cotización, resuelta server-side — la única pieza async de
+  // `buildAccordionExportData`. Si falla o no valida, `resolveCardTemplate` ya
+  // logueó por qué y devuelve `null`; el editor sigue viendo la tarjeta legada.
+  const supabase = await createClient()
+  const cardDefinition = await resolveCardTemplate(supabase, quote)
+
   // El asesor del compartir es quien está usando el editor, no quien creó la
   // cotización — mismo criterio que las páginas de listado.
   const exportData = buildAccordionExportData(quote, {
@@ -42,6 +51,7 @@ export default async function CompartirPage({
       displayDefaultsFor(displayDefaults, quote.import_source).exchangeMode,
     advisorName: profile.full_name,
     live,
+    cardDefinition,
   })
 
   return (

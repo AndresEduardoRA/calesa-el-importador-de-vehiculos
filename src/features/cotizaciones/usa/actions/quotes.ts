@@ -10,6 +10,7 @@ import {
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
 import { checkFormulaVersion } from '@/features/cotizaciones/queries/formula-versions'
+import { getPublishedCardTemplateVersionId } from '@/features/cotizaciones/queries/card-template-versions'
 import { getDeliveredQuoteForVehicleLink } from '@/features/cotizaciones/actions'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
 
@@ -45,7 +46,17 @@ export async function saveQuote(
   // el wizard no puede mover lo guardado respecto del preview. El
   // `formula_version_id` viaja para decir CON CUÁL se calculó, y se persiste.
   const computed = computeQuote(inputs)
-  const row = quoteInsertRow(inputs, computed, user.id, links)
+  // La versión publicada de la plantilla al momento de guardar (§10 etapa 5).
+  // No puede tumbar el guardado: si no se resuelve, viaja NULL y el fallback
+  // de lectura (`resolveCardTemplate`, §6.3) la cubre igual con la v1.
+  const cardTemplateVersionId = await getPublishedCardTemplateVersionId(
+    supabase,
+    'usa',
+  )
+  const row = {
+    ...quoteInsertRow(inputs, computed, user.id, links),
+    card_template_version_id: cardTemplateVersionId,
+  }
 
   // Se pide el id de vuelta y se devuelve al cliente: los archivos retenidos en
   // el wizard solo pueden subirse una vez que existe la fila
@@ -115,12 +126,14 @@ export async function updateQuote(
   }
 
   const computed = computeQuote(inputs)
-  const { created_by: _createdBy, ...row } = quoteInsertRow(
-    inputs,
-    computed,
-    user.id,
-    links,
+  const cardTemplateVersionId = await getPublishedCardTemplateVersionId(
+    supabase,
+    'usa',
   )
+  const { created_by: _createdBy, ...row } = {
+    ...quoteInsertRow(inputs, computed, user.id, links),
+    card_template_version_id: cardTemplateVersionId,
+  }
 
   // `.select()` + comprobar que volvió una fila NO es decorativo.
   //

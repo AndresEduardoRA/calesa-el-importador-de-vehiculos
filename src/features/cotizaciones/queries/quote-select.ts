@@ -29,6 +29,7 @@ const QUOTE_BASE_COLUMNS = [
   'status, kind, reference_url, title',
   'invoice_number, invoice_url, invoice_amount_usd, invoice_date',
   'exchange_mode, show_bob',
+  'card_template_version_id',
   'lead:leads_safe(id, full_name)',
   'creator:profiles!quotes_created_by_fkey(handle, full_name)',
 ]

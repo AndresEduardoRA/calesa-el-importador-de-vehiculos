@@ -33,6 +33,7 @@ import {
   buildUsaPrefillParams,
 } from '@/features/cotizaciones/list/lib/prefill-params'
 import { fetchQuoteAttachments } from '@/features/cotizaciones/queries/quote-attachments.client'
+import { useResolvedCardTemplate } from '@/features/cotizaciones/hooks/use-resolved-card-template'
 import {
   convertQuoteToSale,
   deleteQuote,
@@ -143,6 +144,13 @@ export function QuoteCard({
   }, [attachmentsRequested, quote.id])
 
   const [shareOpen, setShareOpen] = useState(false)
+  // Mismo gate que los adjuntos (`attachmentsRequested`): resolver la
+  // plantilla es una lectura por cotización, y esta card se repite N veces
+  // por página de listado — recién se pide al abrir Compartir/PDF, no al
+  // montar cada fila.
+  const cardDefinition = useResolvedCardTemplate(
+    attachmentsRequested ? quote : null,
+  )
 
   const {
     confirming,
@@ -185,6 +193,7 @@ export function QuoteCard({
     resolvedExchangeMode,
     advisorName: advisor.name,
     live,
+    cardDefinition,
   })
 
   const prefillParams =

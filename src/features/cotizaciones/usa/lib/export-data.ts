@@ -1,23 +1,35 @@
-import { buildQuoteExportData } from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
+import {
+  buildQuoteExportData,
+  type QuoteBuildParams,
+} from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
+import {
+  buildUsaCardContext,
+  type UsaCardContext,
+} from '@/features/cotizaciones/lib/card-context/usa'
 import type { QuoteExportData } from '@/features/share/quote-export'
 import type {
   ExchangeMode,
   QuoteWithLinks,
 } from '@/features/cotizaciones/types'
 
-/** Convierte un QuoteWithLinks (USA) al formato que necesita QuoteExportCard. */
-export function buildExportData(
+/**
+ * Arma el `QuoteBuildParams` compartido: lo consume tanto
+ * `buildQuoteExportData` (la tarjeta legada) como `buildUsaCardContext` (el
+ * contexto del renderer único, etapa 4) — un solo lugar que lee las columnas
+ * crudas de `quote`, para que los dos no puedan divergir.
+ */
+function toQuoteBuildParams(
   quote: QuoteWithLinks,
   exchangeMode?: ExchangeMode,
   advisorName?: string | null,
-): QuoteExportData {
+): QuoteBuildParams {
   const snap = quote.constants_snapshot
   const vehicleType =
     typeof snap?.['vehicle_type'] === 'string'
       ? snap['vehicle_type']
       : undefined
 
-  return buildQuoteExportData({
+  return {
     quoteId: quote.id,
     date: new Date(quote.created_at).toLocaleDateString('es-BO', {
       timeZone: 'America/La_Paz',
@@ -56,5 +68,27 @@ export function buildExportData(
     showBob: quote.show_bob,
     garantiaValue: quote.participation_guarantee ?? 0,
     showParticipationGuarantee: quote.show_participation_guarantee ?? true,
-  })
+  }
+}
+
+/** Convierte un QuoteWithLinks (USA) al formato que necesita QuoteExportCard. */
+export function buildExportData(
+  quote: QuoteWithLinks,
+  exchangeMode?: ExchangeMode,
+  advisorName?: string | null,
+): QuoteExportData {
+  return buildQuoteExportData(
+    toQuoteBuildParams(quote, exchangeMode, advisorName),
+  )
+}
+
+/** El contexto de presentación (§4) del renderer único, para el mismo `quote`. */
+export function buildUsaCardContextFromQuote(
+  quote: QuoteWithLinks,
+  exchangeMode?: ExchangeMode,
+  advisorName?: string | null,
+): UsaCardContext {
+  return buildUsaCardContext(
+    toQuoteBuildParams(quote, exchangeMode, advisorName),
+  )
 }
