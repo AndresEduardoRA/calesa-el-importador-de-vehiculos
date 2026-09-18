@@ -38,12 +38,36 @@ BEGIN;
 --   · el resto se reparte por las demás fases activas, incluidas las de venta.
 --   · 4 quedan con deleted_at (borrado suave) y NO deben salir en ningún listado.
 --     Se eligen repartidos, no al final: los últimos índices son los estados
---     finales de venta y quedarían sin unidades vivas.
+--     finales de venta y quedarían sin unidades vivas. Desde
+--     20260918110000_papelera_estructura.sql también quedan con
+--     trash_batch_id (ver el INSERT en public.trash_batches más abajo): el
+--     CHECK vehicles_trash_pair_chk exige el par en toda fila nueva —NOT
+--     VALID sólo exime a las filas que ya existían ANTES de esa migración,
+--     no a las que este seed inserta después—, así que el lote legacy tiene
+--     que existir para que este mismo INSERT no lo viole. No es la adopción
+--     real del legado de producción (esa es la Etapa 6 de
+--     docs/papelera-vehiculos.md, todavía sin migrar): es sólo mantener
+--     consistente, bajo el CHECK nuevo, el fixture "USA borrado sin lote"
+--     que este seed ya reproducía desde antes de la papelera.
 --
 -- `lot` es el número de lote de la subasta; el índice único real es
 -- compuesto (platform, lot) — dos plataformas pueden asignar el mismo
 -- número. Acá todo es Copart, así que platform va fijo.
 -- -----------------------------------------------------------------------------
+
+-- Un lote `legacy` por vehículo (no uno compartido: es lo que produciría la
+-- Etapa 6 real, "un lote legacy por cada USA con deleted_at"). Tiene que
+-- insertarse antes que los vehículos por vehicles_trash_batch_id_fkey.
+INSERT INTO public.trash_batches (id, kind, created_by, created_at, purge_after, status)
+SELECT
+  ('e0000000-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid,
+  'legacy',
+  '00000000-0000-0000-0000-000000000002'::uuid,
+  now() - make_interval(days => (i % 9) + 1),
+  now() + interval '30 days',
+  'trashed'
+FROM (VALUES (12), (25), (43), (56)) AS t(i);
+
 INSERT INTO public.vehicles (
   id, lot, name, year, transmission, color, location, vin, mileage,
   vehicle_type, body_style, fuel_type, engine_type, drivetrain, cylinders,
@@ -52,7 +76,7 @@ INSERT INTO public.vehicles (
   auction_date, auction_end_at, auction_end_utc, yard_time_zone,
   source_url, platform, image_url, image_url_2, image_url_3,
   port_id, current_state_id, created_by, updated_by, last_scraped_at,
-  created_at, updated_at, deleted_at, deleted_by
+  created_at, updated_at, deleted_at, deleted_by, trash_batch_id
 )
 SELECT
   ('d0000000-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid,
@@ -99,7 +123,8 @@ SELECT
   -- Borrado suave: se eligen índices repartidos (no los últimos) para no dejar
   -- sin unidades vivas a los estados finales de venta, que son 67-69.
   CASE WHEN i IN (12, 25, 43, 56) THEN now() - make_interval(days => (i % 9) + 1) END,
-  CASE WHEN i IN (12, 25, 43, 56) THEN '00000000-0000-0000-0000-000000000002'::uuid END
+  CASE WHEN i IN (12, 25, 43, 56) THEN '00000000-0000-0000-0000-000000000002'::uuid END,
+  CASE WHEN i IN (12, 25, 43, 56) THEN ('e0000000-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid END
 FROM generate_series(1, 70) AS i
 CROSS JOIN LATERAL (
   SELECT * FROM (VALUES

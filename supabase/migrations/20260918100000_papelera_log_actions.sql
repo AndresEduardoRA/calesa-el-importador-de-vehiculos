@@ -1,0 +1,33 @@
+-- =============================================================================
+-- 20260918100000 — Valores de log_action para la papelera de vehículos
+-- -----------------------------------------------------------------------------
+-- Etapa 1 de docs/papelera-vehiculos.md §11: sólo los dos valores de enum, en
+-- su propia migración porque `ALTER TYPE ... ADD VALUE` no puede usarse en la
+-- misma transacción que los consume (55P04) — mismo mecanismo que
+-- `20260907140000_state_config_log_actions.sql`,
+-- `20260915130000_state_order_updated_log_action.sql` y
+-- `20260917180000_quote_card_template_updated_log_action.sql`.
+--
+-- `vehicle_deleted` ya existe (es el mecanismo de USA que la papelera
+-- extiende, docs/papelera-vehiculos.md intro) y se sigue usando al mandar a
+-- la papelera. Los dos nuevos cubren los dos movimientos que hoy no tienen
+-- verbo propio:
+--   · vehicle_restored — restaurar un lote (§6.5, §8)
+--   · vehicle_purged    — la purga definitiva de un lote (§6.2, §6.5)
+--
+-- Comportamiento observable esperado: NINGUNO todavía. Nada en `src/` escribe
+-- estos verbos —la RPC de papelera (`trash_restore`) y la de purga
+-- (`_trash_purge_one`) llegan en las etapas 5 y 7— pero como
+-- `ACTION_LABEL`/`ACTION_TONE` (`src/features/actividad/lib/action-labels.ts`)
+-- son `Record<LogAction, …>` exhaustivos, `pnpm typecheck` exige sus
+-- entradas en cuanto se corre `pnpm gen:types`. Se agregan en este mismo
+-- commit, igual que hizo `20260917180000` con `quote_card_template_updated`
+-- — es la única excepción esperada a "no se toca src/" en esta tanda
+-- (docs/papelera-vehiculos.md §11, Etapa 2).
+--
+-- Idempotente: ADD VALUE IF NOT EXISTS.
+-- REVERSIÓN: Postgres no permite eliminar valores de un enum.
+-- =============================================================================
+
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'vehicle_restored';
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'vehicle_purged';

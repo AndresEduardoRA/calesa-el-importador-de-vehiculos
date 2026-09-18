@@ -383,6 +383,8 @@ export type Database = {
           created_at: string
           created_by: string
           custom_fields: Json
+          deleted_at: string | null
+          deleted_by: string | null
           description: string
           dimensions: string | null
           displacement_cc: number | null
@@ -409,6 +411,7 @@ export type Database = {
           qty_per_40hq: number | null
           sort_order: number
           transmission: Database['public']['Enums']['transmission_type'] | null
+          trash_batch_id: string | null
           updated_at: string
           updated_by: string | null
           year: number | null
@@ -421,6 +424,8 @@ export type Database = {
           created_at?: string
           created_by: string
           custom_fields?: Json
+          deleted_at?: string | null
+          deleted_by?: string | null
           description: string
           dimensions?: string | null
           displacement_cc?: number | null
@@ -447,6 +452,7 @@ export type Database = {
           qty_per_40hq?: number | null
           sort_order?: number
           transmission?: Database['public']['Enums']['transmission_type'] | null
+          trash_batch_id?: string | null
           updated_at?: string
           updated_by?: string | null
           year?: number | null
@@ -459,6 +465,8 @@ export type Database = {
           created_at?: string
           created_by?: string
           custom_fields?: Json
+          deleted_at?: string | null
+          deleted_by?: string | null
           description?: string
           dimensions?: string | null
           displacement_cc?: number | null
@@ -485,6 +493,7 @@ export type Database = {
           qty_per_40hq?: number | null
           sort_order?: number
           transmission?: Database['public']['Enums']['transmission_type'] | null
+          trash_batch_id?: string | null
           updated_at?: string
           updated_by?: string | null
           year?: number | null
@@ -505,10 +514,24 @@ export type Database = {
             referencedColumns: ['id']
           },
           {
+            foreignKeyName: 'catalog_vehicles_deleted_by_fkey'
+            columns: ['deleted_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
             foreignKeyName: 'catalog_vehicles_public_price_version_id_fkey'
             columns: ['public_price_version_id']
             isOneToOne: false
             referencedRelation: 'quote_formula_versions'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'catalog_vehicles_trash_batch_id_fkey'
+            columns: ['trash_batch_id']
+            isOneToOne: false
+            referencedRelation: 'trash_batches'
             referencedColumns: ['id']
           },
           {
@@ -2162,6 +2185,8 @@ export type Database = {
           created_at: string
           created_by: string | null
           custom_fields: Json
+          deleted_at: string | null
+          deleted_by: string | null
           description: string | null
           doors: number | null
           drivetrain: string | null
@@ -2198,6 +2223,7 @@ export type Database = {
           status: string
           title: string
           transmission: Database['public']['Enums']['transmission_type'] | null
+          trash_batch_id: string | null
           updated_at: string
           updated_by: string | null
           vin: string | null
@@ -2212,6 +2238,8 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           custom_fields?: Json
+          deleted_at?: string | null
+          deleted_by?: string | null
           description?: string | null
           doors?: number | null
           drivetrain?: string | null
@@ -2248,6 +2276,7 @@ export type Database = {
           status?: string
           title: string
           transmission?: Database['public']['Enums']['transmission_type'] | null
+          trash_batch_id?: string | null
           updated_at?: string
           updated_by?: string | null
           vin?: string | null
@@ -2262,6 +2291,8 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           custom_fields?: Json
+          deleted_at?: string | null
+          deleted_by?: string | null
           description?: string | null
           doors?: number | null
           drivetrain?: string | null
@@ -2298,6 +2329,7 @@ export type Database = {
           status?: string
           title?: string
           transmission?: Database['public']['Enums']['transmission_type'] | null
+          trash_batch_id?: string | null
           updated_at?: string
           updated_by?: string | null
           vin?: string | null
@@ -2307,6 +2339,13 @@ export type Database = {
           {
             foreignKeyName: 'office_vehicles_created_by_fkey'
             columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'office_vehicles_deleted_by_fkey'
+            columns: ['deleted_by']
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']
@@ -2358,6 +2397,13 @@ export type Database = {
             columns: ['source_vehicle_id']
             isOneToOne: false
             referencedRelation: 'vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'office_vehicles_trash_batch_id_fkey'
+            columns: ['trash_batch_id']
+            isOneToOne: false
+            referencedRelation: 'trash_batches'
             referencedColumns: ['id']
           },
           {
@@ -3458,6 +3504,8 @@ export type Database = {
           crane: number
           created_at: string
           created_by: string
+          deleted_at: string | null
+          deleted_by: string | null
           discount_usd: number | null
           documentation: number
           exchange_mode: string | null
@@ -3492,6 +3540,7 @@ export type Database = {
           title: string | null
           transfer_percent: number
           transport: number
+          trash_batch_id: string | null
           unified_dollar: number
           updated_at: string
           vehicle_id: string | null
@@ -3520,6 +3569,8 @@ export type Database = {
           crane?: number
           created_at?: string
           created_by: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           discount_usd?: number | null
           documentation?: number
           exchange_mode?: string | null
@@ -3554,6 +3605,7 @@ export type Database = {
           title?: string | null
           transfer_percent?: number
           transport?: number
+          trash_batch_id?: string | null
           unified_dollar?: number
           updated_at?: string
           vehicle_id?: string | null
@@ -3582,6 +3634,8 @@ export type Database = {
           crane?: number
           created_at?: string
           created_by?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           discount_usd?: number | null
           documentation?: number
           exchange_mode?: string | null
@@ -3616,6 +3670,7 @@ export type Database = {
           title?: string | null
           transfer_percent?: number
           transport?: number
+          trash_batch_id?: string | null
           unified_dollar?: number
           updated_at?: string
           vehicle_id?: string | null
@@ -3639,6 +3694,13 @@ export type Database = {
           {
             foreignKeyName: 'quotes_created_by_fkey'
             columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'quotes_deleted_by_fkey'
+            columns: ['deleted_by']
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']
@@ -3676,6 +3738,13 @@ export type Database = {
             columns: ['reported_by']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'quotes_trash_batch_id_fkey'
+            columns: ['trash_batch_id']
+            isOneToOne: false
+            referencedRelation: 'trash_batches'
             referencedColumns: ['id']
           },
           {
@@ -4086,6 +4155,36 @@ export type Database = {
           },
         ]
       }
+      storage_gc_queue: {
+        Row: {
+          attempts: number
+          batch_id: string
+          bucket: string
+          created_at: string
+          id: string
+          last_error: string | null
+          path: string
+        }
+        Insert: {
+          attempts?: number
+          batch_id: string
+          bucket: string
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          path: string
+        }
+        Update: {
+          attempts?: number
+          batch_id?: string
+          bucket?: string
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          path?: string
+        }
+        Relationships: []
+      }
       tasks: {
         Row: {
           assignee_id: string
@@ -4355,6 +4454,82 @@ export type Database = {
           {
             foreignKeyName: 'transport_routes_updated_by_fkey'
             columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      trash_batches: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: string
+          links: Json
+          note: string | null
+          purge_after: string
+          purge_attempts: number
+          purge_error: string | null
+          purged_at: string | null
+          purged_by: string | null
+          restored_at: string | null
+          restored_by: string | null
+          status: string
+          summary: Json
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind: string
+          links?: Json
+          note?: string | null
+          purge_after: string
+          purge_attempts?: number
+          purge_error?: string | null
+          purged_at?: string | null
+          purged_by?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
+          status?: string
+          summary?: Json
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          links?: Json
+          note?: string | null
+          purge_after?: string
+          purge_attempts?: number
+          purge_error?: string | null
+          purged_at?: string | null
+          purged_by?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
+          status?: string
+          summary?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'trash_batches_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'trash_batches_purged_by_fkey'
+            columns: ['purged_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'trash_batches_restored_by_fkey'
+            columns: ['restored_by']
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']
@@ -5585,6 +5760,7 @@ export type Database = {
           source_url: string | null
           title_code: string | null
           transmission: Database['public']['Enums']['transmission_type'] | null
+          trash_batch_id: string | null
           updated_at: string
           updated_by: string | null
           vehicle_type: string | null
@@ -5649,6 +5825,7 @@ export type Database = {
           source_url?: string | null
           title_code?: string | null
           transmission?: Database['public']['Enums']['transmission_type'] | null
+          trash_batch_id?: string | null
           updated_at?: string
           updated_by?: string | null
           vehicle_type?: string | null
@@ -5713,6 +5890,7 @@ export type Database = {
           source_url?: string | null
           title_code?: string | null
           transmission?: Database['public']['Enums']['transmission_type'] | null
+          trash_batch_id?: string | null
           updated_at?: string
           updated_by?: string | null
           vehicle_type?: string | null
@@ -5789,6 +5967,13 @@ export type Database = {
             columns: ['public_price_version_id']
             isOneToOne: false
             referencedRelation: 'quote_formula_versions'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_trash_batch_id_fkey'
+            columns: ['trash_batch_id']
+            isOneToOne: false
+            referencedRelation: 'trash_batches'
             referencedColumns: ['id']
           },
           {
@@ -7843,6 +8028,8 @@ export type Database = {
         | 'document_type_created'
         | 'state_order_updated'
         | 'quote_card_template_updated'
+        | 'vehicle_restored'
+        | 'vehicle_purged'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -8101,6 +8288,8 @@ export const Constants = {
         'document_type_created',
         'state_order_updated',
         'quote_card_template_updated',
+        'vehicle_restored',
+        'vehicle_purged',
       ],
       notification_type: [
         'auction_ended',
