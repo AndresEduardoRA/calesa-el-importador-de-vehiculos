@@ -3,8 +3,6 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { checkAdminOrOwner } from '@/features/auth/lib/auth'
-import { officeVehicleDeleteGate } from '@/features/catalogo/lib/office-delete-gate'
-import { getOfficeVehicleQuoteFlags } from '@/features/cotizaciones/queries/sold-vehicles'
 import {
   OFFICE_BUCKET,
   officePathFromPublicUrl,
@@ -345,53 +343,12 @@ export async function updateOfficeVehiclePrice(
   return { ok: true }
 }
 
-/**
- * Borrado DURO, con limpieza de bucket.
- *
- * Las URLs se leen ANTES del delete: el FK de `office_vehicle_images` es
- * ON DELETE CASCADE, así que después ya no hay a quién preguntarle qué objetos
- * tenía este vehículo. El refcount corre DESPUÉS, cuando las filas ya no
- * existen y por lo tanto cuenta 0 para las fotos que solo usaba este.
- */
-export async function deleteOfficeVehicle(id: string) {
-  const denied = await checkAdminOrOwner()
-  if (denied) {
-    return { error: denied }
-  }
-
-  // `quotes.office_vehicle_id` es `ON DELETE SET NULL`, y ese SET NULL
-  // re-evalúa el CHECK `quotes_final_requires_vehicle`: con una `kind='final'`
-  // apuntando acá (aunque esté invalidada), el DELETE de abajo revienta con un
-  // 23514 crudo. Se corta antes, con un mensaje legible. Único lugar que
-  // enforce este gate — cualquier llamador futuro lo hereda gratis.
-  const flags = await getOfficeVehicleQuoteFlags([id])
-  const gate = officeVehicleDeleteGate(flags.get(id) ?? [])
-  if (gate.blocked) {
-    return { error: gate.reason }
-  }
-
-  const supabase = await createClient()
-
-  const { data: images } = await supabase
-    .from('office_vehicle_images')
-    .select('url')
-    .eq('office_vehicle_id', id)
-
-  const { error } = await supabase.from('office_vehicles').delete().eq('id', id)
-  if (error) {
-    return { error: error.message }
-  }
-
-  if (images && images.length > 0) {
-    await cleanupOrphanOfficeObjects(
-      supabase,
-      images.map((r) => r.url),
-    )
-  }
-
-  revalidatePath(CATALOGO_PATH)
-  return { ok: true }
-}
+// Borrado duro: muerto (docs/papelera-vehiculos.md §11 etapa 5). «Eliminar»
+// ahora es `sendToTrash([{ origin: 'oficina', id }])`
+// (`@/features/vehiculos/actions/trash-actions`), que llama a la RPC
+// `trash_vehicles`. Storage no se toca al mandar a la papelera (§4):
+// `cleanupOrphanOfficeObjects` de acá abajo sigue viva porque la usa
+// `syncOfficeImages` (reemplazo de foto), no el borrado del vehículo.
 
 /**
  * Reescribe las imágenes del vehículo con `orderedUrls` como orden final

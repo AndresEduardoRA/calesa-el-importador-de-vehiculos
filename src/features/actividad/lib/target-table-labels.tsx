@@ -20,6 +20,8 @@ const TARGET_TABLE_LABEL: Record<string, string> = {
   leads: 'Lead',
   opportunities: 'Oportunidad',
   vehicles: 'Vehículo',
+  catalog_vehicles: 'Vehículo (China)',
+  office_vehicles: 'Vehículo (Oficina)',
   vehicle_payments: 'Pago de vehículo',
   vehicle_states: 'Estado de vehículo',
   vehicle_state_transitions: 'Transición de estado',
@@ -66,6 +68,8 @@ export function TargetTableIcon({
     case 'web_contact_requests':
       return <UserRound size={size} className={className} />
     case 'vehicles':
+    case 'catalog_vehicles':
+    case 'office_vehicles':
     case 'vehicle_payments':
     case 'vehicle_states':
     case 'vehicle_state_transitions':

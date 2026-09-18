@@ -149,6 +149,16 @@ cosa — nunca lo contrario, y nunca contra el barrel raíz de la otra:
 - Las páginas de `src/app/` obtienen todo vía `queries/` y lo bajan por props.
 - Patrón de refresh tras mutar: `revalidatePath(...)` en el servidor **+**
   `router.refresh()` en el cliente tras el `toast`.
+- **El cliente de servicio (`createAdminClient()`, `@/lib/supabase/admin`) no
+  lee las cuatro tablas raíz de la papelera** (`vehicles`, `catalog_vehicles`,
+  `office_vehicles`, `quotes`; docs/papelera-vehiculos.md §1.6). Bypasea RLS,
+  así que un lector nuevo con ese cliente vería filas en la papelera que todo
+  el resto del sistema esconde — hoy son cero los sitios que lo hacen (el
+  webhook de push, el script de fixtures de storage y la función `avatar-gc`,
+  ninguno lee vehículos ni cotizaciones), y la regla es para que siga siendo
+  cero. Si algún día hace falta leer esas tablas sin RLS, es una RPC
+  `SECURITY DEFINER` explícita (como `trash_preview`/`trash_vehicles`), no un
+  `createAdminClient().from(...)` suelto.
 
 ### Acotar una query de seguimiento a los ids de una página ya paginada
 

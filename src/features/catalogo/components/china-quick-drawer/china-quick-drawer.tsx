@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ExternalLink } from 'lucide-react'
@@ -11,8 +11,6 @@ import { QuoteButton } from '@/components/ui/quote-button'
 import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import { withReturnTo } from '@/lib/return-to'
 import { chinaQuoteHref } from '@/features/catalogo/lib/quote-links'
-import { chinaCatalogVehicleDeleteGate } from '@/features/cotizaciones/lib/china-catalog-delete-gate'
-import { fetchCatalogVehicleQuoteFlags } from '@/features/cotizaciones/china/queries/catalog-vehicle-quote-flags.client'
 import type { WebVisibility } from '@/components/ui/publish-to-web'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 import { ChinaVehicleDeleteButton } from '@/features/catalogo/components/china-vehicle-delete-button'
@@ -49,50 +47,15 @@ export function ChinaQuickDrawer({
     ? withReturnTo(`/vehiculos/china/${vehicle.id}`, returnTo)
     : ''
 
-  // Estado del gate de borrado para el vehículo abierto: se pide recién acá
-  // (no precalculado para toda la grilla, no una consulta por card — ver
-  // `catalog-vehicle-quote-flags.client.ts`). `null` mientras no hay
-  // respuesta todavía: el botón Eliminar no se muestra hasta tenerla, para no
-  // mostrar un estado "no bloqueado" que todavía no se verificó.
-  const [deleteGate, setDeleteGate] = useState<{
-    blocked: boolean
-    reason: string | null
-    orphanCount: number
-  } | null>(null)
-
   // Cambiar de vehículo siempre pasa por un cierre del drawer (la grilla de
   // atrás queda tapada por el backdrop), pero por las dudas: no arrastrar un
-  // dirty (ni un gate de borrado) de la ficha anterior a la nueva. Ajuste en
-  // render, no en un efecto (mismo patrón que `prevQ`/`prevCategoryId` en
-  // `ChinaCatalogClient`).
+  // dirty de la ficha anterior a la nueva. Ajuste en render, no en un efecto
+  // (mismo patrón que `prevQ`/`prevCategoryId` en `ChinaCatalogClient`).
   const [prevVehicleId, setPrevVehicleId] = useState(vehicle?.id ?? null)
   if ((vehicle?.id ?? null) !== prevVehicleId) {
     setPrevVehicleId(vehicle?.id ?? null)
     setDirty(false)
-    setDeleteGate(null)
   }
-
-  useEffect(() => {
-    if (!canManage || !vehicle) {
-      return
-    }
-    let active = true
-    fetchCatalogVehicleQuoteFlags(vehicle.id)
-      .then((flags) => {
-        if (active) {
-          setDeleteGate(chinaCatalogVehicleDeleteGate(flags))
-        }
-      })
-      .catch(() => {
-        // Sin gate resuelto el botón no se muestra — falla en silencio hacia
-        // "no ofrecer Eliminar" en vez de un toast por algo que todavía no se
-        // intentó hacer.
-      })
-    return () => {
-      active = false
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canManage, vehicle?.id])
 
   // Abrir el editor desde acá NO pasa por `requestClose`: no descarta el
   // draft de precio sin guardar. Se apila igual que ya se apila el propio
@@ -176,12 +139,9 @@ export function ChinaQuickDrawer({
               >
                 <ExternalLink size={13} /> Ver página completa
               </Link>
-              {canManage && deleteGate && (
+              {canManage && (
                 <ChinaVehicleDeleteButton
                   id={vehicle.id}
-                  blocked={deleteGate.blocked}
-                  reason={deleteGate.reason}
-                  orphanCount={deleteGate.orphanCount}
                   onDeleted={() => {
                     onClose()
                     onSaved?.()

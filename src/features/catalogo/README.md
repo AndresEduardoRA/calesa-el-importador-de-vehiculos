@@ -285,15 +285,15 @@ lectura es un `ChinaQuickDrawer` propio (ver más abajo), no `CatalogDetailBody`
 - `@/features/auth/lib/auth` — `requireProfile`, `checkAdminOrOwner`.
 - `@/lib/layout/perspective` — `getPerspective()` para `canManage`.
 - `@/features/cotizaciones/china` — fetcher y editor del catálogo China.
-- `@/features/cotizaciones/catalog-actions#deleteVehicle` y
-  `@/features/cotizaciones/lib/china-catalog-delete-gate` — borrado de un
-  vehículo del catálogo China y su gate (`ChinaVehicleDeleteButton`, en la
-  ficha completa y en `ChinaQuickDrawer`). Viven en `cotizaciones`, no acá,
-  porque la propia action de borrado ya vive ahí (dirección de dependencia:
-  ver CLAUDE.md). A diferencia del gate de Oficina, el de China también
-  necesita `office_vehicle_id` de cada cotización, no solo `kind`/`status` —
-  el CHECK que evita que se rompa el borrado se satisface distinto para
-  `import_source='china'`.
+- `@/features/vehiculos/lib/trash`, `@/features/vehiculos/actions/
+trash-actions` y `@/features/vehiculos/components/trash/use-trash-confirm` —
+  «Eliminar» de China y de Oficina (`ChinaVehicleDeleteButton`,
+  `OfficeVehicleDeleteButton`, `OfficeCatalogClient`) manda a la papelera con
+  el mismo mecanismo que USA (docs/papelera-vehiculos.md), en vez del borrado
+  duro + gate por cotización final que había antes (`china-catalog-
+delete-gate.ts`/`office-delete-gate.ts`, borrados). Es composición de UI, no
+  una dependencia de datos: `vehiculos` no importa nada de `catalogo`, así
+  que no hay ciclo (CLAUDE.md, "Dirección de dependencia entre features").
 - `@/features/cotizaciones/queries/new-quote#isQuotingReady` — gate del botón
   "Cotizar" de los dos drawers (todo-o-nada, no por origen: ver su docblock).
 - `@/features/cotizaciones/types#CatalogVehicleCard` — tipo que consume

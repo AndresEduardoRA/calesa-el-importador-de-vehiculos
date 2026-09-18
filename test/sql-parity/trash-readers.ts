@@ -218,11 +218,6 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['vehicle_documents', 'vehicle_state_history', 'vehicles'],
     why: 'Lee el vehículo con deleted_at IS NULL; los documentos, de ese vehículo.',
   },
-  'public.delete_vehicle': {
-    kind: 'filtra',
-    tables: ['vehicles'],
-    why: 'La puerta actual de USA: rechaza un vehículo ya borrado. La etapa 5 la convierte en un lote de una raíz.',
-  },
   'public.notify_auctions_ending_soon': {
     kind: 'filtra',
     tables: ['vehicles'],
@@ -293,5 +288,52 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     kind: 'filtra',
     tables: ['vehicle_payments', 'vehicles'],
     why: 'Rechaza con mensaje el pago de un vehículo en la papelera, en vez de escribir la fila escondida. Su otro deleted_at es el borrado suave propio del pago.',
+  },
+
+  // ── Papelera, etapa 5: los escritores ─────────────────────────────────────
+  // `public.delete_vehicle` ya NO aparece acá: se reescribió como un delegado
+  // de una línea a trash_vehicles (`return public.trash_vehicles(...)`), y su
+  // cuerpo ya no nombra ninguna tabla de la papelera — el regex del snapshot
+  // no lo matchea, así que sale solo del catálogo de trashReaders. La lectura
+  // real vive en trash_vehicles, clasificada abajo.
+  'public._trash_traveling_quote_ids': {
+    kind: 've-la-papelera',
+    tables: ['catalog_vehicles', 'office_vehicles', 'quotes'],
+    why: 'La regla de la ancla propia (§2.1) necesita ver, a propósito, tanto las raíces candidatas (todavía vivas) como cualquier otra raíz ya en la papelera de un lote anterior, para saber si a la cotización le queda algún ancla viva.',
+  },
+  'public._trash_preview': {
+    kind: 've-la-papelera',
+    tables: [
+      'catalog_vehicles',
+      'customs_declaration_vehicles',
+      'office_vehicles',
+      'quote_invoices',
+      'quotes',
+      'shipment_vehicles',
+      'vehicle_payments',
+      'vehicle_reservations',
+      'vehicles',
+    ],
+    why: 'Es el cálculo de bloqueos/advertencias/cotizaciones de §7: tiene que poder mirar exactamente las filas que la papelera va a esconder para decidir si se puede, no filtrarlas.',
+  },
+  'public.trash_vehicles': {
+    kind: 've-la-papelera',
+    tables: ['catalog_vehicles', 'office_vehicles', 'quotes', 'vehicles'],
+    why: 'Es la papelera: marca las cuatro raíces y las cotizaciones que viajan con ellas.',
+  },
+  'public.trash_restore_preview': {
+    kind: 've-la-papelera',
+    tables: ['catalog_vehicles', 'office_vehicles', 'quotes', 'vehicles'],
+    why: 'Tiene que leer las filas marcadas del lote (trash_batch_id) para calcular conflictos de identidad al restaurar (§8).',
+  },
+  'public.trash_restore': {
+    kind: 've-la-papelera',
+    tables: ['catalog_vehicles', 'office_vehicles', 'quotes', 'vehicles'],
+    why: 'El restaurador: desmarca las filas del lote. Ve la papelera por definición.',
+  },
+  'public.quotes_reject_trashed_anchor': {
+    kind: 'filtra',
+    tables: ['catalog_vehicles', 'office_vehicles', 'vehicles'],
+    why: 'Trigger BEFORE INSERT/UPDATE de quotes (§11 etapa 5): rechaza anclar una cotización nueva a un vehículo/modelo/unidad con deleted_at IS NOT NULL — el lado de los escritores del hallazgo de la 3a (un link viejo ?catalog_vehicle_id= todavía podía crear una cotización).',
   },
 }

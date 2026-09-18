@@ -1,4 +1,5 @@
-import { Car } from 'lucide-react'
+import Link from 'next/link'
+import { Car, Trash2 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
@@ -36,8 +37,6 @@ import {
 } from '@/features/catalogo/types'
 import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-showcase'
 import { isQuotingReady } from '@/features/cotizaciones/queries/new-quote'
-import { getOfficeVehicleQuoteFlags } from '@/features/cotizaciones/queries/sold-vehicles'
-import { officeVehicleDeleteGate } from '@/features/catalogo/lib/office-delete-gate'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 export const dynamic = 'force-dynamic'
@@ -65,6 +64,18 @@ export default async function VehiculosPage({
   // configuración de CUALQUIERA de los tres orígenes (ver isQuotingReady).
   const quoteReady = await isQuotingReady()
 
+  // Mismo conmutador de tabs en los tres orígenes, con el enlace a la
+  // papelera al lado: visible para todos los roles (la RLS de
+  // `trash_batches` ya acota qué ve un asesor vs. admin/owner).
+  const toolbarTop = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <CatalogoTabs key="catalogo-tabs" active={origen} />
+      <Link href="/vehiculos/papelera" className="btn btn-ghost btn-sm gap-1.5">
+        <Trash2 size={14} /> Papelera
+      </Link>
+    </div>
+  )
+
   if (origen === 'china') {
     const [categories, filterOptions, showcase] = await Promise.all([
       getCatalogCategories(),
@@ -83,7 +94,7 @@ export default async function VehiculosPage({
           storageKey="catalogo-china"
           searchPlaceholder="Buscar por descripción o modelo…"
           groups={buildChinaFilterGroups(categories, filterOptions.brands)}
-          toolbarTop={<CatalogoTabs key="catalogo-tabs" active={origen} />}
+          toolbarTop={toolbarTop}
           {...(canManage ? { searchTrailing: <NewVehicleButton /> } : {})}
         >
           <ChinaCatalogClient
@@ -116,18 +127,6 @@ export default async function VehiculosPage({
       getWebShowcaseSwitches(),
     ])
 
-    // Solo quien ve el botón Eliminar necesita saber si está bloqueado —
-    // acotado a los ids de esta página (nunca a todo el catálogo).
-    const deleteBlockedIds: string[] = []
-    if (canManage) {
-      const flags = await getOfficeVehicleQuoteFlags(rows.map((r) => r.id))
-      for (const row of rows) {
-        if (officeVehicleDeleteGate(flags.get(row.id) ?? []).blocked) {
-          deleteBlockedIds.push(row.id)
-        }
-      }
-    }
-
     return (
       <div className="section space-y-6">
         <PageHeader
@@ -139,14 +138,13 @@ export default async function VehiculosPage({
           storageKey="catalogo-oficina"
           searchPlaceholder="Buscar por marca, modelo o título…"
           groups={buildOfficeFilterGroups()}
-          toolbarTop={<CatalogoTabs key="catalogo-tabs" active={origen} />}
+          toolbarTop={toolbarTop}
           {...(canManage ? { searchTrailing: <NewVehicleButton /> } : {})}
         >
           <OfficeCatalogClient
             rows={rows}
             canManage={canManage}
             quoteReady={quoteReady}
-            deleteBlockedIds={deleteBlockedIds}
             showOffice={showcase.showOffice}
           />
           <PaginationBar
@@ -193,7 +191,7 @@ export default async function VehiculosPage({
         storageKey="vehiculos"
         searchPlaceholder="Buscar por nombre, lote…"
         groups={buildVehicleFilterGroups(filterOptions)}
-        toolbarTop={<CatalogoTabs key="catalogo-tabs" active={origen} />}
+        toolbarTop={toolbarTop}
         searchTrailing={<NewVehicleButton key="new-vehicle-button" />}
       >
         <UsaNewVehicleInfoModal

@@ -17,15 +17,11 @@ export function ChinaVehicleHeaderActions({
   categories,
   canManage,
   quoteReady,
-  deleteGate,
 }: {
   vehicle: CatalogVehicleCard
   categories: CatalogCategory[]
   canManage: boolean
   quoteReady: boolean
-  /** Resuelto en el servidor (page.tsx), como en la ficha de Oficina — solo
-   *  tiene sentido cuando `canManage`. */
-  deleteGate: { blocked: boolean; reason: string | null; orphanCount: number }
 }) {
   const router = useRouter()
   const returnTo = useCurrentReturnTo()
@@ -51,9 +47,6 @@ export function ChinaVehicleHeaderActions({
       {canManage && (
         <ChinaVehicleDeleteButton
           id={vehicle.id}
-          blocked={deleteGate.blocked}
-          reason={deleteGate.reason}
-          orphanCount={deleteGate.orphanCount}
           onDeleted={() => {
             router.replace('/vehiculos?origen=china')
             router.refresh()

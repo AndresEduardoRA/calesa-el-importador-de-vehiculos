@@ -1,70 +1,40 @@
 'use client'
 
-import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
-import type { ActionResult } from '@/features/vehiculos/types'
+import { Trash2 } from 'lucide-react'
+import { useTrashConfirm } from '@/features/vehiculos/components/trash/use-trash-confirm'
 
-export function DeleteVehicleButton({
-  onDelete,
-}: {
-  onDelete: () => Promise<ActionResult>
-}) {
+/**
+ * Eliminar en el sidebar (`AccordionSection "Acciones"`) de la ficha
+ * completa de USA: manda a la papelera vía `useTrashConfirm`
+ * (docs/papelera-vehiculos.md §11 etapa 5), el mismo flujo de bloqueos y
+ * advertencias en vivo que China y Oficina. Ya no pasa por
+ * `deleteVehicle`/`delete_vehicle` — esa acción y esa RPC siguen vivas para
+ * sus otros llamadores (ver `@/features/vehiculos/actions/actions`), solo
+ * este botón dejó de usarlas.
+ */
+export function DeleteVehicleButton({ id }: { id: string }) {
   const router = useRouter()
-  const [confirming, setConfirming] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const { requestTrash, dialog } = useTrashConfirm()
 
   async function handleDelete() {
-    setBusy(true)
-    const res = await onDelete()
-    setBusy(false)
-    if (res.error) {
-      toast.error(res.error)
-      setConfirming(false)
-      return
+    const ok = await requestTrash([{ origin: 'usa', id }])
+    if (ok) {
+      router.push('/vehiculos')
+      router.refresh()
     }
-    toast.success('Vehículo eliminado')
-    router.push('/vehiculos')
-    router.refresh()
   }
 
-  if (!confirming) {
-    return (
+  return (
+    <>
       <button
         type="button"
-        onClick={() => setConfirming(true)}
+        onClick={() => void handleDelete()}
         className="btn btn-ghost btn-sm text-(--color-rust)"
       >
         <Trash2 size={14} /> Eliminar
       </button>
-    )
-  }
-
-  return (
-    <div className="space-y-2 rounded border border-(--color-rust)/40 bg-(--color-rust)/5 p-3">
-      <p className="text-sm font-medium text-(--color-rust)">
-        ¿Eliminar este vehículo? Esta acción no se puede deshacer.
-      </p>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={handleDelete}
-          disabled={busy}
-          className="btn btn-sm"
-          style={{ background: 'var(--color-rust)', color: '#fff' }}
-        >
-          {busy && <Loader2 size={13} className="animate-spin" />} Confirmar
-          eliminación
-        </button>
-        <button
-          type="button"
-          onClick={() => setConfirming(false)}
-          className="btn btn-ghost btn-sm"
-        >
-          Cancelar
-        </button>
-      </div>
-    </div>
+      {dialog}
+    </>
   )
 }

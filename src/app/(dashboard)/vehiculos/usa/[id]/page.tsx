@@ -45,7 +45,6 @@ import {
   linkVehicleToLead,
   unlinkVehicleFromLead,
   addVehiclePayment,
-  deleteVehicle,
   addVehicleInterest,
   removeVehicleInterest,
   createVehicleReservation,
@@ -371,7 +370,7 @@ export default async function VehicleDetailPage({
               title="Acciones"
               icon={<Settings2 size={16} className="text-(--color-copper)" />}
             >
-              <DeleteVehicleButton onDelete={deleteVehicle.bind(null, id)} />
+              <DeleteVehicleButton id={id} />
             </AccordionSection>
           )}
         </div>

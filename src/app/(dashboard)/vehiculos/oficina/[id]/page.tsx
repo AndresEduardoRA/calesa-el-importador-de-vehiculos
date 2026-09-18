@@ -30,11 +30,7 @@ import {
   getReservedLeadName,
   getSourceVehicleSummary,
 } from '@/features/catalogo/queries/office-vehicle-links'
-import {
-  getSoldVehicleInfo,
-  getOfficeVehicleQuoteFlags,
-} from '@/features/cotizaciones/queries/sold-vehicles'
-import { officeVehicleDeleteGate } from '@/features/catalogo/lib/office-delete-gate'
+import { getSoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import { officeWebVisibility } from '@/features/catalogo/lib/web-visibility'
 import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-showcase'
 import {
@@ -89,21 +85,15 @@ export default async function OfficeVehicleDetailPage({
     showcaseOn: showcase.showOffice,
   })
 
-  const [deleteGate, internal, reservedLeadName, sourceVehicle] =
-    await Promise.all([
-      canManage
-        ? getOfficeVehicleQuoteFlags([id]).then((flags) =>
-            officeVehicleDeleteGate(flags.get(id) ?? []),
-          )
-        : Promise.resolve({ blocked: false, reason: null }),
-      canManage && !live ? getOfficeVehicleForEdit(id) : Promise.resolve(null),
-      vehicle.reserved_for_lead_id
-        ? getReservedLeadName(vehicle.reserved_for_lead_id)
-        : Promise.resolve(null),
-      vehicle.source_vehicle_id
-        ? getSourceVehicleSummary(vehicle.source_vehicle_id)
-        : Promise.resolve(null),
-    ])
+  const [internal, reservedLeadName, sourceVehicle] = await Promise.all([
+    canManage && !live ? getOfficeVehicleForEdit(id) : Promise.resolve(null),
+    vehicle.reserved_for_lead_id
+      ? getReservedLeadName(vehicle.reserved_for_lead_id)
+      : Promise.resolve(null),
+    vehicle.source_vehicle_id
+      ? getSourceVehicleSummary(vehicle.source_vehicle_id)
+      : Promise.resolve(null),
+  ])
 
   const extraTabs: DetailTabItem[] = [
     {
@@ -353,11 +343,7 @@ export default async function OfficeVehicleDetailPage({
               title="Acciones"
               icon={<Settings2 size={16} className="text-(--color-copper)" />}
             >
-              <OfficeVehicleDeleteButton
-                id={vehicle.id}
-                blocked={deleteGate.blocked}
-                reason={deleteGate.reason}
-              />
+              <OfficeVehicleDeleteButton id={vehicle.id} />
             </AccordionSection>
           )}
         </div>

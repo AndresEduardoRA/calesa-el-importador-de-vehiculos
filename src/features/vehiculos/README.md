@@ -327,6 +327,12 @@ normal) — sin eso, ambos casos se ven idénticos.
   son las versiones sin URL de `FilterBar`/`PaginationBar`, para listas
   paginadas con estado local dentro de un drawer/tab).
 - **`@/features/auth`** (`requireProfile`), **`@/lib`** (supabase, dates, utils).
+- Consumida por **`catalogo`** y **`cotizaciones`**: `lib/trash`,
+  `actions/trash-actions` y `components/trash/*` (§Papelera abajo) — es
+  composición de UI (el mismo botón «Eliminar» en los tres orígenes), no una
+  dependencia de datos nueva en sentido estricto, pero como involucra
+  `actions/` se documenta igual acá y en el README de cada una. `vehiculos`
+  no importa nada de esas dos, así que no hay ciclo.
 - Consumida por **`leads`**, **`oportunidades`** y **`logistica`**
   (`VehicleCombobox`, esta última para asignar vehículos a un embarque o una
   declaración aduanera) y por **`cotizaciones`** (`vehicle-crud`, `search`,
@@ -405,6 +411,50 @@ ficha, que además es donde se cambia la fase.
 `public_highlight` y `public_price_usd` existen en `vehicles` y en la vista
 pero todavía no tienen pantalla en USA (sí en China) — ver
 `docs/precio-publico.md`.
+
+## Papelera (`docs/papelera-vehiculos.md`)
+
+«Eliminar» en los tres orígenes (USA, China `catalog_vehicles`, Oficina
+`office_vehicles`) manda a la papelera, no borra: 30 días de retención,
+restaurar exacto (fotos y archivos incluidos — **storage no se toca** al
+mandar ni al restaurar, sólo la purga de la etapa 7, que todavía no existe),
+y las cotizaciones ancladas viajan con su vehículo.
+
+- **SQL** (`supabase/migrations/20260918*_papelera_*.sql`): `trash_batches` +
+  columnas `deleted_at`/`deleted_by`/`trash_batch_id` en las cuatro raíces
+  (`vehicles`, `catalog_vehicles`, `office_vehicles`, `quotes`). Cuatro RPC
+  `SECURITY DEFINER`, la única puerta de escritura: `trash_preview` (solo
+  lectura, recalcula bloqueos/advertencias/cotizaciones/vínculos por raíz),
+  `trash_vehicles` (marca; recalcula `trash_preview` adentro — la UI nunca es
+  la fuente de verdad de los permisos), `trash_restore_preview`/
+  `trash_restore` (conflictos de identidad al restaurar — placa/VIN/lote
+  reusado bloquea esa raíz sin frenar el resto del lote). `delete_vehicle`
+  (la RPC vieja de USA) es hoy un delegado de una línea a `trash_vehicles`:
+  sigue con la misma firma para quien la siga llamando directo.
+- **TS compartido** (acá, no en `catalogo`/`cotizaciones`, que lo importan —
+  ver Dependencias): `lib/trash.ts` (tipos puros), `actions/trash-actions.ts`
+  (los cuatro wrappers `'use server'` de las RPC), `components/trash/
+use-trash-confirm.tsx`/`use-restore-confirm.tsx` (el modal de confirmación
+  con los bloqueos/advertencias reales de la RPC — no una suposición de la
+  UI) y `components/trash/trash-batch-list.tsx` (la lista de
+  `/vehiculos/papelera`).
+- **Pantalla**: `/vehiculos/papelera` (`src/app/(dashboard)/vehiculos/
+papelera/page.tsx`) lista los lotes — qué contiene cada uno, quién y cuándo
+  lo mandó, cuánto falta para la purga, restaurar. La RLS de `trash_batches`
+  ya acota lo que cada rol ve (admin/owner todo, un asesor sólo lo suyo), así
+  que la query no repite el filtro.
+- **Por qué `trash_batches.summary` y no un `SELECT` a la tabla raíz para
+  pintar la lista**: la política RESTRICTIVE de la papelera esconde una fila
+  trashed **hasta al admin que la mandó** — no hay forma de "volver a
+  consultar" el vehículo con el cliente de sesión. `trash_vehicles` graba
+  label + identidad de cada raíz en `summary` en el momento de marcarla,
+  antes de que se vuelva invisible.
+- **Sin gate por cotización final**: los viejos `office-delete-gate.ts`/
+  `china-catalog-delete-gate.ts` (y el borrado duro que gateaban) murieron.
+  Una final activa, una venta, pagos vivos, una reserva confirmada o
+  logística activa son **advertencia con confirmación explícita**
+  (admin/owner), no bloqueo — el único bloqueo duro que queda es un
+  comprobante (`quote_invoices`) emitido.
 
 ## Puntos de extensión
 

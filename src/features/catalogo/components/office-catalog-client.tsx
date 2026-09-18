@@ -1,15 +1,13 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Building2 } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
-import { useConfirm } from '@/components/ui/use-confirm'
 import { useUrlState } from '@/hooks/use-url-state'
 import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
-import { deleteOfficeVehicle } from '@/features/catalogo/actions/office-actions'
-import { OFFICE_DELETE_BLOCKED_REASON } from '@/features/catalogo/lib/office-delete-gate'
+import { useTrashConfirm } from '@/features/vehiculos/components/trash/use-trash-confirm'
 import { fetchOfficeVehicleForEdit } from '@/features/catalogo/queries/office-vehicle-edit.client'
 import { officeWebVisibility } from '@/features/catalogo/lib/web-visibility'
 import type {
@@ -34,14 +32,11 @@ export function OfficeCatalogClient({
   rows,
   canManage,
   quoteReady,
-  deleteBlockedIds = [],
   showOffice,
 }: {
   rows: Card[]
   canManage: boolean
   quoteReady?: boolean | undefined
-  /** Ids con una cotización `kind='final'` — Eliminar va deshabilitado. */
-  deleteBlockedIds?: string[] | undefined
   /**
    * `web_settings.show_office`. La vitrina de Oficina lo exige junto con
    * `is_public`, `is_active` y `status = 'available'`: sin él no se puede
@@ -50,11 +45,7 @@ export function OfficeCatalogClient({
   showOffice: boolean
 }) {
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
-  const deleteBlockedSet = useMemo(
-    () => new Set(deleteBlockedIds),
-    [deleteBlockedIds],
-  )
+  const { requestTrash, dialog } = useTrashConfirm()
 
   // Qué vehículo está abierto vive en la URL (`?ovid=`): volver desde el menú,
   // recargar o compartir el enlace reabre el mismo detalle.
@@ -131,25 +122,12 @@ export function OfficeCatalogClient({
   }
 
   async function remove(v: Card) {
-    if (deleteBlockedSet.has(v.id)) {
-      toast.error(OFFICE_DELETE_BLOCKED_REASON)
-      return
-    }
-    const ok = await confirm(
-      `¿Eliminar "${v.title}"? También se borrarán sus fotos.`,
-      { title: 'Eliminar vehículo', confirmLabel: 'Eliminar' },
-    )
+    setBusy(true)
+    const ok = await requestTrash([{ origin: 'oficina', id: v.id }])
+    setBusy(false)
     if (!ok) {
       return
     }
-    setBusy(true)
-    const res = await deleteOfficeVehicle(v.id)
-    setBusy(false)
-    if (res.error) {
-      toast.error(res.error)
-      return
-    }
-    toast.success('Vehículo eliminado')
     setDetailId(null)
     router.refresh()
   }
@@ -220,12 +198,6 @@ export function OfficeCatalogClient({
         onSaved={() => router.refresh()}
         onEdit={detail ? () => void openEdit(detail.id) : undefined}
         onDelete={detail ? () => void remove(detail) : undefined}
-        deleteDisabled={detail ? deleteBlockedSet.has(detail.id) : false}
-        deleteDisabledReason={
-          detail && deleteBlockedSet.has(detail.id)
-            ? OFFICE_DELETE_BLOCKED_REASON
-            : null
-        }
         busy={busy}
       />
 

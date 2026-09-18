@@ -1,18 +1,13 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { requireRole } from '@/features/auth/lib/auth'
 import {
   CATALOG_BUCKET,
   catalogPathFromPublicUrl,
 } from '@/features/cotizaciones/lib/catalog-images'
-import { getCatalogVehicleQuoteFlags } from '@/features/cotizaciones/queries/sold-vehicles'
-import { chinaCatalogVehicleDeleteGate } from '@/features/cotizaciones/lib/china-catalog-delete-gate'
 import { recalculateChinaVehiclePublicPrice } from '@/features/cotizaciones/public-price-actions'
 import type { CatalogFuelType, TablesInsert } from '@/types/database'
-
-const CATALOGO_PATH = '/vehiculos'
 
 /**
  * Un UPDATE de cero filas sobre un vehículo que el editor tenía abierto: lo
@@ -23,13 +18,6 @@ const VEHICLE_GONE =
   'El vehículo ya no existe o está en la papelera. Cerrá el detalle e intentá de nuevo.'
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>
-
-// Literal duplicado a propósito del mismo nombre en
-// catalogo/queries/catalog-vehicle-files.client.ts: esta feature
-// (cotizaciones) es de quien catalogo depende para sus actions, nunca al
-// revés, así que no se importa desde ahí (CLAUDE.md, "Dirección de
-// dependencia entre features").
-const CATALOG_FILES_BUCKET = 'catalog-files'
 
 /**
  * Borrado seguro de huérfanos: elimina del bucket sólo los objetos cuyas URLs
@@ -257,64 +245,13 @@ export async function updateVehicle(
   return { ok: true }
 }
 
-export async function deleteVehicle(id: string) {
-  await requireRole('admin', 'owner')
-  const supabase = await createClient()
-
-  // `quotes.catalog_vehicle_id` es `ON DELETE SET NULL`, y ese SET NULL
-  // re-evalúa el CHECK `quotes_final_requires_vehicle`: con una `kind='final'`
-  // apuntando acá sin `office_vehicle_id` vinculado, el DELETE de abajo
-  // revienta con un 23514 crudo. Se corta antes, con un mensaje legible.
-  // Único lugar que enforce este gate — cualquier llamador futuro lo hereda
-  // gratis (ver `china-catalog-delete-gate.ts` para por qué difiere del gate
-  // de Oficina).
-  const flags = await getCatalogVehicleQuoteFlags([id])
-  const gate = chinaCatalogVehicleDeleteGate(flags.get(id) ?? [])
-  if (gate.blocked) {
-    return { error: gate.reason }
-  }
-
-  // Las URLs/paths se leen ANTES del delete: los FK de `catalog_vehicle_images`
-  // y `catalog_vehicle_files` son ON DELETE CASCADE, así que después ya no hay
-  // a quién preguntarle qué objetos tenía este vehículo y quedarían huérfanos
-  // en el bucket para siempre.
-  const { data: images } = await supabase
-    .from('catalog_vehicle_images')
-    .select('url')
-    .eq('catalog_vehicle_id', id)
-
-  // Ficha técnica: sin refcount (a diferencia de las fotos, cada fila es
-  // dueña exclusiva de su objeto — no dedupean ni se comparten entre
-  // vehículos), así que se remueven directo, sin volver a consultar la tabla.
-  const { data: files } = await supabase
-    .from('catalog_vehicle_files')
-    .select('storage_path')
-    .eq('catalog_vehicle_id', id)
-
-  const { error } = await supabase
-    .from('catalog_vehicles')
-    .delete()
-    .eq('id', id)
-  if (error) {
-    return { error: error.message }
-  }
-
-  if (images && images.length > 0) {
-    await cleanupOrphanCatalogObjects(
-      supabase,
-      images.map((r) => r.url),
-    )
-  }
-
-  if (files && files.length > 0) {
-    await supabase.storage
-      .from(CATALOG_FILES_BUCKET)
-      .remove(files.map((f) => f.storage_path))
-  }
-
-  revalidatePath(CATALOGO_PATH)
-  return { ok: true }
-}
+// Borrado duro: muerto (docs/papelera-vehiculos.md §11 etapa 5). «Eliminar»
+// ahora es `sendToTrash([{ origin: 'china', id }])`
+// (`@/features/vehiculos/actions/trash-actions`), que llama a la RPC
+// `trash_vehicles` — el mismo mecanismo que USA y Oficina. Storage no se
+// toca al mandar a la papelera (§4): `cleanupOrphanCatalogObjects` de acá
+// abajo sigue viva porque la usan `deleteCatalogImage`/`syncCatalogImages`
+// (reemplazo de foto), no el borrado del vehículo.
 
 // ── Imágenes de vehículos de catálogo ────────────────────────────────────────
 

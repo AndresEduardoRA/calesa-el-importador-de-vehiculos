@@ -20,9 +20,11 @@
  *   3. ANTES: mira cada vista como `anon` (el rol del sitio), llama a
  *      `web.solicitar_asesor` con cada vehículo, y lee las raíces como un
  *      admin autenticado.
- *   4. Manda los cuatro a la papelera. Etapa 3a: con un UPDATE directo de
- *      `deleted_at` + `trash_batch_id` (todavía no hay RPC); la cotización,
- *      sin `auth.uid()`, como la migración de adopción de la etapa 6.
+ *   4. Manda USA/China/Oficina a la papelera con la RPC real
+ *      (`trash_vehicles`, etapa 5), con el jwt de un admin del seed — la
+ *      cotización final viaja sola, anclada al USA (§2.1). Después la vuelve
+ *      a tocar sin `auth.uid()`, como la futura migración de adopción del
+ *      legado (etapa 6), para el chequeo de triggers de §5.
  *   5. DESPUÉS: mira exactamente lo mismo. Es la pregunta del §1.1 tal cual:
  *      el sitio recibe la revalidación, vuelve a consultar, ¿qué le devuelve
  *      la vista?
@@ -263,24 +265,36 @@ begin
   -- ── Antes y después ─────────────────────────────────────────────────────
   foreach v_phase in array array['before', 'after'] loop
     if v_phase = 'after' then
-      -- Mandar a la papelera. Etapa 3a: UPDATE directo (todavía no hay RPC).
-      -- Desde la etapa 5, la RPC real con el jwt de un admin del seed.
-      insert into public.trash_batches (kind, note, created_by, purge_after)
-      values ('single', 'sonda de test/sql-parity/trash-probe.ts', v_owner, now() + interval '30 days')
-      returning id into v_batch;
+      -- Mandar a la papelera con la RPC REAL (etapa 5), con el jwt de un
+      -- admin del seed — no un UPDATE directo: esto es lo que ejercita
+      -- trash_vehicles de punta a punta (permisos, huella, corte de
+      -- vínculos) y no sólo el resultado de marcar deleted_at. Un lote
+      -- 'single' por origen: el USA de este fixture tiene una cotización
+      -- final activa anclada (a propósito, para el chequeo de triggers de
+      -- abajo), así que necesita confirm_warnings=true — 'bulk' la
+      -- excluiría en silencio (§9) y el USA nunca se marcaría.
+      perform set_config('request.jwt.claims',
+        jsonb_build_object('sub', v_admin, 'role', 'authenticated')::text, true);
+      set local role authenticated;
+      perform public.trash_vehicles(
+        jsonb_build_array(jsonb_build_object('origin', 'usa', 'id', v_ids->>'usa')),
+        'single', 'sonda de test/sql-parity/trash-probe.ts', true, null);
+      perform public.trash_vehicles(
+        jsonb_build_array(jsonb_build_object('origin', 'china', 'id', v_ids->>'china')),
+        'single', 'sonda de test/sql-parity/trash-probe.ts', true, null);
+      perform public.trash_vehicles(
+        jsonb_build_array(jsonb_build_object('origin', 'oficina', 'id', v_ids->>'oficina')),
+        'single', 'sonda de test/sql-parity/trash-probe.ts', true, null);
+      reset role;
+      perform set_config('request.jwt.claims', '', true);
 
-      update public.vehicles
-         set deleted_at = now(), deleted_by = v_owner, trash_batch_id = v_batch
-       where id = (v_ids->>'usa')::uuid;
-      update public.catalog_vehicles
-         set deleted_at = now(), deleted_by = v_owner, trash_batch_id = v_batch
-       where id = (v_ids->>'china')::uuid;
-      update public.office_vehicles
-         set deleted_at = now(), deleted_by = v_owner, trash_batch_id = v_batch
-       where id = (v_ids->>'oficina')::uuid;
+      select trash_batch_id into v_batch from public.vehicles where id = (v_ids->>'usa')::uuid;
 
-      -- La final, sin auth.uid(): el gate de rol, la revisión y updated_at
-      -- tienen que ignorar la papelera (§5).
+      -- La cotización final, YA marcada por la RPC de arriba (viajó con su
+      -- USA): acá se vuelve a tocar SIN auth.uid(), como corre la futura
+      -- migración de adopción del legado (etapa 6) — el gate de rol, la
+      -- revisión y updated_at tienen que ignorar la papelera pase lo que
+      -- pase con quién firma el cambio (§5).
       select count(*) into v_rev_before from public.quote_revisions
        where quote_id = (v_ids->>'cotizacion')::uuid;
       select updated_at into v_upd_before from public.quotes

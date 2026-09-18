@@ -24,7 +24,7 @@ const decisions = Object.entries(TRASH_READERS)
  * Las etapas de §11 ya cerradas. Una `'pendiente'` de una de éstas es deuda
  * que la etapa se olvidó de cerrar. Al terminar una etapa, se suma acá.
  */
-const CLOSED_STAGES: readonly string[] = ['0', '1', '2', '3a', '3b', '4']
+const CLOSED_STAGES: readonly string[] = ['0', '1', '2', '3a', '3b', '4', '5']
 
 function ofKind<K extends TrashReaderDecision['kind']>(
   kind: K,

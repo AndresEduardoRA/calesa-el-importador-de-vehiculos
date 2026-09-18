@@ -15,8 +15,6 @@ import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-sho
 import { getCatalogVehicle } from '@/features/catalogo/queries/catalog-vehicles'
 import { getCatalogCategories } from '@/features/catalogo/queries/catalog-categories'
 import { isQuotingReady } from '@/features/cotizaciones/queries/new-quote'
-import { getCatalogVehicleQuoteFlags } from '@/features/cotizaciones/queries/sold-vehicles'
-import { chinaCatalogVehicleDeleteGate } from '@/features/cotizaciones/lib/china-catalog-delete-gate'
 import { ChinaVehicleHeaderActions } from '@/features/catalogo/components/china-vehicle-header-actions'
 import { ChinaVehicleTabs } from '@/features/catalogo/components/china-vehicle-tabs'
 import { CatalogLinkQuotesTab } from '@/features/catalogo/components/catalog-link-quotes-tab'
@@ -37,18 +35,12 @@ export default async function ChinaVehicleDetailPage({
   const { role } = await getPerspective()
   const canManage = role === 'admin' || role === 'owner'
 
-  const [vehicle, categories, showcase, quoteReady, deleteGate] =
-    await Promise.all([
-      getCatalogVehicle(id),
-      getCatalogCategories(),
-      getWebShowcaseSwitches(),
-      isQuotingReady(),
-      canManage
-        ? getCatalogVehicleQuoteFlags([id]).then((flags) =>
-            chinaCatalogVehicleDeleteGate(flags.get(id) ?? []),
-          )
-        : Promise.resolve({ blocked: false, reason: null, orphanCount: 0 }),
-    ])
+  const [vehicle, categories, showcase, quoteReady] = await Promise.all([
+    getCatalogVehicle(id),
+    getCatalogCategories(),
+    getWebShowcaseSwitches(),
+    isQuotingReady(),
+  ])
   if (!vehicle) {
     notFound()
   }
@@ -111,7 +103,6 @@ export default async function ChinaVehicleDetailPage({
             categories={categories}
             canManage={canManage}
             quoteReady={quoteReady}
-            deleteGate={deleteGate}
           />
         </div>
       </div>

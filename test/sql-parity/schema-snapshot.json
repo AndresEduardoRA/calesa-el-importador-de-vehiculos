@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:4d865749c716d77721a58087af6c1067a34f55eec21b76af7a48b9c947cc7d31",
+  "migrationsDigest": "sha256:ea5372be6eb30921087cf1564695782921c1c827f41cefc3a962ee965bf7f046",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -59,7 +59,8 @@
     "20260918100000_papelera_log_actions.sql",
     "20260918110000_papelera_estructura.sql",
     "20260918120000_papelera_lectores.sql",
-    "20260918130000_papelera_lectores_hijos.sql"
+    "20260918130000_papelera_lectores_hijos.sql",
+    "20260918140000_papelera_escritores.sql"
   ],
   "functions": {
     "can_access_lead": {
@@ -1804,6 +1805,28 @@
     ]
   },
   "trashReaders": {
+    "public._trash_preview": {
+      "tables": [
+        "catalog_vehicles",
+        "customs_declaration_vehicles",
+        "office_vehicles",
+        "quote_invoices",
+        "quotes",
+        "shipment_vehicles",
+        "vehicle_payments",
+        "vehicle_reservations",
+        "vehicles"
+      ],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public._trash_traveling_quote_ids": {
+      "tables": ["catalog_vehicles", "office_vehicles", "quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
     "public.can_access_vehicle_logistics": {
       "tables": ["vehicles"],
       "webRelations": [],
@@ -1860,12 +1883,6 @@
     },
     "public.delete_quote_comment": {
       "tables": ["quote_comments", "quotes"],
-      "webRelations": [],
-      "securityDefiner": true,
-      "mentionsDeletedAt": true
-    },
-    "public.delete_vehicle": {
-      "tables": ["vehicles"],
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true
@@ -2052,6 +2069,12 @@
       "securityDefiner": true,
       "mentionsDeletedAt": true
     },
+    "public.quotes_reject_trashed_anchor": {
+      "tables": ["catalog_vehicles", "office_vehicles", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
     "public.release_reservation": {
       "tables": ["vehicle_payments", "vehicle_reservations", "vehicles"],
       "webRelations": [],
@@ -2114,6 +2137,24 @@
     },
     "public.toggle_quote_favorite": {
       "tables": ["quote_favorites", "quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.trash_restore": {
+      "tables": ["catalog_vehicles", "office_vehicles", "quotes", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.trash_restore_preview": {
+      "tables": ["catalog_vehicles", "office_vehicles", "quotes", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.trash_vehicles": {
+      "tables": ["catalog_vehicles", "office_vehicles", "quotes", "vehicles"],
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true

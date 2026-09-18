@@ -7064,6 +7064,13 @@ export type Database = {
       }
     }
     Functions: {
+      _trash_preview: { Args: { p_roots: Json }; Returns: Json }
+      _trash_traveling_quote_ids: {
+        Args: { p_roots: Json }
+        Returns: {
+          quote_id: string
+        }[]
+      }
       acquire_inactive_lead: { Args: { p_lead_id: string }; Returns: undefined }
       add_state_requirement: {
         Args: {
@@ -7230,7 +7237,7 @@ export type Database = {
         Returns: undefined
       }
       delete_task: { Args: { p_task_id: string }; Returns: undefined }
-      delete_vehicle: { Args: { p_vehicle_id: string }; Returns: undefined }
+      delete_vehicle: { Args: { p_vehicle_id: string }; Returns: Json }
       delete_vehicle_document: {
         Args: { p_document_id: string }
         Returns: undefined
@@ -7870,6 +7877,22 @@ export type Database = {
       transmission_type_label: {
         Args: { p_value: Database['public']['Enums']['transmission_type'] }
         Returns: string
+      }
+      trash_preview: { Args: { p_roots: Json }; Returns: Json }
+      trash_restore: {
+        Args: { p_batch_id: string; p_roots?: Json }
+        Returns: Json
+      }
+      trash_restore_preview: { Args: { p_batch_id: string }; Returns: Json }
+      trash_vehicles: {
+        Args: {
+          p_confirm_warnings?: boolean
+          p_expected_fingerprint?: string
+          p_kind?: string
+          p_note?: string
+          p_roots: Json
+        }
+        Returns: Json
       }
       unaccent: { Args: { '': string }; Returns: string }
       unlink_vehicle_from_lead: {
