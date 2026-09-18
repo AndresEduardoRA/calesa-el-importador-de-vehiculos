@@ -51,7 +51,7 @@ export default async function NuevoPage({
     // Sólo se trae si puede editar: nadie más necesita las filas inactivas.
     canManageDepreciation
       ? getDepreciationFactorRows(true)
-      : Promise.resolve({ usa: [], usa_moto: [], china: [] }),
+      : Promise.resolve({ usa: [], usa_moto: [], china: [], china_moto: [] }),
   ])
 
   const prefill = buildWizardPrefillFromParams(sp)

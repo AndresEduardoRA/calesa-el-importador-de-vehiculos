@@ -13,10 +13,28 @@ import {
 } from '@/features/configuracion/actions/depreciation-actions'
 import type { DepreciationScope } from '@/features/configuracion/types'
 
-const USA_TABS = [
-  { value: 'usa', label: 'Auto / híbrido / USA → Chile' },
-  { value: 'usa_moto', label: 'Motos' },
-] as const
+/**
+ * Cada origen tiene dos variantes (auto vs. moto) y elige entre ellas con el
+ * mismo `SegmentedControl` — a qué familia pertenece un scope y qué pestañas
+ * mostrarle es lo único que cambia entre orígenes.
+ */
+const TABS_BY_FAMILY = {
+  usa: [
+    { value: 'usa', label: 'Auto / híbrido / USA → Chile' },
+    { value: 'usa_moto', label: 'Motos' },
+  ],
+  china: [
+    { value: 'china', label: 'Autos' },
+    { value: 'china_moto', label: 'Motos' },
+  ],
+} as const satisfies Record<
+  string,
+  readonly { value: DepreciationScope; label: string }[]
+>
+
+function scopeFamily(scope: DepreciationScope): keyof typeof TABS_BY_FAMILY {
+  return scope.startsWith('usa') ? 'usa' : 'china'
+}
 
 /**
  * Alta/edición/baja de `quote_depreciation_factors`, montado dentro del
@@ -25,9 +43,9 @@ const USA_TABS = [
  * `quote/index.tsx`) ya filtra por `canEdit`, así que a diferencia de
  * `TaxModal` no hace falta un modo de solo lectura acá adentro.
  *
- * Nunca muestra las tres variantes juntas: China no tiene pestañas (una sola
- * tabla), USA elige entre `usa`/`usa_moto` con `SegmentedControl`, abriendo
- * en la que corresponde al vehículo actual (`initialScope`).
+ * Nunca muestra las cuatro variantes juntas: cada origen (USA/China) elige
+ * entre su auto y su moto con `SegmentedControl`, abriendo en la que
+ * corresponde al vehículo actual (`initialScope`).
  */
 export function DepreciationModal({
   open,
@@ -39,7 +57,7 @@ export function DepreciationModal({
   initialScope: DepreciationScope
 }) {
   const { depreciationRows } = useQuoteDefaults()
-  const isUsaVariant = initialScope !== 'china'
+  const tabs = TABS_BY_FAMILY[scopeFamily(initialScope)]
 
   const [activeScope, setActiveScope] =
     useState<DepreciationScope>(initialScope)
@@ -72,18 +90,16 @@ export function DepreciationModal({
           </p>
         </Card>
 
-        {isUsaVariant && (
-          <SegmentedControl
-            options={USA_TABS}
-            value={activeScope}
-            onChange={(v) => setActiveScope(v as DepreciationScope)}
-            size="sm"
-            ariaLabel="Variante de depreciación USA"
-          />
-        )}
+        <SegmentedControl
+          options={tabs}
+          value={activeScope}
+          onChange={(v) => setActiveScope(v as DepreciationScope)}
+          size="sm"
+          ariaLabel="Variante de depreciación"
+        />
 
         <DepreciationTableEditor
-          scopes={isUsaVariant ? [activeScope] : ['china']}
+          scopes={[activeScope]}
           tables={depreciationRows}
           onCreate={createDepreciationFactor}
           onUpdate={updateDepreciationFactor}

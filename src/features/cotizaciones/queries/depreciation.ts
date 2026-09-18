@@ -17,9 +17,9 @@ export type DepreciationFactorRows = Record<
   QuoteDepreciationFactor[]
 >
 
-/** Las tres variantes, vacías. Base del agrupado y forma mínima garantizada. */
+/** Las cuatro variantes, vacías. Base del agrupado y forma mínima garantizada. */
 function emptyGroups<T>(): Record<DepreciationScope, T[]> {
-  return { usa: [], usa_moto: [], china: [] }
+  return { usa: [], usa_moto: [], china: [], china_moto: [] }
 }
 
 /**

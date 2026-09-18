@@ -63,7 +63,7 @@ export interface ChinaCommissionRateInput {
 }
 
 /**
- * Las tres variantes de la tabla de depreciación. Espejo del CHECK
+ * Las cuatro variantes de la tabla de depreciación. Espejo del CHECK
  * `quote_depreciation_factors_scope_chk`; si se agrega una variante hay que
  * tocar los dos lados.
  *
@@ -71,7 +71,12 @@ export interface ChinaCommissionRateInput {
  * es de un solo sentido (cotizaciones → configuracion) y esta lista la
  * necesitan tanto la action que valida como el editor que la consume.
  */
-export const DEPRECIATION_SCOPES = ['usa', 'usa_moto', 'china'] as const
+export const DEPRECIATION_SCOPES = [
+  'usa',
+  'usa_moto',
+  'china',
+  'china_moto',
+] as const
 
 export type DepreciationScope = (typeof DEPRECIATION_SCOPES)[number]
 

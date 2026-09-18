@@ -30,6 +30,7 @@ const SCOPE_LABELS: Record<DepreciationScope, string> = {
   usa: 'USA — auto gasolina / híbrido / USA → Chile',
   usa_moto: 'USA — motos',
   china: 'China',
+  china_moto: 'China — motos',
 }
 
 /** Borrador de fila: año y factor, ambos como texto de input. */
@@ -41,8 +42,8 @@ interface FactorDraft {
 const EMPTY_DRAFT: FactorDraft = { year: '', factor: '' }
 
 /**
- * Editor de `quote_depreciation_factors`: hasta tres tablas — USA, USA moto y
- * China —, cada una con alta, edición inline y baja lógica
+ * Editor de `quote_depreciation_factors`: hasta cuatro tablas — USA, USA
+ * moto, China y China moto —, cada una con alta, edición inline y baja lógica
  * (Desactivar/Reactivar). Qué variantes pinta lo decide `scopes`, para que
  * `DepreciationModal` le pida solo las que aplican al origen abierto (nunca
  * las tres juntas).

@@ -83,7 +83,7 @@ export default async function EditarCotizacionPage({
     getNewQuoteData(),
     canManageDepreciation
       ? getDepreciationFactorRows(true)
-      : Promise.resolve({ usa: [], usa_moto: [], china: [] }),
+      : Promise.resolve({ usa: [], usa_moto: [], china: [], china_moto: [] }),
   ])
 
   // La cotización se recalcula con SU versión, no con la vigente:

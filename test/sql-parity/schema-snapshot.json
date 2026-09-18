@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:181489bb030db606075c5782c2e1bd4ebdc3f16ad483398976044f192a5a7684",
+  "migrationsDigest": "sha256:c41d5b32f7a335a2973b1999edd3a98357b956030c413ae8c153bbb96625fa69",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -52,7 +52,8 @@
     "20260917130000_public_price_range_web_contract.sql",
     "20260917140000_storage_mime_allowlist_avatars_catalog_quote_files.sql",
     "20260917150000_quote_china_deconsolidation_land_transport.sql",
-    "20260917160000_china_commission_rates.sql"
+    "20260917160000_china_commission_rates.sql",
+    "20260917170000_china_moto_depreciation_scope.sql"
   ],
   "functions": {
     "can_access_lead": {

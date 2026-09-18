@@ -46,8 +46,8 @@ interface QuoteDefaultsContext {
 const Ctx = createContext<QuoteDefaultsContext>({
   canEdit: false,
   settings: null,
-  depreciation: { usa: [], usa_moto: [], china: [] },
-  depreciationRows: { usa: [], usa_moto: [], china: [] },
+  depreciation: { usa: [], usa_moto: [], china: [], china_moto: [] },
+  depreciationRows: { usa: [], usa_moto: [], china: [], china_moto: [] },
   source: 'usa',
   published: null,
 })

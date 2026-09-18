@@ -26,7 +26,12 @@ import { QuoteTotalSummaryCard } from '@/features/cotizaciones/components/quote-
 import { AdvancedChinaConfig } from '@/features/cotizaciones/china/components/quote/advanced-china-config'
 import { useChinaQuote } from '@/features/cotizaciones/china/hooks/use-china-quote'
 import { fetchCatalogVehicleById } from '@/features/cotizaciones/china/queries/catalog-vehicles.client'
+import {
+  mapFactorAcrossTables,
+  resolveDepreciationTable,
+} from '@/features/cotizaciones/depreciation'
 import type { ChinaFormulaParams } from '@/features/configuracion/lib/quote-formula'
+import type { DepreciationScope } from '@/features/configuracion/types'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 import {
   QuoteConfigHeader,
@@ -92,9 +97,11 @@ export function ChinaQuote({
   editQuoteId?: string | undefined
 }) {
   const live = useLive()
-  // Igual que en USA: las tablas de depreciación son un dato global del
-  // cotizador y llegan por contexto. China solo usa la variante `china` — no
-  // tiene tipo de vehículo, así que tampoco hay cruce entre tablas.
+  // Igual que en USA, las tablas de depreciación son un dato global del
+  // cotizador y llegan por contexto. A diferencia de USA (donde el usuario
+  // elige el tipo de vehículo a mano), la señal moto/no-moto de China sale
+  // del `body_style` del vehículo del catálogo vinculado — ver
+  // `chinaDepreciationScope` más abajo.
   const { depreciation, canEdit } = useQuoteDefaults()
   const effExchangeMode: ExchangeMode = live ? 'blue' : exchangeMode
   const effShowBob = live ? false : showBob
@@ -238,6 +245,52 @@ export function ChinaQuote({
     </div>
   )
 
+  // ── Depreciación: auto vs. moto ─────────────────────────────────────────
+  // Misma idea que el toggle manual de USA (`selectVehicleType`), pero acá la
+  // señal no la elige el asesor: sale de `body_style` del vehículo del
+  // catálogo vinculado — el mismo campo que ya sugiere tipo fiscal y tarifa
+  // de transporte en `selectCatalogVehicle` (`use-china-quote.ts`).
+  type SelectableVehicle = Parameters<typeof selectCatalogVehicle>[0]
+  const isMoto = (v: SelectableVehicle | null) =>
+    v?.body_style === 'motocicleta'
+
+  const chinaDepreciationScope: DepreciationScope = isMoto(selectedVehicle)
+    ? 'china_moto'
+    : 'china'
+  // Las pills necesitan datos reales para ofrecer algo: si `china_moto` está
+  // vacía (recién creada, sin filas activas todavía) caen a `china` en vez de
+  // no ofrecer nada. El modal de edición sigue abriendo en el scope real
+  // (más abajo) aunque esté vacío — ahí es donde se carga.
+  const dpTable = resolveDepreciationTable(
+    depreciation,
+    chinaDepreciationScope,
+    'china',
+  )
+
+  function handleSelectCatalogVehicle(v: SelectableVehicle) {
+    const wasMoto = isMoto(selectedVehicle)
+    const willBeMoto = isMoto(v)
+    selectCatalogVehicle(v)
+    if (willBeMoto === wasMoto) {
+      return
+    }
+    // Auto y moto son dos tablas distintas para el mismo año: al cambiar de
+    // vehículo se traslada el factor por año, igual que el toggle de USA. Sin
+    // match se conserva el valor actual — nunca se pisa por 0 lo que ya
+    // había. No aplica al editar una cotización guardada, mismo criterio que
+    // las sugerencias de GA/IVA/ICE/transporte de `selectCatalogVehicle`.
+    if (editQuoteId == null) {
+      const srcTable = wasMoto ? depreciation.china_moto : depreciation.china
+      const dstTable = willBeMoto ? depreciation.china_moto : depreciation.china
+      const mapped = mapFactorAcrossTables(
+        srcTable,
+        dstTable,
+        state.gasoline_dp_factor,
+      )
+      update({ gasoline_dp_factor: mapped ?? state.gasoline_dp_factor })
+    }
+  }
+
   // ── Factor DP gasolina — la tabla de ayuda se muestra debajo de la XCell,
   // en pills chicas. ─────────────────────────────────────────────────────────
   const dpSection = (
@@ -254,7 +307,7 @@ export function ChinaQuote({
           label: 'Factor DP gasolina',
         }}
       />
-      {(canEdit || depreciation.china.length > 0) && (
+      {(canEdit || dpTable.length > 0) && (
         <div className="flex flex-wrap items-center gap-1">
           {canEdit && (
             <button
@@ -266,7 +319,7 @@ export function ChinaQuote({
               <Settings2 size={11} />
             </button>
           )}
-          {depreciation.china.map(({ year, factor }) => (
+          {dpTable.map(({ year, factor }) => (
             <button
               key={year}
               type="button"
@@ -666,7 +719,7 @@ export function ChinaQuote({
           onTitleChange={(t) => update({ title: t })}
           categories={categories.filter((c) => c.is_active)}
           selectedVehicle={selectedVehicle}
-          onSelect={selectCatalogVehicle}
+          onSelect={handleSelectCatalogVehicle}
           onUnlink={unlinkCatalogVehicle}
           canManageCatalog={canManageCatalog}
           refreshToken={catalogRefreshToken}
@@ -795,7 +848,7 @@ export function ChinaQuote({
       <DepreciationModal
         open={depreciationHelpOpen}
         onClose={() => setDepreciationHelpOpen(false)}
-        initialScope="china"
+        initialScope={chinaDepreciationScope}
       />
     </>
   )

@@ -43,3 +43,23 @@ export function mapFactorAcrossTables(
     year != null ? dst.find((e) => e.year === year)?.factor : undefined
   return mapped ?? null
 }
+
+/**
+ * Qué tabla ofrecer en el cotizador para `scope`, cayendo a `fallback` cuando
+ * esa tabla está vacía —p. ej. `china_moto` recién creada y sin filas activas
+ * todavía—. Nunca a `NaN` ni a un factor `0`: sin esto, el primer día de
+ * `china_moto` (vacía hasta que el admin la cargue) dejaría al cotizador sin
+ * ninguna pill para ofrecer.
+ *
+ * Es la elección de QUÉ lista de pills mostrar, no de qué pestaña abrir en el
+ * editor: `DepreciationModal` sigue abriendo en el scope real aunque esté
+ * vacío, porque ahí es donde el admin va a cargarlo.
+ */
+export function resolveDepreciationTable(
+  tables: DepreciationTables,
+  scope: DepreciationScope,
+  fallback: DepreciationScope,
+): DepreciationEntry[] {
+  const table = tables[scope]
+  return table.length > 0 ? table : tables[fallback]
+}
