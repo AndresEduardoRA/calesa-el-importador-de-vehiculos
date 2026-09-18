@@ -4639,3 +4639,42 @@ no un dato histórico real. Se acepta porque:
   `constants_used`. El backfill de `params` y el fallback de
   `resolveNewChinaComponents` resuelven problemas distintos (uno de
   parseo/vínculo histórico, el otro de totales) y hace falta tener los dos.
+
+## 2026-09-17 — Las tarjetas de cotización pasan a plantillas versionadas por origen
+
+Los tres `client-quote-result-image.tsx` son copias divergentes con títulos,
+descripciones, plazos, colores y estructura escritos a mano, y los tres
+builders arman los `groups` con literales. El diseño del reemplazo —un jsonb
+`definition` por origen en `quote_card_template_versions`, un solo renderer, y
+la plantilla congelada por cotización— está en
+[`docs/plantillas-cotizacion.md`](plantillas-cotizacion.md). Todavía no hay
+implementación: acá quedan sólo las tres decisiones que ya restringen lo que se
+pueda escribir.
+
+- **Plantilla ⟂ fórmula: dos versionados independientes.** La plantilla nunca
+  nombra una clave de `quote_formula_versions.params`; nombra variables del
+  resultado ya calculado. Publicar una fórmula no invalida ninguna plantilla y
+  publicar una plantilla no mueve un total. De ahí sale el techo de daño que
+  hace aceptable el resto: **el peor bug de una plantilla es una tarjeta fea,
+  nunca un precio equivocado.**
+- **La plantilla manda la estructura; el código manda qué número es el
+  correcto.** Filas, columnas, textos, colores y qué variable lee cada celda
+  son datos. `officeDisplayRate`, el `totalUsdOfficial ?? totalUsd` del modo
+  oficial, la suma que se muestra como «Nacionalización» y
+  `formatAdvisorName` son reglas de negocio y siguen en TypeScript. **No hay
+  motor de expresiones**, por el mismo motivo que la fórmula tampoco lo tiene.
+- **Cotizaciones sin versión de plantilla: fallback en lectura a la v1, no
+  backfill.** Un backfill de `quotes` no puede correr desde una migración —
+  `trg_quotes_enforce_final` aborta el UPDATE de cualquier cotización `final`
+  porque `get_my_role()` es `NULL` ahí— y, si se forzara desactivando
+  triggers, `trg_quote_revisions` escribiría una edición fantasma en el
+  historial de todas. Además haría falta el fallback igual, por la ventana
+  entre la migración y el deploy del código que escribe la columna. El
+  fallback cae a la **v1**, nunca a «la publicada de hoy»: caer a la vigente
+  haría que una cotización de junio cambiara de aspecto el día que alguien
+  publique una v2.
+
+Vale como precedente para cualquier otra cosa que se quiera hacer editable
+desde `/configuracion`: el versionado es el de `quote_formula_versions`
+(borrador único por origen, publicar promueve in-place, `expected_published_id`
+optimista, nota obligatoria, append-only), y no se inventa uno nuevo.
