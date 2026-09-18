@@ -17,8 +17,10 @@ import {
   MANIFEST_FUNCTIONS,
   MANIFEST_POLICIES,
   MANIFEST_PROBES,
+  MANIFEST_TABLE_POLICIES,
   MANIFEST_TRIGGERS,
   MANIFEST_VIEW_COLUMN_USAGE,
+  TRASH_TABLES_REGEX,
 } from './manifest'
 import {
   migrationFiles,
@@ -27,12 +29,29 @@ import {
   type SqlCheckConstraintSnapshot,
   type SqlFunctionSnapshot,
   type SqlPolicySnapshot,
+  type SqlTablePolicy,
   type SqlTriggerSnapshot,
   type SqlViewColumnUsage,
+  type TrashReaderSnapshot,
 } from './catalog'
+import { parseTrashProbe, trashProbeSql } from './trash-probe'
 
 const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
 
+// Regex de Postgres para la Red 2 de la papelera. `String.raw` porque en un
+// template literal común `\m` se come la barra.
+/** Un comentario de línea (`-- …`) de SQL/plpgsql. */
+const LINE_COMMENT_REGEX = String.raw`--[^\n]*`
+/** `deleted_at` como palabra (no `was_deleted_at`, no `deleted_at_x`). */
+const DELETED_AT_REGEX = String.raw`\mdeleted_at\M`
+/** Una relación del schema `web` nombrada en el cuerpo: `web.vehiculos`. */
+const WEB_RELATION_REGEX = String.raw`\mweb\.(\w+)`
+
+/**
+ * `-v ON_ERROR_STOP=1`: un script de varias sentencias (la sonda de la
+ * papelera) aborta en el primer error y psql sale con código ≠ 0, así que
+ * `execFileSync` tira — nunca se escribe un snapshot a medias.
+ */
 function psql(query: string): string {
   return execFileSync(
     'docker',
@@ -45,16 +64,22 @@ function psql(query: string): string {
       'postgres',
       '-d',
       'postgres',
-      '-At',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-qAt',
     ],
     { input: query, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
   ).trim()
 }
 
+/** Un literal de texto SQL, con las comillas escapadas. */
+function sqlLiteral(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`
+}
+
 /** `array['a','b']::text[]`, con las comillas escapadas como manda SQL. */
 function sqlTextArray(values: readonly string[]): string {
-  const items = values.map((v) => `'${v.replaceAll("'", "''")}'`).join(', ')
-  return `array[${items}]::text[]`
+  return `array[${values.map(sqlLiteral).join(', ')}]::text[]`
 }
 
 interface RawSnapshot {
@@ -69,6 +94,9 @@ interface RawSnapshot {
   duplicateCheckConstraints: string[]
   probes: Record<string, string[]>
   viewColumnUsage: Record<string, SqlViewColumnUsage[]>
+  tablePolicies: Record<string, SqlTablePolicy[]>
+  trashReaders: Record<string, TrashReaderSnapshot>
+  duplicateTrashReaders: string[]
 }
 
 function query(): string {
@@ -172,6 +200,38 @@ view_cols as (
    where vcu.view_schema = 'web'
      and vcu.view_name = any(${sqlTextArray(MANIFEST_VIEW_COLUMN_USAGE)})
    group by vcu.view_name
+),
+table_pols as (
+  select tablename::text as name,
+         jsonb_agg(jsonb_build_object('name', policyname, 'command', cmd, 'permissive', permissive)
+                   order by policyname) as pols
+    from pg_policies
+   where schemaname = 'public'
+     and tablename::text = any(${sqlTextArray(MANIFEST_TABLE_POLICIES)})
+   group by tablename
+),
+-- Red 2 de la papelera: toda función de public/web cuyo cuerpo nombra una
+-- tabla de la papelera, con bordes de palabra (ver TRASH_TABLES_REGEX).
+-- \`tables\` sale del cuerpo crudo, comentarios incluidos (de más es seguro:
+-- obliga a clasificar); \`mentionsDeletedAt\`, del cuerpo sin comentarios de
+-- línea (un \`deleted_at\` en un comentario no es un filtro).
+trash_readers as (
+  select n.nspname || '.' || p.proname as name,
+         jsonb_build_object(
+           'securityDefiner', p.prosecdef,
+           'tables', (select jsonb_agg(distinct m[1] order by m[1])
+                        from regexp_matches(p.prosrc, ${sqlLiteral(TRASH_TABLES_REGEX)}, 'g') m),
+           'mentionsDeletedAt',
+             regexp_replace(p.prosrc, ${sqlLiteral(LINE_COMMENT_REGEX)}, '', 'g')
+               ~ ${sqlLiteral(DELETED_AT_REGEX)},
+           'webRelations', coalesce((select jsonb_agg(distinct m[1] order by m[1])
+                                       from regexp_matches(p.prosrc, ${sqlLiteral(WEB_RELATION_REGEX)}, 'g') m),
+                                    '[]'::jsonb)
+         ) as obj
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname in ('public', 'web')
+     and p.prosrc ~ ${sqlLiteral(TRASH_TABLES_REGEX)}
 )
 select jsonb_build_object(
   'functions',          (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from fns),
@@ -188,7 +248,11 @@ select jsonb_build_object(
   'duplicateCheckConstraints',  (select coalesce(jsonb_agg(name order by name), '[]'::jsonb)
                            from (select name from checks group by name having count(*) > 1) d),
   'probes',             (select coalesce(jsonb_object_agg(name, fns), '{}'::jsonb) from probes),
-  'viewColumnUsage',    (select coalesce(jsonb_object_agg(name, cols), '{}'::jsonb) from view_cols)
+  'viewColumnUsage',    (select coalesce(jsonb_object_agg(name, cols), '{}'::jsonb) from view_cols),
+  'tablePolicies',      (select coalesce(jsonb_object_agg(name, pols), '{}'::jsonb) from table_pols),
+  'trashReaders',       (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from trash_readers),
+  'duplicateTrashReaders', (select coalesce(jsonb_agg(name order by name), '[]'::jsonb)
+                           from (select name from trash_readers group by name having count(*) > 1) d)
 );
 `
 }
@@ -266,6 +330,18 @@ export function buildSnapshot(): SchemaSnapshot {
       raw.viewColumnUsage,
       [],
     ),
+    ...checkComplete(
+      'Las políticas de la tabla public.',
+      MANIFEST_TABLE_POLICIES,
+      raw.tablePolicies,
+      [],
+    ),
+    ...checkComplete(
+      'La función lectora de la papelera',
+      [],
+      raw.trashReaders,
+      raw.duplicateTrashReaders,
+    ),
   ]
   if (problems.length > 0) {
     throw new Error(
@@ -285,5 +361,10 @@ export function buildSnapshot(): SchemaSnapshot {
     checkConstraints: sortKeys(raw.checkConstraints),
     probes: sortKeys(raw.probes),
     viewColumnUsage: sortKeys(raw.viewColumnUsage),
+    tablePolicies: sortKeys(raw.tablePolicies),
+    trashReaders: sortKeys(raw.trashReaders),
+    // Red 1 de la papelera: corre contra la base viva, dentro de un
+    // BEGIN … ROLLBACK (ver trash-probe.ts).
+    trashProbe: parseTrashProbe(psql(trashProbeSql())),
   }
 }

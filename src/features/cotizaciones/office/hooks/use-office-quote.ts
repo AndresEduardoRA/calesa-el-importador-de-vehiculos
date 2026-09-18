@@ -134,6 +134,12 @@ export function useOfficeQuote({
   // página visible — o venir de `?office_vehicle_id=` sin haberse listado.
   const [selectedVehicle, setSelectedVehicle] =
     useState<OfficeVehicleCard | null>(null)
+  // El vinculado que llegó por `?office_vehicle_id=` (un enlace viejo) y no
+  // se pudo leer: la RLS esconde la fila, o sea, está en la papelera
+  // (docs/papelera-vehiculos.md §1.4 punto 4). Una cotización de Oficina ya
+  // guardada no llega acá: viaja a la papelera con su unidad (§2.1). Es un
+  // estado aparte de "cargando" para no rotular antes de que responda.
+  const [linkedVehicleHidden, setLinkedVehicleHidden] = useState(false)
 
   const prefillVehicleId = prefill?.office_vehicle_id ?? null
   useEffect(() => {
@@ -143,8 +149,13 @@ export function useOfficeQuote({
     let active = true
     fetchOfficeVehicleCardById(prefillVehicleId)
       .then((v) => {
-        if (active && v) {
+        if (!active) {
+          return
+        }
+        if (v) {
           setSelectedVehicle(v)
+        } else {
+          setLinkedVehicleHidden(true)
         }
       })
       .catch(() => {})
@@ -164,6 +175,7 @@ export function useOfficeQuote({
   const selectOfficeVehicle = useCallback(
     (v: OfficeVehicleCard | null) => {
       setSelectedVehicle(v)
+      setLinkedVehicleHidden(false)
       if (!v) {
         update({ office_vehicle_id: null })
         return
@@ -293,6 +305,7 @@ export function useOfficeQuote({
     selectedLead,
     setSelectedLead,
     selectedVehicle,
+    linkedVehicleHidden,
     selectOfficeVehicle,
     refreshSelectedVehicle,
     saving,

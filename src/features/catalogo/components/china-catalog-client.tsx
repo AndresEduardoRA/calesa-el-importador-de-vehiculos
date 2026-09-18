@@ -235,6 +235,7 @@ export function ChinaCatalogClient({
     return chinaWebVisibility({
       isPublic: v.is_public,
       isActive: v.is_active,
+      deletedAt: v.deleted_at,
       categoryActive: categoryActiveById.get(v.category_id) ?? null,
       publicPriceUsd: v.public_price_usd,
       imageCount: v.images.length,

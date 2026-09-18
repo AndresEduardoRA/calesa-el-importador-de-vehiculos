@@ -6,7 +6,9 @@
  * `information_schema.column_privileges`) los objetos que nombra
  * `test/sql-parity/manifest.ts` y los escribe en
  * `test/sql-parity/schema-snapshot.json`, junto con el sha256 de
- * `supabase/migrations/*.sql`.
+ * `supabase/migrations/*.sql`. Además corre la sonda de la papelera
+ * (`test/sql-parity/trash-probe.ts`): siembra fixtures y los manda a la
+ * papelera dentro de un `BEGIN … ROLLBACK`, así que no deja nada escrito.
  *
  * POR QUÉ EXISTE. Los tests de paridad tienen que correr sin base —en cualquier
  * máquina, sin docker— y **sin skipearse**: un test que se skipea en silencio es
@@ -32,8 +34,11 @@ import { SNAPSHOT_PATH } from '../test/sql-parity/catalog'
 function main(): void {
   const snapshot = buildSnapshot()
   fs.writeFileSync(SNAPSHOT_PATH, `${JSON.stringify(snapshot, null, 2)}\n`)
+  const definers = Object.values(snapshot.trashReaders).filter(
+    (r) => r.securityDefiner,
+  ).length
   console.warn(
-    `✓ ${SNAPSHOT_PATH}\n  ${Object.keys(snapshot.functions).length} funciones · ${Object.keys(snapshot.policies).length} policies · ${Object.keys(snapshot.triggers).length} triggers · ${Object.keys(snapshot.checkConstraints).length} checks · ${Object.keys(snapshot.columnUpdateGrants).length} grants · ${Object.keys(snapshot.probes).length} sondas · ${Object.keys(snapshot.viewColumnUsage).length} vistas\n  ${snapshot.migrationsDigest}`,
+    `✓ ${SNAPSHOT_PATH}\n  ${Object.keys(snapshot.functions).length} funciones · ${Object.keys(snapshot.policies).length} policies · ${Object.keys(snapshot.triggers).length} triggers · ${Object.keys(snapshot.checkConstraints).length} checks · ${Object.keys(snapshot.columnUpdateGrants).length} grants · ${Object.keys(snapshot.probes).length} sondas · ${Object.keys(snapshot.viewColumnUsage).length} vistas\n  papelera: ${Object.keys(snapshot.trashProbe.views).length} vistas de web sondeadas · ${Object.keys(snapshot.trashReaders).length} funciones lectoras (${definers} DEFINER)\n  ${snapshot.migrationsDigest}`,
   )
 }
 

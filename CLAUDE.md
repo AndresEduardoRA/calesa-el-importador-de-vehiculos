@@ -225,6 +225,13 @@ auth.uid()` y el dump escribió `"assignee_id" = "auth"."uid"()`, así que 8
 - **Agregar un test de paridad** = agregar el objeto a
   `test/sql-parity/manifest.ts` y regenerar. El generador falla si el objeto no
   existe o si el nombre es ambiguo.
+- **`gen:sql-snapshot` también corre una sonda de comportamiento** (la Red 1 de
+  la papelera, `test/sql-parity/trash-probe.ts`): siembra un vehículo visible
+  por origen, lo manda a la papelera y mira cada vista de `web` como `anon`,
+  todo dentro de un `BEGIN … ROLLBACK`. Necesita un owner y un admin en el seed.
+  Una función `SECURITY DEFINER` nueva que lea vehículos o cotizaciones hace
+  fallar `trash-readers.sql-parity.test.ts` hasta que se la clasifique en
+  `test/sql-parity/trash-readers.ts` — a propósito.
 
 ## Estilo e imports (ESLint los obliga)
 

@@ -38,7 +38,7 @@ import type { PublishResult } from '@/components/ui/publish-to-web/types'
 const CATALOGO_PATH = '/vehiculos'
 
 const RLS_REJECTED =
-  'No se pudo guardar: no tenés permiso para publicar este vehículo, o la ficha ya no existe.'
+  'No se pudo guardar: no tenés permiso para publicar este vehículo, o la ficha ya no existe o está en la papelera.'
 
 export interface CatalogPublishPatch {
   is_public?: boolean

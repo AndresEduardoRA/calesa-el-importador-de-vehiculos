@@ -315,9 +315,14 @@ export async function recalculateAllChinaPublicPrices(): Promise<void> {
   const supabase = await createClient()
   const [{ data: rows, error: rowsError }, version, rates, slack] =
     await Promise.all([
+      // Fuera de la papelera, mismo criterio que USA. La RLS ya esconde esas
+      // filas; el filtro explícito es para no depender de ella (y restaurar
+      // un lote recalcula a los suyos: su sello quedó viejo mientras tanto —
+      // docs/papelera-vehiculos.md §1.4, punto 2).
       supabase
         .from('catalog_vehicles')
         .select('id, purchase_price_china, public_price_usd')
+        .is('deleted_at', null)
         .returns<(ChinaBaseRow & { id: string })[]>(),
       getPublishedFormulaVersion('china'),
       currentRates(),

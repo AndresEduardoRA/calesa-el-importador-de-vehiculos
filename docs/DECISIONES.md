@@ -4740,3 +4740,49 @@ pueda escribir.
 Orden de despliegue: los lectores (vistas, RLS, funciones, triggers) entran
 antes que cualquier escritor, y el job de purga se crea inactivo. El
 detalle, en el §11 del documento.
+
+## 2026-09-18 — Papelera, etapas 3a y 4: todo lector filtra antes de que exista un escritor
+
+`20260918120000_papelera_lectores.sql` más el TypeScript de §1.4 de
+[`docs/papelera-vehiculos.md`](papelera-vehiculos.md). Producción se ve igual:
+las columnas de papelera siguen en `NULL` en China, Oficina y cotizaciones, y
+la migración aborta si encuentra una marcada. Lo que se decidió al escribirlo,
+además de lo que ya fijaba la entrada anterior:
+
+- **Las RESTRICTIVE de las raíces son `FOR SELECT TO public`.** El filtro es de
+  la fila, no del rol, y `FOR SELECT` alcanza para las escrituras: un UPDATE o
+  DELETE con `WHERE` exige que la fila vieja pase el `SELECT` (cero filas sobre
+  una de la papelera) y la fila nueva que marque `deleted_at` queda fuera de su
+  propio `SELECT` (42501). Marcar sólo se puede por RPC.
+- **§5 exime sólo si cambió una columna de papelera y nada más.** El texto del
+  diseño eximía cualquier diff vacío, lo que también habría callado el UPDATE
+  que no cambia nada (guardar sin tocar), que hoy pisa `updated_at` y deja
+  `vehicle_updated`. Así sigue. `delete_vehicle` sí pierde la fila
+  `vehicle_updated` duplicada, que es lo que §6.5 pedía.
+- **`solicitar_asesor` decide QUIÉN se etiqueta contra `web.vehiculos`, pero la
+  etiqueta sale de la tabla base con la expresión de siempre**: el texto del
+  WhatsApp y de la notificación no cambia para ningún vehículo visible.
+- **La sonda mide comportamiento también fuera de la web.** Además de las
+  vistas y `solicitar_asesor`, lee las cuatro raíces como un admin (la prueba
+  de que la `FOR ALL` no anula la RESTRICTIVE) y marca una final sin
+  `auth.uid()` (la prueba de §5 que la etapa 6 necesita). Se comprobó al
+  revés: con las definiciones viejas metidas en la base, las tres redes fallan
+  con el mensaje que corresponde; una vista nueva entra sola a la sonda, y una
+  cuyo `WHERE` el fixture no puede cumplir falla pidiendo ajustar el fixture.
+- **Red 2 tiene una categoría `pendiente`, con etapa.** Cinco `DEFINER` que
+  escriben o cuentan hijos sin mirar al padre (`notify_customs_tax_due`,
+  `notify_shipment_eta_due`, `delete_vehicle_document`,
+  `delete_vehicle_expense`, `set_payment_refund`) quedan escritas como deuda de
+  la 3b: su cambio es visible hoy, con los hijos de los USA ya borrados, y va
+  con las RESTRICTIVE de padre. `solicitar_asesor` es `filtra-via`: delega en
+  una vista que la Red 1 prueba.
+- **Hallazgo, corregido: las imágenes se podían reescribir con el padre en la
+  papelera.** Sin RESTRICTIVE a propósito (§4), el borrar-y-reinsertar de
+  `syncOfficeImages`/`syncCatalogImages` funcionaba sobre un vehículo escondido
+  —el diseño suponía «0 filas»—, y `updateOfficeVehicle` devolvía `ok` sin
+  comprobar la fila, así que el editor seguía de largo a sincronizar. Las dos
+  sincronizaciones preguntan por el padre primero.
+- **Pendiente para la etapa 5:** un enlace viejo `?catalog_vehicle_id=` u
+  `?office_vehicle_id=` a un vehículo en la papelera todavía permite crear una
+  cotización nueva anclada a él (el FK no mira la RLS). El cotizador ya lo
+  rotula («Vehículo en la papelera»); bloquearlo es del lado del escritor.

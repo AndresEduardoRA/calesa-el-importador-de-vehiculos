@@ -1,6 +1,7 @@
 import type { EditorQuote } from '@/features/share/editor/types'
 import type { QuoteForShare } from '@/features/cotizaciones/queries/quote-for-share'
 import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
+import { linkedVehicleName } from '@/features/cotizaciones/lib/linked-vehicle-placeholder'
 import type { ImportSource } from '@/types/database'
 
 /** El orden lo define el usuario en el catálogo; PostgREST no ordena embeds
@@ -23,7 +24,11 @@ function sortedUrls(
  * `office_vehicle_images`. El editor no debe saber nada de eso — igual que
  * `ShareableQuote` aísla al `ShareModal`.
  */
-export function buildEditorQuote(quote: QuoteForShare): EditorQuote {
+export function buildEditorQuote(
+  quote: QuoteForShare,
+  /** admin/owner: el placeholder de un vehículo escondido nombra la papelera. */
+  { seesTrash }: { seesTrash: boolean },
+): EditorQuote {
   const source = quote.import_source as ImportSource
   const vehicle = quote.vehicle
   const catalog = quote.catalog
@@ -47,12 +52,24 @@ export function buildEditorQuote(quote: QuoteForShare): EditorQuote {
   // En el catálogo China el nombre visible es `description` (así lo pintan
   // quote-catalog-card y catalog-detail-body); `model` es un dato secundario.
   // En Oficina el nombre visible es `title`, que es lo que muestra el selector.
-  const vehicleName =
+  const realName =
     source === 'china'
       ? (catalog?.description ?? null)
       : source === 'office'
         ? (office?.title ?? null)
         : (vehicle?.name ?? null)
+
+  // Una cotización viva cuyo vehículo enlazado está en la papelera: la FK
+  // sigue puesta y el embed volvió null (docs/papelera-vehiculos.md §1.4,
+  // punto 4). Se rotula, para que nadie mande la imagen sin darse cuenta. En
+  // USA no aplica: la cotización viaja con su única ancla. El título no toma
+  // el rótulo: sigue cayendo en «Cotización».
+  const vehicleName =
+    source === 'china'
+      ? linkedVehicleName(quote.catalog_vehicle_id, realName, seesTrash)
+      : source === 'office'
+        ? linkedVehicleName(quote.office_vehicle_id, realName, seesTrash)
+        : realName
 
   const year =
     (source === 'china'
@@ -81,7 +98,7 @@ export function buildEditorQuote(quote: QuoteForShare): EditorQuote {
 
   return {
     id: quote.id,
-    title: quote.title ?? vehicleName ?? 'Cotización',
+    title: quote.title ?? realName ?? 'Cotización',
     vehicleName,
     year,
     lot,

@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:f42e01190952d752828764390b2ca39f7279f51c6f7fc89521b8c1b038485e78",
+  "migrationsDigest": "sha256:425ad5f6a1b925405eed213c994f69e6f84234b41fa8ae71b8aa90150403eb56",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -57,7 +57,8 @@
     "20260917180000_quote_card_template_updated_log_action.sql",
     "20260917190000_quote_card_template_versions.sql",
     "20260918100000_papelera_log_actions.sql",
-    "20260918110000_papelera_estructura.sql"
+    "20260918110000_papelera_estructura.sql",
+    "20260918120000_papelera_lectores.sql"
   ],
   "functions": {
     "can_access_lead": {
@@ -114,6 +115,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "enforce_final_quote_edit": {
+      "src": "\nDECLARE\n  -- Ruido: contadores y campos legacy de moderación que escriben triggers de\n  -- otras tablas, más el `updated_at` que pisa `trg_quotes_upd`. Y las tres\n  -- columnas de la papelera (docs/papelera-vehiculos.md §5): mandar a la\n  -- papelera o restaurar una final no es editarla. La autorización de la\n  -- papelera vive entera en su RPC; sin esto, la migración de adopción del\n  -- legado (sin auth.uid()) abortaría en la primera final.\n  v_ignored text[] := ARRAY[\n    'favorites_count', 'reports_count', 'view_count', 'last_viewed_at',\n    'updated_at', 'reported_by', 'reported_at', 'report_reason',\n    'deleted_at', 'deleted_by', 'trash_batch_id'\n  ];\n  v_old jsonb := to_jsonb(OLD);\n  v_new jsonb := to_jsonb(NEW);\n  k text;\nBEGIN\n  FOREACH k IN ARRAY v_ignored LOOP\n    v_old := v_old - k;\n    v_new := v_new - k;\n  END LOOP;\n\n  -- Diff vacío = sólo cambiaron contadores/moderación. Pasa sin mirar el rol.\n  IF v_old = v_new THEN\n    RETURN NEW;\n  END IF;\n\n  IF OLD.kind = 'final'\n     AND COALESCE(public.get_my_role()::text, '') NOT IN ('admin', 'owner') THEN\n    RAISE EXCEPTION\n      'Una cotización final sólo puede editarla un administrador'\n      USING ERRCODE = '42501';\n  END IF;\n\n  RETURN NEW;\nEND;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "enforce_vehicle_document_client_visible": {
       "src": "\nDECLARE\n  v_allowed boolean;\nBEGIN\n  SELECT dt.is_client_visible_allowed INTO v_allowed\n  FROM public.document_types dt\n  WHERE dt.id = NEW.document_type_id;\n\n  IF NOT COALESCE(v_allowed, false) THEN\n    RAISE EXCEPTION 'Este tipo de documento no admite is_client_visible = true (document_type_id=%)', NEW.document_type_id;\n  END IF;\n\n  RETURN NEW;\nEND;\n",
       "args": "",
@@ -134,6 +141,18 @@
     },
     "lock_lead_created_by": {
       "src": "\nbegin\n  if new.created_by is distinct from old.created_by then\n    raise exception 'leads.created_by es inmutable';\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "log_quote_revision": {
+      "src": "\nDECLARE\n  -- Las tres columnas de la papelera (docs/papelera-vehiculos.md §5): mandar\n  -- a la papelera y restaurar no son \"ediciones\" — sin esto la tab «Cambios»\n  -- mostraría dos que nadie hizo.\n  v_ignored text[] := ARRAY[\n    'updated_at', 'view_count', 'last_viewed_at',\n    'favorites_count', 'reports_count',\n    'deleted_at', 'deleted_by', 'trash_batch_id'\n  ];\n  v_old  jsonb := to_jsonb(OLD);\n  v_new  jsonb := to_jsonb(NEW);\n  v_diff jsonb := '{}'::jsonb;\n  k text;\nBEGIN\n  FOR k IN SELECT jsonb_object_keys(v_new) LOOP\n    IF NOT (k = ANY (v_ignored))\n       AND (v_old -> k) IS DISTINCT FROM (v_new -> k) THEN\n      v_diff := v_diff || jsonb_build_object(\n        k, jsonb_build_object('from', v_old -> k, 'to', v_new -> k)\n      );\n    END IF;\n  END LOOP;\n\n  IF v_diff <> '{}'::jsonb THEN\n    INSERT INTO public.quote_revisions (quote_id, changed_by, changes)\n    VALUES (NEW.id, auth.uid(), v_diff);\n  END IF;\n\n  RETURN NULL;  -- AFTER trigger: el valor de retorno se ignora.\nEND;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "log_vehicle_changes": {
+      "src": "\nbegin\n  if tg_op = 'INSERT' then\n    insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n    values ('vehicle_created', new.created_by, 'vehicles', new.id, to_jsonb(new));\n  elsif tg_op = 'UPDATE' then\n    if (new.deleted_at is distinct from old.deleted_at\n        or new.deleted_by is distinct from old.deleted_by\n        or new.trash_batch_id is distinct from old.trash_batch_id)\n       and (to_jsonb(new) - array['updated_at', 'updated_by', 'deleted_at', 'deleted_by', 'trash_batch_id']::text[])\n         = (to_jsonb(old) - array['updated_at', 'updated_by', 'deleted_at', 'deleted_by', 'trash_batch_id']::text[]) then\n      return new;\n    end if;\n    insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n    values ('vehicle_updated', new.updated_by, 'vehicles', new.id, to_jsonb(old), to_jsonb(new));\n  end if;\n  return new;\nend;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -161,6 +180,12 @@
       "args": "p_source text, p_definition jsonb, p_label text, p_note text, p_source_version_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
+    },
+    "quotes_set_updated_at": {
+      "src": "\nbegin\n  if (new.deleted_at is distinct from old.deleted_at\n      or new.deleted_by is distinct from old.deleted_by\n      or new.trash_batch_id is distinct from old.trash_batch_id)\n     and (to_jsonb(new) - array['deleted_at', 'deleted_by', 'trash_batch_id', 'updated_at']::text[])\n       = (to_jsonb(old) - array['deleted_at', 'deleted_by', 'trash_batch_id', 'updated_at']::text[]) then\n    new.updated_at := old.updated_at;\n  else\n    new.updated_at := now();\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=\"\""],
+      "securityDefiner": false
     },
     "reassign_task": {
       "src": "\ndeclare\n  v_me uuid := auth.uid();\n  v_created_by uuid;\n  v_assignee_id uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if p_assignee_id is null then\n    raise exception 'La tarea necesita un responsable.';\n  end if;\n\n  -- Permiso del llamante: mismo alcance que \"tasks: editar\". Sin cambios.\n  select t.created_by, t.assignee_id into v_created_by, v_assignee_id\n    from public.tasks t\n   where t.id = p_task_id\n     and t.deleted_at is null\n     and (\n       t.created_by = v_me\n       or t.assignee_id = v_me\n       or public.can_access_task(t.id)\n     );\n\n  if v_created_by is null then\n    raise exception 'Tarea no encontrada o sin permiso para reasignarla'\n      using errcode = '42501';\n  end if;\n\n  -- Regla de no-concesión. El destino que ya alcanza la tarea por creador o\n  -- por responsable actual pasa sin preguntas, igual que antes: ahí no hay\n  -- nada que conceder.\n  if p_assignee_id <> v_created_by and p_assignee_id <> v_assignee_id then\n\n    if public.is_standalone_task(p_task_id) then\n      -- ── Tarea SUELTA (nacida en la agenda, sin ficha, nunca) ────────────\n      -- Único caso en que reasignar SÍ concede lectura, y está acotado a\n      -- quien escribió el contenido: pasarlo es desclasificación de lo\n      -- propio, no bootstrap. Y no agrega capacidad real -- el creador ya\n      -- puede llegar al mismo estado con delete_task + un INSERT nuevo.\n      if v_me <> v_created_by then\n        raise exception 'Solo quien creó la tarea puede pasarla a otra persona.'\n          using errcode = '42501';\n      end if;\n\n      -- El destino, acotado al padrón real. Sólo corre en esta rama, así que\n      -- el chat no se entera: create_chat_task sigue aceptando a cualquier\n      -- miembro de la conversación, bloqueado incluido, como hasta hoy.\n      if not exists (\n        select 1 from public.profiles p\n         where p.id = p_assignee_id\n           and p.is_active\n           and not p.is_blocked\n      ) then\n        raise exception 'El responsable tiene que ser alguien del equipo, activo y no bloqueado.'\n          using errcode = '42501';\n      end if;\n\n    elsif not exists (\n      -- ── Tarea nacida en el CHAT: la regla de 20260904090000, intacta ────\n      select 1\n        from public.chat_messages m\n        join public.chat_conversation_members cm\n          on cm.conversation_id = m.conversation_id\n         and cm.member_id = p_assignee_id\n       where m.task_id = p_task_id\n         and m.deleted_at is null\n    ) then\n      raise exception 'El responsable tiene que ser miembro de la conversación de la tarea.'\n        using errcode = '42501';\n    end if;\n\n  end if;\n\n  update public.tasks\n     set assignee_id = p_assignee_id\n   where id = p_task_id;\nend;\n",
@@ -218,6 +243,22 @@
     }
   },
   "policies": {
+    "catalog_vehicle_images: leer autenticado": {
+      "roles": ["authenticated"],
+      "table": "catalog_vehicle_images",
+      "using": "true",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "catalog_vehicles: fuera de la papelera": {
+      "roles": ["public"],
+      "table": "catalog_vehicles",
+      "using": "(deleted_at IS NULL)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
     "follow_ups: editar": {
       "roles": ["authenticated"],
       "table": "follow_ups",
@@ -282,6 +323,22 @@
       "withCheck": "((deleted_at IS NULL) AND can_write_lead(id))",
       "permissive": "PERMISSIVE"
     },
+    "office_vehicle_images: leer autenticado": {
+      "roles": ["authenticated"],
+      "table": "office_vehicle_images",
+      "using": "true",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "office_vehicles: fuera de la papelera": {
+      "roles": ["public"],
+      "table": "office_vehicles",
+      "using": "(deleted_at IS NULL)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
     "opportunities: editar": {
       "roles": ["authenticated"],
       "table": "opportunities",
@@ -305,6 +362,14 @@
       "command": "INSERT",
       "withCheck": "((advisor_id = auth.uid()) AND can_write_lead(lead_id))",
       "permissive": "PERMISSIVE"
+    },
+    "quotes: fuera de la papelera": {
+      "roles": ["public"],
+      "table": "quotes",
+      "using": "(deleted_at IS NULL)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
     },
     "tasks: editar": {
       "roles": ["authenticated"],
@@ -353,6 +418,14 @@
       "command": "INSERT",
       "withCheck": "((advisor_id = auth.uid()) AND can_write_lead(lead_id))",
       "permissive": "PERMISSIVE"
+    },
+    "vehicles: fuera de la papelera": {
+      "roles": ["public"],
+      "table": "vehicles",
+      "using": "(deleted_at IS NULL)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
     }
   },
   "columnUpdateGrants": {
@@ -362,6 +435,13 @@
     "tasks": ["description", "due_at", "status", "title"]
   },
   "triggers": {
+    "trg_catalog_vehicles_revalidate": {
+      "table": "catalog_vehicles",
+      "events": ["INSERT", "DELETE", "UPDATE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "notify_web_content_revalidate"
+    },
     "trg_leads_lock_created_by": {
       "table": "leads",
       "events": ["UPDATE"],
@@ -369,12 +449,54 @@
       "enabled": true,
       "execFunction": "lock_lead_created_by"
     },
+    "trg_log_vehicles": {
+      "table": "vehicles",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "log_vehicle_changes"
+    },
+    "trg_office_vehicles_revalidate": {
+      "table": "office_vehicles",
+      "events": ["INSERT", "DELETE", "UPDATE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "notify_web_content_revalidate"
+    },
+    "trg_quote_revisions": {
+      "table": "quotes",
+      "events": ["UPDATE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "log_quote_revision"
+    },
+    "trg_quotes_enforce_final": {
+      "table": "quotes",
+      "events": ["UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_final_quote_edit"
+    },
+    "trg_quotes_upd": {
+      "table": "quotes",
+      "events": ["UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "quotes_set_updated_at"
+    },
     "trg_vehicle_documents_client_visible_guard": {
       "table": "vehicle_documents",
       "events": ["INSERT", "UPDATE"],
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "enforce_vehicle_document_client_visible"
+    },
+    "trg_vehicles_revalidate": {
+      "table": "vehicles",
+      "events": ["INSERT", "DELETE", "UPDATE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "notify_web_content_revalidate"
     }
   },
   "checkConstraints": {
@@ -1018,6 +1140,10 @@
       },
       {
         "table": "catalog_vehicles",
+        "column": "deleted_at"
+      },
+      {
+        "table": "catalog_vehicles",
         "column": "description"
       },
       {
@@ -1181,6 +1307,10 @@
       {
         "table": "office_vehicles",
         "column": "created_at"
+      },
+      {
+        "table": "office_vehicles",
+        "column": "deleted_at"
       },
       {
         "table": "office_vehicles",
@@ -1549,5 +1679,653 @@
         "column": "show_usa"
       }
     ]
+  },
+  "tablePolicies": {
+    "catalog_vehicle_images": [
+      {
+        "name": "catalog_vehicle_images: admin/owner gestionar",
+        "command": "ALL",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "catalog_vehicle_images: leer autenticado",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "office_vehicle_images": [
+      {
+        "name": "office_vehicle_images: admin/owner gestionar",
+        "command": "ALL",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "office_vehicle_images: leer autenticado",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ]
+  },
+  "trashReaders": {
+    "public.can_access_vehicle_logistics": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    },
+    "public.can_see_quote_directly": {
+      "tables": ["quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.can_see_vehicle_directly": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.catalog_vehicles_set_public_slug": {
+      "tables": ["catalog_vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": false
+    },
+    "public.change_vehicle_state": {
+      "tables": ["vehicle_documents", "vehicle_state_history", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.confirm_reservation": {
+      "tables": ["vehicle_payments", "vehicle_reservations", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.convert_quote_to_sale": {
+      "tables": ["office_vehicles", "quotes", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.create_reservation": {
+      "tables": ["vehicle_reservations", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.delete_quote": {
+      "tables": ["quote_invoices", "quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.delete_quote_comment": {
+      "tables": ["quote_comments", "quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.delete_vehicle": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.delete_vehicle_document": {
+      "tables": ["vehicle_documents"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.delete_vehicle_expense": {
+      "tables": ["vehicle_expenses"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.delete_vehicle_state": {
+      "tables": ["vehicle_state_history", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    },
+    "public.get_analytics": {
+      "tables": ["quotes", "vehicle_payments", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.get_vehicle_estimate": {
+      "tables": ["quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.get_vehicle_margin": {
+      "tables": ["quotes", "vehicle_expenses"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.link_vehicle_to_lead": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.log_payment_changes": {
+      "tables": ["vehicle_payments"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    },
+    "public.log_quote_changes": {
+      "tables": ["quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    },
+    "public.log_quote_revision": {
+      "tables": ["quote_revisions"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.log_vehicle_changes": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.logistics_admin_operations_facts": {
+      "tables": ["vehicle_documents", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public.logistics_chain_scope": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public.logistics_chain_summary": {
+      "tables": ["vehicle_documents"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public.logistics_customs_tax_status": {
+      "tables": [
+        "customs_declaration_vehicles",
+        "vehicle_documents",
+        "vehicle_expenses"
+      ],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public.logistics_document_coverage": {
+      "tables": ["vehicle_documents", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public.logistics_document_task_facts": {
+      "tables": ["vehicle_documents"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public.logistics_inbox_facts": {
+      "tables": [
+        "customs_declaration_vehicles",
+        "vehicle_documents",
+        "vehicle_expenses"
+      ],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public.notify_auction_ended": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.notify_auctions_ending_soon": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.notify_customs_tax_due": {
+      "tables": ["customs_declaration_vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    },
+    "public.notify_expense_over_budget": {
+      "tables": ["quotes", "vehicle_expenses", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.notify_reservation_win": {
+      "tables": ["vehicle_reservations", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.notify_shipment_eta_due": {
+      "tables": ["shipment_vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    },
+    "public.notify_stalled_logistics_vehicles": {
+      "tables": ["vehicle_state_history", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.notify_vehicle_state_change": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.notify_web_content_revalidate": {
+      "tables": ["catalog_vehicles", "office_vehicles", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    },
+    "public.office_vehicles_set_public_slug": {
+      "tables": ["office_vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": false
+    },
+    "public.process_ended_auctions": {
+      "tables": ["vehicle_state_history", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.release_reservation": {
+      "tables": ["vehicle_payments", "vehicle_reservations", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.rename_document_type": {
+      "tables": ["vehicle_documents"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    },
+    "public.report_quote": {
+      "tables": ["quote_reports", "quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.search_catalog_vehicles": {
+      "tables": ["catalog_vehicle_images", "catalog_vehicles", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public.search_office_vehicles": {
+      "tables": ["office_vehicle_images", "office_vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public.search_vehicles_global": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public.set_payment_refund": {
+      "tables": ["vehicle_payments"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.set_quote_status": {
+      "tables": ["quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.tg_quote_favorites_count": {
+      "tables": ["quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    },
+    "public.tg_quote_reports_apply": {
+      "tables": ["quote_reports", "quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    },
+    "public.toggle_quote_favorite": {
+      "tables": ["quote_favorites", "quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.unlink_vehicle_from_lead": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.vehicle_reservation_summary": {
+      "tables": ["vehicle_reservations", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.vehicles_set_public_slug": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": false
+    },
+    "public.web_partir_nombre_vehiculo": {
+      "tables": ["catalog_vehicles", "office_vehicles"],
+      "webRelations": ["vehiculos"],
+      "securityDefiner": false,
+      "mentionsDeletedAt": false
+    },
+    "web.portal_document_path": {
+      "tables": ["vehicle_documents", "vehicles"],
+      "webRelations": ["portal_snapshot"],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "web.portal_snapshot": {
+      "tables": [
+        "customs_declaration_vehicles",
+        "shipment_vehicles",
+        "vehicle_documents",
+        "vehicle_follow_ups",
+        "vehicle_payments",
+        "vehicle_state_history",
+        "vehicles"
+      ],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "web.solicitar_asesor": {
+      "tables": ["catalog_vehicles", "office_vehicles", "vehicles"],
+      "webRelations": ["vehiculos"],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    }
+  },
+  "trashProbe": {
+    "fixtures": ["china", "cotizacion", "oficina", "usa"],
+    "views": {
+      "ajustes": {
+        "reads": [],
+        "origins": {
+          "china": {
+            "before": false,
+            "after": false
+          },
+          "cotizacion": {
+            "before": false,
+            "after": false
+          },
+          "oficina": {
+            "before": false,
+            "after": false
+          },
+          "usa": {
+            "before": false,
+            "after": false
+          }
+        }
+      },
+      "asesores": {
+        "reads": [],
+        "origins": {
+          "china": {
+            "before": false,
+            "after": false
+          },
+          "cotizacion": {
+            "before": false,
+            "after": false
+          },
+          "oficina": {
+            "before": false,
+            "after": false
+          },
+          "usa": {
+            "before": false,
+            "after": false
+          }
+        }
+      },
+      "faqs": {
+        "reads": [],
+        "origins": {
+          "china": {
+            "before": false,
+            "after": false
+          },
+          "cotizacion": {
+            "before": false,
+            "after": false
+          },
+          "oficina": {
+            "before": false,
+            "after": false
+          },
+          "usa": {
+            "before": false,
+            "after": false
+          }
+        }
+      },
+      "guias": {
+        "reads": [],
+        "origins": {
+          "china": {
+            "before": false,
+            "after": false
+          },
+          "cotizacion": {
+            "before": false,
+            "after": false
+          },
+          "oficina": {
+            "before": false,
+            "after": false
+          },
+          "usa": {
+            "before": false,
+            "after": false
+          }
+        }
+      },
+      "testimonios": {
+        "reads": [],
+        "origins": {
+          "china": {
+            "before": false,
+            "after": false
+          },
+          "cotizacion": {
+            "before": false,
+            "after": false
+          },
+          "oficina": {
+            "before": false,
+            "after": false
+          },
+          "usa": {
+            "before": false,
+            "after": false
+          }
+        }
+      },
+      "vehiculos": {
+        "reads": [
+          "catalog_vehicle_images",
+          "catalog_vehicles",
+          "office_vehicle_images",
+          "office_vehicles",
+          "vehicles"
+        ],
+        "origins": {
+          "china": {
+            "before": true,
+            "after": false
+          },
+          "cotizacion": {
+            "before": false,
+            "after": false
+          },
+          "oficina": {
+            "before": true,
+            "after": false
+          },
+          "usa": {
+            "before": true,
+            "after": false
+          }
+        }
+      },
+      "vehiculos_china": {
+        "reads": ["catalog_vehicle_images", "catalog_vehicles"],
+        "origins": {
+          "china": {
+            "before": true,
+            "after": false
+          },
+          "cotizacion": {
+            "before": false,
+            "after": false
+          },
+          "oficina": {
+            "before": false,
+            "after": false
+          },
+          "usa": {
+            "before": false,
+            "after": false
+          }
+        }
+      },
+      "vehiculos_oficina": {
+        "reads": ["office_vehicle_images", "office_vehicles"],
+        "origins": {
+          "china": {
+            "before": false,
+            "after": false
+          },
+          "cotizacion": {
+            "before": false,
+            "after": false
+          },
+          "oficina": {
+            "before": true,
+            "after": false
+          },
+          "usa": {
+            "before": false,
+            "after": false
+          }
+        }
+      },
+      "vehiculos_usa": {
+        "reads": ["vehicles"],
+        "origins": {
+          "china": {
+            "before": false,
+            "after": false
+          },
+          "cotizacion": {
+            "before": false,
+            "after": false
+          },
+          "oficina": {
+            "before": false,
+            "after": false
+          },
+          "usa": {
+            "before": true,
+            "after": false
+          }
+        }
+      }
+    },
+    "solicitarAsesor": {
+      "usa": {
+        "before": {
+          "linked": true,
+          "labeled": true
+        },
+        "after": {
+          "linked": false,
+          "labeled": false
+        }
+      },
+      "china": {
+        "before": {
+          "linked": true,
+          "labeled": true
+        },
+        "after": {
+          "linked": false,
+          "labeled": false
+        }
+      },
+      "oficina": {
+        "before": {
+          "linked": true,
+          "labeled": true
+        },
+        "after": {
+          "linked": false,
+          "labeled": false
+        }
+      }
+    },
+    "rls": {
+      "usa": {
+        "before": true,
+        "after": false
+      },
+      "china": {
+        "before": true,
+        "after": false
+      },
+      "oficina": {
+        "before": true,
+        "after": false
+      },
+      "cotizacion": {
+        "before": true,
+        "after": false
+      }
+    },
+    "triggers": {
+      "quoteRevisionWritten": false,
+      "vehicleUpdatedLogged": false,
+      "quoteUpdatedAtTouched": false,
+      "finalQuoteTrashedWithoutUser": true
+    }
   }
 }

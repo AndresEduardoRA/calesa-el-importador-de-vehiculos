@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
 import { checkFormulaVersion } from '@/features/cotizaciones/queries/formula-versions'
 import { getPublishedCardTemplateVersionId } from '@/features/cotizaciones/queries/card-template-versions'
+import { quoteUpdateMissReason } from '@/features/cotizaciones/queries/quote-update-miss'
 import {
   chinaQuoteRow,
   computeChinaQuote,
@@ -127,7 +128,9 @@ export async function updateChinaQuote(
   // asesor que no es el autor produce un UPDATE de CERO FILAS **y sin error**:
   // PostgREST no distingue "no tenías permiso" de "no había nada que cambiar".
   // Sin esta comprobación la action devolvería éxito y el usuario vería
-  // "Guardado" sin que se hubiera guardado nada.
+  // "Guardado" sin que se hubiera guardado nada. Cero filas también es una
+  // cotización que se fue a la papelera con su vehículo mientras el editor
+  // estaba abierto: `quoteUpdateMissReason` distingue los dos casos.
   //
   // Ojo: el trigger `trg_quotes_enforce_final` cubre un caso DISTINTO — el
   // autor editando su propia cotización ya marcada como final. Ese sí llega
@@ -146,7 +149,7 @@ export async function updateChinaQuote(
     return { error: error.message }
   }
   if (!data) {
-    return { error: 'No tenés permiso para editar esta cotización.' }
+    return { error: await quoteUpdateMissReason(supabase, id) }
   }
 
   revalidatePath('/cotizaciones')

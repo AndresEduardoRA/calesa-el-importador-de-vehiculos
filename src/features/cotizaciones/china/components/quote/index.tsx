@@ -31,6 +31,7 @@ import { QuoteTotalSummaryCard } from '@/features/cotizaciones/components/quote-
 import { AdvancedChinaConfig } from '@/features/cotizaciones/china/components/quote/advanced-china-config'
 import { useChinaQuote } from '@/features/cotizaciones/china/hooks/use-china-quote'
 import { fetchCatalogVehicleById } from '@/features/cotizaciones/china/queries/catalog-vehicles.client'
+import { unavailableLinkedVehicleLabel } from '@/features/cotizaciones/lib/linked-vehicle-placeholder'
 import {
   mapFactorAcrossTables,
   resolveDepreciationTable,
@@ -127,6 +128,7 @@ export function ChinaQuote({
     selectedLead,
     setSelectedLead,
     selectedVehicle,
+    linkedVehicleHidden,
     selectCatalogVehicle,
     unlinkCatalogVehicle,
     refreshSelectedVehicle,
@@ -400,7 +402,12 @@ export function ChinaQuote({
           modal con el catálogo (selección/creación). */}
         <QuoteVehiclePostButton
           title={state.title}
-          vehicleName={selectedVehicle?.description}
+          vehicleName={
+            selectedVehicle?.description ??
+            (linkedVehicleHidden
+              ? unavailableLinkedVehicleLabel(canManageCatalog)
+              : undefined)
+          }
           placeholder="Selecciona del catálogo"
           onClick={() => setCatalogModalOpen(true)}
         />

@@ -56,7 +56,9 @@ export default async function CompartirPage({
 
   return (
     <QuoteShareEditor
-      quote={buildEditorQuote(quote)}
+      quote={buildEditorQuote(quote, {
+        seesTrash: profile.role === 'admin' || profile.role === 'owner',
+      })}
       // `QuoteDetail` es estructuralmente un `ShareableQuote`: el redactor de
       // texto consume la misma forma que ya usaba el ShareModal.
       shareQuote={quote}

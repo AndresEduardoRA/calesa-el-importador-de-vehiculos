@@ -58,6 +58,9 @@ const PUBLIC_COLUMNS = [
   'is_active',
   'is_public',
   'public_highlight',
+  // Siempre NULL en lo que llega acá (la RLS esconde la papelera): viaja para
+  // que `officeWebVisibility` espeje el `deleted_at IS NULL` de la vista.
+  'deleted_at',
   'sort_order',
   'published_at',
   'custom_fields',

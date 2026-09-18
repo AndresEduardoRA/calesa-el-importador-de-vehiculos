@@ -24,15 +24,27 @@ import type {
 
 /** Lo que la vista exige además de `is_public`, para los dos orígenes. */
 function sharedBlockers({
+  deletedAt,
   isActive,
   showcaseOn,
   showcaseLabel,
 }: {
+  deletedAt: string | null
   isActive: boolean
   showcaseOn: boolean
   showcaseLabel: string
 }): WebVisibilityNote[] {
   const blockers: WebVisibilityNote[] = []
+  // `deleted_at IS NULL` desde 20260918120000 (docs/papelera-vehiculos.md
+  // §1.1). Inalcanzable desde la UI hoy —la RLS esconde la fila antes de que
+  // llegue a esta pantalla—, pero el espejo que no espeja es peor que ninguno.
+  if (deletedAt != null) {
+    blockers.push({
+      key: 'trashed',
+      label:
+        'Está en la papelera: la vista pública lo excluye siempre, esté publicado o no.',
+    })
+  }
   if (!isActive) {
     blockers.push({
       key: 'inactive',
@@ -73,8 +85,8 @@ function priceWarning(price: number | null): WebVisibilityNote[] {
 }
 
 /**
- * `web.vehiculos_china`: `is_public ∧ is_active ∧ categoria.is_active ∧
- * web_settings.show_china`.
+ * `web.vehiculos_china`: `is_public ∧ is_active ∧ deleted_at IS NULL ∧
+ * categoria.is_active ∧ web_settings.show_china`.
  *
  * El precio que publica es `public_price_usd` — el override manual —, **no**
  * `fob_usd` ni `purchase_price_china`, que son costo de compra y no salen por
@@ -83,6 +95,7 @@ function priceWarning(price: number | null): WebVisibilityNote[] {
 export function chinaWebVisibility({
   isPublic,
   isActive,
+  deletedAt,
   categoryActive,
   publicPriceUsd,
   imageCount,
@@ -90,6 +103,7 @@ export function chinaWebVisibility({
 }: {
   isPublic: boolean
   isActive: boolean
+  deletedAt: string | null
   /** `null` cuando la categoría no se resolvió (no se puede afirmar nada). */
   categoryActive: boolean | null
   publicPriceUsd: number | null
@@ -97,6 +111,7 @@ export function chinaWebVisibility({
   showcaseOn: boolean
 }): WebVisibility {
   const blockers = sharedBlockers({
+    deletedAt,
     isActive,
     showcaseOn,
     showcaseLabel: 'de China',
@@ -120,8 +135,8 @@ export function chinaWebVisibility({
 }
 
 /**
- * `web.vehiculos_oficina`: `is_public ∧ is_active ∧ status = 'available' ∧
- * web_settings.show_office`.
+ * `web.vehiculos_oficina`: `is_public ∧ is_active ∧ deleted_at IS NULL ∧
+ * status = 'available' ∧ web_settings.show_office`.
  *
  * Oficina no tiene `public_price_usd`: su precio público **es** `price_usd`,
  * el mismo que edita el editor de precio de la ficha. Por eso el panel de este
@@ -131,6 +146,7 @@ export function chinaWebVisibility({
 export function officeWebVisibility({
   isPublic,
   isActive,
+  deletedAt,
   status,
   priceUsd,
   imageCount,
@@ -138,12 +154,14 @@ export function officeWebVisibility({
 }: {
   isPublic: boolean
   isActive: boolean
+  deletedAt: string | null
   status: OfficeStatus
   priceUsd: number | null
   imageCount: number
   showcaseOn: boolean
 }): WebVisibility {
   const blockers = sharedBlockers({
+    deletedAt,
     isActive,
     showcaseOn,
     showcaseLabel: 'de Oficina',

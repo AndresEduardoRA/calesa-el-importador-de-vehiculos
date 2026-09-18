@@ -2,6 +2,9 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
+import type { TrashTable } from './manifest'
+import type { TrashProbeSnapshot } from './trash-probe'
+
 /**
  * El lector de `sql-parity` — la fuente única de los tests que fijan un
  * TypeScript de permisos contra su RLS real.
@@ -99,6 +102,29 @@ export interface SqlViewColumnUsage {
   column: string
 }
 
+/** Una política de una tabla de `MANIFEST_TABLE_POLICIES`, sin su texto. */
+export interface SqlTablePolicy {
+  name: string
+  command: string
+  /** `PERMISSIVE` · `RESTRICTIVE`. */
+  permissive: string
+}
+
+/**
+ * Una función de `public`/`web` cuyo cuerpo nombra una tabla de la papelera
+ * (Red 2, docs/papelera-vehiculos.md §1.6). Son hechos derivados del cuerpo,
+ * no el cuerpo: la clasificación humana vive en `trash-readers.ts`.
+ */
+export interface TrashReaderSnapshot {
+  securityDefiner: boolean
+  /** Tablas de la papelera que nombra, con bordes de palabra, ordenadas. */
+  tables: TrashTable[]
+  /** Nombra `deleted_at` fuera de un comentario de línea. Cable trampa, no prueba. */
+  mentionsDeletedAt: boolean
+  /** Relaciones de `web` que nombra (`web.vehiculos` → `vehiculos`). */
+  webRelations: string[]
+}
+
 export interface SchemaSnapshot {
   $comment: string
   /** sha256 de `supabase/migrations/*.sql`. Ver `migrationsDigest()`. */
@@ -114,6 +140,12 @@ export interface SchemaSnapshot {
   probes: Record<string, string[]>
   /** Por vista de `web`, las columnas de tabla base que su cuerpo lee. */
   viewColumnUsage: Record<string, SqlViewColumnUsage[]>
+  /** Por tabla de `MANIFEST_TABLE_POLICIES`, TODAS sus políticas. */
+  tablePolicies: Record<string, SqlTablePolicy[]>
+  /** Red 2 de la papelera: por `schema.función`, lo que su cuerpo lee. */
+  trashReaders: Record<string, TrashReaderSnapshot>
+  /** Red 1 de la papelera: el resultado de la sonda de comportamiento. */
+  trashProbe: TrashProbeSnapshot
 }
 
 const REGEN = 'Regenerá el snapshot con `pnpm gen:sql-snapshot`.'
@@ -262,4 +294,23 @@ export function viewColumnUsage(viewName: string): SqlViewColumnUsage[] {
     throw missing('la vista web.', viewName)
   }
   return cols
+}
+
+/** Todas las políticas de una tabla de `MANIFEST_TABLE_POLICIES`. */
+export function tablePolicies(table: string): SqlTablePolicy[] {
+  const pols = loadSnapshot().tablePolicies[table]
+  if (pols == null) {
+    throw missing('las políticas de la tabla public.', table)
+  }
+  return pols
+}
+
+/** Red 2: las funciones de `public`/`web` que nombran una tabla de la papelera. */
+export function trashReaders(): Record<string, TrashReaderSnapshot> {
+  return loadSnapshot().trashReaders
+}
+
+/** Red 1: el resultado de la sonda de la papelera. */
+export function trashProbe(): TrashProbeSnapshot {
+  return loadSnapshot().trashProbe
 }

@@ -260,7 +260,11 @@ favoritos propios (`quotes-list.ts:151`), que pasan por `.in('id', …)` sobre
 3. **Updates sin comprobación de fila** (`office-actions.ts:267`) devuelven
    `ok` sobre una fila escondida. Sólo se alcanza con un editor abierto antes de
    que otro mandara el vehículo a la papelera; se agrega `.select()` + chequeo,
-   el patrón que ya usa `:311`.
+   el patrón que ya usa `:311`. **Corrección (etapa 4):** la tabla de arriba
+   da «0 filas» también para `:404-426` y `catalog-actions.ts:374-396`, y no es
+   así: son `syncOfficeImages`/`syncCatalogImages`, que escriben las tablas de
+   imágenes, sin RESTRICTIVE a propósito (§4). Funcionaban sobre un padre
+   escondido; ahora preguntan por el padre antes de tocar nada.
 4. **Los embeds de `quote-select.ts`** van en sentido contrario: una cotización
    **viva** con dos anclas (China con unidad de Oficina) cuyo vehículo de
    catálogo está en la papelera trae `catalog: null`. Hace falta un placeholder

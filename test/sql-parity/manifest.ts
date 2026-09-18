@@ -60,6 +60,15 @@ export const MANIFEST_FUNCTIONS = [
   'quote_card_template_publish',
   'quote_card_template_discard_draft',
   'validate_quote_card_definition',
+
+  // Papelera, §5 (test/sql-parity/trash-triggers.sql-parity.test.ts): las
+  // columnas de papelera son de mantenimiento, no de contenido. Cada cuerpo
+  // tiene que nombrar las tres: un CREATE OR REPLACE que reescriba la lista
+  // sin ellas es rojo.
+  'enforce_final_quote_edit',
+  'log_quote_revision',
+  'quotes_set_updated_at',
+  'log_vehicle_changes',
 ] as const
 
 /**
@@ -88,7 +97,90 @@ export const MANIFEST_POLICIES = [
   'vehicle_interests: insertar',
   'vehicle_interests: editar',
   'vehicle_interests: eliminar',
+
+  // Papelera, Red 3 (test/sql-parity/trash-policies.sql-parity.test.ts).
+  // La RESTRICTIVE de cada raíz: se combina con AND con las permisivas,
+  // incluidas las `FOR ALL` de admin que con OR anularían un filtro puesto en
+  // la de lectura.
+  'vehicles: fuera de la papelera',
+  'catalog_vehicles: fuera de la papelera',
+  'office_vehicles: fuera de la papelera',
+  'quotes: fuera de la papelera',
+  // …y en sentido contrario: las SELECT de las imágenes TIENEN que seguir en
+  // USING (true). El refcount de storage (docs/papelera-vehiculos.md §4)
+  // cuenta las filas de un vehículo en la papelera; si las escondiera,
+  // contaría 0 y borraría una foto compartida que el restaurar necesita.
+  'catalog_vehicle_images: leer autenticado',
+  'office_vehicle_images: leer autenticado',
 ] as const
+
+/**
+ * Tablas de las que el snapshot guarda TODAS sus políticas (nombre, comando,
+ * permisiva/restrictiva). Existe para poder afirmar una ausencia —«ninguna
+ * RESTRICTIVE sobre las imágenes»—, que fijar políticas por nombre no puede:
+ * una RESTRICTIVE nueva con otro nombre pasaría por al lado.
+ */
+export const MANIFEST_TABLE_POLICIES = [
+  'catalog_vehicle_images',
+  'office_vehicle_images',
+] as const
+
+/**
+ * Qué viaja a la papelera, por origen (docs/papelera-vehiculos.md §2.1,
+ * §2.2): la raíz primero, después los hijos que se esconden por su cuenta.
+ * Es la fuente única de dos redes:
+ *   - Red 1 (`trash-probe.ts`): qué vistas de `web` leen cada origen, y por lo
+ *     tanto a qué vistas se les exige el control positivo de ese origen.
+ *   - Red 2 (`trash-readers.ts`): qué funciones tienen que estar clasificadas
+ *     (el regex con bordes de palabra sale de esta lista).
+ * Una tabla hija nueva que viaje con su padre se agrega acá.
+ */
+export const TRASH_TABLES = {
+  usa: [
+    'vehicles',
+    'vehicle_payments',
+    'vehicle_reservations',
+    'vehicle_follow_ups',
+    'vehicle_expenses',
+    'vehicle_documents',
+    'vehicle_state_history',
+    'shipment_vehicles',
+    'customs_declaration_vehicles',
+    'vehicle_interests',
+  ],
+  china: [
+    'catalog_vehicles',
+    'catalog_vehicle_images',
+    'catalog_vehicle_files',
+  ],
+  oficina: ['office_vehicles', 'office_vehicle_images'],
+  cotizacion: [
+    'quotes',
+    'quote_revisions',
+    'quote_attachments',
+    'quote_comments',
+    'quote_favorites',
+    'quote_reports',
+    'quote_invoices',
+  ],
+} as const
+
+export type TrashOrigin = keyof typeof TRASH_TABLES
+export type TrashTable = (typeof TRASH_TABLES)[TrashOrigin][number]
+
+export const TRASH_ORIGINS = Object.keys(TRASH_TABLES) as TrashOrigin[]
+
+export const ALL_TRASH_TABLES: readonly TrashTable[] = TRASH_ORIGINS.flatMap(
+  (o) => TRASH_TABLES[o],
+)
+
+/**
+ * `\m(vehicles|catalog_vehicles|…)\M` — regex de Postgres con bordes de
+ * palabra. No `position()` ni `LIKE`: `vehicles` es subcadena de
+ * `catalog_vehicles` y de `logistics_vehicles`, y `_` cuenta como letra para
+ * `\m`/`\M`, así que `catalog_vehicles` no matchea `vehicles`.
+ */
+export const TRASH_TABLES_REGEX = String.raw`\m(${ALL_TRASH_TABLES.join('|')})\M`
 
 /**
  * Tablas cuyo `GRANT UPDATE` por columna se congela. Siempre para
@@ -108,6 +200,19 @@ export const MANIFEST_TRIGGERS = [
   'trg_leads_lock_created_by',
   // vehiculos/lib/vehicle-document-client-visibility.sql-parity.test.ts
   'trg_vehicle_documents_client_visible_guard',
+
+  // Papelera, §5 (test/sql-parity/trash-triggers.sql-parity.test.ts): que
+  // sigan apuntando a las funciones que saben ignorar la papelera.
+  'trg_quotes_upd',
+  'trg_quotes_enforce_final',
+  'trg_quote_revisions',
+  'trg_log_vehicles',
+  // …y que la revalidación del sitio se siga disparando al mandar a la
+  // papelera (§1.2): es lo que hace que el sitio vuelva a consultar y reciba
+  // la ausencia.
+  'trg_vehicles_revalidate',
+  'trg_catalog_vehicles_revalidate',
+  'trg_office_vehicles_revalidate',
 ] as const
 
 /**

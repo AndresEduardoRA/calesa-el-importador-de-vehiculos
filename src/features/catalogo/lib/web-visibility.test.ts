@@ -6,7 +6,7 @@ import {
 
 /**
  * Estos asserts espejan el `WHERE` de `web.vehiculos_china` y
- * `web.vehiculos_oficina` (ver `20260907123007_remote_schema.sql`). No son un
+ * `web.vehiculos_oficina` (hoy, `20260918120000_papelera_lectores.sql`). No son un
  * `sql-parity`: no leen el catálogo de Postgres, así que no pueden agarrar un
  * cambio de la vista por sí solos. Lo que sí hacen es fijar lo que la pantalla
  * le promete al usuario, para que cambiar una condición acá sea deliberado.
@@ -15,6 +15,7 @@ import {
 const chinaOk = {
   isPublic: true,
   isActive: true,
+  deletedAt: null,
   categoryActive: true,
   publicPriceUsd: 12500,
   imageCount: 3,
@@ -24,6 +25,7 @@ const chinaOk = {
 const officeOk = {
   isPublic: true,
   isActive: true,
+  deletedAt: null,
   status: 'available' as const,
   priceUsd: 9800,
   imageCount: 2,
@@ -31,7 +33,7 @@ const officeOk = {
 }
 
 describe('chinaWebVisibility', () => {
-  it('se ve cuando se cumplen las cuatro condiciones de la vista', () => {
+  it('se ve cuando se cumplen las cinco condiciones de la vista', () => {
     const v = chinaWebVisibility(chinaOk)
     expect(v.published).toBe(true)
     expect(v.visible).toBe(true)
@@ -66,6 +68,16 @@ describe('chinaWebVisibility', () => {
     expect(v.blockers).toEqual([])
   })
 
+  it('en la papelera no se ve aunque siga marcado público (deleted_at IS NULL de la vista)', () => {
+    const v = chinaWebVisibility({
+      ...chinaOk,
+      deletedAt: '2026-09-18T12:00:00Z',
+    })
+    expect(v.published).toBe(true)
+    expect(v.visible).toBe(false)
+    expect(v.blockers.map((b) => b.key)).toEqual(['trashed'])
+  })
+
   it('show_china apagado bloquea aunque todo lo demás esté bien', () => {
     const v = chinaWebVisibility({ ...chinaOk, showcaseOn: false })
     expect(v.visible).toBe(false)
@@ -85,7 +97,7 @@ describe('chinaWebVisibility', () => {
 })
 
 describe('officeWebVisibility', () => {
-  it('se ve cuando se cumplen las cuatro condiciones de la vista', () => {
+  it('se ve cuando se cumplen las cinco condiciones de la vista', () => {
     const v = officeWebVisibility(officeOk)
     expect(v.visible).toBe(true)
     expect(v.blockers).toEqual([])
@@ -97,6 +109,16 @@ describe('officeWebVisibility', () => {
       expect(v.visible).toBe(false)
       expect(v.blockers.map((b) => b.key)).toEqual(['status'])
     }
+  })
+
+  it('en la papelera no se ve aunque siga marcado público y disponible', () => {
+    const v = officeWebVisibility({
+      ...officeOk,
+      deletedAt: '2026-09-18T12:00:00Z',
+    })
+    expect(v.published).toBe(true)
+    expect(v.visible).toBe(false)
+    expect(v.blockers.map((b) => b.key)).toEqual(['trashed'])
   })
 
   it('acumula bloqueos en vez de quedarse con el primero', () => {

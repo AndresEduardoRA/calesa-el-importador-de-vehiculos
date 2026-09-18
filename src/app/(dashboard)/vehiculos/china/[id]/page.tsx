@@ -58,6 +58,7 @@ export default async function ChinaVehicleDetailPage({
   const webVisibility = chinaWebVisibility({
     isPublic: vehicle.is_public,
     isActive: vehicle.is_active,
+    deletedAt: vehicle.deleted_at,
     categoryActive: category?.is_active ?? null,
     publicPriceUsd: vehicle.public_price_usd,
     imageCount: vehicle.images.length,

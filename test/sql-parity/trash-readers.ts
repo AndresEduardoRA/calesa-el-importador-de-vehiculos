@@ -1,0 +1,300 @@
+/**
+ * Red 2 de la papelera (docs/papelera-vehiculos.md §1.6): toda función
+ * `SECURITY DEFINER` de `public`/`web` que nombra una tabla de la papelera,
+ * clasificada a mano.
+ *
+ * POR QUÉ UNA DECISIÓN HUMANA. Estas funciones corren como `postgres`, que no
+ * pasa por RLS: las políticas RESTRICTIVE de la papelera no las tocan. Una
+ * sonda no puede ejercitar cada RPC con sus parámetros, así que la red es de
+ * proceso: nadie agrega (ni cambia) una `DEFINER` que lea cotizaciones o
+ * vehículos sin que el test lo obligue a pensar en la papelera.
+ *
+ * El test (`trash-readers.sql-parity.test.ts`) falla si:
+ *   - una `DEFINER` del snapshot no está acá (clasificala);
+ *   - una de acá ya no existe, ya no es `DEFINER`, o ya no nombra ninguna
+ *     tabla de la papelera (sacala);
+ *   - `tables` no coincide con lo que su cuerpo nombra hoy: empezó a leer otra
+ *     tabla, y la decisión se tomó sin ella (revisala);
+ *   - una `'filtra'` no nombra `deleted_at` fuera de un comentario, o una
+ *     `'filtra-via'` no nombra la vista en la que delega, o esa vista no pasa
+ *     la sonda de la Red 1.
+ * Lo de `'filtra'` es un cable trampa, no una prueba de corrección: nombrar
+ * `deleted_at` no garantiza filtrar la tabla correcta (`set_payment_refund`
+ * lo nombra por el borrado suave propio del pago, y por eso está
+ * `'pendiente'`, no `'filtra'`).
+ *
+ * LAS CATEGORÍAS
+ *   filtra         — excluye la papelera de lo que lee, devuelve o escribe.
+ *   filtra-via     — delega el filtro en una vista de `web` que la Red 1
+ *                    prueba por comportamiento.
+ *   ve-la-papelera — tiene que ver las filas de la papelera, a propósito.
+ *   no-lee-filas   — trigger sobre su propia fila, contadores, o la tabla
+ *                    aparece sólo como texto (una etiqueta, un comentario).
+ *   pendiente      — hueco conocido con etapa asignada en §11. Es deuda
+ *                    escrita, no un olvido: la etapa que la cierra la pasa a
+ *                    `'filtra'`.
+ */
+import type { TrashTable } from './manifest'
+
+interface Decision {
+  /** Las tablas de la papelera que nombra su cuerpo, como las ve el snapshot. */
+  tables: readonly TrashTable[]
+  why: string
+}
+
+export type TrashReaderDecision =
+  | (Decision & { kind: 'filtra' })
+  | (Decision & { kind: 'filtra-via'; via: `web.${string}` })
+  | (Decision & { kind: 've-la-papelera' })
+  | (Decision & { kind: 'no-lee-filas' })
+  | (Decision & { kind: 'pendiente'; etapa: '3b' | '5' | '6' | '7' })
+
+export const TRASH_READERS: Record<string, TrashReaderDecision> = {
+  // ── Cotizaciones (§1.2, primera tabla) ────────────────────────────────────
+  'public.can_see_quote_directly': {
+    kind: 'filtra',
+    tables: ['quotes'],
+    why: 'Chequeo de la policy de INSERT de chat_messages: sin filtro se manda al chat una cotización de la papelera.',
+  },
+  'public.convert_quote_to_sale': {
+    kind: 'filtra',
+    tables: ['office_vehicles', 'quotes', 'vehicles'],
+    why: 'Rechaza una cotización o una unidad de Oficina en la papelera, y una final hermana en la papelera no bloquea a la viva.',
+  },
+  'public.delete_quote': {
+    kind: 'filtra',
+    tables: ['quote_invoices', 'quotes'],
+    why: 'Rechaza borrar suelta una cotización que pertenece a un lote: restaurarlo devolvería menos de lo que se llevó (§13).',
+  },
+  'public.delete_quote_comment': {
+    kind: 'filtra',
+    tables: ['quote_comments', 'quotes'],
+    why: 'Escribe un hijo por id: mira que la cotización padre esté fuera de la papelera.',
+  },
+  'public.get_analytics': {
+    kind: 'filtra',
+    tables: ['quotes', 'vehicle_payments', 'vehicles'],
+    why: 'Sin llamador hoy; el día que se use no cuenta cotizaciones de la papelera ni pagos de vehículos borrados.',
+  },
+  'public.get_vehicle_estimate': {
+    kind: 'filtra',
+    tables: ['quotes'],
+    why: 'Última cotización activa del vehículo, fuera de la papelera.',
+  },
+  'public.get_vehicle_margin': {
+    kind: 'filtra',
+    tables: ['quotes', 'vehicle_expenses'],
+    why: 'El margen de /finanzas y del dashboard no se mide contra una cotización de la papelera.',
+  },
+  'public.notify_expense_over_budget': {
+    kind: 'filtra',
+    tables: ['quotes', 'vehicle_expenses', 'vehicles'],
+    why: 'La alerta de sobrepresupuesto no se mide contra una cotización de la papelera; el vehículo ya se miraba.',
+  },
+  'public.report_quote': {
+    kind: 'filtra',
+    tables: ['quote_reports', 'quotes'],
+    why: 'Rechaza el id de una cotización de la papelera (deep link, pestaña vieja).',
+  },
+  'public.set_quote_status': {
+    kind: 'filtra',
+    tables: ['quotes'],
+    why: 'Rechaza el id de una cotización de la papelera.',
+  },
+  'public.toggle_quote_favorite': {
+    kind: 'filtra',
+    tables: ['quote_favorites', 'quotes'],
+    why: 'Rechaza el id de una cotización de la papelera.',
+  },
+  'public.log_quote_changes': {
+    kind: 'no-lee-filas',
+    tables: ['quotes'],
+    why: 'Trigger de auditoría de su propia fila (INSERT y view_count); marcar la papelera no toca view_count.',
+  },
+  'public.log_quote_revision': {
+    kind: 'no-lee-filas',
+    tables: ['quote_revisions'],
+    why: 'Trigger sobre su propia fila; ignora las columnas de papelera (§5, fijado en trash-triggers).',
+  },
+  'public.tg_quote_favorites_count': {
+    kind: 'no-lee-filas',
+    tables: ['quotes'],
+    why: 'Sólo mantiene el contador favorites_count, que enforce_final_quote_edit ya ignora.',
+  },
+  'public.tg_quote_reports_apply': {
+    kind: 'no-lee-filas',
+    tables: ['quote_reports', 'quotes'],
+    why: 'Sólo mantiene reports_count y los campos legacy de moderación de su propia cotización.',
+  },
+
+  // ── Web (§1.1) ────────────────────────────────────────────────────────────
+  'web.solicitar_asesor': {
+    kind: 'filtra-via',
+    via: 'web.vehiculos',
+    tables: ['catalog_vehicles', 'office_vehicles', 'vehicles'],
+    why: 'Sólo etiqueta el contacto con un vehículo que web.vehiculos muestra; las tablas base se leen después, para la etiqueta.',
+  },
+  'web.portal_snapshot': {
+    kind: 'filtra',
+    tables: [
+      'customs_declaration_vehicles',
+      'shipment_vehicles',
+      'vehicle_documents',
+      'vehicle_follow_ups',
+      'vehicle_payments',
+      'vehicle_state_history',
+      'vehicles',
+    ],
+    why: 'Portal del cliente: el vehículo con deleted_at IS NULL, y los hijos cuelgan de ese vehículo.',
+  },
+  'web.portal_document_path': {
+    kind: 'filtra',
+    tables: ['vehicle_documents', 'vehicles'],
+    why: 'Mismo criterio de pertenencia que portal_snapshot, con v.deleted_at IS NULL.',
+  },
+  'public.notify_web_content_revalidate': {
+    kind: 'no-lee-filas',
+    tables: ['catalog_vehicles', 'office_vehicles', 'vehicles'],
+    why: 'Trigger por sentencia: sólo traduce tg_table_name a etiquetas de caché. Tiene que seguir disparándose al mandar a la papelera: es lo que hace que el sitio vuelva a consultar y reciba la ausencia.',
+  },
+
+  // ── USA: RPC que aceptaban un vehículo borrado (§1.2, segunda tabla) ─────
+  'public.create_reservation': {
+    kind: 'filtra',
+    tables: ['vehicle_reservations', 'vehicles'],
+    why: 'Rechaza un vehículo en la papelera: no se le crea una reserva a un vehículo invisible.',
+  },
+  'public.confirm_reservation': {
+    kind: 'filtra',
+    tables: ['vehicle_payments', 'vehicle_reservations', 'vehicles'],
+    why: 'Rechaza la reserva de un vehículo en la papelera antes de escribir pagos y vínculos.',
+  },
+  'public.release_reservation': {
+    kind: 'filtra',
+    tables: ['vehicle_payments', 'vehicle_reservations', 'vehicles'],
+    why: 'Rechaza la reserva de un vehículo en la papelera antes de escribir el pago de devolución.',
+  },
+  'public.link_vehicle_to_lead': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'Rechaza un vehículo en la papelera: restaurar rehace el vínculo sólo si nadie pudo ocupar su lugar (§8.3).',
+  },
+  'public.unlink_vehicle_from_lead': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'Rechaza un vehículo en la papelera: sus vínculos los corta y anota la RPC de papelera (§2.4).',
+  },
+  'public.notify_reservation_win': {
+    kind: 'filtra',
+    tables: ['vehicle_reservations', 'vehicles'],
+    why: 'Rechaza con mensaje (escribe la reserva y la pantalla mostraría un éxito falso).',
+  },
+  'public.notify_vehicle_state_change': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'Notificador interno: sale temprano si el vehículo está en la papelera.',
+  },
+  'public.notify_auction_ended': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'Notificador interno: sale temprano si el vehículo está en la papelera.',
+  },
+  'public.vehicle_reservation_summary': {
+    kind: 'filtra',
+    tables: ['vehicle_reservations', 'vehicles'],
+    why: 'Sin llamador hoy: un vehículo en la papelera devuelve el resumen vacío.',
+  },
+
+  // ── USA: ya filtraban deleted_at desde antes de la papelera ───────────────
+  'public.can_see_vehicle_directly': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'Chequeo de la policy de INSERT de chat_messages para fichas de vehículo.',
+  },
+  'public.change_vehicle_state': {
+    kind: 'filtra',
+    tables: ['vehicle_documents', 'vehicle_state_history', 'vehicles'],
+    why: 'Lee el vehículo con deleted_at IS NULL; los documentos, de ese vehículo.',
+  },
+  'public.delete_vehicle': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'La puerta actual de USA: rechaza un vehículo ya borrado. La etapa 5 la convierte en un lote de una raíz.',
+  },
+  'public.notify_auctions_ending_soon': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'Cron: recorre sólo vehículos con deleted_at IS NULL.',
+  },
+  'public.notify_stalled_logistics_vehicles': {
+    kind: 'filtra',
+    tables: ['vehicle_state_history', 'vehicles'],
+    why: 'Cron: recorre sólo vehículos con deleted_at IS NULL.',
+  },
+  'public.process_ended_auctions': {
+    kind: 'filtra',
+    tables: ['vehicle_state_history', 'vehicles'],
+    why: 'Cron: recorre sólo vehículos con deleted_at IS NULL.',
+  },
+
+  // ── Ven la papelera a propósito ───────────────────────────────────────────
+  'public.can_access_vehicle_logistics': {
+    kind: 've-la-papelera',
+    tables: ['vehicles'],
+    why: 'Helper de acceso de RLS: responde «¿puede ver la logística de este vehículo?», no «¿está vivo?». El filtro de papelera va en una política RESTRICTIVE aparte (§2.2), no mezclado con el acceso (§1.2).',
+  },
+  'public.delete_vehicle_state': {
+    kind: 've-la-papelera',
+    tables: ['vehicle_state_history', 'vehicles'],
+    why: 'Una fase en uso por un vehículo de la papelera no se borra: el FK lo exige igual, y restaurar necesita la fase (§8.4).',
+  },
+
+  // ── Triggers y funciones que sólo nombran la tabla ────────────────────────
+  'public.log_payment_changes': {
+    kind: 'no-lee-filas',
+    tables: ['vehicle_payments'],
+    why: 'Trigger de auditoría de su propia fila. Los pagos nunca se marcan (§2.2), así que la papelera no lo dispara.',
+  },
+  'public.log_vehicle_changes': {
+    kind: 'no-lee-filas',
+    tables: ['vehicles'],
+    why: 'Trigger de auditoría de su propia fila; calla un UPDATE que sólo tocó la papelera (§5, fijado en trash-triggers).',
+  },
+  'public.rename_document_type': {
+    kind: 'no-lee-filas',
+    tables: ['vehicle_documents'],
+    why: 'Sólo nombra vehicle_documents en un comentario; escribe document_types.',
+  },
+
+  // ── Pendientes, con etapa (§11) ───────────────────────────────────────────
+  'public.notify_customs_tax_due': {
+    kind: 'pendiente',
+    etapa: '3b',
+    tables: ['customs_declaration_vehicles'],
+    why: 'El JOIN en los notificadores de cron es de la etapa 3b (§11): saca de la notificación a los vehículos YA borrados, un cambio visible que va con la medición de producción.',
+  },
+  'public.notify_shipment_eta_due': {
+    kind: 'pendiente',
+    etapa: '3b',
+    tables: ['shipment_vehicles'],
+    why: 'Ídem notify_customs_tax_due: JOIN al padre en el conteo del embarque, etapa 3b.',
+  },
+  'public.delete_vehicle_document': {
+    kind: 'pendiente',
+    etapa: '3b',
+    tables: ['vehicle_documents'],
+    why: 'Escribe un hijo por id sin mirar al padre. Hoy /logistica/archivos lista documentos de vehículos borrados (§1.5) y esta RPC es la que los deja borrar: el chequeo de padre va junto con la RESTRICTIVE que los esconde.',
+  },
+  'public.delete_vehicle_expense': {
+    kind: 'pendiente',
+    etapa: '3b',
+    tables: ['vehicle_expenses'],
+    why: 'Escribe un hijo sin mirar si el padre está en la papelera. Va con la RESTRICTIVE de padre de vehicle_expenses (3b), que es la que lo saca de /finanzas.',
+  },
+  'public.set_payment_refund': {
+    kind: 'pendiente',
+    etapa: '3b',
+    tables: ['vehicle_payments'],
+    why: 'Escribe un pago por id sin mirar al vehículo. Su deleted_at es el borrado suave propio del pago, no la papelera: el chequeo de padre va con la RESTRICTIVE de vehicle_payments (3b).',
+  },
+}

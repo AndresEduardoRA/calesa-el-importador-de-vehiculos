@@ -29,6 +29,7 @@ import {
 import { CatalogTab } from '@/features/cotizaciones/office/components/quote/catalog-tab'
 import { OfficeVehicleModal } from '@/features/catalogo/components/office-vehicle-modal'
 import { fetchOfficeVehicleCardById } from '@/features/catalogo/queries/office-vehicles.client'
+import { unavailableLinkedVehicleLabel } from '@/features/cotizaciones/lib/linked-vehicle-placeholder'
 import { fetchOfficeVehicleForEdit } from '@/features/catalogo/queries/office-vehicle-edit.client'
 import {
   CardTemplateUnavailable,
@@ -107,6 +108,7 @@ export function OfficeQuote({
     selectedLead,
     setSelectedLead,
     selectedVehicle,
+    linkedVehicleHidden,
     selectOfficeVehicle,
     refreshSelectedVehicle,
     saving,
@@ -217,6 +219,11 @@ export function OfficeQuote({
       <div className="card space-y-3 p-5">
         <QuoteVehiclePostButton
           title={state.title}
+          vehicleName={
+            linkedVehicleHidden
+              ? unavailableLinkedVehicleLabel(canManageCatalog)
+              : undefined
+          }
           placeholder="Selecciona un vehículo de la oficina"
           warning={deliveredQuote != null}
           onClick={() => setOfficeModalOpen(true)}

@@ -158,6 +158,7 @@ export function OfficeCatalogClient({
     return officeWebVisibility({
       isPublic: v.is_public,
       isActive: v.is_active,
+      deletedAt: v.deleted_at,
       status: (v.status as OfficeStatus) ?? 'available',
       priceUsd: v.price_usd,
       imageCount: v.images.length,

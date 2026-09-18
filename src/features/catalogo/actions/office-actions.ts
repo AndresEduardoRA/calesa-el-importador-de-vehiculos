@@ -23,6 +23,14 @@ type ServerClient = Awaited<ReturnType<typeof createClient>>
 const CATALOGO_PATH = '/vehiculos'
 
 /**
+ * Un UPDATE de cero filas sobre un vehículo que el editor tenía abierto: lo
+ * borraron o lo mandaron a la papelera entre medio (la RLS lo esconde y el
+ * UPDATE no devuelve error, devuelve nada).
+ */
+const VEHICLE_GONE =
+  'El vehículo ya no existe o está en la papelera. Cerrá el detalle e intentá de nuevo.'
+
+/**
  * Payload de escritura. No se deriva de `TablesInsert` tal cual porque tres
  * columnas son `text` con CHECK en la BD (`status`, `condition`) o enums que la
  * UI ofrece acotados: acá se tipan estrechos para que el editor no pueda mandar
@@ -263,7 +271,11 @@ export async function updateOfficeVehicle(
     data: { user },
   } = await supabase.auth.getUser()
 
-  const { error } = await supabase
+  // `.select()` + comprobar la fila: sobre un vehículo que otro mandó a la
+  // papelera con este editor abierto, la RLS devuelve CERO filas y sin error.
+  // Sin el chequeo esto respondía «guardado», y el editor seguía con
+  // `syncOfficeImages` sobre las fotos de un vehículo escondido.
+  const { data, error } = await supabase
     .from('office_vehicles')
     .update({
       ...toRow(input),
@@ -271,8 +283,12 @@ export async function updateOfficeVehicle(
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)
+    .select('id')
   if (error) {
     return { error: error.message }
+  }
+  if (!data || data.length === 0) {
+    return { error: VEHICLE_GONE }
   }
 
   await recalculateOfficeVehiclePublicPrice(id)
@@ -321,10 +337,7 @@ export async function updateOfficeVehiclePrice(
     return { error: error.message }
   }
   if (!data || data.length === 0) {
-    return {
-      error:
-        'El vehículo pudo haber sido eliminado. Cerrá el detalle e intentá de nuevo.',
-    }
+    return { error: VEHICLE_GONE }
   }
 
   await recalculateOfficeVehiclePublicPrice(id)
@@ -399,6 +412,20 @@ export async function syncOfficeImages(
   }
 
   const supabase = await createClient()
+
+  // `office_vehicle_images` NO lleva la política de la papelera, a propósito:
+  // el refcount de `cleanupOrphanOfficeObjects` tiene que contar las fotos de
+  // un vehículo en la papelera (docs/papelera-vehiculos.md §4). Por eso el
+  // borrar-y-reinsertar de abajo sí funcionaría sobre un padre escondido: se
+  // pregunta por el padre primero, que sí lleva la política.
+  const { data: parent } = await supabase
+    .from('office_vehicles')
+    .select('id')
+    .eq('id', vehicleId)
+    .maybeSingle()
+  if (!parent) {
+    return { error: VEHICLE_GONE }
+  }
 
   const { data: current } = await supabase
     .from('office_vehicle_images')

@@ -14,6 +14,14 @@ import type { CatalogFuelType, TablesInsert } from '@/types/database'
 
 const CATALOGO_PATH = '/vehiculos'
 
+/**
+ * Un UPDATE de cero filas sobre un vehículo que el editor tenía abierto: lo
+ * borraron o lo mandaron a la papelera entre medio (la RLS lo esconde y el
+ * UPDATE no devuelve error, devuelve nada).
+ */
+const VEHICLE_GONE =
+  'El vehículo ya no existe o está en la papelera. Cerrá el detalle e intentá de nuevo.'
+
 type ServerClient = Awaited<ReturnType<typeof createClient>>
 
 // Literal duplicado a propósito del mismo nombre en
@@ -243,10 +251,7 @@ export async function updateVehicle(
     return { error: error.message }
   }
   if (!data || data.length === 0) {
-    return {
-      error:
-        'El vehículo pudo haber sido eliminado. Cerrá el detalle e intentá de nuevo.',
-    }
+    return { error: VEHICLE_GONE }
   }
   await recalculateChinaVehiclePublicPrice(id)
   return { ok: true }
@@ -369,6 +374,20 @@ export async function syncCatalogImages(
 ) {
   await requireRole('admin', 'owner')
   const supabase = await createClient()
+
+  // `catalog_vehicle_images` NO lleva la política de la papelera, a propósito:
+  // el refcount de `cleanupOrphanCatalogObjects` tiene que contar las fotos
+  // de un vehículo en la papelera (docs/papelera-vehiculos.md §4). Por eso el
+  // borrar-y-reinsertar de abajo sí funcionaría sobre un padre escondido: se
+  // pregunta por el padre primero, que sí lleva la política.
+  const { data: parent } = await supabase
+    .from('catalog_vehicles')
+    .select('id')
+    .eq('id', vehicleId)
+    .maybeSingle()
+  if (!parent) {
+    return { error: VEHICLE_GONE }
+  }
 
   const { data: current } = await supabase
     .from('catalog_vehicle_images')

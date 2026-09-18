@@ -82,6 +82,7 @@ export default async function OfficeVehicleDetailPage({
   const webVisibility = officeWebVisibility({
     isPublic: vehicle.is_public,
     isActive: vehicle.is_active,
+    deletedAt: vehicle.deleted_at,
     status,
     priceUsd: vehicle.price_usd,
     imageCount: vehicle.images.length,
