@@ -61,5 +61,10 @@ describe('el snapshot del catálogo no puede quedar rancio', () => {
       // sí y los dos mienten sobre lo que hay corriendo.
       expect(buildSnapshot()).toEqual(loadSnapshot())
     },
+    // Regenerar corre las dos sondas de la papelera. La de hijos lee cada
+    // hijo como cada usuario del seed, y para un asesor la permisiva de gastos
+    // y documentos llama a can_access_vehicle_logistics() fila por fila: unos
+    // 3,5 s solos, el doble con la suite entera en paralelo.
+    60_000,
   )
 })

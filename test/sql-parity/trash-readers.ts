@@ -20,8 +20,8 @@
  *     la sonda de la Red 1.
  * Lo de `'filtra'` es un cable trampa, no una prueba de corrección: nombrar
  * `deleted_at` no garantiza filtrar la tabla correcta (`set_payment_refund`
- * lo nombra por el borrado suave propio del pago, y por eso está
- * `'pendiente'`, no `'filtra'`).
+ * lo nombraba sólo por el borrado suave propio del pago, y por eso estuvo
+ * `'pendiente'` hasta la etapa 3b, que le agregó el del vehículo).
  *
  * LAS CATEGORÍAS
  *   filtra         — excluye la papelera de lo que lee, devuelve o escribe.
@@ -32,7 +32,9 @@
  *                    aparece sólo como texto (una etiqueta, un comentario).
  *   pendiente      — hueco conocido con etapa asignada en §11. Es deuda
  *                    escrita, no un olvido: la etapa que la cierra la pasa a
- *                    `'filtra'`.
+ *                    `'filtra'`. Una pendiente de una etapa ya cerrada es
+ *                    deuda olvidada, y el test la reclama (hoy la categoría
+ *                    está vacía: la 3b cerró las cinco que tenía).
  */
 import type { TrashTable } from './manifest'
 
@@ -47,7 +49,7 @@ export type TrashReaderDecision =
   | (Decision & { kind: 'filtra-via'; via: `web.${string}` })
   | (Decision & { kind: 've-la-papelera' })
   | (Decision & { kind: 'no-lee-filas' })
-  | (Decision & { kind: 'pendiente'; etapa: '3b' | '5' | '6' | '7' })
+  | (Decision & { kind: 'pendiente'; etapa: '5' | '6' | '7' | '8' })
 
 export const TRASH_READERS: Record<string, TrashReaderDecision> = {
   // ── Cotizaciones (§1.2, primera tabla) ────────────────────────────────────
@@ -266,35 +268,30 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     why: 'Sólo nombra vehicle_documents en un comentario; escribe document_types.',
   },
 
-  // ── Pendientes, con etapa (§11) ───────────────────────────────────────────
+  // ── USA: escriben o cuentan un hijo, y miran al padre (etapa 3b) ─────────
   'public.notify_customs_tax_due': {
-    kind: 'pendiente',
-    etapa: '3b',
-    tables: ['customs_declaration_vehicles'],
-    why: 'El JOIN en los notificadores de cron es de la etapa 3b (§11): saca de la notificación a los vehículos YA borrados, un cambio visible que va con la medición de producción.',
+    kind: 'filtra',
+    tables: ['customs_declaration_vehicles', 'vehicles'],
+    why: 'Cron, sin usuario: JOIN al vehículo vivo en el conteo y en el EXISTS. Una DUI que sólo ampara vehículos de la papelera no se notifica (medido en trash-children-probe).',
   },
   'public.notify_shipment_eta_due': {
-    kind: 'pendiente',
-    etapa: '3b',
-    tables: ['shipment_vehicles'],
-    why: 'Ídem notify_customs_tax_due: JOIN al padre en el conteo del embarque, etapa 3b.',
+    kind: 'filtra',
+    tables: ['shipment_vehicles', 'vehicles'],
+    why: 'Ídem notify_customs_tax_due, para el conteo del embarque.',
   },
   'public.delete_vehicle_document': {
-    kind: 'pendiente',
-    etapa: '3b',
-    tables: ['vehicle_documents'],
-    why: 'Escribe un hijo por id sin mirar al padre. Hoy /logistica/archivos lista documentos de vehículos borrados (§1.5) y esta RPC es la que los deja borrar: el chequeo de padre va junto con la RESTRICTIVE que los esconde.',
+    kind: 'filtra',
+    tables: ['vehicle_documents', 'vehicles'],
+    why: 'Rechaza con mensaje el documento de un vehículo en la papelera: viaja con él y vuelve exacto al restaurar (§2.2).',
   },
   'public.delete_vehicle_expense': {
-    kind: 'pendiente',
-    etapa: '3b',
-    tables: ['vehicle_expenses'],
-    why: 'Escribe un hijo sin mirar si el padre está en la papelera. Va con la RESTRICTIVE de padre de vehicle_expenses (3b), que es la que lo saca de /finanzas.',
+    kind: 'filtra',
+    tables: ['vehicle_expenses', 'vehicles'],
+    why: 'Rechaza con mensaje el gasto de un vehículo en la papelera.',
   },
   'public.set_payment_refund': {
-    kind: 'pendiente',
-    etapa: '3b',
-    tables: ['vehicle_payments'],
-    why: 'Escribe un pago por id sin mirar al vehículo. Su deleted_at es el borrado suave propio del pago, no la papelera: el chequeo de padre va con la RESTRICTIVE de vehicle_payments (3b).',
+    kind: 'filtra',
+    tables: ['vehicle_payments', 'vehicles'],
+    why: 'Rechaza con mensaje el pago de un vehículo en la papelera, en vez de escribir la fila escondida. Su otro deleted_at es el borrado suave propio del pago.',
   },
 }

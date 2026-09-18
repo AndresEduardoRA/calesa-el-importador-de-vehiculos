@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:425ad5f6a1b925405eed213c994f69e6f84234b41fa8ae71b8aa90150403eb56",
+  "migrationsDigest": "sha256:4d865749c716d77721a58087af6c1067a34f55eec21b76af7a48b9c947cc7d31",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -58,7 +58,8 @@
     "20260917190000_quote_card_template_versions.sql",
     "20260918100000_papelera_log_actions.sql",
     "20260918110000_papelera_estructura.sql",
-    "20260918120000_papelera_lectores.sql"
+    "20260918120000_papelera_lectores.sql",
+    "20260918130000_papelera_lectores_hijos.sql"
   ],
   "functions": {
     "can_access_lead": {
@@ -259,6 +260,14 @@
       "withCheck": null,
       "permissive": "RESTRICTIVE"
     },
+    "customs_declaration_vehicles: vehículo fuera de la papelera": {
+      "roles": ["public"],
+      "table": "customs_declaration_vehicles",
+      "using": "(EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = customs_declaration_vehicles.vehicle_id) AND (v.deleted_at IS NULL))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
     "follow_ups: editar": {
       "roles": ["authenticated"],
       "table": "follow_ups",
@@ -363,10 +372,34 @@
       "withCheck": "((advisor_id = auth.uid()) AND can_write_lead(lead_id))",
       "permissive": "PERMISSIVE"
     },
+    "quote_reports: cotización fuera de la papelera": {
+      "roles": ["public"],
+      "table": "quote_reports",
+      "using": "(EXISTS ( SELECT 1\n   FROM quotes q\n  WHERE ((q.id = quote_reports.quote_id) AND (q.deleted_at IS NULL))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
     "quotes: fuera de la papelera": {
       "roles": ["public"],
       "table": "quotes",
       "using": "(deleted_at IS NULL)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
+    "quotes: leer": {
+      "roles": ["authenticated"],
+      "table": "quotes",
+      "using": "true",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "shipment_vehicles: vehículo fuera de la papelera": {
+      "roles": ["public"],
+      "table": "shipment_vehicles",
+      "using": "(EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = shipment_vehicles.vehicle_id) AND (v.deleted_at IS NULL))))",
       "command": "SELECT",
       "withCheck": null,
       "permissive": "RESTRICTIVE"
@@ -395,6 +428,30 @@
       "withCheck": null,
       "permissive": "PERMISSIVE"
     },
+    "vehicle_documents: vehículo fuera de la papelera": {
+      "roles": ["public"],
+      "table": "vehicle_documents",
+      "using": "(EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = vehicle_documents.vehicle_id) AND (v.deleted_at IS NULL))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
+    "vehicle_expenses: vehículo fuera de la papelera": {
+      "roles": ["public"],
+      "table": "vehicle_expenses",
+      "using": "(EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = vehicle_expenses.vehicle_id) AND (v.deleted_at IS NULL))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
+    "vehicle_follow_ups: vehículo fuera de la papelera": {
+      "roles": ["public"],
+      "table": "vehicle_follow_ups",
+      "using": "(EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = vehicle_follow_ups.vehicle_id) AND (v.deleted_at IS NULL))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
     "vehicle_interests: editar": {
       "roles": ["authenticated"],
       "table": "vehicle_interests",
@@ -419,6 +476,38 @@
       "withCheck": "((advisor_id = auth.uid()) AND can_write_lead(lead_id))",
       "permissive": "PERMISSIVE"
     },
+    "vehicle_interests: vehículo fuera de la papelera": {
+      "roles": ["public"],
+      "table": "vehicle_interests",
+      "using": "(EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = vehicle_interests.vehicle_id) AND (v.deleted_at IS NULL))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
+    "vehicle_payments: vehículo fuera de la papelera": {
+      "roles": ["public"],
+      "table": "vehicle_payments",
+      "using": "(EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = vehicle_payments.vehicle_id) AND (v.deleted_at IS NULL))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
+    "vehicle_reservations: vehículo fuera de la papelera": {
+      "roles": ["public"],
+      "table": "vehicle_reservations",
+      "using": "(EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = vehicle_reservations.vehicle_id) AND (v.deleted_at IS NULL))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
+    "vehicle_state_history: vehículo fuera de la papelera": {
+      "roles": ["public"],
+      "table": "vehicle_state_history",
+      "using": "(EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = vehicle_state_history.vehicle_id) AND (v.deleted_at IS NULL))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
     "vehicles: fuera de la papelera": {
       "roles": ["public"],
       "table": "vehicles",
@@ -426,6 +515,14 @@
       "command": "SELECT",
       "withCheck": null,
       "permissive": "RESTRICTIVE"
+    },
+    "vehicles: leer todos autenticado": {
+      "roles": ["authenticated"],
+      "table": "vehicles",
+      "using": "(deleted_at IS NULL)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
     }
   },
   "columnUpdateGrants": {
@@ -1774,13 +1871,13 @@
       "mentionsDeletedAt": true
     },
     "public.delete_vehicle_document": {
-      "tables": ["vehicle_documents"],
+      "tables": ["vehicle_documents", "vehicles"],
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true
     },
     "public.delete_vehicle_expense": {
-      "tables": ["vehicle_expenses"],
+      "tables": ["vehicle_expenses", "vehicles"],
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true
@@ -1902,10 +1999,10 @@
       "mentionsDeletedAt": true
     },
     "public.notify_customs_tax_due": {
-      "tables": ["customs_declaration_vehicles"],
+      "tables": ["customs_declaration_vehicles", "vehicles"],
       "webRelations": [],
       "securityDefiner": true,
-      "mentionsDeletedAt": false
+      "mentionsDeletedAt": true
     },
     "public.notify_expense_over_budget": {
       "tables": ["quotes", "vehicle_expenses", "vehicles"],
@@ -1920,10 +2017,10 @@
       "mentionsDeletedAt": true
     },
     "public.notify_shipment_eta_due": {
-      "tables": ["shipment_vehicles"],
+      "tables": ["shipment_vehicles", "vehicles"],
       "webRelations": [],
       "securityDefiner": true,
-      "mentionsDeletedAt": false
+      "mentionsDeletedAt": true
     },
     "public.notify_stalled_logistics_vehicles": {
       "tables": ["vehicle_state_history", "vehicles"],
@@ -1992,7 +2089,7 @@
       "mentionsDeletedAt": true
     },
     "public.set_payment_refund": {
-      "tables": ["vehicle_payments"],
+      "tables": ["vehicle_payments", "vehicles"],
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true
@@ -2070,6 +2167,218 @@
       "webRelations": ["vehiculos"],
       "securityDefiner": true,
       "mentionsDeletedAt": false
+    }
+  },
+  "trashForeignKeys": {
+    "catalog_vehicle_files.catalog_vehicle_id": {
+      "table": "catalog_vehicle_files",
+      "column": "catalog_vehicle_id",
+      "parent": "catalog_vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "catalog_vehicle_images.catalog_vehicle_id": {
+      "table": "catalog_vehicle_images",
+      "column": "catalog_vehicle_id",
+      "parent": "catalog_vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "chat_messages.quote_id": {
+      "table": "chat_messages",
+      "column": "quote_id",
+      "parent": "quotes",
+      "notNull": false,
+      "onDelete": "RESTRICT"
+    },
+    "chat_messages.vehicle_id": {
+      "table": "chat_messages",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": false,
+      "onDelete": "RESTRICT"
+    },
+    "customs_declaration_vehicles.vehicle_id": {
+      "table": "customs_declaration_vehicles",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "office_vehicle_images.office_vehicle_id": {
+      "table": "office_vehicle_images",
+      "column": "office_vehicle_id",
+      "parent": "office_vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "office_vehicles.source_vehicle_id": {
+      "table": "office_vehicles",
+      "column": "source_vehicle_id",
+      "parent": "vehicles",
+      "notNull": false,
+      "onDelete": "SET NULL"
+    },
+    "opportunities.vehicle_id": {
+      "table": "opportunities",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": false,
+      "onDelete": "NO ACTION"
+    },
+    "quote_attachments.quote_id": {
+      "table": "quote_attachments",
+      "column": "quote_id",
+      "parent": "quotes",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "quote_comments.quote_id": {
+      "table": "quote_comments",
+      "column": "quote_id",
+      "parent": "quotes",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "quote_favorites.quote_id": {
+      "table": "quote_favorites",
+      "column": "quote_id",
+      "parent": "quotes",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "quote_invoices.quote_id": {
+      "table": "quote_invoices",
+      "column": "quote_id",
+      "parent": "quotes",
+      "notNull": true,
+      "onDelete": "RESTRICT"
+    },
+    "quote_reports.quote_id": {
+      "table": "quote_reports",
+      "column": "quote_id",
+      "parent": "quotes",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "quote_revisions.quote_id": {
+      "table": "quote_revisions",
+      "column": "quote_id",
+      "parent": "quotes",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "quotes.catalog_vehicle_id": {
+      "table": "quotes",
+      "column": "catalog_vehicle_id",
+      "parent": "catalog_vehicles",
+      "notNull": false,
+      "onDelete": "SET NULL"
+    },
+    "quotes.office_vehicle_id": {
+      "table": "quotes",
+      "column": "office_vehicle_id",
+      "parent": "office_vehicles",
+      "notNull": false,
+      "onDelete": "SET NULL"
+    },
+    "quotes.vehicle_id": {
+      "table": "quotes",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": false,
+      "onDelete": "NO ACTION"
+    },
+    "sales.vehicle_id": {
+      "table": "sales",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": false,
+      "onDelete": "SET NULL"
+    },
+    "shipment_vehicles.vehicle_id": {
+      "table": "shipment_vehicles",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "vehicle_documents.vehicle_id": {
+      "table": "vehicle_documents",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "vehicle_expenses.vehicle_id": {
+      "table": "vehicle_expenses",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "vehicle_follow_ups.vehicle_id": {
+      "table": "vehicle_follow_ups",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "vehicle_interests.vehicle_id": {
+      "table": "vehicle_interests",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "vehicle_leads.vehicle_id": {
+      "table": "vehicle_leads",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "vehicle_payments.vehicle_id": {
+      "table": "vehicle_payments",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "vehicle_reservations.vehicle_id": {
+      "table": "vehicle_reservations",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "vehicle_state_history.vehicle_id": {
+      "table": "vehicle_state_history",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "web_contact_requests.catalog_vehicle_id": {
+      "table": "web_contact_requests",
+      "column": "catalog_vehicle_id",
+      "parent": "catalog_vehicles",
+      "notNull": false,
+      "onDelete": "SET NULL"
+    },
+    "web_contact_requests.office_vehicle_id": {
+      "table": "web_contact_requests",
+      "column": "office_vehicle_id",
+      "parent": "office_vehicles",
+      "notNull": false,
+      "onDelete": "SET NULL"
+    },
+    "web_contact_requests.vehicle_id": {
+      "table": "web_contact_requests",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": false,
+      "onDelete": "SET NULL"
     }
   },
   "trashProbe": {
@@ -2326,6 +2635,201 @@
       "vehicleUpdatedLogged": false,
       "quoteUpdatedAtTouched": false,
       "finalQuoteTrashedWithoutUser": true
+    }
+  },
+  "trashChildrenProbe": {
+    "children": {
+      "customs_declaration_vehicles": {
+        "live": {
+          "before": true,
+          "after": true
+        },
+        "trashed": {
+          "before": true,
+          "after": false
+        }
+      },
+      "quote_reports": {
+        "live": {
+          "before": true,
+          "after": true
+        },
+        "trashed": {
+          "before": true,
+          "after": false
+        }
+      },
+      "shipment_vehicles": {
+        "live": {
+          "before": true,
+          "after": true
+        },
+        "trashed": {
+          "before": true,
+          "after": false
+        }
+      },
+      "vehicle_documents": {
+        "live": {
+          "before": true,
+          "after": true
+        },
+        "trashed": {
+          "before": true,
+          "after": false
+        }
+      },
+      "vehicle_expenses": {
+        "live": {
+          "before": true,
+          "after": true
+        },
+        "trashed": {
+          "before": true,
+          "after": false
+        }
+      },
+      "vehicle_follow_ups": {
+        "live": {
+          "before": true,
+          "after": true
+        },
+        "trashed": {
+          "before": true,
+          "after": false
+        }
+      },
+      "vehicle_interests": {
+        "live": {
+          "before": true,
+          "after": true
+        },
+        "trashed": {
+          "before": true,
+          "after": false
+        }
+      },
+      "vehicle_payments": {
+        "live": {
+          "before": true,
+          "after": true
+        },
+        "trashed": {
+          "before": true,
+          "after": false
+        }
+      },
+      "vehicle_reservations": {
+        "live": {
+          "before": true,
+          "after": true
+        },
+        "trashed": {
+          "before": true,
+          "after": false
+        }
+      },
+      "vehicle_state_history": {
+        "live": {
+          "before": true,
+          "after": true
+        },
+        "trashed": {
+          "before": true,
+          "after": false
+        }
+      }
+    },
+    "differential": {
+      "customs_declaration_vehicles": {
+        "compared": true,
+        "liveParentRowsHidden": false,
+        "trashedParentRowsHidden": true
+      },
+      "quote_reports": {
+        "compared": true,
+        "liveParentRowsHidden": false,
+        "trashedParentRowsHidden": true
+      },
+      "shipment_vehicles": {
+        "compared": true,
+        "liveParentRowsHidden": false,
+        "trashedParentRowsHidden": true
+      },
+      "vehicle_documents": {
+        "compared": true,
+        "liveParentRowsHidden": false,
+        "trashedParentRowsHidden": true
+      },
+      "vehicle_expenses": {
+        "compared": true,
+        "liveParentRowsHidden": false,
+        "trashedParentRowsHidden": true
+      },
+      "vehicle_follow_ups": {
+        "compared": true,
+        "liveParentRowsHidden": false,
+        "trashedParentRowsHidden": true
+      },
+      "vehicle_interests": {
+        "compared": true,
+        "liveParentRowsHidden": false,
+        "trashedParentRowsHidden": true
+      },
+      "vehicle_payments": {
+        "compared": true,
+        "liveParentRowsHidden": false,
+        "trashedParentRowsHidden": true
+      },
+      "vehicle_reservations": {
+        "compared": true,
+        "liveParentRowsHidden": false,
+        "trashedParentRowsHidden": true
+      },
+      "vehicle_state_history": {
+        "compared": true,
+        "liveParentRowsHidden": false,
+        "trashedParentRowsHidden": true
+      }
+    },
+    "rolesCompared": ["admin", "advisor", "owner"],
+    "cron": {
+      "customsTaxDue": {
+        "withoutUser": true,
+        "before": {
+          "mixedCount": 2,
+          "onlyTrashedNotified": true
+        },
+        "after": {
+          "mixedCount": 1,
+          "onlyTrashedNotified": false
+        }
+      },
+      "shipmentEtaDue": {
+        "withoutUser": true,
+        "before": {
+          "mixedCount": 2,
+          "onlyTrashedNotified": true
+        },
+        "after": {
+          "mixedCount": 1,
+          "onlyTrashedNotified": false
+        }
+      }
+    },
+    "writers": {
+      "delete_vehicle_document": {
+        "live": "ok",
+        "trashed": "El vehículo de este documento ya no existe o está en la papelera."
+      },
+      "delete_vehicle_expense": {
+        "live": "ok",
+        "trashed": "El vehículo de este gasto ya no existe o está en la papelera."
+      },
+      "set_payment_refund": {
+        "live": "ok",
+        "trashed": "El vehículo de este pago ya no existe o está en la papelera."
+      }
     }
   }
 }

@@ -240,21 +240,22 @@ inmune a cambios de formato.
 Cada regeneración de `baseline.csv` se anota acá con su causa. **Un diff contra
 el baseline que no esté explicado en esta tabla es una regresión.**
 
-| Fecha      | Migración / causa                                                                                                                                                          | Líneas | Qué cambió                                                                                                                        |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -----: | --------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-08-03 | Fase 0 — primera medición                                                                                                                                                  |      — | Baseline inicial.                                                                                                                 |
-| 2026-08-03 | [`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql)                                                                     |      9 | Cierre de la escalada de privilegios en `profiles`. Detalle abajo.                                                                |
-| 2026-08-03 | `supabase db reset` (re-semilla)                                                                                                                                           |    130 | Solo conteos de datos, ningún permiso. Detalle abajo.                                                                             |
-| 2026-08-03 | [`20260803150000`](../../supabase/migrations/20260803150000_profiles_anon_surface_lockdown.sql)                                                                            |      9 | Cierre de los dos vectores de `anon` sobre `profiles`. Detalle abajo.                                                             |
-| 2026-08-03 | [`20260803160000`](../../supabase/migrations/20260803160000_vehicles_anon_surface_lockdown.sql)                                                                            |     12 | Escombros de `anon` sobre `vehicles` y los dos catálogos de estados.                                                              |
-| 2026-08-03 | [`20260803170000`](../../supabase/migrations/20260803170000_assert_not_blocked_guard.sql)                                                                                  |     46 | `assert_not_blocked()` en 28 funciones `SECURITY DEFINER`.                                                                        |
-| 2026-08-04 | [`20260803180000`](../../supabase/migrations/20260803180000_anon_execute_lockdown.sql)                                                                                     |    239 | Cierre del `EXECUTE` de `anon` + `assert_authenticated()`. Detalle abajo.                                                         |
-| 2026-08-04 | [`20260804190000`](../../supabase/migrations/20260804190000_rbac_shadow_tables.sql) + [`20260804200000`](../../supabase/migrations/20260804200000_rbac_facade_swap.sql)    |    110 | **Fases 1 y 2**: tablas en sombra + swap de la fachada. 101 filas nuevas, 9 modificadas, 0 eliminadas. Detalle abajo.             |
-| 2026-08-05 | [`20260805210000`](../../supabase/migrations/20260805210000_rbac_effective_permissions.sql)                                                                                |      3 | **Fase 3**: el frontend converge a una sola puerta. **3 filas nuevas, 0 modificadas, 0 eliminadas.** Detalle abajo.               |
-| 2026-08-06 | [`20260806220000`](../../supabase/migrations/20260806220000_rbac_audit_log_actions.sql) + [`20260806220001`](../../supabase/migrations/20260806220001_rbac_grant_rpcs.sql) |     10 | **RPC de otorgamiento (§4.5) + invariante anti-bloqueo (§9.1)**. **10 filas nuevas, 0 modificadas, 0 eliminadas.** Detalle abajo. |
-| 2026-08-06 | [`20260806230000`](../../supabase/migrations/20260806230000_drop_lead_portal.sql)                                                                                          |      1 | **Eliminación del portal de clientes.** **0 filas nuevas, 0 modificadas, 1 eliminada.** Detalle abajo.                            |
-| 2026-08-06 | `20260806240000` + `20260806250000` + `20260806260000`                                                                                                                     |     11 | **Higiene final.** 11 filas nuevas (sección `internal_rpc`), 0 modificadas, 0 eliminadas. Detalle abajo.                          |
-| 2026-08-06 | `20260806270000` + `20260806280000` + `20260806290000` + `20260806300000`                                                                                                  |     27 | **Dominancia sobre el rol actual + 3 endurecimientos.** 0 nuevas, 13 modificadas, 1 eliminada. Detalle abajo.                     |
+| Fecha      | Migración / causa                                                                                                                                                          | Líneas | Qué cambió                                                                                                                              |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -----: | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-08-03 | Fase 0 — primera medición                                                                                                                                                  |      — | Baseline inicial.                                                                                                                       |
+| 2026-08-03 | [`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql)                                                                     |      9 | Cierre de la escalada de privilegios en `profiles`. Detalle abajo.                                                                      |
+| 2026-08-03 | `supabase db reset` (re-semilla)                                                                                                                                           |    130 | Solo conteos de datos, ningún permiso. Detalle abajo.                                                                                   |
+| 2026-08-03 | [`20260803150000`](../../supabase/migrations/20260803150000_profiles_anon_surface_lockdown.sql)                                                                            |      9 | Cierre de los dos vectores de `anon` sobre `profiles`. Detalle abajo.                                                                   |
+| 2026-08-03 | [`20260803160000`](../../supabase/migrations/20260803160000_vehicles_anon_surface_lockdown.sql)                                                                            |     12 | Escombros de `anon` sobre `vehicles` y los dos catálogos de estados.                                                                    |
+| 2026-08-03 | [`20260803170000`](../../supabase/migrations/20260803170000_assert_not_blocked_guard.sql)                                                                                  |     46 | `assert_not_blocked()` en 28 funciones `SECURITY DEFINER`.                                                                              |
+| 2026-08-04 | [`20260803180000`](../../supabase/migrations/20260803180000_anon_execute_lockdown.sql)                                                                                     |    239 | Cierre del `EXECUTE` de `anon` + `assert_authenticated()`. Detalle abajo.                                                               |
+| 2026-08-04 | [`20260804190000`](../../supabase/migrations/20260804190000_rbac_shadow_tables.sql) + [`20260804200000`](../../supabase/migrations/20260804200000_rbac_facade_swap.sql)    |    110 | **Fases 1 y 2**: tablas en sombra + swap de la fachada. 101 filas nuevas, 9 modificadas, 0 eliminadas. Detalle abajo.                   |
+| 2026-08-05 | [`20260805210000`](../../supabase/migrations/20260805210000_rbac_effective_permissions.sql)                                                                                |      3 | **Fase 3**: el frontend converge a una sola puerta. **3 filas nuevas, 0 modificadas, 0 eliminadas.** Detalle abajo.                     |
+| 2026-08-06 | [`20260806220000`](../../supabase/migrations/20260806220000_rbac_audit_log_actions.sql) + [`20260806220001`](../../supabase/migrations/20260806220001_rbac_grant_rpcs.sql) |     10 | **RPC de otorgamiento (§4.5) + invariante anti-bloqueo (§9.1)**. **10 filas nuevas, 0 modificadas, 0 eliminadas.** Detalle abajo.       |
+| 2026-08-06 | [`20260806230000`](../../supabase/migrations/20260806230000_drop_lead_portal.sql)                                                                                          |      1 | **Eliminación del portal de clientes.** **0 filas nuevas, 0 modificadas, 1 eliminada.** Detalle abajo.                                  |
+| 2026-08-06 | `20260806240000` + `20260806250000` + `20260806260000`                                                                                                                     |     11 | **Higiene final.** 11 filas nuevas (sección `internal_rpc`), 0 modificadas, 0 eliminadas. Detalle abajo.                                |
+| 2026-08-06 | `20260806270000` + `20260806280000` + `20260806290000` + `20260806300000`                                                                                                  |     27 | **Dominancia sobre el rol actual + 3 endurecimientos.** 0 nuevas, 13 modificadas, 1 eliminada. Detalle abajo.                           |
+| 2026-09-18 | [`20260918130000`](../../supabase/migrations/20260918130000_papelera_lectores_hijos.sql) (papelera, etapa 3b) + deriva acumulada desde el 2026-08-06                       |   2361 | **3b: 1 fila modificada** (`policies_public` 238 → 248). **Deriva vieja**: 1080 nuevas, 1240 modificadas, 40 eliminadas. Detalle abajo. |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -2636,8 +2637,69 @@ sección `storage_objects`.
 
 ---
 
+### 2026-09-18 · `20260918130000` (papelera, etapa 3b) — y la deriva acumulada desde el 2026-08-06
+
+El baseline estaba sin regenerar desde el 2026-08-06 (`docs/PLAN.md`). Se
+regeneró junto con la etapa 3b de la papelera, y el diff se separó en dos con
+un baseline intermedio, tomado sobre la base con la 3a y **sin** la 3b.
+
+**Lo de la 3b: 1 fila.** `meta,policies_public` 238 → 248, y las 10 políticas
+`"<hijo>: vehículo/cotización fuera de la papelera"` en `baseline-policies.sql`.
+Ninguna fila de `rls_sweep` cambia: el barrido corre sobre el seed, y ningún
+hijo del seed cuelga de un vehículo borrado (lo mismo que midió producción, ver
+`docs/DECISIONES.md`).
+
+**La deriva vieja: 1080 filas nuevas, 1240 modificadas, 40 eliminadas.** Se
+leyó por clase y no fila por fila. De las 1240 modificadas, **41 cambian de
+`outcome`**. Todas las demás mueven sólo `value`/`total`/`note` por datos del
+seed, que creció.
+
+- `meta`: `policies_public` 169 → 238 (antes de la 3b), `policies_storage`
+  16 → 42, `rls_tables_public` 61 → 91.
+- `rls_sweep`: **600 nuevas** = 30 tablas nuevas × 20 sondas (chat, `tasks`,
+  `office_vehicles`, `quote_formula_versions`, `quote_revisions`,
+  `quote_invoices`, las `web_*`, `trash_batches`, `storage_gc_queue`…). **25
+  cambian de `outcome`**, ninguna por perder acceso en RLS:
+  - 14 `ok → blocked_other` en `DELETE` de `catalog_categories`,
+    `catalog_vehicles`, `contact_companies`, `document_types`, `events`,
+    `expense_categories` y `vehicle_states`. La columna `rls` sigue en
+    `allow`: lo que frena ahora es una FK (`23503`, filas del seed que las
+    referencian) o un rechazo `23514`.
+  - 8 `blocked_other → rls_deny` en `INSERT` de owner/admin sobre
+    `follow_ups`, `lead_phones`, `opportunities` y `vehicle_interests`:
+    `f0ee1b8f` (2026-09-05) cerró la escritura sobre leads ajenos y el rol
+    dejó de dar bypass. El lead sintético del smoke no es de ellos.
+  - 3 `rls_deny → blocked_other` en `INSERT` de admin sobre
+    `vehicle_states`, `vehicle_state_transitions` y
+    `vehicle_state_requirements`: `20260912110000` le dio al admin la
+    configuración de fases, a propósito.
+- `lead_phone`: 360 nuevas (leads nuevos del seed), 8 eliminadas. 12 cambian
+  entre `full` y `masked`, siempre acompañando a `in_lead_advisors` del seed.
+  Los dos asserts `phone_masking_without_lead_advisors` siguen en **PASS**.
+- `storage_objects`: 80 nuevas = 4 buckets nuevos (`catalog-files`, `office`,
+  `web-articles`, `web-testimonials`).
+- `coverage`: de 33 tablas `partial,empty_table` quedan 11. Las demás ya
+  tienen filas en el seed y el barrido las cubre enteras. Las 10 nuevas son
+  tablas nuevas que siguen vacías.
+- `residue`: 30 nuevas (las tablas nuevas) y 57 conteos que se movieron.
+- `state_transition`: 2 `allowed_missing_docs → allowed` (Grúa a patio →
+  En patio), por los requisitos de documentos de esa fase.
+- `role_gate_drift`, `perspective`, `assert`: **1 MISMATCH y 1 FAIL que no son
+  de permisos.** Ver «Asserts que hoy fallan».
+
 ## Asserts que hoy fallan (y por qué siguen ahí)
 
+> **Actualización 2026-09-18**: `perspective_matrix_rpc_matches_role_gate` está
+> en **FAIL** (y `role_gate_drift,admin,…,canConfigStates` en **MISMATCH**).
+> **No es un permiso roto: es el smoke el que quedó viejo.** `rbac-smoke.sql`
+> transcribe a mano el `ROLE_GATE` que existía en TypeScript («admin+owner en
+> todas salvo `canConfigStates`, que es sólo owner»). En TypeScript ese
+> `ROLE_GATE` ya no existe: la intersección la calcula
+> `my_effective_permissions()` en SQL. Y `20260912110000` le dio
+> `logistics.state_config.write` al admin, a propósito. La perspectiva de SQL
+> da lo correcto; la transcripción no. Arreglarlo es actualizar la
+> transcripción en `rbac-smoke.sql`, en una tarea aparte.
+>
 > **Actualización 2026-08-03**: `no_self_role_escalation` pasó a **PASS** con la
 > migración [`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql).
 > Hoy **no hay asserts en FAIL**. Lo que sigue documenta el agujero que existía

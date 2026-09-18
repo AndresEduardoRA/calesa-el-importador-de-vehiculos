@@ -20,6 +20,12 @@ const readers = trashReaders()
 const definers = Object.entries(readers).filter(([, r]) => r.securityDefiner)
 const decisions = Object.entries(TRASH_READERS)
 
+/**
+ * Las etapas de §11 ya cerradas. Una `'pendiente'` de una de éstas es deuda
+ * que la etapa se olvidó de cerrar. Al terminar una etapa, se suma acá.
+ */
+const CLOSED_STAGES: readonly string[] = ['0', '1', '2', '3a', '3b', '4']
+
 function ofKind<K extends TrashReaderDecision['kind']>(
   kind: K,
 ): [string, Extract<TrashReaderDecision, { kind: K }>][] {
@@ -87,6 +93,18 @@ describe('Red 2 — lo que cada categoría promete', () => {
       }
     },
   )
+
+  it('ninguna pendiente es de una etapa ya cerrada', () => {
+    // La 3b cerró las cinco que tenía (notificadores de cron, y las tres RPC
+    // que escribían un hijo sin mirar al padre): la categoría quedó vacía.
+    const overdue = ofKind('pendiente')
+      .filter(([, d]) => CLOSED_STAGES.includes(d.etapa))
+      .map(([name, d]) => `${name} (etapa ${d.etapa})`)
+    expect(
+      overdue,
+      'Estas funciones eran deuda de una etapa que ya se cerró: que miren la papelera y pasen a «filtra», o que la etapa se reabra.',
+    ).toEqual([])
+  })
 
   it('toda decisión que no filtra lleva un porqué escrito', () => {
     const missing = decisions

@@ -500,6 +500,7 @@ papelera, qué hace la purga):
 | `quote_revisions`, `quote_attachments`, `quote_comments`, `quote_favorites` | `quote_id` → `quotes`     | CASCADE      | Sin política nueva: siempre se leen con el `quote_id` en la mano (la de revisiones ya hace `EXISTS` a `quotes` como invoker) | Se van con la cotización; adjuntos a la cola |
 | `quote_reports`                                                             | ídem                      | CASCADE      | `RESTRICTIVE` de padre (la tab de moderación los lista sin pasar por la cotización)                                          | Ídem                                         |
 | `quote_invoices`                                                            | ídem                      | **RESTRICT** | **No llega**: bloquea la entrada (§7)                                                                                        | —                                            |
+| `vehicle_leads`                                                             | `vehicle_id` → `vehicles` | CASCADE      | Sin política: es un vínculo (§2.4), se corta al entrar, y nadie lo lee sin pasar por el vehículo                             | Se va con el padre                           |
 
 ### 2.3 Lo que no es de la papelera y se queda donde está
 
@@ -1145,7 +1146,10 @@ Notas de las etapas con trampa:
   sin §5 aplicado, aborta en la primera.
 - **3b es la única con cambio visible sin acción del usuario**, y es un
   arreglo, no una regresión — pero mueve números de meses cerrados. Por eso va
-  separada y con la etapa 0 medida.
+  separada y con la etapa 0 medida. **Medida el 2026-09-18: cero** hijos bajo
+  los seis USA borrados de producción, así que la 3b entró sin cambio visible
+  (`docs/DECISIONES.md`). Su migración aborta si en la base donde corre eso
+  deja de ser cierto.
 - **7 y el primer lote.** El primer lote en vencerse después de prender el job
   conviene que sea uno chico y conocido (un vehículo de prueba mandado a la
   papelera a propósito): es la prueba de punta a punta que ningún test da —

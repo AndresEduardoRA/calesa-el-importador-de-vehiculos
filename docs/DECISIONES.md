@@ -4786,3 +4786,60 @@ además de lo que ya fijaba la entrada anterior:
   `?office_vehicle_id=` a un vehículo en la papelera todavía permite crear una
   cotización nueva anclada a él (el FK no mira la RLS). El cotizador ya lo
   rotula («Vehículo en la papelera»); bloquearlo es del lado del escritor.
+
+## 2026-09-18 — Papelera, etapa 0: medición de producción
+
+Medición etapa 0, producción, 2026-09-18. Seis vehículos USA con `deleted_at`
+(borrados entre el 9 y el 15 de junio de 2026). Entre los seis: 0 pagos,
+0 gastos, 0 reservas, 0 documentos, 0 embarques, 0 DUIs, 0 ventas,
+0 comprobantes, 0 fichas de chat. Una sola cotización: `preliminary:active`,
+del lote 78132985 (2025 Chevrolet Silverado K1500 Custom).
+
+Consecuencia: la etapa 3b no esconde ninguna fila — `/finanzas`, el dashboard
+y logística no cambian. El único efecto visible del legado llega en la
+etapa 6, cuando esa cotización preliminar sale de los listados.
+
+## 2026-09-18 — Papelera, etapa 3b: los hijos se esconden por su padre
+
+`20260918130000_papelera_lectores_hijos.sql`. Producción no cambia: la
+medición de la etapa 0 (entrada anterior) dio cero hijos bajo los seis USA
+borrados, y la migración aborta si en la base donde corre da otra cosa — la
+etapa se aprobó sobre ese cero, y si no se cumple se vuelve a medir antes de
+aplicarla. Lo que se decidió al escribirla:
+
+- **Diez RESTRICTIVE de padre, `TO public`**: la tabla de §2.2 tal cual (los
+  nueve hijos de USA con lector propio y `quote_reports`), con el
+  `deleted_at IS NULL` del padre explícito dentro del `EXISTS`.
+- **La premisa que el diseño no escribía: el `EXISTS` corre con la RLS del
+  padre.** Hoy la lectura de `vehicles` para `authenticated` es
+  `deleted_at IS NULL` y la de `quotes` es `true`, así que el `EXISTS` no le
+  esconde a nadie un hijo de un padre vivo. Si mañana se restringe la lectura
+  de `vehicles` por usuario, los pagos y gastos de un vehículo vivo
+  desaparecen para quien pierde el vehículo: un cambio de acceso disfrazado de
+  papelera. La Red 3 fija esas dos lecturas. Si hay que restringirlas, primero
+  se mueve el `EXISTS` a un helper `SECURITY DEFINER` que mire sólo
+  `deleted_at` (hoy se descartó: una función DEFINER no se inlinea, y
+  `/finanzas` agrega todos los pagos del mes).
+- **Una sonda de hijos, aparte de la de la Red 1**, que no se tocó
+  (`test/sql-parity/trash-children-probe.ts`). Mide cuatro cosas: el fixture
+  de cada hijo leído por un admin antes y después; un diferencial que lee cada
+  hijo como CADA usuario del seed con y sin las RESTRICTIVE, y exige que toda
+  fila escondida tenga el padre en la papelera; los notificadores de cron
+  corridos sin `auth.uid()`; y las tres RPC que escriben un hijo, sobre un
+  padre vivo (anda) y uno en la papelera (rechaza con mensaje).
+- **Toda FK hacia una raíz, enumerada del catálogo** (30), cada una
+  clasificada en `TRASH_FOREIGN_KEYS`: una tabla nueva con FK a `vehicles` es
+  rojo hasta decidir si se esconde con su padre. Al enumerarlas apareció
+  `vehicle_leads`, que §2.2 no nombraba: es un vínculo (§2.4), sin lector
+  propio en TS, y en SQL sólo se lo lee partiendo del vehículo. Queda sin
+  política, clasificada como `vinculo`.
+- **Red 2: la categoría `pendiente` quedó vacía.** Las cinco de la 3b pasan a
+  `filtra`, y el test reclama cualquier `pendiente` de una etapa ya cerrada.
+- **`docs/rbac/baseline.csv` regenerado**, con la deriva acumulada desde el
+  2026-08-06 que `docs/PLAN.md` documentaba. Lo que suma la 3b son las 10
+  políticas (`policies_public` 238 → 248) y ninguna fila de comportamiento.
+  El resto está explicado en el historial de `docs/rbac/README.md`. Entre eso
+  hay un `FAIL` que no es de permisos: el smoke transcribe a mano un
+  `ROLE_GATE` que ya no existe en TypeScript y sigue diciendo «`canConfigStates`
+  sólo owner», pero `20260912110000` le dio la clave al admin a propósito.
+  Corregir la transcripción del smoke es tarea aparte.

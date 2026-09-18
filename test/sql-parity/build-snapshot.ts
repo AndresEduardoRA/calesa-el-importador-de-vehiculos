@@ -20,6 +20,7 @@ import {
   MANIFEST_TABLE_POLICIES,
   MANIFEST_TRIGGERS,
   MANIFEST_VIEW_COLUMN_USAGE,
+  TRASH_ROOTS,
   TRASH_TABLES_REGEX,
 } from './manifest'
 import {
@@ -32,8 +33,13 @@ import {
   type SqlTablePolicy,
   type SqlTriggerSnapshot,
   type SqlViewColumnUsage,
+  type TrashForeignKeySnapshot,
   type TrashReaderSnapshot,
 } from './catalog'
+import {
+  parseTrashChildrenProbe,
+  trashChildrenProbeSql,
+} from './trash-children-probe'
 import { parseTrashProbe, trashProbeSql } from './trash-probe'
 
 const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
@@ -97,6 +103,8 @@ interface RawSnapshot {
   tablePolicies: Record<string, SqlTablePolicy[]>
   trashReaders: Record<string, TrashReaderSnapshot>
   duplicateTrashReaders: string[]
+  trashForeignKeys: Record<string, TrashForeignKeySnapshot>
+  duplicateTrashForeignKeys: string[]
 }
 
 function query(): string {
@@ -232,6 +240,30 @@ trash_readers as (
     join pg_namespace n on n.oid = p.pronamespace
    where n.nspname in ('public', 'web')
      and p.prosrc ~ ${sqlLiteral(TRASH_TABLES_REGEX)}
+),
+-- Red 3 de la papelera: toda FK de public hacia una raíz, del catálogo y no
+-- de un manifiesto — una tabla nueva con FK a vehicles entra sola y el test
+-- exige decidir si se esconde con su padre (TRASH_FOREIGN_KEYS).
+trash_fks as (
+  select ch.relname || '.' || a.attname as name,
+         jsonb_build_object(
+           'table',    ch.relname,
+           'column',   a.attname,
+           'parent',   cf.relname,
+           'notNull',  a.attnotnull,
+           'onDelete', case c.confdeltype
+                         when 'a' then 'NO ACTION' when 'r' then 'RESTRICT'
+                         when 'c' then 'CASCADE'   when 'n' then 'SET NULL'
+                         when 'd' then 'SET DEFAULT' end
+         ) as obj
+    from pg_constraint c
+    join pg_class     ch on ch.oid = c.conrelid
+    join pg_class     cf on cf.oid = c.confrelid
+    join pg_attribute a  on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+   where c.contype = 'f'
+     and ch.relnamespace = 'public'::regnamespace
+     and cf.relnamespace = 'public'::regnamespace
+     and cf.relname = any(${sqlTextArray(TRASH_ROOTS)})
 )
 select jsonb_build_object(
   'functions',          (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from fns),
@@ -252,7 +284,10 @@ select jsonb_build_object(
   'tablePolicies',      (select coalesce(jsonb_object_agg(name, pols), '{}'::jsonb) from table_pols),
   'trashReaders',       (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from trash_readers),
   'duplicateTrashReaders', (select coalesce(jsonb_agg(name order by name), '[]'::jsonb)
-                           from (select name from trash_readers group by name having count(*) > 1) d)
+                           from (select name from trash_readers group by name having count(*) > 1) d),
+  'trashForeignKeys',   (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from trash_fks),
+  'duplicateTrashForeignKeys', (select coalesce(jsonb_agg(name order by name), '[]'::jsonb)
+                           from (select name from trash_fks group by name having count(*) > 1) d)
 );
 `
 }
@@ -342,6 +377,12 @@ export function buildSnapshot(): SchemaSnapshot {
       raw.trashReaders,
       raw.duplicateTrashReaders,
     ),
+    ...checkComplete(
+      'La FK hacia una raíz de la papelera',
+      [],
+      raw.trashForeignKeys,
+      raw.duplicateTrashForeignKeys,
+    ),
   ]
   if (problems.length > 0) {
     throw new Error(
@@ -363,8 +404,12 @@ export function buildSnapshot(): SchemaSnapshot {
     viewColumnUsage: sortKeys(raw.viewColumnUsage),
     tablePolicies: sortKeys(raw.tablePolicies),
     trashReaders: sortKeys(raw.trashReaders),
+    trashForeignKeys: sortKeys(raw.trashForeignKeys),
     // Red 1 de la papelera: corre contra la base viva, dentro de un
     // BEGIN … ROLLBACK (ver trash-probe.ts).
     trashProbe: parseTrashProbe(psql(trashProbeSql())),
+    // Los hijos (etapa 3b): ídem, en su propia transacción (ver
+    // trash-children-probe.ts).
+    trashChildrenProbe: parseTrashChildrenProbe(psql(trashChildrenProbeSql())),
   }
 }

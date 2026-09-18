@@ -6,9 +6,10 @@
  * `information_schema.column_privileges`) los objetos que nombra
  * `test/sql-parity/manifest.ts` y los escribe en
  * `test/sql-parity/schema-snapshot.json`, junto con el sha256 de
- * `supabase/migrations/*.sql`. Además corre la sonda de la papelera
- * (`test/sql-parity/trash-probe.ts`): siembra fixtures y los manda a la
- * papelera dentro de un `BEGIN … ROLLBACK`, así que no deja nada escrito.
+ * `supabase/migrations/*.sql`. Además corre las dos sondas de la papelera
+ * (`test/sql-parity/trash-probe.ts`, `trash-children-probe.ts`): siembran
+ * fixtures y los mandan a la papelera dentro de un `BEGIN … ROLLBACK`, así que
+ * no dejan nada escrito.
  *
  * POR QUÉ EXISTE. Los tests de paridad tienen que correr sin base —en cualquier
  * máquina, sin docker— y **sin skipearse**: un test que se skipea en silencio es
@@ -38,7 +39,7 @@ function main(): void {
     (r) => r.securityDefiner,
   ).length
   console.warn(
-    `✓ ${SNAPSHOT_PATH}\n  ${Object.keys(snapshot.functions).length} funciones · ${Object.keys(snapshot.policies).length} policies · ${Object.keys(snapshot.triggers).length} triggers · ${Object.keys(snapshot.checkConstraints).length} checks · ${Object.keys(snapshot.columnUpdateGrants).length} grants · ${Object.keys(snapshot.probes).length} sondas · ${Object.keys(snapshot.viewColumnUsage).length} vistas\n  papelera: ${Object.keys(snapshot.trashProbe.views).length} vistas de web sondeadas · ${Object.keys(snapshot.trashReaders).length} funciones lectoras (${definers} DEFINER)\n  ${snapshot.migrationsDigest}`,
+    `✓ ${SNAPSHOT_PATH}\n  ${Object.keys(snapshot.functions).length} funciones · ${Object.keys(snapshot.policies).length} policies · ${Object.keys(snapshot.triggers).length} triggers · ${Object.keys(snapshot.checkConstraints).length} checks · ${Object.keys(snapshot.columnUpdateGrants).length} grants · ${Object.keys(snapshot.probes).length} sondas · ${Object.keys(snapshot.viewColumnUsage).length} vistas\n  papelera: ${Object.keys(snapshot.trashProbe.views).length} vistas de web sondeadas · ${Object.keys(snapshot.trashReaders).length} funciones lectoras (${definers} DEFINER) · ${Object.keys(snapshot.trashChildrenProbe.children).length} hijos sondeados · ${Object.keys(snapshot.trashForeignKeys).length} FK a raíces\n  ${snapshot.migrationsDigest}`,
   )
 }
 

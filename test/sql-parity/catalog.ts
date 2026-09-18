@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import type { TrashTable } from './manifest'
+import type { TrashChildrenProbeSnapshot } from './trash-children-probe'
 import type { TrashProbeSnapshot } from './trash-probe'
 
 /**
@@ -125,6 +126,21 @@ export interface TrashReaderSnapshot {
   webRelations: string[]
 }
 
+/**
+ * Una FK de `public` hacia una raíz de la papelera (Red 3, etapa 3b). Qué hace
+ * la papelera con ella lo decide `TRASH_FOREIGN_KEYS` en `manifest.ts`.
+ */
+export interface TrashForeignKeySnapshot {
+  table: string
+  column: string
+  /** La raíz a la que apunta. */
+  parent: string
+  /** Si la columna es NOT NULL: un EXISTS al padre no esconde huérfanos. */
+  notNull: boolean
+  /** `CASCADE` · `RESTRICT` · `NO ACTION` · `SET NULL` · `SET DEFAULT`. */
+  onDelete: string
+}
+
 export interface SchemaSnapshot {
   $comment: string
   /** sha256 de `supabase/migrations/*.sql`. Ver `migrationsDigest()`. */
@@ -144,8 +160,12 @@ export interface SchemaSnapshot {
   tablePolicies: Record<string, SqlTablePolicy[]>
   /** Red 2 de la papelera: por `schema.función`, lo que su cuerpo lee. */
   trashReaders: Record<string, TrashReaderSnapshot>
+  /** Red 3 de la papelera: por `tabla.columna`, toda FK hacia una raíz. */
+  trashForeignKeys: Record<string, TrashForeignKeySnapshot>
   /** Red 1 de la papelera: el resultado de la sonda de comportamiento. */
   trashProbe: TrashProbeSnapshot
+  /** Los hijos de la papelera (etapa 3b): el resultado de su sonda. */
+  trashChildrenProbe: TrashChildrenProbeSnapshot
 }
 
 const REGEN = 'Regenerá el snapshot con `pnpm gen:sql-snapshot`.'
@@ -313,4 +333,14 @@ export function trashReaders(): Record<string, TrashReaderSnapshot> {
 /** Red 1: el resultado de la sonda de la papelera. */
 export function trashProbe(): TrashProbeSnapshot {
   return loadSnapshot().trashProbe
+}
+
+/** Red 3: toda FK de `public` hacia una raíz de la papelera. */
+export function trashForeignKeys(): Record<string, TrashForeignKeySnapshot> {
+  return loadSnapshot().trashForeignKeys
+}
+
+/** Los hijos de la papelera: el resultado de su sonda. */
+export function trashChildrenProbe(): TrashChildrenProbeSnapshot {
+  return loadSnapshot().trashChildrenProbe
 }

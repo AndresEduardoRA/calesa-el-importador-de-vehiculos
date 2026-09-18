@@ -112,6 +112,23 @@ export const MANIFEST_POLICIES = [
   // contaría 0 y borraría una foto compartida que el restaurar necesita.
   'catalog_vehicle_images: leer autenticado',
   'office_vehicle_images: leer autenticado',
+  // La RESTRICTIVE de padre de cada hijo con lector propio (§2.2, etapa 3b).
+  // La clasificación de cada FK vive en TRASH_FOREIGN_KEYS, más abajo.
+  'vehicle_payments: vehículo fuera de la papelera',
+  'vehicle_reservations: vehículo fuera de la papelera',
+  'vehicle_follow_ups: vehículo fuera de la papelera',
+  'vehicle_expenses: vehículo fuera de la papelera',
+  'vehicle_documents: vehículo fuera de la papelera',
+  'vehicle_state_history: vehículo fuera de la papelera',
+  'shipment_vehicles: vehículo fuera de la papelera',
+  'customs_declaration_vehicles: vehículo fuera de la papelera',
+  'vehicle_interests: vehículo fuera de la papelera',
+  'quote_reports: cotización fuera de la papelera',
+  // …y la premisa de las de arriba: su EXISTS al padre corre con la RLS del
+  // padre. Si la lectura del padre dejara de ser «todo lo vivo», un hijo de un
+  // padre VIVO desaparecería para quien pierde el padre.
+  'vehicles: leer todos autenticado',
+  'quotes: leer',
 ] as const
 
 /**
@@ -167,12 +184,193 @@ export const TRASH_TABLES = {
 
 export type TrashOrigin = keyof typeof TRASH_TABLES
 export type TrashTable = (typeof TRASH_TABLES)[TrashOrigin][number]
+export type TrashRoot = (typeof TRASH_TABLES)[TrashOrigin][0]
 
 export const TRASH_ORIGINS = Object.keys(TRASH_TABLES) as TrashOrigin[]
 
 export const ALL_TRASH_TABLES: readonly TrashTable[] = TRASH_ORIGINS.flatMap(
   (o) => TRASH_TABLES[o],
 )
+
+/** La raíz de cada origen: lo que se marca. Todo lo demás se deduce de ella. */
+export const TRASH_ROOTS: readonly TrashRoot[] = TRASH_ORIGINS.map(
+  (o) => TRASH_TABLES[o][0],
+)
+
+/**
+ * Qué hace la papelera con una FK hacia una raíz (docs/papelera-vehiculos.md
+ * §2.1–§2.4). Una por cada FK de `public` que apunta a una raíz.
+ *
+ *   restrictiva  — hijo con lector propio (§2.2): lo esconde una política
+ *                  RESTRICTIVE que mira al padre. La Red 3 la fija por nombre
+ *                  y texto, y la sonda de hijos la mide por comportamiento.
+ *   sin-politica — hijo que viaja con el padre pero sólo se lee pasando por él
+ *                  (§2.2), o que TIENE que seguir visible (imágenes, §4).
+ *   vinculo      — vínculo con el lead (§2.4): se corta al entrar, no se
+ *                  esconde. Lo escribe la RPC de papelera (etapa 5).
+ *   queda        — no es de la papelera (§2.3): intacto durante, `SET NULL` o
+ *                  bloqueo en la purga.
+ *   raiz         — la cotización: raíz propia, se marca (§2.1). Su FK al
+ *                  vehículo es el ancla, no un hijo.
+ */
+export type TrashForeignKeyDecision =
+  | { kind: 'restrictiva'; policy: string }
+  | { kind: 'sin-politica' | 'vinculo' | 'queda' | 'raiz'; why: string }
+
+/**
+ * Toda FK de `public` hacia una raíz, por `tabla.columna`. El snapshot las
+ * enumera DEL CATÁLOGO (`pg_constraint`), no de esta lista: una tabla nueva
+ * con FK a `vehicles` hace fallar `trash-policies.sql-parity.test.ts` hasta
+ * que se decida acá si se esconde con su padre — el mismo trato que una vista
+ * nueva de `web` en la Red 1.
+ */
+export const TRASH_FOREIGN_KEYS: Record<string, TrashForeignKeyDecision> = {
+  // ── Hijos de USA con lector propio (§1.5: /finanzas, dashboard, logística) ─
+  'vehicle_payments.vehicle_id': {
+    kind: 'restrictiva',
+    policy: 'vehicle_payments: vehículo fuera de la papelera',
+  },
+  'vehicle_reservations.vehicle_id': {
+    kind: 'restrictiva',
+    policy: 'vehicle_reservations: vehículo fuera de la papelera',
+  },
+  'vehicle_follow_ups.vehicle_id': {
+    kind: 'restrictiva',
+    policy: 'vehicle_follow_ups: vehículo fuera de la papelera',
+  },
+  'vehicle_expenses.vehicle_id': {
+    kind: 'restrictiva',
+    policy: 'vehicle_expenses: vehículo fuera de la papelera',
+  },
+  'vehicle_documents.vehicle_id': {
+    kind: 'restrictiva',
+    policy: 'vehicle_documents: vehículo fuera de la papelera',
+  },
+  'vehicle_state_history.vehicle_id': {
+    kind: 'restrictiva',
+    policy: 'vehicle_state_history: vehículo fuera de la papelera',
+  },
+  'shipment_vehicles.vehicle_id': {
+    kind: 'restrictiva',
+    policy: 'shipment_vehicles: vehículo fuera de la papelera',
+  },
+  'customs_declaration_vehicles.vehicle_id': {
+    kind: 'restrictiva',
+    policy: 'customs_declaration_vehicles: vehículo fuera de la papelera',
+  },
+  'vehicle_interests.vehicle_id': {
+    kind: 'restrictiva',
+    policy: 'vehicle_interests: vehículo fuera de la papelera',
+  },
+  'quote_reports.quote_id': {
+    kind: 'restrictiva',
+    policy: 'quote_reports: cotización fuera de la papelera',
+  },
+
+  // ── Hijos que viajan sin política propia (§2.2) ───────────────────────────
+  'catalog_vehicle_images.catalog_vehicle_id': {
+    kind: 'sin-politica',
+    why: 'El refcount de storage (§4) cuenta las filas de un vehículo en la papelera: su SELECT tiene que seguir en USING (true). La Red 3 lo fija.',
+  },
+  'office_vehicle_images.office_vehicle_id': {
+    kind: 'sin-politica',
+    why: 'Ídem catalog_vehicle_images: el refcount de §4.',
+  },
+  'catalog_vehicle_files.catalog_vehicle_id': {
+    kind: 'sin-politica',
+    why: 'Sólo se lee por id del padre, que ya está escondido.',
+  },
+  'quote_revisions.quote_id': {
+    kind: 'sin-politica',
+    why: 'Siempre se lee con el quote_id en la mano; su SELECT ya hace EXISTS a quotes como invoker.',
+  },
+  'quote_attachments.quote_id': {
+    kind: 'sin-politica',
+    why: 'Siempre se lee con el quote_id en la mano.',
+  },
+  'quote_comments.quote_id': {
+    kind: 'sin-politica',
+    why: 'Siempre se lee con el quote_id en la mano.',
+  },
+  'quote_favorites.quote_id': {
+    kind: 'sin-politica',
+    why: 'Siempre se lee con el quote_id en la mano (el contador vive en quotes).',
+  },
+  'quote_invoices.quote_id': {
+    kind: 'sin-politica',
+    why: 'RESTRICT: una cotización con comprobante no entra a la papelera (§7), así que nunca cuelga de una escondida.',
+  },
+
+  // ── Vínculos con el lead: se cortan al entrar (§2.4) ──────────────────────
+  'vehicle_leads.vehicle_id': {
+    kind: 'vinculo',
+    why: 'La RPC de papelera corta el activo al entrar (etapa 5). Nadie lo lee sin pasar por el vehículo: ningún lector en TS, y las funciones y la vista de SQL que lo leen parten del vehículo.',
+  },
+  'opportunities.vehicle_id': {
+    kind: 'vinculo',
+    why: 'NO ACTION: se pone en null al entrar (etapa 5), o bloquearía la purga. La fila es del lead.',
+  },
+
+  // ── No son de la papelera (§2.3) ──────────────────────────────────────────
+  'sales.vehicle_id': {
+    kind: 'queda',
+    why: 'La venta es del lead: intacta y visible; SET NULL en la purga.',
+  },
+  'web_contact_requests.vehicle_id': {
+    kind: 'queda',
+    why: 'Contacto entrante: el vehículo que miró el visitante es un hecho. SET NULL.',
+  },
+  'web_contact_requests.catalog_vehicle_id': {
+    kind: 'queda',
+    why: 'Ídem web_contact_requests.vehicle_id.',
+  },
+  'web_contact_requests.office_vehicle_id': {
+    kind: 'queda',
+    why: 'Ídem web_contact_requests.vehicle_id.',
+  },
+  'office_vehicles.source_vehicle_id': {
+    kind: 'queda',
+    why: 'Cruce Oficina → USA: la ficha muestra «Vehículo de origen» sin link. SET NULL.',
+  },
+  'chat_messages.vehicle_id': {
+    kind: 'queda',
+    why: 'Ficha en una conversación: queda inerte (hydrate-messages). RESTRICT hasta la etapa 7 (§6.4).',
+  },
+  'chat_messages.quote_id': {
+    kind: 'queda',
+    why: 'Ídem chat_messages.vehicle_id.',
+  },
+
+  // ── La cotización: raíz propia, anclada a un vehículo (§2.1) ──────────────
+  'quotes.vehicle_id': {
+    kind: 'raiz',
+    why: 'Viaja con su vehículo por la regla de ancla, marcada (no deducida): no tiene un padre único.',
+  },
+  'quotes.catalog_vehicle_id': {
+    kind: 'raiz',
+    why: 'Ancla de las cotizaciones de China; si la cotización se queda viva, el embed trae null (§1.4).',
+  },
+  'quotes.office_vehicle_id': {
+    kind: 'raiz',
+    why: 'Ídem quotes.catalog_vehicle_id, para Oficina.',
+  },
+}
+
+/** Las FK clasificadas `restrictiva`: los hijos que la sonda de hijos mide. */
+export function restrictiveTrashChildren(): {
+  key: string
+  table: string
+  column: string
+  policy: string
+}[] {
+  return Object.entries(TRASH_FOREIGN_KEYS).flatMap(([key, d]) => {
+    if (d.kind !== 'restrictiva') {
+      return []
+    }
+    const [table = '', column = ''] = key.split('.')
+    return [{ key, table, column, policy: d.policy }]
+  })
+}
 
 /**
  * `\m(vehicles|catalog_vehicles|…)\M` — regex de Postgres con bordes de

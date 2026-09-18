@@ -398,15 +398,14 @@ policy`, para el autor y para un admin por igual (doc oficial de
   `vehicle_payments`, `sales`) no tienen hoy ninguna funcionalidad
   de borrado en la UI que las ejerza — quedan con la misma trampa latente,
   documentada acá para quien construya el próximo «eliminar» sobre alguna.
-- **`docs/rbac/baseline.csv` está desactualizado desde el 2026-08-06**
-  (commit `0ba782a`). `./scripts/rbac-smoke.sh --check` falla hoy con
-  `policies_public 169 → 193` y `rls_tables_public 61 → 73`: es la deriva
-  acumulada de las seis migraciones posteriores (`visited_items`,
-  `catalog_vehicle_files`, `lead_strikethrough`, `quote_formula_versions`,
-  `lead_origins`, los buckets de storage), no de nada reciente. **No se
-  regeneró a propósito**: hacerlo ahora bendice tres semanas de cambios sin
-  revisarlos uno por uno, que es exactamente lo que el baseline existe para
-  evitar. Regenerarlo es una tarea propia, con lectura del diff.
+- **`docs/rbac/baseline.csv` se regeneró el 2026-09-18**, con la etapa 3b de
+  la papelera, después de estar desactualizado desde el 2026-08-06. El diff
+  se leyó por clase y está en el historial de `docs/rbac/README.md`: lo de la
+  3b es una fila, y lo demás es deriva vieja con causa identificada. Queda
+  **un `FAIL` que no es de permisos**: `rbac-smoke.sql` transcribe a mano un
+  `ROLE_GATE` que ya no existe en TypeScript y sigue diciendo
+  «`canConfigStates` sólo owner», pero `20260912110000` le dio esa clave al
+  admin a propósito. Pendiente: actualizar la transcripción del smoke.
 
 ## Buscador global — lo que la v1 de la capa de datos dejó afuera
 

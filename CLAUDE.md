@@ -225,13 +225,21 @@ auth.uid()` y el dump escribió `"assignee_id" = "auth"."uid"()`, así que 8
 - **Agregar un test de paridad** = agregar el objeto a
   `test/sql-parity/manifest.ts` y regenerar. El generador falla si el objeto no
   existe o si el nombre es ambiguo.
-- **`gen:sql-snapshot` también corre una sonda de comportamiento** (la Red 1 de
-  la papelera, `test/sql-parity/trash-probe.ts`): siembra un vehículo visible
-  por origen, lo manda a la papelera y mira cada vista de `web` como `anon`,
-  todo dentro de un `BEGIN … ROLLBACK`. Necesita un owner y un admin en el seed.
-  Una función `SECURITY DEFINER` nueva que lea vehículos o cotizaciones hace
-  fallar `trash-readers.sql-parity.test.ts` hasta que se la clasifique en
-  `test/sql-parity/trash-readers.ts` — a propósito.
+- **`gen:sql-snapshot` también corre dos sondas de comportamiento de la
+  papelera**, cada una dentro de un `BEGIN … ROLLBACK`:
+  - `test/sql-parity/trash-probe.ts` (Red 1): siembra un vehículo visible por
+    origen, lo manda a la papelera y mira cada vista de `web` como `anon`.
+  - `trash-children-probe.ts`: lee cada hijo como cada usuario del seed, con
+    y sin las RESTRICTIVE de padre, y ejercita los notificadores de cron y las
+    RPC que escriben hijos.
+
+  Necesitan en el seed un owner y un admin; la de hijos, además, un lead, una
+  categoría de gasto y un tipo de documento. Dos cosas fallan a propósito
+  hasta que alguien decide: una función `SECURITY DEFINER` nueva que lea
+  vehículos o cotizaciones (`trash-readers.sql-parity.test.ts`, se clasifica en
+  `trash-readers.ts`), y una FK nueva hacia una raíz de la papelera
+  (`trash-policies.sql-parity.test.ts`, se clasifica en `TRASH_FOREIGN_KEYS`
+  de `manifest.ts`).
 
 ## Estilo e imports (ESLint los obliga)
 
