@@ -4678,3 +4678,65 @@ Vale como precedente para cualquier otra cosa que se quiera hacer editable
 desde `/configuracion`: el versionado es el de `quote_formula_versions`
 (borrador único por origen, publicar promueve in-place, `expected_published_id`
 optimista, nota obligatoria, append-only), y no se inventa uno nuevo.
+
+## 2026-09-18 — Papelera de vehículos: un solo mecanismo para los tres orígenes, lectores antes que escritores
+
+La política (qué va a la papelera, que los leads sólo se desvinculan, 30 días
+y purga) vino decidida. El diseño de cómo se cumple está en
+[`docs/papelera-vehiculos.md`](papelera-vehiculos.md). Todavía no hay
+implementación: acá quedan sólo las decisiones que ya restringen lo que se
+pueda escribir.
+
+- **El mecanismo es el de USA, extendido.** Una RPC `SECURITY DEFINER` como
+  única puerta, una política de `SELECT` que esconde la fila y un filtro
+  explícito donde la RLS no llega. En `catalog_vehicles`/`office_vehicles` la
+  política tiene que ser `RESTRICTIVE`: sus `"…: admin/owner gestionar"` son
+  `FOR ALL` y, combinadas con `OR`, anularían una permisiva.
+- **La web filtra en la vista, y la red mide comportamiento.** Las vistas de
+  `web` son de `postgres` sin `security_invoker`: si la vista no filtra
+  `deleted_at`, un vehículo en la papelera sigue publicado, y la revalidación
+  que dispara el propio borrado lo **re-publica** con caché fresco.
+  `web.solicitar_asesor` pasa a resolver el vehículo contra `web.vehiculos`,
+  no contra las tablas base (hoy no filtra `deleted_at` ni en USA). La red es
+  una sonda dentro de `pnpm gen:sql-snapshot` que publica un vehículo por
+  origen, lo manda a la papelera y registra si alguna vista de `web` lo sigue
+  mostrando; no busca texto en `pg_get_viewdef()`.
+- **Raíces marcadas, hijos derivados del padre.** Sólo `vehicles`,
+  `catalog_vehicles`, `office_vehicles` y `quotes` llevan `deleted_at` +
+  `trash_batch_id`. Los hijos no se escriben: los esconde una `RESTRICTIVE`
+  con `EXISTS` al padre. Esto arregla una fuga que ya existe hoy, porque los
+  pagos, gastos y documentos de un USA borrado siguen contando en `/finanzas` y
+  en logística. **Excepción deliberada:** `catalog_vehicle_images` y
+  `office_vehicle_images` quedan en `USING (true)`, porque el refcount de
+  storage tiene que contar las filas de la papelera o borra una foto
+  compartida por dedupe.
+- **Una cotización viaja si pierde su última ancla propia.** Las anclas propias
+  son las columnas que satisfacen `quotes_final_requires_vehicle` para su
+  origen. La regla vive una vez, en SQL.
+- **La purga conoce lotes, nunca edades.** Nada se borra por
+  `deleted_at < now() - 30 days`: eso barrería el legado de USA en la primera
+  corrida y, si alguien la extendiera a los hijos, también los borrados suaves
+  a mano. La purga borra las cotizaciones antes que los vehículos, y los
+  objetos de storage van por una cola procesada por una edge function, porque
+  borrar de `storage.objects` por SQL deja el archivo en el bucket.
+- **Las columnas de la papelera son de mantenimiento, no de contenido.**
+  `enforce_final_quote_edit`, `log_quote_revision`, el `updated_at` de
+  `quotes` y `log_vehicle_changes` las ignoran según **qué** cambió, no según
+  **quién** lo cambia. Un flag de transacción o una exención por
+  `current_user` dejarían editar cotizaciones finales sin ser admin.
+- **El gate por cotización final pasa a ser una advertencia**, y sólo
+  admin/owner la puede confirmar. Los gates de hoy existían por el `23514` del
+  `SET NULL`, que con la papelera ya no ocurre; USA nunca tuvo ese gate. Sigue
+  bloqueando una cotización con comprobantes. El borrado por lotes excluye
+  toda advertencia.
+- **Sólo el dueño purga antes de tiempo.** El admin puede mandar a la papelera
+  y restaurar, pero no vaciarla: los 30 días existen para cubrir el error de
+  quien más borra.
+- **`chat_messages.{vehicle_id, quote_id}` pasan a `SET NULL`**, con el CHECK
+  de payload relajado para esos dos `kind`. Esto reemplaza, sólo para vehículo
+  y cotización, el `RESTRICT` de la entrada del 2026-09-04: sin el cambio, un
+  vehículo que pasó una vez por el chat no se podría purgar nunca.
+
+Orden de despliegue: los lectores (vistas, RLS, funciones, triggers) entran
+antes que cualquier escritor, y el job de purga se crea inactivo. El
+detalle, en el §11 del documento.
