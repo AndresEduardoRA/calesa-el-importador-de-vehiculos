@@ -3,6 +3,7 @@ import {
   Car,
   Database,
   FileText,
+  Palette,
   Settings,
   Shield,
   Tag,
@@ -26,6 +27,7 @@ const TARGET_TABLE_LABEL: Record<string, string> = {
   document_types: 'Tipo de documento',
   quotes: 'Cotización',
   quote_formula_versions: 'Fórmula de cotización',
+  quote_card_template_versions: 'Plantilla de la tarjeta de cotización',
   app_settings: 'Configuración',
   roles: 'Rol',
   lead_tags: 'Etiqueta',
@@ -74,6 +76,8 @@ export function TargetTableIcon({
     case 'quotes':
     case 'quote_formula_versions':
       return <Calculator size={size} className={className} />
+    case 'quote_card_template_versions':
+      return <Palette size={size} className={className} />
     case 'app_settings':
       return <Settings size={size} className={className} />
     case 'roles':

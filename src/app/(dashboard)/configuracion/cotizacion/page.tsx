@@ -47,11 +47,27 @@ export default async function CotizacionConfigPage() {
         <PageHeader
           title="Fórmula de cotización"
           subtitle="Las celdas amarillas son las que se editan. Todo lo demás se calcula, igual que en la planilla."
+          action={
+            <Link
+              href="/configuracion/cotizacion/plantillas"
+              className="btn btn-secondary btn-sm"
+            >
+              Plantillas de la tarjeta
+            </Link>
+          }
         />
       ) : (
         <PageHeader
           title="Cotización"
           subtitle="El modo de cambio y el total en bolivianos con los que arranca una cotización nueva, por origen."
+          action={
+            <Link
+              href="/configuracion/cotizacion/plantillas"
+              className="btn btn-secondary btn-sm"
+            >
+              Plantillas de la tarjeta
+            </Link>
+          }
         />
       )}
 

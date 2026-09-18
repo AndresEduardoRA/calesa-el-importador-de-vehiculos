@@ -59,6 +59,7 @@ export const QUOTE_FIELD_LABEL: Record<string, string> = {
   constants_snapshot: 'Constantes del cálculo',
   china_snapshot: 'Desglose China',
   formula_version_id: 'Versión de la fórmula',
+  card_template_version_id: 'Versión de la plantilla de tarjeta',
 
   invoice_number: 'N° de invoice',
   invoice_url: 'URL del invoice',
