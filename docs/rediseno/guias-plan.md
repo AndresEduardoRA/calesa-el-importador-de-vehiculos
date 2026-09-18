@@ -1,6 +1,6 @@
 # Plan de implementación — Configuración › Sitio web › Guías: el editor a pantalla completa
 
-Reconocimiento contra el repo del mockup `docs/rediseno/guías.dc.html` (491
+Reconocimiento contra el repo del mockup `docs/rediseno/Guias.dc.html` (491
 líneas: markup `:52-249`, script `:252-489`). **No se escribió nada en
 `src/`**: esto es el plan, con ruta y línea. Mismo método que
 `contactos-plan.md` y `puertos-plan.md`.
@@ -615,7 +615,7 @@ ese archivo, así que la paridad es de papel (el mismo límite que
 ## 5. Traducción de color
 
 **42 literales de color, 153 usos** en el mockup (34 hex y 8 `rgba`),
-extraídos con un script sobre `guías.dc.html` y medidos por distancia RGB
+extraídos con un script sobre `Guias.dc.html` y medidos por distancia RGB
 euclidiana. El mockup tiene **tres zonas** y cada una se mide contra el modo
 en que va a vivir:
 
