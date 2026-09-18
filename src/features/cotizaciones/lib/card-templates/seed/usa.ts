@@ -27,7 +27,7 @@ export const USA_CARD_TEMPLATE_V1: QuoteCardDefinition = {
     maroon: '#963634',
     grid: '#1a1a1a',
     ink: '#1a1a1a',
-    'ink-soft': '#111',
+    'ink-soft': '#111111',
     white: '#ffffff',
   },
 

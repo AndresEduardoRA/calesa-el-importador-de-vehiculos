@@ -19,7 +19,12 @@ import { DepreciationModal } from '@/features/cotizaciones/components/depreciati
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import { ChinaTransportModal } from '@/features/cotizaciones/china/components/quote/transport-modal'
 import { ChinaCommissionModal } from '@/features/cotizaciones/china/components/quote/commission-modal'
-import { ChinaQuoteExportCard } from '@/features/cotizaciones/china/components/quote/client-quote-result-image'
+import {
+  CardTemplateUnavailable,
+  QuoteCard,
+} from '@/features/cotizaciones/components/quote-card-template'
+import { usePublishedCardTemplate } from '@/features/cotizaciones/hooks/use-resolved-card-template'
+import type { CardContext } from '@/features/share/quote-card-definition'
 import { CatalogVehicleModal } from '@/features/cotizaciones/china/components/quote/catalog-vehicle-modal'
 import { CatalogTab } from '@/features/cotizaciones/china/components/quote/catalog-tab'
 import { QuoteTotalSummaryCard } from '@/features/cotizaciones/components/quote-total-summary-card'
@@ -106,6 +111,10 @@ export function ChinaQuote({
   const effExchangeMode: ExchangeMode = live ? 'blue' : exchangeMode
   const effShowBob = live ? false : showBob
 
+  // Plantilla publicada de China, para la vista previa de una cotización que
+  // todavía no existe — ver `usePublishedCardTemplate`.
+  const previewCardTemplate = usePublishedCardTemplate('china')
+
   const {
     defaults,
     state,
@@ -132,7 +141,7 @@ export function ChinaQuote({
     handleSave,
     advancedModified,
     resetAdvanced,
-    exportData,
+    cardContext,
     logoBase64,
   } = useChinaQuote({
     settings,
@@ -805,7 +814,15 @@ export function ChinaQuote({
         maxWidth="max-w-[996.5px]"
       >
         <div className="overflow-x-auto">
-          <ChinaQuoteExportCard data={{ ...exportData, logoUrl: logoBase64 }} />
+          {previewCardTemplate ? (
+            <QuoteCard
+              definition={previewCardTemplate}
+              context={cardContext as unknown as CardContext}
+              logoUrl={logoBase64}
+            />
+          ) : (
+            <CardTemplateUnavailable />
+          )}
         </div>
       </Modal>
 

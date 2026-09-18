@@ -36,7 +36,7 @@ import type {
   ChinaState,
   SelectedLead,
 } from '@/features/cotizaciones/china/types'
-import { buildChinaExportData } from '../lib/build-quote-china-export-data'
+import { buildChinaCardContext } from '@/features/cotizaciones/lib/card-context/china'
 
 /**
  * Motor del wizard China: estado, cálculo, precio negociado/MSRP, guardado y
@@ -357,8 +357,7 @@ export function useChinaQuote({
       .catch(() => {})
   }, [])
 
-  const exportData = buildChinaExportData({
-    quoteId: 'preview',
+  const cardContext = buildChinaCardContext({
     date: new Date().toLocaleDateString('es-BO', {
       timeZone: 'America/La_Paz',
       weekday: 'long',
@@ -523,7 +522,7 @@ export function useChinaQuote({
     handleSave,
     advancedModified,
     resetAdvanced,
-    exportData,
+    cardContext,
     logoBase64,
   }
 }

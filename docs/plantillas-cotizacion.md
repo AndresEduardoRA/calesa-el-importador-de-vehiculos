@@ -1148,24 +1148,17 @@ style.ts`) reproduce esto con tres "shapes" fijos de emisión y una lista
   chica de excepciones por nombre de rol — es fidelidad histórica de tres
   componentes escritos a mano por separado, no una propiedad del esquema, y
   desaparece con las tres tarjetas legadas en la etapa 6 (§7.3).
-- **`color: '#111'` (3 dígitos) de las tres tarjetas legadas** se preserva
-  literal en la semilla TS (`palette.ink-soft`), en vez de normalizarse a
-  `#111111`. Verificado en la etapa 4: los tres literales JSON de la
-  migración `20260917190000` (etapa 2, ya commiteada) SÍ usan `#111111` para
-  ese mismo token — es una divergencia real de bytes entre la semilla TS y la
-  fila que va a leer producción, y por eso el validador TS
-  (`validateCardDefinition`) sigue aflojado a 3 O 6 dígitos, contra el `^#…
-{6}$` estricto de `validate_quote_card_definition` (§9.2). Se acepta sin
-  reconciliar porque **no es una divergencia visual**: `#111` es la notación
-  corta de `#111111` (CSS expande cada dígito duplicándolo), así que el
-  navegador — y `html-to-image` — pintan los dos exactamente igual. La
-  semilla TS lo necesita en 3 dígitos para la paridad byte a byte contra
-  `client-quote-result-image.tsx` (que también escribe `'#111'` literal, sin
-  pasar por ningún token); la fila ya commiteada en la migración/el seed SQL
-  se queda en 6 dígitos, porque editarla contradice "la migración es
-  historia" (§7.1). Si algún día existe `pnpm gen:card-seed`, ahí se decide
-  una sola grafía para las dos capas — hasta entonces esto queda cerrado, no
-  pendiente.
+- **`color: '#111'` (3 dígitos) de las tres tarjetas legadas**, resuelto en la
+  etapa 6: mientras la paridad byte a byte contra `client-quote-result-image.tsx`
+  fue el test que mandaba, la semilla TS necesitaba preservar `'#111'` literal
+  (`palette.ink-soft`) para que `renderToStaticMarkup` diera exactamente el
+  mismo string que la tarjeta legada, aunque la migración/el seed SQL ya
+  escribían `#111111` para ese mismo token. Con las tres tarjetas legadas
+  borradas (§7.3) esa paridad dejó de ser el criterio, así que la divergencia
+  perdió su única razón de ser: la semilla TS se normalizó a `#111111` (igual
+  que la migración y el seed SQL siempre tuvieron) y `validateCardDefinition`
+  volvió al `^#[0-9A-Fa-f]{6}$` estricto, igual a `validate_quote_card_definition`
+  (§9.2). Ya no hay dos grafías para el mismo color en ningún lado.
 
 ### 7.3 Después de borrar los componentes viejos
 

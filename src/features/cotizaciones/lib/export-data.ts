@@ -45,13 +45,14 @@ function advisorOf(
  * builder USA, China u Oficina según `import_source` y aplicando `hideCurrency`
  * (live).
  *
- * Etapa 4 (docs/plantillas-cotizacion.md §10): además arma el `cardContext`
- * (§4) del mismo `quote` — pura computación, sin I/O — y lo adjunta junto con
+ * Además arma el `cardContext` (docs/plantillas-cotizacion.md §4) del mismo
+ * `quote` — pura computación, sin I/O — y lo adjunta junto con
  * `cardDefinition`, que el llamante ya tiene que haber resuelto por su cuenta
- * (`resolveCardTemplate`/`useResolvedCardTemplate`, la única pieza async).
- * Un llamante que no pasa `cardDefinition` obtiene el mismo `QuoteExportData`
- * de siempre más un `cardContext` que nadie mira — `resolveExportTemplate`
- * sólo renderiza `QuoteCard` cuando las dos cosas están presentes.
+ * (`resolveCardTemplate`/`useResolvedCardTemplate`, la única pieza async). Un
+ * llamante que no pasa `cardDefinition` obtiene el mismo `QuoteExportData` de
+ * siempre más un `cardContext` que nadie mira — `resolveExportTemplate` sólo
+ * renderiza `QuoteCard` cuando las dos cosas están presentes; si no, muestra
+ * `CardTemplateUnavailable` (§9.4).
  */
 export function buildAccordionExportData(
   quote: QuoteWithLinks,

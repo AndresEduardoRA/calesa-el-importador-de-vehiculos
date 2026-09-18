@@ -377,7 +377,8 @@ miniaturas, así que solo se monta el que toca.
 ## Dependencias
 
 - Consumida por **`cotizaciones`** (`quote-attachments-section`,
-  `quote-quick-drawer`, `client-quote-result-image` de USA, China y Oficina,
+  `quote-quick-drawer`, `quote-card-template/quote-card.tsx` (el renderer
+  único de la tarjeta, docs/plantillas-cotizacion.md §5),
   `build-quote-*-export-data`, `lib/quote-appraisal.ts`, y el puente
   `quote-share-editor.tsx`) y por **`vehiculos`**
   (`vehicle-list/vehicles-list-client.tsx`).

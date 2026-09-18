@@ -13,7 +13,8 @@ import { OFFICE_CARD_TEMPLATE_V1 } from './office'
  * el bug de doble validación de las filas de totales (ver el comentario de
  * `checkFixedRowCells`/`checkFixedRow` en `card-template-validate.ts`) —
  * `resolveCardTemplate` sólo corre el validador en tiempo de lectura y
- * degrada en silencio al componente legado si falla, así que un error acá
+ * devuelve `null` si falla (hoy: `CardTemplateUnavailable`, visible; antes
+ * de la etapa 6, el componente legado, en silencio), así que un error acá
  * podía pasar desapercibido hasta producción.
  */
 describe('validateCardDefinition contra las tres semillas v1', () => {

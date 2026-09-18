@@ -14,8 +14,14 @@ import {
   computeQuote,
   type QuoteComputed,
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
-import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
-import { buildQuoteExportData } from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
+import type { QuoteBuildParams } from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
+import { buildUsaCardContext } from '@/features/cotizaciones/lib/card-context/usa'
+import {
+  CardTemplateUnavailable,
+  QuoteCard,
+} from '@/features/cotizaciones/components/quote-card-template'
+import { usePublishedCardTemplate } from '@/features/cotizaciones/hooks/use-resolved-card-template'
+import type { CardContext } from '@/features/share/quote-card-definition'
 import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
 import { cn } from '@/lib/utils'
@@ -67,14 +73,14 @@ import type {
 import type { WizardUpdate } from '@/features/cotizaciones/usa/types'
 import { Drawer } from '@/components/ui/drawer'
 
-function buildWizardPreview(
+function buildWizardPreviewParams(
   state: WizardState,
   computed: QuoteComputed,
   asesor: string,
   exchangeMode: ExchangeMode,
   showBob: boolean,
-) {
-  return buildQuoteExportData({
+): QuoteBuildParams {
+  return {
     quoteId: 'preview',
     date: new Date().toLocaleDateString('es-BO', {
       timeZone: 'America/La_Paz',
@@ -111,7 +117,7 @@ function buildWizardPreview(
     computed_total_bob: computed.computed_total_bob,
     garantiaValue: computed.computed_participation_guarantee,
     showParticipationGuarantee: state.showParticipationGuarantee,
-  })
+  }
 }
 
 export function UsaQuote({
@@ -234,6 +240,10 @@ export function UsaQuote({
     update,
     showPolicy,
   })
+
+  // Plantilla publicada de USA, para la vista previa de una cotización que
+  // todavía no existe — ver `usePublishedCardTemplate`.
+  const previewCardTemplate = usePublishedCardTemplate('usa')
 
   // ── Visibilidad de modales de ayuda ─────────────────────────────────────
   const [logoBase64, setLogoBase64] = useState<string | null>(null)
@@ -1090,19 +1100,26 @@ export function UsaQuote({
         maxWidth="max-w-[996.5px]"
       >
         <div className="overflow-x-auto">
-          <QuoteExportCard
-            data={{
-              ...buildWizardPreview(
-                state,
-                computed,
-                asesor,
-                effExchangeMode,
-                effShowBob,
-              ),
-              logoUrl: logoBase64,
-              hideCurrency: live,
-            }}
-          />
+          {previewCardTemplate ? (
+            <QuoteCard
+              definition={previewCardTemplate}
+              context={
+                buildUsaCardContext({
+                  ...buildWizardPreviewParams(
+                    state,
+                    computed,
+                    asesor,
+                    effExchangeMode,
+                    effShowBob,
+                  ),
+                  hideCurrency: live,
+                }) as unknown as CardContext
+              }
+              logoUrl={logoBase64}
+            />
+          ) : (
+            <CardTemplateUnavailable />
+          )}
         </div>
       </Modal>
 

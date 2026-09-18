@@ -15,7 +15,7 @@ import {
   saveOfficeQuote,
   updateOfficeQuote,
 } from '@/features/cotizaciones/office/actions'
-import { buildOfficeExportData } from '@/features/cotizaciones/office/lib/build-quote-office-export-data'
+import { buildOfficeCardContext } from '@/features/cotizaciones/lib/card-context/office'
 import { useReturnTo } from '@/hooks/use-return-to'
 import { fetchOfficeVehicleCardById } from '@/features/catalogo/queries/office-vehicles.client'
 import type { OfficeVehicleCard } from '@/features/catalogo/types'
@@ -200,8 +200,7 @@ export function useOfficeQuote({
       .catch(() => {})
   }, [])
 
-  const exportData = buildOfficeExportData({
-    quoteId: 'preview',
+  const cardContext = buildOfficeCardContext({
     date: new Date().toLocaleDateString('es-BO', {
       timeZone: 'America/La_Paz',
       weekday: 'long',
@@ -299,7 +298,7 @@ export function useOfficeQuote({
     saving,
     saveError,
     handleSave,
-    exportData,
+    cardContext,
     logoBase64,
   }
 }

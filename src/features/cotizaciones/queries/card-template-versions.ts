@@ -8,16 +8,17 @@ import { OFFICE_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variable
 
 /**
  * Resuelve y escribe `card_template_version_id` (docs/plantillas-cotizacion.md
- * §6.3, §10 etapas 4-5).
+ * §6.3, §10).
  *
  * A diferencia del resto de `queries/` (marcado `import 'server-only'`), este
  * archivo NO lo está: la definición hace falta tanto en páginas servidor
  * (`/compartir/[quoteId]`) como en componentes cliente que ya traen su
  * `QuoteDetail` con un fetch propio (`quote-item-actions-panel.tsx` y
- * hermanos, vía `useResolvedCardTemplate`). Por eso las dos funciones reciben
- * el cliente de Supabase en vez de crearlo — mismo criterio que
- * `chat/lib/hydrate-messages.ts`. Ninguna importa `@/lib/supabase/server` ni
- * `next/headers`, así que el archivo es seguro de bundlear para el browser.
+ * hermanos, vía `useResolvedCardTemplate`/`usePublishedCardTemplate`). Por
+ * eso las funciones reciben el cliente de Supabase en vez de crearlo — mismo
+ * criterio que `chat/lib/hydrate-messages.ts`. Ninguna importa
+ * `@/lib/supabase/server` ni `next/headers`, así que el archivo es seguro de
+ * bundlear para el browser.
  */
 
 const CARD_VARIABLES_BY_SOURCE: Record<ImportSource, readonly string[]> = {
@@ -32,8 +33,65 @@ interface CardTemplateRow {
 }
 
 /**
+ * Lee una fila de `quote_card_template_versions` y la valida contra el
+ * catálogo de su origen. Nunca lanza: cualquier fallo (tabla inalcanzable,
+ * fila ausente, otro origen, definición que no valida) se loguea con
+ * `console.error` — ruidoso a propósito, para que un problema real no pase
+ * desapercibido — y devuelve `null`. Desde la etapa 6 (docs/
+ * plantillas-cotizacion.md §10) no hay componente legado al que caer: `null`
+ * significa "no se pudo mostrar la tarjeta", visible como tal en quien llama
+ * (§9.4 lo separa de "cambió el motor").
+ */
+async function fetchAndValidate(
+  supabase: SupabaseClient<Database>,
+  query: PromiseLike<{
+    data: CardTemplateRow | null
+    error: { message: string } | null
+  }>,
+  source: ImportSource,
+  label: string,
+): Promise<QuoteCardDefinition | null> {
+  const { data, error } = await query
+
+  if (error) {
+    console.error(
+      `resolveCardTemplate: no se pudo leer quote_card_template_versions (${label}) —`,
+      error.message,
+    )
+    return null
+  }
+  if (!data) {
+    console.error(`resolveCardTemplate: no existe la plantilla ${label}`)
+    return null
+  }
+  if (data.import_source !== source) {
+    console.error(
+      `resolveCardTemplate: la plantilla ${label} es de "${data.import_source}", se esperaba "${source}"`,
+    )
+    return null
+  }
+
+  const definition = data.definition as QuoteCardDefinition
+  const { errors } = validateCardDefinition(
+    definition,
+    CARD_VARIABLES_BY_SOURCE[source],
+    source,
+  )
+  if (errors.length > 0) {
+    console.error(
+      `resolveCardTemplate: la definición ${label} no valida —`,
+      errors,
+    )
+    return null
+  }
+
+  return definition
+}
+
+/**
  * La definición de plantilla que le corresponde a ESTA cotización — nunca la
- * publicada de hoy — o `null` si hay que caer al componente legado.
+ * publicada de hoy — o `null` si no se pudo resolver (tabla inalcanzable,
+ * definición corrupta): ver `fetchAndValidate`.
  *
  * Fallback en lectura (§6.3): `card_template_version_id` nulo resuelve a la
  * v1 semilla del origen (nunca a la publicada vigente: así una cotización
@@ -41,21 +99,15 @@ interface CardTemplateRow {
  * busca por `id` sin filtrar `status`, a propósito — la versión con la que se
  * emitió una cotización archivada sigue siendo ESA, exactamente como
  * `getFormulaVersionById` con la fórmula.
- *
- * Nunca lanza. Cualquier fallo (tabla vacía/inalcanzable, fila ausente, otro
- * origen, definición que no valida) se loguea con `console.error` — ruidoso a
- * propósito, ver §10 — y devuelve `null`: el llamante cae al componente
- * legado, que sigue vivo hasta la etapa 6.
  */
 export async function resolveCardTemplate(
   supabase: SupabaseClient<Database>,
   quote: { import_source: string; card_template_version_id: string | null },
 ): Promise<QuoteCardDefinition | null> {
   const source = quote.import_source as ImportSource
-  const allowedVariables = CARD_VARIABLES_BY_SOURCE[source]
-  if (!allowedVariables) {
+  if (!CARD_VARIABLES_BY_SOURCE[source]) {
     console.error(
-      `resolveCardTemplate: origen desconocido "${quote.import_source}", cae al componente legado`,
+      `resolveCardTemplate: origen desconocido "${quote.import_source}"`,
     )
     return null
   }
@@ -73,43 +125,33 @@ export async function resolveCardTemplate(
         .eq('version', 1)
         .maybeSingle<CardTemplateRow>()
 
-  const { data, error } = await query
-
-  if (error) {
-    console.error(
-      'resolveCardTemplate: no se pudo leer quote_card_template_versions, cae al componente legado —',
-      error.message,
-    )
-    return null
-  }
-  if (!data) {
-    console.error(
-      `resolveCardTemplate: no existe la plantilla ${quote.card_template_version_id ?? `v1 de ${source}`}, cae al componente legado`,
-    )
-    return null
-  }
-  if (data.import_source !== source) {
-    console.error(
-      `resolveCardTemplate: la plantilla ${quote.card_template_version_id} es de "${data.import_source}", se esperaba "${source}" — cae al componente legado`,
-    )
-    return null
-  }
-
-  const definition = data.definition as QuoteCardDefinition
-  const { errors } = validateCardDefinition(
-    definition,
-    allowedVariables,
+  return fetchAndValidate(
+    supabase,
+    query,
     source,
+    quote.card_template_version_id ?? `v1 de ${source}`,
   )
-  if (errors.length > 0) {
-    console.error(
-      'resolveCardTemplate: la definición no valida, cae al componente legado —',
-      errors,
-    )
-    return null
-  }
+}
 
-  return definition
+/**
+ * La definición PUBLICADA de un origen — para la vista previa del cotizador
+ * mientras se arma una cotización que todavía no existe (no tiene
+ * `card_template_version_id` propio: si se guarda ahora, va a nacer con
+ * esta misma versión, la que escribe `getPublishedCardTemplateVersionId`).
+ * `null` en los mismos casos que `resolveCardTemplate`.
+ */
+export async function resolvePublishedCardTemplate(
+  supabase: SupabaseClient<Database>,
+  source: ImportSource,
+): Promise<QuoteCardDefinition | null> {
+  const query = supabase
+    .from('quote_card_template_versions')
+    .select('definition, import_source')
+    .eq('import_source', source)
+    .eq('status', 'published')
+    .maybeSingle<CardTemplateRow>()
+
+  return fetchAndValidate(supabase, query, source, `publicada de ${source}`)
 }
 
 /**

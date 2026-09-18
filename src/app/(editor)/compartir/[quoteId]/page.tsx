@@ -36,10 +36,10 @@ export default async function CompartirPage({
     notFound()
   }
 
-  // Etapa 4 (docs/plantillas-cotizacion.md §10): la definición de plantilla de
-  // ESTA cotización, resuelta server-side — la única pieza async de
-  // `buildAccordionExportData`. Si falla o no valida, `resolveCardTemplate` ya
-  // logueó por qué y devuelve `null`; el editor sigue viendo la tarjeta legada.
+  // La definición de plantilla de ESTA cotización, resuelta server-side — la
+  // única pieza async de `buildAccordionExportData`. Si falla o no valida,
+  // `resolveCardTemplate` ya logueó por qué y devuelve `null`; el editor
+  // muestra `CardTemplateUnavailable` (docs/plantillas-cotizacion.md §9.4).
   const supabase = await createClient()
   const cardDefinition = await resolveCardTemplate(supabase, quote)
 
@@ -62,7 +62,6 @@ export default async function CompartirPage({
       shareQuote={quote}
       advisorName={profile.full_name}
       exportData={exportData}
-      importSource={quote.import_source}
       templates={templates}
       currentUserId={profile.id}
     />

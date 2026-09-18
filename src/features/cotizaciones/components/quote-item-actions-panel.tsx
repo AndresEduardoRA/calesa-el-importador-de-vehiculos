@@ -218,7 +218,7 @@ function QuoteItemActionsPanelLoaded({
         onClose={() => setShareOpen(false)}
         quote={quote}
         exportData={exportData}
-        exportTemplate={resolveExportTemplate(quote.import_source)}
+        exportTemplate={resolveExportTemplate()}
         titleText={titleText}
         advisor={advisor}
       />

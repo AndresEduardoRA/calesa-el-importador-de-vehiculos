@@ -311,8 +311,9 @@ normal) — sin eso, ambos casos se ven idénticos.
 ## Dependencias
 
 - **`@/features/cotizaciones`** (solo lectura): tipos (`cotizaciones/types`,
-  `usa/lib/export-data`) y `client-quote-result-image` para mostrar la cotización
-  entregada de un vehículo — relación bidireccional de dominio, documentada.
+  `usa/lib/export-data`) y `resolveExportTemplate`/`QuoteCard` para mostrar la
+  cotización entregada de un vehículo — relación bidireccional de dominio,
+  documentada.
   `edit-vehicle-modal.tsx` además **compone** (no consume datos)
   `usa/components/quote/scraped-vehicle-modal` — el modal de edición del
   detalle/drawer es literalmente el mismo `ScrapedVehicleModal` del

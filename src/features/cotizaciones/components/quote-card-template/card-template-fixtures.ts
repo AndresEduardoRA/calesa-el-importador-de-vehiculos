@@ -1,15 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
-import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
-import {
-  buildQuoteExportData,
-  type QuoteBuildParams,
-} from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
-import { ChinaQuoteExportCard } from '@/features/cotizaciones/china/components/quote/client-quote-result-image'
-import { buildChinaExportData } from '@/features/cotizaciones/china/lib/build-quote-china-export-data'
-import { OfficeQuoteExportCard } from '@/features/cotizaciones/office/components/quote/client-quote-result-image'
-import { buildOfficeExportData } from '@/features/cotizaciones/office/lib/build-quote-office-export-data'
+import type { QuoteBuildParams } from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
 import type { CardContext } from '@/features/share/quote-card-definition'
 import { QuoteCard } from './quote-card'
 import { buildUsaCardContext } from '@/features/cotizaciones/lib/card-context/usa'
@@ -19,36 +10,27 @@ import { USA_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates
 import { CHINA_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/china'
 import { OFFICE_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/office'
 
-// Los builders devuelven `XCardContext` (claves obligatorias, para la
-// exhaustividad del catálogo — ver `lib/card-variables/*`), no la bolsa
-// suelta `CardContext` que espera el renderer (interfaces sin índice de
-// firma no son asignables a `Record<string, …>` en TypeScript sin cast).
-// Producción hará esta misma conversión al conectar `resolveExportTemplate`
-// (etapa 4); acá es sólo del lado del test.
+// ─────────────────────────────────────────────────────────────────────────
+// La MISMA matriz de casos de `card-template-parity.test.ts` (docs/
+// plantillas-cotizacion.md §7.2), reutilizada por el golden file (§7.3) y por
+// su generador (`scripts/gen-card-template-golden.ts`). Hasta la etapa 6 cada
+// fixture comparaba `QuoteCard(SEED, context)` contra el HTML de la tarjeta
+// legada correspondiente; con las tres tarjetas legadas borradas, lo único
+// que queda para comparar es el HTML congelado del golden — este módulo
+// produce sólo el lado `QuoteCard`.
+// ─────────────────────────────────────────────────────────────────────────
+
 function asCardContext(ctx: object): CardContext {
   return ctx as CardContext
 }
 
-/**
- * Test de equivalencia (docs/plantillas-cotizacion.md §7.2): igualdad de HTML
- * renderizado, EXACTA, en node, sin jsdom. Compara cada uno de los tres
- * `client-quote-result-image.tsx` (la verdad) contra `QuoteCard(SEED, context)`
- * (el renderer nuevo) con la MISMA cotización de entrada.
- *
- * Regla de oro: si la única diferencia es espacio en blanco colapsable, se
- * corrige el TEXTO DE LA SEMILLA — nunca se afloja esta comparación a HTML
- * normalizado. El caso «primer grupo vacío» de China difiere a propósito
- * (ver el `it` dedicado al final) y se afirma con el valor NUEVO.
- */
+export interface Fixture {
+  label: string
+  html: string
+}
 
 const MODES: ExchangeMode[] = ['official', 'blue', 'unified', 'both']
 const BOOLS = [true, false]
-
-interface Fixture {
-  label: string
-  legacy: string
-  nuevo: string
-}
 
 // ── USA ──────────────────────────────────────────────────────────────────
 
@@ -86,16 +68,13 @@ function usaFixture(
   overrides: Partial<QuoteBuildParams>,
 ): Fixture {
   const params: QuoteBuildParams = { ...USA_BASE, ...overrides }
-  const legacy = renderToStaticMarkup(
-    QuoteExportCard({ data: buildQuoteExportData(params) }),
-  )
-  const nuevo = renderToStaticMarkup(
+  const html = renderToStaticMarkup(
     QuoteCard({
       definition: USA_CARD_TEMPLATE_V1,
       context: asCardContext(buildUsaCardContext(params)),
     }),
   )
-  return { label: `usa: ${label}`, legacy, nuevo }
+  return { label: `usa: ${label}`, html }
 }
 
 function usaFixtures(): Fixture[] {
@@ -138,7 +117,7 @@ function usaFixtures(): Fixture[] {
 
 // ── CHINA ────────────────────────────────────────────────────────────────
 
-const CHINA_FULL_SNAPSHOT: Record<string, unknown> = {
+export const CHINA_FULL_SNAPSHOT: Record<string, unknown> = {
   purchase_china: 8000,
   export_docs: 150,
   transfer: 320,
@@ -155,6 +134,25 @@ const CHINA_FULL_SNAPSHOT: Record<string, unknown> = {
   total_bob: 105984,
 }
 
+export interface ChinaFixtureParams {
+  date: string
+  title: string
+  asesor: string
+  snapshot: Record<string, unknown> | null
+  exchangeMode?: ExchangeMode
+  showBob?: boolean
+  hideCurrency?: boolean
+}
+
+export function chinaCardHtml(params: ChinaFixtureParams): string {
+  return renderToStaticMarkup(
+    QuoteCard({
+      definition: CHINA_CARD_TEMPLATE_V1,
+      context: asCardContext(buildChinaCardContext(params)),
+    }),
+  )
+}
+
 function chinaFixture(
   label: string,
   snapshot: Record<string, unknown> | null,
@@ -164,24 +162,14 @@ function chinaFixture(
     hideCurrency?: boolean
   } = {},
 ): Fixture {
-  const params = {
-    quoteId: 'china-fixture',
+  const params: ChinaFixtureParams = {
     date: 'Sunday, June 07, 2026',
     title: 'MOTO ELECTRICA XYZ',
     asesor: 'Diego Blanco',
     snapshot,
     ...overrides,
   }
-  const legacy = renderToStaticMarkup(
-    ChinaQuoteExportCard({ data: buildChinaExportData(params) }),
-  )
-  const nuevo = renderToStaticMarkup(
-    QuoteCard({
-      definition: CHINA_CARD_TEMPLATE_V1,
-      context: asCardContext(buildChinaCardContext(params)),
-    }),
-  )
-  return { label: `china: ${label}`, legacy, nuevo }
+  return { label: `china: ${label}`, html: chinaCardHtml(params) }
 }
 
 function chinaFixtures(): Fixture[] {
@@ -227,12 +215,25 @@ function chinaFixtures(): Fixture[] {
 
 // ── OFICINA ──────────────────────────────────────────────────────────────
 
+interface OfficeFixtureParams {
+  date: string
+  title: string
+  asesor: string
+  agreedPriceUsd: number
+  discountUsd: number
+  blueDollar: number
+  officialDollar: number
+  totalUsd: number
+  exchangeMode?: ExchangeMode
+  showBob?: boolean
+  hideCurrency?: boolean
+}
+
 function officeFixture(
   label: string,
-  overrides: Partial<Parameters<typeof buildOfficeExportData>[0]> = {},
+  overrides: Partial<OfficeFixtureParams> = {},
 ): Fixture {
-  const params = {
-    quoteId: 'office-fixture',
+  const params: OfficeFixtureParams = {
     date: 'Sunday, June 07, 2026',
     title: '2022 TOYOTA HILUX',
     asesor: 'Diego Blanco',
@@ -243,16 +244,13 @@ function officeFixture(
     totalUsd: 22000,
     ...overrides,
   }
-  const legacy = renderToStaticMarkup(
-    OfficeQuoteExportCard({ data: buildOfficeExportData(params) }),
-  )
-  const nuevo = renderToStaticMarkup(
+  const html = renderToStaticMarkup(
     QuoteCard({
       definition: OFFICE_CARD_TEMPLATE_V1,
       context: asCardContext(buildOfficeCardContext(params)),
     }),
   )
-  return { label: `office: ${label}`, legacy, nuevo }
+  return { label: `office: ${label}`, html }
 }
 
 function officeFixtures(): Fixture[] {
@@ -277,52 +275,6 @@ function officeFixtures(): Fixture[] {
   return fixtures
 }
 
-const FIXTURES = [...usaFixtures(), ...chinaFixtures(), ...officeFixtures()]
-
-describe('card-template-parity: QuoteCard(SEED, context) === tarjeta legada', () => {
-  it.each(FIXTURES)('$label', ({ legacy, nuevo }) => {
-    expect(nuevo).toBe(legacy)
-  })
-
-  it('fija la cantidad de fixtures — que nadie borre un caso sin darse cuenta', () => {
-    expect(FIXTURES.length).toBe(61)
-  })
-
-  it('china: "primer grupo vacío" difiere A PROPÓSITO (docs/plantillas-cotizacion.md §3.3)', () => {
-    // Sin nada en el primer grupo (paralelo · 1er pago), la tarjeta legada
-    // recalcula el color de banda POR POSICIÓN (bandColor/parallelIndexByGroup):
-    // el 2do grupo paralelo pasa a ocupar el índice 0 y se pinta VERDE. La
-    // plantilla nueva fija el color POR GRUPO (`band: 'cream'` en el propio
-    // `segundo-pago`, literal): sigue crema aunque el 1er grupo esté vacío.
-    // Es el cambio de comportamiento que el propio documento declara y acepta
-    // (§3.3) a cambio de que el color de un grupo sea editable sin ambigüedad.
-    const snapshot: Record<string, unknown> = {
-      ...CHINA_FULL_SNAPSHOT,
-      purchase_china: 0,
-      export_docs: 0,
-      transfer: 0,
-    }
-    const params = {
-      quoteId: 'china-empty-first-group',
-      date: 'Sunday, June 07, 2026',
-      title: 'MOTO ELECTRICA XYZ',
-      asesor: 'Diego Blanco',
-      snapshot,
-    }
-    const legacy = renderToStaticMarkup(
-      ChinaQuoteExportCard({ data: buildChinaExportData(params) }),
-    )
-    const nuevo = renderToStaticMarkup(
-      QuoteCard({
-        definition: CHINA_CARD_TEMPLATE_V1,
-        context: asCardContext(buildChinaCardContext(params)),
-      }),
-    )
-
-    expect(nuevo).not.toBe(legacy)
-    // Legado: el 2do grupo paralelo se vuelve "índice 0" ⇒ banda verde (#92D050).
-    expect(legacy).toContain('background:#92D050')
-    // Nuevo: el 2do grupo mantiene su banda literal, crema (#FCE4D6).
-    expect(nuevo).toContain('background:#FCE4D6')
-  })
-})
+export function buildCardTemplateFixtures(): Fixture[] {
+  return [...usaFixtures(), ...chinaFixtures(), ...officeFixtures()]
+}

@@ -92,7 +92,7 @@ cotizaciones/
 └── office/                      # subdominio Oficina (venta en plaza)
     ├── actions.ts               #   saveOfficeQuote, updateOfficeQuote
     ├── components/quote/        #   index (wizard) + catalog-tab/catalog-picker-list/
-    │                            #   office-catalog-card (calco China) + client-quote-result-image
+    │                            #   office-catalog-card (calco China)
     ├── hooks/use-office-quote.ts
     ├── lib/                     #   build-quote-office(.export-data)
     └── types.ts                 #   OfficePrefill, OfficeState
@@ -220,7 +220,8 @@ que `buildOfficePrefillParams` las lee directo de la fila. La regla de `kind` e
   según el modo.
 - **`usa/components/quote/index.tsx` · `china/components/quote/index.tsx`** —
   los dos wizards; dueños del estado del formulario, orquestan secciones/modales
-  y el resultado exportable (`client-quote-result-image.tsx`).
+  y la vista previa de la tarjeta exportable (`QuoteCard`, el renderer único —
+  docs/plantillas-cotizacion.md §5).
 - **`usa/components/quote/vehicle-section/`** — búsqueda/scraping del vehículo
   de subasta, sobre `scraping-store`. El panel de estado muestra **una sola
   situación a la vez** (una frase de qué pasó y como mucho dos acciones, una
@@ -252,9 +253,10 @@ que `buildOfficePrefillParams` las lee directo de la fila. La regla de `kind` e
 
 - **`@/features/share`** (solo lectura): `ShareModal`, `ShareEditor`,
   `QuoteAppraisalButton`, tipos `ShareableQuote`/`QuoteExportData`/`EditorQuote`.
-  La dirección es siempre `cotizaciones → share`: las tarjetas de export
-  (`QuoteExportCard`, `ChinaQuoteExportCard`, `OfficeQuoteExportCard`) viven aquí
-  y entran allá **inyectadas por props**, resueltas por `resolveExportTemplate`.
+  La dirección es siempre `cotizaciones → share`: el renderer único de la
+  tarjeta de export (`quote-card-template/quote-card.tsx#QuoteCard`, docs/
+  plantillas-cotizacion.md §5) vive aquí y entra allá **inyectado por props**,
+  resuelto por `resolveExportTemplate`.
   `cotizaciones/lib/quote-appraisal.ts` **implementa** el contrato de tipo
   `QuoteAppraisalData` **definido en** `share/lib/quote-appraisal.ts` (productor
   aquí, definidor de tipo/render en `share`) — dos archivos homónimos a

@@ -31,14 +31,14 @@ const FONT_SIZE_MAX = 28
 const FONT_WEIGHTS = [400, 700, 800, 900] as const
 const MAX_ITEM_ROWS_SOFT = 40
 const MAX_CELL_TEXT_SOFT = 200
-// Nota: acepta 3 O 6 dígitos, más laxo que `validate_quote_card_definition`
-// (que exige exactamente 6 — ver §9.2). La semilla v1 usa `#111` (3 dígitos)
-// para reproducir bit a bit el `color: '#111'` literal de las tres tarjetas
-// legadas; la migración ya commiteada usa `#111111` para el mismo token. Es
-// una divergencia de bytes entre las dos capas, verificada e inocua (`#111`
-// es la notación corta de `#111111`, mismo color pintado) — ver docs/
-// plantillas-cotizacion.md §7.2, cerrada ahí, no pendiente.
-const HEX_COLOR_RE = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/
+// Exactamente 6 dígitos, igual que `validate_quote_card_definition` (§9.2).
+// Hasta la etapa 6 esto aceptaba también 3 dígitos, para reproducir bit a bit
+// el `color: '#111'` literal de las tres tarjetas legadas en la semilla TS
+// (que la migración/el seed SQL ya escribían `#111111`). Con las tres
+// tarjetas legadas borradas (§7.3) la paridad byte a byte dejó de importar, y
+// la semilla TS se normalizó a `#111111` — ver docs/plantillas-cotizacion.md
+// §7.2.
+const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/
 
 export function validateCardDefinition(
   definition: QuoteCardDefinition,

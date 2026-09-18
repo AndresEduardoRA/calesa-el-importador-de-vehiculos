@@ -23,7 +23,6 @@ export function QuoteShareEditor({
   shareQuote,
   advisorName,
   exportData,
-  importSource,
   templates,
   currentUserId,
 }: {
@@ -31,7 +30,6 @@ export function QuoteShareEditor({
   shareQuote: ShareableQuote
   advisorName: string | null
   exportData: QuoteExportData
-  importSource: string
   templates: ShareTemplate[]
   currentUserId: string
 }) {
@@ -41,7 +39,7 @@ export function QuoteShareEditor({
       shareQuote={shareQuote}
       advisorName={advisorName}
       exportData={exportData}
-      exportTemplate={resolveExportTemplate(importSource)}
+      exportTemplate={resolveExportTemplate()}
       templates={templates}
       currentUserId={currentUserId}
     />

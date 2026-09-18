@@ -30,7 +30,12 @@ import { CatalogTab } from '@/features/cotizaciones/office/components/quote/cata
 import { OfficeVehicleModal } from '@/features/catalogo/components/office-vehicle-modal'
 import { fetchOfficeVehicleCardById } from '@/features/catalogo/queries/office-vehicles.client'
 import { fetchOfficeVehicleForEdit } from '@/features/catalogo/queries/office-vehicle-edit.client'
-import { OfficeQuoteExportCard } from '@/features/cotizaciones/office/components/quote/client-quote-result-image'
+import {
+  CardTemplateUnavailable,
+  QuoteCard,
+} from '@/features/cotizaciones/components/quote-card-template'
+import { usePublishedCardTemplate } from '@/features/cotizaciones/hooks/use-resolved-card-template'
+import type { CardContext } from '@/features/share/quote-card-definition'
 import { useOfficeQuote } from '@/features/cotizaciones/office/hooks/use-office-quote'
 import { getDeliveredQuoteForOfficeVehicle } from '@/features/cotizaciones/office/actions'
 import type { AppSettings, OfficeVehicle } from '@/types/database'
@@ -88,6 +93,10 @@ export function OfficeQuote({
   const effExchangeMode: ExchangeMode = live ? 'blue' : exchangeMode
   const effShowBob = live ? false : showBob
 
+  // Plantilla publicada de Oficina, para la vista previa de una cotización
+  // que todavía no existe — ver `usePublishedCardTemplate`.
+  const previewCardTemplate = usePublishedCardTemplate('office')
+
   const {
     defaults,
     state,
@@ -103,7 +112,7 @@ export function OfficeQuote({
     saving,
     saveError,
     handleSave,
-    exportData,
+    cardContext,
     logoBase64,
   } = useOfficeQuote({
     settings,
@@ -400,9 +409,15 @@ export function OfficeQuote({
         size="xl"
       >
         <div className="overflow-x-auto">
-          <OfficeQuoteExportCard
-            data={{ ...exportData, logoUrl: logoBase64 }}
-          />
+          {previewCardTemplate ? (
+            <QuoteCard
+              definition={previewCardTemplate}
+              context={cardContext as unknown as CardContext}
+              logoUrl={logoBase64}
+            />
+          ) : (
+            <CardTemplateUnavailable />
+          )}
         </div>
       </Modal>
     </div>

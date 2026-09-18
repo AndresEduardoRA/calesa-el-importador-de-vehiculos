@@ -532,7 +532,7 @@ export function QuoteCard({
           onClose={() => setShareOpen(false)}
           quote={quote}
           exportData={exportData}
-          exportTemplate={resolveExportTemplate(quote.import_source)}
+          exportTemplate={resolveExportTemplate()}
           titleText={identity.title ?? undefined}
           advisor={advisor}
         />

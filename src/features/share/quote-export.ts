@@ -87,13 +87,12 @@ export type QuoteExportData = {
   /** Modo Live: oculta los símbolos de moneda ($/Bs), conservando el número. */
   hideCurrency?: boolean | undefined
   /**
-   * Etapa 4 (docs/plantillas-cotizacion.md §10): plantilla versionada ya
-   * resuelta, para el renderer único `QuoteCard`. `undefined` = todavía no se
-   * intentó resolver (o quien arma `QuoteExportData` no está en el camino
-   * nuevo); `null` = se intentó y no se pudo (tabla vacía/inalcanzable o
+   * Plantilla versionada ya resuelta (docs/plantillas-cotizacion.md §10),
+   * para el renderer único `QuoteCard`. `undefined` = todavía no se intentó
+   * resolver; `null` = se intentó y no se pudo (tabla vacía/inalcanzable o
    * definición inválida — `resolveCardTemplate` ya lo logueó). En los dos
-   * casos `resolveExportTemplate` cae al componente legado — es el fallback
-   * temporal de la etapa 4, con fecha de vencimiento en la etapa 6.
+   * casos `resolveExportTemplate` muestra `CardTemplateUnavailable` (§9.4):
+   * no hay componente legado al que caer.
    */
   cardDefinition?: QuoteCardDefinition | null | undefined
   /** Bolsa plana de variables para `cardDefinition` (§4). Sólo tiene sentido

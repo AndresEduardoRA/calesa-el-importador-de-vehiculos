@@ -14,10 +14,9 @@ import { formatAdvisorName } from '@/features/cotizaciones/utils'
  * `deconsolidation` ni `land_transport` en su snapshot, y el contrato (§4.3)
  * exige distinguir "ausente" de "vale 0" — lo que un campo `number` requerido
  * no puede expresar. `total_usd`/`total_bob`/`total_usd_display` SÍ quedan
- * obligatorios: la tarjeta legada los muestra siempre (vía `snapNum`, que
- * folds ausente→0), así que si folden acá también nunca se ve una fila
- * «—» que hoy no exista — ver `card-template-parity.test.ts`, caso
- * `china_snapshot = null`.
+ * obligatorios: la tarjeta siempre los muestra (vía `snapNum`, que folds
+ * ausente→0), así que si folden acá también nunca se ve una fila «—» que hoy
+ * no exista — ver `card-template-fixtures.ts`, caso `china_snapshot = null`.
  */
 export interface ChinaCardContext {
   date: string
