@@ -5,19 +5,21 @@ import type { QuoteExportData, QuoteGroup } from '@/features/share/quote-export'
 // Tarjeta exportable para cotizaciones CHINA.
 // Diseño "bandas por grupo": cada grupo de pago pinta toda su fila
 // (etiqueta + valor + descripción + cambio + plazo) de un mismo color.
-//   · 1er grupo paralelo  → gris  (#D8D8D8)
-//   · 2do grupo paralelo  → azul  (#6FA8DC)
-//   · grupo oficial       → dorado(#E7B717)  + muestra el TC al lado
+//   · 1er grupo paralelo  → verde         (#92D050)
+//   · 2do grupo paralelo  → crema/durazno (#FCE4D6)
+//   · grupo oficial       → dorado        (#E7B717) — misma columna de
+//     cambio fusionada (colSpan 2) que los grupos paralelos, sin un valor
+//     numérico de TC aparte.
 // Cabeceras: título azul marino, "Tipo $ Cambio" rojo, "Plazos Pagos" amarillo.
 // Reutiliza el contrato de datos (`QuoteExportData`).
 // ─────────────────────────────────────────────────────────────────────────
 
 // ── Paleta ────────────────────────────────────────────────────────────────
-const NAVY = '#17365D' // título del vehículo
+const NAVY = '#17365D' // título del vehículo / fila de total / nota total
 const RED = '#C00000' // cabecera "Tipo $ Cambio" / nota inferior
-const YELLOW = '#FFFF00' // cabecera "Plazos Pagos" / total dólares
-const GRAY = '#D8D8D8' // 1er grupo paralelo / nota total
-const BLUE = '#6FA8DC' // 2do grupo paralelo
+const YELLOW = '#FFFF00' // cabecera "Plazos Pagos" / monto del total dólares
+const GREEN = '#92D050' // 1er grupo paralelo
+const CREAM = '#FCE4D6' // 2do grupo paralelo
 const GOLD = '#E7B717' // grupo oficial
 const MAROON = '#953734' // total bolivianos
 const GRID = '#1a1a1a'
@@ -30,14 +32,9 @@ const COLS = [325, 113, 309, 72, 50, 91]
 
 // ── Formato de números ──────────────────────────────────────────────────
 const n = (v: number) => Math.round(v).toLocaleString('en-US')
-const fmtRate = (v: number) =>
-  v.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })
 
 // ── Color de banda de un grupo ───────────────────────────────────────────
-// El grupo oficial siempre es dorado; los paralelos alternan gris → azul.
+// El grupo oficial siempre es dorado; los paralelos van verde → crema.
 function bandColor(
   accent: QuoteGroup['accent'],
   parallelIndex: number,
@@ -45,7 +42,7 @@ function bandColor(
   if (accent === 'official') {
     return GOLD
   }
-  return parallelIndex === 0 ? GRAY : BLUE
+  return parallelIndex === 0 ? GREEN : CREAM
 }
 
 // ── Estilos de celda ────────────────────────────────────────────────────
@@ -156,8 +153,8 @@ function plazoCellStyle(band: string): CSSProperties {
 // Totales / notas ──────────────────────────────────────────────────────────
 const totalLabelCell: CSSProperties = {
   ...base,
-  background: YELLOW,
-  color: '#111',
+  background: NAVY,
+  color: '#ffffff',
   fontSize: 18,
   fontWeight: 900,
   textAlign: 'left',
@@ -166,8 +163,8 @@ const totalLabelCell: CSSProperties = {
 
 const totalValueCell: CSSProperties = {
   ...base,
-  background: YELLOW,
-  color: '#111',
+  background: NAVY,
+  color: YELLOW,
   fontSize: 18,
   fontWeight: 900,
   textAlign: 'center',
@@ -176,8 +173,8 @@ const totalValueCell: CSSProperties = {
 
 const totalNoteCell: CSSProperties = {
   ...base,
-  background: GRAY,
-  color: '#111',
+  background: NAVY,
+  color: '#ffffff',
   fontSize: 14,
   fontWeight: 800,
   textAlign: 'center',
@@ -241,7 +238,7 @@ export function ChinaQuoteExportCard({ data: d }: { data: QuoteExportData }) {
   const fmtItem = (v: number) => (hide ? n(v) : `${n(v)} $`)
   const fmtUsd = (v: number) => (hide ? n(v) : `$${n(v)}`)
   const fmtBob = (v: number) => (hide ? n(v) : `Bs${n(v)}`)
-  // Índice de grupo paralelo (para alternar gris → azul), precalculado por
+  // Índice de grupo paralelo (para alternar verde → crema), precalculado por
   // posición ya que los grupos oficiales no cuentan.
   const parallelIndexByGroup = d.groups.reduce<{
     indices: number[]
@@ -319,33 +316,20 @@ export function ChinaQuoteExportCard({ data: d }: { data: QuoteExportData }) {
               <td style={labelCellStyle(band)}>{it.label}</td>
               <td style={valueCellStyle(band)}>{fmtItem(it.value)}</td>
               <td style={descCellStyle(band)}>{it.description}</td>
-              {ii === 0 &&
-                (isOfficial ? (
-                  <>
-                    <td rowSpan={g.items.length} style={exchangeCell(band)}>
-                      {g.tipoCambio}
-                    </td>
-                    <td rowSpan={g.items.length} style={exchangeCell(band)}>
-                      {fmtRate(g.rate)}
-                    </td>
-                    <td rowSpan={g.items.length} style={plazoCellStyle(band)}>
-                      {g.plazo}
-                    </td>
-                  </>
-                ) : (
-                  <>
-                    <td
-                      rowSpan={g.items.length}
-                      colSpan={2}
-                      style={exchangeCell(band)}
-                    >
-                      {g.tipoCambio}
-                    </td>
-                    <td rowSpan={g.items.length} style={plazoCellStyle(band)}>
-                      {g.plazo}
-                    </td>
-                  </>
-                ))}
+              {ii === 0 && (
+                <>
+                  <td
+                    rowSpan={g.items.length}
+                    colSpan={2}
+                    style={exchangeCell(band)}
+                  >
+                    {g.tipoCambio}
+                  </td>
+                  <td rowSpan={g.items.length} style={plazoCellStyle(band)}>
+                    {g.plazo}
+                  </td>
+                </>
+              )}
             </tr>
           ))
         })}
@@ -355,7 +339,7 @@ export function ChinaQuoteExportCard({ data: d }: { data: QuoteExportData }) {
           const mode = d.exchangeMode ?? 'both'
           const showOfficial = mode === 'official'
           const showBob = d.showBob ?? true
-          const usdLabel = showOfficial ? 'TOTAL DÓLARES:' : 'TOTAL DÓLARES:'
+          const usdLabel = 'TOTAL APROX. DÓLARES AMERICANOS:'
           const usdValue = showOfficial
             ? fmtUsd(d.totalUsdOfficial ?? d.totalUsd)
             : fmtUsd(d.totalUsd)

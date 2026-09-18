@@ -13,9 +13,10 @@ import { chinaNominalTotalUsd } from './build-quote-china'
  * No recalcula: usa los valores guardados (valor histórico).
  *
  * Estructura espejo de la tarjeta de referencia (3 grupos de pago):
- *   1) Paralelo · "1er pago"  → Compra, Documentos exportación, Transferencia
- *   2) Paralelo · "2do pago"  → Costos de importación (grúa + transp. + com. + ingreso)
- *   3) Oficial  · póliza      → Nacionalización (muestra el TC oficial)
+ *   1) Paralelo    · "1er pago" → Compra, Documentos exportación, Transferencia
+ *   2) Paralelo    · "2do pago" → Grúa, Transp. marítimo, Desconsolidación,
+ *                                 Transp. terrestre, Comisión, Doc. de ingreso
+ *   3) Oficial/Flex · póliza    → Nacionalización (muestra el TC oficial)
  */
 export function buildChinaExportData(params: {
   quoteId: string
@@ -44,7 +45,9 @@ export function buildChinaExportData(params: {
     {
       label: 'DOCUMENTOS DE EXPORTACIÓN',
       value: snapNum(s, 'export_docs'),
-      description: 'Documentos de exportación China',
+      // Typo tal cual la imagen de referencia que aprobó el cliente
+      // ("exportacion", sin tilde) — ver docstring de `importItems`.
+      description: 'Documentos de exportacion China',
     },
     {
       label: 'TRANSFERENCIA A CHINA',
@@ -53,24 +56,43 @@ export function buildChinaExportData(params: {
     },
   ].filter((it) => it.value > 0)
 
-  // ── Grupo 2 (paralelo · 2do pago): costos de importación agrupados ──────
-  const importTotal =
-    snapNum(s, 'crane') +
-    snapNum(s, 'transport') +
-    snapNum(s, 'logistics_commission') +
-    snapNum(s, 'entry_docs')
-
-  const importItems: QuoteLineItem[] =
-    importTotal > 0
-      ? [
-          {
-            label: 'COSTOS DE IMPORTACIÓN',
-            value: importTotal,
-            description:
-              'costo de importación China, Grúa, Transp. comisión y DOC de ingreso',
-          },
-        ]
-      : []
+  // ── Grupo 2 (paralelo · 2do pago): desagregado, un ítem por componente ──
+  // Textos TAL CUAL los de la imagen de referencia que aprobó el cliente
+  // (typos incluidos: "exportacion", "logistica" en otros labels de esta
+  // misma tarjeta) — pasan a ser editables desde configuración en un prompt
+  // aparte, no acá.
+  const importItems: QuoteLineItem[] = [
+    {
+      label: 'GRUA',
+      value: snapNum(s, 'crane'),
+      description: 'Traslado al puerto (China)',
+    },
+    {
+      label: 'TRANSPORTE MARITIMO',
+      value: snapNum(s, 'transport'),
+      description: 'CHINA / CHILE - IQUIQUE',
+    },
+    {
+      label: 'DESCONSOLIDACION',
+      value: snapNum(s, 'deconsolidation'),
+      description: 'Cargos de manipuleo / Contenedor',
+    },
+    {
+      label: 'TRANSPORTE TERRESTRE',
+      value: snapNum(s, 'land_transport'),
+      description: 'CHILE - IQUIQUE / BOLIVIA - CBBA',
+    },
+    {
+      label: 'COMISION',
+      value: snapNum(s, 'logistics_commission'),
+      description: 'Servicio de logistica',
+    },
+    {
+      label: 'DOCUMENTOS DE INGRESO',
+      value: snapNum(s, 'entry_docs'),
+      description: 'Facturas y documento de ingreso',
+    },
+  ].filter((it) => it.value > 0)
 
   // ── Grupo 3 (oficial · póliza) ─────────────────────────────────────────
   const policyUsd = snapNum(s, 'policy_usd')
@@ -114,9 +136,9 @@ export function buildChinaExportData(params: {
       ? [
           {
             items: policyItems,
-            tipoCambio: 'Oficial',
+            tipoCambio: 'Oficial/Flex',
             rate: tcOficial,
-            plazo: '3½ a 4 meses',
+            plazo: '4 meses',
             accent: 'official' as const,
             defaultValueAccent: 'green' as const,
           },

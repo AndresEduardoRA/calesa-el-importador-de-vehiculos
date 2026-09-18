@@ -7,6 +7,7 @@ import {
   resolveNewChinaComponents,
   type ChinaInputs,
 } from './build-quote-china'
+import { buildChinaExportData } from './build-quote-china-export-data'
 
 /**
  * Acotado a `chinaQuoteRow` — no una caracterización completa de
@@ -184,5 +185,102 @@ describe('computeChinaQuote — desconsolidación y transporte terrestre', () =>
     })
     expect(computed.snapshot.deconsolidation).toBe(0)
     expect(computed.snapshot.land_transport).toBe(0)
+  })
+})
+
+describe('buildChinaExportData — tarjeta del cliente, desagregada', () => {
+  // Con BASE_INPUTS los diez componentes son > 0: 3 (grupo 1) + 6 (grupo 2) +
+  // 1 (póliza) = 10 filas, en los tres grupos.
+  const computed = computeChinaQuote(BASE_INPUTS)
+  const data = buildChinaExportData({
+    quoteId: 'q1',
+    date: '17 de septiembre de 2026',
+    title: 'BYD SONG PLUS',
+    asesor: 'Miguel Torrez',
+    snapshot: computed.snapshot as unknown as Record<string, unknown>,
+  })
+
+  it('tiene tres grupos, con el tipoCambio/plazo esperado de cada uno', () => {
+    expect(data.groups).toHaveLength(3)
+    expect(data.groups[0]).toMatchObject({
+      tipoCambio: 'Paralelo',
+      plazo: '1er pago',
+    })
+    expect(data.groups[1]).toMatchObject({
+      tipoCambio: 'Paralelo',
+      plazo: '2do pago',
+    })
+    expect(data.groups[2]).toMatchObject({
+      tipoCambio: 'Oficial/Flex',
+      plazo: '4 meses',
+    })
+  })
+
+  it('grupo 1 (1er pago): compra, documentos de exportación y transferencia, con sus labels y descripciones TAL CUAL la imagen aprobada', () => {
+    expect(
+      data.groups[0]?.items.map((it) => [it.label, it.description]),
+    ).toEqual([
+      ['COMPRA EN CHINA', 'Precio de compra en China'],
+      ['DOCUMENTOS DE EXPORTACIÓN', 'Documentos de exportacion China'],
+      ['TRANSFERENCIA A CHINA', 'Comisión + 4% (transferencia a China)'],
+    ])
+  })
+
+  it('grupo 2 (2do pago): las seis filas desagregadas, con sus labels y descripciones TAL CUAL la imagen aprobada (typos incluidos)', () => {
+    expect(
+      data.groups[1]?.items.map((it) => [it.label, it.description]),
+    ).toEqual([
+      ['GRUA', 'Traslado al puerto (China)'],
+      ['TRANSPORTE MARITIMO', 'CHINA / CHILE - IQUIQUE'],
+      ['DESCONSOLIDACION', 'Cargos de manipuleo / Contenedor'],
+      ['TRANSPORTE TERRESTRE', 'CHILE - IQUIQUE / BOLIVIA - CBBA'],
+      ['COMISION', 'Servicio de logistica'],
+      ['DOCUMENTOS DE INGRESO', 'Facturas y documento de ingreso'],
+    ])
+  })
+
+  it('grupo 3 (póliza): una sola fila', () => {
+    expect(data.groups[2]?.items).toEqual([
+      {
+        label: 'PÓLIZA',
+        value: computed.snapshot.policy_usd,
+        description: 'Costo de la Póliza y gastos aduaneros',
+      },
+    ])
+  })
+
+  it('un snapshot viejo sin deconsolidation/land_transport deja el grupo 2 en cuatro filas, sin huecos ni ceros', () => {
+    // Snapshot de antes de que existieran estos dos componentes: no lleva
+    // las claves (ni en 0 — directamente ausentes, como escribe el motor
+    // viejo).
+    const oldSnapshot = {
+      purchase_china: 10000,
+      export_docs: 200,
+      transfer: 510,
+      crane: 300,
+      transport: 400,
+      logistics_commission: 500,
+      entry_docs: 100,
+      policy_usd: 1000,
+      tc_paralelo: 12.6,
+      tc_oficial: 12.26,
+      total_usd: 12000,
+      total_bob: 151200,
+    }
+    const oldData = buildChinaExportData({
+      quoteId: 'q-old',
+      date: '1 de enero de 2026',
+      title: 'BYD F3 (viejo)',
+      asesor: 'Miguel Torrez',
+      snapshot: oldSnapshot,
+    })
+
+    expect(oldData.groups[1]?.items).toHaveLength(4)
+    expect(oldData.groups[1]?.items.map((it) => it.label)).toEqual([
+      'GRUA',
+      'TRANSPORTE MARITIMO',
+      'COMISION',
+      'DOCUMENTOS DE INGRESO',
+    ])
   })
 })

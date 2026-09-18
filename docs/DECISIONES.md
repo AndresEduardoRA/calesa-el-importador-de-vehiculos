@@ -4604,3 +4604,38 @@ enviarle, aunque el webhook corriera— y quedó acotada, no cerrada, en el
 diagnóstico. Lo que sí quedó medido es que **no** es `NEXT_PUBLIC_ENABLE_SW`
 (está en `'true'` en el build de producción, verificado en el JavaScript
 servido) ni la RLS de la tabla.
+
+## 2026-09-17 — Backfill de `quote_formula_versions` a filas `archived`: no solo `published`/`draft`
+
+Al agregar `quote_china_deconsolidation`/`quote_china_land_transport` a
+`CHINA_FORMULA_KEYS` (constantes nuevas de la fórmula China, migración
+`20260917150000`), el plan original era backfillear el `params` jsonb sólo de
+la fila **publicada** y de un eventual **borrador** abierto de China — las dos
+que un admin puede tener activas. La migración terminó backfillenado **las
+tres condiciones** (`published`, `draft` y `archived`).
+
+**Por qué**: `readFormulaParams` (`quote-formula.ts`) exige que `params` traiga
+el set EXACTO de `CHINA_FORMULA_KEYS` — ni una clave de menos — y devuelve
+`null` si falta una sola. Toda fila `archived` de China, escrita antes de esta
+migración, no tiene las dos claves nuevas. Sin backfillearlas también,
+`getFormulaVersionById` (usado al abrir `/cotizaciones/[id]/editar` de una
+china vieja) devuelve `null` para esa versión archivada, y
+`new-quote-switcher.tsx` cae al fallback `editFormula ?? formulas[source]`: la
+cotización se re-liga a la fórmula **publicada de hoy**, perdiendo el vínculo
+histórico a la versión con la que en realidad se calculó, solo por abrir el
+formulario de edición (aunque sea para corregir un título).
+
+**Consecuencia asumida**: el historial de una versión archivada de China
+ahora muestra `900`/`600` para estas dos claves, un valor que ninguna
+cotización de esa época realmente usó ni cobró — son un relleno estructural,
+no un dato histórico real. Se acepta porque:
+
+- No mueve ningún total: una cotización ya emitida lee su propio
+  `china_snapshot.constants_used`, nunca `quote_formula_versions.params`.
+- El camino de "editar/recotizar" que sí podría filtrar ese 900/600 hacia una
+  cotización vieja está cortado aparte: `resolveNewChinaComponents`
+  (`build-quote-china.ts`) fuerza estas dos claves a `0` — no al default
+  global— cuando la cotización de origen no las trae en su
+  `constants_used`. El backfill de `params` y el fallback de
+  `resolveNewChinaComponents` resuelven problemas distintos (uno de
+  parseo/vínculo histórico, el otro de totales) y hace falta tener los dos.
