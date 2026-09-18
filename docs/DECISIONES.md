@@ -4988,3 +4988,57 @@ public.trash_purge_due()`, fase B con la lógica real de `gc.ts` contra la
   barrido en cero, y el objeto compartido seguía ahí.
 - **Etapa 8** (`trash_bulk_candidates` + la UI de borrado por lotes) queda
   para después.
+
+## 2026-09-18 — Papelera, etapa 8: candidatos automáticos de borrado por lotes (cierra la papelera)
+
+`20260918170000_papelera_bulk_candidates.sql`: `trash_bulk_candidates(p_origin)`,
+sólo lectura, con los criterios de `docs/papelera-vehiculos.md` §9 (USA
+U1..U8, China C1..C6, Oficina O1..O6). Es la última etapa: produce
+**candidatos**, nunca borra — el borrado real sigue yendo por
+`trash_vehicles(roots, 'bulk', …)`, que ya sabía recibir `kind='bulk'` desde
+la etapa 5 y no cambió una línea acá.
+
+- **Un dato faltante nunca habilita, ni en la config.** Cada criterio exige
+  evidencia positiva de abandono; un `NULL` (a un vehículo se le olvidó
+  cargar `auction_end_at`) lo deja afuera. Esto también aplica a la
+  configuración, no sólo a la fila: U3 ("nunca entró a una fase de
+  logística, y la actual es anterior a la primera fase o es final") necesita
+  saber cuál es la primera fase de logística por `sort_order`; si nadie
+  configuró ninguna, el criterio no inventa un umbral — sólo queda la rama
+  `is_final`, que es la lectura conservadora.
+- **§7 manda, sin excepción, aplicado en una sola pasada.** En vez de confiar
+  en que los ocho/seis criterios numéricos ya cubren todo lo que §7
+  bloquearía o advertiría (casi lo hacen, pero "casi" no alcanza para una
+  función que propone borrado masivo), se llama a `_trash_preview` —la misma
+  fuente que usa `trash_vehicles`— sobre TODO lo que matcheó los criterios de
+  §9, una sola vez, y se descarta cualquier candidato con un bloqueo o una
+  advertencia. Es cinturón y tirantes barato: si algún día un criterio
+  numérico se afloja sin darse cuenta de que dejaba pasar una excepción de
+  §7, este filtro lo tapa igual.
+- **Los márgenes son constantes declaradas al principio de la función, no
+  desparramadas en el `WHERE`.** Viajan en la clave `margins` de la salida
+  para que la UI los muestre tal cual — "¿por qué no me propone éste?" se
+  contesta mirando la pantalla, no leyendo la migración.
+- **Tope de 200, aplicado DESPUÉS del filtro de §7.** "Más de 200 candidatos"
+  cuenta candidatos de verdad, no matches numéricos que después se iban a
+  descartar por una advertencia.
+- **Probado criterio por criterio.** `test/sql-parity/trash-bulk-candidates-probe.ts`
+  fabrica, por cada uno de los 20 criterios (8 USA + 6 China + 6 Oficina), un
+  vehículo que cumple TODOS los demás y sólo rompe ESE, dentro de un
+  `BEGIN … ROLLBACK`: es el caso que importa, porque un `OR` mal puesto en
+  cualquiera de esos `AND` propone inventario vivo para el borrado. Además:
+  `auction_end_at NULL` (el miedo concreto del diseño), lo restaurado hace
+  menos de 90 días, 206 candidatos reales cortados en 200, un candidato que
+  otro usuario se lleva a la papelera entre que se arma la lista y se
+  confirma el lote (no rompe nada: `trash_vehicles` con `kind='bulk'` ya lo
+  excluye en silencio, comportamiento de la etapa 5 sin tocar), y el rechazo
+  a un asesor (§10, sólo admin/owner).
+- **UI**: `components/trash/bulk-candidates-section.tsx` en
+  `/vehiculos/papelera` (sólo admin/owner): selector de origen, lista con el
+  motivo de cada candidato y checkboxes tildados por defecto, confirmación en
+  un solo lote (`sendToTrash(roots, { kind: 'bulk' })`). Probado a mano contra
+  la base local: candidatos sembrados a propósito en Oficina, mandados como
+  un lote de tres, y restaurados los tres con una sola acción.
+
+Con esto cierra `docs/papelera-vehiculos.md` completa: las ocho etapas de
+§11 están implementadas.

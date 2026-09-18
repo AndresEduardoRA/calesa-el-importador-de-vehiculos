@@ -502,6 +502,42 @@ migración trae la consulta para medir qué se llevaría la primera corrida y el
   apagados); `test/storage-gc/trash-storage-gc.test.ts` hace lo propio con la
   fase B (corrida que muere por la mitad, objeto ya borrado, API caída).
 
+### Borrado por lotes (etapa 8) — la última
+
+`20260918170000_papelera_bulk_candidates.sql`: `trash_bulk_candidates(p_origin)`,
+sólo lectura, con los criterios de §9 (USA U1..U8, China C1..C6, Oficina
+O1..O6, todos a la vez por origen). Produce **candidatos**, nunca borra: el
+borrado real sigue yendo por `trash_vehicles(roots, 'bulk', …)`, que ya sabía
+recibir `kind='bulk'` desde la etapa 5.
+
+- **Un dato faltante nunca habilita.** Cada criterio es "hay evidencia de
+  abandono" (ej. `auction_end_at < now() - 45 días`), nunca "no hay evidencia
+  de vida": un `NULL` (a `auction_end_at` se le olvidó cargar la fecha) deja
+  al vehículo afuera, no lo hace candidato por descarte.
+- **§7 manda, sin opción de forzarlo.** Después de aplicar los criterios
+  numéricos, se llama a `_trash_preview` (la misma función que usa
+  `trash_vehicles`) sobre todo lo que matcheó, en una sola pasada: cualquier
+  bloqueo o advertencia lo saca de la lista de candidatos. La UI no puede
+  "tildarlo igual".
+- **Excluye lo restaurado en los últimos 90 días**, leído del `summary` de
+  `trash_batches` (no hay columna propia: la raíz restaurada no guarda
+  memoria de haber pasado por la papelera).
+- **Tope de 200 por lote**, aplicado después del filtro de §7; `truncated` en
+  la salida avisa cuando hay más.
+- **Los márgenes son constantes al principio de la función y viajan en
+  `margins`**: la UI los muestra tal cual, sin duplicarlos — "¿por qué no me
+  propone éste?" se contesta mirando la pantalla.
+- **Pantalla**: `components/trash/bulk-candidates-section.tsx` en
+  `/vehiculos/papelera` (sólo admin/owner, §10): selector de origen, lista de
+  candidatos con motivo y checkboxes (todos tildados por defecto), y un botón
+  que manda todo lo seleccionado en un solo lote.
+- **Red**: `test/sql-parity/trash-bulk-candidates-probe.ts` fabrica, por cada
+  criterio de cada origen, un vehículo que cumple TODOS menos ESE (el caso que
+  importa: un `OR` mal puesto en un criterio propondría inventario vivo), más
+  el caso de `auction_end_at NULL`, lo restaurado reciente, la truncación en
+  200, un candidato que otro usuario se lleva entre que se arma la lista y se
+  confirma, y el rechazo a un asesor.
+
 ## Puntos de extensión
 
 - **Nuevo campo del vehículo**: columna en `vehicles` (BD) → `pnpm gen:types` →

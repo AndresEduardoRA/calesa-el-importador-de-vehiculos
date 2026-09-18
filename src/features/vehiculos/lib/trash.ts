@@ -132,3 +132,41 @@ export function daysUntil(iso: string): number {
   const ms = new Date(iso).getTime() - Date.now()
   return Math.max(0, Math.ceil(ms / (1000 * 60 * 60 * 24)))
 }
+
+/**
+ * Borrado por lotes (docs/papelera-vehiculos.md §9, etapa 8): candidatos
+ * automáticos por origen. Sólo lectura — `trash_bulk_candidates` nunca marca
+ * nada; la confirmación humana sigue yendo por `sendToTrash(roots, { kind:
+ * 'bulk' })`, la misma RPC `trash_vehicles` de la etapa 5.
+ */
+export interface TrashBulkCandidate {
+  origin: TrashOrigin
+  id: string
+  label: string | null
+  identity: string | null
+  reason: string
+}
+
+/** Los márgenes vigentes de §9, tal cual los define la función SQL — la UI
+ * los muestra sin duplicarlos: "¿por qué no me propone éste?" se contesta
+ * mirando la pantalla, no leyendo código. */
+export interface TrashBulkMargins {
+  max_roots: number
+  recently_restored_days: number
+  auction_days?: number
+  created_days?: number
+  quote_days?: number
+  activity_days?: number
+  scrape_days?: number
+  contact_days?: number
+  updated_days?: number
+}
+
+export interface TrashBulkCandidates {
+  origin: TrashOrigin
+  generated_at: string
+  margins: TrashBulkMargins
+  total_matched: number
+  truncated: boolean
+  candidates: TrashBulkCandidate[]
+}

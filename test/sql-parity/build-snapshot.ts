@@ -37,6 +37,10 @@ import {
   type TrashReaderSnapshot,
 } from './catalog'
 import {
+  parseTrashBulkCandidatesProbe,
+  trashBulkCandidatesProbeSql,
+} from './trash-bulk-candidates-probe'
+import {
   parseTrashChildrenProbe,
   trashChildrenProbeSql,
 } from './trash-children-probe'
@@ -431,6 +435,11 @@ export function buildSnapshot(): SchemaSnapshot {
     // La purga (etapa 7): ídem, en su propia transacción (ver
     // trash-purge-probe.ts). Es la única sonda que ejercita un DELETE real.
     trashPurgeProbe: parseTrashPurgeProbe(psql(trashPurgeProbeSql())),
+    // Candidatos de borrado por lotes (etapa 8): ídem, en su propia
+    // transacción (ver trash-bulk-candidates-probe.ts).
+    trashBulkCandidatesProbe: parseTrashBulkCandidatesProbe(
+      psql(trashBulkCandidatesProbeSql()),
+    ),
     storageColumns: raw.storageColumns,
   }
 }

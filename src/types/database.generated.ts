@@ -7890,6 +7890,7 @@ export type Database = {
         Args: { p_value: Database['public']['Enums']['transmission_type'] }
         Returns: string
       }
+      trash_bulk_candidates: { Args: { p_origin: string }; Returns: Json }
       trash_preview: { Args: { p_roots: Json }; Returns: Json }
       trash_purge_batch: { Args: { p_batch_id: string }; Returns: Json }
       trash_purge_due: { Args: { p_max_batches?: number }; Returns: Json }

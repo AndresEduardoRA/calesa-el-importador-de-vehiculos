@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import type { TrashTable } from './manifest'
+import type { TrashBulkCandidatesProbeSnapshot } from './trash-bulk-candidates-probe'
 import type { TrashChildrenProbeSnapshot } from './trash-children-probe'
 import type { TrashProbeSnapshot } from './trash-probe'
 import type { TrashPurgeProbeSnapshot } from './trash-purge-probe'
@@ -169,6 +170,8 @@ export interface SchemaSnapshot {
   trashChildrenProbe: TrashChildrenProbeSnapshot
   /** La purga (etapa 7): el resultado de su sonda de comportamiento. */
   trashPurgeProbe: TrashPurgeProbeSnapshot
+  /** Candidatos de borrado por lotes (etapa 8): el resultado de su sonda. */
+  trashBulkCandidatesProbe: TrashBulkCandidatesProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
   storageColumns: string[]
 }
@@ -353,6 +356,11 @@ export function trashChildrenProbe(): TrashChildrenProbeSnapshot {
 /** La purga (etapa 7): el resultado de su sonda de comportamiento. */
 export function trashPurgeProbe(): TrashPurgeProbeSnapshot {
   return loadSnapshot().trashPurgeProbe
+}
+
+/** Candidatos de borrado por lotes (etapa 8): el resultado de su sonda. */
+export function trashBulkCandidatesProbe(): TrashBulkCandidatesProbeSnapshot {
+  return loadSnapshot().trashBulkCandidatesProbe
 }
 
 /**

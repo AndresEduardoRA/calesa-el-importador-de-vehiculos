@@ -3,6 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import type {
+  TrashBulkCandidates,
+  TrashOrigin,
   TrashPreview,
   TrashRestorePreview,
   TrashRestoreResult,
@@ -28,6 +30,27 @@ function rootsToJson(roots: TrashRootRef[]): Json {
  * `/vehiculos/papelera` (todos bajo la misma ruta padre).
  */
 const VEHICULOS_PATH = '/vehiculos'
+
+/**
+ * Candidatos automáticos de borrado por lotes (docs/papelera-vehiculos.md
+ * §9, etapa 8). Sólo lectura: `trash_bulk_candidates` en SQL ya aplica los
+ * márgenes de §9, excluye lo restaurado en los últimos 90 días y filtra de
+ * nuevo con `_trash_preview` para que nada con un bloqueo o advertencia de
+ * §7 pueda colarse. El borrado real sigue yendo por `sendToTrash` con
+ * `kind: 'bulk'`.
+ */
+export async function previewBulkCandidates(
+  origin: TrashOrigin,
+): Promise<{ ok: true; data: TrashBulkCandidates } | { error: string }> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('trash_bulk_candidates', {
+    p_origin: origin,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  return { ok: true, data: data as unknown as TrashBulkCandidates }
+}
 
 export async function previewTrash(
   roots: TrashRootRef[],

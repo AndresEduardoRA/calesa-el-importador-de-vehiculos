@@ -378,4 +378,25 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['catalog_vehicles', 'office_vehicles', 'vehicles'],
     why: 'Trigger BEFORE INSERT/UPDATE de quotes (§11 etapa 5): rechaza anclar una cotización nueva a un vehículo/modelo/unidad con deleted_at IS NOT NULL — el lado de los escritores del hallazgo de la 3a (un link viejo ?catalog_vehicle_id= todavía podía crear una cotización).',
   },
+
+  // ── Papelera, etapa 8: candidatos de borrado por lotes ────────────────────
+  'public.trash_bulk_candidates': {
+    kind: 've-la-papelera',
+    tables: [
+      'catalog_vehicles',
+      'customs_declaration_vehicles',
+      'office_vehicles',
+      'quotes',
+      'shipment_vehicles',
+      'vehicle_documents',
+      'vehicle_expenses',
+      'vehicle_follow_ups',
+      'vehicle_interests',
+      'vehicle_payments',
+      'vehicle_reservations',
+      'vehicle_state_history',
+      'vehicles',
+    ],
+    why: 'Los criterios de §9 necesitan ver las raíces VIVAS (no las esconde ningún filtro: son justamente lo que se evalúa para proponerlas) y llama a _trash_preview sobre lo que matcheó para descartar cualquier bloqueo o advertencia de §7, sin opción de forzarlo.',
+  },
 }
