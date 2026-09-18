@@ -36,6 +36,8 @@ export interface ChinaInputs {
   transfer_percent: number
   crane: number
   transport: number
+  deconsolidation: number
+  land_transport: number
   logistics_commission: number
   entry_docs: number
 
@@ -82,6 +84,8 @@ export function defaultChinaInputs(
     transfer_percent: p.quote_transfer_percent,
     crane: p.quote_china_crane,
     transport: 0,
+    deconsolidation: p.quote_china_deconsolidation,
+    land_transport: p.quote_china_land_transport,
     logistics_commission: p.quote_china_logistics_commission,
     entry_docs: p.quote_china_entry_docs,
     sure_percent: p.quote_sure_percent,
@@ -107,6 +111,8 @@ export interface ChinaSnapshot {
   transfer: number
   crane: number
   transport: number
+  deconsolidation: number
+  land_transport: number
   logistics_commission: number
   entry_docs: number
   policy_usd: number
@@ -196,6 +202,8 @@ function toPolizaInputs(i: ChinaInputs): QuoteInputs {
 export const CHINA_CONSTANT_KEYS = {
   export_docs: 'quote_china_export_docs',
   crane: 'quote_china_crane',
+  deconsolidation: 'quote_china_deconsolidation',
+  land_transport: 'quote_china_land_transport',
   logistics_commission: 'quote_china_logistics_commission',
   entry_docs: 'quote_china_entry_docs',
   transfer_percent: 'quote_transfer_percent',
@@ -240,13 +248,37 @@ export function chinaInputsFromSnapshot(
 }
 
 /**
+ * Excepción puntual a "lo que falta cae en el default global"
+ * (`chinaInputsFromSnapshot`): desconsolidación y transporte terrestre no
+ * existían antes de agregarse al motor, así que si vienen de una cotización
+ * EXISTENTE (`constants` no es `undefined` — se está editando o recotizando)
+ * y no las trae, valen 0 — no el default global de HOY (900/600) — porque esa
+ * cotización nunca cobró estos dos ítems: usar el default de hoy le sumaría
+ * plata al reabrirla, violando que una cotización ya emitida no cambia de
+ * total. Sin `constants` (cotización nueva, sin origen) devuelve `{}` y el
+ * default global gana, como el resto de las constantes.
+ */
+export function resolveNewChinaComponents(
+  constants: Partial<Record<ChinaConstantField, number>> | undefined,
+): Partial<Pick<ChinaInputs, 'deconsolidation' | 'land_transport'>> {
+  if (!constants) {
+    return {}
+  }
+  return {
+    deconsolidation: constants.deconsolidation ?? 0,
+    land_transport: constants.land_transport ?? 0,
+  }
+}
+
+/**
  * Total "oficial" de una cotización China, DERIVADO en presentación —
  * `computeChinaQuote` no lo arma (calcula `total_bob` y de ahí `total_usd`
  * dividiendo por el paralelo, nunca sumando dólares), así que no existe una
- * columna que lo guarde ni la va a haber: es la suma de los ocho componentes
+ * columna que lo guarde ni la va a haber: es la suma de los diez componentes
  * en dólares que `china_snapshot` ya guarda para toda cotización escrita por
  * el motor (`purchase_china`, `export_docs`, `transfer`, `crane`,
- * `transport`, `logistics_commission`, `entry_docs`, `policy_usd`).
+ * `transport`, `deconsolidation`, `land_transport`, `logistics_commission`,
+ * `entry_docs`, `policy_usd`).
  *
  * Identidad contra el paralelo (`total_usd` del snapshot): la brecha es
  * exactamente `policy_usd * (1 - tc_oficial / tc_paralelo)` — la póliza es el
@@ -276,6 +308,8 @@ export function chinaNominalTotalUsd(
       num('transfer') +
       num('crane') +
       num('transport') +
+      num('deconsolidation') +
+      num('land_transport') +
       num('logistics_commission') +
       num('entry_docs') +
       num('policy_usd'),
@@ -297,6 +331,8 @@ export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
     transfer +
     i.crane +
     i.transport +
+    i.deconsolidation +
+    i.land_transport +
     i.logistics_commission +
     i.entry_docs
 
@@ -321,6 +357,8 @@ export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
     transfer,
     crane: i.crane,
     transport: i.transport,
+    deconsolidation: i.deconsolidation,
+    land_transport: i.land_transport,
     logistics_commission: i.logistics_commission,
     entry_docs: i.entry_docs,
     policy_usd: poliza_usd,

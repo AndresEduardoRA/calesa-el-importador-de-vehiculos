@@ -516,7 +516,7 @@ export function ChinaQuote({
                 defaultSetting={{ key: 'quote_china_crane', label: 'Grúa' }}
               />
               <XCell
-                label="Transporte"
+                label="Transporte marítimo"
                 value={state.transport}
                 onChange={(v) => {
                   markTransportManual()
@@ -525,6 +525,28 @@ export function ChinaQuote({
                 onHelp={() => setTransportHelpOpen(true)}
                 color="green"
                 suggested={transportSuggested}
+              />
+              <XCell
+                label="Desconsolidación"
+                value={state.deconsolidation}
+                onChange={(v) => update({ deconsolidation: v })}
+                defaultValue={defaults.deconsolidation}
+                color="green"
+                defaultSetting={{
+                  key: 'quote_china_deconsolidation',
+                  label: 'Desconsolidación',
+                }}
+              />
+              <XCell
+                label="Transporte terrestre"
+                value={state.land_transport}
+                onChange={(v) => update({ land_transport: v })}
+                defaultValue={defaults.land_transport}
+                color="green"
+                defaultSetting={{
+                  key: 'quote_china_land_transport',
+                  label: 'Transporte terrestre',
+                }}
               />
               <div className="col-span-2">
                 <XCell

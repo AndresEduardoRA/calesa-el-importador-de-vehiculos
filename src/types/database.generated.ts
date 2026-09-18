@@ -24,11 +24,13 @@ export type Database = {
           ports_default_country: string | null
           quote_blue_dollar: number
           quote_china_crane: number
+          quote_china_deconsolidation: number
           quote_china_entry_docs: number
           quote_china_export_docs: number
           quote_china_ga_percent: number
           quote_china_ice_percent: number
           quote_china_iva_percent: number
+          quote_china_land_transport: number
           quote_china_logistics_commission: number
           quote_commission: number
           quote_documentation: number
@@ -78,11 +80,13 @@ export type Database = {
           ports_default_country?: string | null
           quote_blue_dollar?: number
           quote_china_crane?: number
+          quote_china_deconsolidation?: number
           quote_china_entry_docs?: number
           quote_china_export_docs?: number
           quote_china_ga_percent?: number
           quote_china_ice_percent?: number
           quote_china_iva_percent?: number
+          quote_china_land_transport?: number
           quote_china_logistics_commission?: number
           quote_commission?: number
           quote_documentation?: number
@@ -132,11 +136,13 @@ export type Database = {
           ports_default_country?: string | null
           quote_blue_dollar?: number
           quote_china_crane?: number
+          quote_china_deconsolidation?: number
           quote_china_entry_docs?: number
           quote_china_export_docs?: number
           quote_china_ga_percent?: number
           quote_china_ice_percent?: number
           quote_china_iva_percent?: number
+          quote_china_land_transport?: number
           quote_china_logistics_commission?: number
           quote_commission?: number
           quote_documentation?: number

@@ -199,6 +199,8 @@ SELECT
   jsonb_build_object(
     'quote_china_export_docs', s.quote_china_export_docs,
     'quote_china_crane', s.quote_china_crane,
+    'quote_china_deconsolidation', s.quote_china_deconsolidation,
+    'quote_china_land_transport', s.quote_china_land_transport,
     'quote_china_logistics_commission', s.quote_china_logistics_commission,
     'quote_china_entry_docs', s.quote_china_entry_docs,
     'quote_china_ga_percent', s.quote_china_ga_percent,

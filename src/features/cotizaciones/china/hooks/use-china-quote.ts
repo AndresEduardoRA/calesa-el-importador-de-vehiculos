@@ -7,6 +7,7 @@ import { useLive } from '@/features/live/components/live-provider'
 import {
   computeChinaQuote,
   defaultChinaInputs,
+  resolveNewChinaComponents,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
 import {
   saveChinaQuote,
@@ -88,6 +89,14 @@ export function useChinaQuote({
     // recotizar tiene que reproducir el número viejo, no recalcularlo con la
     // configuración de hoy. Si la cotización no las trae, quedan los defaults.
     ...(prefill?.constants ?? {}),
+    // EXCEPCIÓN a la regla de arriba, ver `resolveNewChinaComponents`: si se
+    // está editando o recotizando una cotización existente que no cobró
+    // desconsolidación/transporte terrestre (no existían todavía), esas dos
+    // valen 0 — no el default global de HOY — para no sumarle costos que esa
+    // cotización nunca cobró. Una cotización nueva sin origen no entra acá
+    // (no hay `prefill.constants`) y sigue arrancando del default global, vía
+    // el spread de `defaults` de arriba.
+    ...resolveNewChinaComponents(prefill?.constants),
     title: prefill?.title ?? '',
     catalog_vehicle_id: prefill?.catalog_vehicle_id ?? null,
     office_vehicle_id: prefill?.office_vehicle_id ?? null,

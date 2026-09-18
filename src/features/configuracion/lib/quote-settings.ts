@@ -23,6 +23,8 @@ export const QUOTE_SETTING_TYPES = {
   quote_china_ice_percent: 'number',
   quote_china_export_docs: 'number',
   quote_china_crane: 'number',
+  quote_china_deconsolidation: 'number',
+  quote_china_land_transport: 'number',
   quote_china_logistics_commission: 'number',
   quote_china_entry_docs: 'number',
   // Compartidas

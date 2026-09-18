@@ -24,6 +24,8 @@ const CHINA_INPUTS: ChinaInputs = {
   transfer_percent: 0.05,
   crane: 300,
   transport: 400,
+  deconsolidation: 900,
+  land_transport: 600,
   logistics_commission: 500,
   entry_docs: 100,
   sure_percent: 0.02,

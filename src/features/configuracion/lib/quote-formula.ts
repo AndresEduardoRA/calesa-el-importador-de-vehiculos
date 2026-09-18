@@ -51,6 +51,8 @@ export const USA_FORMULA_KEYS = [
 export const CHINA_FORMULA_KEYS = [
   'quote_china_export_docs',
   'quote_china_crane',
+  'quote_china_deconsolidation',
+  'quote_china_land_transport',
   'quote_china_logistics_commission',
   'quote_china_entry_docs',
   'quote_china_ga_percent',
@@ -419,6 +421,18 @@ export const CHINA_FIELD_META: Record<
     description:
       'Monto fijo en dólares que se suma a los gastos que se pagan al tipo de cambio paralelo.',
   },
+  quote_china_deconsolidation: {
+    label: 'Desconsolidación',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los gastos que se pagan al tipo de cambio paralelo.',
+  },
+  quote_china_land_transport: {
+    label: 'Transporte terrestre',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los gastos que se pagan al tipo de cambio paralelo.',
+  },
   quote_china_logistics_commission: {
     label: 'Comisión',
     format: 'usd',
@@ -580,6 +594,8 @@ export const CHINA_FIELD_GROUPS: {
     keys: [
       'quote_china_export_docs',
       'quote_china_crane',
+      'quote_china_deconsolidation',
+      'quote_china_land_transport',
       'quote_china_logistics_commission',
       'quote_china_entry_docs',
       'quote_transfer_percent',
