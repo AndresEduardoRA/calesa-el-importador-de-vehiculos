@@ -19,11 +19,12 @@
 -- QUÉ MIDE
 --   Por cada vehículo USA (`vehicles`) con `deleted_at IS NOT NULL`: sus
 --   pagos, gastos, reservas, documentos, embarques, DUIs, intereses de lead,
---   historial de estados, seguimientos, reportes de sus cotizaciones, ventas,
---   cotizaciones (desglosadas por `kind`/`status`), comprobantes
---   (`quote_invoices`, vía las cotizaciones ancladas a ese vehículo) y
---   fichas de chat (`chat_messages` de tipo `vehicle` sobre el vehículo, y
---   de tipo `quote` sobre sus cotizaciones).
+--   historial de estados, seguimientos, reportes de sus cotizaciones,
+--   vínculos con un lead y con oportunidades, ventas, cotizaciones
+--   (desglosadas por `kind`/`status`), comprobantes (`quote_invoices`, vía
+--   las cotizaciones ancladas a ese vehículo) y fichas de chat
+--   (`chat_messages` de tipo `vehicle` sobre el vehículo, y de tipo `quote`
+--   sobre sus cotizaciones).
 --
 --   Las diez primeras columnas de hijo (pagos … reportes) son exactamente los
 --   hijos con RESTRICTIVE propia de la papelera — `restrictiveTrashChildren()`
@@ -33,6 +34,15 @@
 --   2026-09-18 (docs/DECISIONES.md): esta medición sólo cubría seis de las
 --   diez, y las políticas de la etapa 3b abortaron en producción por las
 --   cuatro que faltaban.
+--
+--   `vinculo_lead_activos` y `oportunidades_activas` son las nueve guardas de
+--   la etapa 6 (`20260918150000_papelera_legado.sql`), no las diez de la 3b:
+--   la etapa 6 aborta si encuentra un `vehicle_leads` activo (`delete_vehicle`
+--   viejo lo garantizaba — es una sorpresa real, no un caso esperado del
+--   legado) y corta y anota si encuentra una `opportunities` viva (§2.4, igual
+--   que `trash_vehicles`). Segundo hallazgo del mismo incidente: el preflight
+--   de producción del 2026-09-18 encontró una (el Kia Seltos, lote 53809166) —
+--   docs/DECISIONES.md tiene el detalle.
 --
 -- QUÉ SE DECIDE CON EL RESULTADO
 --   La Etapa 6 va a envolver cada uno de estos vehículos en un lote
@@ -128,6 +138,10 @@ select
   coalesce((select count(*) from public.vehicle_follow_ups f where f.vehicle_id = v.id), 0) as seguimientos_total,
   coalesce((select count(*) from public.vehicle_follow_ups f where f.vehicle_id = v.id and f.deleted_at is null), 0) as seguimientos_activos,
   coalesce(rpv.reportes_total, 0) as reportes_total,
+  coalesce((select count(*) from public.vehicle_leads vl where vl.vehicle_id = v.id), 0) as vinculo_lead_total,
+  coalesce((select count(*) from public.vehicle_leads vl where vl.vehicle_id = v.id and vl.is_active), 0) as vinculo_lead_activos,
+  coalesce((select count(*) from public.opportunities o where o.vehicle_id = v.id), 0) as oportunidades_total,
+  coalesce((select count(*) from public.opportunities o where o.vehicle_id = v.id and o.deleted_at is null), 0) as oportunidades_activas,
   coalesce((select count(*) from public.sales s where s.vehicle_id = v.id), 0) as ventas_total,
   coalesce((select count(*) from public.sales s where s.vehicle_id = v.id and s.deleted_at is null), 0) as ventas_activas,
   coalesce(qpv.cotizaciones_total, 0) as cotizaciones_total,

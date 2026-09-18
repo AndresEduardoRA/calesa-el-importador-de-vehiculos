@@ -4961,6 +4961,102 @@ sin lote— no se puede reproducir con un `db reset` limpio.
 - **No entra la purga** (etapa 7): los lotes `legacy` quedan en
   `status='trashed'`, igual que cualquier lote de la etapa 5.
 
+## 2026-09-18 — Papelera, etapa 6: el preflight de producción encontró una oportunidad viva — las nueve guardas, revisadas contra `delete_vehicle`
+
+Preflight contra producción antes de aplicar `20260918150000_papelera_legado.sql`
+de verdad: de los seis vehículos del legado, la única condición que trababa
+era una `opportunities` viva sobre el **Kia Seltos (lote 53809166)** —
+`status='open'`, `last_activity_at` del 2026-06-16 (tres meses sin tocarse),
+sobre un vehículo borrado el 2026-06-10. Las otras ocho guardas (comprobante,
+final activa, venta, pagos, reserva confirmada, embarque activo, DUI activa,
+vínculo con un lead) dieron cero en los seis, igual que la medición original.
+
+**La pregunta que la entrada de la 3b (arriba) ya había enseñado a hacer**:
+¿la guarda protege algo que `delete_vehicle` —el borrado suave de antes de la
+papelera— de verdad garantizaba, o sólo algo que la etapa 0 midió en cero y el
+autor de la migración asumió que seguiría en cero? Se leyó el `delete_vehicle`
+del squash (`20260907123007_remote_schema.sql:2153`): sólo comprobaba permiso,
+existencia, y un `vehicle_leads` activo. Nada de cotizaciones, ventas, pagos,
+reservas, embarques, DUIs u oportunidades — esas ocho categorías eran, las
+nueve menos una, una suposición.
+
+**Reclasificación, con la resolución de la etapa 5 (`_trash_preview`, §7) como
+referencia** en vez de "abortar todo lo que no se pueda confirmar":
+
+- **Comprobante emitido (`quote_invoices`)** — sigue abortando. No es una
+  suposición: es el único bloqueo DURO incluso en el flujo interactivo — ni
+  admin/owner lo puede confirmar (§7). Un vehículo con esto no entra a la
+  papelera por ningún camino.
+- **Vínculo con un lead (`vehicle_leads`)** — sigue abortando. Es la única de
+  las nueve que `delete_vehicle` sí garantizaba. Encontrar uno vivo en el
+  legado sería una sorpresa real (dato corrupto o un bug), no un caso
+  esperado — se revisa a mano, no se adopta a ciegas.
+- **Final activa (venta), venta en `sales`, pagos, reserva confirmada,
+  embarque activo, DUI activa** (seis categorías) — dejan de abortar. En §7
+  son ADVERTENCIAS: un admin/owner las confirma en el flujo interactivo y el
+  vehículo entra a la papelera igual, con la actividad adentro. Como
+  `delete_vehicle` nunca las evitaba, encontrar una en el legado no es una
+  sorpresa. Una migración no tiene quien confirme, y "excluir el vehículo"
+  (lo que hace el borrado por lotes con una advertencia, §9) tampoco es una
+  opción acá: el `VALIDATE CONSTRAINT` final exige que **todos** terminen con
+  lote. Se resuelve como el confirmado implícito — se adopta igual, con un
+  `RAISE NOTICE` que dice qué encontró, el mismo resultado que un admin
+  aceptando la advertencia a mano.
+- **Vínculo con una oportunidad (`opportunities.vehicle_id`)** — deja de
+  abortar. `delete_vehicle` nunca tocaba `opportunities`; encontrar una viva
+  no es sorpresa, es un VÍNCULO (§2.4), igual que `vehicle_leads` en
+  `trash_vehicles`. Se resuelve con el MISMO mecanismo — se corta
+  (`vehicle_id = null`, la oportunidad **no** se borra) y se anota en
+  `trash_batches.links` como `{kind: 'opportunities', origin, root_id,
+opportunity_id}`, el mismo shape que arma `trash_vehicles` — para que un
+  lote `legacy` restaurado se comporte idéntico a uno hecho por la RPC (la
+  razón de ser de la etapa 6). El caso real es el Kia Seltos de arriba.
+
+**Un bug real, encontrado probando el caso fabricado.** La primera versión de
+la conversión a advertencias usaba `v_warnings := v_warnings || 'texto'` sobre
+un `text[]`. Postgres no resuelve eso como "agregar un elemento": lo trata
+como concatenar dos arrays y castea el literal de texto contra el tipo array,
+así que revienta con `malformed array literal` apenas la primera advertencia
+de verdad aparece — exactamente el caso que se estaba arreglando. Se cambió a
+`array_append(v_warnings, 'texto')`, sin ambigüedad. Sin la prueba fabricada
+esto habría llegado a producción silenciosamente roto (0 advertencias en la
+medición previa = nunca se ejecuta ese branch en ningún test ni en `db
+reset`).
+
+**Probado de punta a punta contra la base local**, con el archivo tal cual
+queda en el repo (no una reconstrucción a mano): se sacó el CHECK
+`vehicles_trash_pair_chk` (igual que la prueba original de esta etapa), se
+insertó un USA con `deleted_at` sin lote y una `opportunities` `open`
+apuntándolo, se re-agregó el CHECK `NOT VALID`, y se corrió la migración
+completa (`\i` del archivo) dentro de una transacción con `ROLLBACK` al
+final:
+
+- El vehículo quedó adoptado (`trash_batch_id` set).
+- La oportunidad quedó con `vehicle_id = null` y **`deleted_at` intacto**
+  (no se borró).
+- `trash_batches.links` tenía exactamente
+  `[{"kind":"opportunities","origin":"usa","root_id":"<vehículo>","opportunity_id":"<oportunidad>"}]`.
+- Se llamó a `trash_restore(batch_id, null)` como `authenticated` (con
+  `request.jwt.claims` simulado): la oportunidad volvió a apuntar al
+  vehículo — el mismo comportamiento que el F-150 de la etapa 5.
+
+Aparte, dos pruebas de no-regresión con fixtures separados: un `vehicle_leads`
+activo sigue abortando con el mismo mensaje de antes; una venta en `sales`
+(antes abortaba) ahora deja una `NOTICE` y llega hasta el final sin frenar.
+Los seis originales de producción no cambian de resultado — comprobante,
+final activa, venta, pagos, reserva y DUI seguían en cero — pero ahora la
+migración deja de asumirlo silenciosamente y lo prueba.
+
+**Documentación actualizada**: `docs/papelera-vehiculos.md` §2.4 explica por
+qué la etapa 6 trata `vehicle_leads` (aborta) distinto de `opportunities`
+(corta y anota), y la tabla de §11 menciona el vínculo cortado.
+`scripts/papelera-etapa0-medicion.sql` ya traía comprobantes, finales, ventas,
+pagos, reservas, embarques y DUIs (siete de las nueve guardas); le faltaban
+justo las dos que este preflight necesitaba —`vinculo_lead_total`/`activos` y
+`oportunidades_total`/`activas`—, ahora sumadas, para que la próxima vez que
+se mida un legado salgan las nueve guardas reales de una sola pasada, sin
+tener que cruzarlas a mano contra el código de la migración.
+
 ## 2026-09-18 — Papelera, etapa 7: la purga, construida y apagada
 
 `20260918160000_papelera_purga.sql` + `supabase/functions/trash-storage-gc`.
