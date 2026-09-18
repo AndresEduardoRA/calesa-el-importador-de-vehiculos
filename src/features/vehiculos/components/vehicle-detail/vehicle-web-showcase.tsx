@@ -12,7 +12,9 @@ import { setVehiclePublishing } from '@/features/vehiculos/actions/publish-actio
  *
  * Existe sólo porque la página es un Server Component y no puede pasarle un
  * `onSaved` que llame `router.refresh()` — mismo motivo y mismo tamaño que
- * `ChinaVehicleTabs` / `OfficeVehicleTabs`.
+ * `ChinaVehicleTabs` / `OfficeVehicleTabs`. Se monta en su propia tab
+ * «Vitrina», igual que China: publicar es una decisión aparte de editar la
+ * ficha.
  *
  * **Por qué acá y no en el drawer rápido del listado.** `VehicleQuickDrawerBody`
  * lo monta también el cotizador (maestro-detalle en mobile), así que un control
@@ -20,19 +22,19 @@ import { setVehiclePublishing } from '@/features/vehiculos/actions/publish-actio
  * significa nada. En el listado el estado se lee con el badge de la card; para
  * cambiarlo se entra a la ficha, que además es donde se cambia la fase — la
  * otra mitad de la condición.
- *
- * USA hoy expone sólo `is_public`: `public_highlight` y `public_price_usd`
- * existen en la tabla y en la vista pero todavía no tienen pantalla, a
- * diferencia de China (ver `docs/precio-publico.md` §11).
  */
 export function VehicleWebShowcase({
   vehicleId,
   visibility,
   canManage,
+  highlight,
+  priceOverride,
 }: {
   vehicleId: string
   visibility: WebVisibility
   canManage: boolean
+  highlight: boolean
+  priceOverride: { usd: number | null; note: string | null }
 }) {
   const router = useRouter()
 
@@ -41,7 +43,9 @@ export function VehicleWebShowcase({
       visibility={visibility}
       defaultsPublic
       canManage={canManage}
-      priceSource="Sale de `public_price_usd`, que hoy no tiene pantalla en el CRM: por eso el sitio muestra «Consultar precio» en todo el inventario USA. Cargarlo es el paso siguiente (docs/precio-publico.md)."
+      highlight={highlight}
+      priceOverride={priceOverride}
+      priceSource="Hoy el sitio publica este número tal cual. Cuando exista el rango automático (docs/precio-publico.md) el precio se va a derivar de la fórmula del cotizador, y este campo pasa a ser el override de la BASE de ese cálculo: si tiene valor, manda y la fórmula no corre para este vehículo. No es un precio paralelo ni convive con el calculado."
       internalNote="Publicar acá no alcanza por sí solo: la vitrina de USA cruza el vehículo con su fase, y la fase se marca como vitrina en Configuración → El camino del vehículo."
       onChange={(patch) => setVehiclePublishing(vehicleId, patch)}
       onSaved={() => router.refresh()}

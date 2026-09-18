@@ -213,6 +213,27 @@ export default async function VehicleDetailPage({
       icon: <MessageSquare size={15} />,
       content: <SeguimientosTab vehicleId={vehicle.id} />,
     },
+    ...(isAdminOrOwner && webVisibility
+      ? [
+          {
+            key: 'vitrina',
+            label: 'Vitrina',
+            icon: <Globe size={15} />,
+            content: (
+              <VehicleWebShowcase
+                vehicleId={vehicle.id}
+                visibility={webVisibility}
+                canManage={isAdminOrOwner}
+                highlight={vehicle.public_highlight}
+                priceOverride={{
+                  usd: vehicle.public_price_usd,
+                  note: vehicle.public_price_note,
+                }}
+              />
+            ),
+          },
+        ]
+      : []),
   ]
 
   return (
@@ -284,19 +305,6 @@ export default async function VehicleDetailPage({
               canOpenLogistics={isAdminOrOwner}
             />
           </AccordionSection>
-
-          {isAdminOrOwner && (
-            <AccordionSection
-              title="Vitrina web"
-              icon={<Globe size={16} className="text-(--color-copper)" />}
-            >
-              <VehicleWebShowcase
-                vehicleId={vehicle.id}
-                visibility={webVisibility}
-                canManage={isAdminOrOwner}
-              />
-            </AccordionSection>
-          )}
 
           {isAdminOrOwner && (
             <AccordionSection
