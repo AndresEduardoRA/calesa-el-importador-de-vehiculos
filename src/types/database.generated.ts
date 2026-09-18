@@ -2995,6 +2995,62 @@ export type Database = {
           },
         ]
       }
+      quote_card_template_versions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          definition: Json
+          id: string
+          import_source: string
+          label: string | null
+          note: string | null
+          published_at: string | null
+          published_by: string | null
+          source_version_id: string | null
+          status: string
+          superseded_at: string | null
+          version: number | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          definition: Json
+          id?: string
+          import_source: string
+          label?: string | null
+          note?: string | null
+          published_at?: string | null
+          published_by?: string | null
+          source_version_id?: string | null
+          status?: string
+          superseded_at?: string | null
+          version?: number | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          definition?: Json
+          id?: string
+          import_source?: string
+          label?: string | null
+          note?: string | null
+          published_at?: string | null
+          published_by?: string | null
+          source_version_id?: string | null
+          status?: string
+          superseded_at?: string | null
+          version?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'quote_card_template_versions_source_version_id_fkey'
+            columns: ['source_version_id']
+            isOneToOne: false
+            referencedRelation: 'quote_card_template_versions'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       quote_comments: {
         Row: {
           author_id: string
@@ -3382,6 +3438,7 @@ export type Database = {
         Row: {
           auction: number
           blue_dollar: number
+          card_template_version_id: string | null
           catalog_vehicle_id: string | null
           china_snapshot: Json | null
           commission: number
@@ -3443,6 +3500,7 @@ export type Database = {
         Insert: {
           auction?: number
           blue_dollar?: number
+          card_template_version_id?: string | null
           catalog_vehicle_id?: string | null
           china_snapshot?: Json | null
           commission?: number
@@ -3504,6 +3562,7 @@ export type Database = {
         Update: {
           auction?: number
           blue_dollar?: number
+          card_template_version_id?: string | null
           catalog_vehicle_id?: string | null
           china_snapshot?: Json | null
           commission?: number
@@ -3563,6 +3622,13 @@ export type Database = {
           view_count?: number
         }
         Relationships: [
+          {
+            foreignKeyName: 'quotes_card_template_version_fk'
+            columns: ['card_template_version_id', 'import_source']
+            isOneToOne: false
+            referencedRelation: 'quote_card_template_versions'
+            referencedColumns: ['id', 'import_source']
+          },
           {
             foreignKeyName: 'quotes_catalog_vehicle_id_fkey'
             columns: ['catalog_vehicle_id']
@@ -7292,6 +7358,48 @@ export type Database = {
       }
       owns_pipeline: { Args: { p_pipeline_id: string }; Returns: boolean }
       process_ended_auctions: { Args: never; Returns: undefined }
+      quote_card_template_discard_draft: {
+        Args: { p_draft_id: string; p_expected_published_id: string }
+        Returns: undefined
+      }
+      quote_card_template_publish: {
+        Args: {
+          p_draft_id: string
+          p_expected_published_id: string
+          p_note?: string
+        }
+        Returns: {
+          created_at: string
+          created_by: string | null
+          definition: Json
+          id: string
+          import_source: string
+          label: string | null
+          note: string | null
+          published_at: string | null
+          published_by: string | null
+          source_version_id: string | null
+          status: string
+          superseded_at: string | null
+          version: number | null
+        }
+        SetofOptions: {
+          from: '*'
+          to: 'quote_card_template_versions'
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      quote_card_template_save_draft: {
+        Args: {
+          p_definition: Json
+          p_label?: string
+          p_note?: string
+          p_source: string
+          p_source_version_id?: string
+        }
+        Returns: string
+      }
       quote_formula_discard_draft: {
         Args: { p_draft_id: string; p_expected_published_id: string }
         Returns: undefined
@@ -7609,6 +7717,10 @@ export type Database = {
         Returns: undefined
       }
       update_visited_ttl: { Args: { p_hours: number }; Returns: undefined }
+      validate_quote_card_definition: {
+        Args: { p_definition: Json; p_source: string }
+        Returns: string
+      }
       validate_quote_formula_params: {
         Args: { p_params: Json; p_source: string }
         Returns: string
@@ -7730,6 +7842,7 @@ export type Database = {
         | 'document_type_updated'
         | 'document_type_created'
         | 'state_order_updated'
+        | 'quote_card_template_updated'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -7987,6 +8100,7 @@ export const Constants = {
         'document_type_updated',
         'document_type_created',
         'state_order_updated',
+        'quote_card_template_updated',
       ],
       notification_type: [
         'auction_ended',

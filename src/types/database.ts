@@ -240,6 +240,31 @@ export type QuoteFormulaVersion = Omit<
   flags: Record<string, unknown>
 }
 
+/**
+ * `quote_card_template_versions.status`. `text` con CHECK en la BD
+ * (`qctv_status_chk`), así que el tipo generado lo da como `string` — mismo
+ * criterio que `QuoteFormulaStatus`.
+ */
+export type QuoteCardTemplateStatus = 'draft' | 'published' | 'archived'
+
+/**
+ * Una versión de la plantilla de tarjeta de cotización
+ * (`quote_card_template_versions`), una serie por `import_source`,
+ * independiente de `QuoteFormulaVersion` (docs/plantillas-cotizacion.md
+ * §2.1: fórmula versiona parámetros de cálculo, plantilla versiona
+ * presentación). `definition` es `QuoteCardDefinition`
+ * (`share/quote-card-definition.ts`) recién desde la etapa 3 de ese
+ * documento — hasta entonces, `Record<string, unknown>`.
+ */
+export type QuoteCardTemplateVersion = Omit<
+  Tables<'quote_card_template_versions'>,
+  'import_source' | 'status' | 'definition'
+> & {
+  import_source: ImportSource
+  status: QuoteCardTemplateStatus
+  definition: Record<string, unknown>
+}
+
 // AuditLog: old_data/new_data se usan como Record (Object.keys, indexación)
 export type AuditLog = Omit<Tables<'audit_logs'>, 'old_data' | 'new_data'> & {
   old_data: Record<string, unknown> | null

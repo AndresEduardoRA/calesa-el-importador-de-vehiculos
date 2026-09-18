@@ -50,6 +50,16 @@ export const MANIFEST_FUNCTIONS = [
   // …y su vecina: el arrastre y la edición de una fase tienen que seguir
   // pidiendo la MISMA clave de permiso.
   'update_vehicle_state',
+
+  // Plantillas de tarjeta de cotización (docs/plantillas-cotizacion.md §10):
+  // el control optimista con expected_published_id y el gate admin/owner son
+  // reglas que un refactor puede aflojar sin que se note, y el allowlist de
+  // variables de validate_quote_card_definition tiene que poder compararse
+  // contra el catálogo de TypeScript cuando exista (etapa 3).
+  'quote_card_template_save_draft',
+  'quote_card_template_publish',
+  'quote_card_template_discard_draft',
+  'validate_quote_card_definition',
 ] as const
 
 /**

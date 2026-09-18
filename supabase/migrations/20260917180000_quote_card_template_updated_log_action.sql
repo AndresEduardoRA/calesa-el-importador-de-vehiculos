@@ -1,0 +1,30 @@
+-- =============================================================================
+-- 20260917180000 — Valor de log_action para las plantillas de tarjeta
+-- -----------------------------------------------------------------------------
+-- Etapa 1 de docs/plantillas-cotizacion.md §10: sólo el valor de enum, en su
+-- propia migración porque `ALTER TYPE ... ADD VALUE` no puede usarse en la
+-- misma transacción que lo define (55P04) — mismo mecanismo que
+-- `20260907140000_state_config_log_actions.sql` y
+-- `20260915130000_state_order_updated_log_action.sql`.
+--
+-- POR QUÉ UN VERBO NUEVO Y NO `quote_constants_updated`: ese verbo ya existe
+-- y significa "cambió la FÓRMULA de cotización" (quote_formula_versions).
+-- Reusarlo para la plantilla de tarjeta etiquetaría en la bitácora un cambio
+-- de presentación como "Fórmula de cotización actualizada", que es mentira —
+-- docs/plantillas-cotizacion.md §2.1 es explícito en que fórmula y plantilla
+-- son dos versionados independientes, y la bitácora tiene que poder
+-- distinguirlos.
+--
+-- Comportamiento observable esperado: NINGUNO todavía. Nada en `src/` lee
+-- `quote_card_template_versions` ni escribe este verbo — eso llega en la
+-- etapa 2 (tabla + RPC, esta misma tanda) y la etapa 6 (editor). Como
+-- `ACTION_LABEL`/`ACTION_TONE` (`src/features/actividad/lib/action-labels.ts`)
+-- son `Record<LogAction, …>` exhaustivos, `pnpm typecheck` exige la etiqueta
+-- en cuanto se corre `pnpm gen:types` — se agrega en el mismo commit, igual
+-- que hizo `20260915130000` con `state_order_updated`.
+--
+-- Idempotente: ADD VALUE IF NOT EXISTS.
+-- REVERSIÓN: Postgres no permite eliminar valores de un enum.
+-- =============================================================================
+
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'quote_card_template_updated';
