@@ -221,10 +221,15 @@ interface StyleOverride {
 
 // ── Contenido de una celda ─────────────────────────────────────────────────
 /**
- * `text` admite interpolación `{{variable}}` y `{{variable|formato}}` con un
- * juego cerrado de formatos (`int`, `pct0`, `rate`, `usd`). Una variable
- * ausente interpola cadena vacía; una variable desconocida es un error de
- * validación (§9).
+ * `text` admite interpolación `{{token}}` y `{{token|formato}}` con un juego
+ * cerrado de formatos (`int`, `pct0`, `rate`, `usd`). La gramática de
+ * `token` es `{{lookupName}}`, no `{{variable}}`: primero se busca en
+ * `definition.lookups` por su nombre (la clave del mapa, ej. `precioLabel`
+ * en el ejemplo de USA — §3.4), y sólo si no coincide con ningún lookup se
+ * resuelve como variable del contexto (`{{date}}`, `{{asesor}}`). Los dos
+ * espacios de nombres son disjuntos por convención del editor. Una variable
+ * ausente interpola cadena vacía; una variable o lookup desconocido es un
+ * error de validación (§9).
  */
 type Content =
   | { kind: 'text'; text: string }
@@ -289,6 +294,21 @@ interface Group {
  * Fila de ítem: una celda por cada columna que el `aside` del grupo no cubra,
  * direccionadas por id de columna. Que sea un mapa y no una tupla es lo que
  * hace que agregar una columna sea una operación local del editor (§8.3).
+ *
+ * A propósito, la celda de un `ItemRow` NO lleva `style` propio (a diferencia
+ * de `Cell`, que sí lo exige) — decisión de la etapa 2, fijada en el header de
+ * `supabase/migrations/20260917190000_quote_card_template_versions.sql`. La
+ * tipografía/color de base los fija el ROL de la columna: la semilla declara
+ * un estilo `item<Columna>` por columna cubierta por `ItemRow.cells`
+ * (`itemLabel`/`itemValue`/`itemDescription` en las tres v1, para
+ * `label`/`value`/`description`); `Group.band`, si está, pisa el `bg` de ese
+ * rol para TODAS las columnas del ítem, de forma uniforme, durante todo el
+ * grupo; y el `override` de una celda suelta pisa por encima de los dos.
+ * China/Oficina pintan sus grupos con `band`; USA no fija `band` en ningún
+ * grupo — su acento es "por ítem" (§5.2) — y pisa fila por fila con
+ * `override` en los grupos 2 y 3. Si el editor (etapa 6) agrega una columna
+ * nueva, la operación es declarar su estilo `item<Columna>` una vez, no tocar
+ * cada fila.
  */
 interface ItemRow {
   id: string
@@ -620,7 +640,10 @@ Dos cosas que se ven en el ejemplo y que importan:
 
 ### 3.4 Los lookups, con el caso real de USA
 
-La plantilla de USA necesita cuatro:
+La plantilla de USA necesita cinco. Se referencian con la gramática
+`{{lookupName}}` de §3.1 — `{{category}}`, `{{precioLabel}}`, etc., no
+`{{vehicle_type}}` ni `{{kind}}` (esas son las variables de las que dependen,
+vía `by`):
 
 ```jsonc
 "lookups": {
@@ -680,15 +703,28 @@ grupos armados**, sino el contexto plano: los grupos los pone la plantilla.
 /** Lo que una plantilla puede nombrar. Nada más. */
 export type CardContextValue = number | string | boolean
 
-export interface ChinaCardContext extends Omit<
-  ChinaSnapshot,
-  'constants_used'
-> {
+export interface ChinaCardContext {
   // Cabecera
   date: string
   title: string
   asesor: string
-  // Derivados de presentación — los decide el CÓDIGO, no la plantilla (§2.2)
+  // Snapshot — OPCIONALES a propósito, ver más abajo
+  purchase_china?: number
+  export_docs?: number
+  transfer?: number
+  crane?: number
+  transport?: number
+  deconsolidation?: number
+  land_transport?: number
+  logistics_commission?: number
+  entry_docs?: number
+  policy_usd?: number
+  tc_paralelo?: number
+  tc_oficial?: number
+  // Agregados del snapshot — SIEMPRE presentes, ver más abajo
+  total_usd: number
+  total_bob: number
+  // Derivado de presentación — lo decide el CÓDIGO, no la plantilla (§2.2)
   total_usd_display: number
   // Banderas
   show_bob: boolean
@@ -697,10 +733,23 @@ export interface ChinaCardContext extends Omit<
 }
 ```
 
-Que China extienda `ChinaSnapshot` no es cosmético: es la misma regla que ya
-gobierna `CHINA_CONSTANT_KEYS` («la única fuente del vocabulario»). Agregar un
-campo al snapshot obliga a catalogarlo; quitarlo rompe la compilación en el
-catálogo.
+Corrección de la etapa 3 sobre esta sección: la primera redacción de este
+documento hacía `ChinaCardContext extends Omit<ChinaSnapshot,
+'constants_used'>`, con las diez claves del snapshot obligatorias — como
+`ChinaSnapshot` mismo. Eso no se sostiene contra §4.3: para distinguir
+"ausente" de "vale 0" (la cotización China anterior a
+`deconsolidation`/`land_transport`), la clave ausente tiene que poder
+**faltar del objeto**, algo que un campo `number` requerido no puede
+expresar — así que las diez quedan `?:` acá. Las dos que sí quedan
+obligatorias, `total_usd`/`total_bob` (más el derivado `total_usd_display`),
+son a propósito: la tarjeta legada las muestra siempre, foldeadas a 0 vía
+`snapNum` cuando faltan, y si acá también foldearan a 0 en vez de quedar
+`?:`, el renderer nunca mostraría una fila «—» que hoy no existe (ver el
+fixture `china_snapshot = null` del test de paridad, §7.2). Que China siga
+sacando su vocabulario del motor (`ChinaSnapshot`) no es cosmético: es la
+misma regla que ya gobierna `CHINA_CONSTANT_KEYS` («la única fuente del
+vocabulario»). Agregar un campo al snapshot obliga a catalogarlo; quitarlo
+rompe la compilación en el catálogo.
 
 ### 4.2 El catálogo, y cómo se mantiene sincronizado
 
@@ -854,7 +903,7 @@ viven en el builder del contexto (§2.2). La plantilla decide **dónde** va
 
 ```
 share/quote-card-definition.ts                  # el tipo (contrato de presentación)
-cotizaciones/components/quote-card/             # el renderer + resolución de estilos/spans
+cotizaciones/components/quote-card-template/    # el renderer + resolución de estilos/spans
 cotizaciones/lib/card-context/{usa,china,office}.ts   # builders del contexto
 cotizaciones/lib/card-variables/{usa,china,office}.ts # el catálogo
 cotizaciones/lib/card-template-validate.ts      # validador TS (§9)
@@ -862,6 +911,14 @@ cotizaciones/queries/card-template-versions.ts  # espejo de queries/formula-vers
 cotizaciones/components/card-templates/         # el editor (espejo de components/formulas/)
 configuracion/actions/card-template-actions.ts  # espejo de actions/formula-actions.ts
 ```
+
+`quote-card-template/`, no `quote-card/`: ya existe
+`cotizaciones/components/quote-card.tsx` (la tarjeta del listado/accordion,
+sin relación con esto — usa `resolveExportTemplate` para exportar, no lo
+reemplaza). Un directorio `quote-card/` con su propio `index.ts` colisiona en
+la resolución de módulos con ese archivo sibling (Node/webpack prefieren el
+archivo); se descubrió al correr el renderer nuevo por primera vez (invocaba
+el componente equivocado). Nombre corregido en la etapa 3.
 
 El reparto copia el que ya existe para fórmulas: **la pantalla de admin vive en
 `cotizaciones/components/` y la monta la página de `/configuracion`**, igual que
@@ -927,6 +984,12 @@ publicar, archivar la vigente y promover el borrador **in-place** (mismo id,
 `status: 'published'`), y una fila en `audit_logs`. RLS: `SELECT` para
 `authenticated`, y **ninguna política de escritura** — igual que hoy, los
 únicos caminos de escritura son las tres RPC.
+
+Cargar una versión vieja en el borrador (el "volver atrás" del editor, etapa 6) **no es una cuarta RPC**: es `quote_card_template_save_draft` con
+`p_source_version_id` apuntando a esa versión — exactamente
+`loadFormulaVersionIntoDraft` con la fórmula. Si `p_source_version_id` no se
+pasa, el borrador nuevo sale de la publicada vigente (o la conserva si ya
+había uno).
 
 Dos detalles de implementación que ya sabemos:
 
@@ -1063,6 +1126,39 @@ Dos reglas para cuando el test falle:
 - **El caso «primer grupo vacío» va a diferir a propósito** (§3.3). Se afirma
   con el valor NUEVO y un comentario que explica por qué, para que sea una
   decisión y no una deriva.
+
+Un tercer hallazgo de la etapa 3, que no encaja en esas dos reglas pero
+tampoco es una deriva silenciosa — documentado acá porque el renderer (no la
+semilla) lo resuelve, y quien lo toque después necesita saber por qué existe:
+
+- **El orden de las propiedades del atributo `style` importa**, porque
+  `renderToStaticMarkup` lo serializa respetando el orden de inserción del
+  objeto (verificado, no está documentado por React). Las tres tarjetas
+  legadas construyen ese orden a mano y NO son consistentes entre sí ni
+  puertas adentro: la fila 1 de cabecera escribe `fontWeight` antes que
+  `fontSize` y `color` después; la fila 2 también antepone `fontWeight` pero
+  con `color` primero; el resto pospone `fontWeight` a `fontSize`. El mismo
+  patrón aparece en si `text-align` se escribe o no cuando vale `left` (la
+  mayoría de los roles no lo escriben, pero `totalLabel`/`bobLabel` de
+  China/Oficina y el `Asesor:` combinado de esos dos orígenes sí), y en si
+  `colSpan`/`rowSpan` van en ese orden o al revés (el aside de un grupo
+  siempre `rowSpan` primero; el aside del bloque de totales lo hace igual en
+  USA pero al revés en China/Oficina). El renderer (`quote-card-template/
+style.ts`) reproduce esto con tres "shapes" fijos de emisión y una lista
+  chica de excepciones por nombre de rol — es fidelidad histórica de tres
+  componentes escritos a mano por separado, no una propiedad del esquema, y
+  desaparece con las tres tarjetas legadas en la etapa 6 (§7.3).
+- **`color: '#111'` (3 dígitos) de las tres tarjetas legadas** se preserva
+  literal en la semilla TS (`palette.ink-soft`), en vez de normalizarse a
+  `#111111`: son el mismo color, pero como strings son bytes distintos, y
+  `validate_quote_card_definition` (ya en la migración `20260917190000`,
+  etapa 2) exige exactamente 6 dígitos hex — el validador TS
+  (`validateCardDefinition`) se aflojó a 3 O 6 para poder validar esta
+  semilla. Es una divergencia real entre las dos capas de validación
+  (§9), a reconciliar cuando exista `pnpm gen:card-seed` (§7.1): o el
+  validador SQL se afloja igual, o la semilla se normaliza a 6 dígitos y
+  ese único caso pasa a la lista de arriba (divergencia aceptada, con
+  comentario).
 
 ### 7.3 Después de borrar los componentes viejos
 
