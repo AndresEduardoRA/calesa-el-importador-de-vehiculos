@@ -5,6 +5,7 @@ import path from 'node:path'
 import type { TrashTable } from './manifest'
 import type { TrashChildrenProbeSnapshot } from './trash-children-probe'
 import type { TrashProbeSnapshot } from './trash-probe'
+import type { TrashPurgeProbeSnapshot } from './trash-purge-probe'
 
 /**
  * El lector de `sql-parity` — la fuente única de los tests que fijan un
@@ -166,6 +167,10 @@ export interface SchemaSnapshot {
   trashProbe: TrashProbeSnapshot
   /** Los hijos de la papelera (etapa 3b): el resultado de su sonda. */
   trashChildrenProbe: TrashChildrenProbeSnapshot
+  /** La purga (etapa 7): el resultado de su sonda de comportamiento. */
+  trashPurgeProbe: TrashPurgeProbeSnapshot
+  /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
+  storageColumns: string[]
 }
 
 const REGEN = 'Regenerá el snapshot con `pnpm gen:sql-snapshot`.'
@@ -343,4 +348,19 @@ export function trashForeignKeys(): Record<string, TrashForeignKeySnapshot> {
 /** Los hijos de la papelera: el resultado de su sonda. */
 export function trashChildrenProbe(): TrashChildrenProbeSnapshot {
   return loadSnapshot().trashChildrenProbe
+}
+
+/** La purga (etapa 7): el resultado de su sonda de comportamiento. */
+export function trashPurgeProbe(): TrashPurgeProbeSnapshot {
+  return loadSnapshot().trashPurgeProbe
+}
+
+/**
+ * §4.2: toda columna de `public` que guarda un path o una URL de storage,
+ * enumerada del catálogo (`tabla.columna`). Es la población que
+ * `STORAGE_REFERENCE_COLUMNS` tiene que clasificar: una columna nueva sin
+ * decidir es rojo, no un objeto huérfano en seis meses.
+ */
+export function storageColumns(): string[] {
+  return loadSnapshot().storageColumns
 }

@@ -4887,3 +4887,104 @@ sin lote— no se puede reproducir con un `db reset` limpio.
   antes de la papelera, pasan a listarse en `/vehiculos/papelera`.
 - **No entra la purga** (etapa 7): los lotes `legacy` quedan en
   `status='trashed'`, igual que cualquier lote de la etapa 5.
+
+## 2026-09-18 — Papelera, etapa 7: la purga, construida y apagada
+
+`20260918160000_papelera_purga.sql` + `supabase/functions/trash-storage-gc`.
+Es la primera etapa que borra filas y objetos de verdad, y al terminar **en
+producción no se purga nada**: los dos jobs de `pg_cron` se crean
+`active = false`. Prenderlos es del dueño, igual que las subastas de
+`20260802130003`; la cabecera de la migración trae la consulta para medir qué
+se llevaría la primera corrida y el `cron.alter_job(…, active := true)`.
+
+- **`chat_messages.{vehicle_id, quote_id}` pasan a `SET NULL`, y esta entrada
+  REEMPLAZA para esos dos la decisión del 2026-09-04** («Esquema de chat
+  interno», bullet «Las dos van `RESTRICT`»). Aquella eligió `RESTRICT` por
+  dos razones, y ninguna sobrevive acá: `SET NULL` se descartó porque el
+  `UPDATE` que emite reventaba contra `chat_messages_payload_chk` —ahora el
+  CHECK lo admite, relajado **sólo** para `kind = 'vehicle'/'quote'`—, y
+  `CASCADE` porque reescribía la conversación en silencio, que sigue siendo
+  cierto y sigue descartado: acá el mensaje **queda**, únicamente se queda sin
+  ficha. Lo que la entrada de 2026-09-04 no podía ver, porque la papelera no
+  existía, es el costo de `RESTRICT` del otro lado: el FK mira **todas** las
+  filas, incluidas las borradas suave, así que **un vehículo que alguna vez
+  alguien mandó al chat no se podría purgar jamás**, y la política de
+  retención no tiene una excepción para «lo que se compartió una vez en una
+  conversación». La alternativa —bloquear la entrada a la papelera de todo lo
+  que pasó por el chat— deja vehículos imborrables por el mismo motivo.
+  `event_id`/`task_id`/`lead_id` **no** se tocan: sus dueños no se purgan, y
+  relajar el CHECK ahí sólo habilitaría fichas vacías.
+- **El CHECK ya no puede exigir la referencia al insertar, así que eso se
+  muda a un trigger.** `trg_chat_messages_require_ficha_ref` (BEFORE INSERT)
+  rechaza una ficha de vehículo/cotización sin su referencia. Sin él, la
+  policy de INSERT (`vehicle_id IS NULL OR can_see_vehicle_directly(...)`)
+  dejaría postear una ficha vacía a mano — el `IS NULL` de esa rama existe
+  para los mensajes de texto, no como permiso.
+- **El refcount pasa a ser una función de la base, no un `count` de cada
+  action.** `storage_object_refcount(bucket, path)` es el mapa único de §4.2
+  para los cinco buckets, y ahora lo usan tanto la purga como
+  `cleanupOrphanCatalogObjects`/`cleanupOrphanOfficeObjects`. El motivo no es
+  DRY: contándolo con `.eq('url', …)` desde el cliente de sesión, el refcount
+  quedaba atado a que la policy de lectura de las tablas de imágenes siguiera
+  abierta. El día que alguien les pusiera el filtro de la papelera —que es
+  exactamente lo que se le puso a todo lo demás en la etapa 3b—, contaría 0
+  para una foto que un vehículo escondido todavía usa, la borraría, y el
+  restaurar devolvería un cuadro roto. Ahora es `SECURITY DEFINER` y cuenta
+  **todas** las filas, las de la papelera y las borradas suave incluidas.
+  Un bucket fuera del mapa levanta excepción, nunca devuelve 0: devolver cero
+  para algo que no se sabe contar es exactamente cómo se borra una foto
+  compartida.
+- **`STORAGE_REFERENCE_COLUMNS` (§4.2) contra el envejecimiento del mapa.** El
+  snapshot enumera del catálogo las 25 columnas de `public` que guardan un
+  path o una URL, y el manifiesto clasifica cada una: en el mapa (con su
+  bucket), espejo de otra, o fuera con el motivo. Una columna nueva sin
+  decidir es rojo hoy, en vez de un objeto huérfano —o una foto borrada de
+  más— dentro de seis meses.
+- **La edge function se partió en dos archivos a propósito.** `index.ts` es el
+  envoltorio de Deno (entorno, cliente, HTTP) y no se puede ejercitar desde
+  `pnpm test`; `gc.ts` tiene la decisión —recontar, borrar o dejar, y qué
+  hacer si algo falla— detrás de una interfaz de puertos, y
+  `test/storage-gc/trash-storage-gc.test.ts` la corre contra puertos falsos.
+  Lo que hay que poder probar son los casos que no son felices, y ninguno de
+  ellos necesita Deno.
+- **`trash_purge_due` no conoce `deleted_at`, sólo lotes.** Una purga que
+  barriera por `deleted_at < now() - 30 días` se llevaría en la primera
+  corrida el legado de USA, y —si alguien la extendiera a hijos— los pagos,
+  seguimientos, documentos y gastos borrados suave a mano, que tienen su
+  propio `deleted_at` y otra semántica. Los hijos se van **sólo** por el
+  `CASCADE` de su padre. El test de paridad lo fija sobre el cuerpo, sin los
+  comentarios de línea.
+- **Tres invariantes de cinturón antes de borrar**, todos cubiertos por la
+  entrada a la papelera (§7) y verificados igual: una cotización del lote con
+  comprobante; una cotización u oportunidad de **afuera** del lote apuntando
+  a un vehículo del lote por un FK `NO ACTION`; y una final de afuera que se
+  quedaría sin ninguna ancla viva después del `SET NULL`. Los tres levantan
+  con un mensaje que dice qué encontró y dejan el lote entero — el job lo
+  guarda en `purge_error` y sigue con el siguiente, en vez de caerse.
+- **Los jobs nacen apagados, y la migración lo afirma.** El bloque que los
+  crea usa `cron.alter_job(…, active := false)` (no `UPDATE cron.job`: la
+  tabla es de `supabase_admin` y `postgres` sólo tiene `SELECT`), sólo apaga
+  los que **esa corrida** creó —re-aplicar la migración no le apaga al dueño
+  lo que prendió— y termina levantando excepción si alguno quedó activo.
+  Segunda cerradura: la fase B sale por `net.http_post` a una URL de `vault`
+  con un secreto de `vault`, y sin los dos cargados no hace nada. Aunque
+  alguien prendiera el job de storage por error, no se borra ni un objeto.
+- **Probado de punta a punta contra la base local, con un lote fabricado.**
+  Dos lotes: una unidad de Oficina con una foto propia y una **compartida**
+  con otra unidad viva (el dedupe por hash de `uploadImageByHash`), y un USA
+  con su cotización, un documento en `vehicle-files` y las dos fichas
+  posteadas en una conversación. Se los mandó a la papelera con la RPC real,
+  se les forzó `purge_after` al pasado, y se corrió la purga **a mano** (los
+  jobs siguieron en `active = false`): fase A por `select
+public.trash_purge_due()`, fase B con la lógica real de `gc.ts` contra la
+  API de Storage local, envejeciendo la cola dos horas en vez de saltear la
+  gracia de una. Resultado, 21 comprobaciones en verde: filas borradas (con
+  sus hijos por `CASCADE`), objeto propio y documento borrados del bucket,
+  **objeto compartido intacto** y la unidad viva con su fila de imagen y su
+  archivo, refcount del compartido en 1, cola vacía, dos filas
+  `vehicle_purged` con `batch_id` y sin costos, lotes en `status='purged'`, y
+  los dos mensajes de chat en su lugar con la referencia en `NULL` y la
+  conversación completa. La segunda corrida: `purged: 0`, `failed: 0`,
+  barrido en cero, y el objeto compartido seguía ahí.
+- **Etapa 8** (`trash_bulk_candidates` + la UI de borrado por lotes) queda
+  para después.

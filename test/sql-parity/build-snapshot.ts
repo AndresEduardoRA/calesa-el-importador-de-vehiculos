@@ -41,6 +41,7 @@ import {
   trashChildrenProbeSql,
 } from './trash-children-probe'
 import { parseTrashProbe, trashProbeSql } from './trash-probe'
+import { parseTrashPurgeProbe, trashPurgeProbeSql } from './trash-purge-probe'
 
 const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
 
@@ -105,6 +106,7 @@ interface RawSnapshot {
   duplicateTrashReaders: string[]
   trashForeignKeys: Record<string, TrashForeignKeySnapshot>
   duplicateTrashForeignKeys: string[]
+  storageColumns: string[]
 }
 
 function query(): string {
@@ -264,6 +266,20 @@ trash_fks as (
      and ch.relnamespace = 'public'::regnamespace
      and cf.relnamespace = 'public'::regnamespace
      and cf.relname = any(${sqlTextArray(TRASH_ROOTS)})
+),
+-- §4.2: toda columna de texto de public cuyo nombre lleva un path o una URL de
+-- storage. Sale del CATÁLOGO, no de un manifiesto: una columna nueva entra
+-- sola y STORAGE_REFERENCE_COLUMNS la tiene que clasificar.
+storage_cols as (
+  select c.relname || '.' || a.attname as name
+    from pg_attribute a
+    join pg_class     c on c.oid = a.attrelid
+   where c.relnamespace = 'public'::regnamespace
+     and c.relkind = 'r'
+     and a.attnum > 0
+     and not a.attisdropped
+     and a.atttypid in ('text'::regtype, 'varchar'::regtype)
+     and (a.attname like '%storage_path%' or a.attname like '%url%')
 )
 select jsonb_build_object(
   'functions',          (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from fns),
@@ -287,7 +303,8 @@ select jsonb_build_object(
                            from (select name from trash_readers group by name having count(*) > 1) d),
   'trashForeignKeys',   (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from trash_fks),
   'duplicateTrashForeignKeys', (select coalesce(jsonb_agg(name order by name), '[]'::jsonb)
-                           from (select name from trash_fks group by name having count(*) > 1) d)
+                           from (select name from trash_fks group by name having count(*) > 1) d),
+  'storageColumns',     (select coalesce(jsonb_agg(name order by name), '[]'::jsonb) from storage_cols)
 );
 `
 }
@@ -411,5 +428,9 @@ export function buildSnapshot(): SchemaSnapshot {
     // Los hijos (etapa 3b): ídem, en su propia transacción (ver
     // trash-children-probe.ts).
     trashChildrenProbe: parseTrashChildrenProbe(psql(trashChildrenProbeSql())),
+    // La purga (etapa 7): ídem, en su propia transacción (ver
+    // trash-purge-probe.ts). Es la única sonda que ejercita un DELETE real.
+    trashPurgeProbe: parseTrashPurgeProbe(psql(trashPurgeProbeSql())),
+    storageColumns: raw.storageColumns,
   }
 }

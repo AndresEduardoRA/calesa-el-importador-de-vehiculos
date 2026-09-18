@@ -169,10 +169,17 @@ evitan huérfanos, todas activas aquí:
    nada.
 3. **Refcount al reemplazar/quitar** — `syncOfficeImages` borra del bucket solo
    los objetos que ya no referencia ninguna fila. Obligatorio con naming por
-   hash.
-4. **Cascada al borrar** — `deleteOfficeVehicle` lee las URLs **antes** del
-   `DELETE` (el FK es `ON DELETE CASCADE`) y pasa esas URLs por el refcount
-   después.
+   hash. **Quién cuenta es la BD** desde `20260918160000`:
+   `cleanupOrphanOfficeObjects` llama a `storage_object_refcount('office',
+path)` en vez de contar con un `.eq('url', …)` propio — el mismo mapa que usa
+   la purga de la papelera, y la única forma de que el conteo no dependa de
+   que la policy de lectura de `office_vehicle_images` siga abierta
+   (`docs/papelera-vehiculos.md` §4).
+4. **Cascada al borrar** — para la papelera esto se mudó a la purga, que
+   encola las rutas en `storage_gc_queue` dentro de la misma transacción que
+   borra las filas (§4.1). `deleteOfficeVehicle` como borrado duro ya no
+   existe: «Eliminar» manda a la papelera, y **mandar a la papelera no toca
+   Storage** — restaurar tiene que devolver las fotos.
 
 ## Storage: los 8 buckets del repo (auditoría 2026-09-17)
 

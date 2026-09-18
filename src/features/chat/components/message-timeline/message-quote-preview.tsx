@@ -1,6 +1,11 @@
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { FICHA_META, NO_ACCESS_TEXT, type FichaKind } from './message-card'
+import {
+  FICHA_META,
+  fichaPurgedText,
+  NO_ACCESS_TEXT,
+  type FichaKind,
+} from './message-card'
 import type { ChatMessageWithRefs } from '@/features/chat/types'
 
 /**
@@ -33,11 +38,13 @@ function quoteFichaTitle(target: ChatMessageWithRefs): string | null {
  *
  * `target` es el `reply_to` YA RESUELTO por `hydrateChatMessages` bajo la
  * sesión de quien mira ESTA respuesta — nunca un título cacheado del
- * remitente original. `wasDeleted` (mensaje citado borrado en soft-delete) y
+ * remitente original. `wasDeleted` (mensaje citado borrado en soft-delete),
  * "ficha sin acceso" (mensaje vivo, pero su evento/tarea/vehículo/lead/
- * cotización no resolvió para este lector) son dos estados distintos, pero
- * el segundo reusa literalmente `NO_ACCESS_TEXT` de `MessageCard` — la misma
- * regla de "omitido, nunca inventado" que ya protege la ficha original.
+ * cotización no resolvió para este lector) y "ficha huérfana" (el vehículo o
+ * la cotización se purgaron, §6.4) son tres estados distintos, pero los dos
+ * últimos reusan literalmente el texto de `MessageCard` —`NO_ACCESS_TEXT` y
+ * `fichaPurgedText`— en vez de redactar el suyo: la misma regla de "omitido,
+ * nunca inventado" que ya protege la ficha original.
  */
 export function MessageQuotePreview({
   target,
@@ -75,6 +82,7 @@ export function MessageQuotePreview({
       (() => {
         const meta = FICHA_META[target.kind as FichaKind]
         const title = quoteFichaTitle(target)
+        const missing = fichaPurgedText(target) ?? NO_ACCESS_TEXT
         return (
           <div className="flex min-w-0 items-center gap-1.5 text-xs text-(--color-ink-soft)">
             <meta.Icon size={12} className="shrink-0" />
@@ -84,7 +92,7 @@ export function MessageQuotePreview({
               </span>
             ) : (
               <span className="truncate italic text-(--color-ink-faint)">
-                {meta.label} · {NO_ACCESS_TEXT}
+                {meta.label} · {missing}
               </span>
             )}
           </div>

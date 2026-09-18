@@ -187,12 +187,15 @@ function toRow(input: OfficeVehiclePayload) {
 
 /**
  * Borrado seguro de huérfanos: elimina del bucket `office` solo los objetos
- * cuyas URLs ya no referencia NINGUNA fila de `office_vehicle_images`.
+ * que ya no referencia NINGUNA fila.
  *
  * El refcount no es opcional: los objetos se nombran por hash de contenido, así
  * que dos vehículos que subieron la misma foto COMPARTEN el objeto. Borrar al
- * quitar una imagen sin contar antes rompería la ficha del otro. Calco de
- * `cleanupOrphanCatalogObjects` (src/features/cotizaciones/catalog-actions.ts).
+ * quitar una imagen sin contar antes rompería la ficha del otro. Quién cuenta
+ * es `storage_object_refcount(bucket, path)` (docs/papelera-vehiculos.md §4.1,
+ * capa 3) y no un `.eq('url', …)` local — ver el porqué en
+ * `cleanupOrphanCatalogObjects` (src/features/cotizaciones/catalog-actions.ts),
+ * del que éste sigue siendo calco.
  */
 async function cleanupOrphanOfficeObjects(
   supabase: ServerClient,
@@ -208,11 +211,15 @@ async function cleanupOrphanOfficeObjects(
     if (!path) {
       continue
     } // URL ajena al bucket o formato desconocido: no tocar.
-    const { count } = await supabase
-      .from('office_vehicle_images')
-      .select('id', { count: 'exact', head: true })
-      .eq('url', url)
-    if ((count ?? 0) === 0) {
+    const { data: refs, error } = await supabase.rpc(
+      'storage_object_refcount',
+      { p_bucket: OFFICE_BUCKET, p_path: path },
+    )
+    // Desconocido no es cero: ante la duda, el objeto se queda.
+    if (error || typeof refs !== 'number') {
+      continue
+    }
+    if (refs === 0) {
       await supabase.storage.from(OFFICE_BUCKET).remove([path])
     }
   }

@@ -27,6 +27,41 @@ export type FichaKind = keyof typeof FICHA_META
 export const NO_ACCESS_TEXT = 'Ya no tenés acceso a este contenido.'
 
 /**
+ * La ficha quedó HUÉRFANA: el registro se purgó y el FK puso la referencia en
+ * `NULL` (docs/papelera-vehiculos.md §6.4 — `chat_messages.{vehicle_id,
+ * quote_id}` pasaron a `ON DELETE SET NULL` en la etapa 7). Es un estado
+ * distinto de "no tenés acceso": ahí el registro existe y es la regla de
+ * acceso funcionando; acá ya no existe para nadie, y decir «no tenés acceso»
+ * mandaría a buscar un permiso que nadie puede dar. Sólo vehículo y
+ * cotización: `event_id`/`task_id`/`lead_id` siguen en `RESTRICT`, sus dueños
+ * no se purgan, y una referencia nula ahí sería imposible.
+ *
+ * Exportado por lo mismo que `NO_ACCESS_TEXT`: `MessageQuotePreview` cita con
+ * el mismo texto.
+ */
+export const PURGED_TEXT = {
+  vehicle: 'Vehículo eliminado',
+  quote: 'Cotización eliminada',
+} as const
+
+/**
+ * ¿Es una ficha huérfana? `kind` dice de qué es la ficha y la columna dice
+ * que ya no apunta a nada: sólo el SET NULL de la purga puede dejarlas así
+ * (al insertar, `trg_chat_messages_require_ficha_ref` exige la referencia).
+ */
+export function fichaPurgedText(
+  message: Pick<ChatMessageWithRefs, 'kind' | 'vehicle_id' | 'quote_id'>,
+): string | null {
+  if (message.kind === 'vehicle' && message.vehicle_id == null) {
+    return PURGED_TEXT.vehicle
+  }
+  if (message.kind === 'quote' && message.quote_id == null) {
+    return PURGED_TEXT.quote
+  }
+  return null
+}
+
+/**
  * Ficha embebida en un mensaje — evento/tarea/vehículo/lead/cotización.
  * `message.event`/`.task`/`.vehicle`/`.lead`/`.quote` vienen omitidos (no
  * `null`) cuando el visor no alcanza esa fila (evento que era `public` al
@@ -54,6 +89,8 @@ export function MessageCard({
 }) {
   const kind = message.kind as FichaKind
   const { label, Icon } = FICHA_META[kind]
+
+  const purged = fichaPurgedText(message)
 
   if (kind === 'event' || kind === 'task') {
     const ref = kind === 'event' ? message.event : message.task
@@ -110,7 +147,13 @@ export function MessageCard({
         : message.quote
 
   if (!ref) {
-    return <EmptyFicha label={label} Icon={Icon} />
+    return (
+      <EmptyFicha
+        label={label}
+        Icon={Icon}
+        {...(purged ? { text: purged } : {})}
+      />
+    )
   }
 
   return (
@@ -161,12 +204,21 @@ export function MessageCard({
   )
 }
 
+/**
+ * Ficha sin nada que mostrar. Dos motivos, mismo tratamiento visual (neutro,
+ * no clicable, nunca en rojo — no es un error del sistema): el lector no
+ * alcanza la fila (`text` por defecto), o el registro se purgó y la ficha
+ * quedó huérfana (`text` = `PURGED_TEXT.*`). La conversación sigue entera:
+ * el mensaje no se borra ni se reescribe, sólo se queda sin ficha.
+ */
 function EmptyFicha({
   label,
   Icon,
+  text = NO_ACCESS_TEXT,
 }: {
   label: string
   Icon: (typeof FICHA_META)[FichaKind]['Icon']
+  text?: string
 }) {
   return (
     <div className="min-w-[260px] overflow-hidden rounded-xl border border-(--color-line) bg-(--color-surface)">
@@ -178,7 +230,7 @@ function EmptyFicha({
       </div>
       <div className="flex items-center gap-2 px-3 py-3 text-sm text-(--color-ink-faint)">
         <EyeOff size={15} className="shrink-0" />
-        {NO_ACCESS_TEXT}
+        {text}
       </div>
     </div>
   )

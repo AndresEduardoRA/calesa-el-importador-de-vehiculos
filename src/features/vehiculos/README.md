@@ -417,8 +417,8 @@ pero todavía no tienen pantalla en USA (sí en China) — ver
 «Eliminar» en los tres orígenes (USA, China `catalog_vehicles`, Oficina
 `office_vehicles`) manda a la papelera, no borra: 30 días de retención,
 restaurar exacto (fotos y archivos incluidos — **storage no se toca** al
-mandar ni al restaurar, sólo la purga de la etapa 7, que todavía no existe),
-y las cotizaciones ancladas viajan con su vehículo.
+mandar ni al restaurar, sólo la purga), y las cotizaciones ancladas viajan
+con su vehículo.
 
 - **SQL** (`supabase/migrations/20260918*_papelera_*.sql`): `trash_batches` +
   columnas `deleted_at`/`deleted_by`/`trash_batch_id` en las cuatro raíces
@@ -455,6 +455,52 @@ papelera/page.tsx`) lista los lotes — qué contiene cada uno, quién y cuándo
   logística activa son **advertencia con confirmación explícita**
   (admin/owner), no bloqueo — el único bloqueo duro que queda es un
   comprobante (`quote_invoices`) emitido.
+
+### La purga (etapa 7) — construida, y APAGADA
+
+`20260918160000_papelera_purga.sql`. Es lo único de la papelera que borra de
+verdad, y **hoy no borra nada**: los dos jobs de `pg_cron` se crean
+`active = false`. Prenderlos es una decisión del dueño; la cabecera de esa
+migración trae la consulta para medir qué se llevaría la primera corrida y el
+`cron.alter_job(…, active := true)` (mismo trato que las subastas de
+`20260802130003`).
+
+- **Dos fases, porque storage no se borra por SQL.** Borrar de
+  `storage.objects` con SQL deja el archivo en el backend, huérfano y
+  facturado. Fase A (`trash_purge_due`, job `papelera-purgar`) encola las
+  rutas en `storage_gc_queue` y borra las filas, atómicamente; fase B
+  (`supabase/functions/trash-storage-gc`, job `papelera-storage-gc` vía
+  `trash_storage_gc_dispatch` + `net.http_post` con dos secretos de `vault`)
+  recuenta y borra los objetos por la API. Misma división que `avatar-gc`.
+- **El refcount manda, y vive en un solo lugar.**
+  `storage_object_refcount(bucket, path)` es el mapa de «quién referencia un
+  objeto» para los cinco buckets, y lo usan tanto la purga como los
+  `cleanupOrphan*` de las actions (que antes contaban con un `.eq('url', …)`
+  propio). Un objeto compartido —el dedupe por hash de `uploadImageByHash`
+  hace que dos fichas compartan una foto— no se borra: la fase B saca la
+  entrada de la cola sin tocar el archivo.
+- **Orden de borrado**: cotizaciones **antes** que las tres raíces de
+  vehículo. `quotes.vehicle_id` es `NO ACTION` y las otras dos anclas son
+  `SET NULL`, que sobre una final reventaría
+  `quotes_final_requires_vehicle`. Lo congela
+  `test/sql-parity/trash-purge.sql-parity.test.ts`.
+- **Idempotencia**: un lote es una subtransacción; caerse a la mitad lo
+  revierte entero, suma `purge_attempts`, guarda `purge_error` y sigue con el
+  siguiente. Al tercer intento fallido, notificación al dueño. Correr el job
+  dos veces es no-op.
+- **Vaciar antes de tiempo (`trash_purge_batch`) es SÓLO del dueño.** El
+  admin manda a la papelera y restaura, pero no se saltea la retención: los
+  30 días existen para cubrir el error de quien más borra.
+- **El chat sobrevive.** `chat_messages.{vehicle_id, quote_id}` pasaron a
+  `ON DELETE SET NULL` y el CHECK de payload se relajó para esos dos `kind`:
+  el mensaje queda, con la ficha huérfana («Vehículo eliminado»). Con
+  `RESTRICT`, un vehículo que alguna vez pasó por el chat no se podría purgar
+  jamás. Ver `docs/DECISIONES.md` (2026-09-18, «La purga»).
+- **Red**: `test/sql-parity/trash-purge-probe.ts` ejercita la purga real
+  dentro de un `BEGIN … ROLLBACK` (objeto compartido, lote restaurado,
+  comprobante, chat, permisos, idempotencia, y que los dos jobs estén
+  apagados); `test/storage-gc/trash-storage-gc.test.ts` hace lo propio con la
+  fase B (corrida que muere por la mitad, objeto ya borrado, API caída).
 
 ## Puntos de extensión
 

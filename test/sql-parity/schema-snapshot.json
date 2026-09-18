@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:c5d52dbd5e483d2a58377c81da488ea1e7d8f26cb4252c806480bc021d4245e7",
+  "migrationsDigest": "sha256:be898155eb5b92282cd852e44f357eb7551b5513115b3c55ce3e9d1d3457f7a6",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -61,9 +61,16 @@
     "20260918120000_papelera_lectores.sql",
     "20260918130000_papelera_lectores_hijos.sql",
     "20260918140000_papelera_escritores.sql",
-    "20260918150000_papelera_legado.sql"
+    "20260918150000_papelera_legado.sql",
+    "20260918160000_papelera_purga.sql"
   ],
   "functions": {
+    "_trash_purge_one": {
+      "src": "\ndeclare\n  v_batch    public.trash_batches;\n  v_now      timestamptz := now();\n  v_usa      uuid[];\n  v_china    uuid[];\n  v_oficina  uuid[];\n  v_quotes   uuid[];\n  v_detail   text;\n  v_queued   integer := 0;\n  v_root     record;\n  v_deleted  jsonb;\nbegin\n  -- 1. El lote, o salir. `skip locked`: si otro proceso lo tiene (cron y dueño\n  --    a la vez), éste lo saltea en vez de esperarlo, y cuando vuelva a\n  --    mirarlo el status ya no va a ser 'trashed'.\n  select * into v_batch\n    from public.trash_batches\n   where id = p_batch_id and status = 'trashed'\n   for update skip locked;\n  if not found then\n    return jsonb_build_object('batch_id', p_batch_id, 'purged', false,\n                              'reason', 'no_esta_en_la_papelera');\n  end if;\n\n  -- p_actor NULL = el job: respeta la retención. El dueño (p_actor no nulo)\n  -- puede vaciar antes de tiempo (§10).\n  if p_actor is null and v_batch.purge_after > v_now then\n    return jsonb_build_object('batch_id', p_batch_id, 'purged', false,\n                              'reason', 'todavia_no_vence',\n                              'purge_after', v_batch.purge_after);\n  end if;\n\n  select coalesce(array_agg(id), '{}') into v_usa\n    from public.vehicles where trash_batch_id = p_batch_id;\n  select coalesce(array_agg(id), '{}') into v_china\n    from public.catalog_vehicles where trash_batch_id = p_batch_id;\n  select coalesce(array_agg(id), '{}') into v_oficina\n    from public.office_vehicles where trash_batch_id = p_batch_id;\n  select coalesce(array_agg(id), '{}') into v_quotes\n    from public.quotes where trash_batch_id = p_batch_id;\n\n  -- 2. Invariantes que no deberían poder fallar (§6.4). Si fallan, error y el\n  --    lote queda entero: la purga no decide por su cuenta qué sacrificar.\n  select string_agg(distinct format('%s-%s', qi.series, qi.number), ', ' order by format('%s-%s', qi.series, qi.number))\n    into v_detail\n    from public.quote_invoices qi\n   where qi.quote_id = any(v_quotes);\n  if v_detail is not null then\n    raise exception 'El lote % tiene cotizaciones con comprobante emitido (%). Una cotización con comprobante no entra a la papelera (docs/papelera-vehiculos.md §7); si llegó igual, resolvelo a mano antes de purgar.',\n      p_batch_id, v_detail;\n  end if;\n\n  -- Una cotización de AFUERA del lote apuntando por vehicle_id (NO ACTION) a\n  -- un USA del lote: el DELETE abortaría con un 23503 ilegible.\n  select string_agg(distinct q.id::text, ', ' order by q.id::text) into v_detail\n    from public.quotes q\n   where q.vehicle_id = any(v_usa)\n     and q.trash_batch_id is distinct from p_batch_id;\n  if v_detail is not null then\n    raise exception 'El lote % no se puede purgar: las cotizaciones % siguen ancladas a un vehículo del lote y no son parte de él (quotes.vehicle_id es NO ACTION).',\n      p_batch_id, v_detail;\n  end if;\n\n  -- Ídem opportunities.vehicle_id (NO ACTION). Al entrar a la papelera se\n  -- cortan (§2.4); una oportunidad creada DESPUÉS sobre el vehículo escondido\n  -- no pasa por ahí.\n  select string_agg(distinct o.id::text, ', ' order by o.id::text) into v_detail\n    from public.opportunities o\n   where o.vehicle_id = any(v_usa);\n  if v_detail is not null then\n    raise exception 'El lote % no se puede purgar: las oportunidades % siguen apuntando a un vehículo del lote (opportunities.vehicle_id es NO ACTION). Desvinculalas primero.',\n      p_batch_id, v_detail;\n  end if;\n\n  -- Una cotización FINAL de afuera que se quedaría sin ninguna ancla viva\n  -- después del SET NULL: reventaría quotes_final_requires_vehicle (23514).\n  select string_agg(distinct q.id::text, ', ' order by q.id::text) into v_detail\n    from public.quotes q\n   where q.trash_batch_id is distinct from p_batch_id\n     and q.kind = 'final'\n     and (q.catalog_vehicle_id = any(v_china) or q.office_vehicle_id = any(v_oficina))\n     and not (\n       (q.import_source = 'china' and (\n            (q.catalog_vehicle_id is not null and not (q.catalog_vehicle_id = any(v_china)))\n         or (q.office_vehicle_id  is not null and not (q.office_vehicle_id  = any(v_oficina)))))\n       or (q.import_source = 'office'\n           and q.office_vehicle_id is not null\n           and not (q.office_vehicle_id = any(v_oficina)))\n     );\n  if v_detail is not null then\n    raise exception 'El lote % no se puede purgar: las cotizaciones finales % se quedarían sin ningún vehículo (quotes_final_requires_vehicle).',\n      p_batch_id, v_detail;\n  end if;\n\n  -- 3. Encolar storage ANTES de borrar (§4.1, capa 4 reubicada). El encolado y\n  --    el DELETE son atómicos: o quedan las dos cosas, o ninguna. Las fotos de\n  --    USA (`vehicles.image_url…image_url_5`) son URLs externas de Copart y no\n  --    se encolan nunca — no hay bucket que barrer. Los comprobantes tampoco:\n  --    una cotización con comprobante no llega hasta acá (invariante 2).\n  with encolables as (\n    select 'catalog'::text as bucket,\n           public.storage_path_from_public_url('catalog', i.url) as path\n      from public.catalog_vehicle_images i\n     where i.catalog_vehicle_id = any(v_china)\n    union all\n    select 'office',\n           public.storage_path_from_public_url('office', i.url)\n      from public.office_vehicle_images i\n     where i.office_vehicle_id = any(v_oficina)\n    union all\n    select 'catalog-files', f.storage_path\n      from public.catalog_vehicle_files f\n     where f.catalog_vehicle_id = any(v_china)\n    union all\n    select 'vehicle-files', d.storage_path\n      from public.vehicle_documents d\n     where d.vehicle_id = any(v_usa)\n    union all\n    select 'vehicle-files', e.receipt_storage_path\n      from public.vehicle_expenses e\n     where e.vehicle_id = any(v_usa)\n    union all\n    select 'quote-files', a.storage_path\n      from public.quote_attachments a\n     where a.quote_id = any(v_quotes)\n  ), encoladas as (\n    insert into public.storage_gc_queue (bucket, path, batch_id)\n    select distinct bucket, path, p_batch_id\n      from encolables\n     where path is not null and path <> ''\n    on conflict (bucket, path) do nothing\n    returning 1\n  )\n  select count(*) into v_queued from encoladas;\n\n  -- 4. Auditoría (§6.5): una fila por raíz, con la identidad mínima y los\n  --    conteos por hija. Sin costos. Va ANTES del DELETE, para poder leer la\n  --    fila que está por desaparecer.\n  for v_root in\n    select id, name as label, platform::text as platform, lot, vin from public.vehicles where trash_batch_id = p_batch_id\n  loop\n    insert into public.audit_logs (action, actor_id, target_table, target_id, old_data)\n    values ('vehicle_purged', p_actor, 'vehicles', v_root.id, jsonb_build_object(\n      'origin', 'usa', 'batch_id', p_batch_id, 'name', v_root.label,\n      'platform', v_root.platform, 'lot', v_root.lot, 'vin', v_root.vin,\n      'counts', jsonb_build_object(\n        'quotes',        (select count(*) from public.quotes q where q.trash_batch_id = p_batch_id and q.vehicle_id = v_root.id),\n        'payments',      (select count(*) from public.vehicle_payments      where vehicle_id = v_root.id),\n        'expenses',      (select count(*) from public.vehicle_expenses      where vehicle_id = v_root.id),\n        'documents',     (select count(*) from public.vehicle_documents     where vehicle_id = v_root.id),\n        'follow_ups',    (select count(*) from public.vehicle_follow_ups    where vehicle_id = v_root.id),\n        'reservations',  (select count(*) from public.vehicle_reservations  where vehicle_id = v_root.id),\n        'state_history', (select count(*) from public.vehicle_state_history where vehicle_id = v_root.id),\n        'shipments',     (select count(*) from public.shipment_vehicles     where vehicle_id = v_root.id),\n        'customs',       (select count(*) from public.customs_declaration_vehicles where vehicle_id = v_root.id),\n        'interests',     (select count(*) from public.vehicle_interests     where vehicle_id = v_root.id))));\n  end loop;\n\n  for v_root in\n    select id, description as label, brand from public.catalog_vehicles where trash_batch_id = p_batch_id\n  loop\n    insert into public.audit_logs (action, actor_id, target_table, target_id, old_data)\n    values ('vehicle_purged', p_actor, 'catalog_vehicles', v_root.id, jsonb_build_object(\n      'origin', 'china', 'batch_id', p_batch_id, 'description', v_root.label, 'brand', v_root.brand,\n      'counts', jsonb_build_object(\n        'quotes', (select count(*) from public.quotes q where q.trash_batch_id = p_batch_id and q.catalog_vehicle_id = v_root.id),\n        'images', (select count(*) from public.catalog_vehicle_images where catalog_vehicle_id = v_root.id),\n        'files',  (select count(*) from public.catalog_vehicle_files  where catalog_vehicle_id = v_root.id))));\n  end loop;\n\n  for v_root in\n    select id, title as label, plate, vin from public.office_vehicles where trash_batch_id = p_batch_id\n  loop\n    insert into public.audit_logs (action, actor_id, target_table, target_id, old_data)\n    values ('vehicle_purged', p_actor, 'office_vehicles', v_root.id, jsonb_build_object(\n      'origin', 'oficina', 'batch_id', p_batch_id, 'title', v_root.label,\n      'plate', v_root.plate, 'vin', v_root.vin,\n      'counts', jsonb_build_object(\n        'quotes', (select count(*) from public.quotes q where q.trash_batch_id = p_batch_id and q.office_vehicle_id = v_root.id),\n        'images', (select count(*) from public.office_vehicle_images where office_vehicle_id = v_root.id))));\n  end loop;\n\n  -- 5. Borrar, en el orden del §6.2. Los hijos se van por el CASCADE de su\n  --    padre: la purga nunca selecciona hijos por deleted_at.\n  delete from public.quotes           where trash_batch_id = p_batch_id;\n  delete from public.vehicles         where trash_batch_id = p_batch_id;\n  delete from public.catalog_vehicles where trash_batch_id = p_batch_id;\n  delete from public.office_vehicles  where trash_batch_id = p_batch_id;\n\n  update public.trash_batches\n     set status = 'purged', purged_at = v_now, purged_by = p_actor, purge_error = null\n   where id = p_batch_id;\n\n  v_deleted := jsonb_build_object(\n    'usa',     coalesce(array_length(v_usa, 1), 0),\n    'china',   coalesce(array_length(v_china, 1), 0),\n    'oficina', coalesce(array_length(v_oficina, 1), 0),\n    'quotes',  coalesce(array_length(v_quotes, 1), 0));\n\n  return jsonb_build_object('batch_id', p_batch_id, 'purged', true,\n                            'deleted', v_deleted, 'queued_objects', v_queued);\nend;\n",
+      "args": "p_batch_id uuid, p_actor uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "can_access_lead": {
       "src": "\n  select\n    (select role from public.profiles where id = auth.uid()) in ('admin', 'owner')\n    or exists (\n      select 1 from public.lead_advisors\n      where lead_id   = p_lead_id\n        and advisor_id = auth.uid()\n        and revoked_at is null\n    );\n",
       "args": "p_lead_id uuid",
@@ -92,6 +99,12 @@
       "src": "\n  SELECT CASE p_value\n    WHEN 'delantera' THEN 'Delantera'\n    WHEN 'trasera'   THEN 'Trasera'\n    WHEN 'awd'       THEN 'AWD'\n    WHEN '4x4'       THEN '4x4'\n    WHEN '6x6'       THEN '6x6'\n    WHEN 'otra'      THEN 'Otra'\n    ELSE p_value::text\n  END;\n",
       "args": "p_value catalog_drivetrain",
       "config": ["search_path=public, pg_catalog"],
+      "securityDefiner": false
+    },
+    "chat_messages_require_ficha_ref": {
+      "src": "\nbegin\n  if new.kind = 'vehicle' and new.vehicle_id is null then\n    raise exception 'Una ficha de vehículo necesita el vehículo.' using errcode = '23514';\n  end if;\n  if new.kind = 'quote' and new.quote_id is null then\n    raise exception 'Una ficha de cotización necesita la cotización.' using errcode = '23514';\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
       "securityDefiner": false
     },
     "check_lead_phone": {
@@ -208,6 +221,18 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "storage_object_refcount": {
+      "src": "\ndeclare\n  v_n integer;\nbegin\n  if p_path is null or p_path = '' then\n    raise exception 'storage_object_refcount: hace falta un path.';\n  end if;\n\n  case p_bucket\n    when 'catalog' then\n      select count(*) into v_n from public.catalog_vehicle_images\n       where public.storage_path_from_public_url('catalog', url) = p_path;\n    when 'office' then\n      select count(*) into v_n from public.office_vehicle_images\n       where public.storage_path_from_public_url('office', url) = p_path;\n    when 'catalog-files' then\n      select count(*) into v_n from public.catalog_vehicle_files\n       where storage_path = p_path;\n    when 'vehicle-files' then\n      select (select count(*) from public.vehicle_documents where storage_path = p_path)\n           + (select count(*) from public.vehicle_expenses  where receipt_storage_path = p_path)\n        into v_n;\n    when 'quote-files' then\n      select (select count(*) from public.quote_attachments where storage_path = p_path)\n           + (select count(*) from public.quote_invoices   where storage_path = p_path)\n        into v_n;\n    else\n      raise exception 'storage_object_refcount: el bucket % no está en el mapa de referencias (docs/papelera-vehiculos.md §4.2). Decidí quién lo referencia antes de barrerlo.', p_bucket;\n  end case;\n\n  return v_n;\nend;\n",
+      "args": "p_bucket text, p_path text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "storage_path_from_public_url": {
+      "src": "\n  select case\n    when p_url is null or p_bucket is null then null\n    when strpos(p_url, '/storage/v1/object/public/' || p_bucket || '/') = 0 then null\n    else nullif(\n      split_part(\n        substr(p_url,\n               strpos(p_url, '/storage/v1/object/public/' || p_bucket || '/')\n                 + length('/storage/v1/object/public/' || p_bucket || '/')),\n        '?', 1),\n      '')\n  end;\n",
+      "args": "p_bucket text, p_url text",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "transfer_lead_ownership": {
       "src": "\ndeclare\n  v_caller      uuid      := auth.uid();\n  v_caller_role user_role := public.get_my_role();\n  v_lead        public.leads;\n  v_target      public.profiles;\n  v_old_owner   uuid;\n  v_opps        int := 0;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if v_caller is null then raise exception 'No autenticado'; end if;\n\n  select * into v_lead from public.leads\n   where id = p_lead_id and deleted_at is null;\n  if not found then raise exception 'Lead no encontrado'; end if;\n\n  -- Permiso: dueño actual del lead, o el owner del sistema (no admin).\n  if v_caller_role <> 'owner' and not public.is_lead_owner(p_lead_id) then\n    raise exception 'Solo el dueño del lead o el owner del sistema puede transferir la propiedad';\n  end if;\n\n  -- Validar asesor destino\n  select * into v_target from public.profiles where id = p_to_advisor_id;\n  if not found then raise exception 'Asesor destino no encontrado'; end if;\n  if coalesce(v_target.is_blocked, false) then raise exception 'El asesor destino está bloqueado'; end if;\n  if not v_target.is_active then raise exception 'El asesor destino no está activo'; end if;\n  if v_target.role not in ('advisor','admin','owner') then\n    raise exception 'El destino no es un asesor válido';\n  end if;\n\n  -- Dueño actual (defensivo: podría no existir en datos inconsistentes)\n  select advisor_id into v_old_owner from public.lead_advisors\n   where lead_id = p_lead_id and access_type = 'owner' and revoked_at is null\n   limit 1;\n\n  if v_old_owner = p_to_advisor_id then\n    raise exception 'El asesor destino ya es el dueño de este lead';\n  end if;\n\n  -- Degradar al dueño saliente a 'shared' (conserva acceso)\n  if v_old_owner is not null then\n    update public.lead_advisors\n       set access_type = 'shared', shared_by = v_caller, revoked_at = null\n     where lead_id = p_lead_id and advisor_id = v_old_owner;\n  end if;\n\n  -- Promover al nuevo dueño (reactiva si tenía acceso por shared/inactivity)\n  insert into public.lead_advisors (lead_id, advisor_id, access_type)\n  values (p_lead_id, p_to_advisor_id, 'owner')\n  on conflict (lead_id, advisor_id) do update\n    set access_type = 'owner', revoked_at = null, shared_by = null, acquired_at = now();\n\n  -- Reasignar las oportunidades del dueño saliente al nuevo dueño\n  if v_old_owner is not null then\n    update public.opportunities\n       set advisor_id = p_to_advisor_id\n     where lead_id = p_lead_id\n       and advisor_id = v_old_owner\n       and deleted_at is null;\n    get diagnostics v_opps = row_count;\n  end if;\n\n  -- Auditoría\n  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n  values ('lead_transferred', v_caller, 'leads', p_lead_id,\n          jsonb_build_object('from_advisor', v_old_owner),\n          jsonb_build_object('to_advisor', p_to_advisor_id));\n\n  -- Avisar al nuevo dueño (si no es quien ejecuta la acción)\n  if p_to_advisor_id is distinct from v_caller then\n    insert into public.notifications (recipient_id, type, title, body, ref_table, ref_id)\n    values (p_to_advisor_id, 'lead_shared', 'Te transfirieron un lead',\n            'Ahora eres el dueño del lead \"' || v_lead.full_name || '\".',\n            'leads', p_lead_id);\n  end if;\n\n  return jsonb_build_object(\n    'success',                  true,\n    'lead_id',                  p_lead_id,\n    'previous_owner',           v_old_owner,\n    'new_owner',                p_to_advisor_id,\n    'opportunities_reassigned', v_opps\n  );\nend; ",
       "args": "p_lead_id uuid, p_to_advisor_id uuid",
@@ -219,6 +244,18 @@
       "args": "p_value transmission_type",
       "config": ["search_path=public, pg_catalog"],
       "securityDefiner": false
+    },
+    "trash_purge_batch": {
+      "src": "\ndeclare\n  v_status text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  -- Ni admin ni asesor: §10. El admin manda a la papelera y restaura, pero no\n  -- se saltea la retención — los 30 días existen para cubrir el error de quien\n  -- más borra, y el que más borra es el admin.\n  if public.get_my_role() is distinct from 'owner' then\n    raise exception 'Vaciar la papelera antes de tiempo es sólo del dueño.';\n  end if;\n\n  select status into v_status from public.trash_batches where id = p_batch_id;\n  if v_status is null then\n    raise exception 'Lote no encontrado';\n  end if;\n  if v_status = 'purged' then\n    raise exception 'Ese lote ya se purgó.';\n  end if;\n  if v_status = 'restored' then\n    raise exception 'Ese lote se restauró: no queda nada para purgar.';\n  end if;\n\n  return public._trash_purge_one(p_batch_id, auth.uid());\nend;\n",
+      "args": "p_batch_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "trash_purge_due": {
+      "src": "\ndeclare\n  v_id       uuid;\n  v_res      jsonb;\n  v_purged   integer := 0;\n  v_skipped  integer := 0;\n  v_failed   integer := 0;\n  v_results  jsonb := '[]'::jsonb;\n  v_err      text;\n  v_attempts integer;\nbegin\n  for v_id in\n    select id from public.trash_batches\n     where status = 'trashed' and purge_after <= now()\n     order by purge_after\n     limit greatest(coalesce(p_max_batches, 20), 0)\n  loop\n    -- Cada lote, su propia subtransacción (§6.3): si se cae a la mitad se\n    -- revierte ENTERO —ni filas borradas ni entradas encoladas— y el bucle\n    -- sigue con el siguiente. Los lotes anteriores ya quedaron confirmados.\n    begin\n      v_res := public._trash_purge_one(v_id, null);\n      if coalesce((v_res->>'purged')::boolean, false) then\n        v_purged := v_purged + 1;\n      else\n        v_skipped := v_skipped + 1;\n      end if;\n      v_results := v_results || jsonb_build_array(v_res);\n    exception when others then\n      v_err := sqlerrm;\n      v_failed := v_failed + 1;\n\n      update public.trash_batches\n         set purge_attempts = purge_attempts + 1, purge_error = v_err\n       where id = v_id\n      returning purge_attempts into v_attempts;\n\n      v_results := v_results || jsonb_build_array(jsonb_build_object(\n        'batch_id', v_id, 'purged', false, 'reason', 'error',\n        'error', v_err, 'attempts', v_attempts));\n\n      -- Al tercer intento fallido, el dueño se entera (§6.3).\n      if v_attempts = 3 then\n        insert into public.notifications (recipient_id, type, title, body, ref_table, ref_id)\n        select p.id, 'general', 'La papelera no pudo purgar un lote',\n               format('El lote %s falló %s veces: %s', v_id, v_attempts, v_err),\n               'trash_batches', v_id\n          from public.profiles p\n         where p.role = 'owner' and p.is_active and not p.is_blocked;\n      end if;\n    end;\n  end loop;\n\n  return jsonb_build_object('purged', v_purged, 'skipped', v_skipped,\n                            'failed', v_failed, 'batches', v_results);\nend;\n",
+      "args": "p_max_batches integer",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     },
     "unshare_lead": {
       "src": "\ndeclare\n  v_caller      uuid      := auth.uid();\n  v_access_type text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  select access_type into v_access_type\n  from public.lead_advisors\n  where lead_id = p_lead_id and advisor_id = p_advisor_id and revoked_at is null;\n\n  if not found then raise exception 'El asesor no tiene acceso activo a este lead'; end if;\n\n  if v_access_type = 'inactivity' then\n    raise exception 'No se puede revocar un acceso obtenido por inactividad';\n  end if;\n\n  -- Mismo criterio que share_lead(): solo el dueño real del lead.\n  if not public.is_lead_owner(p_lead_id) then\n    raise exception 'Sin permiso para revocar acceso a este lead';\n  end if;\n\n  update public.lead_advisors\n  set revoked_at = now(), revoked_by = v_caller\n  where lead_id = p_lead_id and advisor_id = p_advisor_id;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n  values ('lead_unshared', v_caller, 'leads', p_lead_id,\n          jsonb_build_object('unshared_from', p_advisor_id));\nend;\n",
@@ -541,6 +578,13 @@
       "enabled": true,
       "execFunction": "notify_web_content_revalidate"
     },
+    "trg_chat_messages_require_ficha_ref": {
+      "table": "chat_messages",
+      "events": ["INSERT"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "chat_messages_require_ficha_ref"
+    },
     "trg_leads_lock_created_by": {
       "table": "leads",
       "events": ["UPDATE"],
@@ -610,6 +654,10 @@
     "app_settings_exchange_mode_usa_chk": {
       "table": "app_settings",
       "definition": "CHECK (quote_exchange_mode_usa = ANY (ARRAY['official'::text, 'blue'::text, 'unified'::text, 'both'::text]))"
+    },
+    "chat_messages_payload_chk": {
+      "table": "chat_messages",
+      "definition": "CHECK (kind = 'text'::text AND body IS NOT NULL AND btrim(body) <> ''::text AND event_id IS NULL AND task_id IS NULL AND vehicle_id IS NULL AND lead_id IS NULL AND quote_id IS NULL OR kind = 'event'::text AND body IS NULL AND event_id IS NOT NULL AND task_id IS NULL AND vehicle_id IS NULL AND lead_id IS NULL AND quote_id IS NULL OR kind = 'task'::text AND body IS NULL AND event_id IS NULL AND task_id IS NOT NULL AND vehicle_id IS NULL AND lead_id IS NULL AND quote_id IS NULL OR kind = 'vehicle'::text AND body IS NULL AND event_id IS NULL AND task_id IS NULL AND lead_id IS NULL AND quote_id IS NULL OR kind = 'lead'::text AND body IS NULL AND event_id IS NULL AND task_id IS NULL AND vehicle_id IS NULL AND lead_id IS NOT NULL AND quote_id IS NULL OR kind = 'quote'::text AND body IS NULL AND event_id IS NULL AND task_id IS NULL AND vehicle_id IS NULL AND lead_id IS NULL)"
     }
   },
   "probes": {
@@ -1822,6 +1870,31 @@
       "securityDefiner": true,
       "mentionsDeletedAt": true
     },
+    "public._trash_purge_one": {
+      "tables": [
+        "catalog_vehicle_files",
+        "catalog_vehicle_images",
+        "catalog_vehicles",
+        "customs_declaration_vehicles",
+        "office_vehicle_images",
+        "office_vehicles",
+        "quote_attachments",
+        "quote_invoices",
+        "quotes",
+        "shipment_vehicles",
+        "vehicle_documents",
+        "vehicle_expenses",
+        "vehicle_follow_ups",
+        "vehicle_interests",
+        "vehicle_payments",
+        "vehicle_reservations",
+        "vehicle_state_history",
+        "vehicles"
+      ],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    },
     "public._trash_traveling_quote_ids": {
       "tables": ["catalog_vehicles", "office_vehicles", "quotes"],
       "webRelations": [],
@@ -2124,6 +2197,20 @@
       "securityDefiner": true,
       "mentionsDeletedAt": true
     },
+    "public.storage_object_refcount": {
+      "tables": [
+        "catalog_vehicle_files",
+        "catalog_vehicle_images",
+        "office_vehicle_images",
+        "quote_attachments",
+        "quote_invoices",
+        "vehicle_documents",
+        "vehicle_expenses"
+      ],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    },
     "public.tg_quote_favorites_count": {
       "tables": ["quotes"],
       "webRelations": [],
@@ -2231,14 +2318,14 @@
       "column": "quote_id",
       "parent": "quotes",
       "notNull": false,
-      "onDelete": "RESTRICT"
+      "onDelete": "SET NULL"
     },
     "chat_messages.vehicle_id": {
       "table": "chat_messages",
       "column": "vehicle_id",
       "parent": "vehicles",
       "notNull": false,
-      "onDelete": "RESTRICT"
+      "onDelete": "SET NULL"
     },
     "customs_declaration_vehicles.vehicle_id": {
       "table": "customs_declaration_vehicles",
@@ -2873,5 +2960,87 @@
         "trashed": "El vehículo de este pago ya no existe o está en la papelera."
       }
     }
-  }
+  },
+  "trashPurgeProbe": {
+    "chat": {
+      "quoteKind": "quote",
+      "vehicleKind": "vehicle",
+      "quoteRefNull": true,
+      "documentQueued": true,
+      "vehicleRefNull": true,
+      "quoteMessageKept": true,
+      "vehicleMessageKept": true,
+      "messagesInConversation": 3,
+      "insertWithoutRefRejected": true
+    },
+    "blocked": {
+      "raised": true,
+      "rowsKept": 1,
+      "jobFailed": 1,
+      "batchStatus": "trashed",
+      "jobAttempts": 3,
+      "queuedObjects": 0,
+      "jobErrorStored": true,
+      "mentionsComprobante": true,
+      "ownerNotifiedAtThird": 1
+    },
+    "cronJobs": {
+      "papelera-purgar": false,
+      "papelera-storage-gc": false
+    },
+    "restored": {
+      "rowAlive": true,
+      "batchStatus": "restored",
+      "purgedByJob": 0,
+      "queuedObjects": 0
+    },
+    "idempotence": {
+      "firstRunPurged": 2,
+      "secondRunFailed": 1,
+      "secondRunPurged": 0
+    },
+    "permissions": {
+      "ownerPurged": true,
+      "adminRejected": true,
+      "adminMessageMentionsDueno": true
+    },
+    "sharedObject": {
+      "auditRows": 1,
+      "ownQueued": true,
+      "batchStatus": "purged",
+      "liveRowKept": true,
+      "ownRefcount": 0,
+      "sharedQueued": true,
+      "purgedRowGone": true,
+      "sharedRefcount": 1,
+      "auditHasBatchId": true
+    }
+  },
+  "storageColumns": [
+    "catalog_vehicle_files.storage_path",
+    "catalog_vehicle_images.url",
+    "help_links.url",
+    "office_vehicle_images.url",
+    "profiles.avatar_url",
+    "quote_attachments.storage_path",
+    "quote_attachments.url",
+    "quote_invoices.storage_path",
+    "quote_invoices.url",
+    "quotes.invoice_url",
+    "quotes.reference_url",
+    "vehicle_documents.storage_path",
+    "vehicle_documents.url",
+    "vehicle_expenses.receipt_storage_path",
+    "vehicle_expenses.receipt_url",
+    "vehicles.image_url",
+    "vehicles.image_url_2",
+    "vehicles.image_url_3",
+    "vehicles.image_url_4",
+    "vehicles.image_url_5",
+    "vehicles.source_url",
+    "web_articles.cover_url",
+    "web_settings.facebook_url",
+    "web_settings.tiktok_url",
+    "web_testimonials.photo_url"
+  ]
 }

@@ -1154,7 +1154,11 @@ Notas de las etapas con trampa:
   conviene que sea uno chico y conocido (un vehículo de prueba mandado a la
   papelera a propósito): es la prueba de punta a punta que ningún test da —
   filas borradas, objetos borrados, un objeto compartido **no** borrado,
-  auditoría escrita.
+  auditoría escrita. **Hecha el 2026-09-18 contra la base local**
+  (`docs/DECISIONES.md`, «etapa 7»), con un lote fabricado a propósito: 21
+  comprobaciones en verde, incluida la del objeto compartido que sobrevive y
+  la de correr la purga dos veces. Falta repetirla en producción con el
+  primer lote real, **antes** de prender el job.
 
 Después de cada etapa: `pnpm typecheck` + `pnpm run lint` + `pnpm build` en
 cero; en 2, 3a, 3b, 5, 6 y 7 además `pnpm gen:types` y `pnpm gen:sql-snapshot`.
@@ -1273,9 +1277,9 @@ exactamente la falla que la papelera existe para no tener. Donde A no alcanza
   filtrar; el de chat hace lo contrario. Con la etapa 7 (`SET NULL`) deja de
   importar.
 - CLAUDE.md dice que hay cinco buckets; hay ocho.
-- `supabase/migrations/` tiene un solo archivo con `cron.schedule`
-  (`20260911100000`, los dos jobs de `web`), y la base local tiene sólo esos
-  dos en `cron.job`. Los jobs de logística y subastas que
-  `logistica/README.md` atribuye a `20260802130003` no están en las
-  migraciones actuales. Antes de dar por hecho que `pg_cron` corre algo más en
-  producción, verificarlo allá.
+- `supabase/migrations/` tenía un solo archivo con `cron.schedule`
+  (`20260911100000`, los dos jobs de `web`), y la base local tenía sólo esos
+  dos en `cron.job`; la etapa 7 suma los dos de la papelera, **inactivos**.
+  Los jobs de logística y subastas que `logistica/README.md` atribuye a
+  `20260802130003` siguen sin estar en las migraciones actuales. Antes de dar
+  por hecho que `pg_cron` corre algo más en producción, verificarlo allá.

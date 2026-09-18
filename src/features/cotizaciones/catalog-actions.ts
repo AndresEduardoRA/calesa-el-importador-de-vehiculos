@@ -20,9 +20,18 @@ const VEHICLE_GONE =
 type ServerClient = Awaited<ReturnType<typeof createClient>>
 
 /**
- * Borrado seguro de huérfanos: elimina del bucket sólo los objetos cuyas URLs
- * ya no referencia NINGÚN catalog_vehicle_images. Nunca borra al reemplazar sin
- * verificar. Las URLs de Copart (fuera del bucket) se ignoran.
+ * Borrado seguro de huérfanos: elimina del bucket sólo los objetos que ya no
+ * referencia NINGUNA fila. Nunca borra al reemplazar sin verificar. Las URLs
+ * de Copart (fuera del bucket) se ignoran.
+ *
+ * El conteo NO se hace acá: lo hace `storage_object_refcount(bucket, path)`
+ * (docs/papelera-vehiculos.md §4.1, capa 3), la única definición de «quién
+ * referencia un objeto», compartida con la purga de la papelera. Contarlo con
+ * un `.eq('url', …)` desde el cliente de sesión —como se hacía— ataba el
+ * refcount a que la policy de lectura de `catalog_vehicle_images` siguiera
+ * abierta: el día que alguien le pusiera el filtro de la papelera, contaría 0
+ * para una foto que un vehículo escondido todavía usa y la borraría, dejando
+ * rota la ficha que se restaura.
  */
 async function cleanupOrphanCatalogObjects(
   supabase: ServerClient,
@@ -38,11 +47,16 @@ async function cleanupOrphanCatalogObjects(
     if (!path) {
       continue
     } // URL externa (Copart) o formato desconocido: no tocar.
-    const { count } = await supabase
-      .from('catalog_vehicle_images')
-      .select('id', { count: 'exact', head: true })
-      .eq('url', url)
-    if ((count ?? 0) === 0) {
+    const { data: refs, error } = await supabase.rpc(
+      'storage_object_refcount',
+      { p_bucket: CATALOG_BUCKET, p_path: path },
+    )
+    // Un refcount que no vuelve es un desconocido, y desconocido nunca puede
+    // significar «no lo referencia nadie»: ante la duda, el objeto se queda.
+    if (error || typeof refs !== 'number') {
+      continue
+    }
+    if (refs === 0) {
       await supabase.storage.from(CATALOG_BUCKET).remove([path])
     }
   }

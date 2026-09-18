@@ -69,6 +69,18 @@ export const MANIFEST_FUNCTIONS = [
   'log_quote_revision',
   'quotes_set_updated_at',
   'log_vehicle_changes',
+
+  // Papelera, etapa 7 (test/sql-parity/trash-purge.sql-parity.test.ts): la
+  // purga es lo único irreversible de todo esto. Entran el mapa de storage
+  // (§4.2, que un refactor puede desincronizar sin que nada falle hoy), el
+  // orden de borrado del §6.2 (las cotizaciones ANTES que los vehículos), el
+  // gate de rol del §10 y el guard que reemplazó a la mitad del CHECK de chat.
+  'storage_path_from_public_url',
+  'storage_object_refcount',
+  '_trash_purge_one',
+  'trash_purge_due',
+  'trash_purge_batch',
+  'chat_messages_require_ficha_ref',
 ] as const
 
 /**
@@ -411,6 +423,10 @@ export const MANIFEST_TRIGGERS = [
   'trg_vehicles_revalidate',
   'trg_catalog_vehicles_revalidate',
   'trg_office_vehicles_revalidate',
+  // Papelera etapa 7: lo que el CHECK de payload ya no puede exigir
+  // (docs/papelera-vehiculos.md §6.4). Si este trigger desaparece, se puede
+  // postear una ficha de vehículo vacía a mano.
+  'trg_chat_messages_require_ficha_ref',
 ] as const
 
 /**
@@ -424,6 +440,11 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'app_settings_exchange_mode_usa_chk',
   'app_settings_exchange_mode_china_chk',
   'app_settings_exchange_mode_office_chk',
+  // Papelera etapa 7 (§6.4): relajado para kind 'vehicle'/'quote', y para
+  // NADIE más. Volver a exigir la referencia ahí haría imposible purgar un
+  // vehículo que pasó por el chat; relajarlo para 'event'/'task'/'lead'
+  // dejaría insertar fichas vacías de dueños que no se purgan nunca.
+  'chat_messages_payload_chk',
 ] as const
 
 /**
@@ -472,3 +493,129 @@ export const MANIFEST_PROBES = [
   // función: is_lead_dormant().
   "interval '3 months'",
 ] as const
+
+/**
+ * El guardarraíl del mapa de referencias de storage
+ * (docs/papelera-vehiculos.md §4.2).
+ *
+ * `storage_object_refcount(bucket, path)` define, en un solo lugar, quién
+ * referencia un objeto. Ese mapa envejece de la peor manera posible: una
+ * columna nueva que guarde un path no rompe nada hoy, y dentro de seis meses
+ * la purga borra un objeto que esa columna todavía usaba, o el barrido deja
+ * huérfanos que nadie cuenta. Así que el snapshot ENUMERA del catálogo todas
+ * las columnas de texto de `public` cuyo nombre lleva `storage_path` o `url`,
+ * y acá se clasifica cada una: o está en el mapa, o se declara fuera con el
+ * motivo. Una columna nueva sin clasificar es rojo.
+ *
+ *   en-el-mapa — `storage_object_refcount` la cuenta para ese bucket.
+ *   espejo     — guarda la URL del MISMO objeto que una columna `en-el-mapa`
+ *                de su propia fila; contarla otra vez duplicaría el refcount.
+ *   fuera      — no es un objeto de los cinco buckets del mapa: otro bucket
+ *                con su propio ciclo de vida, o una URL que no es de storage.
+ */
+export type StorageColumnDecision =
+  | { kind: 'en-el-mapa'; bucket: string }
+  | { kind: 'espejo' | 'fuera'; why: string }
+
+export const STORAGE_REFERENCE_COLUMNS: Record<string, StorageColumnDecision> =
+  {
+    // ── En el mapa: lo que storage_object_refcount cuenta ────────────────────
+    'catalog_vehicle_images.url': { kind: 'en-el-mapa', bucket: 'catalog' },
+    'office_vehicle_images.url': { kind: 'en-el-mapa', bucket: 'office' },
+    'catalog_vehicle_files.storage_path': {
+      kind: 'en-el-mapa',
+      bucket: 'catalog-files',
+    },
+    'vehicle_documents.storage_path': {
+      kind: 'en-el-mapa',
+      bucket: 'vehicle-files',
+    },
+    'vehicle_expenses.receipt_storage_path': {
+      kind: 'en-el-mapa',
+      bucket: 'vehicle-files',
+    },
+    'quote_attachments.storage_path': {
+      kind: 'en-el-mapa',
+      bucket: 'quote-files',
+    },
+    'quote_invoices.storage_path': {
+      kind: 'en-el-mapa',
+      bucket: 'quote-files',
+    },
+
+    // ── Espejos: la misma fila, el mismo objeto ──────────────────────────────
+    'vehicle_documents.url': {
+      kind: 'espejo',
+      why: 'La URL firmada del mismo objeto que vehicle_documents.storage_path.',
+    },
+    'vehicle_expenses.receipt_url': {
+      kind: 'espejo',
+      why: 'Ídem, de vehicle_expenses.receipt_storage_path.',
+    },
+    'quote_attachments.url': {
+      kind: 'espejo',
+      why: 'Ídem, de quote_attachments.storage_path.',
+    },
+    'quote_invoices.url': {
+      kind: 'espejo',
+      why: 'Ídem, de quote_invoices.storage_path.',
+    },
+
+    // ── Fuera del mapa, con su motivo ────────────────────────────────────────
+    'profiles.avatar_url': {
+      kind: 'fuera',
+      why: 'Bucket `avatars`, con su propio barrido (supabase/functions/avatar-gc) y su propia gracia de 24 h.',
+    },
+    'web_articles.cover_url': {
+      kind: 'fuera',
+      why: 'Bucket `web`, del sitio público: lo limpia cleanupOrphanWebArticleObjects, y ningún vehículo lo referencia.',
+    },
+    'web_testimonials.photo_url': {
+      kind: 'fuera',
+      why: 'Bucket `web-testimonials`, ídem web_articles.cover_url.',
+    },
+    'vehicles.image_url': {
+      kind: 'fuera',
+      why: 'URL externa de Copart, no un objeto de storage: bucketPathFromPublicUrl devuelve null y la purga nunca la encola (§4.2).',
+    },
+    'vehicles.image_url_2': {
+      kind: 'fuera',
+      why: 'Ídem vehicles.image_url.',
+    },
+    'vehicles.image_url_3': {
+      kind: 'fuera',
+      why: 'Ídem vehicles.image_url.',
+    },
+    'vehicles.image_url_4': {
+      kind: 'fuera',
+      why: 'Ídem vehicles.image_url.',
+    },
+    'vehicles.image_url_5': {
+      kind: 'fuera',
+      why: 'Ídem vehicles.image_url.',
+    },
+    'vehicles.source_url': {
+      kind: 'fuera',
+      why: 'El enlace a la subasta de origen (Copart/IAAI). No es un archivo.',
+    },
+    'quotes.invoice_url': {
+      kind: 'fuera',
+      why: 'Enlace suelto que carga el asesor; el comprobante de verdad vive en quote_invoices.',
+    },
+    'quotes.reference_url': {
+      kind: 'fuera',
+      why: 'Enlace de referencia que carga el asesor. No es un archivo.',
+    },
+    'help_links.url': {
+      kind: 'fuera',
+      why: 'Enlace de la ayuda en pantalla. No es un archivo.',
+    },
+    'web_settings.facebook_url': {
+      kind: 'fuera',
+      why: 'Red social del sitio público. No es un archivo.',
+    },
+    'web_settings.tiktok_url': {
+      kind: 'fuera',
+      why: 'Ídem web_settings.facebook_url.',
+    },
+  }

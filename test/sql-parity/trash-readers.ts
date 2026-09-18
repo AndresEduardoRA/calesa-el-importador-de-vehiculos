@@ -331,6 +331,48 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['catalog_vehicles', 'office_vehicles', 'quotes', 'vehicles'],
     why: 'El restaurador: desmarca las filas del lote. Ve la papelera por definición.',
   },
+  // ── Papelera, etapa 7: la purga ───────────────────────────────────────────
+  // `trash_purge_due` y `trash_purge_batch` NO aparecen acá: sus cuerpos no
+  // nombran ninguna tabla de la papelera (leen `trash_batches`, que no es una
+  // raíz, y delegan el resto en `_trash_purge_one`). El regex del snapshot no
+  // los matchea y salen solos del catálogo de trashReaders.
+  'public._trash_purge_one': {
+    kind: 've-la-papelera',
+    tables: [
+      'catalog_vehicle_files',
+      'catalog_vehicle_images',
+      'catalog_vehicles',
+      'customs_declaration_vehicles',
+      'office_vehicle_images',
+      'office_vehicles',
+      'quote_attachments',
+      'quote_invoices',
+      'quotes',
+      'shipment_vehicles',
+      'vehicle_documents',
+      'vehicle_expenses',
+      'vehicle_follow_ups',
+      'vehicle_interests',
+      'vehicle_payments',
+      'vehicle_reservations',
+      'vehicle_state_history',
+      'vehicles',
+    ],
+    why: 'Es la purga: selecciona las filas del lote por trash_batch_id (nunca por deleted_at, §6.2), encola sus objetos de storage, cuenta sus hijas para la auditoría y las borra. Ve la papelera por definición — es lo único que la vacía.',
+  },
+  'public.storage_object_refcount': {
+    kind: 've-la-papelera',
+    tables: [
+      'catalog_vehicle_files',
+      'catalog_vehicle_images',
+      'office_vehicle_images',
+      'quote_attachments',
+      'quote_invoices',
+      'vehicle_documents',
+      'vehicle_expenses',
+    ],
+    why: 'El refcount TIENE que contar las filas de un vehículo en la papelera (§4): si las filtrara, contaría 0 para una foto compartida y la fase B la borraría, dejando rota la ficha que se restaura. Por eso es DEFINER y por eso las SELECT de las dos tablas de imágenes siguen en USING (true) (Red 3).',
+  },
   'public.quotes_reject_trashed_anchor': {
     kind: 'filtra',
     tables: ['catalog_vehicles', 'office_vehicles', 'vehicles'],

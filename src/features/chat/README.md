@@ -414,6 +414,34 @@ en vez de reinventarlo — es el mismo enum para evento y tarea. Solo la
 tarjeta "con datos" es clicable (ver "Fichas operables" más abajo); la de
 "sin datos" se queda inerte, no hay detalle que abrir.
 
+**Y un tercer estado, desde la papelera: la ficha HUÉRFANA.**
+`chat_messages.{vehicle_id, quote_id}` pasaron a `ON DELETE SET NULL`
+(`20260918160000`, `docs/papelera-vehiculos.md` §6.4): cuando la purga borra
+el vehículo o la cotización a los 30 días, el mensaje **queda** y la
+referencia se va a `NULL`. `fichaPurgedText` (exportado de `message-card.tsx`
+y reusado por `MessageQuotePreview`, como `NO_ACCESS_TEXT`) lo distingue de
+"sin datos" por la columna, no por la ausencia del embed: `kind = 'vehicle'`
+con `vehicle_id` nulo sólo lo puede producir ese `SET NULL`. Se pinta
+«Vehículo eliminado» / «Cotización eliminada» en vez de «Ya no tenés acceso
+a este contenido», porque son cosas distintas: sin acceso, el registro existe
+y es la regla de acceso funcionando; huérfana, ya no existe para nadie y
+mandar a buscar un permiso sería mentir.
+
+Por qué `SET NULL` y no lo que decidió la entrada del 2026-09-04
+(`RESTRICT`): con `RESTRICT` un vehículo que alguna vez pasó por el chat no
+se podría purgar **jamás** —el FK mira todas las filas, también las borradas
+suave— y la política de retención no tiene esa excepción. `CASCADE`
+reescribiría la conversación, y eso sigue descartado: el mensaje no se borra,
+sólo se queda sin ficha. `event_id`/`task_id`/`lead_id` **no** se tocaron:
+sus dueños no se purgan.
+
+Consecuencia de relajar el CHECK: `chat_messages_payload_chk` ya no puede
+exigir la referencia para esos dos `kind` (tiene que admitir el `NULL` que
+escribe el `SET NULL`), así que la exigencia al **insertar** se mudó al
+trigger `trg_chat_messages_require_ficha_ref`. Sin él, la policy de INSERT
+(`vehicle_id IS NULL OR can_see_vehicle_directly(...)`) dejaría postear una
+ficha vacía a mano.
+
 `message-composer.tsx` replica el arreglo de React 19 de
 `agenda/components/agenda-parts/event-form-fields.tsx`: `sendTextMessage`
 nunca tira (siempre `{ok}`/`{error}`), así que un `<form action={fn}>`

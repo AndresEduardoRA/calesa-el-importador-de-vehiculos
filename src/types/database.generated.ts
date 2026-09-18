@@ -7065,6 +7065,10 @@ export type Database = {
     }
     Functions: {
       _trash_preview: { Args: { p_roots: Json }; Returns: Json }
+      _trash_purge_one: {
+        Args: { p_actor?: string; p_batch_id: string }
+        Returns: Json
+      }
       _trash_traveling_quote_ids: {
         Args: { p_roots: Json }
         Returns: {
@@ -7863,6 +7867,14 @@ export type Database = {
         Args: { p_advisor_id: string; p_lead_id: string }
         Returns: undefined
       }
+      storage_object_refcount: {
+        Args: { p_bucket: string; p_path: string }
+        Returns: number
+      }
+      storage_path_from_public_url: {
+        Args: { p_bucket: string; p_url: string }
+        Returns: string
+      }
       swap_document_type_sort_order: {
         Args: { p_id_a: string; p_id_b: string }
         Returns: undefined
@@ -7879,11 +7891,14 @@ export type Database = {
         Returns: string
       }
       trash_preview: { Args: { p_roots: Json }; Returns: Json }
+      trash_purge_batch: { Args: { p_batch_id: string }; Returns: Json }
+      trash_purge_due: { Args: { p_max_batches?: number }; Returns: Json }
       trash_restore: {
         Args: { p_batch_id: string; p_roots?: Json }
         Returns: Json
       }
       trash_restore_preview: { Args: { p_batch_id: string }; Returns: Json }
+      trash_storage_gc_dispatch: { Args: never; Returns: undefined }
       trash_vehicles: {
         Args: {
           p_confirm_warnings?: boolean

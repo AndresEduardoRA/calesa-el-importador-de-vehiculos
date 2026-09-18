@@ -303,9 +303,23 @@ Son la referencia para cualquier upload nuevo. El catálogo Oficina
    hace falta un TTL** sobre no-confirmados.
 2. **Rollback** — si la fila falla tras subir, `remove([path])`.
 3. **Refcount al reemplazar/quitar** — borrar el objeto solo si ninguna fila lo
-   referencia (`cleanupOrphan*Objects`).
-4. **Cascada al borrar el registro** — leer las URLs **antes** del `DELETE` (los
-   FK de imágenes son `ON DELETE CASCADE`) y pasarlas por el refcount después.
+   referencia. **Quién cuenta es la BD, no la action**:
+   `storage_object_refcount(bucket, path)` (`SECURITY DEFINER`) es el mapa
+   único de «quién referencia un objeto» para los cinco buckets, y lo usan
+   tanto los `cleanupOrphan*Objects` como la purga de la papelera. No volver a
+   contar con un `.eq('url', …)` local: ataría el refcount a que la policy de
+   lectura de esa tabla siga abierta, y el día que se le ponga un filtro
+   contaría 0 para un objeto todavía en uso. Una columna nueva que guarde un
+   path entra sola al guardarraíl de `test/sql-parity` y hay que clasificarla
+   en `STORAGE_REFERENCE_COLUMNS`.
+4. **Cascada al borrar el registro** — para lo que va a la papelera esto vive
+   en la purga (`_trash_purge_one`): dentro de la misma transacción que borra
+   las filas, encolar en `storage_gc_queue` cada objeto que referencian, y que
+   `supabase/functions/trash-storage-gc` recuente y borre por la API después.
+   Los objetos no se borran por SQL — `delete from storage.objects` deja el
+   archivo en el backend, huérfano y facturado. Para lo que **no** va a la
+   papelera, sigue siendo leer las URLs **antes** del `DELETE` (los FK de
+   imágenes son `ON DELETE CASCADE`) y pasarlas por el refcount después.
 
 Red de seguridad para lo que se escapa: `supabase/functions/avatar-gc` (barrido
 con gracia de 24 h). `vehicle_documents` es borrado **suave** y a propósito no
