@@ -4843,3 +4843,47 @@ aplicarla. Lo que se decidió al escribirla:
   `ROLE_GATE` que ya no existe en TypeScript y sigue diciendo «`canConfigStates`
   sólo owner», pero `20260912110000` le dio la clave al admin a propósito.
   Corregir la transcripción del smoke es tarea aparte.
+
+## 2026-09-18 — Papelera, etapa 6: adopción del legado
+
+`20260918150000_papelera_legado.sql`. Por cada `vehicles` con `deleted_at`
+y sin `trash_batch_id` (el legado de `delete_vehicle` de antes de la
+papelera), crea un lote `legacy` PROPIO — uno por vehículo, no uno
+compartido, porque la pertenencia real es la columna, no el timestamp
+(§3) —, adopta sus cotizaciones por la regla de la ancla (§2.1) y valida
+`vehicles_trash_pair_chk` (`NOT VALID` desde la etapa 2). En la base local
+no adoptó nada: los 4 USA borrados del seed ya traen su lote `legacy`
+propio desde `seed/03_inventario.sql` (fixture para el CHECK, no la
+adopción real), así que el caso de producción —una fila con `deleted_at` y
+sin lote— no se puede reproducir con un `db reset` limpio.
+
+- **No adopta a ciegas.** Antes de crear el lote repite, por vehículo, los
+  mismos bloqueos/advertencias duros de §7 (comprobante emitido, final
+  activa, venta, pagos, reserva confirmada, embarque activo, DUI activa,
+  vínculos vivos con lead/oportunidad) y si encuentra algo, ABORTA con un
+  mensaje que dice qué encontró. En una migración no hay quien confirme una
+  advertencia, así que acá cualquiera de esas categorías frena todo, no
+  sólo el comprobante. Se probó explícitamente (transacción de prueba, con
+  rollback): un comprobante fabricado sobre la cotización anclada aborta
+  con `No se adopta en silencio (§7)` y no deja nada escrito.
+- **Probado el caso real** fabricando a mano, en una transacción separada
+  con `COMMIT`, el estado de producción: se sacó el CHECK (no alcanza con
+  dejarlo `NOT VALID` — eso sigue validando toda fila nueva, sólo exime la
+  que ya existía cuando se agregó), se insertó un USA con `deleted_at` de
+  hace 95 días y sin lote más una cotización `preliminary:active` anclada a
+  él (el caso real: preliminar, lote 78132985), se re-agregó el CHECK
+  `NOT VALID` (igual que quedó en producción con los 6 originales), y se
+  corrió la migración tal cual queda en el repo. Resultado: 1 vehículo
+  adoptado, 1 cotización sumada al mismo lote, `created_at = deleted_at`,
+  `purge_after` arrancó de `now()` (no de los 95 días atrás) y quedó por
+  encima de `now() + 29 días`. Los 4 del seed no se tocaron (mismos
+  `trash_batch_id` de antes). Se corrió una segunda vez para confirmar
+  idempotencia: 0 adoptados, 0 lotes nuevos. Después se restauró la base
+  con un `db reset` limpio para no dejar el fixture pegado.
+- **Efecto esperado en producción, y es el único**: la cotización
+  preliminar del Silverado (lote 78132985, la única de las seis) sale de
+  los listados — ya tiene `deleted_at`/`trash_batch_id`, y todo lector de
+  la etapa 3a la filtra. Los seis vehículos, que ya eran invisibles desde
+  antes de la papelera, pasan a listarse en `/vehiculos/papelera`.
+- **No entra la purga** (etapa 7): los lotes `legacy` quedan en
+  `status='trashed'`, igual que cualquier lote de la etapa 5.

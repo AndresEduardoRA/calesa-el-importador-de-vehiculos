@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:ea5372be6eb30921087cf1564695782921c1c827f41cefc3a962ee965bf7f046",
+  "migrationsDigest": "sha256:c5d52dbd5e483d2a58377c81da488ea1e7d8f26cb4252c806480bc021d4245e7",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -60,7 +60,8 @@
     "20260918110000_papelera_estructura.sql",
     "20260918120000_papelera_lectores.sql",
     "20260918130000_papelera_lectores_hijos.sql",
-    "20260918140000_papelera_escritores.sql"
+    "20260918140000_papelera_escritores.sql",
+    "20260918150000_papelera_legado.sql"
   ],
   "functions": {
     "can_access_lead": {
