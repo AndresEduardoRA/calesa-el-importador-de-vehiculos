@@ -1,3 +1,4 @@
+import { OverrideEditor } from '../card-template-field-controls'
 import type {
   ColorToken,
   QuoteCardDefinition,
@@ -27,20 +28,24 @@ function describe(
 
 /**
  * Fondo/texto de una celda (§4.c): "auto" dice qué hereda — el `override`
- * de la celda, si no la banda del grupo, si no el rol de la columna/estilo.
- * Sin `ColorPicker` todavía: es sólo lectura.
+ * de la celda, si no la banda del grupo, si no el rol de la columna/estilo —
+ * más el `OverrideEditor` de siempre para fijar un color propio. Sin
+ * `onChange` (viendo una versión que no es el borrador, §10 caso 6): sólo
+ * lectura.
  */
 export function ColorsSection({
   definition,
   styleId,
   override,
   bandToken,
+  onChange,
 }: {
   definition: QuoteCardDefinition
   styleId: string
   override: StyleOverride | undefined
   /** Sólo para celdas de ítem: la banda del grupo pisa el `bg` del rol. */
   bandToken?: ColorToken
+  onChange?: (override: StyleOverride | undefined) => void
 }) {
   const style = definition.styles[styleId]
 
@@ -80,6 +85,13 @@ export function ColorsSection({
         <Row
           label=""
           value="Rol desconocido: cae al estilo neutro del renderer."
+        />
+      )}
+      {onChange && (
+        <OverrideEditor
+          palette={definition.palette}
+          value={override}
+          onChange={onChange}
         />
       )}
     </Section>

@@ -2,25 +2,35 @@ import {
   itemRoleStyleId,
   resolveColSpan,
 } from '@/features/cotizaciones/components/quote-card-template/grid'
-import type { NodeAddress } from '@/features/cotizaciones/lib/card-templates/address'
+import {
+  removeCellAt,
+  setCellContentAt,
+  setCellOverrideAt,
+} from '@/features/cotizaciones/lib/card-templates/edit-ops'
+import {
+  parentAddress,
+  type NodeAddress,
+} from '@/features/cotizaciones/lib/card-templates/address'
+import type { EditCardDefinition } from '@/features/cotizaciones/hooks/use-card-template-editor'
 import type { CardVariableMeta } from '@/features/cotizaciones/lib/card-variables/types'
 import type {
   Cell,
   CardContext,
   ItemCell,
   QuoteCardDefinition,
+  StyleOverride,
 } from '@/features/share/quote-card-definition'
 import { AdvancedSection } from './advanced-section'
 import { ContentSection } from './content-section'
 import { ColorsSection } from './colors-section'
-import { NodeActions } from './node-actions'
+import { NodeActions, PendingNodeActions } from './node-actions'
 import { countExplicitStyleUsage, countItemColumnUsage } from './usage-counts'
 
 /**
  * §4.c, fila `item-cell`: contenido segmentado por tipo, color con "auto" y
- * avanzado (rol + cuántas otras lo comparten). "Seleccionar su fila/su
- * columna" son las dos únicas acciones que SÍ hacen algo ya (son sólo
- * selección, no mutan nada); el resto queda anotado como pendiente.
+ * avanzado (rol + cuántas otras lo comparten). "Vaciar" ya muta (content →
+ * `blank`); "Escribir" queda pendiente del commit 8 (la celda inline sobre
+ * la tarjeta, §4.e). Sin `edit`: sólo lectura, como antes.
  */
 export function ItemCellInspector({
   definition,
@@ -31,6 +41,7 @@ export function ItemCellInspector({
   cell,
   variables,
   onSelect,
+  edit,
 }: {
   definition: QuoteCardDefinition
   context: CardContext
@@ -40,7 +51,9 @@ export function ItemCellInspector({
   cell: ItemCell
   variables: Record<string, CardVariableMeta>
   onSelect: (address: NodeAddress) => void
+  edit?: EditCardDefinition
 }) {
+  const address: NodeAddress = { kind: 'item-cell', groupId, rowId, columnId }
   const group = definition.groups.find((g) => g.id === groupId)
   const styleId = itemRoleStyleId(columnId)
   const shared = countItemColumnUsage(definition, columnId)
@@ -52,12 +65,28 @@ export function ItemCellInspector({
         context={context}
         content={cell.content}
         variables={variables}
+        {...(edit
+          ? {
+              onChange: (content: ItemCell['content']) =>
+                edit((d) => setCellContentAt(d, address, content), {
+                  label: 'contenido de la celda',
+                }),
+            }
+          : {})}
       />
       <ColorsSection
         definition={definition}
         styleId={styleId}
         override={cell.override}
         {...(group?.band != null ? { bandToken: group.band } : {})}
+        {...(edit
+          ? {
+              onChange: (override: StyleOverride | undefined) =>
+                edit((d) => setCellOverrideAt(d, address, override), {
+                  label: 'color de la celda',
+                }),
+            }
+          : {})}
       />
       <AdvancedSection
         facts={[
@@ -84,23 +113,43 @@ export function ItemCellInspector({
           Seleccionar su columna
         </button>
       </div>
-      <NodeActions actions={['Vaciar', 'Escribir']} pendingCommit={8} />
+      {edit && (
+        <NodeActions
+          actions={[
+            {
+              label: 'Vaciar',
+              onClick: () =>
+                edit((d) => setCellContentAt(d, address, { kind: 'blank' }), {
+                  label: 'vaciar celda',
+                }),
+            },
+          ]}
+        />
+      )}
+      {edit && <PendingNodeActions actions={['Escribir']} pendingCommit={8} />}
     </div>
   )
 }
 
 /** §4.c, filas `fixed-cell`/`group-aside`/`totals-aside`: mismas secciones,
- *  con "avanzado" mostrando el span en vez del rol de columna. */
+ *  con "avanzado" mostrando el span en vez del rol de columna. Sin `edit`:
+ *  sólo lectura, como antes. */
 export function PlainCellInspector({
   definition,
   context,
+  address,
   cell,
   variables,
+  canRemove,
+  edit,
 }: {
   definition: QuoteCardDefinition
   context: CardContext
+  address: NodeAddress
   cell: Cell
   variables: Record<string, CardVariableMeta>
+  canRemove: boolean
+  edit?: EditCardDefinition
 }) {
   const spanLabel =
     cell.span === 'all'
@@ -118,11 +167,27 @@ export function PlainCellInspector({
         context={context}
         content={cell.content}
         variables={variables}
+        {...(edit
+          ? {
+              onChange: (content: Cell['content']) =>
+                edit((d) => setCellContentAt(d, address, content), {
+                  label: 'contenido de la celda',
+                }),
+            }
+          : {})}
       />
       <ColorsSection
         definition={definition}
         styleId={cell.style}
         override={cell.override}
+        {...(edit
+          ? {
+              onChange: (override: StyleOverride | undefined) =>
+                edit((d) => setCellOverrideAt(d, address, override), {
+                  label: 'color de la celda',
+                }),
+            }
+          : {})}
       />
       <AdvancedSection
         facts={[
@@ -137,10 +202,33 @@ export function PlainCellInspector({
             : []),
         ]}
       />
-      <NodeActions
-        actions={['Vaciar', 'Escribir', 'Quitar celda']}
-        pendingCommit={8}
-      />
+      {edit && (
+        <NodeActions
+          actions={[
+            {
+              label: 'Vaciar',
+              onClick: () =>
+                edit((d) => setCellContentAt(d, address, { kind: 'blank' }), {
+                  label: 'vaciar celda',
+                }),
+            },
+            ...(canRemove
+              ? [
+                  {
+                    label: 'Quitar celda',
+                    danger: true,
+                    onClick: () =>
+                      edit((d) => removeCellAt(d, address), {
+                        label: 'quitar celda',
+                        selection: parentAddress(address) ?? { kind: 'card' },
+                      }),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      )}
+      {edit && <PendingNodeActions actions={['Escribir']} pendingCommit={8} />}
     </div>
   )
 }

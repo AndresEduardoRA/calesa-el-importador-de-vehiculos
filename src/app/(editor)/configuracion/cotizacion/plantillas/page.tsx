@@ -1,5 +1,11 @@
 import { requireRole } from '@/features/auth/lib/auth'
-import { CardTemplateCanvasScreen } from '@/features/cotizaciones/components/card-templates/card-template-canvas-screen'
+import { CardTemplatesAdmin } from '@/features/cotizaciones/components/card-templates'
+import {
+  saveCardTemplateDraft,
+  publishCardTemplateDraft,
+  loadCardTemplateVersionIntoDraft,
+  discardCardTemplateDraft,
+} from '@/features/configuracion/actions/card-template-actions'
 import { getCardTemplateVersionHistory } from '@/features/cotizaciones/queries/card-template-version-history'
 import {
   getPreviewQuote,
@@ -20,19 +26,15 @@ const VARIABLES_BY_SOURCE = {
 }
 
 /**
- * El lienzo de plantillas en solo lectura (docs/rediseno/
- * plantillas-tarjeta-plan.md, commit 5 de §14): una copia de la pantalla de
- * `/configuracion/cotizacion/plantillas`, en una ruta que NADIE enlaza
- * todavía (comprobado con `grep`, no de memoria). Sirve para construir la
- * selección y el inspector sin arriesgar la pantalla real, que sigue siendo
- * la única que edita.
- *
- * Vive en `(editor)` (pantalla completa, sin sidebar/topbar) porque es
- * donde va a terminar cuando el commit que retira los ocho paneles mueva
- * esta página a la URL de siempre — nunca van a convivir las dos en la
- * misma URL (§3.d del plan).
+ * El editor de plantillas de tarjeta, pantalla completa (docs/rediseno/
+ * plantillas-tarjeta-plan.md, commit 6 de §14, §3.d): se manipula
+ * directamente sobre la tarjeta, con un inspector contextual — reemplaza a
+ * la pantalla de ocho paneles que vivía en
+ * `(dashboard)/configuracion/cotizacion/plantillas`. La URL pública
+ * (`/configuracion/cotizacion/plantillas`) no cambia; el route group
+ * `(editor)` es sólo el layout (pantalla completa, sin sidebar/topbar).
  */
-export default async function CardTemplatesCanvasPage() {
+export default async function CardTemplatesPage() {
   await requireRole('admin', 'owner')
 
   const [usaHistory, chinaHistory, officeHistory] = await Promise.all([
@@ -53,10 +55,18 @@ export default async function CardTemplatesCanvasPage() {
   }
 
   return (
-    <CardTemplateCanvasScreen
-      history={{ usa: usaHistory, china: chinaHistory, office: officeHistory }}
+    <CardTemplatesAdmin
+      history={{
+        usa: usaHistory,
+        china: chinaHistory,
+        office: officeHistory,
+      }}
       previewContexts={previewContexts}
       variablesBySource={VARIABLES_BY_SOURCE}
+      onSaveDraft={saveCardTemplateDraft}
+      onPublish={publishCardTemplateDraft}
+      onLoadIntoDraft={loadCardTemplateVersionIntoDraft}
+      onDiscardDraft={discardCardTemplateDraft}
     />
   )
 }

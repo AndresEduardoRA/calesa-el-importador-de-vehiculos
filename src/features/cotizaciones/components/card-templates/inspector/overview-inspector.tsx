@@ -1,9 +1,34 @@
+'use client'
+
+import { useState } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
+import { ColorPicker } from '@/components/ui/color-picker'
 import { validateCardDefinition } from '@/features/cotizaciones/lib/card-template-validate'
 import { diagnoseCardDefinition } from '@/features/cotizaciones/lib/card-templates/editor-diagnostics'
+import {
+  addColumnWithLabel,
+  addGroupWithLabel,
+  addPaletteColor,
+  removePaletteColor,
+  setGridColor,
+  setPaletteColor,
+} from '@/features/cotizaciones/lib/card-templates/edit-ops'
+import {
+  DEFAULT_NEW_PALETTE_COLOR,
+  SWATCH_FALLBACK_HEX,
+  normalizeHexColor,
+} from '@/features/cotizaciones/lib/card-templates/palette-defaults'
+import {
+  slugify,
+  uniqueSlug,
+} from '@/features/cotizaciones/lib/card-templates/ids'
 import type { NodeAddress } from '@/features/cotizaciones/lib/card-templates/address'
+import type { EditCardDefinition } from '@/features/cotizaciones/hooks/use-card-template-editor'
+import type { CardTemplateVersionHistoryRow } from '@/features/cotizaciones/queries/card-template-version-history'
 import type { QuoteCardDefinition } from '@/features/share/quote-card-definition'
 import { Row, Section } from './content-section'
 import { NodeActions } from './node-actions'
+import { VersionsSection } from './versions-section'
 
 function Swatch({ hex }: { hex: string }) {
   return (
@@ -14,22 +39,141 @@ function Swatch({ hex }: { hex: string }) {
   )
 }
 
+function AddColumnForm({
+  definition,
+  onDone,
+  edit,
+}: {
+  definition: QuoteCardDefinition
+  onDone: () => void
+  edit: EditCardDefinition
+}) {
+  const [label, setLabel] = useState('')
+  const [width, setWidth] = useState(80)
+  const [afterColumnId, setAfterColumnId] = useState('__end__')
+  const [sourceColumnId, setSourceColumnId] = useState(
+    definition.columns[definition.columns.length - 1]?.id ?? '',
+  )
+  const source = definition.columns.find((c) => c.id === sourceColumnId)
+  const wouldBeInvalid = !source || source.width - width <= 0
+
+  function add() {
+    const trimmed = label.trim()
+    if (!trimmed || wouldBeInvalid) {
+      return
+    }
+    edit(
+      (d) =>
+        addColumnWithLabel(d, trimmed, {
+          afterColumnId: afterColumnId === '__end__' ? null : afterColumnId,
+          widthSourceColumnId: sourceColumnId,
+          width,
+        }),
+      {
+        label: `+ columna «${trimmed}»`,
+        selection: { kind: 'column', columnId: slugify(trimmed) },
+      },
+    )
+    onDone()
+  }
+
+  return (
+    <div className="space-y-1.5 rounded-md border border-(--color-line) p-2.5">
+      <input
+        className="input w-full"
+        autoFocus
+        placeholder="Etiqueta (ej: Garantía)"
+        value={label}
+        onChange={(e) => setLabel(e.target.value)}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="number"
+          className="input w-20"
+          min={1}
+          value={width}
+          onChange={(e) => setWidth(Number(e.target.value))}
+        />
+        <span className="text-xs text-(--color-ink-faint)">px, restado de</span>
+        <select
+          className="select"
+          value={sourceColumnId}
+          onChange={(e) => setSourceColumnId(e.target.value)}
+        >
+          {definition.columns.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label} ({c.width}px)
+            </option>
+          ))}
+        </select>
+        <select
+          className="select"
+          value={afterColumnId}
+          onChange={(e) => setAfterColumnId(e.target.value)}
+        >
+          <option value="__end__">al final</option>
+          {definition.columns.map((c) => (
+            <option key={c.id} value={c.id}>
+              después de {c.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {wouldBeInvalid && source && (
+        <p className="text-xs text-(--color-rust-ink)">
+          «{source.label}» sólo tiene {source.width}px.
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>
+          Cancelar
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={add}
+          disabled={!label.trim() || wouldBeInvalid}
+        >
+          <Plus size={13} /> Agregar
+        </button>
+      </div>
+    </div>
+  )
+}
+
 /**
- * El resumen (§4.c, fila `card`): columnas, paleta, roles y validación —
- * todo lo que hoy vive repartido entre los ocho paneles y las dos listas de
- * arriba (`card-template-editor.tsx:34-64`). Versiones queda anotado como
- * pendiente: `card-template-history-list.tsx` se muda acá recién en el
- * commit 6 (§3.b), junto con la conexión de mutaciones.
+ * El resumen (§4.c, fila `card`): columnas, paleta, roles, validación y
+ * versiones — todo lo que hoy vive repartido entre los ocho paneles y las
+ * dos listas de arriba (`card-template-editor.tsx:34-64`). Sin `edit`
+ * (viendo una versión que no es el borrador, §10 caso 6): sólo lectura.
  */
 export function OverviewInspector({
   definition,
   allowedVariables,
   onSelect,
+  edit,
+  history,
+  historySelectedId,
+  isEditingSelected,
+  busy,
+  onSelectVersion,
+  onLoadIntoDraft,
+  onDiscardDraft,
 }: {
   definition: QuoteCardDefinition
   allowedVariables: readonly string[]
   onSelect: (address: NodeAddress) => void
+  edit?: EditCardDefinition
+  history: CardTemplateVersionHistoryRow[]
+  historySelectedId: string | null
+  isEditingSelected: boolean
+  busy: boolean
+  onSelectVersion: (row: CardTemplateVersionHistoryRow) => void
+  onLoadIntoDraft: (row: CardTemplateVersionHistoryRow) => void
+  onDiscardDraft: (row: CardTemplateVersionHistoryRow) => void
 }) {
+  const [addingColumn, setAddingColumn] = useState(false)
+  const [newColorLabel, setNewColorLabel] = useState('')
   const widthSum = definition.columns.reduce((s, c) => s + c.width, 0)
   const validation = validateCardDefinition(
     definition,
@@ -62,18 +206,122 @@ export function OverviewInspector({
           value={`${widthSum} / ${definition.width}px`}
           mono
         />
+        {edit &&
+          (addingColumn ? (
+            <AddColumnForm
+              definition={definition}
+              edit={edit}
+              onDone={() => setAddingColumn(false)}
+            />
+          ) : (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setAddingColumn(true)}
+            >
+              <Plus size={13} /> Agregar columna
+            </button>
+          ))}
       </Section>
 
       <Section title="Paleta">
-        <div className="grid grid-cols-2 gap-1.5">
-          {Object.entries(definition.palette).map(([token, hex]) => (
-            <div key={token} className="flex items-center gap-1.5 text-xs">
-              <Swatch hex={hex} />
-              <span className="truncate font-mono">{token}</span>
-            </div>
-          ))}
+        <div className="grid grid-cols-1 gap-1.5">
+          {Object.entries(definition.palette).map(([token, hex]) =>
+            edit ? (
+              <div
+                key={token}
+                className="flex items-center gap-2 rounded-md border border-(--color-line) p-1.5"
+              >
+                <ColorPicker
+                  value={hex}
+                  onChange={(c) =>
+                    edit(
+                      (d) => setPaletteColor(d, token, normalizeHexColor(c)),
+                      {
+                        label: `color «${token}»`,
+                        coalesceKey: `palette:${token}`,
+                      },
+                    )
+                  }
+                  size="sm"
+                  colors={[]}
+                />
+                <span className="flex-1 truncate font-mono text-xs">
+                  {token}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm text-(--color-rust-ink)"
+                  onClick={() =>
+                    edit((d) => removePaletteColor(d, token), {
+                      label: `quitar color «${token}»`,
+                    })
+                  }
+                  title={`Quitar ${token}`}
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            ) : (
+              <div key={token} className="flex items-center gap-1.5 text-xs">
+                <Swatch hex={hex} />
+                <span className="truncate font-mono">{token}</span>
+              </div>
+            ),
+          )}
         </div>
-        <Row label="Color de las líneas" value={definition.grid} mono />
+        {edit && (
+          <div className="flex items-center gap-2">
+            <input
+              className="input flex-1"
+              placeholder="Nombre del color nuevo"
+              value={newColorLabel}
+              onChange={(e) => setNewColorLabel(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                const trimmed = newColorLabel.trim()
+                if (!trimmed) {
+                  return
+                }
+                edit(
+                  (d) => addPaletteColor(d, trimmed, DEFAULT_NEW_PALETTE_COLOR),
+                  { label: `+ color «${trimmed}»` },
+                )
+                setNewColorLabel('')
+              }}
+              disabled={!newColorLabel.trim()}
+            >
+              <Plus size={13} /> Agregar
+            </button>
+          </div>
+        )}
+        {edit ? (
+          <div className="flex items-center gap-2 border-t border-(--color-line) pt-2">
+            <span className="text-xs text-(--color-ink-soft)">
+              Color de las líneas
+            </span>
+            <select
+              className="select"
+              value={definition.grid}
+              onChange={(e) =>
+                edit((d) => setGridColor(d, e.target.value), {
+                  label: 'color de las líneas',
+                })
+              }
+            >
+              {Object.keys(definition.palette).map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <Row label="Color de las líneas" value={definition.grid} mono />
+        )}
       </Section>
 
       <Section title="Roles">
@@ -86,7 +334,9 @@ export function OverviewInspector({
                 className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2)"
               >
                 <span className="flex items-center gap-1.5">
-                  <Swatch hex={definition.palette[style.bg] ?? '#ffffff'} />
+                  <Swatch
+                    hex={definition.palette[style.bg] ?? SWATCH_FALLBACK_HEX}
+                  />
                   <span className="font-mono">{id}</span>
                 </span>
                 <span className="text-(--color-ink-faint)">
@@ -129,11 +379,38 @@ export function OverviewInspector({
         ))}
       </Section>
 
-      <NodeActions actions={['+ Grupo', '+ Columna']} />
+      {edit && (
+        <NodeActions
+          actions={[
+            {
+              label: '+ Grupo',
+              onClick: () => {
+                const label = `Grupo ${definition.groups.length + 1}`
+                const id = uniqueSlug(
+                  label,
+                  new Set(definition.groups.map((g) => g.id)),
+                )
+                edit((d) => addGroupWithLabel(d, label), {
+                  label: '+ grupo',
+                  selection: { kind: 'group', groupId: id },
+                })
+              },
+            },
+            { label: '+ Columna', onClick: () => setAddingColumn(true) },
+          ]}
+        />
+      )}
+
       <Section title="Versiones">
-        <p className="text-xs text-(--color-ink-faint)">
-          Pendiente — el historial se muda acá en el commit 6.
-        </p>
+        <VersionsSection
+          rows={history}
+          selectedId={historySelectedId}
+          isEditingSelected={isEditingSelected}
+          busy={busy}
+          onSelect={onSelectVersion}
+          onLoadIntoDraft={onLoadIntoDraft}
+          onDiscardDraft={onDiscardDraft}
+        />
       </Section>
     </div>
   )

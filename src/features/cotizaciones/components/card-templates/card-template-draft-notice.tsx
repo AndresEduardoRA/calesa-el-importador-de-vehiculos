@@ -24,18 +24,12 @@ export function CardTemplateDraftNotice({
     return null
   }
   return (
-    <div
-      className="flex items-start gap-2.5 rounded-lg border border-(--color-amber) px-3 py-2.5 text-sm"
-      style={{
-        background:
-          'color-mix(in oklab, var(--color-amber) 8%, var(--color-card-bg))',
-      }}
-    >
+    <div className="flex items-start gap-2.5 rounded-lg border border-(--color-amber-ink)/40 bg-amber-50 px-3 py-2.5 text-sm dark:bg-amber-500/15">
       <AlertTriangle
         size={16}
-        className="mt-0.5 shrink-0 text-(--viz-status-warn)"
+        className="mt-0.5 shrink-0 text-(--color-amber-ink)"
       />
-      <p className="font-medium text-(--viz-status-warn)">
+      <p className="font-medium text-(--color-amber-ink)">
         Lo que se está exportando hoy es la v{publishedVersion} publicada — este
         borrador difiere en {diff.length}{' '}
         {diff.length === 1 ? 'campo' : 'campos'}. Mirá la vista previa antes de

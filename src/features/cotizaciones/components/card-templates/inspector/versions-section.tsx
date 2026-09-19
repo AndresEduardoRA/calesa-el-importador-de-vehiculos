@@ -1,6 +1,6 @@
 'use client'
 
-import { Download, Eye, History } from 'lucide-react'
+import { Download, Eye, History, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Card, EmptyState } from '@/components/ui/ui'
 import { fmtDateTime } from '@/lib/dates'
@@ -12,23 +12,30 @@ import {
 import type { CardTemplateVersionHistoryRow } from '@/features/cotizaciones/queries/card-template-version-history'
 
 /**
- * Historial completo de un origen — espejo de `FormulaHistoryList`. El «qué
- * cambió» de cada fila se calcula contra su predecesora CRONOLÓGICA (versión
- * N-1 de este origen), no contra `sourceVersion` (que sólo etiqueta un
- * revert) — mismo criterio que la fórmula.
+ * Resumen › Versiones (§4.c): publicada, borrador y archivadas, con «Ver»,
+ * «Cargar en el borrador» y «Descartar borrador» — las tres acciones de
+ * siempre, mudadas del historial que vivía debajo de los ocho paneles
+ * (`card-template-history-list.tsx`, commit 6 de §14). El «qué cambió» de
+ * cada fila se calcula contra su predecesora CRONOLÓGICA (versión N-1 de
+ * este origen), no contra `sourceVersion` (que sólo etiqueta un revert) —
+ * mismo criterio que la fórmula.
  */
-export function CardTemplateHistoryList({
+export function VersionsSection({
   rows,
   selectedId,
   isEditingSelected,
+  busy,
   onSelect,
   onLoadIntoDraft,
+  onDiscardDraft,
 }: {
   rows: CardTemplateVersionHistoryRow[]
   selectedId: string | null
   isEditingSelected: boolean
+  busy: boolean
   onSelect: (row: CardTemplateVersionHistoryRow) => void
   onLoadIntoDraft: (row: CardTemplateVersionHistoryRow) => void
+  onDiscardDraft: (row: CardTemplateVersionHistoryRow) => void
 }) {
   if (rows.length === 0) {
     return (
@@ -107,7 +114,17 @@ export function CardTemplateHistoryList({
                 <p className="text-sm text-(--color-ink-soft)">{row.note}</p>
               )}
 
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-wrap justify-end gap-2">
+                {row.status === 'draft' && (
+                  <button
+                    type="button"
+                    onClick={() => onDiscardDraft(row)}
+                    disabled={busy}
+                    className="btn btn-ghost btn-sm text-(--color-rust-ink) disabled:opacity-40"
+                  >
+                    <Trash2 size={13} /> Descartar borrador
+                  </button>
+                )}
                 {!isSelected && (
                   <button
                     type="button"
@@ -121,7 +138,8 @@ export function CardTemplateHistoryList({
                   <button
                     type="button"
                     onClick={() => onLoadIntoDraft(row)}
-                    className="btn btn-ghost btn-sm"
+                    disabled={busy}
+                    className="btn btn-ghost btn-sm disabled:opacity-40"
                   >
                     <Download size={13} /> Cargar en el borrador
                   </button>

@@ -1,5 +1,6 @@
 import { interpolateText } from '@/features/cotizaciones/components/quote-card-template/interpolate'
 import { formatCellValue } from '@/features/cotizaciones/components/quote-card-template/format'
+import { ContentEditor } from '../card-template-field-controls'
 import type {
   CardContext,
   Content,
@@ -10,20 +11,25 @@ import type { CardVariableMeta } from '@/features/cotizaciones/lib/card-variable
 const KNOWN_KINDS = new Set(['text', 'value', 'logo', 'blank'])
 
 /**
- * Contenido de una celda (§4.c) — de solo lectura: qué es y, con la
+ * Contenido de una celda (§4.c): el mismo `ContentEditor` que componían los
+ * paneles (Texto/Variable/Logo/Vacío), más «En la tarjeta» — con la
  * referencia actual, qué imprime. La resolución (`interpolateText`,
- * `formatCellValue`) se REUSA del renderer, nunca se reimplementa.
+ * `formatCellValue`) se REUSA del renderer, nunca se reimplementa. Sin
+ * `onChange` (viendo una versión que no es el borrador, §10 caso 6): sólo
+ * lectura.
  */
 export function ContentSection({
   definition,
   context,
   content,
   variables,
+  onChange,
 }: {
   definition: QuoteCardDefinition
   context: CardContext
   content: Content
   variables: Record<string, CardVariableMeta>
+  onChange?: (content: Content) => void
 }) {
   const hideCurrency = context.hide_currency === true
 
@@ -43,9 +49,18 @@ export function ContentSection({
 
   return (
     <Section title="Contenido">
+      {onChange && (
+        <ContentEditor
+          content={content}
+          variables={variables}
+          onChange={onChange}
+        />
+      )}
       {content.kind === 'text' && (
         <div className="space-y-1">
-          <Row label="Texto" value={content.text || '(vacío)'} mono />
+          {!onChange && (
+            <Row label="Texto" value={content.text || '(vacío)'} mono />
+          )}
           <Row
             label="En la tarjeta"
             value={
@@ -61,12 +76,16 @@ export function ContentSection({
       )}
       {content.kind === 'value' && (
         <div className="space-y-1">
-          <Row
-            label="Variable"
-            value={variables?.[content.variable]?.label ?? content.variable}
-            mono
-          />
-          <Row label="Formato" value={content.format} mono />
+          {!onChange && (
+            <>
+              <Row
+                label="Variable"
+                value={variables?.[content.variable]?.label ?? content.variable}
+                mono
+              />
+              <Row label="Formato" value={content.format} mono />
+            </>
+          )}
           <Row
             label="En la tarjeta"
             value={
@@ -81,10 +100,10 @@ export function ContentSection({
           />
         </div>
       )}
-      {content.kind === 'logo' && (
+      {content.kind === 'logo' && !onChange && (
         <p className="text-xs text-(--color-ink-soft)">Logo de la empresa.</p>
       )}
-      {content.kind === 'blank' && (
+      {content.kind === 'blank' && !onChange && (
         <p className="text-xs text-(--color-ink-soft)">
           Vacío: no imprime nada.
         </p>

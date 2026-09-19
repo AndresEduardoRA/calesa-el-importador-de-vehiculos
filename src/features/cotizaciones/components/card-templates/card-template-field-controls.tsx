@@ -2,6 +2,11 @@
 
 import { Plus, Trash2 } from 'lucide-react'
 import { setOptional } from '@/features/cotizaciones/lib/card-templates/set-optional'
+import {
+  ROLE_SWATCH_FALLBACK_HEX,
+  SWATCH_FALLBACK_HEX,
+  normalizeHexColor,
+} from '@/features/cotizaciones/lib/card-templates/palette-defaults'
 import type {
   Cell,
   ColorToken,
@@ -38,20 +43,7 @@ const HIDE_RULE_LABEL: Record<HideRule['kind'], string> = {
   flagTrue: 'Ocultar si la bandera es verdadera',
 }
 
-/** Siempre 6 dígitos: el `<input type=color>` de `ColorPicker` ya los da así,
- *  pero se normaliza igual por si un valor llega de otro lado (3 dígitos,
- *  mayúsculas) — el validador SQL exige exactamente `^#[0-9A-Fa-f]{6}$`
- *  (docs/plantillas-cotizacion.md, enunciado). */
-export function normalizeHexColor(hex: string): `#${string}` {
-  const h = hex.trim().toLowerCase()
-  if (/^#[0-9a-f]{3}$/.test(h)) {
-    return `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` as `#${string}`
-  }
-  if (/^#[0-9a-f]{6}$/.test(h)) {
-    return h as `#${string}`
-  }
-  return '#000000'
-}
+export { normalizeHexColor }
 
 export function VariableSelect({
   variables,
@@ -185,7 +177,7 @@ export function ColorTokenSelect({
     <div className="flex items-center gap-1.5">
       <span
         className="h-4 w-4 shrink-0 rounded border border-(--color-line)"
-        style={{ background: palette[value] ?? '#ffffff' }}
+        style={{ background: palette[value] ?? SWATCH_FALLBACK_HEX }}
       />
       <select
         className="select"
@@ -222,7 +214,9 @@ export function StyleSelect({
       <span
         className="h-4 w-4 shrink-0 rounded border border-(--color-line)"
         style={{
-          background: styles[value] ? palette[styles[value].bg] : '#fff',
+          background: styles[value]
+            ? palette[styles[value].bg]
+            : ROLE_SWATCH_FALLBACK_HEX,
         }}
       />
       <select
@@ -418,7 +412,7 @@ export function HideRulesEditor({
           />
           <button
             type="button"
-            className="btn btn-ghost btn-sm text-(--color-rust)"
+            className="btn btn-ghost btn-sm text-(--color-rust-ink)"
             onClick={() => onChange(rules.filter((_, ri) => ri !== i))}
           >
             <Trash2 size={13} />
@@ -464,7 +458,7 @@ export function CellEditor({
         {onRemove && (
           <button
             type="button"
-            className="btn btn-ghost btn-sm text-(--color-rust)"
+            className="btn btn-ghost btn-sm text-(--color-rust-ink)"
             onClick={onRemove}
           >
             <Trash2 size={13} />

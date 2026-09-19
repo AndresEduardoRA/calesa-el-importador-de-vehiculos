@@ -1,18 +1,56 @@
 import { Section } from './content-section'
 
+export interface NodeAction {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  title?: string
+  danger?: boolean
+}
+
 /**
- * Las acciones de la columna «Acciones» de §4.c — todavía no escriben: la
- * mutación se conecta en el commit que retira los ocho paneles (commit 6 de
- * §14), y arrastrar/escribir llegan en los commits 8 y 9. Se listan acá para
- * que quede A LA VISTA que cada función de los paneles tiene su lugar en el
- * inspector, aunque todavía esté pendiente — el criterio del commit 5.
+ * Las acciones de la columna «Acciones» de §4.c, conectadas (docs/rediseno/
+ * plantillas-tarjeta-plan.md, commit 6 de §14): cada botón dispara una
+ * mutación pura de `lib/card-templates/{edit-ops,columns,groups}.ts` a
+ * través del hook del origen — nunca toca la definición directamente.
  */
-export function NodeActions({
+export function NodeActions({ actions }: { actions: NodeAction[] }) {
+  if (actions.length === 0) {
+    return null
+  }
+  return (
+    <Section title="Acciones">
+      <div className="flex flex-wrap gap-1.5">
+        {actions.map((action) => (
+          <button
+            key={action.label}
+            type="button"
+            onClick={action.onClick}
+            disabled={action.disabled}
+            title={action.title}
+            className={
+              action.danger
+                ? 'btn btn-ghost btn-sm text-(--color-rust-ink) disabled:opacity-40'
+                : 'btn btn-ghost btn-sm disabled:opacity-40'
+            }
+          >
+            {action.label}
+          </button>
+        ))}
+      </div>
+    </Section>
+  )
+}
+
+/** Acción todavía sin conectar (§11: escribir sobre la celda es el commit 8;
+ *  quitar un nodo desconocido, el commit 13) — mismo aspecto que antes, para
+ *  que quede a la vista qué falta y en qué commit se conecta. */
+export function PendingNodeActions({
   actions,
-  pendingCommit = 6,
+  pendingCommit,
 }: {
   actions: string[]
-  pendingCommit?: number
+  pendingCommit: number
 }) {
   if (actions.length === 0) {
     return null

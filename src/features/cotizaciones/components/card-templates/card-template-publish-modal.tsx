@@ -83,7 +83,7 @@ export function CardTemplatePublishModal({
     <Modal open={open} onClose={onClose} title="Publicar plantilla" size="2xl">
       <div className="space-y-4">
         {staleError ? (
-          <div className="flex flex-col gap-2 rounded-lg border border-(--color-rust) px-3 py-2 text-sm text-(--color-rust)">
+          <div className="flex flex-col gap-2 rounded-lg border border-(--color-rust-ink)/40 px-3 py-2 text-sm text-(--color-rust-ink)">
             <span className="flex items-start gap-2">
               <AlertTriangle size={14} className="mt-0.5 shrink-0" />
               {staleError}
@@ -116,6 +116,13 @@ export function CardTemplatePublishModal({
               />
             </div>
 
+            <p className="text-xs text-(--color-ink-faint)">
+              Las cotizaciones que ya existen hoy no cambian al publicar: cada
+              una conserva la versión con la que se guardó por última vez. Desde
+              que publiques, las nuevas —y las existentes cuando alguien las
+              vuelva a guardar— salen con la versión nueva.
+            </p>
+
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <div className="space-y-1.5">
                 <p className="text-xs font-medium text-(--color-ink-soft)">
@@ -138,7 +145,7 @@ export function CardTemplatePublishModal({
             </div>
 
             {missing.length > 0 && (
-              <div className="rounded-lg border border-(--color-amber) px-3 py-2 text-xs text-(--viz-status-warn)">
+              <div className="rounded-lg border border-(--color-amber-ink)/40 bg-amber-50 px-3 py-2 text-xs text-(--color-amber-ink) dark:bg-amber-500/15">
                 Esta cotización de referencia no tiene{' '}
                 {missing.length === 1 ? 'la variable' : 'las variables'}{' '}
                 <span className="font-mono">{missing.join(', ')}</span> — en la

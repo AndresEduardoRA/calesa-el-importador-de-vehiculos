@@ -1,9 +1,11 @@
 import type {
   Cell,
   CellStyle,
+  Content,
   FixedRow,
   ItemCell,
   QuoteCardDefinition,
+  StyleOverride,
 } from '@/features/share/quote-card-definition'
 import {
   addColumnToDefinition,
@@ -13,7 +15,7 @@ import {
 import { addGroup, blankRowCells, itemColumnsOfGroup } from './groups'
 import { uniqueSlug } from './ids'
 import { setOptional } from './set-optional'
-import type { FixedSection } from './address'
+import type { FixedSection, NodeAddress } from './address'
 
 // ─────────────────────────────────────────────────────────────────────────
 // Todas las mutaciones de la definición que el editor de plantillas necesita
@@ -351,12 +353,25 @@ export function defaultAsideCell(definition: QuoteCardDefinition): Cell {
 
 // ── Grupos ──────────────────────────────────────────────────────────────
 
+/** `afterGroupId` nace `null` (al final, como ya hacía el panel de hoy);
+ *  el inspector de un grupo lo pasa para "+ Grupo debajo» (§4.c). */
 export function addGroupWithLabel(
   definition: QuoteCardDefinition,
   label: string,
+  afterGroupId: string | null = null,
 ): QuoteCardDefinition {
   const id = uniqueSlug(label, new Set(definition.groups.map((g) => g.id)))
-  return addGroup(definition, { id, hideWhenEmpty: true })
+  const added = addGroup(definition, { id, hideWhenEmpty: true })
+  if (afterGroupId == null) {
+    return added
+  }
+  const newGroup = added.groups[added.groups.length - 1]!
+  const withoutNew = added.groups.slice(0, -1)
+  const afterIndex = withoutNew.findIndex((g) => g.id === afterGroupId)
+  const insertAt = afterIndex === -1 ? withoutNew.length : afterIndex + 1
+  const groups = [...withoutNew]
+  groups.splice(insertAt, 0, newGroup)
+  return { ...added, groups }
 }
 
 export function duplicateGroup(
@@ -557,6 +572,175 @@ export function setGridColor(
   token: string,
 ): QuoteCardDefinition {
   return definition.grid === token ? definition : { ...definition, grid: token }
+}
+
+// ── Mutar una celda cualquiera por su dirección (§4.c del inspector) ──────
+//
+// El inspector edita `content`/`override` de CUALQUIER tipo de celda con el
+// mismo `ContentSection`/`ColorsSection` — no le conviene saber si está
+// parado en una `fixed-cell`, un `group-aside`, un `totals-aside` o un
+// `item-cell`. Estas dos funciones toman una `NodeAddress` de celda y hacen
+// el despacho una sola vez, acá.
+//
+// `override` es DISTINTO de `content`: es opcional
+// (`exactOptionalPropertyTypes`), así que "pisar" el patch con
+// `{ override: undefined }` no compila y, aunque compilara, un merge por
+// spread (`{ ...cell, ...patch }`, como hacen `updateFixedCell`/
+// `updateItemCell` de arriba) nunca borra una clave ausente del patch — sólo
+// puede agregarla o reemplazarla. Por eso `setCellOverrideAt` no reusa esas
+// funciones de merge: reconstruye la celda entera con `setOptional`, que sí
+// sabe borrar la clave.
+
+type CellAddress = Extract<
+  NodeAddress,
+  { kind: 'fixed-cell' | 'totals-aside' | 'group-aside' }
+>
+
+function mapPlainCellAt(
+  definition: QuoteCardDefinition,
+  address: CellAddress,
+  map: (cell: Cell) => Cell,
+): QuoteCardDefinition {
+  switch (address.kind) {
+    case 'fixed-cell': {
+      const rows = sectionRows(definition, address.section)
+      const next = rows.map((r) =>
+        r.id === address.rowId
+          ? {
+              ...r,
+              cells: r.cells.map((c, i) => (i === address.index ? map(c) : c)),
+            }
+          : r,
+      )
+      return withSectionRows(definition, address.section, next)
+    }
+    case 'totals-aside':
+      return {
+        ...definition,
+        totals: {
+          ...definition.totals,
+          aside: definition.totals.aside.map((c, i) =>
+            i === address.index ? map(c) : c,
+          ),
+        },
+      }
+    case 'group-aside':
+      return {
+        ...definition,
+        groups: definition.groups.map((g) =>
+          g.id === address.groupId
+            ? {
+                ...g,
+                aside: g.aside.map((c, i) =>
+                  i === address.index ? map(c) : c,
+                ),
+              }
+            : g,
+        ),
+      }
+  }
+}
+
+function mapItemCellAt(
+  definition: QuoteCardDefinition,
+  address: Extract<NodeAddress, { kind: 'item-cell' }>,
+  map: (cell: ItemCell) => ItemCell,
+): QuoteCardDefinition {
+  return {
+    ...definition,
+    groups: definition.groups.map((group) => {
+      if (group.id !== address.groupId) {
+        return group
+      }
+      return {
+        ...group,
+        rows: group.rows.map((row) => {
+          if (row.id !== address.rowId || !(address.columnId in row.cells)) {
+            return row
+          }
+          return {
+            ...row,
+            cells: {
+              ...row.cells,
+              [address.columnId]: map(row.cells[address.columnId]!),
+            },
+          }
+        }),
+      }
+    }),
+  }
+}
+
+/** Cambia el `content` de la celda en `address` — la misma operación para
+ *  `item-cell`, `fixed-cell`, `group-aside` y `totals-aside` (`content`
+ *  nunca es opcional, así que el merge por patch de las funciones de arriba
+ *  alcanza; no hace falta pasar por `setOptional`). No hace nada si
+ *  `address` no es una dirección de celda. */
+export function setCellContentAt(
+  definition: QuoteCardDefinition,
+  address: NodeAddress,
+  content: Content,
+): QuoteCardDefinition {
+  if (address.kind === 'item-cell') {
+    return mapItemCellAt(definition, address, (c) => ({ ...c, content }))
+  }
+  if (
+    address.kind === 'fixed-cell' ||
+    address.kind === 'totals-aside' ||
+    address.kind === 'group-aside'
+  ) {
+    return mapPlainCellAt(definition, address, (c) => ({ ...c, content }))
+  }
+  return definition
+}
+
+/** Fija (o borra, con `undefined`) el `override` de la celda en `address`. */
+export function setCellOverrideAt(
+  definition: QuoteCardDefinition,
+  address: NodeAddress,
+  override: StyleOverride | undefined,
+): QuoteCardDefinition {
+  if (address.kind === 'item-cell') {
+    return mapItemCellAt(definition, address, (c) =>
+      setOptional(c, 'override', override),
+    )
+  }
+  if (
+    address.kind === 'fixed-cell' ||
+    address.kind === 'totals-aside' ||
+    address.kind === 'group-aside'
+  ) {
+    return mapPlainCellAt(definition, address, (c) =>
+      setOptional(c, 'override', override),
+    )
+  }
+  return definition
+}
+
+/** Quita la celda en `address` — despacho por dirección de
+ *  `removeFixedCell`/`removeTotalsAsideCell`/`removeGroupAsideCell`. No hace
+ *  nada para `item-cell` (una celda de ítem no se "quita": existe una por
+ *  columna — lo que se vacía es su contenido, `setCellContentAt` con
+ *  `{ kind: 'blank' }`). */
+export function removeCellAt(
+  definition: QuoteCardDefinition,
+  address: NodeAddress,
+): QuoteCardDefinition {
+  switch (address.kind) {
+    case 'fixed-cell':
+      return removeFixedCell(
+        definition,
+        address.section,
+        address.rowId,
+        address.index,
+      )
+    case 'totals-aside':
+      return removeTotalsAsideCell(definition, address.index)
+    case 'group-aside':
+      return removeGroupAsideCell(definition, address.groupId, address.index)
+    default:
+      return definition
+  }
 }
 
 // ── Estilos con nombre (roles) ───────────────────────────────────────────

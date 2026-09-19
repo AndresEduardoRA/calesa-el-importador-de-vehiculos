@@ -1,8 +1,10 @@
 import { shouldHideRow } from '@/features/cotizaciones/components/quote-card-template/hide-rules'
+import { HideRulesEditor } from '../card-template-field-controls'
 import type {
   CardContext,
   HideRule,
 } from '@/features/share/quote-card-definition'
+import type { CardVariableMeta } from '@/features/cotizaciones/lib/card-variables/types'
 import { Section } from './content-section'
 
 const KNOWN_KINDS = new Set(['zero', 'absent', 'flagFalse', 'flagTrue'])
@@ -23,14 +25,19 @@ function describeRule(rule: HideRule): string {
 /**
  * "Cuándo se muestra" (§4.c): las reglas tal cual están guardadas, más el
  * resultado real contra la cotización de referencia — reusa `shouldHideRow`
- * del renderer, nunca reimplementa la evaluación.
+ * del renderer, nunca reimplementa la evaluación. Sin `onChange` (viendo una
+ * versión que no es el borrador, §10 caso 6): sólo lectura.
  */
 export function HideRulesSection({
   rules,
   context,
+  variables,
+  onChange,
 }: {
   rules: HideRule[] | undefined
   context: CardContext
+  variables?: Record<string, CardVariableMeta>
+  onChange?: (rules: HideRule[]) => void
 }) {
   const list = rules ?? []
   const unknown = list.filter((r) => !KNOWN_KINDS.has(r.kind))
@@ -38,7 +45,13 @@ export function HideRulesSection({
 
   return (
     <Section title="Cuándo se muestra">
-      {list.length === 0 ? (
+      {onChange && variables ? (
+        <HideRulesEditor
+          rules={list}
+          variables={variables}
+          onChange={onChange}
+        />
+      ) : list.length === 0 ? (
         <p className="text-xs text-(--color-ink-soft)">Siempre (sin reglas).</p>
       ) : (
         <ul className="list-disc space-y-0.5 pl-4 text-xs text-(--color-ink-soft)">

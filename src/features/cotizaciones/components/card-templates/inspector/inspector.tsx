@@ -7,6 +7,8 @@ import {
   resolveAddress,
   type NodeAddress,
 } from '@/features/cotizaciones/lib/card-templates/address'
+import type { EditCardDefinition } from '@/features/cotizaciones/hooks/use-card-template-editor'
+import type { CardTemplateVersionHistoryRow } from '@/features/cotizaciones/queries/card-template-version-history'
 import type { CardVariableMeta } from '@/features/cotizaciones/lib/card-variables/types'
 import type {
   CardContext,
@@ -34,12 +36,22 @@ function breadcrumbOf(address: NodeAddress): NodeAddress[] {
   return chain
 }
 
+export interface InspectorVersionsProps {
+  history: CardTemplateVersionHistoryRow[]
+  historySelectedId: string | null
+  isEditingSelected: boolean
+  busy: boolean
+  onSelectVersion: (row: CardTemplateVersionHistoryRow) => void
+  onLoadIntoDraft: (row: CardTemplateVersionHistoryRow) => void
+  onDiscardDraft: (row: CardTemplateVersionHistoryRow) => void
+}
+
 /**
  * El inspector (docs/rediseno/plantillas-tarjeta-plan.md §4.c): elige por
- * tipo de nodo. Todo de solo lectura todavía — las acciones que mutan están
- * anotadas como pendientes con su commit (`node-actions.tsx`); "Seleccionar
- * su fila/su columna" y "clic recorre" (rol) sí hacen algo ya, porque son
- * sólo selección.
+ * tipo de nodo, y compone los mismos controles chicos que componían los ocho
+ * paneles (commit 6 de §14, §11). Sin `edit` — viendo una versión que no es
+ * el borrador, §10 caso 6 — todo el inspector es de solo lectura: los mismos
+ * valores, sin controles.
  */
 export function Inspector({
   definition,
@@ -48,6 +60,8 @@ export function Inspector({
   onSelect,
   allowedVariables,
   variables,
+  edit,
+  versions,
 }: {
   definition: QuoteCardDefinition
   context: CardContext
@@ -55,6 +69,8 @@ export function Inspector({
   onSelect: (address: NodeAddress) => void
   allowedVariables: readonly string[]
   variables: Record<string, CardVariableMeta>
+  edit?: EditCardDefinition
+  versions: InspectorVersionsProps
 }) {
   const node = resolveAddress(definition, selection)
   const breadcrumb = breadcrumbOf(selection)
@@ -95,9 +111,12 @@ export function Inspector({
           definition={definition}
           context={context}
           node={node}
+          selection={selection}
           allowedVariables={allowedVariables}
           variables={variables}
           onSelect={onSelect}
+          {...(edit ? { edit } : {})}
+          versions={versions}
         />
       )}
     </div>
@@ -108,16 +127,22 @@ function NodeBody({
   definition,
   context,
   node,
+  selection,
   allowedVariables,
   variables,
   onSelect,
+  edit,
+  versions,
 }: {
   definition: QuoteCardDefinition
   context: CardContext
   node: NonNullable<ReturnType<typeof resolveAddress>>
+  selection: NodeAddress
   allowedVariables: readonly string[]
   variables: Record<string, CardVariableMeta>
   onSelect: (address: NodeAddress) => void
+  edit?: EditCardDefinition
+  versions: InspectorVersionsProps
 }) {
   switch (node.kind) {
     case 'card':
@@ -126,16 +151,31 @@ function NodeBody({
           definition={definition}
           allowedVariables={allowedVariables}
           onSelect={onSelect}
+          {...(edit ? { edit } : {})}
+          history={versions.history}
+          historySelectedId={versions.historySelectedId}
+          isEditingSelected={versions.isEditingSelected}
+          busy={versions.busy}
+          onSelectVersion={versions.onSelectVersion}
+          onLoadIntoDraft={versions.onLoadIntoDraft}
+          onDiscardDraft={versions.onDiscardDraft}
         />
       )
     case 'column':
-      return <ColumnInspector column={node.column} />
+      return (
+        <ColumnInspector
+          definition={definition}
+          column={node.column}
+          {...(edit ? { edit } : {})}
+        />
+      )
     case 'section':
       return (
         <SectionInspector
           definition={definition}
           section={node.section}
           onSelect={onSelect}
+          {...(edit ? { edit } : {})}
         />
       )
     case 'fixed-row':
@@ -145,7 +185,9 @@ function NodeBody({
           section={node.section}
           row={node.row}
           context={context}
+          variables={variables}
           onSelect={onSelect}
+          {...(edit ? { edit } : {})}
         />
       )
     case 'group':
@@ -154,6 +196,7 @@ function NodeBody({
           definition={definition}
           group={node.group}
           onSelect={onSelect}
+          {...(edit ? { edit } : {})}
         />
       )
     case 'item-row':
@@ -163,7 +206,9 @@ function NodeBody({
           groupId={node.group.id}
           row={node.row}
           context={context}
+          variables={variables}
           onSelect={onSelect}
+          {...(edit ? { edit } : {})}
         />
       )
     case 'item-cell':
@@ -177,19 +222,36 @@ function NodeBody({
           cell={node.cell}
           variables={variables}
           onSelect={onSelect}
+          {...(edit ? { edit } : {})}
         />
       ) : (
         <UnknownNodeInspector kind={node.cell.content.kind} raw={node.cell} />
       )
     case 'fixed-cell':
+      return KNOWN_CONTENT_KINDS.has(node.cell.content.kind) ? (
+        <PlainCellInspector
+          definition={definition}
+          context={context}
+          address={selection}
+          cell={node.cell}
+          variables={variables}
+          canRemove={node.row.cells.length > 1}
+          {...(edit ? { edit } : {})}
+        />
+      ) : (
+        <UnknownNodeInspector kind={node.cell.content.kind} raw={node.cell} />
+      )
     case 'group-aside':
     case 'totals-aside':
       return KNOWN_CONTENT_KINDS.has(node.cell.content.kind) ? (
         <PlainCellInspector
           definition={definition}
           context={context}
+          address={selection}
           cell={node.cell}
           variables={variables}
+          canRemove
+          {...(edit ? { edit } : {})}
         />
       ) : (
         <UnknownNodeInspector kind={node.cell.content.kind} raw={node.cell} />
@@ -201,6 +263,7 @@ function NodeBody({
           styleId={node.styleId}
           style={node.style}
           onSelect={onSelect}
+          {...(edit ? { edit } : {})}
         />
       )
   }

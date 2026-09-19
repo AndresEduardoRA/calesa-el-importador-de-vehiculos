@@ -30,18 +30,12 @@ export function CardTemplateViewingNotice({
       : STATUS_LABEL[viewedRow.status]
 
   return (
-    <div
-      className="flex items-start gap-2.5 rounded-lg border border-(--color-amber) px-3 py-2.5 text-sm"
-      style={{
-        background:
-          'color-mix(in oklab, var(--color-amber) 8%, var(--color-card-bg))',
-      }}
-    >
+    <div className="flex items-start gap-2.5 rounded-lg border border-(--color-amber-ink)/40 bg-amber-50 px-3 py-2.5 text-sm dark:bg-amber-500/15">
       <AlertTriangle
         size={16}
-        className="mt-0.5 shrink-0 text-(--viz-status-warn)"
+        className="mt-0.5 shrink-0 text-(--color-amber-ink)"
       />
-      <p className="font-medium text-(--viz-status-warn)">
+      <p className="font-medium text-(--color-amber-ink)">
         Estás viendo la {viewedLabel} ({STATUS_LABEL[viewedRow.status]}) — lo
         que se exporta hoy es la v{publishedRow.version} publicada, con{' '}
         {diff.length} {diff.length === 1 ? 'diferencia' : 'diferencias'}.

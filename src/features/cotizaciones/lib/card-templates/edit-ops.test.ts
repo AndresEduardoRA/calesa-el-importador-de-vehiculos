@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Cell } from '@/features/share/quote-card-definition'
 import {
   addColumnToDefinition,
   defaultCellStyle,
@@ -30,12 +31,15 @@ import {
   duplicateGroup,
   duplicateItemRow,
   moveFixedRow,
+  removeCellAt,
   removeFixedCell,
   removeFixedRow,
   removeGroupAsideCell,
   removePaletteColor,
   removeTotalsAsideCell,
   resizeColumn,
+  setCellContentAt,
+  setCellOverrideAt,
   setGridColor,
   setPaletteColor,
   updateColumnLabel,
@@ -501,3 +505,136 @@ describe('paleta, líneas y roles', () => {
     expect(updateStyle(base, 'nope', { fontSize: 18 })).toBe(base)
   })
 })
+
+// ── setCellContentAt / setCellOverrideAt / removeCellAt (inspector, commit 6) ──
+
+describe('setCellContentAt/setCellOverrideAt/removeCellAt: despacho por dirección', () => {
+  it('setCellContentAt cambia el content de una item-cell, una fixed-cell, un aside de grupo y uno de totales', () => {
+    const base = minimalCardDefinition({
+      header: [{ id: 'h', cells: [textCell('hola')] }],
+      groups: [makeGroup('a', [blankItemRow('r1', ['label'])])],
+      totals: { rows: [], aside: [defaultAsideCellFor()] },
+    })
+    const withGroupAside = addGroupAsideCell(base, 'a', defaultAsideCellFor())
+
+    expect(
+      setCellContentAt(
+        base,
+        { kind: 'item-cell', groupId: 'a', rowId: 'r1', columnId: 'label' },
+        { kind: 'text', text: 'Grúa' },
+      ).groups[0]!.rows[0]!.cells.label,
+    ).toEqual({ content: { kind: 'text', text: 'Grúa' } })
+
+    expect(
+      setCellContentAt(
+        base,
+        { kind: 'fixed-cell', section: 'header', rowId: 'h', index: 0 },
+        { kind: 'text', text: 'chau' },
+      ).header[0]!.cells[0]!.content,
+    ).toEqual({ kind: 'text', text: 'chau' })
+
+    expect(
+      setCellContentAt(
+        base,
+        { kind: 'totals-aside', index: 0 },
+        { kind: 'text', text: 'nota' },
+      ).totals.aside[0]!.content,
+    ).toEqual({ kind: 'text', text: 'nota' })
+
+    expect(
+      setCellContentAt(
+        withGroupAside,
+        { kind: 'group-aside', groupId: 'a', index: 0 },
+        { kind: 'text', text: 'TC' },
+      ).groups[0]!.aside[0]!.content,
+    ).toEqual({ kind: 'text', text: 'TC' })
+
+    // Una dirección que no es de celda no hace nada.
+    expect(setCellContentAt(base, { kind: 'card' }, { kind: 'blank' })).toBe(
+      base,
+    )
+  })
+
+  it('setCellOverrideAt fija y BORRA el override — un merge por patch no puede borrar una clave', () => {
+    const base = minimalCardDefinition({
+      header: [{ id: 'h', cells: [textCell('hola')] }],
+      groups: [makeGroup('a', [blankItemRow('r1', ['label'])])],
+    })
+
+    const withOverride = setCellOverrideAt(
+      base,
+      { kind: 'item-cell', groupId: 'a', rowId: 'r1', columnId: 'label' },
+      { bg: 'cream' },
+    )
+    expect(withOverride.groups[0]!.rows[0]!.cells.label!.override).toEqual({
+      bg: 'cream',
+    })
+    const cleared = setCellOverrideAt(
+      withOverride,
+      { kind: 'item-cell', groupId: 'a', rowId: 'r1', columnId: 'label' },
+      undefined,
+    )
+    expect(cleared.groups[0]!.rows[0]!.cells.label).not.toHaveProperty(
+      'override',
+    )
+
+    const fixedWithOverride = setCellOverrideAt(
+      base,
+      { kind: 'fixed-cell', section: 'header', rowId: 'h', index: 0 },
+      { fg: 'ink' },
+    )
+    expect(fixedWithOverride.header[0]!.cells[0]!.override).toEqual({
+      fg: 'ink',
+    })
+    expect(
+      setCellOverrideAt(
+        fixedWithOverride,
+        { kind: 'fixed-cell', section: 'header', rowId: 'h', index: 0 },
+        undefined,
+      ).header[0]!.cells[0],
+    ).not.toHaveProperty('override')
+  })
+
+  it('removeCellAt despacha a removeFixedCell/removeTotalsAsideCell/removeGroupAsideCell y no hace nada para item-cell', () => {
+    const base = minimalCardDefinition({
+      header: [{ id: 'h', cells: [textCell('uno'), textCell('dos')] }],
+      totals: { rows: [], aside: [defaultAsideCellFor()] },
+      groups: [
+        {
+          id: 'a',
+          rows: [],
+          aside: [defaultAsideCellFor()],
+          hideWhenEmpty: true,
+        },
+      ],
+    })
+
+    expect(
+      removeCellAt(base, {
+        kind: 'fixed-cell',
+        section: 'header',
+        rowId: 'h',
+        index: 0,
+      }).header[0]!.cells,
+    ).toHaveLength(1)
+    expect(
+      removeCellAt(base, { kind: 'totals-aside', index: 0 }).totals.aside,
+    ).toHaveLength(0)
+    expect(
+      removeCellAt(base, { kind: 'group-aside', groupId: 'a', index: 0 })
+        .groups[0]!.aside,
+    ).toHaveLength(0)
+    expect(
+      removeCellAt(base, {
+        kind: 'item-cell',
+        groupId: 'a',
+        rowId: 'r1',
+        columnId: 'label',
+      }),
+    ).toBe(base)
+  })
+})
+
+function defaultAsideCellFor(): Cell {
+  return defaultAsideCell(minimalCardDefinition())
+}

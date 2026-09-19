@@ -1,23 +1,77 @@
+'use client'
+
+import { useState } from 'react'
+import { Plus } from 'lucide-react'
+import {
+  addFixedRow,
+  addTotalsAsideCell,
+  defaultAsideCell,
+} from '@/features/cotizaciones/lib/card-templates/edit-ops'
+import { uniqueSlug } from '@/features/cotizaciones/lib/card-templates/ids'
 import {
   labelOf,
   type FixedSection,
   type NodeAddress,
 } from '@/features/cotizaciones/lib/card-templates/address'
+import type { EditCardDefinition } from '@/features/cotizaciones/hooks/use-card-template-editor'
 import type { QuoteCardDefinition } from '@/features/share/quote-card-definition'
 import { Section } from './content-section'
 import { NodeActions } from './node-actions'
 
+function AddRowForm({
+  onAdd,
+  onDone,
+}: {
+  onAdd: (text: string) => void
+  onDone: () => void
+}) {
+  const [text, setText] = useState('')
+  function submit() {
+    const trimmed = text.trim()
+    if (!trimmed) {
+      return
+    }
+    onAdd(trimmed)
+    onDone()
+  }
+  return (
+    <div className="flex items-center gap-2">
+      <input
+        className="input flex-1"
+        autoFocus
+        placeholder="Texto de la fila nueva"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <button
+        type="button"
+        className="btn btn-secondary btn-sm"
+        onClick={submit}
+        disabled={!text.trim()}
+      >
+        <Plus size={13} /> Agregar
+      </button>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>
+        Cancelar
+      </button>
+    </div>
+  )
+}
+
 /** §4.c: la lista de filas de un bloque fijo; en Totales, además sus celdas
- *  laterales. */
+ *  laterales. Sin `edit`: sólo lectura, como antes. */
 export function SectionInspector({
   definition,
   section,
   onSelect,
+  edit,
 }: {
   definition: QuoteCardDefinition
   section: FixedSection
   onSelect: (address: NodeAddress) => void
+  edit?: EditCardDefinition
 }) {
+  const [addingRow, setAddingRow] = useState(false)
   const rows =
     section === 'totals' ? definition.totals.rows : definition[section]
 
@@ -48,6 +102,18 @@ export function SectionInspector({
             })}
           </ul>
         )}
+        {addingRow && edit && (
+          <AddRowForm
+            onDone={() => setAddingRow(false)}
+            onAdd={(text) => {
+              const id = uniqueSlug(text, new Set(rows.map((r) => r.id)))
+              edit((d) => addFixedRow(d, section, { afterRowId: null, text }), {
+                label: `+ fila «${text}»`,
+                selection: { kind: 'fixed-row', section, rowId: id },
+              })
+            }}
+          />
+        )}
       </Section>
 
       {section === 'totals' && (
@@ -75,11 +141,27 @@ export function SectionInspector({
         </Section>
       )}
 
-      <NodeActions
-        actions={
-          section === 'totals' ? ['+ Fila', '+ Celda lateral'] : ['+ Fila']
-        }
-      />
+      {edit && (
+        <NodeActions
+          actions={[
+            { label: '+ Fila', onClick: () => setAddingRow(true) },
+            ...(section === 'totals'
+              ? [
+                  {
+                    label: '+ Celda lateral',
+                    onClick: () => {
+                      const index = definition.totals.aside.length
+                      edit((d) => addTotalsAsideCell(d, defaultAsideCell(d)), {
+                        label: '+ celda lateral de totales',
+                        selection: { kind: 'totals-aside', index },
+                      })
+                    },
+                  },
+                ]
+              : []),
+          ]}
+        />
+      )}
     </div>
   )
 }
