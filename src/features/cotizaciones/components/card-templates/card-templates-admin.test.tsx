@@ -255,11 +255,15 @@ function clickButtonWithText(scope: HTMLElement, text: string): void {
  *  `onChange` del componente controlado. Hay que pasar por el setter nativo
  *  (el mismo truco de `@testing-library/user-event`) y recién ahí despachar
  *  `input`. */
-function setInputValue(input: HTMLInputElement, value: string): void {
-  const setter = Object.getOwnPropertyDescriptor(
-    window.HTMLInputElement.prototype,
-    'value',
-  )!.set!
+function setInputValue(
+  input: HTMLInputElement | HTMLTextAreaElement,
+  value: string,
+): void {
+  const proto =
+    input instanceof HTMLTextAreaElement
+      ? window.HTMLTextAreaElement.prototype
+      : window.HTMLInputElement.prototype
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')!.set!
   setter.call(input, value)
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
@@ -414,5 +418,190 @@ describe('CardTemplatesAdmin', () => {
 
     expect(inspector().querySelectorAll('input').length).toBe(0)
     expect(inspector().querySelectorAll('select').length).toBe(0)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────
+// Escribir en el lugar, menú contextual y atajos (docs/rediseno/
+// plantillas-tarjeta-plan.md, commit 8 de §14). La celda de encabezado
+// "GRUA" (`fixed-cell:header/titulo/0`) es de texto plano: `labelOf` de una
+// `fixed-cell` es el texto de su propio contenido, así que el `<h3>` del
+// inspector confirma el valor sin tener que inspeccionar el historial a
+// mano.
+// ─────────────────────────────────────────────────────────────────────────
+
+const HEADER_CELL_KEY = 'fixed-cell:header/titulo/0'
+
+function overlayButton(
+  container: HTMLElement,
+  addressKey: string,
+): HTMLElement {
+  const el = container.querySelector(`[data-address-key="${addressKey}"]`)
+  if (!el) {
+    throw new Error(
+      `No hay ningún elemento con data-address-key="${addressKey}"`,
+    )
+  }
+  return el as HTMLElement
+}
+
+function writingTextarea(container: HTMLElement): HTMLTextAreaElement {
+  const el = container.querySelector('textarea[aria-label^="Escribiendo"]')
+  if (!el) {
+    throw new Error('No se abrió el editor en el lugar')
+  }
+  return el as HTMLTextAreaElement
+}
+
+function keydownOn(target: HTMLElement, init: KeyboardEventInit): void {
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+  )
+}
+
+function undoButton(container: HTMLElement): HTMLButtonElement {
+  return container.querySelector(
+    'button[title^="Deshacer"]',
+  ) as HTMLButtonElement
+}
+
+describe('CardTemplatesAdmin — escribir en el lugar (commit 8)', () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    vi.clearAllMocks()
+  })
+
+  it('doble clic sobre una celda de texto abre el editor en el lugar; Enter confirma', () => {
+    act(() => {
+      root.render(<CardTemplatesAdmin {...baseProps()} />)
+    })
+    const inspector = () => inspectorOf(container)
+
+    act(() => {
+      overlayButton(container, HEADER_CELL_KEY).dispatchEvent(
+        new MouseEvent('dblclick', { bubbles: true }),
+      )
+    })
+    const textarea = writingTextarea(container)
+    expect(textarea.value).toBe('GRUA')
+
+    act(() => setInputValue(textarea, 'GRUA nueva'))
+    act(() => keydownOn(textarea, { key: 'Enter' }))
+
+    expect(container.querySelector('textarea[aria-label^="Escribiendo"]')).toBe(
+      null,
+    )
+    expect(inspector().querySelector('h3')?.textContent).toContain('GRUA nueva')
+  })
+
+  it('escribir en el lugar y escribir por el inspector producen la misma definición', () => {
+    // Camino A: en el lugar.
+    const containerA = document.createElement('div')
+    document.body.appendChild(containerA)
+    const rootA = createRoot(containerA)
+    act(() => {
+      rootA.render(<CardTemplatesAdmin {...baseProps()} />)
+    })
+    act(() => {
+      overlayButton(containerA, HEADER_CELL_KEY).dispatchEvent(
+        new MouseEvent('dblclick', { bubbles: true }),
+      )
+    })
+    act(() => setInputValue(writingTextarea(containerA), 'Grúa (verif)'))
+    act(() => keydownOn(writingTextarea(containerA), { key: 'Enter' }))
+    const tableTextA = containerA.querySelector('table')?.textContent
+
+    // Camino B: por el inspector.
+    const containerB = document.createElement('div')
+    document.body.appendChild(containerB)
+    const rootB = createRoot(containerB)
+    act(() => {
+      rootB.render(<CardTemplatesAdmin {...baseProps()} />)
+    })
+    act(() => overlayButton(containerB, HEADER_CELL_KEY).click())
+    const inspectorTextarea = () =>
+      inspectorOf(containerB).querySelector('textarea') as HTMLTextAreaElement
+    act(() => setInputValue(inspectorTextarea(), 'Grúa (verif)'))
+    const tableTextB = containerB.querySelector('table')?.textContent
+
+    expect(tableTextA).toBe(tableTextB)
+
+    act(() => rootA.unmount())
+    containerA.remove()
+    act(() => rootB.unmount())
+    containerB.remove()
+  })
+
+  it('deshacer después de escribir en el lugar devuelve el valor y la selección', () => {
+    act(() => {
+      root.render(<CardTemplatesAdmin {...baseProps()} />)
+    })
+    const inspector = () => inspectorOf(container)
+
+    act(() => {
+      overlayButton(container, HEADER_CELL_KEY).dispatchEvent(
+        new MouseEvent('dblclick', { bubbles: true }),
+      )
+    })
+    act(() => setInputValue(writingTextarea(container), 'GRUA nueva'))
+    act(() => keydownOn(writingTextarea(container), { key: 'Enter' }))
+    expect(inspector().querySelector('h3')?.textContent).toContain('GRUA nueva')
+
+    act(() => undoButton(container).click())
+
+    expect(inspector().querySelector('h3')?.textContent).toContain('GRUA')
+    expect(inspector().querySelector('h3')?.textContent).not.toContain('nueva')
+    // Toda la sesión de tecleo coalesció en un solo paso: un único deshacer
+    // alcanza y no deja nada más para deshacer.
+    expect(undoButton(container).disabled).toBe(true)
+  })
+
+  it('Escape cancela la escritura sin dejar rastro en el historial', () => {
+    act(() => {
+      root.render(<CardTemplatesAdmin {...baseProps()} />)
+    })
+    expect(undoButton(container).disabled).toBe(true)
+
+    act(() => {
+      overlayButton(container, HEADER_CELL_KEY).dispatchEvent(
+        new MouseEvent('dblclick', { bubbles: true }),
+      )
+    })
+    act(() => setInputValue(writingTextarea(container), 'GRUA nueva'))
+    act(() => keydownOn(writingTextarea(container), { key: 'Escape' }))
+
+    expect(container.querySelector('textarea[aria-label^="Escribiendo"]')).toBe(
+      null,
+    )
+    expect(inspectorOf(container).querySelector('h3')?.textContent).toContain(
+      'GRUA',
+    )
+    // Ni un paso quedó en el historial (§5: "sin dejar rastro").
+    expect(undoButton(container).disabled).toBe(true)
+  })
+
+  it('Ctrl/⌘+D duplica la fila seleccionada', () => {
+    act(() => {
+      root.render(<CardTemplatesAdmin {...baseProps()} />)
+    })
+    const app = container.querySelector('[role="application"]') as HTMLElement
+
+    act(() => overlayButton(container, HEADER_CELL_KEY).click())
+    const rowsBefore = container.querySelectorAll('table tr').length
+    act(() => keydownOn(app, { key: 'd', ctrlKey: true }))
+    const rowsAfter = container.querySelectorAll('table tr').length
+
+    expect(rowsAfter).toBe(rowsBefore + 1)
+    expect(undoButton(container).disabled).toBe(false)
   })
 })

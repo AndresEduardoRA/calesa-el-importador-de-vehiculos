@@ -58,6 +58,7 @@ export function Inspector({
   context,
   selection,
   onSelect,
+  onWrite,
   allowedVariables,
   variables,
   edit,
@@ -67,6 +68,10 @@ export function Inspector({
   context: CardContext
   selection: NodeAddress
   onSelect: (address: NodeAddress) => void
+  /** «Escribir» (§4.c, commit 8 de §14): abre el mismo editor en el lugar
+   *  que el doble clic sobre la tarjeta — un atajo del inspector, no una
+   *  mutación propia. */
+  onWrite?: (address: NodeAddress) => void
   allowedVariables: readonly string[]
   variables: Record<string, CardVariableMeta>
   edit?: EditCardDefinition
@@ -115,6 +120,7 @@ export function Inspector({
           allowedVariables={allowedVariables}
           variables={variables}
           onSelect={onSelect}
+          {...(onWrite ? { onWrite } : {})}
           {...(edit ? { edit } : {})}
           versions={versions}
         />
@@ -131,6 +137,7 @@ function NodeBody({
   allowedVariables,
   variables,
   onSelect,
+  onWrite,
   edit,
   versions,
 }: {
@@ -141,6 +148,7 @@ function NodeBody({
   allowedVariables: readonly string[]
   variables: Record<string, CardVariableMeta>
   onSelect: (address: NodeAddress) => void
+  onWrite?: (address: NodeAddress) => void
   edit?: EditCardDefinition
   versions: InspectorVersionsProps
 }) {
@@ -222,6 +230,7 @@ function NodeBody({
           cell={node.cell}
           variables={variables}
           onSelect={onSelect}
+          {...(onWrite ? { onWrite } : {})}
           {...(edit ? { edit } : {})}
         />
       ) : (
@@ -236,6 +245,7 @@ function NodeBody({
           cell={node.cell}
           variables={variables}
           canRemove={node.row.cells.length > 1}
+          {...(onWrite ? { onWrite } : {})}
           {...(edit ? { edit } : {})}
         />
       ) : (
@@ -251,6 +261,7 @@ function NodeBody({
           cell={node.cell}
           variables={variables}
           canRemove
+          {...(onWrite ? { onWrite } : {})}
           {...(edit ? { edit } : {})}
         />
       ) : (

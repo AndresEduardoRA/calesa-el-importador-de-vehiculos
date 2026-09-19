@@ -7,13 +7,17 @@ import {
   matchLayoutToTable,
   type MatchedRow,
 } from '@/features/cotizaciones/lib/card-templates/layout'
-import type { NodeAddress } from '@/features/cotizaciones/lib/card-templates/address'
+import {
+  addressesEqual,
+  type NodeAddress,
+} from '@/features/cotizaciones/lib/card-templates/address'
 import type {
   CardContext,
   QuoteCardDefinition,
 } from '@/features/share/quote-card-definition'
 import { CanvasOverlay, rectsFromMatchedRows } from './canvas-overlay'
 import { ColumnRuler } from './column-ruler'
+import { InlineCellEditor } from './inline-cell-editor'
 import { RowGutter, type RowRect } from './row-gutter'
 
 export type CanvasScale = 'fit' | 100
@@ -44,6 +48,14 @@ export function CardCanvas({
   onSelect,
   scale,
   onMeasuredHeight,
+  onDoubleClick,
+  onContextMenu,
+  writingAddress,
+  writingValue,
+  onWritingChange,
+  onWritingConfirm,
+  onWritingCancel,
+  onWritingTab,
 }: {
   definition: QuoteCardDefinition
   context: CardContext
@@ -52,6 +64,16 @@ export function CardCanvas({
   onSelect: (address: NodeAddress) => void
   scale: CanvasScale
   onMeasuredHeight?: (height: number) => void
+  onDoubleClick?: (address: NodeAddress) => void
+  onContextMenu?: (address: NodeAddress, x: number, y: number) => void
+  /** Escribir en el lugar (§4.e, commit 8 de §14): controlado desde afuera,
+   *  igual que la selección — cada tecla ya mutó la definición real. */
+  writingAddress?: NodeAddress | null
+  writingValue?: string
+  onWritingChange?: (text: string) => void
+  onWritingConfirm?: () => void
+  onWritingCancel?: () => void
+  onWritingTab?: (direction: 'next' | 'previous') => void
 }) {
   const mesaRef = useRef<HTMLDivElement>(null)
   const tableHostRef = useRef<HTMLDivElement>(null)
@@ -116,6 +138,9 @@ export function CardCanvas({
   const rects = matched ? rectsFromMatchedRows(matched) : []
   const totalWidth = GUTTER_WIDTH + definition.width
   const totalHeight = RULER_HEIGHT + cardHeight
+  const writingRect = writingAddress
+    ? rects.find((r) => addressesEqual(r.address, writingAddress))
+    : undefined
 
   return (
     <div
@@ -151,6 +176,7 @@ export function CardCanvas({
               rows={rowRects}
               selection={selection}
               onSelect={onSelect}
+              {...(onContextMenu ? { onContextMenu } : {})}
             />
           </div>
           <div
@@ -168,8 +194,27 @@ export function CardCanvas({
                 rects={rects}
                 selection={selection}
                 onSelect={onSelect}
+                {...(onDoubleClick ? { onDoubleClick } : {})}
+                {...(onContextMenu ? { onContextMenu } : {})}
               />
             )}
+            {writingRect &&
+              writingAddress &&
+              onWritingChange &&
+              onWritingConfirm &&
+              onWritingCancel &&
+              onWritingTab && (
+                <InlineCellEditor
+                  definition={definition}
+                  address={writingAddress}
+                  rect={writingRect}
+                  value={writingValue ?? ''}
+                  onChange={onWritingChange}
+                  onConfirm={onWritingConfirm}
+                  onCancel={onWritingCancel}
+                  onTab={onWritingTab}
+                />
+              )}
           </div>
         </div>
       </div>

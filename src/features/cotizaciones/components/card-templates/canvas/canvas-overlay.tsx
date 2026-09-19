@@ -40,15 +40,25 @@ export function rectsFromMatchedRows(matched: MatchedRow[]): OverlayRect[] {
  * salvo cuando está seleccionado o en hover; el anillo de selección usa
  * `--color-copper`/`--color-white` a propósito (tiene que verse sobre
  * cualquier color de la paleta de la tarjeta, que es dato).
+ *
+ * `data-address-key` (commit 8 de §14): el menú contextual, al abrirse por
+ * teclado, necesita el rectángulo de la selección actual para posicionarse
+ * — lo busca por acá con `getBoundingClientRect()`, que ya resuelve sola el
+ * `transform: scale()` de la escala y el scroll (§4.a), sin repetir esa
+ * cuenta a mano.
  */
 export function CanvasOverlay({
   rects,
   selection,
   onSelect,
+  onDoubleClick,
+  onContextMenu,
 }: {
   rects: OverlayRect[]
   selection: NodeAddress
   onSelect: (address: NodeAddress) => void
+  onDoubleClick?: (address: NodeAddress) => void
+  onContextMenu?: (address: NodeAddress, x: number, y: number) => void
 }) {
   return (
     <div className="pointer-events-none absolute inset-0" aria-hidden>
@@ -59,7 +69,16 @@ export function CanvasOverlay({
             key={addressKey(rect.address)}
             type="button"
             tabIndex={-1}
+            data-address-key={addressKey(rect.address)}
             onClick={() => onSelect(rect.address)}
+            onDoubleClick={() => onDoubleClick?.(rect.address)}
+            onContextMenu={(e) => {
+              if (!onContextMenu) {
+                return
+              }
+              e.preventDefault()
+              onContextMenu(rect.address, e.clientX, e.clientY)
+            }}
             className={
               isSelected
                 ? 'pointer-events-auto absolute rounded-[2px] ring-2 ring-(--color-copper) ring-offset-1 ring-offset-(--color-white)'

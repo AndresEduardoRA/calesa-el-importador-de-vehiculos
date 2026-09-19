@@ -49,10 +49,12 @@ export function RowGutter({
   rows,
   selection,
   onSelect,
+  onContextMenu,
 }: {
   rows: RowRect[]
   selection: NodeAddress
   onSelect: (address: NodeAddress) => void
+  onContextMenu?: (address: NodeAddress, x: number, y: number) => void
 }) {
   const segments = segmentByBlock(rows)
 
@@ -62,7 +64,15 @@ export function RowGutter({
         <div key={addressKey(segment.block)}>
           <button
             type="button"
+            data-address-key={addressKey(segment.block)}
             onClick={() => onSelect(segment.block)}
+            onContextMenu={(e) => {
+              if (!onContextMenu) {
+                return
+              }
+              e.preventDefault()
+              onContextMenu(segment.block, e.clientX, e.clientY)
+            }}
             title="Seleccionar bloque"
             className={cn(
               'absolute left-0 w-1.5 rounded-full',
@@ -76,7 +86,15 @@ export function RowGutter({
             <button
               key={addressKey(row.address)}
               type="button"
+              data-address-key={addressKey(row.address)}
               onClick={() => onSelect(row.address)}
+              onContextMenu={(e) => {
+                if (!onContextMenu) {
+                  return
+                }
+                e.preventDefault()
+                onContextMenu(row.address, e.clientX, e.clientY)
+              }}
               title="Seleccionar fila"
               className={cn(
                 'absolute left-3 h-4 w-4 rounded-full border text-[8px]',

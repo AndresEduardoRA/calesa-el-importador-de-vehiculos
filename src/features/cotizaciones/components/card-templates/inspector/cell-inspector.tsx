@@ -8,6 +8,7 @@ import {
   setCellOverrideAt,
 } from '@/features/cotizaciones/lib/card-templates/edit-ops'
 import {
+  addressKey,
   parentAddress,
   type NodeAddress,
 } from '@/features/cotizaciones/lib/card-templates/address'
@@ -16,6 +17,7 @@ import type { CardVariableMeta } from '@/features/cotizaciones/lib/card-variable
 import type {
   Cell,
   CardContext,
+  Content,
   ItemCell,
   QuoteCardDefinition,
   StyleOverride,
@@ -23,14 +25,31 @@ import type {
 import { AdvancedSection } from './advanced-section'
 import { ContentSection } from './content-section'
 import { ColorsSection } from './colors-section'
-import { NodeActions, PendingNodeActions } from './node-actions'
+import { NodeActions } from './node-actions'
 import { countExplicitStyleUsage, countItemColumnUsage } from './usage-counts'
+
+/** «Escribir por el inspector» tiene que coalescer igual que «escribir en
+ *  el lugar» (§5, §4.e commit 8 de §14: "un solo paso por sesión") — ambos
+ *  caminos mutan con la misma `setCellContentAt`, así que necesitan la
+ *  misma `coalesceKey` para producir EXACTAMENTE la misma definición y el
+ *  mismo historial. Sólo se aplica a texto: cambiar de tipo de contenido
+ *  (Texto→Variable, por ej.) es un clic discreto, no una sesión de tecleo,
+ *  y coalescerlo pisaría un paso que el usuario esperaría deshacer aparte. */
+function contentEditOptions(address: NodeAddress, content: Content) {
+  return content.kind === 'text'
+    ? {
+        label: 'contenido de la celda',
+        coalesceKey: `content:${addressKey(address)}`,
+      }
+    : { label: 'contenido de la celda' }
+}
 
 /**
  * §4.c, fila `item-cell`: contenido segmentado por tipo, color con "auto" y
  * avanzado (rol + cuántas otras lo comparten). "Vaciar" ya muta (content →
- * `blank`); "Escribir" queda pendiente del commit 8 (la celda inline sobre
- * la tarjeta, §4.e). Sin `edit`: sólo lectura, como antes.
+ * `blank`); "Escribir" abre el mismo editor en el lugar que el doble clic
+ * sobre la tarjeta (§4.e, commit 8 de §14) — sólo si hay texto que escribir.
+ * Sin `edit`: sólo lectura, como antes.
  */
 export function ItemCellInspector({
   definition,
@@ -41,6 +60,7 @@ export function ItemCellInspector({
   cell,
   variables,
   onSelect,
+  onWrite,
   edit,
 }: {
   definition: QuoteCardDefinition
@@ -51,6 +71,7 @@ export function ItemCellInspector({
   cell: ItemCell
   variables: Record<string, CardVariableMeta>
   onSelect: (address: NodeAddress) => void
+  onWrite?: (address: NodeAddress) => void
   edit?: EditCardDefinition
 }) {
   const address: NodeAddress = { kind: 'item-cell', groupId, rowId, columnId }
@@ -68,9 +89,10 @@ export function ItemCellInspector({
         {...(edit
           ? {
               onChange: (content: ItemCell['content']) =>
-                edit((d) => setCellContentAt(d, address, content), {
-                  label: 'contenido de la celda',
-                }),
+                edit(
+                  (d) => setCellContentAt(d, address, content),
+                  contentEditOptions(address, content),
+                ),
             }
           : {})}
       />
@@ -123,10 +145,12 @@ export function ItemCellInspector({
                   label: 'vaciar celda',
                 }),
             },
+            ...(onWrite && cell.content.kind === 'text'
+              ? [{ label: 'Escribir', onClick: () => onWrite(address) }]
+              : []),
           ]}
         />
       )}
-      {edit && <PendingNodeActions actions={['Escribir']} pendingCommit={8} />}
     </div>
   )
 }
@@ -141,6 +165,7 @@ export function PlainCellInspector({
   cell,
   variables,
   canRemove,
+  onWrite,
   edit,
 }: {
   definition: QuoteCardDefinition
@@ -149,6 +174,7 @@ export function PlainCellInspector({
   cell: Cell
   variables: Record<string, CardVariableMeta>
   canRemove: boolean
+  onWrite?: (address: NodeAddress) => void
   edit?: EditCardDefinition
 }) {
   const spanLabel =
@@ -170,9 +196,10 @@ export function PlainCellInspector({
         {...(edit
           ? {
               onChange: (content: Cell['content']) =>
-                edit((d) => setCellContentAt(d, address, content), {
-                  label: 'contenido de la celda',
-                }),
+                edit(
+                  (d) => setCellContentAt(d, address, content),
+                  contentEditOptions(address, content),
+                ),
             }
           : {})}
       />
@@ -225,10 +252,12 @@ export function PlainCellInspector({
                   },
                 ]
               : []),
+            ...(onWrite && cell.content.kind === 'text'
+              ? [{ label: 'Escribir', onClick: () => onWrite(address) }]
+              : []),
           ]}
         />
       )}
-      {edit && <PendingNodeActions actions={['Escribir']} pendingCommit={8} />}
     </div>
   )
 }

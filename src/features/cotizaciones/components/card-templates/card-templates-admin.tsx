@@ -1,18 +1,22 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { parseAsStringEnum, useQueryState } from 'nuqs'
 import { toast } from 'sonner'
 import { AlertTriangle } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { useConfirm } from '@/components/ui/use-confirm'
+import { hasOpenModal } from '@/components/ui/modal'
 import { fmtDateTime } from '@/lib/dates'
 import { useLogoDataUrl } from '@/features/share/editor/hooks/use-logo-data-url'
 import { OriginTabs } from '@/features/cotizaciones/components/formulas/origin-tabs'
 import { diffCardDefinition } from '@/features/cotizaciones/lib/card-templates/diff'
 import { validateCardDefinition } from '@/features/cotizaciones/lib/card-template-validate'
 import {
+  duplicateFixedRow,
+  duplicateGroup,
+  duplicateItemRow,
   moveFixedRow,
   removeColumnFromDefinition,
   removeFixedRow,
@@ -25,8 +29,11 @@ import {
   removeGroup,
   removeItemRow,
 } from '@/features/cotizaciones/lib/card-templates/groups'
+import { uniqueSlug } from '@/features/cotizaciones/lib/card-templates/ids'
 import {
+  addressKey,
   parentAddress,
+  resolveAddress,
   type NodeAddress,
 } from '@/features/cotizaciones/lib/card-templates/address'
 import { layoutOf } from '@/features/cotizaciones/lib/card-templates/layout'
@@ -42,10 +49,15 @@ import {
   isEditableTarget,
   resolveCardEditorKey,
 } from '@/features/cotizaciones/lib/card-templates/keyboard'
+import {
+  contextMenuEntriesFor,
+  type ContextMenuActionId,
+} from '@/features/cotizaciones/lib/card-templates/context-menu'
 import { useCardTemplateHistories } from '@/features/cotizaciones/hooks/use-card-template-editor'
 import {
   CardCanvas,
   CanvasToolbar,
+  ContextMenu,
   HiddenRowsStrip,
   type CanvasScale,
 } from './canvas'
@@ -54,6 +66,7 @@ import { EditorHeader } from './editor-header'
 import { CardTemplateDraftNotice } from './card-template-draft-notice'
 import { CardTemplateViewingNotice } from './card-template-viewing-notice'
 import { CardTemplatePublishModal } from './card-template-publish-modal'
+import { ShortcutsHelp } from './shortcuts-help'
 import type { CardTemplateVersionHistoryRow } from '@/features/cotizaciones/queries/card-template-version-history'
 import type {
   CardContext,
@@ -159,6 +172,22 @@ export function CardTemplatesAdmin({
   const [publishOpen, setPublishOpen] = useState(false)
   const [scale, setScale] = useState<CanvasScale>('fit')
   const [measuredHeight, setMeasuredHeight] = useState(0)
+
+  // Escribir en el lugar (§4.e, commit 8 de §14): controlado acá, no en el
+  // lienzo — cada tecla ya mutó la definición real (`canEdit.edit`, más
+  // abajo), así que `writingAddress` sólo dice DÓNDE mostrar el
+  // `<textarea>`. `writingPushedRef` distingue "no se tocó nada" (Escape
+  // cierra sin más) de "esta sesión ya coalesció un paso" (Escape lo
+  // deshace entero, §5: "sin dejar rastro en el historial").
+  const [writingAddress, setWritingAddress] = useState<NodeAddress | null>(null)
+  const writingPushedRef = useRef(false)
+  const [contextMenu, setContextMenu] = useState<{
+    address: NodeAddress
+    x: number
+    y: number
+  } | null>(null)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const canvasRef = useRef<HTMLDivElement>(null)
 
   const baseDefinitions: Partial<Record<ImportSource, QuoteCardDefinition>> =
     Object.fromEntries(
@@ -356,6 +385,270 @@ export function CardTemplatesAdmin({
     }
   }
 
+  // ── Mover / eliminar / duplicar — compartidas por el teclado (§6) Y por
+  // el menú contextual (§4.d, commit 8 de §14): reciben la dirección como
+  // parámetro (no leen `selection`) porque en una celda de ítem el menú
+  // agrupa las acciones de SU FILA bajo «Fila «GRUA»» — un clic ahí mueve
+  // la fila, no la celda que abrió el menú. ────────────────────────────────
+
+  function performMove(address: NodeAddress, dir: 'up' | 'down', times = 1) {
+    if (!canEdit) {
+      return
+    }
+    const rowAddr = address.kind === 'group' ? address : rowAddressOf(address)
+    if (!rowAddr) {
+      return
+    }
+    if (rowAddr.kind === 'fixed-row') {
+      const { section, rowId } = rowAddr
+      canEdit.edit(
+        (d) =>
+          repeatMove(d, times, (cur) => moveFixedRow(cur, section, rowId, dir)),
+        { label: 'mover fila' },
+      )
+    } else if (rowAddr.kind === 'item-row') {
+      const { groupId, rowId } = rowAddr
+      canEdit.edit(
+        (d) =>
+          repeatMove(d, times, (cur) => moveItemRow(cur, groupId, rowId, dir)),
+        { label: 'mover fila' },
+      )
+    } else if (rowAddr.kind === 'group') {
+      const { groupId } = rowAddr
+      canEdit.edit(
+        (d) => repeatMove(d, times, (cur) => moveGroup(cur, groupId, dir)),
+        { label: 'mover grupo' },
+      )
+    }
+  }
+
+  function performDelete(address: NodeAddress) {
+    if (!canEdit || !definition) {
+      return
+    }
+    if (address.kind === 'fixed-row') {
+      const { section, rowId } = address
+      canEdit.edit((d) => removeFixedRow(d, section, rowId), {
+        label: 'eliminar fila',
+        selection: parentAddress(address) ?? CARD,
+      })
+    } else if (address.kind === 'item-row') {
+      const { groupId, rowId } = address
+      canEdit.edit((d) => removeItemRow(d, groupId, rowId), {
+        label: 'eliminar fila',
+        selection: parentAddress(address) ?? CARD,
+      })
+    } else if (address.kind === 'group') {
+      canEdit.edit((d) => removeGroup(d, address.groupId), {
+        label: 'eliminar grupo',
+        selection: CARD,
+      })
+    } else if (address.kind === 'column') {
+      const columns = definition.columns
+      const idx = columns.findIndex((c) => c.id === address.columnId)
+      const isLast = idx === columns.length - 1
+      const neighbor = isLast ? columns[idx - 1] : columns[idx + 1]
+      if (neighbor && columns.length > 1) {
+        canEdit.edit(
+          (d) => removeColumnFromDefinition(d, address.columnId, neighbor.id),
+          { label: 'quitar columna', selection: CARD },
+        )
+      }
+    } else if (
+      address.kind === 'fixed-cell' ||
+      address.kind === 'item-cell' ||
+      address.kind === 'group-aside' ||
+      address.kind === 'totals-aside'
+    ) {
+      canEdit.edit((d) => setCellContentAt(d, address, { kind: 'blank' }), {
+        label: 'vaciar celda',
+      })
+    }
+  }
+
+  function performDuplicate(address: NodeAddress) {
+    if (!canEdit || !definition) {
+      return
+    }
+    // Igual que `performMove` (§6: "desde una celda, mueve/duplica su
+    // fila"): `Ctrl/⌘+D` con una celda seleccionada duplica SU fila, no
+    // ofrece nada — la celda no es duplicable sola.
+    const target =
+      address.kind === 'group' ? address : (rowAddressOf(address) ?? address)
+    if (target.kind === 'fixed-row') {
+      const { section, rowId } = target
+      const rows =
+        section === 'totals' ? definition.totals.rows : definition[section]
+      const id = uniqueSlug(rowId, new Set(rows.map((r) => r.id)))
+      canEdit.edit((d) => duplicateFixedRow(d, section, rowId), {
+        label: 'duplicar fila',
+        selection: { kind: 'fixed-row', section, rowId: id },
+      })
+    } else if (target.kind === 'item-row') {
+      const { groupId, rowId } = target
+      const group = definition.groups.find((g) => g.id === groupId)
+      const id = uniqueSlug(rowId, new Set(group?.rows.map((r) => r.id) ?? []))
+      canEdit.edit((d) => duplicateItemRow(d, groupId, rowId), {
+        label: 'duplicar fila',
+        selection: { kind: 'item-row', groupId, rowId: id },
+      })
+    } else if (target.kind === 'group') {
+      const id = uniqueSlug(
+        target.groupId,
+        new Set(definition.groups.map((g) => g.id)),
+      )
+      canEdit.edit((d) => duplicateGroup(d, target.groupId), {
+        label: 'duplicar grupo',
+        selection: { kind: 'group', groupId: id },
+      })
+    }
+  }
+
+  // ── Escribir en el lugar (§4.e, commit 8 de §14) ──────────────────────
+  //
+  // Controlado acá, no en el lienzo: cada tecla ya escribió en la
+  // definición real (abajo, `changeWritingText`), así que la tarjeta se
+  // actualiza en vivo y `writingAddress` sólo dice DÓNDE mostrar el
+  // `<textarea>`. Una sesión completa coalesce en UN paso de historial
+  // (§5); `Escape` la deshace ENTERA (`writingPushedRef`), no vacía
+  // el campo — "sin dejar rastro" es que `past` quede exactamente como
+  // antes de tocar la primera tecla, no un paso más que deshacer.
+
+  function closeWriting() {
+    setWritingAddress(null)
+    writingPushedRef.current = false
+  }
+
+  function contentOfCell(address: NodeAddress) {
+    if (!definition) {
+      return undefined
+    }
+    const node = resolveAddress(definition, address)
+    if (!node) {
+      return undefined
+    }
+    if (
+      node.kind === 'item-cell' ||
+      node.kind === 'fixed-cell' ||
+      node.kind === 'group-aside' ||
+      node.kind === 'totals-aside'
+    ) {
+      return node.cell.content
+    }
+    return undefined
+  }
+
+  function openWriting(address: NodeAddress) {
+    if (!canEdit) {
+      return
+    }
+    if (contentOfCell(address)?.kind !== 'text') {
+      return
+    }
+    selectAddress(address)
+    writingPushedRef.current = false
+    setWritingAddress(address)
+  }
+
+  function writingValue(): string {
+    const content = writingAddress ? contentOfCell(writingAddress) : undefined
+    return content?.kind === 'text' ? content.text : ''
+  }
+
+  function changeWritingText(text: string) {
+    if (!writingAddress || !canEdit) {
+      return
+    }
+    writingPushedRef.current = true
+    canEdit.edit(
+      (d) => setCellContentAt(d, writingAddress, { kind: 'text', text }),
+      {
+        label: 'escribir',
+        coalesceKey: `text:${addressKey(writingAddress)}`,
+      },
+    )
+  }
+
+  function confirmWriting() {
+    closeWriting()
+  }
+
+  function cancelWriting() {
+    if (writingPushedRef.current) {
+      canEdit?.undo()
+    }
+    closeWriting()
+  }
+
+  function tabWriting(direction: 'next' | 'previous') {
+    const current = writingAddress
+    confirmWriting()
+    if (!current || !layout) {
+      return
+    }
+    const next = moveCellSpatially(
+      layout,
+      current,
+      direction === 'next' ? 'right' : 'left',
+    )
+    if (next) {
+      selectAddress(next)
+    }
+  }
+
+  // ── Menú contextual (§4.d, commit 8 de §14) ───────────────────────────
+
+  function closeContextMenu() {
+    setContextMenu(null)
+    // §4.d: "Escape cierra y devuelve el foco al lienzo".
+    canvasRef.current?.focus()
+  }
+
+  function openContextMenuAt(address: NodeAddress, x: number, y: number) {
+    if (!canEdit) {
+      return
+    }
+    selectAddress(address)
+    setContextMenu({
+      address,
+      x: Math.min(x, window.innerWidth - 220),
+      y: Math.min(y, window.innerHeight - 40),
+    })
+  }
+
+  function openContextMenuForSelection() {
+    if (!canEdit) {
+      return
+    }
+    const el = canvasRef.current?.querySelector<HTMLElement>(
+      `[data-address-key="${addressKey(selection)}"]`,
+    )
+    const rect = el?.getBoundingClientRect()
+    openContextMenuAt(selection, rect?.left ?? 200, rect?.bottom ?? 200)
+  }
+
+  function runContextMenuAction(id: ContextMenuActionId, address: NodeAddress) {
+    if (id === 'write') {
+      openWriting(address)
+      return
+    }
+    if (id === 'move-up') {
+      performMove(address, 'up')
+      return
+    }
+    if (id === 'move-down') {
+      performMove(address, 'down')
+      return
+    }
+    if (id === 'duplicate') {
+      performDuplicate(address)
+      return
+    }
+    if (id === 'delete') {
+      performDelete(address)
+    }
+  }
+
   function handleKeyDown(e: React.KeyboardEvent) {
     if (!definition || !layout) {
       return
@@ -375,6 +668,7 @@ export function CardTemplatesAdmin({
           : null,
       },
       level,
+      hasOpenModal(),
     )
     if (!action) {
       return
@@ -421,9 +715,14 @@ export function CardTemplatesAdmin({
       }
       return
     }
+    if (action.type === 'help') {
+      e.preventDefault()
+      setHelpOpen(true)
+      return
+    }
 
-    // Todo lo demás muta: sólo corre editando el borrador — nunca viendo una
-    // versión archivada o publicada (§10 caso 6).
+    // Todo lo demás muta o abre un editor: sólo corre sobre el borrador —
+    // nunca viendo una versión archivada o publicada (§10 caso 6).
     if (!canEdit) {
       return
     }
@@ -460,79 +759,27 @@ export function CardTemplatesAdmin({
           : 'down'
       const times =
         action.direction === 'start' || action.direction === 'end' ? 200 : 1
-      const rowAddr =
-        selection.kind === 'group' ? selection : rowAddressOf(selection)
-      if (!rowAddr) {
-        return
-      }
-      if (rowAddr.kind === 'fixed-row') {
-        const { section, rowId } = rowAddr
-        canEdit.edit(
-          (d) =>
-            repeatMove(d, times, (cur) =>
-              moveFixedRow(cur, section, rowId, dir),
-            ),
-          { label: 'mover fila' },
-        )
-      } else if (rowAddr.kind === 'item-row') {
-        const { groupId, rowId } = rowAddr
-        canEdit.edit(
-          (d) =>
-            repeatMove(d, times, (cur) =>
-              moveItemRow(cur, groupId, rowId, dir),
-            ),
-          { label: 'mover fila' },
-        )
-      } else if (rowAddr.kind === 'group') {
-        const { groupId } = rowAddr
-        canEdit.edit(
-          (d) => repeatMove(d, times, (cur) => moveGroup(cur, groupId, dir)),
-          { label: 'mover grupo' },
-        )
-      }
+      performMove(selection, dir, times)
       return
     }
     if (action.type === 'delete') {
       e.preventDefault()
-      if (selection.kind === 'fixed-row') {
-        const { section, rowId } = selection
-        canEdit.edit((d) => removeFixedRow(d, section, rowId), {
-          label: 'eliminar fila',
-          selection: parentAddress(selection) ?? CARD,
-        })
-      } else if (selection.kind === 'item-row') {
-        const { groupId, rowId } = selection
-        canEdit.edit((d) => removeItemRow(d, groupId, rowId), {
-          label: 'eliminar fila',
-          selection: parentAddress(selection) ?? CARD,
-        })
-      } else if (selection.kind === 'group') {
-        canEdit.edit((d) => removeGroup(d, selection.groupId), {
-          label: 'eliminar grupo',
-          selection: CARD,
-        })
-      } else if (selection.kind === 'column') {
-        const columns = definition.columns
-        const idx = columns.findIndex((c) => c.id === selection.columnId)
-        const isLast = idx === columns.length - 1
-        const neighbor = isLast ? columns[idx - 1] : columns[idx + 1]
-        if (neighbor && columns.length > 1) {
-          canEdit.edit(
-            (d) =>
-              removeColumnFromDefinition(d, selection.columnId, neighbor.id),
-            { label: 'quitar columna', selection: CARD },
-          )
-        }
-      } else if (
-        selection.kind === 'fixed-cell' ||
-        selection.kind === 'item-cell' ||
-        selection.kind === 'group-aside' ||
-        selection.kind === 'totals-aside'
-      ) {
-        canEdit.edit((d) => setCellContentAt(d, selection, { kind: 'blank' }), {
-          label: 'vaciar celda',
-        })
-      }
+      performDelete(selection)
+      return
+    }
+    if (action.type === 'duplicate') {
+      e.preventDefault()
+      performDuplicate(selection)
+      return
+    }
+    if (action.type === 'write') {
+      e.preventDefault()
+      openWriting(selection)
+      return
+    }
+    if (action.type === 'context-menu') {
+      e.preventDefault()
+      openContextMenuForSelection()
     }
   }
 
@@ -623,6 +870,7 @@ export function CardTemplatesAdmin({
               height={measuredHeight}
             />
             <div
+              ref={canvasRef}
               role="application"
               aria-label="Lienzo de la tarjeta de cotización"
               tabIndex={0}
@@ -637,6 +885,18 @@ export function CardTemplatesAdmin({
                 onSelect={selectAddress}
                 scale={scale}
                 onMeasuredHeight={setMeasuredHeight}
+                {...(canEdit
+                  ? {
+                      onDoubleClick: openWriting,
+                      onContextMenu: openContextMenuAt,
+                      writingAddress,
+                      writingValue: writingValue(),
+                      onWritingChange: changeWritingText,
+                      onWritingConfirm: confirmWriting,
+                      onWritingCancel: cancelWriting,
+                      onWritingTab: tabWriting,
+                    }
+                  : {})}
               />
             </div>
             {layout && (
@@ -655,7 +915,7 @@ export function CardTemplatesAdmin({
             onSelect={selectAddress}
             allowedVariables={Object.keys(variables)}
             variables={variables}
-            {...(canEdit ? { edit: canEdit.edit } : {})}
+            {...(canEdit ? { edit: canEdit.edit, onWrite: openWriting } : {})}
             versions={{
               history: rows,
               historySelectedId,
@@ -670,6 +930,18 @@ export function CardTemplatesAdmin({
       )}
 
       {confirmDialog}
+
+      {contextMenu && definition && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          entries={contextMenuEntriesFor(definition, contextMenu.address)}
+          onAction={runContextMenuAction}
+          onClose={closeContextMenu}
+        />
+      )}
+
+      <ShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       {publishedRow && draftRow && (
         <CardTemplatePublishModal
