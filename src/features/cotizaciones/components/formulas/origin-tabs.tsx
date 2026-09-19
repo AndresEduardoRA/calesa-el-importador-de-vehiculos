@@ -30,7 +30,7 @@ export function OriginTabs({
           className={cn(
             'relative px-4 py-2 text-sm font-medium transition-colors',
             active === o.key
-              ? 'border-b-2 border-(--color-copper) text-(--color-copper)'
+              ? 'border-b-2 border-(--color-copper) text-(--color-ink)'
               : 'text-(--color-ink-soft) hover:text-(--color-ink)',
           )}
         >
@@ -38,7 +38,7 @@ export function OriginTabs({
           {dirty[o.key] && (
             <span
               title="Cambios sin guardar"
-              className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-(--color-copper)"
+              className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-(--color-amber)"
             />
           )}
         </button>
