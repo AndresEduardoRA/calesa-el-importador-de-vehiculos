@@ -3,16 +3,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
+import { Copy, ExternalLink, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { useConfirm } from '@/components/ui/use-confirm'
 import {
   createWebArticle,
+  deleteWebArticle,
+  setWebArticlePublished,
   updateWebArticle,
 } from '@/features/configuracion/actions/web-articles-actions'
 import {
   computeReadingMinutes,
   countWords,
 } from '@/features/configuracion/lib/web-articles-validation'
+import { publicationStatus } from '@/features/configuracion/lib/web-articles-editor'
 import { slugifyTitle } from '@/features/configuracion/lib/web-articles-slug'
+import { WEB_PUBLICA_URL } from '@/features/configuracion/lib/web-publica-url'
 import {
   resolveWebArticleBodyImages,
   uploadNewWebArticleCover,
@@ -28,7 +34,13 @@ import {
   EditorHeader,
   EditorStatusBar,
   SettingsPanel,
+  type EditorMenuItem,
 } from './article-editor'
+
+/** Mismo texto/título/label que `guias-screen.tsx#handleTogglePublished`, la
+ * dirección que ahí sí confirma. */
+const PUBLISH_CONFIRM_MESSAGE =
+  'Este texto va a aparecer tal cual en el sitio público. Confirmá que el dueño ya lo validó.'
 
 export const GUIAS_LIST_HREF = '/configuracion/sitio-web/guias'
 
@@ -110,6 +122,10 @@ function ArticleFormFields({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
+  // Estado de publicar/despublicar/borrar — separado de `saving` (el del
+  // `onSubmit` de siempre) porque son acciones distintas que pueden convivir
+  // con contenido sin guardar sin pisarse.
+  const [publishing, setPublishing] = useState(false)
 
   // `blobUrl -> File original` de las imágenes que se fueron insertando en
   // el cuerpo (botón, pegado de archivo o de `data:` de Word) — las llena
@@ -178,6 +194,129 @@ function ArticleFormFields({
     [bodyText],
   )
 
+  const status = publicationStatus(article)
+
+  // Publicar de verdad (no el `onSubmit` de siempre): flip directo de
+  // `is_published`, la misma action y el mismo confirm que el listado
+  // (`guias-screen.tsx#handleTogglePublished`). Deshabilitado en el alta
+  // (todavía sin id) y con cambios sin guardar (publicaría la última
+  // versión GUARDADA, no la que se está tipeando) — `guias-plan.md` §4.g.
+  async function handlePublish() {
+    if (!article) {
+      return
+    }
+    const ok = await confirm(PUBLISH_CONFIRM_MESSAGE, {
+      title: 'Publicar guía',
+      confirmLabel: 'Publicar',
+    })
+    if (!ok) {
+      return
+    }
+    setPublishing(true)
+    setError(null)
+    const res = await setWebArticlePublished(article.id, true)
+    setPublishing(false)
+    if (res.error) {
+      setError(res.error)
+      return
+    }
+    router.refresh()
+  }
+
+  // Sin confirm, igual que el listado para esta misma dirección (el confirm
+  // solo protege PUBLICAR, no bajarla).
+  async function handleUnpublish() {
+    if (!article) {
+      return
+    }
+    setPublishing(true)
+    setError(null)
+    const res = await setWebArticlePublished(article.id, false)
+    setPublishing(false)
+    if (res.error) {
+      setError(res.error)
+      return
+    }
+    router.refresh()
+  }
+
+  async function handleDelete() {
+    if (!article) {
+      return
+    }
+    const message = article.is_published
+      ? `Se va a borrar la guía «${article.title}». Está publicada: su URL (/guias/${article.slug}) deja de existir. Esta acción no se puede deshacer.`
+      : `Se va a borrar la guía «${article.title}». Esta acción no se puede deshacer.`
+    const ok = await confirm(message, {
+      title: 'Borrar guía',
+      confirmLabel: 'Borrar',
+    })
+    if (!ok) {
+      return
+    }
+    setPublishing(true)
+    setError(null)
+    const res = await deleteWebArticle(article.id)
+    setPublishing(false)
+    if (res.error) {
+      setError(res.error)
+      return
+    }
+    // Sin esto, `beforeunload` la interceptaría si quedó algo sin guardar.
+    setDirty(false)
+    router.push(destination)
+  }
+
+  async function handleCopyPublicUrl(publicUrl: string) {
+    try {
+      await navigator.clipboard.writeText(publicUrl)
+      toast.success('URL copiada')
+    } catch {
+      toast.error('No se pudo copiar')
+    }
+  }
+
+  // Regla de colapso del «⋯» (decisión 4, `guias-plan.md` §0): solo entran
+  // acciones que ya existen en otro lado de la app. Copiar/abrir necesitan
+  // la guía publicada Y la URL del sitio configurada (decisión 3); con menos
+  // de dos ítems, `EditorMoreMenu` los muestra sueltos en vez de esconderlos.
+  const menuItems: EditorMenuItem[] = []
+  if (article) {
+    if (article.is_published && WEB_PUBLICA_URL) {
+      const publicUrl = `${WEB_PUBLICA_URL}/guias/${article.slug}`
+      menuItems.push({
+        key: 'copy',
+        label: 'Copiar la URL pública',
+        icon: <Copy size={14} />,
+        onClick: () => handleCopyPublicUrl(publicUrl),
+      })
+      menuItems.push({
+        key: 'open',
+        label: 'Abrir en el sitio',
+        icon: <ExternalLink size={14} />,
+        href: publicUrl,
+      })
+    }
+    menuItems.push({
+      key: 'delete',
+      label: 'Eliminar guía',
+      icon: <Trash2 size={14} />,
+      danger: true,
+      onClick: handleDelete,
+    })
+  }
+
+  const primaryBusy = saving || publishing
+  const primaryLabel = status === 'publicada' ? 'Guardar cambios' : 'Publicar'
+  const primaryDisabledReason =
+    status === 'publicada'
+      ? null
+      : article == null
+        ? 'Guardá la guía para poder publicarla.'
+        : dirty
+          ? 'Guardá los cambios antes de publicar.'
+          : null
+
   async function handleLeave() {
     if (dirty) {
       const ok = await confirm(
@@ -191,12 +330,7 @@ function ArticleFormFields({
     router.push(destination)
   }
 
-  function onPickCover(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) {
-      return
-    }
+  function handleCoverFile(file: File) {
     const invalid = validateWebArticleImageFile(file)
     if (invalid) {
       setCoverError(invalid)
@@ -299,7 +433,22 @@ function ArticleFormFields({
         onSubmit={onSubmit}
         className="flex h-dvh flex-col bg-(--color-paper)"
       >
-        <EditorHeader title={title} saving={saving} onLeave={handleLeave} />
+        <EditorHeader
+          title={title}
+          status={status}
+          saving={saving}
+          error={error}
+          dirty={dirty}
+          isEditing={article != null}
+          onLeave={handleLeave}
+          menuItems={menuItems}
+          primaryLabel={primaryLabel}
+          primaryType={status === 'publicada' ? 'submit' : 'button'}
+          primaryDisabled={primaryDisabledReason != null}
+          primaryDisabledReason={primaryDisabledReason}
+          primaryBusy={primaryBusy}
+          {...(status === 'publicada' ? {} : { onPrimaryClick: handlePublish })}
+        />
 
         {error && (
           <p
@@ -348,9 +497,13 @@ function ArticleFormFields({
 
           <SettingsPanel
             saving={saving}
+            status={status}
+            publishedAt={article?.published_at ?? null}
+            onUnpublish={handleUnpublish}
+            unpublishing={publishing}
             coverItem={coverItem}
             coverError={coverError}
-            onPickCover={onPickCover}
+            onCoverFile={handleCoverFile}
             onRemoveCover={onRemoveCover}
             slug={slug}
             slugLocked={slugLocked}
@@ -376,6 +529,8 @@ function ArticleFormFields({
               touch()
               setAuthorId(value)
             }}
+            title={title}
+            excerpt={excerpt}
             seoTitle={seoTitle}
             onSeoTitleChange={(value) => {
               touch()
@@ -386,6 +541,10 @@ function ArticleFormFields({
               touch()
               setSeoDescription(value)
             }}
+            wordCount={wordCount}
+            minutes={estimatedMinutes}
+            updatedAt={article?.updated_at ?? null}
+            isNew={article == null}
           />
         </div>
       </form>

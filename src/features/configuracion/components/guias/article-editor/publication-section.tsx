@@ -1,0 +1,128 @@
+'use client'
+
+import Link from 'next/link'
+import { Field } from '@/components/ui/ui'
+import { fmtDate } from '@/lib/dates'
+import type { PublicationStatus } from '@/features/configuracion/lib/web-articles-editor'
+import type {
+  AuthorOption,
+  CategoryOption,
+} from '@/features/configuracion/queries/web-articles'
+
+const CHIP_TEXT: Record<
+  PublicationStatus,
+  (publishedAt: string | null) => string
+> = {
+  nueva: () => 'Borrador · se guarda al confirmar',
+  borrador: () => 'Borrador · nunca se publicó',
+  despublicada: (at) => `Despublicada · se publicó el ${fmtDate(at)}`,
+  publicada: (at) => `Publicada · desde ${fmtDate(at)}`,
+}
+
+interface PublicationSectionProps {
+  status: PublicationStatus
+  publishedAt: string | null
+  onUnpublish: () => void
+  unpublishing: boolean
+
+  categoryId: string
+  categoryOptions: CategoryOption[]
+  onCategoryChange: (value: string) => void
+
+  authorId: string
+  authorOptions: AuthorOption[]
+  hasAnyAuthorOption: boolean
+  onAuthorChange: (value: string) => void
+
+  saving: boolean
+}
+
+/**
+ * No hay segmentado Borrador/Publicada acá (decisión 1, `guias-plan.md` §0):
+ * el estado es un chip de solo lectura + «Despublicar» debajo. Publicar de
+ * verdad es el botón primario del encabezado (`article-form.tsx`), que ya
+ * tiene el id de la guía — este link solo cubre la dirección opuesta, igual
+ * que `guias-screen.tsx#handleTogglePublished` (sin confirm al despublicar,
+ * el mismo criterio que el listado).
+ */
+export function PublicationSection({
+  status,
+  publishedAt,
+  onUnpublish,
+  unpublishing,
+  categoryId,
+  categoryOptions,
+  onCategoryChange,
+  authorId,
+  authorOptions,
+  hasAnyAuthorOption,
+  onAuthorChange,
+  saving,
+}: PublicationSectionProps) {
+  return (
+    <section className="flex flex-col gap-3">
+      <p className="label mb-0">Publicación</p>
+
+      <div className="flex flex-col items-start gap-1.5">
+        <span className={`badge ${status === 'publicada' ? 'badge-pine' : ''}`}>
+          {CHIP_TEXT[status](publishedAt)}
+        </span>
+        {status === 'publicada' && (
+          <button
+            type="button"
+            className="text-xs text-(--color-ink-soft) underline underline-offset-2 hover:text-(--color-ink)"
+            onClick={onUnpublish}
+            disabled={unpublishing}
+          >
+            Despublicar
+          </button>
+        )}
+      </div>
+
+      <Field label="Categoría">
+        <select
+          className="select"
+          value={categoryId}
+          onChange={(e) => onCategoryChange(e.target.value)}
+          disabled={saving}
+          required
+        >
+          {categoryOptions.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      <Field
+        label="Firma (autor)"
+        hint="Opcional. Quien se elija acá aparece con su nombre y foto al pie de la guía, en el sitio público."
+      >
+        <select
+          className="select"
+          value={authorId}
+          onChange={(e) => onAuthorChange(e.target.value)}
+          disabled={saving}
+        >
+          <option value="">Sin autor</option>
+          {authorOptions.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.full_name}
+            </option>
+          ))}
+        </select>
+        {!hasAnyAuthorOption && (
+          <p className="mt-1 text-xs text-(--color-ink-faint)">
+            Nadie tiene el perfil público activado todavía, así que no hay nadie
+            para elegir acá.{' '}
+            <Link href="/configuracion/equipo" className="underline">
+              Activalo desde Equipo
+            </Link>{' '}
+            → abrí a la persona → «Perfil público del sitio».
+          </p>
+        )}
+      </Field>
+    </section>
+  )
+}
