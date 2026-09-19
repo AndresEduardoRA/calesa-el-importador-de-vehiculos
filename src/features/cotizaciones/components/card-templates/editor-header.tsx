@@ -1,6 +1,8 @@
 'use client'
 
-import { Loader2, Redo2, Undo2 } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Loader2, MoreHorizontal, Redo2, Undo2 } from 'lucide-react'
+import { useClickOutside } from '@/hooks/use-click-outside'
 import type { CardTemplateOriginEditor } from '@/features/cotizaciones/hooks/use-card-template-editor'
 import type { CardTemplateVersionHistoryRow } from '@/features/cotizaciones/queries/card-template-version-history'
 import type { CardTemplateUsage } from '@/features/cotizaciones/queries/card-template-usage'
@@ -11,6 +13,14 @@ import type { CardTemplateUsage } from '@/features/cotizaciones/queries/card-tem
  * (local, se deshace) · Guardar borrador · Publicar. Reemplaza la barra de
  * estado y botones que vivían arriba de la vista previa en
  * `card-templates-admin.tsx` (`:231-312` antes de este commit).
+ *
+ * Responsive (§8, commit 12 de §14): por debajo de `sm`, "Descartar" y
+ * "Publicar" se esconden detrás de un «⋯» propio (Descartar/Publicar no son
+ * lo que se toca seguido; Guardar sí) — el mismo patrón de dos filas por
+ * `flex-wrap` + `basis-full sm:hidden` de `guias/article-editor/
+ * editor-header.tsx`, sin reimportarlo (`cotizaciones` no depende de
+ * `configuracion`, CLAUDE.md «Dirección de dependencia»). Todo botón pasa a
+ * `h-11`/`size-11` por debajo de `lg`.
  */
 export function EditorHeader({
   publishedRow,
@@ -36,27 +46,84 @@ export function EditorHeader({
   onOpenPublish: () => void
 }) {
   const changed = editor.hasUnsavedChanges
+  const [moreOpen, setMoreOpen] = useState(false)
+  const moreRef = useRef<HTMLDivElement>(null)
+  useClickOutside(moreRef, () => setMoreOpen(false), {
+    enabled: moreOpen,
+    escape: true,
+  })
+
+  const publishTitle = !draftExists
+    ? 'Guardá un borrador primero'
+    : changed
+      ? 'Guardá el borrador antes de publicar'
+      : errorCount > 0
+        ? 'Corregí los errores de validación primero'
+        : undefined
+  const publishDisabled = !draftExists || changed || busy || errorCount > 0
 
   return (
     <header className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="relative inline-flex items-center gap-1.5 text-sm text-(--color-ink-soft) after:absolute after:-inset-4 after:content-[''] hover:text-(--color-copper)"
+        >
+          <span aria-hidden>←</span> Cotización
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="kicker text-(--color-copper-ink)">
+            Configuración · Cotización
+          </p>
+          <h1 className="truncate text-xl font-bold text-(--color-ink)">
+            Plantillas de la tarjeta
+          </h1>
+        </div>
+
+        {/* «⋯» de Descartar/Publicar, solo por debajo de `sm`: desde ahí
+            los dos botones vuelven a mostrarse sueltos, más abajo. */}
+        <div ref={moreRef} className="relative shrink-0 sm:hidden">
           <button
             type="button"
-            onClick={onBack}
-            className="relative inline-flex items-center gap-1.5 text-sm text-(--color-ink-soft) after:absolute after:-inset-4 after:content-[''] hover:text-(--color-copper)"
+            onClick={() => setMoreOpen((v) => !v)}
+            aria-label="Más acciones"
+            aria-expanded={moreOpen}
+            className="btn btn-ghost btn-sm size-11"
           >
-            <span aria-hidden>←</span> Cotización
+            <MoreHorizontal size={16} />
           </button>
-          <div>
-            <p className="kicker text-(--color-copper-ink)">
-              Configuración · Cotización
-            </p>
-            <h1 className="text-xl font-bold text-(--color-ink)">
-              Plantillas de la tarjeta
-            </h1>
-          </div>
+          {moreOpen && (
+            <div className="absolute top-full right-0 z-10 mt-1 min-w-48 rounded-lg border border-(--color-line) bg-(--color-surface) p-1 shadow-lg">
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false)
+                  editor.discardChanges()
+                }}
+                disabled={!changed}
+                className="flex min-h-11 w-full items-center rounded-md px-2.5 text-left text-sm whitespace-nowrap text-(--color-ink-soft) hover:bg-(--color-surface-2) disabled:opacity-40"
+              >
+                Descartar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false)
+                  onOpenPublish()
+                }}
+                disabled={publishDisabled}
+                title={publishTitle}
+                className="flex min-h-11 w-full items-center rounded-md px-2.5 text-left text-sm whitespace-nowrap text-(--color-ink-soft) hover:bg-(--color-surface-2) disabled:opacity-40"
+              >
+                Publicar
+              </button>
+            </div>
+          )}
         </div>
+
+        {/* Corte de fila: solo por debajo de `sm` (mismo truco que guías). */}
+        <div className="basis-full sm:hidden" aria-hidden />
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1">
@@ -69,7 +136,7 @@ export function EditorHeader({
                   ? `Deshacer: ${editor.undoLabel} (Ctrl+Z)`
                   : 'Deshacer (Ctrl+Z)'
               }
-              className="btn btn-ghost btn-sm disabled:opacity-40"
+              className="btn btn-ghost btn-sm size-11 disabled:opacity-40 lg:size-8"
             >
               <Undo2 size={14} />
             </button>
@@ -82,7 +149,7 @@ export function EditorHeader({
                   ? `Rehacer: ${editor.redoLabel} (Ctrl+Mayús+Z)`
                   : 'Rehacer (Ctrl+Mayús+Z)'
               }
-              className="btn btn-ghost btn-sm disabled:opacity-40"
+              className="btn btn-ghost btn-sm size-11 disabled:opacity-40 lg:size-8"
             >
               <Redo2 size={14} />
             </button>
@@ -92,7 +159,7 @@ export function EditorHeader({
             type="button"
             onClick={editor.discardChanges}
             disabled={!changed}
-            className="btn btn-ghost btn-sm disabled:opacity-40"
+            className="btn btn-ghost btn-sm hidden h-11 disabled:opacity-40 sm:inline-flex lg:h-auto"
           >
             Descartar
           </button>
@@ -100,7 +167,7 @@ export function EditorHeader({
             type="button"
             onClick={onSaveDraft}
             disabled={!changed || busy || errorCount > 0}
-            className="btn btn-secondary btn-sm disabled:opacity-40"
+            className="btn btn-secondary btn-sm h-11 disabled:opacity-40 lg:h-auto"
           >
             {busy && <Loader2 size={14} className="animate-spin" />}
             Guardar borrador
@@ -108,17 +175,9 @@ export function EditorHeader({
           <button
             type="button"
             onClick={onOpenPublish}
-            disabled={!draftExists || changed || busy || errorCount > 0}
-            title={
-              !draftExists
-                ? 'Guardá un borrador primero'
-                : changed
-                  ? 'Guardá el borrador antes de publicar'
-                  : errorCount > 0
-                    ? 'Corregí los errores de validación primero'
-                    : undefined
-            }
-            className="btn btn-copper btn-sm disabled:opacity-40"
+            disabled={publishDisabled}
+            title={publishTitle}
+            className="btn btn-copper btn-sm hidden h-11 disabled:opacity-40 sm:inline-flex lg:h-auto"
           >
             Publicar
           </button>

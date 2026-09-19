@@ -61,7 +61,7 @@ function AddColumnForm({
   return (
     <div className="space-y-1.5 rounded-md border border-(--color-line) p-2.5">
       <input
-        className="input w-full"
+        className="input h-11 w-full lg:h-auto"
         autoFocus
         placeholder="Etiqueta (ej: Garantía)"
         value={label}
@@ -70,7 +70,7 @@ function AddColumnForm({
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="number"
-          className="input w-20"
+          className="input h-11 w-20 lg:h-auto"
           min={1}
           value={width}
           onChange={(e) => setWidth(Number(e.target.value))}
@@ -85,12 +85,16 @@ function AddColumnForm({
         </p>
       )}
       <div className="flex justify-end gap-2">
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm h-11 lg:h-auto"
+          onClick={onDone}
+        >
           Cancelar
         </button>
         <button
           type="button"
-          className="btn btn-secondary btn-sm"
+          className="btn btn-secondary btn-sm h-11 lg:h-auto"
           onClick={add}
           disabled={!label.trim() || wouldBeInvalid}
         >
@@ -151,7 +155,7 @@ export function ColumnInspector({
         <label className="flex items-center justify-between gap-3 text-xs">
           <span className="shrink-0 text-(--color-ink-faint)">Etiqueta</span>
           <input
-            className="input w-40"
+            className="input h-11 w-40 lg:h-auto"
             value={column.label}
             onChange={(e) =>
               edit((d) => updateColumnLabel(d, column.id, e.target.value), {
@@ -166,7 +170,7 @@ export function ColumnInspector({
           <span className="flex items-center gap-1.5">
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm h-11 lg:h-auto"
               onClick={() => resize(-WIDTH_STEP)}
               disabled={column.width <= MIN_COLUMN_WIDTH}
             >
@@ -175,7 +179,7 @@ export function ColumnInspector({
             <span className="w-14 text-center font-mono">{column.width}px</span>
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm h-11 lg:h-auto"
               onClick={() => resize(WIDTH_STEP)}
               disabled={!neighbor || neighbor.width <= MIN_COLUMN_WIDTH}
             >
@@ -206,7 +210,7 @@ export function ColumnInspector({
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-(--color-ink-faint)">ancho va a</span>
             <select
-              className="select"
+              className="select h-11 lg:h-auto"
               value={absorbInto}
               onChange={(e) => setRemoveAbsorbId(e.target.value)}
             >

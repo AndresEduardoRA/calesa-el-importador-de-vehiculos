@@ -123,14 +123,14 @@ export function ItemCellInspector({
         <button
           type="button"
           onClick={() => onSelect({ kind: 'item-row', groupId, rowId })}
-          className="btn btn-ghost btn-sm"
+          className="btn btn-ghost btn-sm h-11 lg:h-auto"
         >
           Seleccionar su fila
         </button>
         <button
           type="button"
           onClick={() => onSelect({ kind: 'column', columnId })}
-          className="btn btn-ghost btn-sm"
+          className="btn btn-ghost btn-sm h-11 lg:h-auto"
         >
           Seleccionar su columna
         </button>

@@ -37,7 +37,7 @@ function AddRowForm({
   return (
     <div className="flex items-center gap-2">
       <input
-        className="input flex-1"
+        className="input h-11 flex-1 lg:h-auto"
         autoFocus
         placeholder="Texto de la fila nueva"
         value={text}
@@ -45,13 +45,17 @@ function AddRowForm({
       />
       <button
         type="button"
-        className="btn btn-secondary btn-sm"
+        className="btn btn-secondary btn-sm h-11 lg:h-auto"
         onClick={submit}
         disabled={!text.trim()}
       >
         <Plus size={13} /> Agregar
       </button>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm h-11 lg:h-auto"
+        onClick={onDone}
+      >
         Cancelar
       </button>
     </div>
@@ -93,7 +97,7 @@ export function SectionInspector({
                   <button
                     type="button"
                     onClick={() => onSelect(address)}
-                    className="block w-full rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2)"
+                    className="flex min-h-11 w-full items-center rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2) lg:min-h-0"
                   >
                     {labelOf(definition, address)}
                   </button>
@@ -129,7 +133,7 @@ export function SectionInspector({
                     <button
                       type="button"
                       onClick={() => onSelect(address)}
-                      className="block w-full rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2)"
+                      className="flex min-h-11 w-full items-center rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2) lg:min-h-0"
                     >
                       {labelOf(definition, address)}
                     </button>

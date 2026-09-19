@@ -23,7 +23,7 @@ export function AdvancedSection({
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between text-[10px] font-semibold tracking-wide text-(--color-ink-faint) uppercase hover:text-(--color-ink-soft)"
+        className="flex min-h-11 w-full items-center justify-between text-[10px] font-semibold tracking-wide text-(--color-ink-faint) uppercase hover:text-(--color-ink-soft) lg:min-h-0"
       >
         <span>Avanzado</span>
         <span aria-hidden>{open ? '⌄' : '›'}</span>

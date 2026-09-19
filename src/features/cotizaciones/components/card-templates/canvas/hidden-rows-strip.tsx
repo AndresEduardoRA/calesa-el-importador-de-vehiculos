@@ -18,7 +18,10 @@ import type {
 } from '@/features/share/quote-card-definition'
 import { cn } from '@/lib/utils'
 
-function describeRule(rule: HideRule): string {
+/** Exportada para `structure-outline.tsx` (commit 12 de §14): el teléfono
+ *  necesita el mismo motivo de ocultamiento fuera de la franja, en la lista
+ *  de Estructura. */
+export function describeRule(rule: HideRule): string {
   switch (rule.kind) {
     case 'zero':
       return `«${rule.variable}» vale 0`
@@ -36,7 +39,7 @@ interface HiddenEntry {
   reason: string
 }
 
-function rowHideWhen(
+export function rowHideWhen(
   definition: QuoteCardDefinition,
   address: NodeAddress,
 ): HideRule[] | undefined {

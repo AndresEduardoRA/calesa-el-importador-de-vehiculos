@@ -120,7 +120,7 @@ export function VersionsSection({
                     type="button"
                     onClick={() => onDiscardDraft(row)}
                     disabled={busy}
-                    className="btn btn-ghost btn-sm text-(--color-rust-ink) disabled:opacity-40"
+                    className="btn btn-ghost btn-sm h-11 text-(--color-rust-ink) disabled:opacity-40 lg:h-auto"
                   >
                     <Trash2 size={13} /> Descartar borrador
                   </button>
@@ -129,7 +129,7 @@ export function VersionsSection({
                   <button
                     type="button"
                     onClick={() => onSelect(row)}
-                    className="btn btn-ghost btn-sm"
+                    className="btn btn-ghost btn-sm h-11 lg:h-auto"
                   >
                     <Eye size={13} /> Ver esta versión
                   </button>
@@ -139,7 +139,7 @@ export function VersionsSection({
                     type="button"
                     onClick={() => onLoadIntoDraft(row)}
                     disabled={busy}
-                    className="btn btn-ghost btn-sm disabled:opacity-40"
+                    className="btn btn-ghost btn-sm h-11 disabled:opacity-40 lg:h-auto"
                   >
                     <Download size={13} /> Cargar en el borrador
                   </button>

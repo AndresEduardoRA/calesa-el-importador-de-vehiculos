@@ -126,7 +126,7 @@ export function GroupInspector({
                   <button
                     type="button"
                     onClick={() => onSelect(asideAddress)}
-                    className="block w-full rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2)"
+                    className="flex min-h-11 w-full items-center rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2) lg:min-h-0"
                   >
                     {labelOf(definition, asideAddress)}
                   </button>
@@ -138,7 +138,7 @@ export function GroupInspector({
         {edit && (
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
+            className="btn btn-ghost btn-sm h-11 lg:h-auto"
             onClick={() => {
               const idx = group.aside.length
               edit((d) => addGroupAsideCell(d, group.id, defaultAsideCell(d)), {
@@ -174,7 +174,7 @@ export function GroupInspector({
                   <button
                     type="button"
                     onClick={() => onSelect(rowAddress)}
-                    className="block w-full rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2)"
+                    className="flex min-h-11 w-full items-center rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2) lg:min-h-0"
                   >
                     {labelOf(definition, rowAddress)}
                   </button>
@@ -187,7 +187,7 @@ export function GroupInspector({
           (addingRow ? (
             <div className="flex items-center gap-2">
               <input
-                className="input flex-1"
+                className="input h-11 flex-1 lg:h-auto"
                 autoFocus
                 placeholder="Nombre de la fila nueva"
                 value={newRowLabel}
@@ -195,7 +195,7 @@ export function GroupInspector({
               />
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="btn btn-secondary btn-sm h-11 lg:h-auto"
                 onClick={submitRow}
                 disabled={!newRowLabel.trim()}
               >
@@ -203,7 +203,7 @@ export function GroupInspector({
               </button>
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
+                className="btn btn-ghost btn-sm h-11 lg:h-auto"
                 onClick={() => setAddingRow(false)}
               >
                 Cancelar
@@ -212,7 +212,7 @@ export function GroupInspector({
           ) : (
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm h-11 lg:h-auto"
               onClick={() => setAddingRow(true)}
             >
               <Plus size={13} /> Agregar fila

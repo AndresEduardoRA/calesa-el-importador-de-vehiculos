@@ -8,7 +8,9 @@ import { AlertTriangle } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { useConfirm } from '@/components/ui/use-confirm'
 import { hasOpenModal } from '@/components/ui/modal'
+import { Drawer } from '@/components/ui/drawer'
 import { fmtDateTime } from '@/lib/dates'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { useLogoDataUrl } from '@/features/share/editor/hooks/use-logo-data-url'
 import { OriginTabs } from '@/features/cotizaciones/components/formulas/origin-tabs'
 import { diffCardDefinition } from '@/features/cotizaciones/lib/card-templates/diff'
@@ -64,6 +66,7 @@ import {
 } from './canvas'
 import { Inspector } from './inspector'
 import { EditorHeader } from './editor-header'
+import { StructureOutline } from './structure-outline'
 import { CardTemplateDraftNotice } from './card-template-draft-notice'
 import { CardTemplateViewingNotice } from './card-template-viewing-notice'
 import { CardTemplatePublishModal } from './card-template-publish-modal'
@@ -179,6 +182,19 @@ export function CardTemplatesAdmin({
   const router = useRouter()
   const { confirm, dialog: confirmDialog } = useConfirm()
   const logo = useLogoDataUrl()
+
+  // Teléfono a 390 px (§8, commit 12 de §14). El corte es `lg` (1024), el de
+  // `FilterShell` — no los 900 del mockup (decisión 12 de §12 del plan).
+  // `serverValue: true` porque esta pantalla nunca se sirve estática (el
+  // `(editor)/…/plantillas/page.tsx` es `force-dynamic`): asumir escritorio
+  // en el primer render evita un parpadeo del layout ancho→angosto en el
+  // caso común, y el layout se corrige solo apenas el media query resuelve.
+  const isDesktop = useMediaQuery('(min-width: 1024px)', true)
+  // La hoja inferior del inspector (Drawer, §8): se abre sola al seleccionar
+  // algo por debajo de `lg` — es el único lugar del frente donde el layout
+  // depende de JS y no sólo de CSS, porque el lienzo calcula geometría en
+  // píxeles (§4.a) y no hay forma de que un media query se la cambie solo.
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false)
 
   const [origin, setOrigin] = useQueryState(
     'origen',
@@ -363,6 +379,10 @@ export function CardTemplatesAdmin({
     } else {
       setViewSelection(address)
     }
+    // §8: "abrir la hoja al seleccionar" — el flag no distingue viewport (el
+    // `open` del Drawer de abajo sí, con `&& !isDesktop`), así que no importa
+    // si esto corre en escritorio: ahí el Drawer nunca se monta visible.
+    setMobileSheetOpen(true)
   }
 
   function selectVersion(row: CardTemplateVersionHistoryRow) {
@@ -1074,7 +1094,7 @@ export function CardTemplatesAdmin({
         />
       ) : (
         <div className="grid flex-1 grid-cols-1 gap-4 overflow-hidden lg:grid-cols-[1fr_320px]">
-          <div className="flex min-h-0 flex-col gap-3">
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto lg:overflow-visible">
             <CanvasToolbar
               referenceLabel="cotización de referencia más reciente"
               scale={scale}
@@ -1088,7 +1108,7 @@ export function CardTemplatesAdmin({
               aria-label="Lienzo de la tarjeta de cotización"
               tabIndex={0}
               onKeyDown={handleKeyDown}
-              className="min-h-0 flex-1 overflow-auto focus:outline-none"
+              className="min-h-0 shrink-0 overflow-auto focus:outline-none lg:flex-1"
             >
               <CardCanvas
                 definition={dragPreview ?? definition}
@@ -1098,7 +1118,8 @@ export function CardTemplatesAdmin({
                 onSelect={selectAddress}
                 scale={scale}
                 onMeasuredHeight={setMeasuredHeight}
-                {...(canEdit
+                compact={!isDesktop}
+                {...(canEdit && isDesktop
                   ? {
                       onDoubleClick: openWriting,
                       onContextMenu: openContextMenuAt,
@@ -1120,32 +1141,81 @@ export function CardTemplatesAdmin({
               {dragAnnouncement}
             </p>
             {layout && (
-              <HiddenRowsStrip
+              <div className="hidden lg:block">
+                <HiddenRowsStrip
+                  definition={definition}
+                  layout={layout}
+                  selection={selection}
+                  onSelect={selectAddress}
+                />
+              </div>
+            )}
+            <div className="lg:hidden">
+              <StructureOutline
                 definition={definition}
                 layout={layout}
                 selection={selection}
                 onSelect={selectAddress}
+                {...(canEdit ? { edit: canEdit.edit } : {})}
               />
-            )}
+            </div>
           </div>
-          <Inspector
-            definition={definition}
-            context={context}
-            selection={selection}
-            onSelect={selectAddress}
-            allowedVariables={Object.keys(variables)}
-            variables={variables}
-            {...(canEdit ? { edit: canEdit.edit, onWrite: openWriting } : {})}
-            versions={{
-              history: rows,
-              historySelectedId,
-              isEditingSelected: isEditing,
-              busy,
-              onSelectVersion: selectVersion,
-              onLoadIntoDraft: loadIntoDraft,
-              onDiscardDraft: discardDraftServer,
-            }}
-          />
+          <div className="hidden lg:block">
+            <Inspector
+              definition={definition}
+              context={context}
+              selection={selection}
+              onSelect={selectAddress}
+              allowedVariables={Object.keys(variables)}
+              variables={variables}
+              {...(canEdit ? { edit: canEdit.edit, onWrite: openWriting } : {})}
+              versions={{
+                history: rows,
+                historySelectedId,
+                isEditingSelected: isEditing,
+                busy,
+                onSelectVersion: selectVersion,
+                onLoadIntoDraft: loadIntoDraft,
+                onDiscardDraft: discardDraftServer,
+              }}
+            />
+          </div>
+
+          <Drawer
+            open={mobileSheetOpen && !isDesktop}
+            onClose={() => setMobileSheetOpen(false)}
+            title="Inspector"
+            side="bottom"
+            handle
+            footer={
+              <button
+                type="button"
+                onClick={() => setMobileSheetOpen(false)}
+                className="btn btn-copper h-11 w-full"
+              >
+                Listo
+              </button>
+            }
+          >
+            <Inspector
+              definition={definition}
+              context={context}
+              selection={selection}
+              onSelect={selectAddress}
+              allowedVariables={Object.keys(variables)}
+              variables={variables}
+              {...(canEdit ? { edit: canEdit.edit } : {})}
+              versions={{
+                history: rows,
+                historySelectedId,
+                isEditingSelected: isEditing,
+                busy,
+                onSelectVersion: selectVersion,
+                onLoadIntoDraft: loadIntoDraft,
+                onDiscardDraft: discardDraftServer,
+              }}
+            />
+          </Drawer>
         </div>
       )}
 

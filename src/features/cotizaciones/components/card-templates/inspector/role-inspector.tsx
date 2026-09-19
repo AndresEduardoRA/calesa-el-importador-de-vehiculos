@@ -155,7 +155,7 @@ export function RoleInspector({
         type="button"
         onClick={goToNextUsage}
         disabled={usages.length === 0}
-        className="btn btn-ghost btn-sm disabled:opacity-40"
+        className="btn btn-ghost btn-sm h-11 disabled:opacity-40 lg:h-auto"
       >
         Lo usan {usages.length} celda{usages.length === 1 ? '' : 's'} — ir a la
         siguiente

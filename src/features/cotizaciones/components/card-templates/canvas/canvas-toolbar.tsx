@@ -31,7 +31,7 @@ export function CanvasToolbar({
             type="button"
             onClick={() => onScaleChange('fit')}
             className={cn(
-              'px-2.5 py-1 font-medium',
+              'min-h-11 px-2.5 py-1 font-medium lg:min-h-0',
               scale === 'fit'
                 ? 'bg-(--color-copper-soft) text-(--color-copper-ink)'
                 : 'text-(--color-ink-soft) hover:text-(--color-ink)',
@@ -43,7 +43,7 @@ export function CanvasToolbar({
             type="button"
             onClick={() => onScaleChange(100)}
             className={cn(
-              'border-l border-(--color-line) px-2.5 py-1 font-medium',
+              'min-h-11 border-l border-(--color-line) px-2.5 py-1 font-medium lg:min-h-0',
               scale === 100
                 ? 'bg-(--color-copper-soft) text-(--color-copper-ink)'
                 : 'text-(--color-ink-soft) hover:text-(--color-ink)',

@@ -108,7 +108,7 @@ function AddColumnForm({
   return (
     <div className="space-y-1.5 rounded-md border border-(--color-line) p-2.5">
       <input
-        className="input w-full"
+        className="input h-11 w-full lg:h-auto"
         autoFocus
         placeholder="Etiqueta (ej: Garantía)"
         value={label}
@@ -117,14 +117,14 @@ function AddColumnForm({
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="number"
-          className="input w-20"
+          className="input h-11 w-20 lg:h-auto"
           min={1}
           value={width}
           onChange={(e) => setWidth(Number(e.target.value))}
         />
         <span className="text-xs text-(--color-ink-faint)">px, restado de</span>
         <select
-          className="select"
+          className="select h-11 lg:h-auto"
           value={sourceColumnId}
           onChange={(e) => setSourceColumnId(e.target.value)}
         >
@@ -135,7 +135,7 @@ function AddColumnForm({
           ))}
         </select>
         <select
-          className="select"
+          className="select h-11 lg:h-auto"
           value={afterColumnId}
           onChange={(e) => setAfterColumnId(e.target.value)}
         >
@@ -153,12 +153,16 @@ function AddColumnForm({
         </p>
       )}
       <div className="flex justify-end gap-2">
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm h-11 lg:h-auto"
+          onClick={onDone}
+        >
           Cancelar
         </button>
         <button
           type="button"
-          className="btn btn-secondary btn-sm"
+          className="btn btn-secondary btn-sm h-11 lg:h-auto"
           onClick={add}
           disabled={!label.trim() || wouldBeInvalid}
         >
@@ -219,7 +223,7 @@ export function OverviewInspector({
               <button
                 type="button"
                 onClick={() => onSelect({ kind: 'column', columnId: c.id })}
-                className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2)"
+                className="flex min-h-11 w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2) lg:min-h-0"
               >
                 <span>{c.label || c.id}</span>
                 <span className="font-mono text-(--color-ink-faint)">
@@ -244,7 +248,7 @@ export function OverviewInspector({
           ) : (
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm h-11 lg:h-auto"
               onClick={() => setAddingColumn(true)}
             >
               <Plus size={13} /> Agregar columna
@@ -279,7 +283,7 @@ export function OverviewInspector({
                 </span>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm text-(--color-rust-ink)"
+                  className="btn btn-ghost btn-sm h-11 text-(--color-rust-ink) lg:h-auto"
                   onClick={() =>
                     edit((d) => removePaletteColor(d, token), {
                       label: `quitar color «${token}»`,
@@ -301,14 +305,14 @@ export function OverviewInspector({
         {edit && (
           <div className="flex items-center gap-2">
             <input
-              className="input flex-1"
+              className="input h-11 flex-1 lg:h-auto"
               placeholder="Nombre del color nuevo"
               value={newColorLabel}
               onChange={(e) => setNewColorLabel(e.target.value)}
             />
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn btn-secondary btn-sm h-11 lg:h-auto"
               onClick={() => {
                 const trimmed = newColorLabel.trim()
                 if (!trimmed) {
@@ -332,7 +336,7 @@ export function OverviewInspector({
               Color de las líneas
             </span>
             <select
-              className="select"
+              className="select h-11 lg:h-auto"
               value={definition.grid}
               onChange={(e) =>
                 edit((d) => setGridColor(d, e.target.value), {
@@ -359,7 +363,7 @@ export function OverviewInspector({
               <button
                 type="button"
                 onClick={() => onSelect({ kind: 'role', styleId: id })}
-                className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2)"
+                className="flex min-h-11 w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2) lg:min-h-0"
               >
                 <span className="flex items-center gap-1.5">
                   <Swatch

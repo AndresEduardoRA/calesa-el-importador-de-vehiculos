@@ -58,7 +58,7 @@ export function VariableSelect({
   const known = value in variables
   return (
     <select
-      className="select"
+      className="select h-11 lg:h-auto"
       value={value}
       onChange={(e) => onChange(e.target.value)}
     >
@@ -81,7 +81,7 @@ export function FormatSelect({
 }) {
   return (
     <select
-      className="select"
+      className="select h-11 lg:h-auto"
       value={value}
       onChange={(e) => onChange(e.target.value as ValueFormat)}
     >
@@ -105,7 +105,7 @@ export function ColumnSelect({
 }) {
   return (
     <select
-      className="select"
+      className="select h-11 lg:h-auto"
       value={value}
       onChange={(e) => onChange(e.target.value)}
     >
@@ -132,7 +132,7 @@ export function SpanEditor({
   const isAll = value === 'all'
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <label className="flex items-center gap-1.5 text-xs text-(--color-ink-soft)">
+      <label className="flex min-h-11 items-center gap-1.5 text-xs text-(--color-ink-soft) lg:min-h-0">
         <input
           type="checkbox"
           checked={isAll}
@@ -181,7 +181,7 @@ export function ColorTokenSelect({
         style={{ background: palette[value] ?? SWATCH_FALLBACK_HEX }}
       />
       <select
-        className="select"
+        className="select h-11 lg:h-auto"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
@@ -221,7 +221,7 @@ export function StyleSelect({
         }}
       />
       <select
-        className="select"
+        className="select h-11 lg:h-auto"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
@@ -265,7 +265,7 @@ export function ColorSwatches({
           onClick={() => onChange(undefined)}
           {...(inheritTitle ? { title: inheritTitle } : {})}
           className={cn(
-            'rounded-md px-2.5 py-1.5 font-mono text-[11px]',
+            'min-h-11 rounded-md px-2.5 py-1.5 font-mono text-[11px] lg:min-h-0',
             value == null
               ? 'border-2 border-(--color-copper) bg-(--color-copper-soft) text-(--color-copper-ink)'
               : 'border border-(--color-line) bg-(--color-surface-2) text-(--color-ink-faint) hover:text-(--color-ink)',
@@ -281,7 +281,7 @@ export function ColorSwatches({
           title={token}
           onClick={() => onChange(token)}
           className={cn(
-            'size-6.5 shrink-0 rounded-md',
+            'size-11 shrink-0 rounded-md lg:size-6.5',
             value === token
               ? 'border-2 border-(--color-copper) ring-2 ring-(--color-copper)/35'
               : 'border border-(--color-line)',
@@ -378,7 +378,7 @@ export function ContentEditor({
                   type="button"
                   title={variables[token]?.label ?? token}
                   onClick={() => insertToken(token)}
-                  className="rounded border border-(--color-line) bg-(--color-surface) px-1.5 py-0.5 font-mono text-[10.5px] text-(--color-copper-ink) hover:border-(--color-copper) hover:bg-(--color-surface-2)"
+                  className="min-h-11 rounded border border-(--color-line) bg-(--color-surface) px-1.5 py-0.5 font-mono text-[10.5px] text-(--color-copper-ink) hover:border-(--color-copper) hover:bg-(--color-surface-2) lg:min-h-0"
                 >
                   {`{{${token}}}`}
                 </button>
@@ -427,7 +427,7 @@ export function HideRulesEditor({
         >
           <div className="flex items-center gap-1.5">
             <select
-              className="select flex-1"
+              className="select h-11 flex-1 lg:h-auto"
               value={rule.kind}
               onChange={(e) => {
                 const kind = e.target.value as HideRule['kind']
@@ -444,7 +444,7 @@ export function HideRulesEditor({
             </select>
             <button
               type="button"
-              className="btn btn-ghost btn-sm text-(--color-rust-ink)"
+              className="btn btn-ghost btn-sm size-11 text-(--color-rust-ink) lg:size-8"
               onClick={() => onChange(rules.filter((_, ri) => ri !== i))}
             >
               <Trash2 size={13} />
@@ -463,7 +463,7 @@ export function HideRulesEditor({
       ))}
       <button
         type="button"
-        className="btn btn-ghost btn-sm"
+        className="btn btn-ghost btn-sm h-11 lg:h-auto"
         onClick={() =>
           onChange([...rules, { kind: 'zero', variable: firstVar }])
         }

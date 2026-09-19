@@ -80,7 +80,7 @@ export function FixedRowInspector({
                 <button
                   type="button"
                   onClick={() => onSelect(cellAddress)}
-                  className="block w-full rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2)"
+                  className="flex min-h-11 w-full items-center rounded px-1.5 py-1 text-left text-xs hover:bg-(--color-surface-2) lg:min-h-0"
                 >
                   {labelOf(definition, cellAddress)}
                 </button>

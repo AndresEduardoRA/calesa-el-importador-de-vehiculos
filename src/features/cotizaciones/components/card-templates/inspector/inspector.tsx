@@ -92,7 +92,7 @@ export function Inspector({
               type="button"
               onClick={() => onSelect(address)}
               className={cn(
-                'hover:text-(--color-ink)',
+                'flex min-h-11 items-center hover:text-(--color-ink) lg:min-h-0',
                 i === breadcrumb.length - 1 && 'font-medium text-(--color-ink)',
               )}
             >

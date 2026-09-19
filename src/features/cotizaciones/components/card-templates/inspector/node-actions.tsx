@@ -30,8 +30,8 @@ export function NodeActions({ actions }: { actions: NodeAction[] }) {
             title={action.title}
             className={
               action.danger
-                ? 'btn btn-ghost btn-sm text-(--color-rust-ink) disabled:opacity-40'
-                : 'btn btn-ghost btn-sm disabled:opacity-40'
+                ? 'btn btn-ghost btn-sm h-11 text-(--color-rust-ink) disabled:opacity-40 lg:h-auto'
+                : 'btn btn-ghost btn-sm h-11 disabled:opacity-40 lg:h-auto'
             }
           >
             {action.label}

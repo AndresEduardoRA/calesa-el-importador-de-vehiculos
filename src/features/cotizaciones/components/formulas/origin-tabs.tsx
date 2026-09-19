@@ -28,7 +28,7 @@ export function OriginTabs({
           type="button"
           onClick={() => onChange(o.key)}
           className={cn(
-            'relative px-4 py-2 text-sm font-medium transition-colors',
+            'relative flex min-h-11 items-center px-4 py-2 text-sm font-medium transition-colors lg:min-h-0',
             active === o.key
               ? 'border-b-2 border-(--color-copper) text-(--color-ink)'
               : 'text-(--color-ink-soft) hover:text-(--color-ink)',

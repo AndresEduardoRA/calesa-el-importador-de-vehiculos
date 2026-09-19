@@ -52,16 +52,31 @@ class ResizeObserverStub {
 ;(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver =
   ResizeObserverStub
 
-window.matchMedia = ((query: string) => ({
-  matches: false,
-  media: query,
-  onchange: null,
-  addEventListener: () => {},
-  removeEventListener: () => {},
-  addListener: () => {},
-  removeListener: () => {},
-  dispatchEvent: () => false,
-})) as typeof window.matchMedia
+// Escritorio por defecto (1280 px): la mayoría de estos tests ejercitan la
+// regla/gutter/doble-clic, que sólo se montan con `isDesktop` (§8, commit 12
+// de §14). Los tests de teléfono de ESTE commit lo bajan a mano antes de
+// montar — `matchMedia` no dispara re-render solo, así que cambiarlo después
+// de montado no sirve (no hay verdadero `resize` en jsdom).
+let mockViewportWidth = 1280
+
+function setMockViewportWidth(px: number) {
+  mockViewportWidth = px
+}
+
+window.matchMedia = ((query: string) => {
+  const min = /min-width:\s*(\d+)px/.exec(query)
+  const matches = min ? mockViewportWidth >= Number(min[1]) : false
+  return {
+    matches,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }
+}) as typeof window.matchMedia
 
 vi.mock('nuqs', () => ({
   useQueryState: (
@@ -614,5 +629,131 @@ describe('CardTemplatesAdmin — escribir en el lugar (commit 8)', () => {
 
     expect(rowsAfter).toBe(rowsBefore + 1)
     expect(undoButton(container).disabled).toBe(false)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────
+// Teléfono a 390 px (docs/rediseno/plantillas-tarjeta-plan.md §8, commit 12
+// de §14): `setMockViewportWidth(390)` baja `isDesktop` a `false` ANTES de
+// montar — el layout no reacciona solo a un resize en jsdom, así que cada
+// `it` que necesita mobile arranca así y el `afterEach` global lo repone.
+// La regla y el gutter viven DENTRO del lienzo compacto (`CardCanvas
+// compact`, `card-canvas.tsx`) y no se montan; Estructura es la única forma
+// de navegar, y el Drawer (portado a `document.body`, no a `container`) es
+// la única forma de ver el inspector.
+// ─────────────────────────────────────────────────────────────────────────
+
+function mobileDrawerInspector(): HTMLElement | null {
+  const dialog = document.querySelector('[role="dialog"]')
+  if (!dialog) {
+    return null
+  }
+  return (
+    ([...dialog.querySelectorAll('[aria-live="polite"]')][0] as
+      HTMLElement | undefined) ?? null
+  )
+}
+
+describe('CardTemplatesAdmin — teléfono (commit 12 de §14)', () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    setMockViewportWidth(390)
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    setMockViewportWidth(1280)
+    vi.clearAllMocks()
+  })
+
+  it('por debajo de `lg` no hay regla ni gutter: Estructura es la única navegación', () => {
+    act(() => {
+      root.render(<CardTemplatesAdmin {...baseProps()} />)
+    })
+
+    expect(blockSelectButtons(container).length).toBe(0)
+    expect(rowSelectButtons(container).length).toBe(0)
+    expect(container.textContent).toContain('Estructura')
+    // El inspector de escritorio (`hidden lg:block`) sigue en el DOM —
+    // jsdom no aplica CSS—, pero la hoja todavía no se abrió sola.
+    expect(document.querySelector('[role="dialog"]')).toBe(null)
+  })
+
+  it('tocar una fila en Estructura abre la hoja con el inspector de esa fila', () => {
+    act(() => {
+      root.render(<CardTemplatesAdmin {...baseProps()} />)
+    })
+
+    // "Primer pago" arranca colapsado (nada seleccionado adentro todavía):
+    // tocarlo lo selecciona a ÉL primero (abre la hoja con el grupo) y lo
+    // expande; recién ahí aparece "Remate" en la lista.
+    act(() => clickButtonWithText(container, 'Primer pago'))
+    act(() => clickButtonWithText(container, 'Remate'))
+
+    const sheetInspector = mobileDrawerInspector()
+    expect(sheetInspector).not.toBe(null)
+    expect(sheetInspector!.querySelector('h3')?.textContent).toBe('Remate')
+  })
+
+  it('"Resumen" en Estructura selecciona la tarjeta y abre la hoja con Columnas/Paleta/Roles', () => {
+    act(() => {
+      root.render(<CardTemplatesAdmin {...baseProps()} />)
+    })
+
+    act(() => clickButtonWithText(container, 'Resumen'))
+
+    const sheetInspector = mobileDrawerInspector()
+    expect(sheetInspector).not.toBe(null)
+    expect(hasSection(sheetInspector!, 'Columnas')).toBe(true)
+    expect(hasSection(sheetInspector!, 'Paleta')).toBe(true)
+    expect(hasSection(sheetInspector!, 'Roles')).toBe(true)
+  })
+
+  it('"Listo" cierra la hoja', () => {
+    act(() => {
+      root.render(<CardTemplatesAdmin {...baseProps()} />)
+    })
+    act(() => clickButtonWithText(container, 'Primer pago'))
+    expect(document.querySelector('[role="dialog"]')).not.toBe(null)
+
+    act(() =>
+      clickButtonWithText(document.body as unknown as HTMLElement, 'Listo'),
+    )
+
+    // El `Drawer` desmonta recién 300ms después de cerrar (la transición de
+    // salida, `drawer.tsx`): lo que cambia YA, en el mismo tick, es que deja
+    // de aceptar puntero — la prueba de "cerrado" que no depende de un timer.
+    const overlay = document.querySelector('[role="dialog"]')
+      ?.parentElement as HTMLElement
+    expect(overlay.style.pointerEvents).toBe('none')
+  })
+
+  it('una fila oculta con esta referencia aparece en Estructura con el motivo', () => {
+    const props = baseProps()
+    const hiddenDefinition = props.history.usa[0]!
+      .definition as QuoteCardDefinition
+    hiddenDefinition.groups[0]!.rows[0]!.hideWhen = [
+      { kind: 'zero', variable: 'remate' },
+    ]
+    act(() => {
+      root.render(
+        <CardTemplatesAdmin
+          {...props}
+          previewContexts={{
+            usa: { remate: 0, hide_currency: false },
+            china: CONTEXT,
+            office: CONTEXT,
+          }}
+        />,
+      )
+    })
+
+    expect(container.textContent).toContain('«remate» vale 0')
   })
 })

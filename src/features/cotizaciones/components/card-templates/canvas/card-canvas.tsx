@@ -48,6 +48,7 @@ export function CardCanvas({
   onSelect,
   scale,
   onMeasuredHeight,
+  compact = false,
   onDoubleClick,
   onContextMenu,
   writingAddress,
@@ -68,6 +69,12 @@ export function CardCanvas({
   onSelect: (address: NodeAddress) => void
   scale: CanvasScale
   onMeasuredHeight?: (height: number) => void
+  /** Teléfono (§8, commit 12 de §14): sin regla ni gutter — los dos viven
+   *  DENTRO del contenedor escalado y a ~37% quedarían ilegibles/imposibles
+   *  de tocar. La tarjeta queda como vista previa (tocar sigue
+   *  seleccionando, via `CanvasOverlay`); **Estructura** reemplaza la
+   *  navegación de ambos. */
+  compact?: boolean
   onDoubleClick?: (address: NodeAddress) => void
   onContextMenu?: (address: NodeAddress, x: number, y: number) => void
   /** Escribir en el lugar (§4.e, commit 8 de §14): controlado desde afuera,
@@ -99,6 +106,8 @@ export function CardCanvas({
   const [cardHeight, setCardHeight] = useState(0)
   const [fitFactor, setFitFactor] = useState(1)
   const factor = scale === 100 ? 1 : fitFactor
+  const gutterWidth = compact ? 0 : GUTTER_WIDTH
+  const rulerHeight = compact ? 0 : RULER_HEIGHT
 
   useLayoutEffect(() => {
     const host = tableHostRef.current
@@ -140,7 +149,7 @@ export function CardCanvas({
       return
     }
     function recomputeFit() {
-      const available = mesa!.clientWidth - GUTTER_WIDTH
+      const available = mesa!.clientWidth - gutterWidth
       setFitFactor(
         available > 0 ? Math.min(1, available / definition.width) : 1,
       )
@@ -149,11 +158,11 @@ export function CardCanvas({
     const observer = new ResizeObserver(recomputeFit)
     observer.observe(mesa)
     return () => observer.disconnect()
-  }, [scale, definition.width])
+  }, [scale, definition.width, gutterWidth])
 
   const rects = matched ? rectsFromMatchedRows(matched) : []
-  const totalWidth = GUTTER_WIDTH + definition.width
-  const totalHeight = RULER_HEIGHT + cardHeight
+  const totalWidth = gutterWidth + definition.width
+  const totalHeight = rulerHeight + cardHeight
   const writingRect = writingAddress
     ? rects.find((r) => addressesEqual(r.address, writingAddress))
     : undefined
@@ -177,38 +186,42 @@ export function CardCanvas({
             transformOrigin: 'top left',
           }}
         >
-          <div style={{ marginLeft: GUTTER_WIDTH }}>
-            <ColumnRuler
-              definition={definition}
-              columns={definition.columns}
-              selection={selection}
-              onSelect={onSelect}
-              scale={factor}
-              {...(onPreviewDefinition
-                ? { onPreview: onPreviewDefinition }
-                : {})}
-              {...(onResizeColumn ? { onCommit: onResizeColumn } : {})}
-            />
-          </div>
-          <div
-            className="absolute left-0"
-            style={{ top: RULER_HEIGHT, height: cardHeight }}
-          >
-            <RowGutter
-              definition={definition}
-              rows={rowRects}
-              selection={selection}
-              onSelect={onSelect}
-              {...(onContextMenu ? { onContextMenu } : {})}
-              {...(onPreviewDefinition ? { onPreviewDefinition } : {})}
-              {...(onCommitDefinition ? { onCommitDefinition } : {})}
-              {...(announceDrag ? { announce: announceDrag } : {})}
-            />
-          </div>
+          {!compact && (
+            <div style={{ marginLeft: gutterWidth }}>
+              <ColumnRuler
+                definition={definition}
+                columns={definition.columns}
+                selection={selection}
+                onSelect={onSelect}
+                scale={factor}
+                {...(onPreviewDefinition
+                  ? { onPreview: onPreviewDefinition }
+                  : {})}
+                {...(onResizeColumn ? { onCommit: onResizeColumn } : {})}
+              />
+            </div>
+          )}
+          {!compact && (
+            <div
+              className="absolute left-0"
+              style={{ top: rulerHeight, height: cardHeight }}
+            >
+              <RowGutter
+                definition={definition}
+                rows={rowRects}
+                selection={selection}
+                onSelect={onSelect}
+                {...(onContextMenu ? { onContextMenu } : {})}
+                {...(onPreviewDefinition ? { onPreviewDefinition } : {})}
+                {...(onCommitDefinition ? { onCommitDefinition } : {})}
+                {...(announceDrag ? { announce: announceDrag } : {})}
+              />
+            </div>
+          )}
           <div
             ref={tableHostRef}
             className="relative inline-block"
-            style={{ marginLeft: GUTTER_WIDTH, marginTop: RULER_HEIGHT }}
+            style={{ marginLeft: gutterWidth, marginTop: rulerHeight }}
           >
             <QuoteCard
               definition={definition}
