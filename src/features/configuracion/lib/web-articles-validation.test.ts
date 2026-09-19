@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   computeReadingMinutes,
+  countWords,
   validateWebArticleInput,
   type WebArticleInput,
 } from './web-articles-validation'
@@ -130,5 +131,22 @@ describe('computeReadingMinutes', () => {
     expect(computeReadingMinutes(Array(200).fill('x').join(' '))).toBe(1)
     expect(computeReadingMinutes(Array(201).fill('x').join(' '))).toBe(2)
     expect(computeReadingMinutes(Array(400).fill('x').join(' '))).toBe(2)
+  })
+})
+
+describe('countWords', () => {
+  it('vacío o solo espacios da 0', () => {
+    expect(countWords('')).toBe(0)
+    expect(countWords('   ')).toBe(0)
+  })
+
+  it('colapsa espacios repetidos', () => {
+    expect(countWords('una   palabra')).toBe(2)
+  })
+
+  it('cuenta bloques separados por salto de línea doble, como devuelve editor.getText()', () => {
+    expect(
+      countWords('Primer párrafo.\n\nSegundo párrafo con más palabras.'),
+    ).toBe(7)
   })
 })

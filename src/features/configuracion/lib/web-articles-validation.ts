@@ -55,15 +55,24 @@ function normalize(value: string): string | null {
 const WORDS_PER_MINUTE = 200
 
 /**
- * Estimación de minutos de lectura a partir del texto plano del cuerpo —
- * cuenta palabras separadas por espacio. La llaman los dos lados con textos
- * de origen distinto pero misma forma (palabras separadas por espacio):
+ * Cuenta palabras separadas por espacio — la misma forma que devuelven tanto
+ * `sanitizeArticleHtml(html).text` en el servidor como `editor.getText()` en
+ * vivo en el cliente (`article-body-editor.tsx`), que separa los bloques con
+ * `\n\n`.
+ */
+export function countWords(text: string): number {
+  return text.trim().split(/\s+/).filter(Boolean).length
+}
+
+/**
+ * Estimación de minutos de lectura a partir del texto plano del cuerpo. La
+ * llaman los dos lados con textos de origen distinto pero misma forma:
  * el servidor con `sanitizeArticleHtml(html).text` y el cliente con
  * `editor.getText()` en vivo mientras se tipea (`article-body-editor.tsx`) —
  * "misma idea, otro camino", nunca HTML crudo.
  */
 export function computeReadingMinutes(text: string): number {
-  const wordCount = text.trim().split(/\s+/).filter(Boolean).length
+  const wordCount = countWords(text)
   if (wordCount === 0) {
     return 1
   }
