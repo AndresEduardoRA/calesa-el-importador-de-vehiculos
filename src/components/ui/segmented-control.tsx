@@ -93,7 +93,7 @@ export function SegmentedControl({
                 ? 'px-2.5 py-1 text-xs sm:px-3.5'
                 : 'px-3 py-1.5 text-sm sm:px-4',
               active
-                ? 'bg-(--color-copper-soft) text-(--color-copper-dark)'
+                ? 'bg-(--color-copper-soft) text-(--color-copper-ink)'
                 : 'text-(--color-ink-soft) hover:text-(--color-ink)',
             )}
           >
