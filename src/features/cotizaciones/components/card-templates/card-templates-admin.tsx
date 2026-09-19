@@ -189,6 +189,16 @@ export function CardTemplatesAdmin({
   const [helpOpen, setHelpOpen] = useState(false)
   const canvasRef = useRef<HTMLDivElement>(null)
 
+  // Arrastrar ⠿/borde de columna (§4.f, commit 9 de §14): mientras dura el
+  // gesto, el lienzo dibuja `dragPreview` en vez de la definición
+  // comprometida — nunca entra al historial (§5: "no gasta paso" hasta
+  // soltar). `dragAnnouncement` es la región `aria-live` del gesto, mismo
+  // patrón que `use-flow-drag-group.ts`.
+  const [dragPreview, setDragPreview] = useState<QuoteCardDefinition | null>(
+    null,
+  )
+  const [dragAnnouncement, setDragAnnouncement] = useState('')
+
   const baseDefinitions: Partial<Record<ImportSource, QuoteCardDefinition>> =
     Object.fromEntries(
       ORIGINS.map((source) => {
@@ -649,6 +659,30 @@ export function CardTemplatesAdmin({
     }
   }
 
+  // ── Arrastrar (§4.f, commit 9 de §14) ─────────────────────────────────
+  //
+  // `RowGutter`/`ColumnRuler` ya devuelven la definición FINAL calculada
+  // (splice puro, `groups.ts`/`edit-ops.ts`) — acá sólo se compromete de
+  // una vez, igual que `write`: `edit(() => next, …)` en vez de mutar `d`,
+  // porque durante un gesto síncrono no hay forma de que otra cosa haya
+  // cambiado la definición entre medio.
+
+  function commitDrag(next: QuoteCardDefinition, moved: NodeAddress) {
+    if (!canEdit) {
+      return
+    }
+    canEdit.edit(() => next, { label: 'arrastrar', selection: moved })
+  }
+
+  function commitColumnResize(columnId: string, deltaPx: number) {
+    if (!canEdit) {
+      return
+    }
+    canEdit.edit((d) => resizeColumn(d, columnId, deltaPx), {
+      label: 'ancho de columna',
+    })
+  }
+
   function handleKeyDown(e: React.KeyboardEvent) {
     if (!definition || !layout) {
       return
@@ -878,7 +912,7 @@ export function CardTemplatesAdmin({
               className="min-h-0 flex-1 overflow-auto focus:outline-none"
             >
               <CardCanvas
-                definition={definition}
+                definition={dragPreview ?? definition}
                 context={context}
                 logoUrl={logo.dataUrl}
                 selection={selection}
@@ -895,10 +929,17 @@ export function CardTemplatesAdmin({
                       onWritingConfirm: confirmWriting,
                       onWritingCancel: cancelWriting,
                       onWritingTab: tabWriting,
+                      onPreviewDefinition: setDragPreview,
+                      onCommitDefinition: commitDrag,
+                      onResizeColumn: commitColumnResize,
+                      announceDrag: setDragAnnouncement,
                     }
                   : {})}
               />
             </div>
+            <p aria-live="polite" data-drag-announcer className="sr-only">
+              {dragAnnouncement}
+            </p>
             {layout && (
               <HiddenRowsStrip
                 definition={definition}

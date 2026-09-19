@@ -95,6 +95,33 @@ export function moveGroup(
   return { ...definition, groups }
 }
 
+/** La versión "arrastrar" de `moveGroup` — mismo criterio que
+ *  `moveItemRowToIndex` (§4.f, commit 9 de §14): una posición arbitraria,
+ *  un solo paso. */
+export function moveGroupToIndex(
+  definition: QuoteCardDefinition,
+  groupId: string,
+  targetIndex: number,
+): QuoteCardDefinition {
+  const groups = [...definition.groups]
+  const i = groups.findIndex((g) => g.id === groupId)
+  if (i === -1) {
+    return definition
+  }
+  const [moved] = groups.splice(i, 1)
+  if (!moved) {
+    return definition
+  }
+  const clamped = Math.max(0, Math.min(targetIndex, groups.length))
+  // Soltar en el lugar (§4.f, §5: "no gasta paso"): la MISMA referencia,
+  // para que `history.ts` (que decide por `===`) no empuje nada.
+  if (clamped === i) {
+    return definition
+  }
+  groups.splice(clamped, 0, moved)
+  return { ...definition, groups }
+}
+
 export function updateGroup(
   definition: QuoteCardDefinition,
   groupId: string,
@@ -166,6 +193,43 @@ export function moveItemRow(
       ;[rows[i], rows[j]] = [rows[j]!, rows[i]!]
       return { ...group, rows }
     }),
+  }
+}
+
+/** Arrastrar ⠿ (§4.f, commit 9 de §14): a diferencia de `moveItemRow` (un
+ *  paso), reordena a una posición arbitraria de una sola vez — lo que hace
+ *  falta para que soltar el mouse sea UN solo paso de historial (§5), no
+ *  tantos como filas cruzó el puntero. `targetIndex` es la posición en el
+ *  arreglo YA SIN la fila movida (mismo criterio de `Array.splice` que
+ *  `useFlowDragGroup`, el precedente de arrastre del repo); se recorta a
+ *  `[0, rows.length]`. Sin cambios (id inexistente, mismo índice) devuelve
+ *  la MISMA referencia. */
+export function moveItemRowToIndex(
+  definition: QuoteCardDefinition,
+  groupId: string,
+  rowId: string,
+  targetIndex: number,
+): QuoteCardDefinition {
+  const group = definition.groups.find((g) => g.id === groupId)
+  const i = group?.rows.findIndex((r) => r.id === rowId) ?? -1
+  if (!group || i === -1) {
+    return definition
+  }
+  const rows = [...group.rows]
+  const [moved] = rows.splice(i, 1)
+  if (!moved) {
+    return definition
+  }
+  const clamped = Math.max(0, Math.min(targetIndex, rows.length))
+  if (clamped === i) {
+    return definition
+  }
+  rows.splice(clamped, 0, moved)
+  return {
+    ...definition,
+    groups: definition.groups.map((g) =>
+      g.id === groupId ? { ...g, rows } : g,
+    ),
   }
 }
 

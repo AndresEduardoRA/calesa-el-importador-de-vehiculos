@@ -209,8 +209,14 @@ function baseProps() {
 /** El inspector es la única región con `aria-live="polite"` — acotar acá
  *  evita que la regla del lienzo (`ColumnRuler`, siempre visible, con el
  *  mismo texto de columna) ambigüe una búsqueda por texto. */
+/** El inspector es la región `aria-live="polite"` — pero no la única:
+ *  `[data-drag-announcer]` (§4.f, commit 9 de §14) también lo es, y vive
+ *  ANTES en el DOM (columna izquierda), así que un `querySelector` a
+ *  secas la encontraría primero. */
 function inspectorOf(container: HTMLElement): HTMLElement {
-  const el = container.querySelector('[aria-live="polite"]')
+  const el = [...container.querySelectorAll('[aria-live="polite"]')].find(
+    (e) => !e.hasAttribute('data-drag-announcer'),
+  )
   if (!el) {
     throw new Error('No se encontró el inspector')
   }

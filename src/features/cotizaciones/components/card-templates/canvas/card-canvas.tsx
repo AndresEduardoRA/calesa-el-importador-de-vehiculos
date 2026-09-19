@@ -56,6 +56,10 @@ export function CardCanvas({
   onWritingConfirm,
   onWritingCancel,
   onWritingTab,
+  onPreviewDefinition,
+  onCommitDefinition,
+  onResizeColumn,
+  announceDrag,
 }: {
   definition: QuoteCardDefinition
   context: CardContext
@@ -74,6 +78,18 @@ export function CardCanvas({
   onWritingConfirm?: () => void
   onWritingCancel?: () => void
   onWritingTab?: (direction: 'next' | 'previous') => void
+  /** Arrastrar (§4.f, commit 9 de §14): `definition` YA es la vista previa
+   *  en curso — quien llama la reemplaza por la definición comprometida
+   *  (`useState` en `card-templates-admin.tsx`), así que el lienzo no
+   *  necesita estado propio de "vista previa": lo que le llegue en
+   *  `definition` es lo único que dibuja. */
+  onPreviewDefinition?: (definition: QuoteCardDefinition | null) => void
+  onCommitDefinition?: (
+    definition: QuoteCardDefinition,
+    moved: NodeAddress,
+  ) => void
+  onResizeColumn?: (columnId: string, deltaPx: number) => void
+  announceDrag?: (message: string) => void
 }) {
   const mesaRef = useRef<HTMLDivElement>(null)
   const tableHostRef = useRef<HTMLDivElement>(null)
@@ -163,9 +179,15 @@ export function CardCanvas({
         >
           <div style={{ marginLeft: GUTTER_WIDTH }}>
             <ColumnRuler
+              definition={definition}
               columns={definition.columns}
               selection={selection}
               onSelect={onSelect}
+              scale={factor}
+              {...(onPreviewDefinition
+                ? { onPreview: onPreviewDefinition }
+                : {})}
+              {...(onResizeColumn ? { onCommit: onResizeColumn } : {})}
             />
           </div>
           <div
@@ -173,10 +195,14 @@ export function CardCanvas({
             style={{ top: RULER_HEIGHT, height: cardHeight }}
           >
             <RowGutter
+              definition={definition}
               rows={rowRects}
               selection={selection}
               onSelect={onSelect}
               {...(onContextMenu ? { onContextMenu } : {})}
+              {...(onPreviewDefinition ? { onPreviewDefinition } : {})}
+              {...(onCommitDefinition ? { onCommitDefinition } : {})}
+              {...(announceDrag ? { announce: announceDrag } : {})}
             />
           </div>
           <div

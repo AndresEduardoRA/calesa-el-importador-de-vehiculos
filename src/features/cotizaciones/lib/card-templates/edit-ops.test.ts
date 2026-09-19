@@ -10,7 +10,9 @@ import {
   addItemRow,
   itemColumnsOfGroup,
   moveGroup,
+  moveGroupToIndex,
   moveItemRow,
+  moveItemRowToIndex,
   removeGroup,
   removeItemRow,
   updateGroup,
@@ -31,6 +33,7 @@ import {
   duplicateGroup,
   duplicateItemRow,
   moveFixedRow,
+  moveFixedRowToIndex,
   removeCellAt,
   removeFixedCell,
   removeFixedRow,
@@ -170,6 +173,24 @@ describe('groups: addGroup/removeGroup/moveGroup/updateGroup', () => {
     const next = updateGroup(base, 'a', { band: 'cream' })
     expect(next.groups[0]!.band).toBe('cream')
   })
+
+  it('moveGroupToIndex (arrastrar, §4.f commit 9 de §14) reordena a una posición arbitraria en un solo paso', () => {
+    const base = minimalCardDefinition({
+      groups: [makeGroup('a'), makeGroup('b'), makeGroup('c'), makeGroup('d')],
+    })
+    // 'a' pasa a la posición 2 (entre 'c' y 'd'): un solo llamado, no tres
+    // `moveGroup('down')` como haría el teclado.
+    expect(moveGroupToIndex(base, 'a', 2).groups.map((g) => g.id)).toEqual([
+      'b',
+      'c',
+      'a',
+      'd',
+    ])
+    // Soltar en el lugar: misma referencia, cero pasos de historial.
+    expect(moveGroupToIndex(base, 'a', 0)).toBe(base)
+    // Id inexistente: no hace nada.
+    expect(moveGroupToIndex(base, 'zzz', 1)).toBe(base)
+  })
 })
 
 describe('groups: item rows', () => {
@@ -215,6 +236,24 @@ describe('groups: item rows', () => {
     expect(updated.groups[0]!.rows[0]!.hideWhen).toEqual([
       { kind: 'zero', variable: 'x' },
     ])
+  })
+
+  it('moveItemRowToIndex (arrastrar, §4.f commit 9 de §14) reordena dentro del grupo en un solo paso', () => {
+    const base = minimalCardDefinition({
+      groups: [
+        makeGroup('a', [
+          blankItemRow('r1', ['label']),
+          blankItemRow('r2', ['label']),
+          blankItemRow('r3', ['label']),
+        ]),
+      ],
+    })
+    expect(
+      moveItemRowToIndex(base, 'a', 'r1', 2).groups[0]!.rows.map((r) => r.id),
+    ).toEqual(['r2', 'r3', 'r1'])
+    // Soltar en el lugar: misma referencia.
+    expect(moveItemRowToIndex(base, 'a', 'r1', 0)).toBe(base)
+    expect(moveItemRowToIndex(base, 'a', 'zzz', 1)).toBe(base)
   })
 })
 
@@ -324,6 +363,23 @@ describe('fixed rows (header/totals/footer)', () => {
     const removed = removeFixedRow(base, 'totals', 'r1')
     expect(removed.totals.rows.map((r) => r.id)).toEqual(['r2'])
     expect(removeFixedRow(base, 'totals', 'nope')).toBe(base)
+  })
+
+  it('moveFixedRowToIndex (arrastrar, §4.f commit 9 de §14) reordena en un solo paso', () => {
+    const base = minimalCardDefinition({
+      totals: {
+        rows: [
+          { id: 'r1', cells: [textCell('1')] },
+          { id: 'r2', cells: [textCell('2')] },
+          { id: 'r3', cells: [textCell('3')] },
+        ],
+        aside: [],
+      },
+    })
+    expect(
+      moveFixedRowToIndex(base, 'totals', 'r3', 0).totals.rows.map((r) => r.id),
+    ).toEqual(['r3', 'r1', 'r2'])
+    expect(moveFixedRowToIndex(base, 'totals', 'r1', 0)).toBe(base)
   })
 
   it('duplicateFixedRow copia la fila con un id único, inmediatamente después', () => {

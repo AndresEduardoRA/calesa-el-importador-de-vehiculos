@@ -180,6 +180,32 @@ export function moveFixedRow(
   return moved ? withSectionRows(definition, section, moved) : definition
 }
 
+/** La versión "arrastrar" de `moveFixedRow` — mismo criterio que
+ *  `moveItemRowToIndex` de `groups.ts` (§4.f, commit 9 de §14): una
+ *  posición arbitraria, un solo paso. */
+export function moveFixedRowToIndex(
+  definition: QuoteCardDefinition,
+  section: FixedSection,
+  rowId: string,
+  targetIndex: number,
+): QuoteCardDefinition {
+  const rows = [...sectionRows(definition, section)]
+  const i = rows.findIndex((r) => r.id === rowId)
+  if (i === -1) {
+    return definition
+  }
+  const [moved] = rows.splice(i, 1)
+  if (!moved) {
+    return definition
+  }
+  const clamped = Math.max(0, Math.min(targetIndex, rows.length))
+  if (clamped === i) {
+    return definition
+  }
+  rows.splice(clamped, 0, moved)
+  return withSectionRows(definition, section, rows)
+}
+
 export function removeFixedRow(
   definition: QuoteCardDefinition,
   section: FixedSection,
