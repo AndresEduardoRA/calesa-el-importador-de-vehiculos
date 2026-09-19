@@ -24,6 +24,31 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
 }))
 
+/**
+ * El campo Título hoy es un `<input>`, pero el rediseño del editor lo va a
+ * convertir en un `<textarea>` que crece solo. `container.querySelector('input')`
+ * se rompería ese día (y antes: el primer `<input>` del DOM pasaría a ser el
+ * de tipo `file` de la portada). Se ubica por su rol de campo de texto
+ * (`input` o `textarea`, los dos exponen el rol implícito `textbox`) y su
+ * nombre accesible — el texto del `<label>` que `Field` renderiza junto a
+ * él —, no por posición en el árbol.
+ */
+function titleControl(
+  container: HTMLElement,
+): HTMLInputElement | HTMLTextAreaElement {
+  const label = Array.from(container.querySelectorAll('label')).find(
+    (el) => el.textContent?.trim() === 'Título',
+  )
+  const control = label?.nextElementSibling
+  if (
+    !(control instanceof HTMLInputElement) &&
+    !(control instanceof HTMLTextAreaElement)
+  ) {
+    throw new Error('No se encontró el campo "Título" (input o textarea)')
+  }
+  return control
+}
+
 function article(overrides: Partial<WebArticle> = {}): WebArticle {
   return {
     id: 'a',
@@ -89,7 +114,7 @@ describe('ArticleForm — cambiar de guía no debe arrastrar el estado de la ant
       // deja que su promesa resuelva antes de leer el DOM.
       await Promise.resolve()
     })
-    expect(container.querySelector('input')?.value).toBe('Guía A')
+    expect(titleControl(container).value).toBe('Guía A')
     expect(
       container.querySelector('[data-testid="body-editor"]')?.textContent,
     ).toBe('<p>Cuerpo de A</p>')
@@ -102,7 +127,7 @@ describe('ArticleForm — cambiar de guía no debe arrastrar el estado de la ant
       await Promise.resolve()
     })
 
-    expect(container.querySelector('input')?.value).toBe('Guía B')
+    expect(titleControl(container).value).toBe('Guía B')
     expect(
       container.querySelector('[data-testid="body-editor"]')?.textContent,
     ).toBe('<p>Cuerpo de B</p>')
@@ -113,12 +138,12 @@ describe('ArticleForm — cambiar de guía no debe arrastrar el estado de la ant
       root.render(<ArticleForm article={null} {...baseProps} />)
       await Promise.resolve()
     })
-    const titleInput = container.querySelector('input') as HTMLInputElement
+    const titleInput = titleControl(container)
     act(() => {
       titleInput.value = 'Borrador sin guardar'
       titleInput.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    expect(container.querySelector('input')?.value).toBe('Borrador sin guardar')
+    expect(titleControl(container).value).toBe('Borrador sin guardar')
 
     const guiaB = article({
       id: 'b',
@@ -130,6 +155,6 @@ describe('ArticleForm — cambiar de guía no debe arrastrar el estado de la ant
       await Promise.resolve()
     })
 
-    expect(container.querySelector('input')?.value).toBe('Guía B')
+    expect(titleControl(container).value).toBe('Guía B')
   })
 })
