@@ -33,12 +33,19 @@ interface SettingsPanelProps {
 
   categoryId: string
   categoryOptions: CategoryOption[]
+  categoryIsRetired: boolean
   onCategoryChange: (value: string) => void
 
   authorId: string
   authorOptions: AuthorOption[]
   hasAnyAuthorOption: boolean
+  authorStale: AuthorOption | null
   onAuthorChange: (value: string) => void
+
+  /** Enlaces del panel a otras pantallas (Equipo, Categorías) — pasan por el
+   * mismo confirm de cambios sin guardar que "Volver"/"Cancelar"
+   * (`guias-plan.md` §6 caso 2). */
+  onNavigateAway: (href: string) => void
 
   title: string
   excerpt: string
@@ -79,11 +86,14 @@ export function SettingsPanel({
   canSuggestSlug,
   categoryId,
   categoryOptions,
+  categoryIsRetired,
   onCategoryChange,
   authorId,
   authorOptions,
   hasAnyAuthorOption,
+  authorStale,
   onAuthorChange,
+  onNavigateAway,
   title,
   excerpt,
   seoTitle,
@@ -104,11 +114,14 @@ export function SettingsPanel({
         unpublishing={unpublishing}
         categoryId={categoryId}
         categoryOptions={categoryOptions}
+        categoryIsRetired={categoryIsRetired}
         onCategoryChange={onCategoryChange}
         authorId={authorId}
         authorOptions={authorOptions}
         hasAnyAuthorOption={hasAnyAuthorOption}
+        authorStale={authorStale}
         onAuthorChange={onAuthorChange}
+        onNavigateAway={onNavigateAway}
         saving={saving}
       />
 

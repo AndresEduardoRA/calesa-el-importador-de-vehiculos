@@ -197,6 +197,20 @@ function ArticleFormFields({
     return categoryOptions
   }, [article, categoryOptions, categoriesById])
 
+  // Aviso inline antes de guardar (`guias-plan.md` §6 caso 2b): el autor
+  // elegido ya no es un perfil público. `authorsById` trae también a los que
+  // no son elegibles hoy (`getWebArticleFormOptions`), así que alcanza con
+  // mirar si el id elegido sigue en `authorOptions` (los elegibles de hoy) —
+  // no depende de `article`: sigue valiendo si se cambia de autor sin guardar.
+  const authorStale =
+    authorId !== '' && !authorOptions.some((a) => a.id === authorId)
+      ? (authorsById[authorId] ?? null)
+      : null
+
+  // Hint bajo el select (§6 caso 3): la categoría elegida ya se jubiló.
+  const categoryIsRetired =
+    categoryId !== '' && !categoryOptions.some((c) => c.id === categoryId)
+
   const wordCount = useMemo(() => countWords(bodyText), [bodyText])
   const estimatedMinutes = useMemo(
     () => computeReadingMinutes(bodyText),
@@ -314,7 +328,10 @@ function ArticleFormFields({
         ? 'Guardar cambios'
         : 'Publicar'
 
-  async function handleLeave() {
+  // `href` opcional (`guias-plan.md` §6 caso 2): generaliza "Volver"/
+  // "Cancelar" para que los enlaces del panel a Equipo y a Categorías pasen
+  // por el mismo confirm de cambios sin guardar en vez de navegar directo.
+  async function handleLeave(href?: string) {
     if (dirty) {
       const ok = await confirm(
         'Vas a perder los cambios sin guardar de esta guía.',
@@ -324,7 +341,7 @@ function ArticleFormFields({
         return
       }
     }
-    router.push(destination)
+    router.push(href ?? destination)
   }
 
   function handleCoverFile(file: File) {
@@ -417,9 +434,20 @@ function ArticleFormFields({
     formData.set('author_id', authorId)
     formData.set('cover_url', coverUrl)
 
-    const res = article
-      ? await updateWebArticle(article.id, formData)
-      : await createWebArticle(formData)
+    // `createWebArticle`/`updateWebArticle` viajan como server action: si la
+    // red se cae justo acá, la promesa rechaza en vez de devolver `{error}` —
+    // sin este `catch`, `saving` se quedaba en `true` para siempre y el
+    // formulario no avisaba nada (`guias-plan.md` §6 caso 6).
+    let res: { error?: string }
+    try {
+      res = article
+        ? await updateWebArticle(article.id, formData)
+        : await createWebArticle(formData)
+    } catch {
+      setSaving(false)
+      setError('No se pudo guardar: revisá tu conexión e intentá de nuevo.')
+      return
+    }
 
     if (res.error) {
       setSaving(false)
@@ -428,12 +456,20 @@ function ArticleFormFields({
     }
 
     if (willPublish && article) {
-      const publishRes = await setWebArticlePublished(article.id, true)
-      if (publishRes.error) {
-        // El contenido ya se guardó bien: no se pierde nada, pero se avisa
-        // en vez de navegar y tapar el error de la publicación.
+      try {
+        const publishRes = await setWebArticlePublished(article.id, true)
+        if (publishRes.error) {
+          // El contenido ya se guardó bien: no se pierde nada, pero se avisa
+          // en vez de navegar y tapar el error de la publicación.
+          setSaving(false)
+          setError(publishRes.error)
+          return
+        }
+      } catch {
         setSaving(false)
-        setError(publishRes.error)
+        setError(
+          'El contenido se guardó, pero no se pudo publicar: revisá tu conexión y volvé a intentar.',
+        )
         return
       }
     }
@@ -479,6 +515,7 @@ function ArticleFormFields({
       canSuggestSlug={title.trim() !== ''}
       categoryId={categoryId}
       categoryOptions={effectiveCategoryOptions}
+      categoryIsRetired={categoryIsRetired}
       onCategoryChange={(value) => {
         touch()
         setCategoryId(value)
@@ -486,10 +523,12 @@ function ArticleFormFields({
       authorId={authorId}
       authorOptions={effectiveAuthorOptions}
       hasAnyAuthorOption={authorOptions.length > 0}
+      authorStale={authorStale}
       onAuthorChange={(value) => {
         touch()
         setAuthorId(value)
       }}
+      onNavigateAway={handleLeave}
       title={title}
       excerpt={excerpt}
       seoTitle={seoTitle}
@@ -533,7 +572,7 @@ function ArticleFormFields({
         {error && (
           <p
             role="alert"
-            className="shrink-0 border-b border-(--color-line) bg-(--color-surface-2) px-4 py-2 text-sm text-(--color-rust)"
+            className="shrink-0 border-b border-(--color-line) bg-(--color-surface-2) px-4 py-2 text-sm text-(--color-rust-ink)"
           >
             {error}
           </p>
@@ -560,6 +599,7 @@ function ArticleFormFields({
               publishedAt={article?.published_at ?? null}
               minutes={estimatedMinutes}
               coverItem={coverItem}
+              bodyEmpty={wordCount === 0}
             >
               <ArticleBodyEditor
                 value={bodyHtml}

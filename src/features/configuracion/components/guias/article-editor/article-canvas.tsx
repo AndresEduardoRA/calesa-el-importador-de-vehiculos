@@ -22,6 +22,9 @@ interface ArticleCanvasProps {
   publishedAt: string | null
   minutes: number
   coverItem: CoverItem | null
+  /** `true` con 0 palabras (`guias-plan.md` §6 caso 4) — solo cambia lo que
+   * se ve en Sitio, donde si no se diría nada donde iría el cuerpo. */
+  bodyEmpty: boolean
 }
 
 /**
@@ -56,6 +59,7 @@ export function ArticleCanvas({
   publishedAt,
   minutes,
   coverItem,
+  bodyEmpty,
 }: ArticleCanvasProps) {
   const titleRef = useRef<HTMLTextAreaElement>(null)
   const isSite = mode === 'sitio'
@@ -142,16 +146,35 @@ export function ArticleCanvas({
           </>
         )}
 
-        {isSite && coverItem && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={coverItem.kind === 'new' ? coverItem.preview : coverItem.url}
-            alt=""
-            className="mb-8 aspect-video w-full rounded-xl object-cover"
-          />
-        )}
+        {isSite &&
+          (coverItem ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={coverItem.kind === 'new' ? coverItem.preview : coverItem.url}
+              alt=""
+              className="mb-8 aspect-video w-full rounded-xl object-cover"
+            />
+          ) : (
+            // El sitio tampoco dibuja nada sin portada (`page.tsx:91`,
+            // `guias-plan.md` §6 caso 1): esto no es un rayado de "portada
+            // ausente" (eso es el placeholder del panel), es avisar que así
+            // se va a ver.
+            <p className="mb-8 text-xs text-(--color-ink-faint)">
+              Sin portada: el sitio la publica sin imagen.
+            </p>
+          ))}
 
         {children}
+
+        {isSite && bodyEmpty && (
+          // El editor sigue montado (arriba, invisible: Placeholder no pinta
+          // en modo lectura) para no perder su historial de deshacer al
+          // volver a Escribir (`guias-plan.md` §4.a) — este aviso solo ocupa
+          // el lugar donde iría el cuerpo.
+          <p className="text-sm text-(--color-ink-faint)">
+            Sin cuerpo: así no se puede guardar.
+          </p>
+        )}
 
         {isSite && (
           <div className="mt-10 border-t border-(--color-line) pt-6">

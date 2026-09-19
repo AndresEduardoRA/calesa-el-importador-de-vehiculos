@@ -27,12 +27,19 @@ interface PublicationSectionProps {
 
   categoryId: string
   categoryOptions: CategoryOption[]
+  /** La categoría elegida ya se jubiló (`guias-plan.md` §6 caso 3). */
+  categoryIsRetired: boolean
   onCategoryChange: (value: string) => void
 
   authorId: string
   authorOptions: AuthorOption[]
   hasAnyAuthorOption: boolean
+  /** El autor elegido dejó de ser perfil público (§6 caso 2b) — `null` si el
+   * elegido sigue siendo válido. */
+  authorStale: AuthorOption | null
   onAuthorChange: (value: string) => void
+
+  onNavigateAway: (href: string) => void
 
   saving: boolean
 }
@@ -52,11 +59,14 @@ export function PublicationSection({
   unpublishing,
   categoryId,
   categoryOptions,
+  categoryIsRetired,
   onCategoryChange,
   authorId,
   authorOptions,
   hasAnyAuthorOption,
+  authorStale,
   onAuthorChange,
+  onNavigateAway,
   saving,
 }: PublicationSectionProps) {
   return (
@@ -93,6 +103,27 @@ export function PublicationSection({
             </option>
           ))}
         </select>
+        {categoryIsRetired && (
+          <p className="mt-1 text-xs text-(--color-ink-faint)">
+            Jubilada: ya no se ofrece para guías nuevas; esta guía la conserva.
+          </p>
+        )}
+        {categoryOptions.length === 0 && (
+          <p className="mt-1 text-xs text-(--color-ink-faint)">
+            No hay ninguna categoría activa para elegir: todas están jubiladas.{' '}
+            <Link
+              href="/configuracion/sitio-web/guias/categorias"
+              className="underline"
+              onClick={(e) => {
+                e.preventDefault()
+                onNavigateAway('/configuracion/sitio-web/guias/categorias')
+              }}
+            >
+              Reactivá una o creá una nueva
+            </Link>{' '}
+            desde Categorías.
+          </p>
+        )}
       </Field>
 
       <Field
@@ -105,18 +136,31 @@ export function PublicationSection({
           onChange={(e) => onAuthorChange(e.target.value)}
           disabled={saving}
         >
-          <option value="">Sin autor</option>
+          <option value="">Sin firma</option>
           {authorOptions.map((a) => (
             <option key={a.id} value={a.id}>
               {a.full_name}
             </option>
           ))}
         </select>
+        {authorStale && (
+          <p className="mt-1 text-xs text-(--color-rust-ink)">
+            {authorStale.full_name} ya no es perfil público: elegí otra firma o
+            «Sin firma» para poder guardar.
+          </p>
+        )}
         {!hasAnyAuthorOption && (
           <p className="mt-1 text-xs text-(--color-ink-faint)">
             Nadie tiene el perfil público activado todavía, así que no hay nadie
             para elegir acá.{' '}
-            <Link href="/configuracion/equipo" className="underline">
+            <Link
+              href="/configuracion/equipo"
+              className="underline"
+              onClick={(e) => {
+                e.preventDefault()
+                onNavigateAway('/configuracion/equipo')
+              }}
+            >
               Activalo desde Equipo
             </Link>{' '}
             → abrí a la persona → «Perfil público del sitio».
