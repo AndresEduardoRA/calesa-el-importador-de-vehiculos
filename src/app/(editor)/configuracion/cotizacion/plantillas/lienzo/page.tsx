@@ -5,10 +5,19 @@ import {
   getPreviewQuote,
   previewContextOf,
 } from '@/features/cotizaciones/lib/card-templates/preview-quote'
+import { CHINA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/china'
+import { USA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/usa'
+import { OFFICE_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/office'
 import type { CardContext } from '@/features/share/quote-card-definition'
 import type { ImportSource } from '@/types/database'
 
 export const dynamic = 'force-dynamic'
+
+const VARIABLES_BY_SOURCE = {
+  usa: USA_CARD_VARIABLES,
+  china: CHINA_CARD_VARIABLES,
+  office: OFFICE_CARD_VARIABLES,
+}
 
 /**
  * El lienzo de plantillas en solo lectura (docs/rediseno/
@@ -47,6 +56,7 @@ export default async function CardTemplatesCanvasPage() {
     <CardTemplateCanvasScreen
       history={{ usa: usaHistory, china: chinaHistory, office: officeHistory }}
       previewContexts={previewContexts}
+      variablesBySource={VARIABLES_BY_SOURCE}
     />
   )
 }

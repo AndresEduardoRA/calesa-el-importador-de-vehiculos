@@ -34,6 +34,7 @@ import {
 } from './canvas'
 import { Inspector } from './inspector'
 import type { CardTemplateVersionHistoryRow } from '@/features/cotizaciones/queries/card-template-version-history'
+import type { CardVariableMeta } from '@/features/cotizaciones/lib/card-variables/types'
 import type { CardContext } from '@/features/share/quote-card-definition'
 import type { ImportSource } from '@/types/database'
 
@@ -67,9 +68,11 @@ const MUTATING_ACTIONS: ReadonlySet<CardEditorAction['type']> = new Set([
 export function CardTemplateCanvasScreen({
   history,
   previewContexts,
+  variablesBySource,
 }: {
   history: Record<ImportSource, CardTemplateVersionHistoryRow[]>
   previewContexts: Record<ImportSource, CardContext | null>
+  variablesBySource: Record<ImportSource, Record<string, CardVariableMeta>>
 }) {
   const [origin, setOrigin] = useQueryState(
     'origen',
@@ -92,6 +95,7 @@ export function CardTemplateCanvasScreen({
   const publishedRow = rows.find((r) => r.status === 'published') ?? null
   const definition = (draftRow ?? publishedRow)?.definition
   const context = previewContexts[origin]
+  const variables = variablesBySource[origin]
 
   const layout = definition ? layoutOf(definition, context ?? {}) : null
 
@@ -239,8 +243,11 @@ export function CardTemplateCanvasScreen({
           </div>
           <Inspector
             definition={definition}
+            context={context}
             selection={selection}
             onSelect={setSelection}
+            allowedVariables={Object.keys(variables)}
+            variables={variables}
           />
         </div>
       )}
