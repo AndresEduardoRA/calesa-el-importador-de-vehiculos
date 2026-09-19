@@ -328,6 +328,89 @@ segundo despacha al builder del subdominio. `buildAccordionExportData` vivió en
 al aparecer el tercero: un despachador por origen no es del subdominio USA. El
 adaptador puramente USA (`buildExportData`) sí se quedó en `usa/lib/`.
 
+## Editor de plantillas de la tarjeta
+
+`/configuracion/cotizacion/plantillas` (admin/owner, pantalla completa —
+route group `(editor)`, mismo patrón que `/compartir/[quoteId]`): edición
+directa sobre la tarjeta en vez de ocho paneles de formulario. Rediseño
+completo en `docs/rediseno/plantillas-tarjeta-plan.md` (14 commits, cada
+uno con su sha en §14); acá sólo el mapa de dónde vive cada cosa.
+
+```
+components/card-templates/
+├── card-templates-admin.tsx     # dueño del estado, un hook por origen (useCardTemplateHistories)
+├── editor-header.tsx            # ←, ↶ ↷, chips, Descartar/Guardar/Publicar (Publicar y Descartar
+│                                 #   detrás de un «⋯» propio por debajo de `sm`)
+├── structure-outline.tsx        # navegación por debajo de `lg`: reemplaza regla + gutter
+├── canvas/                      # el lienzo: `QuoteCard` real (nunca se toca) + una capa hermana
+│   ├── card-canvas.tsx          #   monta `QuoteCard`, mide desborde (`scrollWidth`) y repone scroll
+│   ├── canvas-overlay.tsx       #   rectángulo por celda (`layoutOf` + `matchLayoutToTable`), selección
+│   ├── column-ruler.tsx · row-gutter.tsx   # arrastre — no se montan en `compact` (móvil o solo lectura)
+│   └── hidden-rows-strip.tsx    #   qué se ocultó con la referencia y por qué (decisión 2 del plan)
+└── inspector/                   # uno por tipo de nodo (§4.c del plan); compone card-template-field-controls.tsx
+    └── unknown-node-inspector.tsx   # un `kind` que el editor no reconoce: solo lectura + «Quitar»
+
+lib/card-templates/
+├── address.ts · layout.ts       # direcciones por id (no por índice) · layoutOf, el mismo orden que el renderer
+├── edit-ops.ts · groups.ts · columns.ts   # toda mutación, pura — el único camino de escritura del hook
+├── history.ts · keyboard.ts     # deshacer/rehacer (uno por origen) · atajos
+├── editor-diagnostics.ts        # avisos PROPIOS del editor — no reemplazan validateCardDefinition ni el SQL
+├── draft-digest.ts              # huella canónica del borrador, para detectar otra pestaña (decisión 4)
+├── sample-context.ts            # contexto de muestra cuando el origen no tiene ninguna cotización
+└── seed/                        # v1 semilla por origen (ver «La v1 real no es la semilla TS» abajo)
+
+queries/card-template-versions.ts        # resolveCardTemplate/resolvePublishedCardTemplate — SIN 'server-only'
+queries/card-template-version-history.ts # historial completo, 'server-only' (solo la pantalla de admin)
+queries/card-template-usage.ts           # cuántas cotizaciones protege publicar (decisión 5)
+configuracion/actions/card-template-actions.ts  # las 4 actions — único camino de escritura hacia la RPC
+```
+
+**Invariantes que el rediseño no tocó, verificados en cada commit del
+plan**: el renderer (`components/quote-card-template/`, `git diff
+--exit-code` vacío de punta a punta), el esquema
+(`share/quote-card-definition.ts`), la validación en las dos capas
+(`lib/card-template-validate.ts` + `validate_quote_card_definition` en
+SQL) y la resolución de qué versión rinde cada cotización
+(`card-template-versions.ts`, sin filtrar `status`: una cotización vieja
+sigue viendo la versión con la que se guardó, nunca la publicada de hoy).
+
+**Por debajo de `lg` (1024)**: sin regla ni gutter — viven dentro del
+contenedor escalado y a ~37% quedarían ilegibles. `structure-outline.tsx`
+es la única navegación, y el inspector se monta dos veces (aside de
+escritorio + `Drawer` inferior), nunca las dos visibles. Lo mismo
+`compact` cuando se está viendo una versión archivada/publicada (§10 caso
+6 del plan): ahí tampoco hay regla ni gutter, edite o no desde ese ancho.
+
+**Dos pestañas sobre la misma plantilla** (decisión 4 del plan): la
+segunda en guardar ya no pisa en silencio a la primera —
+`draft-digest.ts` + un `expectedDraft` opcional en las tres actions que
+escriben el borrador, más un `BroadcastChannel('ip:card-templates')` que
+avisa a las otras pestañas del mismo navegador apenas una guarda, publica
+o descarta. No es atómico (la RPC no lo compara); el candado real sigue
+siendo optimista, igual que el de la publicada que ya existía.
+
+**La v1 real no es la semilla TypeScript** (decisión 11 del plan,
+2026-09-19): las semillas de `lib/card-templates/seed/*.ts` fijan
+`wrap: false` en diez roles que el literal de la migración
+(`20260917190000_…sql`) —lo que de verdad sembró las v1— no tiene, y el
+`WHERE NOT EXISTS` del seed SQL (`supabase/seed/01_base.sql`) hace que el
+literal generado desde TS no entre nunca en una base nueva. El golden (61
+fixtures) fija el HTML de la semilla TS, no el de la v1 real: en esos diez
+roles la v1 real no emite `white-space: nowrap`. Nadie lo corrige
+publicando una v2 solo por esto — se anota para el día que alguien quiera
+esos `nowrap` de verdad, o prefiera sacarlos de la semilla TS. Detalle en
+`docs/DECISIONES.md` (2026-09-19).
+
+**Volver a guardar una cotización la re-clava a la publicada vigente**
+(decisión 12 del plan, 2026-09-19): las seis actions de cotización
+(`usa/actions/quotes.ts`, `china/actions.ts`, `office/actions.ts`, alta y
+edición) escriben `card_template_version_id` con la publicada **también
+al editar** — a diferencia de la fórmula, que conserva la de la
+cotización. Publicar una plantilla nueva no cambia el aspecto de una
+cotización emitida, pero volver a guardarla sí. Es el diseño de la etapa
+5 (`docs/plantillas-cotizacion.md`) y el editor lo dice en el modal de
+publicar; no se toca acá. Detalle en `docs/DECISIONES.md` (2026-09-19).
+
 ## Oficina: el tipo de cambio de presentación
 
 La única parte de la feature donde **lo mostrado y lo guardado difieren a

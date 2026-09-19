@@ -246,9 +246,19 @@ WHERE NOT EXISTS (SELECT 1 FROM public.quote_formula_versions WHERE import_sourc
 --
 --      La migración 20260917190000_quote_card_template_versions.sql tiene su
 --      propio literal, escrito a mano — es historia, no se regenera (§7.1).
---      Los dos coinciden en contenido porque las tres semillas TS no
---      cambiaron desde que se escribió esa migración, no porque compartan
---      mecanismo.
+--      Los dos NO coinciden en contenido — esto era falso y quedó sin
+--      detectar porque el WHERE NOT EXISTS de más abajo hace que el literal
+--      de ESTE archivo nunca entre en una base que ya corrió esa migración
+--      (todas, hoy): en diez roles (usa ×4, china ×3, office ×3) las
+--      semillas TS fijan "wrap":false y el literal de la migración no.
+--      docs/rediseno/plantillas-tarjeta-plan.md §0 decisión 11 (2026-09-19):
+--      el golden (61 fixtures) fija el HTML de ESTE literal TS, no el de la
+--      v1 real que sembró la migración — en esos diez roles la v1 real no
+--      emite `white-space: nowrap`. No se corrige achicando la diferencia acá
+--      (esto es historia, no se reescribe): si algún día se quiere el
+--      `nowrap` real, se publica una v2 con esos roles; si se prefiere que
+--      las semillas TS dejen de mentir, se les sacan esos `wrap:false`. Ver
+--      `docs/DECISIONES.md` (2026-09-19) para el detalle completo.
 --
 --      A diferencia de 1b, este INSERT no depende de app_settings (definition
 --      es un literal jsonb autocontenido, no algo migrado de una columna) —

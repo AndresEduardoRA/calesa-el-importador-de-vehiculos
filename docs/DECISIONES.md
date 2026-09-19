@@ -5253,3 +5253,131 @@ editor de guías queda cerrado — no queda ninguna fila pendiente en el plan.
   `Modal`). Es un problema del componente compartido, no de esta pantalla:
   lo usan 44 componentes vía `useConfirm` y 86 vía `Modal` directo. Queda
   para un frente propio.
+
+## 2026-09-19 — Editor de plantillas de la tarjeta a pantalla completa
+
+`docs/rediseno/plantillas-tarjeta-plan.md` completo: sus 14 commits (§14,
+cada uno con su sha). Manipulación directa sobre la tarjeta —seleccionar,
+escribir en el lugar, arrastrar, menú contextual— con un inspector
+contextual por tipo de nodo, en vez de los ocho paneles de formulario que
+editaban la definición entera en una columna larga. El renderer
+(`components/quote-card-template/`) y el esquema (`share/quote-card-
+definition.ts`) no se tocaron ni una línea en todo el frente —
+`git diff --exit-code` vacío, verificado en cada commit.
+
+- **Cuántas cotizaciones protege publicar (decisión 5).** Dos
+  `count: 'exact', head: true` por origen (`queries/card-template-
+usage.ts`), con el cliente que respeta RLS: total del origen y las que
+  están clavadas a la publicada vigente (sumando las de
+  `card_template_version_id` nulo cuando la publicada es la v1, que
+  `resolveCardTemplate` resuelve ahí). El chip del encabezado, la línea del
+  borrador y el modal de publicar dejan de hablar sólo de campos.
+- **Dos pestañas sobre la misma plantilla ya no se pisan en silencio
+  (decisión 4(a)).** Hoy la RPC actualiza "el" borrador que haya sin
+  comparar nada. `draft-digest.ts` calcula un sha256 canónico de la
+  definición; las tres actions que escriben el borrador reciben un
+  `expectedDraft` opcional y lo comparan contra el vigente antes de
+  escribir — no atómico (mismo criterio que el control de la publicada que
+  ya existía), pero alcanza para no pisar sin avisar. Un
+  `BroadcastChannel('ip:card-templates')` avisa TEMPRANO a las otras
+  pestañas del mismo navegador apenas una guarda/publica/descarta, con una
+  banda persistente y "Recargar" o "Guardar igual" (fuerza con
+  `force: true`).
+- **Teléfono a 390 px, corte en `lg` (1024, el de `FilterShell`).** Por
+  debajo de `lg` la regla y el gutter no se montan (viven dentro del
+  contenedor escalado y a ~37% quedarían ilegibles): `structure-outline.tsx`
+  —la misma lista de direcciones que recorren la regla y el gutter de
+  escritorio, a 44 px por fila, con las filas ocultas y los grupos vacíos
+  incluidos— es la única navegación, y el inspector se monta dos veces
+  (aside de escritorio + `Drawer` inferior), nunca las dos visibles.
+- **Los siete casos no felices que quedaban (§10: 1, 1b, 2, 3, 5, 6, 8),
+  verificados a mano en el navegador, uno por uno** (Playwright contra la
+  base local, borradores fabricados por SQL directo para los casos que un
+  admin no puede producir por la UI, estado restaurado después de cada
+  uno):
+  - **Plantilla sin filas (1)**: estado propio en la mesa, con "+ Grupo" y
+    "+ Fila de encabezado"; bloquea Publicar con el motivo, nunca Guardar
+    borrador.
+  - **Span colgante (2a)**: nuevo diagnóstico con dirección propia,
+    contorno rojo en la celda puntual y "Arreglar: ocupar toda la fila".
+  - **Tipo de elemento desconocido (3)**: cierra la fila «Quitar» que había
+    quedado pendiente del commit 11 (`{"kind":"image"}` en una celda,
+    `{"kind":"always"}` en una regla de ocultar) — vacía la celda,
+    deshacible.
+  - **Texto que desborda su celda (5)**: la capa mide cada `<td>` después
+    de dibujar y marca el desborde («↔ +N px»); el inspector ofrece
+    ajustar línea en el rol (nuevo tri-estado editable en `RoleInspector`,
+    que hasta este commit sólo lo mostraba) o ensanchar la columna.
+  - **Versión archivada/publicada (6)**: sin regla ni gutter (mismo
+    mecanismo del teléfono, `compact` ahora también por `!canEdit`); los
+    atajos que mutan anuncian «Solo lectura»; la banda dice qué protege
+    "Cargar en el borrador".
+  - **Sin cotización de referencia (8)**: `buildSampleCardContext` arma un
+    contexto de muestra del catálogo de variables del origen (dinero 1.234,
+    TC 9,60, porcentaje 4 %, banderas en `true`), rotulado en ámbar.
+  - **Bug real encontrado verificando el caso 6, no en la lista original:**
+    el contenedor con scroll que envuelve lienzo + inspector
+    (`overflow-hidden`, que igual cuenta como contenedor de scroll para el
+    navegador) quedaba con `scrollTop` grande al cambiar de versión —
+    `compact` cambia el alto/ancho real de la tarjeta, y el scroll viejo
+    empujaba la tarjeta nueva fuera de la vista. Se repone en cada ancestro
+    con scroll propio (acotado a unos pocos niveles) cada vez que cambia
+    qué se está viendo.
+
+### Decisión 11 — La v1 real no es la semilla TypeScript: no se corrige, se anota
+
+Las semillas de `lib/card-templates/seed/{usa,china,office}.ts` fijan
+`wrap: false` en diez roles que el literal de la migración
+`20260917190000_quote_card_template_versions.sql` —lo que de verdad
+sembró las v1 en toda base existente— no tiene. El comentario de
+`supabase/seed/01_base.sql` afirmaba que "los dos coinciden en contenido
+porque las tres semillas TS no cambiaron": es falso, y quedó sin detectar
+porque el `WHERE NOT EXISTS` de ese mismo bloque hace que su literal
+(generado desde las semillas TS) nunca entre en una base que ya corrió la
+migración — o sea, nunca, en ningún ambiente real. El golden de 61
+fixtures (`card-template-golden.test.ts`) fija el HTML de la semilla TS,
+no el de la v1 real: en esos diez roles la v1 real no emite
+`white-space: nowrap`, aunque el test dice que sí.
+
+**No se corrige en este frente.** Una versión publicada no se edita — se
+publica otra — y este hallazgo no lo cambia ni lo causó el rediseño de la
+pantalla. La dirección, para cuando alguien lo retome:
+
+- Si se quiere el `nowrap` real en esos diez roles: publicar una v2 por
+  origen que los fije, con el editor nuevo (Inspector › Rol › "Ajuste de
+  línea", ahora editable — ver más arriba).
+- Si se prefiere que las semillas TS dejen de mentir sobre lo que sembró
+  la migración: sacarles los `wrap: false` a los diez roles y regenerar
+  `card-seed-freshness.test.ts` (`pnpm gen:card-seed`) — el golden cambia,
+  y hay que revisarlo fixture por fixture antes de congelarlo de nuevo.
+
+Ninguna de las dos es parte de este cierre. El comentario falso de
+`01_base.sql` sí se corrigió (código, no solo esta entrada).
+
+### Decisión 12 — Volver a guardar una cotización re-clava su plantilla: se mantiene, se dice en pantalla
+
+Las seis actions de cotización (`usa/actions/quotes.ts`,
+`china/actions.ts`, `office/actions.ts` — alta y edición de cada una)
+escriben `quotes.card_template_version_id` con la publicada vigente
+**también al editar**, a diferencia de `formula_version_id`, que conserva
+la versión con la que se creó la cotización. Consecuencia real: publicar
+una plantilla nueva no cambia el aspecto de ninguna cotización ya
+emitida — pero **volver a guardarla sí**, aunque nadie haya tocado nada
+del cálculo.
+
+**Se mantiene tal cual está.** Es el diseño de la etapa 5 de
+`docs/plantillas-cotizacion.md` §10 (todas las seis actions se
+comportan igual, a propósito — no es un descuido de una sola), y
+cambiarlo es un frente de otro tamaño: las seis actions, decidir si el
+cambio es retroactivo para lo ya guardado, y si conservar la plantilla al
+editar es lo que un asesor espera o si prefiere que su cotización se vea
+siempre con el diseño vigente. No hay evidencia en este frente de que el
+comportamiento actual esté causando un problema real — el editor ahora lo
+DICE en pantalla (modal de publicar, con los números reales de la
+consulta de la decisión 5): "Las N cotizaciones de {origen} que existen
+hoy no cambian al publicar… Desde que publiques, las nuevas —y las
+existentes cuando alguien las vuelva a guardar— salen con la vM." Si en el
+futuro se decide que el comportamiento tiene que cambiar, el frente es
+tocar esas seis actions para que conserven `card_template_version_id` en
+vez de reescribirlo al editar — mismo patrón que ya usa
+`formula_version_id` en los mismos archivos.

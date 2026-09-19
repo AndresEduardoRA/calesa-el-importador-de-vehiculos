@@ -315,6 +315,43 @@ que lo disparó, no a un botón del modal. Es un problema de
 consumidores de `useConfirm` y los 86 de `Modal` directo. Sin frente propio
 todavía.
 
+## `cotizaciones` — editor de plantillas de la tarjeta a pantalla completa · **cerrado 2026-09-19**
+
+`docs/rediseno/plantillas-tarjeta-plan.md` completo: sus 14 commits (§14,
+cada uno con su sha). Manipulación directa sobre la tarjeta —seleccionar,
+escribir en el lugar, arrastrar, menú contextual— con un inspector
+contextual por tipo de nodo, en `src/app/(editor)/configuracion/cotizacion/
+plantillas/`, reemplaza los ocho paneles de formulario que vivían en
+`(dashboard)`. El renderer y el esquema no se tocaron ni una línea. Mapa de
+archivos y detalle de cada pieza en `src/features/cotizaciones/README.md`
+("Editor de plantillas de la tarjeta"); el porqué de cada decisión, en
+`docs/DECISIONES.md` (2026-09-19).
+
+En el camino: cuántas cotizaciones protege publicar (dos `count` por
+origen), el borrador ya no se pisa en silencio entre dos pestañas
+(`draft-digest.ts` + `BroadcastChannel`), teléfono a 390 px con
+`structure-outline.tsx` como única navegación por debajo de `lg`, y los
+siete casos no felices que quedaban (§10 del plan) verificados a mano en
+el navegador — uno de ellos, un bug real de scroll al ver una versión
+archivada, encontrado recién ahí.
+
+**Quedaron anotados con dirección, no implementados** (decisiones 11 y 12
+del plan; detalle completo en `docs/DECISIONES.md`, 2026-09-19):
+
+- **La v1 real no es la semilla TypeScript.** En diez roles, las semillas
+  de `lib/card-templates/seed/*.ts` fijan `wrap: false` que el literal de
+  la migración —lo que de verdad sembró las v1— no tiene; el golden fija
+  el HTML de la semilla, no el de la v1 real. El comentario falso de
+  `supabase/seed/01_base.sql` que lo tapaba ya se corrigió. Dirección: o se
+  publica una v2 por origen con esos `wrap`, o se les sacan a las semillas
+  TS y se regenera el golden — ninguna de las dos es parte de este cierre.
+- **Volver a guardar una cotización re-clava su plantilla a la publicada
+  vigente**, a diferencia de la fórmula. Es el diseño de la etapa 5 de
+  `docs/plantillas-cotizacion.md`, no un descuido de este frente: se
+  mantiene, y el editor ahora lo dice en el modal de publicar con los
+  números reales. Si se decide cambiarlo, el frente es las seis actions de
+  cotización (usa/china/office, alta y edición).
+
 ## Fugas de visibilidad abiertas
 
 Del inventario que se hizo para diseñar el buscador global. **F1, F2, F3 y F5

@@ -1372,6 +1372,21 @@ de fórmula: el control optimista con `expected_published_id` y el gate
 allowlist de variables en SQL tiene que poder compararse contra el catálogo de
 TypeScript.
 
+**La etapa 6 tuvo una segunda pasada.** El editor de "ocho paneles de
+formulario" que describe esta etapa se rediseñó completo en
+`docs/rediseno/plantillas-tarjeta-plan.md` (14 commits): manipulación
+directa sobre la tarjeta, con un inspector contextual por tipo de nodo, en
+vez de paneles separados por sección. No cambió nada de lo que este
+documento fija — ni el esquema (§3), ni el renderer único (§5), ni el
+versionado (§6), ni la validación en sus dos capas (§9): ese plan lo
+verifica en cada commit con `git diff --exit-code` sobre los archivos que
+este documento describe. Sí encontró y documentó (sin arreglarlos, con
+dirección explícita en `docs/DECISIONES.md`, 2026-09-19) dos hallazgos que
+tocan a este documento: la v1 real no es la semilla TypeScript (§7.1, la
+nota de `01_base.sql` estaba mal) y volver a guardar una cotización
+re-clava su plantilla a la publicada vigente (consecuencia de la etapa 5
+de esta tabla, no algo que el rediseño haya cambiado).
+
 ---
 
 ## 11. La decisión más riesgosa, con su alternativa
