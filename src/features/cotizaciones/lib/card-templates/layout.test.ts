@@ -15,23 +15,31 @@ import { USA_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates
 import { CHINA_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/china'
 import { OFFICE_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/office'
 import { QuoteCard } from '@/features/cotizaciones/components/quote-card-template/quote-card'
-import {
-  buildCardTemplateFixtures,
-  CHINA_FULL_SNAPSHOT,
-} from '@/features/cotizaciones/components/quote-card-template/card-template-fixtures'
+import { CHINA_FULL_SNAPSHOT } from '@/features/cotizaciones/components/quote-card-template/card-template-fixtures'
+import golden from '@/features/cotizaciones/components/quote-card-template/card-template-golden.json'
 import { layoutOf, matchLayoutToTable, type CardLayout } from './layout'
 
 // ─────────────────────────────────────────────────────────────────────────
 // El riesgo que describe la decisión 1 del plan es que el recorrido de
-// `layoutOf` se desalinee en silencio del que hace `QuoteCard`. Esta
-// suite lo ata contra la MISMA matriz de casos que arma el golden
-// (`card-template-fixtures.ts:278`, 61 casos) — no puede importar su
-// generación de parámetros (vive dentro de `components/quote-card-template/`,
-// que este frente no toca ni un byte), así que la reconstruye acá con los
-// mismos valores y la cruza contra `buildCardTemplateFixtures()` por
-// etiqueta: si el HTML no coincide letra por letra, la reconstrucción está
-// mal y el test avisa fuerte, en vez de comparar calladamente contra un caso
-// distinto.
+// `layoutOf` se desalinee en silencio del que hace `QuoteCard`. Esta suite
+// lo ata contra los 61 casos reales, leídos del golden CONGELADO
+// (`card-template-golden.json`, generado por `pnpm gen:card-template-golden`
+// y revisado a mano) — no de `buildCardTemplateFixtures()` recalculado en
+// vivo, que sería una segunda verdad que nunca podría desalinearse del
+// propio archivo que se supone que vigila.
+//
+// No se puede importar la generación de parámetros de esos 61 casos
+// (`usaFixture`, `chinaFixture`, `officeFixture` no están exportadas; viven
+// dentro de `components/quote-card-template/`, que este frente no toca ni un
+// byte — es el renderer congelado, §1 del plan). Por eso la matriz de abajo
+// reconstruye esos mismos valores. Lo que evita que sea una copia silenciosa
+// de la verdad es CONTRA QUÉ se compara: el HTML reconstruido se cruza por
+// etiqueta con el HTML del `.json` commiteado, no con una nueva pasada del
+// generador. Si alguien edita `card-template-golden.json` a mano (o el
+// generador cambia y el archivo commiteado queda desactualizado), el HTML
+// reconstruido ya no va a coincidir con lo que quedó escrito ahí, y el test
+// se pone en rojo — se puede comprobar editando una entrada del `.json` sin
+// volver a generarlo.
 // ─────────────────────────────────────────────────────────────────────────
 
 interface LayoutCase {
@@ -270,24 +278,23 @@ function tableFromHtml(html: string): HTMLTableElement {
   return table
 }
 
-describe('layoutOf: reconstrucción de la matriz de 61 casos del golden', () => {
-  const golden = buildCardTemplateFixtures()
+describe('layoutOf: reconstrucción de la matriz de 61 casos del golden congelado', () => {
   const cases = allCases()
 
   it('reconstruye exactamente los 61 casos del golden', () => {
     expect(cases.length).toBe(61)
-    expect(golden.length).toBe(61)
+    expect(Object.keys(golden).length).toBe(61)
   })
 
   it.each(cases)(
-    '$label: el HTML reconstruido es idéntico al del golden',
+    '$label: el HTML reconstruido es idéntico al de card-template-golden.json',
     (c) => {
-      const goldenFixture = golden.find((f) => f.label === c.label)
+      const goldenHtml = (golden as Record<string, string>)[c.label]
       expect(
-        goldenFixture,
-        `no encontré "${c.label}" entre los fixtures del golden — la reconstrucción de la matriz en layout.test.ts se desalineó de card-template-fixtures.ts`,
+        goldenHtml,
+        `no encontré "${c.label}" en card-template-golden.json — la reconstrucción de la matriz en layout.test.ts se desalineó de card-template-fixtures.ts`,
       ).toBeDefined()
-      expect(renderHtml(c.definition, c.context)).toBe(goldenFixture!.html)
+      expect(renderHtml(c.definition, c.context)).toBe(goldenHtml)
     },
   )
 })
