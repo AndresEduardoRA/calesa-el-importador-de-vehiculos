@@ -720,6 +720,26 @@ export function setCellContentAt(
   return definition
 }
 
+/** Cambia el `span` de una celda con `span` propio (`fixed-cell`,
+ *  `totals-aside`, `group-aside` — `item-cell` no tiene: su columna la fija
+ *  la clave de `row.cells`). Nace para el "Arreglar: ocupar toda la fila"
+ *  de §10 caso 2(a): `'all'` siempre es un span válido, cualquiera sea el
+ *  estado de las columnas. */
+export function setCellSpanAt(
+  definition: QuoteCardDefinition,
+  address: NodeAddress,
+  span: Cell['span'],
+): QuoteCardDefinition {
+  if (
+    address.kind === 'fixed-cell' ||
+    address.kind === 'totals-aside' ||
+    address.kind === 'group-aside'
+  ) {
+    return mapPlainCellAt(definition, address, (c) => ({ ...c, span }))
+  }
+  return definition
+}
+
 /** Fija (o borra, con `undefined`) el `override` de la celda en `address`. */
 export function setCellOverrideAt(
   definition: QuoteCardDefinition,
@@ -783,6 +803,31 @@ export function updateStyle(
   return {
     ...definition,
     styles: { ...definition.styles, [styleId]: { ...style, ...patch } },
+  }
+}
+
+/** Fija (o borra, con `undefined`) `wrap` en un rol — el ajuste de línea de
+ *  §12.8, tri-estado como el esquema (`CellStyle.wrap?: boolean`): a
+ *  diferencia de `updateStyle` (patch por spread, sólo para las cinco
+ *  propiedades SIEMPRE presentes), acá "sin fijar" tiene que BORRAR la
+ *  clave, no dejarla en `undefined` explícito. Nace para "Ajustar línea en
+ *  su rol" (§10 caso 5) y para que `RoleInspector` deje de ser de sólo
+ *  lectura en esa propiedad. */
+export function setStyleWrap(
+  definition: QuoteCardDefinition,
+  styleId: string,
+  wrap: boolean | undefined,
+): QuoteCardDefinition {
+  const style = definition.styles[styleId]
+  if (!style) {
+    return definition
+  }
+  return {
+    ...definition,
+    styles: {
+      ...definition.styles,
+      [styleId]: setOptional(style, 'wrap', wrap),
+    },
   }
 }
 

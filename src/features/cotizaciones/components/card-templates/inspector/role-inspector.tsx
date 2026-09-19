@@ -6,7 +6,10 @@ import {
   addressKey,
   type NodeAddress,
 } from '@/features/cotizaciones/lib/card-templates/address'
-import { updateStyle } from '@/features/cotizaciones/lib/card-templates/edit-ops'
+import {
+  setStyleWrap,
+  updateStyle,
+} from '@/features/cotizaciones/lib/card-templates/edit-ops'
 import type { EditCardDefinition } from '@/features/cotizaciones/hooks/use-card-template-editor'
 import type {
   CellStyle,
@@ -21,6 +24,11 @@ const WRAP_LABEL: Record<'unset' | 'true' | 'false', string> = {
   true: 'ajusta',
   false: 'no ajusta',
 }
+const WRAP_OPTIONS = [
+  { value: 'unset', label: 'Sin fijar' },
+  { value: 'true', label: 'Ajusta' },
+  { value: 'false', label: 'No ajusta' },
+]
 
 const FONT_WEIGHTS = [400, 700, 800, 900] as const
 const ALIGN_OPTIONS = [
@@ -33,12 +41,12 @@ function wrapKey(style: CellStyle): 'unset' | 'true' | 'false' {
   return style.wrap === undefined ? 'unset' : style.wrap ? 'true' : 'false'
 }
 
-/** §4.c, fila `role`: fondo, texto, tamaño, peso y alineación — las cinco
- *  propiedades que ya editaba `palette-panel.tsx`. El ajuste de línea queda
- *  de solo lectura: es capacidad NUEVA (decisión de §12.8, caso 5 de §10),
- *  no algo que había que migrar del panel, y llega recién en el commit 13.
- *  "Clic recorre" (§4.c): cada clic selecciona la siguiente celda que lo
- *  usa. Sin `edit`: sólo lectura, como antes. */
+/** §4.c, fila `role`: fondo, texto, tamaño, peso, alineación y ajuste de
+ *  línea. Las cinco primeras ya las editaba `palette-panel.tsx`; el ajuste
+ *  de línea es capacidad NUEVA (decisión de §12.8, caso 5 de §10) — llega
+ *  en el commit 13, la salida de "ajustar línea en su rol" desde una celda
+ *  que desborda. "Clic recorre" (§4.c): cada clic selecciona la siguiente
+ *  celda que lo usa. Sin `edit`: sólo lectura, como antes. */
 export function RoleInspector({
   definition,
   styleId,
@@ -135,6 +143,28 @@ export function RoleInspector({
                 onChange={(a) => patch({ align: a as CellStyle['align'] })}
               />
             </div>
+            <div className="space-y-1">
+              <span className="text-xs text-(--color-ink-faint)">
+                Ajuste de línea
+              </span>
+              <SegmentedControl
+                ariaLabel="Ajuste de línea"
+                size="sm"
+                options={WRAP_OPTIONS}
+                value={wrapKey(style)}
+                onChange={(v) =>
+                  edit!(
+                    (d) =>
+                      setStyleWrap(
+                        d,
+                        styleId,
+                        v === 'unset' ? undefined : v === 'true',
+                      ),
+                    { label: `ajuste de línea del rol «${styleId}»` },
+                  )
+                }
+              />
+            </div>
           </>
         ) : (
           <>
@@ -143,9 +173,9 @@ export function RoleInspector({
             <Row label="Tamaño" value={`${style.fontSize}px`} mono />
             <Row label="Peso" value={String(style.fontWeight)} mono />
             <Row label="Alineación" value={style.align} mono />
+            <Row label="Ajuste de línea" value={WRAP_LABEL[wrapKey(style)]} />
           </>
         )}
-        <Row label="Ajuste de línea" value={WRAP_LABEL[wrapKey(style)]} />
         {style.tabularNums && <Row label="Números tabulares" value="sí" />}
         {style.letterSpacing != null && (
           <Row label="Espaciado de letras" value={style.letterSpacing} mono />

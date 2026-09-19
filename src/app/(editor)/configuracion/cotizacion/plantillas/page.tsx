@@ -15,6 +15,7 @@ import {
   getPreviewQuote,
   previewContextOf,
 } from '@/features/cotizaciones/lib/card-templates/preview-quote'
+import { buildSampleCardContext } from '@/features/cotizaciones/lib/card-templates/sample-context'
 import { CHINA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/china'
 import { USA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/usa'
 import { OFFICE_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/office'
@@ -57,10 +58,24 @@ export default async function CardTemplatesPage() {
     getPreviewQuote('office'),
   ])
 
-  const previewContexts: Record<ImportSource, CardContext | null> = {
-    usa: usaQuote ? previewContextOf(usaQuote) : null,
-    china: chinaQuote ? previewContextOf(chinaQuote) : null,
-    office: officeQuote ? previewContextOf(officeQuote) : null,
+  // §10 caso 8: un origen sin ninguna cotización todavía cae a una muestra
+  // armada del catálogo de variables (§4.2), no a un `EmptyState` sin
+  // tarjeta — `previewIsSample` es lo que distingue una de otra en pantalla.
+  const previewContexts: Record<ImportSource, CardContext> = {
+    usa: usaQuote
+      ? previewContextOf(usaQuote)
+      : buildSampleCardContext(VARIABLES_BY_SOURCE.usa),
+    china: chinaQuote
+      ? previewContextOf(chinaQuote)
+      : buildSampleCardContext(VARIABLES_BY_SOURCE.china),
+    office: officeQuote
+      ? previewContextOf(officeQuote)
+      : buildSampleCardContext(VARIABLES_BY_SOURCE.office),
+  }
+  const previewIsSample: Record<ImportSource, boolean> = {
+    usa: !usaQuote,
+    china: !chinaQuote,
+    office: !officeQuote,
   }
 
   // Decisión 5, §7.b: sólo tiene sentido contar cuando hay una publicada —
@@ -87,6 +102,7 @@ export default async function CardTemplatesPage() {
     <CardTemplatesAdmin
       history={history}
       previewContexts={previewContexts}
+      previewIsSample={previewIsSample}
       usageBySource={usageBySource}
       variablesBySource={VARIABLES_BY_SOURCE}
       onSaveDraft={saveCardTemplateDraft}

@@ -29,6 +29,7 @@ export function EditorHeader({
   editor,
   changedCount,
   errorCount,
+  publishBlockedReason,
   busy,
   onBack,
   onSaveDraft,
@@ -40,6 +41,9 @@ export function EditorHeader({
   editor: CardTemplateOriginEditor
   changedCount: number
   errorCount: number
+  /** §10 caso 1: "sin filas" bloquea SÓLO Publicar, nunca Guardar borrador
+   *  — por eso es un motivo aparte de `errorCount`, no lo mismo. */
+  publishBlockedReason?: string
   busy: boolean
   onBack: () => void
   onSaveDraft: () => void
@@ -59,8 +63,13 @@ export function EditorHeader({
       ? 'Guardá el borrador antes de publicar'
       : errorCount > 0
         ? 'Corregí los errores de validación primero'
-        : undefined
-  const publishDisabled = !draftExists || changed || busy || errorCount > 0
+        : publishBlockedReason
+  const publishDisabled =
+    !draftExists ||
+    changed ||
+    busy ||
+    errorCount > 0 ||
+    publishBlockedReason != null
 
   return (
     <header className="space-y-3">

@@ -41,36 +41,3 @@ export function NodeActions({ actions }: { actions: NodeAction[] }) {
     </Section>
   )
 }
-
-/** Acción todavía sin conectar (§11: escribir sobre la celda es el commit 8;
- *  quitar un nodo desconocido, el commit 13) — mismo aspecto que antes, para
- *  que quede a la vista qué falta y en qué commit se conecta. */
-export function PendingNodeActions({
-  actions,
-  pendingCommit,
-}: {
-  actions: string[]
-  pendingCommit: number
-}) {
-  if (actions.length === 0) {
-    return null
-  }
-  return (
-    <Section title="Acciones">
-      <div className="flex flex-wrap gap-1.5">
-        {actions.map((action) => (
-          <span
-            key={action}
-            className="badge cursor-not-allowed opacity-60"
-            title={`Pendiente: se conecta en el commit ${pendingCommit}`}
-          >
-            {action}
-          </span>
-        ))}
-      </div>
-      <p className="text-[11px] text-(--color-ink-faint)">
-        Pendiente — se conecta en el commit {pendingCommit}.
-      </p>
-    </Section>
-  )
-}

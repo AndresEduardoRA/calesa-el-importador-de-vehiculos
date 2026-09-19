@@ -6,6 +6,7 @@ import {
   type NodeAddress,
 } from '@/features/cotizaciones/lib/card-templates/address'
 import type { MatchedRow } from '@/features/cotizaciones/lib/card-templates/layout'
+import { cn } from '@/lib/utils'
 
 export interface OverlayRect {
   address: NodeAddress
@@ -51,25 +52,31 @@ export function CanvasOverlay({
   rects,
   selection,
   onSelect,
+  invalidAddresses,
   onDoubleClick,
   onContextMenu,
 }: {
   rects: OverlayRect[]
   selection: NodeAddress
   onSelect: (address: NodeAddress) => void
+  /** §10 caso 2(a)(c): direcciones marcadas con un contorno rojo — ver
+   *  `CardCanvas`. */
+  invalidAddresses?: Set<string>
   onDoubleClick?: (address: NodeAddress) => void
   onContextMenu?: (address: NodeAddress, x: number, y: number) => void
 }) {
   return (
     <div className="pointer-events-none absolute inset-0" aria-hidden>
       {rects.map((rect) => {
+        const key = addressKey(rect.address)
         const isSelected = addressesEqual(rect.address, selection)
+        const isInvalid = invalidAddresses?.has(key) ?? false
         return (
           <button
-            key={addressKey(rect.address)}
+            key={key}
             type="button"
             tabIndex={-1}
-            data-address-key={addressKey(rect.address)}
+            data-address-key={key}
             onClick={() => onSelect(rect.address)}
             onDoubleClick={() => onDoubleClick?.(rect.address)}
             onContextMenu={(e) => {
@@ -79,11 +86,13 @@ export function CanvasOverlay({
               e.preventDefault()
               onContextMenu(rect.address, e.clientX, e.clientY)
             }}
-            className={
+            className={cn(
+              'pointer-events-auto absolute rounded-[2px]',
               isSelected
-                ? 'pointer-events-auto absolute rounded-[2px] ring-2 ring-(--color-copper) ring-offset-1 ring-offset-(--color-white)'
-                : 'pointer-events-auto absolute rounded-[2px] hover:bg-(--color-copper-soft)'
-            }
+                ? 'ring-2 ring-(--color-copper) ring-offset-1 ring-offset-(--color-white)'
+                : 'hover:bg-(--color-copper-soft)',
+              isInvalid && !isSelected && 'ring-2 ring-(--color-rust-ink)',
+            )}
             style={{
               left: rect.left,
               top: rect.top,

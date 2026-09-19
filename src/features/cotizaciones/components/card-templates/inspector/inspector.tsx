@@ -63,6 +63,7 @@ export function Inspector({
   variables,
   edit,
   versions,
+  overflow,
 }: {
   definition: QuoteCardDefinition
   context: CardContext
@@ -76,9 +77,13 @@ export function Inspector({
   variables: Record<string, CardVariableMeta>
   edit?: EditCardDefinition
   versions: InspectorVersionsProps
+  /** §10 caso 5: `addressKey → px` de cada celda que desborda su `<td>`
+   *  (`CardCanvas`, medido después de dibujar). */
+  overflow?: Map<string, number>
 }) {
   const node = resolveAddress(definition, selection)
   const breadcrumb = breadcrumbOf(selection)
+  const overflowPx = overflow?.get(addressKey(selection))
 
   return (
     <div
@@ -123,6 +128,7 @@ export function Inspector({
           {...(onWrite ? { onWrite } : {})}
           {...(edit ? { edit } : {})}
           versions={versions}
+          {...(overflowPx != null ? { overflowPx } : {})}
         />
       )}
     </div>
@@ -140,6 +146,7 @@ function NodeBody({
   onWrite,
   edit,
   versions,
+  overflowPx,
 }: {
   definition: QuoteCardDefinition
   context: CardContext
@@ -151,6 +158,7 @@ function NodeBody({
   onWrite?: (address: NodeAddress) => void
   edit?: EditCardDefinition
   versions: InspectorVersionsProps
+  overflowPx?: number
 }) {
   switch (node.kind) {
     case 'card':
@@ -232,9 +240,15 @@ function NodeBody({
           onSelect={onSelect}
           {...(onWrite ? { onWrite } : {})}
           {...(edit ? { edit } : {})}
+          {...(overflowPx != null ? { overflowPx } : {})}
         />
       ) : (
-        <UnknownNodeInspector kind={node.cell.content.kind} raw={node.cell} />
+        <UnknownNodeInspector
+          kind={node.cell.content.kind}
+          raw={node.cell}
+          address={selection}
+          {...(edit ? { edit } : {})}
+        />
       )
     case 'fixed-cell':
       return KNOWN_CONTENT_KINDS.has(node.cell.content.kind) ? (
@@ -247,9 +261,15 @@ function NodeBody({
           canRemove={node.row.cells.length > 1}
           {...(onWrite ? { onWrite } : {})}
           {...(edit ? { edit } : {})}
+          {...(overflowPx != null ? { overflowPx } : {})}
         />
       ) : (
-        <UnknownNodeInspector kind={node.cell.content.kind} raw={node.cell} />
+        <UnknownNodeInspector
+          kind={node.cell.content.kind}
+          raw={node.cell}
+          address={selection}
+          {...(edit ? { edit } : {})}
+        />
       )
     case 'group-aside':
     case 'totals-aside':
@@ -263,9 +283,15 @@ function NodeBody({
           canRemove
           {...(onWrite ? { onWrite } : {})}
           {...(edit ? { edit } : {})}
+          {...(overflowPx != null ? { overflowPx } : {})}
         />
       ) : (
-        <UnknownNodeInspector kind={node.cell.content.kind} raw={node.cell} />
+        <UnknownNodeInspector
+          kind={node.cell.content.kind}
+          raw={node.cell}
+          address={selection}
+          {...(edit ? { edit } : {})}
+        />
       )
     case 'role':
       return (

@@ -52,6 +52,13 @@ class ResizeObserverStub {
 ;(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver =
   ResizeObserverStub
 
+// jsdom no implementa `scrollIntoView` ni `scrollTo` en Element (§10 caso
+// 2(d)/caso 6: la selección se trae a la vista sola en cada cambio, y
+// entrar/salir de "ver una versión" repone el scroll acumulado).
+Element.prototype.scrollIntoView =
+  Element.prototype.scrollIntoView ?? (() => {})
+Element.prototype.scrollTo = Element.prototype.scrollTo ?? (() => {})
+
 // Escritorio por defecto (1280 px): la mayoría de estos tests ejercitan la
 // regla/gutter/doble-clic, que sólo se montan con `isDesktop` (§8, commit 12
 // de §14). Los tests de teléfono de ESTE commit lo bajan a mano antes de
@@ -213,6 +220,7 @@ function baseProps() {
       office: [makePublishedRow('office')],
     },
     previewContexts: { usa: CONTEXT, china: CONTEXT, office: CONTEXT },
+    previewIsSample: { usa: false, china: false, office: false },
     usageBySource: {
       usa: { total: 0, onPublished: 0 },
       china: { total: 0, onPublished: 0 },

@@ -232,12 +232,38 @@ describe('diagnoseCardDefinition: {{tokens}} en texto (§13)', () => {
   })
 })
 
-describe('diagnoseCardDefinition: no duplica lo que ya valida validateCardDefinition', () => {
-  it('un span colgante NO produce un diagnóstico propio (lo atrapa el validador)', () => {
+describe('diagnoseCardDefinition: span colgante (caso 2a de §10)', () => {
+  it('marca la celda puntual, además de lo que ya atrapa validateCardDefinition (no lo reemplaza)', () => {
     const definition = minimalCardDefinition({
       header: [{ id: 'a', cells: [textCell('x', ['label', 'nope'])] }],
     })
     const diagnostics = diagnoseCardDefinition(definition, NO_VARIABLES)
-    expect(diagnostics).toHaveLength(0)
+    const dangling = diagnostics.find((d) => d.id.startsWith('dangling-span:'))
+    expect(dangling).toBeDefined()
+    expect(dangling!.severity).toBe('error')
+    expect(dangling!.address).toEqual({
+      kind: 'fixed-cell',
+      section: 'header',
+      rowId: 'a',
+      index: 0,
+    })
+    expect(dangling!.message).toContain('«nope»')
+    // 'label' SÍ es una columna real: no se la marca a ella.
+    expect(dangling!.message).not.toContain('«label»')
+  })
+
+  it('no aparece con un span válido, ni con "all"', () => {
+    const definition = minimalCardDefinition({
+      header: [
+        {
+          id: 'a',
+          cells: [textCell('x', ['label', 'value']), textCell('y', 'all')],
+        },
+      ],
+    })
+    const diagnostics = diagnoseCardDefinition(definition, NO_VARIABLES)
+    expect(diagnostics.some((d) => d.id.startsWith('dangling-span:'))).toBe(
+      false,
+    )
   })
 })

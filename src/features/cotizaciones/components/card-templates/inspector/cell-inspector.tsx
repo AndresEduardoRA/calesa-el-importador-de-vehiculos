@@ -4,8 +4,11 @@ import {
 } from '@/features/cotizaciones/components/quote-card-template/grid'
 import {
   removeCellAt,
+  resizeColumn,
   setCellContentAt,
   setCellOverrideAt,
+  setCellSpanAt,
+  setStyleWrap,
 } from '@/features/cotizaciones/lib/card-templates/edit-ops'
 import {
   addressKey,
@@ -44,6 +47,66 @@ function contentEditOptions(address: NodeAddress, content: Content) {
     : { label: 'contenido de la celda' }
 }
 
+/** §10 caso 5: texto largo que desborda su celda — la capa lo mide después
+ *  de dibujar (`CardCanvas`, `scrollWidth > clientWidth`) y acá se ofrecen
+ *  las tres salidas: acortar (informativo, no hay botón para eso), ajustar
+ *  línea en el rol (con cuántas otras celdas lo comparten, porque tocarlo
+ *  las cambia a todas), o ensanchar la columna — sólo en `item-cell`, con
+ *  columna propia; en `fixed-cell`/`*-aside` el `span` puede cubrir varias
+ *  y ensanchar "la" columna sería ambiguo. */
+function OverflowNotice({
+  overflowPx,
+  styleId,
+  shared,
+  columnId,
+  edit,
+}: {
+  overflowPx: number
+  styleId: string
+  shared: number
+  columnId?: string
+  edit?: EditCardDefinition
+}) {
+  const px = Math.round(overflowPx)
+  return (
+    <div className="rounded-md border border-(--color-rust-ink)/40 bg-red-50 p-2.5 text-xs text-(--color-rust-ink) dark:bg-red-500/15">
+      <p>
+        El texto se pasa ↔ {px} px de su celda. Acortalo, o probá una de estas
+        dos salidas — las dos dependen de la cotización de referencia: con otro
+        texto más largo puede volver a desbordar.
+      </p>
+      {edit && (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              edit((d) => setStyleWrap(d, styleId, true), {
+                label: `ajuste de línea del rol «${styleId}»`,
+              })
+            }
+            className="btn btn-secondary btn-sm h-11 lg:h-auto"
+          >
+            Ajustar línea en su rol ({shared} celda{shared === 1 ? '' : 's'})
+          </button>
+          {columnId && (
+            <button
+              type="button"
+              onClick={() =>
+                edit((d) => resizeColumn(d, columnId, px), {
+                  label: 'ancho de columna',
+                })
+              }
+              className="btn btn-secondary btn-sm h-11 lg:h-auto"
+            >
+              Ensanchar la columna
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /**
  * §4.c, fila `item-cell`: contenido segmentado por tipo, color con "auto" y
  * avanzado (rol + cuántas otras lo comparten). "Vaciar" ya muta (content →
@@ -62,6 +125,7 @@ export function ItemCellInspector({
   onSelect,
   onWrite,
   edit,
+  overflowPx,
 }: {
   definition: QuoteCardDefinition
   context: CardContext
@@ -73,6 +137,7 @@ export function ItemCellInspector({
   onSelect: (address: NodeAddress) => void
   onWrite?: (address: NodeAddress) => void
   edit?: EditCardDefinition
+  overflowPx?: number
 }) {
   const address: NodeAddress = { kind: 'item-cell', groupId, rowId, columnId }
   const group = definition.groups.find((g) => g.id === groupId)
@@ -81,6 +146,15 @@ export function ItemCellInspector({
 
   return (
     <div className="space-y-3">
+      {overflowPx != null && (
+        <OverflowNotice
+          overflowPx={overflowPx}
+          styleId={styleId}
+          shared={shared}
+          columnId={columnId}
+          {...(edit ? { edit } : {})}
+        />
+      )}
       <ContentSection
         definition={definition}
         context={context}
@@ -167,6 +241,7 @@ export function PlainCellInspector({
   canRemove,
   onWrite,
   edit,
+  overflowPx,
 }: {
   definition: QuoteCardDefinition
   context: CardContext
@@ -176,6 +251,7 @@ export function PlainCellInspector({
   canRemove: boolean
   onWrite?: (address: NodeAddress) => void
   edit?: EditCardDefinition
+  overflowPx?: number
 }) {
   const spanLabel =
     cell.span === 'all'
@@ -185,9 +261,47 @@ export function PlainCellInspector({
         : `${cell.span[0]} → ${cell.span[1]}`
   const colSpan = resolveColSpan(definition.columns, cell.span)
   const shared = countExplicitStyleUsage(definition, cell.style)
+  // §10 caso 2(a): el `span` puede nombrar una columna que ya no existe
+  // (pasa al quitar una columna, `columns.ts:9-12`, que a propósito no
+  // arregla spans) — el renderer la degrada a `colSpan: 1` en silencio; acá
+  // se dice y se ofrece una salida siempre válida.
+  const columnIds = new Set(definition.columns.map((c) => c.id))
+  const danglingColumns =
+    cell.span === 'all'
+      ? []
+      : [...new Set(cell.span)].filter((id) => !columnIds.has(id))
 
   return (
     <div className="space-y-3">
+      {danglingColumns.length > 0 && (
+        <div className="rounded-md border border-(--color-rust-ink)/40 bg-red-50 p-2.5 text-xs text-(--color-rust-ink) dark:bg-red-500/15">
+          <p>
+            Apunta a {danglingColumns.map((id) => `«${id}»`).join(' y ')}, que
+            ya no existe.
+          </p>
+          {edit && (
+            <button
+              type="button"
+              onClick={() =>
+                edit((d) => setCellSpanAt(d, address, 'all'), {
+                  label: 'ocupar toda la fila',
+                })
+              }
+              className="btn btn-secondary btn-sm mt-1.5 h-11 lg:h-auto"
+            >
+              Arreglar: ocupar toda la fila
+            </button>
+          )}
+        </div>
+      )}
+      {overflowPx != null && (
+        <OverflowNotice
+          overflowPx={overflowPx}
+          styleId={cell.style}
+          shared={shared}
+          {...(edit ? { edit } : {})}
+        />
+      )}
       <ContentSection
         definition={definition}
         context={context}

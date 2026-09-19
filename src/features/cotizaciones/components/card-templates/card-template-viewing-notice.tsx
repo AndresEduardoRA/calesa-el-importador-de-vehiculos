@@ -36,9 +36,12 @@ export function CardTemplateViewingNotice({
         className="mt-0.5 shrink-0 text-(--color-amber-ink)"
       />
       <p className="font-medium text-(--color-amber-ink)">
-        Estás viendo la {viewedLabel} ({STATUS_LABEL[viewedRow.status]}) — lo
+        Estás viendo la {viewedLabel} ({STATUS_LABEL[viewedRow.status]}): las
+        cotizaciones que se emitieron con ella siguen viendo este aspecto. Lo
         que se exporta hoy es la v{publishedRow.version} publicada, con{' '}
-        {diff.length} {diff.length === 1 ? 'diferencia' : 'diferencias'}.
+        {diff.length} {diff.length === 1 ? 'diferencia' : 'diferencias'}. Para
+        cambiarla: «Cargar en el borrador» — se edita una copia y se publica de
+        nuevo.
       </p>
     </div>
   )

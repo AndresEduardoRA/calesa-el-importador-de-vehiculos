@@ -9,12 +9,18 @@ import type { CanvasScale } from './card-canvas'
  */
 export function CanvasToolbar({
   referenceLabel,
+  isSample = false,
   scale,
   onScaleChange,
   width,
   height,
 }: {
   referenceLabel: string
+  /** §10 caso 8: el origen no tiene ninguna cotización todavía y
+   *  `referenceLabel` describe una muestra armada del catálogo, no una
+   *  cotización real — la línea se pinta en ámbar para que no se confunda
+   *  con la de siempre. */
+  isSample?: boolean
   scale: CanvasScale
   onScaleChange: (scale: CanvasScale) => void
   width: number
@@ -22,7 +28,13 @@ export function CanvasToolbar({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--color-line) bg-(--color-surface) px-3 py-2 text-xs">
-      <span className="text-(--color-ink-soft)">
+      <span
+        className={
+          isSample
+            ? 'font-medium text-(--color-amber-ink)'
+            : 'text-(--color-ink-soft)'
+        }
+      >
         Referencia: {referenceLabel}
       </span>
       <div className="flex items-center gap-3">

@@ -9,6 +9,7 @@ import {
 } from '@/features/cotizaciones/lib/card-templates/layout'
 import {
   addressesEqual,
+  addressKey,
   type NodeAddress,
 } from '@/features/cotizaciones/lib/card-templates/address'
 import type {
@@ -49,6 +50,7 @@ export function CardCanvas({
   scale,
   onMeasuredHeight,
   compact = false,
+  invalidAddresses,
   onDoubleClick,
   onContextMenu,
   writingAddress,
@@ -61,6 +63,7 @@ export function CardCanvas({
   onCommitDefinition,
   onResizeColumn,
   announceDrag,
+  onOverflowChange,
 }: {
   definition: QuoteCardDefinition
   context: CardContext
@@ -75,6 +78,10 @@ export function CardCanvas({
    *  seleccionando, via `CanvasOverlay`); **Estructura** reemplaza la
    *  navegación de ambos. */
   compact?: boolean
+  /** §10 caso 2(a)(c): direcciones cuyo `<td>` la capa marca con un contorno
+   *  rojo — el mismo elemento sigue siendo clicable, sólo cambia el borde
+   *  (ver `dangling-span:`/`orphan-item-cell:` en `editor-diagnostics.ts`). */
+  invalidAddresses?: Set<string>
   onDoubleClick?: (address: NodeAddress) => void
   onContextMenu?: (address: NodeAddress, x: number, y: number) => void
   /** Escribir en el lugar (§4.e, commit 8 de §14): controlado desde afuera,
@@ -97,12 +104,18 @@ export function CardCanvas({
   ) => void
   onResizeColumn?: (columnId: string, deltaPx: number) => void
   announceDrag?: (message: string) => void
+  /** §10 caso 5: cuánto se pasa cada celda de su `<td>` (`scrollWidth -
+   *  clientWidth`, en px de la tarjeta SIN escalar) — quien llama la usa
+   *  para el inspector de la celda seleccionada; la capa la usa para el
+   *  distintivo «↔ +N px». */
+  onOverflowChange?: (overflow: Map<string, number>) => void
 }) {
   const mesaRef = useRef<HTMLDivElement>(null)
   const tableHostRef = useRef<HTMLDivElement>(null)
   const [matched, setMatched] = useState<MatchedRow[] | null>(null)
   const [mismatch, setMismatch] = useState(false)
   const [rowRects, setRowRects] = useState<RowRect[]>([])
+  const [overflow, setOverflow] = useState<Map<string, number>>(new Map())
   const [cardHeight, setCardHeight] = useState(0)
   const [fitFactor, setFitFactor] = useState(1)
   const factor = scale === 100 ? 1 : fitFactor
@@ -133,6 +146,24 @@ export function CardCanvas({
           }
         }),
       )
+
+      // §10 caso 5: `scrollWidth > clientWidth` es el mismo texto que
+      // desborda en el PNG (con `wrap: false`, `style.ts:172-177`, se sale
+      // del `<td>` y se pisa con la vecina) — medido después de que el
+      // renderer ya dibujó, sobre el `<td>` real, no una estimación.
+      const nextOverflow = new Map<string, number>()
+      if (result) {
+        for (const row of result) {
+          for (const cell of row.cells) {
+            const over = cell.element.scrollWidth - cell.element.clientWidth
+            if (over > 1) {
+              nextOverflow.set(addressKey(cell.address), over)
+            }
+          }
+        }
+      }
+      setOverflow(nextOverflow)
+      onOverflowChange?.(nextOverflow)
     }
 
     recompute()
@@ -159,6 +190,30 @@ export function CardCanvas({
     observer.observe(mesa)
     return () => observer.disconnect()
   }, [scale, definition.width, gutterWidth])
+
+  // §10 caso 2(d): la selección puede quedar fuera de la vista (la tarjeta
+  // escalada o desplazada en su mesa con scroll) — cada cambio la trae de
+  // vuelta, sin saltar si ya está a la vista (`block/inline: 'nearest'`).
+  // `card` (Resumen) no tiene un rectángulo propio en la capa — ahí se
+  // repone el scroll de la mesa a `(0,0)`: sin este `else`, cambiar de
+  // versión (que también cambia `compact`/el ancho de la tarjeta) podía
+  // dejar el `scrollTop` viejo apuntando a un alto que ya no existe, con la
+  // tarjeta entera empujada fuera de la vista (§10 caso 6, hallazgo de la
+  // verificación a mano).
+  useLayoutEffect(() => {
+    const mesa = mesaRef.current
+    if (!mesa) {
+      return
+    }
+    const el = mesa.querySelector(
+      `[data-address-key="${addressKey(selection)}"]`,
+    )
+    if (el) {
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    } else {
+      mesa.scrollTo({ top: 0, left: 0 })
+    }
+  }, [selection])
 
   const rects = matched ? rectsFromMatchedRows(matched) : []
   const totalWidth = gutterWidth + definition.width
@@ -233,9 +288,29 @@ export function CardCanvas({
                 rects={rects}
                 selection={selection}
                 onSelect={onSelect}
+                {...(invalidAddresses ? { invalidAddresses } : {})}
                 {...(onDoubleClick ? { onDoubleClick } : {})}
                 {...(onContextMenu ? { onContextMenu } : {})}
               />
+            )}
+            {overflow.size > 0 && (
+              <div className="pointer-events-none absolute inset-0" aria-hidden>
+                {rects
+                  .filter((r) => overflow.has(addressKey(r.address)))
+                  .map((r) => (
+                    <span
+                      key={addressKey(r.address)}
+                      className="badge absolute border-(--color-rust-ink)/40 bg-red-50 text-[10px] text-(--color-rust-ink) dark:bg-red-500/15"
+                      style={{
+                        left: r.left + r.width,
+                        top: r.top,
+                        transform: 'translate(-100%, -100%)',
+                      }}
+                    >
+                      ↔ +{overflow.get(addressKey(r.address))} px
+                    </span>
+                  ))}
+              </div>
             )}
             {writingRect &&
               writingAddress &&

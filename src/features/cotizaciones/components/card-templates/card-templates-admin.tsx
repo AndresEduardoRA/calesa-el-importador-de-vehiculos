@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { parseAsStringEnum, useQueryState } from 'nuqs'
 import { toast } from 'sonner'
@@ -15,8 +15,11 @@ import { useLogoDataUrl } from '@/features/share/editor/hooks/use-logo-data-url'
 import { OriginTabs } from '@/features/cotizaciones/components/formulas/origin-tabs'
 import { diffCardDefinition } from '@/features/cotizaciones/lib/card-templates/diff'
 import { draftDigest } from '@/features/cotizaciones/lib/card-templates/draft-digest'
+import { diagnoseCardDefinition } from '@/features/cotizaciones/lib/card-templates/editor-diagnostics'
 import { validateCardDefinition } from '@/features/cotizaciones/lib/card-template-validate'
 import {
+  addFixedRow,
+  addGroupWithLabel,
   duplicateFixedRow,
   duplicateGroup,
   duplicateItemRow,
@@ -144,6 +147,7 @@ function repeatMove<T>(value: T, times: number, step: (v: T) => T): T {
 export function CardTemplatesAdmin({
   history,
   previewContexts,
+  previewIsSample,
   usageBySource,
   variablesBySource,
   onSaveDraft,
@@ -152,7 +156,11 @@ export function CardTemplatesAdmin({
   onDiscardDraft,
 }: {
   history: Record<ImportSource, CardTemplateVersionHistoryRow[]>
-  previewContexts: Record<ImportSource, CardContext | null>
+  previewContexts: Record<ImportSource, CardContext>
+  /** §10 caso 8: `true` cuando el origen todavía no tiene ninguna
+   *  cotización y `previewContexts[origen]` es una muestra armada del
+   *  catálogo (`sample-context.ts`), no una cotización real. */
+  previewIsSample: Record<ImportSource, boolean>
   usageBySource: Record<ImportSource, CardTemplateUsage>
   variablesBySource: Record<ImportSource, Record<string, CardVariableMeta>>
   onSaveDraft: (
@@ -232,6 +240,11 @@ export function CardTemplatesAdmin({
     null,
   )
   const [dragAnnouncement, setDragAnnouncement] = useState('')
+
+  // §10 caso 5: qué celdas desbordan su `<td>` ahora mismo — lo mide
+  // `CardCanvas` después de cada render; acá sólo se guarda para pasárselo
+  // al inspector de la celda seleccionada.
+  const [overflow, setOverflow] = useState<Map<string, number>>(new Map())
 
   const baseDefinitions: Partial<Record<ImportSource, QuoteCardDefinition>> =
     Object.fromEntries(
@@ -319,6 +332,28 @@ export function CardTemplatesAdmin({
     setViewSelection(CARD)
   }
 
+  // §10 caso 6, hallazgo de la verificación a mano: clic en «Ver esta
+  // versión» (dentro del inspector, columna derecha) — el foco que el
+  // navegador mueve al botón hace `scroll-into-view` sobre el ancestro
+  // `overflow` más cercano que encuentra, y ESE resulta ser el `<div
+  // className="grid ...">` que envuelve lienzo + inspector (`overflow-
+  // hidden` igual cuenta como contenedor de scroll para el navegador,
+  // aunque no muestre barra). Con su `scrollTop` en un valor grande, la
+  // tarjeta —ahora más baja/angosta porque `compact` apaga la regla y el
+  // gutter, §4.a— queda empujada fuera de la vista. Se repone en cada
+  // ancestro con scroll propio, acotado a unos pocos niveles (la mesa de
+  // `CardCanvas` y el `<div className="grid …">`, no el shell de la
+  // pantalla completa) para no tocar un scroll del usuario más arriba.
+  useLayoutEffect(() => {
+    let el: HTMLElement | null = canvasRef.current
+    for (let i = 0; i < 4 && el; i++) {
+      if (el.scrollTop !== 0 || el.scrollLeft !== 0) {
+        el.scrollTo({ top: 0, left: 0 })
+      }
+      el = el.parentElement
+    }
+  }, [viewMode])
+
   const isEditing = viewMode === 'draft'
   const viewedRow = isEditing
     ? null
@@ -335,6 +370,31 @@ export function CardTemplatesAdmin({
   const validation = definition
     ? validateCardDefinition(definition, Object.keys(variables), origin)
     : { errors: [], warnings: [] }
+  // §10 caso 1: "sin filas" no es un error de `validateCardDefinition` (nada
+  // en SQL/TS lo exige) — es el único diagnóstico propio del editor que
+  // bloquea Publicar, y sólo Publicar: guardar el borrador sigue permitido.
+  const editorDiagnostics = definition
+    ? diagnoseCardDefinition(definition, Object.keys(variables))
+    : []
+  const publishBlockedReason = editorDiagnostics.find(
+    (d) => d.blocksPublish,
+  )?.message
+  // §10 caso 1: la mesa no dibuja una `<table>` vacía — un estado propio,
+  // con las dos altas que sacan a la plantilla de "sin filas".
+  const isEmptyTemplate = editorDiagnostics.some((d) => d.id === 'no-rows')
+  // §10 caso 2(a)(c): "un elemento fuera del lienzo" — la capa marca esas
+  // celdas puntuales con un contorno, además de aparecer en Resumen ›
+  // Validación (que ya lista TODOS los diagnósticos, clicables).
+  const invalidAddresses = new Set(
+    editorDiagnostics
+      .filter(
+        (d) =>
+          d.id.startsWith('dangling-span:') ||
+          d.id.startsWith('orphan-item-cell:'),
+      )
+      .map((d) => (d.address ? addressKey(d.address) : null))
+      .filter((k): k is string => k != null),
+  )
   const changedCount =
     editor && baseDefinition
       ? diffCardDefinition(baseDefinition, editor.definition).length
@@ -924,8 +984,14 @@ export function CardTemplatesAdmin({
     }
 
     // Todo lo demás muta o abre un editor: sólo corre sobre el borrador —
-    // nunca viendo una versión archivada o publicada (§10 caso 6).
+    // nunca viendo una versión archivada o publicada (§10 caso 6). El
+    // atajo se intercepta igual (nunca cae al navegador, p. ej. Ctrl+S) y
+    // el anuncio de §6 dice por qué no pasó nada.
     if (!canEdit) {
+      e.preventDefault()
+      setDragAnnouncement(
+        'Solo lectura: cargá esta versión en el borrador para editarla.',
+      )
       return
     }
 
@@ -1012,6 +1078,7 @@ export function CardTemplatesAdmin({
         editor={editor}
         changedCount={changedCount}
         errorCount={validation.errors.length}
+        {...(publishBlockedReason ? { publishBlockedReason } : {})}
         busy={busy}
         onBack={handleBack}
         onSaveDraft={() => saveDraft()}
@@ -1086,30 +1153,73 @@ export function CardTemplatesAdmin({
         </div>
       )}
 
-      {!context ? (
-        <EmptyState
-          icon={<AlertTriangle size={24} />}
-          title="Sin cotización de referencia"
-          description="Todavía no hay ninguna cotización de este origen para armar el lienzo."
-        />
-      ) : (
-        <div className="grid flex-1 grid-cols-1 gap-4 overflow-hidden lg:grid-cols-[1fr_320px]">
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto lg:overflow-visible">
-            <CanvasToolbar
-              referenceLabel="cotización de referencia más reciente"
-              scale={scale}
-              onScaleChange={setScale}
-              width={definition.width}
-              height={measuredHeight}
-            />
-            <div
-              ref={canvasRef}
-              role="application"
-              aria-label="Lienzo de la tarjeta de cotización"
-              tabIndex={0}
-              onKeyDown={handleKeyDown}
-              className="min-h-0 shrink-0 overflow-auto focus:outline-none lg:flex-1"
-            >
+      <div className="grid flex-1 grid-cols-1 gap-4 overflow-hidden lg:grid-cols-[1fr_320px]">
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto lg:overflow-visible">
+          <CanvasToolbar
+            referenceLabel={
+              previewIsSample[origin]
+                ? 'datos de muestra: no es una cotización real'
+                : 'cotización de referencia más reciente'
+            }
+            isSample={previewIsSample[origin]}
+            scale={scale}
+            onScaleChange={setScale}
+            width={definition.width}
+            height={measuredHeight}
+          />
+          <div
+            ref={canvasRef}
+            role="application"
+            aria-label="Lienzo de la tarjeta de cotización"
+            tabIndex={0}
+            onKeyDown={handleKeyDown}
+            className="min-h-0 shrink-0 overflow-auto focus:outline-none lg:flex-1"
+          >
+            {isEmptyTemplate ? (
+              <div className="flex min-h-60 flex-1 flex-col items-center justify-center gap-3 rounded-lg bg-(--color-paper-dim) p-6 text-center">
+                <AlertTriangle size={24} className="text-(--color-ink-faint)" />
+                <p className="text-sm font-medium text-(--color-ink)">
+                  La tarjeta no tiene filas.
+                </p>
+                {canEdit && (
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm h-11 lg:h-auto"
+                      onClick={() => {
+                        const label = `Grupo ${definition.groups.length + 1}`
+                        const id = uniqueSlug(
+                          label,
+                          new Set(definition.groups.map((g) => g.id)),
+                        )
+                        canEdit.edit((d) => addGroupWithLabel(d, label), {
+                          label: '+ grupo',
+                          selection: { kind: 'group', groupId: id },
+                        })
+                      }}
+                    >
+                      + Grupo
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm h-11 lg:h-auto"
+                      onClick={() => {
+                        canEdit.edit(
+                          (d) =>
+                            addFixedRow(d, 'header', {
+                              afterRowId: null,
+                              text: 'Nueva fila',
+                            }),
+                          { label: '+ fila de encabezado' },
+                        )
+                      }}
+                    >
+                      + Fila de encabezado
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
               <CardCanvas
                 definition={dragPreview ?? definition}
                 context={context}
@@ -1118,7 +1228,9 @@ export function CardTemplatesAdmin({
                 onSelect={selectAddress}
                 scale={scale}
                 onMeasuredHeight={setMeasuredHeight}
-                compact={!isDesktop}
+                compact={!isDesktop || !canEdit}
+                invalidAddresses={invalidAddresses}
+                onOverflowChange={setOverflow}
                 {...(canEdit && isDesktop
                   ? {
                       onDoubleClick: openWriting,
@@ -1136,88 +1248,90 @@ export function CardTemplatesAdmin({
                     }
                   : {})}
               />
-            </div>
-            <p aria-live="polite" data-drag-announcer className="sr-only">
-              {dragAnnouncement}
-            </p>
-            {layout && (
-              <div className="hidden lg:block">
-                <HiddenRowsStrip
-                  definition={definition}
-                  layout={layout}
-                  selection={selection}
-                  onSelect={selectAddress}
-                />
-              </div>
             )}
-            <div className="lg:hidden">
-              <StructureOutline
+          </div>
+          <p aria-live="polite" data-drag-announcer className="sr-only">
+            {dragAnnouncement}
+          </p>
+          {layout && (
+            <div className="hidden lg:block">
+              <HiddenRowsStrip
                 definition={definition}
                 layout={layout}
                 selection={selection}
                 onSelect={selectAddress}
-                {...(canEdit ? { edit: canEdit.edit } : {})}
               />
             </div>
-          </div>
-          <div className="hidden lg:block">
-            <Inspector
+          )}
+          <div className="lg:hidden">
+            <StructureOutline
               definition={definition}
-              context={context}
+              layout={layout}
               selection={selection}
               onSelect={selectAddress}
-              allowedVariables={Object.keys(variables)}
-              variables={variables}
-              {...(canEdit ? { edit: canEdit.edit, onWrite: openWriting } : {})}
-              versions={{
-                history: rows,
-                historySelectedId,
-                isEditingSelected: isEditing,
-                busy,
-                onSelectVersion: selectVersion,
-                onLoadIntoDraft: loadIntoDraft,
-                onDiscardDraft: discardDraftServer,
-              }}
-            />
-          </div>
-
-          <Drawer
-            open={mobileSheetOpen && !isDesktop}
-            onClose={() => setMobileSheetOpen(false)}
-            title="Inspector"
-            side="bottom"
-            handle
-            footer={
-              <button
-                type="button"
-                onClick={() => setMobileSheetOpen(false)}
-                className="btn btn-copper h-11 w-full"
-              >
-                Listo
-              </button>
-            }
-          >
-            <Inspector
-              definition={definition}
-              context={context}
-              selection={selection}
-              onSelect={selectAddress}
-              allowedVariables={Object.keys(variables)}
-              variables={variables}
               {...(canEdit ? { edit: canEdit.edit } : {})}
-              versions={{
-                history: rows,
-                historySelectedId,
-                isEditingSelected: isEditing,
-                busy,
-                onSelectVersion: selectVersion,
-                onLoadIntoDraft: loadIntoDraft,
-                onDiscardDraft: discardDraftServer,
-              }}
             />
-          </Drawer>
+          </div>
         </div>
-      )}
+        <div className="hidden lg:block">
+          <Inspector
+            definition={definition}
+            context={context}
+            selection={selection}
+            onSelect={selectAddress}
+            allowedVariables={Object.keys(variables)}
+            variables={variables}
+            overflow={overflow}
+            {...(canEdit ? { edit: canEdit.edit, onWrite: openWriting } : {})}
+            versions={{
+              history: rows,
+              historySelectedId,
+              isEditingSelected: isEditing,
+              busy,
+              onSelectVersion: selectVersion,
+              onLoadIntoDraft: loadIntoDraft,
+              onDiscardDraft: discardDraftServer,
+            }}
+          />
+        </div>
+
+        <Drawer
+          open={mobileSheetOpen && !isDesktop}
+          onClose={() => setMobileSheetOpen(false)}
+          title="Inspector"
+          side="bottom"
+          handle
+          footer={
+            <button
+              type="button"
+              onClick={() => setMobileSheetOpen(false)}
+              className="btn btn-copper h-11 w-full"
+            >
+              Listo
+            </button>
+          }
+        >
+          <Inspector
+            definition={definition}
+            context={context}
+            selection={selection}
+            onSelect={selectAddress}
+            allowedVariables={Object.keys(variables)}
+            variables={variables}
+            overflow={overflow}
+            {...(canEdit ? { edit: canEdit.edit } : {})}
+            versions={{
+              history: rows,
+              historySelectedId,
+              isEditingSelected: isEditing,
+              busy,
+              onSelectVersion: selectVersion,
+              onLoadIntoDraft: loadIntoDraft,
+              onDiscardDraft: discardDraftServer,
+            }}
+          />
+        </Drawer>
+      </div>
 
       {confirmDialog}
 

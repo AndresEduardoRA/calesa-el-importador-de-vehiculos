@@ -43,8 +43,10 @@ import {
   resizeColumn,
   setCellContentAt,
   setCellOverrideAt,
+  setCellSpanAt,
   setGridColor,
   setPaletteColor,
+  setStyleWrap,
   updateColumnLabel,
   updateFixedCell,
   updateFixedRowHideWhen,
@@ -694,3 +696,73 @@ describe('setCellContentAt/setCellOverrideAt/removeCellAt: despacho por direcci�
 function defaultAsideCellFor(): Cell {
   return defaultAsideCell(minimalCardDefinition())
 }
+
+// ── setCellSpanAt / setStyleWrap (§10 caso 2(a) y caso 5, commit 13) ───────
+
+describe('setCellSpanAt', () => {
+  it('cambia el span de fixed-cell/totals-aside/group-aside', () => {
+    const base = minimalCardDefinition({
+      header: [{ id: 'h', cells: [textCell('hola', ['label', 'value'])] }],
+      groups: [makeGroup('a', [])],
+      totals: { rows: [], aside: [defaultAsideCellFor()] },
+    })
+    const withGroupAside = addGroupAsideCell(base, 'a', defaultAsideCellFor())
+
+    expect(
+      setCellSpanAt(
+        base,
+        { kind: 'fixed-cell', section: 'header', rowId: 'h', index: 0 },
+        'all',
+      ).header[0]!.cells[0]!.span,
+    ).toBe('all')
+
+    expect(
+      setCellSpanAt(base, { kind: 'totals-aside', index: 0 }, [
+        'label',
+        'label',
+      ]).totals.aside[0]!.span,
+    ).toEqual(['label', 'label'])
+
+    expect(
+      setCellSpanAt(
+        withGroupAside,
+        { kind: 'group-aside', groupId: 'a', index: 0 },
+        ['value', 'value'],
+      ).groups[0]!.aside[0]!.span,
+    ).toEqual(['value', 'value'])
+  })
+
+  it('no hace nada en una dirección que no es de celda con span propio (item-cell, card)', () => {
+    const base = minimalCardDefinition({
+      groups: [makeGroup('a', [blankItemRow('r1', ['label'])])],
+    })
+    expect(
+      setCellSpanAt(
+        base,
+        { kind: 'item-cell', groupId: 'a', rowId: 'r1', columnId: 'label' },
+        'all',
+      ),
+    ).toBe(base)
+    expect(setCellSpanAt(base, { kind: 'card' }, 'all')).toBe(base)
+  })
+})
+
+describe('setStyleWrap', () => {
+  it('fija wrap en true/false, y lo BORRA (no lo deja en undefined explícito) con undefined', () => {
+    const base = minimalCardDefinition()
+
+    const wrapping = setStyleWrap(base, 'body', true)
+    expect(wrapping.styles.body!.wrap).toBe(true)
+
+    const notWrapping = setStyleWrap(wrapping, 'body', false)
+    expect(notWrapping.styles.body!.wrap).toBe(false)
+
+    const unset = setStyleWrap(notWrapping, 'body', undefined)
+    expect(unset.styles.body).not.toHaveProperty('wrap')
+  })
+
+  it('no hace nada si el rol no existe', () => {
+    const base = minimalCardDefinition()
+    expect(setStyleWrap(base, 'no-existe', true)).toBe(base)
+  })
+})

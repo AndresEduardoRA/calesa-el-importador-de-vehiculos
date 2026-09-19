@@ -199,6 +199,58 @@ function emptyGroupDiagnostics(
     })
 }
 
+/** Caso 2a de §10: una celda con `span` que nombra una columna que ya no
+ *  existe — pasa al quitar una columna, que a propósito no arregla spans
+ *  (`columns.ts:9-12`). El renderer la degrada a `colSpan: 1` y corre a las
+ *  demás (`grid.ts:22-24`); `validateCardDefinition` YA lo marca como error
+ *  de cobertura (`checkRowCoverage`), pero como texto sin dirección — ésta
+ *  es la misma detección, con la dirección que la capa (`CanvasOverlay`) y
+ *  el inspector necesitan para marcar y explicar la celda puntual. */
+function danglingSpanDiagnostics(
+  definition: QuoteCardDefinition,
+): EditorDiagnostic[] {
+  const columnIds = new Set(definition.columns.map((c) => c.id))
+  const out: EditorDiagnostic[] = []
+
+  function checkSpan(address: NodeAddress, span: [string, string] | 'all') {
+    if (span === 'all') {
+      return
+    }
+    const missing = [...new Set(span)].filter((id) => !columnIds.has(id))
+    if (missing.length === 0) {
+      return
+    }
+    const label = missing.map((id) => `«${id}»`).join(' y ')
+    out.push({
+      id: `dangling-span:${addressKey(address)}`,
+      address,
+      severity: 'error',
+      message: `Apunta a ${label}, que ya no existe.`,
+    })
+  }
+
+  const sections: FixedSection[] = ['header', 'totals', 'footer']
+  for (const section of sections) {
+    for (const row of fixedSectionRows(definition, section)) {
+      row.cells.forEach((cell, index) => {
+        checkSpan(
+          { kind: 'fixed-cell', section, rowId: row.id, index },
+          cell.span,
+        )
+      })
+    }
+  }
+  definition.totals.aside.forEach((cell, index) => {
+    checkSpan({ kind: 'totals-aside', index }, cell.span)
+  })
+  for (const group of definition.groups) {
+    group.aside.forEach((cell, index) => {
+      checkSpan({ kind: 'group-aside', groupId: group.id, index }, cell.span)
+    })
+  }
+  return out
+}
+
 /** Caso 2c de §10: una fila de ítem con contenido para una columna que ya no
  *  existe. El renderer la salta (`quote-card.tsx:166`) y el validador no la
  *  ve (arma la cobertura DESDE las columnas actuales). */
@@ -360,6 +412,7 @@ export function diagnoseCardDefinition(
   return [
     ...noRowsDiagnostics(definition),
     ...emptyGroupDiagnostics(definition),
+    ...danglingSpanDiagnostics(definition),
     ...orphanItemCellDiagnostics(definition),
     ...unknownKindDiagnostics(definition),
     ...duplicateIdDiagnostics(definition),
