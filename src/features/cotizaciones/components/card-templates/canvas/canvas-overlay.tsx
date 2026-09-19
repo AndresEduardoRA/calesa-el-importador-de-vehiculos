@@ -1,0 +1,79 @@
+'use client'
+
+import {
+  addressesEqual,
+  addressKey,
+  type NodeAddress,
+} from '@/features/cotizaciones/lib/card-templates/address'
+import type { MatchedRow } from '@/features/cotizaciones/lib/card-templates/layout'
+
+export interface OverlayRect {
+  address: NodeAddress
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/** Un rectángulo por celda apareada (decisión 1 del plan): la capa nunca
+ *  toca la `<table>`, sólo dibuja encima con las medidas que le pasó
+ *  `matchLayoutToTable`. */
+export function rectsFromMatchedRows(matched: MatchedRow[]): OverlayRect[] {
+  const rects: OverlayRect[] = []
+  for (const row of matched) {
+    for (const cell of row.cells) {
+      rects.push({
+        address: cell.address,
+        left: cell.element.offsetLeft,
+        top: cell.element.offsetTop,
+        width: cell.element.offsetWidth,
+        height: cell.element.offsetHeight,
+      })
+    }
+  }
+  return rects
+}
+
+/**
+ * Hermana de la `<table>`, `position: absolute` (§4.a) — nunca le agrega un
+ * atributo o una clase a un `<td>`. Cada rectángulo es un botón invisible
+ * salvo cuando está seleccionado o en hover; el anillo de selección usa
+ * `--color-copper`/`--color-white` a propósito (tiene que verse sobre
+ * cualquier color de la paleta de la tarjeta, que es dato).
+ */
+export function CanvasOverlay({
+  rects,
+  selection,
+  onSelect,
+}: {
+  rects: OverlayRect[]
+  selection: NodeAddress
+  onSelect: (address: NodeAddress) => void
+}) {
+  return (
+    <div className="pointer-events-none absolute inset-0" aria-hidden>
+      {rects.map((rect) => {
+        const isSelected = addressesEqual(rect.address, selection)
+        return (
+          <button
+            key={addressKey(rect.address)}
+            type="button"
+            tabIndex={-1}
+            onClick={() => onSelect(rect.address)}
+            className={
+              isSelected
+                ? 'pointer-events-auto absolute rounded-[2px] ring-2 ring-(--color-copper) ring-offset-1 ring-offset-(--color-white)'
+                : 'pointer-events-auto absolute rounded-[2px] hover:bg-(--color-copper-soft)'
+            }
+            style={{
+              left: rect.left,
+              top: rect.top,
+              width: rect.width,
+              height: rect.height,
+            }}
+          />
+        )
+      })}
+    </div>
+  )
+}

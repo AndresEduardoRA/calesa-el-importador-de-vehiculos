@@ -1,0 +1,183 @@
+'use client'
+
+import { useLayoutEffect, useRef, useState } from 'react'
+import { QuoteCard } from '@/features/cotizaciones/components/quote-card-template'
+import {
+  layoutOf,
+  matchLayoutToTable,
+  type MatchedRow,
+} from '@/features/cotizaciones/lib/card-templates/layout'
+import type { NodeAddress } from '@/features/cotizaciones/lib/card-templates/address'
+import type {
+  CardContext,
+  QuoteCardDefinition,
+} from '@/features/share/quote-card-definition'
+import { CanvasOverlay, rectsFromMatchedRows } from './canvas-overlay'
+import { ColumnRuler } from './column-ruler'
+import { RowGutter, type RowRect } from './row-gutter'
+
+export type CanvasScale = 'fit' | 100
+
+/** 28px de barra + 22px de ⠿, como el mockup (`:508`, `:850`). */
+const GUTTER_WIDTH = 50
+const RULER_HEIGHT = 24
+
+/**
+ * El lienzo (docs/rediseno/plantillas-tarjeta-plan.md §4.a): el `QuoteCard`
+ * de siempre — mismo componente, mismas props que `card-template-preview.tsx`
+ * y que el export — con la capa de selección, la regla de columnas y el
+ * gutter de filas montados encima. `git diff --exit-code` sobre
+ * `components/quote-card-template/` se mantiene vacío: acá sólo se IMPORTA y
+ * se LEE su salida, nunca se lo toca.
+ *
+ * Escala "Ajustar"/100%: la tarjeta escalada es la MISMA `<table>`; a 100%
+ * es píxel a píxel la fuente del PNG. `offsetLeft/Top/Width/Height` no los
+ * afecta el `transform: scale`, así que la capa se calcula en coordenadas SIN
+ * escalar y se escala junto con la tabla porque comparten el mismo
+ * contenedor transformado.
+ */
+export function CardCanvas({
+  definition,
+  context,
+  logoUrl,
+  selection,
+  onSelect,
+  scale,
+  onMeasuredHeight,
+}: {
+  definition: QuoteCardDefinition
+  context: CardContext
+  logoUrl?: string | null
+  selection: NodeAddress
+  onSelect: (address: NodeAddress) => void
+  scale: CanvasScale
+  onMeasuredHeight?: (height: number) => void
+}) {
+  const mesaRef = useRef<HTMLDivElement>(null)
+  const tableHostRef = useRef<HTMLDivElement>(null)
+  const [matched, setMatched] = useState<MatchedRow[] | null>(null)
+  const [mismatch, setMismatch] = useState(false)
+  const [rowRects, setRowRects] = useState<RowRect[]>([])
+  const [cardHeight, setCardHeight] = useState(0)
+  const [fitFactor, setFitFactor] = useState(1)
+  const factor = scale === 100 ? 1 : fitFactor
+
+  useLayoutEffect(() => {
+    const host = tableHostRef.current
+    const table = host?.querySelector('table')
+    if (!table) {
+      return
+    }
+
+    function recompute() {
+      const nextLayout = layoutOf(definition, context)
+      const result = matchLayoutToTable(nextLayout, table!)
+      setMatched(result)
+      setMismatch(result === null)
+      setCardHeight(table!.offsetHeight)
+      onMeasuredHeight?.(table!.offsetHeight)
+      setRowRects(
+        nextLayout.rows.map((row, i) => {
+          const tr = table!.rows[i]
+          return {
+            address: row.address,
+            top: tr?.offsetTop ?? 0,
+            height: tr?.offsetHeight ?? 0,
+          }
+        }),
+      )
+    }
+
+    recompute()
+    // El logo carga async y cambia el alto de su fila (§4.a).
+    const observer = new ResizeObserver(recompute)
+    observer.observe(table)
+    return () => observer.disconnect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `context`/`definition` se comparan por referencia; el ResizeObserver ya recalcula ante cualquier cambio de layout real
+  }, [definition, context, logoUrl])
+
+  useLayoutEffect(() => {
+    const mesa = mesaRef.current
+    if (!mesa || scale !== 'fit') {
+      return
+    }
+    function recomputeFit() {
+      const available = mesa!.clientWidth - GUTTER_WIDTH
+      setFitFactor(
+        available > 0 ? Math.min(1, available / definition.width) : 1,
+      )
+    }
+    recomputeFit()
+    const observer = new ResizeObserver(recomputeFit)
+    observer.observe(mesa)
+    return () => observer.disconnect()
+  }, [scale, definition.width])
+
+  const rects = matched ? rectsFromMatchedRows(matched) : []
+  const totalWidth = GUTTER_WIDTH + definition.width
+  const totalHeight = RULER_HEIGHT + cardHeight
+
+  return (
+    <div
+      ref={mesaRef}
+      className="overflow-auto rounded-lg bg-(--color-paper-dim) p-6"
+    >
+      <div
+        style={{
+          width: totalWidth * factor,
+          height: totalHeight * factor || undefined,
+        }}
+      >
+        <div
+          className="relative"
+          style={{
+            width: totalWidth,
+            transform: `scale(${factor})`,
+            transformOrigin: 'top left',
+          }}
+        >
+          <div style={{ marginLeft: GUTTER_WIDTH }}>
+            <ColumnRuler
+              columns={definition.columns}
+              selection={selection}
+              onSelect={onSelect}
+            />
+          </div>
+          <div
+            className="absolute left-0"
+            style={{ top: RULER_HEIGHT, height: cardHeight }}
+          >
+            <RowGutter
+              rows={rowRects}
+              selection={selection}
+              onSelect={onSelect}
+            />
+          </div>
+          <div
+            ref={tableHostRef}
+            className="relative inline-block"
+            style={{ marginLeft: GUTTER_WIDTH, marginTop: RULER_HEIGHT }}
+          >
+            <QuoteCard
+              definition={definition}
+              context={context}
+              logoUrl={logoUrl}
+            />
+            {matched && (
+              <CanvasOverlay
+                rects={rects}
+                selection={selection}
+                onSelect={onSelect}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+      {mismatch && (
+        <p className="mt-3 max-w-md text-xs text-(--color-rust-ink)">
+          No pude ubicar las celdas de esta tarjeta; editala desde el resumen.
+        </p>
+      )}
+    </div>
+  )
+}
