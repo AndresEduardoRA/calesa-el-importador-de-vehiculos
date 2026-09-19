@@ -2,16 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Loader2, Wand2 } from 'lucide-react'
-import { Field, PageHeader } from '@/components/ui/ui'
 import { useConfirm } from '@/components/ui/use-confirm'
 import {
   createWebArticle,
   updateWebArticle,
 } from '@/features/configuracion/actions/web-articles-actions'
-import { computeReadingMinutes } from '@/features/configuracion/lib/web-articles-validation'
+import {
+  computeReadingMinutes,
+  countWords,
+} from '@/features/configuracion/lib/web-articles-validation'
 import { slugifyTitle } from '@/features/configuracion/lib/web-articles-slug'
 import {
   resolveWebArticleBodyImages,
@@ -23,6 +23,12 @@ import type {
   CategoryOption,
 } from '@/features/configuracion/queries/web-articles'
 import type { WebArticle } from '@/types/database'
+import {
+  ArticleCanvas,
+  EditorHeader,
+  EditorStatusBar,
+  SettingsPanel,
+} from './article-editor'
 
 export const GUIAS_LIST_HREF = '/configuracion/sitio-web/guias'
 
@@ -37,7 +43,7 @@ const ArticleBodyEditor = dynamic(
   },
 )
 
-type CoverItem =
+export type CoverItem =
   | { kind: 'existing'; url: string }
   | { kind: 'new'; file: File; preview: string }
 
@@ -52,10 +58,10 @@ interface ArticleFormProps {
 }
 
 /**
- * Alta/edición de una guía, como página propia
- * (`/configuracion/sitio-web/guias/nueva` y `.../[id]/editar`) — reemplaza a
- * `article-form-modal.tsx`, retirado. El editor visual necesita su propio
- * espacio (títulos, tabla) y el gate de admin/owner de una guía FINAL-ish
+ * Alta/edición de una guía, a pantalla completa
+ * (`/configuracion/sitio-web/guias/nueva` y `.../[id]/editar`, dentro del
+ * route group `(editor)`). El editor visual necesita su propio espacio
+ * (títulos, tabla) y el gate de admin/owner de una guía FINAL-ish
  * (publicada) tiene que resolverse antes de renderizar, mismo criterio que
  * `/cotizaciones/[id]/editar`.
  *
@@ -166,6 +172,7 @@ function ArticleFormFields({
     return categoryOptions
   }, [article, categoryOptions, categoriesById])
 
+  const wordCount = useMemo(() => countWords(bodyText), [bodyText])
   const estimatedMinutes = useMemo(
     () => computeReadingMinutes(bodyText),
     [bodyText],
@@ -287,262 +294,103 @@ function ArticleFormFields({
   }
 
   return (
-    <div className="section space-y-6">
-      <PageHeader
-        kicker="Guías"
-        title={article ? 'Editar guía' : 'Nueva guía'}
-        action={
-          <button
-            type="button"
-            onClick={handleLeave}
-            className="btn btn-secondary btn-sm"
+    <>
+      <form
+        onSubmit={onSubmit}
+        className="flex h-dvh flex-col bg-(--color-paper)"
+      >
+        <EditorHeader title={title} saving={saving} onLeave={handleLeave} />
+
+        {error && (
+          <p
+            role="alert"
+            className="shrink-0 border-b border-(--color-line) bg-(--color-surface-2) px-4 py-2 text-sm text-(--color-rust)"
           >
-            <ArrowLeft size={14} /> Volver
-          </button>
-        }
-      />
-
-      <form onSubmit={onSubmit} className="card space-y-4 p-6">
-        <Field label="Título">
-          <input
-            className="input"
-            value={title}
-            onChange={(e) => {
-              touch()
-              setTitle(e.target.value)
-            }}
-            disabled={saving}
-            required
-          />
-        </Field>
-
-        <Field
-          label="Portada"
-          hint="16:9, se comprime automáticamente. El sitio la recorta igual que se ve acá."
-        >
-          <div className="flex items-start gap-3">
-            <div className="aspect-video w-48 flex-none overflow-hidden rounded-lg border border-(--color-line) bg-(--color-paper)">
-              {coverItem ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={
-                    coverItem.kind === 'new' ? coverItem.preview : coverItem.url
-                  }
-                  alt=""
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-xs text-(--color-ink-faint)">
-                  Sin portada
-                </div>
-              )}
-            </div>
-            <div className="flex flex-col items-start gap-2">
-              <label className="btn btn-ghost btn-sm w-fit cursor-pointer">
-                {coverItem ? 'Reemplazar' : 'Subir imagen'}
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={onPickCover}
-                  disabled={saving}
-                />
-              </label>
-              {coverItem && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm w-fit"
-                  onClick={onRemoveCover}
-                  disabled={saving}
-                >
-                  Quitar
-                </button>
-              )}
-              {coverError && (
-                <span className="text-xs text-(--color-rust)">
-                  {coverError}
-                </span>
-              )}
-            </div>
-          </div>
-        </Field>
-
-        <Field
-          label="Slug"
-          hint={
-            slugLocked
-              ? 'Ya se publicó alguna vez: no se puede cambiar, cambiarlo rompería su URL.'
-              : '/guias/<slug> — minúsculas, números y guiones simples.'
-          }
-        >
-          <div className="flex gap-2">
-            <input
-              className="input"
-              value={slug}
-              onChange={(e) => {
-                touch()
-                setSlug(e.target.value)
-              }}
-              disabled={saving || slugLocked}
-              required
-            />
-            {!slugLocked && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm flex-none"
-                onClick={() => {
-                  touch()
-                  setSlug(slugifyTitle(title))
-                }}
-                disabled={saving || title.trim() === ''}
-                title="Sugerir desde el título"
-              >
-                <Wand2 size={14} />
-              </button>
-            )}
-          </div>
-        </Field>
-
-        <Field label="Categoría">
-          <select
-            className="select"
-            value={categoryId}
-            onChange={(e) => {
-              touch()
-              setCategoryId(e.target.value)
-            }}
-            disabled={saving}
-            required
-          >
-            {effectiveCategoryOptions.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-
-        <Field
-          label="Firma (autor)"
-          hint="Opcional. Quien se elija acá aparece con su nombre y foto al pie de la guía, en el sitio público."
-        >
-          <select
-            className="select"
-            value={authorId}
-            onChange={(e) => {
-              touch()
-              setAuthorId(e.target.value)
-            }}
-            disabled={saving}
-          >
-            <option value="">Sin autor</option>
-            {effectiveAuthorOptions.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.full_name}
-              </option>
-            ))}
-          </select>
-          {authorOptions.length === 0 && (
-            <p className="mt-1 text-xs text-(--color-ink-faint)">
-              Nadie tiene el perfil público activado todavía, así que no hay
-              nadie para elegir acá.{' '}
-              <Link href="/configuracion/equipo" className="underline">
-                Activalo desde Equipo
-              </Link>{' '}
-              → abrí a la persona → «Perfil público del sitio».
-            </p>
-          )}
-        </Field>
-
-        <Field label="Bajada (excerpt)" hint="Opcional.">
-          <textarea
-            className="input"
-            rows={2}
-            value={excerpt}
-            onChange={(e) => {
-              touch()
-              setExcerpt(e.target.value)
-            }}
-            disabled={saving}
-          />
-        </Field>
-
-        <div>
-          <label className="label mb-1.5">Cuerpo</label>
-          <ArticleBodyEditor
-            value={bodyHtml}
-            onChange={(html) => {
-              touch()
-              setBodyHtml(html)
-            }}
-            onTextChange={setBodyText}
-            onRegisterPendingImage={(blobUrl, file) => {
-              pendingBodyImagesRef.current.set(blobUrl, file)
-            }}
-            placeholder="Escribí la guía…"
-            ariaLabel="Cuerpo de la guía"
-          />
-          <p className="mt-1 text-xs text-(--color-ink-faint)">
-            ≈ {estimatedMinutes} min de lectura estimados (se recalcula al
-            guardar, no se tipea).
+            {error}
           </p>
-        </div>
+        )}
 
-        <Field
-          label="SEO — título"
-          hint="Opcional. Si queda vacío, el sitio usa el título de la guía."
-        >
-          <input
-            className="input"
-            value={seoTitle}
-            onChange={(e) => {
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+          <div className="flex min-w-0 flex-1 flex-col lg:overflow-y-auto">
+            <ArticleCanvas
+              title={title}
+              onTitleChange={(value) => {
+                touch()
+                setTitle(value)
+              }}
+              excerpt={excerpt}
+              onExcerptChange={(value) => {
+                touch()
+                setExcerpt(value)
+              }}
+              saving={saving}
+            >
+              <ArticleBodyEditor
+                value={bodyHtml}
+                onChange={(html) => {
+                  touch()
+                  setBodyHtml(html)
+                }}
+                onTextChange={setBodyText}
+                onRegisterPendingImage={(blobUrl, file) => {
+                  pendingBodyImagesRef.current.set(blobUrl, file)
+                }}
+                placeholder="Escribí la guía…"
+                ariaLabel="Cuerpo de la guía"
+              />
+            </ArticleCanvas>
+            <EditorStatusBar
+              wordCount={wordCount}
+              minutes={estimatedMinutes}
+              slug={slug}
+            />
+          </div>
+
+          <SettingsPanel
+            saving={saving}
+            coverItem={coverItem}
+            coverError={coverError}
+            onPickCover={onPickCover}
+            onRemoveCover={onRemoveCover}
+            slug={slug}
+            slugLocked={slugLocked}
+            onSlugChange={(value) => {
               touch()
-              setSeoTitle(e.target.value)
+              setSlug(value)
             }}
-            disabled={saving}
-          />
-        </Field>
-
-        <Field
-          label="SEO — descripción"
-          hint="Opcional. Si queda vacía, el sitio usa la bajada."
-        >
-          <textarea
-            className="input"
-            rows={2}
-            value={seoDescription}
-            onChange={(e) => {
+            onSuggestSlug={() => {
               touch()
-              setSeoDescription(e.target.value)
+              setSlug(slugifyTitle(title))
             }}
-            disabled={saving}
+            canSuggestSlug={title.trim() !== ''}
+            categoryId={categoryId}
+            categoryOptions={effectiveCategoryOptions}
+            onCategoryChange={(value) => {
+              touch()
+              setCategoryId(value)
+            }}
+            authorId={authorId}
+            authorOptions={effectiveAuthorOptions}
+            hasAnyAuthorOption={authorOptions.length > 0}
+            onAuthorChange={(value) => {
+              touch()
+              setAuthorId(value)
+            }}
+            seoTitle={seoTitle}
+            onSeoTitleChange={(value) => {
+              touch()
+              setSeoTitle(value)
+            }}
+            seoDescription={seoDescription}
+            onSeoDescriptionChange={(value) => {
+              touch()
+              setSeoDescription(value)
+            }}
           />
-        </Field>
-
-        <div className="flex items-center gap-3 border-t border-(--color-line) pt-4">
-          <button
-            type="submit"
-            className="btn btn-copper btn-sm"
-            disabled={saving}
-          >
-            {saving && <Loader2 size={14} className="animate-spin" />}
-            Guardar
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={handleLeave}
-            disabled={saving}
-          >
-            Cancelar
-          </button>
-          {error && (
-            <span className="text-sm text-(--color-rust)">{error}</span>
-          )}
         </div>
       </form>
 
       {dialog}
-    </div>
+    </>
   )
 }
