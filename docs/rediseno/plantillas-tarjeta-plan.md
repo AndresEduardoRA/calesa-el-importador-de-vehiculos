@@ -1,698 +1,1149 @@
-# Plan de implementación — Configuración › Cotización › Plantillas de la tarjeta: manipulación directa
+# Plan de implementación — Configuración › Cotización › Plantillas de la tarjeta: edición directa sobre la tarjeta
 
-Reconocimiento contra `docs/plantillas-cotizacion.md` (1451 líneas, el diseño
-del modelo vigente — sobre todo §3, el esquema del jsonb `definition`, ya
-**implementado**: ver §1) y el mockup `docs/rediseno/Plantillastarjeta.dc.html`
-(1127 líneas: markup `:1-401`, script `:402-1125`), con `card-defs.js` (406
-líneas) de datos de muestra. **No se escribió nada en `src/`**: esto es el
-plan, con ruta y línea. Mismo método que `docs/rediseno/guias-plan.md`,
-`contactos-plan.md` y `puertos-plan.md`.
+Reconocimiento contra el repo del mockup `docs/rediseno/Plantillastarjeta.dc.html`
+(1127 líneas: markup `:29-399`, script `:403-1123`) y de sus datos de muestra,
+`docs/rediseno/card-defs.js` (406 líneas). **No se escribió nada en `src/`**:
+esto es el plan, con ruta y línea. Mismo método que `guias-plan.md`.
 
-El mockup es un dibujo del destino, no una instrucción de implementación. Su
-script (`Component extends DCLogic`, `:403-1123`) simula todo en JS de
-demo — `build()` (`:501-634`) rearma la grilla a mano, `node()`/`select()`
-(`:636-664`) resuelven la selección sobre un clon de `card-defs.js` — porque
-el mockup no tiene acceso al esquema real ni al renderer real. La
-implementación **no copia esa simulación**: reusa el renderer, el validador y
-la lógica de dominio que ya existen y que se detallan en §1 y §2.
+El mockup es un dibujo del destino, no una instrucción de implementación. La
+diferencia más grande con lo que se va a construir es ésta: **el mockup dibuja
+su propia tarjeta** con una grilla CSS de `<div>` (`cellBox` `:483-498`,
+`build()` `:501-634`, `grid-template-columns` `:850-851`), con su propio
+`line-height` por defecto (`:492`) y su propio manejo de `wrap` (`:496`). La
+implementación **no**: el lienzo monta el `QuoteCard` real, el mismo que
+rasteriza el PNG que recibe el cliente (§4.a). Donde el lienzo y el mockup se
+vean distintos, el lienzo va a estar mostrando la verdad.
 
-**Qué rediseña, y por qué es más que un restyle.** Hoy el editor son ocho
-paneles de formulario en
-`src/features/cotizaciones/components/card-templates/` (13 archivos, 2558
-líneas), orquestados por `card-template-editor.tsx:32-100` en este orden fijo:
-columnas → encabezado → grupos de pago → totales → pie → paleta. El mockup
-propone manipulación directa sobre la tarjeta misma — clic para seleccionar,
-doble clic para escribir encima, clic derecho para el menú, arrastrar «⠿»
-para reordenar, arrastrar el borde de columna para el ancho — con un
-inspector contextual que muestra sólo lo del elemento seleccionado. Cambia
-**cómo se edita**, no cómo se ve ni qué se puede expresar: el jsonb
-`definition` no cambia (§2). La alternativa de sólo reestilizar los ocho
-paneles ya la descartó quien encargó este frente.
+**Qué se rediseña**: la página
+`src/app/(dashboard)/configuracion/cotizacion/plantillas/page.tsx` (80 líneas)
+y `src/features/cotizaciones/components/card-templates/` (14 archivos, 2558
+líneas). Hoy la pantalla apila ocho paneles de formulario
+(`card-template-editor.tsx:33-99`, detalle en §3.a) debajo de una vista previa
+de solo lectura (`card-templates-admin.tsx:314-322`). El rediseño cambia
+**cómo se edita**: se selecciona sobre la tarjeta y un inspector muestra sólo lo
+de ese elemento. **No** cambia qué se puede editar (§11), ni el esquema, ni el
+render.
 
-**Bordes.** `index.ts:1` es el único archivo de la carpeta que se importa
-desde afuera (`export { CardTemplatesAdmin } from './card-templates-admin'`),
-y lo consume un solo sitio:
-`src/app/(dashboard)/configuracion/cotizacion/plantillas/page.tsx:65-77`. Los
-otros 12 archivos son implementación interna, libres de reestructurar. El
-riesgo real no está en los bordes de la feature — está en no romper el
-contrato con la capa de datos (§1) mientras se reconstruye todo lo de adentro.
+**Bordes**: `components/card-templates/` lo importa sólo esa página, por el
+barrel (`card-templates/index.ts:1`). El resto del sistema consume la
+definición por otro camino (§2), que este frente no toca.
 
-> **Antes de empezar: el estado de `docs/rediseno/`.** `git status --short
-docs/rediseno/` muestra `support.js` modificado (el harness común a todos
-> los mockups `.dc.html`, no tocado por este frente) y sin trackear:
-> `Plantillastarjeta.dc.html`, `card-defs.js`, `img/logo-text.png` (el logo
-> que pinta el mockup en `:95`), `uploads/*.png` (capturas de pantalla del
-> autor, no referenciadas por el mockup) y `.thumbnail`. A diferencia del
-> frente de Guías, acá `TOKENS.md`, los planes anteriores y los demás mockups
-> **no** están borrados — el árbol está limpio salvo estos seis. El commit 0
-> (§8) trackea el mockup, `card-defs.js` y `img/logo-text.png`; `uploads/` y
-> `.thumbnail` quedan como están, por la misma razón que `contactos-plan.md`
-> no tocó archivos que no entendía que estuvieran ahí a propósito.
+> **Antes de empezar: el estado de `docs/rediseno/`.** (1) El mockup no se
+> llama `PlantillasTarjeta.dc.html` sino `Plantillastarjeta.dc.html` (t
+> minúscula) y está **sin trackear**, igual que `card-defs.js` (que el mockup
+> carga en `:26`), `img/logo-text.png` (que carga en `:95`; no es el mismo
+> archivo que `assets/logo-text.png`: sha256 distinto), `uploads/` (13
+> capturas de pantalla de la app de hoy) y `.thumbnail` (una miniatura WebP).
+> (2) `support.js` figura modificado: el diff es el runtime regenerado sin
+> formatear contra la versión que prettier dejó en `HEAD`. Estaban así al
+> abrir la sesión y no toqué ninguno (decisión 10). Este plan cita las líneas
+> del mockup con el nombre que tiene hoy; renombrarlo no cambia ninguna.
 
 ---
 
 ## 0. Lo que no puedo decidir solo
 
-1. **¿Se promueve `useFlowDragGroup` a un hook compartido, o se duplica su
-   patrón dentro de `cotizaciones`?** Es el mejor precedente del repo para
-   "arrastrar para reordenar, con teclado y sin librería":
-   `src/features/configuracion/components/flujos/use-flow-drag-group.ts`
-   (176 líneas) resuelve mouse+touch (`usePointerGesture`, `@/hooks/
-use-pointer-gesture.ts`, sin dependencia nueva), teclado (flecha
-   arriba/abajo mueve un lugar, Home/End a los extremos, `:124-153`), reorden
-   a **cualquier posición** (no sólo un paso, `hitTestRow` + `splice`,
-   `:73-85`, `:97-111`) y anuncio de accesibilidad (`announceMove`,
-   `:58-65`, consumido con `aria-live="polite"` en
-   `flow-list.tsx:163-165`). Es genérico de verdad — no importa nada de
-   `configuracion` salvo el hook ya compartido de `@/hooks/` — salvo por un
-   detalle: su restricción de tipo es `T extends {id: string; name:
-string}` (`:41`) y la usa sólo para el anuncio (`item.name`, `:59-63`);
-   las filas de ítem de una plantilla (`ItemRow`, `quote-card-definition.ts:
-219-224`) no tienen `name`. **Pregunta**: ¿se mueve el archivo a `src/hooks/
-use-drag-reorder.ts` generalizando `name` a un `getLabel: (item) =>
-string` que le pasa cada consumidor (cambio de una línea en
-   `flow-list.tsx`, cero cambio de comportamiento ahí), o se copia el patrón
-   dentro de `cotizaciones/lib/card-templates/` para no tocar `configuracion`?
-   **Mi recomendación**: promoverlo. No es el caso de
-   `MAX_FILE_BYTES`/`ALLOWED_MIME_TYPES` que `CLAUDE.md` cita como ejemplo de
-   "mejor duplicar" (un puñado de líneas triviales): acá son 176 líneas con
-   mouse+touch+teclado+aria-live ya verificadas, y `src/hooks/` es
-   exactamente el lugar que `CLAUDE.md` reserva para "hooks genéricos
-   compartidos".
+Cada punto trae mi recomendación. Los que están marcados como hallazgo no son
+de este frente, pero cambian lo que significa «no cambia».
 
-2. **¿El guardado de un borrador reinicia la pila de deshacer, o el
-   historial sigue cruzando el punto de guardado?** No hay precedente de
-   deshacer/rehacer en `cotizaciones` ni en `formulas` (verificado,
-   `grep -rniE "undo|redo|useReducer" src/features/cotizaciones/components/
-{card-templates,formulas}` no da nada); el único precedente del repo es
-   `src/features/share/editor/hooks/use-editor-doc.ts` (`{past, present,
-future}`, `useReducer`, `HISTORY_LIMIT = 50`). Ahí el documento nunca se
-   reemplaza por una resincronización de servidor a mitad de sesión. Acá sí:
-   `card-templates-admin.tsx:81-91` resincroniza `definition` con
-   `baseDefinition` cada vez que cambia una `signature` (`` `${active}:
-${draftRow?.id ?? 'none'}:${JSON.stringify(baseDefinition)}` ``, `:85`),
-   y un "Guardar borrador" exitoso llama `router.refresh()` (`run()`,
-   `:131-143`) — lo que cambia esa `signature`. Si el historial de deshacer
-   sigue vivo después, apretar Ctrl+Z tras guardar podría "deshacer" hacia un
-   estado que ya no es el que hay en el servidor. **Pregunta**: ¿guardar
-   reinicia el historial (Ctrl+Z después de guardar no hace nada, "guardar es
-   un punto de control") o el historial sobrevive (Ctrl+Z después de guardar
-   vuelve al estado de antes de guardar, y un segundo "Guardar borrador"
-   reescribe el servidor con eso)? **Mi recomendación**: reiniciar. Es el
-   modelo mental de "guardar = checkpoint" que ya usan Google Docs/Figma para
-   autoguardado, evita la sorpresa de deshacer "a través" de una escritura a
-   servidor, y es más simple de implementar (basta con inicializar el
-   `useReducer` del historial con `key={signature}` para que React lo
-   remonte en cada resincronización, sin lógica de reset a mano).
+1. **Cómo sabe el lienzo qué celda es qué.** El `QuoteCard` emite
+   `<td>` sin ninguna marca (`quote-card.tsx:107-109`, `:182-190`): no hay forma
+   de saber, desde el DOM, qué nodo de la definición pintó cada celda.
+   (a) **Capa encima + modelo de layout**: una función pura
+   `layoutOf(definition, context)` recorre la definición en el mismo orden que
+   el renderer (`quote-card.tsx:300-318`), reusando **sus** helpers
+   (`shouldHideRow`, `hide-rules.ts:17-25`; `resolveColSpan`, `grid.ts:12-26`),
+   y devuelve fila por fila qué nodo va en cada `<td>`. La capa lee los
+   rectángulos de `table.rows[r].cells[c]` y los aparea con esa lista. El
+   renderer no se toca. El riesgo es que el orden de recorrido quede duplicado;
+   lo ata un test contra los 61 fixtures del golden (§14, commit 3) y un control
+   en tiempo de ejecución (si los conteos no coinciden, la capa se apaga y lo
+   dice). (b) **Prop opcional en `QuoteCard`** (`annotate?: (dirección) =>
+atributos`) que agrega `data-*` a cada `<td>` sólo cuando la pasa el editor;
+   el golden no cambia porque el export no la pasa, pero es tocar el componente
+   que dibuja cada PNG que se manda. **Recomendación: (a).** Con (a),
+   `git diff --exit-code` sobre `components/quote-card-template/` queda vacío
+   durante todo el frente, que es la demostración más fuerte posible de que el
+   editor y el export dibujan igual. `layoutOf` hace falta de todas formas para
+   la navegación con flechas (§6).
 
-3. **Modelo de teclado: ¿navegación 2D de grilla desde cero, o extender el
-   patrón ya probado de una dimensión?** No hay ningún precedente de
-   `role="grid"`/`role="gridcell"` ni de flechas moviendo el foco entre
-   celdas de una tabla en todo el repo (verificado,
-   `grep -rn 'role="grid"' src` vacío). Construirlo bien —foco 2D,
-   `aria-rowindex`/`aria-colindex`, wrap de fila, Home/End por fila y por
-   grilla entera— es trabajo nuevo con su propio testeo de accesibilidad.
-   **Pregunta**: ¿el editor nuevo construye esa navegación 2D, o cada celda
-   seleccionable es un elemento con `tabIndex={0}` en el orden natural del
-   DOM (fila por fila, como ya lee la tarjeta un lector de pantalla) y el
-   único movimiento con flechas que existe es el de reordenar filas/grupos
-   (patrón del punto 1, ya con Home/End)? **Mi recomendación**: la segunda.
-   Tab/Shift+Tab en orden de lectura + Enter/Espacio para seleccionar + un
-   segundo Enter o F2 para editar (mismo par que abre con doble clic, §4.b)
-   cubre el requisito de "operable sin mouse" sin inventar semántica ARIA
-   nueva; si más adelante hace falta saltar directo de una columna a la de al
-   lado, se agrega como mejora, no como bloqueante de este frente.
+2. **«Ver filas ocultas».** El mockup redibuja la tarjeta con las filas ocultas
+   al 42 % de opacidad y una etiqueta «OCULTA» (`:575`, `:592`, `:106-108`).
+   Eso exige que el renderer emita filas que el export no emite, o sea otra
+   tarjeta. (a) **Franja debajo de la tarjeta**: «Ocultas con esta referencia
+   (3)», una entrada por fila oculta y por grupo sin filas, con el motivo
+   («`crane` vale 0») y clic para seleccionarla; la tarjeta sigue siendo
+   exactamente la del export. (b) **Modo estructura en el renderer**, con un
+   aviso de que en ese modo el lienzo no es el export. **Recomendación: (a).**
+   Con (b) el lienzo miente en uno de sus dos modos, y el botón que lo
+   activa queda a un clic de cualquier captura de pantalla.
 
-4. **Redimensionar columnas en teléfono: ¿arrastrar el borde a escala
-   reducida, o sólo el control numérico del inspector?** El mecanismo de
-   arrastre (`usePointerGesture`, nuevo hook `useColumnResize` de §4.e) sí
-   funciona con touch — no es una limitación técnica. Pero a 390 px el
-   lienzo se ve escaleado a un ~35-42 % (la misma fórmula del mockup,
-   `:812-814`: `Math.min(1, Math.max(0.42, (avail-20)/(d.width+54)))`), así
-   que un borde entre dos columnas de 70-90 px reales mide 25-35 px en
-   pantalla — un blanco de precisión que un dedo no acierta con margen.
-   **Pregunta**: ¿se conserva arrastrar el borde también en teléfono (mismo
-   código, sin rama especial) o se oculta el borde arrastrable por debajo de
-   `lg` y el único camino para cambiar un ancho es el `<input type="range">`
-   del inspector (que el mockup ya dibuja para escritorio, `:318`, y que
-   funciona igual de bien a cualquier tamaño)? **Mi recomendación**: ocultar
-   el arrastre de borde por debajo de `lg` (mismo corte que ya usa
-   `FilterShell`, `filter-shell.tsx:242`, citado por `guias-plan.md §7`) y
-   dejar sólo el control numérico — es el mismo affordance, sin la trampa de
-   una interacción que "casi" funciona con el dedo.
+3. **Guardado explícito o automático.** Hoy es explícito («Guardar borrador»,
+   `card-templates-admin.tsx:283-291`), como Guías. La manipulación directa
+   invita a autoguardar, pero acá tres cosas lo hacen mala idea:
+   `quote_card_template_save_draft` escribe una fila en `audit_logs` por cada
+   llamada (`20260917190000_…sql:419-425`); una definición con errores no se
+   puede guardar (la action la rechaza, `card-template-actions.ts:62-65`), y
+   agregar una columna deja huecos a propósito (`columns.ts:9-12`), así que el
+   autoguardado se trabaría en silencio justo en los estados intermedios de la
+   edición directa; y el borrador es **uno por origen, compartido**
+   (`qctv_one_draft_uq`, `:118`): autoguardar empuja trabajo a medias a lo que
+   otro admin ve y puede publicar. **Recomendación: explícito**, con lo que la
+   manipulación directa sí obliga: `Ctrl/⌘+S`, aviso de `beforeunload`, memoria
+   por origen al cambiar de pestaña (hoy se pierde, §7.a) y confirmación antes
+   de toda operación del servidor que reemplace el borrador. Detalle en §7.
 
-5. **El "⋯"/clic derecho: ¿dos puertas al mismo menú, o una sola?** El
-   mockup dispara el menú con clic derecho (`onContextMenu`, `:90`) sobre
-   cualquier celda que no sea un gutter de bloque. El clic derecho no existe
-   en touch, y en una app de gestión (no un editor tipo Photoshop) es un
-   affordance que la mayoría de los usuarios no prueba por su cuenta. El
-   precedente ya construido del repo (`ficha-header.tsx:95-102`) es un botón
-   visible («⋯», 44×44, `min-h-11` en los ítems `:111`, `:123`) con
-   `useClickOutside` (`use-click-outside.ts:52-60`, con `escape: true`).
-   **Pregunta**: ¿el «⋯» visible (que aparece junto al inspector en cuanto
-   algo está seleccionado) es la única puerta, con el clic derecho como
-   atajo adicional de escritorio que abre exactamente el mismo menú (nunca
-   una segunda implementación), o el clic derecho es la puerta principal y
-   en touch se sustituye por mantener presionado (sin precedente en el
-   repo — habría que construir la detección de long-press desde cero)?
-   **Mi recomendación**: el «⋯» visible como puerta principal (descubrible,
-   funciona igual con mouse/touch/teclado con Enter) y el clic derecho como
-   atajo de escritorio sobre el mismo handler — nunca long-press.
+4. **Dos pestañas sobre la misma plantilla.** Hoy la segunda pestaña que
+   guarda **pisa en silencio** a la primera: la RPC actualiza el borrador que
+   haya (`20260917190000_…sql:392-402`) y la action sólo compara la **publicada**
+   (`card-template-actions.ts:69-83`). (a) **Huella del borrador en la
+   action**: el cliente manda el id y un sha256 canónico del borrador del que
+   partió; la action lee el borrador vigente y rechaza si difiere. Más un
+   `BroadcastChannel` que avisa a las otras pestañas del mismo navegador apenas
+   una guarda, publica o descarta. Sin migración; no es atómico (queda una
+   ventana de milisegundos entre la lectura y la RPC), igual que el control de
+   la publicada que ya existe. (b) **Parámetro `p_expected_draft_digest` en la
+   RPC**: atómico, pero es una migración de función, regenerar tipos y el
+   snapshot, y tocar una RPC que está en el manifiesto de `sql-parity`
+   (`test/sql-parity/manifest.ts:59-62`). (c) Nada, como hoy.
+   **Recomendación: (a)**, con «Guardar igual» explícito (y confirmado) para
+   cuando sí se quiere pisar. §7.c.
 
-6. **¿Se arregla ahora que "dos pestañas editando el mismo borrador" se
-   pisan en silencio, o queda documentado como límite preexistente?**
-   Confirmado en el código de hoy, no es hipotético:
-   `saveCardTemplateDraft` (`card-template-actions.ts:50-100`) sólo compara
-   la **publicada** vigente contra `expectedPublishedId` (`:69-83`) antes de
-   llamar a la RPC; la RPC `quote_card_template_save_draft`
-   (`20260917190000_quote_card_template_versions.sql:392-414`) hace un
-   `UPDATE` incondicional del borrador existente, sin comparar ningún
-   timestamp/hash de lo que el cliente cree que es el estado actual del
-   borrador. Dos pestañas con el mismo borrador abierto: la segunda que
-   guarda pisa completo lo que escribió la primera, sin aviso. El propio
-   comentario de la action (`:18-23`) lo admite como hueco conocido.
-   Arreglarlo de verdad exige tocar la RPC de guardar borrador (comparar
-   también un `updated_at`/hash del borrador mismo), y ese archivo es
-   justamente uno de los que §1 congela. **Pregunta**: ¿entra un candado
-   optimista nuevo sobre el borrador en este frente, o se deja exactamente
-   como está hoy (con el caso documentado en §6, fila 5, sin arreglo)? **Mi
-   recomendación**: fuera de alcance. No lo introduce la manipulación
-   directa —es un hueco del modelo de borrador único por origen que ya
-   existe con el editor de formulario—, y el frente ya tiene bastante
-   superficie nueva (selección, deshacer, teclado) sin sumarle una migración
-   de RPC.
+5. **Cuántas cotizaciones «vivas» se le muestran al admin.** Para que un
+   borrador sobre una plantilla con cotizaciones emitidas no asuste ni engañe,
+   el editor tiene que decir qué protege publicar. Hoy no hay ningún conteo.
+   (a) **Total del origen + las que están clavadas a la publicada**: dos
+   `count: 'exact', head: true` por origen (seis en la página), acotados por
+   construcción (no traen filas). (b) Un conteo por versión (una consulta por
+   versión, crece con el historial). (c) Sin números, sólo el texto.
+   **Recomendación: (a).** Los números van en la línea del borrador y en el
+   modal de publicar (§7.b). Es una query nueva en `queries/`; no hay que
+   agregar nada en SQL.
+
+6. **«Ocultar siempre» del menú contextual.** El mockup lo ofrece
+   (`:958`) y lo implementa con `flagTrue` sobre la **primera variable del
+   catálogo** (`:1095`): en USA esa variable es `date`, un texto, y
+   `flagTrue` exige `=== true` (`hide-rules.ts:39-42`), así que la fila **no se
+   oculta nunca**. El esquema no tiene una regla «siempre» (`HideRule`,
+   `quote-card-definition.ts:238-242`). (a) **Fuera**: para no mostrar una fila
+   se la elimina (y se deshace si hacía falta). (b) Una quinta `HideRule`,
+   que es cambiar el esquema de §3 y el validador SQL. **Recomendación: (a).**
+
+7. **Teléfono.** A 390 px la tarjeta de 960 entra al 37 %: cada fila mide unos
+   13 px, ningún blanco llega a 44. (a) **Versión reducida**: la tarjeta queda
+   como vista previa y localizador, se navega por una lista «Estructura» de
+   44 px por fila, y el inspector va en la hoja inferior; se puede todo lo que
+   hace el inspector y nada de lo que es gesto (§8). (b) «Sólo escritorio»,
+   con un aviso. **Recomendación: (a).** No cuesta un modelo nuevo: la lista
+   recorre las mismas direcciones (§4.b) y la hoja muestra el mismo inspector.
+
+8. **Cuándo se retiran los ocho paneles.** (a) **Todos en un mismo commit**, el
+   que conmuta la pantalla, después de construir la vista nueva **en solo
+   lectura en una ruta aparte** que nadie enlaza. (b) Uno por commit, a
+   medida que cada tipo de elemento pasa al inspector. **Recomendación: (a).**
+   (b) es exactamente la pantalla mitad formulario y mitad lienzo: los
+   paneles editan la definición entera en una sola columna larga, y sacar
+   «Grupos» antes que «Encabezado» deja dos formas de editar conviviendo.
+   §11 muestra por qué (a) no pierde nada: el inspector del commit de
+   conmutación compone los **mismos** controles que componen los paneles.
+
+9. **Las pestañas de origen son compartidas con Fórmulas.** `OriginTabs`
+   (`formulas/origin-tabs.tsx`) pinta el origen activo con
+   `text-(--color-copper)` (`:33`): un hue base como texto, que la regla `-ink`
+   de `CLAUDE.md` prohíbe (3.64:1 sobre `--color-paper` oscuro). El mockup lo
+   pinta en tinta con el subrayado copper (`:841`) y el punto de «sin
+   guardar» en ámbar (`:54`). Lo usa también `formulas-admin.tsx`.
+   **Recomendación**: commit propio `fix(cotizaciones)` en el componente
+   compartido (activo `--color-ink`, subrayado `--color-copper`, punto
+   `--color-amber`), antes del editor. Cambia Fórmulas también, a mejor.
+
+10. **Qué se commitea de `docs/rediseno/`.** Este plan cita el mockup; si
+    nunca se commitea, las citas apuntan a nada. **Recomendación**: en el
+    commit de tokens, commitear el mockup renombrado a
+    `PlantillasTarjeta.dc.html` (el nombre que usaste; precedente: `b61893f0`
+    con Guías), `card-defs.js` e `img/logo-text.png`, que el mockup necesita
+    para abrirse. `uploads/` y `.thumbnail` **no**: no son parte del mockup y
+    no los cita nada. `support.js` se deja como está (mismo criterio que
+    `guias-plan.md`).
+
+11. **Hallazgo: la v1 de producción no es la semilla TypeScript.** Las
+    semillas TS fijan `wrap: false` en diez roles (`seed/usa.ts:51`, `:70`,
+    `:79`, `:122`; `seed/china.ts:52`, `:71`, `:115`; `seed/office.ts:45`,
+    `:64`, `:108`); el literal de la migración, que es lo que sembró las v1
+    reales, no tiene ninguno (`20260917190000_…sql:590`, `:599`, `:608`), y el
+    `WHERE NOT EXISTS` del seed (`supabase/seed/01_base.sql:279`, `:288`,
+    `:297`) hace que el literal generado desde TS no entre nunca. El comentario
+    que dice que «los dos coinciden en contenido» (`01_base.sql:247-252`) es
+    falso. Consecuencia: el golden (61 fixtures,
+    `card-template-golden.test.ts:42-43`) fija el HTML de la semilla TS, no el
+    de la v1 que ven las cotizaciones; en esos diez roles la v1 real no emite
+    `white-space: nowrap`. No lo causa ni lo cambia este frente, y una versión
+    publicada no se corrige: se publica otra. **Recomendación**: no tocarlo
+    acá; en el commit de docs, corregir el comentario y anotar la tarea
+    (publicar una v2 con los `wrap` si se quiere el `nowrap`, o sacarlos de la
+    semilla TS si no).
+
+12. **Hallazgo: volver a guardar una cotización la re-clava a la publicada
+    vigente.** Las seis actions escriben `card_template_version_id` con la
+    publicada **también al editar** (`usa/actions/quotes.ts:130-137`,
+    `china/actions.ts:120-142`, `office/actions.ts:118-140`), a diferencia de
+    la fórmula, que conserva la de la cotización
+    (`usa/actions/quotes.ts:122-124`). O sea: una cotización emitida no cambia de aspecto porque alguien
+    publique, **pero sí si alguien la vuelve a guardar**. Es el diseño de la
+    etapa 5 (`docs/plantillas-cotizacion.md:1343`) y este frente no lo toca.
+    **Recomendación**: mantenerlo y decirlo en pantalla, en el modal de
+    publicar (§7.b). Si no es lo deseado, es otro frente (las seis actions).
 
 ---
 
 ## 1. Lo que no cambia, y cómo se demuestra en cada commit
 
-| Invariante                                                 | Dónde vive hoy                                                                                                                                                                                                                                                                                                                                         | Qué hace el plan                                                                                                                                                           | Prueba en cada commit                                                                                                                                                                            |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **El esquema del jsonb `definition`**                      | `src/features/share/quote-card-definition.ts` (254 líneas): `QuoteCardDefinition` (`:48-82`), `Cell` sin `colSpan` numérico (`:163-171`, comentario explícito `:159-162`), `CellStyle` de vocabulario cerrado (`:97-117`)                                                                                                                              | §2 demuestra que la manipulación directa no necesita ni un campo nuevo. Cero cambios en este archivo                                                                       | `git diff --exit-code <base> -- src/features/share/quote-card-definition.ts`                                                                                                                     |
-| **El validador TS y el SQL**                               | `card-template-validate.ts` (369 líneas, `validateCardDefinition`, simulación de grilla en `checkRowCoverage`/`checkBlockCoverage`, `:326-369`); `validate_quote_card_definition` en la migración (`:167-357`)                                                                                                                                         | Sin cambios — el editor nuevo sigue llamando al mismo `validateCardDefinition` antes de habilitar «Guardar borrador»                                                       | `git diff --exit-code <base> -- src/features/cotizaciones/lib/card-template-validate.ts supabase/migrations/20260917190000_quote_card_template_versions.sql`                                     |
-| **Las tres RPC y el control optimista sobre la publicada** | `quote_card_template_save_draft`/`_publish`/`_discard_draft` (`:361-574`); `test/sql-parity/manifest.ts:59-61` las congela                                                                                                                                                                                                                             | Sin cambios. El editor nuevo llama las mismas 4 server actions con la misma firma (`card-template-actions.ts:50-223`)                                                      | `git diff --exit-code <base> -- supabase/ src/features/configuracion/actions/card-template-actions.ts`; `pnpm test/sql-parity` en verde sin regenerar                                            |
-| **El congelado por cotización**                            | `quotes.card_template_version_id` (FK compuesta con `import_source`, `:157-158`); escrito al guardar en `usa/actions/quotes.ts:59-61,136-138`, `china/actions.ts:65-68,142-145`, `office/actions.ts:64-67,140-142`; resuelto en lectura por `resolveCardTemplate` (`card-template-versions.ts:103-134`, fallback a v1 nunca a la publicada, `:96-101`) | Sin cambios — el editor nuevo no toca ni la escritura ni la lectura de esta columna                                                                                        | `git diff --exit-code <base> -- src/features/cotizaciones/{usa,china,office}/actions*.ts src/features/cotizaciones/queries/card-template-versions.ts`; `card-template-versions.test.ts` en verde |
-| **Publicar promueve in-place (mismo id)**                  | `quote_card_template_publish` (`:439-521`): archiva la publicada vigente sin tocar su id (`:488-492`), promueve el borrador en su propia fila (`:494-501`)                                                                                                                                                                                             | Sin cambios. Es lo que garantiza que un `card_template_version_id` viejo siga resolviendo el jsonb correcto después de publicar una v2                                     | Lectura del SQL sin diff; prueba manual del commit 8 (§8)                                                                                                                                        |
-| **El renderer único, compartido con el export**            | `quote-card-template/quote-card.tsx` (`QuoteCard`, `:274-321`) + `grid.ts` (`resolveColSpan`), `hide-rules.ts`, `format.ts`, `interpolate.ts`, `style.ts`                                                                                                                                                                                              | Sin cambios. El lienzo de manipulación directa **reusa el mismo renderer para pintar la tarjeta** (§3.d) — no dibuja su propia tabla a mano como hace el script del mockup | `git diff --exit-code <base> -- src/features/cotizaciones/components/quote-card-template/`; `card-template-golden.test.ts` en verde sin regenerar                                                |
-| **La cadena de export/compartir**                          | `resolveExportTemplate` (`quote-export-template.ts:31-42`) → `QuoteCardRasterizer` (`share/editor/components/quote-card-rasterizer.tsx:15-101`, `toPng` con `pixelRatio:2`, `:52-56`) → `QuoteCardCanvasNode` (Konva)                                                                                                                                  | Sin cambios en ningún punto de esta cadena — el editor de plantillas nunca la toca, sólo escribe la `definition` que ella consume                                          | `git diff --exit-code <base> -- src/features/share/editor/components/quote-card-rasterizer.tsx src/features/cotizaciones/components/quote-export-template.ts`                                    |
+`<base>` es el commit 0 de §14 (este plan). La columna «Prueba» se corre en
+**cada** commit del frente, además de `typecheck`/`lint`/`test`/`build` en cero.
 
-**Nota sobre nombres, para no confundir dos componentes homónimos.** Hay dos
-`QuoteCard` en el repo: `cotizaciones/components/quote-card.tsx:98` es la
-tarjeta de **UI del listado** (consume `QuoteCardVM` de `lib/
-quote-card-vm.ts`, reglas de negocio de precio/permisos — nada que ver con
-esto); `cotizaciones/components/quote-card-template/quote-card.tsx:282` es
-**el renderer de plantilla** del que trata todo este documento. El editor
-nuevo importa el segundo, nunca el primero.
+| Invariante                                                | Dónde vive hoy                                                                                                                                                                                                                                                                                                                                                     | Qué hace el plan                                                                                                                                                                                                                                                          | Prueba en cada commit                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Una versión publicada o archivada no se modifica**      | RLS: una sola política, `SELECT` (`20260917190000_…sql:131`), y `REVOKE` a `anon` (`:142`); ninguna de escritura. Las tres RPC: `save_draft` sólo actualiza la fila `status = 'draft'` (`:392-405`); `publish` archiva la vigente y promueve el borrador in-place (`:486-500`); `discard` borra sólo el borrador (`:539-557`)                                      | Nada de eso se toca. El editor sigue escribiendo **sólo** por las cuatro actions de `card-template-actions.ts`, que llaman a esas tres RPC. Ver una versión archivada o publicada es solo lectura en la UI (§10.6), y aunque no lo fuera no hay camino de escritura       | `git diff --exit-code <base> -- supabase/ test/sql-parity/`. `test/sql-parity/snapshot-freshness.test.ts` en verde **sin** `pnpm gen:sql-snapshot`. `grep -rn "\.rpc(\|from('quote_card" src/features/cotizaciones/components` → vacío                                                                                                                   |
+| **Una cotización rinde con la versión que tiene clavada** | `quotes.card_template_version_id` + FK compuesta `ON DELETE RESTRICT` (`20260917190000_…sql:151-158`). `resolveCardTemplate` la busca por `id` **sin filtrar `status`** (`queries/card-template-versions.ts:103-134`); nulo cae a la v1 del origen, nunca a la publicada (`:121-126`, test `card-template-versions.test.ts:99`). La escriben las seis actions (§2) | No se toca la resolución, ni el hook, ni el puntero, ni las actions de cotización                                                                                                                                                                                         | `git diff --exit-code <base> -- src/features/cotizaciones/queries/card-template-versions.ts src/features/cotizaciones/hooks/use-resolved-card-template.ts src/features/cotizaciones/usa/actions/quotes.ts src/features/cotizaciones/china/actions.ts src/features/cotizaciones/office/actions.ts`; `card-template-versions.test.ts` en verde sin tocarlo |
+| **Pixel por pixel**                                       | El HTML de `QuoteCard(definition, context)` (`quote-card.tsx:282-321`) está fijado por el golden: 61 fixtures (`card-template-golden.test.ts:42-43`)                                                                                                                                                                                                               | El lienzo **monta ese mismo componente** con la definición en edición y el contexto de referencia, como ya hace la vista previa de hoy (`card-template-preview.tsx:37-45`). Encima va una capa hermana, fuera de la `<table>` (decisión 1)                                | `git diff --exit-code <base> -- src/features/cotizaciones/components/quote-card-template/`; el golden en verde **sin** `pnpm gen:card-template-golden`; el test de `layoutOf` (commit 3) en verde                                                                                                                                                        |
+| **El esquema de §3**                                      | `share/quote-card-definition.ts` (254 líneas)                                                                                                                                                                                                                                                                                                                      | **Cero campos nuevos.** Todo lo que el lienzo necesita ya está en el esquema o se deriva (§4.b)                                                                                                                                                                           | `git diff --exit-code <base> -- src/features/share/`                                                                                                                                                                                                                                                                                                     |
+| **La validación**                                         | TS: `validateCardDefinition` (`lib/card-template-validate.ts:43-182`). SQL: `validate_quote_card_definition` (`:167-347`), llamada desde las tres RPC                                                                                                                                                                                                              | No cambia ninguna de las dos. El editor suma **diagnósticos propios** (`lib/card-templates/editor-diagnostics.ts`), que avisan y en un solo caso deshabilitan el botón Publicar de la pantalla (§10.1); no reemplazan, no relajan y no se ejecutan en la action ni en SQL | `git diff --exit-code <base> -- src/features/cotizaciones/lib/card-template-validate.ts src/features/cotizaciones/lib/card-variables/`; `seed-validate.test.ts` y `card-variables.test.ts` en verde sin tocarlos                                                                                                                                         |
+| **El render compartido y sus consumidores**               | §2: 29 puntos entre contrato, resolución, render, export, cotizador y escritura                                                                                                                                                                                                                                                                                    | Sólo cambian las filas 25-29 de §2 (el editor). La 29 (las actions de plantilla) cambia en un único commit, el 11, y sólo si se elige la decisión 4 (a)                                                                                                                   | `git diff --exit-code <base> --` sobre los archivos de las filas 1-24 de §2                                                                                                                                                                                                                                                                              |
 
----
+Tres precisiones que conviene tener escritas, porque «pixel por pixel» dice más
+de lo que el código garantiza:
 
-## 2. Inventario: la manipulación directa no necesita ni un campo nuevo
-
-Antes de tocar una sola línea de UI, la pregunta que manda (planteada en el
-encargo): ¿el mockup necesita algún dato que `QuoteCardDefinition` no tenga?
-**No.** Cada gesto del mockup mapea a una operación que el esquema y la
-lógica de dominio ya soportan:
-
-| Gesto del mockup                                                                          | Dato/operación que usa                                                                                                                | ¿Existe ya?                                                                                                                                                                                                                                          |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Arrastrar el borde de una columna (`:79-84`, `onRulerDown`)                               | `QuoteCardColumn.width: number` (`quote-card-definition.ts:87`, comentario: "La suma de todas es `definition.width`, exacta, entera") | **Sí, campo exacto**. No hace falta ni un campo nuevo ni una derivación — el drag escribe directo sobre `width` de las dos columnas vecinas, igual que ya hace el `<input type="number">` de `card-template-columns-panel.tsx:112-118`               |
-| Arrastrar «⠿» para reordenar un grupo o una fila de ítem (`:100-105`)                     | Reordenar el array `definition.groups[]` o `group.rows[]`                                                                             | **Sí, con matiz**: `moveGroup`/`moveItemRow` (`lib/card-templates/groups.ts`) sólo mueven un paso (`'up'                                                                                                                                             | 'down'`, ya usados por los botones ↑↓ de `card-template-groups-panel.tsx:187-224,266-295`). Un drag suelta en cualquier posición, no un paso — hace falta sumar `moveGroupToIndex`/`moveItemRowToIndex`(arreglo`splice`, igual que ya hace `useFlowDragGroup`, §0.1). Es una función nueva de ~10 líneas cada una, no un cambio de esquema |
-| Insertar/quitar una columna, decidiendo de qué columna sale/a qué columna vuelve el ancho | `addColumnToDefinition`/`removeColumnFromDefinition` (`lib/card-templates/columns.ts`, 111 líneas)                                    | **Sí, tal cual**. Hoy los invoca el mini-formulario de `card-template-columns-panel.tsx:61-84`; en el rediseño los invoca el menú contextual de la columna (§4.c) — mismas funciones, otro disparador                                                |
-| Cambiar contenido/color/formato de una celda (clic → inspector)                           | `Content`, `StyleOverride`, `ColorTokenSelect`, `ContentEditor` (`card-template-field-controls.tsx`)                                  | **Sí, tal cual**. `CellEditor` (`:443-497`) ya compone exactamente lo que un inspector por-celda necesita — sólo cambia el contenedor que lo monta (hoy un panel de formulario fijo; en el rediseño, el inspector cuando hay una celda seleccionada) |
-| Doble clic para escribir el texto de una celda encima                                     | `Content.text` cuando `kind:'text'`                                                                                                   | **Sí**. El editor nuevo no inventa un campo — el `<textarea>`/`<input>` inline escribe al mismo `content.text` que hoy escribe el `<textarea>` de `ContentEditor` (`field-controls.tsx:313-378`)                                                     |
-| «Ocultar el grupo si queda sin filas visibles», condiciones de fila                       | `Group.hideWhenEmpty`, `HideRule[]`                                                                                                   | **Sí, tal cual** (`HideRulesEditor`, `field-controls.tsx:380-439`)                                                                                                                                                                                   |
-| Vista previa contra una cotización de referencia real                                     | `CardContext` resuelto por origen                                                                                                     | **Sí, tal cual** — `getPreviewQuote`/`previewContextOf` (`plantillas/page.tsx:44-54`), sin cambios                                                                                                                                                   |
-
-**Consecuencia para el resto del plan**: no hay §3 de "migración de datos"
-porque no hay migración de datos. Lo único que se agrega al lado del jsonb es
-**lógica de dominio pura y nueva** (dos funciones de reordenar a índice
-arbitrario, un tipo de "clave de nodo seleccionable" — §4.a) y **estado de UI
-que nunca se persiste** (selección, historial de deshacer, qué pestaña del
-inspector está abierta) — exactamente la separación que ya documenta
-`use-editor-doc.ts:114-116`: "la selección no vive en el documento: no es
-contenido, y deshacer no debería moverla".
+- **La versión congela la definición, no todo lo que entra al PNG.** El PNG
+  sale de definición × renderer × builders de contexto × logo. El renderer lo
+  congela el golden; los builders (`lib/card-context/*`) son código; el logo
+  **no está congelado** a propósito (`docs/plantillas-cotizacion.md:1014-1016`).
+  Este frente no toca ninguno de los cuatro.
+- **Volver a guardar una cotización la re-clava** (decisión 12).
+- **La v1 real no es la semilla TS** (decisión 11): el golden cubre la segunda.
 
 ---
 
-## 3. Mapa archivo por archivo
+## 2. Todos los consumidores de la definición
 
-### 3.a Zona del mockup → qué la cumple hoy
+No hay un tercer render «del cliente»: el cliente recibe el PNG que produce
+`QuoteCardRasterizer` (`share/editor/components/quote-card-rasterizer.tsx:52-57`,
+`toPng` con `pixelRatio: 2`) o el que descarga `ShareModal`, y los dos montan
+`resolveExportTemplate()`, que monta `QuoteCard`. Lista completa:
 
-| Zona del mockup (línea)                                                                             | Hoy lo cumple                                                                                                                                                             | Veredicto                                                                                                                                                                                                    |
-| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Encabezado con pestañas de origen, Guardar/Publicar/Descartar (`:31-57`)                            | `card-templates-admin.tsx:264-311` (botonera) + `OriginTabs` (reusado de `formulas/origin-tabs.tsx`, `:209`)                                                              | **Se muda** a un encabezado de pantalla completa (§3.d), misma lógica                                                                                                                                        |
-| Lienzo con regla de columnas + grilla de celdas (`:73-118`)                                         | No existe — hoy la tarjeta sólo se ve en `CardTemplatePreview` de solo lectura (`card-template-preview.tsx:39-43`)                                                        | **Nace** (`card-template-canvas/`, §3.c), reusando el renderer real                                                                                                                                          |
-| Clic para seleccionar / doble clic para escribir / clic derecho para menú (`:90`)                   | No existe (formulario siempre expandido)                                                                                                                                  | **Nace** (§4.a-c)                                                                                                                                                                                            |
-| Arrastrar «⠿» para reordenar (`:100-105`)                                                           | Botones ↑↓ en `card-template-groups-panel.tsx:187-224,266-295` y `card-template-fixed-rows-panel.tsx:46-54`                                                               | **Se reemplaza** por drag+teclado (§4.d), reusando/promoviendo `useFlowDragGroup` (§0.1). Los botones ↑↓ no se pierden como _capacidad_ — quedan cubiertos por el teclado del mismo hook (Home/End, flechas) |
-| Inspector contextual, una sección a la vez (`:124-386`)                                             | Cinco paneles simultáneos siempre visibles (`card-template-editor.tsx:66-98`)                                                                                             | **Nace** (`card-template-inspector.tsx`, §4.a), absorbiendo el contenido de los cinco paneles retirados                                                                                                      |
-| Sección «Resumen» del inspector sin selección: columnas, paleta, validación, versiones (`:258-311`) | `CardTemplateColumnsPanel` + `CardTemplatePalettePanel` + el resumen de validación de `card-template-editor.tsx:34-64` + `CardTemplateHistoryList` (panel aparte, `:354`) | **Se funden** en el estado "nada seleccionado" del mismo inspector — es la sección que el mockup llama «Resumen» y que documenta exactamente esta fusión (`ins.showOverview`, `:258`)                        |
-| Ver filas ocultas / zoom (`:64-70`)                                                                 | No existe (el formulario no oculta nada, muestra todas las filas con o sin condición)                                                                                     | **Nace**, como un afinamiento del lienzo — no cambia ningún dato                                                                                                                                             |
-| Modal de publicar con antes/después (`:—`, no está en el mockup)                                    | `card-template-publish-modal.tsx` (169 líneas), ya construido según §11 del diseño (guardarraíl 2)                                                                        | **Sin cambios** — el mockup no lo dibuja porque asume que ya existe; sigue siendo la única puerta de publicar                                                                                                |
+| #   | Consumidor                                                                                                                                   | Qué hace con la definición                                                 | ¿Lo toca el plan?                       |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------- |
+| 1   | `share/quote-card-definition.ts:48-82`                                                                                                       | El tipo: el contrato de presentación                                       | No                                      |
+| 2   | `share/quote-export.ts:97-101`                                                                                                               | `QuoteExportData.cardDefinition` / `cardContext`                           | No                                      |
+| 3   | `cotizaciones/queries/card-template-versions.ts:103-134`                                                                                     | `resolveCardTemplate`: la versión de la cotización; nulo → v1              | No                                      |
+| 4   | `:143-155`                                                                                                                                   | `resolvePublishedCardTemplate`: la publicada, para el cotizador            | No                                      |
+| 5   | `:165-184`                                                                                                                                   | `getPublishedCardTemplateVersionId`: el id que escriben las actions        | No                                      |
+| 6   | `cotizaciones/hooks/use-resolved-card-template.ts:22-55`, `:67-88`                                                                           | Los dos anteriores desde un componente cliente                             | No                                      |
+| 7   | `cotizaciones/components/quote-card-template/quote-card.tsx:282-321` + `grid.ts`, `hide-rules.ts`, `style.ts`, `format.ts`, `interpolate.ts` | **El renderer único**                                                      | No (el lienzo lo monta tal cual)        |
+| 8   | `quote-card-template/card-template-unavailable.tsx:16-39`                                                                                    | Lo que se ve si no hay definición                                          | No                                      |
+| 9   | `cotizaciones/components/quote-export-template.ts:31-41`                                                                                     | `resolveExportTemplate`: `QuoteCard` o `CardTemplateUnavailable`           | No                                      |
+| 10  | `app/(editor)/compartir/[quoteId]/page.tsx:44`, `:54` → `quote-share-editor.tsx:42` → `share-editor.tsx:83-84`, `:950-952`                   | Resuelve en el servidor y rasteriza en el editor de imágenes               | No                                      |
+| 11  | `cotizaciones/components/quote-card.tsx:151`, `:196`, `:535`                                                                                 | Listado y acordeón → `ShareModal`                                          | No                                      |
+| 12  | `cotizaciones/components/quote-item-actions-panel.tsx:125`, `:182`, `:221`                                                                   | Panel de acciones de una cotización                                        | No                                      |
+| 13  | `cotizaciones/components/quote-quick-drawer/quote-quick-drawer-body.tsx:227`, `:233`, `:467`                                                 | Drawer rápido                                                              | No                                      |
+| 14  | `share/components/ShareModal.tsx:360`, `:410`; `share/components/share-modal/image-quote-tab.tsx:34`                                         | Montan el `ExportTemplate` para la imagen                                  | No                                      |
+| 15  | `cotizaciones/lib/export-data.ts:57` (`buildAccordionExportData`)                                                                            | Arma el `cardContext` y enhebra `cardDefinition`                           | No                                      |
+| 16  | `usa/components/quote/index.tsx:246`, `:1103-1121`; `china/…:117`, `:824-831`; `office/…:99`, `:419-426`                                     | Vista previa del cotizador con la **publicada**                            | No                                      |
+| 17  | `usa/actions/quotes.ts:53-59`, `:130-137`; `china/actions.ts:51-65`, `:120-142`; `office/actions.ts:51-64`, `:118-140`                       | Escriben `card_template_version_id` al crear **y al editar** (decisión 12) | No                                      |
+| 18  | `cotizaciones/lib/card-template-validate.ts:43-182`                                                                                          | Capa 1 de validación                                                       | No                                      |
+| 19  | `validate_quote_card_definition` + las tres RPC (`20260917190000_…sql:167-585`)                                                              | Capa 2 y único camino de escritura                                         | No                                      |
+| 20  | `lib/card-templates/seed/*.ts`, `scripts/gen-card-seed.ts`, `seed/card-seed-freshness.test.ts`                                               | Semillas v1 y su frescura                                                  | No                                      |
+| 21  | `scripts/verify-card-templates.ts`                                                                                                           | Recorre toda la tabla buscando variables fuera del catálogo                | No                                      |
+| 22  | `quote-card-template/card-template-fixtures.ts:278`, `card-template-golden.test.ts`                                                          | La red del renderer                                                        | No (el commit 3 **reusa** los fixtures) |
+| 23  | `lib/card-variables/*` + `card-variables.test.ts`                                                                                            | Catálogo de variables por origen                                           | No (lo lee el inspector)                |
+| 24  | `test/sql-parity/manifest.ts:59-62`                                                                                                          | Las tres RPC y el validador SQL, en la red de paridad                      | No                                      |
+| 25  | `app/(dashboard)/configuracion/cotizacion/plantillas/page.tsx`                                                                               | Monta el editor                                                            | **Se muda** (§3.d)                      |
+| 26  | `cotizaciones/components/card-templates/*`                                                                                                   | El editor                                                                  | **Se rediseña**                         |
+| 27  | `lib/card-templates/{columns,groups,ids,set-optional,diff,diagnostics,preview-quote}.ts`                                                     | Mutaciones, ids, diff, diagnóstico y cotización de referencia del editor   | Se reusan; nacen hermanos (§3.c)        |
+| 28  | `queries/card-template-version-history.ts`                                                                                                   | Historial para la pantalla                                                 | No                                      |
+| 29  | `configuracion/actions/card-template-actions.ts`                                                                                             | Las cuatro actions de la pantalla                                          | Sólo el commit 11 (decisión 4)          |
+
+---
+
+## 3. Lo que hay hoy y adónde va
+
+### 3.a Los ocho paneles
+
+`CardTemplateEditor` (`card-template-editor.tsx:33-99`) apila, en este orden:
+
+| #   | Panel                 | Dónde                                                              | Qué edita                                                                                                                                                              |
+| --- | --------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Errores de validación | `card-template-editor.tsx:34-50`                                   | Nada: lista `validation.errors`                                                                                                                                        |
+| 2   | Avisos                | `:51-64`                                                           | Nada: lista `validation.warnings`                                                                                                                                      |
+| 3   | Columnas              | `card-template-columns-panel.tsx` (226)                            | Etiqueta, ancho numérico, quitar (con «ancho va a…»), agregar (etiqueta, ancho, de qué columna sale, posición)                                                         |
+| 4   | Encabezado            | `card-template-fixed-rows-panel.tsx` (191) con `definition.header` | Filas: subir/bajar, quitar, reglas de ocultar, agregar con texto. Celdas: `CellEditor` (span, estilo, colores, contenido), agregar, quitar                             |
+| 5   | Grupos                | `card-template-groups-panel.tsx` (380)                             | Grupo: agregar con nombre, banda, `hideWhenEmpty`, subir/bajar, quitar, celdas laterales. Filas: agregar, subir/bajar, quitar, reglas, contenido y colores por columna |
+| 6   | Totales               | `card-template-totals-panel.tsx` (91)                              | Filas (el mismo `FixedRowsPanel`) y las celdas laterales con `rowSpan: 'block'`                                                                                        |
+| 7   | Pie                   | `FixedRowsPanel` con `definition.footer`                           | Igual que Encabezado                                                                                                                                                   |
+| 8   | Colores               | `card-template-palette-panel.tsx` (242)                            | Paleta: hex, agregar, quitar, color de las líneas (`grid`). Estilos: fondo, texto, tamaño, peso, alineación                                                            |
+
+Los cinco `*-panel.tsx` componen los controles chicos de
+`card-template-field-controls.tsx` (497): `VariableSelect` (`:56-80`),
+`FormatSelect` (`:82-102`), `SpanEditor` (`:130-172`), `ColorTokenSelect`
+(`:174-206`), `StyleSelect` (`:208-244`), `OverrideEditor` (`:248-309`),
+`ContentEditor` (`:313-378`), `HideRulesEditor` (`:380-439`) y `CellEditor`
+(`:443-497`). **Esos controles son los que heredan los inspectores** (§11).
+
+Alrededor, en `card-templates-admin.tsx` (381): pestañas de origen (`:209`),
+avisos de borrador y de versión vista (`:211-223`), barra de estado y botones
+(`:231-312`), vista previa (`:314-322`), los paneles (`:324-329`), modo lectura
+de una versión (`:331-351`), historial (`:354-360`) y modal de publicar
+(`:363-378`).
+
+Tres cosas de hoy que el rediseño tiene que corregir, no heredar:
+
+- **Cambiar de origen tira los cambios sin preguntar.** La firma que resincroniza
+  el estado incluye el origen activo (`card-templates-admin.tsx:85-91`): al
+  cambiar de pestaña, `definition` vuelve a la base del otro origen y, al
+  volver, a la base de éste. Tampoco hay `beforeunload` (el único del árbol es
+  el de Guías, `article-form.tsx:161-162`).
+- **El punto de las pestañas miente a medias**: en el origen activo marca
+  «hay borrador o cambios», en los demás sólo «hay borrador guardado»
+  (`:98-104`), con el título «Cambios sin guardar» (`origin-tabs.tsx:40`).
+- **El checkbox «Ocultar el grupo si queda sin filas visibles»** (`groups-panel.tsx:172-185`)
+  no hace nada: el renderer no lee `hideWhenEmpty` (lo único que lo lee en
+  todo `src/` es ese panel) y descarta **siempre** un grupo sin filas
+  visibles (`quote-card.tsx:219-221`).
 
 ### 3.b Archivo por archivo
 
-| Archivo                                                                    | Líneas              | Qué le pasa                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| -------------------------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `card-templates-admin.tsx`                                                 | 381                 | **Se queda como dueño del estado** (patrón "padre dueño del estado + hijos de presentación"). Conserva tal cual: las 4 props de server actions (`:35-67`), el estado de origen/`busy`/`publishOpen` (`:71-73`), la resincronización por `signature` (`:81-91`, ver decisión 2 de §0 sobre cómo interactúa con el historial de deshacer nuevo), `run()`/`saveDraft()`/`loadIntoDraft()`/`discardDraft()`/`selectVersion()` (`:127-205`), la botonera (`:264-311`). **Cambia**: en vez de montar `<CardTemplateEditor>` (`:324`), monta `<CardTemplateCanvas>` + `<CardTemplateInspector>` (§3.c), y agrega un `useCardTemplateSelection` propio (nuevo hook, §4.a) para saber qué está seleccionado |
-| `card-template-editor.tsx`                                                 | 101                 | **Se retira** (commit, §8). Era pura composición de los cinco paneles de abajo; deja de tener sentido cuando esos paneles se disuelven en el inspector                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `card-template-columns-panel.tsx`                                          | 226                 | **Se retira**. Su lógica (`updateWidth`, `addColumn`, `removeColumn`, `:43-84`) se reparte entre `useColumnResize` (drag del borde, §4.e) y el menú contextual de una columna (insertar/quitar, §4.c) — llamando a las mismas `addColumnToDefinition`/`removeColumnFromDefinition`                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `card-template-field-controls.tsx`                                         | 497                 | **Se queda, cambia quién lo consume**. Sus 11 exports (`normalizeHexColor`, `VariableSelect`, `FormatSelect`, `ColumnSelect`, `SpanEditor`, `ColorTokenSelect`, `StyleSelect`, `OverrideEditor`, `ContentEditor`, `HideRulesEditor`, `CellEditor`) pasan a ser piezas del inspector nuevo en vez de piezas de los cinco paneles retirados — es exactamente el archivo que el comentario de cabecera (`:19-24`) ya describe como "controles chicos, reusables, que no conocen `groups`/`header`/`totals`": ese desacople es lo que hace posible este rediseño sin reescribir la edición de una celda                                                                                                |
-| `card-template-fixed-rows-panel.tsx`                                       | 191                 | **Se retira**. `moveRow` (`:46-54`) se reemplaza por el drag+teclado de filas fijas (encabezado/pie no reordenan hoy con drag porque son fijas por diseño — ver nota en §4.d); `addRow`/`removeRow`/`addCell` pasan al menú contextual                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `card-template-groups-panel.tsx`                                           | 380                 | **Se retira**. `GroupEditor` interno (`:94-380`) se parte: la edición de una celda de `aside` va al inspector (`CellEditor`, ya reusado), `moveGroup`/`moveItemRow` (`:187-224`, `:266-295`) se reemplazan por drag+teclado, `setBand` (`:141-153`) pasa a ser la sección «Banda del grupo» del inspector (el mockup la dibuja igual, `:232-256`)                                                                                                                                                                                                                                                                                                                                                  |
-| `card-template-totals-panel.tsx`                                           | 91                  | **Se retira**. Reusa `FixedRowsPanel`→(nada, se retira también) para las filas y `CellEditor` para el `aside` — ambos ya cubiertos por el inspector                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `card-template-palette-panel.tsx`                                          | 242                 | **Se retira**. La edición de un color de paleta (`setColor`, `:47-52`) pasa a la sección «Paleta» del resumen del inspector (mockup `:278-288`, swatch + `<input type="color">`, mismo patrón que `ColorPicker` de `@/components/ui/color-picker.tsx`); la edición de un estilo (`updateStyle`, `:60-71`) pasa a la sección «Avanzado» del inspector cuando una celda con ese `styleId` está seleccionada (mockup `:346-369`)                                                                                                                                                                                                                                                                      |
-| `card-template-preview.tsx`                                                | 46                  | **Se retira como panel de solo-lectura separado** — su función la absorbe el lienzo nuevo, que YA es interactivo sobre el renderer real. Su lógica de "sin cotización de referencia" (`:27-35`) se traslada tal cual al lienzo                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `card-template-history-list.tsx`                                           | 136                 | **Sin cambios de lógica**, se muda de posición: hoy vive al final de la pantalla (`admin.tsx:354`); en el rediseño lo monta la sección «Versiones» del resumen del inspector (mockup `:298-309`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `card-template-draft-notice.tsx` / `card-template-viewing-notice.tsx`      | 46 / 51             | **Sin cambios**. Banners derivados de `diffCardDefinition`, ortogonales al modelo de edición — se quedan arriba del lienzo, igual que hoy arriba del editor                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `card-template-publish-modal.tsx`                                          | 169                 | **Sin cambios**. Ya renderiza antes/después con `CardTemplatePreview` real (`:120-137`) y ya detecta el conflicto optimista por substring (`:70-73`) — cumple el guardarraíl del diseño sin tocarlo                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `index.ts`                                                                 | 1                   | **Sin cambios de contrato**: sigue exportando sólo `CardTemplatesAdmin`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `lib/card-templates/{columns,groups,ids,diff,diagnostics,set-optional}.ts` | 111+191+28+63+39+20 | **Sin cambios**, salvo `groups.ts` que **suma** `moveGroupToIndex`/`moveItemRowToIndex` (§2). El resto de la mutación de dominio ya estaba desacoplada de la UI — la razón de fondo por la que este rediseño es viable sin reescribir reglas de negocio                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `card-template-validate.ts`, queries, actions, migración                   | —                   | **Sin cambios** (§1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Archivo                                                                                                                    | Líneas                   | Qué le pasa                                                                                                                                                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/(dashboard)/configuracion/cotizacion/plantillas/page.tsx`                                                             | 80                       | **Se muda** a `app/(editor)/…` en el commit 6 (§3.d). Queries, `requireRole` (`:37`) y actions por props (`:73-76`), sin cambios                                                                                                                                       |
+| `card-templates/index.ts`                                                                                                  | 1                        | **Sin cambios**                                                                                                                                                                                                                                                        |
+| `card-templates/card-templates-admin.tsx`                                                                                  | 381                      | **Se queda como dueño del estado** («padre dueño + hijos de presentación», el patrón de `ShareModal`). Su estado pasa a un hook por origen (§5); su JSX pasa a componer encabezado, lienzo e inspector. `run()` (`:131-143`) y las cuatro llamadas a actions se quedan |
+| `card-templates/card-template-editor.tsx`                                                                                  | 101                      | **Se borra** (commit 6): era el contenedor de los ocho paneles                                                                                                                                                                                                         |
+| `card-template-columns-panel.tsx`, `-fixed-rows-panel.tsx`, `-groups-panel.tsx`, `-totals-panel.tsx`, `-palette-panel.tsx` | 226, 191, 380, 91, 242   | **Se borran** (commit 6). Cada capacidad tiene destino en §11                                                                                                                                                                                                          |
+| `card-templates/card-template-field-controls.tsx`                                                                          | 497                      | **Se queda**: lo componen los inspectores. Pierde sus hex de dato (`:53`, `:188`, `:225`) hacia `lib/card-templates/palette-defaults.ts` y sus `text-(--color-rust)` (`:421`, `:467`) pasan a `-ink` (§9.e)                                                            |
+| `card-templates/card-template-history-list.tsx`                                                                            | 136                      | **Se mueve** (`git mv`) a `inspector/versions-section.tsx` en el commit 6, como sección Versiones del resumen: mismas dos acciones, «Ver esta versión» (`:114`) y «Cargar en el borrador» (`:123`)                                                                     |
+| `card-templates/card-template-publish-modal.tsx`                                                                           | 169                      | **Se queda**: es el guardarraíl de «publicar exige haber visto el resultado» (`docs/plantillas-cotizacion.md:1429-1433`). Suma la línea de §7.b y pasa sus colores a tokens (`:86`, `:141`)                                                                            |
+| `card-templates/card-template-preview.tsx`                                                                                 | 46                       | **Se queda** para el modal. El lienzo hace lo mismo que su `:37-45` con otra envoltura                                                                                                                                                                                 |
+| `card-template-draft-notice.tsx`, `card-template-viewing-notice.tsx`                                                       | 46, 51                   | **Se quedan**, arriba del lienzo, con tokens en vez de `color-mix` inline y `--viz-status-warn`                                                                                                                                                                        |
+| `lib/card-templates/columns.ts`, `groups.ts`, `ids.ts`, `set-optional.ts`, `diff.ts`, `diagnostics.ts`                     | 111, 191, 28, 20, 63, 39 | **Sin cambios de semántica**. Los usa `edit-ops.ts`; ganan tests (hoy no tienen)                                                                                                                                                                                       |
+| `lib/card-templates/preview-quote.ts`                                                                                      | 47                       | **Sin cambios**                                                                                                                                                                                                                                                        |
+| `formulas/origin-tabs.tsx`                                                                                                 | 48                       | Commit 2, según la decisión 9                                                                                                                                                                                                                                          |
+| `configuracion/actions/card-template-actions.ts`                                                                           | 223                      | Commit 11, según la decisión 4: parámetro opcional `expectedDraft` en tres actions                                                                                                                                                                                     |
 
 ### 3.c Qué nace
 
 ```
-src/hooks/
-└── use-drag-reorder.ts             # ← promovido desde configuracion/components/flujos/use-flow-drag-group.ts (§0.1)
-src/features/configuracion/components/flujos/
-├── flow-list.tsx                   # pasa `getLabel={(i) => i.name}` al hook promovido — única línea que cambia
-└── use-flow-drag-group.ts          # ← se borra, reemplazado por el import del hook promovido
+src/app/(editor)/configuracion/cotizacion/plantillas/
+├── lienzo/page.tsx                   # commit 5: la vista nueva, solo lectura, sin enlaces
+└── page.tsx                          # commit 6: lienzo/page.tsx pasa acá; se borra la de (dashboard)
 src/features/cotizaciones/
 ├── lib/card-templates/
-│   ├── groups.ts                   # + moveGroupToIndex, moveItemRowToIndex          + test
-│   └── selection.ts                # NACE: NodeKey, resolveNode(definition, key), tipos de selección — puro, testeado (espejo tipado de node()/select() del mockup, contra QuoteCardDefinition real)
+│   ├── address.ts                    # NodeAddress: armar, leer, resolver, padre, rótulo      + test
+│   ├── layout.ts                     # layoutOf(definition, context), orden del renderer      + test (61 fixtures)
+│   ├── edit-ops.ts                   # toda mutación, pura; compone columns.ts/groups.ts      + test
+│   ├── history.ts                    # reducer: pasado/presente/futuro, selección, coalescer  + test
+│   ├── keyboard.ts                   # resolveCardEditorKey(e, nivel)                         + test
+│   ├── editor-diagnostics.ts         # sin filas, huérfanas, desconocidos, ids, tokens        + test
+│   ├── draft-digest.ts               # huella canónica del borrador (decisión 4)              + test
+│   └── palette-defaults.ts           # los hex de DATO que hoy están sueltos en componentes
+├── hooks/use-card-template-editor.ts # estado por origen sobre history.ts
+├── queries/card-template-usage.ts    # decisión 5 ('server-only')
 └── components/card-templates/
-    ├── card-templates-admin.tsx    # dueño del estado; contrato de props intacto
-    ├── card-template-history-list.tsx / -draft-notice.tsx / -viewing-notice.tsx / -publish-modal.tsx / -field-controls.tsx   # sin cambios de lógica
-    └── card-template-canvas/       # NACE, presentación pura, barrel index.ts
-        ├── index.ts
-        ├── card-template-canvas.tsx      # el lienzo: gutters + grilla, reusa QuoteCard/grid.ts para resolver span→posición
-        ├── card-template-node.tsx        # una celda/gutter: onClick/onDoubleClick/onContextMenu, tabIndex
-        ├── card-template-ruler.tsx       # regla de columnas + resize handles
-        ├── use-column-resize.ts          # hook sobre usePointerGesture (§4.e)
-        ├── card-template-inspector.tsx   # panel contextual: switch por NodeKey.type, compone field-controls.tsx
-        ├── card-template-context-menu.tsx  # menú «⋯»/clic derecho (patrón de ficha-header.tsx)
-        ├── card-template-mobile-sheet.tsx  # Drawer side="bottom" handle con el inspector, < lg
-        ├── card-template-editor-history.ts # useReducer {past,present,future}, mismo esqueleto que use-editor-doc.ts (duplicado a propósito, §0.1 no aplica acá: ver nota abajo)
-        ├── card-template-keyboard.ts       # resolveKeydownAction puro y testeado, mismo idioma que share/editor/lib/keyboard.ts
-        └── use-card-template-editor.ts     # compone selección + historial + teclado; único hook que monta card-templates-admin.tsx
+    ├── editor-header.tsx             # ←, kicker, título, chips, ↶ ↷, Descartar, Guardar, Publicar
+    ├── canvas/                       # barrel index.ts
+    │   ├── card-canvas.tsx           # mesa + escala + QuoteCard + capa
+    │   ├── canvas-overlay.tsx        # rectángulos, selección, hover, marcas, grid ARIA
+    │   ├── canvas-toolbar.tsx        # referencia, ocultas, ajustar/100 %, 960 × alto, atajos
+    │   ├── column-ruler.tsx          # nombres, anchos, bordes arrastrables
+    │   ├── row-gutter.tsx            # barra de bloque/grupo + ⠿ por fila
+    │   ├── inline-cell-editor.tsx    # textarea sobre la celda (§4.e)
+    │   ├── canvas-context-menu.tsx   # role="menu" (§4.d)
+    │   └── hidden-rows-strip.tsx     # decisión 2
+    ├── inspector/                    # barrel index.ts
+    │   ├── inspector.tsx             # elige por tipo de nodo
+    │   ├── overview-inspector.tsx    # columnas · paleta · roles · validación · versiones
+    │   ├── column-inspector.tsx · section-inspector.tsx · fixed-row-inspector.tsx
+    │   ├── group-inspector.tsx · item-row-inspector.tsx · cell-inspector.tsx
+    │   ├── role-inspector.tsx · unknown-node-inspector.tsx
+    │   ├── content-section.tsx · colors-section.tsx · hide-rules-section.tsx
+    │   ├── advanced-section.tsx · node-actions.tsx · versions-section.tsx
+    └── structure-outline.tsx         # teléfono (commit 12)
 ```
 
-**Por qué `card-template-editor-history.ts` y `card-template-keyboard.ts` se
-duplican en vez de importar `share/editor/lib/keyboard.ts`/`use-editor-doc.ts`
-directo, a diferencia de `useFlowDragGroup` (§0.1).** La diferencia es la
-misma que ya traza `CLAUDE.md` para `MAX_FILE_BYTES`: `share/editor/` no
-expone esas dos piezas a propósito — ni `share/README.md:377-399` (la
-sección "Dependencias") ni el propio código las lista entre lo que
-`cotizaciones` consume de `share` (que es únicamente el renderer y los tipos
-de avalúo). Importarlas invertiría/ensancharía esa frontera para dos módulos
-que son, además, **específicos del vocabulario de cada editor** (`ShortcutAction`
-de `keyboard.ts:26-41` tiene `insert-rect`/`insert-ellipse`, que no existen
-acá; `Action` de `use-editor-doc.ts:16-24` tiene `background`, que tampoco).
-`useFlowDragGroup` es distinto: no tiene ni un import de `configuracion` y su
-único acoplamiento (`.name`) se generaliza en una línea — es infraestructura
-genuina, no una pieza del editor de imágenes con nombre disfrazado.
+**Nada de esto es un split por tamaño.** `CardTemplatesAdmin` sigue siendo el
+único dueño del estado; lo que nace son zonas con responsabilidad propia que el
+rediseño separa en pantalla. `lib/` concentra todo lo que se puede probar en el
+`environment: 'node'` del repo (`vitest.config.ts`): direcciones, layout,
+mutaciones, historial, teclado y diagnósticos. Importar
+`share/editor/lib/keyboard#isEditableTarget` (`keyboard.ts:14-24`) desde
+`cotizaciones` respeta la dirección de dependencia (`cotizaciones → share`) y va
+por submódulo, no por barrel.
 
-### 3.d La mudanza a `(editor)`
+### 3.d Pantalla completa: la mudanza a `(editor)`
 
-El mockup dibuja pantalla completa (`height:100vh`, sin sidebar ni topbar,
-`:29`) — igual que el precedente que ya existe para esto:
-`src/app/(editor)/layout.tsx:3-5` ("pantalla completa, sin sidebar ni
-topbar — el lienzo se queda con todo el viewport"), hoy con
-`/compartir/[quoteId]` adentro. `plantillas/page.tsx` se muda con `git mv` de
-`(dashboard)` a `(editor)`; **la URL no cambia** (un route group no aparece en
-la ruta). Verificado contra el mismo precedente que documentó `guias-plan.md
-§3.d`:
+El mockup es pantalla completa, con su propio ← y sin el chrome del dashboard
+(`:29-48`). El precedente existe y es el mismo que usó Guías: «Route group del
+editor: pantalla completa, sin sidebar ni topbar» (`app/(editor)/layout.tsx:3-5`).
 
-- **Auth**: `(editor)/layout.tsx:15` hace `requireProfile()`; la página
-  sigue con su propio `requireRole('admin','owner')` (`plantillas/
-page.tsx:37`). Sin cambios.
-- **Lo que se pierde a propósito**: sidebar, topbar, `ChatWidgetLauncher` —
-  ninguno lo usa esta pantalla.
-- `revalidateCardTemplates()` (`card-template-actions.ts:31-35`) es por
-  path, no por grupo de rutas: sin cambios.
-- `cotizacion/page.tsx` (el editor de fórmulas) **se queda en
-  `(dashboard)`** — sólo se muda la sub-ruta de plantillas, que ya vive
-  aparte (`plantillas/page.tsx:30-35`: "meter la plantilla ahí volvería
-  ilegible" la pantalla de fórmulas). Los dos enlaces «Plantillas de la
-  tarjeta» de `cotizacion/page.tsx:51-57,63-68` siguen apuntando a la misma
-  URL, ahora resuelta por el grupo `(editor)`.
+- **URL**: no cambia (un route group no aparece en la ruta). Los dos enlaces que
+  llegan (`app/(dashboard)/configuracion/cotizacion/page.tsx:52`, `:65`) siguen
+  andando.
+- **Auth**: `(editor)/layout.tsx:15` hace `requireProfile()` y la página sigue
+  con `requireRole('admin', 'owner')` (`page.tsx:37`).
+- **`revalidatePath`** de las actions es por path (`card-template-actions.ts:31-35`):
+  sin cambios.
+- **Se pierde a propósito**: sidebar, topbar y widget de chat. El `BackLink`
+  (`page.tsx:58`) lo reemplaza el ← del encabezado, que pasa por la
+  confirmación de salida si hay cambios.
+- **Orden**: el commit 5 crea `(editor)/…/plantillas/lienzo/page.tsx` (URL
+  distinta, `/plantillas/lienzo`, sin enlaces). El commit 6 borra la página de
+  `(dashboard)` y mueve la de `lienzo/` a `(editor)/…/plantillas/page.tsx`.
+  Nunca conviven dos páginas en la misma URL.
 
 ---
 
-## 4. El modelo de interacción completo
+## 4. El modelo de interacción
 
-### 4.a Selección: qué es seleccionable y qué muestra el inspector
+### 4.a El lienzo es la tarjeta de exportar, con una capa encima
 
-Una **clave de nodo** (`NodeKey`, nace en `lib/card-templates/
-selection.ts`) identifica cada elemento seleccionable, en el mismo
-vocabulario del esquema real (no el `key.split(':')` a mano del mockup,
-`:636-664` — acá tipado y verificado contra `QuoteCardDefinition`):
+```
+mesa (--color-paper-dim)
+└── escala (transform: scale, "Ajustar" o "100 %")
+    ├── column-ruler        encima de la tarjeta, alineada al <colgroup>
+    ├── row-gutter          a la izquierda: 28 px de barra + 22 px de ⠿ (mockup :508, :850)
+    ├── <QuoteCard definition={presente} context={referencia} logoUrl={logo} />
+    └── canvas-overlay      hermana de la <table>, position: absolute
+```
 
-| Tipo de `NodeKey`                   | Qué señala                          | Qué muestra el inspector                                                                                                                                                                                 |
-| ----------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `column`                            | Un `QuoteCardColumn`                | Etiqueta, ancho (número + control equivalente al drag), botón «Insertar columna» / «Eliminar columna»                                                                                                    |
-| `cell` (header/footer/totals/aside) | Una `Cell` suelta                   | `ContentEditor` + `SpanEditor` + `StyleSelect`/`OverrideEditor` (todo de `field-controls.tsx`, reusado tal cual)                                                                                         |
-| `item`                              | Una celda de `ItemRow.cells[colId]` | `ContentEditor` + `OverrideEditor` (sin `SpanEditor`/`StyleSelect` — una celda de ítem no tiene `style` propio, por diseño: `ItemCell` en `quote-card-definition.ts:209-212`, el rol lo fija la columna) |
-| `row` (una fila de ítem)            | Un `ItemRow`                        | `HideRulesEditor`, botones mover/duplicar/eliminar                                                                                                                                                       |
-| `group`                             | Un `Group`                          | «Banda del grupo» (paleta), `hideWhenEmpty`, celdas de `aside`, botón «+ Fila»                                                                                                                           |
-| **Nada seleccionado**               | —                                   | El «Resumen»: validación (`validateCardDefinition`), lista de columnas, paleta completa, historial de versiones (`CardTemplateHistoryList`, reubicado tal cual)                                          |
+- **La tarjeta es el `QuoteCard` de siempre**, con el logo de siempre
+  (`useLogoDataUrl`, como `card-template-preview.tsx:25`). Ni un atributo, ni
+  una clase, ni un estilo distinto: la selección y los tiradores viven en la
+  capa, nunca en la `<table>`.
+- **La capa sabe qué es cada `<td>` por `layoutOf`** (decisión 1): para cada
+  fila visible, en orden de DOM, la lista de celdas emitidas con su dirección,
+  columna inicial, `colSpan` y `rowSpan`. Reproduce el recorrido del renderer:
+  encabezado (`quote-card.tsx:301-310`), grupos con las celdas laterales al
+  final de la **primera** fila visible (`:193-204`), totales con las suyas al
+  final de la primera fila (`:257-269`) y pie (`:315-317`). Las reglas de
+  ocultar y los spans los resuelven **los mismos helpers del renderer**, no una
+  copia.
+- **Los rectángulos se leen de `table.rows[r].cells[c]`** con
+  `offsetLeft/Top/Width/Height`, que no se ven afectados por el `transform` de
+  la escala. Se recalculan al cambiar la definición y con un `ResizeObserver`
+  sobre la tabla (el logo carga async y cambia el alto de su fila).
+- **Si `layoutOf` y el DOM no coinciden** (cantidad de filas o de celdas por
+  fila), la capa se apaga, loguea con `console.error` y el lienzo muestra
+  «No pude ubicar las celdas de esta tarjeta; editala desde el resumen». Nunca
+  selecciona una celda equivocada.
+- **Escala**: «Ajustar» (el ancho disponible, como el mockup `:811-815`) y
+  «100 %». La tarjeta escalada es la misma DOM; a 100 % es píxel a píxel la
+  fuente del PNG (que después se rasteriza a `pixelRatio: 2`). La barra muestra
+  además `960 × {alto} px` medido, porque el alto es lo que el admin cambia sin
+  darse cuenta (§10.5).
 
-**Un elemento que quedó fuera del lienzo** (columna insertada fuera de todo
-`span`, §8.3 del diseño): el validador ya lo detecta como "columna
-descubierta" (`checkRowCoverage`, `card-template-validate.ts:326-350`). El
-lienzo nuevo pinta esa columna con el mismo aviso que el mockup ya dibuja
-para filas ocultas (`OCULTA`, `:107`, adaptado a `SIN CUBRIR`) y el botón
-«Guardar borrador» se queda deshabilitado mientras el error exista — mismo
-gate que ya usa `card-templates-admin.tsx` (`errors.length>0`, `:—` en la
-botonera `:264-311`).
+### 4.b Qué es seleccionable
 
-**Una definición guardada con un tipo de elemento que el editor nuevo no
-conoce**: no puede pasar por el camino normal — `Content['kind']` es una
-unión cerrada de 4 valores (`quote-card-definition.ts:136-140`) y
-`validate_quote_card_definition` la exige en SQL (`:309-345`). El único
-camino real es alguien llamando a la RPC a mano, el "riesgo residual"
-declarado del diseño (§9.2). El nodo se pinta con el mismo estilo neutro
-defensivo que ya usa el renderer (`style.ts:22-31`, fallback `#ffffff`/
-`#1a1a1a`) y el inspector, al seleccionarlo, sólo ofrece «Vaciar celda»
-(`content: {kind:'blank'}`) — nunca intenta adivinar qué editor mostrar para
-un `kind` que no reconoce.
+Direcciones **por id**, no por índice como el mockup (`:584`, `node()`
+`:637-652`): con índices, después de reordenar o deshacer, la selección apunta a
+otro elemento. Las celdas de una `FixedRow` y las laterales no tienen id en el
+esquema (`Cell`, `quote-card-definition.ts:163-171`), así que ahí va el índice
+dentro de su fila; el historial guarda la selección con cada paso (§5), que es
+lo que la mantiene correcta cuando esos índices se corren.
 
-### 4.b Edición inline (doble clic)
+| Dirección                        | Qué es                                        | Ratón                                                  | Padre            |
+| -------------------------------- | --------------------------------------------- | ------------------------------------------------------ | ---------------- |
+| `card`                           | Nada seleccionado: el resumen                 | Clic en la mesa, fuera de la tarjeta                   | —                |
+| `column:<id>`                    | Una columna                                   | Clic en su nombre en la regla, o en Resumen › Columnas | `card`           |
+| `section:header\|totals\|footer` | Un bloque fijo                                | Clic en la barra de bloque del gutter                  | `card`           |
+| `fixed-row:<sección>/<id>`       | Una fila de encabezado, totales o pie         | Clic en su ⠿                                           | `section`        |
+| `fixed-cell:<sección>/<id>/<i>`  | Una celda de esa fila                         | Clic en la celda                                       | `fixed-row`      |
+| `totals-aside:<i>`               | Celda lateral de totales (nota, logo)         | Clic en la celda                                       | `section:totals` |
+| `group:<id>`                     | Un grupo de pago                              | Clic en su barra de banda del gutter                   | `card`           |
+| `group-aside:<id>/<i>`           | Celda lateral de un grupo (cambio, TC, plazo) | Clic en la celda                                       | `group`          |
+| `item-row:<grupo>/<id>`          | Una fila de ítem                              | Clic en su ⠿, o en la franja de ocultas                | `group`          |
+| `item-cell:<grupo>/<fila>/<col>` | Una celda de ítem                             | Clic en la celda                                       | `item-row`       |
+| `role:<styleId>`                 | Un estilo con nombre                          | Resumen › Roles, o «Editar rol» desde una celda        | `card`           |
 
-No hay precedente en el repo (`grep -rn "contentEditable\|onDoubleClick"
-src` no da nada — el patrón más cercano, `pipeline-config/stages-tab.tsx:
-39-45`, reemplaza la fila entera por un formulario aparte, no el texto en
-sitio). Se construye así: un doble clic sobre una celda con
-`content.kind==='text'` monta un `<input>`/`<textarea>` posicionado sobre la
-celda (mismo truco que el mockup, `:92`, `inputBox` transparente salvo un
-tinte `--color-copper-soft`), con foco y selección de todo el texto al
-montar. `Enter` o `Escape` (o el blur) cierran la edición — `Escape`
-**descarta** el cambio en curso (relee `content.text` antes de escribir),
-`Enter`/blur lo confirma. El mismo par de teclas (Enter/F2) desde el nodo
-seleccionado con foco (sin mouse) abre la misma edición — la decisión 3 de
-§0. Para `content.kind==='value'`/`'logo'`/`'blank'` el doble clic no hace
-nada (no hay texto que escribir encima): la selección simple ya abre el
-inspector con el `ContentEditor` correspondiente.
+Las filas fijas **sí** son seleccionables. En el mockup no lo son
+(`select()` descarta `hrow`/`trow`/`frow`, `:662`), y eso haría imposible
+reordenar, borrar o ponerle reglas a una fila de encabezado, totales o pie, que
+hoy sí se puede (`fixed-rows-panel.tsx:105-137`).
 
-**Texto largo que desborda su celda**: mientras se edita, el `<input>` no
-tiene el `wrap` del estilo del rol — se deja crecer/scrollear
-horizontalmente como cualquier input, para no perder lo que se está
-tipeando. Al confirmar, el lienzo vuelve a pintar la celda con su `overflow:
-hidden` real (igual que el renderer de verdad, que es lo que se está
-editando) y, si el texto supera el umbral blando del validador (~200
-caracteres sin `wrap`, `MAX_CELL_TEXT_SOFT`, `card-template-validate.ts:33`,
-chequeo en `:97-101`), el inspector muestra el aviso amarillo de siempre —
-no bloquea guardar, igual que hoy.
+**Cero campos nuevos en el esquema.** Lo que el lienzo necesita y de dónde sale:
 
-### 4.c Menú contextual («⋯» / clic derecho)
+| Lo que necesita                      | Sale de                                                                                                                                                                                                      | ¿Campo nuevo? |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
+| El ancho de columna arrastrado       | `columns[].width` (`quote-card-definition.ts:84-90`). Arrastrar el borde entre A y B cambia los dos, en enteros, y Σ sigue en 960 — la regla que el validador ya exige (`card-template-validate.ts:207-212`) | No            |
+| El nombre de un grupo para las migas | Derivado: el id humanizado («segundo-pago» → «Segundo pago»). **El mockup inventa `Group.label`** (`card-defs.js:67`, `:90`, `:117`, `:198`, `:207`, `:219`, `:291`), que el esquema no tiene (`:181-196`)   | No            |
+| El nombre de una fila                | Derivado: el texto de su celda `label` si es texto, si no el id                                                                                                                                              | No            |
+| La etiqueta de una columna           | `columns[].label`, que ya existe y «no se renderiza» (`:88-89`)                                                                                                                                              | No            |
+| Cuántas celdas comparten un rol      | Derivado: recuento de `style` + los `item<Columna>` (el mockup lo hace igual, `:753-760`)                                                                                                                    | No            |
+| Dónde está cada celda                | `layoutOf`                                                                                                                                                                                                   | No            |
+| Selección, zoom, historial, ocultas  | Estado de la pantalla; no se guarda                                                                                                                                                                          | No            |
+| El mínimo de ancho al arrastrar      | Constante del editor (20 px: el `padding` horizontal por defecto es 10 + 10). Una columna guardada más angosta no se toca al abrir                                                                           | No            |
+| «Ocultar siempre»                    | No existe regla (decisión 6)                                                                                                                                                                                 | Sería una     |
 
-Patrón de `ficha-header.tsx:95-127`: disparador de 44×44 junto al inspector,
-`useClickOutside(ref, close, {escape:true})`
-(`use-click-outside.ts:52-60`), ítems `min-h-11`. Contenido según el tipo de
-`NodeKey` seleccionado (mapea 1:1 a lo que hoy son botones sueltos en los
-paneles retirados):
+Como no hay nada nuevo, **no hay definiciones guardadas que «no lo traigan»**:
+las v1 y cualquier borrador de hoy se abren tal cual. Las derivaciones tienen
+caída: un grupo con un id que no se humaniza bien se rotula «Grupo 3»; una fila
+sin celda de texto en `label`, con su id.
 
-| Selección     | Ítems del menú                                                                                                                                                                                        |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `column`      | Insertar columna a la izquierda/derecha (pide de qué columna sale el ancho — mismo diálogo que hoy en miniatura, `columns-panel.tsx:61-75`) · Eliminar (pide a qué columna vuelve el ancho, `:77-84`) |
-| `group`       | Mover arriba/abajo (redundante con el drag, para quien no puede arrastrar) · Duplicar · Eliminar                                                                                                      |
-| `row` (ítem)  | Mover arriba/abajo · Duplicar · Eliminar                                                                                                                                                              |
-| `cell`/`item` | Vaciar celda (`content:{kind:'blank'}`)                                                                                                                                                               |
+### 4.c Qué muestra el inspector para cada tipo
 
-El clic derecho sobre el mismo nodo abre el mismo menú (decisión 5 de §0) —
-un solo handler, dos disparadores.
+Las líneas sueltas de esta sección son del mockup. Encabezado del inspector: miga + título + ✕ (el del mockup, `:129-137`). Debajo,
+sólo las secciones del tipo. Las acciones son las mismas que el menú
+contextual (§4.d).
 
-### 4.d Arrastrar para reordenar (grupos y filas de ítem)
+| Tipo                                        | Secciones                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Acciones                                                                                                        |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `card` (resumen)                            | **Columnas**: lista con ancho y Σ (mockup `:264-276`), clic selecciona. **Paleta**: hex con `ColorPicker`, agregar, quitar, **color de líneas** (`grid`; el mockup no lo tiene, hoy sí: `palette-panel.tsx:124-139`). **Roles**: lista de estilos con muestra. **Validación**: errores y avisos de `validateCardDefinition` + diagnósticos del editor, cada uno clicable si su ruta resuelve a una dirección. **Versiones**: publicada, borrador y archivadas, con «Ver», «Cargar en el borrador» y «Descartar borrador» | + Grupo, + Columna                                                                                              |
+| `column`                                    | Etiqueta; ancho (número + −/+, la vecina de la derecha compensa, la última toma de la izquierda; el mockup usa un deslizador 40–480, `:318`); las filas que quedarían con hueco si se inserta al lado                                                                                                                                                                                                                                                                                                                    | + Columna a la izquierda / derecha (de qué columna sale el ancho), Quitar columna (a qué columna pasa el ancho) |
+| `section`                                   | Filas del bloque (lista); en Totales, además, sus celdas laterales                                                                                                                                                                                                                                                                                                                                                                                                                                                       | + Fila; en Totales + Celda lateral                                                                              |
+| `fixed-row`                                 | **Cuándo se muestra**: reglas + «con esta referencia, la fila se ve / no se ve» (mockup `:207-230`, `:709`). **Celdas**: lista, clic selecciona                                                                                                                                                                                                                                                                                                                                                                          | Subir, Bajar, Duplicar, Eliminar, + Celda                                                                       |
+| `group`                                     | **Banda** (muestras + «sin banda», `:232-240`). **Cambio y plazo**: sus celdas laterales, clic selecciona (`:245-253`). **Filas** con + Fila                                                                                                                                                                                                                                                                                                                                                                             | Subir, Bajar, Duplicar, Eliminar, + Grupo debajo                                                                |
+| `item-row`                                  | **Cuándo se muestra**, igual que la fila fija                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Subir, Bajar, Duplicar, Eliminar, + Fila debajo                                                                 |
+| `item-cell`                                 | **Contenido**: Texto / Variable / Logo / Vacío (`:144-148`); con Texto, el campo y las fichas `{{lookup}}`, `{{date}}`, `{{title}}`, `{{asesor}}` (`:151-155`); con Variable, variable, formato y de dónde sale (`:157-169`); siempre, «En la tarjeta» con el texto ya resuelto (`:170-173`). **Color**: fondo y texto, «auto» dice qué hereda («banda «cream»» / «rol «itemLabel»», `:740-741`). **Avanzado**: el rol de la columna (`itemValue`…), con «lo comparten N celdas»                                         | Vaciar, Escribir, Seleccionar su fila / su columna                                                              |
+| `fixed-cell`, `group-aside`, `totals-aside` | Contenido y Color, como arriba. **Avanzado**: columnas que ocupa (`SpanEditor`, con «todas»), rol (`StyleSelect` + editar el rol)                                                                                                                                                                                                                                                                                                                                                                                        | Vaciar, Escribir, Quitar celda (si la fila tiene más de una)                                                    |
+| `role`                                      | Fondo, texto (de la paleta), tamaño 10–28, peso (400/700/800/900), alineación, **ajuste de línea** (sin fijar / ajusta / no ajusta; §12.8) y «lo usan N celdas», clic recorre                                                                                                                                                                                                                                                                                                                                            | —                                                                                                               |
+| Nodo desconocido                            | Qué es, por qué no se edita y el fragmento de JSON, en solo lectura (§10.3)                                                                                                                                                                                                                                                                                                                                                                                                                                              | Quitar                                                                                                          |
 
-Usa el hook promovido de §0.1/§3.c (`use-drag-reorder.ts`), instanciado dos
-veces: una para `definition.groups` (agarradera en el gutter de grupo,
-mockup `:100-102`) y una por grupo para sus `rows` (agarradera en el gutter
-de fila, `:103-105`). El `onCommit` de cada instancia llama a
-`moveGroupToIndex`/`moveItemRowToIndex` (§2) — nunca escribe el array a
-mano. El anuncio de accesibilidad (`announceMove`) se adapta al vocabulario
-de la tarjeta: `` `Fila «${label}» ahora en la posición ${i+1} de ${n}.` ``.
+Viendo una versión que no es el borrador, **todo el inspector es de solo
+lectura**: los mismos valores, sin controles (§10.6).
 
-**El encabezado y el pie no se reordenan con drag** — son `FixedRow[]`
-posicionalmente fijos por diseño del esquema (cabecera de fecha/asesor,
-título, disclaimer, garantía): el mockup tampoco les dibuja una agarradera
-«⠿» distinta de las de grupo/fila de ítem, y agregar reorden ahí sería
-inventar una capacidad que el esquema no necesita.
+### 4.d Menú contextual
 
-### 4.e Arrastrar el borde de columna
+Clic derecho sobre la capa (`preventDefault`), o `Shift+F10` / tecla Menú con
+el lienzo enfocado, abre un `role="menu"` junto a la selección, con las
+acciones de su tipo (la columna «Acciones» de §4.c) y los atajos a la derecha.
+Flechas recorren, `Enter` ejecuta, `Escape` cierra y devuelve el foco al
+lienzo. En una celda de ítem, las acciones de fila se ofrecen agrupadas bajo
+«Fila «GRUA»», como en el mockup (`:956-959`). Es un atajo: nada de lo que
+ofrece falta en el inspector.
 
-`use-column-resize.ts`, construido sobre `usePointerGesture`
-(`@/hooks/use-pointer-gesture.ts:35-70`), mismo idioma que
-`useDragPosition` (`:103-134`) pero sobre un par de anchos en vez de una
-posición x/y: `onStart` guarda `{colId, neighborId, widthA, widthB}`;
-`onMove` calcula `delta = Math.round((clientX - startX) / scale)` (el mismo
-`scale` que ya usa el lienzo para caber en pantalla, mockup `:1050`) y
-clampea cada ancho a un mínimo de 40 px (igual que el mockup, `:1051`);
-`onEnd` compromete una sola vez los dos anchos nuevos — un arrastre completo
-es un solo paso de deshacer (mismo principio que documenta
-`use-editor-doc.ts:110-112`). El cursor del borde es `col-resize` (no hay
-precedente en el repo — primer uso). Oculto por debajo de `lg` (decisión 4
-de §0); el control numérico del inspector (`<input type="range" min="40"
-max="480">`, igual al mockup `:318`) sigue disponible en todos los tamaños.
+### 4.e Escribir en la celda
 
-### 4.f Deshacer/rehacer
+Doble clic, `Enter` o `F2` sobre una celda de **texto** abre un `<textarea>`
+posicionado en la capa exactamente sobre el `<td>`, con la tipografía que
+`resolveCellStyle` (`style.ts:79`) le daría a esa celda. Muestra el **texto
+crudo** con sus `{{tokens}}`; la tarjeta de abajo se actualiza en vivo (el alto
+de la fila puede cambiar y la capa se reubica).
 
-`card-template-editor-history.ts` — mismo esqueleto que
-`use-editor-doc.ts:54-91`: `useReducer` con `{past, present, future}`,
-`HISTORY_LIMIT = 50`, no gasta un paso si la acción no cambió nada
-(comparación referencial). La selección (`NodeKey | null`) vive **fuera**
-del reducer, en `useCardTemplateSelection` — mismo principio que
-`use-editor-doc.ts:114-116`. Se remonta con `key={signature}` (la misma
-`signature` de `card-templates-admin.tsx:85`) para que cambiar de origen,
-cargar una versión en el borrador o que el guardado resincronice
-`baseDefinition` reinicien la pila (decisión 2 de §0) sin lógica de reset a
-mano — es gratis con cómo React trata un `key` distinto.
+- `Enter` confirma; **`Escape` cancela** y restaura el texto de antes (el mockup
+  confirma con los dos, `:978`); `Tab`/`Shift+Tab` confirman y pasan a la celda
+  siguiente/anterior.
+- Una sesión de escritura es **un solo paso** de deshacer (§5).
+- Sobre una celda de variable, `Enter` enfoca el selector de variable del
+  inspector; sobre logo o vacía, el selector de contenido.
 
-`card-templates-admin.tsx` pierde el botón «Descartar cambios» tal como está
-hoy (`setDefinition(baseDefinition)`, `:267`) — pasa a ser, simplemente,
-deshacer repetidamente hasta `canUndo === false`, o un atajo «Volver al
-guardado» que hace lo mismo en un solo paso (llamando `replace` con
-`baseDefinition`, que sigue empujando un paso de historial, así que un
-«rehacer» después de eso vuelve a lo que había).
+### 4.f Arrastrar: filas, grupos y bordes de columna
 
-### 4.g Teclado
+- **⠿ de fila**: `usePointerGesture` (`@/hooks/use-pointer-gesture.ts:35`), el
+  mismo que ya usa el arrastre de fases (`use-flow-drag-group.ts:87-122`), con
+  hit-test contra los rectángulos de la capa. Una fila de ítem sólo se mueve
+  dentro de su grupo (como el mockup, `:1116`): otro grupo puede tener otras
+  celdas laterales y la fila no le encajaría. Una fila fija, dentro de su
+  bloque.
+- **Barra de grupo**: reordena grupos entre sí.
+- **Borde de columna** en la regla (mockup `:83`, `:1043-1056`): cambia el ancho
+  de las dos columnas vecinas, redondeado al píxel en coordenadas de la tarjeta
+  (divide por la escala), con el mínimo de 20 px.
+- **Mientras dura el gesto**, la tarjeta se redibuja con una definición de
+  vista previa que **no entra al historial**; al soltar se despacha una sola
+  acción (el criterio de `use-editor-doc.ts:110-113`: «un arrastre es UN paso»).
+  Soltar en el mismo lugar no gasta paso (`:79-84`).
 
-`card-template-keyboard.ts` — función pura `resolveKeydownAction`, mismo
-patrón que `share/editor/lib/keyboard.ts:59-121` (probada con objetos
-planos, sin DOM, porque el repo corre sus tests en `environment: 'node'`) y
-el mismo guardia `isEditableTarget` (`:14-24`) para no robarle teclas a un
-`<input>`/`<textarea>` con foco:
+### 4.g Qué le pasa a la selección
 
-| Tecla                                                          | Acción                                                                                               |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Tab / Shift+Tab                                                | Mueve el foco entre nodos seleccionables, en orden de lectura (decisión 3 de §0 — sin navegación 2D) |
-| Enter / Espacio (sobre un nodo con foco, no seleccionado)      | Selecciona (abre el inspector)                                                                       |
-| Enter / F2 (sobre un nodo ya seleccionado, de texto)           | Abre la edición inline — mismo efecto que doble clic                                                 |
-| Escape                                                         | Cierra la edición inline sin guardar, o deselecciona si no había edición en curso                    |
-| Flecha arriba/abajo, Home/End (con foco en una agarradera «⠿») | Reordena — de `use-drag-reorder.ts` (§4.d), sin cambios                                              |
-| Supr / Backspace (con un `row`/`group`/`cell` seleccionado)    | Igual que «Eliminar» del menú contextual                                                             |
-| Ctrl/Cmd+Z / +Shift+Z                                          | Deshacer/rehacer                                                                                     |
-| Ctrl/Cmd+D                                                     | Duplica el nodo seleccionado (grupo o fila)                                                          |
+| Evento                                             | Selección                                                                                                                                                        |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deshacer / rehacer                                 | Vuelve la que había **cuando se hizo ese paso** (`selectionBefore` al deshacer, `selectionAfter` al rehacer). Si no resuelve, el ancestro más cercano que exista |
+| Eliminar lo seleccionado                           | Hermano siguiente → anterior → padre                                                                                                                             |
+| Duplicar                                           | La copia                                                                                                                                                         |
+| Mover (arrastre o `Alt+↑/↓`)                       | Sigue sobre lo movido (la dirección es por id)                                                                                                                   |
+| Cambiar de pestaña de origen                       | Cada origen recuerda la suya; al volver, se restaura                                                                                                             |
+| Ver una versión (solo lectura)                     | Se vacía al entrar; «Volver a editar el borrador» restaura la del borrador                                                                                       |
+| Guardar borrador                                   | Se conserva                                                                                                                                                      |
+| Publicar · Descartar borrador · Cargar versión     | Se vacía: el documento lo reemplazó una operación del servidor (y el historial también se vacía, §5)                                                             |
+| Recargar la página                                 | Se pierde. El origen sí vuelve, por la URL (`?origen=`, §12.10)                                                                                                  |
+| La fila seleccionada se oculta al editar una regla | Se conserva; el lienzo ya no la puede marcar y la franja de ocultas la resalta                                                                                   |
 
-### 4.h Selección al deshacer, al cambiar de versión y al recargar
-
-- **Deshacer/rehacer**: la selección no es parte del historial (§4.f); si el
-  `NodeKey` seleccionado deja de existir en el `present` nuevo (por ejemplo,
-  se deshace la creación de la fila que estaba seleccionada), la selección
-  cae a `null` — nunca apunta a un nodo inexistente.
-- **Cambiar de versión** (`selectVersion`, `card-templates-admin.tsx:
-127-129`) o de origen (`OriginTabs`): la selección se limpia siempre — es
-  un documento distinto, no tiene sentido intentar preservar "la misma
-  celda".
-- **Recargar la página**: la selección y el historial de deshacer son
-  estado de React, no se persisten (igual que `share/editor`, que tampoco
-  guarda su historial entre recargas) — recargar equivale a abrir el editor
-  de nuevo contra `baseDefinition`.
-
-### 4.i Guardado
-
-**Sin cambios respecto de hoy**: el mockup no propone autoguardado — dibuja
-exactamente los mismos tres controles que ya existen
-(`card-templates-admin.tsx:264-311`): «Guardar borrador» (`saveDraft`),
-«Publicar» (abre `CardTemplatePublishModal`) y «Descartar borrador»
-(`discardDraft`, RPC). El chip `{{dirtyChipText}}` del mockup (`:40`) es
-sólo una lectura de si `changed` (`:93-96`, diff estructural contra
-`baseDefinition`) es verdadero — nada nuevo que guardar, nada que cambie el
-contrato de las 4 server actions.
-
-**Una plantilla en borrador con cotizaciones emitidas contra una versión
-anterior**: no es un caso nuevo — ya lo resuelven `CardTemplateDraftNotice`
-(banner "lo que se exporta hoy es la vN publicada, este borrador difiere en
-X campos", `:38-43`) y el hecho de que el congelado por cotización (§1) hace
-que ninguna cotización ya emitida lea nunca el borrador. El rediseño no
-toca esa garantía.
+La selección se muestra con un anillo doble en la capa (afuera
+`--color-copper`, adentro `--color-white`): tiene que verse sobre cualquier
+color de la paleta de la tarjeta, que es dato y puede ser azul.
 
 ---
 
-## 5. Traducción de color
+## 5. Deshacer y rehacer
 
-**21 hexes únicos, 224 usos, más 22 literales `rgba`, 27 usos** en el
-mockup — bastante menos que los 42/1620 de los cuatro mockups originales de
-`TOKENS.md`, porque esta pantalla comparte el mismo lenguaje visual oscuro
-que ya construyó el frente de Guías el 2026-09-18. Medido con el mismo
-método (distancia RGB euclidiana contra los valores **oscuros** de
-`globals.css:258-285`, porque toda la pantalla es oscura — no hay una zona
-clara como la pestaña «Sitio» de Guías).
+Hoy no hay. El precedente del repo es el editor de imágenes de compartir:
+`useEditorDoc` (`share/editor/hooks/use-editor-doc.ts`), un reducer con
+pasado/presente/futuro, 50 pasos (`:8`) y la selección **fuera** del documento
+(`:114-116`). Este plan lo sigue, en `lib/card-templates/history.ts` (puro, con
+test), con tres diferencias: **uno por origen** (un `Map`, para que cambiar de
+pestaña no pierda nada), **la selección viaja con cada paso** (§4.g) y
+**coalescencia** explícita.
 
-### 5.a Hexes — 17 de 21 ya tienen fila en `TOKENS.md`
+```ts
+interface HistoryEntry {
+  definition: QuoteCardDefinition
+  selectionBefore: NodeAddress
+  selectionAfter: NodeAddress
+  label: string // «mover «GRUA»», para el tooltip y el anuncio
+  coalesceKey?: string // «text:item-cell:segundo-pago/grua/label»
+}
+```
 
-| Hex              | Usos | Rol en el mockup                                                                                  | Token                         | Nota                                                                                                                                                                                                                                                               |
-| ---------------- | ---- | ------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `#313847`        | 37   | Bordes y filetes                                                                                  | `--color-line`                | Exacto · ya (general + Guías)                                                                                                                                                                                                                                      |
-| `#9099ab`        | 37   | Texto secundario, kickers, placeholders                                                           | `--color-ink-faint`           | Exacto · ya                                                                                                                                                                                                                                                        |
-| `#1b202b`        | 26   | Encabezado, tabs, fondo de campos                                                                 | `--color-paper-soft`          | Exacto · ya                                                                                                                                                                                                                                                        |
-| `#465fff`        | 25   | Publicar, foco, activo, borde de gutter seleccionado                                              | `--color-copper`              | Exacto · ya                                                                                                                                                                                                                                                        |
-| `#c8cfdb`        | 22   | Texto de botones secundarios, valores                                                             | `--color-ink-soft`            | Exacto · ya                                                                                                                                                                                                                                                        |
-| `#f5f7fa`        | 17   | Texto principal                                                                                   | `--color-ink`                 | Exacto · ya                                                                                                                                                                                                                                                        |
-| `#3e4658`        | 10   | Bordes fuertes, agarradera «⠿», línea de «auto»                                                   | `--color-line-strong`         | Exacto · ya                                                                                                                                                                                                                                                        |
-| `#232936`        | 10   | ←, chips, fondo de fila de gutter                                                                 | `--color-surface`             | Exacto · ya                                                                                                                                                                                                                                                        |
-| `#9cb9ff`        | 8    | Kicker, tokens `{{…}}`, activo                                                                    | `--color-copper-ink` (oscuro) | Exacto · ya                                                                                                                                                                                                                                                        |
-| `#151922`        | 6    | Fondo general                                                                                     | `--color-paper`               | Exacto · ya                                                                                                                                                                                                                                                        |
-| `#ffb95e`        | 6    | Punto de origen sucio, contador cerca del límite, «OCULTA»                                        | `--color-amber-ink` (oscuro)  | Exacto · ya                                                                                                                                                                                                                                                        |
-| `#32d583`        | 5    | Chip «v1 publicada», punto de estado                                                              | `--color-pine-ink` (oscuro)   | Exacto · ya                                                                                                                                                                                                                                                        |
-| `#fda29b`        | 4    | Botones destructivos («✕» de condición, «Eliminar»)                                               | `--color-rust-ink` (oscuro)   | Exacto · ya (fila de Guías)                                                                                                                                                                                                                                        |
-| `#2b3240`        | 3    | Fondo del botón «Guardar borrador» (secundario)                                                   | `--color-surface-2`           | Exacto · ya                                                                                                                                                                                                                                                        |
-| `#ffffff`/`#fff` | 2    | Texto sobre `--color-copper` (Publicar, tabs/segmentados activos)                                 | `--color-white`               | Exacto · ya, «sobre copper»                                                                                                                                                                                                                                        |
-| `#c2d6ff`        | 1    | `a:hover` genérico del harness del mockup                                                         | —                             | **N/A** — sólo toca el ←, que ya resuelve su hover con `--color-surface-2` (mismo hallazgo que Guías)                                                                                                                                                              |
-| `#3641f5`        | 1    | Hover de «Publicar»                                                                               | `--color-copper-dark`         | Exacto · ya (lo pone `.btn-primary`/hover de botones copper)                                                                                                                                                                                                       |
-| `#333c4d`        | 1    | Hover de «Guardar borrador»                                                                       | `--color-surface-3`           | **Exacto, fila nueva** (`globals.css:263`, `--color-surface-3` oscuro = `#333c4d`; no tenía fila en `TOKENS.md` porque ningún mockup anterior lo usaba con este rol)                                                                                               |
-| `#10141f`        | 1    | Fondo de la columna del lienzo (`section`, `:61`)                                                 | `--color-paper-dim`           | **Exacto, fila nueva** — `globals.css:260`, `--color-paper-dim` oscuro = `#10141f` dígito por dígito (la fila de Guías para este token usaba `#0d1017`, dist. 9.4: acá el mockup escribió el hex exacto — se agrega como fila propia, no se reemplaza la de Guías) |
-| `#cccccc`        | 1    | Color de relleno cuando un token de paleta no existe (`hex()`, `:480`, lógica de demo del mockup) | —                             | **N/A** — no es un color de UI del editor: es el fallback de la SIMULACIÓN del mockup para un token ausente. La implementación real ya tiene su propio fallback defensivo (`style.ts:22-31`, resuelve a `#ffffff`/`#1a1a1a`) — no se replica el gris del mockup    |
-| `#ffffff00`      | 1    | Fondo transparente de la grilla (`gridBox`, `:851`)                                               | `transparent`                 | **N/A** — es el keyword `transparent`, no una decisión de color                                                                                                                                                                                                    |
+**Entra al historial**: toda mutación de la definición. Un paso por gesto:
 
-### 5.b `rgba` — todos resuelven a tokens/clases existentes o a N/A
+| Gesto                                                                       | Pasos                                                                                                                                  |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Clic en una muestra de color, un segmento, un checkbox; elegir en un select | 1                                                                                                                                      |
+| Agregar, quitar, duplicar, mover (botón, menú o `Alt+↑/↓`)                  | 1                                                                                                                                      |
+| Arrastrar ⠿, barra de grupo o borde de columna                              | 1, al soltar                                                                                                                           |
+| Escribir (en la celda o en un campo del inspector)                          | 1 por sesión: se coalescen los cambios con la misma `coalesceKey` hasta que el campo pierde el foco, se confirma o cambia la selección |
+| `+`/`−` sobre una columna                                                   | 1 por pulsación; las repeticiones de tecla mantenida (`e.repeat`) se coalescen                                                         |
+| «Descartar» (volver al último guardado)                                     | 1: **se puede deshacer**, así que no pide confirmación                                                                                 |
 
-| `rgba`                                                       | Línea(s)                    | Rol                                                            | Resuelto                                                                                                                                                                                                                                                                                                              |
-| ------------------------------------------------------------ | --------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rgba(50,213,131,0.35)` + `rgba(2,122,72,0.15)`              | `:41` (chip «v1 publicada») | Borde + fondo de un chip de estado positivo                    | `badge badge-pine` (`globals.css:714-716`: `border-(--color-pine-ink)/40 bg-(--color-pine-soft)`) — `--color-pine-soft` oscuro **es** `rgba(2,122,72,0.15)` exacto (`globals.css:270`); el 35% del mockup vs. el 40% real de la clase es la misma aproximación que ya aceptó `guias-plan.md §5.d`                     |
-| `rgba(70,95,255,0.12)`/`0.14`/`0.16`/`0.22`                  | `:544,600,751,872,555`      | Tinte de edición inline, chip activo, gutter seleccionado      | `--color-copper-soft` — oscuro es `rgba(70,95,255,0.2)` (`globals.css:269`); las cuatro variantes del mockup son la misma intención con alfa distinto, ya resuelta como fila de Guías (`rgba(70,95,255,.16)` → copper-soft)                                                                                           |
-| `rgba(70,95,255,0.45)`                                       | `:83`                       | Hover del borde de columna (resize)                            | `--color-copper` al 45 % — idioma `bg-(--color-copper)/45`, igual que `TOKENS-claro.md` usa `/N` para `bg-(--color-copper)/5`                                                                                                                                                                                         |
-| `rgba(21,25,34,0.82)`                                        | `:107`                      | Fondo del tag «OCULTA»                                         | **Exacto**: `rgb(21,25,34)` = `#151922` = `--color-paper` dígito por dígito → `bg-(--color-paper)/82`                                                                                                                                                                                                                 |
-| `rgba(10,13,20,0.55)`                                        | `:121`                      | Fondo detrás de la hoja móvil                                  | N/A — es el mismo fondo que ya pone `Drawer` (`bg-black/50`, mismo hallazgo que Guías)                                                                                                                                                                                                                                |
-| `rgba(70,95,255,0.18)`                                       | `:150`                      | Foco de un `<textarea>`                                        | N/A — reusar `var(--shadow-focus-ring)` (`globals.css:154`, ya aplicado por la clase `.textarea:focus`, `:441-447`) en vez de un box-shadow a mano                                                                                                                                                                    |
-| `rgba(240,68,56,0.14)`/`0.4`                                 | `:219,380`                  | Hover/borde de botones destructivos                            | `--color-rust-soft` oscuro es `rgba(240,68,68,0.15)` (`globals.css:271`, aproximado al 0.14 del mockup); el borde al 40% es `--color-rust` en un borde decorativo — permitido por `CLAUDE.md` (hue base en bordes)                                                                                                    |
-| `rgba(255,255,255,0.14)`                                     | `:819`                      | Borde de un swatch de color sin seleccionar                    | `--color-white` al 14 % — nueva combinación, sin fila previa                                                                                                                                                                                                                                                          |
-| `rgba(255,185,94,0.4)`/`0.35` + `rgba(247,144,9,0.12)`/`0.1` | `:867,926`                  | Chip de «N cambios sin guardar» y borde/fondo de la validación | **N/A, se reemplaza**: no hay `--color-amber-soft` en el tema y `CLAUDE.md` no autoriza inventar una variante de badge nueva para un caso único — se sigue el patrón que ya resolvió exactamente esto en Guías (`guias-plan.md §4.e`): texto en `--color-amber-ink` + punto `--color-amber`, **sin** píldora de fondo |
-| `rgba(50,213,131,0.3)`/`rgba(2,122,72,0.12)`                 | `:926`                      | Borde/fondo de "sin errores"                                   | Mismo caso que la primera fila de esta tabla — `badge badge-pine`/`--color-pine-soft`, alfa aproximado                                                                                                                                                                                                                |
-| `rgba(0,0,0,0.45)`/`0.5`                                     | `:876,936`                  | Sombras (menú, hoja)                                           | N/A, no son color — `shadow-lg`/`shadow-2xl` (precedente `ficha-header.tsx:104`, `Drawer`)                                                                                                                                                                                                                            |
+**No entra**: selección, hover, escala, «ocultas», secciones abiertas del
+inspector, la pestaña de origen, ver una versión. Tampoco las operaciones del
+servidor, que tienen su propia regla:
 
-### 5.c Resumen
+| Operación                         | Historial                                                                                                            |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Guardar borrador                  | Se conserva; la marca de «guardado» pasa al presente. Deshacer después de guardar vuelve a dejar cambios sin guardar |
+| Publicar                          | Se vacía (el borrador pasó a ser una versión)                                                                        |
+| Descartar borrador (servidor)     | Se vacía, después de la confirmación de hoy (`card-templates-admin.tsx:189-199`)                                     |
+| Cargar una versión en el borrador | Se vacía, después de la confirmación de hoy (`:161-176`)                                                             |
+| Recargar                          | Se pierde (con el aviso de `beforeunload` si había cambios)                                                          |
 
-- **Tokens nuevos en `globals.css`: cero.**
-- **Filas nuevas en `TOKENS.md`** (sección «Plantillas de tarjeta», después
-  de la de «Guías»): `#333c4d` (exacto, `--color-surface-3`), `#10141f`
-  (exacto, `--color-paper-dim`, complementa la fila de Guías con `#0d1017`),
-  `rgba(70,95,255,0.45)` (`--color-copper`/45), `rgba(21,25,34,0.82)`
-  (`--color-paper`/82), `rgba(255,255,255,0.14)` (`--color-white`/14).
-- **`#cccccc` y `#ffffff00` quedan fuera de la tabla**, documentados como
-  N/A por ser lógica de demo del mockup, no color de UI (mismo criterio que
-  `TOKENS.md` usa para los colores de estado dinámico de `vehicle_states`).
-- **El chip de "cambios sin guardar" del mockup no se construye tal cual**:
-  se reemplaza por el patrón texto+punto que ya validó Guías, para no
-  inventar `--color-amber-soft`.
+Reglas del reducer, todas con test: una acción que no cambia nada no gasta paso
+(como `use-editor-doc.ts:79-84`); cualquier acción nueva vacía el futuro
+(`:86-90`); tope de **100** pasos por origen (las mutaciones son inmutables y
+comparten las ramas que no tocan, así que el costo es proporcional a lo
+cambiado, no al tamaño de la definición). «Hay cambios sin guardar» es
+`diffCardDefinition(guardado, presente).length > 0` (`diff.ts:56-63`), el mismo
+cálculo de hoy (`card-templates-admin.tsx:93-96`): deshacer hasta lo guardado
+deja la pantalla limpia.
+
+En la UI: ↶ y ↷ en el encabezado (el mockup no los tiene), con tooltip
+«Deshacer: mover «GRUA» (Ctrl+Z)», deshabilitados cuando no hay paso, y el
+anuncio «Deshecho: mover «GRUA»» en la región `aria-live` (§6).
 
 ---
 
-## 6. Casos no felices, uno por uno
+## 6. Teclado
 
-| #   | Caso                                                                                                                                                                   | En el rediseño                                                                                                                                                                                                                                                                                                                                              | Cómo se verifica                                                                                                                                                          |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | **Plantilla sin elementos** (hipotético: todos los grupos vacíos y sin filas fijas — hoy inalcanzable desde el editor, que siempre parte de una semilla con contenido) | El lienzo pinta sólo los tres gutters de bloque (encabezado/totales/pie) sin filas — igual que el mockup con `showHidden=false` y todo oculto. El «Resumen» del inspector (sin selección) sigue disponible para agregar el primer grupo. No hay pantalla en blanco sin salida                                                                               | Vaciar `groups`/`header`/`footer` a mano en un fixture de test; el lienzo sigue montado y `validateCardDefinition` no explota                                             |
-| 2   | **Un elemento que quedó fuera del lienzo** (columna insertada fuera de todo `span`, §8.3 del diseño)                                                                   | §4.a: aviso "SIN CUBRIR" sobre la columna, «Guardar borrador» deshabilitado hasta corregir                                                                                                                                                                                                                                                                  | Insertar una columna entre dos que ningún `span` cubre; el botón de guardar queda gris con el motivo                                                                      |
-| 3   | **Una definición guardada con un tipo de elemento que el editor nuevo no conoce**                                                                                      | §4.a: sólo alcanzable llamando la RPC a mano (riesgo residual ya declarado en el diseño, §9.2); el nodo se pinta con estilo neutro y el inspector sólo ofrece «Vaciar celda»                                                                                                                                                                                | No reproducible desde la UI — se deja como comentario en el código que apunta a esta fila                                                                                 |
-| 4   | **Dos pestañas editando la misma plantilla**                                                                                                                           | **Sin arreglo, documentado** (decisión 6 de §0): la segunda que guarda pisa a la primera en silencio, igual que hoy con el editor de formulario — el rediseño no lo introduce ni lo empeora                                                                                                                                                                 | Abrir el mismo borrador en dos pestañas, editar campos distintos en cada una, guardar la primera y luego la segunda: gana la segunda, sin aviso — mismo resultado que hoy |
-| 5   | **Texto largo que desborda su celda**                                                                                                                                  | §4.b: durante la edición el input no trunca; al confirmar, el lienzo respeta `overflow:hidden`/`wrap` real; el validador avisa (no bloquea) sobre 200 caracteres sin `wrap`                                                                                                                                                                                 | Escribir 250 caracteres en una celda `itemDescription` sin `wrap`; el inspector muestra el aviso amarillo, guardar sigue funcionando                                      |
-| 6   | **Una versión publicada con cotizaciones vivas que alguien intenta "modificar"**                                                                                       | No existe ese camino: sólo el único borrador por origen es editable (`viewMode !== 'draft'` = modo lectura, §1). Seleccionar un nodo en modo lectura abre el inspector para **inspeccionar** (mismo `NodeKey`), pero doble clic/drag/menú contextual no hacen nada — el banner `CardTemplateViewingNotice` explica por qué y ofrece «Cargar en el borrador» | Abrir una versión archivada desde `CardTemplateHistoryList`; doble clic sobre una celda no abre edición; el banner de sólo-lectura está visible                           |
-| 7   | **Teléfono a 390 px**                                                                                                                                                  | §7                                                                                                                                                                                                                                                                                                                                                          | §7                                                                                                                                                                        |
+No es opcional: todo lo que hace el ratón tiene equivalente, y la pantalla es
+operable de punta a punta sin ratón **desde el commit que retira los paneles**
+(el 6), no desde el último.
 
----
+**Modelo de foco.** El lienzo es **una sola parada de `Tab`**: un contenedor
+`role="grid"` con `aria-activedescendant` apuntando al elemento de la capa que
+representa la selección (el patrón del buscador global,
+`global-search-panel.tsx:181`, `:197`). Cada elemento de la capa tiene
+`role="gridcell"`/`"row"`, `aria-colindex`, `aria-colspan`/`aria-rowspan`
+(salen de `layoutOf`) y un nombre accesible completo: «Monto, fila GRUA, grupo
+Segundo pago: 350 $». Las instrucciones van en un `sr-only` con
+`aria-describedby` y los cambios en una región `aria-live="polite"`, como el
+arrastre de fases (`flow-list.tsx:156-165`). Orden de tabulación: encabezado →
+pestañas de origen → barra del lienzo → lienzo → inspector → franja de ocultas.
 
-## 7. Teléfono a 390 px
+**Niveles.** Las flechas se mueven en el nivel de lo seleccionado; `Enter` baja
+un nivel, `Escape` sube uno:
 
-**Responsive por CSS/JS de layout, no reinventando el mecanismo**: por
-encima de `lg` (1024, corte de `FilterShell`), lienzo + inspector conviven
-en columnas; por debajo, el inspector baja a
-`card-template-mobile-sheet.tsx` con `<Drawer side="bottom" handle>`
-(`drawer.tsx`: agarradera decorativa `:219-223`, `max-h-[85dvh]` `:187-190`,
-foco+bloqueo de scroll `:134-148`, Escape `:150-168`) — mismo patrón que
-`guias-plan.md §7` ya adoptó para su panel de ajustes.
+| Nivel          | ↑ ↓                                                                                           | ← →                        | `Enter` / baja               | `Escape` / sube   |
+| -------------- | --------------------------------------------------------------------------------------------- | -------------------------- | ---------------------------- | ----------------- |
+| Celda          | Espacial, por la matriz de `layoutOf`                                                         | Espacial                   | Escribir (texto) o inspector | Su fila           |
+| Fila           | Fila anterior/siguiente, **incluidas las ocultas** (se anuncian «oculta con esta referencia») | —                          | Primera celda                | Su grupo o bloque |
+| Grupo / bloque | Anterior/siguiente, **incluidos los grupos sin filas**                                        | —                          | Primera fila                 | Resumen           |
+| Columna        | —                                                                                             | Columna anterior/siguiente | Primera celda de la columna  | Resumen           |
+| Resumen        | —                                                                                             | —                          | Primera celda                | —                 |
 
-- **Lo que se conserva igual**: seleccionar con tap, doble tap para editar
-  texto (el equivalente táctil de doble clic — los navegadores móviles ya
-  disparan `dblclick` en un doble tap), el menú «⋯» (el clic derecho no
-  existe en touch, pero ya era un atajo adicional, no la única puerta —
-  decisión 5 de §0), reordenar con la agarradera «⠿» (el mismo
-  `usePointerGesture` responde a touch sin rama especial).
-- **Lo que se recorta**: arrastrar el borde de una columna se **oculta**
-  por debajo de `lg` (decisión 4 de §0) — el único camino para cambiar un
-  ancho en teléfono es el control numérico/`range` del inspector, dentro de
-  la hoja inferior.
-- **Áreas táctiles**: 44×44 en agarraderas, disparador del «⋯» y botones del
-  inspector — mismo criterio que `guias-plan.md §7` y `ficha-header.tsx:
-91,99`.
-- **El lienzo se ve escalado** (`Math.min(1, Math.max(0.42, (avail-20)/
-(d.width+54)))`, misma fórmula que el mockup `:812-814`) — a esa escala,
-  seleccionar una celda chica con el dedo puede fallar; por eso el «⋯»
-  (accesible sin precisión de tap, aparece tras seleccionar el elemento más
-  cercano) y el inspector completo en la hoja son el camino principal en
-  teléfono, no la precisión sobre el lienzo miniatura.
+**Atajos** (resueltos por una función pura, `resolveCardEditorKey`, como
+`share/editor/lib/keyboard.ts:59-121`, con test):
 
----
+| Tecla                                        | Hace                                                                                                                  |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `Shift+Espacio` / `Ctrl+Espacio`             | Desde una celda: selecciona su fila / su columna (la convención de planilla)                                          |
+| `Enter`, `F2`                                | Escribir en la celda de texto (§4.e)                                                                                  |
+| `Alt+↑` / `Alt+↓` (`Alt+Inicio` / `Alt+Fin`) | Mover la fila o el grupo seleccionado (desde una celda, mueve su fila) un lugar (al extremo)                          |
+| `+` / `−` (con `Mayús`, de a 10)             | Columna seleccionada: ancho ±1 px, la vecina compensa. Por `e.code` (`Equal`, `Minus`, `NumpadAdd`, `NumpadSubtract`) |
+| `Supr` / `Retroceso`                         | Celda: vaciar. Fila o grupo: eliminar. Columna: quitar (el ancho a la vecina). Sin confirmación: se deshace           |
+| `Ctrl/⌘+D`                                   | Duplicar fila o grupo                                                                                                 |
+| `Shift+F10`, tecla Menú                      | Menú contextual (§4.d)                                                                                                |
+| `Ctrl/⌘+Z`, `Ctrl/⌘+Mayús+Z`, `Ctrl+Y`       | Deshacer, rehacer                                                                                                     |
+| `Ctrl/⌘+S`                                   | Guardar borrador (también con el foco en un campo del inspector)                                                      |
+| `Inicio` / `Fin`, `Ctrl+Inicio` / `Ctrl+Fin` | Primera/última celda de la fila / de la tarjeta                                                                       |
+| `?`                                          | Lista de atajos (reemplaza la línea de ayuda del mockup, `:116`)                                                      |
 
-## 8. Orden de commits
+**Del ratón al teclado**, uno por uno:
 
-Cada commit deja la pantalla usable. Verificador de base en todos:
-`pnpm typecheck && pnpm run lint && pnpm test && pnpm build` en 0
-errores/0 warnings, más `git diff --exit-code` sobre los archivos
-congelados de §1.
+| Ratón                         | Teclado                   | Teléfono (§8)                 |
+| ----------------------------- | ------------------------- | ----------------------------- |
+| Clic en una celda             | Flechas                   | Tocar la tarjeta o Estructura |
+| Clic en ⠿ o en la barra       | `Shift+Espacio`, `Escape` | Estructura                    |
+| Clic en la regla              | `Ctrl+Espacio`            | Resumen › Columnas            |
+| Doble clic                    | `Enter`, `F2`             | Campo Texto de la hoja        |
+| Clic derecho                  | `Shift+F10`, tecla Menú   | Acciones de la hoja           |
+| Arrastrar ⠿ o la barra        | `Alt+↑/↓`                 | Subir / Bajar                 |
+| Arrastrar el borde de columna | `+` / `−`                 | −/+ del inspector de columna  |
+| Clic fuera de la tarjeta      | `Escape` hasta el resumen | ✕ de la hoja                  |
 
-| #   | Commit                                                                                                                                                                                                                                                                                                                                                                                                                                         | Verificación                                                                                                                                                                          | Qué queda usable de punta a punta                                                                                                                                                                            |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0   | `docs(rediseno): plan de implementación de las plantillas de tarjeta` — este archivo                                                                                                                                                                                                                                                                                                                                                           | `pnpm exec prettier --check docs/rediseno/plantillas-tarjeta-plan.md`                                                                                                                 | Nada de UI cambia                                                                                                                                                                                            |
-| 1   | `docs(rediseno): mockup y tokens de las plantillas de tarjeta` — commitea `Plantillastarjeta.dc.html`, `card-defs.js`, `img/logo-text.png`; suma a `TOKENS.md` la sección «Plantillas de tarjeta» de §5                                                                                                                                                                                                                                        | El script de extracción de §5 re-corrido sobre el mockup: los 21 hex + 22 `rgba` aparecen en una fila o marcados N/A, cero faltantes                                                  | Nada de UI cambia; queda la tabla que citan los commits siguientes                                                                                                                                           |
-| 2   | `refactor(hooks): promueve useFlowDragGroup a src/hooks/use-drag-reorder` — según decisión 1 de §0; `flow-list.tsx` pasa `getLabel`                                                                                                                                                                                                                                                                                                            | `pnpm test src/features/configuracion/components/flujos` sigue verde sin un solo cambio de comportamiento; `git diff` muestra sólo el `git mv` + una línea de `getLabel`              | El editor de flujos, intacto                                                                                                                                                                                 |
-| 3   | `feat(cotizaciones): lógica de dominio para manipulación directa` — `moveGroupToIndex`/`moveItemRowToIndex` en `lib/card-templates/groups.ts` (+ test); nace `lib/card-templates/selection.ts` (+ test)                                                                                                                                                                                                                                        | `pnpm test src/features/cotizaciones/lib/card-templates`                                                                                                                              | Invisible — el editor de formulario sigue funcionando igual                                                                                                                                                  |
-| 4   | `feat(cotizaciones): lienzo de manipulación directa de la tarjeta (sólo lectura)` — nace `card-template-canvas/` montando `card-template-canvas.tsx` + `card-template-node.tsx` **al lado** de `CardTemplateEditor`, sin selección ni edición todavía — sólo pinta la tarjeta real con el gutter/regla del mockup                                                                                                                              | `pnpm dev`: el lienzo nuevo se ve idéntico a `CardTemplatePreview` de hoy, sin interacción                                                                                            | El editor de formulario sigue siendo el único que edita; el lienzo nuevo es un espejo visual                                                                                                                 |
-| 5   | `feat(cotizaciones): selección e inspector contextual` — `card-template-inspector.tsx`, `use-card-template-editor.ts` (selección), clic monta el inspector con el contenido de §4.a; **el editor de formulario sigue siendo el que escribe** — el inspector nuevo todavía no tiene `onChange` conectado (modo "ver qué se seleccionó")                                                                                                         | Clic en cualquier celda del lienzo abre el inspector correcto para su tipo, de solo lectura                                                                                           | Los dos conviven: formulario para editar, lienzo+inspector para ubicar. Es el punto medio explícitamente permitido, con un cartel "en construcción" visible — nunca los dos editando el mismo campo a la vez |
-| 6   | `feat(cotizaciones): edición desde el inspector y doble clic` — el inspector pasa a llamar `onChange`; nace la edición inline (§4.b); **se retiran** `card-template-editor.tsx`, `card-template-columns-panel.tsx`, `card-template-fixed-rows-panel.tsx`, `card-template-groups-panel.tsx`, `card-template-totals-panel.tsx`, `card-template-palette-panel.tsx`, `card-template-preview.tsx` — el lienzo+inspector pasan a ser el único editor | Editar cada tipo de nodo (columna, celda, fila, grupo) desde el inspector reproduce exactamente lo que el formulario viejo permitía — probado campo por campo contra la lista de §3.b | **La pantalla completa del mockup en escritorio, editando de verdad**. Punto de no retorno: no puede quedar mitad formulario mitad lienzo después de este commit                                             |
-| 7   | `feat(cotizaciones): arrastrar para reordenar y redimensionar columnas` — `use-drag-reorder` conectado a grupos/filas, `use-column-resize.ts` con el borde de columna                                                                                                                                                                                                                                                                          | Arrastrar un grupo a otra posición, una fila dentro de su grupo, y el borde de una columna — los tres con `onCommit` como un solo paso de historial                                   | El lienzo del mockup, completo, en escritorio                                                                                                                                                                |
-| 8   | `feat(cotizaciones): deshacer/rehacer y atajos de teclado` — `card-template-editor-history.ts`, `card-template-keyboard.ts`                                                                                                                                                                                                                                                                                                                    | Ctrl+Z/Ctrl+Shift+Z tras cada tipo de edición; Tab recorre los nodos; Enter/F2 edita; flechas reordenan con foco en una agarradera; guardar reinicia la pila (decisión 2 de §0)       | Editable sin mouse de principio a fin                                                                                                                                                                        |
-| 9   | `feat(cotizaciones): menú contextual («⋯»/clic derecho)` — `card-template-context-menu.tsx`                                                                                                                                                                                                                                                                                                                                                    | Cada ítem de §4.c, en mouse y con Enter sobre el disparador                                                                                                                           | El modelo de interacción completo, en escritorio                                                                                                                                                             |
-| 10  | `feat(cotizaciones): las plantillas de tarjeta a pantalla completa` — `git mv` a `(editor)` (§3.d)                                                                                                                                                                                                                                                                                                                                             | `pnpm build` lista la ruta una vez; auth intacta                                                                                                                                      | La pantalla completa del mockup, sin chrome del dashboard                                                                                                                                                    |
-| 11  | `feat(cotizaciones): las plantillas de tarjeta en teléfono` — hoja inferior, ocultar el drag de columna, 44 px (§7)                                                                                                                                                                                                                                                                                                                            | El snippet de áreas táctiles a 390×844; la hoja abre/cierra con handle/Escape/backdrop                                                                                                | El editor completo en teléfono                                                                                                                                                                               |
-| 12  | `feat(cotizaciones): estados no felices de las plantillas de tarjeta` — filas de §6 que no cayeron antes (1, 2, 3, 6)                                                                                                                                                                                                                                                                                                                          | Reproducir cada fila de §6 en su orden                                                                                                                                                | Ninguna ruta del editor cae en un vacío feo ni en una trampa                                                                                                                                                 |
-| 13  | `docs(cotizaciones): plantillas de tarjeta — README, DECISIONES` — actualiza `cotizaciones/README.md` (la sección de `card-templates/` cambia de "8 paneles" a "lienzo + inspector"), entrada nueva en `DECISIONES.md` que cierra la de `2026-09-17` citando este plan                                                                                                                                                                         | `pnpm format`                                                                                                                                                                         | La documentación describe lo construido                                                                                                                                                                      |
+**Anuncios** (`aria-live`): los movimientos con la forma de
+`use-flow-drag-group.ts:58-65` (««GRUA» ahora en la posición 2 de 6 de Segundo
+pago»); los anchos («Monto 118 px, Descripción 282 px»); deshacer y rehacer;
+«Solo lectura: cargá esta versión en el borrador para editarla» cuando se
+intenta mutar viendo una versión.
 
-### Criterio de terminado de cada commit
-
-Además del verificador de base: (a) `git diff --exit-code` vacío sobre cada
-archivo listado en §1 salvo el propio commit que lo toca a propósito (ninguno
-lo hace en este plan); (b) ningún commit deja la pantalla en un estado
-"mitad formulario, mitad lienzo" salvo el 5, que lo declara explícitamente
-como transición de un solo commit (formulario sigue escribiendo, lienzo sólo
-ubica) — el commit 6 cierra esa ventana en el mismo PR/rama, nunca se
-mergea el 5 solo a `main` sin el 6 detrás.
+**Guardas y conflictos.** Los atajos no corren con el foco en un campo
+(`isEditableTarget`, `share/editor/lib/keyboard.ts:14-24`), salvo `Ctrl/⌘+S` y
+`Escape`, ni con un modal abierto. `Ctrl+D` es el favorito del navegador: el
+editor de compartir ya lo toma (`:77-79`). **No se usa `Alt+←/→`**: en Chrome
+de Windows y Linux es «atrás/adelante», y un `preventDefault` que falle se lleva
+al admin de la pantalla; por eso el ancho va con `+`/`−`.
 
 ---
 
-## 9. Fuera de alcance, anotado
+## 7. Guardado
 
-- **El candado optimista sobre el contenido del borrador** (decisión 6 de
-  §0, caso 4 de §6): documentado, no arreglado. Tocaría
-  `quote_card_template_save_draft`, que este frente congela.
-- **Navegación 2D de teclado sobre la grilla** (decisión 3 de §0): se
-  resuelve con Tab en orden de lectura; si más adelante hace falta saltar
-  directo entre columnas de la misma fila, es una mejora incremental sobre
-  `card-template-keyboard.ts`, no un bloqueante de este frente.
-- **Aviso en vivo de "otro admin tiene este borrador abierto"**: no hay
-  infraestructura de realtime en `cotizaciones` para plantillas (a
-  diferencia de `chat`/`notificaciones`, que sí usan canales de Supabase);
-  construirla es un frente propio, no parte de este rediseño de interacción.
-- **Cambiar `definition.width` de 960**: sigue siendo, como dice el diseño
-  (§8.3, fin), una decisión de producto que afecta el encuadre del editor
-  Konva de `share` — no la habilita este frente.
+### 7.a Explícito, y qué lo protege
+
+Según la decisión 3. Lo que cambia respecto de hoy:
+
+- **Encabezado**: ↶ ↷ · «Descartar» (vuelve al último guardado; se deshace) ·
+  «Guardar borrador» · «Publicar». Las reglas de habilitado de hoy se quedan:
+  Guardar pide cambios, sin errores y sin trabajo en curso (`:286`); Publicar
+  pide borrador guardado, sin cambios locales y sin errores (`:295-306`), con
+  el mismo motivo en el tooltip.
+- **«Descartar borrador»** (el del servidor, `:273-282`) se muda a Resumen ›
+  Versiones, junto al borrador, con su confirmación de hoy.
+- **Memoria por origen**: el hook guarda un historial por origen, así que
+  cambiar de pestaña no pierde nada, y el punto de la pestaña pasa a decir la
+  verdad: «este origen tiene cambios sin guardar en esta pestaña».
+- **`beforeunload`** con cambios sin guardar en **cualquier** origen, y el ←
+  pasa por `useConfirm` («Tenés cambios sin guardar en USA y China…»).
+- **`Ctrl/⌘+S`**.
+- **Después de guardar bien**, `router.refresh()` como hoy (`:141`). La
+  resincronización con el servidor distingue dos casos que hoy son uno
+  (`:85-91`): si lo que volvió es lo mismo que el presente, sólo se mueve la
+  marca de guardado y el historial sigue; si es otra cosa (otra pestaña, otro
+  admin), no pisa el trabajo local y muestra el aviso de §7.c.
+
+### 7.b Qué ve el usuario con un borrador y cotizaciones ya emitidas
+
+- **Chips del encabezado**: «v3 publicada · 40 cotizaciones» (`badge
+badge-pine`) y, si hay, «Borrador guardado» (`badge` sin color) o «N cambios
+  sin guardar» (ámbar). El conteo sale de la decisión 5.
+- **La línea del borrador** (`card-template-draft-notice.tsx`, arriba del
+  lienzo) deja de ser sólo un conteo de campos: «Lo que se exporta hoy es la
+  v3. Este borrador no cambia ninguna cotización mientras no lo publiques.»
+- **El modal de publicar** agrega, arriba del antes/después: «Las 214
+  cotizaciones de USA que existen hoy **no cambian** al publicar: cada una
+  conserva la versión con la que se guardó por última vez (40 con la v3).
+  Desde que publiques, las nuevas —y las existentes cuando alguien las vuelva a
+  guardar— salen con la v4.» La segunda mitad es la decisión 12 dicha en voz
+  alta.
+- Los conteos cuentan lo que el admin puede leer por RLS, o sea sin la
+  papelera. Para la publicada v1, suma las de `card_template_version_id` nulo,
+  que resuelven a la v1 (`card-template-versions.ts:121-126`).
+
+### 7.c Dos pestañas
+
+Según la decisión 4 (a). Tres piezas:
+
+1. **La huella**: `draft-digest.ts` calcula un sha256 de la definición
+   serializada con claves ordenadas (canónica: no depende del orden en que
+   `jsonb` las devuelva). El cliente la calcula sobre el borrador que bajó
+   del servidor; la action, sobre el que lee al guardar.
+2. **La action**: `saveCardTemplateDraft`, `loadCardTemplateVersionIntoDraft` y
+   `discardCardTemplateDraft` reciben `expectedDraft?: { id: string | null;
+digest: string | null; force?: boolean }`. Si el borrador vigente no es el
+   esperado —otro contenido, apareció uno donde no había, o desapareció—
+   devuelven «El borrador de USA cambió desde que abriste esta pestaña
+   (guardado por Ana hace 3 min).» El control de la publicada que ya existe
+   (`:69-83`) queda igual y va primero.
+3. **El aviso temprano**: después de cada operación exitosa, la pestaña
+   publica `{ origen, huella, publicada }` en un
+   `BroadcastChannel('ip:card-templates')`; las otras pestañas del mismo
+   navegador comparan con su base y muestran una banda persistente (`role="status"`)
+   sin esperar a que el admin intente guardar.
+
+Qué ve el que llega segundo: una banda con «Otra pestaña guardó el borrador de
+USA. Tus cambios siguen acá.» y dos salidas: «Recargar» (pierde lo suyo, con
+confirmación) y «Guardar igual» (pisa, con confirmación, `force: true`). Hoy
+ese mismo usuario no ve nada y pisa sin saberlo.
+
+---
+
+## 8. Teléfono a 390 px
+
+Según la decisión 7: versión reducida, con el corte en `lg` (1024), el de
+`FilterShell` que ya usó Guías (`guias-plan.md` §7), no los 900 del mockup
+(`:780`).
+
+```
+┌──────────────────────── 390 px ────────────────────────┐
+│ [←]  COTIZACIÓN · CONFIGURACIÓN                   [⋯]  │ fila 1 · 44 px
+│      Plantillas de la tarjeta                          │
+│ [↶] [↷]   • 3 cambios sin guardar        [Guardar]    │ fila 2 · 44 px (Descartar y Publicar en ⋯)
+│ USA •  │  China  │  Oficina                            │ pestañas · 44 px
+├────────────────────────────────────────────────────────┤
+│ Referencia: TOYOTA RAV4 XLE HYBRID 2021 · 17 sep       │
+│ ┌─ la tarjeta, al ancho (≈ 37 %) ───────────────────┐  │ vista previa; tocar = selecciona la fila más cercana
+│ └───────────────────────────────────────────────────┘  │
+│ [ Ajustar │ 100 % ]                 960 × 742 px       │
+│ ESTRUCTURA                                             │
+│ ▸ Encabezado · 2 filas                                 │ 44 px c/u
+│ ▾ Primer pago · Paralelo · 2 días                      │
+│     Remate (costo aprox.)                  17,450 $    │
+│     Cuenta especial USA          oculta con esta ref.  │
+│ ▸ Segundo pago · 5 filas                               │
+│ ▸ Totales · 2 filas     ▸ Pie · 2 filas                │
+│ [ + Grupo ]                                            │
+└────────────────────────────────────────────────────────┘
+  Hoja inferior (Drawer side="bottom" handle, 85dvh): el inspector del nodo
+```
+
+**Qué sí se puede**: todo lo que hace el inspector —contenido, colores, reglas,
+roles, columnas que ocupa, ancho con −/+, agregar, quitar, duplicar, subir y
+bajar—, guardar, publicar (el modal ya apila el antes/después por debajo de
+`lg`, `card-template-publish-modal.tsx:119`, y cada tarjeta scrollea en X,
+`card-template-preview.tsx:38`), ver y cargar versiones, deshacer y rehacer.
+
+**Qué no, y su reemplazo**: arrastrar ⠿ → Subir/Bajar en la hoja; arrastrar el
+borde de columna → −/+ en el inspector de columna; doble clic → el campo Texto
+de la hoja; clic derecho → las acciones de la hoja; la regla sobre la tarjeta →
+Resumen › Columnas. Con un teclado físico, los atajos de §6 andan igual.
+
+**Por qué**: al 37 % cada fila mide unos 13 px y ninguna celda llega a 44 × 44;
+tocar la tarjeta para elegir una celda sería lotería. La tarjeta se queda como
+vista previa y localizador, y **Estructura** —las mismas direcciones de §4.b,
+en lista, con las filas ocultas y los grupos vacíos incluidos— es la forma de
+llegar a cada cosa con el pulgar.
+
+- **Responsive por CSS** para el layout (`hidden lg:flex` para el inspector
+  lateral y la regla; `lg:hidden` para Estructura). **Por JS**, sólo una cosa:
+  abrir la hoja al seleccionar, con `useMediaQuery('(min-width: 1024px)')`
+  (`src/hooks/use-media-query.ts:13`), que en los tests de jsdom necesita el
+  stub de `matchMedia`.
+- **La hoja** es `Drawer side="bottom" handle` (`drawer.tsx:63-91`,
+  `max-h-[85dvh]` `:188`), con «Listo» de ancho completo al pie.
+- **Shell en `h-dvh`**.
+- **Áreas táctiles**: ←, ⋯, ↶, ↷, Guardar, pestañas, filas de Estructura,
+  controles de la hoja: `h-11`/`min-h-11`/`size-11`. Las muestras de color de
+  la hoja, 44 × 44 (en escritorio, las 26 × 26 del mockup, `:818`).
+
+**Verificación a 390 × 844**: el snippet de `guias-plan.md` §7, que lista todo
+`button, a, input, select, textarea, [role="menuitem"]` visible con
+`getBoundingClientRect()` menor a 44 × 44 (sólo puede aparecer el cierre de la
+hoja, cuya área está en un `::after`) y `document.documentElement.scrollWidth
+<= 390`.
+
+---
+
+## 9. Traducción de color
+
+### 9.a Método
+
+**43 literales de color, 251 usos** en el mockup (21 hex y 22 `rgba`),
+extraídos con un script sobre `Plantillastarjeta.dc.html` y medidos por
+distancia RGB euclidiana. El mockup es **sólo oscuro**, así que todo se mide
+contra los valores oscuros de `globals.css` (`:257-285`) — el método de
+`TOKENS.md`. Desempate: el token que conmuta con el tema gana.
+
+**La tarjeta no entra en esta tabla.** Sus colores son `definition.palette`:
+dato de la plantilla, hex por diseño y sin modo oscuro
+(`docs/plantillas-cotizacion.md:1186`, `:1191-1195`). Lo mismo los lugares del
+editor que **muestran** un color de la paleta (la barra de banda del gutter,
+`:577`; las muestras, `:818`): pintan `palette[token]` con `style`, el patrón de
+`ColorTokenSelect` hoy (`field-controls.tsx:186-189`) y de `TagPill` con los
+rubros. §9.c.
+
+### 9.b Tabla
+
+| Literal                                       | Usos  | Líneas del mockup                                     | Rol                                                                                                                                         | Token                                                                         | Nota                                                                                                                                                       |
+| --------------------------------------------- | ----- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `#313847`                                     | 37    | `:31, 33, 43, 50, 62, 65, 129, 135, 144, 150, …, 917` | Bordes y filetes                                                                                                                            | `--color-line`                                                                | Exacto · ya                                                                                                                                                |
+| `#9099ab`                                     | 37    | `:64, 69, 81, 116, 131, …, 931`                       | Kickers, texto secundario, ⠿ en reposo (`:560`), pestaña inactiva (`:841`)                                                                  | `--color-ink-faint`                                                           | Exacto · ya. **Excepción**: la línea de ayuda sobre la mesa (`:116`) va en `--color-ink-soft`: `ink-faint` claro sobre `paper-dim` claro da 3.74:1         |
+| `#1b202b`                                     | 26    | `:31, 50, 129, 144, …, 855, 917`                      | Encabezado, pestañas, campos, gutter (`:555`), regla (`:855`)                                                                               | `--color-paper-soft`                                                          | Exacto · ya                                                                                                                                                |
+| `#465fff`                                     | 25    | `:46, 150, 153, 228, 242, …, 917`                     | Publicar, foco, contorno de selección (`:534`, `:591`), subrayado de pestaña (`:841`), `accent-color`, barra del bloque Encabezado (`:566`) | `--color-copper`                                                              | Exacto · ya. Borde y relleno, nunca texto                                                                                                                  |
+| `#c8cfdb`                                     | 22    | `:33, 43, 65, 82, …, 939`                             | Botones secundarios, valores, chip de referencia                                                                                            | `--color-ink-soft`                                                            | Exacto · ya                                                                                                                                                |
+| `#f5f7fa`                                     | 17    | `:29, 43, 45, 135, …, 917`                            | Texto principal                                                                                                                             | `--color-ink`                                                                 | Exacto · ya                                                                                                                                                |
+| `#3e4658`                                     | 10    | `:21, 45, 127, 170, 228, 254, 283, 577, 931, 936`     | Borde fuerte, agarradera de la hoja, punteados, grupo sin banda en el gutter (`:577`), menú                                                 | `--color-line-strong`                                                         | Exacto · ya                                                                                                                                                |
+| `#232936`                                     | 10    | `:33, 43, 65, 135, 153, 214, 221, 248, 931, 936`      | ←, chips, selects de reglas, menú                                                                                                           | `--color-surface`                                                             | Exacto · ya                                                                                                                                                |
+| `#9cb9ff`                                     | 8     | `:17, 35, 153, 228, 254, 560, 751, 872`               | Enlaces, kicker, fichas `{{token}}`, «+ Condición», «+ Fila», ⠿ seleccionado                                                                | `--color-copper-ink`                                                          | Exacto · ya. El kicker es `kicker text-(--color-copper-ink)`, no `.kicker` a secas (`globals.css:726-728`, `text-brand-500`), como en Guías                |
+| `#151922`                                     | 6     | `:15, 21, 29, 62, 876, 878`                           | Fondo, barra del lienzo, hoja, inspector                                                                                                    | `--color-paper`                                                               | Exacto · ya                                                                                                                                                |
+| `#ffb95e`                                     | 6     | `:54, 107, 294, 612, 867, 926`                        | **Dos roles**. Texto: `:107`, `:294`, `:867`, `:926`. Relleno: punto de pestaña `:54`, barra del bloque Totales `:612`                      | Texto → `--color-amber-ink`; relleno → `--color-amber`                        | Texto: exacto · ya. Relleno: **fila nueva por rol** (regla `-ink` de `CLAUDE.md`: el hue base manda en puntos)                                             |
+| `#32d583`                                     | 5     | `:41 ×2, 625, 926, 930`                               | Texto de «v1 publicada» (`:41`, `:930`) y de «sin errores» (`:926`); punto del chip (`:41`) y barra del bloque Pie (`:625`)                 | Texto → `--color-pine-ink` (vía `badge badge-pine`); relleno → `--color-pine` | Texto: exacto · ya. Relleno: **fila nueva por rol**; precedente en la misma pantalla, `bg-(--color-pine)` (`card-templates-admin.tsx:242`)                 |
+| `#fda29b`                                     | 4     | `:219, 380, 922, 939`                                 | ✕ de una regla, «Eliminar», Σ que no cierra, ítem peligroso del menú                                                                        | `--color-rust-ink`                                                            | Exacto · ya                                                                                                                                                |
+| `#2b3240`                                     | 3     | `:45, 135, 153`                                       | Fondo de «Guardar», hovers                                                                                                                  | `--color-surface-2`                                                           | Exacto · ya                                                                                                                                                |
+| `#ffffff`                                     | 2     | `:46, 827`                                            | Texto sobre copper                                                                                                                          | `--color-white` (lo pone `.btn-copper`, `globals.css:385-387`)                | Exacto · ya                                                                                                                                                |
+| `#333c4d`                                     | 1     | `:45`                                                 | Hover de «Guardar»                                                                                                                          | `--color-surface-3`                                                           | Exacto (`globals.css:263`) · **fila nueva**                                                                                                                |
+| `#3641f5`                                     | 1     | `:46`                                                 | Hover de «Publicar»                                                                                                                         | `--color-copper-dark` vía `.btn-copper`                                       | Exacto · ya                                                                                                                                                |
+| `#10141f`                                     | 1     | `:61`                                                 | La mesa detrás de la tarjeta                                                                                                                | `--color-paper-dim`                                                           | Exacto (`globals.css:260`) · **fila nueva**. En claro es `#f0f2f5`: una mesa gris clara alrededor de la tarjeta blanca                                     |
+| `#c2d6ff`                                     | 1     | `:18`                                                 | `a:hover` genérico                                                                                                                          | —                                                                             | N/A · ya                                                                                                                                                   |
+| `#cccccc`                                     | 1     | `:480`                                                | Caída del renderer del mockup para un token de paleta desconocido                                                                           | —                                                                             | **N/A: dato de la tarjeta.** El renderer real tiene la suya (`style.ts:19-20`)                                                                             |
+| `#ffffff00`                                   | 1     | `:851`                                                | Fondo de la grilla del mockup                                                                                                               | —                                                                             | **N/A**: el fondo de la tarjeta es el `background: '#ffffff'` del renderer (`quote-card.tsx:290`)                                                          |
+| `rgba(50,213,131,.35)` + `rgba(2,122,72,.15)` | 2 + 2 | `:41, 930`                                            | Borde y fondo de «Publicada»                                                                                                                | `badge badge-pine`                                                            | Ya                                                                                                                                                         |
+| `rgba(70,95,255,.16)`                         | 2     | `:751, 872`                                           | Chip «auto» activo, «Ocultas» activo                                                                                                        | `--color-copper-soft`                                                         | Ya                                                                                                                                                         |
+| `rgba(70,95,255,.12)`                         | 2     | `:544, 917`                                           | Campo de escritura sobre una celda fija, columna seleccionada                                                                               | `--color-copper-soft`                                                         | **Fila nueva** (oscuro .20)                                                                                                                                |
+| `rgba(70,95,255,.14)`                         | 1     | `:600`                                                | Campo de escritura sobre una celda de ítem                                                                                                  | `--color-copper-soft`                                                         | **Fila nueva**                                                                                                                                             |
+| `rgba(70,95,255,.22)`                         | 1     | `:555`                                                | Gutter seleccionado                                                                                                                         | `--color-copper-soft`                                                         | **Fila nueva**                                                                                                                                             |
+| `rgba(70,95,255,.45)`                         | 1     | `:83`                                                 | Hover del tirador del borde de columna                                                                                                      | `bg-(--color-copper)/45`                                                      | **Fila nueva**: el idioma `/N` de `TOKENS-claro.md:83`                                                                                                     |
+| `rgba(70,95,255,.35)`                         | 1     | `:819`                                                | Anillo de la muestra activa                                                                                                                 | `ring-(--color-copper)/35`                                                    | **Fila nueva**                                                                                                                                             |
+| `rgba(70,95,255,.18)`                         | 1     | `:150`                                                | Anillo de foco del campo de texto                                                                                                           | —                                                                             | **N/A**: lo pone `.input:focus` (`--shadow-focus-ring`, `globals.css:441-446`)                                                                             |
+| `rgba(240,68,56,.14)`                         | 2     | `:219, 380`                                           | Hover de acciones destructivas                                                                                                              | `--color-rust-soft`                                                           | **Fila nueva** (oscuro .15)                                                                                                                                |
+| `rgba(240,68,56,.4)`                          | 1     | `:380`                                                | Borde de «Eliminar»                                                                                                                         | `border-(--color-rust-ink)/40`                                                | **Fila nueva**: el `/40` de `.badge.badge-rust` (`globals.css:722-724`)                                                                                    |
+| `rgba(255,185,94,.4)` + `rgba(247,144,9,.12)` | 1 + 1 | `:867`                                                | Borde y fondo de «N cambios sin guardar»                                                                                                    | `border-(--color-amber-ink)/40` + `bg-amber-50 dark:bg-amber-500/15`          | **Filas nuevas**: el par del chip «Privada» (`TOKENS-claro.md:63-67`). `amber-ink` sobre ese fondo: 4.96:1 claro, 7.94:1 oscuro                            |
+| `rgba(255,185,94,.35)` + `rgba(247,144,9,.1)` | 1 + 1 | `:926`                                                | Caja de avisos de validación                                                                                                                | Ídem                                                                          | **Filas nuevas**; colapsan al mismo par                                                                                                                    |
+| `rgba(50,213,131,.3)` + `rgba(2,122,72,.12)`  | 1 + 1 | `:926`                                                | Caja «sin errores»                                                                                                                          | `border-(--color-pine-ink)/40` + `bg-(--color-pine-soft)`                     | **Filas nuevas**: el par de `.badge.badge-pine` (`globals.css:714-716`). 7.56:1 oscuro, 5.13:1 claro                                                       |
+| `rgba(255,255,255,.14)`                       | 1     | `:819`                                                | Borde de la muestra inactiva                                                                                                                | `--color-line`                                                                | **Fila nueva por rol**: un blanco al 14 % desaparece en claro. Precedente: `ColorTokenSelect` (`field-controls.tsx:187`)                                   |
+| `rgba(21,25,34,.82)`                          | 1     | `:107`                                                | Fondo de la etiqueta «OCULTA» sobre la tarjeta                                                                                              | —                                                                             | **N/A con la decisión 2 (a)**: no hay etiqueta sobre la tarjeta; en la franja, la fila oculta usa `badge` sin color. Con (b) sería `bg-(--color-paper)/82` |
+| `rgba(10,13,20,.55)`                          | 1     | `:121`                                                | Fondo detrás de la hoja                                                                                                                     | —                                                                             | **N/A**: lo pinta `Drawer`                                                                                                                                 |
+| `rgba(0,0,0,.45)`, `rgba(0,0,0,.5)`           | 1 + 1 | `:876, 936`                                           | Sombras de la hoja y del menú                                                                                                               | —                                                                             | **N/A**: no son color (la de `Drawer`; `shadow-lg` en el menú, precedente `contactos/components/empresa-ficha/ficha-header.tsx:104`)                       |
+
+### 9.c Excluidos: son datos de la plantilla
+
+- **`card-defs.js`: 21 hex, 33 usos** (`:8-12`, `:156`, `:249`): son
+  `definition.palette` de las tres v1 (coinciden con `seed/*.ts`). Viven en la
+  base, no en código.
+- **La barra de banda del gutter** pinta `palette[group.band]` (mockup `:577`) y
+  **las muestras** pintan `palette[token]` (`:818`): `style={{ background }}`
+  con un valor de la paleta, como `ColorTokenSelect` hoy.
+- **Los hex de dato que hoy están sueltos en componentes** —el color por
+  defecto de uno nuevo, `#cccccc` (`palette-panel.tsx:42`); las caídas de
+  muestra, `#ffffff` y `#fff` (`field-controls.tsx:188`, `:225`); y el
+  `#000000` de `normalizeHexColor` (`:53`)— se mudan a una constante de
+  `lib/card-templates/palette-defaults.ts`. Así el criterio «cero hex en los
+  componentes del editor» se puede verificar con un `grep` sin excepciones.
+
+### 9.d Resumen
+
+- **Tokens nuevos en `globals.css`: cero.** Los 43 literales colapsan a tokens,
+  a clases que existen (`.btn-copper`, `.badge.badge-pine`, `.input`) o a los
+  idiomas `/N` ya documentados, o son N/A.
+- **Filas nuevas en `TOKENS.md`**, en una sección «Plantillas de la tarjeta
+  (zona oscura del editor)» (commit 1): **25** — 2 hex exactos (`#333c4d`,
+  `#10141f`), 2 N/A de dato (`#cccccc`, `#ffffff00`), 19 `rgba` y 2 «por rol»
+  (`#ffb95e` y `#32d583` como relleno).
+- **Ya tienen fila: 20 de los 43** (17 hex y 3 `rgba`).
+- **`TOKENS-claro.md`: nada.** El mockup no tiene zona clara de UI; la única
+  superficie clara es la tarjeta, que es dato.
+
+### 9.e Lo que se va con los paneles
+
+El editor de hoy pinta **texto con hues base** en 16 lugares:
+`text-(--color-rust)` en `card-templates-admin.tsx:226`, `:258`, `:278`;
+`card-template-editor.tsx:36`, `:44`; `columns-panel.tsx:94`, `:144`, `:213`;
+`field-controls.tsx:421`, `:467`; `groups-panel.tsx:219`, `:288`;
+`fixed-rows-panel.tsx:123`; `palette-panel.tsx:96`; `publish-modal.tsx:86`; y
+`text-(--color-copper)` en `history-list.tsx:82`. Más `OriginTabs` (decisión 9),
+dos `color-mix` inline (`card-templates-admin.tsx:249-252`, los dos avisos) y
+`--viz-status-warn`, que es un token de gráficos. Todo pasa a `-ink` o
+desaparece con su panel.
+
+---
+
+## 10. Casos no felices, uno por uno
+
+| #   | Caso                                                                           | Hoy                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | En el rediseño                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Cómo se verifica                                                                                                                                                                                                                                   |
+| --- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Plantilla sin elementos**                                                    | Valida: ninguna regla exige filas (grupos, encabezado, totales y pie pueden quedar vacíos, `card-template-validate.ts:143-179`). La vista previa dibuja una tabla de alto cero y, si se publicara, el rasterizador fallaría por `scrollHeight === 0` (`quote-card-rasterizer.tsx:42-47`): el asesor no podría compartir ninguna cotización nueva del origen                                                                                                                                                                                                                                                                                                                                                                                      | El lienzo muestra un estado vacío en la mesa, «La tarjeta no tiene filas», con «+ Grupo» y «+ Fila de encabezado». El resumen lo lista como diagnóstico del editor. **Publicar se deshabilita** con ese motivo; guardar el borrador, no. Es un diagnóstico de la pantalla, no una regla nueva de `validateCardDefinition` (§1)                                                                                                                                                                                                    | Eliminar todas las filas: estado vacío y Publicar deshabilitado con el motivo; `Ctrl+Z`: vuelve todo                                                                                                                                               |
+| 1b  | **Grupo sin filas** (derivado del 1)                                           | `addGroup` crea `rows: []` (`groups.ts:65-71`) y el renderer no lo emite (`quote-card.tsx:219-221`): desaparece de la vista previa, y sólo el panel lo muestra                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | No hay nada que pintar en la tarjeta: el gutter muestra un marcador fantasma «Tercer pago · sin filas: no se dibuja» con «+ Fila», y la franja de ocultas lo incluye. Seleccionable con ratón y teclado (§6)                                                                                                                                                                                                                                                                                                                      | «+ Grupo»: aparece el fantasma, seleccionado                                                                                                                                                                                                       |
+| 2   | **Un elemento que quedó fuera del lienzo**                                     | Cuatro formas: (a) una celda cuyo `span` nombra una columna que ya no existe — pasa al quitar una columna, que a propósito no arregla spans (`columns.ts:9-12`); el renderer la degrada a `colSpan` 1 (`grid.ts:22-24`) y corre a las demás; el validador lo marca (`card-template-validate.ts:335-337`). (b) Una fila que cubre más columnas que las que hay: el renderer emite `<td>` de más, la tabla se ensancha y el PNG, que captura `scrollWidth`, sale más ancho. (c) Una celda de ítem guardada para una columna que no existe: el renderer la **salta** (`quote-card.tsx:166`) y el validador **no la ve** (`:276-280` arma la cobertura desde las columnas). (d) La selección fuera de la vista, con la tarjeta escalada o desplazada | (a) y (b): la capa marca esas celdas con un contorno `--color-rust` y un distintivo; el ítem de Validación selecciona la celda; el inspector dice «Apunta a «exchange», que ya no existe» y ofrece «Ocupar hasta «rate»». (c): diagnóstico del editor «La fila «GRUA» guarda contenido para la columna «x», que no existe: no se dibuja», con «Quitar» (se deshace). (d): cada cambio de selección hace `scrollIntoView({ block: 'nearest' })` sobre el rectángulo de la capa                                                     | Quitar la columna «exchange» de USA: marcas en rojo y errores clicables. (c): borrador con una clave de celda inventada, cargado por SQL local                                                                                                     |
+| 3   | **Una definición guardada con un tipo que el editor no conoce**                | Posible: el validador SQL controla las claves de **primer nivel** (`20260917190000_…sql:193-206`) pero no los `kind` anidados, y el TS tampoco (`checkContent`, `card-template-validate.ts:93-102`, sólo mira `value` y `text`). El renderer no revienta: un `Content` desconocido no pinta nada (el `switch` de `renderContent` no tiene `default`, `quote-card.tsx:44-65`) y una `HideRule` desconocida no oculta (`hide-rules.ts:27-44`). **Pero el editor de hoy la pisa**: `ContentEditor` es un `<select>` controlado sin esa opción (`field-controls.tsx:325-349`) y el primer toque la convierte en otra cosa                                                                                                                            | La dirección se resuelve igual, pero el nodo se marca **desconocido**: seleccionable, con inspector de solo lectura («Este elemento lo escribió una versión más nueva del editor o alguien por fuera: se conserva tal cual. Podés quitarlo, no editarlo.») y el JSON. Toda operación de `edit-ops.ts` conserva las claves que no conoce (test propio). Una clave de más en un nodo conocido —el `label` que el mockup le inventa a los grupos— también se conserva. Con `schema !== 1`, el editor abre **entero en solo lectura** | Borrador por SQL local con `{"kind":"image"}` en una celda y una `HideRule` `{"kind":"always"}`: el lienzo lo muestra, el inspector no lo deja editar, guardar otra cosa lo conserva byte a byte (`diffCardDefinition` sin entradas en esas rutas) |
+| 4   | **Dos pestañas editando la misma plantilla**                                   | La segunda en guardar pisa en silencio (`20260917190000_…sql:392-402`, `card-template-actions.ts:69-83`). Si la otra publicó, sí avisa                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | §7.c: huella en la action, aviso por `BroadcastChannel`, «Recargar» o «Guardar igual»                                                                                                                                                                                                                                                                                                                                                                                                                                             | Dos pestañas en USA: guardar en A, editar y guardar en B → la banda aparece en B antes de guardar, y guardar sin forzar se rechaza                                                                                                                 |
+| 5   | **Texto largo que desborda su celda**                                          | Sólo un aviso por más de 200 caracteres (`card-template-validate.ts:97-101`). Con `wrap: false` (`nowrap`, `style.ts:172-177`) el texto se sale del `<td>` y se pisa con la vecina, en la vista previa y en el PNG; sin `wrap` o con `wrap: true`, la fila crece en alto y la tarjeta también                                                                                                                                                                                                                                                                                                                                                                                                                                                    | La capa mide cada `<td>` después de dibujar (`scrollWidth > clientWidth`, valores de layout que la escala no altera) y marca las que desbordan con «↔ +38 px». El inspector de esa celda ofrece las tres salidas: acortar, ajustar línea en su rol (dice cuántas celdas lo comparten) o ensanchar la columna. El crecimiento en alto se ve en vivo y en el `960 × alto` de la barra. Si el texto tiene `{{tokens}}`, avisa que depende de la cotización: con otra más larga puede no entrar                                       | USA, celda del encabezado con `wrap: false`: escribir 80 caracteres → distintivo, y activar el ajuste lo saca                                                                                                                                      |
+| 6   | **Una versión publicada con cotizaciones vivas que alguien intenta modificar** | No hay camino: la tabla no tiene política de escritura y las RPC sólo tocan el borrador (§1). En pantalla, «Ver esta versión» ya es de solo lectura (`card-templates-admin.tsx:331-351`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Viendo una versión que no es el borrador: la tarjeta se selecciona para inspeccionar, pero el inspector no tiene controles, los ⠿ y la regla no se montan, los atajos que mutan anuncian «Solo lectura» y la banda arriba dice «Estás viendo la v2 (archivada). 37 cotizaciones se emitieron con ella y se siguen viendo así. Para cambiarla: «Cargar en el borrador», se edita una copia y se publica como v4.»                                                                                                                  | Ver la v1 en USA: `Supr`, `Alt+↑`, doble clic y arrastre no hacen nada y se anuncian; «Cargar en el borrador» abre el editor sobre la copia                                                                                                        |
+| 7   | **Teléfono a 390 px**                                                          | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | §8                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | §8                                                                                                                                                                                                                                                 |
+| 8   | **Sin cotización de referencia** (un origen nuevo)                             | La vista previa es un `EmptyState` (`card-template-preview.tsx:27-35`): sin tarjeta, no hay qué editar a mano                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | El lienzo arma un contexto de muestra desde el catálogo del origen (dinero 1.234, TC 9,60, porcentaje 4 %, textos con su rótulo, banderas en `true`) y lo rotula «Datos de muestra: no es una cotización real». El modal de publicar mantiene su texto de hoy                                                                                                                                                                                                                                                                     | Base local sin cotizaciones de Oficina: el lienzo de Oficina se dibuja con el rótulo                                                                                                                                                               |
+
+**Un hueco del caso 5 que este frente no cierra**: el desborde se mide con la
+cotización de referencia. Otra cotización con un título más largo puede
+desbordar donde ésta no; el aviso de `{{tokens}}` lo dice, pero no lo prueba.
+
+---
+
+## 11. El retiro de los ocho paneles
+
+**Es el riesgo principal del frente.** La estrategia, según la decisión 8:
+
+1. **Commits 3 y 4**: todo lo que se puede probar sin pantalla —direcciones,
+   layout, mutaciones, historial, teclado, diagnósticos— nace en `lib/` con
+   tests. La pantalla no cambia.
+2. **Commit 5**: la vista nueva nace **completa pero de solo lectura**, en
+   `/configuracion/cotizacion/plantillas/lienzo`, sin enlaces. Se puede
+   seleccionar todo, con ratón y con teclado, y el inspector muestra todo, sin
+   controles. La pantalla de siempre sigue siendo la única que edita, intacta.
+3. **Commit 6**: se conecta la edición, se borran los ocho paneles y la vista
+   nueva pasa a la URL de siempre. **Un solo commit**, porque es el único punto
+   en el que se puede pasar de una forma de editar a la otra sin que convivan.
+
+**Por qué el commit 6 no pierde nada**: los inspectores componen **los mismos
+controles** que componen los paneles. La tabla es la lista de verificación del
+commit 6, fila por fila:
+
+| Panel (hoy)          | Capacidad                                                                   | Dónde queda en el commit 6                                                        | Control que se reusa                                           |
+| -------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| 1 Errores            | Ver los errores (`editor.tsx:34-50`)                                        | Resumen › Validación + contorno en la celda + conteo en el encabezado             | —                                                              |
+| 2 Avisos             | Ver los avisos (`:51-64`)                                                   | Resumen › Validación                                                              | —                                                              |
+| 3 Columnas           | Etiqueta (`columns-panel.tsx:52-59`)                                        | Inspector › Columna                                                               | —                                                              |
+| 3                    | Ancho (`:43-50`)                                                            | Inspector › Columna (número y −/+; la vecina compensa) · `+`/`−`                  | —                                                              |
+| 3                    | Σ ancho (`:90-98`)                                                          | Resumen › Columnas                                                                | —                                                              |
+| 3                    | Quitar, con destino del ancho (`:77-84`, `:122-149`)                        | Inspector › Columna › Quitar                                                      | `removeColumnFromDefinition` (`columns.ts:81-111`)             |
+| 3                    | Agregar: etiqueta, ancho, origen del ancho, posición (`:61-75`, `:155-222`) | Inspector › Columna › + a la izquierda/derecha; Resumen › + Columna               | `addColumnToDefinition` (`columns.ts:41-79`), `uniqueSlug`     |
+| 4 y 7 Encabezado/Pie | Subir, bajar, quitar fila (`fixed-rows-panel.tsx:46-54`, `:72-74`)          | Inspector › Fila fija · `Alt+↑/↓` · `Supr`                                        | —                                                              |
+| 4 y 7                | Reglas de ocultar (`:131-137`)                                              | Inspector › Fila fija › Cuándo se muestra                                         | `HideRulesEditor`                                              |
+| 4 y 7                | Celda: span, estilo, colores, contenido (`:139-160`)                        | Inspector › Celda fija                                                            | `SpanEditor`, `StyleSelect`, `OverrideEditor`, `ContentEditor` |
+| 4 y 7                | Agregar y quitar celda (`:76-85`, `:151-158`)                               | Inspector › Fila fija › + Celda; Celda › Quitar celda                             | —                                                              |
+| 4 y 7                | Agregar fila con texto (`:56-70`)                                           | Inspector › Bloque › + Fila (nace seleccionada; en el commit 8, escribiendo)      | `uniqueSlug`                                                   |
+| 5 Grupos             | Agregar grupo (`groups-panel.tsx:47-57`)                                    | Resumen / Inspector › Grupo › + Grupo                                             | `addGroup`                                                     |
+| 5                    | Banda (`:141-153`)                                                          | Inspector › Grupo › Banda                                                         | `ColorTokenSelect` (muestras en el commit 7)                   |
+| 5                    | `hideWhenEmpty` (`:172-185`)                                                | **No se ofrece**: el renderer no lo lee (§3.a). El dato se conserva               | —                                                              |
+| 5                    | Subir, bajar, quitar grupo (`:201-223`)                                     | Inspector › Grupo · `Alt+↑/↓` · `Supr`                                            | `moveGroup`, `removeGroup`                                     |
+| 5                    | Celdas laterales: agregar, editar, quitar (`:114-139`, `:227-250`)          | Inspector › Grupo › Cambio y plazo; Inspector › Celda lateral                     | `CellEditor` (partido en secciones)                            |
+| 5                    | Fila: subir, bajar, quitar (`:266-295`)                                     | Inspector › Fila de ítem · `Alt+↑/↓` · `Supr`                                     | `moveItemRow`, `removeItemRow`                                 |
+| 5                    | Fila: reglas (`:298-306`)                                                   | Inspector › Fila de ítem › Cuándo se muestra                                      | `HideRulesEditor`                                              |
+| 5                    | Celda de ítem: contenido y colores (`:308-356`)                             | Inspector › Celda de ítem                                                         | `ContentEditor`, `OverrideEditor`                              |
+| 5                    | Agregar fila (`:155-163`, `:361-376`)                                       | Inspector › Grupo › + Fila; Fila › + Fila debajo                                  | `addItemRow`                                                   |
+| 6 Totales            | Filas (`totals-panel.tsx:238-247`)                                          | Como Encabezado, en el bloque Totales                                             | Ídem                                                           |
+| 6                    | Celdas laterales (`:249-279`)                                               | Inspector › Bloque Totales › Celdas laterales; Inspector › Celda lateral          | `CellEditor` (partido)                                         |
+| 8 Colores            | Hex de la paleta (`palette-panel.tsx:47-52`, `:87-92`)                      | Resumen › Paleta                                                                  | `ColorPicker`, `normalizeHexColor`                             |
+| 8                    | Agregar y quitar color (`:34-45`, `:54-58`)                                 | Resumen › Paleta                                                                  | `uniqueSlug`                                                   |
+| 8                    | Color de las líneas (`:124-139`)                                            | Resumen › Paleta › Líneas                                                         | —                                                              |
+| 8                    | Estilos: fondo, texto, tamaño, peso, alineación (`:60-71`, `:142-238`)      | Inspector › Rol (desde Resumen › Roles o desde una celda)                         | —                                                              |
+| Pantalla             | Origen, avisos, Descartar/Guardar/Publicar, historial, modal                | Encabezado, pestañas, avisos sobre el lienzo, Resumen › Versiones, el mismo modal | `OriginTabs`, las dos notices, `CardTemplatePublishModal`      |
+
+**Cómo se sabe que no quedó mitad y mitad**: después del commit 6,
+`git grep -n "CardTemplateEditor\|FixedRowsPanel\|CardTemplateColumnsPanel\|CardTemplateGroupsPanel\|CardTemplateTotalsPanel\|CardTemplatePalettePanel" src`
+devuelve vacío, y el único camino a una mutación es el reducer del hook (el test
+de `card-templates-admin.test.tsx` lo recorre por tipo de nodo, §14.a).
+
+---
+
+## 12. Divergencias con el mockup que resolví sin preguntar
+
+Anotadas para poder revertirlas de una línea.
+
+1. **La tarjeta del lienzo es `QuoteCard`**, no la grilla CSS del mockup
+   (`:483-498`, `:501-634`). Donde se vean distintas, manda el export.
+2. **Direcciones por id**, no por índice (`:584`, `:637-652`): con índices, el
+   mockup además mueve el grupo equivocado cuando se sube una celda del pie
+   (`showDanger` `:735` → `mapAct` `:1067-1071` → `applyAction` lee el índice de
+   fila como índice de grupo, `:1076`).
+3. **Las filas fijas son seleccionables** (el mockup las descarta, `:662`).
+4. **`Escape` cancela la escritura** (el mockup confirma, `:978`).
+5. **La validación es `validateCardDefinition`**, no la del mockup, que sólo
+   mira Σ y la cobertura de encabezado y pie (`:761-774`).
+6. **Publicar abre el modal de siempre**, con nota y antes/después; en el mockup
+   sólo pone un contador en cero (`:1039`).
+7. **Las versiones salen del historial real**; en el mockup están escritas a mano
+   (`:862`, `:929-932`).
+8. **Se suma «ajuste de línea» al rol**: `CellStyle.wrap` existe en el esquema
+   (`quote-card-definition.ts:107-113`) pero hoy no se edita, y es la salida
+   natural del caso 5 de §10. Tri-estado, como el esquema; el mockup lo reduce a
+   dos (`:496`).
+9. **No se ofrece `hideWhenEmpty`** (el mockup lo dibuja, `:241-244`): el
+   renderer no lo lee.
+10. **El origen va en la URL** (`?origen=`, nuqs con `shallow: true`: las tres
+    historias ya bajaron). Hoy es `useState('usa')` (`card-templates-admin.tsx:71`)
+    y recargar vuelve siempre a USA. El resto del estado (selección, escala) no.
+11. **Mínimo de 20 px al arrastrar un borde**, no 40 (`:1051`), y sin tope de
+    480 (`:318`): el único tope real es que la vecina también llegue al mínimo.
+12. **Corte de teléfono en `lg` (1024)**, no 900 (`:780`).
+13. **Contenido «Variable» arranca con la primera variable de dinero del
+    catálogo** que la fila todavía no usa, no con la sexta del catálogo
+    (`:988`, `:1013`).
+14. **Duplicar genera un id único** (`uniqueSlug`), no `-copia` (`:1084`,
+    `:1094`), que choca al segundo duplicado.
+15. **La etiqueta del grupo se deriva** del id: el `label` de `card-defs.js`
+    no existe en el esquema (§4.b).
+16. **«Descartar» se puede deshacer** y por eso no confirma; en el mockup
+    restaura sin vuelta (`:1040`).
+17. **«Referencia» dice título y fecha** de la cotización más reciente
+    (`preview-quote.ts:20-37`), no un número «COT-2419» (`card-defs.js:370`):
+    las cotizaciones no tienen número en el `select` (`quote-select.ts:18-34`).
+18. **↶ ↷ en el encabezado**: el mockup no los tiene y el deshacer es
+    obligatorio.
+
+---
+
+## 13. Fuera de alcance, anotado
+
+Cosas que encontré y que este frente **no** arregla, para que no se
+redescubran:
+
+- **Los `lookups` no se editan**, ni hoy ni en el mockup (el inspector sólo los
+  inserta como ficha, `:905-906`). Cambiar «COTIZACIÓN MOTO EEUU - BOLIVIA»
+  sigue siendo un borrador escrito por otro lado.
+- **`padding`, `lineHeight`, `letterSpacing` y `tabularNums` no se editan**
+  (hoy tampoco: `palette-panel.tsx:142-238` sólo expone cinco propiedades).
+- **El validador no mira los `{{tokens}}` del texto**, aunque el diseño dice
+  que un lookup o una variable desconocida es un error
+  (`quote-card-definition.ts:131-134`); el renderer los interpola a vacío
+  (`interpolate.ts:51-53`). El editor los marca como diagnóstico propio;
+  convertirlo en error es cambiar la validación.
+- **Ninguna capa valida los `kind` anidados ni la unicidad de ids de grupo y
+  fila** (§10.3). El editor los protege; la RPC no.
+- **La v1 real y la semilla TS difieren** (decisión 11).
+- **Volver a guardar re-clava la plantilla** (decisión 12).
+- **`getPreviewQuote` es una query que vive en `lib/`** (`preview-quote.ts:1`,
+  `import 'server-only'` y `createClient`), no en `queries/`. Y la referencia
+  es siempre la cotización más reciente, sin elegir otra.
+- **`.btn-secondary`, `.input` y `.select` no son de tokens**
+  (`globals.css:405-407`, `:429-453`): escala `gray-*` con variantes `dark:`. El
+  editor usa tokens explícitos donde el mockup lo pide (Guardar en
+  `--color-surface-2`/`-3`), como Guías.
+- **`.kicker` pinta `text-brand-500`** (`globals.css:726-728`), 3.37:1 en
+  oscuro. El editor lo esquiva con `--color-copper-ink`, como Guías.
+- **`OriginTabs` era compartido**: el commit 2 cambia Fórmulas también, a
+  propósito (decisión 9).
+
+---
+
+## 14. Orden de commits
+
+Cada commit deja la pantalla **usable**. El verificador de base es siempre el
+mismo —`pnpm typecheck`, `pnpm run lint`, `pnpm test` y `pnpm build` en 0
+errores y 0 warnings, como manda `CLAUDE.md`— más las pruebas de §1 (los
+archivos congelados no cambian). La columna dice lo que **además** hay que
+mirar.
+
+Y, como en todo el repo, un commit está terminado cuando está **commiteado**:
+`git status --short` corrido después del último cambio no muestra nada de ese
+commit afuera (`CLAUDE.md`, «Criterio de terminado»).
+
+| #   | Commit                                                                                                                                                                                                                                                                                                                                                  | Verificación                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Qué queda usable                                                                                                |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 0   | `docs(rediseno): plan de implementación del editor de plantillas de la tarjeta` — este archivo                                                                                                                                                                                                                                                          | `pnpm exec prettier --check docs/rediseno/plantillas-tarjeta-plan.md`; `git status --short` sin nada fuera de lo que ya estaba                                                                                                                                                                                                                                                                                                                                                                          | Nada de UI cambia                                                                                               |
+| 1   | `docs(rediseno): mockup y tokens del editor de plantillas de la tarjeta` — según la decisión 10; sección nueva de `TOKENS.md` con las 25 filas de §9.d                                                                                                                                                                                                  | El script de §9.a re-corrido sobre `PlantillasTarjeta.dc.html`: los 43 literales aparecen en una fila o en una exclusión, cero faltantes                                                                                                                                                                                                                                                                                                                                                                | Nada de UI cambia                                                                                               |
+| 2   | `fix(cotizaciones): las pestañas de origen pintan el activo con tinta` — `origin-tabs.tsx:33`, `:41` (decisión 9)                                                                                                                                                                                                                                       | En oscuro, Fórmulas y Plantillas: el activo en `--color-ink` con subrayado copper, el punto en ámbar. En claro, lo mismo                                                                                                                                                                                                                                                                                                                                                                                | Las dos pantallas que lo usan                                                                                   |
+| 3   | `feat(cotizaciones): direcciones y layout de la tarjeta para el editor` — `address.ts`, `layout.ts`                                                                                                                                                                                                                                                     | `layout.test.ts`: para **los 61 fixtures** del golden (`buildCardTemplateFixtures`, `card-template-fixtures.ts:278`), la cantidad de `<tr>`, de `<td>` por fila y los `colspan`/`rowspan` de `renderToStaticMarkup(QuoteCard)` coinciden con `layoutOf`. Más fixtures propios: ocultas, grupo vacío, span a columna inexistente, sobrecobertura, `kind` desconocido. **Prueba de mutación** (sin commitearla): invertir en `layoutOf` el orden de las celdas laterales de totales y ver el test en rojo | Invisible                                                                                                       |
+| 4   | `feat(cotizaciones): operaciones, historial y teclado del editor de plantillas` — `edit-ops.ts`, `history.ts`, `keyboard.ts`, `editor-diagnostics.ts`, `palette-defaults.ts`                                                                                                                                                                            | Tests: Σ sigue en 960 después de toda operación de ancho; ids únicos en toda la tarjeta al agregar y duplicar; **las claves desconocidas sobreviven a cada operación**; coalescencia, tope, no-op y selección por paso; cada atajo de §6                                                                                                                                                                                                                                                                | Invisible                                                                                                       |
+| 5   | `feat(cotizaciones): lienzo de plantillas en solo lectura, en una ruta aparte` — `(editor)/…/plantillas/lienzo/page.tsx`; encabezado, pestañas, barra, lienzo con capa, gutter, regla (sin arrastre), franja de ocultas, inspector sin controles, navegación de §6, ARIA                                                                                | `/plantillas` idéntica. En `/plantillas/lienzo`: seleccionar cada tipo de §4.b con ratón y con teclado; la capa alineada a 100 % y en «Ajustar», en los tres orígenes; `layoutOf` y el DOM coinciden (sin el aviso de §4.a)                                                                                                                                                                                                                                                                             | La pantalla de siempre, intacta. La nueva, sólo para mirar                                                      |
+| 6   | `feat(cotizaciones): el editor de plantillas pasa al lienzo y retira los ocho paneles` — mutaciones por el hook; inspectores editables con los controles de siempre; resumen completo; ↶ ↷; memoria por origen, `beforeunload`, confirmación del ←, `Ctrl+S`, `Alt+↑/↓`, `+`/`−`, `Supr`; se borran los seis archivos de §3.b; la página se muda (§3.d) | **La tabla de §11, fila por fila.** El `git grep` de §11 vacío. Ida y vuelta completa en local: editar USA («GRUA» → «Grúa», `docs/plantillas-cotizacion.md:1357-1361`), guardar, publicar con nota, crear una cotización nueva → su PNG dice «Grúa»; una cotización vieja, sin volver a guardarla → su PNG no cambia. Cambiar de origen y volver: los cambios siguen. Recargar con cambios: aviso                                                                                                      | **El editor completo**, operable sin ratón. Todavía con el aspecto de los controles de hoy dentro del inspector |
+| 7   | `feat(cotizaciones): el inspector de plantillas con la forma del mockup` — secciones de §4.c: contenido segmentado con fichas y «En la tarjeta», muestras de color con «auto», resumen de reglas con la referencia, banda, avanzado con el rol y el ajuste de línea; tokens de §9                                                                       | Cada tipo de nodo, claro y oscuro. `grep -rnE "#[0-9a-fA-F]{3,8}\b" src/features/cotizaciones/components/card-templates` → vacío                                                                                                                                                                                                                                                                                                                                                                        | El inspector del mockup                                                                                         |
+| 8   | `feat(cotizaciones): escribir, menú contextual y atajos sobre la tarjeta` — §4.d, §4.e, `Ctrl/⌘+D`, `Shift+F10`, `?`                                                                                                                                                                                                                                    | Doble clic, `Enter` y `F2` abren; `Escape` restaura; una sesión = un paso de `Ctrl+Z`; el menú por teclado de punta a punta                                                                                                                                                                                                                                                                                                                                                                             | La edición directa sin arrastre                                                                                 |
+| 9   | `feat(cotizaciones): arrastrar filas, grupos y bordes de columna` — §4.f                                                                                                                                                                                                                                                                                | Arrastrar una fila, un grupo y un borde: un paso cada uno; soltar en el lugar no gasta paso; Σ = 960 después de cualquier arrastre; los anuncios de §6                                                                                                                                                                                                                                                                                                                                                  | **La pantalla del mockup en escritorio**                                                                        |
+| 10  | `feat(cotizaciones): cuántas cotizaciones conserva cada versión` — `queries/card-template-usage.ts`; chips, línea del borrador y modal (decisión 5, §7.b)                                                                                                                                                                                               | Los números contra un `count(*)` en SQL local, con una cotización en la papelera (no cuenta) y otra con versión nula (cuenta en la v1)                                                                                                                                                                                                                                                                                                                                                                  | Ídem, diciendo qué protege publicar                                                                             |
+| 11  | `feat(cotizaciones): el borrador de plantilla no se pisa entre pestañas` — `draft-digest.ts`, `expectedDraft` en tres actions, `BroadcastChannel` (decisión 4, §7.c)                                                                                                                                                                                    | `card-template-actions.test.ts` (nace): borrador cambiado, borrador que aparece, borrador que desaparece, `force`. A mano: el caso 4 de §10                                                                                                                                                                                                                                                                                                                                                             | Ídem, sin pisadas silenciosas                                                                                   |
+| 12  | `feat(cotizaciones): el editor de plantillas en teléfono` — §8                                                                                                                                                                                                                                                                                          | El snippet de §8 a 390 × 844; la hoja abre al seleccionar y cierra con ✕, fondo, `Escape` y «Listo»; guardar y publicar desde el teléfono                                                                                                                                                                                                                                                                                                                                                               | El editor en teléfono                                                                                           |
+| 13  | `feat(cotizaciones): estados no felices del editor de plantillas` — las filas de §10 que no cayeron antes (1, 1b, 2, 3, 5, 6, 8)                                                                                                                                                                                                                        | Reproducir cada fila de §10, en su orden                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Ninguna ruta cae en un vacío feo, una trampa o una pisada                                                       |
+| 14  | `docs(cotizaciones): editor de plantillas en README, DECISIONES y PLAN` — `cotizaciones/README.md` (hoy no documenta el editor), entrada en `DECISIONES.md`, el comentario de `01_base.sql:247-252` (decisión 11) y un puntero a este plan en `docs/plantillas-cotizacion.md` §10                                                                       | `pnpm format`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | La documentación describe lo construido                                                                         |
+
+### 14.a Tests
+
+- **Nacen, todos en `node`**: `address.test.ts`, `layout.test.ts` (reusa los
+  fixtures del golden), `edit-ops.test.ts` (cubre también `columns.ts` y
+  `groups.ts`, que hoy no tienen test), `history.test.ts`, `keyboard.test.ts`,
+  `editor-diagnostics.test.ts`, `draft-digest.test.ts` y
+  `card-template-actions.test.ts` (commit 11, con el mock de Supabase de
+  `web-articles-actions.test.ts`).
+- **Nace en jsdom**: `card-templates-admin.test.tsx` (commit 6): por cada tipo
+  de §4.b, el inspector muestra sus secciones; deshacer restaura la selección;
+  cambiar de origen conserva los cambios; una versión vista rechaza mutaciones.
+  Mockea `next/navigation`, `useLogoDataUrl` y `matchMedia` (§8).
+- **Siguen verdes sin tocarlos**: `card-template-golden.test.ts`,
+  `card-template-versions.test.ts`, `card-variables.test.ts`,
+  `seed-validate.test.ts`, `card-seed-freshness.test.ts`,
+  `snapshot-freshness.test.ts`, `quote-card-vm.test.ts`.
+- **Ningún test existente se toca**: hoy el editor no tiene tests de componente.
+- **`sql-parity`**: nada. Sin migraciones.
