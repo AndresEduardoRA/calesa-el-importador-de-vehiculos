@@ -24,6 +24,7 @@ import type {
   Group,
   QuoteCardDefinition,
 } from '@/features/share/quote-card-definition'
+import { ColorSwatches } from '../card-template-field-controls'
 import { Section } from './content-section'
 import { NodeActions } from './node-actions'
 
@@ -72,11 +73,11 @@ export function GroupInspector({
     <div className="space-y-3">
       <Section title="Banda">
         {edit ? (
-          <select
-            className="select"
-            value={group.band ?? ''}
-            onChange={(e) => {
-              const bandToken = e.target.value
+          <ColorSwatches
+            palette={definition.palette}
+            value={group.band}
+            inheritLabel="sin banda"
+            onChange={(bandToken) =>
               edit(
                 (d) => ({
                   ...d,
@@ -84,7 +85,7 @@ export function GroupInspector({
                     if (g.id !== group.id) {
                       return g
                     }
-                    if (!bandToken) {
+                    if (bandToken == null) {
                       const { band: _band, ...rest } = g
                       return rest
                     }
@@ -93,15 +94,8 @@ export function GroupInspector({
                 }),
                 { label: 'banda del grupo' },
               )
-            }}
-          >
-            <option value="">sin banda</option>
-            {Object.keys(definition.palette).map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
+            }
+          />
         ) : group.band ? (
           <div className="flex items-center gap-1.5 text-xs">
             <Swatch

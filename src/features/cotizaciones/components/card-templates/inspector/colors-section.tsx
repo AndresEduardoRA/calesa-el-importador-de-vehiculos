@@ -1,10 +1,11 @@
-import { OverrideEditor } from '../card-template-field-controls'
+import { ColorSwatches } from '../card-template-field-controls'
+import { setOptional } from '@/features/cotizaciones/lib/card-templates/set-optional'
 import type {
   ColorToken,
   QuoteCardDefinition,
   StyleOverride,
 } from '@/features/share/quote-card-definition'
-import { Row, Section } from './content-section'
+import { Section } from './content-section'
 
 function Swatch({ hex }: { hex: string | undefined }) {
   return (
@@ -26,12 +27,20 @@ function describe(
   return { hex: definition.palette[token], label: `${source}: «${token}»` }
 }
 
+/** `{}` no es "sin override": `setOptional` sólo borra la clave que cambió,
+ *  así que hay que colapsar el objeto vacío a `undefined` a mano (mismo
+ *  criterio que el `OverrideEditor` de antes). */
+function withoutEmpty(value: StyleOverride): StyleOverride | undefined {
+  return Object.keys(value).length > 0 ? value : undefined
+}
+
 /**
- * Fondo/texto de una celda (§4.c): "auto" dice qué hereda — el `override`
- * de la celda, si no la banda del grupo, si no el rol de la columna/estilo —
- * más el `OverrideEditor` de siempre para fijar un color propio. Sin
- * `onChange` (viendo una versión que no es el borrador, §10 caso 6): sólo
- * lectura.
+ * Fondo/texto de una celda (§4.c, §9.b): "auto" dice qué hereda — el
+ * `override` de la celda, si no la banda del grupo, si no el rol de la
+ * columna/estilo — con muestras de color para fijar uno propio (el aspecto
+ * del mockup, `:177-205`; misma mutación que el `OverrideEditor` de antes).
+ * Sin `onChange` (viendo una versión que no es el borrador, §10 caso 6):
+ * sólo lectura.
  */
 export function ColorsSection({
   definition,
@@ -69,30 +78,56 @@ export function ColorsSection({
 
   return (
     <Section title="Color">
-      <div className="flex items-center justify-between gap-3 text-xs">
-        <span className="text-(--color-ink-faint)">Fondo</span>
-        <span className="flex items-center gap-1.5">
-          <Swatch hex={bg.hex} /> {bg.label}
-        </span>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <span className="text-(--color-ink-faint)">Fondo</span>
+          {!onChange && (
+            <span className="flex items-center gap-1.5">
+              <Swatch hex={bg.hex} /> {bg.label}
+            </span>
+          )}
+        </div>
+        {onChange ? (
+          <ColorSwatches
+            palette={definition.palette}
+            value={override?.bg}
+            inheritLabel="auto"
+            inheritTitle="Heredar del estilo o de la banda"
+            onChange={(bgToken) =>
+              onChange(withoutEmpty(setOptional(override ?? {}, 'bg', bgToken)))
+            }
+          />
+        ) : (
+          <p className="text-[11px] text-(--color-ink-faint)">{bg.label}</p>
+        )}
       </div>
-      <div className="flex items-center justify-between gap-3 text-xs">
-        <span className="text-(--color-ink-faint)">Texto</span>
-        <span className="flex items-center gap-1.5">
-          <Swatch hex={fg.hex} /> {fg.label}
-        </span>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <span className="text-(--color-ink-faint)">Texto</span>
+          {!onChange && (
+            <span className="flex items-center gap-1.5">
+              <Swatch hex={fg.hex} /> {fg.label}
+            </span>
+          )}
+        </div>
+        {onChange ? (
+          <ColorSwatches
+            palette={definition.palette}
+            value={override?.fg}
+            inheritLabel="auto"
+            inheritTitle="Heredar del estilo"
+            onChange={(fgToken) =>
+              onChange(withoutEmpty(setOptional(override ?? {}, 'fg', fgToken)))
+            }
+          />
+        ) : (
+          <p className="text-[11px] text-(--color-ink-faint)">{fg.label}</p>
+        )}
       </div>
       {!style && (
-        <Row
-          label=""
-          value="Rol desconocido: cae al estilo neutro del renderer."
-        />
-      )}
-      {onChange && (
-        <OverrideEditor
-          palette={definition.palette}
-          value={override}
-          onChange={onChange}
-        />
+        <p className="text-xs text-(--color-rust-ink)">
+          Rol desconocido: cae al estilo neutro del renderer.
+        </p>
       )}
     </Section>
   )

@@ -39,6 +39,34 @@ function Swatch({ hex }: { hex: string }) {
   )
 }
 
+/** La caja de Resumen › Validación (§9.b, mockup `:292`, `:924-926`): verde
+ *  sin errores ni avisos, ámbar si hay algo que mirar (avisos o errores de
+ *  `validateCardDefinition` + diagnósticos propios del editor, §1). El
+ *  detalle de cada uno sigue debajo, como antes — esto es sólo el resumen. */
+function ValidationSummaryBox({
+  errorCount,
+  warningCount,
+}: {
+  errorCount: number
+  warningCount: number
+}) {
+  const total = errorCount + warningCount
+  if (total === 0) {
+    return (
+      <div className="rounded-md border border-(--color-pine-ink)/40 bg-(--color-pine-soft) p-2.5 text-xs leading-relaxed text-(--color-pine-ink)">
+        Sin errores. La tarjeta se puede publicar.
+      </div>
+    )
+  }
+  return (
+    <div className="rounded-md border border-(--color-amber-ink)/40 bg-amber-50 p-2.5 text-xs leading-relaxed text-(--color-amber-ink) dark:bg-amber-500/15">
+      {total} {total === 1 ? 'aviso' : 'avisos'}
+      {errorCount > 0 &&
+        ` (${errorCount} ${errorCount === 1 ? 'bloquea' : 'bloquean'} publicar)`}
+    </div>
+  )
+}
+
 function AddColumnForm({
   definition,
   onDone,
@@ -349,9 +377,16 @@ export function OverviewInspector({
       </Section>
 
       <Section title="Validación">
-        {validation.errors.length === 0 && validation.warnings.length === 0 && (
-          <p className="text-xs text-(--color-pine-ink)">Sin errores.</p>
-        )}
+        <ValidationSummaryBox
+          errorCount={
+            validation.errors.length +
+            diagnostics.filter((d) => d.severity === 'error').length
+          }
+          warningCount={
+            validation.warnings.length +
+            diagnostics.filter((d) => d.severity === 'warning').length
+          }
+        />
         {validation.errors.map((e, i) => (
           <p key={`e${i}`} className="text-xs text-(--color-rust-ink)">
             {e}

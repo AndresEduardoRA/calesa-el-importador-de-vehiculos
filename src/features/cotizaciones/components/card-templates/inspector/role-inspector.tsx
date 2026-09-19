@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
   addressKey,
   type NodeAddress,
@@ -11,6 +12,7 @@ import type {
   CellStyle,
   QuoteCardDefinition,
 } from '@/features/share/quote-card-definition'
+import { ColorSwatches } from '../card-template-field-controls'
 import { Row, Section } from './content-section'
 import { roleUsageAddresses } from './usage-counts'
 
@@ -21,7 +23,11 @@ const WRAP_LABEL: Record<'unset' | 'true' | 'false', string> = {
 }
 
 const FONT_WEIGHTS = [400, 700, 800, 900] as const
-const ALIGNS = ['left', 'center', 'right'] as const
+const ALIGN_OPTIONS = [
+  { value: 'left', label: 'Izq.' },
+  { value: 'center', label: 'Centro' },
+  { value: 'right', label: 'Der.' },
+]
 
 function wrapKey(style: CellStyle): 'unset' | 'true' | 'false' {
   return style.wrap === undefined ? 'unset' : style.wrap ? 'true' : 'false'
@@ -67,81 +73,68 @@ export function RoleInspector({
       <Section title="Estilo">
         {edit ? (
           <>
-            <label className="flex items-center justify-between gap-3 text-xs">
-              <span className="text-(--color-ink-faint)">Fondo</span>
-              <select
-                className="select"
+            <div className="space-y-1">
+              <span className="text-xs text-(--color-ink-faint)">Fondo</span>
+              <ColorSwatches
+                palette={definition.palette}
                 value={style.bg}
-                onChange={(e) => patch({ bg: e.target.value })}
-              >
-                {Object.keys(definition.palette).map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center justify-between gap-3 text-xs">
-              <span className="text-(--color-ink-faint)">Texto</span>
-              <select
-                className="select"
+                onChange={(bg) => bg != null && patch({ bg })}
+              />
+            </div>
+            <div className="space-y-1">
+              <span className="text-xs text-(--color-ink-faint)">Texto</span>
+              <ColorSwatches
+                palette={definition.palette}
                 value={style.fg}
-                onChange={(e) => patch({ fg: e.target.value })}
-              >
-                {Object.keys(definition.palette).map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center justify-between gap-3 text-xs">
-              <span className="text-(--color-ink-faint)">Tamaño</span>
+                onChange={(fg) => fg != null && patch({ fg })}
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="shrink-0 text-xs text-(--color-ink-faint)">
+                Tamaño
+              </span>
               <input
-                type="number"
-                className="input w-20"
+                type="range"
+                className="flex-1 accent-(--color-copper)"
                 min={10}
                 max={28}
+                step={0.5}
                 value={style.fontSize}
                 onChange={(e) => patch({ fontSize: Number(e.target.value) })}
               />
-            </label>
-            <label className="flex items-center justify-between gap-3 text-xs">
-              <span className="text-(--color-ink-faint)">Peso</span>
-              <select
-                className="select"
-                value={style.fontWeight}
-                onChange={(e) =>
+              <span className="w-10 text-right font-mono text-xs text-(--color-ink-soft)">
+                {style.fontSize}
+              </span>
+            </div>
+            <div className="space-y-1">
+              <span className="text-xs text-(--color-ink-faint)">Peso</span>
+              <SegmentedControl
+                ariaLabel="Peso"
+                size="sm"
+                options={FONT_WEIGHTS.map((w) => ({
+                  value: String(w),
+                  label: String(w),
+                }))}
+                value={String(style.fontWeight)}
+                onChange={(w) =>
                   patch({
-                    fontWeight: Number(
-                      e.target.value,
-                    ) as (typeof FONT_WEIGHTS)[number],
+                    fontWeight: Number(w) as (typeof FONT_WEIGHTS)[number],
                   })
                 }
-              >
-                {FONT_WEIGHTS.map((w) => (
-                  <option key={w} value={w}>
-                    {w}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center justify-between gap-3 text-xs">
-              <span className="text-(--color-ink-faint)">Alineación</span>
-              <select
-                className="select"
+              />
+            </div>
+            <div className="space-y-1">
+              <span className="text-xs text-(--color-ink-faint)">
+                Alineación
+              </span>
+              <SegmentedControl
+                ariaLabel="Alineación"
+                size="sm"
+                options={ALIGN_OPTIONS}
                 value={style.align}
-                onChange={(e) =>
-                  patch({ align: e.target.value as (typeof ALIGNS)[number] })
-                }
-              >
-                {ALIGNS.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={(a) => patch({ align: a as CellStyle['align'] })}
+              />
+            </div>
           </>
         ) : (
           <>

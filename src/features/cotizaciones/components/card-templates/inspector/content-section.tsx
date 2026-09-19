@@ -53,6 +53,7 @@ export function ContentSection({
         <ContentEditor
           content={content}
           variables={variables}
+          lookups={definition.lookups}
           onChange={onChange}
         />
       )}
@@ -61,8 +62,7 @@ export function ContentSection({
           {!onChange && (
             <Row label="Texto" value={content.text || '(vacío)'} mono />
           )}
-          <Row
-            label="En la tarjeta"
+          <OnTheCard
             value={
               interpolateText(
                 content.text,
@@ -86,8 +86,7 @@ export function ContentSection({
               <Row label="Formato" value={content.format} mono />
             </>
           )}
-          <Row
-            label="En la tarjeta"
+          <OnTheCard
             value={
               typeof context[content.variable] === 'number'
                 ? formatCellValue(
@@ -112,6 +111,22 @@ export function ContentSection({
   )
 }
 
+/** «En la tarjeta» (§4.c, `:170-173`): caja punteada con el texto ya
+ *  resuelto contra la cotización de referencia — la misma interpolación del
+ *  renderer, nunca reimplementada. */
+function OnTheCard({ value }: { value: string }) {
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-dashed border-(--color-line-strong) p-2.5">
+      <span className="shrink-0 text-[10px] font-semibold tracking-wide text-(--color-ink-faint) uppercase">
+        En la tarjeta
+      </span>
+      <span className="text-xs break-words text-(--color-ink-soft)">
+        {value}
+      </span>
+    </div>
+  )
+}
+
 export function Section({
   title,
   children,
@@ -121,7 +136,9 @@ export function Section({
 }) {
   return (
     <div className="space-y-1.5 border-t border-(--color-line) pt-3 first:border-t-0 first:pt-0">
-      <p className="text-xs font-semibold text-(--color-ink-soft)">{title}</p>
+      <p className="text-[10px] font-semibold tracking-wide text-(--color-ink-faint) uppercase">
+        {title}
+      </p>
       {children}
     </div>
   )

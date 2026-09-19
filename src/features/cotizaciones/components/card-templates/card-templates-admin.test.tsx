@@ -217,9 +217,13 @@ function inspectorOf(container: HTMLElement): HTMLElement {
   return el as HTMLElement
 }
 
+/** La mayoría de los títulos de sección son `<p>` (`Section`,
+ *  content-section.tsx); "Avanzado" es un `<span>` porque además es el
+ *  disclosure que lo colapsa (`advanced-section.tsx`, commit 7 de §14) —
+ *  de ahí el `p, span`. */
 function hasSection(scope: HTMLElement, title: string): boolean {
-  return [...scope.querySelectorAll('p')].some(
-    (p) => p.textContent?.trim() === title,
+  return [...scope.querySelectorAll('p, span')].some(
+    (el) => el.textContent?.trim() === title,
   )
 }
 

@@ -1,22 +1,23 @@
 'use client'
 
+import { useRef } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
-import { setOptional } from '@/features/cotizaciones/lib/card-templates/set-optional'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { cn } from '@/lib/utils'
 import {
   ROLE_SWATCH_FALLBACK_HEX,
   SWATCH_FALLBACK_HEX,
   normalizeHexColor,
 } from '@/features/cotizaciones/lib/card-templates/palette-defaults'
 import type {
-  Cell,
   ColorToken,
   ColumnId,
   Content,
   HideRule,
+  Lookup,
   QuoteCardColumn,
   QuoteCardDefinition,
   StyleId,
-  StyleOverride,
   ValueFormat,
 } from '@/features/share/quote-card-definition'
 import type { CardVariableMeta } from '@/features/cotizaciones/lib/card-variables/types'
@@ -237,90 +238,113 @@ export function StyleSelect({
   )
 }
 
-/** Lo único que una celda suelta puede pisar del rol: color de fondo y de
- *  texto, opt-in cada uno. */
-export function OverrideEditor({
+/** Muestras de color (§4.c, §9.b): una ficha «auto»/«sin banda» — vacía el
+ *  valor, hereda lo que corresponda — más un cuadrado de 26px por color de
+ *  la paleta, con anillo copper en el activo. Reemplaza al par
+ *  checkbox+`<select>` de antes (`OverrideEditor`) con el aspecto del
+ *  mockup; misma mutación, sólo cambia el control. */
+export function ColorSwatches({
   palette,
   value,
   onChange,
+  inheritLabel,
+  inheritTitle,
 }: {
   palette: Record<ColorToken, `#${string}`>
-  value: StyleOverride | undefined
-  onChange: (v: StyleOverride | undefined) => void
+  value: ColorToken | undefined
+  onChange: (v: ColorToken | undefined) => void
+  /** Sin esto, el rol siempre tiene un color propio — no hay "heredar". */
+  inheritLabel?: string
+  inheritTitle?: string
 }) {
-  const firstToken = Object.keys(palette)[0] ?? 'white'
-
-  // `exactOptionalPropertyTypes` no acepta `{ bg: undefined }` para un
-  // `bg?: ColorToken` — para "quitar" la clave hay que destructurarla afuera,
-  // no asignarle `undefined` (CLAUDE.md).
-  function setBg(next: string | undefined) {
-    if (next == null) {
-      const { bg: _bg, ...rest } = value ?? {}
-      onChange(Object.keys(rest).length > 0 ? rest : undefined)
-      return
-    }
-    onChange({ ...value, bg: next })
-  }
-  function setFg(next: string | undefined) {
-    if (next == null) {
-      const { fg: _fg, ...rest } = value ?? {}
-      onChange(Object.keys(rest).length > 0 ? rest : undefined)
-      return
-    }
-    onChange({ ...value, fg: next })
-  }
-
   return (
-    <div className="flex flex-wrap items-center gap-3 text-xs">
-      <label className="flex items-center gap-1.5">
-        <input
-          type="checkbox"
-          checked={value?.bg != null}
-          onChange={(e) =>
-            setBg(e.target.checked ? (value?.bg ?? firstToken) : undefined)
-          }
-        />
-        Fondo propio
-      </label>
-      {value?.bg != null && (
-        <ColorTokenSelect palette={palette} value={value.bg} onChange={setBg} />
+    <div className="flex flex-wrap items-center gap-1.5">
+      {inheritLabel && (
+        <button
+          type="button"
+          onClick={() => onChange(undefined)}
+          {...(inheritTitle ? { title: inheritTitle } : {})}
+          className={cn(
+            'rounded-md px-2.5 py-1.5 font-mono text-[11px]',
+            value == null
+              ? 'border-2 border-(--color-copper) bg-(--color-copper-soft) text-(--color-copper-ink)'
+              : 'border border-(--color-line) bg-(--color-surface-2) text-(--color-ink-faint) hover:text-(--color-ink)',
+          )}
+        >
+          {inheritLabel}
+        </button>
       )}
-      <label className="flex items-center gap-1.5">
-        <input
-          type="checkbox"
-          checked={value?.fg != null}
-          onChange={(e) =>
-            setFg(e.target.checked ? (value?.fg ?? firstToken) : undefined)
-          }
+      {Object.keys(palette).map((token) => (
+        <button
+          key={token}
+          type="button"
+          title={token}
+          onClick={() => onChange(token)}
+          className={cn(
+            'size-6.5 shrink-0 rounded-md',
+            value === token
+              ? 'border-2 border-(--color-copper) ring-2 ring-(--color-copper)/35'
+              : 'border border-(--color-line)',
+          )}
+          style={{ background: palette[token] ?? SWATCH_FALLBACK_HEX }}
         />
-        Texto propio
-      </label>
-      {value?.fg != null && (
-        <ColorTokenSelect palette={palette} value={value.fg} onChange={setFg} />
-      )}
+      ))}
     </div>
   )
 }
 
+const CONTENT_KIND_OPTIONS = [
+  { value: 'text', label: 'Texto' },
+  { value: 'value', label: 'Variable' },
+  { value: 'logo', label: 'Logo' },
+  { value: 'blank', label: 'Vacío' },
+]
+
 /** `{ kind: 'text' | 'value' | 'logo' | 'blank' }` — el vocabulario cerrado de
- *  §3.1, nada de expresiones. */
+ *  §3.1, nada de expresiones. Segmentado en fichas (§4.c, §11: mismo control
+ *  que el resto del editor para «pocas opciones»), no un `<select>`. Con
+ *  texto, además las fichas `{{token}}` del mockup (`:151-155`) para insertar
+ *  un lookup o una variable de encabezado sin tipear las llaves a mano. */
 export function ContentEditor({
   content,
   variables,
+  lookups,
   onChange,
 }: {
   content: Content
   variables: Record<string, CardVariableMeta>
+  lookups?: Record<string, Lookup>
   onChange: (c: Content) => void
 }) {
   const firstVar = Object.keys(variables)[0] ?? ''
+  const tokenChips = [
+    ...Object.keys(lookups ?? {}),
+    ...['date', 'title', 'asesor'].filter((k) => k in variables),
+  ]
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  function insertToken(token: string) {
+    if (content.kind !== 'text') {
+      return
+    }
+    const el = textareaRef.current
+    const text = content.text
+    const start = el?.selectionStart ?? text.length
+    const end = el?.selectionEnd ?? text.length
+    onChange({
+      kind: 'text',
+      text: `${text.slice(0, start)}{{${token}}}${text.slice(end)}`,
+    })
+  }
+
   return (
     <div className="space-y-1.5">
-      <select
-        className="select"
+      <SegmentedControl
+        ariaLabel="Contenido"
+        size="sm"
+        options={CONTENT_KIND_OPTIONS}
         value={content.kind}
-        onChange={(e) => {
-          const kind = e.target.value as Content['kind']
+        onChange={(kind) => {
           if (kind === 'text') {
             onChange({ kind: 'text', text: '' })
           } else if (kind === 'value') {
@@ -335,20 +359,33 @@ export function ContentEditor({
             onChange({ kind: 'blank' })
           }
         }}
-      >
-        <option value="text">Texto</option>
-        <option value="value">Valor de una variable</option>
-        <option value="logo">Logo</option>
-        <option value="blank">Vacío</option>
-      </select>
+      />
       {content.kind === 'text' && (
-        <textarea
-          className="input w-full"
-          rows={1}
-          value={content.text}
-          placeholder="Texto — admite {{variable}} y {{variable|formato}}"
-          onChange={(e) => onChange({ kind: 'text', text: e.target.value })}
-        />
+        <>
+          <textarea
+            ref={textareaRef}
+            className="input w-full"
+            rows={2}
+            value={content.text}
+            placeholder="Texto — admite {{variable}} y {{variable|formato}}"
+            onChange={(e) => onChange({ kind: 'text', text: e.target.value })}
+          />
+          {tokenChips.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {tokenChips.map((token) => (
+                <button
+                  key={token}
+                  type="button"
+                  title={variables[token]?.label ?? token}
+                  onClick={() => insertToken(token)}
+                  className="rounded border border-(--color-line) bg-(--color-surface) px-1.5 py-0.5 font-mono text-[10.5px] text-(--color-copper-ink) hover:border-(--color-copper) hover:bg-(--color-surface-2)"
+                >
+                  {`{{${token}}}`}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
       )}
       {content.kind === 'value' && (
         <div className="flex flex-wrap items-center gap-2">
@@ -384,23 +421,35 @@ export function HideRulesEditor({
   return (
     <div className="space-y-1.5">
       {rules.map((rule, i) => (
-        <div key={i} className="flex flex-wrap items-center gap-2">
-          <select
-            className="select"
-            value={rule.kind}
-            onChange={(e) => {
-              const kind = e.target.value as HideRule['kind']
-              const next = [...rules]
-              next[i] = { kind, variable: rule.variable }
-              onChange(next)
-            }}
-          >
-            {(Object.keys(HIDE_RULE_LABEL) as HideRule['kind'][]).map((k) => (
-              <option key={k} value={k}>
-                {HIDE_RULE_LABEL[k]}
-              </option>
-            ))}
-          </select>
+        <div
+          key={i}
+          className="space-y-1.5 rounded-md border border-(--color-line) bg-(--color-surface-2) p-2"
+        >
+          <div className="flex items-center gap-1.5">
+            <select
+              className="select flex-1"
+              value={rule.kind}
+              onChange={(e) => {
+                const kind = e.target.value as HideRule['kind']
+                const next = [...rules]
+                next[i] = { kind, variable: rule.variable }
+                onChange(next)
+              }}
+            >
+              {(Object.keys(HIDE_RULE_LABEL) as HideRule['kind'][]).map((k) => (
+                <option key={k} value={k}>
+                  {HIDE_RULE_LABEL[k]}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm text-(--color-rust-ink)"
+              onClick={() => onChange(rules.filter((_, ri) => ri !== i))}
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
           <VariableSelect
             variables={variables}
             value={rule.variable}
@@ -410,13 +459,6 @@ export function HideRulesEditor({
               onChange(next)
             }}
           />
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm text-(--color-rust-ink)"
-            onClick={() => onChange(rules.filter((_, ri) => ri !== i))}
-          >
-            <Trash2 size={13} />
-          </button>
         </div>
       ))}
       <button
@@ -426,66 +468,8 @@ export function HideRulesEditor({
           onChange([...rules, { kind: 'zero', variable: firstVar }])
         }
       >
-        <Plus size={13} /> Agregar condición de ocultar
+        <Plus size={13} /> + Condición
       </button>
-    </div>
-  )
-}
-
-/** Editor completo de una `Cell` (span + estilo + override + contenido) —
- *  cabecera, pie, aside de grupo/totales. */
-export function CellEditor({
-  cell,
-  definition,
-  variables,
-  onChange,
-  onRemove,
-}: {
-  cell: Cell
-  definition: QuoteCardDefinition
-  variables: Record<string, CardVariableMeta>
-  onChange: (c: Cell) => void
-  onRemove?: () => void
-}) {
-  return (
-    <div className="space-y-2 rounded-md border border-(--color-line) p-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SpanEditor
-          columns={definition.columns}
-          value={cell.span}
-          onChange={(span) => onChange({ ...cell, span })}
-        />
-        {onRemove && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm text-(--color-rust-ink)"
-            onClick={onRemove}
-          >
-            <Trash2 size={13} />
-          </button>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-(--color-ink-faint)">Estilo</span>
-        <StyleSelect
-          styles={definition.styles}
-          palette={definition.palette}
-          value={cell.style}
-          onChange={(style) => onChange({ ...cell, style })}
-        />
-      </div>
-      <OverrideEditor
-        palette={definition.palette}
-        value={cell.override}
-        onChange={(override) =>
-          onChange(setOptional(cell, 'override', override))
-        }
-      />
-      <ContentEditor
-        content={cell.content}
-        variables={variables}
-        onChange={(content) => onChange({ ...cell, content })}
-      />
     </div>
   )
 }
