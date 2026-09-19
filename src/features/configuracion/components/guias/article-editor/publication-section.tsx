@@ -97,7 +97,7 @@ export function PublicationSection({
 
       <Field
         label="Firma (autor)"
-        hint="Opcional. Quien se elija acá aparece con su nombre y foto al pie de la guía, en el sitio público."
+        hint="Opcional. Quien se elija acá aparece con su nombre y foto arriba de la guía, junto a la fecha, en el sitio público."
       >
         <select
           className="select"

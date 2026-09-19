@@ -59,6 +59,10 @@ export type CoverItem =
   | { kind: 'existing'; url: string }
   | { kind: 'new'; file: File; preview: string }
 
+/** Escribir/Sitio (`guias-plan.md` §4.a) — en `useState`, no en la URL: acá
+ * nadie vuelve a un editor "en Sitio" (§9.6). */
+export type EditorTab = 'escribir' | 'sitio'
+
 interface ArticleFormProps {
   /** `null` = alta. Con una fila, edición de esa fila. */
   article: WebArticle | null
@@ -126,6 +130,7 @@ function ArticleFormFields({
   // (`setWebArticlePublished`/`deleteWebArticle`, no `createWebArticle`/
   // `updateWebArticle`), con su propio busy para no pisarse con `saving`.
   const [busy, setBusy] = useState(false)
+  const [tab, setTab] = useState<EditorTab>('escribir')
 
   // `blobUrl -> File original` de las imágenes que se fueron insertando en
   // el cuerpo (botón, pegado de archivo o de `data:` de Word) — las llena
@@ -195,6 +200,14 @@ function ArticleFormFields({
   )
 
   const status = publicationStatus(article)
+
+  // Pestaña Sitio: espeja lo que el sitio público de verdad uniría, no lo
+  // que ve quien edita — la etiqueta limpia de `categoriesById` (todas,
+  // activas y jubiladas, `guias-plan.md` §6 caso 3) y el autor solo si sigue
+  // en `authorOptions` (los perfiles públicos de hoy, no `effectiveAuthorOptions`,
+  // que además incluye el que dejó de serlo — §4.a, fila "Autor").
+  const siteCategoryLabel = categoriesById[categoryId]?.label ?? ''
+  const siteAuthor = authorOptions.find((a) => a.id === authorId) ?? null
 
   // Sin confirm, igual que el listado para esta dirección (el confirm de
   // `guias-screen.tsx#handleTogglePublished` solo protege PUBLICAR, no
@@ -447,6 +460,8 @@ function ArticleFormFields({
           isEditing={article != null}
           onLeave={handleLeave}
           menuItems={menuItems}
+          tab={tab}
+          onTabChange={setTab}
           primaryLabel={primaryLabel}
           primaryHint={primaryHint}
         />
@@ -463,6 +478,7 @@ function ArticleFormFields({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
           <div className="flex min-w-0 flex-1 flex-col lg:overflow-y-auto">
             <ArticleCanvas
+              mode={tab}
               title={title}
               onTitleChange={(value) => {
                 touch()
@@ -474,6 +490,12 @@ function ArticleFormFields({
                 setExcerpt(value)
               }}
               saving={saving}
+              categoryLabel={siteCategoryLabel}
+              author={siteAuthor}
+              status={status}
+              publishedAt={article?.published_at ?? null}
+              minutes={estimatedMinutes}
+              coverItem={coverItem}
             >
               <ArticleBodyEditor
                 value={bodyHtml}
@@ -487,6 +509,7 @@ function ArticleFormFields({
                 }}
                 placeholder="Escribí la guía…"
                 ariaLabel="Cuerpo de la guía"
+                editable={tab === 'escribir'}
               />
             </ArticleCanvas>
             <EditorStatusBar

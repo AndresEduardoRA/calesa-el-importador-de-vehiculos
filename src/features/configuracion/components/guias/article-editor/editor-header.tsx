@@ -1,9 +1,16 @@
 'use client'
 
 import { ArrowLeft, Loader2 } from 'lucide-react'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import type { PublicationStatus } from '@/features/configuracion/lib/web-articles-editor'
+import type { EditorTab } from '../article-form'
 import { SaveIndicator } from './save-indicator'
 import { EditorMoreMenu, type EditorMenuItem } from './editor-more-menu'
+
+const TAB_OPTIONS = [
+  { value: 'escribir', label: 'Escribir' },
+  { value: 'sitio', label: 'Sitio' },
+] as const
 
 const STATUS_CHIP_LABEL: Record<PublicationStatus, string> = {
   nueva: 'Borrador',
@@ -23,6 +30,9 @@ interface EditorHeaderProps {
   onLeave: () => void
   menuItems: EditorMenuItem[]
 
+  tab: EditorTab
+  onTabChange: (tab: EditorTab) => void
+
   primaryLabel: string
   /** Nota visible junto al primario (p. ej. en el alta, que no puede
    * publicar de un solo paso todavía sin id) — nunca lo deshabilita: el
@@ -33,10 +43,9 @@ interface EditorHeaderProps {
 
 /**
  * Encabezado del editor a pantalla completa: ←, kicker/título/chip,
- * indicador de guardado, «⋯» y el botón primario, que alterna
- * Publicar/Guardar cambios (decisión 1, `guias-plan.md` §0 y §4.g). Las
- * pestañas Escribir/Sitio y "Ajustes" (para la hoja del teléfono) nacen en
- * los commits 7 y 8.
+ * indicador de guardado, pestañas Escribir/Sitio, «⋯» y el botón primario,
+ * que alterna Publicar/Guardar cambios (decisión 1, `guias-plan.md` §0 y
+ * §4.g). "Ajustes" (para la hoja del teléfono) nace en el commit 8.
  */
 export function EditorHeader({
   title,
@@ -47,6 +56,8 @@ export function EditorHeader({
   isEditing,
   onLeave,
   menuItems,
+  tab,
+  onTabChange,
   primaryLabel,
   primaryHint,
 }: EditorHeaderProps) {
@@ -80,6 +91,15 @@ export function EditorHeader({
         error={error}
         dirty={dirty}
         isEditing={isEditing}
+      />
+
+      <SegmentedControl
+        options={TAB_OPTIONS}
+        value={tab}
+        onChange={(v) => onTabChange(v as EditorTab)}
+        size="sm"
+        ariaLabel="Vista del editor"
+        className="shrink-0"
       />
 
       <EditorMoreMenu items={menuItems} />

@@ -650,6 +650,26 @@
     @apply pointer-events-none float-left h-0;
   }
 
+  /* Pestaña «Sitio» del editor de guías. El sitio público es solo claro
+     (elimportador-web/design/tokens.css:7), así que la vista previa fija los
+     valores CLAROS de @theme en su subárbol también con la app en oscuro.
+     `--theme(… inline)` los copia en build: una sola fuente, cero hexes.
+     Nada de `dark:`/`.badge`/`.btn-*`/`.input` adentro (`.dark` matchea
+     igual dentro del subárbol) y nada de alias (`--color-card-bg` se
+     resuelve en `<html>` y se hereda ya resuelto) — `guias-plan.md` §4.a. */
+  .vista-sitio {
+    --color-ink: --theme(--color-ink inline);
+    --color-ink-soft: --theme(--color-ink-soft inline);
+    --color-ink-faint: --theme(--color-ink-faint inline);
+    --color-line: --theme(--color-line inline);
+    --color-surface-2: --theme(--color-surface-2 inline);
+    --color-surface-3: --theme(--color-surface-3 inline);
+    --color-copper-ink: --theme(--color-copper-ink inline);
+    color: var(--color-ink);
+    background: var(--color-surface-2);
+    color-scheme: light;
+  }
+
   /* Input color variants — combined selector wins over .input specificity */
   .input.input-yellow,
   .select.input-yellow {

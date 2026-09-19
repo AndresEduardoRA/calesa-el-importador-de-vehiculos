@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Placeholder } from '@tiptap/extensions'
@@ -57,6 +57,7 @@ export function ArticleBodyEditor({
   onRegisterPendingImage,
   placeholder,
   ariaLabel,
+  editable = true,
 }: {
   value: string
   onChange: (html: string) => void
@@ -69,6 +70,9 @@ export function ArticleBodyEditor({
   onRegisterPendingImage: (blobUrl: string, file: File) => void
   placeholder?: string
   ariaLabel?: string
+  /** `false` en la pestaña Sitio: mismo documento de Tiptap, sin barra de
+   * formato ni edición (`guias-plan.md` §4.a). */
+  editable?: boolean
 }) {
   const [imageError, setImageError] = useState<string | null>(null)
   const [pasteWarning, setPasteWarning] = useState(false)
@@ -94,6 +98,7 @@ export function ArticleBodyEditor({
       Placeholder.configure({ placeholder: placeholder ?? '' }),
     ],
     content: value,
+    editable,
     // Obligatorio en Next: sin esto Tiptap renderiza en SSR y descuadra la
     // hidratación.
     immediatelyRender: false,
@@ -162,6 +167,17 @@ export function ArticleBodyEditor({
     // una guía existente hasta el primer tipeo: `onUpdate` no dispara solo.
     onCreate: ({ editor: e }) => onTextChange?.(e.getText()),
   })
+
+  // `editable` en la config de `useEditor` solo aplica en la creación: pasar
+  // de Escribir a Sitio y volver no recrea el editor (mismo documento, sin
+  // remontar — `guias-plan.md` §4.a), así que alternar de verdad requiere
+  // `setEditable`. El segundo argumento (`emitUpdate = false`) es
+  // obligatorio: por defecto emite `update` → `onChange` → `touch()`, y
+  // cambiar de pestaña prendería "Cambios sin guardar" sin que nadie haya
+  // escrito nada.
+  useEffect(() => {
+    editor?.setEditable(editable, false)
+  }, [editor, editable])
 
   // Formulario de enlace inline en vez de `window.prompt` (prohibido por
   // `no-alert`, y además el editor se usa dentro de un `<form>`).
@@ -306,34 +322,38 @@ export function ArticleBodyEditor({
 
   return (
     <div>
-      <BodyToolbar
-        editor={editor}
-        onInsertImageClick={() => fileInputRef.current?.click()}
-        linkDraft={linkDraft}
-        onLinkDraftChange={setLinkDraft}
-        onApplyLink={applyLink}
-        onCancelLink={() => setLinkDraft(null)}
-        onToggleLink={toggleLink}
-        altDraft={altDraft}
-        onAltDraftChange={setAltDraft}
-        onApplyAlt={applyAlt}
-        onCancelAlt={() => setAltDraft(null)}
-        onOpenAltEditor={() => openAltEditor()}
-      />
+      {editable && (
+        <>
+          <BodyToolbar
+            editor={editor}
+            onInsertImageClick={() => fileInputRef.current?.click()}
+            linkDraft={linkDraft}
+            onLinkDraftChange={setLinkDraft}
+            onApplyLink={applyLink}
+            onCancelLink={() => setLinkDraft(null)}
+            onToggleLink={toggleLink}
+            altDraft={altDraft}
+            onAltDraftChange={setAltDraft}
+            onApplyAlt={applyAlt}
+            onCancelAlt={() => setAltDraft(null)}
+            onOpenAltEditor={() => openAltEditor()}
+          />
 
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={onPickImageFile}
-      />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={onPickImageFile}
+          />
+        </>
+      )}
 
-      {imageError && (
+      {editable && imageError && (
         <p className="mb-3 text-xs text-(--color-rust-ink)">{imageError}</p>
       )}
 
-      {pasteWarning && (
+      {editable && pasteWarning && (
         <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-(--color-line) bg-(--color-surface-2) px-3 py-1.5 text-xs text-(--color-ink-soft)">
           <span>
             Se descartó una imagen pegada desde otro sitio: insertala con el
