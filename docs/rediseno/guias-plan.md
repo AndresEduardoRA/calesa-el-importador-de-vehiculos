@@ -37,7 +37,7 @@ frente no cambia ni una cosa ni la otra. El riesgo está adentro del editor.
 
 ---
 
-## 0. Lo que no puedo decidir solo
+## 0. Decisiones (resueltas)
 
 1. **Publicar desde el editor.** El mockup tiene dos controles de
    publicación: «Publicar»/«Actualizar» en el encabezado (`:73`, `:325`,
@@ -52,15 +52,25 @@ frente no cambia ni una cosa ni la otra. El riesgo está adentro del editor.
    que el dueño ya lo validó.», `guias-screen.tsx:67-88`). Además
    `createWebArticle` devuelve `{ ok: true }` **sin el id** (`:212-213`), así
    que «guardar y publicar» en el alta no existe sin cambiar la action.
-   **Recomendación**: el primario del encabezado sigue siendo **Guardar**. La
-   sección «Publicación» del panel muestra el estado derivado de las props
-   (§4.g) y **un botón** Publicar/Despublicar que llama a la action que ya
-   existe, con el mismo confirm del listado; deshabilitado y con el motivo al
-   lado en el alta («Se puede publicar una vez guardada») y con cambios sin
-   guardar («Guardá primero: se publica lo que está guardado»). Sin
-   segmentado: un segmentado se lee como un campo que se guarda con Guardar, y
-   este actuaría en el acto. **Pregunta**: ¿sale así, o publicar se queda solo
-   en el listado y el editor muestra el estado sin botón?
+   **Resuelto**: no hay segmentado Borrador/Publicada — era un duplicado de
+   estado del mockup. En su lugar:
+   - El botón primario del encabezado depende del estado: «Publicar» si la
+     guía es un borrador, «Guardar cambios» si ya está publicada.
+   - La sección «Publicación» del panel (§4.g) muestra el estado como chip
+     de solo lectura, con «Despublicar» como enlace secundario debajo.
+   - Misma action (`setWebArticlePublished`) y mismo confirm que el listado.
+
+   Efecto: esta pantalla no usa `SegmentedControl` para el estado de
+   publicación (la decisión 5 sigue aplicando tal cual a las 22 pantallas que
+   sí lo usan, y a las pestañas Escribir/Sitio del propio editor, §4.a — ahí
+   no hay duplicado de estado, es navegación). El commit 6 (§8) construye
+   esto: el botón primario deja de ser un «Guardar» estático (así lo tenía la
+   fila «Encabezado» de §3.a y el bullet «Publicación» de §4.g) y pasa a
+   alternar Publicar/Guardar cambios; el panel pierde el botón
+   Publicar/Despublicar y gana el chip + el enlace Despublicar. Lo que esta
+   respuesta no fija —qué hace exactamente «Publicar» en el alta (todavía sin
+   id) o con cambios sin guardar— queda para que el commit 6 lo resuelva
+   (detalle en §4.g).
 
 2. **¿Guardar sigue sacándote del editor?** Hoy, al guardar bien, revoca los
    `blob:` y navega a `returnTo ?? listado` (`article-form.tsx:116`,
@@ -76,8 +86,8 @@ frente no cambia ni una cosa ni la otra. El riesgo está adentro del editor.
    UPDATE por `trg_web_articles_upd`,
    `20260907123007_remote_schema.sql:13464`) —el test de regresión lo seguiría
    cubriendo, pero es tocar el `key` protegido—; (c) el alta igual tendría que
-   salir, porque no vuelve el id. **Pregunta**: ¿se confirma que Guardar sigue
-   volviendo a `returnTo`?
+   salir, porque no vuelve el id. **Resuelto**: sí, Guardar sigue volviendo a
+   `returnTo ?? listado`, sin cambios sobre la recomendación.
 
 3. **La URL pública del sitio no existe en ip.** «Copiar la URL pública» y
    «Abrir en el sitio» (`:335-336`) la necesitan, y `NEXT_PUBLIC_SITE_URL` es
@@ -93,7 +103,9 @@ frente no cambia ni una cosa ni la otra. El riesgo está adentro del editor.
    tomado—. Sin ella, los dos ítems del menú no se montan y el resultado de
    búsqueda muestra el host como texto fijo `elimportadordevehiculos.com`.
    Alternativa: una constante en código (cero configuración, pero miente en
-   un entorno de prueba).
+   un entorno de prueba). **Resuelto**: entra `NEXT_PUBLIC_WEB_PUBLICA_URL`,
+   documentada en `.env.example`; si falta, los dos ítems del menú
+   simplemente no se montan (sin la alternativa de la constante en código).
 
 4. **«Duplicar como borrador» queda afuera.** El mockup promete «abierta como
    borrador» (`:344`) y eso exige el id de la copia, que `createWebArticle` no
@@ -103,7 +115,13 @@ frente no cambia ni una cosa ni la otra. El riesgo está adentro del editor.
    problema (el refcount cuenta las dos columnas en todas las filas,
    `:43-61`). Si hace falta, es una action `duplicateWebArticle(id)` que
    devuelva el id nuevo — fuera de este frente, que no toca las actions.
-   **Pregunta**: ¿confirmás que se va del menú?
+   **Resuelto**: sí, se va del menú. Además, regla nueva para el menú «⋯»
+   (§4.b, commit 6): solo entran acciones que ya existen en otro lado de la
+   app (copiar URL, abrir en el sitio, eliminar — todas cosas que el listado
+   ya hace o que son composición trivial de datos que ya bajan). Si con esa
+   regla quedan menos de dos ítems, el menú no se monta y esas acciones
+   quedan sueltas en el encabezado en vez de escondidas detrás de un botón
+   de uno solo.
 
 5. **El segmentado compartido tiene su texto activo a 1.66:1 en oscuro.**
    `SegmentedControl` pinta la opción activa con
@@ -114,8 +132,8 @@ frente no cambia ni una cosa ni la otra. El riesgo está adentro del editor.
    22 archivos. El arreglo es cambiar el token por `--color-copper-ink`, que
    en claro es **el mismo hex** (`#3641f5`, `globals.css:89` y `:109`: cero
    cambio visual en claro) y en oscuro da 5.56:1. **Recomendación**: commit
-   propio `fix(ui)` antes del editor. **Pregunta**: ¿entra, sabiendo que
-   cambia 22 pantallas en modo oscuro (para mejor)?
+   propio `fix(ui)` antes del editor. **Resuelto**: sí, entra — hecho en
+   `f43461c5` (§8, commit 2).
 
 6. **Dónde van las filas nuevas de color.** `TOKENS.md` y `TOKENS-claro.md`
    están borrados en el árbol (ver el aviso de arriba). **Recomendación**:
@@ -123,14 +141,15 @@ frente no cambia ni una cosa ni la otra. El riesgo está adentro del editor.
    sección «Guías»: la zona oscura (chrome y lienzo) a `TOKENS.md`, la
    pestaña Sitio y el resultado de búsqueda a `TOKENS-claro.md` — cada fila
    medida contra el modo que le corresponde, que es la regla de «Ver también»
-   de `TOKENS-claro.md:101-107`. **Pregunta**: ¿o el vaciado fue deliberado y
-   el mapeo vive solo en §5 de este plan?
+   de `TOKENS-claro.md:101-107`. **Resuelto**: se restauraron y se les sumó
+   la sección «Guías» — hecho en `425c83ad` (§8, commit 1).
 
 7. **El mockup está sin trackear.** Este plan cita sus líneas; si nunca se
    commitea, las citas apuntan a nada. **Recomendación**: commitearlo en el
    mismo commit de tokens, renombrado a `Guias.dc.html` (el nombre que usaste,
    y ASCII: evita la tilde en NFC/NFD entre sistemas). Precedente: `e7fe0c2c`
    commiteó `Contactos.dc.html`. El rename no cambia ningún número de línea.
+   **Resuelto**: hecho en `b61893f0` (§8, commit 1).
 
 ---
 
@@ -586,17 +605,29 @@ ese archivo, así que la paridad es de papel (el mismo límite que
 
 ### 4.g Publicación, estado del archivo y barra de estado
 
-- **Publicación** (si la decisión 1 se aprueba): `publicationStatus(article)`
-  → `nueva` (`article == null`) · `borrador` (`!is_published && published_at
+- **Publicación** (decisión 1, §0, resuelta): `publicationStatus(article)` →
+  `nueva` (`article == null`) · `borrador` (`!is_published && published_at
 == null`) · `despublicada` (`!is_published && published_at != null`) ·
-  `publicada`. Texto: «Borrador · nunca se publicó», «Publicada · desde 18 sep
-  2026», «Despublicada · se publicó el 18 sep 2026». El chip del encabezado es
-  el del listado: `badge badge-pine` «Publicada» y `badge` sin color
-  «Borrador» (`article-list.tsx:74-78`; el estado por defecto va sin color).
-  Tras publicar o despublicar: `router.refresh()`. Como el formulario no está
-  sucio (condición del botón), re-renderizar con props nuevas sin remontar es
-  seguro, y el chip y el bloqueo del slug salen de las props, no del estado
-  local.
+  `publicada`. Texto del chip de la sección Publicación (de solo lectura, no
+  un control): «Borrador · nunca se publicó», «Publicada · desde 18 sep
+  2026», «Despublicada · se publicó el 18 sep 2026» — mismo estilo que el
+  chip del listado (`badge badge-pine` «Publicada» y `badge` sin color
+  «Borrador», `article-list.tsx:74-78`; el estado por defecto va sin color).
+  Debajo, un enlace «Despublicar» (solo si `is_published`) que llama a
+  `setWebArticlePublished(id, false)`, mismo confirm que el listado.
+  El botón **primario del encabezado** pasa a llamarse «Publicar» cuando
+  `!is_published` y «Guardar cambios» cuando `is_published`; en los dos casos
+  sigue siendo el `onSubmit` de siempre (`createWebArticle`/`updateWebArticle`,
+  frozen en §1 — esta decisión no le pide a la action nada nuevo). Queda
+  pendiente para el commit 6, no resuelto acá: si «Publicar» debe además
+  disparar `setWebArticlePublished` tras guardar (lo que exigiría que
+  `createWebArticle` devolviera el id, hoy no lo hace, §0 decisión 4) o si el
+  label es aspiracional y publicar de verdad sigue siendo una acción aparte
+  (el enlace del listado, o uno nuevo en el panel una vez que la guía ya
+  tiene id). Tras publicar o despublicar desde el enlace: `router.refresh()`.
+  Como el formulario no está sucio en ese momento, re-renderizar con props
+  nuevas sin remontar es seguro, y el chip, el texto del primario y el
+  bloqueo del slug salen de las props, no del estado local.
 - **Estado del archivo**: Palabras (`countWords(bodyText)`), Lectura
   (`computeReadingMinutes(bodyText)`, «—» con 0 palabras: la función devuelve
   1 para un texto vacío, `web-articles-validation.ts:67-69`), Último cambio
@@ -846,24 +877,22 @@ errores y 0 warnings, como manda `CLAUDE.md`—, más la prueba de §1 (los
 archivos congelados no cambian: `git diff --exit-code`). La columna dice lo
 que **además** hay que mirar.
 
-| #   | Commit                                                                                                                                                                                                                                                                                                  | Verificación                                                                                                                                                                                                                                                                            | Qué queda verde de punta a punta                                                                                                            |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0   | `docs(rediseno): plan de implementación del editor de guías` — este archivo                                                                                                                                                                                                                             | `pnpm exec prettier --check docs/rediseno/guias-plan.md`                                                                                                                                                                                                                                | Nada de UI cambia                                                                                                                           |
-| 1   | `docs(rediseno): mockup y tokens del editor de guías` — según las decisiones 6 y 7: restaura `TOKENS.md`/`TOKENS-claro.md` desde `HEAD`, suma las filas de §5.e, commitea el mockup como `Guias.dc.html`                                                                                                | El script de §5 re-corrido sobre el mockup: cada uno de los 42 literales aparece en una fila o en una exclusión, cero faltantes                                                                                                                                                         | Nada de UI cambia; queda la tabla que los commits 5-8 citan                                                                                 |
-| 2   | `fix(ui): el segmentado activo pinta su texto con --color-copper-ink` — `segmented-control.tsx:96` (según la decisión 5)                                                                                                                                                                                | `git diff` = un nombre de token. En claro, idéntico (mismo hex). En oscuro, dos pantallas que lo usen: el activo legible (5.56:1)                                                                                                                                                       | Las 22 pantallas del segmentado, legibles en oscuro                                                                                         |
-| 3   | `feat(configuracion): reglas puras del editor de guías` — `countWords` en `web-articles-validation.ts` (y `computeReadingMinutes` la usa); nace `lib/web-articles-editor.ts` con su test                                                                                                                | `pnpm test src/features/configuracion/lib`: los casos de `computeReadingMinutes` (`web-articles-validation.test.ts:122-134`) sin tocar; los nuevos fijan la caída del SEO contra `page.tsx:34-35` y `layout.tsx:32` del sitio, y los cuatro estados de publicación                      | Invisible                                                                                                                                   |
-| 4   | `feat(configuracion): alta y edición de guías a pantalla completa` — `git mv` de las dos páginas a `(editor)`; shell `h-dvh` (encabezado con ← y Guardar, lienzo con título y bajada, barra de estado, `<aside>` con los campos de hoy **mudados sin cambiarles el comportamiento**); selector del test | `pnpm build` lista `/configuracion/sitio-web/guias/nueva` y `/[id]/editar` una vez cada una. 404 con un uuid inexistente y con `abc`. Alta, edición, ← con cambios (confirm) y recarga con cambios (`beforeunload`). Test verde **y** la prueba de mutación de §3.e en rojo             | Las mismas dos pantallas, a pantalla completa. Por debajo de `lg` el `<aside>` queda debajo del lienzo, apilado: feo pero usable hasta el 8 |
-| 5   | `feat(configuracion): lienzo de escritura de guías a escala de lectura` — `.cuerpo-guia` y `.article-body-editor-content` (§5.f), título `<textarea>` que crece, barra sticky en `body-toolbar.tsx` + `inline-prompt.tsx`, palabras y minutos en la barra de estado                                     | En `pnpm dev`: escribir una guía con cada formato del allowlist; bajar en una guía larga y ver la barra pegada arriba; editar un enlace al final con el campo a la vista. Claro y oscuro                                                                                                | El lienzo del mockup                                                                                                                        |
-| 6   | `feat(configuracion): panel de la guía — publicación, portada, dirección, SEO y estado` — las cinco secciones, chip e indicador del encabezado, menú «⋯» (según 3 y 4), botón de publicar (según 1), arrastrar portada, slug de §4.c                                                                    | Publicar desde el editor (confirm), recargar: chip «Publicada» y slug congelado; despublicar: sigue congelado. Con cambios sin guardar, Publicar deshabilitado con su motivo. Contadores en ámbar y en rojo. Eliminar desde «⋯» → listado                                               | **La pantalla del mockup en escritorio**, pestaña Escribir                                                                                  |
-| 7   | `feat(configuracion): pestaña Sitio de la guía` — bloque `.vista-sitio`, `site-page-header.tsx`, `setEditable(v, false)`                                                                                                                                                                                | App en oscuro → página clara. `grep` del CSS de `.next/static` → `.vista-sitio` con los hexes claros literales. Ir y volver entre pestañas **no** prende «Cambios sin guardar», y Ctrl+Z al volver deshace lo último tipeado (el editor no se remontó). Orden de bloques = el del sitio | La vista previa                                                                                                                             |
-| 8   | `feat(configuracion): el editor de guías en teléfono` — hoja inferior, encabezado en dos filas, 44 px, barra con scroll horizontal                                                                                                                                                                      | §7: el snippet de áreas táctiles y el de scroll horizontal a 390 × 844; la hoja abre y cierra con ×, fondo, Escape y «Listo»; guardar con la hoja cerrada                                                                                                                               | El editor completo en teléfono                                                                                                              |
-| 9   | `feat(configuracion): estados no felices del editor de guías` — las filas de §6 que no cayeron en commits anteriores (2, 2b, 3, 3b, 4 en Sitio, la banda del 6)                                                                                                                                         | Reproducir cada fila de §6, en su orden                                                                                                                                                                                                                                                 | Ninguna ruta del editor cae en un vacío feo ni en una trampa                                                                                |
-| 10  | `docs(configuracion): editor de guías en README, DECISIONES y PLAN` — `configuracion/README.md` (hoy solo nombra las guías en la sección de buckets, `:525-530`), una entrada en `DECISIONES.md`, cierre en `PLAN.md`                                                                                   | `pnpm format`                                                                                                                                                                                                                                                                           | La documentación describe lo construido (patrón de `05f19101`)                                                                              |
+| #   | Commit                                                                                                                                                                                                                                                                                                                                                                      | Verificación                                                                                                                                                                                                                                                                                                                                                                      | Qué queda verde de punta a punta                                                                                                            |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0   | `docs(rediseno): plan de implementación del editor de guías` — este archivo                                                                                                                                                                                                                                                                                                 | `pnpm exec prettier --check docs/rediseno/guias-plan.md`                                                                                                                                                                                                                                                                                                                          | Nada de UI cambia                                                                                                                           |
+| 1   | `docs(rediseno): mockup y tokens del editor de guías` — según las decisiones 6 y 7: restaura `TOKENS.md`/`TOKENS-claro.md` desde `HEAD`, suma las filas de §5.e, commitea el mockup como `Guias.dc.html`                                                                                                                                                                    | El script de §5 re-corrido sobre el mockup: cada uno de los 42 literales aparece en una fila o en una exclusión, cero faltantes                                                                                                                                                                                                                                                   | Nada de UI cambia; queda la tabla que los commits 5-8 citan                                                                                 |
+| 2   | `fix(ui): el segmentado activo pinta su texto con --color-copper-ink` — `segmented-control.tsx:96` (según la decisión 5)                                                                                                                                                                                                                                                    | `git diff` = un nombre de token. En claro, idéntico (mismo hex). En oscuro, dos pantallas que lo usen: el activo legible (5.56:1)                                                                                                                                                                                                                                                 | Las 22 pantallas del segmentado, legibles en oscuro                                                                                         |
+| 3   | `feat(configuracion): reglas puras del editor de guías` — `countWords` en `web-articles-validation.ts` (y `computeReadingMinutes` la usa); nace `lib/web-articles-editor.ts` con su test                                                                                                                                                                                    | `pnpm test src/features/configuracion/lib`: los casos de `computeReadingMinutes` (`web-articles-validation.test.ts:122-134`) sin tocar; los nuevos fijan la caída del SEO contra `page.tsx:34-35` y `layout.tsx:32` del sitio, y los cuatro estados de publicación                                                                                                                | Invisible                                                                                                                                   |
+| 4   | `feat(configuracion): alta y edición de guías a pantalla completa` — `git mv` de las dos páginas a `(editor)`; shell `h-dvh` (encabezado con ← y Guardar, lienzo con título y bajada, barra de estado, `<aside>` con los campos de hoy **mudados sin cambiarles el comportamiento**); selector del test                                                                     | `pnpm build` lista `/configuracion/sitio-web/guias/nueva` y `/[id]/editar` una vez cada una. 404 con un uuid inexistente y con `abc`. Alta, edición, ← con cambios (confirm) y recarga con cambios (`beforeunload`). Test verde **y** la prueba de mutación de §3.e en rojo                                                                                                       | Las mismas dos pantallas, a pantalla completa. Por debajo de `lg` el `<aside>` queda debajo del lienzo, apilado: feo pero usable hasta el 8 |
+| 5   | `feat(configuracion): lienzo de escritura de guías a escala de lectura` — `.cuerpo-guia` y `.article-body-editor-content` (§5.f), título `<textarea>` que crece, barra sticky en `body-toolbar.tsx` + `inline-prompt.tsx`, palabras y minutos en la barra de estado                                                                                                         | En `pnpm dev`: escribir una guía con cada formato del allowlist; bajar en una guía larga y ver la barra pegada arriba; editar un enlace al final con el campo a la vista. Claro y oscuro                                                                                                                                                                                          | El lienzo del mockup                                                                                                                        |
+| 6   | `feat(configuracion): panel de la guía — publicación, portada, dirección, SEO y estado` — las cinco secciones, indicador del encabezado, el botón primario del encabezado alternando Publicar/Guardar cambios (según decisión 1), el chip de solo lectura + enlace Despublicar en el panel, menú «⋯» con su regla de colapso (según 3 y 4), arrastrar portada, slug de §4.c | Publicar desde el editor (confirm), recargar: el primario pasa a «Guardar cambios», el chip a «Publicada» y el slug queda congelado; despublicar: el primario vuelve a «Publicar», el chip a «Despublicada» y el slug **sigue** congelado. Con cambios sin guardar, el botón de publicar deshabilitado con su motivo. Contadores en ámbar y en rojo. Eliminar desde «⋯» → listado | **La pantalla del mockup en escritorio**, pestaña Escribir                                                                                  |
+| 7   | `feat(configuracion): pestaña Sitio de la guía` — bloque `.vista-sitio`, `site-page-header.tsx`, `setEditable(v, false)`                                                                                                                                                                                                                                                    | App en oscuro → página clara. `grep` del CSS de `.next/static` → `.vista-sitio` con los hexes claros literales. Ir y volver entre pestañas **no** prende «Cambios sin guardar», y Ctrl+Z al volver deshace lo último tipeado (el editor no se remontó). Orden de bloques = el del sitio                                                                                           | La vista previa                                                                                                                             |
+| 8   | `feat(configuracion): el editor de guías en teléfono` — hoja inferior, encabezado en dos filas, 44 px, barra con scroll horizontal                                                                                                                                                                                                                                          | §7: el snippet de áreas táctiles y el de scroll horizontal a 390 × 844; la hoja abre y cierra con ×, fondo, Escape y «Listo»; guardar con la hoja cerrada                                                                                                                                                                                                                         | El editor completo en teléfono                                                                                                              |
+| 9   | `feat(configuracion): estados no felices del editor de guías` — las filas de §6 que no cayeron en commits anteriores (2, 2b, 3, 3b, 4 en Sitio, la banda del 6)                                                                                                                                                                                                             | Reproducir cada fila de §6, en su orden                                                                                                                                                                                                                                                                                                                                           | Ninguna ruta del editor cae en un vacío feo ni en una trampa                                                                                |
+| 10  | `docs(configuracion): editor de guías en README, DECISIONES y PLAN` — `configuracion/README.md` (hoy solo nombra las guías en la sección de buckets, `:525-530`), una entrada en `DECISIONES.md`, cierre en `PLAN.md`                                                                                                                                                       | `pnpm format`                                                                                                                                                                                                                                                                                                                                                                     | La documentación describe lo construido (patrón de `05f19101`)                                                                              |
 
-Si la decisión 1 es «publicar se queda en el listado», el commit 6 pierde el
-botón y nada más. Si la decisión 2 se da vuelta, es un commit 6-bis propio
-(`key` con `updated_at` + un tercer `it` en el test), no un remiendo dentro
-del 6.
+Las decisiones 1 y 2 (§0) ya están resueltas tal como están descritas arriba:
+no hace falta un commit 6-bis para ninguna de las dos.
 
 ### 8.a Tests que se tocan
 
