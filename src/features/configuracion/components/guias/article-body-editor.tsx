@@ -12,29 +12,12 @@ import {
   TableHeader,
   TableRow,
 } from '@tiptap/extension-table'
-import {
-  Bold,
-  Check,
-  Columns3,
-  Heading2,
-  Heading3,
-  ImagePlus,
-  Link2,
-  Link2Off,
-  List,
-  ListOrdered,
-  Quote,
-  RemoveFormatting,
-  Rows3,
-  Table as TableIcon,
-  Trash2,
-  Type,
-  X,
-} from 'lucide-react'
+import { X } from 'lucide-react'
 import {
   readWebArticleImageDimensions,
   validateWebArticleImageFile,
 } from '@/features/configuracion/queries/web-article-cover.client'
+import { BodyToolbar } from './body-toolbar'
 
 /**
  * Editor de `web_articles.body_html` (Tiptap). Guarda HTML; la sanitización
@@ -321,158 +304,22 @@ export function ArticleBodyEditor({
     )
   }
 
-  const inTable = editor.isActive('table')
-  const inImage = editor.isActive('image')
-
   return (
-    <div className="rounded-lg border border-gray-200 bg-white transition focus-within:border-(--color-brand-500) dark:border-gray-800 dark:bg-gray-dark">
-      <div className="flex flex-wrap items-center gap-0.5 border-b border-gray-200 px-1.5 py-1 dark:border-gray-800">
-        <ToolbarButton
-          label="Título H2"
-          active={editor.isActive('heading', { level: 2 })}
-          onClick={() =>
-            editor.chain().focus().toggleHeading({ level: 2 }).run()
-          }
-        >
-          <Heading2 size={14} />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Título H3"
-          active={editor.isActive('heading', { level: 3 })}
-          onClick={() =>
-            editor.chain().focus().toggleHeading({ level: 3 }).run()
-          }
-        >
-          <Heading3 size={14} />
-        </ToolbarButton>
-
-        <span className="mx-1 h-4 w-px bg-(--color-line)" />
-
-        <ToolbarButton
-          label="Negrita"
-          active={editor.isActive('bold')}
-          onClick={() => editor.chain().focus().toggleBold().run()}
-        >
-          <Bold size={14} />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Cita"
-          active={editor.isActive('blockquote')}
-          onClick={() => editor.chain().focus().toggleBlockquote().run()}
-        >
-          <Quote size={14} />
-        </ToolbarButton>
-
-        <span className="mx-1 h-4 w-px bg-(--color-line)" />
-
-        <ToolbarButton
-          label="Lista con viñetas"
-          active={editor.isActive('bulletList')}
-          onClick={() => editor.chain().focus().toggleBulletList().run()}
-        >
-          <List size={14} />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Lista numerada"
-          active={editor.isActive('orderedList')}
-          onClick={() => editor.chain().focus().toggleOrderedList().run()}
-        >
-          <ListOrdered size={14} />
-        </ToolbarButton>
-
-        <span className="mx-1 h-4 w-px bg-(--color-line)" />
-
-        <ToolbarButton
-          label={editor.isActive('link') ? 'Quitar enlace' : 'Insertar enlace'}
-          active={editor.isActive('link')}
-          onClick={toggleLink}
-        >
-          {editor.isActive('link') ? (
-            <Link2Off size={14} />
-          ) : (
-            <Link2 size={14} />
-          )}
-        </ToolbarButton>
-
-        <span className="mx-1 h-4 w-px bg-(--color-line)" />
-
-        <ToolbarButton
-          label="Insertar imagen"
-          active={false}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <ImagePlus size={14} />
-        </ToolbarButton>
-        {inImage && (
-          <ToolbarButton
-            label="Texto alternativo"
-            active={altDraft != null}
-            onClick={() => openAltEditor()}
-          >
-            <Type size={14} />
-          </ToolbarButton>
-        )}
-
-        <span className="mx-1 h-4 w-px bg-(--color-line)" />
-
-        <ToolbarButton
-          label="Insertar tabla"
-          active={false}
-          onClick={() =>
-            editor
-              .chain()
-              .focus()
-              .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-              .run()
-          }
-        >
-          <TableIcon size={14} />
-        </ToolbarButton>
-        {inTable && (
-          <>
-            <ToolbarButton
-              label="Agregar fila"
-              active={false}
-              onClick={() => editor.chain().focus().addRowAfter().run()}
-            >
-              <Rows3 size={14} />
-            </ToolbarButton>
-            <ToolbarButton
-              label="Agregar columna"
-              active={false}
-              onClick={() => editor.chain().focus().addColumnAfter().run()}
-            >
-              <Columns3 size={14} />
-            </ToolbarButton>
-            <ToolbarButton
-              label="Eliminar fila"
-              active={false}
-              onClick={() => editor.chain().focus().deleteRow().run()}
-            >
-              <Trash2 size={14} />
-            </ToolbarButton>
-            <ToolbarButton
-              label="Eliminar tabla"
-              active={false}
-              onClick={() => editor.chain().focus().deleteTable().run()}
-            >
-              <TableIcon size={14} />
-            </ToolbarButton>
-          </>
-        )}
-
-        <span className="mx-1 h-4 w-px bg-(--color-line)" />
-
-        <ToolbarButton
-          label="Quitar formato"
-          active={false}
-          onClick={() =>
-            editor.chain().focus().unsetAllMarks().clearNodes().run()
-          }
-        >
-          <RemoveFormatting size={14} />
-        </ToolbarButton>
-      </div>
+    <div>
+      <BodyToolbar
+        editor={editor}
+        onInsertImageClick={() => fileInputRef.current?.click()}
+        linkDraft={linkDraft}
+        onLinkDraftChange={setLinkDraft}
+        onApplyLink={applyLink}
+        onCancelLink={() => setLinkDraft(null)}
+        onToggleLink={toggleLink}
+        altDraft={altDraft}
+        onAltDraftChange={setAltDraft}
+        onApplyAlt={applyAlt}
+        onCancelAlt={() => setAltDraft(null)}
+        onOpenAltEditor={() => openAltEditor()}
+      />
 
       <input
         ref={fileInputRef}
@@ -482,99 +329,12 @@ export function ArticleBodyEditor({
         onChange={onPickImageFile}
       />
 
-      {linkDraft != null && (
-        <div className="flex items-center gap-1.5 border-b border-gray-200 px-1.5 py-1.5 dark:border-gray-800">
-          <input
-            type="url"
-            value={linkDraft}
-            onChange={(e) => setLinkDraft(e.target.value)}
-            onKeyDown={(e) => {
-              // Sin esto, Enter enviaría el formulario de la página.
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                applyLink()
-              }
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                setLinkDraft(null)
-              }
-            }}
-            placeholder="https://ejemplo.com"
-            aria-label="URL del enlace"
-            className="input h-8 py-1 text-xs"
-            autoFocus
-          />
-          <button
-            type="button"
-            onClick={applyLink}
-            title="Aplicar enlace"
-            aria-label="Aplicar enlace"
-            className="rounded p-1.5 text-(--color-pine) transition hover:bg-(--color-surface-2)"
-          >
-            <Check size={14} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setLinkDraft(null)}
-            title="Cancelar"
-            aria-label="Cancelar enlace"
-            className="rounded p-1.5 text-(--color-ink-soft) transition hover:bg-(--color-surface-2)"
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
-
-      {altDraft != null && (
-        <div className="flex items-center gap-1.5 border-b border-gray-200 px-1.5 py-1.5 dark:border-gray-800">
-          <input
-            type="text"
-            value={altDraft}
-            onChange={(e) => setAltDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                applyAlt()
-              }
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                setAltDraft(null)
-              }
-            }}
-            placeholder="Describí la imagen para quien no puede verla"
-            aria-label="Texto alternativo de la imagen"
-            className="input h-8 py-1 text-xs"
-            autoFocus
-          />
-          <button
-            type="button"
-            onClick={applyAlt}
-            title="Aplicar texto alternativo"
-            aria-label="Aplicar texto alternativo"
-            className="rounded p-1.5 text-(--color-pine) transition hover:bg-(--color-surface-2)"
-          >
-            <Check size={14} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setAltDraft(null)}
-            title="Cancelar"
-            aria-label="Cancelar texto alternativo"
-            className="rounded p-1.5 text-(--color-ink-soft) transition hover:bg-(--color-surface-2)"
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
-
       {imageError && (
-        <p className="border-b border-gray-200 px-3 py-1.5 text-xs text-(--color-rust-ink) dark:border-gray-800">
-          {imageError}
-        </p>
+        <p className="mb-3 text-xs text-(--color-rust-ink)">{imageError}</p>
       )}
 
       {pasteWarning && (
-        <div className="flex items-center justify-between gap-2 border-b border-gray-200 bg-(--color-surface-2) px-3 py-1.5 text-xs text-(--color-ink-soft) dark:border-gray-800">
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-(--color-line) bg-(--color-surface-2) px-3 py-1.5 text-xs text-(--color-ink-soft)">
           <span>
             Se descartó una imagen pegada desde otro sitio: insertala con el
             botón de imagen.
@@ -639,33 +399,4 @@ function dataUrlToFile(dataUrl: string): File | null {
   } catch {
     return null
   }
-}
-
-function ToolbarButton({
-  label,
-  active,
-  onClick,
-  children,
-}: {
-  label: string
-  active: boolean
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={label}
-      aria-label={label}
-      aria-pressed={active}
-      className={`rounded p-1.5 transition ${
-        active
-          ? 'bg-(--color-copper) text-white'
-          : 'text-(--color-ink-soft) hover:bg-(--color-surface-2)'
-      }`}
-    >
-      {children}
-    </button>
-  )
 }

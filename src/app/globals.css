@@ -539,12 +539,16 @@
      copia de `.cuerpo-guia` del sitio (`../elimportador-web`), que tiene su
      propia dirección de arte — ver docs/DECISIONES.md, 2026-09-15. Un hue de
      texto va con su token `-ink` (CLAUDE.md), nunca el hue base. */
+  /* Escala de lectura de `guias-plan.md` §5.f: tamaños explícitos (no
+     utilidades `text-*`) porque los valores del mockup —17/26/19px, tracking
+     y line-height propios— no caen en la escala tipográfica de Tailwind. */
   .cuerpo-guia {
-    @apply text-sm leading-relaxed;
+    font-size: 17px;
+    line-height: 1.72;
   }
 
   .cuerpo-guia p {
-    @apply my-2;
+    margin: 0 0 1.15em;
   }
 
   .cuerpo-guia p:first-child {
@@ -556,7 +560,10 @@
   }
 
   .cuerpo-guia h2 {
-    @apply mt-6 mb-2 text-xl font-bold;
+    margin: 1.9em 0 0.5em;
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
   }
 
   .cuerpo-guia h2:first-child {
@@ -564,19 +571,23 @@
   }
 
   .cuerpo-guia h3 {
-    @apply mt-5 mb-2 text-base font-semibold;
+    margin: 1.6em 0 0.4em;
+    font-size: 19px;
+    font-weight: 600;
   }
 
   .cuerpo-guia strong {
     @apply font-semibold;
   }
 
-  .cuerpo-guia ul {
-    @apply my-2 list-disc pl-5;
+  .cuerpo-guia ul,
+  .cuerpo-guia ol {
+    margin: 0 0 1.15em;
+    padding-left: 1.4em;
   }
 
-  .cuerpo-guia ol {
-    @apply my-2 list-decimal pl-5;
+  .cuerpo-guia li {
+    margin: 0.3em 0;
   }
 
   .cuerpo-guia li p {
@@ -588,10 +599,16 @@
     @apply underline underline-offset-2;
   }
 
+  /* Borde de la cita en `--color-copper` (hue base), no `--color-line`: es
+     el único cambio de color de `.cuerpo-guia` en el rediseño (mockup
+     `:36`, `:45`) — hue base en un borde decorativo, lo que `CLAUDE.md`
+     permite. */
   .cuerpo-guia blockquote {
-    border-left: 2px solid var(--color-line);
+    margin: 1.4em 0;
+    padding: 2px 0 2px 16px;
+    border-left: 2px solid var(--color-copper);
     color: var(--color-ink-soft);
-    @apply my-2 pl-3 italic;
+    @apply italic;
   }
 
   .cuerpo-guia img {
@@ -603,13 +620,14 @@
      directo sobre `table`. */
   .cuerpo-guia table {
     border-collapse: collapse;
+    font-size: 15px;
     @apply my-3 block w-full overflow-x-auto text-left align-top;
   }
 
   .cuerpo-guia th,
   .cuerpo-guia td {
     border: 1px solid var(--color-line);
-    @apply px-2 py-1.5;
+    padding: 7px 10px;
   }
 
   .cuerpo-guia th {
@@ -617,16 +635,18 @@
     @apply font-semibold;
   }
 
-  /* Superficie editable de `article-body-editor.tsx`: mismo aspecto que
-     `.textarea`, con el tipográfico de `.cuerpo-guia` arriba — la superficie
-     de edición ES la vista previa, no hay una segunda pasada que renderice. */
+  /* Superficie editable de `article-body-editor.tsx`: la superficie de
+     edición ES la vista previa, no hay una segunda pasada que renderice.
+     Sin caja propia (`px-3 py-2` de antes): el lienzo pone su propio aire
+     alrededor (`article-canvas.tsx`), y en la pestaña Sitio (commit 7) esto
+     tiene que verse como el cuerpo del sitio, no como un campo de formulario. */
   .article-body-editor-content {
-    @apply min-h-64 w-full px-3 py-2 outline-none;
+    @apply min-h-80 w-full outline-none;
   }
 
   .article-body-editor-content p.is-editor-empty:first-child::before {
     content: attr(data-placeholder);
-    color: var(--color-gray-400);
+    color: var(--color-ink-faint);
     @apply pointer-events-none float-left h-0;
   }
 
