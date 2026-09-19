@@ -6,6 +6,8 @@ import { cn, fmtUsd, relativeTime } from '@/lib/utils'
 import { auctionZoneTimes, DEFAULT_YARD_TZ } from '@/lib/dates'
 import type { VehicleState } from '@/types/database'
 import { QuotePickerRow } from '@/features/cotizaciones/components/quote-picker-row'
+import type { VehicleQuoteLinkHistoryItem } from '@/features/cotizaciones/queries/vehicle-quote-link-history.client'
+import { VehicleQuoteHistoryList } from './vehicle-quote-history-list'
 import type { DeliveredWarning } from './types'
 
 /** Forma mínima que necesita la card: cubre tanto una fila de la lista
@@ -36,6 +38,8 @@ export function QuoteVehicleCard({
   selected = false,
   vehicleIncomplete,
   deliveredWarning,
+  quoteHistory,
+  onPreviewQuote,
   onSelect,
   onOpenDetail,
   onEditVehicle,
@@ -46,6 +50,8 @@ export function QuoteVehicleCard({
   selected?: boolean
   vehicleIncomplete?: boolean | undefined
   deliveredWarning?: DeliveredWarning | null | undefined
+  quoteHistory?: VehicleQuoteLinkHistoryItem[] | undefined
+  onPreviewQuote?: ((quoteId: string) => void) | undefined
   onSelect: () => void
   onOpenDetail?: (() => void) | undefined
   onEditVehicle?: (() => void) | undefined
@@ -181,6 +187,16 @@ export function QuoteVehicleCard({
           </button>
         </div>
       )}
+
+      {selected &&
+        quoteHistory &&
+        quoteHistory.length > 0 &&
+        onPreviewQuote && (
+          <VehicleQuoteHistoryList
+            items={quoteHistory}
+            onSelect={onPreviewQuote}
+          />
+        )}
     </div>
   )
 }

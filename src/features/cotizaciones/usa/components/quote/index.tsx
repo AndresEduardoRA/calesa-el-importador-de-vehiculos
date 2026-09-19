@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Building2,
   Eye,
@@ -26,6 +26,12 @@ import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
 import { cn } from '@/lib/utils'
 import { getDeliveredQuoteForVehicle } from '@/features/cotizaciones/usa/actions/quotes'
+import { fetchQuoteDetailById } from '@/features/cotizaciones/queries/quote-detail.client'
+import { fetchVehicleQuoteLinkHistory } from '@/features/cotizaciones/queries/vehicle-quote-link-history.client'
+import {
+  excludeQuote,
+  isDeliveredQuoteEntry,
+} from '@/features/cotizaciones/usa/utils/vehicle-quote-status'
 import { initState, makeDefaults, toQuoteInputs } from '../../utils'
 import { buildWizardPrefillFromParams } from '../../utils/prefill'
 import type {
@@ -274,7 +280,6 @@ export function UsaQuote({
   // ── Cotización entregada previa del vehículo vinculado ──────────────────
   const linkedVehicleId = state.linkedVehicle?.id
   const [deliveredQuote, setDeliveredQuote] = useState<QuoteDetail | null>(null)
-  const [showPrevPreview, setShowPrevPreview] = useState(false)
   useEffect(() => {
     let active = true
     ;(async () => {
@@ -291,6 +296,78 @@ export function UsaQuote({
   }, [linkedVehicleId])
   const deliveredAuthor =
     deliveredQuote?.creator?.full_name ?? deliveredQuote?.creator?.handle ?? '—'
+
+  // ── Historial de cotizaciones del vehículo vinculado (cualquier asesor,
+  // preventa o final, visibles por RLS) — "cotizado", no solo "entregada". La
+  // que se está editando no cuenta contra sí misma (`excludeQuote`). Un error
+  // de lectura no bloquea el wizard: se degrada a "sin historial", en
+  // silencio.
+  const [quoteHistoryRaw, setQuoteHistoryRaw] = useState<
+    Awaited<ReturnType<typeof fetchVehicleQuoteLinkHistory>>
+  >([])
+  useEffect(() => {
+    let active = true
+    ;(async () => {
+      const items = linkedVehicleId
+        ? await fetchVehicleQuoteLinkHistory({
+            id: linkedVehicleId,
+            column: 'vehicle_id',
+          }).catch(() => [])
+        : []
+      if (active) {
+        setQuoteHistoryRaw(items)
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [linkedVehicleId])
+  const quoteHistory = useMemo(
+    () => excludeQuote(quoteHistoryRaw, editQuoteId),
+    [quoteHistoryRaw, editQuoteId],
+  )
+
+  // ── Vista previa de una cotización anterior del vehículo vinculado — la
+  // entregada (aviso destacado) o cualquier otra del historial. Misma
+  // superficie para las dos, sin perder lo cargado en el wizard.
+  const [previewQuote, setPreviewQuote] = useState<QuoteDetail | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [showPrevPreview, setShowPrevPreview] = useState(false)
+  const previewRequestRef = useRef(0)
+
+  const openPreview = useCallback((quote: QuoteDetail) => {
+    previewRequestRef.current += 1
+    setPreviewQuote(quote)
+    setPreviewLoading(false)
+    setShowPrevPreview(true)
+  }, [])
+
+  const openPreviewById = useCallback(
+    (quoteId: string) => {
+      if (deliveredQuote?.id === quoteId) {
+        openPreview(deliveredQuote)
+        return
+      }
+      const requestId = (previewRequestRef.current += 1)
+      setPreviewQuote(null)
+      setPreviewLoading(true)
+      setShowPrevPreview(true)
+      fetchQuoteDetailById(quoteId)
+        .then((q) => {
+          if (previewRequestRef.current === requestId) {
+            setPreviewLoading(false)
+            setPreviewQuote(q)
+          }
+        })
+        .catch(() => {
+          if (previewRequestRef.current === requestId) {
+            setPreviewLoading(false)
+            setPreviewQuote(null)
+          }
+        })
+    },
+    [deliveredQuote, openPreview],
+  )
 
   // "Cotizar de nuevo" desde el aviso: autorrellena las celdas en su lugar
   // (sin navegar) y cierra el modal de previsualización.
@@ -680,6 +757,7 @@ export function UsaQuote({
           vehicleName={state.linkedVehicle?.name}
           imageUrl={state.linkedVehicle?.image_url}
           warning={deliveredQuote != null}
+          quotedCount={quoteHistory.length}
           onClick={() => setVehicleModalOpen(true)}
         />
 
@@ -1019,10 +1097,12 @@ export function UsaQuote({
               ? {
                   author: deliveredAuthor,
                   createdAt: deliveredQuote.created_at,
-                  onPreview: () => setShowPrevPreview(true),
+                  onPreview: () => openPreview(deliveredQuote),
                 }
               : null
           }
+          quoteHistory={quoteHistory}
+          onPreviewQuote={openPreviewById}
         />
       </Drawer>
 
@@ -1123,15 +1203,27 @@ export function UsaQuote({
         </div>
       </Modal>
 
-      {/* ── Cotización entregada previa (mismas acciones, sin Compartir) ─── */}
+      {/* ── Cotización anterior del vehículo (entregada o del historial),
+          mismas acciones, sin Compartir ─────────────────────────────────── */}
       <Modal
         open={showPrevPreview}
         onClose={() => setShowPrevPreview(false)}
-        title="Última cotización entregada"
+        title={
+          previewQuote && isDeliveredQuoteEntry(previewQuote)
+            ? 'Última cotización entregada'
+            : 'Cotización anterior'
+        }
       >
-        {deliveredQuote && (
+        {previewLoading ? (
+          <div className="flex justify-center py-10">
+            <Loader2
+              size={18}
+              className="animate-spin text-(--color-ink-faint)"
+            />
+          </div>
+        ) : previewQuote ? (
           <QuoteQuickDrawerBody
-            quote={deliveredQuote}
+            quote={previewQuote}
             currentUserId={currentUserId}
             currentUserRole={currentUserRole}
             hideShare
@@ -1140,6 +1232,10 @@ export function UsaQuote({
             exchangeMode={effExchangeMode}
             showBob={effShowBob}
           />
+        ) : (
+          <p className="py-10 text-center text-sm text-(--color-ink-faint)">
+            No se pudo cargar la cotización.
+          </p>
         )}
       </Modal>
     </>

@@ -41,6 +41,8 @@ export function VehicleSection({
   onEditVehicle,
   onOpenDetail,
   deliveredWarning,
+  quoteHistory,
+  onPreviewQuote,
 }: VehicleSectionProps) {
   const [query, setQuery] = useState('')
 
@@ -69,6 +71,8 @@ export function VehicleSection({
             linkedVehicle={linkedVehicle}
             vehicleIncomplete={vehicleIncomplete}
             deliveredWarning={deliveredWarning}
+            quoteHistory={quoteHistory}
+            onPreviewQuote={onPreviewQuote}
             onEditVehicle={onEditVehicle}
             onUnlinkVehicle={onUnlinkVehicle}
             onSelect={(v) =>

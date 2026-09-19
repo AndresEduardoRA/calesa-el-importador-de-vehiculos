@@ -40,6 +40,7 @@ cotizaciones/
 │   ├── quote-revisions.client.ts #  fetchQuoteRevisions (historial de ediciones, tab «Cambios»)
 │   ├── quote-comments.client.ts · quote-attachments.client.ts   # fetch + realtime (cliente browser)
 │   ├── vehicle-quote-history.client.ts   # otras cotizaciones del mismo vehículo (tab Historial)
+│   ├── vehicle-quote-link-history.client.ts   # "cotizado"/historial del vehículo vinculado (wizard USA, ver abajo)
 │   └── tax-reference.client.ts · transport-routes.client.ts
 ├── hooks/                       # use-quote-wizard, use-quote-attachments, use-tax-reference
 ├── lib/                         # poliza.ts, catalog-images.ts, quote-appraisal.ts y quote-appraisal-amounts.ts (ver Dependencias), quotes-filters.ts (panel del listado), formula-diff.ts (diffFormulaParams), formula-cell-format.ts (formateo de celdas de la grilla de fórmula)
@@ -80,7 +81,7 @@ cotizaciones/
 │   ├── actions/quotes.ts        #   saveQuote, getDeliveredQuoteForVehicle
 │   ├── components/quote/        #   index (wizard) + secciones/modales + vehicle-section/
 │   ├── lib/                     #   build-quote-usa(.export-data), export-data
-│   ├── utils/                   #   prefill, url helpers
+│   ├── utils/                   #   prefill, url helpers, vehicle-quote-status (excludeQuote, isDeliveredQuoteEntry)
 │   └── types.ts
 ├── china/                       # subdominio China (misma forma que usa/)
     ├── actions.ts               #   saveChinaQuote
@@ -213,6 +214,46 @@ divergir.
 (precio acordado, descuento y los dos tipos de cambio) son columnas planas, así
 que `buildOfficePrefillParams` las lee directo de la fila. La regla de `kind` e
 `invoice_*` vale igual para los tres orígenes.
+
+## "Cotizado" vs. "entregada" de un vehículo vinculado (USA)
+
+Con un vehículo vinculado, el wizard USA distingue dos señales — dentro del
+modal **Vehículo** (`vehicle-section/`) y en el botón-publicación del
+formulario (`QuoteVehiclePostButton`):
+
+- **"Cotizado"** — el vehículo tiene **cualquier** cotización (preventa o
+  final, de cualquier asesor) visible por RLS del usuario actual. Indicador
+  informativo (`badge badge-copper`), sin alarmar — a diferencia de
+  "entregada", no dice que haya que hacer nada.
+- **"Entregada"** — sigue siendo `kind: 'final' AND status: 'active'`, sin
+  cambios: va destacada con su aviso ámbar de siempre (`deliveredWarning`,
+  `getDeliveredQuoteForVehicleLink` en `actions.ts`). En el botón, la
+  entregada manda sobre el indicador de "cotizado" cuando hay las dos — es lo
+  más importante de saber.
+
+La lectura nueva es `queries/vehicle-quote-link-history.client.ts`
+(`fetchVehicleQuoteLinkHistory`), parametrizada por columna de vínculo igual
+que `getDeliveredQuoteForVehicleLink` — hoy solo se conecta en USA
+(`vehicle_id`); Oficina (`office_vehicle_id`) queda lista para cuando se
+decida sumarla ahí (el botón y el modal ya aceptan las props como opcionales,
+así que China y Oficina se ven igual que antes sin tocarlos). Trae lo justo
+para el badge y la lista (`id/created_at/status/kind/creator`) — no el
+desglose completo: abrir un ítem del historial trae la fila entera on-demand
+con `fetchQuoteDetailById` (`queries/quote-detail.client.ts`) y la muestra con
+`QuoteQuickDrawerBody`, la misma superficie que ya usaba el aviso de
+entregada (`hideShare`, sin navegar, sin perder el estado del wizard).
+
+`usa/utils/vehicle-quote-status.ts` (puro, testeado) concentra la única
+lógica no trivial: `excludeQuote` saca la cotización que se está editando —no
+cuenta contra sí misma aunque el fetch la haya traído— e
+`isDeliveredQuoteEntry` decide qué fila del historial es la entregada, para
+su badge `pine` dentro de la lista
+(`vehicle-section/vehicle-quote-history-list.tsx`).
+
+Casos cubiertos: sin cotizaciones no se muestra nada (ni badge ni sección); un
+error de lectura degrada a "sin historial" sin bloquear el wizard (no lanza,
+no muestra aviso); cambiar de vehículo rápido no mezcla resultados (guard
+`active` en el `useEffect`, igual que el de la entregada).
 
 ## Componentes/hooks principales
 

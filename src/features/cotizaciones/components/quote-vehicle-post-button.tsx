@@ -11,13 +11,17 @@ import { cn } from '@/lib/utils'
  * Jerarquía visual: el **título** manda (mayor peso/tamaño); el nombre real del
  * vehículo es secundario. Sin vehículo muestra un placeholder que invita a
  * seleccionar/crear. `warning` pinta un indicador ámbar (ej. el vehículo ya
- * tiene una cotización entregada) visible sin abrir el modal.
+ * tiene una cotización entregada) visible sin abrir el modal. `quotedCount`
+ * es informativo (no alerta): "ya cotizado" con preventas/finales de
+ * cualquier asesor, sin que ninguna sea la entregada — si `warning` está
+ * prendido, manda ese (la entregada es lo más importante de saber).
  */
 export function QuoteVehiclePostButton({
   title,
   vehicleName,
   imageUrl,
   warning = false,
+  quotedCount = 0,
   placeholder = 'Selecciona o crea un vehículo',
   onClick,
 }: {
@@ -25,6 +29,7 @@ export function QuoteVehiclePostButton({
   vehicleName?: string | null | undefined
   imageUrl?: string | null | undefined
   warning?: boolean
+  quotedCount?: number
   placeholder?: string
   onClick: () => void
 }) {
@@ -71,8 +76,9 @@ export function QuoteVehiclePostButton({
         )}
       </span>
 
-      {/* Indicador de advertencia (visible sin abrir el modal) */}
-      {warning && (
+      {/* Indicador de estado (visible sin abrir el modal): la entregada manda
+        sobre el informativo de "cotizado" — es lo más importante de saber. */}
+      {warning ? (
         <span
           className="flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
           title="Este vehículo ya tiene una cotización entregada"
@@ -80,6 +86,15 @@ export function QuoteVehiclePostButton({
           <AlertTriangle size={13} />
           <span className="hidden sm:inline">Ya cotizado</span>
         </span>
+      ) : (
+        quotedCount > 0 && (
+          <span
+            className="badge badge-copper shrink-0 text-[11px]"
+            title={`Este vehículo ya tiene ${quotedCount} cotización${quotedCount === 1 ? '' : 'es'}`}
+          >
+            Cotizado{quotedCount > 1 ? ` (${quotedCount})` : ''}
+          </span>
+        )
       )}
 
       <ChevronRight

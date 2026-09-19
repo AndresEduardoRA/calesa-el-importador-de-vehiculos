@@ -1,5 +1,6 @@
 import type { LinkedVehicle } from '@/features/cotizaciones/usa/types'
 import type { SelectedLead } from '@/features/cotizaciones/types'
+import type { VehicleQuoteLinkHistoryItem } from '@/features/cotizaciones/queries/vehicle-quote-link-history.client'
 import type { ImportedPayload } from './vehicle-quick-find'
 
 export type { SelectedLead }
@@ -38,4 +39,13 @@ export interface VehicleSectionProps {
   onOpenDetail: (vehicleId: string) => void
   /** Aviso "ya tiene cotización entregada" (se muestra dentro del modal). */
   deliveredWarning?: DeliveredWarning | null | undefined
+  /**
+   * Historial de cotizaciones del vehículo vinculado (preventa o final, de
+   * cualquier asesor, visibles por RLS) — ya sin la que se está editando.
+   * Vacío o `undefined` = no mostrar la sección.
+   */
+  quoteHistory?: VehicleQuoteLinkHistoryItem[] | undefined
+  /** Abre la vista previa de una cotización del historial (misma superficie
+   * que "Previsualizar" del aviso de entregada). */
+  onPreviewQuote?: ((quoteId: string) => void) | undefined
 }

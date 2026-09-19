@@ -16,6 +16,7 @@ import type {
 import type { VehicleState } from '@/types/database'
 import type { LinkedVehicle } from '@/features/cotizaciones/usa/types'
 import { QuotePickerListShell } from '@/features/cotizaciones/components/quote-picker-list-shell'
+import type { VehicleQuoteLinkHistoryItem } from '@/features/cotizaciones/queries/vehicle-quote-link-history.client'
 import { QuoteVehicleCard } from './quote-vehicle-card'
 import type { DeliveredWarning } from './types'
 
@@ -41,6 +42,8 @@ export function VehiclePickerList({
   linkedVehicle,
   vehicleIncomplete,
   deliveredWarning,
+  quoteHistory,
+  onPreviewQuote,
   onEditVehicle,
   onUnlinkVehicle,
   onSelect,
@@ -50,6 +53,8 @@ export function VehiclePickerList({
   linkedVehicle: LinkedVehicle | null
   vehicleIncomplete?: boolean | undefined
   deliveredWarning?: DeliveredWarning | null | undefined
+  quoteHistory?: VehicleQuoteLinkHistoryItem[] | undefined
+  onPreviewQuote?: ((quoteId: string) => void) | undefined
   onEditVehicle: () => void
   onUnlinkVehicle: () => void
   onSelect: (vehicle: QuotePickerVehicle) => void
@@ -136,6 +141,8 @@ export function VehiclePickerList({
               selected
               vehicleIncomplete={vehicleIncomplete}
               deliveredWarning={deliveredWarning}
+              quoteHistory={quoteHistory}
+              onPreviewQuote={onPreviewQuote}
               onSelect={() => {}}
               onEditVehicle={onEditVehicle}
               onUnlinkVehicle={onUnlinkVehicle}
