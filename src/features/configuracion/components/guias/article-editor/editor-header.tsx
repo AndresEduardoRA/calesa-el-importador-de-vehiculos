@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, Loader2 } from 'lucide-react'
+import { ArrowLeft, Loader2, Settings } from 'lucide-react'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import type { PublicationStatus } from '@/features/configuracion/lib/web-articles-editor'
 import type { EditorTab } from '../article-form'
@@ -33,6 +33,10 @@ interface EditorHeaderProps {
   tab: EditorTab
   onTabChange: (tab: EditorTab) => void
 
+  /** Abre la hoja inferior de Ajustes — no se monta por encima de `lg`, el
+   * `<aside>` de escritorio ya está siempre a la vista (`guias-plan.md` §7). */
+  onOpenSettings: () => void
+
   primaryLabel: string
   /** Nota visible junto al primario (p. ej. en el alta, que no puede
    * publicar de un solo paso todavía sin id) — nunca lo deshabilita: el
@@ -43,9 +47,14 @@ interface EditorHeaderProps {
 
 /**
  * Encabezado del editor a pantalla completa: ←, kicker/título/chip,
- * indicador de guardado, pestañas Escribir/Sitio, «⋯» y el botón primario,
- * que alterna Publicar/Guardar cambios (decisión 1, `guias-plan.md` §0 y
- * §4.g). "Ajustes" (para la hoja del teléfono) nace en el commit 8.
+ * indicador de guardado, pestañas Escribir/Sitio, "Ajustes" (solo por debajo
+ * de `lg`), «⋯» y el botón primario, que alterna Publicar/Guardar cambios
+ * (decisión 1, `guias-plan.md` §0 y §4.g).
+ *
+ * Dos filas por debajo de `sm`, una desde ahí (`guias-plan.md` §7): el
+ * separador `basis-full sm:hidden` es el punto de corte — a `sm` y para
+ * arriba colapsa (`display: none`) y todo vuelve a una sola fila por
+ * `flex-wrap` normal.
  */
 export function EditorHeader({
   title,
@@ -58,6 +67,7 @@ export function EditorHeader({
   menuItems,
   tab,
   onTabChange,
+  onOpenSettings,
   primaryLabel,
   primaryHint,
 }: EditorHeaderProps) {
@@ -66,7 +76,7 @@ export function EditorHeader({
       <button
         type="button"
         onClick={onLeave}
-        className="btn btn-ghost btn-sm shrink-0"
+        className="btn btn-ghost btn-sm size-11 shrink-0 lg:size-8"
         title="Volver"
       >
         <ArrowLeft size={16} />
@@ -93,24 +103,47 @@ export function EditorHeader({
         isEditing={isEditing}
       />
 
+      <EditorMoreMenu items={menuItems} />
+
+      {/* Corte de fila: solo existe por debajo de `sm` (`display: none` desde
+          ahí), y un hijo `basis-full` fuerza a `flex-wrap` a mandar todo lo
+          que sigue a una fila nueva. */}
+      <div className="basis-full sm:hidden" aria-hidden />
+
       <SegmentedControl
         options={TAB_OPTIONS}
         value={tab}
         onChange={(v) => onTabChange(v as EditorTab)}
         size="sm"
         ariaLabel="Vista del editor"
-        className="shrink-0"
+        className="shrink-0 [&>button]:min-h-11 lg:[&>button]:min-h-0"
       />
 
-      <EditorMoreMenu items={menuItems} />
+      <button
+        type="button"
+        onClick={onOpenSettings}
+        className="btn btn-secondary h-11 shrink-0 lg:hidden"
+      >
+        <Settings size={16} />
+        Ajustes
+      </button>
 
       <button
         type="submit"
-        className="btn btn-copper btn-sm shrink-0"
+        className="btn btn-copper btn-sm relative h-11 shrink-0 lg:h-auto"
         disabled={saving}
+        aria-label={
+          dirty ? `${primaryLabel} (hay cambios sin guardar)` : undefined
+        }
       >
         {saving && <Loader2 size={14} className="animate-spin" />}
         {primaryLabel}
+        {dirty && !saving && (
+          <span
+            aria-hidden
+            className="size-1.5 rounded-full bg-(--color-amber) sm:hidden"
+          />
+        )}
       </button>
 
       {primaryHint && !saving && (

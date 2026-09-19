@@ -54,10 +54,13 @@ interface SettingsPanelProps {
 }
 
 /**
- * `<aside>` con las cinco secciones del mockup, en su orden: Publicación,
- * Portada, Dirección, SEO, Estado del archivo (`guias-plan.md` §3.a, §3.c).
- * Por debajo de `lg` queda apilado debajo del lienzo — la hoja inferior es
- * el commit 8.
+ * Las cinco secciones del mockup, en su orden: Publicación, Portada,
+ * Dirección, SEO, Estado del archivo (`guias-plan.md` §3.a, §3.c). Sin
+ * chrome propio — quien lo usa decide el contenedor: `article-form.tsx` lo
+ * monta dos veces, igual que `FilterShell` con su `panel` (`filter-shell.tsx`
+ * `:128`, `:178`, `:306`), una vez dentro de un `<aside>` (`hidden lg:flex`)
+ * y otra dentro de la hoja inferior del teléfono (commit 8, §7) — las dos
+ * atadas al mismo estado por props, nunca montadas visibles a la vez.
  */
 export function SettingsPanel({
   saving,
@@ -93,7 +96,7 @@ export function SettingsPanel({
   isNew,
 }: SettingsPanelProps) {
   return (
-    <aside className="flex w-full flex-none flex-col gap-4 border-t border-(--color-line) bg-(--color-surface) p-4 lg:w-80 lg:overflow-y-auto lg:border-t-0 lg:border-l">
+    <div className="flex w-full flex-col gap-4">
       <PublicationSection
         status={status}
         publishedAt={publishedAt}
@@ -143,6 +146,6 @@ export function SettingsPanel({
         publishedAt={publishedAt}
         isNew={isNew}
       />
-    </aside>
+    </div>
   )
 }

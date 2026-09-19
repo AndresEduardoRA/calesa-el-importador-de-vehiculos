@@ -90,7 +90,7 @@ export function CoverSection({
       {coverItem && (
         <button
           type="button"
-          className="w-fit self-start rounded-lg border border-(--color-line) px-2.5 py-1 text-[11.5px] text-(--color-rust-ink)"
+          className="flex h-11 w-fit items-center self-start rounded-lg border border-(--color-line) px-2.5 text-[11.5px] text-(--color-rust-ink) lg:h-auto lg:py-1"
           onClick={onRemoveCover}
           disabled={saving}
         >

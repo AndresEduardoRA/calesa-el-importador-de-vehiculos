@@ -18,7 +18,7 @@ export interface EditorMenuItem {
 
 function itemClassName(danger: boolean | undefined) {
   return cn(
-    'flex min-h-9 items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm whitespace-nowrap hover:bg-(--color-surface-2)',
+    'flex min-h-11 items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm whitespace-nowrap hover:bg-(--color-surface-2)',
     danger ? 'text-(--color-rust-ink)' : 'text-(--color-ink-soft)',
   )
 }
@@ -93,7 +93,7 @@ export function EditorMoreMenu({ items }: { items: EditorMenuItem[] }) {
         onClick={() => setOpen((v) => !v)}
         aria-label="Más acciones"
         aria-expanded={open}
-        className="btn btn-ghost btn-sm"
+        className="btn btn-ghost btn-sm size-11 lg:size-8"
       >
         <MoreHorizontal size={16} />
       </button>

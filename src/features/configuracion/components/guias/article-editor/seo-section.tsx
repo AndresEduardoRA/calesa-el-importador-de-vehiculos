@@ -77,7 +77,7 @@ export function SeoSection({
           </span>
         </div>
         <input
-          className="input"
+          className="input h-11 lg:h-auto"
           value={seoTitle}
           onChange={(e) => onSeoTitleChange(e.target.value)}
           placeholder="Si queda vacío usa el título de la guía"

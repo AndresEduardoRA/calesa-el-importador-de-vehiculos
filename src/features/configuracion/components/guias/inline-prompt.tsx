@@ -45,7 +45,7 @@ export function InlinePrompt({
         }}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        className="input h-8 py-1 text-xs"
+        className="input h-11 py-1 text-xs lg:h-8"
         autoFocus
       />
       <button
@@ -53,7 +53,7 @@ export function InlinePrompt({
         onClick={onApply}
         title="Aplicar"
         aria-label={`Aplicar ${ariaLabel.toLowerCase()}`}
-        className="rounded p-1.5 text-(--color-pine) transition hover:bg-(--color-surface-2)"
+        className="flex size-11 shrink-0 items-center justify-center rounded text-(--color-pine) transition hover:bg-(--color-surface-2) lg:size-8"
       >
         <Check size={14} />
       </button>
@@ -62,7 +62,7 @@ export function InlinePrompt({
         onClick={onCancel}
         title="Cancelar"
         aria-label={`Cancelar ${ariaLabel.toLowerCase()}`}
-        className="rounded p-1.5 text-(--color-ink-soft) transition hover:bg-(--color-surface-2)"
+        className="flex size-11 shrink-0 items-center justify-center rounded text-(--color-ink-soft) transition hover:bg-(--color-surface-2) lg:size-8"
       >
         <X size={14} />
       </button>

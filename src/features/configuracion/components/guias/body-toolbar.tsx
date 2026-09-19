@@ -60,7 +60,10 @@ export function BodyToolbar({
 
   return (
     <div className="sticky top-0 z-10 mb-5 flex flex-col overflow-hidden rounded-xl border border-(--color-line) bg-(--color-paper-soft)/92 backdrop-blur-sm">
-      <div className="flex flex-wrap items-center gap-0.5 p-1.5">
+      {/* Una sola fila con scroll horizontal, no varias filas envueltas: a
+          44 px por botón, tres filas se comerían un tercio de la pantalla
+          con el teclado en pantalla abierto (`guias-plan.md` §7). */}
+      <div className="flex items-center gap-0.5 overflow-x-auto p-1.5">
         <ToolbarButton
           label="Título H2"
           active={editor.isActive('heading', { level: 2 })}
@@ -87,7 +90,7 @@ export function BodyToolbar({
           <Pilcrow size={14} />
         </ToolbarButton>
 
-        <span className="mx-1 h-4 w-px bg-(--color-line)" />
+        <span className="mx-1 h-4 w-px shrink-0 bg-(--color-line)" />
 
         <ToolbarButton
           label="Negrita"
@@ -104,7 +107,7 @@ export function BodyToolbar({
           <Quote size={14} />
         </ToolbarButton>
 
-        <span className="mx-1 h-4 w-px bg-(--color-line)" />
+        <span className="mx-1 h-4 w-px shrink-0 bg-(--color-line)" />
 
         <ToolbarButton
           label="Lista con viñetas"
@@ -121,7 +124,7 @@ export function BodyToolbar({
           <ListOrdered size={14} />
         </ToolbarButton>
 
-        <span className="mx-1 h-4 w-px bg-(--color-line)" />
+        <span className="mx-1 h-4 w-px shrink-0 bg-(--color-line)" />
 
         <ToolbarButton
           label={editor.isActive('link') ? 'Quitar enlace' : 'Insertar enlace'}
@@ -135,7 +138,7 @@ export function BodyToolbar({
           )}
         </ToolbarButton>
 
-        <span className="mx-1 h-4 w-px bg-(--color-line)" />
+        <span className="mx-1 h-4 w-px shrink-0 bg-(--color-line)" />
 
         <ToolbarButton
           label="Insertar imagen"
@@ -154,7 +157,7 @@ export function BodyToolbar({
           </ToolbarButton>
         )}
 
-        <span className="mx-1 h-4 w-px bg-(--color-line)" />
+        <span className="mx-1 h-4 w-px shrink-0 bg-(--color-line)" />
 
         <ToolbarButton
           label="Insertar tabla"
@@ -202,7 +205,7 @@ export function BodyToolbar({
           </>
         )}
 
-        <span className="mx-1 h-4 w-px bg-(--color-line)" />
+        <span className="mx-1 h-4 w-px shrink-0 bg-(--color-line)" />
 
         <ToolbarButton
           label="Quitar formato"
@@ -259,7 +262,7 @@ function ToolbarButton({
       title={label}
       aria-label={label}
       aria-pressed={active}
-      className={`rounded p-1.5 transition ${
+      className={`flex size-11 shrink-0 items-center justify-center rounded transition lg:size-8 ${
         active
           ? 'bg-(--color-copper) text-white'
           : 'text-(--color-ink-soft) hover:bg-(--color-surface-2)'

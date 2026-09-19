@@ -44,7 +44,11 @@ export function SlugSection({
     <section className="flex flex-col gap-2 border-t border-(--color-line) pt-4">
       <p className="label mb-0">Dirección</p>
 
-      <div className="flex items-stretch overflow-hidden rounded-lg border border-(--color-line) bg-(--color-paper-soft) focus-within:border-(--color-copper)">
+      <div className="flex h-12 items-stretch overflow-hidden rounded-lg border border-(--color-line) bg-(--color-paper-soft) focus-within:border-(--color-copper) lg:h-auto">
+        {/* `h-12` y no `h-11`: el borde de 1px arriba y abajo le come 2px al
+            alto de contenido, y el `<input>` que se mide es el hijo
+            estirado, no este `<div>` — medido, no estimado
+            (`guias-plan.md` §7). */}
         <span className="flex flex-none items-center pl-2.5 font-mono text-xs text-(--color-ink-faint)">
           /guias/
         </span>
@@ -64,7 +68,7 @@ export function SlugSection({
         {!slugLocked && (
           <button
             type="button"
-            className="flex-none border-l border-(--color-line) px-2.5 text-xs text-(--color-copper-ink) hover:bg-(--color-surface-2)"
+            className="flex w-11 flex-none items-center justify-center border-l border-(--color-line) text-(--color-copper-ink) hover:bg-(--color-surface-2) lg:w-auto lg:px-2.5"
             onClick={onSuggestSlug}
             disabled={saving || !canSuggestSlug}
             title="Sugerir desde el título"

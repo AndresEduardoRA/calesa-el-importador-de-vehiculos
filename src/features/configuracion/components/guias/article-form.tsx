@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { Copy, ExternalLink, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { Drawer } from '@/components/ui/drawer'
 import { useConfirm } from '@/components/ui/use-confirm'
 import {
   createWebArticle,
@@ -131,6 +132,9 @@ function ArticleFormFields({
   // `updateWebArticle`), con su propio busy para no pisarse con `saving`.
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState<EditorTab>('escribir')
+  // Hoja inferior de Ajustes, solo por debajo de `lg` (`guias-plan.md` §7):
+  // el `<aside>` de escritorio es `hidden lg:flex`, sin este estado.
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   // `blobUrl -> File original` de las imágenes que se fueron insertando en
   // el cuerpo (botón, pegado de archivo o de `data:` de Word) — las llena
@@ -445,6 +449,64 @@ function ArticleFormFields({
     router.push(destination)
   }
 
+  // Un solo elemento, montado dos veces (`guias-plan.md` §7): en el
+  // `<aside>` de escritorio y en la hoja inferior del teléfono — nunca las
+  // dos visibles a la vez, las dos atadas al mismo estado por props, igual
+  // que `panel` en `filter-shell.tsx` (`:128`, `:178`, `:306`).
+  const settingsPanel = (
+    <SettingsPanel
+      saving={saving}
+      status={status}
+      publishedAt={article?.published_at ?? null}
+      onUnpublish={handleUnpublish}
+      unpublishing={busy}
+      coverItem={coverItem}
+      coverError={coverError}
+      onCoverFile={handleCoverFile}
+      onRemoveCover={onRemoveCover}
+      slug={slug}
+      slugLocked={slugLocked}
+      onSlugChange={(value) => {
+        touch()
+        setSlug(value)
+      }}
+      onSuggestSlug={() => {
+        touch()
+        setSlug(slugifyTitle(title))
+      }}
+      canSuggestSlug={title.trim() !== ''}
+      categoryId={categoryId}
+      categoryOptions={effectiveCategoryOptions}
+      onCategoryChange={(value) => {
+        touch()
+        setCategoryId(value)
+      }}
+      authorId={authorId}
+      authorOptions={effectiveAuthorOptions}
+      hasAnyAuthorOption={authorOptions.length > 0}
+      onAuthorChange={(value) => {
+        touch()
+        setAuthorId(value)
+      }}
+      title={title}
+      excerpt={excerpt}
+      seoTitle={seoTitle}
+      onSeoTitleChange={(value) => {
+        touch()
+        setSeoTitle(value)
+      }}
+      seoDescription={seoDescription}
+      onSeoDescriptionChange={(value) => {
+        touch()
+        setSeoDescription(value)
+      }}
+      wordCount={wordCount}
+      minutes={estimatedMinutes}
+      updatedAt={article?.updated_at ?? null}
+      isNew={article == null}
+    />
+  )
+
   return (
     <>
       <form
@@ -462,6 +524,7 @@ function ArticleFormFields({
           menuItems={menuItems}
           tab={tab}
           onTabChange={setTab}
+          onOpenSettings={() => setSettingsOpen(true)}
           primaryLabel={primaryLabel}
           primaryHint={primaryHint}
         />
@@ -519,59 +582,30 @@ function ArticleFormFields({
             />
           </div>
 
-          <SettingsPanel
-            saving={saving}
-            status={status}
-            publishedAt={article?.published_at ?? null}
-            onUnpublish={handleUnpublish}
-            unpublishing={busy}
-            coverItem={coverItem}
-            coverError={coverError}
-            onCoverFile={handleCoverFile}
-            onRemoveCover={onRemoveCover}
-            slug={slug}
-            slugLocked={slugLocked}
-            onSlugChange={(value) => {
-              touch()
-              setSlug(value)
-            }}
-            onSuggestSlug={() => {
-              touch()
-              setSlug(slugifyTitle(title))
-            }}
-            canSuggestSlug={title.trim() !== ''}
-            categoryId={categoryId}
-            categoryOptions={effectiveCategoryOptions}
-            onCategoryChange={(value) => {
-              touch()
-              setCategoryId(value)
-            }}
-            authorId={authorId}
-            authorOptions={effectiveAuthorOptions}
-            hasAnyAuthorOption={authorOptions.length > 0}
-            onAuthorChange={(value) => {
-              touch()
-              setAuthorId(value)
-            }}
-            title={title}
-            excerpt={excerpt}
-            seoTitle={seoTitle}
-            onSeoTitleChange={(value) => {
-              touch()
-              setSeoTitle(value)
-            }}
-            seoDescription={seoDescription}
-            onSeoDescriptionChange={(value) => {
-              touch()
-              setSeoDescription(value)
-            }}
-            wordCount={wordCount}
-            minutes={estimatedMinutes}
-            updatedAt={article?.updated_at ?? null}
-            isNew={article == null}
-          />
+          <aside className="hidden w-80 flex-none flex-col gap-4 overflow-y-auto border-l border-(--color-line) bg-(--color-surface) p-4 lg:flex">
+            {settingsPanel}
+          </aside>
         </div>
       </form>
+
+      <Drawer
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        title="Ajustes"
+        side="bottom"
+        handle
+        footer={
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(false)}
+            className="btn btn-copper h-11 w-full"
+          >
+            Listo
+          </button>
+        }
+      >
+        {settingsPanel}
+      </Drawer>
 
       {dialog}
     </>

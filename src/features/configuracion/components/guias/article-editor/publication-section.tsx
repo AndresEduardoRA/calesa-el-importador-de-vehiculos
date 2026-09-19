@@ -81,7 +81,7 @@ export function PublicationSection({
 
       <Field label="Categoría">
         <select
-          className="select"
+          className="select h-11 lg:h-auto"
           value={categoryId}
           onChange={(e) => onCategoryChange(e.target.value)}
           disabled={saving}
@@ -100,7 +100,7 @@ export function PublicationSection({
         hint="Opcional. Quien se elija acá aparece con su nombre y foto arriba de la guía, junto a la fecha, en el sitio público."
       >
         <select
-          className="select"
+          className="select h-11 lg:h-auto"
           value={authorId}
           onChange={(e) => onAuthorChange(e.target.value)}
           disabled={saving}

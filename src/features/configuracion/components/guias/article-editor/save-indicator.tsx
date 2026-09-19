@@ -15,6 +15,11 @@ interface SaveIndicatorProps {
  * escribe nada — ningún `setInterval`, a diferencia del "Guardado hace 5 s"
  * del mockup (`guias-plan.md` §4.e, decisión 2: Guardar sigue sacando del
  * editor, así que ese estado nunca es alcanzable acá).
+ *
+ * **Su texto se oculta por debajo de `sm`** (`guias-plan.md` §7): a 390 px no
+ * entra al lado del segmentado y los botones, así que el estado "Cambios sin
+ * guardar" pasa a un punto sobre "Guardar" (`editor-header.tsx`) — este
+ * componente solo cubre `sm` para arriba.
  */
 export function SaveIndicator({
   saving,
@@ -24,7 +29,7 @@ export function SaveIndicator({
 }: SaveIndicatorProps) {
   if (saving) {
     return (
-      <span className="flex items-center gap-1.5 font-mono text-xs text-(--color-ink-faint)">
+      <span className="hidden items-center gap-1.5 font-mono text-xs text-(--color-ink-faint) sm:flex">
         <Loader2 size={12} className="animate-spin" />
         Guardando…
       </span>
@@ -33,7 +38,7 @@ export function SaveIndicator({
 
   if (error != null) {
     return (
-      <span className="font-mono text-xs text-(--color-rust-ink)">
+      <span className="hidden font-mono text-xs text-(--color-rust-ink) sm:inline">
         No se guardó
       </span>
     )
@@ -41,7 +46,7 @@ export function SaveIndicator({
 
   if (dirty) {
     return (
-      <span className="flex items-center gap-1.5 font-mono text-xs text-(--color-amber-ink)">
+      <span className="hidden items-center gap-1.5 font-mono text-xs text-(--color-amber-ink) sm:flex">
         <span
           aria-hidden
           className="size-1.5 rounded-full bg-(--color-amber)"
@@ -52,7 +57,7 @@ export function SaveIndicator({
   }
 
   return (
-    <span className="font-mono text-xs text-(--color-ink-faint)">
+    <span className="hidden font-mono text-xs text-(--color-ink-faint) sm:inline">
       {isEditing ? 'Sin cambios' : 'Sin guardar todavía'}
     </span>
   )

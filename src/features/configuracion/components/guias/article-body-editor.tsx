@@ -363,7 +363,7 @@ export function ArticleBodyEditor({
             type="button"
             onClick={() => setPasteWarning(false)}
             aria-label="Descartar aviso"
-            className="rounded p-1 transition hover:bg-(--color-surface-3)"
+            className="flex size-11 shrink-0 items-center justify-center rounded transition hover:bg-(--color-surface-3) lg:size-8"
           >
             <X size={12} />
           </button>
