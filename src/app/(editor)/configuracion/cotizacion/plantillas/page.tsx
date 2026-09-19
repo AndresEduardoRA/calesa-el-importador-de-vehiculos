@@ -8,6 +8,10 @@ import {
 } from '@/features/configuracion/actions/card-template-actions'
 import { getCardTemplateVersionHistory } from '@/features/cotizaciones/queries/card-template-version-history'
 import {
+  getCardTemplateUsage,
+  type CardTemplateUsage,
+} from '@/features/cotizaciones/queries/card-template-usage'
+import {
   getPreviewQuote,
   previewContextOf,
 } from '@/features/cotizaciones/lib/card-templates/preview-quote'
@@ -42,6 +46,11 @@ export default async function CardTemplatesPage() {
     getCardTemplateVersionHistory('china'),
     getCardTemplateVersionHistory('office'),
   ])
+  const history: Record<ImportSource, typeof usaHistory> = {
+    usa: usaHistory,
+    china: chinaHistory,
+    office: officeHistory,
+  }
   const [usaQuote, chinaQuote, officeQuote] = await Promise.all([
     getPreviewQuote('usa'),
     getPreviewQuote('china'),
@@ -54,14 +63,31 @@ export default async function CardTemplatesPage() {
     office: officeQuote ? previewContextOf(officeQuote) : null,
   }
 
+  // Decisión 5, §7.b: sólo tiene sentido contar cuando hay una publicada —
+  // sin ella no hay nada que "proteger" al publicar (origen recién creado).
+  const EMPTY_USAGE: CardTemplateUsage = { total: 0, onPublished: 0 }
+  const usageEntries = await Promise.all(
+    (Object.keys(history) as ImportSource[]).map(async (source) => {
+      const published = history[source].find((r) => r.status === 'published')
+      const usage = published
+        ? await getCardTemplateUsage(source, {
+            id: published.id,
+            version: published.version,
+          })
+        : EMPTY_USAGE
+      return [source, usage] as const
+    }),
+  )
+  const usageBySource = Object.fromEntries(usageEntries) as Record<
+    ImportSource,
+    CardTemplateUsage
+  >
+
   return (
     <CardTemplatesAdmin
-      history={{
-        usa: usaHistory,
-        china: chinaHistory,
-        office: officeHistory,
-      }}
+      history={history}
       previewContexts={previewContexts}
+      usageBySource={usageBySource}
       variablesBySource={VARIABLES_BY_SOURCE}
       onSaveDraft={saveCardTemplateDraft}
       onPublish={publishCardTemplateDraft}

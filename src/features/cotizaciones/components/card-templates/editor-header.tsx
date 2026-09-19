@@ -3,6 +3,7 @@
 import { Loader2, Redo2, Undo2 } from 'lucide-react'
 import type { CardTemplateOriginEditor } from '@/features/cotizaciones/hooks/use-card-template-editor'
 import type { CardTemplateVersionHistoryRow } from '@/features/cotizaciones/queries/card-template-version-history'
+import type { CardTemplateUsage } from '@/features/cotizaciones/queries/card-template-usage'
 
 /**
  * Encabezado del editor (docs/rediseno/plantillas-tarjeta-plan.md §7.a,
@@ -13,6 +14,7 @@ import type { CardTemplateVersionHistoryRow } from '@/features/cotizaciones/quer
  */
 export function EditorHeader({
   publishedRow,
+  usage,
   draftExists,
   editor,
   changedCount,
@@ -23,6 +25,7 @@ export function EditorHeader({
   onOpenPublish,
 }: {
   publishedRow: CardTemplateVersionHistoryRow | null
+  usage: CardTemplateUsage
   draftExists: boolean
   editor: CardTemplateOriginEditor
   changedCount: number
@@ -132,7 +135,8 @@ export function EditorHeader({
         )}
         {publishedRow && (
           <span className="badge badge-pine">
-            v{publishedRow.version} publicada
+            v{publishedRow.version} publicada ·{' '}
+            {usage.total === 1 ? '1 cotización' : `${usage.total} cotizaciones`}
           </span>
         )}
         {changed && (

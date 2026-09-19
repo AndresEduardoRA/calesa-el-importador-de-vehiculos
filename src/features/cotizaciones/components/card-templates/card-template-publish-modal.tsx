@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Modal } from '@/components/ui/modal'
 import { missingVariablesInPreview } from '@/features/cotizaciones/lib/card-templates/diagnostics'
 import { CardTemplatePreview } from './card-template-preview'
+import type { CardTemplateUsage } from '@/features/cotizaciones/queries/card-template-usage'
 import type {
   CardContext,
   QuoteCardDefinition,
@@ -27,8 +28,11 @@ export function CardTemplatePublishModal({
   draftId,
   expectedPublishedId,
   oldDefinition,
+  oldVersion,
   newDefinition,
   previewContext,
+  originLabel,
+  usage,
   onPublish,
   onDone,
 }: {
@@ -37,8 +41,11 @@ export function CardTemplatePublishModal({
   draftId: string
   expectedPublishedId: string
   oldDefinition: QuoteCardDefinition
+  oldVersion: number | null
   newDefinition: QuoteCardDefinition
   previewContext: CardContext | null
+  originLabel: string
+  usage: CardTemplateUsage
   onPublish: (
     draftId: string,
     expectedPublishedId: string,
@@ -117,10 +124,27 @@ export function CardTemplatePublishModal({
             </div>
 
             <p className="text-xs text-(--color-ink-faint)">
-              Las cotizaciones que ya existen hoy no cambian al publicar: cada
-              una conserva la versión con la que se guardó por última vez. Desde
-              que publiques, las nuevas —y las existentes cuando alguien las
-              vuelva a guardar— salen con la versión nueva.
+              {usage.total > 0 ? (
+                <>
+                  Las {usage.total}{' '}
+                  {usage.total === 1
+                    ? `cotización de ${originLabel} que existe hoy`
+                    : `cotizaciones de ${originLabel} que existen hoy`}{' '}
+                  no {usage.total === 1 ? 'cambia' : 'cambian'} al publicar:
+                  cada una conserva la versión con la que se guardó por última
+                  vez ({usage.onPublished} con la v{oldVersion ?? '—'}). Desde
+                  que publiques, las nuevas —y las existentes cuando alguien las
+                  vuelva a guardar— salen con la v
+                  {oldVersion != null ? oldVersion + 1 : ' nueva'}.
+                </>
+              ) : (
+                <>
+                  Todavía no hay cotizaciones de {originLabel}: publicar no
+                  cambia nada fuera del editor. Desde que publiques, las nuevas
+                  salen con la v{oldVersion != null ? oldVersion + 1 : ' nueva'}
+                  .
+                </>
+              )}
             </p>
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

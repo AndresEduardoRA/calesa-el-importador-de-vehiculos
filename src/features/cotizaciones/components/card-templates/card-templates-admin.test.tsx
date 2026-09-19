@@ -198,6 +198,11 @@ function baseProps() {
       office: [makePublishedRow('office')],
     },
     previewContexts: { usa: CONTEXT, china: CONTEXT, office: CONTEXT },
+    usageBySource: {
+      usa: { total: 0, onPublished: 0 },
+      china: { total: 0, onPublished: 0 },
+      office: { total: 0, onPublished: 0 },
+    },
     variablesBySource: VARIABLES_BY_SOURCE,
     onSaveDraft: vi.fn(async () => ({ ok: true as const, draftId: 'd1' })),
     onPublish: vi.fn(async () => ({ ok: true as const, version: 2 })),

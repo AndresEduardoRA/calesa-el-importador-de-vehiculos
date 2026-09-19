@@ -68,6 +68,7 @@ import { CardTemplateViewingNotice } from './card-template-viewing-notice'
 import { CardTemplatePublishModal } from './card-template-publish-modal'
 import { ShortcutsHelp } from './shortcuts-help'
 import type { CardTemplateVersionHistoryRow } from '@/features/cotizaciones/queries/card-template-version-history'
+import type { CardTemplateUsage } from '@/features/cotizaciones/queries/card-template-usage'
 import type {
   CardContext,
   QuoteCardDefinition,
@@ -128,6 +129,7 @@ function repeatMove<T>(value: T, times: number, step: (v: T) => T): T {
 export function CardTemplatesAdmin({
   history,
   previewContexts,
+  usageBySource,
   variablesBySource,
   onSaveDraft,
   onPublish,
@@ -136,6 +138,7 @@ export function CardTemplatesAdmin({
 }: {
   history: Record<ImportSource, CardTemplateVersionHistoryRow[]>
   previewContexts: Record<ImportSource, CardContext | null>
+  usageBySource: Record<ImportSource, CardTemplateUsage>
   variablesBySource: Record<ImportSource, Record<string, CardVariableMeta>>
   onSaveDraft: (
     source: ImportSource,
@@ -252,6 +255,7 @@ export function CardTemplatesAdmin({
       : 0
   const context = previewContexts[origin]
   const layout = definition && context ? layoutOf(definition, context) : null
+  const usage = usageBySource[origin]
 
   const dirtyByOrigin: Partial<Record<ImportSource, boolean>> =
     Object.fromEntries(
@@ -839,6 +843,7 @@ export function CardTemplatesAdmin({
     <div className="flex h-dvh flex-col gap-4 bg-(--color-paper) p-4">
       <EditorHeader
         publishedRow={publishedRow}
+        usage={usage}
         draftExists={draftRow != null}
         editor={editor}
         changedCount={changedCount}
@@ -860,6 +865,7 @@ export function CardTemplatesAdmin({
           draftDefinition={draftRow.definition}
           publishedDefinition={publishedRow?.definition ?? null}
           publishedVersion={publishedRow?.version ?? null}
+          usage={usage}
         />
       )}
       {!isEditing && viewedRow && (
@@ -991,8 +997,11 @@ export function CardTemplatesAdmin({
           draftId={draftRow.id}
           expectedPublishedId={publishedRow.id}
           oldDefinition={publishedRow.definition}
+          oldVersion={publishedRow.version}
           newDefinition={draftRow.definition}
           previewContext={context}
+          originLabel={ORIGIN_LABEL[origin]}
+          usage={usage}
           onPublish={onPublish}
           onDone={() => {
             setPublishOpen(false)
