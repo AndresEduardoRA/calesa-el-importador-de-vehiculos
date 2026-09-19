@@ -122,10 +122,10 @@ function ArticleFormFields({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
-  // Estado de publicar/despublicar/borrar — separado de `saving` (el del
-  // `onSubmit` de siempre) porque son acciones distintas que pueden convivir
-  // con contenido sin guardar sin pisarse.
-  const [publishing, setPublishing] = useState(false)
+  // Estado de despublicar/borrar — acciones aparte del `onSubmit` de siempre
+  // (`setWebArticlePublished`/`deleteWebArticle`, no `createWebArticle`/
+  // `updateWebArticle`), con su propio busy para no pisarse con `saving`.
+  const [busy, setBusy] = useState(false)
 
   // `blobUrl -> File original` de las imágenes que se fueron insertando en
   // el cuerpo (botón, pegado de archivo o de `data:` de Word) — las llena
@@ -196,43 +196,19 @@ function ArticleFormFields({
 
   const status = publicationStatus(article)
 
-  // Publicar de verdad (no el `onSubmit` de siempre): flip directo de
-  // `is_published`, la misma action y el mismo confirm que el listado
-  // (`guias-screen.tsx#handleTogglePublished`). Deshabilitado en el alta
-  // (todavía sin id) y con cambios sin guardar (publicaría la última
-  // versión GUARDADA, no la que se está tipeando) — `guias-plan.md` §4.g.
-  async function handlePublish() {
-    if (!article) {
-      return
-    }
-    const ok = await confirm(PUBLISH_CONFIRM_MESSAGE, {
-      title: 'Publicar guía',
-      confirmLabel: 'Publicar',
-    })
-    if (!ok) {
-      return
-    }
-    setPublishing(true)
-    setError(null)
-    const res = await setWebArticlePublished(article.id, true)
-    setPublishing(false)
-    if (res.error) {
-      setError(res.error)
-      return
-    }
-    router.refresh()
-  }
-
-  // Sin confirm, igual que el listado para esta misma dirección (el confirm
-  // solo protege PUBLICAR, no bajarla).
+  // Sin confirm, igual que el listado para esta dirección (el confirm de
+  // `guias-screen.tsx#handleTogglePublished` solo protege PUBLICAR, no
+  // bajarla). `router.refresh()` y no navegar: el formulario no está sucio
+  // en este momento, así que re-renderizar con props nuevas sin remontar es
+  // seguro (`guias-plan.md` §4.g).
   async function handleUnpublish() {
     if (!article) {
       return
     }
-    setPublishing(true)
+    setBusy(true)
     setError(null)
     const res = await setWebArticlePublished(article.id, false)
-    setPublishing(false)
+    setBusy(false)
     if (res.error) {
       setError(res.error)
       return
@@ -254,10 +230,10 @@ function ArticleFormFields({
     if (!ok) {
       return
     }
-    setPublishing(true)
+    setBusy(true)
     setError(null)
     const res = await deleteWebArticle(article.id)
-    setPublishing(false)
+    setBusy(false)
     if (res.error) {
       setError(res.error)
       return
@@ -306,16 +282,18 @@ function ArticleFormFields({
     })
   }
 
-  const primaryBusy = saving || publishing
+  // El primario es SIEMPRE el `onSubmit` de siempre (decisión 1,
+  // `guias-plan.md` §0): nunca deja de poder guardar. Cuando la guía todavía
+  // no está publicada, guardar ADEMÁS publica (con el mismo confirm que el
+  // listado) — pero solo en edición: el alta no tiene id todavía
+  // (`createWebArticle` no lo devuelve, §0 decisión 4), así que ahí
+  // «Publicar» guarda como borrador nomás (aspiracional, avisado con una
+  // nota) y se publica después, reabriendo la guía.
   const primaryLabel = status === 'publicada' ? 'Guardar cambios' : 'Publicar'
-  const primaryDisabledReason =
-    status === 'publicada'
+  const primaryHint =
+    status === 'publicada' || article != null
       ? null
-      : article == null
-        ? 'Guardá la guía para poder publicarla.'
-        : dirty
-          ? 'Guardá los cambios antes de publicar.'
-          : null
+      : 'Se guarda como borrador: publicála después, reabriéndola.'
 
   async function handleLeave() {
     if (dirty) {
@@ -359,6 +337,20 @@ function ArticleFormFields({
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+
+    // Guardar publica además cuando la guía ya existe y todavía no está
+    // publicada — el mismo confirm que el listado, antes de tocar nada.
+    const willPublish = article != null && status !== 'publicada'
+    if (willPublish) {
+      const ok = await confirm(PUBLISH_CONFIRM_MESSAGE, {
+        title: 'Publicar guía',
+        confirmLabel: 'Publicar',
+      })
+      if (!ok) {
+        return
+      }
+    }
+
     setSaving(true)
     setError(null)
 
@@ -410,12 +402,25 @@ function ArticleFormFields({
       ? await updateWebArticle(article.id, formData)
       : await createWebArticle(formData)
 
-    setSaving(false)
-
     if (res.error) {
+      setSaving(false)
       setError(res.error)
       return
     }
+
+    if (willPublish && article) {
+      const publishRes = await setWebArticlePublished(article.id, true)
+      if (publishRes.error) {
+        // El contenido ya se guardó bien: no se pierde nada, pero se avisa
+        // en vez de navegar y tapar el error de la publicación.
+        setSaving(false)
+        setError(publishRes.error)
+        return
+      }
+    }
+
+    setSaving(false)
+
     if (coverItem?.kind === 'new') {
       URL.revokeObjectURL(coverItem.preview)
     }
@@ -443,11 +448,7 @@ function ArticleFormFields({
           onLeave={handleLeave}
           menuItems={menuItems}
           primaryLabel={primaryLabel}
-          primaryType={status === 'publicada' ? 'submit' : 'button'}
-          primaryDisabled={primaryDisabledReason != null}
-          primaryDisabledReason={primaryDisabledReason}
-          primaryBusy={primaryBusy}
-          {...(status === 'publicada' ? {} : { onPrimaryClick: handlePublish })}
+          primaryHint={primaryHint}
         />
 
         {error && (
@@ -500,7 +501,7 @@ function ArticleFormFields({
             status={status}
             publishedAt={article?.published_at ?? null}
             onUnpublish={handleUnpublish}
-            unpublishing={publishing}
+            unpublishing={busy}
             coverItem={coverItem}
             coverError={coverError}
             onCoverFile={handleCoverFile}

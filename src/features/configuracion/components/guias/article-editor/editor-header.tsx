@@ -24,11 +24,11 @@ interface EditorHeaderProps {
   menuItems: EditorMenuItem[]
 
   primaryLabel: string
-  primaryType: 'submit' | 'button'
-  primaryDisabled: boolean
-  primaryDisabledReason: string | null
-  primaryBusy: boolean
-  onPrimaryClick?: () => void
+  /** Nota visible junto al primario (p. ej. en el alta, que no puede
+   * publicar de un solo paso todavía sin id) — nunca lo deshabilita: el
+   * primario es siempre el `onSubmit` de siempre y nunca deja de poder
+   * guardar (`guias-plan.md` §0, decisión 1). */
+  primaryHint: string | null
 }
 
 /**
@@ -48,11 +48,7 @@ export function EditorHeader({
   onLeave,
   menuItems,
   primaryLabel,
-  primaryType,
-  primaryDisabled,
-  primaryDisabledReason,
-  primaryBusy,
-  onPrimaryClick,
+  primaryHint,
 }: EditorHeaderProps) {
   return (
     <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-(--color-line) bg-(--color-paper-soft) px-4 py-3">
@@ -89,19 +85,17 @@ export function EditorHeader({
       <EditorMoreMenu items={menuItems} />
 
       <button
-        type={primaryType}
-        onClick={primaryType === 'button' ? onPrimaryClick : undefined}
+        type="submit"
         className="btn btn-copper btn-sm shrink-0"
-        disabled={primaryDisabled || saving}
-        title={primaryDisabledReason ?? undefined}
+        disabled={saving}
       >
-        {primaryBusy && <Loader2 size={14} className="animate-spin" />}
+        {saving && <Loader2 size={14} className="animate-spin" />}
         {primaryLabel}
       </button>
 
-      {primaryDisabledReason && !primaryBusy && (
+      {primaryHint && !saving && (
         <span className="w-full text-xs text-(--color-ink-faint) sm:w-auto">
-          {primaryDisabledReason}
+          {primaryHint}
         </span>
       )}
     </header>
