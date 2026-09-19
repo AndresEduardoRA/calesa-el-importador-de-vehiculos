@@ -5211,3 +5211,45 @@ la etapa 5 y no cambió una línea acá.
 
 Con esto cierra `docs/papelera-vehiculos.md` completa: las ocho etapas de
 §11 están implementadas.
+
+## 2026-09-19 — Cierra el editor de guías a pantalla completa: etiqueta del alta y estados no felices
+
+Últimos dos commits de `docs/rediseno/guias-plan.md` (§8, commits 9 y 10),
+más una corrección de la decisión 1 del mismo plan. Con esto el frente del
+editor de guías queda cerrado — no queda ninguna fila pendiente en el plan.
+
+- **El botón primario del alta mentía.** Desde el commit 6
+  (`4ae371f6`/`0882a8d0`), una guía nueva mostraba «Publicar» aunque
+  `createWebArticle` no publica nada (no hay id todavía): guardaba un
+  borrador y un hint aparte explicaba la discrepancia. Ahora dice «Guardar
+  borrador» — la etiqueta correcta no necesita el hint, así que se cae junto
+  con ella. Los otros tres estados (`borrador`/`despublicada` → «Publicar»,
+  `publicada` → «Guardar cambios») no cambian.
+- **Los siete casos no felices de §6** que faltaban ya están cubiertos,
+  probados a mano en el navegador (Playwright headless contra la base
+  local, un caso por vez, con el estado de la base restaurado después de
+  cada uno): sin portada, sin autores con perfil público, un autor que dejó
+  de serlo, una categoría jubilada en uso, todas jubiladas en el alta,
+  cuerpo vacío, y una imagen que no sube. Ninguno rompe el guardado ni deja
+  una pantalla en blanco.
+- **Encontrado probando "DevTools offline al guardar" (no estaba en la lista,
+  pero es la misma familia que el resto de §6):** `createWebArticle`/
+  `updateWebArticle` y `setWebArticlePublished` no tenían `try/catch`
+  alrededor del `await`. Con la red cortada justo en ese instante, la
+  promesa rechaza en vez de devolver `{error}`, y como nada la atajaba,
+  `saving` se quedaba en `true` para siempre: el botón primario trabado en
+  "Guardando…", sin ningún aviso y sin forma de reintentar salvo recargar
+  (y perder lo escrito). Mismo arreglo que ya tenían las subidas de imagen:
+  un `catch` que limpia `saving` y muestra el error en la banda persistente.
+- **Reconocimiento, sin arreglar (fuera de este frente):** el `Modal`
+  compartido (`src/components/ui/modal.tsx`), que es lo que `useConfirm`
+  usa para cada confirmación de la app, no mueve el foco al abrirse ni lo
+  devuelve al cerrarse — a diferencia de `Drawer`
+  (`src/components/ui/drawer.tsx:134-148`), que sí lo hace. Con el confirm
+  de "Publicar guía"/"Salir sin guardar" abierto, el foco se queda en el
+  botón que lo disparó (tapado detrás del overlay pero igual de clickeable
+  por teclado): un Enter ahí reactiva ESE botón, no un botón del modal.
+  `Escape` y el clic afuera sí funcionan bien (los maneja el propio
+  `Modal`). Es un problema del componente compartido, no de esta pantalla:
+  lo usan 44 componentes vía `useConfirm` y 86 vía `Modal` directo. Queda
+  para un frente propio.

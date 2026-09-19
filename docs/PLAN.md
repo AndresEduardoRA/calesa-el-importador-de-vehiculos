@@ -281,6 +281,40 @@ alcanza). El campo del formulario de guías pasó de "Autor" a "Firma
 público todavía, un aviso debajo del `<select>` explica por qué está vacío
 y enlaza a Equipo — antes solo se veía "Sin autor" sin ninguna pista.
 
+## `configuracion` — editor de guías a pantalla completa · **cerrado 2026-09-19**
+
+`docs/rediseno/guias-plan.md` completo: sus diez commits (§8, cada uno con
+su sha) más una corrección. Alta y edición se mudaron a
+`src/app/(editor)/configuracion/sitio-web/guias/` (route group sin sidebar
+ni topbar, mismo patrón que `/compartir/[quoteId]`); el listado y
+Categorías se quedan en `(dashboard)`. El editor gana pestañas Escribir/
+Sitio (el mismo documento de Tiptap con `setEditable(false, false)`, no un
+segundo render), un botón primario que sigue `publicationStatus(article)`
+en vez de un "Guardar" estático, y el panel de cinco secciones del mockup
+(publicación, portada con arrastrar y soltar, dirección, SEO con vista del
+resultado de búsqueda, y estado del archivo).
+
+**Corrección tras el cierre**: el botón del alta decía «Publicar» pero
+`createWebArticle` no publica nada — guardaba un borrador. Ahora dice
+«Guardar borrador»; el hint que tapaba la discrepancia se cae con ella
+(detalle en `docs/DECISIONES.md`, 2026-09-19).
+
+**Los siete casos no felices de §6** quedaron cubiertos (sin portada, sin
+autores públicos, autor que dejó de serlo, categoría jubilada — en uso y
+todas jubiladas en el alta —, cuerpo vacío, fallo de subida de imagen), más
+uno encontrado al probarlos: un corte de red exactamente al guardar dejaba
+"Guardando…" trabado para siempre porque `createWebArticle`/
+`updateWebArticle` no tenían `try/catch`. Mismo detalle en
+`docs/DECISIONES.md`, 2026-09-19.
+
+**Quedó anotado, no arreglado**: el `Modal` compartido no mueve el foco al
+abrirse ni lo devuelve al cerrarse (a diferencia de `Drawer`, que sí lo
+hace) — con un confirm de `useConfirm` abierto, un Enter le llega al botón
+que lo disparó, no a un botón del modal. Es un problema de
+`src/components/ui/modal.tsx`, no de esta pantalla — lo heredan los 44
+consumidores de `useConfirm` y los 86 de `Modal` directo. Sin frente propio
+todavía.
+
 ## Fugas de visibilidad abiertas
 
 Del inventario que se hizo para diseñar el buscador global. **F1, F2, F3 y F5

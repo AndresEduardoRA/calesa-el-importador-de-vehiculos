@@ -81,7 +81,13 @@ configuracion/
 │   ├── port-search.ts              # parseCoords + resolveSearch: los tres comportamientos del buscador, con tests
 │   ├── use-political-map-dressing.ts  # hook compartido por political-map.tsx y area-editor.tsx: capas, tokens, marcadores, encuadre — nunca el editor
 │   ├── ports-default-shared.ts     # PORTS_COUNTRY_COOKIE (client-safe) — calco de PERSPECTIVE_COOKIE
-│   └── ports-default.ts            # getPersonalDefaultCountry — server-only, cache(), lee la cookie
+│   ├── ports-default.ts            # getPersonalDefaultCountry — server-only, cache(), lee la cookie
+│   ├── web-articles-validation.ts  # validateWebArticleInput + countWords/computeReadingMinutes (las usan cliente y servidor)
+│   ├── web-articles-editor.ts      # reglas puras del editor de guías: publicationStatus, serpTitle/serpDescription/seoLengthTone, SITE_TITLE_SUFFIX — con test
+│   ├── web-articles-slug.ts        # slugifyTitle + validateSlugFormat (el servidor decide unicidad, esto es solo formato)
+│   ├── web-articles-html.server.ts # sanitizeArticleHtml — allowlist del cuerpo, server-only
+│   ├── web-article-cover-images.ts # bucket/paths de las imágenes de guías (portada + intercaladas), MAX_WEB_ARTICLE_IMAGE_BYTES
+│   └── web-publica-url.ts          # NEXT_PUBLIC_WEB_PUBLICA_URL ya recortado — `null` si no está seteada (guias-plan.md §0, decisión 3)
 ├── queries/
 │   ├── config-hub.ts               # getConfigHubData: settings para el hub
 │   ├── config-hub-metadata.ts      # getConfigHubMetadata: conteos reales de las tarjetas, sólo los que hacen falta según isOwner/canReadRoles
@@ -93,7 +99,9 @@ configuracion/
 │   ├── web-showcase.ts             # getWebShowcaseSwitches: show_usa/show_china/show_office — los leen /vehiculos y las 3 fichas
 │   ├── roles.ts                    # getRolesAdminData: roles + catálogo de permisos + dominancia
 │   ├── equipo.ts                   # getEquipoData: profiles + roles/asignaciones + importer + cartera de leads por persona
-│   └── ports.ts                    # getPortsData: todos los puertos, ordenados por nombre; getPortsDefaultCountry: la capa global del predeterminado
+│   ├── ports.ts                    # getPortsData: todos los puertos, ordenados por nombre; getPortsDefaultCountry: la capa global del predeterminado
+│   ├── web-articles.ts             # getWebArticlesData (listado + opciones), getWebArticleById, getWebArticleFormOptions (autor stale incluido)
+│   └── web-article-cover.client.ts # fetch/compresión/subida de portada e imágenes del cuerpo desde el browser — `*.client.ts`, no `server-only`
 ├── actions/
 │   ├── form-helpers.ts             # num()/s(): parseo de FormData compartido por las actions
 │   ├── role-actions.ts             # createRole/updateRole/deleteRole/setRolePermissions (4 de las 6 RPC del RBAC)
@@ -105,7 +113,9 @@ configuracion/
 │   ├── depreciation-actions.ts     # CRUD de quote_depreciation_factors; alta = upsert que reactiva, baja = lógica (is_active)
 │   ├── port-actions.ts             # CRUD de ports (createPort/updatePort/deletePort/togglePortAvailability) — sin cambios desde el rediseño
 │   ├── ports-default-actions.ts    # setPortsDefaultCountry — 'use server', escribe la cookie personal, calco de setPerspective()
-│   └── equipo-actions.ts           # grantRole/revokeRole/setUserBlocked/reassignAdvisor/setImporterProfile
+│   ├── equipo-actions.ts           # grantRole/revokeRole/setUserBlocked/reassignAdvisor/setImporterProfile
+│   ├── web-articles-actions.ts     # createWebArticle/updateWebArticle/deleteWebArticle/setWebArticlePublished + cleanupOrphanWebArticleObjects
+│   └── web-article-categories-actions.ts # createWebArticleCategory/updateWebArticleCategory/setWebArticleCategoryActive/reorderWebArticleCategories — no hay delete: "jubilar" (is_active) es la única baja
 └── components/
     ├── puertos-loader.tsx           # PuertosLoader: dynamic(..., {ssr:false}) sobre PuertosScreen — MapLibre toca `window` al importarse
     ├── puertos/                     # pantalla de puertos (ruta propia /configuracion/puertos)
@@ -153,6 +163,32 @@ configuracion/
     │   ├── person-drawer.tsx        #   detalle de una persona: roles, cartera, dar de baja/bloqueo
     │   ├── role-editor.tsx          #   rol base (select) + roles aditivos (píldoras), dentro del drawer
     │   └── importer-modal.tsx       #   fijar "El Importador" (perfil receptor por defecto)
+    ├── guias/                       # editor de guías, a pantalla completa (route group `(editor)`, ver más abajo)
+    │   ├── index.ts                 #   barrel — lo importan solo las 4 páginas de sitio-web/guias
+    │   ├── guias-screen.tsx         #   listado (ruta `(dashboard)/…/guias`): publicar/despublicar, borrar, reordenar
+    │   ├── article-list.tsx         #   filas del listado
+    │   ├── categories-screen.tsx    #   pantalla de categorías (no rediseñada: fuera del mockup)
+    │   ├── category-list.tsx        #   filas de categorías
+    │   ├── category-form-modal.tsx  #   alta/edición de una categoría
+    │   ├── article-form.tsx         #   ArticleForm: `key={article?.id ?? 'new'}` + ArticleFormFields, dueño de TODO el estado del editor
+    │   ├── article-form.test.tsx    #   no arrastra estado de una guía a otra al re-renderizar (título/cuerpo)
+    │   ├── article-body-editor.tsx  #   Tiptap: config, pegado, imágenes — mismo path desde antes del rediseño (el test lo mockea así)
+    │   ├── body-toolbar.tsx         #   la barra de formato sticky — fuera del barrel, solo la importa article-body-editor.tsx
+    │   ├── inline-prompt.tsx        #   los dos formularios inline (enlace, texto alternativo) — ídem
+    │   └── article-editor/          #   presentación pura del editor a pantalla completa, barrel propio
+    │       ├── index.ts             #     barrel
+    │       ├── editor-header.tsx    #     ←, kicker/título/chip, indicador, Escribir/Sitio, Ajustes, «⋯», primario
+    │       ├── editor-more-menu.tsx #     «⋯»: copiar URL / abrir en el sitio / eliminar — colapsa con menos de 2 ítems
+    │       ├── save-indicator.tsx   #     lee saving/error/dirty, no escribe nada
+    │       ├── article-canvas.tsx   #     árbol estable alrededor del cuerpo — Escribir y Sitio son huecos condicionales, nunca dos componentes
+    │       ├── site-page-header.tsx #     cabecera de la pestaña Sitio, mismo orden que el sitio público
+    │       ├── editor-status-bar.tsx #    palabras · minutos · /guias/slug
+    │       ├── settings-panel.tsx   #     las 5 secciones de abajo, montado dos veces (aside desktop / hoja inferior mobile)
+    │       ├── publication-section.tsx #  chip de estado + Despublicar + Categoría + Firma (autor)
+    │       ├── cover-section.tsx    #     portada, con arrastrar y soltar
+    │       ├── slug-section.tsx     #     dirección — bloqueada si `published_at != null`
+    │       ├── seo-section.tsx      #     título/descripción SEO + vista del resultado de búsqueda
+    │       └── file-status-section.tsx #  palabras, lectura, último cambio, primera publicación
     └── subs/                        # managers reutilizados por el hub + un atajo consumido por el topbar
         ├── dollar-inputs.tsx        # DollarInputs: edición rápida de tipo de cambio (oficial/paralelo)
         └── settings/
@@ -521,6 +557,43 @@ al navegador.
 
 Los porcentajes se guardan en decimal (`0.12` = 12%). La conversión desde el
 entero que escribe el usuario ocurre siempre en la UI del cotizador.
+
+## Guías: el editor a pantalla completa
+
+`/configuracion/sitio-web/guias/nueva` y `.../[id]/editar` viven en el route
+group `src/app/(editor)/`, no en `(dashboard)`: pantalla completa, sin
+sidebar ni topbar (mismo grupo que `/compartir/[quoteId]`). El listado
+(`guias-screen.tsx`) y Categorías se quedan en `(dashboard)`; conviven porque
+un route group no cambia la URL. Diseño completo, decisiones y verificación
+caso por caso en [`docs/rediseno/guias-plan.md`](../../../docs/rediseno/guias-plan.md).
+
+- **`ArticleForm`** (`components/guias/article-form.tsx`) es el único dueño
+  de estado — mismo patrón "padre dueño + hijos de presentación" que
+  `share/ShareModal`. El wrapper fuerza `key={article?.id ?? 'new'}` para que
+  dos guías nunca compartan estado si algo reutilizara la instancia
+  (`article-form.test.tsx`). Todo lo de `article-editor/` es presentación
+  pura: recibe props, no toca Supabase ni actions.
+- **Escribir / Sitio** (`EditorTab`, en `useState`, no en la URL — acá nadie
+  vuelve a un editor "en Sitio") son huecos condicionales de un solo árbol
+  (`article-canvas.tsx`): cambiar de pestaña no remonta `ArticleBodyEditor`,
+  así que el historial de deshacer de Tiptap sobrevive. Sitio es el mismo
+  documento con `editor.setEditable(false, false)`, no un segundo render — la
+  promesa es **estructura idéntica** a `elimportadordevehiculos.com`, nunca
+  tipografía ni color, y lo dice en pantalla.
+- **El botón primario alterna con `publicationStatus(article)`**
+  (`lib/web-articles-editor.ts`): «Guardar borrador» en `nueva`, «Publicar»
+  en `borrador`/`despublicada` (guarda y además publica, con el mismo
+  confirm que el listado), «Guardar cambios» en `publicada`. No hay
+  segmentado Borrador/Publicada — sería un estado duplicado; la sección
+  «Publicación» del panel es un chip de solo lectura + «Despublicar».
+- **Nada cae en un vacío feo ni en una trampa** (`guias-plan.md` §6): sin
+  portada o sin cuerpo, Sitio lo dice en vez de dejar un hueco mudo; una
+  categoría jubilada o un autor que dejó de ser perfil público avisan inline
+  en vez de fallar recién al guardar sin explicación; los enlaces del panel
+  a Equipo/Categorías pasan por el mismo confirm de cambios sin guardar que
+  "Volver"; un fallo de red al guardar (incluida la subida de imágenes) cae
+  en una banda de error persistente (`role="alert"`, `--color-rust-ink`), no
+  en un "Guardando…" trabado para siempre.
 
 ## Buckets de Storage: portada de guías y foto de testimonios
 
