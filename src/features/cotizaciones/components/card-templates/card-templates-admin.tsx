@@ -12,6 +12,7 @@ import { fmtDateTime } from '@/lib/dates'
 import { useLogoDataUrl } from '@/features/share/editor/hooks/use-logo-data-url'
 import { OriginTabs } from '@/features/cotizaciones/components/formulas/origin-tabs'
 import { diffCardDefinition } from '@/features/cotizaciones/lib/card-templates/diff'
+import { draftDigest } from '@/features/cotizaciones/lib/card-templates/draft-digest'
 import { validateCardDefinition } from '@/features/cotizaciones/lib/card-template-validate'
 import {
   duplicateFixedRow,
@@ -69,6 +70,7 @@ import { CardTemplatePublishModal } from './card-template-publish-modal'
 import { ShortcutsHelp } from './shortcuts-help'
 import type { CardTemplateVersionHistoryRow } from '@/features/cotizaciones/queries/card-template-version-history'
 import type { CardTemplateUsage } from '@/features/cotizaciones/queries/card-template-usage'
+import type { ExpectedDraft } from '@/features/configuracion/actions/card-template-actions'
 import type {
   CardContext,
   QuoteCardDefinition,
@@ -86,6 +88,16 @@ const ORIGIN_LABEL: Record<ImportSource, string> = {
   china: 'China',
   office: 'Oficina',
 }
+
+/** Mensaje de la action que dice "esto lo cambió otra pestaña" (decisión 4,
+ *  §7.c) — distinto del que ya existía para "la PUBLICADA cambió" (ese dice
+ *  "abriste este borrador", sin "pestaña"): así la UI sabe cuándo ofrecer
+ *  "Guardar igual" en vez de sólo un toast. */
+function isDraftConflict(message: string): boolean {
+  return message.includes('esta pestaña') || message.includes('ya no existe')
+}
+
+const CROSS_TAB_CHANNEL = 'ip:card-templates'
 
 /** ↑/↓ (o Alt+Inicio/Fin) desde una celda mueve SU fila (§6): resuelve la
  *  dirección de la fila a partir de cualquier celda, o la deja pasar si ya
@@ -146,6 +158,7 @@ export function CardTemplatesAdmin({
     expectedPublishedId: string,
     label?: string,
     note?: string,
+    expectedDraft?: ExpectedDraft,
   ) => Promise<SaveDraftResult>
   onPublish: (
     draftId: string,
@@ -155,10 +168,12 @@ export function CardTemplatesAdmin({
   onLoadIntoDraft: (
     targetVersionId: string,
     expectedPublishedId: string,
+    expectedDraft?: ExpectedDraft,
   ) => Promise<SaveDraftResult>
   onDiscardDraft: (
     draftId: string,
     expectedPublishedId: string,
+    expectedDraft?: ExpectedDraft,
   ) => Promise<{ error: string } | { ok: true }>
 }) {
   const router = useRouter()
@@ -214,6 +229,61 @@ export function CardTemplatesAdmin({
       }).filter(([, definition]) => definition != null),
     )
   const { editors, resetOrigin } = useCardTemplateHistories(baseDefinitions)
+
+  // Dos pestañas sobre la misma plantilla (§7.c, commit 11 de §14): el
+  // aviso TEMPRANO — sin esperar a que este admin intente guardar. Cada
+  // pestaña posta acá apenas guarda/publica/carga/descarta con éxito; las
+  // demás, si están mirando ESE origen, prenden la banda. `pendingReloadRef`
+  // es la otra mitad de "Recargar": pide `router.refresh()` y, cuando el
+  // nuevo `history` llega (el efecto de abajo), recién ahí resetea el
+  // historial local — antes de eso el admin seguiría viendo lo viejo.
+  const [crossTabAlert, setCrossTabAlert] = useState<
+    Partial<Record<ImportSource, boolean>>
+  >({})
+  const broadcastRef = useRef<BroadcastChannel | null>(null)
+  const pendingReloadRef = useRef<Set<ImportSource>>(new Set())
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') {
+      return
+    }
+    const channel = new BroadcastChannel(CROSS_TAB_CHANNEL)
+    channel.onmessage = (event: MessageEvent<{ source?: ImportSource }>) => {
+      const source = event.data?.source
+      if (source) {
+        setCrossTabAlert((prev) => ({ ...prev, [source]: true }))
+      }
+    }
+    broadcastRef.current = channel
+    return () => {
+      channel.close()
+      broadcastRef.current = null
+    }
+  }, [])
+
+  function announceCrossTabChange(source: ImportSource) {
+    broadcastRef.current?.postMessage({ source })
+  }
+
+  // Cuando `history` trae datos nuevos del servidor (después de un
+  // `router.refresh()` pedido por "Recargar"), recién ahí se resetea el
+  // historial local del origen pendiente — no antes, porque hasta ese
+  // momento `history` sigue siendo la foto vieja.
+  useEffect(() => {
+    if (pendingReloadRef.current.size === 0) {
+      return
+    }
+    for (const source of [...pendingReloadRef.current]) {
+      const latest = history[source].find(
+        (r) => r.status === 'draft' || r.status === 'published',
+      )
+      if (latest) {
+        resetOrigin(source, latest.definition as QuoteCardDefinition)
+      }
+      pendingReloadRef.current.delete(source)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [history])
 
   const rows = history[origin]
   const publishedRow = rows.find((r) => r.status === 'published') ?? null
@@ -315,38 +385,74 @@ export function CardTemplatesAdmin({
     router.push('/configuracion/cotizacion')
   }
 
-  async function run<T extends { error: string } | { ok: true }>(
-    fn: () => Promise<T>,
-  ): Promise<Exclude<T, { error: string }> | null> {
-    setBusy(true)
-    const res = await fn()
-    setBusy(false)
-    if ('error' in res) {
-      toast.error(res.error)
-      return null
+  // §7.c (commit 11 de §14): la huella del borrador con la que ESTA pestaña
+  // abrió el editor — se recalcula en cada intento, nunca se cachea, porque
+  // el punto es detectar si el servidor cambió DESPUÉS de la última vez que
+  // esta pestaña lo leyó (guardar exitoso, `router.refresh()`, o un
+  // "Recargar" de la banda cruzada).
+  async function expectedDraftSnapshot(force = false): Promise<ExpectedDraft> {
+    return {
+      id: draftRow?.id ?? null,
+      digest: draftRow ? await draftDigest(draftRow.definition) : null,
+      force,
     }
-    return res as Exclude<T, { error: string }>
   }
 
-  async function saveDraft() {
+  /** Si la action dice "esto lo cambió otra pestaña" (`isDraftConflict`),
+   *  ofrece "Guardar igual" — confirmado, como cualquier otra operación que
+   *  pisa trabajo ajeno en esta pantalla — en vez de sólo un toast que deja
+   *  al admin sin salida. `retry` repite la MISMA operación con `force: true`. */
+  async function offerForceRetry(
+    error: string,
+    retry: () => Promise<void>,
+  ): Promise<void> {
+    if (!isDraftConflict(error)) {
+      toast.error(error)
+      return
+    }
+    const ok = await confirm(error, {
+      title: 'El borrador cambió',
+      confirmLabel: 'Guardar igual',
+    })
+    if (ok) {
+      await retry()
+    }
+  }
+
+  async function saveDraft(force = false) {
     if (!editor || !publishedRow) {
       return
     }
-    const res = await run(() =>
-      onSaveDraft(origin, editor.definition, publishedRow.id),
+    setBusy(true)
+    const expectedDraft = await expectedDraftSnapshot(force)
+    const res = await onSaveDraft(
+      origin,
+      editor.definition,
+      publishedRow.id,
+      undefined,
+      undefined,
+      expectedDraft,
     )
-    if (res) {
-      editor.markSaved()
-      router.refresh()
-      toast.success('Borrador guardado')
+    setBusy(false)
+    if ('error' in res) {
+      await offerForceRetry(res.error, () => saveDraft(true))
+      return
     }
+    editor.markSaved()
+    router.refresh()
+    toast.success('Borrador guardado')
+    setCrossTabAlert((prev) => ({ ...prev, [origin]: false }))
+    announceCrossTabChange(origin)
   }
 
-  async function loadIntoDraft(row: CardTemplateVersionHistoryRow) {
+  async function loadIntoDraft(
+    row: CardTemplateVersionHistoryRow,
+    force = false,
+  ) {
     if (!publishedRow) {
       return
     }
-    if (draftRow || editor?.hasUnsavedChanges) {
+    if (!force && (draftRow || editor?.hasUnsavedChanges)) {
       const lost = draftRow
         ? diffCardDefinition(publishedRow.definition, draftRow.definition)
             .length
@@ -363,40 +469,78 @@ export function CardTemplatesAdmin({
         return
       }
     }
-    const res = await run(() => onLoadIntoDraft(row.id, publishedRow.id))
-    if (res) {
-      resetOrigin(origin, row.definition)
-      setViewMode('draft')
-      setViewSelection(CARD)
-      router.refresh()
-      toast.success(`Cargada la v${row.version} en el borrador`)
+    setBusy(true)
+    const expectedDraft = await expectedDraftSnapshot(force)
+    const res = await onLoadIntoDraft(row.id, publishedRow.id, expectedDraft)
+    setBusy(false)
+    if ('error' in res) {
+      await offerForceRetry(res.error, () => loadIntoDraft(row, true))
+      return
     }
+    resetOrigin(origin, row.definition)
+    setViewMode('draft')
+    setViewSelection(CARD)
+    router.refresh()
+    toast.success(`Cargada la v${row.version} en el borrador`)
+    setCrossTabAlert((prev) => ({ ...prev, [origin]: false }))
+    announceCrossTabChange(origin)
   }
 
-  async function discardDraftServer(row: CardTemplateVersionHistoryRow) {
+  async function discardDraftServer(
+    row: CardTemplateVersionHistoryRow,
+    force = false,
+  ) {
     if (!publishedRow) {
       return
     }
-    const lost = diffCardDefinition(
-      publishedRow.definition,
-      row.definition,
-    ).length
-    const message = `Vas a borrar el borrador (creado ${fmtDateTime(row.createdAt)} por ${row.createdBy?.fullName ?? 'alguien'}), con ${lost} campo${lost === 1 ? '' : 's'} distinto${lost === 1 ? '' : 's'} de la v${publishedRow.version ?? '—'} publicada.${editor?.hasUnsavedChanges ? ' También se pierden tus ediciones sin guardar en pantalla.' : ''} Esta acción no se puede deshacer.`
-    const ok = await confirm(message, {
-      title: 'Descartar borrador',
-      confirmLabel: 'Descartar borrador',
-    })
-    if (!ok) {
+    if (!force) {
+      const lost = diffCardDefinition(
+        publishedRow.definition,
+        row.definition,
+      ).length
+      const message = `Vas a borrar el borrador (creado ${fmtDateTime(row.createdAt)} por ${row.createdBy?.fullName ?? 'alguien'}), con ${lost} campo${lost === 1 ? '' : 's'} distinto${lost === 1 ? '' : 's'} de la v${publishedRow.version ?? '—'} publicada.${editor?.hasUnsavedChanges ? ' También se pierden tus ediciones sin guardar en pantalla.' : ''} Esta acción no se puede deshacer.`
+      const ok = await confirm(message, {
+        title: 'Descartar borrador',
+        confirmLabel: 'Descartar borrador',
+      })
+      if (!ok) {
+        return
+      }
+    }
+    setBusy(true)
+    const expectedDraft = await expectedDraftSnapshot(force)
+    const res = await onDiscardDraft(row.id, publishedRow.id, expectedDraft)
+    setBusy(false)
+    if ('error' in res) {
+      await offerForceRetry(res.error, () => discardDraftServer(row, true))
       return
     }
-    const res = await run(() => onDiscardDraft(row.id, publishedRow.id))
-    if (res) {
-      resetOrigin(origin, publishedRow.definition)
-      setViewMode('draft')
-      setViewSelection(CARD)
-      router.refresh()
-      toast.success('Borrador descartado')
+    resetOrigin(origin, publishedRow.definition)
+    setViewMode('draft')
+    setViewSelection(CARD)
+    router.refresh()
+    toast.success('Borrador descartado')
+    setCrossTabAlert((prev) => ({ ...prev, [origin]: false }))
+    announceCrossTabChange(origin)
+  }
+
+  // §7.c: "Recargar" del aviso temprano — pierde los cambios locales de ESE
+  // origen (con confirmación) y trae lo último del servidor. El reset del
+  // historial ocurre en el efecto que mira `history`, cuando el
+  // `router.refresh()` de acá ya trajo la foto nueva.
+  async function crossTabReload(source: ImportSource) {
+    if (editors[source]?.hasUnsavedChanges) {
+      const ok = await confirm(
+        `Vas a perder los cambios sin guardar de ${ORIGIN_LABEL[source]} en esta pestaña y traer lo último guardado por la otra.`,
+        { title: 'Recargar', confirmLabel: 'Recargar' },
+      )
+      if (!ok) {
+        return
+      }
     }
+    pendingReloadRef.current.add(source)
+    setCrossTabAlert((prev) => ({ ...prev, [source]: false }))
+    router.refresh()
   }
 
   // ── Mover / eliminar / duplicar — compartidas por el teclado (§6) Y por
@@ -850,7 +994,7 @@ export function CardTemplatesAdmin({
         errorCount={validation.errors.length}
         busy={busy}
         onBack={handleBack}
-        onSaveDraft={saveDraft}
+        onSaveDraft={() => saveDraft()}
         onOpenPublish={() => setPublishOpen(true)}
       />
 
@@ -859,6 +1003,35 @@ export function CardTemplatesAdmin({
         dirty={dirtyByOrigin}
         onChange={changeOrigin}
       />
+
+      {isEditing && crossTabAlert[origin] && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--color-copper)/40 bg-(--color-copper-soft) px-3 py-2.5 text-sm"
+        >
+          <p className="font-medium text-(--color-ink)">
+            Otra pestaña guardó el borrador de {ORIGIN_LABEL[origin]}. Tus
+            cambios siguen acá.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => crossTabReload(origin)}
+              className="btn btn-ghost btn-sm"
+            >
+              Recargar
+            </button>
+            <button
+              type="button"
+              onClick={() => saveDraft(true)}
+              disabled={!editor}
+              className="btn btn-secondary btn-sm disabled:opacity-40"
+            >
+              Guardar igual
+            </button>
+          </div>
+        </div>
+      )}
 
       {isEditing && draftRow && (
         <CardTemplateDraftNotice

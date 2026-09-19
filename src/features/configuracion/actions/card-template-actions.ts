@@ -2,13 +2,92 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { checkAdminOrOwner } from '@/features/auth/lib/auth'
+import { relativeTime } from '@/lib/dates'
 import { validateCardDefinition } from '@/features/cotizaciones/lib/card-template-validate'
+import { draftDigest } from '@/features/cotizaciones/lib/card-templates/draft-digest'
 import { CHINA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/china'
 import { USA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/usa'
 import { OFFICE_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/office'
 import type { QuoteCardDefinition } from '@/features/share/quote-card-definition'
-import type { ImportSource, Json } from '@/types/database'
+import type { Database, ImportSource, Json } from '@/types/database'
+
+/** La huella del borrador con la que una pestaña abrió el editor (decisión 4,
+ *  §7.c): el cliente la manda de vuelta al guardar/cargar/descartar para que
+ *  la action pueda detectar si OTRA pestaña ya cambió el borrador entre
+ *  medio — hoy la RPC pisa en silencio (actualiza "el" borrador que haya,
+ *  sin comparar nada). `id: null` es "no había borrador cuando abrí esta
+ *  pestaña"; `force: true` es "Guardar igual", pisar a propósito. */
+export interface ExpectedDraft {
+  id: string | null
+  digest: string | null
+  force?: boolean
+}
+
+const ORIGIN_LABEL: Record<ImportSource, string> = {
+  usa: 'USA',
+  china: 'China',
+  office: 'Oficina',
+}
+
+/**
+ * Compara el borrador vigente de un origen contra la huella con la que una
+ * pestaña abrió el editor. `undefined`/`force: true` no chequea nada — el
+ * llamador no la pasó (código viejo o test) o el admin ya confirmó pisar.
+ *
+ * Nunca atómico (queda una ventana de milisegundos entre esta lectura y la
+ * RPC): mismo criterio que el control de la publicada que ya existe más
+ * abajo — decisión 4(a) del plan, a propósito para no tocar la RPC.
+ */
+async function checkExpectedDraft(
+  supabase: SupabaseClient<Database>,
+  source: ImportSource,
+  expectedDraft: ExpectedDraft | undefined,
+): Promise<string | null> {
+  if (!expectedDraft || expectedDraft.force) {
+    return null
+  }
+
+  const { data: current, error } = await supabase
+    .from('quote_card_template_versions')
+    .select('id, definition, created_by, created_at')
+    .eq('import_source', source)
+    .eq('status', 'draft')
+    .maybeSingle<{
+      id: string
+      definition: unknown
+      created_by: string | null
+      created_at: string
+    }>()
+  if (error) {
+    return error.message
+  }
+
+  const currentId = current?.id ?? null
+  const currentDigest = current ? await draftDigest(current.definition) : null
+  if (
+    currentId === expectedDraft.id &&
+    currentDigest === expectedDraft.digest
+  ) {
+    return null
+  }
+
+  if (!current) {
+    return `El borrador de ${ORIGIN_LABEL[source]} ya no existe: otra pestaña lo publicó o lo descartó. Recargá la página antes de guardar.`
+  }
+
+  let actorName = 'alguien'
+  if (current.created_by) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('full_name')
+      .eq('id', current.created_by)
+      .maybeSingle<{ full_name: string }>()
+    actorName = profile?.full_name ?? 'alguien'
+  }
+  return `El borrador de ${ORIGIN_LABEL[source]} cambió desde que abriste esta pestaña (guardado por ${actorName} ${relativeTime(current.created_at)}).`
+}
 
 // ── Escritura de quote_card_template_versions, desde
 // /configuracion/cotizacion/plantillas — espejo mecánico de
@@ -53,6 +132,7 @@ export async function saveCardTemplateDraft(
   expectedPublishedId: string,
   label?: string,
   note?: string,
+  expectedDraft?: ExpectedDraft,
 ): Promise<{ error: string } | { ok: true; draftId: string }> {
   const denied = await checkAdminOrOwner()
   if (denied) {
@@ -80,6 +160,15 @@ export async function saveCardTemplateDraft(
       error:
         'La plantilla publicada de este origen cambió desde que abriste este borrador (puede haber sido otro admin, en otra pestaña). Recargá la página antes de guardar.',
     }
+  }
+
+  const draftConflict = await checkExpectedDraft(
+    supabase,
+    source,
+    expectedDraft,
+  )
+  if (draftConflict) {
+    return { error: draftConflict }
   }
 
   const { data: draftId, error } = await supabase.rpc(
@@ -137,6 +226,7 @@ export async function publishCardTemplateDraft(
 export async function loadCardTemplateVersionIntoDraft(
   targetVersionId: string,
   expectedPublishedId: string,
+  expectedDraft?: ExpectedDraft,
 ): Promise<{ error: string } | { ok: true; draftId: string }> {
   const denied = await checkAdminOrOwner()
   if (denied) {
@@ -183,6 +273,15 @@ export async function loadCardTemplateVersionIntoDraft(
     }
   }
 
+  const draftConflict = await checkExpectedDraft(
+    supabase,
+    source,
+    expectedDraft,
+  )
+  if (draftConflict) {
+    return { error: draftConflict }
+  }
+
   const { data: draftId, error } = await supabase.rpc(
     'quote_card_template_save_draft',
     {
@@ -203,6 +302,7 @@ export async function loadCardTemplateVersionIntoDraft(
 export async function discardCardTemplateDraft(
   draftId: string,
   expectedPublishedId: string,
+  expectedDraft?: ExpectedDraft,
 ): Promise<{ error: string } | { ok: true }> {
   const denied = await checkAdminOrOwner()
   if (denied) {
@@ -210,6 +310,37 @@ export async function discardCardTemplateDraft(
   }
 
   const supabase = await createClient()
+
+  // El chequeo de huella necesita el origen del borrador — lo lee de la
+  // misma fila que va a borrar. Si ya no es un borrador (otra pestaña lo
+  // publicó o descartó primero), la RPC de abajo lo rechaza igual
+  // ("Borrador no encontrado"), pero acá se puede dar el mensaje en
+  // español de la decisión 4 antes de intentarlo.
+  const { data: draftRow, error: readError } = await supabase
+    .from('quote_card_template_versions')
+    .select('import_source')
+    .eq('id', draftId)
+    .eq('status', 'draft')
+    .maybeSingle<{ import_source: ImportSource }>()
+  if (readError) {
+    return { error: readError.message }
+  }
+  if (draftRow) {
+    const draftConflict = await checkExpectedDraft(
+      supabase,
+      draftRow.import_source,
+      expectedDraft,
+    )
+    if (draftConflict) {
+      return { error: draftConflict }
+    }
+  } else if (expectedDraft && !expectedDraft.force) {
+    return {
+      error:
+        'Este borrador ya no existe: otra pestaña lo publicó o lo descartó. Recargá la página.',
+    }
+  }
+
   const { error } = await supabase.rpc('quote_card_template_discard_draft', {
     p_draft_id: draftId,
     p_expected_published_id: expectedPublishedId,
