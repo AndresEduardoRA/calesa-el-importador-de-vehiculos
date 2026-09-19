@@ -1153,7 +1153,7 @@ export function CardTemplatesAdmin({
         </div>
       )}
 
-      <div className="grid flex-1 grid-cols-1 gap-4 overflow-hidden lg:grid-cols-[1fr_320px]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden lg:grid-cols-[1fr_320px] lg:grid-rows-[minmax(0,1fr)]">
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto lg:overflow-visible">
           <CanvasToolbar
             referenceLabel={
@@ -1273,7 +1273,7 @@ export function CardTemplatesAdmin({
             />
           </div>
         </div>
-        <div className="hidden lg:block">
+        <div className="hidden min-h-0 lg:block lg:h-full lg:overflow-hidden">
           <Inspector
             definition={definition}
             context={context}
