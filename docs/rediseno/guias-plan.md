@@ -54,8 +54,24 @@ frente no cambia ni una cosa ni la otra. El riesgo está adentro del editor.
    que «guardar y publicar» en el alta no existe sin cambiar la action.
    **Resuelto**: no hay segmentado Borrador/Publicada — era un duplicado de
    estado del mockup. En su lugar:
-   - El botón primario del encabezado depende del estado: «Publicar» si la
-     guía es un borrador, «Guardar cambios» si ya está publicada.
+   - El botón primario del encabezado depende de `publicationStatus(article)`
+     (`web-articles-editor.ts`, §4.g):
+
+     | Estado         | Botón primario     | ¿Publica al confirmar?                      |
+     | -------------- | ------------------ | ------------------------------------------- |
+     | `nueva`        | «Guardar borrador» | No — todavía no hay id, no hay qué publicar |
+     | `borrador`     | «Publicar»         | Sí, el confirm del listado                  |
+     | `despublicada` | «Publicar»         | Sí, el confirm del listado                  |
+     | `publicada`    | «Guardar cambios»  | No                                          |
+
+     La fila `nueva` se corrigió después de construida: el commit 6 (abajo)
+     la dejaba en «Publicar» también, una etiqueta que mentía (guardaba un
+     borrador, no publicaba nada) y que un hint aparte trataba de explicar.
+     Corregido en un commit propio, antes de los casos no felices de §6: en
+     el alta el botón dice lo que de verdad hace y el hint se cae solo (ya no
+     hace falta explicar una discrepancia que no existe). Los otros tres
+     estados no cambiaron.
+
    - La sección «Publicación» del panel (§4.g) muestra el estado como chip
      de solo lectura, con «Despublicar» como enlace secundario debajo.
    - Misma action (`setWebArticlePublished`) y mismo confirm que el listado.
@@ -66,11 +82,8 @@ frente no cambia ni una cosa ni la otra. El riesgo está adentro del editor.
    no hay duplicado de estado, es navegación). El commit 6 (§8) construye
    esto: el botón primario deja de ser un «Guardar» estático (así lo tenía la
    fila «Encabezado» de §3.a y el bullet «Publicación» de §4.g) y pasa a
-   alternar Publicar/Guardar cambios; el panel pierde el botón
-   Publicar/Despublicar y gana el chip + el enlace Despublicar. Lo que esta
-   respuesta no fija —qué hace exactamente «Publicar» en el alta (todavía sin
-   id) o con cambios sin guardar— queda para que el commit 6 lo resuelva
-   (detalle en §4.g).
+   alternar según la tabla de arriba; el panel pierde el botón
+   Publicar/Despublicar y gana el chip + el enlace Despublicar.
 
 2. **¿Guardar sigue sacándote del editor?** Hoy, al guardar bien, revoca los
    `blob:` y navega a `returnTo ?? listado` (`article-form.tsx:116`,
@@ -615,19 +628,21 @@ ese archivo, así que la paridad es de papel (el mismo límite que
   «Borrador», `article-list.tsx:74-78`; el estado por defecto va sin color).
   Debajo, un enlace «Despublicar» (solo si `is_published`) que llama a
   `setWebArticlePublished(id, false)`, mismo confirm que el listado.
-  El botón **primario del encabezado** pasa a llamarse «Publicar» cuando
-  `!is_published` y «Guardar cambios» cuando `is_published`; en los dos casos
-  sigue siendo el `onSubmit` de siempre (`createWebArticle`/`updateWebArticle`,
-  frozen en §1 — esta decisión no le pide a la action nada nuevo). Queda
-  pendiente para el commit 6, no resuelto acá: si «Publicar» debe además
-  disparar `setWebArticlePublished` tras guardar (lo que exigiría que
-  `createWebArticle` devolviera el id, hoy no lo hace, §0 decisión 4) o si el
-  label es aspiracional y publicar de verdad sigue siendo una acción aparte
-  (el enlace del listado, o uno nuevo en el panel una vez que la guía ya
-  tiene id). Tras publicar o despublicar desde el enlace: `router.refresh()`.
-  Como el formulario no está sucio en ese momento, re-renderizar con props
-  nuevas sin remontar es seguro, y el chip, el texto del primario y el
-  bloqueo del slug salen de las props, no del estado local.
+  El botón **primario del encabezado** sigue la tabla de la decisión 1 (§0):
+  «Guardar borrador» en `nueva`, «Publicar» en `borrador`/`despublicada`,
+  «Guardar cambios» en `publicada`. En los cuatro casos sigue siendo el
+  `onSubmit` de siempre (`createWebArticle`/`updateWebArticle`, frozen en
+  §1 — esta decisión no le pide a la action nada nuevo): en el alta guarda
+  nomás (no hay id todavía para publicar, `createWebArticle` no lo devuelve,
+  §0 decisión 4); en `borrador`/`despublicada` guarda **y además** dispara
+  `setWebArticlePublished(id, true)` tras guardar bien, con el mismo confirm
+  que el listado, antes de tocar nada (si esa segunda llamada falla, el
+  contenido ya se guardó y el error se avisa en la banda de §6 en vez de
+  navegar y taparlo). Tras publicar o despublicar desde el enlace:
+  `router.refresh()`. Como el formulario no está sucio en ese momento,
+  re-renderizar con props nuevas sin remontar es seguro, y el chip, el texto
+  del primario y el bloqueo del slug salen de las props, no del estado
+  local.
 - **Estado del archivo**: Palabras (`countWords(bodyText)`), Lectura
   (`computeReadingMinutes(bodyText)`, «—» con 0 palabras: la función devuelve
   1 para un texto vacío, `web-articles-validation.ts:67-69`), Último cambio

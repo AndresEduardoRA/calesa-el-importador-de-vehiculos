@@ -38,17 +38,13 @@ interface EditorHeaderProps {
   onOpenSettings: () => void
 
   primaryLabel: string
-  /** Nota visible junto al primario (p. ej. en el alta, que no puede
-   * publicar de un solo paso todavía sin id) — nunca lo deshabilita: el
-   * primario es siempre el `onSubmit` de siempre y nunca deja de poder
-   * guardar (`guias-plan.md` §0, decisión 1). */
-  primaryHint: string | null
 }
 
 /**
  * Encabezado del editor a pantalla completa: ←, kicker/título/chip,
  * indicador de guardado, pestañas Escribir/Sitio, "Ajustes" (solo por debajo
- * de `lg`), «⋯» y el botón primario, que alterna Publicar/Guardar cambios
+ * de `lg`), «⋯» y el botón primario, que alterna «Guardar borrador» (alta) /
+ * «Publicar» (borrador o despublicada) / «Guardar cambios» (publicada)
  * (decisión 1, `guias-plan.md` §0 y §4.g).
  *
  * Dos filas por debajo de `sm`, una desde ahí (`guias-plan.md` §7): el
@@ -69,7 +65,6 @@ export function EditorHeader({
   onTabChange,
   onOpenSettings,
   primaryLabel,
-  primaryHint,
 }: EditorHeaderProps) {
   return (
     <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-(--color-line) bg-(--color-paper-soft) px-4 py-3">
@@ -145,12 +140,6 @@ export function EditorHeader({
           />
         )}
       </button>
-
-      {primaryHint && !saving && (
-        <span className="w-full text-xs text-(--color-ink-faint) sm:w-auto">
-          {primaryHint}
-        </span>
-      )}
     </header>
   )
 }

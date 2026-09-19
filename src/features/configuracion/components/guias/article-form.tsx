@@ -300,17 +300,19 @@ function ArticleFormFields({
   }
 
   // El primario es SIEMPRE el `onSubmit` de siempre (decisión 1,
-  // `guias-plan.md` §0): nunca deja de poder guardar. Cuando la guía todavía
-  // no está publicada, guardar ADEMÁS publica (con el mismo confirm que el
-  // listado) — pero solo en edición: el alta no tiene id todavía
-  // (`createWebArticle` no lo devuelve, §0 decisión 4), así que ahí
-  // «Publicar» guarda como borrador nomás (aspiracional, avisado con una
-  // nota) y se publica después, reabriendo la guía.
-  const primaryLabel = status === 'publicada' ? 'Guardar cambios' : 'Publicar'
-  const primaryHint =
-    status === 'publicada' || article != null
-      ? null
-      : 'Se guarda como borrador: publicála después, reabriéndola.'
+  // `guias-plan.md` §0): nunca deja de poder guardar. En el alta la
+  // etiqueta dice lo que de verdad pasa al confirmar: no hay id todavía
+  // (`createWebArticle` no lo devuelve, §0 decisión 4), así que ahí guardar
+  // SIEMPRE crea un borrador — «Guardar borrador», nunca «Publicar» (eso
+  // mentiría). Una vez que la guía existe, guardar ADEMÁS publica cuando
+  // todavía no está publicada (con el mismo confirm que el listado): ahí sí
+  // «Publicar».
+  const primaryLabel =
+    article == null
+      ? 'Guardar borrador'
+      : status === 'publicada'
+        ? 'Guardar cambios'
+        : 'Publicar'
 
   async function handleLeave() {
     if (dirty) {
@@ -526,7 +528,6 @@ function ArticleFormFields({
           onTabChange={setTab}
           onOpenSettings={() => setSettingsOpen(true)}
           primaryLabel={primaryLabel}
-          primaryHint={primaryHint}
         />
 
         {error && (
