@@ -115,6 +115,75 @@ export function isExchangeModeForSource(
   return (EXCHANGE_MODES_BY_SOURCE[source] as readonly string[]).includes(value)
 }
 
+// ── Modo de cambio → tasa + etiqueta ────────────────────────────────────────
+
+/** Las dos tasas de origen que un modo resuelve entre sí. El nombre de la
+ * segunda es `parallel`, no `blue`, para coincidir con `RateBasis`
+ * (`share/lib/quote-appraisal-amounts.ts`) — mismo concepto, dos vocabularios
+ * que ya convivían en la app (`blue_dollar` en `quotes`/los wizards,
+ * `parallel` en la tabla de montos del avalúo). */
+export interface ExchangeRatePair<T = number> {
+  official: T
+  parallel: T
+}
+
+export interface ResolvedExchangeRate<T = number> {
+  /** La tasa (o el monto ya expresado en esa base) que corresponde a este modo. */
+  rate: T
+  /** Cuál de las dos tasas de `ExchangeRatePair` se usó. */
+  basis: 'official' | 'parallel'
+  /** Etiqueta canónica de la tasa resuelta; `null` en `'both'`, que muestra
+   * oficial y paralelo aparte y no tiene una etiqueta "primaria" única.
+   * Variantes cortas ("Uni"/"Par") o con sufijo ("(Bs)") se componen en el
+   * caller a partir de ésta — no viven acá para no multiplicar abreviaturas. */
+  label: string | null
+  /** Cómo se llama el campo "paralelo" bajo este modo. Sólo cambia en
+   * `'unified'` (declara un solo dólar y lo llama "Unificado"); en los otros
+   * tres modos el campo paralelo sigue llamándose "Paralelo" aunque el modo
+   * no sea `'blue'` — es el nombre del INPUT, no la etiqueta del total. */
+  parallelFieldLabel: string
+}
+
+/**
+ * Única tabla de la que salen tasa y etiqueta por modo — antes repartida en
+ * ~15 ternarios (`exchangeMode === 'official' ? … : …`) por toda la app,
+ * ninguno exhaustivo: agregar un modo no los hacía fallar en compilación,
+ * sólo caían todos al `else` en silencio. El `satisfies` fuerza lo contrario
+ * acá: falta una clave de `ExchangeMode` y esto no compila.
+ */
+const EXCHANGE_MODE_RATE_INFO = {
+  official: {
+    basis: 'official',
+    label: 'Oficial',
+    parallelFieldLabel: 'Paralelo',
+  },
+  blue: {
+    basis: 'parallel',
+    label: 'Paralelo',
+    parallelFieldLabel: 'Paralelo',
+  },
+  unified: {
+    basis: 'parallel',
+    label: 'Unificado',
+    parallelFieldLabel: 'Unificado',
+  },
+  both: { basis: 'parallel', label: null, parallelFieldLabel: 'Paralelo' },
+} satisfies Record<ExchangeMode, Omit<ResolvedExchangeRate, 'rate'>>
+
+/**
+ * Resuelve la tasa + etiqueta primaria de `mode`. Genérico en `T` para poder
+ * resolver entre montos nullable ya calculados (`computed_total_usd` /
+ * `computed_total_usd_blue`, ambos `number | null`) y no sólo entre tasas
+ * crudas — el mecanismo de selección es el mismo en los dos casos.
+ */
+export function rateForMode<T = number>(
+  mode: ExchangeMode,
+  rates: ExchangeRatePair<T>,
+): ResolvedExchangeRate<T> {
+  const info = EXCHANGE_MODE_RATE_INFO[mode]
+  return { ...info, rate: rates[info.basis] }
+}
+
 /** De qué origen es cada clave `quote_exchange_mode_*` — para validar contra
  * `EXCHANGE_MODES_BY_SOURCE` sin repetir el `_usa`/`_china`/`_office` a mano. */
 const EXCHANGE_MODE_KEY_SOURCE: Partial<Record<QuoteSettingKey, ImportSource>> =

@@ -2,6 +2,7 @@ import type {
   CardContext,
   QuoteCardDefinition,
 } from '@/features/share/quote-card-definition'
+import type { ShareExchangeMode } from '@/features/share/types'
 
 // ─────────────────────────────────────────────────────────────────────────
 // TIPOS DE DATOS de la tarjeta exportable (CRUD completo: edita / agrega /
@@ -71,7 +72,7 @@ export type QuoteExportData = {
    */
   totalBobOfficial?: number | undefined
   /** Controla qué filas de total se muestran. Default: 'both' (paralelo + BOB). */
-  exchangeMode?: 'official' | 'blue' | 'unified' | 'both' | undefined
+  exchangeMode?: ShareExchangeMode | undefined
   /** Override explícito de si se muestra el total en bolivianos. Si se omite, se deriva de exchangeMode. */
   showBob?: boolean | undefined
   /** Nota junto al total */

@@ -10,6 +10,7 @@ import { updateQuoteSetting } from '@/features/configuracion/actions/settings-ac
 import {
   defaultExchangeModeForSource,
   defaultShowBobForSource,
+  rateForMode,
 } from '@/features/configuracion/lib/quote-settings'
 import {
   exchangeModeOptions,
@@ -161,13 +162,10 @@ export function QuoteModeDefaultModal({
             Aplicar también a esta cotización
             <span className="block text-xs text-(--color-ink-faint)">
               Si lo desmarcas, la cotización abierta se queda en{' '}
-              {currentMode === 'official'
-                ? 'oficial'
-                : currentMode === 'blue'
-                  ? 'paralelo'
-                  : currentMode === 'unified'
-                    ? 'unificado'
-                    : 'oficial y paralelo'}
+              {(
+                rateForMode(currentMode, { official: 0, parallel: 0 }).label ??
+                'oficial y paralelo'
+              ).toLowerCase()}
               , {currentShowBob ? 'con' : 'sin'} bolivianos.
             </span>
           </span>

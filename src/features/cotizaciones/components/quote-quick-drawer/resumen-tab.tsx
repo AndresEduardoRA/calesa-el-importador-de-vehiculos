@@ -8,6 +8,7 @@ import { VehiclePhaseLine } from '@/features/logistica/components/shared/vehicle
 import { useVehiclePhases } from '@/features/logistica/hooks/use-vehicle-phases'
 import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import type { QuoteAppraisalData } from '@/features/share/lib/quote-appraisal'
+import { rateForMode } from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 
 /**
@@ -162,11 +163,10 @@ export function ResumenTab({
           />
         )}
         <Stat
-          label={
-            resolvedExchangeMode === 'unified'
-              ? 'Dólar unificado'
-              : 'Dólar paralelo'
-          }
+          label={`Dólar ${rateForMode(resolvedExchangeMode, {
+            official: appraisal.officialDollar,
+            parallel: appraisal.blueDollar,
+          }).parallelFieldLabel.toLowerCase()}`}
           value={appraisal.blueDollar.toFixed(2)}
         />
       </div>

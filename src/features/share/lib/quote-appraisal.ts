@@ -4,6 +4,7 @@
 // dependencias de cotizaciones.
 
 import type { AppraisalAmounts } from './quote-appraisal-amounts'
+import type { ShareExchangeMode } from '@/features/share/types'
 
 export type AppraisalLineItem = {
   label: string
@@ -68,7 +69,7 @@ export type QuoteAppraisalData = {
   officialDollar: number
   blueDollar: number
   unifiedDollar: number | null
-  exchangeMode: 'official' | 'blue' | 'unified' | 'both'
+  exchangeMode: ShareExchangeMode
 
   sections: AppraisalSection[]
 

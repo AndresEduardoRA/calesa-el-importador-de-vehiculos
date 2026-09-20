@@ -46,6 +46,7 @@ import {
   quoteRates,
   type UsaFormulaParams,
 } from '@/features/configuracion/lib/quote-formula'
+import { rateForMode } from '@/features/configuracion/lib/quote-settings'
 
 import {
   useAdvancedConfig,
@@ -175,6 +176,12 @@ export function UsaQuote({
   // En live: cotización siempre en paralelo (blue) y sin bolivianos.
   const effExchangeMode: ExchangeMode = live ? 'blue' : exchangeMode
   const effShowBob = live ? false : showBob
+  // Nombre del campo "paralelo" bajo este modo — sólo 'unified' lo relabela
+  // ("Unificado"), ver `rateForMode`.
+  const blueFieldWord = rateForMode(effExchangeMode, {
+    official: rates.official_dollar,
+    parallel: rates.blue_dollar,
+  }).parallelFieldLabel.toLowerCase()
 
   const [state, setState] = useState<WizardState>(() => ({
     ...initState(formula, rates),
@@ -787,13 +794,9 @@ export function UsaQuote({
                 />
                 <XCell
                   label={
-                    effExchangeMode === 'unified'
-                      ? live
-                        ? 'Dólar unificado'
-                        : 'Dólar unificado (Bs)'
-                      : live
-                        ? 'Dólar paralelo'
-                        : 'Dólar paralelo (Bs)'
+                    live
+                      ? `Dólar ${blueFieldWord}`
+                      : `Dólar ${blueFieldWord} (Bs)`
                   }
                   value={state.blue_dollar}
                   onChange={(v) => update({ blue_dollar: v })}
@@ -803,10 +806,7 @@ export function UsaQuote({
                   color="yellow"
                   defaultSetting={{
                     key: 'quote_blue_dollar',
-                    label:
-                      effExchangeMode === 'unified'
-                        ? 'Dólar unificado'
-                        : 'Dólar paralelo',
+                    label: `Dólar ${blueFieldWord}`,
                   }}
                 />
               </div>

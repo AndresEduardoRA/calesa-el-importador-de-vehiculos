@@ -1,3 +1,5 @@
+import type { ShareExchangeMode } from '@/features/share/types'
+
 /**
  * Forma mínima y neutral de una cotización que necesita la capa de compartir
  * (texto, imagen y social art). Es un subconjunto estructural: el dominio
@@ -11,7 +13,7 @@ export type ShareableQuote = {
   title: string | null
   created_at: string
   reference_url: string | null
-  exchange_mode: 'official' | 'blue' | 'unified' | 'both' | null
+  exchange_mode: ShareExchangeMode | null
   computed_total_usd: number | null
   computed_total_usd_blue: number | null
   creator: { handle: string | null; full_name: string } | null

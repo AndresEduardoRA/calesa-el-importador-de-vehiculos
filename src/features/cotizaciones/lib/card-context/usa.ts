@@ -1,4 +1,5 @@
 import type { QuoteBuildParams } from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
+import { rateForMode } from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import { formatAdvisorName } from '@/features/cotizaciones/utils'
 
@@ -47,7 +48,6 @@ export function buildUsaCardContext(p: QuoteBuildParams): UsaCardContext {
   const showDoc = p.vehicleType === 'auto' || p.vehicleType === 'hybrid'
   const showHybrid = p.vehicleType === 'hybrid'
   const mode = p.exchangeMode ?? 'both'
-  const showOfficial = mode === 'official'
 
   return {
     date: p.date,
@@ -76,9 +76,10 @@ export function buildUsaCardContext(p: QuoteBuildParams): UsaCardContext {
       p.computed_tax_iva,
     blue_dollar: p.blue_dollar,
     official_dollar: p.official_dollar,
-    total_usd_display: showOfficial
-      ? (p.computed_total_usd ?? p.computed_total_usd_blue)
-      : p.computed_total_usd_blue,
+    total_usd_display: rateForMode(mode, {
+      official: p.computed_total_usd ?? p.computed_total_usd_blue,
+      parallel: p.computed_total_usd_blue,
+    }).rate,
     total_bob: p.computed_total_bob,
     show_bob: p.showBob ?? mode === 'both',
     hide_currency: p.hideCurrency ?? false,

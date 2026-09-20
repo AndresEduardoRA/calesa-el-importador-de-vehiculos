@@ -13,6 +13,7 @@ import {
   issueInvoice,
   voidInvoice,
 } from '@/features/cotizaciones/invoice-actions'
+import { rateForMode } from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 
 /**
@@ -217,11 +218,14 @@ function IssueModal({
   // El total y el tipo de cambio dependen del modo con el que se cotizó: en
   // paralelo (o «ambos», que muestra el paralelo primero) manda el blue; en
   // oficial, el oficial. Es prellenado, no imposición: todo es editable.
-  const usaOficial = resolvedExchangeMode === 'official'
-  const totalUsd = usaOficial
-    ? (quote.computed_total_usd ?? 0)
-    : (quote.computed_total_usd_blue ?? quote.computed_total_usd ?? 0)
-  const tc = usaOficial ? quote.official_dollar : quote.blue_dollar
+  const totalUsd = rateForMode(resolvedExchangeMode, {
+    official: quote.computed_total_usd ?? 0,
+    parallel: quote.computed_total_usd_blue ?? quote.computed_total_usd ?? 0,
+  }).rate
+  const tc = rateForMode(resolvedExchangeMode, {
+    official: quote.official_dollar,
+    parallel: quote.blue_dollar,
+  }).rate
 
   const [issuedAt, setIssuedAt] = useState<Date | null>(() =>
     parseDateOnly(boliviaToday()),

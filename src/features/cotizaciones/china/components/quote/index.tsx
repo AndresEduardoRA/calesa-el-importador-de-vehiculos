@@ -37,6 +37,7 @@ import {
   resolveDepreciationTable,
 } from '@/features/cotizaciones/depreciation'
 import type { ChinaFormulaParams } from '@/features/configuracion/lib/quote-formula'
+import { rateForMode } from '@/features/configuracion/lib/quote-settings'
 import type { DepreciationScope } from '@/features/configuracion/types'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 import {
@@ -155,6 +156,13 @@ export function ChinaQuote({
     showBob: effShowBob,
     editQuoteId,
   })
+
+  // Nombre del campo "paralelo" bajo este modo — sólo 'unified' lo relabela
+  // ("Unificado"), ver `rateForMode`.
+  const blueFieldWord = rateForMode(effExchangeMode, {
+    official: state.official_dollar,
+    parallel: state.blue_dollar,
+  }).parallelFieldLabel.toLowerCase()
 
   const [showPreview, setShowPreview] = useState(false)
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
@@ -438,13 +446,9 @@ export function ChinaQuote({
                 />
                 <XCell
                   label={
-                    effExchangeMode === 'unified'
-                      ? live
-                        ? 'Dólar unificado'
-                        : 'Dólar unificado (Bs)'
-                      : live
-                        ? 'Dólar paralelo'
-                        : 'Dólar paralelo (Bs)'
+                    live
+                      ? `Dólar ${blueFieldWord}`
+                      : `Dólar ${blueFieldWord} (Bs)`
                   }
                   value={state.blue_dollar}
                   onChange={(v) => update({ blue_dollar: v })}
@@ -454,10 +458,7 @@ export function ChinaQuote({
                   color="yellow"
                   defaultSetting={{
                     key: 'quote_blue_dollar',
-                    label:
-                      effExchangeMode === 'unified'
-                        ? 'Dólar unificado'
-                        : 'Dólar paralelo',
+                    label: `Dólar ${blueFieldWord}`,
                   }}
                 />
               </div>

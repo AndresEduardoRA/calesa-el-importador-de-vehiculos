@@ -39,6 +39,7 @@ import { usePublishedCardTemplate } from '@/features/cotizaciones/hooks/use-reso
 import type { CardContext } from '@/features/share/quote-card-definition'
 import { useOfficeQuote } from '@/features/cotizaciones/office/hooks/use-office-quote'
 import { getDeliveredQuoteForOfficeVehicle } from '@/features/cotizaciones/office/actions'
+import { rateForMode } from '@/features/configuracion/lib/quote-settings'
 import type { AppSettings, OfficeVehicle } from '@/types/database'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { OfficePrefill } from '@/features/cotizaciones/office/types'
@@ -125,6 +126,13 @@ export function OfficeQuote({
     showBob: effShowBob,
     editQuoteId,
   })
+
+  // Nombre del campo "paralelo" bajo este modo — sólo 'unified' lo relabela
+  // ("Unificado"), ver `rateForMode`.
+  const blueFieldWord = rateForMode(effExchangeMode, {
+    official: state.official_dollar,
+    parallel: state.blue_dollar,
+  }).parallelFieldLabel.toLowerCase()
 
   const [showPreview, setShowPreview] = useState(false)
   const [clientOpen, setClientOpen] = useState(false)
@@ -254,13 +262,9 @@ export function OfficeQuote({
                 />
                 <XCell
                   label={
-                    effExchangeMode === 'unified'
-                      ? live
-                        ? 'Dólar unificado'
-                        : 'Dólar unificado (Bs)'
-                      : live
-                        ? 'Dólar paralelo'
-                        : 'Dólar paralelo (Bs)'
+                    live
+                      ? `Dólar ${blueFieldWord}`
+                      : `Dólar ${blueFieldWord} (Bs)`
                   }
                   value={state.blue_dollar}
                   onChange={(v) => update({ blue_dollar: v })}
@@ -270,10 +274,7 @@ export function OfficeQuote({
                   color="yellow"
                   defaultSetting={{
                     key: 'quote_blue_dollar',
-                    label:
-                      effExchangeMode === 'unified'
-                        ? 'Dólar unificado'
-                        : 'Dólar paralelo',
+                    label: `Dólar ${blueFieldWord}`,
                   }}
                 />
               </div>

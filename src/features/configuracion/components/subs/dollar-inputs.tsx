@@ -6,7 +6,10 @@ import { toast } from 'sonner'
 import { updateDollarRates } from '@/features/configuracion/actions/settings-actions'
 import { formatGapPercent } from '@/features/configuracion/lib/rate-card-image'
 import { RateCardShareView } from '@/features/configuracion/components/subs/rate-card-share-view'
-import type { ExchangeMode } from '@/features/configuracion/lib/quote-settings'
+import {
+  rateForMode,
+  type ExchangeMode,
+} from '@/features/configuracion/lib/quote-settings'
 
 /**
  * `panel`: widget lateral (el original). `hero`: elemento principal de una
@@ -90,8 +93,10 @@ export function DollarInputs({
   const [done, setDone] = useState(false)
   const [view, setView] = useState<'edit' | 'share'>('edit')
 
-  const blueLabel =
-    exchangeMode === 'unified' ? 'Dólar unificado' : 'Dólar paralelo'
+  const blueLabel = `Dólar ${rateForMode(exchangeMode, {
+    official: Number(official),
+    parallel: Number(blue),
+  }).parallelFieldLabel.toLowerCase()}`
 
   const hero = scale === 'hero'
 

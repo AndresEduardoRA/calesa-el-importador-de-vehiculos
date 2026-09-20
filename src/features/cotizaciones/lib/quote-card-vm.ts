@@ -4,6 +4,7 @@ import {
 } from '@/features/cotizaciones/constants'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
 import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
+import { rateForMode } from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import type { UserRole } from '@/types/database'
@@ -109,23 +110,11 @@ function resolvePrimaryPrice(
   resolvedExchangeMode: ExchangeMode,
 ): { amountUsd: number; label: string | null; amountBob: number | null } {
   const amountBob = quote.show_bob ? (quote.computed_total_bob ?? 0) : null
-  if (resolvedExchangeMode === 'official') {
-    return {
-      amountUsd: resolveOfficialTotalUsd(quote),
-      label: 'Oficial',
-      amountBob,
-    }
-  }
-  return {
-    amountUsd: quote.computed_total_usd_blue ?? 0,
-    label:
-      resolvedExchangeMode === 'blue'
-        ? 'Paralelo'
-        : resolvedExchangeMode === 'unified'
-          ? 'Unificado'
-          : null,
-    amountBob,
-  }
+  const resolved = rateForMode(resolvedExchangeMode, {
+    official: resolveOfficialTotalUsd(quote),
+    parallel: quote.computed_total_usd_blue ?? 0,
+  })
+  return { amountUsd: resolved.rate, label: resolved.label, amountBob }
 }
 
 /**

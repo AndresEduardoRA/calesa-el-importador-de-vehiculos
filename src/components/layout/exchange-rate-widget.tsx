@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic'
 import { Loader2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import type { ExchangeRates } from '@/features/configuracion/queries/exchange-rates'
+import { rateForMode } from '@/features/configuracion/lib/quote-settings'
 import { fmtDateTime, relativeTime } from '@/lib/dates'
 
 /** Bs por dólar: dos decimales siempre, para que el ancho no baile al guardar. */
@@ -90,7 +91,13 @@ export function ExchangeRateWidget({
   const ratesRelative =
     mounted && rates.ratesUpdatedAt ? relativeTime(rates.ratesUpdatedAt) : null
 
-  const blueAbbrev = rates.mode === 'unified' ? 'Uni' : 'Par'
+  const blueAbbrev =
+    rateForMode(rates.mode, {
+      official: rates.official,
+      parallel: rates.blue,
+    }).parallelFieldLabel === 'Unificado'
+      ? 'Uni'
+      : 'Par'
 
   const values = (
     <>

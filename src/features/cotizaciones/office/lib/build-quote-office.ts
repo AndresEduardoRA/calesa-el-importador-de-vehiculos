@@ -1,5 +1,6 @@
 import type { QuoteKind, TablesInsert } from '@/types/database'
 import type { QuoteRates } from '@/features/configuracion/lib/quote-formula'
+import { rateForMode } from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 
 /**
@@ -138,7 +139,10 @@ export function officeDisplayRate(
   exchangeMode: ExchangeMode | null | undefined,
   i: Pick<OfficeInputs, 'blue_dollar' | 'official_dollar'>,
 ): number {
-  return exchangeMode === 'official' ? i.official_dollar : i.blue_dollar
+  return rateForMode(exchangeMode ?? 'blue', {
+    official: i.official_dollar,
+    parallel: i.blue_dollar,
+  }).rate
 }
 
 /** El total en Bs que se MUESTRA, al TC elegido. Ver `officeDisplayRate`. */
