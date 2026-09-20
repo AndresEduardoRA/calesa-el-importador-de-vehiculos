@@ -11,6 +11,7 @@ import type {
   ExchangeMode,
   QuoteWithLinks,
 } from '@/features/cotizaciones/types'
+import type { QuoteExchangeLabels } from '@/features/configuracion/lib/quote-settings'
 
 /**
  * Arma el `QuoteBuildParams` compartido: lo consume tanto
@@ -22,6 +23,7 @@ function toQuoteBuildParams(
   quote: QuoteWithLinks,
   exchangeMode?: ExchangeMode,
   advisorName?: string | null,
+  exchangeLabels?: QuoteExchangeLabels,
 ): QuoteBuildParams {
   const snap = quote.constants_snapshot
   const vehicleType =
@@ -65,6 +67,7 @@ function toQuoteBuildParams(
     computed_total_usd: quote.computed_total_usd ?? 0,
     computed_total_unified: quote.computed_total_unified ?? 0,
     exchangeMode: exchangeMode ?? quote.exchange_mode ?? 'both',
+    ...(exchangeLabels ? { exchangeLabels } : {}),
     showBob: quote.show_bob,
     garantiaValue: quote.participation_guarantee ?? 0,
     showParticipationGuarantee: quote.show_participation_guarantee ?? true,
@@ -76,9 +79,10 @@ export function buildExportData(
   quote: QuoteWithLinks,
   exchangeMode?: ExchangeMode,
   advisorName?: string | null,
+  exchangeLabels?: QuoteExchangeLabels,
 ): QuoteExportData {
   return buildQuoteExportData(
-    toQuoteBuildParams(quote, exchangeMode, advisorName),
+    toQuoteBuildParams(quote, exchangeMode, advisorName, exchangeLabels),
   )
 }
 
@@ -87,8 +91,9 @@ export function buildUsaCardContextFromQuote(
   quote: QuoteWithLinks,
   exchangeMode?: ExchangeMode,
   advisorName?: string | null,
+  exchangeLabels?: QuoteExchangeLabels,
 ): UsaCardContext {
   return buildUsaCardContext(
-    toQuoteBuildParams(quote, exchangeMode, advisorName),
+    toQuoteBuildParams(quote, exchangeMode, advisorName, exchangeLabels),
   )
 }

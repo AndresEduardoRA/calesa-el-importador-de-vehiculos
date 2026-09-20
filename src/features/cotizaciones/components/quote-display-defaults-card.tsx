@@ -9,6 +9,7 @@ import { updateQuoteSetting } from '@/features/configuracion/actions/settings-ac
 import {
   defaultExchangeModeForSource,
   defaultShowBobForSource,
+  quoteExchangeLabels,
 } from '@/features/configuracion/lib/quote-settings'
 import {
   exchangeModeOptions,
@@ -38,6 +39,7 @@ export function QuoteDisplayDefaultsCard({
 }: {
   settings: AppSettings
 }) {
+  const labels = quoteExchangeLabels(settings)
   return (
     <Card className="p-6">
       <h2 className="mb-1 text-sm font-semibold">
@@ -50,7 +52,12 @@ export function QuoteDisplayDefaultsCard({
       </p>
       <div className="grid gap-4 sm:grid-cols-3">
         {SOURCES.map((source) => (
-          <SourceBlock key={source} source={source} settings={settings} />
+          <SourceBlock
+            key={source}
+            source={source}
+            settings={settings}
+            labels={labels}
+          />
         ))}
       </div>
     </Card>
@@ -60,9 +67,11 @@ export function QuoteDisplayDefaultsCard({
 function SourceBlock({
   source,
   settings,
+  labels,
 }: {
   source: ImportSource
   settings: AppSettings
+  labels: ReturnType<typeof quoteExchangeLabels>
 }) {
   const router = useRouter()
   const [mode, setMode] = useState<ExchangeMode>(
@@ -121,7 +130,7 @@ function SourceBlock({
         <SegmentedControl
           ariaLabel={`Tipo de cambio por defecto — ${IMPORT_SOURCE_LABEL[source] ?? source}`}
           size="sm"
-          options={exchangeModeOptions(source)}
+          options={exchangeModeOptions(source, labels)}
           value={mode}
           onChange={(v) => saveMode(v as ExchangeMode)}
           disabled={saving}

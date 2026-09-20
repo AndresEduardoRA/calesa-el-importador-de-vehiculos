@@ -4,7 +4,11 @@ import {
 } from '@/features/cotizaciones/constants'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
 import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
-import { rateForMode } from '@/features/configuracion/lib/quote-settings'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  rateForMode,
+  type QuoteExchangeLabels,
+} from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import type { UserRole } from '@/types/database'
@@ -108,12 +112,17 @@ function resolveOfficialTotalUsd(quote: QuoteDetail): number {
 function resolvePrimaryPrice(
   quote: QuoteDetail,
   resolvedExchangeMode: ExchangeMode,
+  labels: QuoteExchangeLabels,
 ): { amountUsd: number; label: string | null; amountBob: number | null } {
   const amountBob = quote.show_bob ? (quote.computed_total_bob ?? 0) : null
-  const resolved = rateForMode(resolvedExchangeMode, {
-    official: resolveOfficialTotalUsd(quote),
-    parallel: quote.computed_total_usd_blue ?? 0,
-  })
+  const resolved = rateForMode(
+    resolvedExchangeMode,
+    {
+      official: resolveOfficialTotalUsd(quote),
+      parallel: quote.computed_total_usd_blue ?? 0,
+    },
+    labels,
+  )
   return { amountUsd: resolved.rate, label: resolved.label, amountBob }
 }
 
@@ -197,6 +206,8 @@ export interface QuoteCardVmContext {
   /** Ya resuelto por el caller (`quote.exchange_mode ?? default de la app`),
    * mismo nombre que ya usa `quote-quick-drawer-footer.tsx:53`. */
   resolvedExchangeMode: ExchangeMode
+  /** Nombres vigentes: no son un hecho histórico de la cotización. */
+  exchangeLabels?: QuoteExchangeLabels | undefined
   /** Depende de `favIds`, no es derivable de `QuoteDetail`. */
   isFav: boolean
   /** Depende del visited-store de toda la lista, no de esta fila sola. */
@@ -326,7 +337,11 @@ export function toQuoteCardVM(
     },
     price: {
       kind: sumBaseCosts(quote) === 0 ? 'no_cost' : 'priced',
-      primary: resolvePrimaryPrice(quote, ctx.resolvedExchangeMode),
+      primary: resolvePrimaryPrice(
+        quote,
+        ctx.resolvedExchangeMode,
+        ctx.exchangeLabels ?? FALLBACK_QUOTE_EXCHANGE_LABELS,
+      ),
       official,
       parallel,
       spreadPercent: computeSpreadPercent(

@@ -1,4 +1,8 @@
-import { rateForMode } from '@/features/configuracion/lib/quote-settings'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  rateForMode,
+  type QuoteExchangeLabels,
+} from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
 import { snapNum } from '@/features/cotizaciones/list/components/quote-item/utils'
@@ -83,6 +87,7 @@ export function buildChinaCardContext(params: {
   asesor: string
   snapshot: Record<string, unknown> | null
   exchangeMode?: ExchangeMode
+  exchangeLabels?: QuoteExchangeLabels
   showBob?: boolean
   hideCurrency?: boolean
 }): ChinaCardContext {
@@ -96,10 +101,14 @@ export function buildChinaCardContext(params: {
     ...snapshotNumberFields(s),
     total_usd: snapNum(s, 'total_usd'),
     total_bob: snapNum(s, 'total_bob'),
-    total_usd_display: rateForMode(mode, {
-      official: chinaNominalTotalUsd(s),
-      parallel: snapNum(s, 'total_usd'),
-    }).rate,
+    total_usd_display: rateForMode(
+      mode,
+      {
+        official: chinaNominalTotalUsd(s),
+        parallel: snapNum(s, 'total_usd'),
+      },
+      params.exchangeLabels ?? FALLBACK_QUOTE_EXCHANGE_LABELS,
+    ).rate,
     show_bob: params.showBob ?? true,
     hide_currency: params.hideCurrency ?? false,
     exchange_mode: mode,

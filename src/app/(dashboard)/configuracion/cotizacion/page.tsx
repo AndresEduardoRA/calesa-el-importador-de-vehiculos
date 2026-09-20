@@ -4,6 +4,7 @@ import { BackLink } from '@/components/ui/back-link'
 import { PageHeader, Card } from '@/components/ui/ui'
 import { FormulasAdmin } from '@/features/cotizaciones/components/formulas'
 import { QuoteDisplayDefaultsCard } from '@/features/cotizaciones/components/quote-display-defaults-card'
+import { QuoteExchangeLabelsCard } from '@/features/cotizaciones/components/quote-exchange-labels-card'
 import {
   saveFormulaDraft,
   publishFormulaDraft,
@@ -11,6 +12,7 @@ import {
   discardFormulaDraft,
 } from '@/features/configuracion/actions/formula-actions'
 import { quoteRates } from '@/features/configuracion/lib/quote-formula'
+import { quoteExchangeLabels } from '@/features/configuracion/lib/quote-settings'
 import { getCotizacionConfigData } from '@/features/configuracion/queries/cotizacion-config'
 import { canSeeQuoteFormulas } from '@/features/configuracion/queries/quote-formula-visibility'
 
@@ -86,7 +88,12 @@ export default async function CotizacionConfigPage() {
         />
       )}
 
-      {settings && <QuoteDisplayDefaultsCard settings={settings} />}
+      {settings && (
+        <>
+          <QuoteExchangeLabelsCard labels={quoteExchangeLabels(settings)} />
+          <QuoteDisplayDefaultsCard settings={settings} />
+        </>
+      )}
 
       <Card className="p-6">
         {canSeeFormulas ? (

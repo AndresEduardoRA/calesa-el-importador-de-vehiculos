@@ -1,5 +1,8 @@
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
-import { rateForMode } from '@/features/configuracion/lib/quote-settings'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  rateForMode,
+} from '@/features/configuracion/lib/quote-settings'
 import { officeDisplayRate } from '@/features/cotizaciones/office/lib/build-quote-office'
 import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
 import { snapNum } from '@/features/cotizaciones/list/components/quote-item/utils'
@@ -458,10 +461,14 @@ function buildOfficeAmounts(
 ): AppraisalAmounts {
   const totalUsd = quote.computed_total_usd ?? 0
   const discount = quote.discount_usd ?? 0
-  const rateBasis: RateBasis = rateForMode(opts.exchangeMode, {
-    official: quote.official_dollar,
-    parallel: quote.blue_dollar,
-  }).basis
+  const rateBasis: RateBasis = rateForMode(
+    opts.exchangeMode,
+    {
+      official: quote.official_dollar,
+      parallel: quote.blue_dollar,
+    },
+    FALLBACK_QUOTE_EXCHANGE_LABELS,
+  ).basis
 
   const items: AppraisalAmountLine[] = [
     { label: 'Precio acordado', amountUsd: quote.fob_or_msrp },

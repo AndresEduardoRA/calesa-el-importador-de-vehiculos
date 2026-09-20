@@ -50,7 +50,12 @@ function renderContent(
 ): ReactNode {
   switch (content.kind) {
     case 'text':
-      return interpolateText(content.text, definition, context, hideCurrency)
+      return interpolateText(
+        resolveExchangeLabelText(content.text, context),
+        definition,
+        context,
+        hideCurrency,
+      )
     case 'value': {
       const v = context[content.variable]
       return typeof v === 'number'
@@ -62,6 +67,43 @@ function renderContent(
     case 'blank':
       return null
   }
+}
+
+/**
+ * Las plantillas existentes ya guardadas tenían "Paralelo"/"Oficial" como
+ * texto literal. Las etiquetas son copy de presentación, no parte de la
+ * versión de la plantilla ni de una cotización, así que se resuelven acá al
+ * renderizar: una reexportación de una tarjeta vieja usa el nombre actual sin
+ * mutar ni publicar otra versión de su plantilla.
+ *
+ * Se reemplaza también dentro de frases (p. ej. `TOTAL BOLIVIANOS
+ * (PARALELO)`), pero sólo con las tres variantes de mayúsculas que traen las
+ * semillas. Texto ajeno no se toca.
+ */
+function resolveExchangeLabelText(text: string, context: CardContext): string {
+  const official =
+    typeof context.exchange_label_official === 'string'
+      ? context.exchange_label_official
+      : 'Oficial'
+  const blue =
+    typeof context.exchange_label_blue === 'string'
+      ? context.exchange_label_blue
+      : 'Paralelo'
+  const unified =
+    typeof context.exchange_label_unified === 'string'
+      ? context.exchange_label_unified
+      : 'Unificado'
+
+  return text
+    .replaceAll('PARALELO', blue.toUpperCase())
+    .replaceAll('Paralelo', blue)
+    .replaceAll('paralelo', blue.toLowerCase())
+    .replaceAll('OFICIAL', official.toUpperCase())
+    .replaceAll('Oficial', official)
+    .replaceAll('oficial', official.toLowerCase())
+    .replaceAll('UNIFICADO', unified.toUpperCase())
+    .replaceAll('Unificado', unified)
+    .replaceAll('unificado', unified.toLowerCase())
 }
 
 function FixedCell({

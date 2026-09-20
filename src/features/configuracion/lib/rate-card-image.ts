@@ -1,7 +1,11 @@
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { format12h } from '@/lib/dates'
-import type { ExchangeMode } from './quote-settings'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  type ExchangeMode,
+  type QuoteExchangeLabels,
+} from './quote-settings'
 
 export interface RateCardOptions {
   oficial: number
@@ -12,6 +16,7 @@ export interface RateCardOptions {
   /** `'unified'` dibuja un solo valor ("DÓLAR"), sin paralelo ni pill de
    * brecha. Default `'both'` — el layout de dos dólares de siempre. */
   mode?: ExchangeMode
+  labels?: QuoteExchangeLabels
 }
 
 export type RateCardFormat = RateCardOptions['format']
@@ -673,6 +678,7 @@ function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
  * por el logo: si no carga, dibuja un placeholder en su lugar. */
 export async function buildRateCardPng(opts: RateCardOptions): Promise<Blob> {
   const mode = opts.mode ?? 'both'
+  const labels = opts.labels ?? FALLBACK_QUOTE_EXCHANGE_LABELS
   const oficial = sanitizeRate(opts.oficial)
   const paralelo = sanitizeRate(opts.paralelo)
   const dims = resolveDimensions(opts.format)
@@ -699,7 +705,7 @@ export async function buildRateCardPng(opts: RateCardOptions): Promise<Blob> {
       ctx,
       dims,
       palette,
-      'DÓLAR',
+      `DÓLAR ${labels.unified.toUpperCase()}`,
       oficial,
       palette.blue,
       layout.oficialLabelBaseline,
@@ -714,7 +720,7 @@ export async function buildRateCardPng(opts: RateCardOptions): Promise<Blob> {
       ctx,
       dims,
       palette,
-      'DÓLAR OFICIAL',
+      `DÓLAR ${labels.official.toUpperCase()}`,
       oficial,
       palette.blue,
       layout.oficialLabelBaseline,
@@ -725,7 +731,7 @@ export async function buildRateCardPng(opts: RateCardOptions): Promise<Blob> {
       ctx,
       dims,
       palette,
-      'DÓLAR PARALELO',
+      `DÓLAR ${labels.blue.toUpperCase()}`,
       paralelo,
       palette.red,
       layout.paraleloLabelBaseline,

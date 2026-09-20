@@ -7,6 +7,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { QuoteTotalCard } from '@/features/cotizaciones/usa/components/quote/quote-total-card'
 import { resolvePreviewControls } from '@/features/cotizaciones/lib/quote-client-preview'
 import { exchangeModeOptions } from '@/features/cotizaciones/constants'
+import { FALLBACK_QUOTE_EXCHANGE_LABELS } from '@/features/configuracion/lib/quote-settings'
 import { FormulaExchangeLegend } from './formula-exchange-legend'
 import type { QuoteComputed } from '@/features/cotizaciones/usa/types'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
@@ -58,7 +59,10 @@ export function FormulaClientPreview({
             <SegmentedControl
               ariaLabel="Tipo de cambio"
               size="sm"
-              options={exchangeModeOptions(source)}
+              options={exchangeModeOptions(
+                source,
+                FALLBACK_QUOTE_EXCHANGE_LABELS,
+              )}
               value={exchangeMode}
               onChange={(v) => setExchangeMode(v as ExchangeMode)}
               {...(readOnly != null ? { disabled: readOnly } : {})}

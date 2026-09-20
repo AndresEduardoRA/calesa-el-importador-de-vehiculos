@@ -37,7 +37,10 @@ import {
   resolveDepreciationTable,
 } from '@/features/cotizaciones/depreciation'
 import type { ChinaFormulaParams } from '@/features/configuracion/lib/quote-formula'
-import { rateForMode } from '@/features/configuracion/lib/quote-settings'
+import {
+  quoteExchangeLabels,
+  rateForMode,
+} from '@/features/configuracion/lib/quote-settings'
 import type { DepreciationScope } from '@/features/configuracion/types'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 import {
@@ -112,6 +115,7 @@ export function ChinaQuote({
   const { depreciation, canEdit } = useQuoteDefaults()
   const effExchangeMode: ExchangeMode = live ? 'blue' : exchangeMode
   const effShowBob = live ? false : showBob
+  const exchangeLabels = quoteExchangeLabels(settings)
 
   // Plantilla publicada de China, para la vista previa de una cotización que
   // todavía no existe — ver `usePublishedCardTemplate`.
@@ -159,10 +163,14 @@ export function ChinaQuote({
 
   // Nombre del campo "paralelo" bajo este modo — sólo 'unified' lo relabela
   // ("Unificado"), ver `rateForMode`.
-  const blueFieldWord = rateForMode(effExchangeMode, {
-    official: state.official_dollar,
-    parallel: state.blue_dollar,
-  }).parallelFieldLabel.toLowerCase()
+  const blueFieldWord = rateForMode(
+    effExchangeMode,
+    {
+      official: state.official_dollar,
+      parallel: state.blue_dollar,
+    },
+    exchangeLabels,
+  ).parallelFieldLabel.toLowerCase()
 
   const [showPreview, setShowPreview] = useState(false)
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
@@ -397,6 +405,7 @@ export function ChinaQuote({
         source={source}
         onSourceChange={onSourceChange}
         exchangeMode={exchangeMode}
+        labels={exchangeLabels}
         onExchangeModeChange={onExchangeModeChange}
         showBob={showBob}
         onShowBobChange={onShowBobChange}

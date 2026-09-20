@@ -2,7 +2,10 @@ import type { EditorQuote } from '@/features/share/editor/types'
 import type { QuoteForShare } from '@/features/cotizaciones/queries/quote-for-share'
 import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
 import { linkedVehicleName } from '@/features/cotizaciones/lib/linked-vehicle-placeholder'
-import { rateForMode } from '@/features/configuracion/lib/quote-settings'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  rateForMode,
+} from '@/features/configuracion/lib/quote-settings'
 import type { ImportSource } from '@/types/database'
 
 /** El orden lo define el usuario en el catálogo; PostgREST no ordena embeds
@@ -90,13 +93,17 @@ export function buildEditorQuote(
   // total oficial real sale de `china_snapshot` (`chinaNominalTotalUsd`) y no
   // de esa columna — usarla acá pintaría el mismo número que "blue" bajo la
   // etiqueta "Oficial".
-  const totalUsd = rateForMode(quote.exchange_mode ?? 'both', {
-    official:
-      source === 'china'
-        ? chinaNominalTotalUsd(quote.china_snapshot)
-        : quote.computed_total_usd,
-    parallel: quote.computed_total_usd_blue,
-  }).rate
+  const totalUsd = rateForMode(
+    quote.exchange_mode ?? 'both',
+    {
+      official:
+        source === 'china'
+          ? chinaNominalTotalUsd(quote.china_snapshot)
+          : quote.computed_total_usd,
+      parallel: quote.computed_total_usd_blue,
+    },
+    FALLBACK_QUOTE_EXCHANGE_LABELS,
+  ).rate
 
   return {
     id: quote.id,

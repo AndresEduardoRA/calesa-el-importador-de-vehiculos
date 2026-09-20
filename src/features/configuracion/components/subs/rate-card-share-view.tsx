@@ -18,6 +18,10 @@ import {
   COPY_FAILED_MESSAGE,
   COPY_UNSUPPORTED_MESSAGE,
 } from '@/features/configuracion/lib/rate-card-share'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  type QuoteExchangeLabels,
+} from '@/features/configuracion/lib/quote-settings'
 
 /**
  * Vista "Compartir con clientes" del tipo de cambio: preview real del PNG de
@@ -34,10 +38,12 @@ import {
 export function RateCardShareView({
   oficial,
   paralelo,
+  labels = FALLBACK_QUOTE_EXCHANGE_LABELS,
   onBack,
 }: {
   oficial: number
   paralelo: number
+  labels?: QuoteExchangeLabels
   /** Sin ella, no hay flecha de "volver" — el caso del asesor, que llega
    * directo a esta vista y no tiene un formulario de edición al que volver. */
   onBack?: () => void
@@ -55,7 +61,7 @@ export function RateCardShareView({
   // `loading` se DERIVA (no es un setState al inicio del efecto — eso
   // dispara cascading renders): mientras `appliedKey` no coincida con la
   // combinación vigente de props/toggles, la preview está desactualizada.
-  const currentKey = `${oficial}|${paralelo}|${format}|${theme}`
+  const currentKey = `${oficial}|${paralelo}|${labels.official}|${labels.blue}|${format}|${theme}`
   const [appliedKey, setAppliedKey] = useState<string | null>(null)
   const loading = appliedKey !== currentKey
 
@@ -65,7 +71,7 @@ export function RateCardShareView({
   useEffect(() => {
     const requestId = guardRef.current.start()
     const key = currentKey
-    buildRateCardPng({ oficial, paralelo, format, theme, mode: 'both' })
+    buildRateCardPng({ oficial, paralelo, format, theme, mode: 'both', labels })
       .then((nextBlob) => {
         if (!guardRef.current.isCurrent(requestId)) {
           return
@@ -86,7 +92,7 @@ export function RateCardShareView({
         setAppliedKey(key)
         toast.error('No se pudo generar la imagen del tipo de cambio')
       })
-  }, [oficial, paralelo, format, theme, currentKey])
+  }, [oficial, paralelo, format, theme, labels, currentKey])
 
   useEffect(() => {
     return () => {
@@ -132,7 +138,7 @@ export function RateCardShareView({
 
   async function handleCopyText() {
     const date = formatRateCardDate(new Date())
-    const text = `Tipo de cambio ${date} / Dólar oficial: Bs ${formatRateBs(oficial)} / Dólar paralelo: Bs ${formatRateBs(paralelo)}`
+    const text = `Tipo de cambio ${date} / Dólar ${labels.official}: Bs ${formatRateBs(oficial)} / Dólar ${labels.blue}: Bs ${formatRateBs(paralelo)}`
     try {
       await navigator.clipboard.writeText(text)
       toast.success('Texto copiado')

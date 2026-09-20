@@ -15,6 +15,10 @@ import {
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
 import { useUrlState } from '@/hooks/use-url-state'
 import { useLive } from '@/features/live/components/live-provider'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  type QuoteExchangeLabels,
+} from '@/features/configuracion/lib/quote-settings'
 import { ShareModal } from '@/features/share/components/ShareModal'
 import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-export-template'
 import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-data'
@@ -61,6 +65,8 @@ export interface QuoteQuickDrawerBodyProps {
   exchangeMode?: ExchangeMode | undefined
   /** Fallback cuando la cotización no trae `show_bob` propio. */
   showBob?: boolean | undefined
+  /** Copy vigente para renderizar, no histórico de la cotización. */
+  exchangeLabels?: QuoteExchangeLabels | undefined
   /** Usuario actual (asesor) — se usa como "Asesor" al compartir, no el creador. */
   advisor?: { name: string | null; phone: string | null } | null | undefined
   initialIsFav?: boolean | undefined
@@ -96,6 +102,7 @@ export function QuoteQuickDrawerBody({
   currentUserRole,
   exchangeMode,
   showBob,
+  exchangeLabels = FALLBACK_QUOTE_EXCHANGE_LABELS,
   advisor,
   initialIsFav,
   hideShare = false,
@@ -231,6 +238,7 @@ export function QuoteQuickDrawerBody({
     advisorName: advisor?.name,
     live,
     cardDefinition,
+    exchangeLabels,
   })
 
   const isAdminOrOwner =
@@ -271,6 +279,7 @@ export function QuoteQuickDrawerBody({
           showBlue={showBlue}
           showOfficial={showOfficial}
           resolvedExchangeMode={resolvedExchangeMode}
+          exchangeLabels={exchangeLabels}
           live={live}
           vehicleId={quote.vehicle?.id ?? null}
           canOpenLogistics={isAdminOrOwner}
@@ -351,6 +360,7 @@ export function QuoteQuickDrawerBody({
                 invoices={invoices}
                 onChanged={() => setInvoicesNonce((n) => n + 1)}
                 resolvedExchangeMode={resolvedExchangeMode}
+                exchangeLabels={exchangeLabels}
                 canIssue={canDelete}
                 canVoid={isAdminOrOwner}
               />

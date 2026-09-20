@@ -1,5 +1,7 @@
 import {
   EXCHANGE_MODES_BY_SOURCE,
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  type QuoteExchangeLabels,
   type ExchangeMode,
 } from '@/features/configuracion/lib/quote-settings'
 import type { ImportSource } from '@/types/database'
@@ -44,16 +46,15 @@ export const KIND_LABEL: Record<string, string> = {
 }
 
 /**
- * Vocabulario visible de `quotes.exchange_mode`. Lo consumen los segmentados
- * del cotizador, los radios del ⚙, la vista previa de
- * `/configuracion/cotizacion` y el historial de cambios — antes cada uno traía
- * su propia copia literal de la lista.
+ * El modo `both` sí tiene una etiqueta fija: no nombra un dólar, describe que
+ * se muestran los dos. Los otros tres se resuelven desde `app_settings` con
+ * `exchangeModeLabel` — no son una constante de la aplicación.
  */
-export const EXCHANGE_MODE_LABEL: Record<string, string> = {
-  official: 'Oficial',
-  blue: 'Paralelo',
-  unified: 'Unificado',
-  both: 'Ambos',
+export function exchangeModeLabel(
+  mode: ExchangeMode,
+  labels: QuoteExchangeLabels = FALLBACK_QUOTE_EXCHANGE_LABELS,
+): string {
+  return mode === 'both' ? 'Ambos' : labels[mode]
 }
 
 /**
@@ -63,10 +64,11 @@ export const EXCHANGE_MODE_LABEL: Record<string, string> = {
  */
 export function exchangeModeOptions(
   source: ImportSource,
+  labels: QuoteExchangeLabels = FALLBACK_QUOTE_EXCHANGE_LABELS,
 ): { value: ExchangeMode; label: string }[] {
   return EXCHANGE_MODES_BY_SOURCE[source].map((value) => ({
     value,
-    label: EXCHANGE_MODE_LABEL[value] ?? value,
+    label: exchangeModeLabel(value, labels),
   }))
 }
 

@@ -10,7 +10,10 @@ import { updateQuoteSetting } from '@/features/configuracion/actions/settings-ac
 import {
   defaultExchangeModeForSource,
   defaultShowBobForSource,
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  quoteExchangeLabels,
   rateForMode,
+  type QuoteExchangeLabels,
 } from '@/features/configuracion/lib/quote-settings'
 import {
   exchangeModeOptions,
@@ -37,6 +40,7 @@ export function QuoteModeDefaultModal({
   onClose,
   currentMode,
   currentShowBob,
+  labels,
   onApplyLocal,
 }: {
   open: boolean
@@ -44,6 +48,7 @@ export function QuoteModeDefaultModal({
   /** Modo con el que se está trabajando ahora mismo. */
   currentMode: ExchangeMode
   currentShowBob: boolean
+  labels: QuoteExchangeLabels
   onApplyLocal: (mode: ExchangeMode, showBob: boolean) => void
 }) {
   const router = useRouter()
@@ -54,6 +59,9 @@ export function QuoteModeDefaultModal({
   const defaultShowBob = settings
     ? defaultShowBobForSource(source, settings)
     : false
+  const currentLabels = settings
+    ? quoteExchangeLabels(settings)
+    : FALLBACK_QUOTE_EXCHANGE_LABELS
 
   const [mode, setMode] = useState<ExchangeMode>(defaultMode)
   const [showBob, setShowBob] = useState(defaultShowBob)
@@ -125,7 +133,7 @@ export function QuoteModeDefaultModal({
             Tipo de cambio por defecto
           </p>
           <div className="flex flex-wrap gap-4">
-            {exchangeModeOptions(source).map((m) => (
+            {exchangeModeOptions(source, labels).map((m) => (
               <label
                 key={m.value}
                 className="flex cursor-pointer items-center gap-2 text-sm"
@@ -163,8 +171,11 @@ export function QuoteModeDefaultModal({
             <span className="block text-xs text-(--color-ink-faint)">
               Si lo desmarcas, la cotización abierta se queda en{' '}
               {(
-                rateForMode(currentMode, { official: 0, parallel: 0 }).label ??
-                'oficial y paralelo'
+                rateForMode(
+                  currentMode,
+                  { official: 0, parallel: 0 },
+                  currentLabels,
+                ).label ?? 'oficial y paralelo'
               ).toLowerCase()}
               , {currentShowBob ? 'con' : 'sin'} bolivianos.
             </span>

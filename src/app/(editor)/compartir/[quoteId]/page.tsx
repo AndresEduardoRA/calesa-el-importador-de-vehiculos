@@ -25,7 +25,7 @@ export default async function CompartirPage({
   const { quoteId } = await params
 
   const profile = await requireProfile()
-  const [quote, displayDefaults, live, templates] = await Promise.all([
+  const [quote, presentationSettings, live, templates] = await Promise.all([
     getQuoteForShare(quoteId),
     getQuoteDisplaySettings(),
     getLiveMode(),
@@ -48,10 +48,12 @@ export default async function CompartirPage({
   const exportData = buildAccordionExportData(quote, {
     resolvedExchangeMode:
       quote.exchange_mode ??
-      displayDefaultsFor(displayDefaults, quote.import_source).exchangeMode,
+      displayDefaultsFor(presentationSettings.defaults, quote.import_source)
+        .exchangeMode,
     advisorName: profile.full_name,
     live,
     cardDefinition,
+    exchangeLabels: presentationSettings.labels,
   })
 
   return (

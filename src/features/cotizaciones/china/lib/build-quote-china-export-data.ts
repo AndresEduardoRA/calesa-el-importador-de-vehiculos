@@ -4,6 +4,10 @@ import type {
   QuoteLineItem,
 } from '@/features/share/quote-export'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  type QuoteExchangeLabels,
+} from '@/features/configuracion/lib/quote-settings'
 import { snapNum } from '../../list/components/quote-item/utils'
 import { formatAdvisorName } from '../../utils'
 import { chinaNominalTotalUsd } from './build-quote-china'
@@ -25,9 +29,11 @@ export function buildChinaExportData(params: {
   asesor: string
   snapshot: Record<string, unknown> | null
   exchangeMode?: ExchangeMode
+  exchangeLabels?: QuoteExchangeLabels
   showBob?: boolean
   hideCurrency?: boolean
 }): QuoteExportData {
+  const labels = params.exchangeLabels ?? FALLBACK_QUOTE_EXCHANGE_LABELS
   const s = params.snapshot
 
   const tcParalelo = snapNum(s, 'tc_paralelo')
@@ -112,7 +118,7 @@ export function buildChinaExportData(params: {
       ? [
           {
             items: firstItems,
-            tipoCambio: 'Paralelo',
+            tipoCambio: labels.blue,
             rate: tcParalelo,
             plazo: '1er pago',
             accent: 'parallel' as const,
@@ -124,7 +130,7 @@ export function buildChinaExportData(params: {
       ? [
           {
             items: importItems,
-            tipoCambio: 'Paralelo',
+            tipoCambio: labels.blue,
             rate: tcParalelo,
             plazo: '2do pago',
             accent: 'parallel' as const,
@@ -136,7 +142,7 @@ export function buildChinaExportData(params: {
       ? [
           {
             items: policyItems,
-            tipoCambio: 'Oficial/Flex',
+            tipoCambio: `${labels.official}/Flex`,
             rate: tcOficial,
             plazo: '4 meses',
             accent: 'official' as const,

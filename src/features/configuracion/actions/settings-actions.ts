@@ -147,6 +147,49 @@ export async function updateQuoteSetting(
 }
 
 /**
+ * Cambia juntos los tres nombres visibles que hoy tienen modo en el
+ * cotizador. Son copy de presentación, no parámetros de fórmula: se escriben
+ * en el mismo RPC no versionado que el modo y `show_bob`, sin publicar una
+ * versión N+1. `quote_label_customs` queda afuera a propósito: la columna ya
+ * existe para el futuro, pero el modo aduanero todavía no existe ni tiene UI.
+ */
+export async function updateQuoteExchangeLabels(input: {
+  official: string
+  blue: string
+  unified: string
+}) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const values = {
+    quote_label_official: input.official.trim(),
+    quote_label_blue: input.blue.trim(),
+    quote_label_unified: input.unified.trim(),
+  }
+  for (const [key, value] of Object.entries(values)) {
+    const invalid = validateQuoteSetting(key, value)
+    if (invalid) {
+      return { error: invalid }
+    }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('update_quote_constants', {
+    p_constants: values,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+
+  // Las etiquetas se resuelven al renderizar cotizadores, listado y exports;
+  // invalida el layout para que el próximo render de cualquier ruta las lea.
+  revalidatePath('/', 'layout')
+  return { ok: true }
+}
+
+/**
  * Actualiza sólo el tipo de cambio (dólar oficial y paralelo) — atajo usado por
  * el modal de dólar del topbar (`dollar-inputs.tsx`). Escribe vía el mismo RPC
  * `update_quote_constants` que `updateQuoteSetting`.

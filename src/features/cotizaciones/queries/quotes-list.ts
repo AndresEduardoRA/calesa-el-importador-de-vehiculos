@@ -9,9 +9,9 @@ import {
 import { QUOTE_DETAIL_SELECT } from '@/features/cotizaciones/queries/quote-select'
 import type { FilterSearchParams } from '@/lib/filter-params'
 import {
-  FALLBACK_QUOTE_DISPLAY_DEFAULTS,
-  quoteDisplayDefaults,
-  type QuoteDisplayDefaults,
+  FALLBACK_QUOTE_PRESENTATION_SETTINGS,
+  quotePresentationSettings,
+  type QuotePresentationSettings,
 } from '@/features/configuracion/lib/quote-settings'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
 
@@ -159,16 +159,18 @@ export async function getUserFavoriteQuoteIds(): Promise<Set<string>> {
  * listado (acá, `/leads/[id]`, `/compartir/[quoteId]`): cada quien indexa por
  * el `import_source` de la fila que está mostrando.
  */
-export async function getQuoteDisplaySettings(): Promise<QuoteDisplayDefaults> {
+export async function getQuoteDisplaySettings(): Promise<QuotePresentationSettings> {
   const supabase = await createClient()
   const { data } = await supabase
     .from('app_settings')
     .select(
-      'quote_exchange_mode_usa, quote_exchange_mode_china, quote_exchange_mode_office, quote_show_bob_usa, quote_show_bob_china, quote_show_bob_office',
+      'quote_exchange_mode_usa, quote_exchange_mode_china, quote_exchange_mode_office, quote_show_bob_usa, quote_show_bob_china, quote_show_bob_office, quote_label_official, quote_label_blue, quote_label_unified',
     )
     .eq('id', 1)
     .maybeSingle()
-  return data ? quoteDisplayDefaults(data) : FALLBACK_QUOTE_DISPLAY_DEFAULTS
+  return data
+    ? quotePresentationSettings(data)
+    : FALLBACK_QUOTE_PRESENTATION_SETTINGS
 }
 
 /** Nombre + lote del vehículo del banner "filtrando por vehículo". */

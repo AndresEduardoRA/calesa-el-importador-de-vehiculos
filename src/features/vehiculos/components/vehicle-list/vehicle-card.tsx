@@ -14,7 +14,10 @@ import {
 } from '@/components/ui/publish-to-web'
 import { fmtUsd, fmtBob } from '@/lib/utils'
 import { auctionZoneTimes, DEFAULT_YARD_TZ } from '@/lib/dates'
-import { rateForMode } from '@/features/configuracion/lib/quote-settings'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  rateForMode,
+} from '@/features/configuracion/lib/quote-settings'
 import type {
   ExchangeMode,
   QuoteWithLinks,
@@ -69,10 +72,14 @@ export function VehicleCard({
 
   const mode = firstQuote?.exchange_mode ?? exchangeMode
   const resolved = firstQuote
-    ? rateForMode(mode, {
-        official: firstQuote.computed_total_usd,
-        parallel: firstQuote.computed_total_usd_blue,
-      })
+    ? rateForMode(
+        mode,
+        {
+          official: firstQuote.computed_total_usd,
+          parallel: firstQuote.computed_total_usd_blue,
+        },
+        FALLBACK_QUOTE_EXCHANGE_LABELS,
+      )
     : null
   const usd = resolved?.rate ?? null
   const modeLabel = resolved?.label ?? null

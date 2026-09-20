@@ -46,7 +46,10 @@ import {
   quoteRates,
   type UsaFormulaParams,
 } from '@/features/configuracion/lib/quote-formula'
-import { rateForMode } from '@/features/configuracion/lib/quote-settings'
+import {
+  quoteExchangeLabels,
+  rateForMode,
+} from '@/features/configuracion/lib/quote-settings'
 
 import {
   useAdvancedConfig,
@@ -167,6 +170,10 @@ export function UsaQuote({
   autoOpenVehicleCreate?: boolean | undefined
 }) {
   const rates = useMemo(() => quoteRates(settings), [settings])
+  const exchangeLabels = useMemo(
+    () => quoteExchangeLabels(settings),
+    [settings],
+  )
   const defaults = useMemo(() => makeDefaults(formula, rates), [formula, rates])
   const live = useLive()
   // Las tablas de depreciación llegan por contexto, no por props: son un dato
@@ -178,10 +185,14 @@ export function UsaQuote({
   const effShowBob = live ? false : showBob
   // Nombre del campo "paralelo" bajo este modo — sólo 'unified' lo relabela
   // ("Unificado"), ver `rateForMode`.
-  const blueFieldWord = rateForMode(effExchangeMode, {
-    official: rates.official_dollar,
-    parallel: rates.blue_dollar,
-  }).parallelFieldLabel.toLowerCase()
+  const blueFieldWord = rateForMode(
+    effExchangeMode,
+    {
+      official: rates.official_dollar,
+      parallel: rates.blue_dollar,
+    },
+    exchangeLabels,
+  ).parallelFieldLabel.toLowerCase()
 
   const [state, setState] = useState<WizardState>(() => ({
     ...initState(formula, rates),
@@ -748,6 +759,7 @@ export function UsaQuote({
         source={source}
         onSourceChange={onSourceChange}
         exchangeMode={exchangeMode}
+        labels={exchangeLabels}
         onExchangeModeChange={onExchangeModeChange}
         showBob={showBob}
         onShowBobChange={onShowBobChange}

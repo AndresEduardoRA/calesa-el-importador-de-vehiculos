@@ -46,6 +46,10 @@ export type Database = {
           quote_hybrid_export_cost: number
           quote_ice_percent: number
           quote_iva_percent: number
+          quote_label_blue: string
+          quote_label_customs: string
+          quote_label_official: string
+          quote_label_unified: string
           quote_official_dollar: number
           quote_participation_guarantee_percent: number
           quote_policy_agencia: number
@@ -102,6 +106,10 @@ export type Database = {
           quote_hybrid_export_cost?: number
           quote_ice_percent?: number
           quote_iva_percent?: number
+          quote_label_blue?: string
+          quote_label_customs?: string
+          quote_label_official?: string
+          quote_label_unified?: string
           quote_official_dollar?: number
           quote_participation_guarantee_percent?: number
           quote_policy_agencia?: number
@@ -158,6 +166,10 @@ export type Database = {
           quote_hybrid_export_cost?: number
           quote_ice_percent?: number
           quote_iva_percent?: number
+          quote_label_blue?: string
+          quote_label_customs?: string
+          quote_label_official?: string
+          quote_label_unified?: string
           quote_official_dollar?: number
           quote_participation_guarantee_percent?: number
           quote_policy_agencia?: number

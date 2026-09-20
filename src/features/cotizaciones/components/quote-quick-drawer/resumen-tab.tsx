@@ -8,7 +8,10 @@ import { VehiclePhaseLine } from '@/features/logistica/components/shared/vehicle
 import { useVehiclePhases } from '@/features/logistica/hooks/use-vehicle-phases'
 import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import type { QuoteAppraisalData } from '@/features/share/lib/quote-appraisal'
-import { rateForMode } from '@/features/configuracion/lib/quote-settings'
+import {
+  rateForMode,
+  type QuoteExchangeLabels,
+} from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 
 /**
@@ -25,6 +28,7 @@ export function ResumenTab({
   showBlue,
   showOfficial,
   resolvedExchangeMode,
+  exchangeLabels,
   live,
   vehicleId,
   canOpenLogistics,
@@ -36,6 +40,7 @@ export function ResumenTab({
   showBlue: boolean
   showOfficial: boolean
   resolvedExchangeMode: ExchangeMode
+  exchangeLabels: QuoteExchangeLabels
   live: boolean
   /** Vehículo vinculado, si la cotización tiene uno. */
   vehicleId: string | null
@@ -127,14 +132,14 @@ export function ResumenTab({
       <div className="grid gap-3 sm:grid-cols-2">
         {showBlue && (
           <Stat
-            label="Total (paralelo)"
+            label={`Total (${exchangeLabels.blue.toLowerCase()})`}
             value={fmtUsd(appraisal.totalUsdBlue, live)}
             accent
           />
         )}
         {showOfficial && (
           <Stat
-            label="Total (oficial)"
+            label={`Total (${exchangeLabels.official.toLowerCase()})`}
             value={fmtUsd(
               appraisal.totalUsdOfficial ?? appraisal.totalUsdBlue,
               live,
@@ -158,15 +163,19 @@ export function ResumenTab({
       <div className="grid gap-3 sm:grid-cols-2">
         {resolvedExchangeMode !== 'unified' && (
           <Stat
-            label="Dólar oficial"
+            label={`Dólar ${exchangeLabels.official.toLowerCase()}`}
             value={appraisal.officialDollar.toFixed(2)}
           />
         )}
         <Stat
-          label={`Dólar ${rateForMode(resolvedExchangeMode, {
-            official: appraisal.officialDollar,
-            parallel: appraisal.blueDollar,
-          }).parallelFieldLabel.toLowerCase()}`}
+          label={`Dólar ${rateForMode(
+            resolvedExchangeMode,
+            {
+              official: appraisal.officialDollar,
+              parallel: appraisal.blueDollar,
+            },
+            exchangeLabels,
+          ).parallelFieldLabel.toLowerCase()}`}
           value={appraisal.blueDollar.toFixed(2)}
         />
       </div>

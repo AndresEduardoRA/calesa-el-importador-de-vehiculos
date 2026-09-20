@@ -7,8 +7,10 @@ import { updateDollarRates } from '@/features/configuracion/actions/settings-act
 import { formatGapPercent } from '@/features/configuracion/lib/rate-card-image'
 import { RateCardShareView } from '@/features/configuracion/components/subs/rate-card-share-view'
 import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
   rateForMode,
   type ExchangeMode,
+  type QuoteExchangeLabels,
 } from '@/features/configuracion/lib/quote-settings'
 
 /**
@@ -67,6 +69,7 @@ export function DollarInputs({
   initialOfficial,
   initialBlue,
   exchangeMode = 'both',
+  labels = FALLBACK_QUOTE_EXCHANGE_LABELS,
   scale = 'panel',
   hideHeading = false,
   onSaved,
@@ -74,6 +77,7 @@ export function DollarInputs({
   initialOfficial: number
   initialBlue: number
   exchangeMode?: ExchangeMode
+  labels?: QuoteExchangeLabels
   scale?: DollarInputsScale
   /**
    * Oculta el encabezado propio, para cuando el contenedor ya lo pone (el modal
@@ -93,10 +97,14 @@ export function DollarInputs({
   const [done, setDone] = useState(false)
   const [view, setView] = useState<'edit' | 'share'>('edit')
 
-  const blueLabel = `Dólar ${rateForMode(exchangeMode, {
-    official: Number(official),
-    parallel: Number(blue),
-  }).parallelFieldLabel.toLowerCase()}`
+  const blueLabel = `Dólar ${rateForMode(
+    exchangeMode,
+    {
+      official: Number(official),
+      parallel: Number(blue),
+    },
+    labels,
+  ).parallelFieldLabel.toLowerCase()}`
 
   const hero = scale === 'hero'
 
@@ -122,6 +130,7 @@ export function DollarInputs({
       <RateCardShareView
         oficial={Number(official)}
         paralelo={Number(blue)}
+        labels={labels}
         onBack={() => setView('edit')}
       />
     )
@@ -145,7 +154,7 @@ export function DollarInputs({
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className={`grid grid-cols-2 ${hero ? 'gap-4' : 'gap-3'}`}>
           <RateField
-            label="Dólar oficial"
+            label={`Dólar ${labels.official.toLowerCase()}`}
             name="quote_official_dollar"
             value={official}
             onChange={setOfficial}
@@ -160,7 +169,8 @@ export function DollarInputs({
 
         <div className="flex items-center justify-between rounded-lg bg-(--color-surface-2) px-3 py-2 text-sm">
           <span className="text-(--color-ink-faint)">
-            Brecha entre oficial y paralelo
+            Brecha entre {labels.official.toLowerCase()} y{' '}
+            {labels.blue.toLowerCase()}
           </span>
           <span className="font-semibold tabular">
             {formatGapPercent(Number(official), Number(blue))}

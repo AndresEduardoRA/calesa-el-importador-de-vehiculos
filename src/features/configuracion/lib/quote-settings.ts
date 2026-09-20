@@ -52,6 +52,13 @@ export const QUOTE_SETTING_TYPES = {
   quote_show_bob_usa: 'boolean',
   quote_show_bob_china: 'boolean',
   quote_show_bob_office: 'boolean',
+  // Nombres visibles de los tipos de dólar — editables desde
+  // /configuracion/cotizacion, se resuelven en render (20260920110000).
+  // `quote_label_customs` no tiene UI todavía: el modo "aduanero" no existe.
+  quote_label_official: 'string',
+  quote_label_blue: 'string',
+  quote_label_unified: 'string',
+  quote_label_customs: 'string',
 } as const
 
 export type QuoteSettingKey = keyof typeof QUOTE_SETTING_TYPES
@@ -145,43 +152,83 @@ export interface ResolvedExchangeRate<T = number> {
 }
 
 /**
- * Única tabla de la que salen tasa y etiqueta por modo — antes repartida en
- * ~15 ternarios (`exchangeMode === 'official' ? … : …`) por toda la app,
- * ninguno exhaustivo: agregar un modo no los hacía fallar en compilación,
- * sólo caían todos al `else` en silencio. El `satisfies` fuerza lo contrario
- * acá: falta una clave de `ExchangeMode` y esto no compila.
+ * Nombres visibles de los tres tipos de dólar que sí tienen modo (no
+ * `quote_label_customs`: ese modo no existe todavía, ver 20260920110000).
+ * `rateForMode`/`exchangeModeOptions` la reciben en vez de traer el nombre a
+ * mano, para que renombrar un tipo desde `/configuracion/cotizacion` se vea
+ * en todos lados sin tocar código — incluida una cotización vieja al
+ * re-exportarse: el nombre se resuelve en render, nunca se congela.
  */
-const EXCHANGE_MODE_RATE_INFO = {
-  official: {
-    basis: 'official',
-    label: 'Oficial',
-    parallelFieldLabel: 'Paralelo',
-  },
-  blue: {
-    basis: 'parallel',
-    label: 'Paralelo',
-    parallelFieldLabel: 'Paralelo',
-  },
-  unified: {
-    basis: 'parallel',
-    label: 'Unificado',
-    parallelFieldLabel: 'Unificado',
-  },
-  both: { basis: 'parallel', label: null, parallelFieldLabel: 'Paralelo' },
-} satisfies Record<ExchangeMode, Omit<ResolvedExchangeRate, 'rate'>>
+export interface QuoteExchangeLabels {
+  official: string
+  blue: string
+  unified: string
+}
+
+/** Espeja el `DEFAULT` de las tres columnas — mismo rol que
+ * `FALLBACK_QUOTE_DISPLAY_DEFAULTS` para cuando no hay fila de `app_settings`
+ * que leer. */
+export const FALLBACK_QUOTE_EXCHANGE_LABELS: QuoteExchangeLabels = {
+  official: 'Oficial',
+  blue: 'Paralelo',
+  unified: 'Unificado',
+}
+
+/** Arma un `QuoteExchangeLabels` de una fila de `app_settings` (o de un
+ * `select` acotado a las tres columnas). */
+export function quoteExchangeLabels(
+  s: Pick<
+    AppSettings,
+    'quote_label_official' | 'quote_label_blue' | 'quote_label_unified'
+  >,
+): QuoteExchangeLabels {
+  return {
+    official: s.quote_label_official,
+    blue: s.quote_label_blue,
+    unified: s.quote_label_unified,
+  }
+}
+
+/**
+ * Única tabla de la que sale la TASA por modo — el nombre visible ya no vive
+ * acá (20260920110000): antes repartida en ~15 ternarios
+ * (`exchangeMode === 'official' ? … : …`) por toda la app, ninguno
+ * exhaustivo: agregar un modo no los hacía fallar en compilación, sólo caían
+ * todos al `else` en silencio. El `satisfies` fuerza lo contrario acá: falta
+ * una clave de `ExchangeMode` y esto no compila.
+ */
+const EXCHANGE_MODE_BASIS = {
+  official: 'official',
+  blue: 'parallel',
+  unified: 'parallel',
+  both: 'parallel',
+} satisfies Record<ExchangeMode, 'official' | 'parallel'>
 
 /**
  * Resuelve la tasa + etiqueta primaria de `mode`. Genérico en `T` para poder
  * resolver entre montos nullable ya calculados (`computed_total_usd` /
  * `computed_total_usd_blue`, ambos `number | null`) y no sólo entre tasas
  * crudas — el mecanismo de selección es el mismo en los dos casos.
+ *
+ * `labels` ya NO trae un nombre fijo por modo: los recibe de
+ * `quoteExchangeLabels()`/`FALLBACK_QUOTE_EXCHANGE_LABELS` — ver
+ * `QuoteExchangeLabels`. `'both'` sigue devolviendo `label: null` (muestra
+ * oficial y paralelo aparte, no tiene una etiqueta "primaria" única) y
+ * `parallelFieldLabel` sigue siendo el nombre del campo "paralelo" del
+ * formulario, no el de la tasa resuelta — sólo cambia bajo `'unified'`.
  */
 export function rateForMode<T = number>(
   mode: ExchangeMode,
   rates: ExchangeRatePair<T>,
+  labels: QuoteExchangeLabels,
 ): ResolvedExchangeRate<T> {
-  const info = EXCHANGE_MODE_RATE_INFO[mode]
-  return { ...info, rate: rates[info.basis] }
+  const basis = EXCHANGE_MODE_BASIS[mode]
+  return {
+    rate: rates[basis],
+    basis,
+    label: mode === 'both' ? null : labels[mode],
+    parallelFieldLabel: mode === 'unified' ? labels.unified : labels.blue,
+  }
 }
 
 /** De qué origen es cada clave `quote_exchange_mode_*` — para validar contra
@@ -192,6 +239,20 @@ const EXCHANGE_MODE_KEY_SOURCE: Partial<Record<QuoteSettingKey, ImportSource>> =
     quote_exchange_mode_china: 'china',
     quote_exchange_mode_office: 'office',
   }
+
+/** Espeja `char_length(btrim(...)) BETWEEN 1 AND 40` de los cuatro CHECK
+ * `app_settings_quote_label_*_chk` (20260920110000) — mismos números en los
+ * dos lados, fijado por `quote-label-settings.sql-parity.test.ts`. */
+export const QUOTE_LABEL_MIN_LENGTH = 1
+export const QUOTE_LABEL_MAX_LENGTH = 40
+
+/** Las cuatro claves `quote_label_*` — nombres visibles de los tipos de dólar. */
+const QUOTE_LABEL_KEYS: ReadonlySet<string> = new Set([
+  'quote_label_official',
+  'quote_label_blue',
+  'quote_label_unified',
+  'quote_label_customs',
+])
 
 /**
  * Valida una pareja clave/valor contra la allowlist. Devuelve el mensaje de
@@ -222,6 +283,19 @@ export function validateQuoteSetting(
       ? null
       : `Modo de cotización inválido para ${modeSource}`
   }
+  if (QUOTE_LABEL_KEYS.has(key)) {
+    if (typeof value !== 'string') {
+      return 'Valor inválido'
+    }
+    const trimmed = value.trim()
+    if (trimmed.length < QUOTE_LABEL_MIN_LENGTH) {
+      return 'El nombre no puede estar vacío'
+    }
+    if (trimmed.length > QUOTE_LABEL_MAX_LENGTH) {
+      return `El nombre no puede superar los ${QUOTE_LABEL_MAX_LENGTH} caracteres`
+    }
+    return null
+  }
   return typeof value === 'string' ? null : 'Valor inválido'
 }
 
@@ -239,6 +313,14 @@ export type QuoteDisplayDefaults = Record<
   ImportSource,
   QuoteSourceDisplayDefaults
 >
+
+/** Defaults por origen más los nombres globales con los que se pintan los
+ * tipos de dólar. Es la lectura única de `app_settings` para una superficie
+ * que mezcla cotizaciones de distintos orígenes. */
+export interface QuotePresentationSettings {
+  defaults: QuoteDisplayDefaults
+  labels: QuoteExchangeLabels
+}
 
 type QuoteDisplaySettingsRow = Pick<
   AppSettings,
@@ -305,6 +387,11 @@ export const FALLBACK_QUOTE_DISPLAY_DEFAULTS: QuoteDisplayDefaults = {
   office: { exchangeMode: 'both', showBob: true },
 }
 
+export const FALLBACK_QUOTE_PRESENTATION_SETTINGS: QuotePresentationSettings = {
+  defaults: FALLBACK_QUOTE_DISPLAY_DEFAULTS,
+  labels: FALLBACK_QUOTE_EXCHANGE_LABELS,
+}
+
 /** Arma el `QuoteDisplayDefaults` de los tres orígenes de una sola fila de
  * `app_settings` (o de un `select` acotado a las seis columnas). */
 export function quoteDisplayDefaults(
@@ -323,6 +410,21 @@ export function quoteDisplayDefaults(
       exchangeMode: defaultExchangeModeForSource('office', settings),
       showBob: defaultShowBobForSource('office', settings),
     },
+  }
+}
+
+/** Construye todos los datos de presentación desde una fila (o `select`
+ * acotado) de `app_settings`. */
+export function quotePresentationSettings(
+  settings: QuoteDisplaySettingsRow &
+    Pick<
+      AppSettings,
+      'quote_label_official' | 'quote_label_blue' | 'quote_label_unified'
+    >,
+): QuotePresentationSettings {
+  return {
+    defaults: quoteDisplayDefaults(settings),
+    labels: quoteExchangeLabels(settings),
   }
 }
 

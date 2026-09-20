@@ -6,6 +6,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { exchangeModeOptions } from '@/features/cotizaciones/constants'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import { QuoteModeDefaultModal } from '@/features/cotizaciones/components/quote-mode-default-modal'
+import type { QuoteExchangeLabels } from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { ImportSource } from '@/types/database'
 
@@ -39,6 +40,7 @@ export function QuoteConfigHeader({
   source,
   onSourceChange,
   exchangeMode,
+  labels,
   onExchangeModeChange,
   showBob,
   onShowBobChange,
@@ -47,6 +49,7 @@ export function QuoteConfigHeader({
   source: ImportSource
   onSourceChange: (s: ImportSource) => void
   exchangeMode: ExchangeMode
+  labels: QuoteExchangeLabels
   onExchangeModeChange: (m: ExchangeMode) => void
   showBob: boolean
   onShowBobChange: (v: boolean) => void
@@ -79,7 +82,7 @@ export function QuoteConfigHeader({
         <div>
           <SegmentedControl
             ariaLabel="Tipo de cambio"
-            options={exchangeModeOptions(source)}
+            options={exchangeModeOptions(source, labels)}
             value={exchangeMode}
             onChange={(v) => onExchangeModeChange(v as ExchangeMode)}
           />
@@ -115,6 +118,7 @@ export function QuoteConfigHeader({
           onClose={() => setShowModeDefault(false)}
           currentMode={exchangeMode}
           currentShowBob={showBob}
+          labels={labels}
           onApplyLocal={(mode, bob) => {
             onExchangeModeChange(mode)
             onShowBobChange(bob)

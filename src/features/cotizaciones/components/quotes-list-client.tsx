@@ -11,7 +11,7 @@ import {
 } from '@/features/cotizaciones/lib/quote-card-vm'
 import {
   displayDefaultsFor,
-  type QuoteDisplayDefaults,
+  type QuotePresentationSettings,
 } from '@/features/configuracion/lib/quote-settings'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
 import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
@@ -54,7 +54,7 @@ export function QuotesListClient({
   /** Default de la app por origen — solo aplica a cotizaciones sin
    * `exchange_mode`/`show_bob` propios. Cada card indexa por su propio
    * `import_source`: el listado mezcla los tres orígenes en una misma grilla. */
-  displayDefaults: QuoteDisplayDefaults
+  displayDefaults: QuotePresentationSettings
   favIds: string[]
   advisor: { name: string | null; phone: string | null }
 }) {
@@ -62,6 +62,7 @@ export function QuotesListClient({
   const live = useLive()
 
   const favSet = new Set(favIds)
+  const { defaults, labels } = displayDefaults
 
   /** La venta que cerró este vehículo, si no fue esta misma cotización. */
   const soldInfoFor = (qt: QuoteDetail): SoldVehicleInfo | null => {
@@ -92,10 +93,7 @@ export function QuotesListClient({
       <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-4">
         {quotes.map((qt) => {
           const visitedAt = visited.at('quote', qt.id)
-          const sourceDefaults = displayDefaultsFor(
-            displayDefaults,
-            qt.import_source,
-          )
+          const sourceDefaults = displayDefaultsFor(defaults, qt.import_source)
           const resolvedExchangeMode =
             qt.exchange_mode ?? sourceDefaults.exchangeMode
           const ctx: QuoteCardVmContext = {
@@ -104,6 +102,7 @@ export function QuotesListClient({
             status: qt.status,
             live,
             resolvedExchangeMode,
+            exchangeLabels: labels,
             isFav: favSet.has(qt.id),
             isLastVisited: visitedAt != null && visitedAt === lastVisitedAt,
             quoteCountForVehicle: qt.vehicle?.id
@@ -118,6 +117,7 @@ export function QuotesListClient({
               quote={qt}
               resolvedExchangeMode={resolvedExchangeMode}
               showBob={sourceDefaults.showBob}
+              exchangeLabels={labels}
               advisor={advisor}
               onOpen={() => {
                 markVisited('quote', qt.id)
@@ -138,14 +138,14 @@ export function QuotesListClient({
         // `selected` puede ser null (nada abierto): el origen no importa
         // entonces, así que 'usa' es sólo un placeholder inerte.
         exchangeMode={
-          displayDefaultsFor(displayDefaults, selected?.import_source ?? 'usa')
+          displayDefaultsFor(defaults, selected?.import_source ?? 'usa')
             .exchangeMode
         }
         showBob={
-          displayDefaultsFor(displayDefaults, selected?.import_source ?? 'usa')
-            .showBob
+          displayDefaultsFor(defaults, selected?.import_source ?? 'usa').showBob
         }
         advisor={advisor}
+        exchangeLabels={labels}
         initialIsFav={selected ? favSet.has(selected.id) : false}
         soldElsewhere={selected ? soldInfoFor(selected) : null}
       />

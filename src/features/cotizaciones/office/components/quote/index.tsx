@@ -39,7 +39,10 @@ import { usePublishedCardTemplate } from '@/features/cotizaciones/hooks/use-reso
 import type { CardContext } from '@/features/share/quote-card-definition'
 import { useOfficeQuote } from '@/features/cotizaciones/office/hooks/use-office-quote'
 import { getDeliveredQuoteForOfficeVehicle } from '@/features/cotizaciones/office/actions'
-import { rateForMode } from '@/features/configuracion/lib/quote-settings'
+import {
+  quoteExchangeLabels,
+  rateForMode,
+} from '@/features/configuracion/lib/quote-settings'
 import type { AppSettings, OfficeVehicle } from '@/types/database'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { OfficePrefill } from '@/features/cotizaciones/office/types'
@@ -94,6 +97,7 @@ export function OfficeQuote({
   const live = useLive()
   const effExchangeMode: ExchangeMode = live ? 'blue' : exchangeMode
   const effShowBob = live ? false : showBob
+  const exchangeLabels = quoteExchangeLabels(settings)
 
   // Plantilla publicada de Oficina, para la vista previa de una cotización
   // que todavía no existe — ver `usePublishedCardTemplate`.
@@ -129,10 +133,14 @@ export function OfficeQuote({
 
   // Nombre del campo "paralelo" bajo este modo — sólo 'unified' lo relabela
   // ("Unificado"), ver `rateForMode`.
-  const blueFieldWord = rateForMode(effExchangeMode, {
-    official: state.official_dollar,
-    parallel: state.blue_dollar,
-  }).parallelFieldLabel.toLowerCase()
+  const blueFieldWord = rateForMode(
+    effExchangeMode,
+    {
+      official: state.official_dollar,
+      parallel: state.blue_dollar,
+    },
+    exchangeLabels,
+  ).parallelFieldLabel.toLowerCase()
 
   const [showPreview, setShowPreview] = useState(false)
   const [clientOpen, setClientOpen] = useState(false)
@@ -190,6 +198,7 @@ export function OfficeQuote({
         source={source}
         onSourceChange={onSourceChange}
         exchangeMode={exchangeMode}
+        labels={exchangeLabels}
         onExchangeModeChange={onExchangeModeChange}
         showBob={showBob}
         onShowBobChange={onShowBobChange}

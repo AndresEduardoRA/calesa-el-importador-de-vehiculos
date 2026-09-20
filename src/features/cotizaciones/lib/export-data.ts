@@ -12,6 +12,10 @@ import type {
   ExchangeMode,
   QuoteWithLinks,
 } from '@/features/cotizaciones/types'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  type QuoteExchangeLabels,
+} from '@/features/configuracion/lib/quote-settings'
 
 /**
  * Elige el BUILDER de datos de exportación según `import_source`.
@@ -61,11 +65,14 @@ export function buildAccordionExportData(
     advisorName,
     live,
     cardDefinition,
+    exchangeLabels = FALLBACK_QUOTE_EXCHANGE_LABELS,
   }: {
     resolvedExchangeMode: ExchangeMode
     advisorName?: string | null | undefined
     live: boolean
     cardDefinition?: QuoteCardDefinition | null | undefined
+    /** Copy de `app_settings` vigente al reexportar, no histórico de la fila. */
+    exchangeLabels?: QuoteExchangeLabels | undefined
   },
 ): QuoteExportData {
   const title = (quote.title ?? quote.vehicle?.name ?? '‎').toUpperCase()
@@ -80,6 +87,7 @@ export function buildAccordionExportData(
         snapshot: quote.china_snapshot,
         exchangeMode: resolvedExchangeMode,
         showBob: quote.show_bob,
+        exchangeLabels,
       }),
       hideCurrency: live,
       cardDefinition,
@@ -92,7 +100,11 @@ export function buildAccordionExportData(
           exchangeMode: resolvedExchangeMode,
           showBob: quote.show_bob,
           hideCurrency: live,
+          exchangeLabels,
         }),
+        exchange_label_official: exchangeLabels.official,
+        exchange_label_blue: exchangeLabels.blue,
+        exchange_label_unified: exchangeLabels.unified,
       },
     }
   }
@@ -112,6 +124,7 @@ export function buildAccordionExportData(
         totalUsd: quote.computed_total_usd ?? 0,
         exchangeMode: resolvedExchangeMode,
         showBob: quote.show_bob,
+        exchangeLabels,
       }),
       hideCurrency: live,
       cardDefinition,
@@ -129,17 +142,33 @@ export function buildAccordionExportData(
           showBob: quote.show_bob,
           hideCurrency: live,
         }),
+        exchange_label_official: exchangeLabels.official,
+        exchange_label_blue: exchangeLabels.blue,
+        exchange_label_unified: exchangeLabels.unified,
       },
     }
   }
 
   return {
-    ...buildExportData(quote, resolvedExchangeMode, advisorName),
+    ...buildExportData(
+      quote,
+      resolvedExchangeMode,
+      advisorName,
+      exchangeLabels,
+    ),
     hideCurrency: live,
     cardDefinition,
     cardContext: {
-      ...buildUsaCardContextFromQuote(quote, resolvedExchangeMode, advisorName),
+      ...buildUsaCardContextFromQuote(
+        quote,
+        resolvedExchangeMode,
+        advisorName,
+        exchangeLabels,
+      ),
       hide_currency: live,
+      exchange_label_official: exchangeLabels.official,
+      exchange_label_blue: exchangeLabels.blue,
+      exchange_label_unified: exchangeLabels.unified,
     },
   }
 }

@@ -28,6 +28,10 @@ import { QuoteQuickDrawerFooter } from '@/features/cotizaciones/components/quote
 import { useLive } from '@/features/live/components/live-provider'
 import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  type QuoteExchangeLabels,
+} from '@/features/configuracion/lib/quote-settings'
 
 /**
  * Versión mínima (sin tabs) de `QuoteQuickDrawerBody`: trae por su cuenta el
@@ -40,6 +44,7 @@ export function QuoteItemActionsPanel({
   currentUserId,
   currentUserRole,
   exchangeMode,
+  exchangeLabels,
   advisor,
   onDeleted,
 }: {
@@ -48,6 +53,7 @@ export function QuoteItemActionsPanel({
   currentUserRole?: string | undefined
   /** Fallback cuando la cotización no trae `exchange_mode` propio. */
   exchangeMode?: ExchangeMode | undefined
+  exchangeLabels?: QuoteExchangeLabels | undefined
   advisor?: { name: string | null; phone: string | null } | null | undefined
   onDeleted?: (() => void) | undefined
 }) {
@@ -95,6 +101,7 @@ export function QuoteItemActionsPanel({
       currentUserId={currentUserId}
       currentUserRole={currentUserRole}
       exchangeMode={exchangeMode}
+      exchangeLabels={exchangeLabels}
       advisor={advisor}
       onDeleted={onDeleted}
     />
@@ -108,6 +115,7 @@ function QuoteItemActionsPanelLoaded({
   currentUserId,
   currentUserRole,
   exchangeMode,
+  exchangeLabels = FALLBACK_QUOTE_EXCHANGE_LABELS,
   advisor,
   onDeleted,
 }: {
@@ -117,6 +125,7 @@ function QuoteItemActionsPanelLoaded({
   currentUserId?: string | undefined
   currentUserRole?: string | undefined
   exchangeMode?: ExchangeMode | undefined
+  exchangeLabels?: QuoteExchangeLabels | undefined
   advisor?: { name: string | null; phone: string | null } | null | undefined
   onDeleted?: (() => void) | undefined
 }) {
@@ -180,6 +189,7 @@ function QuoteItemActionsPanelLoaded({
     advisorName: advisor?.name,
     live,
     cardDefinition,
+    exchangeLabels,
   })
 
   const isAdminOrOwner =

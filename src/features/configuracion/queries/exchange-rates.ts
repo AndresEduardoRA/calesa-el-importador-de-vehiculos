@@ -2,7 +2,11 @@ import 'server-only'
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import type { AppSettings } from '@/types/database'
-import type { ExchangeMode } from '@/features/configuracion/lib/quote-settings'
+import {
+  quoteExchangeLabels,
+  type ExchangeMode,
+  type QuoteExchangeLabels,
+} from '@/features/configuracion/lib/quote-settings'
 
 export type { ExchangeMode }
 
@@ -17,6 +21,7 @@ export interface ExchangeRates {
    * decide la etiqueta "Uni"/"Par" del topbar y el label del modal de dólar.
    */
   mode: ExchangeMode
+  labels: QuoteExchangeLabels
   /** Última vez que `blue`/`official` cambiaron de valor real. `null` = sin registro. */
   ratesUpdatedAt: string | null
 }
@@ -40,7 +45,7 @@ export const getExchangeRates = cache(
     const { data } = await supabase
       .from('app_settings')
       .select(
-        'quote_official_dollar, quote_blue_dollar, quote_exchange_mode_usa, quote_exchange_mode_china, quote_exchange_mode_office, rates_updated_at',
+        'quote_official_dollar, quote_blue_dollar, quote_exchange_mode_usa, quote_exchange_mode_china, quote_exchange_mode_office, quote_label_official, quote_label_blue, quote_label_unified, rates_updated_at',
       )
       .eq('id', 1)
       .maybeSingle<AppSettings>()
@@ -58,6 +63,7 @@ export const getExchangeRates = cache(
       official: data.quote_official_dollar,
       blue: data.quote_blue_dollar,
       mode: allUnified ? 'unified' : 'both',
+      labels: quoteExchangeLabels(data),
       ratesUpdatedAt: data.rates_updated_at,
     }
   },

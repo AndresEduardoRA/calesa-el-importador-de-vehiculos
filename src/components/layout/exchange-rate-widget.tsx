@@ -92,10 +92,14 @@ export function ExchangeRateWidget({
     mounted && rates.ratesUpdatedAt ? relativeTime(rates.ratesUpdatedAt) : null
 
   const blueAbbrev =
-    rateForMode(rates.mode, {
-      official: rates.official,
-      parallel: rates.blue,
-    }).parallelFieldLabel === 'Unificado'
+    rateForMode(
+      rates.mode,
+      {
+        official: rates.official,
+        parallel: rates.blue,
+      },
+      rates.labels,
+    ).parallelFieldLabel === rates.labels.unified
       ? 'Uni'
       : 'Par'
 
@@ -152,6 +156,7 @@ export function ExchangeRateWidget({
             initialOfficial={rates.official}
             initialBlue={rates.blue}
             exchangeMode={rates.mode}
+            labels={rates.labels}
             onSaved={() => {
               setOpen(false)
               router.refresh()
@@ -161,6 +166,7 @@ export function ExchangeRateWidget({
           <RateCardShareViewLazy
             oficial={rates.official}
             paralelo={rates.blue}
+            labels={rates.labels}
           />
         )}
       </Modal>

@@ -11,7 +11,10 @@ import { QuoteMasterDetail } from '@/features/cotizaciones/components/quote-mast
 import { QuoteMiniDetail } from '@/features/cotizaciones/components/quote-mini-detail'
 import { QuoteItemActionsPanel } from '@/features/cotizaciones/components/quote-item-actions-panel'
 import { fmtUsd, relativeTime } from '@/lib/utils'
-import { rateForMode } from '@/features/configuracion/lib/quote-settings'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  rateForMode,
+} from '@/features/configuracion/lib/quote-settings'
 import type {
   ExchangeMode,
   QuoteWithLinks,
@@ -162,10 +165,14 @@ export function CotizacionesTab({
                   <div className="mt-1 flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold tabular-nums text-(--color-copper)">
                       {fmtUsd(
-                        rateForMode(quote.exchange_mode ?? exchangeMode, {
-                          official: quote.computed_total_usd,
-                          parallel: quote.computed_total_usd_blue,
-                        }).rate ?? 0,
+                        rateForMode(
+                          quote.exchange_mode ?? exchangeMode,
+                          {
+                            official: quote.computed_total_usd,
+                            parallel: quote.computed_total_usd_blue,
+                          },
+                          FALLBACK_QUOTE_EXCHANGE_LABELS,
+                        ).rate ?? 0,
                         live,
                       )}
                     </span>

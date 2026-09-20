@@ -13,7 +13,10 @@ import {
   issueInvoice,
   voidInvoice,
 } from '@/features/cotizaciones/invoice-actions'
-import { rateForMode } from '@/features/configuracion/lib/quote-settings'
+import {
+  rateForMode,
+  type QuoteExchangeLabels,
+} from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 
 /**
@@ -31,6 +34,7 @@ export function ComprobantesTab({
   invoices,
   onChanged,
   resolvedExchangeMode,
+  exchangeLabels,
   canIssue,
   canVoid,
 }: {
@@ -40,6 +44,7 @@ export function ComprobantesTab({
   /** Pide al body que recargue tras emitir o anular. */
   onChanged: () => void
   resolvedExchangeMode: ExchangeMode
+  exchangeLabels: QuoteExchangeLabels
   /** Autor de la cotización o admin/owner. */
   canIssue: boolean
   /** Sólo admin/owner. */
@@ -172,6 +177,7 @@ export function ComprobantesTab({
         <IssueModal
           quote={quote}
           resolvedExchangeMode={resolvedExchangeMode}
+          exchangeLabels={exchangeLabels}
           onClose={() => setIssuing(false)}
           onDone={() => {
             setIssuing(false)
@@ -207,25 +213,35 @@ export function ComprobantesTab({
 function IssueModal({
   quote,
   resolvedExchangeMode,
+  exchangeLabels,
   onClose,
   onDone,
 }: {
   quote: QuoteDetail
   resolvedExchangeMode: ExchangeMode
+  exchangeLabels: QuoteExchangeLabels
   onClose: () => void
   onDone: () => void
 }) {
   // El total y el tipo de cambio dependen del modo con el que se cotizó: en
   // paralelo (o «ambos», que muestra el paralelo primero) manda el blue; en
   // oficial, el oficial. Es prellenado, no imposición: todo es editable.
-  const totalUsd = rateForMode(resolvedExchangeMode, {
-    official: quote.computed_total_usd ?? 0,
-    parallel: quote.computed_total_usd_blue ?? quote.computed_total_usd ?? 0,
-  }).rate
-  const tc = rateForMode(resolvedExchangeMode, {
-    official: quote.official_dollar,
-    parallel: quote.blue_dollar,
-  }).rate
+  const totalUsd = rateForMode(
+    resolvedExchangeMode,
+    {
+      official: quote.computed_total_usd ?? 0,
+      parallel: quote.computed_total_usd_blue ?? quote.computed_total_usd ?? 0,
+    },
+    exchangeLabels,
+  ).rate
+  const tc = rateForMode(
+    resolvedExchangeMode,
+    {
+      official: quote.official_dollar,
+      parallel: quote.blue_dollar,
+    },
+    exchangeLabels,
+  ).rate
 
   const [issuedAt, setIssuedAt] = useState<Date | null>(() =>
     parseDateOnly(boliviaToday()),

@@ -1,5 +1,8 @@
 import type { QuoteBuildParams } from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
-import { rateForMode } from '@/features/configuracion/lib/quote-settings'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  rateForMode,
+} from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import { formatAdvisorName } from '@/features/cotizaciones/utils'
 
@@ -76,10 +79,14 @@ export function buildUsaCardContext(p: QuoteBuildParams): UsaCardContext {
       p.computed_tax_iva,
     blue_dollar: p.blue_dollar,
     official_dollar: p.official_dollar,
-    total_usd_display: rateForMode(mode, {
-      official: p.computed_total_usd ?? p.computed_total_usd_blue,
-      parallel: p.computed_total_usd_blue,
-    }).rate,
+    total_usd_display: rateForMode(
+      mode,
+      {
+        official: p.computed_total_usd ?? p.computed_total_usd_blue,
+        parallel: p.computed_total_usd_blue,
+      },
+      p.exchangeLabels ?? FALLBACK_QUOTE_EXCHANGE_LABELS,
+    ).rate,
     total_bob: p.computed_total_bob,
     show_bob: p.showBob ?? mode === 'both',
     hide_currency: p.hideCurrency ?? false,

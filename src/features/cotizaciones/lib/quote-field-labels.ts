@@ -1,5 +1,5 @@
 import {
-  EXCHANGE_MODE_LABEL,
+  exchangeModeLabel,
   IMPORT_SOURCE_LABEL,
   KIND_LABEL,
   STATUS_LABEL,
@@ -7,6 +7,9 @@ import {
 
 /**
  * Nombre legible de cada columna de `quotes` que puede aparecer en el historial.
+ *
+ * `QUOTE_FIELD_LABEL` queda estático a propósito: sus textos identifican
+ * columnas de un log de auditoría, no tipos de dólar visibles al cliente.
  *
  * Una columna que no esté acá se muestra con su nombre crudo: es preferible a
  * ocultar el cambio, y hace evidente qué falta etiquetar cuando se agrega una
@@ -103,7 +106,11 @@ export function quoteFieldValue(field: string, value: unknown): string {
     return STATUS_LABEL[s] ?? s
   }
   if (field === 'exchange_mode') {
-    return EXCHANGE_MODE_LABEL[s] ?? s
+    // El historial es auditoría: no consulta settings para reinterpretar un
+    // valor persistido. Sus nombres estables no son el copy de presentación.
+    return ['official', 'blue', 'unified', 'both'].includes(s)
+      ? exchangeModeLabel(s as Parameters<typeof exchangeModeLabel>[0])
+      : s
   }
   if (field === 'import_source') {
     return IMPORT_SOURCE_LABEL[s] ?? s

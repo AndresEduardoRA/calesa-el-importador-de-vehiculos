@@ -82,8 +82,9 @@ export const RATE_KEYS = [
   'quote_blue_dollar',
 ] as const satisfies readonly QuoteSettingKey[]
 
-/** No entran a ningún cálculo: eligen qué columna se muestra. Una pareja por
- * origen (2026-09-09) — antes era una sola pareja global. */
+/** No entran a ningún cálculo: eligen qué columna se muestra o cómo se llama
+ * en pantalla. Una pareja por origen (2026-09-09) y los cuatro nombres
+ * globales (2026-09-20) — renombrarlos no publica una fórmula N+1. */
 export const PRESENTATION_KEYS = [
   'quote_exchange_mode_usa',
   'quote_exchange_mode_china',
@@ -91,6 +92,11 @@ export const PRESENTATION_KEYS = [
   'quote_show_bob_usa',
   'quote_show_bob_china',
   'quote_show_bob_office',
+  'quote_label_official',
+  'quote_label_blue',
+  'quote_label_unified',
+  // La columna existe antes que el modo: no hay UI ni quinto valor de modo.
+  'quote_label_customs',
 ] as const satisfies readonly QuoteSettingKey[]
 
 type ListedKey =
@@ -221,9 +227,9 @@ export function quoteRates(
 /**
  * ¿La clave la gobierna una versión, o sigue siendo de `update_quote_constants`?
  *
- * Las 28 versionadas son la unión de los tres conjuntos por origen; las 9
- * restantes son tipo de cambio (3) y presentación por origen (6: modo +
- * mostrar Bs, ×3). Lo usan `updateQuoteSetting` para enrutar y el ⚙ para
+ * Las versionadas son la unión de los tres conjuntos por origen; el resto son
+ * los dos tipos de cambio y la presentación (modo + mostrar Bs, ×3, más
+ * cuatro nombres). Lo usan `updateQuoteSetting` para enrutar y el ⚙ para
  * decidir si el aviso habla de un origen o de todo el sistema.
  */
 export function isVersionedQuoteSetting(key: string): boolean {

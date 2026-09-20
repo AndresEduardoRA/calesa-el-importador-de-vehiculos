@@ -4,6 +4,10 @@ import type {
   QuoteLineItem,
 } from '@/features/share/quote-export'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  type QuoteExchangeLabels,
+} from '@/features/configuracion/lib/quote-settings'
 import { formatAdvisorName } from '../../utils'
 
 export const QUOTE_CATEGORIES: Record<string, string> = {
@@ -44,6 +48,8 @@ export interface QuoteBuildParams {
   computed_total_usd?: number
   computed_total_unified?: number
   exchangeMode?: ExchangeMode
+  /** Copy actual, resuelto al renderizar — nunca snapshot de la cotización. */
+  exchangeLabels?: QuoteExchangeLabels
   showBob?: boolean
   /** Valor pre-calculado de la garantía en USD. Si no se provee, usa auction * 0.15. */
   garantiaValue?: number
@@ -54,6 +60,7 @@ export interface QuoteBuildParams {
 }
 
 export function buildQuoteExportData(p: QuoteBuildParams): QuoteExportData {
+  const labels = p.exchangeLabels ?? FALLBACK_QUOTE_EXCHANGE_LABELS
   const showPolicy = p.vehicleType !== 'usa_chile'
   const showDoc = p.vehicleType === 'auto' || p.vehicleType === 'hybrid'
   const showHybrid = p.vehicleType === 'hybrid'
@@ -170,7 +177,7 @@ export function buildQuoteExportData(p: QuoteBuildParams): QuoteExportData {
       ? [
           {
             items: g1,
-            tipoCambio: 'Paralelo',
+            tipoCambio: labels.blue,
             rate: p.blue_dollar,
             plazo: '2 días',
             accent: 'parallel' as const,
@@ -184,7 +191,7 @@ export function buildQuoteExportData(p: QuoteBuildParams): QuoteExportData {
       ? [
           {
             items: g2,
-            tipoCambio: 'Paralelo',
+            tipoCambio: labels.blue,
             rate: p.blue_dollar,
             plazo: '7 días',
             accent: 'parallel' as const,
@@ -199,7 +206,7 @@ export function buildQuoteExportData(p: QuoteBuildParams): QuoteExportData {
       ? [
           {
             items: g3,
-            tipoCambio: 'Oficial',
+            tipoCambio: labels.official,
             rate: p.official_dollar,
             plazo: '4 meses',
             accent: 'official' as const,

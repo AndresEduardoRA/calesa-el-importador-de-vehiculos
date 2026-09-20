@@ -4,6 +4,10 @@ import type {
   QuoteLineItem,
 } from '@/features/share/quote-export'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  type QuoteExchangeLabels,
+} from '@/features/configuracion/lib/quote-settings'
 import { officeDisplayBob, officeDisplayRate } from './build-quote-office'
 import { formatAdvisorName } from '../../utils'
 
@@ -52,9 +56,11 @@ export function buildOfficeExportData(params: {
   officialDollar: number
   totalUsd: number
   exchangeMode?: ExchangeMode | undefined
+  exchangeLabels?: QuoteExchangeLabels | undefined
   showBob?: boolean | undefined
   hideCurrency?: boolean | undefined
 }): QuoteExportData {
+  const labels = params.exchangeLabels ?? FALLBACK_QUOTE_EXCHANGE_LABELS
   // TC y bolivianos de PRESENTACIÓN: los decide el selector del wizard, no el
   // motor. `quotes.computed_total_bob` sigue al paralelo — ver el docblock de
   // `officeDisplayRate`, que es el único lugar donde vive esta regla.
@@ -93,7 +99,7 @@ export function buildOfficeExportData(params: {
   const groups: QuoteGroup[] = [
     {
       items,
-      tipoCambio: 'Paralelo',
+      tipoCambio: labels.blue,
       rate,
       plazo: COPY.plazo,
       accent: 'parallel',

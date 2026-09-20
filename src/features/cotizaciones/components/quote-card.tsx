@@ -47,6 +47,7 @@ import { ShareModal } from '@/features/share/components/ShareModal'
 import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { QuoteCardVM } from '@/features/cotizaciones/lib/quote-card-vm'
+import type { QuoteExchangeLabels } from '@/features/configuracion/lib/quote-settings'
 
 /**
  * Color del carril por nivel de validación. Mismo par (fondo `-soft` + texto
@@ -100,6 +101,7 @@ export function QuoteCard({
   quote,
   resolvedExchangeMode,
   showBob,
+  exchangeLabels,
   advisor,
   onOpen,
   compact = false,
@@ -108,6 +110,7 @@ export function QuoteCard({
   quote: QuoteDetail
   resolvedExchangeMode: ExchangeMode
   showBob: boolean
+  exchangeLabels: QuoteExchangeLabels
   advisor: { name: string | null; phone: string | null }
   onOpen: () => void
   /** El kanban de cotizaciones (a futuro) apilaría el carril y ocultaría las
@@ -194,6 +197,7 @@ export function QuoteCard({
     advisorName: advisor.name,
     live,
     cardDefinition,
+    exchangeLabels,
   })
 
   const prefillParams =
@@ -383,8 +387,12 @@ export function QuoteCard({
 
             {price.spreadPercent != null && (
               <div className="mt-2 space-y-0.5 font-mono text-[11px]">
-                <p>Oficial {fmtUsd(price.official)}</p>
-                <p>Paralelo {fmtUsd(price.parallel)}</p>
+                <p>
+                  {exchangeLabels.official} {fmtUsd(price.official)}
+                </p>
+                <p>
+                  {exchangeLabels.blue} {fmtUsd(price.parallel)}
+                </p>
                 <p className="font-semibold">
                   {fmtSpread(price.spreadPercent)}
                 </p>
