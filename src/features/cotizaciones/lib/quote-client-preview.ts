@@ -80,7 +80,7 @@ export function describeExchangeModes(
       mode: 'unified',
       label: 'Unificado',
       shows: `Una sola línea: ${blue} — el mismo número que Paralelo.`,
-      note: 'No es un tipo de cambio nuevo: reutiliza el paralelo (`blue_dollar` / `computed_total_usd_blue`). En este modo se declara que hay un solo dólar, así que la distinción entre oficial y paralelo deja de mostrarse y los dos coinciden en pantalla. Las columnas `quote_unified_dollar` y `computed_total_unified` existen en la base, pero están marcadas como vestigiales y nadie las lee.',
+      note: 'No es un tipo de cambio nuevo: reutiliza el paralelo (`blue_dollar` / `computed_total_usd_blue`). En este modo se declara que hay un solo dólar, así que la distinción entre oficial y paralelo deja de mostrarse y los dos coinciden en pantalla. Las columnas reservadas para una futura tasa unificada propia existen en la base, pero están marcadas como vestigiales y nadie las lee.',
     },
     {
       mode: 'both',

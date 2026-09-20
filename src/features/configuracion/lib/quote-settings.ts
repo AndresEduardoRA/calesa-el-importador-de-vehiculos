@@ -30,7 +30,6 @@ export const QUOTE_SETTING_TYPES = {
   // Compartidas
   quote_official_dollar: 'number',
   quote_blue_dollar: 'number',
-  quote_unified_dollar: 'number',
   quote_fees_percent: 'number',
   quote_transfer_percent: 'number',
   quote_gasoline_dp_factor: 'number',

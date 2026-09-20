@@ -22,10 +22,9 @@ import {
 } from '@/features/cotizaciones/public-price-actions'
 import type { ImportSource } from '@/types/database'
 
-/** Las dos claves de `RATE_KEYS` que de verdad alimentan el motor de precio
- * público — `quote_unified_dollar` no entra en `computeQuote`/`computeChinaQuote`
- * (`QuoteRates` sólo tiene `blue_dollar`/`official_dollar`), así que moverla
- * sola no es uno de los tres momentos del §5.2. */
+/** Las claves de `RATE_KEYS` que de verdad alimentan el motor de precio
+ * público (`QuoteRates` sólo tiene `blue_dollar`/`official_dollar`) — hoy son
+ * las dos únicas que tiene `RATE_KEYS`, ver `configuracion/lib/quote-formula.ts`. */
 const PUBLIC_PRICE_RATE_KEYS = new Set([
   'quote_official_dollar',
   'quote_blue_dollar',

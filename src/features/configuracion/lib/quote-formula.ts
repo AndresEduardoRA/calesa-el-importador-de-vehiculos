@@ -65,12 +65,21 @@ export const CHINA_FORMULA_KEYS = [
 export const OFFICE_FORMULA_KEYS =
   [] as const satisfies readonly QuoteSettingKey[]
 
-/** Tipo de cambio: se mueve varias veces por semana y ya está congelado por
- * cotización en columnas planas. Meterlo en la versión ahogaría el historial. */
+/**
+ * Tipo de cambio: se mueve varias veces por semana y ya está congelado por
+ * cotización en columnas planas. Meterlo en la versión ahogaría el historial.
+ *
+ * La tercera columna de tipo de cambio de `app_settings` NO está acá
+ * (20260920100000): nunca tuvo una lectura real — el modo `unified` reutiliza
+ * el paralelo (`quoteRates()` más abajo sólo tiene `blue_dollar`/
+ * `official_dollar`) — así que no es "tipo de cambio editable", es la columna
+ * vestigial que documenta `docs/PLAN.md`. Sigue viva en la base, sin dropear;
+ * sólo salió de la allowlist (`QUOTE_SETTING_TYPES`) y del `coalesce` de
+ * `update_quote_constants`.
+ */
 export const RATE_KEYS = [
   'quote_official_dollar',
   'quote_blue_dollar',
-  'quote_unified_dollar',
 ] as const satisfies readonly QuoteSettingKey[]
 
 /** No entran a ningún cálculo: eligen qué columna se muestra. Una pareja por

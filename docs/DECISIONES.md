@@ -5381,3 +5381,95 @@ futuro se decide que el comportamiento tiene que cambiar, el frente es
 tocar esas seis actions para que conserven `card_template_version_id` en
 vez de reescribirlo al editar — mismo patrón que ya usa
 `formula_version_id` en los mismos archivos.
+
+## 2026-09-20 — `update_quote_constants` se rompió tres veces por lo mismo: `CREATE OR REPLACE FUNCTION` no valida columnas al crear
+
+**La causa raíz es siempre la misma.** El cuerpo de una función plpgsql es
+texto opaco para `CREATE OR REPLACE FUNCTION`: Postgres no comprueba que
+las columnas que el `UPDATE` de adentro nombra existan de verdad hasta que
+el `UPDATE` se **ejecuta**. Eso deja pasar, sin ningún error de
+migración, un `CREATE OR REPLACE` que pisa el cuerpo correcto con una
+copia vieja — y la rotura recién aparece en producción, al invocar el RPC
+de verdad. Pasó tres veces sobre la misma función:
+
+1. **`20260914130000`** (único propósito: ampliar el CHECK de
+   `quote_exchange_mode_china` a los cuatro modos) hizo un
+   `CREATE OR REPLACE FUNCTION update_quote_constants` a partir de una
+   copia anterior al cierre de `20260909020000_drop_quote_exchange_mode_global.sql`,
+   y resucitó sin querer el `if`/`coalesce` de `quote_exchange_mode`/
+   `quote_show_bob` — dos columnas ya dropeadas. **`20260916160000`** lo
+   arregló: sacó las dos referencias muertas y dejó las seis columnas por
+   origen (`quote_exchange_mode_usa/china/office`,
+   `quote_show_bob_usa/china/office`) tal como las había dejado
+   `20260909020000`.
+
+2. **`20260917150000`** (único propósito: sumar
+   `quote_china_deconsolidation`/`quote_china_land_transport` a
+   `app_settings` y al allowlist de `validate_quote_formula_params`)
+   volvió a hacer `CREATE OR REPLACE FUNCTION update_quote_constants` —
+   pero copiando un cuerpo TODAVÍA más viejo que el que `20260914130000`
+   había resucitado por error: uno anterior incluso a
+   `20260909010000_quote_exchange_mode_by_source.sql`. Ese `CREATE OR
+REPLACE` volvió a escribir las dos columnas globales dropeadas Y esta
+   vez ni siquiera llegó a traer las seis por origen — nunca las tuvo, las
+   copió de antes de que existieran. Quedó así **un mes**, sin que
+   ningún test lo detectara (`update_quote_constants` nunca había
+   entrado a `MANIFEST_FUNCTIONS`: no había ningún test de `sql-parity`
+   que congelara su cuerpo — ver la entrada de cierre del 2026-09-09 más
+   arriba, que ya lo señalaba como hueco). Rompía en silencio
+   `updateDollarRates` (el dólar del topbar), `updateQuoteSetting` para
+   toda clave no versionada y `QuoteDisplayDefaultsCard` entero
+   (`/configuracion/cotizacion`) — cualquiera de los tres con sólo
+   ejecutar el RPC, el error de Postgres (`column "quote_exchange_mode"
+does not exist`) recién ahí.
+
+**Lo que cierra esto de verdad, `20260920100000`:**
+
+- El cuerpo vuelve a partir del vivo (`20260917150000`, que trae
+  desconsolidación/transporte terrestre — no se revierte nada de eso), con
+  las dos columnas globales afuera y las seis por origen adentro, igual
+  que había dejado `20260916160000`.
+- **Además, deja de escribir las 28 columnas VERSIONADAS**
+  (`quote_commission`, los `quote_china_*`, las 12 compartidas…). No es
+  sólo un descuido menos: `updateQuoteSetting`
+  (`configuracion/actions/settings-actions.ts`) sólo llama a este RPC
+  para claves NO versionadas — `isVersionedQuoteSetting` enruta las 28 a
+  `quote_formula_save_draft`/`quote_formula_publish`, nunca a
+  `update_quote_constants`. La app nunca le mandó una versionada a este
+  RPC, así que mantenerlas en el `coalesce` nunca tuvo beneficio y sí un
+  costo real: cada columna nueva de `app_settings` obligaba a tocar este
+  cuerpo por copia/pega, que es exactamente lo que produjo las tres
+  roturas de arriba. El RPC pasa a asignar **EXACTAMENTE** las columnas de
+  `QUOTE_SETTING_TYPES` que `isVersionedQuoteSetting` marca `false` — hoy
+  8: `quote_official_dollar`, `quote_blue_dollar` y las seis de
+  presentación — y ninguna otra.
+- `quote_unified_dollar` sale de `QUOTE_SETTING_TYPES`/`RATE_KEYS`
+  (`configuracion/lib/quote-settings.ts`/`quote-formula.ts`) en el mismo
+  commit y por lo tanto también del `coalesce`: nunca tuvo una lectura
+  real (el modo `unified` reutiliza `quote_blue_dollar`), así que entra al
+  mismo balde que las 28 versionadas — una columna de `app_settings` que
+  el RPC ya no toca. **La columna y sus datos no se dropean**: sigue
+  vestigial, tal como decidió `20260905010000` y confirma `docs/PLAN.md`
+  — sólo dejó de ser editable desde el cotizador.
+
+**Qué la cubre ahora.** `update_quote_constants` entra por primera vez a
+`MANIFEST_FUNCTIONS` (`test/sql-parity/manifest.ts`), y
+`configuracion/lib/update-quote-constants-columns.sql-parity.test.ts` lee
+su `prosrc` del catálogo congelado (`schema-snapshot.json`, no el texto de
+la migración — mismo motivo que el resto de `sql-parity`: el catálogo no
+cambia porque cambie cómo se escribió el SQL) y fija por código que el
+conjunto de columnas que el `UPDATE` asigna con `coalesce(...)` es
+exactamente `QUOTE_SETTING_TYPES` menos las versionadas. Una columna de
+más o de menos —incluida una copiada de un cuerpo viejo por el mismo error
+de las tres veces anteriores— deja ese test en rojo antes de llegar a
+producción, en vez de esperar a que alguien mueva el dólar y reciba un
+error de Postgres crudo.
+
+Verificado además en una transacción con rollback (`BEGIN; SET LOCAL
+role authenticated; SET LOCAL request.jwt.claims …; select
+update_quote_constants(...); ROLLBACK;`) contra la base local: invocar el
+RPC con `quote_blue_dollar` y con `quote_exchange_mode_usa` actualiza esa
+única columna y deja las demás intactas, sin error — y en vivo, mover el
+dólar desde el topbar y cambiar el modo de USA en
+`/configuracion/cotizacion` guardan sin error, cosa que con el cuerpo
+viejo fallaba siempre.

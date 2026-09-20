@@ -81,6 +81,14 @@ export const MANIFEST_FUNCTIONS = [
   'trash_purge_due',
   'trash_purge_batch',
   'chat_messages_require_ficha_ref',
+
+  // configuracion/lib/update-quote-constants-columns.sql-parity.test.ts: el
+  // `UPDATE` de este RPC asigna exactamente las columnas de
+  // `QUOTE_SETTING_TYPES` que no se versionan (`isVersionedQuoteSetting`
+  // false) — se rompió tres veces por `CREATE OR REPLACE FUNCTION` copiando
+  // un cuerpo viejo sin que la creación fallara (docs/DECISIONES.md
+  // 2026-09-20).
+  'update_quote_constants',
 ] as const
 
 /**

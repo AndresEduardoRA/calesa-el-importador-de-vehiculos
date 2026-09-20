@@ -515,16 +515,19 @@ valor por defecto del cotizador. Valida la clave contra `QUOTE_SETTING_TYPES`
 | Claves                                                   | Cuántas | Destino                                                                                                                                      |
 | -------------------------------------------------------- | ------: | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Constantes de cálculo (9 USA + 7 China + 12 compartidas) |  **28** | Publica la versión **N+1 de ese origen** en `quote_formula_versions` (2 RPC: draft + publish)                                                |
-| Tipo de cambio (3, global)                               |   **3** | `update_quote_constants`, igual que siempre                                                                                                  |
+| Tipo de cambio (2, global)                               |   **2** | `update_quote_constants`, igual que siempre                                                                                                  |
 | Presentación (modo de cambio + mostrar Bs, ×3 orígenes)  |   **6** | `update_quote_constants` — pero cada clave ya trae su origen en el nombre (`quote_exchange_mode_china`, no `quote_exchange_mode` + `source`) |
 
-El RPC `update_quote_constants` **no se tocó** y sigue haciendo `coalesce`
-columna a columna: mandar una sola clave deja el resto intacto (el formulario
-anterior mandaba las 33 de golpe, lo que ponía `quote_unified_dollar` en 0 en
-cada guardado). Lo que cambió es que ahora gobierna sólo esas 9 claves (3 + 6,
-antes 5 — el modo de cambio y el mostrar-Bs pasaron de una pareja global a una
-por origen en 20260909010000); `updateDollarRates` —el llamador de más
-frecuencia— quedó intacto.
+El RPC `update_quote_constants` sigue haciendo `coalesce` columna a columna:
+mandar una sola clave deja el resto intacto. Desde `20260920100000` asigna
+EXACTAMENTE esas 8 claves (2 + 6) — antes también mantenía sincronizadas,
+sin necesidad, las 28 versionadas (`isVersionedQuoteSetting` ya las enruta a
+las RPC de fórmula, nunca a éste), lo que causó tres roturas seguidas del
+cuerpo del RPC por copia/pega entre migraciones (ver `docs/DECISIONES.md`).
+Una tercera columna de tipo de cambio, vestigial y sin lectura real (el modo
+`unified` reutiliza el paralelo — `docs/PLAN.md`), salió de la allowlist en
+el mismo commit: sigue en la base, sin dropear, pero ya no es editable desde
+acá. `updateDollarRates` —el llamador de más frecuencia— quedó intacto.
 
 **Las 6 de presentación no usan el `source` de la action para rutear** —a
 diferencia de las 28 versionadas, donde `(key, value)` sola no alcanza (ver

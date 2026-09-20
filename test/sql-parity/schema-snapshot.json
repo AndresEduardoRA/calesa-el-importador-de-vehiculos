@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:32fc6b8efc69ee18c60d91e36439cd4a733f618d09c3ad281561a836a01eaf50",
+  "migrationsDigest": "sha256:94a15bb07f872a207db156277abf8057acbf32da8a5859d51c5133d82331bb07",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -63,7 +63,8 @@
     "20260918140000_papelera_escritores.sql",
     "20260918150000_papelera_legado.sql",
     "20260918160000_papelera_purga.sql",
-    "20260918170000_papelera_bulk_candidates.sql"
+    "20260918170000_papelera_bulk_candidates.sql",
+    "20260920100000_fix_update_quote_constants_live_columns.sql"
   ],
   "functions": {
     "_trash_purge_one": {
@@ -267,6 +268,12 @@
     "update_lead_phone": {
       "src": "\ndeclare\n  v_caller      uuid      := auth.uid();\n  v_lead        public.leads;\n  v_conflict    public.leads;\nbegin\n  -- 1. Autenticación básica\n  if v_caller is null then\n    raise exception 'No autenticado';\n  end if;\n\n  -- 2. Cargar el lead objetivo (también valida que exista y no esté borrado)\n  select * into v_lead\n  from public.leads\n  where id = p_lead_id and deleted_at is null;\n\n  if not found then\n    raise exception 'Lead no encontrado';\n  end if;\n\n  -- 3. Permiso: mismo predicado que \"leads: editar\" — ver can_write_lead().\n  --    El rol ya no participa: admin/owner pierden el bypass de escritura,\n  --    conservan lectura vía can_access_lead().\n  if not public.can_write_lead(p_lead_id) then\n    raise exception 'Sin acceso a este lead';\n  end if;\n\n  -- 4. Bloqueo del usuario\n  if (select coalesce(is_blocked, false) from public.profiles where id = v_caller) then\n    raise exception 'Usuario bloqueado';\n  end if;\n\n  -- 5. Teléfono sin cambio → noop limpio\n  if v_lead.primary_phone = p_new_phone then\n    return jsonb_build_object('success', true, 'changed', false);\n  end if;\n\n  -- 6. Detección de duplicado (mismo patrón que create_lead)\n  select * into v_conflict\n  from public.leads\n  where primary_phone = p_new_phone\n    and deleted_at is null\n    and id <> p_lead_id        -- excluir el propio lead\n  limit 1;\n\n  if found then\n    -- Reutiliza la misma lógica de notificación al creador del lead existente\n    return public.notify_duplicate_lead_attempt(v_conflict.id, v_caller);\n  end if;\n\n  -- 7. Actualizar\n  begin\n    update public.leads\n    set primary_phone = p_new_phone\n    where id = p_lead_id;\n  exception\n    -- Carrera: otro asesor lo insertó/actualizó entre el SELECT y el UPDATE\n    when unique_violation then\n      select * into v_conflict\n      from public.leads\n      where primary_phone = p_new_phone\n        and deleted_at is null\n        and id <> p_lead_id\n      limit 1;\n\n      return public.notify_duplicate_lead_attempt(v_conflict.id, v_caller);\n  end;\n\n  -- 8. El trigger trg_log_leads (log_lead_changes) ya registra el UPDATE\n  --    en audit_logs automáticamente, no hace falta insert manual aquí.\n\n  return jsonb_build_object('success', true, 'changed', true);\nend;\n",
       "args": "p_lead_id uuid, p_new_phone text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "update_quote_constants": {
+      "src": "\ndeclare v_role user_role := public.get_my_role();\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if v_role not in ('admin','owner') then raise exception 'Sin permisos'; end if;\n\n  -- Un CHECK por columna (app_settings_exchange_mode_{usa,china,office}_chk)\n  -- ya lo impide a nivel de fila; este `raise` sólo adelanta un mensaje legible\n  -- antes de llegar ahí.\n  if p_constants ? 'quote_exchange_mode_usa'\n     and (p_constants->>'quote_exchange_mode_usa') not in ('official','blue','unified','both') then\n    raise exception 'Modo de cambio inválido para usa: %', p_constants->>'quote_exchange_mode_usa';\n  end if;\n  -- China admite los cuatro desde 20260914130000: mismo set que usa/office.\n  if p_constants ? 'quote_exchange_mode_china'\n     and (p_constants->>'quote_exchange_mode_china') not in ('official','blue','unified','both') then\n    raise exception 'Modo de cambio inválido para china: %', p_constants->>'quote_exchange_mode_china';\n  end if;\n  if p_constants ? 'quote_exchange_mode_office'\n     and (p_constants->>'quote_exchange_mode_office') not in ('official','blue','unified','both') then\n    raise exception 'Modo de cambio inválido para office: %', p_constants->>'quote_exchange_mode_office';\n  end if;\n\n  update public.app_settings set\n    quote_official_dollar      = coalesce((p_constants->>'quote_official_dollar')::numeric, quote_official_dollar),\n    quote_blue_dollar          = coalesce((p_constants->>'quote_blue_dollar')::numeric,      quote_blue_dollar),\n    quote_exchange_mode_usa    = coalesce(p_constants->>'quote_exchange_mode_usa',           quote_exchange_mode_usa),\n    quote_exchange_mode_china  = coalesce(p_constants->>'quote_exchange_mode_china',         quote_exchange_mode_china),\n    quote_exchange_mode_office = coalesce(p_constants->>'quote_exchange_mode_office',        quote_exchange_mode_office),\n    quote_show_bob_usa         = coalesce((p_constants->>'quote_show_bob_usa')::boolean,     quote_show_bob_usa),\n    quote_show_bob_china       = coalesce((p_constants->>'quote_show_bob_china')::boolean,   quote_show_bob_china),\n    quote_show_bob_office      = coalesce((p_constants->>'quote_show_bob_office')::boolean,  quote_show_bob_office),\n    updated_by = auth.uid()\n  where id = 1;\n\n  insert into public.audit_logs (action, actor_id, target_table, new_data)\n  values ('quote_constants_updated', auth.uid(), 'app_settings', p_constants);\nend; ",
+      "args": "p_constants jsonb",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
