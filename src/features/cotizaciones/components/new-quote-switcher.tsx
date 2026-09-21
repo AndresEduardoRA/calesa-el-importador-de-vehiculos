@@ -14,6 +14,7 @@ import {
 import { QuoteDefaultsProvider } from '@/features/cotizaciones/components/quote-defaults-provider'
 import {
   defaultExchangeModeForSource,
+  defaultShowExchangeRatesForSource,
   defaultShowBobForSource,
   isExchangeModeForSource,
 } from '@/features/configuracion/lib/quote-settings'
@@ -105,6 +106,9 @@ export function NewQuoteSwitcher({
   const [showBob, setShowBob] = useState<boolean>(
     initialShowBob ?? defaultShowBobForSource(initialSource, settings),
   )
+  const [showExchangeRates, setShowExchangeRates] = useState<boolean>(() =>
+    defaultShowExchangeRatesForSource(initialSource, settings),
+  )
 
   // Refleja el tab en ?source= para que persista al recargar. Editando no se
   // cambia de origen: sería otra cotización, no la misma editada (por eso
@@ -125,6 +129,9 @@ export function NewQuoteSwitcher({
     if (!isExchangeModeForSource(next, exchangeMode)) {
       setExchangeMode(defaultExchangeModeForSource(next, settings))
     }
+    // Esta preferencia pertenece al editor de cada origen, no a la cotización
+    // que se está armando: al cambiar de wizard carga el default del nuevo.
+    setShowExchangeRates(defaultShowExchangeRatesForSource(next, settings))
     const params = new URLSearchParams(Array.from(searchParams.entries()))
     params.set('source', next)
     router.replace(`${pathname}?${params.toString()}`, { scroll: false })
@@ -185,6 +192,8 @@ export function NewQuoteSwitcher({
           onExchangeModeChange={setExchangeMode}
           showBob={showBob}
           onShowBobChange={setShowBob}
+          showExchangeRates={showExchangeRates}
+          onShowExchangeRatesChange={setShowExchangeRates}
           editQuoteId={editQuoteId}
         />
       ) : source === 'usa' ? (
@@ -206,6 +215,8 @@ export function NewQuoteSwitcher({
           onExchangeModeChange={setExchangeMode}
           showBob={showBob}
           onShowBobChange={setShowBob}
+          showExchangeRates={showExchangeRates}
+          onShowExchangeRatesChange={setShowExchangeRates}
           editQuoteId={editQuoteId}
           autoOpenVehicleCreate={autoOpenVehicleCreate}
         />
@@ -227,6 +238,8 @@ export function NewQuoteSwitcher({
           onExchangeModeChange={setExchangeMode}
           showBob={showBob}
           onShowBobChange={setShowBob}
+          showExchangeRates={showExchangeRates}
+          onShowExchangeRatesChange={setShowExchangeRates}
           editQuoteId={editQuoteId}
         />
       )}

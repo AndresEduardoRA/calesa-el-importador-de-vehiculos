@@ -61,7 +61,7 @@ export default async function CotizacionConfigPage() {
       ) : (
         <PageHeader
           title="Cotización"
-          subtitle="El modo de cambio y el total en bolivianos con los que arranca una cotización nueva, por origen."
+          subtitle="El modo de cambio, el total en bolivianos y la visibilidad de los tipos de cambio con los que arranca una cotización nueva, por origen."
           action={
             <Link
               href="/configuracion/cotizacion/plantillas"
@@ -101,21 +101,22 @@ export default async function CotizacionConfigPage() {
             Cada ⚙ del cotizador ya publica acá: tocar una celda de impuestos,
             costos o póliza en el wizard crea y publica al instante la versión
             siguiente de la fórmula de ese origen (marcada &quot;⚙
-            automático&quot; en el historial de arriba). Los tres tipos de
-            cambio siguen sin versionar; oficial/paralelo tienen además el atajo
-            del topbar. El modo de cambio y el total en bolivianos con los que
-            arranca una cotización nueva —uno por origen— se editan arriba; el ⚙
-            del propio cotizador también los edita, pero sólo el del origen que
-            tiene abierto. Las tablas de ayuda (depreciación, impuestos, rutas
-            de transporte) tienen su propio editor dentro del cotizador y
-            tampoco pasan por acá.
+            automático&quot; en el historial de arriba). Los tipos de cambio
+            siguen sin versionar; oficial/paralelo tienen además el atajo del
+            topbar. El modo de cambio, el total en bolivianos y la visibilidad
+            de los campos de tipo de cambio con los que arranca una cotización
+            nueva —uno por origen— se editan arriba; el ⚙ del propio cotizador
+            también los edita, pero sólo el del origen que tiene abierto. Las
+            tablas de ayuda (depreciación, impuestos, rutas de transporte)
+            tienen su propio editor dentro del cotizador y tampoco pasan por
+            acá.
           </p>
         ) : (
           <p className="text-sm text-(--color-ink-soft)">
-            El modo de cambio y el total en bolivianos con los que arranca una
-            cotización nueva —uno por origen— se editan arriba; el ⚙ del propio
-            cotizador también los edita, pero sólo el del origen que tiene
-            abierto.
+            El modo de cambio, el total en bolivianos y la visibilidad de los
+            campos de tipo de cambio con los que arranca una cotización nueva
+            —uno por origen— se editan arriba; el ⚙ del propio cotizador también
+            los edita, pero sólo el del origen que tiene abierto.
           </p>
         )}
         <Link

@@ -52,6 +52,9 @@ export const QUOTE_SETTING_TYPES = {
   quote_show_bob_usa: 'boolean',
   quote_show_bob_china: 'boolean',
   quote_show_bob_office: 'boolean',
+  quote_show_exchange_rates_usa: 'boolean',
+  quote_show_exchange_rates_china: 'boolean',
+  quote_show_exchange_rates_office: 'boolean',
   // Nombres visibles de los tipos de dólar — editables desde
   // /configuracion/cotizacion, se resuelven en render (20260920110000).
   quote_label_official: 'string',
@@ -372,6 +375,39 @@ export function defaultShowBobForSource(
   settings: QuoteDisplaySettingsRow,
 ): boolean {
   return settings[SHOW_BOB_COLUMN[source]]
+}
+
+type QuoteExchangeRateVisibilityRow = Pick<
+  AppSettings,
+  | 'quote_show_exchange_rates_usa'
+  | 'quote_show_exchange_rates_china'
+  | 'quote_show_exchange_rates_office'
+>
+
+type ShowExchangeRatesColumn =
+  | 'quote_show_exchange_rates_usa'
+  | 'quote_show_exchange_rates_china'
+  | 'quote_show_exchange_rates_office'
+
+const SHOW_EXCHANGE_RATES_COLUMN: Record<
+  ImportSource,
+  ShowExchangeRatesColumn
+> = {
+  usa: 'quote_show_exchange_rates_usa',
+  china: 'quote_show_exchange_rates_china',
+  office: 'quote_show_exchange_rates_office',
+}
+
+/**
+ * Si los dos campos editables de tipo de cambio (oficial y paralelo) arrancan
+ * visibles en el formulario de ese origen. Es una preferencia del editor: no
+ * cambia el cálculo ni se congela en la fila de `quotes`.
+ */
+export function defaultShowExchangeRatesForSource(
+  source: ImportSource,
+  settings: QuoteExchangeRateVisibilityRow,
+): boolean {
+  return settings[SHOW_EXCHANGE_RATES_COLUMN[source]]
 }
 
 /** Fallback cuando no hay fila de `app_settings` que leer (`maybeSingle()`

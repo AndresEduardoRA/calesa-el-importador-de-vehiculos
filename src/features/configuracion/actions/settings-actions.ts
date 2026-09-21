@@ -40,7 +40,7 @@ function autoNote(key: string, before: unknown, after: QuoteSettingValue) {
  * Actualiza **un solo** valor por defecto del cotizador desde el ⚙ de la celda
  * correspondiente del wizard. Enruta según si la clave se versiona o no:
  *
- * - **No versionada** (2 tasas + 9 ajustes de presentación) → el RPC
+ * - **No versionada** (2 tasas + 12 ajustes de presentación) → el RPC
  *   `update_quote_constants` de siempre, que hace `coalesce` columna a
  *   columna: mandar una única clave deja el resto intacto.
  * - **Versionada** (las 28 constantes de cálculo) → publica la versión N+1 de

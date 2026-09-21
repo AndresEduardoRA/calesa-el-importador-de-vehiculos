@@ -9,7 +9,8 @@ import type { AppSettings, ImportSource } from '@/types/database'
  * Vocabulario de `quote_formula_versions.params`: qué claves de
  * `QUOTE_SETTING_TYPES` pertenecen a la fórmula de cada origen (USA / China /
  * Oficina), cuáles son tipo de cambio y cuáles son de presentación — estas
- * últimas seis (modo + mostrar Bs, una pareja por origen) NUNCA se versionan.
+ * últimas doce (modo + mostrar Bs + visibilidad de TC por origen, más tres
+ * nombres globales) NUNCA se versionan.
  *
  * Espejo de `validate_quote_formula_params` en SQL
  * (`supabase/migrations/20260827000000_quote_formula_versions.sql`) — ese es
@@ -82,9 +83,9 @@ export const RATE_KEYS = [
   'quote_blue_dollar',
 ] as const satisfies readonly QuoteSettingKey[]
 
-/** No entran a ningún cálculo: eligen qué columna se muestra o cómo se llama
- * en pantalla. Una pareja por origen (2026-09-09) y los tres nombres
- * globales (2026-09-20) — renombrarlos no publica una fórmula N+1. */
+/** No entran a ningún cálculo: eligen qué columna se muestra, qué campos del
+ * editor arrancan visibles o cómo se llama cada modo. Tres ajustes por origen
+ * y los tres nombres globales — tocarlos no publica una fórmula N+1. */
 export const PRESENTATION_KEYS = [
   'quote_exchange_mode_usa',
   'quote_exchange_mode_china',
@@ -92,6 +93,9 @@ export const PRESENTATION_KEYS = [
   'quote_show_bob_usa',
   'quote_show_bob_china',
   'quote_show_bob_office',
+  'quote_show_exchange_rates_usa',
+  'quote_show_exchange_rates_china',
+  'quote_show_exchange_rates_office',
   'quote_label_official',
   'quote_label_blue',
   'quote_label_unified',
@@ -226,9 +230,9 @@ export function quoteRates(
  * ¿La clave la gobierna una versión, o sigue siendo de `update_quote_constants`?
  *
  * Las versionadas son la unión de los tres conjuntos por origen; el resto son
- * los dos tipos de cambio y la presentación (modo + mostrar Bs, ×3, más
- * tres nombres). Lo usan `updateQuoteSetting` para enrutar y el ⚙ para
- * decidir si el aviso habla de un origen o de todo el sistema.
+ * los dos tipos de cambio y la presentación (modo + mostrar Bs + visibilidad
+ * de TC, ×3, más tres nombres). Lo usan `updateQuoteSetting` para enrutar y el
+ * ⚙ para decidir si el aviso habla de un origen o de todo el sistema.
  */
 export function isVersionedQuoteSetting(key: string): boolean {
   return (

@@ -84,6 +84,8 @@ export function ChinaQuote({
   onExchangeModeChange,
   showBob,
   onShowBobChange,
+  showExchangeRates,
+  onShowExchangeRatesChange,
   editQuoteId,
 }: {
   settings: AppSettings
@@ -103,6 +105,8 @@ export function ChinaQuote({
   onExchangeModeChange: (m: ExchangeMode) => void
   showBob: boolean
   onShowBobChange: (v: boolean) => void
+  showExchangeRates: boolean
+  onShowExchangeRatesChange: (v: boolean) => void
   /** Si viene, el wizard EDITA esa cotización en vez de crear una. */
   editQuoteId?: string | undefined
 }) {
@@ -409,6 +413,8 @@ export function ChinaQuote({
         onExchangeModeChange={onExchangeModeChange}
         showBob={showBob}
         onShowBobChange={onShowBobChange}
+        showExchangeRates={showExchangeRates}
+        onShowExchangeRatesChange={onShowExchangeRatesChange}
         live={live}
       />
 
@@ -433,44 +439,46 @@ export function ChinaQuote({
           <div className="flex h-full flex-col">
             <div className="space-y-3">
               {/* Tipos de cambio */}
-              <div className={`grid grid-cols-1 lg:grid-cols-2 gap-3`}>
-                <XCell
-                  label={live ? 'Dólar oficial' : 'Dólar oficial (Bs)'}
-                  value={state.official_dollar}
-                  onChange={(v) => update({ official_dollar: v })}
-                  defaultValue={defaults.official_dollar}
-                  format="raw"
-                  inputStep={0.01}
-                  color="yellow"
-                  defaultSetting={{
-                    key: 'quote_official_dollar',
-                    label: 'Dólar oficial',
-                  }}
-                  {...(effExchangeMode === 'unified'
-                    ? {
-                        disabledReason:
-                          'No aplica en modo unificado: un solo dólar (el paralelo)',
-                      }
-                    : {})}
-                />
-                <XCell
-                  label={
-                    live
-                      ? `Dólar ${blueFieldWord}`
-                      : `Dólar ${blueFieldWord} (Bs)`
-                  }
-                  value={state.blue_dollar}
-                  onChange={(v) => update({ blue_dollar: v })}
-                  defaultValue={defaults.blue_dollar}
-                  format="raw"
-                  inputStep={0.01}
-                  color="yellow"
-                  defaultSetting={{
-                    key: 'quote_blue_dollar',
-                    label: `Dólar ${blueFieldWord}`,
-                  }}
-                />
-              </div>
+              {showExchangeRates && (
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                  <XCell
+                    label={live ? 'Dólar oficial' : 'Dólar oficial (Bs)'}
+                    value={state.official_dollar}
+                    onChange={(v) => update({ official_dollar: v })}
+                    defaultValue={defaults.official_dollar}
+                    format="raw"
+                    inputStep={0.01}
+                    color="yellow"
+                    defaultSetting={{
+                      key: 'quote_official_dollar',
+                      label: 'Dólar oficial',
+                    }}
+                    {...(effExchangeMode === 'unified'
+                      ? {
+                          disabledReason:
+                            'No aplica en modo unificado: un solo dólar (el paralelo)',
+                        }
+                      : {})}
+                  />
+                  <XCell
+                    label={
+                      live
+                        ? `Dólar ${blueFieldWord}`
+                        : `Dólar ${blueFieldWord} (Bs)`
+                    }
+                    value={state.blue_dollar}
+                    onChange={(v) => update({ blue_dollar: v })}
+                    defaultValue={defaults.blue_dollar}
+                    format="raw"
+                    inputStep={0.01}
+                    color="yellow"
+                    defaultSetting={{
+                      key: 'quote_blue_dollar',
+                      label: `Dólar ${blueFieldWord}`,
+                    }}
+                  />
+                </div>
+              )}
 
               {/* MSRP */}
               <XCell

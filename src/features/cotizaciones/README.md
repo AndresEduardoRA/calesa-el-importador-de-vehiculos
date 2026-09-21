@@ -55,7 +55,7 @@ cotizaciones/
 │   ├── quote-share-editor.tsx        #   puente 'use client' hacia el editor de share (le inyecta la tarjeta)
 │   ├── quote-defaults-provider.tsx   #   contexto { canEdit, settings, depreciation, depreciationRows, source, published } que consume el XCell
 │   ├── quote-default-modal.tsx       #   editor del valor por defecto global de una celda
-│   ├── quote-mode-default-modal.tsx  #   ⚙ del wizard: modo de cambio / show_bob por defecto, SOLO del origen abierto
+│   ├── quote-mode-default-modal.tsx  #   ⚙ del wizard: modo / show_bob / visibilidad de tipos de cambio, SOLO del origen abierto
 │   ├── quote-display-defaults-card.tsx  # los tres juntos (usa/china/office), en /configuracion/cotizacion
 │   ├── transport-rates-table.tsx · transport-route-meta.tsx  # tabla de tarifas editable (USA + China)
 │   ├── depreciation-modal.tsx        #   modal del wizard (disparador junto a las pills «Factor DP»): tabs usa/usa_moto o solo china
@@ -599,15 +599,24 @@ Eso es la capacidad que el versionado compra, pero el usuario **no puede
 enterarse por el total de una cotización**: el modal del ⚙ nombra el origen en
 el título («Valor por defecto — Flete marítimo · USA»), lo dice en el aviso
 ámbar («…de USA; China y Oficina no cambian») y el tooltip del botón también.
-De las 11 claves que **no** se versionan, los 2 tipos de cambio reales
+De las 14 claves que **no** se versionan, los 2 tipos de cambio reales
 (oficial y paralelo) y los 3 nombres visibles son globales; el widget del
 topbar edita las dos tasas y la tarjeta de configuración edita los nombres.
-Las 6 restantes (modo de cambio + mostrar Bs, una pareja por origen desde 20260909010000) ya son por origen igual que las versionadas: el ⚙ del wizard
+Las 9 restantes (modo de cambio + mostrar Bs + visibilidad de los campos de
+tipo de cambio, un trío por origen) ya son por origen igual que las
+versionadas: el ⚙ del wizard
 sólo escribe el default DEL ORIGEN ABIERTO (`quote_exchange_mode_{source}` /
-`quote_show_bob_{source}`) y su aviso lo dice («…de China») en vez de prometer
-«todas las cotizaciones nuevas» como antes de esa migración. Las once siguen
+`quote_show_bob_{source}` / `quote_show_exchange_rates_{source}`) y su aviso
+lo dice («…de China») en vez de prometer «todas las cotizaciones nuevas» como
+antes de esa migración. Las catorce siguen
 gobernadas por `update_quote_constants` — la diferencia con lo versionado es el
 RPC que las escribe, no si son globales o por origen.
+
+La visibilidad de los tipos de cambio es sólo una preferencia del editor: el
+checkbox «Ver tipos de cambio» del encabezado pliega o despliega los campos de
+dólar oficial/paralelo, sin cambiar sus valores ni el cálculo, y por eso no se
+guarda en `quotes`. Al cambiar de origen durante un alta se carga el default de
+ese origen; el modal puede aplicarlo también a la cotización abierta.
 
 Dos cosas que conviene saber antes de tocar esto:
 
@@ -631,7 +640,8 @@ Dos cosas que conviene saber antes de tocar esto:
 `getPublishedFormulaVersions()` (`queries/formula-versions.ts`) baja las tres
 versiones publicadas por props hasta `QuoteDefaultsProvider`, junto a
 `settings`. De ahí salen los `default*Inputs`; `app_settings` sólo aporta lo que
-no se versiona (los dos tipos de cambio) y el modo de presentación.
+no se versiona: los dos tipos de cambio, el modo de presentación y las
+preferencias visuales del editor.
 
 `quotes.formula_version_id` dice **de qué juego publicado salieron** los
 defaults. No hace falta para reproducir el total —eso ya está en

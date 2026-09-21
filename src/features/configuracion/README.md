@@ -514,15 +514,15 @@ valor por defecto del cotizador. Valida la clave contra `QUOTE_SETTING_TYPES`
 (`lib/quote-settings.ts`) y después **enruta según si la clave se versiona**
 (`lib/quote-formula.ts` → `isVersionedQuoteSetting`):
 
-| Claves                                                   | Cuántas | Destino                                                                                        |
-| -------------------------------------------------------- | ------: | ---------------------------------------------------------------------------------------------- |
-| Constantes de cálculo (9 USA + 7 China + 12 compartidas) |  **28** | Publica la versión **N+1 de ese origen** en `quote_formula_versions` (2 RPC: draft + publish)  |
-| Tipo de cambio (2, global)                               |   **2** | `update_quote_constants`, igual que siempre                                                    |
-| Presentación (modo + mostrar Bs ×3; nombres ×3)          |   **9** | `update_quote_constants`; los modos/Bs traen su origen en el nombre y los nombres son globales |
+| Claves                                                       | Cuántas | Destino                                                                                                       |
+| ------------------------------------------------------------ | ------: | ------------------------------------------------------------------------------------------------------------- |
+| Constantes de cálculo (9 USA + 7 China + 12 compartidas)     |  **28** | Publica la versión **N+1 de ese origen** en `quote_formula_versions` (2 RPC: draft + publish)                 |
+| Tipo de cambio (2, global)                                   |   **2** | `update_quote_constants`, igual que siempre                                                                   |
+| Presentación (modo + mostrar Bs + mostrar TC ×3; nombres ×3) |  **12** | `update_quote_constants`; los tres ajustes del editor traen su origen en el nombre y los nombres son globales |
 
 El RPC `update_quote_constants` sigue haciendo `coalesce` columna a columna:
 mandar una sola clave deja el resto intacto. Desde `20260920100000` asigna
-EXACTAMENTE esas 11 claves (2 + 9) — antes también mantenía sincronizadas,
+EXACTAMENTE esas 14 claves (2 + 12) — antes también mantenía sincronizadas,
 sin necesidad, las 28 versionadas (`isVersionedQuoteSetting` ya las enruta a
 las RPC de fórmula, nunca a éste), lo que causó tres roturas seguidas del
 cuerpo del RPC por copia/pega entre migraciones (ver `docs/DECISIONES.md`).
@@ -531,14 +531,16 @@ Una tercera columna de tipo de cambio, vestigial y sin lectura real (el modo
 el mismo commit: sigue en la base, sin dropear, pero ya no es editable desde
 acá. `updateDollarRates` —el llamador de más frecuencia— quedó intacto.
 
-**Las 9 de presentación no usan el `source` de la action para rutear** —a
+**Las 12 de presentación no usan el `source` de la action para rutear** —a
 diferencia de las 28 versionadas, donde `(key, value)` sola no alcanza (ver
 más abajo)—: el origen ya viaja en el propio nombre de la clave
-(`quote_show_bob_office`), así que `validateQuoteSetting` lo deriva de ahí
-(`EXCHANGE_MODE_KEY_SOURCE` en `quote-settings.ts`) y no necesita que el
-llamador se lo repita aparte. `source` igual se pasa siempre —la firma de
-`updateQuoteSetting` no distingue— pero para estas 9 es sólo trazabilidad, no
-ruteo; las tres etiquetas son globales.
+(`quote_show_bob_office`, `quote_show_exchange_rates_office`); sólo el modo
+necesita además validarse contra `EXCHANGE_MODE_KEY_SOURCE` en
+`quote-settings.ts`. `source` igual se pasa siempre —la firma de
+`updateQuoteSetting` no distingue— pero para estas 12 es sólo trazabilidad, no
+ruteo; las tres etiquetas son globales. La visibilidad de tipos de cambio sólo
+pliega los dos campos del formulario: no altera el cálculo ni se persiste en
+`quotes`.
 
 **Por qué la action necesita `source`.** 12 de las 28 versionadas pertenecen a
 USA y a China a la vez (`quote_flete`, `quote_sure_percent`, los cinco

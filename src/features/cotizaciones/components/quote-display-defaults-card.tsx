@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { updateQuoteSetting } from '@/features/configuracion/actions/settings-actions'
 import {
   defaultExchangeModeForSource,
+  defaultShowExchangeRatesForSource,
   defaultShowBobForSource,
   quoteExchangeLabels,
 } from '@/features/configuracion/lib/quote-settings'
@@ -43,12 +44,13 @@ export function QuoteDisplayDefaultsCard({
   return (
     <Card className="p-6">
       <h2 className="mb-1 text-sm font-semibold">
-        Modo de cotización por defecto
+        Configuración por defecto de la cotización
       </h2>
       <p className="mb-4 text-xs text-(--color-ink-faint)">
-        Con qué tipo de cambio y con o sin bolivianos arranca una cotización
-        nueva de cada origen. La cotización abierta puede cambiarlo desde su
-        propio encabezado sin tocar esto.
+        Con qué tipo de cambio, con o sin bolivianos y con los campos de cambio
+        visibles u ocultos arranca una cotización nueva de cada origen. La
+        cotización abierta puede cambiarlo desde su propio encabezado sin tocar
+        esto.
       </p>
       <div className="grid gap-4 sm:grid-cols-3">
         {SOURCES.map((source) => (
@@ -79,6 +81,9 @@ function SourceBlock({
   )
   const [showBob, setShowBob] = useState(
     defaultShowBobForSource(source, settings),
+  )
+  const [showExchangeRates, setShowExchangeRates] = useState(
+    defaultShowExchangeRatesForSource(source, settings),
   )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -121,6 +126,25 @@ function SourceBlock({
     router.refresh()
   }
 
+  async function saveShowExchangeRates(next: boolean) {
+    const prev = showExchangeRates
+    setShowExchangeRates(next)
+    setSaving(true)
+    setError(null)
+    const res = await updateQuoteSetting(
+      `quote_show_exchange_rates_${source}`,
+      next,
+      source,
+    )
+    setSaving(false)
+    if (res.error) {
+      setShowExchangeRates(prev)
+      setError(res.error)
+      return
+    }
+    router.refresh()
+  }
+
   return (
     <div className="rounded-lg border border-(--color-line) p-3">
       <p className="mb-2 text-xs font-semibold text-(--color-ink-soft)">
@@ -140,6 +164,13 @@ function SourceBlock({
           checked={showBob}
           onChange={saveShowBob}
           label="Mostrar bolivianos"
+          disabled={saving}
+        />
+        <Switch
+          size="sm"
+          checked={showExchangeRates}
+          onChange={saveShowExchangeRates}
+          label="Mostrar tipos de cambio"
           disabled={saving}
         />
       </div>

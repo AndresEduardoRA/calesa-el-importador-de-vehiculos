@@ -30,7 +30,7 @@ import { isVersionedQuoteSetting } from './quote-formula'
  */
 
 /** Los nombres de columna que el `UPDATE … SET` del RPC asigna con
- * `coalesce(...)` — la forma que usan las 8 columnas no versionadas. Un
+ * `coalesce(...)` — la forma que usan las columnas no versionadas. Un
  * `= algo-que-no-es-coalesce` (como `updated_by = auth.uid()`) no matchea. */
 function extractCoalescedColumns(src: string): string[] {
   const matches = [...src.matchAll(/(\w+)\s*=\s*coalesce\(/g)]

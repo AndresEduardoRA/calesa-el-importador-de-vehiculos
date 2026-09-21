@@ -3,7 +3,10 @@
 import { useState } from 'react'
 import { Settings2 } from 'lucide-react'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { exchangeModeOptions } from '@/features/cotizaciones/constants'
+import {
+  exchangeModeOptions,
+  IMPORT_SOURCE_LABEL,
+} from '@/features/cotizaciones/constants'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import { QuoteModeDefaultModal } from '@/features/cotizaciones/components/quote-mode-default-modal'
 import type { QuoteExchangeLabels } from '@/features/configuracion/lib/quote-settings'
@@ -32,9 +35,10 @@ const SOURCE_OPTIONS = [
 /**
  * Controles de nivel superior de la cotización (encabezado de la zona
  * central): modo USA/China/Oficina, tipo de cambio (paralelo/oficial/ambos en
- * USA y Oficina; solo paralelo/unificado en China, vía
- * `exchangeModeOptions(source)`) y total en bolivianos. En modo live los dos
- * últimos se ocultan (la cotización va siempre en paralelo, sin bolivianos).
+ * USA y Oficina; los cuatro modos también en China, vía
+ * `exchangeModeOptions(source)`), total en bolivianos y visibilidad de los dos
+ * campos de tipo de cambio. En modo live esos controles se ocultan (la
+ * cotización va siempre en paralelo, sin bolivianos).
  */
 export function QuoteConfigHeader({
   source,
@@ -44,6 +48,8 @@ export function QuoteConfigHeader({
   onExchangeModeChange,
   showBob,
   onShowBobChange,
+  showExchangeRates,
+  onShowExchangeRatesChange,
   live,
 }: {
   source: ImportSource
@@ -53,13 +59,15 @@ export function QuoteConfigHeader({
   onExchangeModeChange: (m: ExchangeMode) => void
   showBob: boolean
   onShowBobChange: (v: boolean) => void
+  showExchangeRates: boolean
+  onShowExchangeRatesChange: (v: boolean) => void
   live: boolean
 }) {
   const { canEdit: canEditDefaults } = useQuoteDefaults()
   const [showModeDefault, setShowModeDefault] = useState(false)
 
   return (
-    <div className="flex gap-4">
+    <div className="flex flex-wrap gap-4">
       <div>
         <SegmentedControl
           ariaLabel="Modo de cotización"
@@ -100,12 +108,23 @@ export function QuoteConfigHeader({
         </label>
       )}
 
-      {/* Editar el modo por defecto de las cotizaciones nuevas (admin/owner) */}
+      {!live && (
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-(--color-ink-soft) select-none">
+          <input
+            type="checkbox"
+            checked={showExchangeRates}
+            onChange={(e) => onShowExchangeRatesChange(e.target.checked)}
+          />
+          Ver tipos de cambio
+        </label>
+      )}
+
+      {/* Editar los defaults del origen abierto (admin/owner). */}
       {!live && canEditDefaults && (
         <button
           type="button"
           onClick={() => setShowModeDefault(true)}
-          title="Editar el modo de cotización por defecto (afecta a todas las cotizaciones nuevas)"
+          title={`Editar la configuración por defecto de ${IMPORT_SOURCE_LABEL[source] ?? source}`}
           className="shrink-0 self-center rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-amber-500/15 hover:text-amber-600 dark:hover:text-amber-400"
         >
           <Settings2 size={14} />
@@ -118,10 +137,12 @@ export function QuoteConfigHeader({
           onClose={() => setShowModeDefault(false)}
           currentMode={exchangeMode}
           currentShowBob={showBob}
+          currentShowExchangeRates={showExchangeRates}
           labels={labels}
-          onApplyLocal={(mode, bob) => {
+          onApplyLocal={(mode, bob, exchangeRates) => {
             onExchangeModeChange(mode)
             onShowBobChange(bob)
+            onShowExchangeRatesChange(exchangeRates)
           }}
         />
       )}
