@@ -56,7 +56,6 @@ function toQuoteBuildParams(
     special_usa_account: quote.special_usa_account ?? 0,
     blue_dollar: quote.blue_dollar,
     official_dollar: quote.official_dollar,
-    customs_dollar: quote.customs_dollar,
     computed_fees: quote.computed_fees ?? 0,
     computed_transfer_usa: quote.computed_transfer_usa ?? 0,
     computed_policy: quote.computed_policy ?? 0,

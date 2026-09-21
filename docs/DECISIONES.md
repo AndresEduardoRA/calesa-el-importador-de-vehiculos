@@ -5474,30 +5474,6 @@ dólar desde el topbar y cambiar el modo de USA en
 `/configuracion/cotizacion` guardan sin error, cosa que con el cuerpo
 viejo fallaba siempre.
 
-## 2026-09-20 — Aduanero es un quinto modo con tasa propia, no una variante de Unificado
-
-`customs` entra al vocabulario de `exchange_mode` de USA, China y Oficina con
-una tasa real e independiente: `app_settings.quote_customs_dollar` es el
-default global y `quotes.customs_dollar` congela el valor usado por cada
-cotización. No se reutilizan `quote_unified_dollar`/`unified_dollar`: esas
-columnas continúan vestigiales y `unified` sigue significando «usar el
-paralelo con otra etiqueta».
-
-En USA y China, Aduanero es estrictamente presentación: toma el total canónico
-en bolivianos y lo reexpresa como USD con `total_bob / customs_dollar`. No
-recalcula GA, IVA, ICE ni póliza, y el informe de avalúo conserva las bases
-reales oficial/paralelo de cada tramo. En Oficina el precio cerrado en USD no
-cambia; su total en bolivianos sí se presenta como `precio × customs_dollar`,
-igual que ya ocurría con el selector oficial/paralelo.
-
-La tasa aparece como tercer XCell en los tres wizards y se puede guardar como
-default por el mismo RPC no versionado. El atajo del topbar conserva su alcance
-de dos tasas (oficial/paralelo), porque Aduanero no alimenta el precio público.
-El nombre visible usa la columna `quote_label_customs` preparada en la
-migración anterior y se resuelve al renderizar, igual que los otros nombres.
-Los PDFs e imágenes ya exportados no cambian; una reexportación usa la tasa
-congelada y el nombre vigente.
-
 ## 2026-09-20 — FACTOR DP GASOLINA refina el límite de visibilidad de fórmulas para admin
 
 La decisión del 2026-09-15 se mantiene: un admin —y un dueño bajo perspectiva
@@ -5518,3 +5494,23 @@ publica la versión siguiente del origen elegido con nota automática y conserva
 la validación optimista/RPC existente. El copy deja claro que son defaults de
 cotizaciones nuevas y que una cotización individual puede sobrescribir el
 factor. No se agrega una clave RBAC ni se relaja `canSeeQuoteFormulas()`.
+
+## 2026-09-21 — Se retira el dólar aduanero del cotizador
+
+El modo `customs` y su tasa dejan de ser parte del producto. La migración
+`20260921100000_remove_quote_customs_dollar.sql` elimina
+`app_settings.quote_customs_dollar`, `app_settings.quote_label_customs` y
+`quotes.customs_dollar`; vuelve a cerrar los cuatro CHECK de modo sobre
+`official | blue | unified | both` y reescribe `update_quote_constants` sin
+esas ramas. Las migraciones que introdujeron las columnas se conservan porque
+ya pueden estar aplicadas en otros entornos: la eliminación viaja hacia
+adelante, no reescribe el historial.
+
+Una fila que alcanzó a guardar `exchange_mode = 'customs'` se migra a
+`official`, la alternativa restante más cercana a la tasa retirada. No se
+recalcula ningún total canónico. En TypeScript y UI se eliminan el quinto modo,
+la tasa, la etiqueta y todas sus propagaciones por prefills, actions,
+exportación, tarjetas, tasación, listados y configuración. Permanecen dos tasas
+reales (oficial/paralelo), cuatro modos de presentación y tres nombres
+editables; por eso `update_quote_constants` termina asignando 11 claves no
+versionadas (2 tasas + 6 defaults por origen + 3 nombres).

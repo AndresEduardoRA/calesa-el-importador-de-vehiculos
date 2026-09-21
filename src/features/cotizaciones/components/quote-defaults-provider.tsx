@@ -12,7 +12,7 @@ interface QuoteDefaultsContext {
   /**
    * Fila `app_settings` vigente. Después de 20260827000000 ya NO es la fuente
    * de los valores por defecto del cálculo: sólo de lo que no se versiona —los
-   * tres tipos de cambio y el modo de presentación— que sigue gobernando
+   * dos tipos de cambio y el modo de presentación— que sigue gobernando
    * `update_quote_constants`.
    */
   settings: AppSettings | null

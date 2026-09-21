@@ -47,7 +47,7 @@ export const KIND_LABEL: Record<string, string> = {
 
 /**
  * El modo `both` sí tiene una etiqueta fija: no nombra un dólar, describe que
- * se muestran los dos. Los otros cuatro se resuelven desde `app_settings` con
+ * se muestran los dos. Los otros tres se resuelven desde `app_settings` con
  * `exchangeModeLabel` — no son una constante de la aplicación.
  */
 export function exchangeModeLabel(

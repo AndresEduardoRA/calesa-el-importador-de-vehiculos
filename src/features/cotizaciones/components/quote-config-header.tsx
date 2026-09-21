@@ -71,12 +71,12 @@ export function QuoteConfigHeader({
 
       {/* En Oficina el selector es SOLO de presentación: cambia el TC y el Bs
           que se imprimen, nunca la columna `computed_total_bob` — ver
-          `officeDisplayRate`. En China el selector ofrece los cinco modos
+          `officeDisplayRate`. En China el selector ofrece los cuatro modos
           (`EXCHANGE_MODES_BY_SOURCE.china`) — "oficial"/"ambos" muestran un
           total derivado de `china_snapshot` (`chinaNominalTotalUsd`, no una
           columna) — y "unificado" además es real: coacciona el dólar oficial
           al paralelo antes de que llegue al motor, así que SÍ cambia
-          `computed_total_bob` frente a los otros cuatro — ver
+          `computed_total_bob` frente a los otros tres — ver
           `use-china-quote.ts`. */}
       {!live && (
         <div>

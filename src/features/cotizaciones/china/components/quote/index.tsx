@@ -129,7 +129,6 @@ export function ChinaQuote({
     setPurchase,
     effectivePurchase,
     computed,
-    displayTotalUsd,
     taxBaseAfterGa,
     selectedLead,
     setSelectedLead,
@@ -169,7 +168,6 @@ export function ChinaQuote({
     {
       official: state.official_dollar,
       parallel: state.blue_dollar,
-      customs: state.customs_dollar,
     },
     exchangeLabels,
   ).parallelFieldLabel.toLowerCase()
@@ -435,7 +433,7 @@ export function ChinaQuote({
           <div className="flex h-full flex-col">
             <div className="space-y-3">
               {/* Tipos de cambio */}
-              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+              <div className={`grid grid-cols-1 lg:grid-cols-2 gap-3`}>
                 <XCell
                   label={live ? 'Dólar oficial' : 'Dólar oficial (Bs)'}
                   value={state.official_dollar}
@@ -472,23 +470,6 @@ export function ChinaQuote({
                     label: `Dólar ${blueFieldWord}`,
                   }}
                 />
-                <XCell
-                  label={
-                    live
-                      ? `Dólar ${exchangeLabels.customs.toLowerCase()}`
-                      : `Dólar ${exchangeLabels.customs.toLowerCase()} (Bs)`
-                  }
-                  value={state.customs_dollar}
-                  onChange={(v) => update({ customs_dollar: v })}
-                  defaultValue={defaults.customs_dollar}
-                  format="raw"
-                  inputStep={0.01}
-                  color="yellow"
-                  defaultSetting={{
-                    key: 'quote_customs_dollar',
-                    label: `Dólar ${exchangeLabels.customs.toLowerCase()}`,
-                  }}
-                />
               </div>
 
               {/* MSRP */}
@@ -521,7 +502,7 @@ export function ChinaQuote({
             {/* Total */}
             <div className="hidden xl:block mt-auto pt-3">
               <QuoteTotalSummaryCard
-                totalUsd={displayTotalUsd}
+                totalUsd={computed.total_usd}
                 totalBob={computed.total_bob}
                 showBob={effShowBob}
               />
@@ -719,7 +700,7 @@ export function ChinaQuote({
         {/* Total */}
         <div className="xl:hidden">
           <QuoteTotalSummaryCard
-            totalUsd={displayTotalUsd}
+            totalUsd={computed.total_usd}
             totalBob={computed.total_bob}
             showBob={effShowBob}
           />

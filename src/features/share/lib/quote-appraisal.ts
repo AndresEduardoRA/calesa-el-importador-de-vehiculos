@@ -68,7 +68,6 @@ export type QuoteAppraisalData = {
 
   officialDollar: number
   blueDollar: number
-  customsDollar: number
   unifiedDollar: number | null
   exchangeMode: ShareExchangeMode
 
@@ -98,8 +97,6 @@ export type QuoteAppraisalData = {
    * `'both'` para mostrarlo.
    */
   totalUsdOfficial: number | null
-  /** Total en USD reexpresado al tipo de cambio aduanero. */
-  totalUsdCustoms: number
   totalBob: number
   /**
    * Segundo boliviano, al TC oficial — solo Oficina lo produce (ver

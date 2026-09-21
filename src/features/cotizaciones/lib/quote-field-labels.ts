@@ -38,7 +38,6 @@ export const QUOTE_FIELD_LABEL: Record<string, string> = {
 
   blue_dollar: 'Dólar paralelo',
   official_dollar: 'Dólar oficial',
-  customs_dollar: 'Dólar aduanero',
   unified_dollar: 'Dólar unificado',
   fees_percent: 'Fees (%)',
   transfer_percent: 'Transferencia (%)',
@@ -109,7 +108,7 @@ export function quoteFieldValue(field: string, value: unknown): string {
   if (field === 'exchange_mode') {
     // El historial es auditoría: no consulta settings para reinterpretar un
     // valor persistido. Sus nombres estables no son el copy de presentación.
-    return ['official', 'blue', 'unified', 'both', 'customs'].includes(s)
+    return ['official', 'blue', 'unified', 'both'].includes(s)
       ? exchangeModeLabel(s as Parameters<typeof exchangeModeLabel>[0])
       : s
   }

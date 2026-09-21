@@ -13,8 +13,6 @@ export type { ExchangeMode }
 export interface ExchangeRates {
   official: number
   blue: number
-  /** Se carga para los motores; el widget superior sigue mostrando dos tasas. */
-  customs: number
   /**
    * `'unified'` sólo cuando los TRES orígenes (usa/china/office) tienen ese
    * modo como default — es un resumen de una pregunta de negocio ("¿un dólar
@@ -47,7 +45,7 @@ export const getExchangeRates = cache(
     const { data } = await supabase
       .from('app_settings')
       .select(
-        'quote_official_dollar, quote_blue_dollar, quote_customs_dollar, quote_exchange_mode_usa, quote_exchange_mode_china, quote_exchange_mode_office, quote_label_official, quote_label_blue, quote_label_unified, quote_label_customs, rates_updated_at',
+        'quote_official_dollar, quote_blue_dollar, quote_exchange_mode_usa, quote_exchange_mode_china, quote_exchange_mode_office, quote_label_official, quote_label_blue, quote_label_unified, rates_updated_at',
       )
       .eq('id', 1)
       .maybeSingle<AppSettings>()
@@ -64,7 +62,6 @@ export const getExchangeRates = cache(
     return {
       official: data.quote_official_dollar,
       blue: data.quote_blue_dollar,
-      customs: data.quote_customs_dollar,
       mode: allUnified ? 'unified' : 'both',
       labels: quoteExchangeLabels(data),
       ratesUpdatedAt: data.rates_updated_at,

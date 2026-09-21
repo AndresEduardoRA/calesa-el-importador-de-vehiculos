@@ -454,7 +454,6 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'app_settings_quote_label_official_chk',
   'app_settings_quote_label_blue_chk',
   'app_settings_quote_label_unified_chk',
-  'app_settings_quote_label_customs_chk',
   // Papelera etapa 7 (§6.4): relajado para kind 'vehicle'/'quote', y para
   // NADIE más. Volver a exigir la referencia ahí haría imposible purgar un
   // vehículo que pasó por el chat; relajarlo para 'event'/'task'/'lead'

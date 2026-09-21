@@ -15,7 +15,7 @@
 import type { QuoteAppraisalData } from '@/features/share/lib/quote-appraisal'
 import type { AppraisalAmounts } from '@/features/share/lib/quote-appraisal-amounts'
 
-const RATES = { parallel: 10.0, official: 6.97, customs: 7.2 }
+const RATES = { parallel: 10.0, official: 6.97 }
 
 const usaAmounts: AppraisalAmounts = {
   usdBasis: 'nominal',
@@ -223,13 +223,11 @@ function baseData(
     leadName: 'Roberto Salinas',
     officialDollar: RATES.official,
     blueDollar: RATES.parallel,
-    customsDollar: RATES.customs,
     unifiedDollar: null,
     exchangeMode: 'both',
     sections: [],
     totalUsdBlue: overrides.amounts.totalUsd,
     totalUsdOfficial: null,
-    totalUsdCustoms: overrides.amounts.totalUsd,
     totalBob: overrides.amounts.totalBob,
     totalBobOfficial: null,
     showBob: true,

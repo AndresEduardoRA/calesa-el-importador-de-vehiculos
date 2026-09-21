@@ -15,7 +15,6 @@ import {
 } from '@/features/cotizaciones/invoice-actions'
 import {
   rateForMode,
-  usdEquivalentAtRate,
   type QuoteExchangeLabels,
 } from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
@@ -232,13 +231,6 @@ function IssueModal({
     {
       official: quote.computed_total_usd ?? 0,
       parallel: quote.computed_total_usd_blue ?? quote.computed_total_usd ?? 0,
-      customs:
-        quote.import_source === 'office'
-          ? (quote.computed_total_usd ?? 0)
-          : usdEquivalentAtRate(
-              quote.computed_total_bob ?? 0,
-              quote.customs_dollar,
-            ),
     },
     exchangeLabels,
   ).rate
@@ -247,7 +239,6 @@ function IssueModal({
     {
       official: quote.official_dollar,
       parallel: quote.blue_dollar,
-      customs: quote.customs_dollar,
     },
     exchangeLabels,
   ).rate

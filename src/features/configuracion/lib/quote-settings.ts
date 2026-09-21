@@ -30,7 +30,6 @@ export const QUOTE_SETTING_TYPES = {
   // Compartidas
   quote_official_dollar: 'number',
   quote_blue_dollar: 'number',
-  quote_customs_dollar: 'number',
   quote_fees_percent: 'number',
   quote_transfer_percent: 'number',
   quote_gasoline_dp_factor: 'number',
@@ -58,7 +57,6 @@ export const QUOTE_SETTING_TYPES = {
   quote_label_official: 'string',
   quote_label_blue: 'string',
   quote_label_unified: 'string',
-  quote_label_customs: 'string',
 } as const
 
 export type QuoteSettingKey = keyof typeof QUOTE_SETTING_TYPES
@@ -71,11 +69,10 @@ export const EXCHANGE_MODE_VALUES = [
   'blue',
   'unified',
   'both',
-  'customs',
 ] as const
 
 /**
- * `exchange_mode` es `text` en la BD, pero la app solo usa estos 5 valores.
+ * `exchange_mode` es `text` en la BD, pero la app solo usa estos 4 valores.
  * Vive acá, junto a la allowlist y al mapa por origen, para que la lista de
  * modos tenga una sola definición — `cotizaciones/types.ts` lo reexporta
  * porque es de donde lo importan ~20 archivos de esa feature.
@@ -110,8 +107,8 @@ export const EXCHANGE_MODES_BY_SOURCE = {
   // 'blue'/'unified' primero: son los dos modos que ya tenía China antes de
   // ganar 'official'/'both', y el orden decide el default (`[0]`, ver
   // `defaultExchangeModeForSource`/`resolvePreviewControls`) y el orden del
-  // segmentado — los tres nuevos quedaron al final sin reordenar los previos.
-  china: ['blue', 'unified', 'official', 'both', 'customs'],
+  // segmentado — agregar los dos nuevos al final no reordena los que ya había.
+  china: ['blue', 'unified', 'official', 'both'],
   office: EXCHANGE_MODE_VALUES,
 } as const satisfies Record<ImportSource, readonly ExchangeMode[]>
 
@@ -125,7 +122,7 @@ export function isExchangeModeForSource(
 
 // ── Modo de cambio → tasa + etiqueta ────────────────────────────────────────
 
-/** Las tres tasas de origen que un modo puede resolver. El nombre de la
+/** Las dos tasas de origen que un modo resuelve entre sí. El nombre de la
  * segunda es `parallel`, no `blue`, para coincidir con `RateBasis`
  * (`share/lib/quote-appraisal-amounts.ts`) — mismo concepto, dos vocabularios
  * que ya convivían en la app (`blue_dollar` en `quotes`/los wizards,
@@ -133,14 +130,13 @@ export function isExchangeModeForSource(
 export interface ExchangeRatePair<T = number> {
   official: T
   parallel: T
-  customs: T
 }
 
 export interface ResolvedExchangeRate<T = number> {
   /** La tasa (o el monto ya expresado en esa base) que corresponde a este modo. */
   rate: T
-  /** Cuál de las tres tasas de `ExchangeRatePair` se usó. */
-  basis: 'official' | 'parallel' | 'customs'
+  /** Cuál de las dos tasas de `ExchangeRatePair` se usó. */
+  basis: 'official' | 'parallel'
   /** Etiqueta canónica de la tasa resuelta; `null` en `'both'`, que muestra
    * oficial y paralelo aparte y no tiene una etiqueta "primaria" única.
    * Variantes cortas ("Uni"/"Par") o con sufijo ("(Bs)") se componen en el
@@ -154,7 +150,7 @@ export interface ResolvedExchangeRate<T = number> {
 }
 
 /**
- * Nombres visibles de los cuatro tipos de dólar que tienen modo.
+ * Nombres visibles de los tres tipos de dólar que tienen modo.
  * `rateForMode`/`exchangeModeOptions` la reciben en vez de traer el nombre a
  * mano, para que renombrar un tipo desde `/configuracion/cotizacion` se vea
  * en todos lados sin tocar código — incluida una cotización vieja al
@@ -164,7 +160,6 @@ export interface QuoteExchangeLabels {
   official: string
   blue: string
   unified: string
-  customs: string
 }
 
 /** Espeja el `DEFAULT` de las tres columnas — mismo rol que
@@ -174,7 +169,6 @@ export const FALLBACK_QUOTE_EXCHANGE_LABELS: QuoteExchangeLabels = {
   official: 'Oficial',
   blue: 'Paralelo',
   unified: 'Unificado',
-  customs: 'Aduanero',
 }
 
 /** Arma un `QuoteExchangeLabels` de una fila de `app_settings` (o de un
@@ -182,17 +176,13 @@ export const FALLBACK_QUOTE_EXCHANGE_LABELS: QuoteExchangeLabels = {
 export function quoteExchangeLabels(
   s: Pick<
     AppSettings,
-    | 'quote_label_official'
-    | 'quote_label_blue'
-    | 'quote_label_unified'
-    | 'quote_label_customs'
+    'quote_label_official' | 'quote_label_blue' | 'quote_label_unified'
   >,
 ): QuoteExchangeLabels {
   return {
     official: s.quote_label_official,
     blue: s.quote_label_blue,
     unified: s.quote_label_unified,
-    customs: s.quote_label_customs,
   }
 }
 
@@ -209,8 +199,7 @@ const EXCHANGE_MODE_BASIS = {
   blue: 'parallel',
   unified: 'parallel',
   both: 'parallel',
-  customs: 'customs',
-} satisfies Record<ExchangeMode, 'official' | 'parallel' | 'customs'>
+} satisfies Record<ExchangeMode, 'official' | 'parallel'>
 
 /**
  * Resuelve la tasa + etiqueta primaria de `mode`. Genérico en `T` para poder
@@ -239,11 +228,6 @@ export function rateForMode<T = number>(
   }
 }
 
-/** Reexpresa un total canónico en bolivianos a una tasa elegida. */
-export function usdEquivalentAtRate(totalBob: number, rate: number): number {
-  return rate > 0 ? Math.round((totalBob / rate) * 100) / 100 : 0
-}
-
 /** De qué origen es cada clave `quote_exchange_mode_*` — para validar contra
  * `EXCHANGE_MODES_BY_SOURCE` sin repetir el `_usa`/`_china`/`_office` a mano. */
 const EXCHANGE_MODE_KEY_SOURCE: Partial<Record<QuoteSettingKey, ImportSource>> =
@@ -253,18 +237,17 @@ const EXCHANGE_MODE_KEY_SOURCE: Partial<Record<QuoteSettingKey, ImportSource>> =
     quote_exchange_mode_office: 'office',
   }
 
-/** Espeja `char_length(btrim(...)) BETWEEN 1 AND 40` de los cuatro CHECK
+/** Espeja `char_length(btrim(...)) BETWEEN 1 AND 40` de los tres CHECK
  * `app_settings_quote_label_*_chk` (20260920110000) — mismos números en los
  * dos lados, fijado por `quote-label-settings.sql-parity.test.ts`. */
 export const QUOTE_LABEL_MIN_LENGTH = 1
 export const QUOTE_LABEL_MAX_LENGTH = 40
 
-/** Las cuatro claves `quote_label_*` — nombres visibles de los tipos de dólar. */
+/** Las tres claves `quote_label_*` — nombres visibles de los tipos de dólar. */
 const QUOTE_LABEL_KEYS: ReadonlySet<string> = new Set([
   'quote_label_official',
   'quote_label_blue',
   'quote_label_unified',
-  'quote_label_customs',
 ])
 
 /**
@@ -432,10 +415,7 @@ export function quotePresentationSettings(
   settings: QuoteDisplaySettingsRow &
     Pick<
       AppSettings,
-      | 'quote_label_official'
-      | 'quote_label_blue'
-      | 'quote_label_unified'
-      | 'quote_label_customs'
+      'quote_label_official' | 'quote_label_blue' | 'quote_label_unified'
     >,
 ): QuotePresentationSettings {
   return {

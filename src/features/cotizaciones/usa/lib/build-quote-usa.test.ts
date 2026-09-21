@@ -28,7 +28,6 @@ const BASE_INPUTS: QuoteInputs = {
   documentation: 250,
   blue_dollar: 12.6,
   official_dollar: 12.26,
-  customs_dollar: 7.2,
   fees_percent: 0.1,
   transfer_percent: 0.05,
   gasoline_dp_factor: 0.8,
@@ -206,11 +205,7 @@ describe('defaultInputs', () => {
     quote_policy_sales_invoice: 300,
     quote_policy_storage: 160,
   }
-  const rates: QuoteRates = {
-    blue_dollar: 12.6,
-    official_dollar: 12.26,
-    customs_dollar: 7.2,
-  }
+  const rates: QuoteRates = { blue_dollar: 12.6, official_dollar: 12.26 }
 
   it('la cuenta especial arranca deshabilitada, con el monto de app_settings', () => {
     const inputs = defaultInputs(params, rates)

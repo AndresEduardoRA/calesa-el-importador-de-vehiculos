@@ -13,7 +13,6 @@ const BASE_INPUTS: OfficeInputs = {
   discount_usd: 500,
   blue_dollar: 12.6,
   official_dollar: 12.26,
-  customs_dollar: 7.2,
 }
 
 describe('computeOfficeQuote', () => {
@@ -40,12 +39,8 @@ describe('computeOfficeQuote', () => {
   })
 })
 
-describe('officeDisplayRate — las 5 opciones + null/undefined', () => {
-  const rates = {
-    blue_dollar: 12.6,
-    official_dollar: 12.26,
-    customs_dollar: 7.2,
-  }
+describe('officeDisplayRate — las 4 opciones + null/undefined', () => {
+  const rates = { blue_dollar: 12.6, official_dollar: 12.26 }
 
   it('"official" devuelve official_dollar', () => {
     expect(officeDisplayRate('official', rates)).toBe(12.26)
@@ -61,10 +56,6 @@ describe('officeDisplayRate — las 5 opciones + null/undefined', () => {
 
   it('"unified" devuelve blue_dollar — mismo comportamiento que "blue"/"both", sin duplicar ninguna columna', () => {
     expect(officeDisplayRate('unified', rates)).toBe(12.6)
-  })
-
-  it('"customs" devuelve customs_dollar', () => {
-    expect(officeDisplayRate('customs', rates)).toBe(7.2)
   })
 
   it('null y undefined caen al mismo lado que "both"/"unified"', () => {

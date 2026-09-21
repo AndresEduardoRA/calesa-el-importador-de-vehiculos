@@ -214,8 +214,8 @@ export function QuoteQuickDrawerBody({
         : buildAppraisalData(quote, appraisalOpts)
 
   // Misma señal que usa la tarjeta de tasación: `totalUsdOfficial == null`
-  // significa que este origen no tiene un total al cambio oficial (hoy,
-  // Oficina), así que normalmente se muestra el precio cerrado. Se deriva del appraisal ya
+  // significa que este origen no tiene un total al cambio oficial (China y
+  // Oficina), así que solo se muestra el paralelo. Se deriva del appraisal ya
   // construido en vez de volver a mirar `import_source`, para que las dos
   // superficies no puedan discrepar.
   const hasOfficialTotal = appraisal.totalUsdOfficial != null
@@ -223,11 +223,10 @@ export function QuoteQuickDrawerBody({
     resolvedExchangeMode === 'blue' ||
     resolvedExchangeMode === 'both' ||
     resolvedExchangeMode === 'unified' ||
-    (!hasOfficialTotal && resolvedExchangeMode !== 'customs')
+    !hasOfficialTotal
   const showOfficial =
     hasOfficialTotal &&
     (resolvedExchangeMode === 'official' || resolvedExchangeMode === 'both')
-  const showCustoms = resolvedExchangeMode === 'customs'
 
   // El drawer se abre una sola vez (no se repite N veces por listado, a
   // diferencia de `QuoteCard`), así que resolver acá, al montar, no reproduce
@@ -279,7 +278,6 @@ export function QuoteQuickDrawerBody({
           createdAt={quote.created_at}
           showBlue={showBlue}
           showOfficial={showOfficial}
-          showCustoms={showCustoms}
           resolvedExchangeMode={resolvedExchangeMode}
           exchangeLabels={exchangeLabels}
           live={live}

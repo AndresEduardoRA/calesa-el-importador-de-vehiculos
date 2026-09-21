@@ -12,7 +12,6 @@ const LABEL_CHECKS = [
   'app_settings_quote_label_official_chk',
   'app_settings_quote_label_blue_chk',
   'app_settings_quote_label_unified_chk',
-  'app_settings_quote_label_customs_chk',
 ] as const
 
 /**

@@ -173,7 +173,7 @@ export function QuoteModeDefaultModal({
               {(
                 rateForMode(
                   currentMode,
-                  { official: 0, parallel: 0, customs: 0 },
+                  { official: 0, parallel: 0 },
                   currentLabels,
                 ).label ?? 'oficial y paralelo'
               ).toLowerCase()}

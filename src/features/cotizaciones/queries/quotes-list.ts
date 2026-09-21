@@ -164,7 +164,7 @@ export async function getQuoteDisplaySettings(): Promise<QuotePresentationSettin
   const { data } = await supabase
     .from('app_settings')
     .select(
-      'quote_exchange_mode_usa, quote_exchange_mode_china, quote_exchange_mode_office, quote_show_bob_usa, quote_show_bob_china, quote_show_bob_office, quote_label_official, quote_label_blue, quote_label_unified, quote_label_customs',
+      'quote_exchange_mode_usa, quote_exchange_mode_china, quote_exchange_mode_office, quote_show_bob_usa, quote_show_bob_china, quote_show_bob_office, quote_label_official, quote_label_blue, quote_label_unified',
     )
     .eq('id', 1)
     .maybeSingle()

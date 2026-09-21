@@ -7,7 +7,6 @@ import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-qu
 import {
   FALLBACK_QUOTE_EXCHANGE_LABELS,
   rateForMode,
-  usdEquivalentAtRate,
   type QuoteExchangeLabels,
 } from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
@@ -101,10 +100,10 @@ function resolveOfficialTotalUsd(quote: QuoteDetail): number {
  * (`quote-appraisal.ts` → `resumen-tab.tsx`: `{appraisal.showBob && …}`) y
  * `lib/export-data.ts` (las tres tarjetas de exportación, vía
  * `showBob: quote.show_bob`): se muestra si `show_bob` es `true`, sin
- * condicionarlo al modo. En USA/China, `computed_total_bob` es EL MISMO NÚMERO
- * en los cinco modos —"Lo que NO cambia" en
- * `formula-exchange-legend.tsx`. Oficina es la excepción: mantiene el precio
- * cerrado en USD y deriva el Bs con la tasa elegida. Antes acá `amountBob` sólo se
+ * condicionarlo al modo. `computed_total_bob` es EL MISMO NÚMERO en los
+ * cuatro modos —"Lo que NO cambia" en `formula-exchange-legend.tsx`—, así que
+ * no hay un "Bs oficial" distinto que resolver en modo `official`: es el
+ * mismo total que en `blue`/`unified`/`both`. Antes acá `amountBob` sólo se
  * mostraba en modo `both`, ignorando `show_bob` — eso dejaba a China (que
  * hasta 20260914130000 no tenía `'both'` como opción) sin Bs en la tarjeta
  * aunque `quote_show_bob_china` fuera `true`, mientras el drawer y el export
@@ -115,33 +114,12 @@ function resolvePrimaryPrice(
   resolvedExchangeMode: ExchangeMode,
   labels: QuoteExchangeLabels,
 ): { amountUsd: number; label: string | null; amountBob: number | null } {
-  const officeTotalUsd = quote.computed_total_usd ?? 0
-  const officeRate = rateForMode(
-    resolvedExchangeMode,
-    {
-      official: quote.official_dollar,
-      parallel: quote.blue_dollar,
-      customs: quote.customs_dollar,
-    },
-    labels,
-  ).rate
-  const amountBob = quote.show_bob
-    ? quote.import_source === 'office'
-      ? Math.round(officeTotalUsd * officeRate * 100) / 100
-      : (quote.computed_total_bob ?? 0)
-    : null
+  const amountBob = quote.show_bob ? (quote.computed_total_bob ?? 0) : null
   const resolved = rateForMode(
     resolvedExchangeMode,
     {
       official: resolveOfficialTotalUsd(quote),
       parallel: quote.computed_total_usd_blue ?? 0,
-      customs:
-        quote.import_source === 'office'
-          ? officeTotalUsd
-          : usdEquivalentAtRate(
-              quote.computed_total_bob ?? 0,
-              quote.customs_dollar,
-            ),
     },
     labels,
   )

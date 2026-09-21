@@ -23,7 +23,8 @@ import {
 import type { ImportSource } from '@/types/database'
 
 /** Las claves de `RATE_KEYS` que de verdad alimentan el motor de precio
- * público (aduanero es sólo presentación y no recalcula el precio web). */
+ * público (`QuoteRates` sólo tiene `blue_dollar`/`official_dollar`) — hoy son
+ * las dos únicas que tiene `RATE_KEYS`, ver `configuracion/lib/quote-formula.ts`. */
 const PUBLIC_PRICE_RATE_KEYS = new Set([
   'quote_official_dollar',
   'quote_blue_dollar',
@@ -39,9 +40,9 @@ function autoNote(key: string, before: unknown, after: QuoteSettingValue) {
  * Actualiza **un solo** valor por defecto del cotizador desde el ⚙ de la celda
  * correspondiente del wizard. Enruta según si la clave se versiona o no:
  *
- * - **No versionada** (los 3 tipos de cambio + la presentación) → el RPC
- *   `update_quote_constants` de siempre, que hace `coalesce` columna a columna:
- *   mandar una única clave deja el resto intacto.
+ * - **No versionada** (2 tasas + 9 ajustes de presentación) → el RPC
+ *   `update_quote_constants` de siempre, que hace `coalesce` columna a
+ *   columna: mandar una única clave deja el resto intacto.
  * - **Versionada** (las 28 constantes de cálculo) → publica la versión N+1 de
  *   **ese origen** en `quote_formula_versions`, con la clave cambiada y una
  *   `note` autogenerada. Las columnas homónimas de `app_settings` quedaron
@@ -146,15 +147,14 @@ export async function updateQuoteSetting(
 }
 
 /**
- * Cambia juntos los cuatro nombres visibles que hoy tienen modo en el
- * cotizador. Son copy de presentación, no parámetros de fórmula: se escriben
- * en el mismo RPC no versionado que el modo y `show_bob`, sin publicar una
+ * Cambia juntos los tres nombres visibles que tienen modo en el cotizador.
+ * Son copy de presentación, no parámetros de fórmula: se escriben en el mismo
+ * RPC no versionado que el modo y `show_bob`, sin publicar una versión N+1.
  */
 export async function updateQuoteExchangeLabels(input: {
   official: string
   blue: string
   unified: string
-  customs: string
 }) {
   const denied = await checkAdminOrOwner()
   if (denied) {
@@ -165,7 +165,6 @@ export async function updateQuoteExchangeLabels(input: {
     quote_label_official: input.official.trim(),
     quote_label_blue: input.blue.trim(),
     quote_label_unified: input.unified.trim(),
-    quote_label_customs: input.customs.trim(),
   }
   for (const [key, value] of Object.entries(values)) {
     const invalid = validateQuoteSetting(key, value)

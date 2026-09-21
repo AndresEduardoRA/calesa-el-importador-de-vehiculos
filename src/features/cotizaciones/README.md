@@ -68,7 +68,7 @@ cotizaciones/
 │       ├── formula-totals-panel.tsx   #     panel «Totales» USD/BOB + desglose
 │       ├── formula-detail-panel.tsx   #     panel «De dónde sale»: fórmula/precedentes/aviso de clave compartida
 │       ├── formula-client-preview.tsx #     vista previa «como la ve el cliente»: QuoteTotalCard + selector de modo + cuenta especial
-│       ├── formula-exchange-legend.tsx #    los 5 modos de tipo de cambio y la cuenta especial, al lado de sus controles
+│       ├── formula-exchange-legend.tsx #    los 4 modos de tipo de cambio y la cuenta especial, al lado de sus controles
 │       ├── formula-history-list.tsx   #     historial completo: borrador/publicada/archivadas + revertir
 │       ├── origin-tabs.tsx            #     selector USA/China/Oficina, marca el tab con cambios sin guardar
 │       ├── office-empty-state.tsx     #     Oficina no tiene fórmula: por qué, explicado
@@ -211,8 +211,8 @@ del vocabulario: el snapshot se escribe recorriéndolo y `chinaInputsFromSnapsho
 lo lee al revés, así que lo que se congela y lo que se recupera no pueden
 divergir.
 
-**Oficina no tiene snapshot ni constantes que congelar**: sus cinco números
-(precio acordado, descuento y los tres tipos de cambio) son columnas planas, así
+**Oficina no tiene snapshot ni constantes que congelar**: sus cuatro números
+(precio acordado, descuento y los dos tipos de cambio) son columnas planas, así
 que `buildOfficePrefillParams` las lee directo de la fila. La regla de `kind` e
 `invoice_*` vale igual para los tres orígenes.
 
@@ -467,13 +467,14 @@ ocurrió.
 Pero el wizard Oficina **sí muestra** el selector de tipo de cambio, y ahí es
 solo presentación: `officeDisplayRate` / `officeDisplayBob`
 (`office/lib/build-quote-office.ts`) calculan el TC y el Bs que se muestran. **En
-modo `official` o `customs` ese número no coincide con la columna**, y es
-correcto que no coincida.
+modo `official` ese número no coincide con la columna**, y es correcto que no
+coincida.
 
-Todas las superficies de display pasan por esos helpers o por el mismo
-resolver: wizard, tarjeta exportable, tasación del drawer y card del listado.
-En `customs`, el USD sigue siendo el precio cerrado y el Bs es ese precio por
-`customs_dollar`.
+Las tres superficies de display pasan por esos helpers para no discrepar entre
+sí: la tarjeta de exportación (`buildOfficeExportData`), la tasación del drawer
+(`buildOfficeAppraisalData`) y el total del wizard. `quote-card.tsx` **no los
+necesita**: solo pinta bolivianos en modo `both`, y ahí el TC de display ya es el
+paralelo, o sea la columna.
 
 ## Puntos de extensión
 
@@ -599,14 +600,13 @@ Eso es la capacidad que el versionado compra, pero el usuario **no puede
 enterarse por el total de una cotización**: el modal del ⚙ nombra el origen en
 el título («Valor por defecto — Flete marítimo · USA»), lo dice en el aviso
 ámbar («…de USA; China y Oficina no cambian») y el tooltip del botón también.
-De las 13 claves que **no** se versionan, los 3 tipos de cambio reales
-(oficial, paralelo y aduanero) y los 4 nombres visibles son globales; el atajo
-del topbar sigue editando sólo oficial/paralelo y el aduanero se edita desde su
-XCell. Las 6 restantes (modo de cambio + mostrar Bs, una pareja por origen
-desde 20260909010000) ya son por origen igual que las versionadas: el ⚙ del wizard
+De las 11 claves que **no** se versionan, los 2 tipos de cambio reales
+(oficial y paralelo) y los 3 nombres visibles son globales; el widget del
+topbar edita las dos tasas y la tarjeta de configuración edita los nombres.
+Las 6 restantes (modo de cambio + mostrar Bs, una pareja por origen desde 20260909010000) ya son por origen igual que las versionadas: el ⚙ del wizard
 sólo escribe el default DEL ORIGEN ABIERTO (`quote_exchange_mode_{source}` /
 `quote_show_bob_{source}`) y su aviso lo dice («…de China») en vez de prometer
-«todas las cotizaciones nuevas» como antes de esa migración. Las trece siguen
+«todas las cotizaciones nuevas» como antes de esa migración. Las once siguen
 gobernadas por `update_quote_constants` — la diferencia con lo versionado es el
 RPC que las escribe, no si son globales o por origen.
 
@@ -632,7 +632,7 @@ Dos cosas que conviene saber antes de tocar esto:
 `getPublishedFormulaVersions()` (`queries/formula-versions.ts`) baja las tres
 versiones publicadas por props hasta `QuoteDefaultsProvider`, junto a
 `settings`. De ahí salen los `default*Inputs`; `app_settings` sólo aporta lo que
-no se versiona (los tres tipos de cambio) y el modo de presentación.
+no se versiona (los dos tipos de cambio) y el modo de presentación.
 
 `quotes.formula_version_id` dice **de qué juego publicado salieron** los
 defaults. No hace falta para reproducir el total —eso ya está en
@@ -694,18 +694,16 @@ El panel «Totales» muestra USD/BOB lado a lado con el desglose de qué se
 convierte a qué tipo de cambio.
 
 Al lado del selector de tipo de cambio de la vista previa,
-`FormulaExchangeLegend` explica los cinco modos (`official`/`blue`/`unified`/
-`both`/`customs`, disponibles en los tres orígenes) con el
+`FormulaExchangeLegend` explica los cuatro modos (`official`/`blue`/`unified`/
+`both`, los mismos cuatro en USA y en China desde `20260914130000`) con el
 monto real de cada uno, que «unificado» no es una tasa nueva —reutiliza
 `blue_dollar`/`computed_total_usd_blue`, por eso oficial y paralelo coinciden
-en pantalla—, que `customs` reexpresa el total canónico en bolivianos a la tasa
-aduanera sin recalcular impuestos ni póliza, y que ese total guardado es el
-mismo en los cinco **en USA**. En China esa invariancia sólo vale entre
-`official`/`blue`/`both`/`customs`:
+en pantalla—, y que el total en bolivianos guardado es el mismo en los cuatro
+**en USA**. En China esa invariancia sólo vale entre `official`/`blue`/`both`:
 `unified` coacciona el dólar oficial al paralelo antes de que llegue al motor
 (`use-china-quote.ts`), así que sí mueve `computed_total_bob` frente a los
-otros cuatro — la leyenda lo aclara en vez de afirmar la invariancia para los
-cinco. En USA suma el efecto de la cuenta especial (entra a la base de la
+otros tres — la leyenda lo aclara en vez de afirmar la invariancia para los
+cuatro. En USA suma el efecto de la cuenta especial (entra a la base de la
 comisión por giro y a los costos al paralelo, nunca al CIF); en China explica
 en cambio por qué el total oficial (`chinaNominalTotalUsd`, derivado de
 `china_snapshot`) es un número real y distinto del paralelo, y no el mismo

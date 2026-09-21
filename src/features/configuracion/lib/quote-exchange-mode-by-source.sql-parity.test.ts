@@ -18,7 +18,7 @@ import {
  * `app_settings` (`app_settings_exchange_mode_{usa,china,office}_chk`,
  * `20260909010000_quote_exchange_mode_by_source.sql`).
  *
- * China admite los cinco desde 20260920120000 (antes sólo `blue`/`unified`:
+ * China admite los cuatro desde 20260914130000 (antes sólo `blue`/`unified`:
  * `total_usd_blue === total_usd` sigue siendo cierto siempre —
  * `china/lib/build-quote-china.ts` no cambió— pero `chinaNominalTotalUsd`
  * deriva un total "oficial" real desde `china_snapshot`, así que `official`/

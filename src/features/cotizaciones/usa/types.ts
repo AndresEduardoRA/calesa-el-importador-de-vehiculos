@@ -48,7 +48,6 @@ export interface WizardState {
   policy_storage: number
   official_dollar: number
   blue_dollar: number
-  customs_dollar: number
   participation_guarantee_percent: number
   showParticipationGuarantee: boolean
   // Final
@@ -106,7 +105,6 @@ export interface WizardDefaults {
   policy_storage: number
   official_dollar: number
   blue_dollar: number
-  customs_dollar: number
   participation_guarantee_percent: number
 }
 

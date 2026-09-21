@@ -18,7 +18,6 @@ const BASE_INPUTS: ChinaInputs = {
   fob_or_msrp: 10000,
   blue_dollar: 12.6,
   official_dollar: 12.26,
-  customs_dollar: 7.2,
   gasoline_dp_factor: 0.8,
   export_docs: 200,
   transfer_percent: 0.05,
@@ -199,7 +198,6 @@ describe('buildChinaExportData — tarjeta del cliente, desagregada', () => {
     title: 'BYD SONG PLUS',
     asesor: 'Miguel Torrez',
     snapshot: computed.snapshot as unknown as Record<string, unknown>,
-    customsDollar: BASE_INPUTS.customs_dollar,
   })
 
   it('tiene tres grupos, con el tipoCambio/plazo esperado de cada uno', () => {
@@ -275,7 +273,6 @@ describe('buildChinaExportData — tarjeta del cliente, desagregada', () => {
       title: 'BYD F3 (viejo)',
       asesor: 'Miguel Torrez',
       snapshot: oldSnapshot,
-      customsDollar: BASE_INPUTS.customs_dollar,
     })
 
     expect(oldData.groups[1]?.items).toHaveLength(4)

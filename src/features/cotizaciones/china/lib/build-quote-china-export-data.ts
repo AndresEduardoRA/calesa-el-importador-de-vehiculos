@@ -6,7 +6,6 @@ import type {
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import {
   FALLBACK_QUOTE_EXCHANGE_LABELS,
-  usdEquivalentAtRate,
   type QuoteExchangeLabels,
 } from '@/features/configuracion/lib/quote-settings'
 import { snapNum } from '../../list/components/quote-item/utils'
@@ -29,7 +28,6 @@ export function buildChinaExportData(params: {
   title: string
   asesor: string
   snapshot: Record<string, unknown> | null
-  customsDollar: number
   exchangeMode?: ExchangeMode
   exchangeLabels?: QuoteExchangeLabels
   showBob?: boolean
@@ -168,7 +166,6 @@ export function buildChinaExportData(params: {
     // computa siempre igual, sin condicionarlo acá, mismo criterio que
     // `totalUsd`.
     totalUsdOfficial: chinaNominalTotalUsd(s),
-    totalUsdCustoms: usdEquivalentAtRate(totalBob, params.customsDollar),
     totalBob,
     exchangeMode: params.exchangeMode,
     showBob: params.showBob,

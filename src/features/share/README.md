@@ -428,12 +428,9 @@ miniaturas, así que solo se monta el que toca.
     origen: dice **cómo** se expresa el dólar de la barra apilada — siempre
     `nominal` en USA/Oficina; en China, `nominal` cuando el modo resuelto de
     ESA cotización es `'official'` (el total oficial derivado) y
-    `parallel-equivalent` en `blue`/`unified`/`both` (el motor arma `total_bob` y
+    `parallel-equivalent` en los otros tres (el motor arma `total_bob` y
     recién después divide por el paralelo, así que ahí los montos nominales
-    de los tramos no sumarían ese total), y `customs-equivalent` en el quinto
-    modo. Aduanero conserva las bases reales `parallel`/`official` de los
-    tramos en USA/China; sólo reexpresa la columna USD. Oficina mantiene el
-    precio cerrado nominal y usa `rateBasis: 'customs'` para su único tramo.
+    de los tramos no sumarían ese total).
 - **`@/components/ui/`**: `modal` (y `use-confirm`, que se apoya en él —
   confirmar antes de eliminar una plantilla), `date-time-picker`,
   `color-picker`, `segmented-control`.

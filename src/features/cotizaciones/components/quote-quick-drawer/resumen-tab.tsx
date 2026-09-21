@@ -27,7 +27,6 @@ export function ResumenTab({
   createdAt,
   showBlue,
   showOfficial,
-  showCustoms,
   resolvedExchangeMode,
   exchangeLabels,
   live,
@@ -40,7 +39,6 @@ export function ResumenTab({
   createdAt: string
   showBlue: boolean
   showOfficial: boolean
-  showCustoms: boolean
   resolvedExchangeMode: ExchangeMode
   exchangeLabels: QuoteExchangeLabels
   live: boolean
@@ -149,13 +147,6 @@ export function ResumenTab({
             accent
           />
         )}
-        {showCustoms && (
-          <Stat
-            label={`Total (${exchangeLabels.customs.toLowerCase()})`}
-            value={fmtUsd(appraisal.totalUsdCustoms, live)}
-            accent
-          />
-        )}
         {appraisal.showBob && (
           <div className="col-span-2">
             <Stat
@@ -170,32 +161,23 @@ export function ResumenTab({
           En modo unificado no hay distinción oficial/paralelo: un solo
           dólar, relabelado. */}
       <div className="grid gap-3 sm:grid-cols-2">
-        {resolvedExchangeMode !== 'unified' &&
-          resolvedExchangeMode !== 'customs' && (
-            <Stat
-              label={`Dólar ${exchangeLabels.official.toLowerCase()}`}
-              value={appraisal.officialDollar.toFixed(2)}
-            />
-          )}
-        {resolvedExchangeMode === 'customs' ? (
+        {resolvedExchangeMode !== 'unified' && (
           <Stat
-            label={`Dólar ${exchangeLabels.customs.toLowerCase()}`}
-            value={appraisal.customsDollar.toFixed(2)}
-          />
-        ) : (
-          <Stat
-            label={`Dólar ${rateForMode(
-              resolvedExchangeMode,
-              {
-                official: appraisal.officialDollar,
-                parallel: appraisal.blueDollar,
-                customs: appraisal.customsDollar,
-              },
-              exchangeLabels,
-            ).parallelFieldLabel.toLowerCase()}`}
-            value={appraisal.blueDollar.toFixed(2)}
+            label={`Dólar ${exchangeLabels.official.toLowerCase()}`}
+            value={appraisal.officialDollar.toFixed(2)}
           />
         )}
+        <Stat
+          label={`Dólar ${rateForMode(
+            resolvedExchangeMode,
+            {
+              official: appraisal.officialDollar,
+              parallel: appraisal.blueDollar,
+            },
+            exchangeLabels,
+          ).parallelFieldLabel.toLowerCase()}`}
+          value={appraisal.blueDollar.toFixed(2)}
+        />
       </div>
 
       {appraisal.showParticipationGuarantee &&

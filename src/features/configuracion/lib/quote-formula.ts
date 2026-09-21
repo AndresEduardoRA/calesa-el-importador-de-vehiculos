@@ -69,20 +69,21 @@ export const OFFICE_FORMULA_KEYS =
  * Tipo de cambio: se mueve varias veces por semana y ya está congelado por
  * cotización en columnas planas. Meterlo en la versión ahogaría el historial.
  *
- * `quote_unified_dollar` NO está acá (20260920100000): nunca tuvo una lectura
- * real — el modo `unified` reutiliza el paralelo—, así que es la columna
- * vestigial que documenta `docs/PLAN.md`. Sigue viva en la base, sin dropear.
- * Aduanero es distinto: `quote_customs_dollar` sí es una tasa real y por eso
- * forma parte de `RATE_KEYS`/`QuoteRates`.
+ * La tercera columna de tipo de cambio de `app_settings` NO está acá
+ * (20260920100000): nunca tuvo una lectura real — el modo `unified` reutiliza
+ * el paralelo (`quoteRates()` más abajo sólo tiene `blue_dollar`/
+ * `official_dollar`) — así que no es "tipo de cambio editable", es la columna
+ * vestigial que documenta `docs/PLAN.md`. Sigue viva en la base, sin dropear;
+ * sólo salió de la allowlist (`QUOTE_SETTING_TYPES`) y del `coalesce` de
+ * `update_quote_constants`.
  */
 export const RATE_KEYS = [
   'quote_official_dollar',
   'quote_blue_dollar',
-  'quote_customs_dollar',
 ] as const satisfies readonly QuoteSettingKey[]
 
 /** No entran a ningún cálculo: eligen qué columna se muestra o cómo se llama
- * en pantalla. Una pareja por origen (2026-09-09) y los cuatro nombres
+ * en pantalla. Una pareja por origen (2026-09-09) y los tres nombres
  * globales (2026-09-20) — renombrarlos no publica una fórmula N+1. */
 export const PRESENTATION_KEYS = [
   'quote_exchange_mode_usa',
@@ -94,7 +95,6 @@ export const PRESENTATION_KEYS = [
   'quote_label_official',
   'quote_label_blue',
   'quote_label_unified',
-  'quote_label_customs',
 ] as const satisfies readonly QuoteSettingKey[]
 
 type ListedKey =
@@ -203,7 +203,7 @@ export interface FormulaParamsBySource {
 }
 
 /**
- * Los tres tipos de cambio, que **no** se versionan y siguen viviendo en
+ * Los dos tipos de cambio, que **no** se versionan y siguen viviendo en
  * `app_settings` bajo `update_quote_constants` (§1.2): se mueven varias veces
  * por semana desde el widget del topbar y ya están congelados por cotización en
  * columnas planas. Por eso los motores los reciben aparte de los `params`.
@@ -211,19 +211,14 @@ export interface FormulaParamsBySource {
 export interface QuoteRates {
   blue_dollar: number
   official_dollar: number
-  customs_dollar: number
 }
 
 export function quoteRates(
-  s: Pick<
-    AppSettings,
-    'quote_blue_dollar' | 'quote_official_dollar' | 'quote_customs_dollar'
-  >,
+  s: Pick<AppSettings, 'quote_blue_dollar' | 'quote_official_dollar'>,
 ): QuoteRates {
   return {
     blue_dollar: s.quote_blue_dollar,
     official_dollar: s.quote_official_dollar,
-    customs_dollar: s.quote_customs_dollar,
   }
 }
 
@@ -231,8 +226,8 @@ export function quoteRates(
  * ¿La clave la gobierna una versión, o sigue siendo de `update_quote_constants`?
  *
  * Las versionadas son la unión de los tres conjuntos por origen; el resto son
- * los tres tipos de cambio y la presentación (modo + mostrar Bs, ×3, más
- * cuatro nombres). Lo usan `updateQuoteSetting` para enrutar y el ⚙ para
+ * los dos tipos de cambio y la presentación (modo + mostrar Bs, ×3, más
+ * tres nombres). Lo usan `updateQuoteSetting` para enrutar y el ⚙ para
  * decidir si el aviso habla de un origen o de todo el sistema.
  */
 export function isVersionedQuoteSetting(key: string): boolean {

@@ -41,7 +41,6 @@ export function makeDefaults(
     policy_storage: d.policy_storage,
     official_dollar: d.official_dollar,
     blue_dollar: d.blue_dollar,
-    customs_dollar: d.customs_dollar,
     participation_guarantee_percent: d.participation_guarantee_percent,
   }
 }
@@ -80,7 +79,6 @@ export function initState(p: UsaFormulaParams, rates: QuoteRates): WizardState {
     policy_storage: d.policy_storage,
     official_dollar: d.official_dollar,
     blue_dollar: d.blue_dollar,
-    customs_dollar: d.customs_dollar,
     participation_guarantee_percent: d.participation_guarantee_percent,
     showParticipationGuarantee: true,
     leadId: '',
@@ -110,7 +108,6 @@ export function toQuoteInputs(s: WizardState): QuoteInputs {
     special_usa_account: s.special_usa_account,
     blue_dollar: s.blue_dollar,
     official_dollar: s.official_dollar,
-    customs_dollar: s.customs_dollar,
     fees_percent: s.fees_percent,
     transfer_percent: s.transfer_percent,
     gasoline_dp_factor: isUsaChile ? 0 : s.gasoline_dp_factor,

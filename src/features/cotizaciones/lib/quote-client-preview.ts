@@ -1,8 +1,5 @@
 import { fmtUsd } from '@/lib/utils'
-import {
-  EXCHANGE_MODES_BY_SOURCE,
-  usdEquivalentAtRate,
-} from '@/features/configuracion/lib/quote-settings'
+import { EXCHANGE_MODES_BY_SOURCE } from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { QuoteComputed } from '@/features/cotizaciones/usa/types'
 import {
@@ -14,7 +11,7 @@ import {
  * Qué controles ofrecer en la vista previa "como la ve el cliente" (usada en
  * `/configuracion/cotizacion`), por origen.
  *
- * China ofrece los cinco modos, igual que el cotizador real
+ * China ofrece los cuatro modos, igual que el cotizador real
  * (`quote-config-header.tsx`, `EXCHANGE_MODES_BY_SOURCE.china`): el motor no
  * arma un total oficial sumando dólares (`total_usd_blue === total_usd`
  * siempre — ver `computeChinaQuote` en `build-quote-china.ts`), pero ese
@@ -52,23 +49,19 @@ export interface ExchangeModeExplanation {
 }
 
 /**
- * Los cinco modos de tipo de cambio explicados con los números de ESTE
+ * Los cuatro modos de tipo de cambio explicados con los números de ESTE
  * `computed` — no se recalcula nada acá, sólo se elige qué campo muestra cada
  * modo (la misma ruta que hace `QuoteTotalCard`).
  *
  * Lo que el lector se tiene que llevar: el modo es PRESENTACIÓN. Ningún motor
  * lo mira, y `computed_total_bob` —el total que se guarda en la cotización— es
- * el mismo en los cinco (salvo la coacción propia de `unified` en China).
+ * el mismo en los cuatro.
  */
 export function describeExchangeModes(
   computed: QuoteComputed,
-  customsDollar: number,
 ): readonly ExchangeModeExplanation[] {
   const official = fmtUsd(computed.computed_total_usd)
   const blue = fmtUsd(computed.computed_total_usd_blue)
-  const customs = fmtUsd(
-    usdEquivalentAtRate(computed.computed_total_bob, customsDollar),
-  )
 
   return [
     {
@@ -93,12 +86,6 @@ export function describeExchangeModes(
       mode: 'both',
       label: 'Ambos',
       shows: `Las dos líneas: ${official} (oficial) y ${blue} (paralelo).`,
-    },
-    {
-      mode: 'customs',
-      label: 'Aduanero',
-      shows: `Una sola línea: ${customs}.`,
-      note: 'Es el mismo total en bolivianos reexpresado al dólar aduanero; no cambia impuestos ni póliza.',
     },
   ]
 }

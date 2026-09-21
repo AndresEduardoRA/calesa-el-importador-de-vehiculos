@@ -63,8 +63,6 @@ export type QuoteExportData = {
   totalUsdOfficial?: number | undefined
   /** Total dólar unificado */
   totalUnified?: number | undefined
-  /** Total en USD reexpresado al tipo de cambio aduanero. */
-  totalUsdCustoms?: number | undefined
   /** Total en bolivianos */
   totalBob: number
   /**

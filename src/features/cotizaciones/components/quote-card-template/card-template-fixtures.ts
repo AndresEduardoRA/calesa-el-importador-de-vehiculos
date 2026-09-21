@@ -29,7 +29,7 @@ export interface Fixture {
   html: string
 }
 
-const MODES: ExchangeMode[] = ['official', 'blue', 'unified', 'both', 'customs']
+const MODES: ExchangeMode[] = ['official', 'blue', 'unified', 'both']
 const BOOLS = [true, false]
 
 // ── USA ──────────────────────────────────────────────────────────────────
@@ -52,7 +52,6 @@ const USA_BASE: QuoteBuildParams = {
   special_usa_account: 0,
   blue_dollar: 9.6,
   official_dollar: 6.97,
-  customs_dollar: 7.2,
   computed_fees: 450,
   computed_transfer_usa: 360,
   computed_policy: 1800,
@@ -140,7 +139,6 @@ export interface ChinaFixtureParams {
   title: string
   asesor: string
   snapshot: Record<string, unknown> | null
-  customsDollar: number
   exchangeMode?: ExchangeMode
   showBob?: boolean
   hideCurrency?: boolean
@@ -169,7 +167,6 @@ function chinaFixture(
     title: 'MOTO ELECTRICA XYZ',
     asesor: 'Diego Blanco',
     snapshot,
-    customsDollar: 7.2,
     ...overrides,
   }
   return { label: `china: ${label}`, html: chinaCardHtml(params) }
@@ -226,7 +223,6 @@ interface OfficeFixtureParams {
   discountUsd: number
   blueDollar: number
   officialDollar: number
-  customsDollar: number
   totalUsd: number
   exchangeMode?: ExchangeMode
   showBob?: boolean
@@ -245,7 +241,6 @@ function officeFixture(
     discountUsd: 0,
     blueDollar: 9.6,
     officialDollar: 6.97,
-    customsDollar: 7.2,
     totalUsd: 22000,
     ...overrides,
   }

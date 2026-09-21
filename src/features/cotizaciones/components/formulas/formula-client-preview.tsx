@@ -21,7 +21,7 @@ export interface SpecialAccountPreviewState {
 
 /**
  * "Cómo lo ve el cliente": la misma `QuoteTotalCard` del cotizador, usada tal
- * cual, con controles para simular los 5 modos de tipo de cambio y (solo
+ * cual, con controles para simular los 4 modos de tipo de cambio y (solo
  * USA) la cuenta especial. Es sandbox puro — no guarda nada, vive al lado del
  * panel "Totales" de `FormulaGrid` y lee el mismo `computed` que ese panel ya
  * calculó (ver `resolvePreviewControls`/`chinaComputedForPreview` para la
@@ -33,13 +33,11 @@ export function FormulaClientPreview({
   participationGuaranteePercent,
   specialAccount,
   readOnly,
-  customsDollar,
 }: {
   source: 'usa' | 'china'
   computed: QuoteComputed
   participationGuaranteePercent?: number
   specialAccount?: SpecialAccountPreviewState
-  customsDollar: number
   /** Mirando una versión que no es el borrador: congela también los
    * controles sandbox (tipo de cambio, cuenta especial) — ver
    * `formula-grid.tsx`. */
@@ -100,7 +98,6 @@ export function FormulaClientPreview({
           source={source}
           computed={computed}
           exchangeMode={exchangeMode}
-          customsDollar={customsDollar}
           {...(specialAccount
             ? { specialAccountEnabled: specialAccount.enabled }
             : {})}
@@ -113,7 +110,6 @@ export function FormulaClientPreview({
             ? { participationGuaranteePercent }
             : {})}
           exchangeMode={exchangeMode}
-          customsDollar={customsDollar}
           showBob
         />
       </div>

@@ -239,7 +239,6 @@ export function FormulaGrid({
           <FormulaClientPreview
             source={source}
             computed={previewComputed}
-            customsDollar={rates?.customs_dollar ?? 0}
             {...(readOnly != null ? { readOnly } : {})}
             {...(source === 'usa'
               ? {

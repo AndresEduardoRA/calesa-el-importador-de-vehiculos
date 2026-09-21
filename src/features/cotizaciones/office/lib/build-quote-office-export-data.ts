@@ -54,7 +54,6 @@ export function buildOfficeExportData(params: {
   discountUsd: number
   blueDollar: number
   officialDollar: number
-  customsDollar: number
   totalUsd: number
   exchangeMode?: ExchangeMode | undefined
   exchangeLabels?: QuoteExchangeLabels | undefined
@@ -68,7 +67,6 @@ export function buildOfficeExportData(params: {
   const rate = officeDisplayRate(params.exchangeMode, {
     blue_dollar: params.blueDollar,
     official_dollar: params.officialDollar,
-    customs_dollar: params.customsDollar,
   })
   const totalBob = officeDisplayBob(params.totalUsd, rate)
   // Se calcula siempre, sin condicionar al modo — la tarjeta decide si lo
@@ -117,7 +115,6 @@ export function buildOfficeExportData(params: {
     asesor: formatAdvisorName(params.asesor, 'first-two-initials'),
     groups,
     totalUsd: params.totalUsd,
-    totalUsdCustoms: params.totalUsd,
     totalBob,
     totalBobOfficial,
     exchangeMode: params.exchangeMode,

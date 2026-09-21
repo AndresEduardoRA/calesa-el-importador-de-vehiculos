@@ -34,7 +34,6 @@ export function buildUsaPrefillParams(
     hybrid_export_cost: String(quote.hybrid_export_cost),
     blue_dollar: String(quote.blue_dollar),
     official_dollar: String(quote.official_dollar),
-    customs_dollar: String(quote.customs_dollar),
     fees_percent: String(quote.fees_percent),
     transfer_percent: String(quote.transfer_percent),
     special_usa_account_enabled: String(
@@ -131,7 +130,6 @@ export function buildChinaPrefillParams(
   setNum('transport', 'transport')
   setNum('blue_dollar', 'tc_paralelo')
   setNum('official_dollar', 'tc_oficial')
-  chinaParams.set('customs_dollar', String(quote.customs_dollar))
 
   // Las constantes congeladas al crear la cotización. Sin ellas el wizard cae
   // en `defaultChinaInputs(settings)` —los valores globales de HOY— y recotizar
@@ -181,7 +179,6 @@ export function buildOfficePrefillParams(
     discount_usd: String(quote.discount_usd ?? 0),
     blue_dollar: String(quote.blue_dollar),
     official_dollar: String(quote.official_dollar),
-    customs_dollar: String(quote.customs_dollar),
   })
 
   const titleForPrefill = quote.title ?? quote.vehicle?.name

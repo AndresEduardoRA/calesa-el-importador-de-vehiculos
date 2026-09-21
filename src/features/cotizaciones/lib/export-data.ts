@@ -85,7 +85,6 @@ export function buildAccordionExportData(
         title,
         asesor: advisorOf(quote, advisorName),
         snapshot: quote.china_snapshot,
-        customsDollar: quote.customs_dollar,
         exchangeMode: resolvedExchangeMode,
         showBob: quote.show_bob,
         exchangeLabels,
@@ -98,7 +97,6 @@ export function buildAccordionExportData(
           title,
           asesor: advisorOf(quote, advisorName),
           snapshot: quote.china_snapshot,
-          customsDollar: quote.customs_dollar,
           exchangeMode: resolvedExchangeMode,
           showBob: quote.show_bob,
           hideCurrency: live,
@@ -107,7 +105,6 @@ export function buildAccordionExportData(
         exchange_label_official: exchangeLabels.official,
         exchange_label_blue: exchangeLabels.blue,
         exchange_label_unified: exchangeLabels.unified,
-        exchange_label_customs: exchangeLabels.customs,
       },
     }
   }
@@ -124,7 +121,6 @@ export function buildAccordionExportData(
         discountUsd: quote.discount_usd ?? 0,
         blueDollar: quote.blue_dollar,
         officialDollar: quote.official_dollar,
-        customsDollar: quote.customs_dollar,
         totalUsd: quote.computed_total_usd ?? 0,
         exchangeMode: resolvedExchangeMode,
         showBob: quote.show_bob,
@@ -141,7 +137,6 @@ export function buildAccordionExportData(
           discountUsd: quote.discount_usd ?? 0,
           blueDollar: quote.blue_dollar,
           officialDollar: quote.official_dollar,
-          customsDollar: quote.customs_dollar,
           totalUsd: quote.computed_total_usd ?? 0,
           exchangeMode: resolvedExchangeMode,
           showBob: quote.show_bob,
@@ -150,7 +145,6 @@ export function buildAccordionExportData(
         exchange_label_official: exchangeLabels.official,
         exchange_label_blue: exchangeLabels.blue,
         exchange_label_unified: exchangeLabels.unified,
-        exchange_label_customs: exchangeLabels.customs,
       },
     }
   }
@@ -175,7 +169,6 @@ export function buildAccordionExportData(
       exchange_label_official: exchangeLabels.official,
       exchange_label_blue: exchangeLabels.blue,
       exchange_label_unified: exchangeLabels.unified,
-      exchange_label_customs: exchangeLabels.customs,
     },
   }
 }

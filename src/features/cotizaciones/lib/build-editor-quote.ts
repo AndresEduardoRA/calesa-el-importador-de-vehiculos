@@ -5,7 +5,6 @@ import { linkedVehicleName } from '@/features/cotizaciones/lib/linked-vehicle-pl
 import {
   FALLBACK_QUOTE_EXCHANGE_LABELS,
   rateForMode,
-  usdEquivalentAtRate,
 } from '@/features/configuracion/lib/quote-settings'
 import type { ImportSource } from '@/types/database'
 
@@ -102,13 +101,6 @@ export function buildEditorQuote(
           ? chinaNominalTotalUsd(quote.china_snapshot)
           : quote.computed_total_usd,
       parallel: quote.computed_total_usd_blue,
-      customs:
-        source === 'office'
-          ? quote.computed_total_usd
-          : usdEquivalentAtRate(
-              quote.computed_total_bob ?? 0,
-              quote.customs_dollar,
-            ),
     },
     FALLBACK_QUOTE_EXCHANGE_LABELS,
   ).rate

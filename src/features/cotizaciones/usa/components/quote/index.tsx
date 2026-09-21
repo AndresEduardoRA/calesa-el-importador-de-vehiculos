@@ -116,7 +116,6 @@ function buildWizardPreviewParams(
     special_usa_account: state.special_usa_account,
     blue_dollar: state.blue_dollar,
     official_dollar: state.official_dollar,
-    customs_dollar: state.customs_dollar,
     computed_fees: computed.computed_fees,
     computed_transfer_usa: computed.computed_transfer_usa,
     computed_policy: computed.computed_policy,
@@ -191,7 +190,6 @@ export function UsaQuote({
     {
       official: rates.official_dollar,
       parallel: rates.blue_dollar,
-      customs: rates.customs_dollar,
     },
     exchangeLabels,
   ).parallelFieldLabel.toLowerCase()
@@ -786,7 +784,7 @@ export function UsaQuote({
           <div className="flex h-full flex-col">
             <div className="space-y-3">
               {/* Tipos de cambio */}
-              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+              <div className={`grid grid-cols-1 lg:grid-cols-2 gap-3`}>
                 <XCell
                   label={live ? 'Dólar oficial' : 'Dólar oficial (Bs)'}
                   value={state.official_dollar}
@@ -821,23 +819,6 @@ export function UsaQuote({
                   defaultSetting={{
                     key: 'quote_blue_dollar',
                     label: `Dólar ${blueFieldWord}`,
-                  }}
-                />
-                <XCell
-                  label={
-                    live
-                      ? `Dólar ${exchangeLabels.customs.toLowerCase()}`
-                      : `Dólar ${exchangeLabels.customs.toLowerCase()} (Bs)`
-                  }
-                  value={state.customs_dollar}
-                  onChange={(v) => update({ customs_dollar: v })}
-                  defaultValue={defaults.customs_dollar}
-                  format="raw"
-                  inputStep={0.01}
-                  color="yellow"
-                  defaultSetting={{
-                    key: 'quote_customs_dollar',
-                    label: `Dólar ${exchangeLabels.customs.toLowerCase()}`,
                   }}
                 />
               </div>
@@ -879,8 +860,6 @@ export function UsaQuote({
                   state.participation_guarantee_percent
                 }
                 exchangeMode={effExchangeMode}
-                customsDollar={state.customs_dollar}
-                exchangeLabels={exchangeLabels}
                 showBob={effShowBob}
               />
             </div>
@@ -1076,8 +1055,6 @@ export function UsaQuote({
               state.participation_guarantee_percent
             }
             exchangeMode={effExchangeMode}
-            customsDollar={state.customs_dollar}
-            exchangeLabels={exchangeLabels}
             showBob={effShowBob}
           />
         </div>
@@ -1219,23 +1196,16 @@ export function UsaQuote({
             <QuoteCard
               definition={previewCardTemplate}
               context={
-                {
-                  ...buildUsaCardContext({
-                    ...buildWizardPreviewParams(
-                      state,
-                      computed,
-                      asesor,
-                      effExchangeMode,
-                      effShowBob,
-                    ),
-                    exchangeLabels,
-                    hideCurrency: live,
-                  }),
-                  exchange_label_official: exchangeLabels.official,
-                  exchange_label_blue: exchangeLabels.blue,
-                  exchange_label_unified: exchangeLabels.unified,
-                  exchange_label_customs: exchangeLabels.customs,
-                } as unknown as CardContext
+                buildUsaCardContext({
+                  ...buildWizardPreviewParams(
+                    state,
+                    computed,
+                    asesor,
+                    effExchangeMode,
+                    effShowBob,
+                  ),
+                  hideCurrency: live,
+                }) as unknown as CardContext
               }
               logoUrl={logoBase64}
             />

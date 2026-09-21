@@ -2,7 +2,6 @@ import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import {
   FALLBACK_QUOTE_EXCHANGE_LABELS,
   rateForMode,
-  usdEquivalentAtRate,
 } from '@/features/configuracion/lib/quote-settings'
 import { officeDisplayRate } from '@/features/cotizaciones/office/lib/build-quote-office'
 import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
@@ -90,7 +89,7 @@ interface DraftTramo {
 
 interface FinalizeInput {
   usdBasis: UsdBasis
-  rates: { parallel: number; official: number; customs: number }
+  rates: { parallel: number; official: number }
   drafts: DraftTramo[]
   storedTotalUsd: number
   storedTotalBob: number
@@ -101,11 +100,7 @@ interface FinalizeInput {
 function finalize(input: FinalizeInput): AppraisalAmounts {
   const { drafts, rates, usdBasis } = input
   const rateOf = (b: RateBasis): number =>
-    b === 'official'
-      ? rates.official
-      : b === 'customs'
-        ? rates.customs
-        : rates.parallel
+    b === 'official' ? rates.official : rates.parallel
 
   const totalUsdCents = toCents(input.storedTotalUsd)
   const totalBobCents = toCents(input.storedTotalBob)
@@ -119,13 +114,9 @@ function finalize(input: FinalizeInput): AppraisalAmounts {
     const usd =
       usdBasis === 'nominal'
         ? d.nominalUsd
-        : usdBasis === 'customs-equivalent'
-          ? rates.customs > 0
-            ? bob / rates.customs
-            : 0
-          : rates.parallel > 0
-            ? bob / rates.parallel
-            : 0
+        : rates.parallel > 0
+          ? bob / rates.parallel
+          : 0
     usdCents.push(toCents(usd))
     bobCents.push(toCents(bob))
   }
@@ -203,7 +194,7 @@ export interface BuildAmountsOpts {
 /** USA / moto / híbrido / USA→Chile — cuatro tramos, desde `constants_snapshot`. */
 function buildUsaAmounts(
   quote: QuoteDetail,
-  opts: BuildAmountsOpts,
+  _opts: BuildAmountsOpts,
 ): AppraisalAmounts {
   const snap = quote.constants_snapshot
   const fees = quote.computed_fees ?? 0
@@ -335,21 +326,10 @@ function buildUsaAmounts(
       : null
 
   return finalize({
-    usdBasis:
-      opts.exchangeMode === 'customs' ? 'customs-equivalent' : 'nominal',
-    rates: {
-      parallel: quote.blue_dollar,
-      official: quote.official_dollar,
-      customs: quote.customs_dollar,
-    },
+    usdBasis: 'nominal',
+    rates: { parallel: quote.blue_dollar, official: quote.official_dollar },
     drafts,
-    storedTotalUsd:
-      opts.exchangeMode === 'customs'
-        ? usdEquivalentAtRate(
-            quote.computed_total_bob ?? 0,
-            quote.customs_dollar,
-          )
-        : (quote.computed_total_usd ?? 0),
+    storedTotalUsd: quote.computed_total_usd ?? 0,
     storedTotalBob: quote.computed_total_bob ?? 0,
     taxBase,
     aside,
@@ -446,30 +426,19 @@ function buildChinaAmounts(
   ]
 
   const isOfficialBasis = opts.exchangeMode === 'official'
-  const isCustomsBasis = opts.exchangeMode === 'customs'
 
   return finalize({
-    usdBasis: isOfficialBasis
-      ? 'nominal'
-      : isCustomsBasis
-        ? 'customs-equivalent'
-        : 'parallel-equivalent',
+    usdBasis: isOfficialBasis ? 'nominal' : 'parallel-equivalent',
     rates: {
       parallel: snapRate(cs, 'tc_paralelo', quote.blue_dollar),
       official: snapRate(cs, 'tc_oficial', quote.official_dollar),
-      customs: quote.customs_dollar,
     },
     drafts,
     storedTotalUsd: isOfficialBasis
       ? chinaNominalTotalUsd(cs)
-      : isCustomsBasis
-        ? usdEquivalentAtRate(
-            snapNum(cs, 'total_bob') || quote.computed_total_bob || 0,
-            quote.customs_dollar,
-          )
-        : snapNum(cs, 'total_usd') > 0
-          ? snapNum(cs, 'total_usd')
-          : (quote.computed_total_usd ?? 0),
+      : snapNum(cs, 'total_usd') > 0
+        ? snapNum(cs, 'total_usd')
+        : (quote.computed_total_usd ?? 0),
     storedTotalBob:
       snapNum(cs, 'total_bob') > 0
         ? snapNum(cs, 'total_bob')
@@ -497,7 +466,6 @@ function buildOfficeAmounts(
     {
       official: quote.official_dollar,
       parallel: quote.blue_dollar,
-      customs: quote.customs_dollar,
     },
     FALLBACK_QUOTE_EXCHANGE_LABELS,
   ).basis
@@ -512,16 +480,11 @@ function buildOfficeAmounts(
   const rate = officeDisplayRate(opts.exchangeMode, {
     blue_dollar: quote.blue_dollar,
     official_dollar: quote.official_dollar,
-    customs_dollar: quote.customs_dollar,
   })
 
   return finalize({
     usdBasis: 'nominal',
-    rates: {
-      parallel: quote.blue_dollar,
-      official: quote.official_dollar,
-      customs: quote.customs_dollar,
-    },
+    rates: { parallel: quote.blue_dollar, official: quote.official_dollar },
     drafts: [
       {
         key: 'venta',

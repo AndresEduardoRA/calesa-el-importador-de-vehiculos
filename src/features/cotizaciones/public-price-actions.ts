@@ -82,11 +82,7 @@ async function currentRates(): Promise<QuoteRates | null> {
   if (!rates) {
     return null
   }
-  return {
-    blue_dollar: rates.blue,
-    official_dollar: rates.official,
-    customs_dollar: rates.customs,
-  }
+  return { blue_dollar: rates.blue, official_dollar: rates.official }
 }
 
 interface PriceRangeSlack {

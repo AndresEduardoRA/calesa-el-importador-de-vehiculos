@@ -13,7 +13,6 @@ export interface ChinaPrefill {
   transport?: number | undefined
   blue_dollar?: number | undefined
   official_dollar?: number | undefined
-  customs_dollar?: number | undefined
   lead?: SelectedLead | undefined
   /** Sólo lo usa el editor: «Cotizar de nuevo» siempre arranca en preventa. */
   kind?: ChinaKind | undefined
