@@ -5,7 +5,6 @@ import { PageHeader, Card } from '@/components/ui/ui'
 import { FormulasAdmin } from '@/features/cotizaciones/components/formulas'
 import { QuoteDisplayDefaultsCard } from '@/features/cotizaciones/components/quote-display-defaults-card'
 import { QuoteExchangeLabelsCard } from '@/features/cotizaciones/components/quote-exchange-labels-card'
-import { QuoteGasolineDpDefaultsCard } from '@/features/cotizaciones/components/quote-gasoline-dp-defaults-card'
 import {
   saveFormulaDraft,
   publishFormulaDraft,
@@ -20,9 +19,8 @@ import { canSeeQuoteFormulas } from '@/features/configuracion/queries/quote-form
 export const dynamic = 'force-dynamic'
 
 /**
- * El admin conserva esta ruta (`requireRole` no cambia), pero sólo los
- * defaults acotados: `QuoteGasolineDpDefaultsCard` y
- * `QuoteDisplayDefaultsCard`, porque el ⚙ del cotizador
+ * El admin conserva esta ruta (`requireRole` no cambia), pero sólo la mitad
+ * que no es fórmula: `QuoteDisplayDefaultsCard`, porque el ⚙ del cotizador
  * (`QuoteModeDefaultModal`) la enlaza explícitamente para los otros dos
  * orígenes — romper ese enlace sería daño colateral, no el objetivo. `
  * FormulasAdmin` (la grilla armada y el historial de versiones) desaparece
@@ -38,13 +36,8 @@ export default async function CotizacionConfigPage() {
   await requireRole('admin', 'owner')
   const canSeeFormulas = await canSeeQuoteFormulas()
 
-  const {
-    settings,
-    usaHistory,
-    chinaHistory,
-    officeHistory,
-    gasolineDpDefaults,
-  } = await getCotizacionConfigData(canSeeFormulas)
+  const { settings, usaHistory, chinaHistory, officeHistory } =
+    await getCotizacionConfigData(canSeeFormulas)
 
   const rates = canSeeFormulas && settings ? quoteRates(settings) : null
 
@@ -68,7 +61,7 @@ export default async function CotizacionConfigPage() {
       ) : (
         <PageHeader
           title="Cotización"
-          subtitle="Valores por defecto que puedes ajustar sin abrir la fórmula completa."
+          subtitle="El modo de cambio y el total en bolivianos con los que arranca una cotización nueva, por origen."
           action={
             <Link
               href="/configuracion/cotizacion/plantillas"
@@ -95,8 +88,6 @@ export default async function CotizacionConfigPage() {
         />
       )}
 
-      <QuoteGasolineDpDefaultsCard defaults={gasolineDpDefaults} />
-
       {settings && (
         <>
           <QuoteExchangeLabelsCard labels={quoteExchangeLabels(settings)} />
@@ -121,10 +112,10 @@ export default async function CotizacionConfigPage() {
           </p>
         ) : (
           <p className="text-sm text-(--color-ink-soft)">
-            El factor DP gasolina, el modo de cambio y el total en bolivianos
-            con los que arranca una cotización nueva se editan arriba. El factor
-            tiene un valor independiente para USA y China; cada cotización puede
-            sobrescribirlo desde su propia celda.
+            El modo de cambio y el total en bolivianos con los que arranca una
+            cotización nueva —uno por origen— se editan arriba; el ⚙ del propio
+            cotizador también los edita, pero sólo el del origen que tiene
+            abierto.
           </p>
         )}
         <Link

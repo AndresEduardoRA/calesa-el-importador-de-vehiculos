@@ -5514,3 +5514,17 @@ exportación, tarjetas, tasación, listados y configuración. Permanecen dos tas
 reales (oficial/paralelo), cuatro modos de presentación y tres nombres
 editables; por eso `update_quote_constants` termina asignando 11 claves no
 versionadas (2 tasas + 6 defaults por origen + 3 nombres).
+
+## 2026-09-21 — Se retira la tarjeta aislada de FACTOR DP GASOLINA
+
+La excepción documentada el 2026-09-20 deja de formar parte de
+`/configuracion/cotizacion`: se elimina `QuoteGasolineDpDefaultsCard` y su
+lectura dedicada de las versiones publicadas. El factor sigue siendo parte de
+las fórmulas de USA y China y continúa editable desde su celda en el cotizador;
+lo que desaparece es únicamente la segunda superficie de edición en
+Configuración.
+
+`canSeeQuoteFormulas()` no cambia. Un dueño efectivo sigue viendo y editando el
+factor dentro de `FormulasAdmin`; un admin conserva los defaults de
+presentación de la ruta, pero ya no recibe ni el factor aislado ni los params de
+las versiones publicadas.
