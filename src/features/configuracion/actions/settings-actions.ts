@@ -10,6 +10,7 @@ import {
 import {
   AUTO_NOTE_SUFFIX,
   FORMULA_KEYS_BY_SOURCE,
+  PRESENTATION_KEYS,
   isVersionedQuoteSetting,
 } from '@/features/configuracion/lib/quote-formula'
 import {
@@ -40,7 +41,7 @@ function autoNote(key: string, before: unknown, after: QuoteSettingValue) {
  * Actualiza **un solo** valor por defecto del cotizador desde el ⚙ de la celda
  * correspondiente del wizard. Enruta según si la clave se versiona o no:
  *
- * - **No versionada** (2 tasas + 12 ajustes de presentación) → el RPC
+ * - **No versionada** (2 tasas + 21 ajustes de presentación) → el RPC
  *   `update_quote_constants` de siempre, que hace `coalesce` columna a
  *   columna: mandar una única clave deja el resto intacto.
  * - **Versionada** (las 28 constantes de cálculo) → publica la versión N+1 de
@@ -143,6 +144,47 @@ export async function updateQuoteSetting(
     return { error: publishError.message }
   }
   await recalculatePublicPricesAfterFormulaPublish(source)
+  return { ok: true }
+}
+
+/**
+ * Guarda varios ajustes de presentación en una sola sentencia. El modal del
+ * encabezado lo necesita para cambiar a la vez el modo por defecto y sus
+ * opciones visibles: hacerlo clave por clave podría dejar temporalmente
+ * oculto el propio modo por defecto, algo que los CHECK de `app_settings`
+ * prohíben.
+ */
+export async function updateQuotePresentationSettings(
+  updates: Record<string, QuoteSettingValue>,
+) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const entries = Object.entries(updates)
+  if (entries.length === 0) {
+    return { error: 'No hay ajustes para guardar.' }
+  }
+
+  const allowed = new Set<string>(PRESENTATION_KEYS)
+  for (const [key, value] of entries) {
+    if (!allowed.has(key)) {
+      return { error: `«${key}» no es un ajuste de presentación.` }
+    }
+    const invalid = validateQuoteSetting(key, value)
+    if (invalid) {
+      return { error: invalid }
+    }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('update_quote_constants', {
+    p_constants: updates,
+  })
+  if (error) {
+    return { error: error.message }
+  }
   return { ok: true }
 }
 

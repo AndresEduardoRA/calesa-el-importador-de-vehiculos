@@ -12,8 +12,8 @@ import type { AppSettings, CatalogCategory, Vehicle } from '@/types/database'
 export interface NewQuoteData {
   /**
    * Sólo aporta lo que NO se versiona: los dos tipos de cambio y el modo de
-   * presentación y visibilidad del editor. Las 28 constantes de cálculo salen
-   * de `formulas`.
+   * presentación y opciones visibles del encabezado. Las 28 constantes de
+   * cálculo salen de `formulas`.
    */
   settings: AppSettings | null
   /**

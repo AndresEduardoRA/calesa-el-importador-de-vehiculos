@@ -599,24 +599,24 @@ Eso es la capacidad que el versionado compra, pero el usuario **no puede
 enterarse por el total de una cotización**: el modal del ⚙ nombra el origen en
 el título («Valor por defecto — Flete marítimo · USA»), lo dice en el aviso
 ámbar («…de USA; China y Oficina no cambian») y el tooltip del botón también.
-De las 14 claves que **no** se versionan, los 2 tipos de cambio reales
+De las 23 claves que **no** se versionan, los 2 tipos de cambio reales
 (oficial y paralelo) y los 3 nombres visibles son globales; el widget del
 topbar edita las dos tasas y la tarjeta de configuración edita los nombres.
-Las 9 restantes (modo de cambio + mostrar Bs + visibilidad de los campos de
-tipo de cambio, un trío por origen) ya son por origen igual que las
-versionadas: el ⚙ del wizard
-sólo escribe el default DEL ORIGEN ABIERTO (`quote_exchange_mode_{source}` /
-`quote_show_bob_{source}` / `quote_show_exchange_rates_{source}`) y su aviso
-lo dice («…de China») en vez de prometer «todas las cotizaciones nuevas» como
-antes de esa migración. Las catorce siguen
+Las 18 restantes (modo por defecto + mostrar Bs + cuatro opciones visibles del
+selector, seis ajustes por origen) ya son por origen igual que las versionadas:
+el ⚙ del wizard sólo escribe la configuración DEL ORIGEN ABIERTO
+(`quote_exchange_mode_{source}`, `quote_show_bob_{source}` y
+`quote_show_exchange_mode_{mode}_{source}`) y su aviso lo dice («…de China»)
+en vez de prometer «todas las cotizaciones nuevas» como antes de esa migración.
+Las veintitrés siguen
 gobernadas por `update_quote_constants` — la diferencia con lo versionado es el
 RPC que las escribe, no si son globales o por origen.
 
-La visibilidad de los tipos de cambio es sólo una preferencia del editor: el
-checkbox «Ver tipos de cambio» del encabezado pliega o despliega los campos de
-dólar oficial/paralelo, sin cambiar sus valores ni el cálculo, y por eso no se
-guarda en `quotes`. Al cambiar de origen durante un alta se carga el default de
-ese origen; el modal puede aplicarlo también a la cotización abierta.
+La visibilidad se aplica sólo a las opciones del selector del encabezado:
+Oficial, Paralelo, Unificado y Ambos se pueden habilitar por separado para cada
+origen. Los `XCell` de dólar oficial/paralelo siempre se muestran y no dependen
+de esta configuración. El modo por defecto debe permanecer visible; la base lo
+garantiza con un `CHECK` por origen.
 
 Dos cosas que conviene saber antes de tocar esto:
 

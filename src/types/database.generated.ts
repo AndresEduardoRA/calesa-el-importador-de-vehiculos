@@ -59,9 +59,18 @@ export type Database = {
           quote_show_bob_china: boolean
           quote_show_bob_office: boolean
           quote_show_bob_usa: boolean
-          quote_show_exchange_rates_china: boolean
-          quote_show_exchange_rates_office: boolean
-          quote_show_exchange_rates_usa: boolean
+          quote_show_exchange_mode_blue_china: boolean
+          quote_show_exchange_mode_blue_office: boolean
+          quote_show_exchange_mode_blue_usa: boolean
+          quote_show_exchange_mode_both_china: boolean
+          quote_show_exchange_mode_both_office: boolean
+          quote_show_exchange_mode_both_usa: boolean
+          quote_show_exchange_mode_official_china: boolean
+          quote_show_exchange_mode_official_office: boolean
+          quote_show_exchange_mode_official_usa: boolean
+          quote_show_exchange_mode_unified_china: boolean
+          quote_show_exchange_mode_unified_office: boolean
+          quote_show_exchange_mode_unified_usa: boolean
           quote_special_usa_account: number
           quote_sure_percent: number
           quote_transfer_percent: number
@@ -121,9 +130,18 @@ export type Database = {
           quote_show_bob_china?: boolean
           quote_show_bob_office?: boolean
           quote_show_bob_usa?: boolean
-          quote_show_exchange_rates_china?: boolean
-          quote_show_exchange_rates_office?: boolean
-          quote_show_exchange_rates_usa?: boolean
+          quote_show_exchange_mode_blue_china?: boolean
+          quote_show_exchange_mode_blue_office?: boolean
+          quote_show_exchange_mode_blue_usa?: boolean
+          quote_show_exchange_mode_both_china?: boolean
+          quote_show_exchange_mode_both_office?: boolean
+          quote_show_exchange_mode_both_usa?: boolean
+          quote_show_exchange_mode_official_china?: boolean
+          quote_show_exchange_mode_official_office?: boolean
+          quote_show_exchange_mode_official_usa?: boolean
+          quote_show_exchange_mode_unified_china?: boolean
+          quote_show_exchange_mode_unified_office?: boolean
+          quote_show_exchange_mode_unified_usa?: boolean
           quote_special_usa_account?: number
           quote_sure_percent?: number
           quote_transfer_percent?: number
@@ -183,9 +201,18 @@ export type Database = {
           quote_show_bob_china?: boolean
           quote_show_bob_office?: boolean
           quote_show_bob_usa?: boolean
-          quote_show_exchange_rates_china?: boolean
-          quote_show_exchange_rates_office?: boolean
-          quote_show_exchange_rates_usa?: boolean
+          quote_show_exchange_mode_blue_china?: boolean
+          quote_show_exchange_mode_blue_office?: boolean
+          quote_show_exchange_mode_blue_usa?: boolean
+          quote_show_exchange_mode_both_china?: boolean
+          quote_show_exchange_mode_both_office?: boolean
+          quote_show_exchange_mode_both_usa?: boolean
+          quote_show_exchange_mode_official_china?: boolean
+          quote_show_exchange_mode_official_office?: boolean
+          quote_show_exchange_mode_official_usa?: boolean
+          quote_show_exchange_mode_unified_china?: boolean
+          quote_show_exchange_mode_unified_office?: boolean
+          quote_show_exchange_mode_unified_usa?: boolean
           quote_special_usa_account?: number
           quote_sure_percent?: number
           quote_transfer_percent?: number

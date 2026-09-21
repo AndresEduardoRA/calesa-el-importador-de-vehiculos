@@ -4,6 +4,7 @@ import { sqlCheckConstraint } from '../../../../test/sql-parity/catalog'
 
 import {
   EXCHANGE_MODES_BY_SOURCE,
+  EXCHANGE_MODE_VISIBILITY_COLUMN,
   EXCHANGE_MODE_VALUES,
   type ExchangeMode,
 } from './quote-settings'
@@ -41,6 +42,12 @@ const CHECK_BY_SOURCE = {
   office: 'app_settings_exchange_mode_office_chk',
 } as const
 
+const VISIBILITY_CHECK_BY_SOURCE = {
+  usa: 'app_settings_visible_exchange_mode_usa_chk',
+  china: 'app_settings_visible_exchange_mode_china_chk',
+  office: 'app_settings_visible_exchange_mode_office_chk',
+} as const
+
 /** Los valores `'a'` de `ARRAY['a'::text, 'b'::text]`, en el orden del SQL. */
 function extractCheckValues(definition: string): string[] {
   const matches = [...definition.matchAll(/'([a-z]+)'/g)]
@@ -72,4 +79,20 @@ describe('EXCHANGE_MODES_BY_SOURCE en sync con los CHECK de app_settings', () =>
       new Set(EXCHANGE_MODE_VALUES),
     )
   })
+
+  it.each(Object.entries(VISIBILITY_CHECK_BY_SOURCE))(
+    '%s: el modo por defecto debe tener visible su propia opción',
+    (sourceValue, checkName) => {
+      const source = sourceValue as keyof typeof VISIBILITY_CHECK_BY_SOURCE
+      const { definition } = sqlCheckConstraint(checkName)
+
+      expect(definition).toContain(`CASE quote_exchange_mode_${source}`)
+      for (const mode of EXCHANGE_MODES_BY_SOURCE[source]) {
+        expect(definition).toContain(
+          `WHEN '${mode}'::text THEN ${EXCHANGE_MODE_VISIBILITY_COLUMN[source][mode]}`,
+        )
+      }
+      expect(definition).toContain('ELSE false')
+    },
+  )
 })

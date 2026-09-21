@@ -14,9 +14,9 @@ import {
 import { QuoteDefaultsProvider } from '@/features/cotizaciones/components/quote-defaults-provider'
 import {
   defaultExchangeModeForSource,
-  defaultShowExchangeRatesForSource,
   defaultShowBobForSource,
   isExchangeModeForSource,
+  visibleExchangeModesForSource,
 } from '@/features/configuracion/lib/quote-settings'
 import type { ImportSource } from '@/features/cotizaciones/components/quote-config-header'
 import type { WizardPrefill } from '@/features/cotizaciones/usa/types'
@@ -106,32 +106,27 @@ export function NewQuoteSwitcher({
   const [showBob, setShowBob] = useState<boolean>(
     initialShowBob ?? defaultShowBobForSource(initialSource, settings),
   )
-  const [showExchangeRates, setShowExchangeRates] = useState<boolean>(() =>
-    defaultShowExchangeRatesForSource(initialSource, settings),
-  )
 
   // Refleja el tab en ?source= para que persista al recargar. Editando no se
   // cambia de origen: sería otra cotización, no la misma editada (por eso
   // `editQuoteId` corta acá antes de tocar nada).
   //
-  // El modo elegido a mano se conserva SI sigue teniendo lectura válida en el
-  // origen nuevo (ej. 'blue' vale en los tres); si no (ej. 'official' viniendo
-  // de USA hacia China), cae al default de ESE origen — nunca se arrastra un
-  // modo inválido: el CHECK de `app_settings` ya no lo perdonaría como
-  // default, y en China además pintaría un número con la etiqueta equivocada
-  // (ver `EXCHANGE_MODES_BY_SOURCE`). `showBob` no tiene esa restricción —
-  // todo origen admite mostrar u ocultar Bs — así que cruza tal cual.
+  // El modo elegido a mano se conserva SI sigue teniendo lectura válida Y está
+  // visible en el origen nuevo. Si no, cae al default de ESE origen: ocultar
+  // una opción en China no debe hacer que reaparezca al llegar desde USA.
+  // `showBob` no tiene esa restricción —todo origen admite mostrar u ocultar
+  // Bs— así que cruza tal cual.
   const selectSource = (next: ImportSource) => {
     if (editQuoteId) {
       return
     }
     setSource(next)
-    if (!isExchangeModeForSource(next, exchangeMode)) {
+    if (
+      !isExchangeModeForSource(next, exchangeMode) ||
+      !visibleExchangeModesForSource(next, settings).includes(exchangeMode)
+    ) {
       setExchangeMode(defaultExchangeModeForSource(next, settings))
     }
-    // Esta preferencia pertenece al editor de cada origen, no a la cotización
-    // que se está armando: al cambiar de wizard carga el default del nuevo.
-    setShowExchangeRates(defaultShowExchangeRatesForSource(next, settings))
     const params = new URLSearchParams(Array.from(searchParams.entries()))
     params.set('source', next)
     router.replace(`${pathname}?${params.toString()}`, { scroll: false })
@@ -192,8 +187,6 @@ export function NewQuoteSwitcher({
           onExchangeModeChange={setExchangeMode}
           showBob={showBob}
           onShowBobChange={setShowBob}
-          showExchangeRates={showExchangeRates}
-          onShowExchangeRatesChange={setShowExchangeRates}
           editQuoteId={editQuoteId}
         />
       ) : source === 'usa' ? (
@@ -215,8 +208,6 @@ export function NewQuoteSwitcher({
           onExchangeModeChange={setExchangeMode}
           showBob={showBob}
           onShowBobChange={setShowBob}
-          showExchangeRates={showExchangeRates}
-          onShowExchangeRatesChange={setShowExchangeRates}
           editQuoteId={editQuoteId}
           autoOpenVehicleCreate={autoOpenVehicleCreate}
         />
@@ -238,8 +229,6 @@ export function NewQuoteSwitcher({
           onExchangeModeChange={setExchangeMode}
           showBob={showBob}
           onShowBobChange={setShowBob}
-          showExchangeRates={showExchangeRates}
-          onShowExchangeRatesChange={setShowExchangeRates}
           editQuoteId={editQuoteId}
         />
       )}

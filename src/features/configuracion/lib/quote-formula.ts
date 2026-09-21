@@ -83,9 +83,9 @@ export const RATE_KEYS = [
   'quote_blue_dollar',
 ] as const satisfies readonly QuoteSettingKey[]
 
-/** No entran a ningún cálculo: eligen qué columna se muestra, qué campos del
- * editor arrancan visibles o cómo se llama cada modo. Tres ajustes por origen
- * y los tres nombres globales — tocarlos no publica una fórmula N+1. */
+/** No entran a ningún cálculo: eligen qué columna se muestra, qué opciones
+ * aparecen en el header o cómo se llama cada modo. Seis ajustes por origen y
+ * los tres nombres globales — tocarlos no publica una fórmula N+1. */
 export const PRESENTATION_KEYS = [
   'quote_exchange_mode_usa',
   'quote_exchange_mode_china',
@@ -93,9 +93,18 @@ export const PRESENTATION_KEYS = [
   'quote_show_bob_usa',
   'quote_show_bob_china',
   'quote_show_bob_office',
-  'quote_show_exchange_rates_usa',
-  'quote_show_exchange_rates_china',
-  'quote_show_exchange_rates_office',
+  'quote_show_exchange_mode_official_usa',
+  'quote_show_exchange_mode_blue_usa',
+  'quote_show_exchange_mode_unified_usa',
+  'quote_show_exchange_mode_both_usa',
+  'quote_show_exchange_mode_official_china',
+  'quote_show_exchange_mode_blue_china',
+  'quote_show_exchange_mode_unified_china',
+  'quote_show_exchange_mode_both_china',
+  'quote_show_exchange_mode_official_office',
+  'quote_show_exchange_mode_blue_office',
+  'quote_show_exchange_mode_unified_office',
+  'quote_show_exchange_mode_both_office',
   'quote_label_official',
   'quote_label_blue',
   'quote_label_unified',

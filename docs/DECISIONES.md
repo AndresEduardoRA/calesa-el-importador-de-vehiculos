@@ -5529,19 +5529,20 @@ factor dentro de `FormulasAdmin`; un admin conserva los defaults de
 presentación de la ruta, pero ya no recibe ni el factor aislado ni los params de
 las versiones publicadas.
 
-## 2026-09-21 — La visibilidad de los tipos de cambio es una preferencia del editor por origen
+## 2026-09-21 — Las opciones del selector de cambio se configuran por origen
 
-USA, China y Oficina ganan un default independiente para mostrar u ocultar los
-campos de dólar oficial y paralelo del formulario
-(`quote_show_exchange_rates_{source}`). Los tres arrancan en `true`, de modo
-que aplicar la migración no cambia la interfaz existente. El encabezado permite
-sobrescribir la preferencia durante el alta abierta y, al cambiar de origen,
-carga el default del nuevo wizard.
+USA, China y Oficina ganan cuatro banderas independientes para mostrar u
+ocultar Oficial, Paralelo, Unificado y Ambos en el selector del encabezado
+(`quote_show_exchange_mode_{mode}_{source}`). Todas arrancan en `true`, de modo
+que aplicar la migración preserva la interfaz existente. El modo elegido como
+default debe quedar visible; un `CHECK` por origen protege esa invariancia y el
+modal guarda el modo y sus banderas juntos en una sola llamada.
 
-No se agrega una columna a `quotes`: ocultar esos campos no cambia sus valores,
-el cálculo, el modo de presentación ni la tarjeta que recibe el cliente. Es una
-preferencia para reducir ruido en el editor y se guarda sólo en `app_settings`.
-El modal del ⚙ y `QuoteDisplayDefaultsCard` escriben las tres claves mediante
+Esta preferencia no toca los campos editables: los `XCell` de dólar oficial y
+paralelo permanecen siempre visibles, con el mismo cálculo y persistencia de
+antes. Tampoco se agrega una columna a `quotes`, porque se configura el menú
+global del origen y no una cotización particular. El modal del ⚙ y
+`QuoteDisplayDefaultsCard` escriben las doce banderas mediante
 `update_quote_constants`; su red de paridad continúa exigiendo que el RPC
-asigne exactamente todas las claves no versionadas. Con este cambio son 14: dos
-tasas globales, nueve ajustes por origen y tres nombres globales.
+asigne exactamente las 23 claves no versionadas: dos tasas globales, dieciocho
+ajustes por origen y tres nombres globales.

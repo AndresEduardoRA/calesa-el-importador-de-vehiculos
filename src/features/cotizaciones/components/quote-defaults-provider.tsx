@@ -12,8 +12,8 @@ interface QuoteDefaultsContext {
   /**
    * Fila `app_settings` vigente. Después de 20260827000000 ya NO es la fuente
    * de los valores por defecto del cálculo: sólo de lo que no se versiona —los
-   * dos tipos de cambio, el modo de presentación y la visibilidad del editor—
-   * que sigue gobernando `update_quote_constants`.
+   * dos tipos de cambio, el modo de presentación y las opciones visibles del
+   * encabezado— que sigue gobernando `update_quote_constants`.
    */
   settings: AppSettings | null
   /** Factores de depreciación activos que alimentan las pills del wizard. */

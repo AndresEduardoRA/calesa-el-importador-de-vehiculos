@@ -449,6 +449,11 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'app_settings_exchange_mode_china_chk',
   'app_settings_exchange_mode_office_chk',
   'quotes_exchange_mode_chk',
+  // configuracion/lib/quote-exchange-mode-by-source.sql-parity.test.ts: el
+  // modo por defecto de cada origen debe apuntar a una opción visible.
+  'app_settings_visible_exchange_mode_usa_chk',
+  'app_settings_visible_exchange_mode_china_chk',
+  'app_settings_visible_exchange_mode_office_chk',
   // configuracion/lib/quote-label-settings.sql-parity.test.ts: el mínimo y
   // máximo que valida TypeScript tienen que seguir siendo los del CHECK.
   'app_settings_quote_label_official_chk',

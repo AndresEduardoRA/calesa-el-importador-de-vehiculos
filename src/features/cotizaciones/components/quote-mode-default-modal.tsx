@@ -6,14 +6,16 @@ import { useRouter } from 'next/navigation'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Modal } from '@/components/ui/modal'
-import { updateQuoteSetting } from '@/features/configuracion/actions/settings-actions'
+import { updateQuotePresentationSettings } from '@/features/configuracion/actions/settings-actions'
 import {
   defaultExchangeModeForSource,
-  defaultShowExchangeRatesForSource,
   defaultShowBobForSource,
+  exchangeModeVisibilityForSource,
+  EXCHANGE_MODE_VISIBILITY_COLUMN,
   FALLBACK_QUOTE_EXCHANGE_LABELS,
   quoteExchangeLabels,
   rateForMode,
+  type QuoteExchangeModeVisibility,
   type QuoteExchangeLabels,
 } from '@/features/configuracion/lib/quote-settings'
 import {
@@ -25,10 +27,9 @@ import type { ExchangeMode } from '@/features/cotizaciones/types'
 
 /**
  * Edita el **modo de cotización por defecto del origen abierto**
- * (`quote_exchange_mode_{source}`, `quote_show_bob_{source}` y
- * `quote_show_exchange_rates_{source}`) con el que arrancan las cotizaciones
- * nuevas de ESE origen. Los controles del encabezado siguen afectando sólo a
- * la cotización abierta.
+ * (`quote_exchange_mode_{source}` y `quote_show_bob_{source}`) y qué opciones
+ * de tipo de cambio aparecen en su encabezado. Los XCell de las tasas no se
+ * ocultan: esta configuración afecta únicamente al selector superior.
  *
  * Sólo edita `source` — no los otros dos. Antes escribía un default global
  * único y por eso el ⚙ abierto desde China podía fijar el modo con el que
@@ -42,7 +43,6 @@ export function QuoteModeDefaultModal({
   onClose,
   currentMode,
   currentShowBob,
-  currentShowExchangeRates,
   labels,
   onApplyLocal,
 }: {
@@ -51,13 +51,8 @@ export function QuoteModeDefaultModal({
   /** Modo con el que se está trabajando ahora mismo. */
   currentMode: ExchangeMode
   currentShowBob: boolean
-  currentShowExchangeRates: boolean
   labels: QuoteExchangeLabels
-  onApplyLocal: (
-    mode: ExchangeMode,
-    showBob: boolean,
-    showExchangeRates: boolean,
-  ) => void
+  onApplyLocal: (mode: ExchangeMode, showBob: boolean) => void
 }) {
   const router = useRouter()
   const { settings, source } = useQuoteDefaults()
@@ -67,18 +62,17 @@ export function QuoteModeDefaultModal({
   const defaultShowBob = settings
     ? defaultShowBobForSource(source, settings)
     : false
-  const defaultShowExchangeRates = settings
-    ? defaultShowExchangeRatesForSource(source, settings)
-    : true
+  const defaultVisibility: QuoteExchangeModeVisibility = settings
+    ? exchangeModeVisibilityForSource(source, settings)
+    : { official: true, blue: true, unified: true, both: true }
   const currentLabels = settings
     ? quoteExchangeLabels(settings)
     : FALLBACK_QUOTE_EXCHANGE_LABELS
 
   const [mode, setMode] = useState<ExchangeMode>(defaultMode)
   const [showBob, setShowBob] = useState(defaultShowBob)
-  const [showExchangeRates, setShowExchangeRates] = useState(
-    defaultShowExchangeRates,
-  )
+  const [visibility, setVisibility] =
+    useState<QuoteExchangeModeVisibility>(defaultVisibility)
   const [applyHere, setApplyHere] = useState(true)
   const [saving, setSaving] = useState(false)
 
@@ -88,7 +82,7 @@ export function QuoteModeDefaultModal({
     if (open) {
       setMode(defaultMode)
       setShowBob(defaultShowBob)
-      setShowExchangeRates(defaultShowExchangeRates)
+      setVisibility(defaultVisibility)
       setApplyHere(true)
     }
   }
@@ -96,33 +90,33 @@ export function QuoteModeDefaultModal({
   const changed =
     mode !== defaultMode ||
     showBob !== defaultShowBob ||
-    showExchangeRates !== defaultShowExchangeRates
+    Object.keys(visibility).some(
+      (key) =>
+        visibility[key as ExchangeMode] !==
+        defaultVisibility[key as ExchangeMode],
+    )
   const sourceLabel = IMPORT_SOURCE_LABEL[source] ?? source
+  const options = exchangeModeOptions(source, labels)
+  const visibleCount = options.filter(({ value }) => visibility[value]).length
 
   async function save() {
     setSaving(true)
-    const res = await updateQuoteSetting(
-      `quote_exchange_mode_${source}`,
-      mode,
-      source,
-    )
-    const res2 = res.error
-      ? res
-      : await updateQuoteSetting(`quote_show_bob_${source}`, showBob, source)
-    const res3 = res2.error
-      ? res2
-      : await updateQuoteSetting(
-          `quote_show_exchange_rates_${source}`,
-          showExchangeRates,
-          source,
-        )
+    const updates = Object.fromEntries([
+      [`quote_exchange_mode_${source}`, mode],
+      [`quote_show_bob_${source}`, showBob],
+      ...options.map(({ value }) => [
+        EXCHANGE_MODE_VISIBILITY_COLUMN[source][value],
+        visibility[value],
+      ]),
+    ])
+    const res = await updateQuotePresentationSettings(updates)
     setSaving(false)
-    if (res3.error) {
-      toast.error(res3.error)
+    if (res.error) {
+      toast.error(res.error)
       return
     }
     if (applyHere) {
-      onApplyLocal(mode, showBob, showExchangeRates)
+      onApplyLocal(mode, showBob)
     }
     toast.success(`Configuración por defecto de ${sourceLabel} actualizada`)
     router.refresh()
@@ -156,7 +150,7 @@ export function QuoteModeDefaultModal({
             Tipo de cambio por defecto
           </p>
           <div className="flex flex-wrap gap-4">
-            {exchangeModeOptions(source, labels).map((m) => (
+            {options.map((m) => (
               <label
                 key={m.value}
                 className="flex cursor-pointer items-center gap-2 text-sm"
@@ -165,7 +159,13 @@ export function QuoteModeDefaultModal({
                   type="radio"
                   name="quote-default-exchange-mode"
                   checked={mode === m.value}
-                  onChange={() => setMode(m.value)}
+                  onChange={() => {
+                    setMode(m.value)
+                    setVisibility((current) => ({
+                      ...current,
+                      [m.value]: true,
+                    }))
+                  }}
                 />
                 {m.label}
               </label>
@@ -182,20 +182,41 @@ export function QuoteModeDefaultModal({
           Mostrar el total en bolivianos
         </label>
 
-        <label className="flex cursor-pointer items-start gap-2 text-sm select-none">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={showExchangeRates}
-            onChange={(e) => setShowExchangeRates(e.target.checked)}
-          />
-          <span>
-            Mostrar los tipos de cambio
-            <span className="block text-xs text-(--color-ink-faint)">
-              Muestra los campos de dólar oficial y paralelo en el formulario.
-            </span>
-          </span>
-        </label>
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-(--color-ink-soft)">
+            Opciones visibles en el encabezado
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {options.map((option) => {
+              const checked = visibility[option.value]
+              const locked =
+                checked && (option.value === mode || visibleCount === 1)
+              return (
+                <label
+                  key={option.value}
+                  className="flex items-center gap-2 text-sm select-none"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={locked}
+                    onChange={(event) =>
+                      setVisibility((current) => ({
+                        ...current,
+                        [option.value]: event.target.checked,
+                      }))
+                    }
+                  />
+                  {option.label}
+                </label>
+              )
+            })}
+          </div>
+          <p className="mt-1.5 text-xs text-(--color-ink-faint)">
+            El modo por defecto debe quedar visible. Los campos de tipo de
+            cambio del formulario siempre se muestran.
+          </p>
+        </div>
 
         <label className="flex cursor-pointer items-start gap-2 text-sm select-none">
           <input
@@ -215,9 +236,7 @@ export function QuoteModeDefaultModal({
                   currentLabels,
                 ).label ?? 'oficial y paralelo'
               ).toLowerCase()}
-              , {currentShowBob ? 'con' : 'sin'} bolivianos y{' '}
-              {currentShowExchangeRates ? 'mostrando' : 'ocultando'} los tipos
-              de cambio.
+              , {currentShowBob ? 'con' : 'sin'} bolivianos.
             </span>
           </span>
         </label>

@@ -8,8 +8,9 @@ import { Switch } from '@/components/ui/switch'
 import { updateQuoteSetting } from '@/features/configuracion/actions/settings-actions'
 import {
   defaultExchangeModeForSource,
-  defaultShowExchangeRatesForSource,
   defaultShowBobForSource,
+  exchangeModeVisibilityForSource,
+  EXCHANGE_MODE_VISIBILITY_COLUMN,
   quoteExchangeLabels,
 } from '@/features/configuracion/lib/quote-settings'
 import {
@@ -47,10 +48,9 @@ export function QuoteDisplayDefaultsCard({
         Configuración por defecto de la cotización
       </h2>
       <p className="mb-4 text-xs text-(--color-ink-faint)">
-        Con qué tipo de cambio, con o sin bolivianos y con los campos de cambio
-        visibles u ocultos arranca una cotización nueva de cada origen. La
-        cotización abierta puede cambiarlo desde su propio encabezado sin tocar
-        esto.
+        Con qué tipo de cambio y con o sin bolivianos arranca una cotización
+        nueva, y qué opciones aparecen en el selector del encabezado de cada
+        origen. Los campos de tipo de cambio del formulario siempre se muestran.
       </p>
       <div className="grid gap-4 sm:grid-cols-3">
         {SOURCES.map((source) => (
@@ -82,8 +82,8 @@ function SourceBlock({
   const [showBob, setShowBob] = useState(
     defaultShowBobForSource(source, settings),
   )
-  const [showExchangeRates, setShowExchangeRates] = useState(
-    defaultShowExchangeRatesForSource(source, settings),
+  const [visibility, setVisibility] = useState(
+    exchangeModeVisibilityForSource(source, settings),
   )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -126,24 +126,30 @@ function SourceBlock({
     router.refresh()
   }
 
-  async function saveShowExchangeRates(next: boolean) {
-    const prev = showExchangeRates
-    setShowExchangeRates(next)
+  async function saveModeVisibility(exchangeMode: ExchangeMode, next: boolean) {
+    const prev = visibility
+    setVisibility({ ...visibility, [exchangeMode]: next })
     setSaving(true)
     setError(null)
     const res = await updateQuoteSetting(
-      `quote_show_exchange_rates_${source}`,
+      EXCHANGE_MODE_VISIBILITY_COLUMN[source][exchangeMode],
       next,
       source,
     )
     setSaving(false)
     if (res.error) {
-      setShowExchangeRates(prev)
+      setVisibility(prev)
       setError(res.error)
       return
     }
     router.refresh()
   }
+
+  const options = exchangeModeOptions(source, labels)
+  const visibleOptions = options.filter(
+    ({ value }) => visibility[value] || value === mode,
+  )
+  const visibleCount = options.filter(({ value }) => visibility[value]).length
 
   return (
     <div className="rounded-lg border border-(--color-line) p-3">
@@ -154,7 +160,7 @@ function SourceBlock({
         <SegmentedControl
           ariaLabel={`Tipo de cambio por defecto — ${IMPORT_SOURCE_LABEL[source] ?? source}`}
           size="sm"
-          options={exchangeModeOptions(source, labels)}
+          options={visibleOptions}
           value={mode}
           onChange={(v) => saveMode(v as ExchangeMode)}
           disabled={saving}
@@ -166,13 +172,29 @@ function SourceBlock({
           label="Mostrar bolivianos"
           disabled={saving}
         />
-        <Switch
-          size="sm"
-          checked={showExchangeRates}
-          onChange={saveShowExchangeRates}
-          label="Mostrar tipos de cambio"
-          disabled={saving}
-        />
+        <div className="space-y-2 border-t border-(--color-line) pt-3">
+          <p className="text-xs font-medium text-(--color-ink-soft)">
+            Opciones visibles en el encabezado
+          </p>
+          {options.map((option) => {
+            const checked = visibility[option.value]
+            const locked =
+              checked && (option.value === mode || visibleCount === 1)
+            return (
+              <Switch
+                key={option.value}
+                size="sm"
+                checked={checked}
+                onChange={(next) => saveModeVisibility(option.value, next)}
+                label={option.label}
+                {...(option.value === mode
+                  ? { hint: 'Modo por defecto; debe quedar visible.' }
+                  : {})}
+                disabled={saving || locked}
+              />
+            )
+          })}
+        </div>
       </div>
       {error && <p className="mt-2 text-xs text-(--color-rust)">{error}</p>}
     </div>

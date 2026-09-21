@@ -52,9 +52,20 @@ export const QUOTE_SETTING_TYPES = {
   quote_show_bob_usa: 'boolean',
   quote_show_bob_china: 'boolean',
   quote_show_bob_office: 'boolean',
-  quote_show_exchange_rates_usa: 'boolean',
-  quote_show_exchange_rates_china: 'boolean',
-  quote_show_exchange_rates_office: 'boolean',
+  // Qué opciones aparecen en el selector de tipo de cambio del encabezado.
+  // Son independientes por origen; no ocultan los XCell de las tasas.
+  quote_show_exchange_mode_official_usa: 'boolean',
+  quote_show_exchange_mode_blue_usa: 'boolean',
+  quote_show_exchange_mode_unified_usa: 'boolean',
+  quote_show_exchange_mode_both_usa: 'boolean',
+  quote_show_exchange_mode_official_china: 'boolean',
+  quote_show_exchange_mode_blue_china: 'boolean',
+  quote_show_exchange_mode_unified_china: 'boolean',
+  quote_show_exchange_mode_both_china: 'boolean',
+  quote_show_exchange_mode_official_office: 'boolean',
+  quote_show_exchange_mode_blue_office: 'boolean',
+  quote_show_exchange_mode_unified_office: 'boolean',
+  quote_show_exchange_mode_both_office: 'boolean',
   // Nombres visibles de los tipos de dólar — editables desde
   // /configuracion/cotizacion, se resuelven en render (20260920110000).
   quote_label_official: 'string',
@@ -377,37 +388,68 @@ export function defaultShowBobForSource(
   return settings[SHOW_BOB_COLUMN[source]]
 }
 
-type QuoteExchangeRateVisibilityRow = Pick<
+export const EXCHANGE_MODE_VISIBILITY_COLUMN = {
+  usa: {
+    official: 'quote_show_exchange_mode_official_usa',
+    blue: 'quote_show_exchange_mode_blue_usa',
+    unified: 'quote_show_exchange_mode_unified_usa',
+    both: 'quote_show_exchange_mode_both_usa',
+  },
+  china: {
+    official: 'quote_show_exchange_mode_official_china',
+    blue: 'quote_show_exchange_mode_blue_china',
+    unified: 'quote_show_exchange_mode_unified_china',
+    both: 'quote_show_exchange_mode_both_china',
+  },
+  office: {
+    official: 'quote_show_exchange_mode_official_office',
+    blue: 'quote_show_exchange_mode_blue_office',
+    unified: 'quote_show_exchange_mode_unified_office',
+    both: 'quote_show_exchange_mode_both_office',
+  },
+} as const satisfies Record<ImportSource, Record<ExchangeMode, QuoteSettingKey>>
+
+type ExchangeModeVisibilityColumn =
+  (typeof EXCHANGE_MODE_VISIBILITY_COLUMN)[ImportSource][ExchangeMode]
+
+type QuoteExchangeModeVisibilityRow = Pick<
   AppSettings,
-  | 'quote_show_exchange_rates_usa'
-  | 'quote_show_exchange_rates_china'
-  | 'quote_show_exchange_rates_office'
+  ExchangeModeVisibilityColumn
 >
 
-type ShowExchangeRatesColumn =
-  | 'quote_show_exchange_rates_usa'
-  | 'quote_show_exchange_rates_china'
-  | 'quote_show_exchange_rates_office'
+export type QuoteExchangeModeVisibility = Record<ExchangeMode, boolean>
 
-const SHOW_EXCHANGE_RATES_COLUMN: Record<
-  ImportSource,
-  ShowExchangeRatesColumn
-> = {
-  usa: 'quote_show_exchange_rates_usa',
-  china: 'quote_show_exchange_rates_china',
-  office: 'quote_show_exchange_rates_office',
+/** Visibilidad de cada opción del selector de tipo de cambio para un origen. */
+export function exchangeModeVisibilityForSource(
+  source: ImportSource,
+  settings: QuoteExchangeModeVisibilityRow,
+): QuoteExchangeModeVisibility {
+  const columns = EXCHANGE_MODE_VISIBILITY_COLUMN[source]
+  return {
+    official: settings[columns.official],
+    blue: settings[columns.blue],
+    unified: settings[columns.unified],
+    both: settings[columns.both],
+  }
 }
 
 /**
- * Si los dos campos editables de tipo de cambio (oficial y paralelo) arrancan
- * visibles en el formulario de ese origen. Es una preferencia del editor: no
- * cambia el cálculo ni se congela en la fila de `quotes`.
+ * Modos que deben aparecer en el selector del encabezado. El fallback a todos
+ * evita dejar el control vacío ante datos corruptos; los CHECK de la base
+ * garantizan que el modo por defecto sea visible y hacen este caso imposible
+ * para escrituras normales.
  */
-export function defaultShowExchangeRatesForSource(
+export function visibleExchangeModesForSource(
   source: ImportSource,
-  settings: QuoteExchangeRateVisibilityRow,
-): boolean {
-  return settings[SHOW_EXCHANGE_RATES_COLUMN[source]]
+  settings: QuoteExchangeModeVisibilityRow,
+): ExchangeMode[] {
+  const visibility = exchangeModeVisibilityForSource(source, settings)
+  const visible = EXCHANGE_MODES_BY_SOURCE[source].filter(
+    (mode) => visibility[mode],
+  )
+  return visible.length > 0
+    ? [...visible]
+    : [...EXCHANGE_MODES_BY_SOURCE[source]]
 }
 
 /** Fallback cuando no hay fila de `app_settings` que leer (`maybeSingle()`

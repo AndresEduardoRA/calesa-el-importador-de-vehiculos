@@ -507,22 +507,24 @@ precarga la matriz con los permisos de X en ese momento; el rol resultante es
 plano y no queda vinculado. El modal lo dice con todas las letras, porque es
 la clase de suposición que se descubre tarde.
 
-## Escritura de un valor por defecto (una clave a la vez, dos destinos)
+## Escritura de valores por defecto (dos destinos)
 
-`updateQuoteSetting(key, value, source)` es el único camino para cambiar un
-valor por defecto del cotizador. Valida la clave contra `QUOTE_SETTING_TYPES`
+`updateQuoteSetting(key, value, source)` es el camino para cambiar una sola
+clave por defecto del cotizador. Valida contra `QUOTE_SETTING_TYPES`
 (`lib/quote-settings.ts`) y después **enruta según si la clave se versiona**
-(`lib/quote-formula.ts` → `isVersionedQuoteSetting`):
+(`lib/quote-formula.ts` → `isVersionedQuoteSetting`). El modal del header usa
+la variante batch `updateQuotePresentationSettings` para guardar una combinación
+atómica de claves no versionadas:
 
 | Claves                                                       | Cuántas | Destino                                                                                                       |
 | ------------------------------------------------------------ | ------: | ------------------------------------------------------------------------------------------------------------- |
 | Constantes de cálculo (9 USA + 7 China + 12 compartidas)     |  **28** | Publica la versión **N+1 de ese origen** en `quote_formula_versions` (2 RPC: draft + publish)                 |
 | Tipo de cambio (2, global)                                   |   **2** | `update_quote_constants`, igual que siempre                                                                   |
-| Presentación (modo + mostrar Bs + mostrar TC ×3; nombres ×3) |  **12** | `update_quote_constants`; los tres ajustes del editor traen su origen en el nombre y los nombres son globales |
+| Presentación (modo + mostrar Bs + 4 opciones ×3; nombres ×3) |  **21** | `update_quote_constants`; los seis ajustes del header traen su origen en el nombre y los nombres son globales |
 
 El RPC `update_quote_constants` sigue haciendo `coalesce` columna a columna:
-mandar una sola clave deja el resto intacto. Desde `20260920100000` asigna
-EXACTAMENTE esas 14 claves (2 + 12) — antes también mantenía sincronizadas,
+mandar una sola clave deja el resto intacto. Desde `20260921110000` asigna
+EXACTAMENTE esas 23 claves (2 + 21) — antes también mantenía sincronizadas,
 sin necesidad, las 28 versionadas (`isVersionedQuoteSetting` ya las enruta a
 las RPC de fórmula, nunca a éste), lo que causó tres roturas seguidas del
 cuerpo del RPC por copia/pega entre migraciones (ver `docs/DECISIONES.md`).
@@ -531,16 +533,17 @@ Una tercera columna de tipo de cambio, vestigial y sin lectura real (el modo
 el mismo commit: sigue en la base, sin dropear, pero ya no es editable desde
 acá. `updateDollarRates` —el llamador de más frecuencia— quedó intacto.
 
-**Las 12 de presentación no usan el `source` de la action para rutear** —a
+**Las 21 de presentación no usan el `source` de la action para rutear** —a
 diferencia de las 28 versionadas, donde `(key, value)` sola no alcanza (ver
 más abajo)—: el origen ya viaja en el propio nombre de la clave
-(`quote_show_bob_office`, `quote_show_exchange_rates_office`); sólo el modo
-necesita además validarse contra `EXCHANGE_MODE_KEY_SOURCE` en
+(`quote_show_bob_office`, `quote_show_exchange_mode_blue_office`); sólo el modo
+por defecto necesita además validarse contra `EXCHANGE_MODE_KEY_SOURCE` en
 `quote-settings.ts`. `source` igual se pasa siempre —la firma de
-`updateQuoteSetting` no distingue— pero para estas 12 es sólo trazabilidad, no
-ruteo; las tres etiquetas son globales. La visibilidad de tipos de cambio sólo
-pliega los dos campos del formulario: no altera el cálculo ni se persiste en
-`quotes`.
+`updateQuoteSetting` no distingue— pero para estas 21 es sólo trazabilidad, no
+ruteo; las tres etiquetas son globales. El modal usa
+`updateQuotePresentationSettings` para guardar modo y visibilidad juntos sin
+pasar por un estado intermedio inválido. Estas banderas filtran únicamente las
+opciones del header: los `XCell` de las tasas siempre se muestran.
 
 **Por qué la action necesita `source`.** 12 de las 28 versionadas pertenecen a
 USA y a China a la vez (`quote_flete`, `quote_sure_percent`, los cinco
