@@ -22,13 +22,13 @@ import { layoutOf, matchLayoutToTable, type CardLayout } from './layout'
 // ─────────────────────────────────────────────────────────────────────────
 // El riesgo que describe la decisión 1 del plan es que el recorrido de
 // `layoutOf` se desalinee en silencio del que hace `QuoteCard`. Esta suite
-// lo ata contra los 61 casos reales, leídos del golden CONGELADO
+// lo ata contra los 73 casos reales, leídos del golden CONGELADO
 // (`card-template-golden.json`, generado por `pnpm gen:card-template-golden`
 // y revisado a mano) — no de `buildCardTemplateFixtures()` recalculado en
 // vivo, que sería una segunda verdad que nunca podría desalinearse del
 // propio archivo que se supone que vigila.
 //
-// No se puede importar la generación de parámetros de esos 61 casos
+// No se puede importar la generación de parámetros de esos 73 casos
 // (`usaFixture`, `chinaFixture`, `officeFixture` no están exportadas; viven
 // dentro de `components/quote-card-template/`, que este frente no toca ni un
 // byte — es el renderer congelado, §1 del plan). Por eso la matriz de abajo
@@ -48,7 +48,7 @@ interface LayoutCase {
   context: CardContext
 }
 
-const MODES: ExchangeMode[] = ['official', 'blue', 'unified', 'both']
+const MODES: ExchangeMode[] = ['official', 'blue', 'unified', 'both', 'customs']
 const BOOLS = [true, false]
 
 function asCardContext(ctx: object): CardContext {
@@ -75,6 +75,7 @@ const USA_BASE: QuoteBuildParams = {
   special_usa_account: 0,
   blue_dollar: 9.6,
   official_dollar: 6.97,
+  customs_dollar: 7.2,
   computed_fees: 450,
   computed_transfer_usa: 360,
   computed_policy: 1800,
@@ -152,6 +153,7 @@ function chinaCase(
     title: 'MOTO ELECTRICA XYZ',
     asesor: 'Diego Blanco',
     snapshot,
+    customsDollar: 7.2,
     ...overrides,
   }
   return {
@@ -208,6 +210,7 @@ interface OfficeParams {
   discountUsd: number
   blueDollar: number
   officialDollar: number
+  customsDollar: number
   totalUsd: number
   exchangeMode?: ExchangeMode
   showBob?: boolean
@@ -226,6 +229,7 @@ function officeCase(
     discountUsd: 0,
     blueDollar: 9.6,
     officialDollar: 6.97,
+    customsDollar: 7.2,
     totalUsd: 22000,
     ...overrides,
   }
@@ -278,12 +282,12 @@ function tableFromHtml(html: string): HTMLTableElement {
   return table
 }
 
-describe('layoutOf: reconstrucción de la matriz de 61 casos del golden congelado', () => {
+describe('layoutOf: reconstrucción de la matriz de 73 casos del golden congelado', () => {
   const cases = allCases()
 
-  it('reconstruye exactamente los 61 casos del golden', () => {
-    expect(cases.length).toBe(61)
-    expect(Object.keys(golden).length).toBe(61)
+  it('reconstruye exactamente los 73 casos del golden', () => {
+    expect(cases.length).toBe(73)
+    expect(Object.keys(golden).length).toBe(73)
   })
 
   it.each(cases)(

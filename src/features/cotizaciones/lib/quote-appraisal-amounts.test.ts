@@ -17,6 +17,7 @@ import type { QuoteDetail } from '@/features/cotizaciones/types'
 
 const BLUE = 12.6
 const OFFICIAL = 12.26
+const CUSTOMS = 7.2
 
 const OPTS: BuildAmountsOpts = { exchangeMode: 'both' }
 
@@ -36,6 +37,7 @@ const PROTOTYPE_INPUTS: QuoteInputs = {
   documentation: 700,
   blue_dollar: BLUE,
   official_dollar: OFFICIAL,
+  customs_dollar: CUSTOMS,
   fees_percent: 0.13,
   transfer_percent: 0.04,
   gasoline_dp_factor: 0.8,
@@ -72,6 +74,7 @@ function baseQuote(overrides: Partial<QuoteDetail> = {}): QuoteDetail {
     special_usa_account: null,
     blue_dollar: BLUE,
     official_dollar: OFFICIAL,
+    customs_dollar: CUSTOMS,
     fees_percent: 0,
     transfer_percent: 0,
     computed_fees: null,
@@ -334,6 +337,45 @@ describe('buildAppraisalAmounts — un origen sin total oficial separado', () =>
     expect(a.tramos[0]?.rateBasis).toBe('official')
     expect(a.totalUsd).toBe(18000)
     expect(a.totalBob).toBe(18000 * OFFICIAL)
+  })
+})
+
+describe('buildAppraisalAmounts — modo aduanero', () => {
+  it('USA reexpresa el total Bs al aduanero sin cambiar los tramos oficial/paralelo', () => {
+    const quote = usaQuote()
+    const a = buildAppraisalAmounts(quote, { exchangeMode: 'customs' })
+    expect(a.usdBasis).toBe('customs-equivalent')
+    expect(a.totalUsd).toBe(
+      Math.round(((quote.computed_total_bob ?? 0) / CUSTOMS) * 100) / 100,
+    )
+    expect(a.totalBob).toBe(quote.computed_total_bob)
+    expect(new Set(a.tramos.map((t) => t.rateBasis))).toEqual(
+      new Set(['parallel', 'official']),
+    )
+  })
+
+  it('China conserva el total Bs y las bases de los tramos', () => {
+    const quote = chinaQuote()
+    const a = buildAppraisalAmounts(quote, { exchangeMode: 'customs' })
+    expect(a.usdBasis).toBe('customs-equivalent')
+    expect(a.totalUsd).toBe(
+      Math.round((snapNum(quote.china_snapshot, 'total_bob') / CUSTOMS) * 100) /
+        100,
+    )
+    expect(a.totalBob).toBe(snapNum(quote.china_snapshot, 'total_bob'))
+    expect(new Set(a.tramos.map((t) => t.rateBasis))).toEqual(
+      new Set(['parallel', 'official']),
+    )
+  })
+
+  it('Oficina mantiene el precio cerrado y convierte su Bs al aduanero', () => {
+    const a = buildAppraisalAmounts(officeQuote(18000, 500), {
+      exchangeMode: 'customs',
+    })
+    expect(a.usdBasis).toBe('nominal')
+    expect(a.totalUsd).toBe(17500)
+    expect(a.totalBob).toBe(17500 * CUSTOMS)
+    expect(a.tramos[0]?.rateBasis).toBe('customs')
   })
 })
 

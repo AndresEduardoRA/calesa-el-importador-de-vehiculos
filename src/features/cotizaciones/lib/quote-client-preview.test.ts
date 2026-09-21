@@ -19,6 +19,7 @@ const CHINA_INPUTS: ChinaInputs = {
   fob_or_msrp: 10000,
   blue_dollar: 12.6,
   official_dollar: 12.26,
+  customs_dollar: 7.2,
   gasoline_dp_factor: 0.8,
   export_docs: 200,
   transfer_percent: 0.05,
@@ -44,14 +45,14 @@ const CHINA_INPUTS: ChinaInputs = {
 }
 
 describe('resolvePreviewControls', () => {
-  it('usa: selector de 4 modos habilitado, cuenta especial soportada', () => {
+  it('usa: selector de 5 modos habilitado, cuenta especial soportada', () => {
     const controls = resolvePreviewControls('usa')
     expect(controls.exchangeMode.selectable).toBe(true)
     expect(controls.exchangeMode.default).toBe('both')
     expect(controls.specialAccountSupported).toBe(true)
   })
 
-  it('china: selector de 4 modos habilitado, default paralelo, sin cuenta especial', () => {
+  it('china: selector de 5 modos habilitado, default paralelo, sin cuenta especial', () => {
     const controls = resolvePreviewControls('china')
     expect(controls.exchangeMode.selectable).toBe(true)
     expect(controls.exchangeMode.default).toBe('blue')
@@ -113,6 +114,7 @@ const USA_INPUTS: QuoteInputs = {
   documentation: 250,
   blue_dollar: 12.6,
   official_dollar: 12.26,
+  customs_dollar: 7.2,
   fees_percent: 0.1,
   transfer_percent: 0.05,
   gasoline_dp_factor: 0.8,
@@ -133,19 +135,23 @@ const USA_INPUTS: QuoteInputs = {
 }
 
 describe('describeExchangeModes', () => {
-  it('devuelve los 4 modos, en el orden del selector', () => {
-    const modes = describeExchangeModes(computeQuote(USA_INPUTS))
+  it('devuelve los 5 modos, en el orden del selector', () => {
+    const modes = describeExchangeModes(
+      computeQuote(USA_INPUTS),
+      USA_INPUTS.customs_dollar,
+    )
     expect(modes.map((m) => m.mode)).toEqual([
       'official',
       'blue',
       'unified',
       'both',
+      'customs',
     ])
   })
 
   it('unificado muestra el MISMO monto que paralelo (reutiliza blue_dollar)', () => {
     const computed = computeQuote(USA_INPUTS)
-    const modes = describeExchangeModes(computed)
+    const modes = describeExchangeModes(computed, USA_INPUTS.customs_dollar)
     const blue = modes.find((m) => m.mode === 'blue')
     const unified = modes.find((m) => m.mode === 'unified')
 
@@ -159,7 +165,7 @@ describe('describeExchangeModes', () => {
     expect(computed.computed_total_usd).not.toBe(
       computed.computed_total_usd_blue,
     )
-    const modes = describeExchangeModes(computed)
+    const modes = describeExchangeModes(computed, USA_INPUTS.customs_dollar)
     expect(modes.find((m) => m.mode === 'official')?.shows).toContain(
       fmtUsd(computed.computed_total_usd),
     )
@@ -167,7 +173,10 @@ describe('describeExchangeModes', () => {
 
   it('"ambos" nombra los dos montos', () => {
     const computed = computeQuote(USA_INPUTS)
-    const both = describeExchangeModes(computed).find((m) => m.mode === 'both')
+    const both = describeExchangeModes(
+      computed,
+      USA_INPUTS.customs_dollar,
+    ).find((m) => m.mode === 'both')
 
     expect(both?.shows).toContain(fmtUsd(computed.computed_total_usd))
     expect(both?.shows).toContain(fmtUsd(computed.computed_total_usd_blue))
@@ -175,8 +184,24 @@ describe('describeExchangeModes', () => {
 
   it('ningún modo cita un total en bolivianos: el modo no lo mueve', () => {
     const computed = computeQuote(USA_INPUTS)
-    for (const m of describeExchangeModes(computed)) {
+    for (const m of describeExchangeModes(
+      computed,
+      USA_INPUTS.customs_dollar,
+    )) {
       expect(`${m.shows} ${m.note ?? ''}`).not.toContain('Bs')
     }
+  })
+
+  it('aduanero reexpresa el total en Bs sin tocar el motor', () => {
+    const computed = computeQuote(USA_INPUTS)
+    const customs = describeExchangeModes(
+      computed,
+      USA_INPUTS.customs_dollar,
+    ).find((m) => m.mode === 'customs')
+
+    expect(customs?.shows).toContain(
+      fmtUsd(computed.computed_total_bob / USA_INPUTS.customs_dollar),
+    )
+    expect(customs?.note).toContain('no cambia impuestos ni póliza')
   })
 })

@@ -11,9 +11,7 @@ import {
 } from '@/features/configuracion/lib/quote-settings'
 
 /**
- * Copy de los tres tipos de dólar que el cotizador ya entiende. El cuarto
- * valor de schema (`quote_label_customs`) no se muestra: adelantar la columna
- * no adelanta el modo aduanero ni su dólar.
+ * Copy de los cuatro tipos de dólar que entiende el cotizador.
  */
 export function QuoteExchangeLabelsCard({
   labels: initialLabels,
@@ -40,6 +38,7 @@ export function QuoteExchangeLabelsCard({
       official: current.official.trim(),
       blue: current.blue.trim(),
       unified: current.unified.trim(),
+      customs: current.customs.trim(),
     }))
     toast.success('Nombres de tipos de dólar actualizados')
   }
@@ -55,7 +54,7 @@ export function QuoteExchangeLabelsCard({
       </p>
 
       <form onSubmit={save} className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <LabelInput
             id="quote_label_official"
             label="Dólar oficial"
@@ -73,6 +72,12 @@ export function QuoteExchangeLabelsCard({
             label="Dólar unificado"
             value={labels.unified}
             onChange={(value) => update('unified', value)}
+          />
+          <LabelInput
+            id="quote_label_customs"
+            label="Dólar aduanero"
+            value={labels.customs}
+            onChange={(value) => update('customs', value)}
           />
         </div>
         <div className="flex justify-end">

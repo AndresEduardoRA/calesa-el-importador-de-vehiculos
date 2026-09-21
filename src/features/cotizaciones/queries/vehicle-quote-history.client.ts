@@ -20,6 +20,7 @@ export interface VehicleQuoteHistoryItem {
   show_bob: boolean | null
   blue_dollar: number
   official_dollar: number
+  customs_dollar: number
   auction: number
   fob_or_msrp: number
   computed_cif: number | null
@@ -39,7 +40,7 @@ export interface VehicleQuoteHistoryResult {
 
 const SELECT = [
   'id, created_at, title, status, kind, import_source, exchange_mode, show_bob',
-  'blue_dollar, official_dollar, auction, fob_or_msrp',
+  'blue_dollar, official_dollar, customs_dollar, auction, fob_or_msrp',
   'computed_cif, computed_tax_total, computed_policy',
   'computed_total_usd, computed_total_usd_blue, computed_total_bob',
   'creator:profiles!quotes_created_by_fkey(full_name)',

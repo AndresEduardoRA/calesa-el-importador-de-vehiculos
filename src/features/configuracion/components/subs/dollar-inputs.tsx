@@ -102,6 +102,9 @@ export function DollarInputs({
     {
       official: Number(official),
       parallel: Number(blue),
+      // El atajo del topbar edita sólo oficial/paralelo; su modo resumido
+      // nunca es `customs`, así que esta rama no se selecciona acá.
+      customs: Number(blue),
     },
     labels,
   ).parallelFieldLabel.toLowerCase()}`

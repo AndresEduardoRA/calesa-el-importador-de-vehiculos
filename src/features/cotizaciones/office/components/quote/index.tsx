@@ -55,7 +55,7 @@ export type { OfficePrefill }
  * Wizard de venta en plaza (`import_source='office'`).
  *
  * Es el más simple de los tres: un vehículo del catálogo Oficina, un precio
- * acordado, un descuento opcional y los dos tipos de cambio. Sin configuración
+ * acordado, un descuento opcional y los tres tipos de cambio. Sin configuración
  * avanzada, sin impuestos, sin modales de costo.
  */
 export function OfficeQuote({
@@ -138,6 +138,7 @@ export function OfficeQuote({
     {
       official: state.official_dollar,
       parallel: state.blue_dollar,
+      customs: state.customs_dollar,
     },
     exchangeLabels,
   ).parallelFieldLabel.toLowerCase()
@@ -249,7 +250,7 @@ export function OfficeQuote({
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           <div className="flex h-full flex-col">
             <div className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                 <XCell
                   label={live ? 'Dólar oficial' : 'Dólar oficial (Bs)'}
                   value={state.official_dollar}
@@ -284,6 +285,23 @@ export function OfficeQuote({
                   defaultSetting={{
                     key: 'quote_blue_dollar',
                     label: `Dólar ${blueFieldWord}`,
+                  }}
+                />
+                <XCell
+                  label={
+                    live
+                      ? `Dólar ${exchangeLabels.customs.toLowerCase()}`
+                      : `Dólar ${exchangeLabels.customs.toLowerCase()} (Bs)`
+                  }
+                  value={state.customs_dollar}
+                  onChange={(v) => update({ customs_dollar: v })}
+                  defaultValue={defaults.customs_dollar}
+                  format="raw"
+                  inputStep={0.01}
+                  color="yellow"
+                  defaultSetting={{
+                    key: 'quote_customs_dollar',
+                    label: `Dólar ${exchangeLabels.customs.toLowerCase()}`,
                   }}
                 />
               </div>

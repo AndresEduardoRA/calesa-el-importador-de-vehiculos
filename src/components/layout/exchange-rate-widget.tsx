@@ -97,6 +97,7 @@ export function ExchangeRateWidget({
       {
         official: rates.official,
         parallel: rates.blue,
+        customs: rates.customs,
       },
       rates.labels,
     ).parallelFieldLabel === rates.labels.unified

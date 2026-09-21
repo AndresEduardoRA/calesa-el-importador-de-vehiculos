@@ -29,6 +29,7 @@ export interface ChinaInputs {
   fob_or_msrp: number // compra China (también base de la póliza)
   blue_dollar: number // TC paralelo
   official_dollar: number // TC oficial
+  customs_dollar: number // TC aduanero (presentación; no altera la póliza)
   gasoline_dp_factor: number
 
   // Componentes a TC paralelo (default de app_settings, editables)
@@ -79,6 +80,7 @@ export function defaultChinaInputs(
     fob_or_msrp: 0,
     blue_dollar: rates.blue_dollar,
     official_dollar: rates.official_dollar,
+    customs_dollar: rates.customs_dollar,
     gasoline_dp_factor: p.quote_gasoline_dp_factor,
     export_docs: p.quote_china_export_docs,
     transfer_percent: p.quote_transfer_percent,
@@ -166,6 +168,7 @@ function toPolizaInputs(i: ChinaInputs): QuoteInputs {
     documentation: 0,
     blue_dollar: i.blue_dollar,
     official_dollar: i.official_dollar,
+    customs_dollar: i.customs_dollar,
     fees_percent: 0,
     transfer_percent: 0,
     gasoline_dp_factor: i.gasoline_dp_factor,
@@ -451,6 +454,7 @@ export function chinaQuoteRow(
     transport: inputs.transport,
     blue_dollar: inputs.blue_dollar,
     official_dollar: inputs.official_dollar,
+    customs_dollar: inputs.customs_dollar,
     computed_total_usd: computed.total_usd,
     computed_total_bob: computed.total_bob,
     computed_total_usd_blue: computed.total_usd_blue,

@@ -21,6 +21,7 @@ import { fetchOfficeVehicleCardById } from '@/features/catalogo/queries/office-v
 import type { OfficeVehicleCard } from '@/features/catalogo/types'
 import type { AppSettings, QuoteKind } from '@/types/database'
 import { quoteRates } from '@/features/configuracion/lib/quote-formula'
+import { quoteExchangeLabels } from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type {
   OfficePrefill,
@@ -83,6 +84,7 @@ export function useOfficeQuote({
     discount_usd: prefill?.discount_usd ?? 0,
     blue_dollar: prefill?.blue_dollar ?? defaults.blue_dollar,
     official_dollar: prefill?.official_dollar ?? defaults.official_dollar,
+    customs_dollar: prefill?.customs_dollar ?? defaults.customs_dollar,
     invoice_number: prefill?.invoice?.invoice_number ?? '',
     invoice_url: prefill?.invoice?.invoice_url ?? '',
     invoice_amount_usd: prefill?.invoice?.invoice_amount_usd ?? null,
@@ -226,11 +228,20 @@ export function useOfficeQuote({
     discountUsd: computed.discount_usd,
     blueDollar: state.blue_dollar,
     officialDollar: state.official_dollar,
+    customsDollar: state.customs_dollar,
     totalUsd: computed.total_usd,
     exchangeMode,
     showBob,
     hideCurrency: live,
   })
+  const labels = quoteExchangeLabels(settings)
+  const cardContextWithLabels = {
+    ...cardContext,
+    exchange_label_official: labels.official,
+    exchange_label_blue: labels.blue,
+    exchange_label_unified: labels.unified,
+    exchange_label_customs: labels.customs,
+  }
 
   async function handleSave() {
     if (state.agreed_price_usd <= 0) {
@@ -248,6 +259,7 @@ export function useOfficeQuote({
       discount_usd: state.discount_usd,
       blue_dollar: state.blue_dollar,
       official_dollar: state.official_dollar,
+      customs_dollar: state.customs_dollar,
     }
     const links = {
       office_vehicle_id: state.office_vehicle_id,
@@ -311,7 +323,7 @@ export function useOfficeQuote({
     saving,
     saveError,
     handleSave,
-    cardContext,
+    cardContext: cardContextWithLabels,
     logoBase64,
   }
 }

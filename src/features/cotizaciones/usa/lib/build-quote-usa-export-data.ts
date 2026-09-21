@@ -6,6 +6,7 @@ import type {
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import {
   FALLBACK_QUOTE_EXCHANGE_LABELS,
+  usdEquivalentAtRate,
   type QuoteExchangeLabels,
 } from '@/features/configuracion/lib/quote-settings'
 import { formatAdvisorName } from '../../utils'
@@ -36,6 +37,7 @@ export interface QuoteBuildParams {
   special_usa_account?: number
   blue_dollar: number
   official_dollar: number
+  customs_dollar: number
   // computed
   computed_fees: number
   computed_transfer_usa: number
@@ -228,6 +230,10 @@ export function buildQuoteExportData(p: QuoteBuildParams): QuoteExportData {
     totalUsd: p.computed_total_usd_blue,
     totalUsdOfficial: p.computed_total_usd,
     totalUnified: p.computed_total_unified,
+    totalUsdCustoms: usdEquivalentAtRate(
+      p.computed_total_bob,
+      p.customs_dollar,
+    ),
     totalBob: p.computed_total_bob,
     exchangeMode: p.exchangeMode,
     showBob: p.showBob,

@@ -30,6 +30,7 @@ export function buildOfficeCardContext(params: {
   discountUsd: number
   blueDollar: number
   officialDollar: number
+  customsDollar: number
   totalUsd: number
   exchangeMode?: ExchangeMode | undefined
   showBob?: boolean | undefined
@@ -38,6 +39,7 @@ export function buildOfficeCardContext(params: {
   const rate = officeDisplayRate(params.exchangeMode, {
     blue_dollar: params.blueDollar,
     official_dollar: params.officialDollar,
+    customs_dollar: params.customsDollar,
   })
 
   return {

@@ -21,6 +21,7 @@ import type {
 } from '@/features/share/lib/quote-appraisal'
 import { buildAppraisalAmounts } from './quote-appraisal-amounts'
 import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
+import { usdEquivalentAtRate } from '@/features/configuracion/lib/quote-settings'
 
 // `QuoteDetail` vive en `types.ts` (junto a `QuoteWithLinks`, del que es
 // superset); se re-exporta aquí porque los builders son su consumidor principal.
@@ -190,12 +191,17 @@ export function buildAppraisalData(
     leadName: quote.lead?.full_name ?? null,
     officialDollar: quote.official_dollar,
     blueDollar: quote.blue_dollar,
+    customsDollar: quote.customs_dollar,
     unifiedDollar: quote.unified_dollar ?? null,
     exchangeMode: opts.exchangeMode,
     sections,
     amounts: buildAppraisalAmounts(quote, { exchangeMode: opts.exchangeMode }),
     totalUsdBlue: quote.computed_total_usd_blue ?? 0,
     totalUsdOfficial: quote.computed_total_usd ?? 0,
+    totalUsdCustoms: usdEquivalentAtRate(
+      quote.computed_total_bob ?? 0,
+      quote.customs_dollar,
+    ),
     totalBob: quote.computed_total_bob ?? 0,
     totalBobOfficial: null,
     showBob: opts.showBob,
@@ -275,6 +281,7 @@ export function buildChinaAppraisalData(
     leadName: quote.lead?.full_name ?? null,
     officialDollar: snapNum(cs, 'tc_oficial') ?? quote.official_dollar,
     blueDollar: snapNum(cs, 'tc_paralelo') ?? quote.blue_dollar,
+    customsDollar: quote.customs_dollar,
     unifiedDollar: null,
     exchangeMode: opts.exchangeMode,
     sections,
@@ -289,7 +296,11 @@ export function buildChinaAppraisalData(
     // tarjeta lo trata igual que cualquier otro `totalUsdOfficial` real; un
     // `hasOfficialTotal` en `null` seguiría sin aplicar acá.
     totalUsdOfficial: chinaNominalTotalUsd(cs),
-    totalBob: snapNum(cs, 'total_bob') ?? quote.computed_total_bob ?? 0,
+    totalUsdCustoms: usdEquivalentAtRate(
+      snapNum(cs, 'total_bob') || quote.computed_total_bob || 0,
+      quote.customs_dollar,
+    ),
+    totalBob: snapNum(cs, 'total_bob') || quote.computed_total_bob || 0,
     totalBobOfficial: null,
     showBob: opts.showBob,
     participationGuarantee: 0,
@@ -336,6 +347,7 @@ export function buildOfficeAppraisalData(
     officeDisplayRate(opts.exchangeMode, {
       blue_dollar: quote.blue_dollar,
       official_dollar: quote.official_dollar,
+      customs_dollar: quote.customs_dollar,
     }),
   )
   // Se calcula siempre, sin condicionar al modo — igual que `totalUsdOfficial`
@@ -357,12 +369,14 @@ export function buildOfficeAppraisalData(
     leadName: quote.lead?.full_name ?? null,
     officialDollar: quote.official_dollar,
     blueDollar: quote.blue_dollar,
+    customsDollar: quote.customs_dollar,
     unifiedDollar: null,
     exchangeMode: opts.exchangeMode,
     sections,
     amounts: buildAppraisalAmounts(quote, { exchangeMode: opts.exchangeMode }),
     totalUsdBlue: totalUsd,
     totalUsdOfficial: null,
+    totalUsdCustoms: totalUsd,
     totalBob,
     totalBobOfficial,
     showBob: opts.showBob,

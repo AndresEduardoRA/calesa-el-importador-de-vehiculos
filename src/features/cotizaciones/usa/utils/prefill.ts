@@ -51,6 +51,7 @@ export function buildWizardPrefillFromParams(
       : {}),
     blue_dollar: num(sp.blue_dollar),
     official_dollar: num(sp.official_dollar),
+    customs_dollar: num(sp.customs_dollar),
     fees_percent: num(sp.fees_percent),
     transfer_percent: num(sp.transfer_percent),
     ...(sp.vehicle_type &&

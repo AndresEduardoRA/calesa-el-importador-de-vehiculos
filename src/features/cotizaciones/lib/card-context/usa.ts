@@ -2,6 +2,7 @@ import type { QuoteBuildParams } from '@/features/cotizaciones/usa/lib/build-quo
 import {
   FALLBACK_QUOTE_EXCHANGE_LABELS,
   rateForMode,
+  usdEquivalentAtRate,
 } from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import { formatAdvisorName } from '@/features/cotizaciones/utils'
@@ -84,6 +85,7 @@ export function buildUsaCardContext(p: QuoteBuildParams): UsaCardContext {
       {
         official: p.computed_total_usd ?? p.computed_total_usd_blue,
         parallel: p.computed_total_usd_blue,
+        customs: usdEquivalentAtRate(p.computed_total_bob, p.customs_dollar),
       },
       p.exchangeLabels ?? FALLBACK_QUOTE_EXCHANGE_LABELS,
     ).rate,

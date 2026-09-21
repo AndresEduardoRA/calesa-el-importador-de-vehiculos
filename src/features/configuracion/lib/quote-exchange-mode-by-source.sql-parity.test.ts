@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 
 import { sqlCheckConstraint } from '../../../../test/sql-parity/catalog'
 
-import { EXCHANGE_MODES_BY_SOURCE, type ExchangeMode } from './quote-settings'
+import {
+  EXCHANGE_MODES_BY_SOURCE,
+  EXCHANGE_MODE_VALUES,
+  type ExchangeMode,
+} from './quote-settings'
 
 /**
  * `EXCHANGE_MODES_BY_SOURCE` (`quote-settings.ts`) es la fuente única de qué
@@ -14,7 +18,7 @@ import { EXCHANGE_MODES_BY_SOURCE, type ExchangeMode } from './quote-settings'
  * `app_settings` (`app_settings_exchange_mode_{usa,china,office}_chk`,
  * `20260909010000_quote_exchange_mode_by_source.sql`).
  *
- * China admite los cuatro desde 20260914130000 (antes sólo `blue`/`unified`:
+ * China admite los cinco desde 20260920120000 (antes sólo `blue`/`unified`:
  * `total_usd_blue === total_usd` sigue siendo cierto siempre —
  * `china/lib/build-quote-china.ts` no cambió— pero `chinaNominalTotalUsd`
  * deriva un total "oficial" real desde `china_snapshot`, así que `official`/
@@ -61,4 +65,11 @@ describe('EXCHANGE_MODES_BY_SOURCE en sync con los CHECK de app_settings', () =>
       expect(sqlValues).toEqual(tsValues)
     },
   )
+
+  it('quotes.exchange_mode admite exactamente el vocabulario global', () => {
+    const { definition } = sqlCheckConstraint('quotes_exchange_mode_chk')
+    expect(new Set(extractCheckValues(definition))).toEqual(
+      new Set(EXCHANGE_MODE_VALUES),
+    )
+  })
 })

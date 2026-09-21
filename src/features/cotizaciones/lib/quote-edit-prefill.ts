@@ -95,6 +95,7 @@ export function buildChinaEditPrefill(
   const transport = num('transport')
   const blue = num('blue_dollar')
   const official = num('official_dollar')
+  const customs = num('customs_dollar')
 
   return {
     catalog_vehicle_id: quote.catalog_vehicle_id,
@@ -112,6 +113,7 @@ export function buildChinaEditPrefill(
     ...(transport !== undefined ? { transport } : {}),
     ...(blue !== undefined ? { blue_dollar: blue } : {}),
     ...(official !== undefined ? { official_dollar: official } : {}),
+    ...(customs !== undefined ? { customs_dollar: customs } : {}),
     lead: quote.lead ? { id: quote.lead.id, name: quote.lead.full_name } : null,
   }
 }
@@ -135,6 +137,7 @@ export function buildOfficeEditPrefill(
   const discount = num('discount_usd')
   const blue = num('blue_dollar')
   const official = num('official_dollar')
+  const customs = num('customs_dollar')
 
   return {
     office_vehicle_id: quote.office_vehicle_id,
@@ -150,6 +153,7 @@ export function buildOfficeEditPrefill(
     ...(discount !== undefined ? { discount_usd: discount } : {}),
     ...(blue !== undefined ? { blue_dollar: blue } : {}),
     ...(official !== undefined ? { official_dollar: official } : {}),
+    ...(customs !== undefined ? { customs_dollar: customs } : {}),
     lead: quote.lead ? { id: quote.lead.id, name: quote.lead.full_name } : null,
   }
 }

@@ -44,7 +44,7 @@ import type { ExchangeMode } from '@/features/cotizaciones/types'
  * NO HAY SNAPSHOT (ni `constants_snapshot` ni uno propio). El snapshot de China
  * existe para congelar ~15 constantes de negocio y que "Cotizar de nuevo" no
  * recalcule con los valores globales de hoy. Acá las únicas constantes son los
- * dos tipos de cambio, y ésos ya tienen columna plana propia.
+ * tres tipos de cambio, y ésos ya tienen columna plana propia.
  */
 
 const round = (n: number) => Math.round(n * 100) / 100
@@ -63,6 +63,8 @@ export interface OfficeInputs {
   blue_dollar: number
   /** TC oficial. No entra en el cálculo; se guarda como referencia del día. */
   official_dollar: number
+  /** TC aduanero. Sólo lo usa la presentación cuando se elige ese modo. */
+  customs_dollar: number
 }
 
 /**
@@ -72,7 +74,7 @@ export interface OfficeInputs {
  * `params` de una versión**. Oficina no tiene ningún parámetro versionable:
  * una venta en plaza no importa nada, así
  * que su fila de `quote_formula_versions` existe con `params = {}` sólo para
- * que el modelo sea simétrico. Lo único que necesita son los dos tipos de
+ * que el modelo sea simétrico. Lo único que necesita son los tres tipos de
  * cambio, que NO se versionan y siguen viniendo de `app_settings` (§1.2) —
  * exactamente el mismo hecho que ya explica por qué este motor no tiene
  * snapshot.
@@ -83,6 +85,7 @@ export function defaultOfficeInputs(rates: QuoteRates): OfficeInputs {
     discount_usd: 0,
     blue_dollar: rates.blue_dollar,
     official_dollar: rates.official_dollar,
+    customs_dollar: rates.customs_dollar,
   }
 }
 
@@ -140,13 +143,14 @@ export function computeOfficeQuote(i: OfficeInputs): OfficeComputed {
  */
 export function officeDisplayRate(
   exchangeMode: ExchangeMode | null | undefined,
-  i: Pick<OfficeInputs, 'blue_dollar' | 'official_dollar'>,
+  i: Pick<OfficeInputs, 'blue_dollar' | 'official_dollar' | 'customs_dollar'>,
 ): number {
   return rateForMode(
     exchangeMode ?? 'blue',
     {
       official: i.official_dollar,
       parallel: i.blue_dollar,
+      customs: i.customs_dollar,
     },
     FALLBACK_QUOTE_EXCHANGE_LABELS,
   ).rate
@@ -226,6 +230,7 @@ export function officeQuoteRow(
     discount_usd: computed.discount_usd,
     blue_dollar: inputs.blue_dollar,
     official_dollar: inputs.official_dollar,
+    customs_dollar: inputs.customs_dollar,
     computed_total_usd: computed.total_usd,
     computed_total_bob: computed.total_bob,
     computed_total_usd_blue: computed.total_usd_blue,

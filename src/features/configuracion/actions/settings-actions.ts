@@ -23,8 +23,7 @@ import {
 import type { ImportSource } from '@/types/database'
 
 /** Las claves de `RATE_KEYS` que de verdad alimentan el motor de precio
- * público (`QuoteRates` sólo tiene `blue_dollar`/`official_dollar`) — hoy son
- * las dos únicas que tiene `RATE_KEYS`, ver `configuracion/lib/quote-formula.ts`. */
+ * público (aduanero es sólo presentación y no recalcula el precio web). */
 const PUBLIC_PRICE_RATE_KEYS = new Set([
   'quote_official_dollar',
   'quote_blue_dollar',
@@ -40,7 +39,7 @@ function autoNote(key: string, before: unknown, after: QuoteSettingValue) {
  * Actualiza **un solo** valor por defecto del cotizador desde el ⚙ de la celda
  * correspondiente del wizard. Enruta según si la clave se versiona o no:
  *
- * - **No versionada** (los 3 tipos de cambio + los 2 de presentación) → el RPC
+ * - **No versionada** (los 3 tipos de cambio + la presentación) → el RPC
  *   `update_quote_constants` de siempre, que hace `coalesce` columna a columna:
  *   mandar una única clave deja el resto intacto.
  * - **Versionada** (las 28 constantes de cálculo) → publica la versión N+1 de
@@ -147,16 +146,15 @@ export async function updateQuoteSetting(
 }
 
 /**
- * Cambia juntos los tres nombres visibles que hoy tienen modo en el
+ * Cambia juntos los cuatro nombres visibles que hoy tienen modo en el
  * cotizador. Son copy de presentación, no parámetros de fórmula: se escriben
  * en el mismo RPC no versionado que el modo y `show_bob`, sin publicar una
- * versión N+1. `quote_label_customs` queda afuera a propósito: la columna ya
- * existe para el futuro, pero el modo aduanero todavía no existe ni tiene UI.
  */
 export async function updateQuoteExchangeLabels(input: {
   official: string
   blue: string
   unified: string
+  customs: string
 }) {
   const denied = await checkAdminOrOwner()
   if (denied) {
@@ -167,6 +165,7 @@ export async function updateQuoteExchangeLabels(input: {
     quote_label_official: input.official.trim(),
     quote_label_blue: input.blue.trim(),
     quote_label_unified: input.unified.trim(),
+    quote_label_customs: input.customs.trim(),
   }
   for (const [key, value] of Object.entries(values)) {
     const invalid = validateQuoteSetting(key, value)

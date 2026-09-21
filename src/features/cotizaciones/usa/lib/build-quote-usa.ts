@@ -29,6 +29,8 @@ export interface QuoteInputs {
   documentation: number
   blue_dollar: number
   official_dollar: number
+  /** TC aduanero: sólo reexpresa el total; no interviene en impuestos. */
+  customs_dollar: number
   fees_percent: number
   transfer_percent: number
 
@@ -86,7 +88,7 @@ export interface QuoteComputed {
  * `p` son los `params` de la versión PUBLICADA de USA
  * (`quote_formula_versions`), no la fila de `app_settings`: desde
  * 20260827000000 las 21 constantes de este origen viven en su propia versión, y
- * las columnas homónimas de `app_settings` quedaron inertes. Los dos tipos de
+ * las columnas homónimas de `app_settings` quedaron inertes. Los tres tipos de
  * cambio siguen viniendo de `app_settings` porque NO se versionan, y por eso
  * llegan aparte.
  *
@@ -110,6 +112,7 @@ export function defaultInputs(
     documentation: p.quote_documentation,
     blue_dollar: rates.blue_dollar,
     official_dollar: rates.official_dollar,
+    customs_dollar: rates.customs_dollar,
     fees_percent: p.quote_fees_percent,
     transfer_percent: p.quote_transfer_percent,
     gasoline_dp_factor: p.quote_gasoline_dp_factor,
@@ -280,6 +283,7 @@ export function quoteInsertRow(
     fob_or_msrp: input.fob_or_msrp,
     blue_dollar: input.blue_dollar,
     official_dollar: input.official_dollar,
+    customs_dollar: input.customs_dollar,
     commission: input.commission,
     documentation: input.documentation,
     fees_percent: input.fees_percent,

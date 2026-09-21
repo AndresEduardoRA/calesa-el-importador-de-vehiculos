@@ -34,6 +34,7 @@ export interface QuoteMiniDetailQuote {
   computed_total_bob: number | null
   official_dollar: number
   blue_dollar: number
+  customs_dollar: number
   show_bob?: boolean | null
 }
 
@@ -117,6 +118,19 @@ export function QuoteMiniDetail({
             {fmtUsd(quote.computed_total_usd ?? 0, live)}
           </span>
         </div>
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <span>Total (aduanero)</span>
+          <span className="font-semibold tabular-nums">
+            {fmtUsd(
+              quote.import_source === 'office'
+                ? (quote.computed_total_usd ?? 0)
+                : quote.customs_dollar > 0
+                  ? (quote.computed_total_bob ?? 0) / quote.customs_dollar
+                  : 0,
+              live,
+            )}
+          </span>
+        </div>
         {quote.show_bob !== false && (
           <div className="mt-1 flex items-center justify-between gap-2">
             <span>Total en bolivianos</span>
@@ -129,7 +143,8 @@ export function QuoteMiniDetail({
 
       <p className="text-xs text-(--color-ink-faint)">
         Dólar oficial {quote.official_dollar.toFixed(2)} · paralelo{' '}
-        {quote.blue_dollar.toFixed(2)}
+        {quote.blue_dollar.toFixed(2)} · aduanero{' '}
+        {quote.customs_dollar.toFixed(2)}
       </p>
     </div>
   )

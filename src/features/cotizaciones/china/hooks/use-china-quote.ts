@@ -7,6 +7,7 @@ import { useLive } from '@/features/live/components/live-provider'
 import {
   computeChinaQuote,
   defaultChinaInputs,
+  chinaNominalTotalUsd,
   resolveNewChinaComponents,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
 import {
@@ -22,6 +23,11 @@ import {
   quoteRates,
   type ChinaFormulaParams,
 } from '@/features/configuracion/lib/quote-formula'
+import {
+  quoteExchangeLabels,
+  rateForMode,
+  usdEquivalentAtRate,
+} from '@/features/configuracion/lib/quote-settings'
 import {
   resolveTaxVehicleType,
   resolveTransportRate,
@@ -107,6 +113,7 @@ export function useChinaQuote({
     transport: prefill?.transport ?? 0,
     blue_dollar: prefill?.blue_dollar ?? defaults.blue_dollar,
     official_dollar: prefill?.official_dollar ?? defaults.official_dollar,
+    customs_dollar: prefill?.customs_dollar ?? defaults.customs_dollar,
     invoice_number: prefill?.invoice?.invoice_number ?? '',
     invoice_url: prefill?.invoice?.invoice_url ?? '',
     invoice_amount_usd: prefill?.invoice?.invoice_amount_usd ?? null,
@@ -151,6 +158,18 @@ export function useChinaQuote({
       }),
     [state, effectivePurchase, engineOfficialDollar],
   )
+
+  const displayTotalUsd = rateForMode(
+    exchangeMode,
+    {
+      official: chinaNominalTotalUsd(
+        computed.snapshot as unknown as Record<string, unknown>,
+      ),
+      parallel: computed.total_usd,
+      customs: usdEquivalentAtRate(computed.total_bob, state.customs_dollar),
+    },
+    quoteExchangeLabels(settings),
+  ).rate
 
   // Escribe la compra: si está sincronizada, mantiene MSRP y negociado en par;
   // si está desvinculada, solo actualiza el negociado.
@@ -382,10 +401,20 @@ export function useChinaQuote({
     title: (state.title || '‎').toUpperCase(),
     asesor,
     snapshot: computed.snapshot as unknown as Record<string, unknown>,
+    customsDollar: state.customs_dollar,
     exchangeMode,
+    exchangeLabels: quoteExchangeLabels(settings),
     showBob,
     hideCurrency: live,
   })
+  const labels = quoteExchangeLabels(settings)
+  const cardContextWithLabels = {
+    ...cardContext,
+    exchange_label_official: labels.official,
+    exchange_label_blue: labels.blue,
+    exchange_label_unified: labels.unified,
+    exchange_label_customs: labels.customs,
+  }
 
   async function handleSave() {
     if (effectivePurchase <= 0) {
@@ -518,6 +547,7 @@ export function useChinaQuote({
     setPurchase,
     effectivePurchase,
     computed,
+    displayTotalUsd,
     taxBaseAfterGa,
     selectedLead,
     setSelectedLead,
@@ -537,7 +567,7 @@ export function useChinaQuote({
     handleSave,
     advancedModified,
     resetAdvanced,
-    cardContext,
+    cardContext: cardContextWithLabels,
     logoBase64,
   }
 }

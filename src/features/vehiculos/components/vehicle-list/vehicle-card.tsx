@@ -17,6 +17,7 @@ import { auctionZoneTimes, DEFAULT_YARD_TZ } from '@/lib/dates'
 import {
   FALLBACK_QUOTE_EXCHANGE_LABELS,
   rateForMode,
+  usdEquivalentAtRate,
 } from '@/features/configuracion/lib/quote-settings'
 import type {
   ExchangeMode,
@@ -77,6 +78,10 @@ export function VehicleCard({
         {
           official: firstQuote.computed_total_usd,
           parallel: firstQuote.computed_total_usd_blue,
+          customs: usdEquivalentAtRate(
+            firstQuote.computed_total_bob ?? 0,
+            firstQuote.customs_dollar,
+          ),
         },
         FALLBACK_QUOTE_EXCHANGE_LABELS,
       )

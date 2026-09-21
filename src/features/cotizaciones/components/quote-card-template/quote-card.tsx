@@ -93,6 +93,10 @@ function resolveExchangeLabelText(text: string, context: CardContext): string {
     typeof context.exchange_label_unified === 'string'
       ? context.exchange_label_unified
       : 'Unificado'
+  const customs =
+    typeof context.exchange_label_customs === 'string'
+      ? context.exchange_label_customs
+      : 'Aduanero'
 
   return text
     .replaceAll('PARALELO', blue.toUpperCase())
@@ -104,6 +108,9 @@ function resolveExchangeLabelText(text: string, context: CardContext): string {
     .replaceAll('UNIFICADO', unified.toUpperCase())
     .replaceAll('Unificado', unified)
     .replaceAll('unificado', unified.toLowerCase())
+    .replaceAll('ADUANERO', customs.toUpperCase())
+    .replaceAll('Aduanero', customs)
+    .replaceAll('aduanero', customs.toLowerCase())
 }
 
 function FixedCell({

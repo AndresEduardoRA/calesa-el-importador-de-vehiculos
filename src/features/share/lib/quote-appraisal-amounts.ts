@@ -12,7 +12,7 @@
  * paralelo, impuestos y póliza al oficial. Vive en la derivación, declarada
  * por tramo, y no enterrada en el render.
  */
-export type RateBasis = 'parallel' | 'official'
+export type RateBasis = 'parallel' | 'official' | 'customs'
 
 /**
  * Cómo se expresa la columna de dólares del informe.
@@ -36,7 +36,7 @@ export type RateBasis = 'parallel' | 'official'
  * ahora puede variar POR COTIZACIÓN según su `exchangeMode` resuelto, no sólo
  * por origen.
  */
-export type UsdBasis = 'nominal' | 'parallel-equivalent'
+export type UsdBasis = 'nominal' | 'parallel-equivalent' | 'customs-equivalent'
 
 /** Una línea del desglose de un tramo (o de la base imponible). */
 export type AppraisalAmountLine = {
@@ -101,7 +101,11 @@ export type AppraisalAside = {
  */
 export type AppraisalAmounts = {
   readonly usdBasis: UsdBasis
-  readonly rates: { readonly parallel: number; readonly official: number }
+  readonly rates: {
+    readonly parallel: number
+    readonly official: number
+    readonly customs: number
+  }
   readonly tramos: readonly AppraisalTramo[]
   readonly totalUsd: number
   readonly totalBob: number
@@ -164,7 +168,7 @@ export function describeRateBasis(tramos: readonly AppraisalTramo[]): string {
     byBasis.set(t.rateBasis, list)
   }
   const basisLabel = (b: RateBasis): string =>
-    b === 'official' ? 'oficial' : 'paralelo'
+    b === 'official' ? 'oficial' : b === 'customs' ? 'aduanero' : 'paralelo'
   if (byBasis.size <= 1) {
     const basis = tramos[0]?.rateBasis ?? 'parallel'
     return `Todos los montos están expresados al tipo de cambio ${basisLabel(basis)}.`

@@ -125,6 +125,7 @@ if (!settings) {
 const rates: QuoteRates = {
   blue_dollar: Number(settings.quote_blue_dollar),
   official_dollar: Number(settings.quote_official_dollar),
+  customs_dollar: Number(settings.quote_customs_dollar),
 }
 
 const published = new Map(

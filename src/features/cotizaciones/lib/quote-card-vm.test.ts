@@ -23,6 +23,7 @@ function baseQuote(overrides: Partial<QuoteDetail> = {}): QuoteDetail {
     special_usa_account: null,
     blue_dollar: 10,
     official_dollar: 6.97,
+    customs_dollar: 7.2,
     fees_percent: 0,
     transfer_percent: 0,
     computed_fees: null,
@@ -280,12 +281,48 @@ describe('toQuoteCardVM — price (montos y spread)', () => {
     expect(vm.price.primary.amountBob).toBeNull()
   })
 
-  it('show_bob gobierna el Bs en TODOS los modos, no sólo "both" — mismo criterio que el drawer y el export (amountBob es siempre computed_total_bob, el mismo número en los cuatro modos)', () => {
+  it('show_bob gobierna el Bs en TODOS los modos, no sólo "both" — USA conserva el total canónico en los cinco', () => {
     const quote = baseQuote({ show_bob: true, computed_total_bob: 34790 })
-    for (const mode of ['official', 'blue', 'unified', 'both'] as const) {
+    for (const mode of [
+      'official',
+      'blue',
+      'unified',
+      'both',
+      'customs',
+    ] as const) {
       const vm = toQuoteCardVM(quote, baseCtx({ resolvedExchangeMode: mode }))
       expect(vm.price.primary.amountBob).toBe(34790)
     }
+  })
+
+  it('Aduanero reexpresa el total canónico de USA y usa su etiqueta', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ computed_total_bob: 34790, customs_dollar: 7.2 }),
+      baseCtx({ resolvedExchangeMode: 'customs' }),
+    )
+    expect(vm.price.primary).toEqual({
+      amountUsd: 4831.94,
+      label: 'Aduanero',
+      amountBob: null,
+    })
+  })
+
+  it('Oficina mantiene el precio cerrado en USD y calcula Bs con el aduanero', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({
+        import_source: 'office',
+        computed_total_usd: 5000,
+        computed_total_bob: 50000,
+        customs_dollar: 7.2,
+        show_bob: true,
+      }),
+      baseCtx({ resolvedExchangeMode: 'customs' }),
+    )
+    expect(vm.price.primary).toEqual({
+      amountUsd: 5000,
+      label: 'Aduanero',
+      amountBob: 36000,
+    })
   })
 
   it('China con show_bob true en modo "blue" o "unified" (los únicos válidos ahí desde que el default es por origen): la tarjeta muestra Bs', () => {

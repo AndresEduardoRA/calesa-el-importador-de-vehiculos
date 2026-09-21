@@ -14,6 +14,7 @@ import { fmtUsd, relativeTime } from '@/lib/utils'
 import {
   FALLBACK_QUOTE_EXCHANGE_LABELS,
   rateForMode,
+  usdEquivalentAtRate,
 } from '@/features/configuracion/lib/quote-settings'
 import type {
   ExchangeMode,
@@ -170,6 +171,10 @@ export function CotizacionesTab({
                           {
                             official: quote.computed_total_usd,
                             parallel: quote.computed_total_usd_blue,
+                            customs: usdEquivalentAtRate(
+                              quote.computed_total_bob ?? 0,
+                              quote.customs_dollar,
+                            ),
                           },
                           FALLBACK_QUOTE_EXCHANGE_LABELS,
                         ).rate ?? 0,

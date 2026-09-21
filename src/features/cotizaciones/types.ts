@@ -98,6 +98,7 @@ export type QuoteWithLinks = Omit<
     | 'special_usa_account'
     | 'blue_dollar'
     | 'official_dollar'
+    | 'customs_dollar'
     | 'fees_percent'
     | 'transfer_percent'
     | 'computed_fees'

@@ -39,8 +39,8 @@ describe('card-template-golden: QuoteCard(SEED, context) no cambió sin querer',
   })
 
   it('fija la cantidad de fixtures — que nadie borre un caso sin darse cuenta', () => {
-    expect(fixtures.length).toBe(61)
-    expect(Object.keys(golden).length).toBe(61)
+    expect(fixtures.length).toBe(73)
+    expect(Object.keys(golden).length).toBe(73)
   })
 
   it('china: "primer grupo vacío" difiere a propósito del resto (docs/plantillas-cotizacion.md §3.3)', () => {
@@ -63,6 +63,7 @@ describe('card-template-golden: QuoteCard(SEED, context) no cambió sin querer',
             title: 'MOTO ELECTRICA XYZ',
             asesor: 'Diego Blanco',
             snapshot,
+            customsDollar: 7.2,
           }),
         ),
       }),

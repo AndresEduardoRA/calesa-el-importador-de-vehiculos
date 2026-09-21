@@ -19,17 +19,19 @@ export function FormulaExchangeLegend({
   computed,
   exchangeMode,
   specialAccountEnabled,
+  customsDollar,
 }: {
   source: 'usa' | 'china'
   computed: QuoteComputed
   exchangeMode: ExchangeMode
   specialAccountEnabled?: boolean
+  customsDollar: number
 }) {
-  // China tiene lectura válida en los cuatro modos. `EXCHANGE_MODES_BY_SOURCE`
+  // China tiene lectura válida en los cinco modos. `EXCHANGE_MODES_BY_SOURCE`
   // es la misma fuente que arma el segmentado real (`quote-config-header.tsx`),
   // así que esta lista y los botones de arriba nunca pueden mostrar conjuntos
   // distintos — hoy es un no-op para los dos orígenes (ambos ofrecen los
-  // cuatro), pero se deja explícito por si algún día alguno vuelve a tener
+  // cinco), pero se deja explícito por si algún día alguno vuelve a tener
   // menos.
   const validModes = new Set<ExchangeMode>(EXCHANGE_MODES_BY_SOURCE[source])
 
@@ -51,7 +53,7 @@ export function FormulaExchangeLegend({
         </p>
       )}
       <ul className="space-y-1.5">
-        {describeExchangeModes(computed)
+        {describeExchangeModes(computed, customsDollar)
           .filter((m) => validModes.has(m.mode))
           .map((m) => (
             <li
@@ -91,20 +93,21 @@ export function FormulaExchangeLegend({
             <span className="font-semibold">
               Lo que NO cambia (con un OJO):
             </span>{' '}
-            entre <em>Oficial</em>, <em>Paralelo</em> y <em>Ambos</em> el total
-            en bolivianos es el mismo — {fmtBob(computed.computed_total_bob)}.{' '}
-            <em>Unificado</em> es la excepción real, no sólo de presentación: en
-            el cotizador de verdad coacciona el dólar oficial al paralelo antes
-            de que llegue al motor (ver use-china-quote.ts), así que ESE número
-            sí cambia frente a los otros tres para los mismos montos en dólares.
-            Este sandbox no recalcula al cambiar de botón (por eso el de acá
-            arriba no se mueve): es sólo una demostración de qué línea se
-            muestra, no una simulación de la coacción real.
+            entre <em>Oficial</em>, <em>Paralelo</em>, <em>Ambos</em> y{' '}
+            <em>Aduanero</em> el total en bolivianos es el mismo —{' '}
+            {fmtBob(computed.computed_total_bob)}. <em>Unificado</em> es la
+            excepción real, no sólo de presentación: en el cotizador de verdad
+            coacciona el dólar oficial al paralelo antes de que llegue al motor
+            (ver use-china-quote.ts), así que ESE número sí cambia frente a los
+            otros cuatro para los mismos montos en dólares. Este sandbox no
+            recalcula al cambiar de botón (por eso el de acá arriba no se
+            mueve): es sólo una demostración de qué línea se muestra, no una
+            simulación de la coacción real.
           </>
         ) : (
           <>
             <span className="font-semibold">Lo que NO cambia:</span> el total en
-            bolivianos que se guarda en la cotización es el mismo en los cuatro
+            bolivianos que se guarda en la cotización es el mismo en los cinco
             modos — {fmtBob(computed.computed_total_bob)}. El modo sólo decide
             qué línea en dólares se muestra en pantalla; ningún motor lo mira, y
             cambiar de modo no recalcula nada.

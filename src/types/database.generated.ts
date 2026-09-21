@@ -33,6 +33,7 @@ export type Database = {
           quote_china_land_transport: number
           quote_china_logistics_commission: number
           quote_commission: number
+          quote_customs_dollar: number
           quote_documentation: number
           quote_exchange_mode_china: string
           quote_exchange_mode_office: string
@@ -93,6 +94,7 @@ export type Database = {
           quote_china_land_transport?: number
           quote_china_logistics_commission?: number
           quote_commission?: number
+          quote_customs_dollar?: number
           quote_documentation?: number
           quote_exchange_mode_china?: string
           quote_exchange_mode_office?: string
@@ -153,6 +155,7 @@ export type Database = {
           quote_china_land_transport?: number
           quote_china_logistics_commission?: number
           quote_commission?: number
+          quote_customs_dollar?: number
           quote_documentation?: number
           quote_exchange_mode_china?: string
           quote_exchange_mode_office?: string
@@ -3516,6 +3519,7 @@ export type Database = {
           crane: number
           created_at: string
           created_by: string
+          customs_dollar: number
           deleted_at: string | null
           deleted_by: string | null
           discount_usd: number | null
@@ -3581,6 +3585,7 @@ export type Database = {
           crane?: number
           created_at?: string
           created_by: string
+          customs_dollar?: number
           deleted_at?: string | null
           deleted_by?: string | null
           discount_usd?: number | null
@@ -3646,6 +3651,7 @@ export type Database = {
           crane?: number
           created_at?: string
           created_by?: string
+          customs_dollar?: number
           deleted_at?: string | null
           deleted_by?: string | null
           discount_usd?: number | null

@@ -18,7 +18,7 @@ const QUOTE_BASE_COLUMNS = [
   'id, created_at, created_by',
   'auction, fob_or_msrp, crane, transport, commission, documentation',
   'discount_usd',
-  'blue_dollar, official_dollar, unified_dollar, fees_percent, transfer_percent',
+  'blue_dollar, official_dollar, customs_dollar, unified_dollar, fees_percent, transfer_percent',
   'computed_fees, computed_transfer_usa, computed_cif',
   'computed_tax_ga, computed_tax_iva, computed_tax_ice, computed_tax_total',
   'computed_policy, computed_total_usd, computed_total_bob, computed_total_usd_blue, computed_total_unified',
