@@ -57,6 +57,7 @@ cotizaciones/
 │   ├── quote-default-modal.tsx       #   editor del valor por defecto global de una celda
 │   ├── quote-mode-default-modal.tsx  #   ⚙ del wizard: modo de cambio / show_bob por defecto, SOLO del origen abierto
 │   ├── quote-display-defaults-card.tsx  # los tres juntos (usa/china/office), en /configuracion/cotizacion
+│   ├── quote-gasoline-dp-defaults-card.tsx # sólo FACTOR DP GASOLINA USA/China; visible a admin sin exponer la fórmula
 │   ├── transport-rates-table.tsx · transport-route-meta.tsx  # tabla de tarifas editable (USA + China)
 │   ├── depreciation-modal.tsx        #   modal del wizard (disparador junto a las pills «Factor DP»): tabs usa/usa_moto o solo china
 │   ├── depreciation-table-editor.tsx  #   tablas reusadas por el modal, filtradas por el prop `scopes`

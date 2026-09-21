@@ -5497,3 +5497,24 @@ El nombre visible usa la columna `quote_label_customs` preparada en la
 migración anterior y se resuelve al renderizar, igual que los otros nombres.
 Los PDFs e imágenes ya exportados no cambian; una reexportación usa la tasa
 congelada y el nombre vigente.
+
+## 2026-09-20 — FACTOR DP GASOLINA refina el límite de visibilidad de fórmulas para admin
+
+La decisión del 2026-09-15 se mantiene: un admin —y un dueño bajo perspectiva
+admin/asesor— no ve `FormulasAdmin`, la fórmula armada ni su historial de
+versiones. El límite se precisa así: lo restringido es la **fórmula como
+conjunto y su historial**, no cualquier parámetro aislado que el admin ya puede
+editar desde el ⚙ del cotizador.
+
+Por eso `/configuracion/cotizacion` muestra a admin y owner una tarjeta hermana
+con sólo dos valores publicados de `quote_gasoline_dp_factor`: USA y China.
+No hay valor de Oficina, badge de versión, precedentes, vecinos de fórmula ni
+historial. El servidor consulta las publicadas pero reduce el resultado a
+`{ usa, china }` antes de devolverlo a la página; el objeto `params` completo
+nunca llega al Client Component reducido.
+
+Guardar usa `updateQuoteSetting`, el mismo camino ya autorizado del XCell:
+publica la versión siguiente del origen elegido con nota automática y conserva
+la validación optimista/RPC existente. El copy deja claro que son defaults de
+cotizaciones nuevas y que una cotización individual puede sobrescribir el
+factor. No se agrega una clave RBAC ni se relaja `canSeeQuoteFormulas()`.

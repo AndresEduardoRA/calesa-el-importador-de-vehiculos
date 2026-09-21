@@ -5,6 +5,10 @@ import { getPerspective } from '@/lib/layout/perspective'
  * ¿Puede quien mira ver las fórmulas de cotización armadas (la grilla de
  * celdas y el historial de versiones por origen)?
  *
+ * No gobierna parámetros aislados que tengan una superficie explícita y
+ * acotada, como FACTOR DP GASOLINA en `/configuracion/cotizacion`: esa tarjeta
+ * recibe sólo dos números y reutiliza el permiso de escritura del ⚙.
+ *
  * **No es una clave de RBAC — a propósito.** El admin sigue pudiendo
  * *escribir* fórmula: cada ⚙ del cotizador (impuestos, costos, póliza) sigue
  * publicando una versión nueva al tocar una celda, sin pasar por acá ni por

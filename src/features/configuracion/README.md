@@ -9,7 +9,7 @@ grilla de tarjetas — cada sección grande vive en su propia ruta:
 | Ruta                        | Qué                                                                                     | Gate                                            |
 | --------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `/configuracion`            | Hub: datos del negocio, acceso, caducidad del "visto", y la grilla de tarjetas de abajo | `requireRole('admin', 'owner')`                 |
-| `/configuracion/cotizacion` | Fórmulas de cotización versionadas por origen (USA/China/Oficina)                       | `requireRole('admin', 'owner')`                 |
+| `/configuracion/cotizacion` | Defaults acotados; fórmula e historial completos sólo para dueño efectivo               | `requireRole('admin', 'owner')`                 |
 | `/configuracion/flujos`     | El camino del vehículo: fases, transiciones y requisitos documentales                   | `logistics.state_config.write` (admin: lectura) |
 | `/configuracion/roles`      | CRUD de roles + matriz rol × permiso del RBAC                                           | `getEffectivePermissions()` → `rbac.role.read`  |
 | `/configuracion/equipo`     | Listado del equipo, roles asignados, bloqueo, reasignación de asesores                  | `requireRole('admin', 'owner')`                 |
@@ -30,7 +30,7 @@ ya era idéntica a la de `flujos`/`roles`, así que se plegó acá en vez de
 mantener una feature aparte. `/usuarios` redirige (308 permanente, en
 `next.config.ts`) a `/configuracion/equipo`.
 
-**La configuración del cotizador (valores por defecto) no vive aquí.** Las
+**La configuración completa del cotizador no vive aquí.** Las
 constantes de `app_settings` (impuestos, costos, tipo de cambio), las tablas
 de ayuda (`tax_vehicle_types`, `tax_ice_brackets`,
 `transport_routes`/`transport_rates`) y los factores de depreciación
@@ -39,7 +39,10 @@ la celda o el modal de ayuda de cada valor, incluida la depreciación
 (`DepreciationModal`, ruta propia hasta el 2026-09-01: a diferencia de roles
 no necesitaba un gate server-side antes del render, alcanza con esconder el
 disparador tras `canEdit`). Esta feature sigue siendo dueña de las
-**actions** que las escriben; el consumidor es `cotizaciones`.
+**actions** que las escriben; el consumidor es `cotizaciones`. La excepción
+deliberada es una tarjeta acotada de `FACTOR DP GASOLINA` en
+`/configuracion/cotizacion`: muestra sólo los dos defaults publicados (USA y
+China), no la fórmula armada ni su historial.
 
 **Fórmulas de cotización sí vive acá, aunque su dueña es `cotizaciones`.**
 `/configuracion/cotizacion` es la UI completa de historial/borrador/
@@ -64,6 +67,7 @@ configuracion/
 │   ├── quote-settings.ts           # allowlist QUOTE_SETTING_TYPES + validateQuoteSetting
 │   ├── quote-formula.ts            # qué clave va a la versión de qué origen (5 conjuntos + guarda de exhaustividad), tipos de params, QuoteRates
 │   ├── quote-formula-rows.ts       # bandas/filas/precedentes en el orden real de cálculo (CIF → impuestos → póliza → lado origen) — consumida por la grilla de cotizaciones, con su propio test de cobertura
+│   ├── gasoline-dp-defaults.ts      # reduce params publicados a sólo {usa, china}; evita serializar la fórmula en la vista admin
 │   ├── flow-model.ts               # modelo de la pantalla de flujos: cadena/salidas/jubiladas, requisitos resueltos, franja «Revisar» — puro, con tests
 │   ├── state-reorder.ts            # el arrastre de fases en puro: permuta los sort_order ya ocupados + el «esperado» de la lista — con tests y sql-parity contra la RPC
 │   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
@@ -91,7 +95,7 @@ configuracion/
 ├── queries/
 │   ├── config-hub.ts               # getConfigHubData: settings para el hub
 │   ├── config-hub-metadata.ts      # getConfigHubMetadata: conteos reales de las tarjetas, sólo los que hacen falta según isOwner/canReadRoles
-│   ├── cotizacion-config.ts        # getCotizacionConfigData: settings + historial de fórmula de los 3 orígenes
+│   ├── cotizacion-config.ts        # settings + factor DP acotado; historial de fórmula sólo cuando canSeeQuoteFormulas
 │   ├── flujos.ts                   # getFlujosData: estados + transiciones + requisitos + tipos de documento + conteos + duraciones
 │   ├── flujos-audit.ts             # getFlujosAudit: las 10 acciones de configuración del flujo, desde audit_logs
 │   ├── state-config-permissions.ts # canConfigStates + el gate de las server actions
@@ -210,9 +214,11 @@ Cada control rápido llama su action, si hay error lo muestra inline, si no
 `router.refresh()` — mismo patrón en las tres, sin optimismo.
 
 **`/configuracion/cotizacion`** hace su propio `requireRole('admin',
-'owner')`, llama `getCotizacionConfigData()` (settings + historial de los 3
-orígenes) y monta `FormulasAdmin` (de `cotizaciones`) con las tres actions de
-`formula-actions.ts`. Éstas revalidan `/configuracion/cotizacion` +
+'owner')` y llama `getCotizacionConfigData()`. La query siempre reduce las
+publicadas a los dos números de FACTOR DP GASOLINA; sólo trae el historial de
+los 3 orígenes cuando `canSeeQuoteFormulas()` permite montar `FormulasAdmin`
+(de `cotizaciones`) con las tres actions de `formula-actions.ts`. Éstas
+revalidan `/configuracion/cotizacion` +
 `/configuracion` (el hub muestra la versión publicada como metadato) +
 `/cotizaciones/nuevo`.
 
