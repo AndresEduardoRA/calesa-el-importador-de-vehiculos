@@ -2,11 +2,12 @@
 
 import { useState } from 'react'
 import {
-  Archive,
   ArrowDownLeft,
   ArrowUpRight,
+  BellRing,
   Car,
   ChevronDown,
+  GitBranch,
   Globe,
   Lock,
   MousePointerClick,
@@ -27,10 +28,7 @@ import {
   type FlowStateVM,
   type FlowRequirement,
 } from '@/features/configuracion/lib/flow-model'
-import type {
-  UpdateStatePatch,
-  UpdateStateClientVisibilityPatch,
-} from './flujos-screen'
+import type { UpdateStatePatch } from './flujos-screen'
 import { StateRequirementsSection } from './state-requirements-section'
 import type { DocumentType } from '@/types/database'
 
@@ -41,10 +39,11 @@ export function FlowInspector({
   canWrite,
   busy,
   showUsa,
+  staleDefaultDays,
   onClear,
   onUpdate,
-  onUpdateClientVisibility,
-  onUpdatePublicListing,
+  onSetActive,
+  onSetLogisticsPhase,
   onAddTransition,
   onRemoveTransition,
   onDeleteState,
@@ -58,6 +57,8 @@ export function FlowInspector({
   documentTypes: DocumentType[]
   canWrite: boolean
   busy: boolean
+  /** Umbral global que se aplica cuando la fase no tiene uno propio. */
+  staleDefaultDays: number
   /**
    * `web_settings.show_usa`. Marcar una fase como vitrina con el interruptor
    * global apagado no hace nada visible, y eso hay que decirlo acá — es el
@@ -66,11 +67,8 @@ export function FlowInspector({
   showUsa: boolean
   onClear: () => void
   onUpdate: (id: string, patch: UpdateStatePatch) => void
-  onUpdateClientVisibility: (
-    id: string,
-    patch: UpdateStateClientVisibilityPatch,
-  ) => void
-  onUpdatePublicListing: (id: string, isPublicListing: boolean) => void
+  onSetActive: (vm: FlowStateVM, isActive: boolean) => void
+  onSetLogisticsPhase: (vm: FlowStateVM, isLogisticsPhase: boolean) => void
   onAddTransition: (fromId: string, toId: string) => void
   onRemoveTransition: (id: string) => void
   onDeleteState: (vm: FlowStateVM) => void
@@ -182,6 +180,20 @@ export function FlowInspector({
               className="input mb-2.5"
               aria-label="Nombre de la fase"
             />
+            <textarea
+              key={`${state.id}-description-${state.updated_at}`}
+              defaultValue={state.description ?? ''}
+              onBlur={(e) => {
+                const value = e.target.value.trim()
+                if (value !== (state.description ?? '')) {
+                  onUpdate(state.id, { description: value || null })
+                }
+              }}
+              placeholder="Qué ocurre en esta fase (opcional)"
+              rows={3}
+              className="textarea mb-2.5"
+              aria-label="Descripción interna de la fase"
+            />
             <ColorPicker
               value={state.color}
               onChange={(color) => {
@@ -200,9 +212,42 @@ export function FlowInspector({
               size="sm"
               showTitles={false}
             />
+            <details className="group mt-2.5">
+              <summary className="flex cursor-pointer list-none items-center gap-1 text-[11.5px] font-medium text-(--color-ink-soft) select-none">
+                <ChevronDown
+                  size={12}
+                  className="transition-transform group-open:rotate-180"
+                />
+                Avanzado: identificador de icono
+              </summary>
+              <div className="mt-2 pl-4">
+                <input
+                  key={`${state.id}-icon-${state.updated_at}`}
+                  defaultValue={state.icon ?? ''}
+                  onBlur={(e) => {
+                    const value = e.target.value.trim()
+                    if (value !== (state.icon ?? '')) {
+                      onUpdate(state.id, { icon: value || null })
+                    }
+                  }}
+                  placeholder="Ej. ship, truck, anchor"
+                  className="input"
+                  aria-label="Identificador de icono de la fase"
+                />
+                <p className="m-0 mt-1.5 text-[11px] leading-relaxed text-(--color-ink-faint)">
+                  Es un identificador técnico reservado para vistas que usen
+                  iconos; si queda vacío, la fase sigue funcionando igual.
+                </p>
+              </div>
+            </details>
           </>
         ) : (
-          <p className="m-0 text-[13.5px] text-(--color-ink)">{state.name}</p>
+          <div>
+            <p className="m-0 text-[13.5px] text-(--color-ink)">{state.name}</p>
+            <p className="m-0 mt-1 text-[12px] leading-relaxed text-(--color-ink-faint)">
+              {state.description ?? 'Sin descripción interna.'}
+            </p>
+          </div>
         )}
         <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
           El color es sólo para reconocer la fase de un vistazo. Nunca es el
@@ -273,6 +318,67 @@ export function FlowInspector({
             </div>
           </details>
         )}
+        <div className="mt-3 grid gap-2 rounded-xl border border-(--color-line) bg-(--color-paper-soft) p-3">
+          {canWrite ? (
+            <>
+              <label className="flex items-start gap-2 text-[12.5px] text-(--color-ink)">
+                <input
+                  type="checkbox"
+                  checked={state.is_initial}
+                  disabled={busy}
+                  onChange={(e) =>
+                    onUpdate(state.id, { is_initial: e.target.checked })
+                  }
+                />
+                <span>
+                  <strong>Estado inicial</strong>
+                  <span className="mt-0.5 block text-[11px] leading-relaxed font-normal text-(--color-ink-faint)">
+                    Se ofrece cuando un vehículo todavía no tiene estado.
+                  </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-[12.5px] text-(--color-ink)">
+                <input
+                  type="checkbox"
+                  checked={state.is_final}
+                  disabled={busy}
+                  onChange={(e) =>
+                    onUpdate(state.id, { is_final: e.target.checked })
+                  }
+                />
+                <span>
+                  <strong>Estado final</strong>
+                  <span className="mt-0.5 block text-[11px] leading-relaxed font-normal text-(--color-ink-faint)">
+                    Sale de la cadena activa y se muestra como una salida.
+                  </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-[12.5px] text-(--color-ink)">
+                <input
+                  type="checkbox"
+                  checked={state.is_active}
+                  disabled={busy}
+                  onChange={(e) => onSetActive(vm, e.target.checked)}
+                />
+                <span>
+                  <strong>Fase activa</strong>
+                  <span className="mt-0.5 block text-[11px] leading-relaxed font-normal text-(--color-ink-faint)">
+                    Una fase jubilada conserva su historial, pero no puede ser
+                    un destino nuevo.
+                  </span>
+                </span>
+              </label>
+            </>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {state.is_initial && <span className="badge">Inicial</span>}
+              {state.is_final && <span className="badge">Final</span>}
+              <span className="badge">
+                {state.is_active ? 'Activa' : 'Jubilada'}
+              </span>
+            </div>
+          )}
+        </div>
       </section>
 
       <StateRequirementsSection
@@ -397,13 +503,75 @@ export function FlowInspector({
       </section>
 
       <section className="border-t border-(--color-line) px-4 py-3.5">
-        <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
-          Cuándo avisar que está trabado
+        <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+          <GitBranch size={11} /> Participación en logística
+        </h3>
+        {canWrite ? (
+          <label className="flex items-start gap-2 text-[13px] text-(--color-ink)">
+            <input
+              type="checkbox"
+              checked={state.is_logistics_phase}
+              disabled={busy}
+              onChange={(e) => onSetLogisticsPhase(vm, e.target.checked)}
+            />
+            <span>
+              <strong>Es fase de logística</strong>
+              <span className="mt-0.5 block text-[11.5px] leading-relaxed font-normal text-(--color-ink-faint)">
+                Aparece en La cadena, Medición y los filtros cuando además está
+                activa y no es final.
+              </span>
+            </span>
+          </label>
+        ) : (
+          <span
+            className={cn(
+              'badge !text-[10.5px]',
+              state.is_logistics_phase ? 'badge-copper' : '',
+            )}
+          >
+            {state.is_logistics_phase
+              ? 'Es fase de logística'
+              : 'No es fase de logística'}
+          </span>
+        )}
+        {!state.is_logistics_phase && vm.vehicles > 0 && (
+          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
+            Hay {vm.vehicles} vehículo{vm.vehicles === 1 ? '' : 's'} acá, pero
+            esta fase no participa en las pantallas de logística.
+          </p>
+        )}
+      </section>
+
+      <section className="border-t border-(--color-line) px-4 py-3.5">
+        <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+          <BellRing size={11} /> Alerta por demora
         </h3>
         <div className="flex items-center gap-2.5">
-          <span className="rounded-lg border border-(--color-line) bg-(--color-surface) px-3 py-1.5 font-mono text-[13px] text-(--color-ink)">
-            {vm.staleDays}
-          </span>
+          {canWrite ? (
+            <input
+              key={`${state.id}-stale-${state.updated_at}`}
+              type="number"
+              min={0}
+              defaultValue={state.stale_after_days ?? ''}
+              placeholder={String(staleDefaultDays)}
+              onBlur={(e) => {
+                const raw = e.target.value.trim()
+                const value = raw === '' ? null : Number(raw)
+                if (
+                  (value === null || (Number.isInteger(value) && value >= 0)) &&
+                  value !== state.stale_after_days
+                ) {
+                  onUpdate(state.id, { stale_after_days: value })
+                }
+              }}
+              className="input w-[88px] text-center font-mono"
+              aria-label="Días antes de alertar por demora"
+            />
+          ) : (
+            <span className="rounded-lg border border-(--color-line) bg-(--color-surface) px-3 py-1.5 font-mono text-[13px] text-(--color-ink)">
+              {vm.staleDays}
+            </span>
+          )}
           <span className="text-[12.5px] text-(--color-ink-soft)">
             días en la fase
           </span>
@@ -415,77 +583,50 @@ export function FlowInspector({
           )}
         </div>
         <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-          {vm.staleInherited
-            ? 'Usa el default de configuración: esta fase no define el suyo.'
-            : 'Umbral propio de esta fase.'}{' '}
+          Dejá el campo vacío para heredar {staleDefaultDays} días; escribí 0
+          para no generar alertas en esta fase.{' '}
           {vm.avgDays != null
             ? `El promedio real acá es ${vm.avgDays} días.`
             : 'Todavía no hay estadías cerradas para calcular el promedio real.'}
         </p>
+        {!state.is_logistics_phase && (
+          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+            Este umbral sólo tiene efecto cuando «Es fase de logística» está
+            marcado y la fase está activa y no es final.
+          </p>
+        )}
       </section>
 
       <section className="border-t border-(--color-line) px-4 py-3.5">
         <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
-          Fuera del tablero
+          Quién puede mover un vehículo hasta acá
         </h3>
-        <div className="mb-2 flex items-center gap-2">
-          <span
-            className={cn(
-              'badge !text-[10.5px]',
-              state.is_logistics_phase ? 'badge-copper' : '',
-            )}
-          >
-            {state.is_logistics_phase
-              ? 'Es una fase de logística'
-              : 'No es fase de logística'}
-          </span>
-          {!state.is_active && (
-            <span className="badge !text-[10.5px]">
-              <Archive size={11} /> Jubilada
-            </span>
-          )}
-        </div>
-        <p className="m-0 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-          {state.is_logistics_phase
-            ? 'Aparece en el tablero y en Medición.'
-            : 'No aparece en el tablero ni en Medición; los vehículos que estén acá quedan invisibles para logística.'}
+        <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+          Dueño y admin siempre pueden. Esta opción se usa cuando la transición
+          de entrada no define una regla más específica.
         </p>
-        <div className="mt-2.5 rounded-xl border border-(--color-line) bg-(--color-paper-soft) px-3 py-2.5">
-          {deleteBlockers.length > 0 ? (
-            <>
-              <p className="m-0 mb-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-(--color-ink)">
-                <Lock
-                  size={13}
-                  className="flex-none text-(--color-ink-faint)"
-                />
-                No se puede borrar
-              </p>
-              <ul className="m-0 mb-2.5 list-disc pl-5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-                {deleteBlockers.map((b) => (
-                  <li key={b.key}>{b.label}</li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-              No tiene vehículos, historial ni autoclasificación de subasta
-              asociados: se puede borrar de verdad.
-            </p>
-          )}
-          {canWrite && (deleteBlockers.length === 0 || state.is_active) && (
-            <button
-              type="button"
+        {canWrite ? (
+          <label className="flex items-center gap-2 text-[13px] text-(--color-ink)">
+            <input
+              type="checkbox"
+              checked={state.allowed_roles.includes('advisor')}
               disabled={busy}
-              onClick={() => onDeleteState(vm)}
-              className="btn btn-ghost btn-sm text-(--color-rust-ink)"
-            >
-              <Trash2 size={13} />
-              {deleteBlockers.length > 0
-                ? 'Jubilar en su lugar'
-                : 'Borrar fase'}
-            </button>
-          )}
-        </div>
+              onChange={(e) => {
+                const roles = e.target.checked
+                  ? [...new Set([...state.allowed_roles, 'advisor' as const])]
+                  : state.allowed_roles.filter((role) => role !== 'advisor')
+                onUpdate(state.id, { allowed_roles: roles })
+              }}
+            />
+            Los asesores también pueden
+          </label>
+        ) : (
+          <p className="m-0 text-[13px] text-(--color-ink)">
+            {state.allowed_roles.includes('advisor')
+              ? 'Los asesores también pueden'
+              : 'Sólo dueño y admin'}
+          </p>
+        )}
       </section>
 
       <section className="border-t border-(--color-line) px-4 py-3.5">
@@ -506,7 +647,9 @@ export function FlowInspector({
               checked={state.is_public_listing}
               disabled={busy}
               onChange={(e) =>
-                onUpdatePublicListing(state.id, e.target.checked)
+                onUpdate(state.id, {
+                  is_public_listing: e.target.checked,
+                })
               }
             />
             Fase vitrina
@@ -553,8 +696,9 @@ export function FlowInspector({
               <input
                 type="checkbox"
                 checked={state.is_client_visible}
+                disabled={busy}
                 onChange={(e) =>
-                  onUpdateClientVisibility(state.id, {
+                  onUpdate(state.id, {
                     is_client_visible: e.target.checked,
                   })
                 }
@@ -567,7 +711,7 @@ export function FlowInspector({
               onBlur={(e) => {
                 const value = e.target.value.trim()
                 if (value !== (state.client_label ?? '')) {
-                  onUpdateClientVisibility(state.id, {
+                  onUpdate(state.id, {
                     client_label: value || null,
                   })
                 }
@@ -582,7 +726,7 @@ export function FlowInspector({
               onBlur={(e) => {
                 const value = e.target.value.trim()
                 if (value !== (state.client_description ?? '')) {
-                  onUpdateClientVisibility(state.id, {
+                  onUpdate(state.id, {
                     client_description: value || null,
                   })
                 }
@@ -600,6 +744,48 @@ export function FlowInspector({
               : 'No visible para el cliente'}
           </p>
         )}
+      </section>
+
+      <section className="border-t border-(--color-line) px-4 py-3.5">
+        <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+          Eliminar fase
+        </h3>
+        <div className="rounded-xl border border-(--color-line) bg-(--color-paper-soft) px-3 py-2.5">
+          {deleteBlockers.length > 0 ? (
+            <>
+              <p className="m-0 mb-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-(--color-ink)">
+                <Lock
+                  size={13}
+                  className="flex-none text-(--color-ink-faint)"
+                />
+                No se puede borrar
+              </p>
+              <ul className="m-0 mb-2.5 list-disc pl-5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+                {deleteBlockers.map((b) => (
+                  <li key={b.key}>{b.label}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+              No tiene vehículos, historial ni autoclasificación de subasta
+              asociados: se puede borrar de verdad.
+            </p>
+          )}
+          {canWrite && (deleteBlockers.length === 0 || state.is_active) && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onDeleteState(vm)}
+              className="btn btn-ghost btn-sm text-(--color-rust-ink)"
+            >
+              <Trash2 size={13} />
+              {deleteBlockers.length > 0
+                ? 'Jubilar en su lugar'
+                : 'Borrar fase'}
+            </button>
+          )}
+        </div>
       </section>
     </div>
   )

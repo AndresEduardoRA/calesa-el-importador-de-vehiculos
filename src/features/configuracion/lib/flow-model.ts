@@ -383,6 +383,17 @@ export interface DocumentTypeUsage {
   blockingPhaseCount: number
   /** `vehicle_documents` no borrados que lo usan. */
   documentCount: number
+  /** Todas las filas, incluso las ocultas por RLS; cero permite borrar. */
+  documentReferenceCount: number
+}
+
+/**
+ * El mismo predicado que reafirma `delete_document_type`: ningún requisito y
+ * ninguna fila documental histórica. `documentCount` no alcanza porque RLS
+ * omite borrados suaves y documentos de vehículos en papelera.
+ */
+export function canDeleteDocumentType(doc: DocumentTypeUsage): boolean {
+  return doc.phaseCount === 0 && doc.documentReferenceCount === 0
 }
 
 /**
@@ -404,6 +415,7 @@ export function buildDocumentTypeCatalog(
   documentTypes: DocumentType[],
   requirements: VehicleStateRequirement[],
   documentUsageCounts: Record<string, number>,
+  documentReferenceCounts: Record<string, number> = documentUsageCounts,
 ): DocumentTypeUsage[] {
   const phaseCounts = new Map<string, number>()
   const blockingCounts = new Map<string, number>()
@@ -434,6 +446,7 @@ export function buildDocumentTypeCatalog(
       phaseCount: phaseCounts.get(d.id) ?? 0,
       blockingPhaseCount: blockingCounts.get(d.id) ?? 0,
       documentCount: documentUsageCounts[d.id] ?? 0,
+      documentReferenceCount: documentReferenceCounts[d.id] ?? 0,
     }))
 }
 

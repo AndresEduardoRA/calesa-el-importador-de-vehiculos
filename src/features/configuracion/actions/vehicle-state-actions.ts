@@ -3,12 +3,13 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { denyUnlessCanConfigStates } from '@/features/configuracion/queries/state-config-permissions'
+import type { Json, UserRole } from '@/types/database'
 import { num, s } from './form-helpers'
 
 /**
  * Escrituras de la pantalla `/configuracion/flujos`.
  *
- * **Las cinco pasan por RPC, no por PostgREST.** No es preferencia de estilo:
+ * **Todas pasan por RPC, no por PostgREST.** No es preferencia de estilo:
  * la policy `"audit_logs: nadie inserta directo"` (`WITH CHECK (false)`)
  * rechaza cualquier `insert` del rol `authenticated`, que es con el que corre
  * una server action. Auditar desde acá es imposible, así que la mutación y su
@@ -23,9 +24,10 @@ import { num, s } from './form-helpers'
  * viven en la BD y se aplican igual si alguien llama la RPC por fuera de
  * esta UI.
  *
- * Ver `supabase/migrations/20260907140001_config_vehicle_state_rpcs.sql` y
+ * Ver `supabase/migrations/20260907140001_config_vehicle_state_rpcs.sql`,
  * `20260912110000_admin_vehicle_state_config_write.sql` (admin igualado a
- * owner).
+ * owner) y `20260922110000_customize_vehicle_states_and_delete_document_types.sql`
+ * (patch completo de una fase).
  *
  * **Por qué revalidan `('/', 'layout')` y no sólo su propia ruta.** Un estado
  * de vehículo no es dato de esta pantalla: `vehicle_states` lo leen ~30
@@ -93,26 +95,29 @@ export async function createState(
 }
 
 /**
- * El patch es parcial y **cada campo viaja como parámetro propio**: es la
- * allowlist en runtime que la versión anterior no tenía (mandaba al `.update()`
- * el objeto tal cual venía del cliente, con el tipo como única barrera, que es
- * compile-time). `undefined` → `null` → la RPC lo lee como "no lo toques".
+ * El patch es parcial y viaja como JSON: la action aporta la allowlist en
+ * compile-time y la RPC la repite en runtime. Propiedad ausente significa "no
+ * tocar"; `null` explícito limpia los campos anulables.
  */
 export async function updateState(
   id: string,
   patch: {
     name?: string
+    description?: string | null
     color?: string
+    icon?: string | null
     is_initial?: boolean
     is_final?: boolean
+    allowed_roles?: UserRole[]
     sort_order?: number
-    /**
-     * "Jubilar" (`false`) / reactivar (`true`). Es el único camino de
-     * escritura que `20260912110000` dejó pendiente a propósito para esta
-     * columna; lo estrena `20260917100000_delete_vehicle_state_rpc.sql`, que
-     * lo ofrece como alternativa cuando `deleteState` rechaza el borrado.
-     */
     is_active?: boolean
+    is_logistics_phase?: boolean
+    /** `null` hereda el default; `0` desactiva la alerta para esta fase. */
+    stale_after_days?: number | null
+    is_public_listing?: boolean
+    is_client_visible?: boolean
+    client_label?: string | null
+    client_description?: string | null
   },
   /**
    * `updated_at` que el cliente tenía cuando dibujó el formulario. Si en la
@@ -131,23 +136,14 @@ export async function updateState(
 
   const { error } = await supabase.rpc('update_vehicle_state', {
     p_id: id,
-    // La condición es `!== undefined`, no la verdad del valor: `is_final:
-    // false` y `sort_order: 0` son ediciones reales y tienen que viajar. Un
-    // parámetro omitido cae en el DEFAULT NULL de la RPC, que significa "no lo
-    // toques".
-    ...(patch.name !== undefined ? { p_name: patch.name } : {}),
-    ...(patch.color !== undefined ? { p_color: patch.color } : {}),
-    ...(patch.is_initial !== undefined
-      ? { p_is_initial: patch.is_initial }
-      : {}),
-    ...(patch.is_final !== undefined ? { p_is_final: patch.is_final } : {}),
-    ...(patch.sort_order !== undefined
-      ? { p_sort_order: patch.sort_order }
-      : {}),
+    // JSON conserva la diferencia clave del editor completo: propiedad
+    // ausente = no tocar; propiedad presente con null = limpiar un nullable.
+    // El cast no amplía el input: `patch` ya es la allowlist TypeScript y la
+    // RPC vuelve a aplicar su propia allowlist en runtime.
+    p_patch: patch as Json,
     ...(expectedUpdatedAt !== undefined
       ? { p_expected_updated_at: expectedUpdatedAt }
       : {}),
-    ...(patch.is_active !== undefined ? { p_is_active: patch.is_active } : {}),
   })
   if (error) {
     return { error: error.message }
@@ -203,123 +199,6 @@ export async function reorderStates(
   })
   if (error) {
     return { error: error.message }
-  }
-
-  revalidateFlujos()
-  return { ok: true }
-}
-
-/**
- * A diferencia de `updateState`, esta va **directo a la tabla**, sin pasar
- * por `update_vehicle_state`. No es un descuido: la RPC existe para que la
- * mutación y su fila de `audit_logs` viajen juntas en una transacción
- * `SECURITY DEFINER` (ver comentario de archivo), y estos tres campos no
- * tienen requisito de auditoría — la policy `"vehicle_states: owner CRUD"`
- * (`FOR ALL`, gateada por `has_permission('logistics.state_config.write')`
- * desde `20260912110000_admin_vehicle_state_config_write.sql`; el nombre
- * quedó del gate viejo) ya alcanza para el `UPDATE` completo de la fila.
- * Antes de "corregir" esto a la RPC, extenderla implicaría sumarle
- * parámetros que nadie audita.
- */
-export async function updateStateClientVisibility(
-  id: string,
-  patch: {
-    is_client_visible?: boolean
-    client_label?: string | null
-    client_description?: string | null
-  },
-): Promise<VehicleStateActionResult> {
-  const denied = await denyUnlessCanConfigStates()
-  if (denied) {
-    return { error: denied }
-  }
-
-  const supabase = await createClient()
-
-  // `.select()` + comprobar la fila NO es decorativo: la policy de escritura
-  // es `"vehicle_states: owner CRUD"` (gateada por
-  // `has_permission('logistics.state_config.write')`, hoy owner y admin) y
-  // la de lectura es `USING (true)` — cualquier autenticado puede releer, así
-  // que `!data` acá sólo puede significar que el UPDATE fue rechazado por
-  // RLS, sin filas afectadas y sin error. Sin esto, alguien que pasa
-  // `denyUnlessCanConfigStates()` pero perdió la clave entre medio (o la
-  // regla cambia) vería "Guardado" sin que nada se guardara.
-  const { data, error } = await supabase
-    .from('vehicle_states')
-    .update({
-      ...(patch.is_client_visible !== undefined
-        ? { is_client_visible: patch.is_client_visible }
-        : {}),
-      ...(patch.client_label !== undefined
-        ? { client_label: patch.client_label }
-        : {}),
-      ...(patch.client_description !== undefined
-        ? { client_description: patch.client_description }
-        : {}),
-    })
-    .eq('id', id)
-    .select('id')
-    .maybeSingle()
-  if (error) {
-    return { error: error.message }
-  }
-  if (!data) {
-    return {
-      error:
-        'No se pudo guardar: no tenés permiso para editar la visibilidad de este estado.',
-    }
-  }
-
-  revalidateFlujos()
-  return { ok: true }
-}
-
-/**
- * `vehicle_states.is_public_listing`: qué fases son **vitrina** del sitio
- * público.
- *
- * Mismo reparto que `updateStateClientVisibility`, y por las mismas dos
- * razones: va directo a la tabla (la policy `"vehicle_states: owner CRUD"`,
- * gateada por `has_permission('logistics.state_config.write')`, ya alcanza
- * para el `UPDATE` completo de la fila, y esta columna no tiene requisito de
- * auditoría que obligue a pasar por `update_vehicle_state`), y lleva
- * `.select()` + comprobar la fila porque la lectura es `USING (true)`: un
- * `UPDATE` rechazado por RLS vuelve sin error y sin filas, así que sin este
- * chequeo alguien que perdió la clave entre medio vería «Guardado» sin que
- * nada se hubiera guardado.
- *
- * Es una columna distinta de `is_client_visible` y no hay que confundirlas:
- * aquélla es el **portal del cliente** (una persona con su vehículo, que ya
- * compró); ésta es el **catálogo público** (`web.vehiculos_usa`, cualquier
- * anónimo). Una fase puede ser una y no la otra, y de hecho lo normal es que
- * casi ninguna sea vitrina: sólo las fases en las que un vehículo todavía se
- * puede vender.
- */
-export async function updateStatePublicListing(
-  id: string,
-  isPublicListing: boolean,
-): Promise<VehicleStateActionResult> {
-  const denied = await denyUnlessCanConfigStates()
-  if (denied) {
-    return { error: denied }
-  }
-
-  const supabase = await createClient()
-
-  const { data, error } = await supabase
-    .from('vehicle_states')
-    .update({ is_public_listing: isPublicListing })
-    .eq('id', id)
-    .select('id')
-    .maybeSingle()
-  if (error) {
-    return { error: error.message }
-  }
-  if (!data) {
-    return {
-      error:
-        'No se pudo guardar: no tenés permiso para editar la vitrina de este estado.',
-    }
   }
 
   revalidateFlujos()

@@ -6,8 +6,6 @@ import { FlujosScreen } from '@/features/configuracion/components/flujos'
 import {
   createState,
   updateState,
-  updateStateClientVisibility,
-  updateStatePublicListing,
   addTransition,
   removeTransition,
   deleteState,
@@ -16,6 +14,7 @@ import {
 import {
   addRequirement,
   createDocumentType,
+  deleteDocumentType,
   removeRequirement,
   renameDocumentType,
   setDocumentTypeActive,
@@ -85,8 +84,6 @@ export default async function FlujosPage() {
         actions={{
           onCreate: createState,
           onUpdate: updateState,
-          onUpdateClientVisibility: updateStateClientVisibility,
-          onUpdatePublicListing: updateStatePublicListing,
           onAddTransition: addTransition,
           onRemoveTransition: removeTransition,
           onDelete: deleteState,
@@ -98,6 +95,7 @@ export default async function FlujosPage() {
           onCreateDocumentType: createDocumentType,
           onSetDocumentTypeActive: setDocumentTypeActive,
           onSwapDocumentTypeOrder: swapDocumentTypeOrder,
+          onDeleteDocumentType: deleteDocumentType,
         }}
       />
     </div>

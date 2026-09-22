@@ -7279,6 +7279,7 @@ export type Database = {
         Args: { p_message_id: string }
         Returns: undefined
       }
+      delete_document_type: { Args: { p_id: string }; Returns: undefined }
       delete_event: { Args: { p_event_id: string }; Returns: undefined }
       delete_quote: { Args: { p_quote_id: string }; Returns: undefined }
       delete_quote_comment: {
@@ -7298,6 +7299,13 @@ export type Database = {
       delete_vehicle_state: { Args: { p_id: string }; Returns: undefined }
       f_unaccent: { Args: { '': string }; Returns: string }
       get_analytics: { Args: { p_from?: string; p_to?: string }; Returns: Json }
+      get_document_type_reference_counts: {
+        Args: never
+        Returns: {
+          document_type_id: string
+          reference_count: number
+        }[]
+      }
       get_lead_phone: { Args: { p_lead_id: string }; Returns: string }
       get_lead_phones: { Args: { p_lead_id: string }; Returns: Json }
       get_my_role: {
@@ -7973,16 +7981,7 @@ export type Database = {
         Returns: undefined
       }
       update_vehicle_state: {
-        Args: {
-          p_color?: string
-          p_expected_updated_at?: string
-          p_id: string
-          p_is_active?: boolean
-          p_is_final?: boolean
-          p_is_initial?: boolean
-          p_name?: string
-          p_sort_order?: number
-        }
+        Args: { p_expected_updated_at?: string; p_id: string; p_patch: Json }
         Returns: undefined
       }
       update_visited_ttl: { Args: { p_hours: number }; Returns: undefined }
@@ -8114,6 +8113,7 @@ export type Database = {
         | 'quote_card_template_updated'
         | 'vehicle_restored'
         | 'vehicle_purged'
+        | 'document_type_deleted'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -8374,6 +8374,7 @@ export const Constants = {
         'quote_card_template_updated',
         'vehicle_restored',
         'vehicle_purged',
+        'document_type_deleted',
       ],
       notification_type: [
         'auction_ended',

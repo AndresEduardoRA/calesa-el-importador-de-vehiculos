@@ -50,6 +50,9 @@ export const MANIFEST_FUNCTIONS = [
   // …y su vecina: el arrastre y la edición de una fase tienen que seguir
   // pidiendo la MISMA clave de permiso.
   'update_vehicle_state',
+  // configuracion/lib/document-type-delete.sql-parity.test.ts
+  'delete_document_type',
+  'get_document_type_reference_counts',
 
   // Plantillas de tarjeta de cotización (docs/plantillas-cotizacion.md §10):
   // el control optimista con expected_published_id y el gate admin/owner son

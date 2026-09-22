@@ -84,6 +84,7 @@ function makeData(): FlujosData {
     historyCounts: {},
     autoAssignCounts: {},
     documentUsageCounts: {},
+    documentReferenceCounts: {},
     durations: [],
     staleDefaultDays: 15,
   }
@@ -97,8 +98,6 @@ function makeActions(overrides: Partial<FlujosActions> = {}): FlujosActions {
   return {
     onCreate: noop,
     onUpdate: noop,
-    onUpdateClientVisibility: noop,
-    onUpdatePublicListing: noop,
     onAddTransition: noop,
     onRemoveTransition: noop,
     onDelete: noop,
@@ -110,6 +109,7 @@ function makeActions(overrides: Partial<FlujosActions> = {}): FlujosActions {
     onCreateDocumentType: noop,
     onSetDocumentTypeActive: noop,
     onSwapDocumentTypeOrder: noop,
+    onDeleteDocumentType: noop,
     ...overrides,
   }
 }

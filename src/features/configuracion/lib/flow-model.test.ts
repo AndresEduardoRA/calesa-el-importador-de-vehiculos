@@ -3,6 +3,7 @@ import {
   applyOrderOverride,
   buildDocumentTypeCatalog,
   buildFlowModel,
+  canDeleteDocumentType,
   flowDisplayOrder,
   formatRequirements,
   stateDeletionBlockers,
@@ -239,6 +240,18 @@ describe('buildDocumentTypeCatalog: el catálogo entero, no sólo lo que una fas
       d1: 7,
     })
     expect(catalog[0]?.documentCount).toBe(7)
+    expect(catalog[0]?.documentReferenceCount).toBe(7)
+  })
+
+  it('separa documentos vivos de referencias históricas borradas suavemente', () => {
+    const catalog = buildDocumentTypeCatalog(
+      [makeDocType('d1', 'DUI')],
+      [],
+      { d1: 2 },
+      { d1: 5 },
+    )
+    expect(catalog[0]?.documentCount).toBe(2)
+    expect(catalog[0]?.documentReferenceCount).toBe(5)
   })
 
   it('ordena por sort_order y desempata por nombre', () => {
@@ -261,6 +274,31 @@ describe('buildDocumentTypeCatalog: el catálogo entero, no sólo lo que una fas
       {},
     )
     expect(catalog[0]?.isActive).toBe(false)
+  })
+
+  it('sólo permite borrar cuando no hay fases ni documentos históricos', () => {
+    const [orphan] = buildDocumentTypeCatalog(
+      [makeDocType('d1', 'Huérfano')],
+      [],
+      {},
+      {},
+    )
+    const [usedByPhase] = buildDocumentTypeCatalog(
+      [makeDocType('d1', 'Con requisito')],
+      [makeRequirement('r1', 's1', 'd1', false)],
+      {},
+      {},
+    )
+    const [usedHistorically] = buildDocumentTypeCatalog(
+      [makeDocType('d1', 'Con documento borrado')],
+      [],
+      {},
+      { d1: 1 },
+    )
+
+    expect(canDeleteDocumentType(orphan!)).toBe(true)
+    expect(canDeleteDocumentType(usedByPhase!)).toBe(false)
+    expect(canDeleteDocumentType(usedHistorically!)).toBe(false)
   })
 })
 

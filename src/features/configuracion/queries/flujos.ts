@@ -39,6 +39,13 @@ export interface FlujosData {
    * atados a él. Clave ausente = cero.
    */
   documentUsageCounts: Record<string, number>
+  /**
+   * Todas las filas históricas de `vehicle_documents`, incluidas las de
+   * borrado suave y las de vehículos en papelera que RLS oculta. Cualquier
+   * valor mayor a cero impide borrar físicamente el tipo porque la FK y el
+   * historial siguen vivos.
+   */
+  documentReferenceCounts: Record<string, number>
   durations: PhaseDuration[]
   /** `app_settings.logistics_stale_days_default`: el umbral que todas heredan. */
   staleDefaultDays: number
@@ -74,6 +81,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     { data: documentTypes },
     { data: durations },
     { data: settings },
+    { data: documentReferenceRows },
   ] = await Promise.all([
     supabase
       .from('vehicle_states')
@@ -104,6 +112,10 @@ export async function getFlujosData(): Promise<FlujosData> {
       .select('logistics_stale_days_default')
       .eq('id', 1)
       .maybeSingle(),
+    // La RLS normal esconde documentos borrados o de vehículos en papelera.
+    // El RPC devuelve sólo el agregado que hace falta para anticipar si el FK
+    // permite borrar el tipo; la mutación reafirma la condición bajo candado.
+    supabase.rpc('get_document_type_reference_counts'),
   ])
 
   const stateList = states ?? []
@@ -117,6 +129,13 @@ export async function getFlujosData(): Promise<FlujosData> {
       countDocumentsByType(supabase, documentTypeList),
     ])
 
+  const documentReferenceCounts = Object.fromEntries(
+    (documentReferenceRows ?? []).map((row) => [
+      row.document_type_id,
+      Number(row.reference_count),
+    ]),
+  )
+
   return {
     states: stateList,
     transitions: transitions ?? [],
@@ -126,6 +145,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     historyCounts,
     autoAssignCounts,
     documentUsageCounts,
+    documentReferenceCounts,
     durations: (durations ?? []).map((d) => ({
       stateId: d.state_id as string,
       avgDays: d.avg_days as number | null,
@@ -212,10 +232,9 @@ async function countAutoAssignByState(
 }
 
 /**
- * `vehicle_documents` no borrados por tipo: lo que hace verdadero (o falso)
- * el "no puede ser sorpresa" de jubilar un tipo de documento. Filtra
- * `deleted_at is null` porque un documento borrado (suave) ya no es evidencia
- * viva para nadie, aunque la fila siga existiendo por el refcount de Storage.
+ * Conteo de evidencia viva para explicar una jubilación. El conteo histórico
+ * que decide si se puede borrar físicamente viene del RPC agregado de arriba:
+ * la RLS de esta consulta oculta correctamente las filas borradas.
  */
 async function countDocumentsByType(
   supabase: Awaited<ReturnType<typeof createClient>>,

@@ -1,15 +1,18 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, Check, Plus, RotateCw } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Plus, RotateCw, Trash2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { Field } from '@/components/ui/ui'
 import { cn } from '@/lib/utils'
-import type { DocumentTypeUsage } from '@/features/configuracion/lib/flow-model'
+import {
+  canDeleteDocumentType,
+  type DocumentTypeUsage,
+} from '@/features/configuracion/lib/flow-model'
 
 /**
  * Administración del catálogo de tipos de documento: alta, jubilar/reactivar,
- * ordenar.
+ * ordenar y eliminar los que nunca tuvieron ninguna referencia.
  *
  * **Por qué es su propio modal y no vive dentro de «Qué pide para entrar»**:
  * administrar el catálogo es una tarea distinta de configurar una fase —
@@ -31,6 +34,7 @@ export function DocumentCatalogModal({
   onCreate,
   onSetActive,
   onMove,
+  onDelete,
 }: {
   open: boolean
   documentTypes: DocumentTypeUsage[]
@@ -41,6 +45,7 @@ export function DocumentCatalogModal({
   onCreate: (name: string, description: string) => void
   onSetActive: (doc: DocumentTypeUsage, isActive: boolean) => void
   onMove: (id: string, direction: 'up' | 'down') => void
+  onDelete: (doc: DocumentTypeUsage) => void
 }) {
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
@@ -147,6 +152,7 @@ export function DocumentCatalogModal({
               canMoveDown={i < active.length - 1}
               onSetActive={onSetActive}
               onMove={onMove}
+              onDelete={onDelete}
             />
           ))}
         </div>
@@ -166,6 +172,7 @@ export function DocumentCatalogModal({
                 canMoveDown={false}
                 onSetActive={onSetActive}
                 onMove={onMove}
+                onDelete={onDelete}
               />
             ))}
           </div>
@@ -183,6 +190,7 @@ function DocumentCatalogRow({
   canMoveDown,
   onSetActive,
   onMove,
+  onDelete,
 }: {
   doc: DocumentTypeUsage
   canWrite: boolean
@@ -191,7 +199,11 @@ function DocumentCatalogRow({
   canMoveDown: boolean
   onSetActive: (doc: DocumentTypeUsage, isActive: boolean) => void
   onMove: (id: string, direction: 'up' | 'down') => void
+  onDelete: (doc: DocumentTypeUsage) => void
 }) {
+  const canDelete = canDeleteDocumentType(doc)
+  const hiddenHistoricalCount = doc.documentReferenceCount - doc.documentCount
+
   return (
     <div
       className={cn(
@@ -250,24 +262,39 @@ function DocumentCatalogRow({
           {doc.documentCount > 0
             ? `${doc.documentCount} documento${doc.documentCount === 1 ? '' : 's'} cargado${doc.documentCount === 1 ? '' : 's'}`
             : 'sin documentos cargados'}
+          {hiddenHistoricalCount > 0
+            ? ` · ${hiddenHistoricalCount} referencia${hiddenHistoricalCount === 1 ? '' : 's'} adicional${hiddenHistoricalCount === 1 ? '' : 'es'} en el historial`
+            : ''}
         </p>
       </div>
 
       {canWrite && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => onSetActive(doc, !doc.isActive)}
-          className="btn btn-ghost btn-sm flex-none !text-[11.5px]"
-        >
-          {doc.isActive ? (
-            'Jubilar'
-          ) : (
-            <>
-              <RotateCw size={12} /> Reactivar
-            </>
+        <div className="flex flex-none items-center gap-1">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onSetActive(doc, !doc.isActive)}
+            className="btn btn-ghost btn-sm !text-[11.5px]"
+          >
+            {doc.isActive ? (
+              'Jubilar'
+            ) : (
+              <>
+                <RotateCw size={12} /> Reactivar
+              </>
+            )}
+          </button>
+          {canDelete && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onDelete(doc)}
+              className="btn btn-ghost btn-sm !text-[11.5px] text-(--color-rust-ink)"
+            >
+              <Trash2 size={12} /> Eliminar
+            </button>
           )}
-        </button>
+        </div>
       )}
     </div>
   )

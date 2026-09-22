@@ -9,6 +9,7 @@ import {
   applyOrderOverride,
   buildDocumentTypeCatalog,
   buildFlowModel,
+  canDeleteDocumentType,
   stateDeletionBlockers,
   type DocumentTypeUsage,
   type FlowGroup,
@@ -21,6 +22,7 @@ import {
 } from '@/features/configuracion/lib/state-reorder'
 import type { FlujosData } from '@/features/configuracion/queries/flujos'
 import type { FlujosAuditRow } from '@/features/configuracion/queries/flujos-audit'
+import type { UserRole } from '@/types/database'
 import { DocumentCatalogModal } from './document-catalog-modal'
 import { FlowChain } from './flow-chain'
 import { FlowChecks } from './flow-checks'
@@ -33,11 +35,20 @@ type ActionResult = { ok?: boolean; error?: string }
 
 export type UpdateStatePatch = {
   name?: string
+  description?: string | null
   color?: string
+  icon?: string | null
   is_initial?: boolean
   is_final?: boolean
+  allowed_roles?: UserRole[]
   sort_order?: number
   is_active?: boolean
+  is_logistics_phase?: boolean
+  stale_after_days?: number | null
+  is_public_listing?: boolean
+  is_client_visible?: boolean
+  client_label?: string | null
+  client_description?: string | null
 }
 
 type View = 'camino' | 'lista' | 'historial'
@@ -48,27 +59,12 @@ const VIEWS = [
   { value: 'historial', label: 'Historial de cambios' },
 ] as const
 
-export type UpdateStateClientVisibilityPatch = {
-  is_client_visible?: boolean
-  client_label?: string | null
-  client_description?: string | null
-}
-
 export interface FlujosActions {
   onCreate: (fd: FormData) => Promise<ActionResult>
   onUpdate: (
     id: string,
     patch: UpdateStatePatch,
     expectedUpdatedAt?: string,
-  ) => Promise<ActionResult>
-  onUpdateClientVisibility: (
-    id: string,
-    patch: UpdateStateClientVisibilityPatch,
-  ) => Promise<ActionResult>
-  /** `vehicle_states.is_public_listing`: si la fase es vitrina del sitio. */
-  onUpdatePublicListing: (
-    id: string,
-    isPublicListing: boolean,
   ) => Promise<ActionResult>
   onAddTransition: (fromId: string, toId: string) => Promise<ActionResult>
   onRemoveTransition: (id: string) => Promise<ActionResult>
@@ -101,6 +97,7 @@ export interface FlujosActions {
     isActive: boolean,
   ) => Promise<ActionResult>
   onSwapDocumentTypeOrder: (idA: string, idB: string) => Promise<ActionResult>
+  onDeleteDocumentType: (id: string) => Promise<ActionResult>
 }
 
 export function FlujosScreen({
@@ -192,6 +189,7 @@ export function FlujosScreen({
         data.documentTypes,
         data.requirements,
         data.documentUsageCounts,
+        data.documentReferenceCounts,
       ),
     [data],
   )
@@ -319,6 +317,68 @@ export function FlujosScreen({
       }
     }
     runMutation(() => actions.onSetDocumentTypeActive(doc.id, isActive))
+  }
+
+  async function handleDeleteDocumentType(doc: DocumentTypeUsage) {
+    if (!canDeleteDocumentType(doc)) {
+      return
+    }
+
+    const ok = await confirm(
+      `¿Eliminar «${doc.name}» del catálogo? No lo usa ninguna fase y nunca se cargó un documento de este tipo. Esta acción no se puede deshacer.`,
+      { title: 'Eliminar tipo de documento', confirmLabel: 'Eliminar' },
+    )
+    if (ok) {
+      runMutation(() => actions.onDeleteDocumentType(doc.id))
+    }
+  }
+
+  async function handleSetStateActive(vm: FlowStateVM, isActive: boolean) {
+    if (!isActive) {
+      const ok = await confirm(
+        `¿Jubilar «${vm.state.name}»? Dejará de ofrecerse como destino.${
+          vm.vehicles > 0
+            ? ` Los ${vm.vehicles} vehículo${vm.vehicles === 1 ? '' : 's'} que ya están acá conservan esta fase.`
+            : ''
+        }`,
+        { title: 'Jubilar fase', confirmLabel: 'Jubilar' },
+      )
+      if (!ok) {
+        return
+      }
+    }
+    runMutation(() =>
+      actions.onUpdate(
+        vm.state.id,
+        { is_active: isActive },
+        vm.state.updated_at,
+      ),
+    )
+  }
+
+  async function handleSetLogisticsPhase(
+    vm: FlowStateVM,
+    isLogisticsPhase: boolean,
+  ) {
+    if (!isLogisticsPhase && vm.state.is_logistics_phase && vm.vehicles > 0) {
+      const ok = await confirm(
+        `¿Sacar «${vm.state.name}» de logística? ${vm.vehicles} vehículo${vm.vehicles === 1 ? '' : 's'} que ${vm.vehicles === 1 ? 'está' : 'están'} acá dejarán de aparecer en La cadena, Medición y los filtros de logística. Su estado no cambia.`,
+        {
+          title: 'Quitar de logística',
+          confirmLabel: 'Quitar de logística',
+        },
+      )
+      if (!ok) {
+        return
+      }
+    }
+    runMutation(() =>
+      actions.onUpdate(
+        vm.state.id,
+        { is_logistics_phase: isLogisticsPhase },
+        vm.state.updated_at,
+      ),
+    )
   }
 
   function handleMoveDocumentType(id: string, direction: 'up' | 'down') {
@@ -540,6 +600,7 @@ export function FlujosScreen({
               canWrite={canWrite}
               busy={pending}
               showUsa={showUsa}
+              staleDefaultDays={data.staleDefaultDays}
               onClear={() => setSelectedId(null)}
               onUpdate={(id, patch) =>
                 runMutation(() =>
@@ -550,14 +611,12 @@ export function FlujosScreen({
                   ),
                 )
               }
-              onUpdateClientVisibility={(id, patch) =>
-                runMutation(() => actions.onUpdateClientVisibility(id, patch))
-              }
-              onUpdatePublicListing={(id, isPublicListing) =>
-                runMutation(() =>
-                  actions.onUpdatePublicListing(id, isPublicListing),
-                )
-              }
+              onSetActive={(vm, isActive) => {
+                void handleSetStateActive(vm, isActive)
+              }}
+              onSetLogisticsPhase={(vm, isLogisticsPhase) => {
+                void handleSetLogisticsPhase(vm, isLogisticsPhase)
+              }}
               onAddTransition={(fromId, toId) =>
                 runMutation(() => actions.onAddTransition(fromId, toId))
               }
@@ -614,6 +673,9 @@ export function FlujosScreen({
           void handleSetDocumentTypeActive(doc, isActive)
         }}
         onMove={handleMoveDocumentType}
+        onDelete={(doc) => {
+          void handleDeleteDocumentType(doc)
+        }}
       />
 
       {dialog}

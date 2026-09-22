@@ -106,7 +106,8 @@ configuracion/
 │   ├── form-helpers.ts             # num()/s(): parseo de FormData compartido por las actions
 │   ├── role-actions.ts             # createRole/updateRole/deleteRole/setRolePermissions (4 de las 6 RPC del RBAC)
 │   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen, updateVisitedTtl, updateCompanyInfo, updatePortsDefaultCountry
-│   ├── vehicle-state-actions.ts    # CRUD de vehicle_states/vehicle_state_transitions + reorderStates (arrastre) + is_client_visible / is_public_listing
+│   ├── vehicle-state-actions.ts    # CRUD completo de vehicle_states/vehicle_state_transitions + reorderStates (arrastre); un patch auditado cubre todos los campos de negocio
+│   ├── state-requirement-actions.ts # requisitos por fase + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
 │   ├── formula-actions.ts          # saveFormulaDraft/publishFormulaDraft/revertFormulaVersion — escriben quote_formula_versions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
 │   ├── transport-actions.ts        # CRUD de transport_routes/transport_rates (payloads tipados)
@@ -225,7 +226,7 @@ admin **entra en solo lectura** — antes `requireRole('owner')` lo rebotaba al
 panel sin explicación. Llama `getFlujosData()` + `getFlujosAudit()` y monta
 `FlujosScreen`, que arma el modelo con `lib/flow-model.ts` (puro, testeado).
 
-Las nueve actions **pasan por RPC `SECURITY DEFINER`**, no por
+Las mutaciones del flujo **pasan por RPC `SECURITY DEFINER`**, no por
 PostgREST: la policy `"audit_logs: nadie inserta directo"` hace imposible
 auditar desde una server action, así que mutación y fila de auditoría viven
 juntas en la misma transacción SQL. Todas revalidan **`('/', 'layout')`**
@@ -233,9 +234,14 @@ además de su propia ruta, porque `vehicle_states` lo leen ~30 archivos
 repartidos entre `(dashboard)` y `(logistica)`: con la ruta sola, renombrar
 una fase dejaba el nombre viejo en el tablero y en Medición.
 
-`update_vehicle_state` acepta un `updated_at` esperado y aborta con `40001` si
-no coincide: es el bloqueo optimista que evita que una pestaña vieja pise, con
-su `onBlur`, lo que otra acaba de guardar.
+`update_vehicle_state` acepta un patch JSON con allowlist y un `updated_at`
+esperado; aborta con `40001` si no coincide. El JSON distingue campo ausente
+(no tocar) de `null` explícito (limpiar descripción, icono, umbral propio o
+copy del portal), así el inspector edita todos los campos de negocio de
+`vehicle_states` sin abrir un `.update(patch)` arbitrario. La RPC bloquea la
+fila antes de comparar y audita el estado completo antes/después: nombre,
+descripción, color, icono, inicio/final, roles, orden, activa, fase logística,
+umbral, vitrina y portal.
 
 **Reordenar es su propia RPC, y su «esperado» es la lista entera.**
 `reorderStates()` → `reorder_vehicle_states(p_ids, p_expected_updated_at)`
@@ -266,29 +272,23 @@ Tres cosas que hay que saber antes de tocarla:
 esperar al servidor; `state-reorder.sql-parity.test.ts` fija los dos contra el
 catálogo para que no puedan divergir. Ver `docs/DECISIONES.md` (2026-09-15).
 
-**`updateStateClientVisibility` es la excepción**: escribe directo a
-`vehicle_states` (`is_client_visible`, `client_label`, `client_description`)
-en vez de pasar por `update_vehicle_state()`, porque esos tres campos no
-tienen requisito de auditoría y la policy `"vehicle_states: owner CRUD"`
-(`FOR ALL` a `owner`) ya alcanza para el `UPDATE` completo de la fila — sin
-lock optimista, mismo gate (`denyUnlessCanConfigStates`). Se edita en
-`FlowInspector`, sección "Portal del cliente": checkbox +
-`client_label`/`client_description`, arrancan y quedan en `false`/vacío
-salvo que el dueño los cargue a mano (las 24 etiquetas no se sembraron). Ver
-`docs/DECISIONES.md` (2026-09-12).
+La visibilidad de portal (`is_client_visible`, `client_label`,
+`client_description`) y la vitrina pública (`is_public_listing`) ya no son
+excepciones con updates directos: desde `20260922110000` entran por ese mismo
+patch auditado y con bloqueo optimista. Siguen siendo conceptos distintos: el
+portal es para quien ya compró; `web.vehiculos_usa` usa la vitrina para lo que
+puede ver cualquier anónimo.
 
-**`updateStatePublicListing` sigue el mismo reparto, para una columna
-distinta**: `is_public_listing` decide qué fases son **vitrina del catálogo
-público** (`web.vehiculos_usa` cruza el vehículo contra su fase; sin fase
-vitrina, un vehículo marcado `is_public` no aparece). Va directo a la tabla por
-el mismo motivo —sin requisito de auditoría, la policy ya cubre la fila— y con
-el mismo `.select()` + comprobar la fila: la lectura es `USING (true)`, así que
-un `UPDATE` rechazado por RLS vuelve sin error y sin filas, y sin el chequeo la
-pantalla diría «Guardado» sin haber guardado nada. Se edita en `FlowInspector`,
-sección "Vitrina del sitio público", que además avisa si `web_settings.show_usa`
-está apagado o si la fase está jubilada. **No es lo mismo que
-`is_client_visible`**: aquélla es el portal de quien ya compró, ésta es lo que
-ve cualquier anónimo. Ver `docs/DECISIONES.md` (2026-09-17).
+El catálogo de documentos conserva «jubilar» para tipos en uso y suma borrado
+real sólo para huérfanos. `delete_document_type` exige cero requisitos de fase
+y cero filas de `vehicle_documents`, **incluidas las borradas suavemente**;
+reafirma ambas condiciones bajo candado, audita `document_type_deleted` y sólo
+entonces borra. Esto evita tanto romper historial documental como aprovechar
+por accidente el `ON DELETE CASCADE` de requisitos. Como la RLS normal oculta
+documentos borrados y los de vehículos en papelera,
+`get_document_type_reference_counts` entrega al administrador sólo el agregado
+histórico necesario para que el botón «Eliminar» anticipe la misma regla que
+la mutación vuelve a validar.
 
 **`/configuracion/roles`** hace lo suyo con `getEffectivePermissions()`
 (`rbac.role.read`), llama `getRolesAdminData()` y baja las cuatro actions de
@@ -447,7 +447,9 @@ ni mecanismo de email) en ningún punto del código.
   confirmaciones de lo destructivo). Mismo reparto que
   `share/ShareModal`/`oportunidades/pipeline-config`: un padre con estado,
   hijos de presentación (`flow-chain`, `flow-list`, `flow-history`,
-  `flow-inspector`, `flow-checks`).
+  `flow-inspector`, `flow-checks`). `FlowInspector` expone todos los campos de
+  negocio de la fase; el catálogo documental ofrece borrado sólo cuando el
+  conteo vivo e histórico confirma que el tipo está huérfano.
 - **`puertos/puertos-screen.tsx` (`PuertosScreen`)** — dueño del estado de
   `/configuracion/puertos`: país activo, selección, búsqueda, más cercano,
   el form de alta/edición y la modal "Ampliar mapa". El mapa de la pantalla

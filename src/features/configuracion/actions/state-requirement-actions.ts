@@ -10,7 +10,7 @@ import {
 /**
  * La mitad documental de `/configuracion/flujos`: qué documento pide cada fase
  * para dejar entrar un vehículo, y la administración del catálogo de tipos
- * (nombre, alta, jubilar/reactivar, orden).
+ * (nombre, alta, jubilar/reactivar, orden y borrado de huérfanos).
  *
  * **Es la primera escritura del repo sobre `vehicle_state_requirements`.** La
  * tabla existía desde el principio y sus 9 usos eran todos `SELECT`; la RLS
@@ -20,12 +20,12 @@ import {
  * Todas pasan por RPC `SECURITY DEFINER` por la misma razón que las de
  * `vehicle-state-actions.ts`: `audit_logs` no admite `insert` desde una server
  * action. Ver `20260907150000_config_state_requirement_rpcs.sql` (requisitos y
- * renombre) y `20260915110000_document_type_catalog_rpcs.sql` (alta, jubilar/
- * reactivar, reordenar).
+ * renombre), `20260915110000_document_type_catalog_rpcs.sql` (alta, jubilar/
+ * reactivar, reordenar) y `20260922110000` (borrado seguro).
  *
  * **Dos gates distintos a propósito.** Los requisitos de fase van con
  * `denyUnlessCanConfigStates` (`logistics.state_config.write`); todo lo que
- * toca `document_types` —renombrar, y ahora alta/jubilar/reordenar— va con
+ * toca `document_types` —renombrar, alta/jubilar/reordenar/borrar— va con
  * `denyUnlessCanWriteCatalog` (`logistics.catalog.write`), que es la clave que
  * de verdad protege esa tabla. Hoy ambas dan owner+admin, pero no hay que
  * comparar roles a mano ni asumir que coinciden para siempre.
@@ -138,7 +138,7 @@ export async function renameDocumentType(
   documentTypeId: string,
   name: string,
 ): Promise<RequirementActionResult> {
-  const denied = await denyUnlessCanConfigStates()
+  const denied = await denyUnlessCanWriteCatalog()
   if (denied) {
     return { error: denied }
   }
@@ -241,6 +241,32 @@ export async function swapDocumentTypeOrder(
   const { error } = await supabase.rpc('swap_document_type_sort_order', {
     p_id_a: idA,
     p_id_b: idB,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}
+
+/**
+ * Borra físicamente un tipo sólo si la RPC confirma que no lo referencia
+ * ningún requisito ni ninguna fila de `vehicle_documents` — incluso filas con
+ * borrado suave. La UI anticipa esa condición, pero la base vuelve a comprobar
+ * todo bajo candado para cubrir carreras y callers externos.
+ */
+export async function deleteDocumentType(
+  documentTypeId: string,
+): Promise<RequirementActionResult> {
+  const denied = await denyUnlessCanWriteCatalog()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('delete_document_type', {
+    p_id: documentTypeId,
   })
   if (error) {
     return { error: error.message }

@@ -3,7 +3,7 @@
 ## Propósito
 
 Bitácora de auditoría del sistema (`/actividad`, solo owner/admin): qué
-cambió, quién lo hizo y sobre qué registro, leyendo `audit_logs` (56 valores
+cambió, quién lo hizo y sobre qué registro, leyendo `audit_logs` (66 valores
 de `log_action`, escritos por triggers SQL en casi todas las tablas de
 negocio). La lista agrupa por día; cada fila abre un drawer con el detalle
 completo — antes/después campo por campo — que hasta ahora quedaba oculto
@@ -59,7 +59,7 @@ filtro ("todo"), no un rango nuevo.
 
 El filtro de "Acción" **no** es una lista de pills escrita a mano (como en
 el prototipo de referencia): las opciones se generan iterando
-`Constants.public.Enums.log_action` (56 valores reales) mapeadas a español
+`Constants.public.Enums.log_action` (66 valores reales) mapeadas a español
 vía `ACTION_LABEL`, reusando el `extraFilters` que `FilterBar` ya soportaba
 sin necesidad de tocarlo.
 
@@ -99,7 +99,7 @@ Tres mapas independientes, todos con el mismo criterio de CLAUDE.md
 ("mapa explícito + fallback al valor crudo, nunca regex"):
 
 - **`ACTION_LABEL`/`ACTION_TONE`** (`action-labels.ts`) — `Record<LogAction,
-_>` **exhaustivos** (TS obliga a cubrir las 56 claves; agregar un valor al
+_>` **exhaustivos** (TS obliga a cubrir las 66 claves; agregar un valor al
   enum sin su label no compila). Varios valores del enum (`login`, `logout`,
   `follow_up_*`, `event_*`, `state_*`, `transition_*`, `lead_viewed_profile`)
   no los emite ningún trigger SQL hoy — reservados para código de aplicación

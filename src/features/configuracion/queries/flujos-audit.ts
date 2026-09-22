@@ -8,7 +8,7 @@ import type { AuditLog, LogAction } from '@/types/database'
  * (administración del catálogo de tipos de documento) y `state_order_updated`
  * (el arrastre, que deja UNA fila por gesto y no una por fase movida). Es la
  * lista completa de lo que puede aparecer en este historial, y filtrar por ella
- * es lo que lo distingue de `/actividad`, que muestra las 62.
+ * es lo que lo distingue de `/actividad`, que muestra las 66.
  */
 export const FLUJOS_ACTIONS = [
   'state_created',
@@ -22,6 +22,7 @@ export const FLUJOS_ACTIONS = [
   'state_requirement_deleted',
   'document_type_created',
   'document_type_updated',
+  'document_type_deleted',
 ] as const satisfies readonly LogAction[]
 
 export type FlujosAuditRow = AuditLog & {

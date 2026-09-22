@@ -21,6 +21,18 @@ const FIELD_LABEL: Record<string, string> = {
   advisor: 'Asesor',
   advisor_id: 'Asesor',
   color: 'Color',
+  description: 'Descripción',
+  icon: 'Icono',
+  is_initial: 'Es inicial',
+  is_final: 'Es final',
+  allowed_roles: 'Roles permitidos',
+  is_logistics_phase: 'Fase de logística',
+  stale_after_days: 'Días antes de alertar',
+  is_public_listing: 'Vitrina pública',
+  is_client_visible: 'Visible para el cliente',
+  client_label: 'Nombre para el cliente',
+  client_description: 'Descripción para el cliente',
+  is_client_visible_allowed: 'Admite visibilidad al cliente',
   // El orden entero de un grupo de fases, tal como lo deja un arrastre
   // (`state_order_updated`). `sort_order` es el número suelto de UNA fase, que
   // es lo que escribe el campo «Orden» del inspector.

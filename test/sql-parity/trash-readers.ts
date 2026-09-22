@@ -245,6 +245,16 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['vehicle_state_history', 'vehicles'],
     why: 'Una fase en uso por un vehículo de la papelera no se borra: el FK lo exige igual, y restaurar necesita la fase (§8.4).',
   },
+  'public.delete_document_type': {
+    kind: 've-la-papelera',
+    tables: ['vehicle_documents'],
+    why: 'Un documento histórico, incluso si está en la papelera, bloquea el borrado del tipo: restaurarlo necesita conservar su document_type_id.',
+  },
+  'public.get_document_type_reference_counts': {
+    kind: 've-la-papelera',
+    tables: ['vehicle_documents'],
+    why: 'El catálogo necesita contar las referencias ocultas por RLS para no ofrecer un borrado que la FK y delete_document_type rechazarán.',
+  },
 
   // ── Triggers y funciones que sólo nombran la tabla ────────────────────────
   'public.log_payment_changes': {
