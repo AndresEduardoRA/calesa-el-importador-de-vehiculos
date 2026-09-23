@@ -21,7 +21,7 @@ export function ProfileCombobox({
     <SearchCombobox<ProfileResult, NonNullable<ProfilePick>>
       value={value}
       onChange={onChange}
-      minChars={2}
+      minChars={0}
       onSearch={(query, offset) => searchContactProfiles(query, offset)}
       toValue={(p) => ({ id: p.id, full_name: p.full_name, role: p.role })}
       renderItem={(p) => (
@@ -42,10 +42,10 @@ export function ProfileCombobox({
         <UserRound size={14} className="shrink-0 text-(--color-ink-faint)" />
       }
       triggerPlaceholder="Sin vincular"
+      drawerTitle="Vincular usuario"
       nullOptionLabel="Sin vincular"
       searchPlaceholder="Buscar usuario por nombre…"
       emptyLabel="Sin resultados"
-      minCharsLabel="Escribe al menos 2 caracteres"
     />
   )
 }

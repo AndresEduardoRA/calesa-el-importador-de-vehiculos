@@ -9,6 +9,7 @@ import {
   VehicleCombobox,
   type VehiclePick,
 } from '@/features/vehiculos/components/subs/vehicle-combobox'
+import { searchLogisticsVehicles } from '../../queries/logistics-vehicle-search.client'
 import type { ActionResult, EntityVehicleRow } from '../../types'
 import type { EntitySelection } from './entity-vehicles-selection'
 
@@ -281,6 +282,7 @@ export function EntityVehiclesPanel({
               onChange={handleAdd}
               placeholder="Buscar vehículo para asignar…"
               excludeIds={excluded}
+              search={searchLogisticsVehicles}
             />
             {adding && (
               <Loader2

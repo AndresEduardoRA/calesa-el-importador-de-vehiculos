@@ -3,6 +3,11 @@
 import { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import {
+  isTopmostOverlay,
+  registerOpenOverlay,
+  unregisterOpenOverlay,
+} from './overlay-stack'
 
 // Pila de modales abiertos (ids, el último es el de más arriba). Permite que,
 // al anidar un Modal dentro de otro, Escape sólo cierre el que está encima en
@@ -10,22 +15,23 @@ import { X } from 'lucide-react'
 const openModalIds: string[] = []
 
 /**
- * ¿Hay algún `Modal` abierto? Lo consulta `Drawer`, que escucha Escape sobre
- * `document` y no participa de esta pila: sin esta señal, un Escape con una
- * confirmación abierta encima del drawer cerraba las dos cosas a la vez.
+ * ¿Hay algún `Modal` (u overlay registrado como tal) abierto? Lo consultan
+ * superficies que no participan de la pila compartida, como el widget de chat,
+ * para no reaccionar al mismo Escape que debe consumir la capa de arriba.
  */
 export function hasOpenModal(): boolean {
   return openModalIds.length > 0
 }
 
 /**
- * Registro genérico en la misma pila que lee `hasOpenModal()`. Además de
- * `Modal`, lo usa `PhotoSwipeViewer` (que cierra por Escape a través de la
- * librería `photoswipe`, no de un listener propio) para que `Drawer` sepa que
- * hay algo "modal" encima y no se cierre con el mismo Escape.
+ * Registro genérico en la misma pila que lee `hasOpenModal()` y en el orden
+ * global de overlays. Además de `Modal`, lo usa `PhotoSwipeViewer` (que cierra
+ * por Escape a través de la librería `photoswipe`, no de un listener propio)
+ * para que las capas inferiores no consuman el mismo Escape.
  */
 export function registerOpenModal(id: string): void {
   openModalIds.push(id)
+  registerOpenOverlay(id)
 }
 
 export function unregisterOpenModal(id: string): void {
@@ -33,6 +39,7 @@ export function unregisterOpenModal(id: string): void {
   if (idx !== -1) {
     openModalIds.splice(idx, 1)
   }
+  unregisterOpenOverlay(id)
 }
 
 const SIZE_MAX_WIDTH: Record<
@@ -92,7 +99,7 @@ export function Modal({
       if (e.key !== 'Escape') {
         return
       }
-      if (openModalIds[openModalIds.length - 1] !== id) {
+      if (!isTopmostOverlay(id)) {
         return
       }
       onCloseRef.current()

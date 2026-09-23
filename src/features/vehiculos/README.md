@@ -302,11 +302,13 @@ normal) — sin eso, ambos casos se ven idénticos.
 - **`lib/vehicle-auction/`** — proveedor de datos de subasta aislado
   (apibara.tech, Copart + IAAI); `parse.ts` es el único punto a tocar si
   apibara cambia su contrato.
-- **`subs/vehicle-combobox.tsx` (`VehicleCombobox`)** — buscador de vehículos
-  reutilizado por `leads`, `oportunidades` y ahora `logistica` (asignar
-  vehículos a un embarque, API pública deliberada). Tiene un prop opcional
-  `excludeIds` (agregado por `logistica`, aditivo) para no ofrecer vehículos
-  ya asignados a otro embarque activo.
+- **`subs/vehicle-combobox.tsx` (`VehicleCombobox`)** — selector de vehículos
+  reutilizado por `leads`, `oportunidades` y `logistica`: el campo es un botón
+  que abre el `Drawer` compartido, carga opciones desde que se abre y permite
+  buscar por nombre/lote. Tiene `excludeIds` para no ofrecer vehículos ya
+  asignados y una fuente `search` opcional: el resto de la app usa el
+  inventario USA visible; `logistica` inyecta sólo vehículos en una fase
+  logística activa.
 
 ## Dependencias
 
@@ -334,11 +336,12 @@ normal) — sin eso, ambos casos se ven idénticos.
   `actions/` se documenta igual acá y en el README de cada una. `vehiculos`
   no importa nada de esas dos, así que no hay ciclo.
 - Consumida por **`leads`**, **`oportunidades`** y **`logistica`**
-  (`VehicleCombobox`, esta última para asignar vehículos a un embarque o una
-  declaración aduanera) y por **`cotizaciones`** (`vehicle-crud`, `search`,
+  (`VehicleCombobox`, esta última inyecta su búsqueda acotada a fases
+  logísticas activas para asignar a un embarque o una declaración aduanera) y
+  por **`cotizaciones`** (`vehicle-crud`, `search`,
   `actions-copart`, `vehicle-form/types`) — dependencias de solo lectura
-  desde ellas (salvo el prop `excludeIds` que `logistica` le agregó a
-  `VehicleCombobox`, aditivo). También por **`chat`** (`VehicleCombobox` +
+  desde ellas (con `excludeIds` y `search` como extensiones aditivas para
+  `logistica`). También por **`chat`** (`VehicleCombobox` +
   `VehicleQuickDrawer`, para referenciar un vehículo desde un mensaje — ver
   README de `chat`; solo `public.vehicles`/USA, no China/Oficina).
 - **`@/features/logistica`**: `getLogisticsPermissions()`,

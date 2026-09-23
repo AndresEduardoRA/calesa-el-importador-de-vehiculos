@@ -31,6 +31,7 @@ logistica/
 │   │                             #   consume la sección Relaciones de la página del vehículo
 │   ├── vehicle-phase.client.ts  #   fetchVehiclePhases — la fase de N vehículos para los drawers de
 │   │                             #   leads y cotizaciones (lee `vehicles`, no la vista con permisos)
+│   ├── logistics-vehicle-search.client.ts # opciones del drawer de asignación, sólo fases activas de la cadena
 │   ├── transition-context.ts    #   getBoardTransitionContext — grafo de transiciones + requisitos
 │   │                             #   bloqueantes. Salió de operations-board.ts en G11: sobrevivió al
 │   │                             #   tablero porque lo usan La cadena y el preview de lote
@@ -571,6 +572,9 @@ camino para cualquier otro destino.
   también «Aprobar», sobre el mismo `useVehicleDocuments` del checklist y bajo
   el mismo permiso (`logistics.document.write`) — sin eso el paso guiado sería
   un callejón que obliga a abrir el cajón _Documentos_ por la mitad.
+- **Un archivo existente se puede abrir desde la misma fila.** `Ver archivo`
+  usa la URL firmada que ya trae `VehicleDocumentRow` y se muestra también en
+  solo lectura; revisar evidencia no depende del permiso de escritura.
 - **«Alcanzable ≠ desbloqueado»** (`isAdvanceTargetReachable`): el riel y la
   tarjeta nombran la fase siguiente aunque `resolveStateTargets` no la ofrezca
   —son diagnóstico—, pero el botón, que es acción, solo aparece si el destino
@@ -1055,6 +1059,14 @@ tiene sentido físico agregar un auto a un barco que ya partió, ni
 desvincular uno que va físicamente adentro (eso falsearía el historial en
 vez de corregir un error de carga). La regla está atada a `status`, no a
 `departure_at` (puede estar vacío aunque el estado se haya avanzado a mano).
+
+El selector de asignación es un botón que abre un `Drawer` con la lista desde
+el primer momento, más búsqueda por nombre/lote. En embarques y declaraciones
+usa `searchLogisticsVehicles`: sólo ofrece vehículos cuya fase actual cumple
+`is_logistics_phase && is_active && !is_final`; no mezcla inventario todavía en
+subasta, reservado o entregado. `excludeIds` sigue quitando los ya ligados a
+otra entidad activa y la constraint/action continúan siendo la garantía real
+ante carreras.
 
 ### Prorratear flete
 
@@ -1859,9 +1871,9 @@ requisito, pero no hay nada que abrir.
   `leads` (ver README de `oportunidades`).
 - **`@/features/vehiculos/components/subs/vehicle-combobox`** (`VehicleCombobox`)
   — usado por `EntityVehiclesPanel` para asignar vehículos a un embarque o
-  una declaración. Se le agregó un prop opcional `excludeIds` (aditivo, no
-  rompe a `leads`/`oportunidades`, sus otros consumidores) para no ofrecer
-  vehículos ya asignados a otra entidad activa.
+  una declaración. `EntityVehiclesPanel` le inyecta
+  `searchLogisticsVehicles` para acotar las opciones a la cadena activa y usa
+  `excludeIds` para no ofrecer vehículos ya asignados a otra entidad activa.
 - **`vehiculos/queries/vehicle-documents.client.ts`**: `MAX_FILE_BYTES`/
   `ALLOWED_MIME_TYPES`/la validación de archivo están **duplicadas** en
   `common-document-upload.client.ts` a propósito — importarlas invertiría el

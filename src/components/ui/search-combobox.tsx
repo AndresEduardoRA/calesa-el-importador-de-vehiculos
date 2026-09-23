@@ -1,12 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Loader2, Search, X } from 'lucide-react'
-import { useClickOutside } from '@/hooks/use-click-outside'
+import { ChevronRight, Loader2, Search, X } from 'lucide-react'
+import { Drawer } from './drawer'
 
 /**
- * Combobox de búsqueda genérico y agnóstico del dominio: recibe la función de
- * búsqueda, el mapeo ítem→valor, el renderer de ítem y los labels por props.
+ * Selector de búsqueda genérico y agnóstico del dominio: el campo visible es
+ * un botón y las opciones viven en un `Drawer`, con el mismo patrón de las
+ * listas maestras del cotizador. Recibe la función de búsqueda, el mapeo
+ * ítem→valor, el renderer de ítem y los labels por props.
  *
  * Soporta debounce (280 ms), scroll infinito (cuando `onSearch` devuelve
  * `hasMore`), y un mínimo de caracteres (`minChars`). Los ítems y valores solo
@@ -25,6 +27,7 @@ export function SearchCombobox<
   getTriggerLabel,
   triggerIcon,
   triggerPlaceholder,
+  drawerTitle,
   nullOptionLabel,
   searchPlaceholder,
   emptyLabel,
@@ -35,13 +38,14 @@ export function SearchCombobox<
   onSearch: (
     query: string,
     offset: number,
-  ) => Promise<{ items: T[]; hasMore: boolean }>
+  ) => Promise<{ items: T[]; hasMore: boolean; nextOffset?: number }>
   minChars: number
   toValue: (item: T) => V
   renderItem: (item: T) => ReactNode
   getTriggerLabel: (value: V) => ReactNode
   triggerIcon: ReactNode
   triggerPlaceholder: string
+  drawerTitle: string
   nullOptionLabel: string
   searchPlaceholder: string
   emptyLabel: string
@@ -54,14 +58,11 @@ export function SearchCombobox<
   const [offset, setOffset] = useState(0)
   const [hasMore, setHasMore] = useState(true)
   const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
 
-  const rootRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const genRef = useRef(0)
-
-  // Close on outside click
-  useClickOutside(rootRef, () => setOpen(false), { enabled: open })
 
   // Cierra query + resultados al cerrar, ajustado durante el render (evita el
   // set-state dentro de un efecto para un cambio de prop).
@@ -70,7 +71,12 @@ export function SearchCombobox<
     setPrevOpen(open)
     if (!open) {
       setQuery('')
+      setDebounced('')
       setItems([])
+      setOffset(0)
+      setHasMore(true)
+      setLoading(false)
+      setFailed(false)
     }
   }
 
@@ -98,8 +104,18 @@ export function SearchCombobox<
           return
         }
         setItems((prev) => (reset ? res.items : [...prev, ...res.items]))
-        setOffset(off + res.items.length)
+        setOffset(res.nextOffset ?? off + res.items.length)
         setHasMore(res.hasMore)
+        setFailed(false)
+      } catch {
+        if (gen !== genRef.current) {
+          return
+        }
+        if (reset) {
+          setItems([])
+        }
+        setHasMore(false)
+        setFailed(true)
       } finally {
         if (gen === genRef.current) {
           setLoading(false)
@@ -116,8 +132,10 @@ export function SearchCombobox<
     if (debounced.length < minChars) {
       setItems([])
       setLoading(false)
+      setFailed(false)
     } else {
       setLoading(true)
+      setFailed(false)
     }
   }
   if (debounced !== prevDebounced) {
@@ -126,6 +144,9 @@ export function SearchCombobox<
 
   useEffect(() => {
     if (open && debounced.length >= minChars) {
+      // La carga es asíncrona; el estado se actualiza cuando responde la
+      // fuente. La regla no distingue esa frontera al seguir `doLoad`.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       doLoad(debounced, 0, true)
     }
   }, [open, debounced]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -142,47 +163,63 @@ export function SearchCombobox<
     }
   }
 
-  function select(item: T | null) {
-    onChange(item ? toValue(item) : null)
+  function loadMore() {
+    if (loading || !hasMore) {
+      return
+    }
+    setLoading(true)
+    doLoad(debounced, offset, false)
+  }
+
+  function closeDrawer() {
+    // Invalida cualquier respuesta en vuelo para que no repueble resultados
+    // después de cerrar y antes de la próxima apertura.
+    genRef.current += 1
     setOpen(false)
   }
 
-  return (
-    <div ref={rootRef} className="relative">
-      {/* Trigger */}
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex h-11 w-full items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) px-3 text-sm transition-colors hover:border-(--color-copper) focus:outline-none focus:ring-1 focus:ring-(--color-copper)/50"
-      >
-        {triggerIcon}
-        <span
-          className={`flex-1 truncate text-left ${value ? '' : 'text-(--color-ink-faint)'}`}
-        >
-          {value ? getTriggerLabel(value) : triggerPlaceholder}
-        </span>
-        {value && (
-          <span
-            className="shrink-0 rounded p-0.5 transition-colors hover:bg-(--color-rust)/10 hover:text-(--color-rust)"
-            onClick={(e) => {
-              e.stopPropagation()
-              onChange(null)
-            }}
-          >
-            <X size={12} />
-          </span>
-        )}
-        <ChevronDown
-          size={13}
-          className={`shrink-0 text-(--color-ink-faint) transition-transform ${open ? 'rotate-180' : ''}`}
-        />
-      </button>
+  function select(item: T | null) {
+    onChange(item ? toValue(item) : null)
+    closeDrawer()
+  }
 
-      {/* Dropdown */}
-      {open && (
-        <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-md border border-(--color-line) bg-(--color-paper) shadow-lg">
-          {/* Search input */}
-          <div className="flex items-center gap-2 border-b border-(--color-line) px-3 py-2">
+  return (
+    <>
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          className={`flex h-11 w-full items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) px-3 text-sm transition-colors hover:border-(--color-copper) focus:outline-none focus:ring-1 focus:ring-(--color-copper)/50 ${value ? 'pr-16' : ''}`}
+        >
+          {triggerIcon}
+          <span
+            className={`flex-1 truncate text-left ${value ? '' : 'text-(--color-ink-faint)'}`}
+          >
+            {value ? getTriggerLabel(value) : triggerPlaceholder}
+          </span>
+          <ChevronRight
+            size={13}
+            className="shrink-0 text-(--color-ink-faint)"
+          />
+        </button>
+
+        {value && (
+          <button
+            type="button"
+            onClick={() => onChange(null)}
+            className="absolute top-1/2 right-8 flex size-7 -translate-y-1/2 items-center justify-center rounded text-(--color-ink-faint) transition-colors hover:bg-(--color-rust)/10 hover:text-(--color-rust-ink)"
+            aria-label={`Quitar selección: ${nullOptionLabel}`}
+          >
+            <X size={13} />
+          </button>
+        )}
+      </div>
+
+      <Drawer open={open} onClose={closeDrawer} title={drawerTitle} size="md">
+        <div className="flex h-full min-h-0 flex-col gap-3">
+          <div className="flex h-11 shrink-0 items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) px-3 focus-within:border-(--color-copper) focus-within:ring-1 focus-within:ring-(--color-copper)/50">
             <Search size={13} className="shrink-0 text-(--color-ink-faint)" />
             <input
               ref={inputRef}
@@ -190,7 +227,7 @@ export function SearchCombobox<
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={searchPlaceholder}
-              className="flex-1 bg-transparent text-sm outline-none placeholder:text-(--color-ink-faint)"
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-(--color-ink-faint)"
             />
             {query && (
               <button
@@ -203,19 +240,18 @@ export function SearchCombobox<
             )}
           </div>
 
-          {/* Options list */}
           <div
             ref={listRef}
             onScroll={onScroll}
-            className="max-h-60 overflow-y-auto overscroll-contain"
+            className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1"
           >
             <button
               type="button"
               onClick={() => select(null)}
-              className={`flex w-full items-center px-3 py-2 text-sm hover:bg-(--color-surface-2) ${
+              className={`flex min-h-11 w-full items-center rounded-lg border px-3 py-2 text-left text-sm transition-colors hover:border-(--color-copper) hover:bg-(--color-surface-2) ${
                 !value
-                  ? 'font-medium text-(--color-copper)'
-                  : 'text-(--color-ink-soft)'
+                  ? 'border-(--color-copper) bg-(--color-copper-soft) font-medium text-(--color-copper-ink)'
+                  : 'border-(--color-line) text-(--color-ink-soft)'
               }`}
             >
               {nullOptionLabel}
@@ -226,10 +262,10 @@ export function SearchCombobox<
                 key={item.id}
                 type="button"
                 onClick={() => select(item)}
-                className={`flex w-full items-center gap-3 px-3 py-2 text-sm hover:bg-(--color-surface-2) ${
+                className={`flex min-h-14 w-full items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors hover:border-(--color-copper) hover:bg-(--color-surface-2) ${
                   value?.id === item.id
-                    ? 'bg-(--color-surface-2) font-medium text-(--color-copper)'
-                    : ''
+                    ? 'border-(--color-copper) bg-(--color-copper-soft) font-medium text-(--color-copper-ink)'
+                    : 'border-(--color-line)'
                 }`}
               >
                 {renderItem(item)}
@@ -243,7 +279,27 @@ export function SearchCombobox<
               </div>
             )}
 
+            {!loading && debounced.length >= minChars && hasMore && (
+              <button
+                type="button"
+                onClick={loadMore}
+                className="btn btn-ghost h-11 w-full justify-center text-xs"
+              >
+                Cargar más
+              </button>
+            )}
+
+            {!loading && failed && (
+              <p
+                role="alert"
+                className="rounded-lg border border-(--color-rust-ink)/30 bg-(--color-rust-soft) px-3 py-3 text-center text-xs text-(--color-rust-ink)"
+              >
+                No se pudieron cargar las opciones.
+              </p>
+            )}
+
             {!loading &&
+              !failed &&
               !hasMore &&
               items.length === 0 &&
               query.length >= minChars && (
@@ -259,7 +315,7 @@ export function SearchCombobox<
             )}
           </div>
         </div>
-      )}
-    </div>
+      </Drawer>
+    </>
   )
 }

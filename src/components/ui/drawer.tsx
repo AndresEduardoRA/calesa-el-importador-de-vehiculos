@@ -3,7 +3,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
-import { hasOpenModal } from './modal'
+import {
+  isTopmostOverlay,
+  registerOpenOverlay,
+  unregisterOpenOverlay,
+} from './overlay-stack'
 
 export type DrawerSide = 'left' | 'right' | 'top' | 'bottom'
 type DrawerSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl'
@@ -29,9 +33,9 @@ let previousBodyPaddingRight = ''
  * (`ChatWidgetPanel`), que también escucha Escape sobre `document` para
  * minimizarse: sin esta señal, abrir una ficha desde el widget y apretar
  * Escape cerraba el drawer Y minimizaba el widget en el mismo tick. No lo
- * usa el propio `Drawer` (que sigue mirando solo `hasOpenModal()` para su
- * propio Escape) — `scrollLockCount` cuenta también a quien pregunta, así
- * que reusarlo ahí adentro se autobloquearía.
+ * usa el propio `Drawer`: su Escape se coordina con la pila compartida de
+ * overlays. `scrollLockCount` cuenta también a quien pregunta, así que
+ * reusarlo ahí adentro se autobloquearía.
  */
 export function hasOpenDrawer(): boolean {
   return scrollLockCount > 0
@@ -92,6 +96,7 @@ export function Drawer({
 }) {
   const [mounted, setMounted] = useState(false)
   const [visible, setVisible] = useState(false)
+  const overlayId = useId()
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -148,6 +153,14 @@ export function Drawer({
   }, [mounted])
 
   useEffect(() => {
+    if (!mounted) {
+      return
+    }
+    registerOpenOverlay(overlayId)
+    return () => unregisterOpenOverlay(overlayId)
+  }, [mounted, overlayId])
+
+  useEffect(() => {
     if (!open) {
       return
     }
@@ -155,17 +168,16 @@ export function Drawer({
       if (e.key !== 'Escape') {
         return
       }
-      // Un `Modal` encima (confirmar, formulario, prompt) se cierra solo con su
-      // propia pila. Sin esta guarda el mismo Escape disparaba su `onClose` y
-      // el del drawer de abajo, y el usuario perdía las dos capas de un golpe.
-      if (hasOpenModal()) {
+      // Sólo el overlay de arriba responde. Cubre las dos direcciones: un
+      // modal encima de un drawer y un drawer selector encima de un modal.
+      if (!isTopmostOverlay(overlayId)) {
         return
       }
       onClose()
     }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
-  }, [open, onClose])
+  }, [open, onClose, overlayId])
 
   if (!mounted) {
     return null

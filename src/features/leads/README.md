@@ -38,7 +38,7 @@ leads/
     ├── leads-list.tsx               # LeadsListClient: grid de cards con carga progresiva + lead-quick-drawer/ (ver abajo)
     ├── lead-quick-drawer/           # drawer con tabs: lead-quick-drawer.tsx (dueño del estado) + resumen-tab, seguimientos-tab, cotizaciones-tab + index.ts (barrel)
     ├── lead-form.tsx + lead-form/   # form plano (entry delgado) + partes: use-lead-form (hook dueño del estado), contact-fields, aux-phones, details-fields, form-section, pill, types
-    ├── lead-combobox.tsx            # LeadCombobox (buscar lead; usado también por cotizaciones)
+    ├── lead-combobox.tsx            # LeadCombobox (botón + drawer buscable, API pública)
     ├── lead-origin-badge.tsx · lead-tags-panel.tsx
     ├── lead-detail/                 # 6 componentes interactivos ('use client') + follow-up-detail (render puro) + index.ts (barrel)
     │   ├── acquire-button · add-follow-up · edit-follow-up-button · follow-up-detail
@@ -544,8 +544,9 @@ Reglas del flujo:
   (`LeadPersonalData`, `LeadNotes`, `LeadMeta`) + dos renderers puros
   paginados desde la página (`FollowUpsCard`, `QuoteHistoryCard`) +
   `LinkedVehiclesCard`.
-- **`lead-combobox.tsx` (`LeadCombobox`)** — buscador de leads reutilizado por
-  `cotizaciones` (`client-assign-modal`).
+- **`lead-combobox.tsx` (`LeadCombobox`)** — selector de leads reutilizado por
+  `notificaciones` y `chat`: el botón abre el `Drawer` compartido con los
+  leads accesibles ya listados y búsqueda incremental por nombre.
 - **`queries/*`** — único punto de entrada de datos (server-only), salvo
   `lead-phones.client.ts` (fetch on-demand desde el browser).
 

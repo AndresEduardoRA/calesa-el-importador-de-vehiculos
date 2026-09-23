@@ -97,7 +97,9 @@ function uploadedDoc(typeId: string): VehicleDocumentRow {
     reviewed_at: null,
     notes: null,
     created_at: '2026-01-02T00:00:00Z',
-  } as VehicleDocumentRow
+    is_client_visible: false,
+    signedUrl: 'https://files.test/mic.pdf',
+  }
 }
 
 function buttonByText(text: string): HTMLButtonElement {
@@ -198,6 +200,10 @@ describe('AdvancePanel — nada se mueve hasta confirmar', () => {
     render(rows, [uploadedDoc('mic')], onConfirm)
     expect(buttonByText('Confirmar y mover a').disabled).toBe(true)
     expect(document.body.textContent).toContain('esperando revisión')
+    const fileLink = [...document.body.querySelectorAll('a')].find((a) =>
+      (a.textContent ?? '').includes('Ver archivo'),
+    )
+    expect(fileLink?.getAttribute('href')).toBe('https://files.test/mic.pdf')
   })
 
   it('sin nada que frene, confirma por la action con la nota; un rechazo del RPC no cierra ni borra la nota', async () => {

@@ -108,7 +108,8 @@ cosa — nunca lo contrario, y nunca contra el barrel raíz de la otra:
 ### Qué vive fuera de features
 
 - **`src/components/`** — UI compartida por **2+ features**. `ui/` = genérico
-  (Modal, Drawer, SearchCombobox, DateTimePicker, ColorPicker, TagPill,
+  (Modal, Drawer, SearchCombobox —botón + opciones en drawer—, DateTimePicker,
+  ColorPicker, TagPill,
   SegmentedControl, PhotoSwipeViewer, use-confirm…); `ui/publish-to-web/` =
   el panel y el badge de vitrina del sitio público, compartidos por
   `catalogo` (China/Oficina) y `vehiculos` (USA) — presentacionales: cada

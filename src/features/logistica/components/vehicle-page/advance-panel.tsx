@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, Clock, Loader2, Lock, X } from 'lucide-react'
+import { Check, Clock, ExternalLink, Loader2, Lock, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Drawer } from '@/components/ui/drawer'
 import { useMediaQuery } from '@/hooks/use-media-query'
@@ -364,8 +364,19 @@ function AdvanceStepRow({
       {/* Sin `logistics.document.write` la fila sigue diciendo qué falta —que
        *  es la mitad del trabajo del panel— y no ofrece una acción que la RLS
        *  rechazaría. */}
-      {canWrite && step.blocking && (
+      {(step.document?.signedUrl || (canWrite && step.blocking)) && (
         <div className="mt-2 flex items-center gap-2 lg:justify-end">
+          {step.document?.signedUrl && (
+            <a
+              href={step.document.signedUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={ROW_BUTTON}
+            >
+              <ExternalLink size={13} />
+              Ver archivo
+            </a>
+          )}
           {reviewable && (
             <button
               type="button"

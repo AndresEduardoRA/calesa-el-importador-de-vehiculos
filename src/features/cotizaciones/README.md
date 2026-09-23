@@ -346,7 +346,9 @@ no muestra aviso); cambiar de vehículo rápido no mezcla resultados (guard
 - Consumida por **`chat`** (`QuoteReferenceCombobox` + `QuoteQuickDrawer`,
   más `fetchVehicleFull`/`fetchQuoteDetailById`/`fetchDefaultExchangeMode` de
   `queries/quote-detail.client`, para referenciar una cotización o un
-  vehículo USA desde un mensaje — ver README de `chat`).
+  vehículo USA desde un mensaje; `QuoteReferenceCombobox` abre el drawer
+  compartido con las cotizaciones recientes y búsqueda por cliente/título —
+  ver README de `chat`).
   `quote-quick-drawer-footer.tsx` sumó un link "Ver ficha completa" para
   quien no puede editar, que las otras cuatro superficies que ya montaban
   ese footer heredan también.

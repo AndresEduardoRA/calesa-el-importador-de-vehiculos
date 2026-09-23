@@ -58,7 +58,7 @@ contactos/
     │   └── encargados-field.tsx         # encargados dentro del form (alta/baja sin «Guardar»)
     ├── empresa-drawer/
     │   └── persona-form-modal.tsx       # alta/edición de una persona (Modal, no Drawer anidado)
-    ├── profile-combobox.tsx        # vincular una persona a un usuario del sistema (SearchCombobox)
+    ├── profile-combobox.tsx        # vincular persona a usuario (botón + drawer de SearchCombobox)
     ├── categorias-screen.tsx       # pestaña Categorías: tabla + alta inline + toggle
     └── como-se-usa-tab.tsx         # pestaña Cómo se usa: contenido estático (versión larga)
 ```
@@ -132,7 +132,10 @@ en cada una.
   precedente de `Drawer` dentro de `Drawer` en el proyecto, sí de `Modal`
   sobre un `Drawer` ya abierto, ej. `configuracion/equipo/importer-modal.tsx`).
 - **`profile-combobox.tsx`** — vincula opcionalmente una persona a un
-  usuario del sistema (`profile_id`). Sin `UNIQUE` en esa columna: el
+  usuario del sistema (`profile_id`): el botón abre un drawer y lista los
+  perfiles desde el primer momento, con búsqueda incremental. La pila común
+  de overlays permite que funcione dentro de `PersonaFormModal` sin que
+  Escape cierre la capa de abajo. Sin `UNIQUE` en esa columna: el
   mismo usuario puede quedar vinculado a más de una persona, a propósito
   (verificado en vivo, sin bloquear).
 - **`categorias-screen.tsx`** — catálogo compartido: alta inline (nombre +

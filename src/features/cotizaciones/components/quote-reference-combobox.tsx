@@ -57,6 +57,7 @@ export function QuoteReferenceCombobox({
         <FileText size={14} className="shrink-0 text-(--color-ink-faint)" />
       }
       triggerPlaceholder="Elegir cotización…"
+      drawerTitle="Elegir cotización"
       nullOptionLabel="Ninguna"
       searchPlaceholder="Buscar por cliente o título…"
       emptyLabel="Sin resultados"

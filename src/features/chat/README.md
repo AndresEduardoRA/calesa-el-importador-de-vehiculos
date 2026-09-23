@@ -736,12 +736,17 @@ tocar la lógica de Escape interna del propio `Drawer`.
 Mismo botón-en-el-compositor que Evento/Tarea (`ChatReferenceModal`, hermano
 de `ChatCreateModal`) para apuntar a un registro **ya existente** — a
 diferencia de esos dos, acá no se crea nada. Tabs Vehículo/Lead/Cotización,
-cada uno con su combobox de búsqueda; seleccionar dispara
+cada uno con un botón que abre el `Drawer` de opciones del `SearchCombobox`
+compartido (lista inicial + búsqueda); seleccionar dispara
 `sendReferenceMessage` (INSERT de una fila, sin RPC) y el modal queda
 abierto para poder mandar varias referencias seguidas — "varias referencias
 en un mismo envío" se logra con filas consecutivas del mismo remitente
 (agrupamiento visual ya existente en `message-list.tsx`, no un payload
 nuevo), no con una sola fila multi-referencia.
+
+Esos drawers se abren encima de `ChatReferenceModal`. La pila compartida de
+overlays hace que Escape cierre primero el selector y no el modal de
+referencias que queda debajo.
 
 **La asimetría deliberada con evento/tarea, y por qué**: `chat_messages`
 suma `vehicle_id`/`lead_id`/`quote_id` con el mismo CHECK estructural que

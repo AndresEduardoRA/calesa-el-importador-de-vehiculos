@@ -21,3 +21,19 @@ export type VehicleFollowUpPreview = Pick<
   VehicleFollowUp,
   'id' | 'vehicle_id' | 'type' | 'summary' | 'happened_at'
 >
+
+/** Fila liviana de los selectores de vehículo, con la fase solo para display. */
+export interface VehicleSearchItem {
+  id: string
+  lot: string
+  name: string
+  image_url: string | null
+  current_state_name: string | null
+  current_state_color: string | null
+}
+
+/** Página de resultados consumida por `VehicleCombobox`. */
+export interface VehicleSearchPage {
+  items: VehicleSearchItem[]
+  hasMore: boolean
+}

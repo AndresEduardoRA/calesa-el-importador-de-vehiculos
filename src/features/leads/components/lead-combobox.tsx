@@ -37,6 +37,7 @@ export function LeadCombobox({
         <UserRound size={14} className="shrink-0 text-(--color-ink-faint)" />
       }
       triggerPlaceholder="Elegir lead…"
+      drawerTitle="Elegir lead"
       nullOptionLabel="Ninguno"
       searchPlaceholder="Buscar lead…"
       emptyLabel="Sin resultados"
