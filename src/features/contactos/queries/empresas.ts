@@ -91,8 +91,6 @@ export async function getEmpresasData(): Promise<EmpresasData> {
 }
 
 export interface ContactCompanyUsage {
-  customsDeclarations: number
-  shipments: number
   vehicleExpenses: number
   contactPeople: number
 }
@@ -107,30 +105,19 @@ export async function getContactCompanyUsage(
 ): Promise<ContactCompanyUsage> {
   const supabase = await createClient()
 
-  const [customsDeclarations, shipments, vehicleExpenses, contactPeople] =
-    await Promise.all([
-      supabase
-        .from('customs_declarations')
-        .select('id', { count: 'exact', head: true })
-        .eq('broker_company_id', companyId),
-      supabase
-        .from('shipments')
-        .select('id', { count: 'exact', head: true })
-        .eq('carrier_company_id', companyId),
-      supabase
-        .from('vehicle_expenses')
-        .select('id', { count: 'exact', head: true })
-        .eq('contact_company_id', companyId)
-        .is('deleted_at', null),
-      supabase
-        .from('contact_people')
-        .select('id', { count: 'exact', head: true })
-        .eq('company_id', companyId),
-    ])
+  const [vehicleExpenses, contactPeople] = await Promise.all([
+    supabase
+      .from('vehicle_expenses')
+      .select('id', { count: 'exact', head: true })
+      .eq('contact_company_id', companyId)
+      .is('deleted_at', null),
+    supabase
+      .from('contact_people')
+      .select('id', { count: 'exact', head: true })
+      .eq('company_id', companyId),
+  ])
 
   return {
-    customsDeclarations: customsDeclarations.count ?? 0,
-    shipments: shipments.count ?? 0,
     vehicleExpenses: vehicleExpenses.count ?? 0,
     contactPeople: contactPeople.count ?? 0,
   }

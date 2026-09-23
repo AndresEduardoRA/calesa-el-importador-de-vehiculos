@@ -130,9 +130,8 @@ Lo que comparte con owner vive en `OperationsPanel`, no en línea en la vista.
 
 - **`queries/admin-operations.ts`** — `getAdminOperations()` devuelve una fila
   por vehículo en fase logística (`isBoardPhaseState`, vía
-  `getBoardPhaseStates()` de `logistica`) con las cuatro dimensiones que se
-  muestran: **objeto** (vehículo + estado), **viaje** (embarque activo +
-  declaración de aduana activa), **antigüedad** (`daysInState`) y
+  `getBoardPhaseStates()` de `logistica`) con tres dimensiones visibles:
+  **objeto** (vehículo + estado), **antigüedad** (`daysInState`) y
   **depende-de** (`blockedReasons`), más las `signals` que se encendieron.
   Solo devuelve vehículos con al menos una señal.
 
@@ -143,16 +142,12 @@ Lo que comparte con owner vive en `OperationsPanel`, no en línea en la vista.
   `logistica/lib/state-transition` en vez de copiarlo. El único cálculo
   duplicado es `daysInState`, documentado como espejo en los dos archivos.
 
-  Los umbrales de las señales de fecha espejan exactamente las funciones de
-  pg_cron que emiten las notificaciones equivalentes, para que el panel y la
-  campanita nunca se contradigan:
+  El dashboard solo proyecta señales a nivel de vehículo:
 
   | Señal     | Regla                                                                                                              | Espejo de                             |
   | --------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
   | `blocked` | `blockedReasons` no vacío                                                                                          | `computeTransitionBlock()`            |
   | `stale`   | `daysInState > coalesce(stale_after_days, logistics_stale_days_default ?? 15)`, y ese umbral `> 0` (`0` = opt-out) | `notify_stalled_logistics_vehicles()` |
-  | `eta_due` | `eta` entre `now - 30d` y `now + logistics_eta_warn_days`, con `status in ('planned','in_transit')`                | `notify_shipment_eta_due()`           |
-  | `tax_due` | `tax_due_date` entre `hoy - 30d` y `hoy + logistics_tax_due_warn_days` (calendario Bolivia)                        | `notify_customs_tax_due()`            |
 
   Límites y ventanas: `VEHICLE_SCAN_LIMIT = 200` (universo escaneado, orden
   `updated_at DESC`; si se excede, `scanTruncated` y la UI remite a
@@ -161,8 +156,8 @@ Lo que comparte con owner vive en `OperationsPanel`, no en línea en la vista.
   hace 90 días sigue siendo relevante.
 
 - **`queries/admin-queue-notifications.ts`** — notificaciones **operativas**
-  (`vehicle_stalled`, `customs_tax_due`, `shipment_eta_due`,
-  `expense_over_budget`, `auction_ending_soon`) **sin leer** del admin actual:
+  (`vehicle_stalled`, `expense_over_budget`, `auction_ending_soon`) **sin leer**
+  del admin actual:
   `NOTIF_LIMIT = 25`, ventana de 30 días. No usa ni modifica
   `getNotificationsList()` (paginación cruda de `/notificaciones`, sin filtros):
   replica la lectura con los filtros de esta cola. Los demás valores de
@@ -193,25 +188,19 @@ Lo que comparte con owner vive en `OperationsPanel`, no en línea en la vista.
      como ítem propio, suma a `notifCountByVehicle` y se muestra como badge.
      Las demás sobreviven como ítems propios, en su propia sección.
   5. **Orden determinista**: `severity` desc → `daysInState` desc → `lot` asc.
-     Pesos sumados: `blocked` 4, `tax_due` 3, `eta_due` 2, `stale` 1.
+     Pesos sumados: `blocked` 4 y `stale` 1.
 
 - **CTAs: no se construye ningún drawer nuevo.** Todos los enlaces
-  (`lib/admin-alert-display.ts`) van a superficies que ya existen:
+  (`lib/admin-alert-display.ts`) van a superficies a nivel de vehículo:
   `/vehiculos/{id}` (su `StateChanger` de cabecera ya muestra los motivos de
-  bloqueo), `/logistica?q={lote}` (tablero filtrado), y
-  `/logistica/embarques/{id}` (la página del embarque, desde G7) y
-  `/logistica/nacionalizacion?open={id}`, que todavía abre `CustomsDrawer` vía
-  su prop `initialSelectedId` hasta que G8 lo convierta en página. Montar `VehicleQuickDrawer` acá se descartó: exige el
+  bloqueo) o `/logistica?q={lote}`. No hay enlaces ni señales de embarques o
+  declaraciones. Montar `VehicleQuickDrawer` acá se descartó: exige el
   `Vehicle` completo en memoria y su tab "Logística" está comentada.
   ⚠ Por lo mismo, **hoy no hay UI para aprobar documentos de vehículo** (la tab
   "Logística" está comentada en `vehiculos/[id]/page.tsx` y en el quick
   drawer): el CTA de la cola lleva a la página del vehículo, donde se ve el
   motivo del bloqueo pero no se puede revisar el documento. Descomentar esa tab
   destraba el flujo completo.
-
-- **Fechas**: `fmtDate` de `@/lib/dates` (horario Bolivia, con el ajuste de
-  `parseMaybeDate` para las columnas `date`) y `reminderBucket` reusado para
-  vencido/hoy/próximo de `tax_due_date` y de la ETA.
 
 ### Inicio de owner
 
@@ -308,9 +297,9 @@ tras el rediseño de admin: sin punto de montaje, y con él el CRUD de
 - **`logistica`** (solo lectura): `getAdminOperations` importa
   `getBoardPhaseStates` (`queries/board-states.ts`) y `computeTransitionBlock`
   (`lib/state-transition.ts`) — la definición de "fase del tablero" y la de
-  "qué bloquea una transición" siguen teniendo un solo dueño. Los CTA navegan a
-  `/logistica`, `/logistica/embarques/{id}` y
-  `/logistica/nacionalizacion?open=`.
+  "qué bloquea una transición" siguen teniendo un solo dueño. Los CTA navegan
+  solo a `/logistica` o a la ficha del vehículo; las agrupaciones están ocultas
+  por política de UI.
 - **`configuracion`**: ya no es dependencia de esta feature. `DollarInputs` y su
   acción (`updateDollarRates`) los consume ahora el topbar, no el panel. La prop
   `scale` que se le había agregado para el hero del dashboard quedó sin uso en

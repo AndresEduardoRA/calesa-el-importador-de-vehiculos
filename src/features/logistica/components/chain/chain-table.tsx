@@ -24,8 +24,8 @@ const DAYS_BAR: Record<ReturnType<typeof daysTone>, string> = {
 }
 
 /**
- * La tabla de La cadena: cinco columnas —`Vehículo · En la fase · Documentos ·
- * Pertenece a · Siguiente`— con encabezados de grupo por fase.
+ * La tabla de La cadena: cuatro columnas —`Vehículo · En la fase · Documentos ·
+ * Siguiente`— con encabezados de grupo por fase.
  *
  * **No usa `DataTable`**: ese primitivo mapea filas planas y no puede
  * intercalar una fila de encabezado de grupo. Se arma sobre `Table`/`TableRow`
@@ -68,9 +68,6 @@ export function ChainTable({
             </TableHead>
             <TableHead className="w-44 text-[10.5px] tracking-[0.08em] uppercase">
               Documentos
-            </TableHead>
-            <TableHead className="text-[10.5px] tracking-[0.08em] uppercase">
-              Pertenece a
             </TableHead>
             <TableHead className="w-44 text-right text-[10.5px] tracking-[0.08em] uppercase">
               Siguiente
@@ -132,16 +129,6 @@ export function ChainTable({
                       approved={row.docsProgress.approved}
                       expected={row.docsProgress.expected}
                     />
-                  </TableCell>
-
-                  <TableCell truncate variant="mono">
-                    {row.groupLabel ? (
-                      <span className="text-xs text-(--color-copper-ink)">
-                        {row.groupLabel}
-                      </span>
-                    ) : (
-                      <span className="text-(--color-ink-faint)">—</span>
-                    )}
                   </TableCell>
 
                   <TableCell className="text-right">

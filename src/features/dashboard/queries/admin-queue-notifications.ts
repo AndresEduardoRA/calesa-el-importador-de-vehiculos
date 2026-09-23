@@ -29,8 +29,6 @@ export interface AdminQueueNotificationsResult {
  */
 const QUEUE_TYPES: NotificationType[] = [
   'vehicle_stalled',
-  'customs_tax_due',
-  'shipment_eta_due',
   'expense_over_budget',
   'auction_ending_soon',
 ]

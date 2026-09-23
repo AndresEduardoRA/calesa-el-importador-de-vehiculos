@@ -1,18 +1,12 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
-import { getVehicleActiveShipment } from '@/features/logistica/queries/shipments'
-import { getVehicleActiveCustomsDeclaration } from '@/features/logistica/queries/customs'
 
 export interface VehicleLogisticsReferenceData {
   /** false = RLS no dejó ver nada de este vehículo (no es "de este asesor"). */
   hasAccess: boolean
   /** Documentos con status = 'uploaded', esperando aprobar o rechazar. */
   pendingReviewCount: number
-  /** Embarque activo al que consolida este vehículo, si hay. */
-  activeShipment: { id: string; reference: string | null } | null
-  /** Declaración aduanera activa que ampara este vehículo, si hay. */
-  activeCustomsDeclaration: { id: string; duiNumber: string | null } | null
   /** stateId -> nombres de document_type que faltan (solo requisitos bloqueantes). */
   missingRequirementsByState: Record<string, string[]>
 }
@@ -20,8 +14,6 @@ export interface VehicleLogisticsReferenceData {
 const EMPTY: VehicleLogisticsReferenceData = {
   hasAccess: false,
   pendingReviewCount: 0,
-  activeShipment: null,
-  activeCustomsDeclaration: null,
   missingRequirementsByState: {},
 }
 
@@ -55,12 +47,7 @@ export async function getVehicleLogisticsReference(
     return EMPTY
   }
 
-  const [
-    { data: documents },
-    { data: requirements },
-    activeShipment,
-    activeCustomsDeclaration,
-  ] = await Promise.all([
+  const [{ data: documents }, { data: requirements }] = await Promise.all([
     supabase
       .from('vehicle_documents')
       .select('status, document_type_id')
@@ -70,8 +57,6 @@ export async function getVehicleLogisticsReference(
       .from('vehicle_state_requirements')
       .select('state_id, document_type_id, document_type:document_types(name)')
       .eq('is_blocking', true),
-    getVehicleActiveShipment(vehicleId),
-    getVehicleActiveCustomsDeclaration(vehicleId),
   ])
 
   const docs = documents ?? []
@@ -97,8 +82,6 @@ export async function getVehicleLogisticsReference(
   return {
     hasAccess: true,
     pendingReviewCount: docs.filter((d) => d.status === 'uploaded').length,
-    activeShipment,
-    activeCustomsDeclaration,
     missingRequirementsByState,
   }
 }

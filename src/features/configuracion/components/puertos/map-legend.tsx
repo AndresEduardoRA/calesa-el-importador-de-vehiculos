@@ -18,7 +18,7 @@ export function MapLegend() {
           className="h-2.5 w-2.5 rounded-full border-2 border-white shadow opacity-65"
           style={{ background: 'var(--map-port-off)' }}
         />
-        Deshabilitado — no se puede elegir en un embarque
+        Deshabilitado — no se puede elegir en una operación
       </div>
       <div className="flex items-center gap-2">
         <Pentagon size={12} />

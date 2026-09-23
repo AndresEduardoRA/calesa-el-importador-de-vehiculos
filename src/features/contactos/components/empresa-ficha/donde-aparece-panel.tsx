@@ -1,32 +1,24 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ChevronRight, FileText, Loader2, Receipt, Ship } from 'lucide-react'
+import { ChevronRight, Loader2, Receipt } from 'lucide-react'
 import type { EmpresaUsageResult } from '@/features/contactos/actions/empresa-actions'
 import type { ContactCompanyUsage } from '@/features/contactos/queries/empresas'
 
 /**
- * El cuarto conteo de `getContactCompanyUsage` (`contactPeople`) no se
+ * El conteo de `contactPeople` no se
  * muestra acá: ya es la cabecera del panel de Encargados, de al lado —
  * repetirlo sería el mismo número dos veces en la misma ficha.
  *
- * Los tres íconos van neutros (`ink-faint`), no con el color de su categoría
+ * El ícono va neutro (`ink-faint`), no con el color de su categoría
  * de rubro relacionada: acá no identifican un rubro, son un acento decorativo
  * de fila — el dato real es el número.
  */
 const ROWS: {
-  key: 'shipments' | 'customsDeclarations' | 'vehicleExpenses'
+  key: 'vehicleExpenses'
   label: string
-  icon: typeof Ship
-}[] = [
-  { key: 'shipments', label: 'Embarques', icon: Ship },
-  {
-    key: 'customsDeclarations',
-    label: 'Declaraciones de aduana',
-    icon: FileText,
-  },
-  { key: 'vehicleExpenses', label: 'Gastos de vehículos', icon: Receipt },
-]
+  icon: typeof Receipt
+}[] = [{ key: 'vehicleExpenses', label: 'Gastos de vehículos', icon: Receipt }]
 
 export function DondeAparecePanel({
   companyId,

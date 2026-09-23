@@ -1,6 +1,5 @@
 'use client'
 
-import { Card } from '@/components/ui/ui'
 import { AccordionSection } from '@/components/ui/accordion-section'
 import type { VehicleState } from '@/types/database'
 import { LogisticsStepper } from '../stepper'
@@ -55,20 +54,6 @@ export function CadenaTab({
         title="Las fases de la cadena, en el orden en que pasan"
         showMeta={false}
       />
-
-      <Card className="p-4">
-        <p className="text-sm text-(--color-ink-soft)">
-          Acá entran un{' '}
-          <span className="font-medium text-(--color-ink)">embarque</span> y una{' '}
-          <span className="font-medium text-(--color-ink)">
-            declaración aduanera
-          </span>
-          . Ninguno de los dos es una fase más: son formas de agrupar varios
-          vehículos para operar sobre todos a la vez (asignar flete, cargar
-          tributos, avanzarlos en lote). Un vehículo sigue avanzando fase por
-          fase aunque esté agrupado en uno.
-        </p>
-      </Card>
 
       <PanelCard
         title="Vehículos en cada fase, hoy"

@@ -8,7 +8,6 @@ import {
   getAdvisorVehicleScope,
   logisticsRelationFor,
 } from '../lib/vehicle-scope'
-import { getEtaWarnDays } from './logistics-metrics'
 import {
   assignInboxBucket,
   buildInboxGroups,
@@ -31,7 +30,7 @@ export const INBOX_ROWS_SHOWN = 5
 
 export interface DailyInboxCounts {
   counts: Record<InboxBucketId, number>
-  /** Los cuatro grupos visibles: el subtítulo y el badge de la sidebar. */
+  /** Los dos grupos visibles: el subtítulo y el badge de la sidebar. */
   visibleTotal: number
   /** Todo el alcance de la cadena. */
   scopeTotal: number
@@ -76,7 +75,9 @@ export const getDailyInboxCounts = cache(
     const { data, error } = await supabase.rpc('logistics_inbox_summary', {
       p_scoped: scoped,
       p_today: boliviaToday(),
-      p_eta_warn_days: await getEtaWarnDays(),
+      // La RPC conserva el argumento por compatibilidad; las señales de
+      // agrupación ya no participan en la bandeja visible.
+      p_eta_warn_days: 0,
     })
 
     // `null`, no un objeto en cero: el badge distingue «no hay nada que hacer»
@@ -91,17 +92,11 @@ export const getDailyInboxCounts = cache(
         inChain: row.in_chain,
         hasNextPhase: row.has_next,
         isBlocked: row.is_blocked,
-        customsOverdue: row.customs_overdue,
-        shipmentPending: row.shipment_pending,
       })
       counts[bucket] += row.vehicle_count ?? 0
     }
 
-    const visibleTotal =
-      counts.bloqueado +
-      counts['vencido-aduana'] +
-      counts['embarque-por-cerrar'] +
-      counts['listo-para-avanzar']
+    const visibleTotal = counts.bloqueado + counts['listo-para-avanzar']
 
     return {
       counts,
@@ -124,14 +119,14 @@ export interface DailyInboxData extends DailyInboxView {
 }
 
 /**
- * La pantalla entera: los cuatro grupos con sus filas y su total, más los dos
- * conteos silenciosos que cierran la partición.
+ * La pantalla entera: los dos grupos visibles con sus filas y su total, más
+ * los dos conteos silenciosos que cierran la partición.
  *
  * Las filas salen del segundo RPC, que trae las `INBOX_ROW_LIMIT` más antiguas
  * de **cada combinación de hechos** — no de cada grupo, porque el grupo lo
- * decide TypeScript. Alcanza igual: el bucket es función de esos cinco
- * booleanos, así que el top-N de un grupo está contenido en la unión de los
- * top-N de sus combinaciones, y las dos puntas ordenan por lo mismo
+ * decide TypeScript. El RPC conserva cinco hechos históricos, pero el bucket
+ * visible es función de tres; el top-N de un grupo sigue contenido en la unión
+ * de los top-N de sus combinaciones, y las dos puntas ordenan por lo mismo
  * (antigüedad en la fase, desempatada por id).
  */
 export async function getDailyInbox(): Promise<DailyInboxData> {
@@ -141,16 +136,15 @@ export async function getDailyInbox(): Promise<DailyInboxData> {
     logisticsRelationFor(profile.role) === 'logistics_vehicles_scoped'
   const today = boliviaToday()
 
-  const [summary, scope, etaWarnDays] = await Promise.all([
+  const [summary, scope] = await Promise.all([
     getDailyInboxCounts(),
     getAdvisorVehicleScope(supabase, profile.role),
-    getEtaWarnDays(),
   ])
 
   const { data, error } = await supabase.rpc('logistics_inbox_rows', {
     p_scoped: scoped,
     p_today: today,
-    p_eta_warn_days: etaWarnDays,
+    p_eta_warn_days: 0,
     p_limit: INBOX_ROW_LIMIT,
   })
 
@@ -158,8 +152,6 @@ export async function getDailyInbox(): Promise<DailyInboxData> {
     inChain: row.in_chain,
     hasNextPhase: row.has_next,
     isBlocked: row.is_blocked,
-    customsOverdue: row.customs_overdue,
-    shipmentPending: row.shipment_pending,
     missingBlockingDocs: row.missing_blocking_docs ?? [],
     vehicleId: row.vehicle_id,
     lot: row.lot,
@@ -171,12 +163,6 @@ export async function getDailyInbox(): Promise<DailyInboxData> {
     stateEnteredAt: row.state_entered_at,
     nextStateId: (row.next_state_id as string | null) ?? null,
     nextStateName: (row.next_state_name as string | null) ?? null,
-    customsDeclarationId: (row.customs_declaration_id as string | null) ?? null,
-    customsDuiNumber: (row.customs_dui_number as string | null) ?? null,
-    customsTaxDueDate: (row.customs_tax_due_date as string | null) ?? null,
-    shipmentId: (row.shipment_id as string | null) ?? null,
-    shipmentReference: (row.shipment_reference as string | null) ?? null,
-    shipmentEta: (row.shipment_eta as string | null) ?? null,
   }))
 
   const view = buildInboxGroups({

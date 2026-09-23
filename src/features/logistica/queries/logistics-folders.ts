@@ -74,8 +74,8 @@ type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
  *
  * G11 le sacó los parámetros `groupColumn`/`groupValue`: existían para el
  * segundo nivel del explorador (`?por=embarque|dui`), que se retiró junto con
- * el tablero — ese agrupado dejó de ser un nivel de navegación y es hoy la
- * columna «Pertenece a» de La cadena (§A.4).
+ * el tablero — ese agrupado dejó de ser un nivel de navegación y ya no se
+ * proyecta en La cadena.
  */
 async function countLogisticsVehicles(
   supabase: SupabaseServerClient,

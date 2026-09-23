@@ -51,7 +51,7 @@ contactos/
     │   ├── contacto-bar.tsx             # teléfono/WhatsApp/email + «Copiar datos»
     │   ├── encargados-panel.tsx         # lista de encargados + «Sumar» (abre `persona-form-modal`)
     │   ├── persona-row.tsx              # fila de encargado (solo lectura, acciones llamar/WhatsApp)
-    │   └── donde-aparece-panel.tsx      # 3 conteos de uso (embarques/DUI/gastos) + nota interna
+    │   └── donde-aparece-panel.tsx      # uso visible en gastos de vehículos + nota interna
     ├── como-funciona-panel.tsx     # panel «¿Cómo funciona?» colapsable de la pestaña Empresas
     ├── empresa-form-drawer/
     │   ├── empresa-form-drawer.tsx      # alta/edición de empresa (Drawer, controlado)
@@ -98,12 +98,13 @@ escribirlo en la URL). En escritorio, `empresas-screen.tsx` renderiza lista
 
 **`DondeAparecePanel` fetchea bajo demanda, `EncargadosPanel` no**:
 `getEmpresasData()` ya trae los encargados embebidos (`empresa.people`,
-join contra `contact_people`), pero **no** los tres conteos de uso —
+join contra `contact_people`), pero **no** los conteos de uso —
 esos piden `onFetchUsage(companyId)` al montarse (una acción por props, no
 una query nueva de la pantalla: es la misma que ya usaba el borrado para
 el mensaje de impacto). `EmpresaFicha` remonta con `key={empresa.id}` al
 cambiar de empresa, así que `DondeAparecePanel` arranca con estado fresco
-en cada una.
+en cada una. La query solo cuenta encargados y gastos; `Dónde aparece` muestra
+únicamente gastos porque embarques y declaraciones están ocultos de toda la UI.
 
 ## Componentes principales
 
@@ -156,9 +157,9 @@ en cada una.
   `roles`) — no importa nada más de esa feature.
 - **`@/components/ui`** — `Drawer`, `Modal`, `DataTable`, `SearchCombobox`,
   `Switch`, `TagPill`, `ListSearch`, `EmptyState`, `use-confirm`.
-- **Consumida por `logistica`** (`shipment-form-modal.tsx` selecciona de
-  `contact_companies` para `carrier_company_id`; el formulario de DUI, para
-  `broker_company_id`) y por **`vehiculos`** (`expense-form-modal.tsx`,
+- **Consumida por las rutas directas de mantenimiento de `logistica`** (sus
+  formularios conservan los catálogos de naviera/despachante) y por
+  **`vehiculos`** (`expense-form-modal.tsx`,
   `contact_company_id` de un gasto externo). **Esta integración ya existía
   antes de esta feature**: las columnas y los selectores en
   `logistica`/`vehiculos` ya apuntaban a `contact_companies` desde su

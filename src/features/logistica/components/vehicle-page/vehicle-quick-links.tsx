@@ -26,9 +26,8 @@ import { Car, FolderOpen } from 'lucide-react'
  * de la pantalla. Los `lg:` devuelven el texto exacto de antes.
  *
  * - **Ficha comercial** (`/vehiculos/usa/{id}`) — la vista de venta de este
- *   mismo vehículo. `BelongsToCard` (cajón *Viaja con*) linkea a la sección
- *   Relaciones (cliente y cotización), que es otra cosa; esto es la ficha
- *   entera.
+ *   mismo vehículo. El cajón *Relaciones* muestra cliente y cotizaciones;
+ *   esto abre la ficha entera.
  * - **Archivos** (`/logistica/archivos/vehiculo/{id}`) — el explorador de
  *   archivos por vehículo (G9), que trae también los documentos de otras
  *   fases y el historial de subida; el checklist del cajón *Documentos*

@@ -47,9 +47,6 @@ export interface LogisticsVehicleRow {
   /** `sort_order` de la fase actual. `null` para una fase jubilada que ya no
    *  está en el catálogo del tablero. Solo se usa para agrupar. */
   stateSortOrder?: number | null
-  /** Embarque o DUI al que pertenece, ya resuelto a texto legible — la columna
-   *  «Pertenece a». Solo en modo `chain`. */
-  groupLabel?: string | null
   /** Destino del camino feliz, ya resuelto. `null` = fin de la cadena o sin
    *  transición hacia adelante — que NO es lo mismo que estar bloqueado. */
   nextState?: { id: string; name: string } | null
@@ -71,8 +68,6 @@ export interface LogisticsVehiclesListOptions {
    *    eso el «Cargar 20 más» duplica o saltea filas empatadas —, ignorando
    *    `?orden=` a propósito: agrupar por fase y ordenar por lote son cosas
    *    incompatibles;
-   *  · resuelve «Pertenece a» (embarque o DUI) con 2 queries acotadas a la
-   *    página;
    *  · resuelve el destino siguiente y su motivo de bloqueo. Va acá y no en el
    *    llamador porque los documentos aprobados de la página ya están traídos
    *    unas líneas más arriba: pedirlos de nuevo sería una segunda lectura de
@@ -300,55 +295,6 @@ export async function getLogisticsVehiclesList(
     ],
   )
 
-  // «Pertenece a» (La cadena): el embarque o la DUI resueltos a texto. Dos
-  // `.in()` acotados a los ids DE ESTA PÁGINA (≤20 cada uno), nunca al
-  // universo — mismo criterio que el asesor y los documentos de arriba.
-  const groupLabelById = new Map<string, string>()
-  if (isChain) {
-    const shipmentIds = [
-      ...new Set(
-        rows.flatMap((r) =>
-          r.active_shipment_id ? [r.active_shipment_id] : [],
-        ),
-      ),
-    ]
-    const declarationIds = [
-      ...new Set(
-        rows.flatMap((r) =>
-          r.active_declaration_id ? [r.active_declaration_id] : [],
-        ),
-      ),
-    ]
-    const [{ data: shipments }, { data: declarations }] = await Promise.all([
-      shipmentIds.length > 0
-        ? supabase
-            .from('shipments')
-            .select('id, reference')
-            .in('id', shipmentIds)
-        : Promise.resolve({
-            data: [] as { id: string; reference: string | null }[],
-          }),
-      declarationIds.length > 0
-        ? supabase
-            .from('customs_declarations')
-            .select('id, dui_number')
-            .in('id', declarationIds)
-        : Promise.resolve({
-            data: [] as { id: string; dui_number: string | null }[],
-          }),
-    ])
-    for (const sh of shipments ?? []) {
-      if (sh.reference) {
-        groupLabelById.set(sh.id, sh.reference)
-      }
-    }
-    for (const d of declarations ?? []) {
-      if (d.dui_number) {
-        groupLabelById.set(d.id, d.dui_number)
-      }
-    }
-  }
-
   // Destino siguiente + motivo de bloqueo: dos queries acotadas a los ≤24 ids
   // de fase, las mismas que usa el tablero. `computeTransitionBlock` espeja el
   // orden de validación de `change_vehicle_state()`, así que el motivo que
@@ -428,18 +374,6 @@ export async function getLogisticsVehiclesList(
       r.current_state_id,
       approvedByVehicle.get(r.id) ?? new Set<string>(),
     ),
-    ...(isChain
-      ? {
-          groupLabel:
-            (r.active_shipment_id
-              ? groupLabelById.get(r.active_shipment_id)
-              : undefined) ??
-            (r.active_declaration_id
-              ? groupLabelById.get(r.active_declaration_id)
-              : undefined) ??
-            null,
-        }
-      : {}),
   }))
 
   return { items, total: count ?? 0, hasAnyAccessibleVehicle }

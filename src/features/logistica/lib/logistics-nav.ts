@@ -1,10 +1,8 @@
 import {
   BarChart3,
-  FileStack,
   Files,
   Inbox,
   Search,
-  Ship,
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
@@ -30,13 +28,12 @@ export interface LogisticsNavGroup {
 }
 
 /**
- * Los siete destinos de la nav de logística, en los tres grupos del prototipo
- * (`navTrabajo` / `navGrupos` / `navRespaldo`). El agrupamiento, el orden y
- * el copy salen de ahí tal cual;
- * los colores, de los tokens del repo.
+ * Los cinco destinos visibles de logística. Las agrupaciones operativas
+ * conservan sus rutas directas para mantenimiento, pero no forman parte de la
+ * navegación ni de ninguna otra superficie de descubrimiento de la app.
  *
  * El badge de Archivos (`files`, G9) es la suma de sus tres grupos visibles —
- * mismo criterio que el de la Bandeja (`inbox`), que es la suma de sus cuatro.
+ * mismo criterio que el de la Bandeja (`inbox`), que es la suma de sus dos.
  *
  * Vive en `lib/` y no junto a la sidebar porque lo consumen las dos puntas: el
  * `<aside>` de escritorio y el cajón de móvil.
@@ -61,24 +58,6 @@ export const LOGISTICS_NAV: LogisticsNavGroup[] = [
     ],
   },
   {
-    label: 'Se agrupan en',
-    items: [
-      {
-        href: '/logistica/embarques',
-        label: 'Embarques',
-        icon: Ship,
-        badge: 'shipments',
-      },
-      {
-        href: '/logistica/declaraciones',
-        label: 'Declaraciones',
-        icon: FileStack,
-        badge: 'overdueDeclarations',
-        urgent: true,
-      },
-    ],
-  },
-  {
     label: 'Respaldo',
     items: [
       {
@@ -96,8 +75,7 @@ export const LOGISTICS_NAV: LogisticsNavGroup[] = [
  * Qué ítem se enciende.
  *
  * **No se usa `isNavItemActive`** (`lib/layout/nav.ts`): ese hace prefix match,
- * y con `/logistica` como ítem encendería también en `/logistica/embarques` y
- * en las otras cinco sub-rutas — dos ítems iluminados a la vez. Acá
+ * y con `/logistica` como ítem encendería también en cualquier sub-ruta. Acá
  * `/logistica` va por igualdad estricta y el resto por prefijo, que es lo que
  * hace falta para que `/logistica/archivos/tipo/<id>` siga encendiendo
  * Archivos.

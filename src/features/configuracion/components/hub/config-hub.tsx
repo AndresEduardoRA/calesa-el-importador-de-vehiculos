@@ -155,7 +155,7 @@ export async function ConfigHub({ role }: { role: UserRole }) {
     },
     {
       title: 'Puertos',
-      sub: 'Puertos de origen y destino para los embarques: ubicación, zona y disponibilidad.',
+      sub: 'Puertos de origen y destino para operaciones logísticas: ubicación, zona y disponibilidad.',
       meta: [`${metadata.ports} puertos`],
       route: '/configuracion/puertos',
       icon: Anchor,

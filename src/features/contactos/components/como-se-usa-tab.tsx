@@ -35,12 +35,8 @@ const PASOS: PasoItem[] = [
     tone: 'pine',
     titulo: 'Se elige en la operación',
     desc: 'Nunca se escribe a mano el nombre del tercero: siempre se selecciona del directorio.',
-    items: [
-      'Gasto externo del vehículo: la empresa es obligatoria.',
-      'Embarque: transportista / naviera.',
-      'DUI: despachante interviniente.',
-    ],
-    ruta: 'vehicle_expenses · shipments · customs_declarations',
+    items: ['Gasto externo del vehículo: la empresa es obligatoria.'],
+    ruta: 'vehicle_expenses',
   },
   {
     n: '03',
@@ -49,8 +45,8 @@ const PASOS: PasoItem[] = [
     desc: 'Con la empresa referenciada, cada tercero acumula historia sin trabajo extra.',
     items: [
       'Cuánto se le pagó y en qué unidades.',
-      'Cuántas DUI o embarques movió.',
-      'Desde la ficha del contacto se llega a esos registros.',
+      'Cuántos gastos de vehículos tiene asociados.',
+      'Desde la ficha del contacto se ve ese conteo.',
     ],
     ruta: 'panel «Dónde aparece» de la ficha',
   },
@@ -86,7 +82,7 @@ const REGLAS: ReglaItem[] = [
     badgeClassName: 'badge badge-rust',
     titulo: 'Qué se rompe al eliminar',
     texto:
-      'Los encargados se borran en cascada. Las referencias en DUI, embarques y gastos quedan sin empresa asociada — el registro sobrevive, solo pierde el vínculo. No hay estado "desactivada" para una empresa: si todavía se referencia en algún lado, eliminar es la única acción, y esta es su consecuencia real.',
+      'Los encargados se borran en cascada. Las referencias en gastos y otros registros operativos quedan sin empresa asociada — el registro sobrevive, solo pierde el vínculo. No hay estado "desactivada" para una empresa: si todavía se referencia en algún lado, eliminar es la única acción, y esta es su consecuencia real.',
     code: 'on delete cascade · on delete set null',
   },
 ]

@@ -7,9 +7,9 @@ vía apibara.tech**), listado con filtros, detalle con estado de venta, pagos,
 reservas, seguimientos, vehículos de interés y vinculación a leads. Incluye
 además la **ficha logística** (documentos, gastos reales, timeline de
 estados) del módulo de logística — el resto del módulo, transversal a varios
-vehículos (tablero de operaciones por fase, embarques, nacionalización,
-márgenes) vive en `@/features/logistica` (el tablero ya construido; el
-resto, todavía no). Provee además la búsqueda de vehículos
+vehículos (operaciones por fase y métricas) vive en `@/features/logistica`.
+Las agrupaciones de embarques y declaraciones no se proyectan en esta UI.
+Provee además la búsqueda de vehículos
 (`VehicleCombobox`) y el importador de Copart/IAAI que consume
 `cotizaciones`.
 
@@ -31,7 +31,7 @@ vehiculos/
 │   ├── vehicle-detail.ts            #   getVehicleDetailData (+ tipo QuoteHistoryRow) — página completa /vehiculos/{id}
 │   ├── vehicle-quotes.client.ts     #   fetchVehicleQuotes (paginado + búsqueda, vía browser) — tab "Cotizaciones" del drawer
 │   ├── vehicle-follow-ups.client.ts #   fetchVehicleFollowUps (paginado + búsqueda, vía browser) — tab "Seguimientos" del drawer
-│   ├── vehicle-logistics.ts         #   getVehicleLogisticsData (documentos+gastos+catálogos+requisitos+embarque/declaración activos) — tab "Logística"
+│   ├── vehicle-logistics.ts         #   getVehicleLogisticsData (documentos+gastos+catálogos+requisitos) — tab "Logística"
 │   ├── vehicle-margin.ts            #   getVehicleMargin (get_vehicle_margin(), gateado por canReadMargin) — bloque "Margen real"
 │   ├── vehicle-documents.client.ts  #   upload/setStatus/deleteVehicleDocument (Storage bucket vehicle-files, vía browser)
 │   └── vehicle-logistics-summary.client.ts  # fetchVehicleLogisticsSummary (timeline + conteo) — tab "Logística" del drawer
@@ -194,18 +194,11 @@ criterio que el resto de `getVehicleDetailData`.
   que `expense_date`, es un `DateTimePicker mode="date"` no controlado —
   `defaultValue={parseDateOnly(boliviaToday())}` porque este formulario solo
   crea (no hay `payment` existente que precargar).
-- **Embarque activo** — si el vehículo está consolidado en un embarque, la
-  tarjeta `Pertenece a` de la página logística del vehículo enlaza a
-  `/logistica/embarques/{id}` (`getVehicleActiveShipment`, importada de
-  `@/features/logistica/queries/shipments` — mismo sentido de dependencia que
-  `getLogisticsPermissions`). Desde G7 es la página del embarque; antes era el
-  drawer vía `?open=`, que sigue redirigiendo 308.
-- **Declaración aduanera activa** — mismo patrón, mismo lugar: si el
-  vehículo está amparado por una declaración, un segundo link (debajo del de
-  embarque, si hay ambos — no son mutuamente excluyentes, un vehículo puede
-  estar en tránsito en un embarque y a la vez ya tener DUI abierta) apunta a
-  `/logistica/nacionalizacion?open={id}` (`getVehicleActiveCustomsDeclaration`,
-  importada de `@/features/logistica/queries/customs`).
+- **Relaciones** — la ficha logística conserva cliente y cotizaciones, pero no
+  consulta ni muestra embarque o declaración activos. El cajón que antes se
+  llamaba `Viaja con` pasó a llamarse `Relaciones`; la tarjeta `Pertenece a` y
+  los enlaces a agrupaciones se retiraron por la política de visibilidad de
+  Logística del 2026-09-23.
 
 ### Margen real
 
@@ -344,16 +337,14 @@ normal) — sin eso, ambos casos se ven idénticos.
   `logistica`). También por **`chat`** (`VehicleCombobox` +
   `VehicleQuickDrawer`, para referenciar un vehículo desde un mensaje — ver
   README de `chat`; solo `public.vehicles`/USA, no China/Oficina).
-- **`@/features/logistica`**: `getLogisticsPermissions()`,
-  `getVehicleActiveShipment()` y `getVehicleActiveCustomsDeclaration()` — se
-  movieron/agregaron ahí porque son piezas compartidas entre esta ficha, el
-  tablero de operaciones por fase, la gestión de embarques y la gestión de
-  nacionalización. `vehiculos` sigue dueña de todo lo que es _por vehículo_
+- **`@/features/logistica`**: `getLogisticsPermissions()` y primitivas del
+  flujo por fase. La ficha dejó de importar las queries de embarque y
+  declaración. `vehiculos` sigue dueña de todo lo que es _por vehículo_
   (documentos, gastos, timeline, **margen real** —
   `get_vehicle_margin()` se consume desde acá, `queries/vehicle-margin.ts`,
   porque es un dato del vehículo, no de ninguna entidad de agrupación); lo
-  _transversal a muchos vehículos_ (tablero, embarques, nacionalización)
-  vive en `logistica` — ver su README para el criterio de corte completo. El
+  _transversal a muchos vehículos_ vive en `logistica` — ver su README para el
+  criterio de corte y la política de agrupaciones ocultas. El
   SQL del módulo (`supabase/migrations/*_logistics_*` +
   `20260731100001-3` + `20260801120001-3`) — `has_permission()`/
   `can_access_vehicle_logistics()`/`get_vehicle_margin()` RPC, tablas

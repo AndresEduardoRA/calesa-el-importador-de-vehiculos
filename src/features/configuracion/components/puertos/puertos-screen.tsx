@@ -102,7 +102,7 @@ export function PuertosScreen({
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create')
   const [confirmDelete, setConfirmDelete] = useState<Port | null>(null)
   const [deleteImpact, setDeleteImpact] = useState<{
-    shipments: number
+    operations: number
     vehicles: number
   } | null>(null)
   const [forceDeleteAck, setForceDeleteAck] = useState(false)
@@ -377,7 +377,7 @@ export function PuertosScreen({
     setSaving(false)
 
     if ('needsConfirmation' in res && res.needsConfirmation) {
-      setDeleteImpact({ shipments: res.shipments, vehicles: res.vehicles })
+      setDeleteImpact({ operations: res.operations, vehicles: res.vehicles })
       return
     }
     if ('error' in res && res.error) {
@@ -913,9 +913,9 @@ export function PuertosScreen({
           <div className="space-y-4">
             <div className="rounded-lg border border-(--color-amber-ink)/40 bg-amber-50 px-3 py-2 text-sm text-(--color-amber-ink) dark:bg-amber-500/15">
               <strong>{confirmDelete?.name}</strong> está referenciado por{' '}
-              {deleteImpact.shipments === 1
-                ? '1 embarque'
-                : `${deleteImpact.shipments} embarques`}{' '}
+              {deleteImpact.operations === 1
+                ? '1 operación logística'
+                : `${deleteImpact.operations} operaciones logísticas`}{' '}
               y{' '}
               {deleteImpact.vehicles === 1
                 ? '1 vehículo'

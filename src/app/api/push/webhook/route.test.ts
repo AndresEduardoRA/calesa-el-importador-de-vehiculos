@@ -20,11 +20,14 @@ import * as routeModule from './route'
 const { POST } = routeModule
 const URL = 'http://localhost/api/push/webhook'
 
-function postRequest(headers: Record<string, string> = {}) {
+function postRequest(
+  headers: Record<string, string> = {},
+  body: Record<string, unknown> = {},
+) {
   return new NextRequest(URL, {
     method: 'POST',
     headers,
-    body: JSON.stringify({}),
+    body: JSON.stringify(body),
   })
 }
 
@@ -45,6 +48,25 @@ describe('POST /api/push/webhook', () => {
       postRequest({ 'x-push-secret': 'el-secreto-correcto' }),
     )
     expect(res.status).toBe(200)
+  })
+
+  it('no envía push de embarques o declaraciones ocultas', async () => {
+    process.env.PUSH_WEBHOOK_SECRET = 'el-secreto-correcto'
+    const res = await POST(
+      postRequest(
+        { 'x-push-secret': 'el-secreto-correcto' },
+        {
+          record: {
+            recipient_id: 'user-1',
+            type: 'shipment_eta_due',
+            ref_table: 'shipments',
+          },
+        },
+      ),
+    )
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true })
   })
 
   it('rechaza la request cuando el secreto no coincide', async () => {

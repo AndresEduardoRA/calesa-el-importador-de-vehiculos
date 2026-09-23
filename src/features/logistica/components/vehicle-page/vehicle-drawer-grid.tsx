@@ -5,7 +5,7 @@ import {
   ChevronRight,
   FileCheck2,
   History,
-  Ship,
+  UsersRound,
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
@@ -16,15 +16,15 @@ import type { DrawerKey, DrawerTileSummary } from '../../lib/vehicle-drawers'
 const TILE_META: Record<DrawerKey, { label: string; icon: LucideIcon }> = {
   documentos: { label: 'Documentos', icon: FileCheck2 },
   plata: { label: 'Plata', icon: Wallet },
-  'viaja-con': { label: 'Viaja con', icon: Ship },
+  relaciones: { label: 'Relaciones', icon: UsersRound },
   bitacora: { label: 'Bitácora', icon: History },
 }
 
-const ORDER: DrawerKey[] = ['documentos', 'plata', 'viaja-con', 'bitacora']
+const ORDER: DrawerKey[] = ['documentos', 'plata', 'relaciones', 'bitacora']
 
 /**
  * Los anclas viejas de esta pantalla (`#gastos-panel`, hoy en
- * `vehicle-quick-links.tsx`; `#relaciones`, hoy en `belongs-to-card.tsx`)
+ * `vehicle-quick-links.tsx`; `#relaciones`, la relación comercial)
  * apuntaban a un nodo que existía siempre en la página. Ahora ese nodo solo
  * existe con su cajón abierto, así que el hash **abre el cajón** en vez de
  * hacer scroll a un lugar que puede no estar montado — el mapeo son los
@@ -32,7 +32,7 @@ const ORDER: DrawerKey[] = ['documentos', 'plata', 'viaja-con', 'bitacora']
  */
 const HASH_TO_KEY: Record<string, DrawerKey> = {
   'gastos-panel': 'plata',
-  relaciones: 'viaja-con',
+  relaciones: 'relaciones',
 }
 
 /**
@@ -115,10 +115,9 @@ export function VehicleDrawerGrid({
               <span className="tabular text-[19px] leading-none font-semibold tracking-[-0.01em] text-(--color-ink)">
                 {summary.value}
               </span>
-              {/* En teléfono la carátula mide ~147 px de texto útil y un hint
-                  como «DUI 2026-0512 · vence en 3 d» no entra en una línea:
-                  envuelve en vez de recortarse. `lg:truncate` deja el
-                  escritorio exactamente como estaba. */}
+              {/* En teléfono la carátula tiene poco ancho útil: el hint
+                  envuelve en vez de recortarse. `lg:truncate` conserva una
+                  sola línea en escritorio. */}
               {summary.hint && (
                 <span className="text-[11.5px] leading-relaxed text-(--color-ink-faint) lg:truncate">
                   {summary.hint}

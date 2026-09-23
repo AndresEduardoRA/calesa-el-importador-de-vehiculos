@@ -5,9 +5,6 @@ import { DataTable, type Column } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 import {
   blockedSummary,
-  customsHref,
-  shipmentHref,
-  tripSummary,
   vehicleHref,
 } from '@/features/dashboard/lib/admin-alert-display'
 import { workBucket } from '@/features/dashboard/lib/admin-work-queue'
@@ -19,7 +16,7 @@ const BUCKET_LABEL = {
 } as const
 
 /**
- * Tabla de detalle de **todas** las filas con alguna señal: objeto, viaje,
+ * Tabla de detalle de **todas** las filas con alguna señal: objeto,
  * antigüedad y depende-de.
  *
  * No es un tercer conjunto de vehículos: los bloques accionables de arriba son
@@ -65,29 +62,6 @@ export function AdminAlertsTable({
           </div>
         </div>
       ),
-    },
-    {
-      key: 'viaje',
-      header: 'Viaje',
-      variant: 'soft',
-      cell: (row) => {
-        const summary = tripSummary(row)
-        const href = row.shipment
-          ? shipmentHref(row.shipment.id)
-          : row.customs
-            ? customsHref(row.customs.id)
-            : null
-        return href ? (
-          <Link
-            href={href}
-            className="inline-flex items-center gap-1 hover:text-(--color-copper)"
-          >
-            {summary} <ArrowUpRight size={12} className="shrink-0" />
-          </Link>
-        ) : (
-          summary
-        )
-      },
     },
     {
       key: 'antiguedad',
@@ -168,7 +142,7 @@ export function AdminAlertsTable({
           <EmptyState
             icon={<Truck size={32} />}
             title="Sin alertas de operación"
-            description="Ningún vehículo trabado, con ETA cerca ni tributos por vencer."
+            description="Ningún vehículo bloqueado o pasado del límite de su estado."
           />
         ) : (
           <>

@@ -15,15 +15,15 @@ export function ComoFuncionaPanel({ onClose }: { onClose: () => void }) {
           solo.
         </p>
         <p className="mt-1.5 text-[12.5px] leading-relaxed text-(--color-ink-soft)">
-          Al cargar un gasto, un embarque o una DUI, la empresa sale de esta
-          lista — nunca se escribe a mano.{' '}
+          Al cargar un gasto, la empresa sale de esta lista — nunca se escribe a
+          mano.{' '}
           <strong className="font-semibold text-(--color-ink)">Privada</strong>{' '}
           la ves solo vos;{' '}
           <strong className="font-semibold text-(--color-ink)">
             compartida
           </strong>{' '}
-          la usa todo el equipo. Al borrar una empresa, los gastos, embarques y
-          declaraciones que la nombraban quedan sin empresa asociada.
+          la usa todo el equipo. Al borrar una empresa, los registros que la
+          nombraban quedan sin empresa asociada.
         </p>
       </div>
       <button

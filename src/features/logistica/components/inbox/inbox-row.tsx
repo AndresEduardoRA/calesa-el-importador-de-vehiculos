@@ -5,14 +5,13 @@ import { AdvanceButton } from './advance-button'
 
 /**
  * Colores de la columna «qué falta», del prototipo: rust en el grupo
- * bloqueado, ámbar en aduana, tinta normal en embarques y pine en listo.
+ * bloqueado y pine en listo.
  * Todos son tokens `-ink` (o `--viz-status-warn`, que ya conmuta) porque acá
  * el hue pinta TEXTO — el hue base solo manda en el punto de la fase.
  */
 const FALTA_CLASS: Record<InboxBucketTone, string> = {
   rust: 'text-(--color-rust-ink)',
   warn: 'text-(--viz-status-warn)',
-  copper: 'text-(--color-ink-soft)',
   pine: 'text-(--color-pine-ink)',
 }
 
@@ -26,13 +25,8 @@ const FALTA_CLASS: Record<InboxBucketTone, string> = {
  * ancla, que no es HTML válido y rompe el teclado. Con la capa, el ancla es
  * real y focuseable, y la acción vive por encima en `z-10`.
  *
- * **Desvío declarado del prototipo**: ahí los grupos «Vencido en aduana» y
- * «Embarque por cerrar» tienen filas de ENTIDAD (`DUI 2026-C-105012 ·
- * Aduanera del Sur · 3 veh.`). Acá las cuatro filas son de vehículo, porque
- * §D/G6 pide que los cuatro grupos sean una partición de vehículos —ningún
- * vehículo en dos grupos— y con dos unidades distintas eso no se puede ni
- * enunciar. La entidad que lo demora no se pierde: viaja en la columna «qué
- * falta», y el botón lleva a ella.
+ * Todas las filas representan vehículos; las agrupaciones operativas no se
+ * proyectan en esta pantalla.
  */
 export function InboxRow({
   row,

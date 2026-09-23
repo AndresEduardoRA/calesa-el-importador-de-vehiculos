@@ -49,11 +49,9 @@ export default async function EmbarquesPage({
 }) {
   const sp = await searchParams
 
-  // Redirect 308 del deep link viejo. `?open=<id>` lo emitían cuatro
-  // productores (el inicio de admin, `DeadlinesCard`, `Pertenece a` de la
-  // ficha del vehículo y la Bandeja del día); los cuatro apuntan ya a la
-  // página, pero el param sigue vivo en notificaciones ya mandadas, pestañas
-  // abiertas y marcadores. Se compara contra el param CRUDO y antes de
+  // Redirect 308 del deep link viejo. Sus productores externos ya no existen,
+  // pero el param sigue vivo en pestañas abiertas y marcadores históricos. Se
+  // compara contra el param CRUDO y antes de
   // renderizar nada, igual que `redirectedChainHref` en `logistica/page.tsx`.
   if (sp.open) {
     permanentRedirect(`/logistica/embarques/${sp.open}`)

@@ -49,7 +49,7 @@ export default async function PuertosPage({
 
       <PageHeader
         title="Puertos"
-        subtitle="Puertos disponibles para embarques: ubicación, zona y disponibilidad."
+        subtitle="Puertos disponibles para operaciones logísticas: ubicación, zona y disponibilidad."
       />
 
       <PuertosLoader

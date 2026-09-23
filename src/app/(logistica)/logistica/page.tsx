@@ -3,9 +3,7 @@ import { permanentRedirect } from 'next/navigation'
 import { CheckCheck, Lock, Truck } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { InboxGroup } from '@/features/logistica/components/inbox'
-import { SetupGuide } from '@/features/logistica/components/setup-guide'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
-import { getLogisticsSetupStatus } from '@/features/logistica/queries/setup-status'
 import {
   getDailyInbox,
   INBOX_ROWS_SHOWN,
@@ -43,7 +41,8 @@ function redirectedChainHref(sp: FilterSearchParams): string | null {
 /**
  * `/logistica` — **Bandeja del día** (fase G6 del rediseño).
  *
- * Cuatro grupos por TIPO DE CAUSA, mutuamente excluyentes y exhaustivos sobre
+ * Dos grupos visibles por TIPO DE CAUSA, con dos cierres silenciosos para que
+ * la partición sea mutuamente excluyente y exhaustiva sobre
  * el alcance del usuario. Quién va a cuál lo decide una sola función,
  * `assignInboxBucket()` (`lib/inbox-buckets.ts`); esta página solo dibuja.
  *
@@ -72,8 +71,8 @@ export default async function LogisticaPage({
   //    muestra en su fase.
   //  · `?vista=lista` — el que emitía «Ver todos» de una columna del tablero.
   //  · `?vista=tablero` — la única entrada que tenía el tablero. G11 lo retiró
-  //    (§A.3: Avanzar individual en la Bandeja + lote en embarque/DUI +
-  //    `StateChanger` para las salidas no lineales), así que este redirect es
+  //    (§A.3: Avanzar individual en la Bandeja + `StateChanger` para las
+  //    salidas no lineales), así que este redirect es
   //    la red para marcadores y pestañas abiertas.
   const redirectTo = redirectedChainHref(sp)
   if (redirectTo) {
@@ -97,36 +96,12 @@ async function BandejaScreen() {
   // `canDrag` del tablero, y contra el rol REAL.
   const canAdvance = profile.role === 'admin' || profile.role === 'owner'
 
-  // La guía sólo se calcula cuando ya se sabe que hoy no hay nada pendiente:
-  // es la única rama donde "no ocupa lugar cuando la bandeja tiene trabajo
-  // del día" se cumple por construcción, y evita pagar dos `head: true` de
-  // más en el camino feliz (bandeja con trabajo real).
-  const setupStatus =
-    data.hasAnyAccessibleVehicle && data.visibleTotal === 0
-      ? await getLogisticsSetupStatus()
-      : null
-  const setupIncomplete =
-    setupStatus != null &&
-    !(
-      setupStatus.hasPorts &&
-      setupStatus.hasCarriers &&
-      setupStatus.hasShipments
-    )
-
   return (
     <section className="section space-y-6">
       <PageHeader title="Bandeja del día" subtitle={subtitleFor(data)} />
 
       {data.visibleTotal === 0 ? (
-        <div className="flex flex-col gap-4">
-          {setupIncomplete && setupStatus && (
-            <SetupGuide
-              status={setupStatus}
-              canCreateShipment={permissions.canWriteShipments}
-            />
-          )}
-          <InboxEmptyState data={data} />
-        </div>
+        <InboxEmptyState data={data} />
       ) : (
         <div className="flex flex-col gap-5.5">
           {data.groups.map((group) => (

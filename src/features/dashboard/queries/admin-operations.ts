@@ -2,7 +2,6 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
-import { boliviaToday, parseDateOnly, serializeDateOnly } from '@/lib/dates'
 import { computeTransitionBlock } from '@/features/logistica/lib/state-transition'
 import { getBoardPhaseStates } from '@/features/logistica/queries/board-states'
 
@@ -10,30 +9,11 @@ import { getBoardPhaseStates } from '@/features/logistica/queries/board-states'
 export type AdminAlertSignal =
   | { kind: 'blocked'; reasons: string[] }
   | { kind: 'stale'; days: number; threshold: number }
-  | { kind: 'eta_due'; eta: string }
-  | { kind: 'tax_due'; dueDate: string }
-
-export interface AdminAlertShipment {
-  id: string
-  reference: string | null
-  status: string
-  departureAt: string | null
-  eta: string | null
-  arrivedAt: string | null
-}
-
-export interface AdminAlertCustoms {
-  id: string
-  duiNumber: string | null
-  aforoChannel: string | null
-  taxDueDate: string | null
-}
 
 /**
  * Una fila de la vista de operaciones del admin: un vehículo en fase logística
- * con las cuatro dimensiones que se muestran — objeto (vehículo + estado),
- * viaje (embarque/aduana), antigüedad (`daysInState`) y depende-de
- * (`blockedReasons`).
+ * con las tres dimensiones que se muestran — objeto (vehículo + estado),
+ * antigüedad (`daysInState`) y depende-de (`blockedReasons`).
  */
 export interface AdminAlertRow {
   vehicleId: string
@@ -46,10 +26,6 @@ export interface AdminAlertRow {
   daysInState: number
   /** Umbral de antigüedad del estado (`stale_after_days` ?? default). 0 = opt-out. */
   staleThreshold: number
-  /** Viaje: embarque activo (`shipment_vehicles.removed_at IS NULL`). */
-  shipment: AdminAlertShipment | null
-  /** Viaje: declaración de aduana activa. */
-  customs: AdminAlertCustoms | null
   /** Depende-de: `toStateId` -> motivo devuelto por `computeTransitionBlock`. */
   blockedReasons: Record<string, string>
   /** `vehicle_documents` en `uploaded` esperando revisión (acción interna). */
@@ -81,10 +57,6 @@ const VEHICLE_SCAN_LIMIT = 200
 // Filas devueltas tras derivar las señales y ordenar por severidad en memoria.
 // Los vehículos sin ninguna señal se descartan: acá solo entra lo que pasa algo.
 const ALERT_LIMIT = 40
-// Ventana de las señales de fecha, en días hacia atrás. Espeja el `>= now() -
-// interval '30 days'` de notify_shipment_eta_due() y notify_customs_tax_due():
-// más viejo que eso ya no es "por vencer", es historia.
-const PAST_WINDOW_DAYS = 30
 // Fallback de notify_stalled_logistics_vehicles() cuando app_settings no tiene
 // valor. Mismo número que el SQL.
 const STALE_DAYS_FALLBACK = 15
@@ -95,8 +67,6 @@ const MS_PER_DAY = 1000 * 60 * 60 * 24
 // encima de uno solo bloqueado.
 const SEVERITY_WEIGHT: Record<AdminAlertSignal['kind'], number> = {
   blocked: 4,
-  tax_due: 3,
-  eta_due: 2,
   stale: 1,
 }
 
@@ -110,16 +80,6 @@ function daysSince(iso: string): number {
   return Math.floor((Date.now() - new Date(iso).getTime()) / MS_PER_DAY)
 }
 
-/** Desplaza una fecha `YYYY-MM-DD` en días, sin salir del calendario. */
-function shiftDateOnly(dateOnly: string, days: number): string {
-  const d = parseDateOnly(dateOnly)
-  if (!d) {
-    return dateOnly
-  }
-  d.setDate(d.getDate() + days)
-  return serializeDateOnly(d)
-}
-
 function firstOf<T>(value: T | T[] | null): T | null {
   if (Array.isArray(value)) {
     return value[0] ?? null
@@ -129,8 +89,7 @@ function firstOf<T>(value: T | T[] | null): T | null {
 
 /**
  * Vehículos en fase logística con las señales que un admin necesita accionar:
- * bloqueo documental, antigüedad en el estado, ETA de embarque y vencimiento de
- * tributos.
+ * bloqueo documental y antigüedad en el estado.
  *
  * **Por qué no llama a `getOperationsBoardData`.** Esa query no tiene ningún
  * `.limit()`: trae todos los vehículos de todas las fases más todo su
@@ -142,11 +101,7 @@ function firstOf<T>(value: T | T[] | null): T | null {
  * con perspectiva admin/owner, y la RLS (`logistics.read.all`) evalúa el rol
  * real. El chequeo de permiso de acá es simulación de UI, no el candado.
  *
- * Los umbrales de las tres señales de fecha espejan exactamente las funciones
- * de pg_cron que emiten las notificaciones equivalentes
- * (`notify_stalled_logistics_vehicles`, `notify_shipment_eta_due`,
- * `notify_customs_tax_due`), para que el panel y la campanita nunca se
- * contradigan.
+ * El umbral de antigüedad espeja `notify_stalled_logistics_vehicles()`.
  */
 export async function getAdminOperations(): Promise<AdminOperationsData> {
   const empty: AdminOperationsData = {
@@ -173,9 +128,7 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
     await Promise.all([
       supabase
         .from('app_settings')
-        .select(
-          'logistics_stale_days_default, logistics_eta_warn_days, logistics_tax_due_warn_days',
-        )
+        .select('logistics_stale_days_default')
         .eq('id', 1)
         .maybeSingle(),
       // Acotado a las 12 fases de tablero (~12 uuids): no es el `.in()` que
@@ -196,13 +149,12 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
 
   const staleDefault =
     settings?.logistics_stale_days_default ?? STALE_DAYS_FALLBACK
-  const etaWarnDays = settings?.logistics_eta_warn_days ?? 3
-  const taxWarnDays = settings?.logistics_tax_due_warn_days ?? 3
 
   // El universo (hasta VEHICLE_SCAN_LIMIT vehículos en fase de tablero, los
   // más recientemente actualizados primero) y sus hechos ya unidos —estado,
-  // entrada a fase, documentos pendientes/aprobados, embarque y declaración
-  // activos— resueltos en SQL. Ver el COMMENT de la función para el porqué:
+  // entrada a fase y documentos pendientes/aprobados— resueltos en SQL. El
+  // RPC conserva más columnas históricas, pero esta UI no las proyecta. Ver
+  // el COMMENT de la función para el porqué:
   // reemplaza cinco `.in('vehicle_id', <200 uuids>)` que sobrevivían por poco
   // y por casualidad contra el techo de línea de request de §E.5.
   const { data: factsRaw } = await supabase.rpc(
@@ -237,13 +189,6 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
     transitionsFrom.set(t.from_state_id, set)
   }
 
-  const now = Date.now()
-  const etaCeiling = now + etaWarnDays * MS_PER_DAY
-  const etaFloor = now - PAST_WINDOW_DAYS * MS_PER_DAY
-  const today = boliviaToday()
-  const taxCeiling = shiftDateOnly(today, taxWarnDays)
-  const taxFloor = shiftDateOnly(today, -PAST_WINDOW_DAYS)
-
   const rows: AdminAlertRow[] = []
 
   for (const f of facts) {
@@ -256,25 +201,6 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
     }
 
     const daysInState = daysSince(f.state_entered_at ?? f.created_at)
-    const shipment: AdminAlertShipment | null = f.shipment_id
-      ? {
-          id: f.shipment_id,
-          reference: f.shipment_reference,
-          status: f.shipment_status ?? '',
-          departureAt: f.shipment_departure_at,
-          eta: f.shipment_eta,
-          arrivedAt: f.shipment_arrived_at,
-        }
-      : null
-    const customs: AdminAlertCustoms | null = f.declaration_id
-      ? {
-          id: f.declaration_id,
-          duiNumber: f.declaration_dui_number,
-          aforoChannel: f.declaration_aforo_channel,
-          taxDueDate: f.declaration_tax_due_date,
-        }
-      : null
-
     // Depende-de. Se itera solo sobre destinos que SÍ tienen transición
     // configurada, así que `computeTransitionBlock` únicamente puede devolver
     // `Falta: …` — su otra rama ('Sin transición configurada…') es inalcanzable
@@ -312,24 +238,6 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
       })
     }
 
-    if (
-      shipment?.eta != null &&
-      (shipment.status === 'planned' || shipment.status === 'in_transit')
-    ) {
-      const etaMs = new Date(shipment.eta).getTime()
-      if (etaMs <= etaCeiling && etaMs >= etaFloor) {
-        signals.push({ kind: 'eta_due', eta: shipment.eta })
-      }
-    }
-
-    if (
-      customs?.taxDueDate != null &&
-      customs.taxDueDate <= taxCeiling &&
-      customs.taxDueDate >= taxFloor
-    ) {
-      signals.push({ kind: 'tax_due', dueDate: customs.taxDueDate })
-    }
-
     if (signals.length === 0) {
       continue
     }
@@ -343,8 +251,6 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
       stateColor: state.color,
       daysInState,
       staleThreshold,
-      shipment,
-      customs,
       blockedReasons,
       pendingDocsCount: f.pending_docs_count ?? 0,
       signals,

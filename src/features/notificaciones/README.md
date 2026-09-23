@@ -12,6 +12,8 @@ campanita en el topbar con vista rápida en tiempo real.
 notificaciones/
 ├── types.ts                          # ActionResult
 ├── actions.ts                        # markRead, markAllRead, confirmWebContact, linkWebContactToLead (RPC + revalidatePath)
+├── lib/
+│   └── notification-visibility.ts    # política común: oculta avisos de embarques/declaraciones
 ├── queries/
 │   ├── notifications-list.ts         # getNotificationsList (server-only, paginado)
 │   ├── notifications.client.ts       # fetchRecentNotifications + subscribeToNewNotifications (cliente)
@@ -44,6 +46,14 @@ por `recipient_id`) — ambos en `queries/notifications.client.ts` (cliente
 browser, mismo patrón que `cotizaciones/queries/quote-comments.client.ts`).
 `markAll`/`markOne` llaman a las server actions de `actions.ts` y solo
 actualizan el estado local si el RPC fue bien.
+
+**Agrupaciones ocultas en la UI**: la página, el fetch de la campanita y los
+inserts de Realtime aplican la misma política de
+`lib/notification-visibility.ts`. Se excluyen los tipos
+`shipment_eta_due`/`customs_tax_due` y cualquier fila cuyo `ref_table` sea
+`shipments`/`customs_declarations`. Las filas históricas pueden permanecer en
+la base. El webhook de Web Push aplica el mismo helper antes de buscar
+suscripciones, por lo que tampoco reaparecen como avisos del sistema.
 
 **Página** (`/notificaciones`): `getNotificationsList(from, to)`
 (`queries/notifications-list.ts`) trae la página actual + el total.
@@ -157,7 +167,8 @@ hay confusión posible entre ambos.
 - **Nuevo tipo de notificación**: el enum vive en BD
   (`Enums<'notification_type'>` vía `@/types/database`); en la feature solo
   hay que asegurarse de que `notificationTypeLabel` (en `@/lib/utils`,
-  compartido) tenga la entrada correspondiente.
+  compartido) tenga la entrada correspondiente. Si proyecta una agrupación
+  oculta, también debe agregarse a `notification-visibility.ts`.
 - **Nuevo destino de `ref_table`**: `refHref()` en `notification-list.tsx`.
 - **Cambiar el límite de la campanita**: `BELL_LIMIT` en
   `queries/notifications.client.ts` (usado tanto por el fetch inicial como

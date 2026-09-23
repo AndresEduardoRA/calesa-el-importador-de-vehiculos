@@ -5,7 +5,7 @@ import {
   bitacoraTileSummary,
   documentsTileSummary,
   plataTileSummary,
-  viajaConTileSummary,
+  relationsTileSummary,
 } from './vehicle-drawers'
 
 function state(id: string, sortOrder: number): VehicleState {
@@ -136,25 +136,12 @@ describe('plataTileSummary', () => {
   })
 })
 
-describe('viajaConTileSummary', () => {
-  it('con embarque, declaración y plazo de tributos', () => {
-    const out = viajaConTileSummary({
-      activeShipment: { reference: 'MSCU-2026-0512' },
-      activeCustomsDeclaration: { duiNumber: '2026-C-104588' },
-      customsTaxDue: { text: 'Vence en 3 d', tone: 'aviso', hint: null },
+describe('relationsTileSummary', () => {
+  it('describe solo la relación comercial', () => {
+    expect(relationsTileSummary()).toEqual({
+      value: 'Ficha comercial',
+      hint: 'Cliente y cotizaciones',
     })
-    expect(out.value).toBe('MSCU-2026-0512')
-    expect(out.hint).toBe('2026-C-104588 · Vence en 3 d')
-  })
-
-  it('sin embarque ni declaración, lo dice sin inventar', () => {
-    const out = viajaConTileSummary({
-      activeShipment: null,
-      activeCustomsDeclaration: null,
-      customsTaxDue: null,
-    })
-    expect(out.value).toBe('Sin embarque asignado')
-    expect(out.hint).toBe('sin declaración asignada')
   })
 })
 

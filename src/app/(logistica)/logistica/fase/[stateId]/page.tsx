@@ -10,7 +10,7 @@ import { permanentRedirect } from 'next/navigation'
  * conjunto que mostraba esta ruta.
  *
  * **`?por=` se descarta a propósito** (§A.2): agrupar por embarque o por DUI
- * dejó de ser un nivel de navegación y pasó a ser la columna «Pertenece a».
+ * dejó de ser un nivel de navegación y ya no se proyecta en la UI.
  * Traducirlo a algo sería inventar un destino que no existe. `?page=` tampoco
  * viaja: La cadena pagina con «Cargar más», no con offset en la URL.
  */

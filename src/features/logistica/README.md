@@ -4,19 +4,33 @@
 
 Parte transversal del módulo de logística (documentos, gastos, estados
 granulares de importación creado en sesiones anteriores): la fachada de
-permisos compartida, **La
-cadena** (vehículos agrupados por la fase donde están parados, para detectar qué
-está trabado — reemplazó al tablero kanban en G11), la **gestión de embarques**
-y la **gestión de declaraciones aduaneras** (agrupar vehículos en un embarque o
-una
-declaración aduanera y operar sobre todos a la vez: prorratear/asignar un
-gasto, subir un documento común, cambiar de fase en lote — las tres
-operaciones masivas están extraídas a `components/shared/`, ver más abajo).
+permisos compartida y **La cadena** (vehículos agrupados por la fase donde
+están parados, para detectar qué está trabado — reemplazó al tablero kanban en
+G11). El código de **embarques** y **declaraciones aduaneras** sigue existiendo
+como superficie directa de mantenimiento, pero ya no forma parte de la UI
+descubrible de la aplicación (ver la política siguiente).
 Lo que es _por vehículo_ (documentos, gastos, timeline, margen real) sigue
 viviendo en `features/vehiculos` — ver su README, secciones "Tab Logística" y
 "Margen real". Las **alertas** del módulo son SQL puro (ver sección propia más
 abajo): no tienen código en esta carpeta. El reporte consolidado de márgenes
 entre vehículos es la única fase que queda sin construir.
+
+### Política de visibilidad de embarques y declaraciones (2026-09-23)
+
+`/logistica/embarques`, `/logistica/embarques/[id]`,
+`/logistica/declaraciones` y `/logistica/declaraciones/[id]` se conservan para
+mantenimiento de datos históricos y para poder eliminar agrupaciones
+fantasma. También permanecen sus actions, queries, tablas, permisos y
+redirects de compatibilidad. **No son secciones visibles de la aplicación**:
+no deben aparecer en navegación, explicadores, filtros, Bandeja, La cadena,
+¿Dónde está?, fichas de vehículo, Medición, Dashboard, Contactos,
+Configuración ni Notificaciones.
+
+Esta separación es deliberada: mantener una ruta directa no autoriza a crear
+un enlace hacia ella. Cualquier UI nueva debe trabajar a nivel de vehículo y
+no volver a proyectar embarques/declaraciones, sus alertas ni sus
+notificaciones. Las únicas referencias visuales permitidas viven dentro de
+las propias rutas directas de mantenimiento.
 
 ## Estructura de carpetas
 
@@ -39,17 +53,16 @@ logistica/
 │   │                             #   La cadena, archivos por vehículo y ¿Dónde está?
 │   ├── logistics-folders.ts     #   getLogisticsPhaseFolders — "Vehículos por fase" de Medición.
 │   │                             #   Las cuatro funciones del explorador por fase murieron con G11
-│   ├── logistics-filter-options.ts # getLogisticsFilterOptions — catálogos (fases + embarques) del panel de filtros
+│   ├── logistics-filter-options.ts # getLogisticsFilterOptions — fases del panel de filtros
 │   ├── logistics-files.ts       #   el explorador de archivos: carpetas, hojas paginadas y
 │   │                             #   getLogisticsFileUrl (firma on-demand) — ver sección de abajo
 │   ├── logistics-file-url.client.ts # fetchLogisticsFileUrl — pide la firma a /api/logistica/file-url
 │   ├── board-states.ts          #   getBoardPhaseStates — las 12 fases; compartida por filtros y lote
 │   ├── logistics-metrics.ts     #   getAvgDaysByPhase (vistas de F6) + getStalledCount/
-│   │                             #   getDocumentCoverage/getUpcomingDeadlines/getThroughputByMonth — el panel
+│   │                             #   getDocumentCoverage/getThroughputByMonth — el panel
 │   ├── catalogs.ts              #   getLogisticsCatalogs (document_types/expense_categories/contact_companies)
 │   ├── flow-explainer.client.ts #   fetchFlowExplainerData — catálogo completo (estados/transiciones/
 │   │                             #   requisitos/tipos de documento) para el drawer de info, on-demand
-│   ├── setup-status.ts          #   getLogisticsSetupStatus — ¿hay puertos/navieras/algún embarque? guía de la Bandeja
 │   ├── common-document-upload.client.ts # uploadCommonDocument — compartida por embarques y nacionalización
 │   ├── shipments.ts             #   getShipmentsListData (paginada desde G11)/getShipmentDetail/
 │   │                             #   getShipmentFormCatalogs/getVehicleActiveShipment
@@ -82,7 +95,7 @@ logistica/
 │   ├── logistics-filters.ts     #   LOGISTICS_FILTER_PARAMS/parseLogisticsFilters/resolveBoardStates/
 │   │                             #   buildLogisticsFilterGroups — compartido por cadena, medición y carpetas
 │   ├── tax-payment.ts           #   taxDueLabel/customsRowAction + TAX_DUE_TONE_CLASS — cómo se redacta
-│   │                             #   y se pinta el plazo de tributos (tabla y ficha del vehículo)
+│   │                             #   y se pinta el plazo dentro de la tabla directa
 │   ├── shipment-status.ts       #   SHIPMENT_STATUS_LABEL/shipmentStatusBadgeClass/shipmentProgress —
 │   │                             #   única fuente del estado de un embarque (lista, detalle, tiles)
 │   ├── shipment-journey.ts      #   deriveShipmentSteps — los 4 pasos del embarque (no confundir con
@@ -102,7 +115,6 @@ logistica/
 └── components/
     ├── chain/                    #   La cadena: filas agrupadas por fase + cinta de resumen (G4)
     ├── inbox/                    #   Bandeja del día: grupo, fila y botón Avanzar (G6)
-    ├── setup-guide.tsx           #   guía de 3 pasos (puertos/navieras/primer embarque) de la Bandeja
     ├── folder-grid.tsx · logistics-breadcrumb.tsx # el explorador de ARCHIVOS por carpeta
     ├── stepper/                  #   LogisticsStepper (recorrido horizontal, página del vehículo)
     │                             #   + LogisticsMiniStepper (tira, ficha comercial)
@@ -113,9 +125,8 @@ logistica/
     ├── vehicle-page/             #   PhaseRail (riel de 3 fases) + DecisionCard (tarjeta de
     │                             #   decisión) + AdvancePanel (el paso guiado: valida la fase
     │                             #   destino, deja subir/aprobar y recién ahí confirma) +
-    │                             #   VehicleDrawerGrid (los cuatro cajones: Documentos · Plata ·
-    │                             #   Viaja con · Bitácora — ver sección propia más abajo),
-    │                             #   Pertenece a, aviso de fase jubilada (G5),
+    │                             #   VehicleDrawerGrid (Documentos · Plata · Relaciones · Bitácora),
+    │                             #   aviso de fase jubilada (G5),
     │                             #   relations-tab + relations/ (mudados en G11) y
     │                             #   vehicle-quick-links (2 atajos: Ficha comercial y Archivos —
     │                             #   bajó de 4 en el rediseño de detalle-vehiculo, ver
@@ -130,8 +141,8 @@ logistica/
     ├── file-card.tsx · files-grid-client.tsx · file-preview-modal.tsx · files-groupby-switch.tsx
     │                             #   el explorador de archivos, ver sección de abajo
     ├── panel/                    #   primitivas (StatTile, BarChart, LineChart, Meter, PanelCard, viz-tone) +
-    │                             #   las 6 tarjetas (Stalled/PhaseCount/PhaseDuration/DocumentCoverage/
-    │                             #   Deadlines/Throughput) — ver sección de abajo
+    │                             #   las 5 tarjetas (Stalled/PhaseCount/PhaseDuration/DocumentCoverage/
+    │                             #   Throughput) — ver sección de abajo
     ├── shipment-card.tsx · shipments-list-client.tsx · shipment-form-modal.tsx · new-shipment-button.tsx
     ├── shipment-page/            #   shipment-detail-client (dueño de selección y modales),
     │                             #   shipment-data-card, next-action-card (banner), prorate-freight-modal,
@@ -159,26 +170,25 @@ Grupo propio **`(logistica)`**, no `(dashboard)`: `layout.tsx` no monta
 perspectiva **efectiva** (real ∩ simulada, ver abajo) sea `admin`/`owner`: un
 asesor no ve esta sección ni siquiera simulando otro rol.
 
-Desde **G0** el chrome es una **sidebar propia de tres grupos** con los siete
-destinos de la nav nueva (`LogisticsSidebar`, más `LogisticsMobileNav` por
+Desde **G0** el chrome es una **sidebar propia de dos grupos** con los cinco
+destinos visibles (`LogisticsSidebar`, más `LogisticsMobileNav` por
 debajo de `lg`), montada en el layout. Antes cada página montaba su propia fila
 de pestañas (`LogisticaSubNav`), que G11 borró.
 
-| Grupo             | Destinos                                   |
-| ----------------- | ------------------------------------------ |
-| **Trabajo**       | Bandeja del día · La cadena · ¿Dónde está? |
-| **Se agrupan en** | Embarques · Declaraciones                  |
-| **Respaldo**      | Archivos · Medición                        |
+| Grupo        | Destinos                                   |
+| ------------ | ------------------------------------------ |
+| **Trabajo**  | Bandeja del día · La cadena · ¿Dónde está? |
+| **Respaldo** | Archivos · Medición                        |
 
 ```
 (logistica)/layout.tsx                                          gate + sidebar + chrome mínimo
 (logistica)/logistica/page.tsx                                  Bandeja del día
 (logistica)/logistica/cadena/page.tsx                            La cadena (vehículos agrupados por fase)
 (logistica)/logistica/donde-esta/page.tsx                        ¿Dónde está? (búsqueda + respuesta)
-(logistica)/logistica/embarques/page.tsx                         lista de embarques (paginada, ?n=)
-(logistica)/logistica/embarques/[id]/page.tsx                    detalle de un embarque
-(logistica)/logistica/declaraciones/page.tsx                     tabla de declaraciones (paginada, ?n=)
-(logistica)/logistica/declaraciones/[id]/page.tsx                detalle de una declaración
+(logistica)/logistica/embarques/page.tsx                         mantenimiento directo; sin enlaces entrantes
+(logistica)/logistica/embarques/[id]/page.tsx                    mantenimiento directo; permite borrar
+(logistica)/logistica/declaraciones/page.tsx                     mantenimiento directo; sin enlaces entrantes
+(logistica)/logistica/declaraciones/[id]/page.tsx                mantenimiento directo; permite borrar
 (logistica)/logistica/medicion/page.tsx                          panel de métricas
 (logistica)/logistica/vehiculo/[id]/page.tsx                     detalle completo de un vehículo — sin ítem de nav, es detalle
 (logistica)/logistica/archivos/page.tsx                          archivos por tareas (raíz)
@@ -191,8 +201,7 @@ api/logistica/file-url/route.ts        GET — firma un documento del explorador
 ```
 
 **Las seis rutas que G11 retiró, todas con su 308** — ninguna queda en 404,
-porque las cuatro primeras tuvieron nav o enlaces emitidos y las dos últimas
-las emiten todavía notificaciones ya mandadas:
+porque tuvieron enlaces emitidos o notificaciones históricas:
 
 ```
 /logistica?vista=tablero               308 → /logistica/cadena          (única entrada del tablero)
@@ -208,8 +217,8 @@ api/logistica/board-column             404 — su único llamante era el propio 
 ```
 
 `/logistica/nacionalizacion?open=<id>` encadena los dos redirects y aterriza en
-el detalle, no en la lista. Verificado end-to-end con el smoke de rutas de G11:
-las 7 rutas de la nav en 200 y los 14 redirects al destino exacto.
+el detalle, no en la lista. Esos redirects son compatibilidad histórica; no
+son destinos que la UI actual deba emitir.
 
 ### La nav de la sección
 
@@ -217,7 +226,7 @@ Tres cosas de `LogisticsSidebar` que no son cosméticas:
 
 - **El activo no sale de `isNavItemActive`** (`lib/layout/nav.ts`), que hace
   prefix match: con `/logistica` como ítem, encendería también en las otras
-  seis rutas. `isLogisticsNavActive` (`lib/logistics-nav.ts`) usa igualdad
+  rutas. `isLogisticsNavActive` (`lib/logistics-nav.ts`) usa igualdad
   estricta para `/logistica` y prefijo para el resto, que es lo que hace falta
   para que `/logistica/archivos/tipo/<id>` siga encendiendo Archivos.
 - **No reusa el `Sidebar` del panel**: ese llama `useNotificationsContext()` y
@@ -228,14 +237,11 @@ Tres cosas de `LogisticsSidebar` que no son cosméticas:
   teléfono — peor que la fila de pestañas que reemplaza, que al menos scrolleaba.
 
 **Los badges** salen de `getLogisticsNavBadges()`, envuelto en `React.cache()`
-porque el layout corre en cada página de la sección. Ninguno filtra nada en
-TypeScript: el de la cadena es `logistics_chain_summary()` (`SECURITY INVOKER`)
-y los otros dos son `count: 'exact', head: true` sobre tablas cuya RLS ya
-recorta por `can_access_vehicle_logistics()`. Un asesor ve sus números sin que
-haya una línea que lo decida.
+porque el layout corre en cada página de la sección. Solo calcula Bandeja, La
+cadena y Archivos; no consulta ni muestra conteos de agrupaciones ocultas.
 
 **El badge de la Bandeja es la partición misma**: sale de `getDailyInboxCounts()`
-y es la suma de sus cuatro grupos visibles, o sea literalmente el mismo número
+y es la suma de sus dos grupos visibles, o sea literalmente el mismo número
 que el subtítulo de la pantalla que abre — no puede desincronizarse porque no
 hay una segunda cuenta.
 
@@ -265,8 +271,8 @@ catálogo ya cargado sobrevive a cerrar y reabrir sin un segundo viaje. Lee
 cualquier autenticado— más `logistics_chain_summary()` (con `p_scoped: false`
 a propósito: este botón solo vive dentro de `(logistica)`, que ya exige
 admin/owner) y `app_settings.logistics_stale_days_default`. Los cuatro
-`StatTile` de arriba (Bandeja/cadena/embarques/vencidas) no cuestan nada
-aparte: son `badges`, que el layout ya pide en cada página para la sidebar.
+`StatTile` de arriba (Bandeja/cadena) no cuestan nada aparte: son `badges`,
+que el layout ya pide en cada página para la sidebar.
 
 **Todo lo que nombra una fase sale de la fila, nunca de un string fijo.**
 `lib/flow-explainer-model.ts` (`buildFlowExplainerModel`, puro) agrupa el
@@ -487,7 +493,7 @@ resolviendo una sola cosa:
   valida el destino, deja subir/aprobar el documento que falta ahí mismo, y
   recién entonces confirma el movimiento (detalle en la sección de abajo).
 - **`VehicleDrawerGrid`** — el contenedor de los cuatro cajones (Documentos ·
-  Plata · Viaja con · Bitácora), que reusan los paneles existentes tal cual;
+  Plata · Relaciones · Bitácora), que reusan los paneles existentes tal cual;
   lo nuevo es el contenedor y el número de la carátula, no el contenido.
 
 ### Lo que la implementación descubrió, y no estaba en la especificación
@@ -619,8 +625,8 @@ pantalla—, así que el cambio no alcanza a ninguna otra.
 ## La Bandeja del día (`/logistica`)
 
 Fase **G6** del rediseño. Reemplaza a
-`Carpetas` como raíz de la sección: en vez de doce carpetas por fase, **cuatro
-grupos por tipo de causa**, con la fila ya accionable. `?vista=tablero`, que
+`Carpetas` como raíz de la sección: en vez de doce carpetas por fase, **dos
+grupos accionables**, con la fila ya accionable. `?vista=tablero`, que
 convivió con esta pantalla hasta G11, es hoy un 308 a La cadena.
 
 **Sin filtros, sin drawer, sin orden y sin paginación** — el único «más» es la
@@ -633,8 +639,7 @@ querer.
 
 > Un vehículo del alcance cae en el **primer** grupo cuya condición cumple,
 > recorriendo `INBOX_BUCKETS` de arriba abajo: fuera de la cadena → bloqueado
-> por un documento → vencido en aduana → embarque por cerrar → listo para
-> avanzar → sin pendientes.
+> por un documento → listo para avanzar → sin pendientes.
 
 Ese array (`lib/inbox-buckets.ts`) es **el único lugar donde la precedencia
 existe**, y es a la vez el orden de render (filtrando por `visible`): no puede
@@ -642,36 +647,30 @@ haber una pantalla que dibuje un orden y una regla que decida otro. Los
 conteos, el badge de la sidebar, el subtítulo, el estado vacío y las filas
 consumen `assignInboxBucket()`; ninguno repite el `if`.
 
-Por qué ese orden: los cuatro grupos visibles **co-ocurren de verdad** (un
-vehículo en «En tránsito terrestre» al que le falta el DUI y cuya declaración ya
-venció cumple A y B), y en cada choque gana el que nombra la **acción
-concreta**. «Falta el DUI» dice qué hacer; «vencido» solo dice que se llegó
-tarde. `fuera-de-la-cadena` va primero y no cuarto porque no es una
-preferencia de orden: un vehículo en fase jubilada no entra a ningún grupo,
-tenga el vencimiento que tenga.
+`fuera-de-la-cadena` va primero porque no es una preferencia de orden: un
+vehículo en fase jubilada no entra a ningún grupo. Entre los visibles,
+`bloqueado` precede a `listo-para-avanzar`.
 
-### Seis buckets, cuatro visibles
+### Cuatro buckets, dos visibles
 
-| id                    | visible | condición                                              |
-| --------------------- | ------- | ------------------------------------------------------ |
-| `fuera-de-la-cadena`  | **no**  | fase jubilada                                          |
-| `bloqueado`           | sí      | falta un requisito **bloqueante** del destino          |
-| `vencido-aduana`      | sí      | declaración activa con `tax_due_date <= hoy`           |
-| `embarque-por-cerrar` | sí      | embarque activo sin `arrived_at` y con la ETA en plazo |
-| `listo-para-avanzar`  | sí      | tiene destino y nada lo frena                          |
-| `sin-pendientes`      | **no**  | en la cadena, sin destino y sin vencimiento            |
+| id                   | visible | condición                                     |
+| -------------------- | ------- | --------------------------------------------- |
+| `fuera-de-la-cadena` | **no**  | fase jubilada                                 |
+| `bloqueado`          | sí      | falta un requisito **bloqueante** del destino |
+| `listo-para-avanzar` | sí      | tiene destino y nada lo frena                 |
+| `sin-pendientes`     | **no**  | en la cadena y sin acción pendiente           |
 
 Los dos silenciosos **no son un descuido, son lo que hace la partición
-demostrable**: sin ellos la suma de los cuatro visibles no cerraría contra el
+demostrable**: sin ellos la suma de los dos visibles no cerraría contra el
 total de la cadena y un vehículo podría desaparecer sin que nadie lo note.
 `sin-pendientes` además no es un hueco — es el contenido del estado vacío
 («Nada espera algo tuyo hoy. N vehículos siguen su curso sin esperar nada»).
 
-`lib/inbox-buckets.test.ts` agota las 2⁵ combinaciones de hechos y prueba que la
+`lib/inbox-buckets.test.ts` agota las 2³ combinaciones de hechos y prueba que la
 regla es total y excluyente. Lo que un test de unidad no puede probar —que los
 hechos sean los correctos, que el alcance del asesor recorte, que avanzar saque
 la fila del grupo— lo prueba **`pnpm verify:inbox`** contra Postgres, incluido
-un oráculo SQL independiente que recalcula los seis conteos sin pasar por el
+un oráculo SQL independiente que recalcula los cuatro conteos sin pasar por el
 RPC ni por la regla de TypeScript.
 
 ### Los hechos se derivan en SQL, la regla vive en TypeScript
@@ -679,9 +678,10 @@ RPC ni por la regla de TypeScript.
 `logistics_inbox_facts()` / `logistics_inbox_summary()` / `logistics_inbox_rows()`
 (migración `20260907180000`), las tres `SECURITY INVOKER` sobre
 `logistics_chain_scope()` — el mismo universo que La cadena, y el mismo patrón
-ya aplicado en G4. **Ninguna decide un grupo**: contestan si le falta un
-requisito bloqueante del destino, si venció su declaración, si su embarque
-sigue sin arribo confirmado, si tiene destino y si su fase está jubilada.
+ya aplicado en G4. **Ninguna decide un grupo**: para la UI actual interesan
+tres hechos —si le falta un requisito bloqueante del destino, si tiene destino
+y si su fase está jubilada—. Los campos históricos de agrupación que el RPC
+todavía pueda devolver no participan de la clasificación visible.
 
 Por qué no se clasifica en TypeScript: los conteos son sobre **todo el
 alcance**, y «bloqueado» exige mirar los documentos de cada vehículo. Eso sería
@@ -690,59 +690,15 @@ un `.in('vehicle_id', <todo el alcance>)`, o sea un `414` —techo de
 comprueba fabricando 2.000 vehículos: la forma vieja da 414 con ~76 KB de URL,
 y el RPC sigue exacto con 74 bytes de body.
 
-El resumen agrupa por **combinación de hechos** (cinco booleanos ⇒ 32
-combinaciones, 16 alcanzables) y no por grupo, justamente para que el reparto lo
-haga la única regla que hay. Las filas se acotan igual, con
-`row_number() over (partition by <los cinco> order by state_entered_at, id)`:
-alcanza porque el bucket es **función** de esos cinco booleanos, así que el
-top-N de un grupo está contenido en la unión de los top-N de sus combinaciones.
+El resumen conserva la agregación SQL por combinación de hechos para no traer
+el universo al browser, pero `InboxFacts` proyecta solo los tres booleanos que
+la regla visible necesita. Las filas siempre representan vehículos.
 
-### Dos desvíos declarados del prototipo
-
-- **La fila es un vehículo en los cuatro grupos.** En el prototipo, «Vencido en
-  aduana» y «Embarque por cerrar» tienen filas de ENTIDAD (`DUI 2026-C-105012 ·
-Aduanera del Sur · 3 veh.`) y el `18` del subtítulo suma 5 vehículos + 3 DUI +
-  2 embarques + 8 vehículos. Con dos unidades distintas la partición sobre
-  vehículos que pide la Bandeja del día no se puede ni enunciar, y un vehículo
-  bloqueado dentro de un DUI vencido quedaría representado en dos grupos. La
-  entidad no se pierde: viaja en la columna «qué falta» y el botón lleva a ella.
-- **El subtítulo no promete un orden que no existe.** El prototipo dice
-  «ordenadas por lo que cuesta dejarlas para mañana», pero no hay
-  ningún campo de costo por día ni de severidad. Se dice lo que la pantalla hace
-  de verdad: agrupar por causa, y dentro de cada grupo, por antigüedad.
-
-`AdvanceButton` es **el único componente de la pantalla con una action**. Subir
-un documento, registrar un pago y marcar un arribo son escrituras que viven en
-la ficha del vehículo, en Declaraciones (G8) y en Embarques (G7): los otros tres
-grupos navegan. Sin `canWriteDocuments`, el grupo bloqueado se sigue viendo
-—es diagnóstico— y su botón no se renderiza.
-
-`getUpcomingDeadlines` **no se reusa** aunque el prototipo lo proponga: lo gatea
-`canReadPanel()`, devuelve filas de entidad y no de vehículo, y sus `href`
-apuntan a los `?open=` que G7/G8 retiran. Se comparte el **umbral**
-(`getEtaWarnDays()`, el mismo `app_settings.logistics_eta_warn_days`), no la
-query.
-
-### Guía de arranque: puertos → navieras → primer embarque
-
-Con la base recién sembrada, la Bandeja está vacía por una razón distinta a
-«nada pendiente hoy»: no hay con qué operar. `queries/setup-status.ts`
-(`getLogisticsSetupStatus()`) contesta los tres pasos con lo más barato que
-existe — `ports`/`contact_companies` con `count: 'exact', head: true` (nadie en
-el módulo los consultaba todavía) y el badge `shipments` de
-`getLogisticsNavBadges()`, que el layout de la sección ya pidió en el mismo
-request. `SetupGuide` (`components/setup-guide.tsx`) dibuja los tres con un
-link a `/configuracion/puertos` / `/configuracion/contactos` / `/logistica/embarques`
-para el que falte.
-
-Se calcula y se renderiza **solo** dentro de la rama
-`data.hasAnyAccessibleVehicle && data.visibleTotal === 0`: no ocupa lugar
-cuando la Bandeja tiene trabajo real del día, y si los tres pasos ya están
-hechos no se renderiza nada — cae directo al `InboxEmptyState` de siempre. El
-paso «Primer embarque» viaja sin link cuando `!permissions.canWriteShipments`:
-enlazar a configuración es siempre seguro (la sección exige perspectiva
-admin/owner por el layout), pero prometer «crear embarque» a quien no puede
-escribirlo no.
+`AdvanceButton` es **el único componente de la pantalla con una action**. Sin
+`canWriteDocuments`, el grupo bloqueado se sigue viendo —es diagnóstico— y su
+botón de carga no se renderiza. La antigua guía de arranque y la tarjeta de
+vencimientos se retiraron porque introducían accesos o referencias a las
+agrupaciones ocultas.
 
 ## La cadena (`/logistica/cadena`)
 
@@ -761,8 +717,8 @@ Tres piezas, y cada una contesta algo distinto:
   `0 veh.` encima de nada, con 12 grupos posibles, es ruido. El conteo es el
   **total de la fase**, no el de la página; cuando la página trae menos, se
   dice («14 de 24 veh.»).
-- **Las filas** — `Vehículo · En la fase · Documentos · Pertenece a ·
-Siguiente`, 20 por página con «Cargar 20 más».
+- **Las filas** — `Vehículo · En la fase · Documentos · Siguiente`, 20 por
+  página con «Cargar 20 más». No proyectan agrupaciones.
 
 ### La barra de días se normaliza contra el promedio REAL de la fase
 
@@ -870,13 +826,13 @@ operativo y las tres rutas `/logistica/fase/**`.
 
 **Qué reemplazó a cada cosa que sabía hacer**:
 
-| Necesidad                                         | Reemplazo                                                                     |
-| ------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Ver qué está trabado, por fase                    | **La cadena**: el mismo agrupado, pero con las filas ya desplegadas           |
-| Avanzar **un** vehículo a la fase siguiente       | Botón `Avanzar` de la Bandeja y de La cadena — sin modal ni prompt            |
-| Avanzar **varios** de un embarque/DUI             | Checkboxes + `BulkStateChangeModal` en la página de embarque y de declaración |
-| Avanzar a una fase **arbitraria** (saltar/volver) | `StateChanger`, conservado en la cabecera de `/logistica/vehiculo/[id]`       |
-| Agrupar por embarque/DUI dentro de una fase       | La columna «Pertenece a» de La cadena — dejó de ser un nivel de navegación    |
+| Necesidad                                         | Reemplazo                                                               |
+| ------------------------------------------------- | ----------------------------------------------------------------------- |
+| Ver qué está trabado, por fase                    | **La cadena**: el mismo agrupado, pero con las filas ya desplegadas     |
+| Avanzar **un** vehículo a la fase siguiente       | Botón `Avanzar` de la Bandeja y de La cadena — sin modal ni prompt      |
+| Avanzar **varios** desde mantenimiento directo    | Checkboxes + `BulkStateChangeModal` en la ruta directa correspondiente  |
+| Avanzar a una fase **arbitraria** (saltar/volver) | `StateChanger`, conservado en la cabecera de `/logistica/vehiculo/[id]` |
+| Ver agrupaciones dentro de una fase               | Retirado de la UI; La cadena trabaja únicamente a nivel de vehículo     |
 
 **Se fue última a propósito**: era la única superficie que permitía cambiar de
 estado a mano sobre muchos vehículos, y no se tocó hasta que G6 y G7
@@ -984,6 +940,10 @@ barra de embarques como `toolbar`, y `bulk-state-change-modal.tsx`/
 
 ## Embarques
 
+> **Ruta directa de mantenimiento.** Esta sección conserva el comportamiento
+> interno para limpiar datos históricos, incluido el borrado, pero ninguna UI
+> externa debe enlazarla ni resumir sus datos.
+
 `src/app/(logistica)/logistica/embarques/page.tsx` → `getShipmentsListData` →
 `ShipmentsListClient` (grid de `ShipmentCard`). **La lista se conserva**
 —el prototipo no la dibuja, pero era un hueco del prototipo, no una decisión
@@ -1016,8 +976,8 @@ quedan disponibles para otro embarque, sin una fila fantasma ni relaciones
 derivadas. Los `vehicle_expenses`/`vehicle_documents` generados desde
 operaciones masivas **se conservan** porque pertenecen al vehículo y son
 evidencia contable/documental, no hijos del embarque. La action revalida los
-árboles de Logística, Vehículos, Contactos y el dashboard, donde también se
-proyecta esta relación.
+árboles potencialmente afectados aunque la relación ya no se proyecte en
+otras pantallas.
 
 **El vacío de la lista distingue "sin embarques todavía" de "ninguno bajo este
 filtro".** `statusCounts` y `catalogs.contactCompanies` ya se piden sin filtrar
@@ -1241,19 +1201,20 @@ embarque`); "Sigue en aduana" del prototipo no se construyó (mismo motivo
 
 ## Declaraciones (nacionalización)
 
+> **Ruta directa de mantenimiento.** Se conserva para corregir o eliminar
+> registros históricos; queda fuera de la navegación y de cualquier resumen,
+> alerta, filtro o referencia visual del resto de la app.
+
 `src/app/(logistica)/logistica/declaraciones/page.tsx` →
 `getCustomsDeclarationsListData` → `CustomsTable` (cliente por la selección de
 borrado, 5 columnas), y `declaraciones/[id]/page.tsx` → `CustomsDetailClient`, sobre
 `components/shared/` — mismo esqueleto que la página de embarque de G7.
 
-✅ **`?open=` es un 308, y el drawer ya no existe (G11).** El censo se volvió a
-contar en el commit que retiró, no se heredó: eran **cuatro** productores, los
-cuatro con el prefijo de ruta literal y solo el uuid interpolado —
-`dashboard/lib/admin-alert-display.ts` (`customsHref()`, con 3 call sites),
-`queries/logistics-metrics.ts` (`DeadlinesCard`),
-`components/vehicle-page/belongs-to-card.tsx` y `lib/inbox-buckets.ts`—.
-Los cuatro apuntan hoy a `/logistica/declaraciones/<id>`, y `CustomsDrawer`,
-`CustomsOpenDrawer` y `queries/customs-detail.client.ts` se borraron.
+✅ **`?open=` es un 308, y el drawer ya no existe (G11).** Todos sus antiguos
+productores externos (`Dashboard`, Medición, ficha del vehículo y Bandeja) se
+retiraron en la política de visibilidad de 2026-09-23. El redirect permanece
+solo para URLs históricas; `CustomsDrawer`, `CustomsOpenDrawer` y
+`queries/customs-detail.client.ts` siguen eliminados.
 
 El redirect arregla de paso un bug del puente que se llevó por delante:
 `CustomsOpenDrawer` resolvía el id contra `page.items` —la primera página— así
@@ -1571,12 +1532,11 @@ para cerrar`). Copia deliberada de `shipment-journey.ts`/
   que esta mitad tocó, porque era justo el dato que la mitad anterior había
   dejado afuera por depender de `customs_declaration_vehicles`.
 
-## El panel (`/logistica/panel`)
+## Medición (`/logistica/medicion`)
 
-Cuarta pestaña del `LogisticaSubNav`. Es la única superficie del módulo que **no
-opera sobre objetos**: agrega. Siete tarjetas que responden siete preguntas, sin
-ninguna acción de escritura — lo más parecido a una acción son las filas de
-vencimientos, que enlazan al drawer que ya existe con `?open=<id>`.
+Es la superficie agregada del módulo: tres KPIs y cinco tarjetas de lectura,
+sin ninguna acción de escritura. La tarjeta de vencimientos fue retirada para
+no proyectar ni enlazar declaraciones o embarques ocultos.
 
 ### Sin librería de gráficos
 
@@ -1615,18 +1575,20 @@ botella se marca además con la palabra "Cuello de botella".
 ### Qué puede y qué no puede recortar el filtro
 
 El panel monta el mismo `FilterShell` de la lista (con su `storageKey`, así que
-el filtro viaja entre pestañas). Cinco tarjetas honran todos los filtros. Dos no:
+el filtro viaja entre pantallas). La UI ofrece fase, antigüedad y documentos;
+no ofrece embarque, declaración ni aforo. Tres tarjetas honran todos esos
+filtros y dos solo pueden recortarse por fase:
 
 - **Días promedio por etapa** lee `logistics_state_durations`, que viene
-  pre-agregada por estado. Recortarla por embarque, aforo o documentos exigiría
+  pre-agregada por estado. Recortarla por atributos del vehículo exigiría
   consultar `logistics_state_spans` desde la app —que la migración prohíbe,
   porque devuelve el historial entero— o una vista nueva.
 - **Avances en la cadena** agrega `vehicle_state_history`, que no proyecta
   ninguna columna del vehículo.
 
 Las dos honran `fase` y **lo dicen en la tarjeta** cuando hay algún filtro de
-vehículo activo. Se prefirió decirlo a esconder los controles: esconderlos daría
-a entender que el filtro no aplica a nada, y sí aplica a las otras cinco.
+vehículo activo. Se prefirió decirlo a esconder los controles: sí aplican a las
+otras tres.
 
 ### Cero no es lo mismo que "no sé"
 
@@ -1917,10 +1879,9 @@ requisito, pero no hay nada que abrir.
 - Consumida por `vehiculos`: `getLogisticsPermissions` se movió acá porque es
   la pieza compartida entre la ficha de vehículo y el tablero — `vehiculos`
   la importa desde `@/features/logistica/queries/logistics-permissions`.
-  `vehicle-logistics.ts` también importa `getVehicleActiveShipment` y
-  `getVehicleActiveCustomsDeclaration` de acá para mostrar, con link, el
-  embarque/declaración activos de un vehículo en su tab Logística — mismo
-  sentido de dependencia (`vehiculos` → `logistica`). El margen real
+  La ficha ya no importa `getVehicleActiveShipment` ni
+  `getVehicleActiveCustomsDeclaration`: esas relaciones no se muestran fuera
+  de las rutas directas. El margen real
   (`get_vehicle_margin()`) vive del lado de `vehiculos`
   (`queries/vehicle-margin.ts`), no acá: es un dato _del vehículo_, no de
   ninguna entidad de agrupación — ver README de `vehiculos`.

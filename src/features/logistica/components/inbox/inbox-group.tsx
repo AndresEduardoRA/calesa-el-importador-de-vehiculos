@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Check, Clock, Lock, Ship, type LucideIcon } from 'lucide-react'
+import { Check, Clock, Lock, type LucideIcon } from 'lucide-react'
 import type { InboxBucketTone, InboxGroupView } from '../../lib/inbox-buckets'
 import { InboxRow } from './inbox-row'
 
@@ -11,14 +11,12 @@ const TONE_CHIP: Record<InboxBucketTone, string> = {
   // No hay variante ámbar de `.badge` y `--color-amber` mide 2,31:1 sobre
   // superficie: mismo apaño que ya documenta `ChainGroupHeader`.
   warn: 'bg-amber-50 text-(--viz-status-warn) dark:bg-amber-500/15',
-  copper: 'bg-(--color-copper-soft) text-(--color-copper-ink)',
   pine: 'bg-(--color-pine-soft) text-(--color-pine-ink)',
 }
 
 const TONE_ICON: Record<InboxBucketTone, LucideIcon> = {
   rust: Lock,
   warn: Clock,
-  copper: Ship,
   pine: Check,
 }
 

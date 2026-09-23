@@ -51,9 +51,6 @@ export function OperationsOverview({
   const staleRows = operations.rows.filter((r) =>
     r.signals.some((s) => s.kind === 'stale'),
   )
-  const dueRows = operations.rows.filter((r) =>
-    r.signals.some((s) => s.kind === 'eta_due' || s.kind === 'tax_due'),
-  )
   const ageBuckets = buildAgeBuckets(blockedRows)
   const documentBuckets = buildDocumentBuckets(blockedRows)
 
@@ -63,9 +60,9 @@ export function OperationsOverview({
         <div className="mb-2 flex justify-end">
           <InfoModalButton
             label="Cómo se cuentan estos números"
-            subtitle="Una sola lectura de vehículos, repartida en cinco cifras"
+            subtitle="Una sola lectura de vehículos, repartida en cuatro cifras"
             paragraphs={[
-              'Los cinco números salen de la misma consulta de vehículos en fase logística. Un vehículo aparece en un solo bucket de trabajo: si tiene documentos cargados esperando revisión, es tuyo; si no queda nada por revisar de este lado, se asume que espera a alguien más.',
+              'Los cuatro números salen de la misma consulta de vehículos en fase logística. Un vehículo aparece en un solo bucket de trabajo: si tiene documentos cargados esperando revisión, es tuyo; si no queda nada por revisar de este lado, se asume que espera a alguien más.',
             ]}
             bullets={[
               {
@@ -79,10 +76,6 @@ export function OperationsOverview({
               {
                 k: 'Trabados',
                 v: 'Superaron el límite de días configurado para su estado actual (0 = ese estado nunca vence).',
-              },
-              {
-                k: 'Vencen esta semana',
-                v: 'ETA de embarque o vencimiento de tributos dentro de la ventana de aviso configurada.',
               },
               {
                 k: 'Avisos sin leer',
@@ -108,12 +101,6 @@ export function OperationsOverview({
             label="Trabados"
             panelId="trabados"
             tone="rust"
-          />
-          <KpiTileButton
-            value={String(dueRows.length)}
-            label="Vencen esta semana"
-            panelId="vencen"
-            tone="amber"
           />
           <KpiTileButton
             value={String(notificationsTotal)}
@@ -199,14 +186,6 @@ export function OperationsOverview({
                   v: 'Peso 4. Falta un documento aprobado para poder avanzar.',
                 },
                 {
-                  k: 'Tributos por vencer',
-                  v: 'Peso 3. La fecha de pago de aduana está cerca o ya pasó.',
-                },
-                {
-                  k: 'ETA cerca',
-                  v: 'Peso 2. El embarque llega dentro de la ventana de aviso.',
-                },
-                {
                   k: 'Trabado',
                   v: 'Peso 1. Pasó el límite de días en el estado.',
                 },
@@ -226,7 +205,6 @@ export function OperationsOverview({
         notifications={queue.notifications}
         notificationsTotal={notificationsTotal}
         staleRows={staleRows}
-        dueRows={dueRows}
         byAge={sortByAgeDesc(blockedRows)}
         byDocument={sortByDocumentThenAge(blockedRows)}
       />

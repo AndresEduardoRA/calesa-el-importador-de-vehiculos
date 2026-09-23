@@ -80,10 +80,10 @@ export async function deletePort(id: string, options?: { force?: boolean }) {
           .select('id', { count: 'exact', head: true })
           .eq('port_id', id),
       ])
-    const shipments = shipmentsCount ?? 0
+    const operations = shipmentsCount ?? 0
     const vehicles = vehiclesCount ?? 0
-    if (shipments > 0 || vehicles > 0) {
-      return { needsConfirmation: true as const, shipments, vehicles }
+    if (operations > 0 || vehicles > 0) {
+      return { needsConfirmation: true as const, operations, vehicles }
     }
   }
 

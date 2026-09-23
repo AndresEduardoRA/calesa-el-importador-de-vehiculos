@@ -1,14 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import {
-  AlertTriangle,
-  Bell,
-  Clock,
-  Landmark,
-  LayoutGrid,
-  Ship,
-} from 'lucide-react'
+import { AlertTriangle, Bell, Clock, LayoutGrid } from 'lucide-react'
 import { Card, StatePill } from '@/components/ui/ui'
 import {
   VisitedBadgeSlot,
@@ -19,9 +12,6 @@ import {
 import { useLastVisitedAt, useVisitedAt } from '@/lib/visited-store'
 import {
   boardHref,
-  customsHref,
-  isSignalUrgent,
-  shipmentHref,
   signalLabel,
   vehicleHref,
 } from '@/features/dashboard/lib/admin-alert-display'
@@ -34,8 +24,6 @@ import type {
 const SIGNAL_ICON: Record<AdminAlertSignal['kind'], React.ReactNode> = {
   blocked: <AlertTriangle size={13} />,
   stale: <Clock size={13} />,
-  eta_due: <Ship size={13} />,
-  tax_due: <Landmark size={13} />,
 }
 
 /** El CTA principal cambia según de qué lado está la pelota. */
@@ -44,20 +32,19 @@ const PRIMARY_CTA: Record<WorkBucket, string> = {
   tercero: 'Ver bloqueo',
 }
 
-/** Sin bucket (fila sin `blockedReasons`, ej. solo `stale` o `eta_due`): no hay de quién es la pelota, así que el CTA es neutro. */
+/** Sin bucket (fila solo con señal `stale`): el CTA es neutro. */
 const NEUTRAL_CTA = 'Ver vehículo'
 
 /**
  * Tarjeta de un vehículo con alertas: objeto, señales y sus CTA.
  *
  * No reusa `EventCard` de agenda a propósito: esa tarjeta es date-céntrica
- * (título + fecha + nota) y esta es estado-céntrica (estado, antigüedad,
- * bloqueo, viaje). Sí reusa `Card` y `StatePill`.
+ * (título + fecha + nota) y esta es estado-céntrica (estado, antigüedad y
+ * bloqueo). Sí reusa `Card` y `StatePill`.
  *
  * Ningún CTA construye UI nueva: todos navegan a superficies que ya existen
  * — la página del vehículo (cuyo `StateChanger` ya muestra los motivos de
- * bloqueo), La cadena filtrada por lote, y las páginas de embarque y de
- * declaración. Hasta G11 las dos últimas eran drawers detrás de `?open=`.
+ * bloqueo) y La cadena filtrada por lote.
  */
 export function AdminVehicleCard({
   row,
@@ -67,14 +54,12 @@ export function AdminVehicleCard({
   row: AdminAlertRow
   /**
    * `null` cuando la lista mezcla filas de los dos buckets (o filas sin
-   * ninguno, ej. solo con señal `stale`/`eta_due`/`tax_due`) — ahí el CTA
+   * ninguno, ej. solo con señal `stale`) — ahí el CTA
    * principal es neutro en vez de asumir de qué lado está la pelota.
    */
   bucket?: WorkBucket | null
   notifCount?: number
 }) {
-  const urgent = row.signals.some(isSignalUrgent)
-
   // Solo lee: la card navega con <Link>, así que el marcado lo hace
   // `MarkVisited` al llegar a la ficha del vehículo. Mismo `kind` que el
   // inventario y que logística.
@@ -82,13 +67,7 @@ export function AdminVehicleCard({
   const lastVisitedAt = useLastVisitedAt('vehicle')
 
   return (
-    <Card
-      className={`p-4 ${
-        urgent
-          ? 'border-(--color-rust)/40 bg-(--color-rust-soft)'
-          : visitedCardClass(visitedAt != null)
-      }`}
-    >
+    <Card className={`p-4 ${visitedCardClass(visitedAt != null)}`}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <span className="badge">Lote {row.lot}</span>
         <StatePill name={row.stateName} color={row.stateColor} />
@@ -142,22 +121,6 @@ export function AdminVehicleCard({
         <Link href={boardHref(row.lot)} className="btn btn-sm btn-ghost gap-1">
           <LayoutGrid size={13} /> Tablero
         </Link>
-        {row.shipment && (
-          <Link
-            href={shipmentHref(row.shipment.id)}
-            className="btn btn-sm btn-ghost gap-1"
-          >
-            <Ship size={13} /> Embarque
-          </Link>
-        )}
-        {row.customs && (
-          <Link
-            href={customsHref(row.customs.id)}
-            className="btn btn-sm btn-ghost gap-1"
-          >
-            <Landmark size={13} /> Declaración
-          </Link>
-        )}
       </div>
     </Card>
   )

@@ -1,4 +1,4 @@
-import { Bell, CalendarClock, Clock, History } from 'lucide-react'
+import { Bell, Clock, History } from 'lucide-react'
 import { AdminNotificationsQueue } from './admin-notifications-queue'
 import { AlertRowList } from './alert-row-list'
 import { SectionDrawer } from './section-drawer'
@@ -16,14 +16,12 @@ export function AdminInsightDrawers({
   notifications,
   notificationsTotal,
   staleRows,
-  dueRows,
   byAge,
   byDocument,
 }: {
   notifications: AdminQueueNotification[]
   notificationsTotal: number
   staleRows: AdminAlertRow[]
-  dueRows: AdminAlertRow[]
   byAge: AdminAlertRow[]
   byDocument: AdminAlertRow[]
 }) {
@@ -46,15 +44,6 @@ export function AdminInsightDrawers({
           emptyIcon={<Clock size={32} />}
           emptyTitle="Nada trabado"
           emptyDescription="Ningún vehículo superó el límite de días de su estado actual."
-        />
-      </SectionDrawer>
-
-      <SectionDrawer id="vencen" title="Vencen esta semana" href="/logistica">
-        <AlertRowList
-          rows={dueRows}
-          emptyIcon={<CalendarClock size={32} />}
-          emptyTitle="Nada por vencer"
-          emptyDescription="Ningún embarque ni tributo vence en los próximos días."
         />
       </SectionDrawer>
 

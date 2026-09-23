@@ -132,7 +132,7 @@ export function EmpresasScreen({
     const usageRes = await onFetchUsage(empresa.id)
     const usage = usageRes.usage
     const message = usage
-      ? `Se eliminará «${empresa.name}» y sus ${usage.contactPeople} persona(s) asociada(s). ${usage.customsDeclarations} declaración(es) de aduana, ${usage.shipments} embarque(s) y ${usage.vehicleExpenses} gasto(s) quedarán sin este contacto. Esta acción no se puede deshacer.`
+      ? `Se eliminará «${empresa.name}» y sus ${usage.contactPeople} persona(s) asociada(s). ${usage.vehicleExpenses} gasto(s) y cualquier otro registro operativo relacionado quedarán sin este contacto. Esta acción no se puede deshacer.`
       : `Se eliminará «${empresa.name}». Esta acción no se puede deshacer.`
 
     const ok = await confirm(message, {

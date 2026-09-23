@@ -42,7 +42,7 @@ export function UrgentListCard({
           <EmptyState
             icon={<Truck size={32} />}
             title="Sin alertas de operación"
-            description="Ningún vehículo trabado, con ETA cerca ni tributos por vencer."
+            description="Ningún vehículo bloqueado o pasado del límite de su estado."
           />
         </div>
       ) : (

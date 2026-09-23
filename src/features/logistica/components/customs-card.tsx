@@ -57,8 +57,7 @@ function daysUntil(dueDate: string): number {
  *  importa —este badge decide la urgencia **solo por fecha**, así que pinta
  *  «Vencido hace 12 d» sobre una DUI ya pagada; `taxDueLabel()` mira el pago,
  *  vía `logistics_customs_tax_status()`—. Es el mismo bug que G11 cerró en
- *  `logistics_inbox_facts`. La ficha del vehículo ya usa el reemplazo
- *  (`vehicle-page/belongs-to-card.tsx`). */
+ *  `logistics_inbox_facts`. La ficha del vehículo ya no proyecta este dato. */
 export function TaxDueBadge({ taxDueDate }: { taxDueDate: string }) {
   const days = daysUntil(taxDueDate)
   const style: React.CSSProperties =

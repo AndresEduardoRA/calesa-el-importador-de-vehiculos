@@ -347,9 +347,11 @@ Las 4 actions de `port-actions.ts` no cambiaron; `updatePort` desde la modal
 sólo manda `{ area }`, sin tocar el resto de la fila. `deletePort(id, { force })`
 no borra a ciegas: sin `force`, cuenta cuántos `shipments`/`vehicles`
 referencian el puerto (las tres FK son `ON DELETE SET NULL`) y, si hay
-alguno, devuelve `{ needsConfirmation, shipments, vehicles }` sin tocar la
-fila. `PuertosScreen` usa esa respuesta para reabrir el mismo modal de
-borrado con el conteo, un atajo a `togglePortAvailability` ("Deshabilitar en
+alguno, devuelve `{ needsConfirmation, operations, vehicles }` sin tocar la
+fila. El nombre `operations` evita exponer la sección oculta de embarques en
+la UI, aunque la comprobación interna siga usando su FK. `PuertosScreen` usa
+esa respuesta para reabrir el mismo modal de borrado con el conteo genérico,
+un atajo a `togglePortAvailability` ("Deshabilitar en
 su lugar") y un checkbox que habilita recién ahí un segundo botón que reintenta
 con `force: true` — borrar un puerto en uso nunca es un solo clic.
 

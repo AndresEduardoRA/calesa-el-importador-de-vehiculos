@@ -7,7 +7,6 @@ import {
   PhaseCountCard,
   PhaseDurationCard,
   DocumentCoverageCard,
-  DeadlinesCard,
   ThroughputCard,
 } from '@/features/logistica/components/panel'
 import {
@@ -23,7 +22,6 @@ import {
   getDocumentCoverage,
   getStalledCount,
   getThroughputByMonth,
-  getUpcomingDeadlines,
 } from '@/features/logistica/queries/logistics-metrics'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
@@ -34,12 +32,12 @@ const days = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 1 })
 /**
  * Salvedad que muestran las dos tarjetas que NO pueden recortarse por
  * vehículo. `logistics_state_durations` viene pre-agregada por estado y el
- * historial no proyecta embarque, aforo ni documentos: recortarlas exigiría
+ * historial no proyecta atributos del vehículo: recortarlas exigiría
  * consultar `logistics_state_spans` desde la app —que la propia migración
  * prohíbe, porque devuelve el historial entero— o una vista nueva.
  *
  * Se dice en la tarjeta en vez de ocultar los controles: esconder el filtro
- * daría a entender que no aplica a nada, y sí aplica a las otras cinco.
+ * daría a entender que no aplica a nada, y sí aplica a las otras tres.
  */
 const VEHICLE_SCOPED_NOTE =
   'Esta tarjeta solo se recorta por fase: el resto de los filtros son del vehículo y este agregado no los proyecta.'
@@ -61,7 +59,6 @@ export default async function MedicionPage({
     folders,
     durations,
     coverage,
-    deadlines,
     throughput,
     inbox,
   ] = await Promise.all([
@@ -70,7 +67,6 @@ export default async function MedicionPage({
     getLogisticsPhaseFolders(filters, sp.q),
     getAvgDaysByPhase(),
     getDocumentCoverage(filters, sp.q),
-    getUpcomingDeadlines(filters),
     getThroughputByMonth(filters),
     getDailyInboxCounts(),
   ])
@@ -157,7 +153,7 @@ export default async function MedicionPage({
     <section className="section space-y-6">
       <PageHeader
         title="Medición"
-        subtitle="Dónde se acumula el flujo, cuánto tarda cada etapa y qué vence pronto."
+        subtitle="Dónde se acumula el flujo y cuánto tarda cada etapa."
       />
 
       <FilterShell
@@ -233,15 +229,12 @@ export default async function MedicionPage({
                 ? { filterNote: VEHICLE_SCOPED_NOTE }
                 : {})}
             />
-            <div className="flex flex-col gap-4">
-              <DeadlinesCard rows={deadlines} />
-              <ThroughputCard
-                points={throughput}
-                {...(hasVehicleScopedFilter
-                  ? { filterNote: VEHICLE_SCOPED_NOTE }
-                  : {})}
-              />
-            </div>
+            <ThroughputCard
+              points={throughput}
+              {...(hasVehicleScopedFilter
+                ? { filterNote: VEHICLE_SCOPED_NOTE }
+                : {})}
+            />
           </div>
 
           <DocumentCoverageCard data={coverage} />

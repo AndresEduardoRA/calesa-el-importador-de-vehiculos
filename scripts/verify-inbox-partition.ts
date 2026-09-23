@@ -229,20 +229,13 @@ function countsFromSummary(rows: SummaryRow[]): Record<InboxBucketId, number> {
         inChain: r.in_chain,
         hasNextPhase: r.has_next,
         isBlocked: r.is_blocked,
-        customsOverdue: r.customs_overdue,
-        shipmentPending: r.shipment_pending,
       })
     ] += r.vehicle_count
   }
   return counts
 }
 
-const VISIBLE: InboxBucketId[] = [
-  'bloqueado',
-  'vencido-aduana',
-  'embarque-por-cerrar',
-  'listo-para-avanzar',
-]
+const VISIBLE: InboxBucketId[] = ['bloqueado', 'listo-para-avanzar']
 const ALL: InboxBucketId[] = [
   ...VISIBLE,
   'fuera-de-la-cadena',
@@ -336,8 +329,6 @@ f as (
 select case
          when not in_chain      then 'fuera-de-la-cadena'
          when is_blocked        then 'bloqueado'
-         when customs_overdue   then 'vencido-aduana'
-         when shipment_pending  then 'embarque-por-cerrar'
          when has_next          then 'listo-para-avanzar'
          else 'sin-pendientes'
        end as bucket,
@@ -391,8 +382,6 @@ async function main() {
         inChain: row.in_chain,
         hasNextPhase: row.has_next,
         isBlocked: row.is_blocked,
-        customsOverdue: row.customs_overdue,
-        shipmentPending: row.shipment_pending,
       }),
     )
   }
@@ -543,8 +532,6 @@ async function main() {
             inChain: moving.in_chain,
             hasNextPhase: moving.has_next,
             isBlocked: moving.is_blocked,
-            customsOverdue: moving.customs_overdue,
-            shipmentPending: moving.shipment_pending,
           })
         : null
       check(
@@ -560,8 +547,6 @@ async function main() {
             inChain: r.in_chain,
             hasNextPhase: r.has_next,
             isBlocked: r.is_blocked,
-            customsOverdue: r.customs_overdue,
-            shipmentPending: r.shipment_pending,
           })
         ] += 1
       }
@@ -686,8 +671,6 @@ async function main() {
             inChain: r.in_chain,
             hasNextPhase: r.has_next,
             isBlocked: r.is_blocked,
-            customsOverdue: r.customs_overdue,
-            shipmentPending: r.shipment_pending,
           })
         ] += 1
       }

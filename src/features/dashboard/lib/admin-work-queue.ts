@@ -53,8 +53,8 @@ export function workBucket(row: AdminAlertRow): WorkBucket | null {
  *      un campo que distinga responsable interno de externo. Decisión tomada
  *      a conciencia; si algún día `vehicle_state_requirements` gana ese campo,
  *      este `else` es el único lugar a cambiar.
- *    · Sin `blockedReasons` → ninguno de los dos. Sus señales (antigüedad,
- *      ETA, tributos) se ven solo en la tabla.
+ *    · Sin `blockedReasons` → ninguno de los dos. La señal de antigüedad se ve
+ *      solo en la tabla.
  *
  * 3. **La tabla de alertas no es un tercer conjunto de vehículos**, es el
  *    detalle de *todas* las filas con señal. Que un vehículo bloqueado salga
@@ -65,8 +65,8 @@ export function workBucket(row: AdminAlertRow): WorkBucket | null {
  * 4. **Notificaciones: se colapsan contra las filas.** Una notificación con
  *    `ref_table = 'vehicles'` cuyo `ref_id` ya está en `rows` no se lista como
  *    ítem propio — suma a `notifCountByVehicle` y se muestra como badge en la
- *    tarjeta/fila de ese vehículo. Solo las que no matchean (o apuntan a
- *    embarques, declaraciones o leads) sobreviven como ítems propios.
+ *    tarjeta/fila de ese vehículo. Solo las que no matchean sobreviven como
+ *    ítems propios.
  */
 export function buildAdminWorkQueue(
   rows: AdminAlertRow[],

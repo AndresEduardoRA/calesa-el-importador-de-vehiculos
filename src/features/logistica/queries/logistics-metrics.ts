@@ -5,10 +5,8 @@ import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { normalizeSearch } from '@/lib/utils'
 import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
-import { boliviaToday, parseDateOnly, serializeDateOnly } from '@/lib/dates'
 import { AFORO_NONE, type LogisticsFilters } from '../lib/logistics-filters'
 import { getBoardPhaseStates } from './board-states'
-import { getDeclarationsTaxStatus } from './customs-tax-status'
 import type { VehicleState } from '@/types/database'
 
 /**
@@ -119,13 +117,6 @@ const MS_PER_DAY = 1000 * 60 * 60 * 24
  */
 const STALE_DAYS_FALLBACK = 15
 
-/**
- * Ventana hacia atrás de los vencimientos, en días. Espeja el
- * `>= now() - interval '30 days'` de `notify_shipment_eta_due()` y
- * `notify_customs_tax_due()`: más viejo que eso ya no es "por vencer".
- */
-const PAST_WINDOW_DAYS = 30
-
 /** Meses que grafica `getThroughputByMonth`. */
 const THROUGHPUT_MONTHS = 12
 
@@ -160,23 +151,17 @@ async function resolvePanelStates(filters: LogisticsFilters): Promise<{
   return { all, visible }
 }
 
-/** Los tres umbrales de `app_settings` que usa el panel, ya con su fallback. */
+/** El umbral de antigüedad de `app_settings`, ya con su fallback. */
 async function getPanelThresholds(supabase: SupabaseServerClient): Promise<{
   staleDefault: number
-  etaWarnDays: number
-  taxWarnDays: number
 }> {
   const { data } = await supabase
     .from('app_settings')
-    .select(
-      'logistics_stale_days_default, logistics_eta_warn_days, logistics_tax_due_warn_days',
-    )
+    .select('logistics_stale_days_default')
     .eq('id', 1)
     .maybeSingle()
   return {
     staleDefault: data?.logistics_stale_days_default ?? STALE_DAYS_FALLBACK,
-    etaWarnDays: data?.logistics_eta_warn_days ?? 3,
-    taxWarnDays: data?.logistics_tax_due_warn_days ?? 3,
   }
 }
 
@@ -190,24 +175,6 @@ export async function getStaleDaysDefault(): Promise<number> {
   const supabase = await createClient()
   const { staleDefault } = await getPanelThresholds(supabase)
   return staleDefault
-}
-
-/**
- * `app_settings.logistics_eta_warn_days`, solo. Lo necesita la Bandeja del día
- * para su grupo «Embarque por cerrar»: es el MISMO umbral con el que la rama
- * `eta` de `getUpcomingDeadlines` decide qué embarque avisa, y sale del mismo
- * lugar para que las dos pantallas no puedan discrepar sobre cuándo un barco
- * empieza a ser un pendiente.
- *
- * La Bandeja no reusa `getUpcomingDeadlines` en sí: esa función la gatea
- * `canReadPanel()`, devuelve filas de ENTIDAD y no de vehículo, y sus `href`
- * apuntaban a los `?open=` que G7/G8/G11 retiraron. Se comparte el umbral, no
- * la query.
- */
-export async function getEtaWarnDays(): Promise<number> {
-  const supabase = await createClient()
-  const { etaWarnDays } = await getPanelThresholds(supabase)
-  return etaWarnDays
 }
 
 /**
@@ -511,145 +478,6 @@ export async function getDocumentCoverage(
   })
 
   return { rows, noVehiclesInScope: rows.length === 0 && scopeVehicles === 0 }
-}
-
-// -----------------------------------------------------------------------------
-// Métrica #6 — Vencimientos próximos
-// -----------------------------------------------------------------------------
-
-export interface DeadlineRow {
-  id: string
-  kind: 'eta' | 'tax_due'
-  /** Referencia del embarque o número de DUI. */
-  label: string
-  /** ISO (`eta` es timestamptz; `tax_due_date` es date). */
-  date: string
-  /** Negativo = ya vencido. */
-  daysLeft: number
-  /** Página de la entidad: `/embarques/{id}` o `/declaraciones/{id}`. */
-  href: string
-}
-
-/**
- * Embarques con ETA y declaraciones con vencimiento de tributos dentro de su
- * ventana de aviso (métrica #6). **Tabla, no gráfico**: son más de
- * siete clases con significado, y sobre todo es accionable — cada fila lleva a
- * la página de su entidad, así que es navegación, no mutación.
- *
- * ⚠ **Las DUI ya pagadas no entran.** El filtro por fecha no alcanza: desde G8
- * «pagada» se decide por `logistics_customs_tax_status()`, y sin consultarlo
- * esta tarjeta listaría como vencidas filas que `/logistica/declaraciones`
- * muestra `Pagado el …`. Es el mismo bug que G11 cerró en
- * `logistics_inbox_facts`, y se arregla igual: **reusando esa función, no
- * escribiendo una segunda definición**. La consulta de seguimiento va acotada a
- * los ids que la ventana ya devolvió.
- *
- * Las ventanas salen de `app_settings` (`logistics_eta_warn_days`,
- * `logistics_tax_due_warn_days`), las mismas que usan las funciones de pg_cron
- * que emiten las notificaciones equivalentes. Si el panel y la campanita usaran
- * ventanas distintas, una de las dos estaría mintiendo.
- *
- * Del filtro solo puede honrar `embarque` y `declaración`: los vencimientos son
- * de la ENTIDAD, no del vehículo, así que aforo, antigüedad y documentos no
- * tienen dónde aplicarse. La tarjeta lo dice.
- */
-export async function getUpcomingDeadlines(
-  filters: LogisticsFilters,
-): Promise<DeadlineRow[]> {
-  if (!(await canReadPanel())) {
-    return []
-  }
-
-  const supabase = await createClient()
-  const { etaWarnDays, taxWarnDays } = await getPanelThresholds(supabase)
-
-  const now = Date.now()
-  const etaFrom = new Date(now - PAST_WINDOW_DAYS * MS_PER_DAY).toISOString()
-  const etaTo = new Date(now + etaWarnDays * MS_PER_DAY).toISOString()
-
-  const today = boliviaToday()
-  const shiftDays = (dateOnly: string, days: number): string => {
-    const d = parseDateOnly(dateOnly)
-    if (!d) {
-      return dateOnly
-    }
-    d.setDate(d.getDate() + days)
-    return serializeDateOnly(d)
-  }
-  const taxFrom = shiftDays(today, -PAST_WINDOW_DAYS)
-  const taxTo = shiftDays(today, taxWarnDays)
-
-  let shipmentsQuery = supabase
-    .from('shipments')
-    .select('id, reference, eta')
-    .not('eta', 'is', null)
-    .is('arrived_at', null)
-    .gte('eta', etaFrom)
-    .lte('eta', etaTo)
-  if (filters.shipmentId) {
-    shipmentsQuery = shipmentsQuery.eq('id', filters.shipmentId)
-  }
-
-  let customsQuery = supabase
-    .from('customs_declarations')
-    .select('id, dui_number, tax_due_date')
-    .not('tax_due_date', 'is', null)
-    .gte('tax_due_date', taxFrom)
-    .lte('tax_due_date', taxTo)
-  if (filters.declarationId) {
-    customsQuery = customsQuery.eq('id', filters.declarationId)
-  }
-
-  const [{ data: shipments }, { data: customs }] = await Promise.all([
-    shipmentsQuery,
-    customsQuery,
-  ])
-
-  // Acotada a los ids que la ventana ya trajo, como manda la regla del
-  // proyecto para toda query de seguimiento.
-  const taxByDeclaration = await getDeclarationsTaxStatus(
-    (customs ?? []).map((c) => c.id),
-    supabase,
-  )
-  const unpaid = (customs ?? []).filter(
-    (c) => taxByDeclaration.get(c.id)?.status !== 'pagado',
-  )
-
-  const daysLeft = (iso: string): number =>
-    Math.round((new Date(iso).getTime() - now) / MS_PER_DAY)
-
-  const rows: DeadlineRow[] = [
-    ...(shipments ?? []).flatMap((s) =>
-      s.eta
-        ? [
-            {
-              id: s.id,
-              kind: 'eta' as const,
-              label: s.reference ?? 'Sin referencia',
-              date: s.eta,
-              daysLeft: daysLeft(s.eta),
-              href: `/logistica/embarques/${s.id}`,
-            },
-          ]
-        : [],
-    ),
-    ...unpaid.flatMap((c) =>
-      c.tax_due_date
-        ? [
-            {
-              id: c.id,
-              kind: 'tax_due' as const,
-              label: c.dui_number ?? 'Sin número de DUI',
-              date: c.tax_due_date,
-              daysLeft: daysLeft(c.tax_due_date),
-              href: `/logistica/declaraciones/${c.id}`,
-            },
-          ]
-        : [],
-    ),
-  ]
-
-  return rows.sort((a, b) => a.date.localeCompare(b.date))
 }
 
 // -----------------------------------------------------------------------------

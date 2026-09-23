@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import webpush from 'web-push'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { isNotificationVisible } from '@/features/notificaciones/lib/notification-visibility'
 
 export const dynamic = 'force-dynamic'
 
@@ -63,6 +64,20 @@ export async function POST(req: NextRequest) {
   const notification = payload.record
   if (!notification?.recipient_id) {
     return NextResponse.json({ ok: true }) // nada que hacer
+  }
+
+  // Las agrupaciones se conservan para mantenimiento directo, pero no deben
+  // reaparecer por fuera de la app como una notificación del sistema.
+  if (
+    !isNotificationVisible({
+      type: String(notification.type ?? ''),
+      ref_table:
+        typeof notification.ref_table === 'string'
+          ? notification.ref_table
+          : null,
+    })
+  ) {
+    return NextResponse.json({ ok: true })
   }
 
   const supabase = createAdminClient()

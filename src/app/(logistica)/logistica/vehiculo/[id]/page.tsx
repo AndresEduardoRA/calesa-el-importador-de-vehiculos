@@ -14,21 +14,18 @@ import {
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import { getLogisticsDrawerContext } from '@/features/logistica/queries/logistics-drawer-context'
 import { getAvgDaysByPhase } from '@/features/logistica/queries/logistics-metrics'
-import { getDeclarationTaxStatus } from '@/features/logistica/queries/customs-tax-status'
-import { taxDueLabel } from '@/features/logistica/lib/tax-payment'
 import { daysSince } from '@/features/logistica/lib/days-in-state'
 import { VehicleRelationsSection } from '@/features/logistica/components/vehicle-page'
 import { changeVehicleStatePhase } from '@/features/logistica/actions/actions'
-import { boliviaToday } from '@/lib/dates'
 
-/** Ancla de la sección Relaciones, para la fila `Cliente` de `Pertenece a`. */
+/** Ancla de la sección Relaciones, para el vínculo con cliente/cotizaciones. */
 const RELATIONS_ANCHOR = 'relaciones'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * Detalle logístico de un vehículo: timeline, embarque/DUI activos, margen
- * real, documentos y gastos. Es la mudanza de la tab "Logística" que vivía en
+ * Detalle logístico de un vehículo: timeline, margen real, documentos y
+ * gastos. Es la mudanza de la tab "Logística" que vivía en
  * `/vehiculos/{id}` — mismos componentes, mismas queries, mismas actions: solo
  * cambió de casa. La ficha comercial queda con una referencia de solo lectura.
  *
@@ -38,8 +35,8 @@ export const dynamic = 'force-dynamic'
  * cuenta.
  *
  * La ruta es plana (`/logistica/vehiculo/{id}`) y no cuelga del árbol de
- * carpetas: el mismo vehículo se alcanza desde varias carpetas (fase,
- * embarque, declaración), y anidarla multiplicaría URLs para el mismo recurso.
+ * carpetas: el mismo vehículo se alcanza desde varias vistas, y anidarla
+ * multiplicaría URLs para el mismo recurso.
  *
  * **El gate de perspectiva (admin/owner, `notFound()` si no) vive en el
  * layout de `(logistica)`**, no acá — cubre toda la sección de una sola vez.
@@ -87,32 +84,6 @@ export default async function VehicleLogisticsPage({
     history,
     transitionsFrom,
   } = pageData
-
-  // El plazo de tributos de la declaración que ampara al vehículo, para la fila
-  // «Declaración de aduana» de `Pertenece a`. Es la única cosa que el drawer
-  // operativo mostraba y esta página no, y por eso G11 la trajo al retirarlo.
-  //
-  // Sale de `taxDueLabel()`, la MISMA función que redacta la columna de
-  // `/logistica/declaraciones`: así las dos superficies no pueden contar
-  // distinto, y —a diferencia del `TaxDueBadge` viejo, que era solo por fecha—
-  // esta mira el pago y no pinta vencida una DUI ya pagada.
-  const declarationId = logistics.activeCustomsDeclaration?.id ?? null
-  // El segundo argumento es solo el plazo de respaldo para cuando el RPC no
-  // trae fila (declaración inexistente, o escondida por RLS). Va `null` a
-  // propósito: `getVehicleActiveCustomsDeclaration` no proyecta `tax_due_date`,
-  // y en ese caso «sin plazo cargado» es la verdad, no un plazo inventado.
-  const customsTax = declarationId
-    ? await getDeclarationTaxStatus(declarationId, null)
-    : null
-  const customsTaxDue = customsTax
-    ? taxDueLabel(
-        {
-          duiNumber: logistics.activeCustomsDeclaration?.duiNumber ?? null,
-          tax: customsTax,
-        },
-        boliviaToday(),
-      )
-    : null
 
   // Mismo criterio que el resto del módulo: la entrada al estado ACTUAL sale
   // de filtrar el historial por `to_state_id`, no de la fila más reciente —
@@ -194,9 +165,6 @@ export default async function VehicleLogisticsPage({
         contactCompanies={logistics.contactCompanies}
         canWriteDocuments={permissions.canWriteDocuments}
         canWriteExpenses={permissions.canWriteExpenses}
-        activeShipment={logistics.activeShipment}
-        activeCustomsDeclaration={logistics.activeCustomsDeclaration}
-        customsTaxDue={customsTaxDue}
         margin={margin}
         relationsAnchor={RELATIONS_ANCHOR}
         relations={

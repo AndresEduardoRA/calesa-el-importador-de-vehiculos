@@ -45,8 +45,9 @@ const ROUTE_ENCODED_PARAMS = ['vista', 'por', 'page'] as const
 export const AFORO_NONE = 'none'
 
 /** Sentinels de `embarque`/`declaracion` para "sin embarque activo" / "sin
- *  declaración activa": los emitía el explorador de carpetas que G11 retiró, y
- *  siguen vivos porque el panel de filtros los ofrece como opción. Ningún
+ *  declaración activa": los emitía el explorador de carpetas que G11 retiró.
+ *  Se conservan solo para interpretar URLs históricas; la UI ya no los ofrece.
+ *  Ningún
  *  `shipments.id`/`customs_declarations.id` (uuid) puede colisionar con
  *  este valor. */
 export const EMBARQUE_NONE = 'none'
@@ -128,20 +129,13 @@ export const LOGISTICS_SORT: FilterSortConfig = {
 }
 
 /**
- * Panel de filtros de La cadena, Medición y las carpetas de archivos. `phases`
- * sale de `getBoardPhaseStates()` (las 12 fases de la cadena); `shipments`, de
- * un listado liviano de embarques — ambos los trae la página con
- * `getLogisticsFilterOptions()`.
- *
- * G11 le sacó las opciones `hideFaseGroup`/`hideEmbarqueGroup`: existían porque
- * el explorador de carpetas fijaba fase y embarque por RUTA y mostrar esos
- * grupos ahí era un control que no hacía nada. Esas tres rutas se retiraron y
- * ninguna pantalla viva fija un filtro por ruta, así que los dos grupos van
- * siempre.
+ * Panel de filtros de La cadena, Medición y las carpetas de archivos. Solo
+ * expone hechos del vehículo (fase, antigüedad y documentos). Los parámetros
+ * históricos de agrupación se siguen parseando para no romper marcadores, pero
+ * no tienen controles visibles.
  */
 export function buildLogisticsFilterGroups(options: {
   phases: VehicleState[]
-  shipments: { id: string; reference: string | null }[]
 }): FilterGroupDef[] {
   const P = LOGISTICS_FILTER_PARAMS
 
@@ -182,56 +176,19 @@ export function buildLogisticsFilterGroups(options: {
     },
   ]
 
-  if (options.shipments.length > 0) {
-    groups.push({
-      id: 'embarque',
-      label: 'Embarque',
-      fields: [
-        {
-          kind: 'single',
-          label: 'Embarque',
-          param: P.embarque,
-          options: options.shipments.map((s) => ({
-            value: s.id,
-            label: s.reference ?? 'Sin referencia',
-          })),
-        },
-      ],
-    })
-  }
-
-  groups.push(
-    {
-      id: 'aduana',
-      label: 'Nacionalización',
-      fields: [
-        {
-          kind: 'multi',
-          label: 'Canal de aforo',
-          param: P.aforo,
-          options: [
-            { value: 'green', label: 'Verde' },
-            { value: 'yellow', label: 'Amarillo' },
-            { value: 'red', label: 'Rojo' },
-            { value: AFORO_NONE, label: 'Sin declaración' },
-          ],
-        },
-      ],
-    },
-    {
-      id: 'documentos',
-      label: 'Documentos',
-      fields: [
-        {
-          kind: 'bool',
-          label: 'Documentos por revisar',
-          param: P.docs,
-          trueLabel: 'Con pendientes',
-          falseLabel: 'Sin pendientes',
-        },
-      ],
-    },
-  )
+  groups.push({
+    id: 'documentos',
+    label: 'Documentos',
+    fields: [
+      {
+        kind: 'bool',
+        label: 'Documentos por revisar',
+        param: P.docs,
+        trueLabel: 'Con pendientes',
+        falseLabel: 'Sin pendientes',
+      },
+    ],
+  })
 
   return groups
 }

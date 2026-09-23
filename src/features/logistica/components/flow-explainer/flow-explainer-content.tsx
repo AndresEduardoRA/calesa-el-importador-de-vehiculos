@@ -114,19 +114,9 @@ export function FlowExplainerContent({
         alcanzan para entender el camino; el detalle está un clic más allá.
       </p>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3">
         <StatTile label="Bandeja hoy" value={badges.inbox} unit="veh." />
         <StatTile label="En la cadena" value={badges.chain} unit="veh." />
-        <StatTile label="Embarques" value={badges.shipments} />
-        <StatTile
-          label="Declaraciones vencidas"
-          value={badges.overdueDeclarations}
-          tone={
-            badges.overdueDeclarations != null && badges.overdueDeclarations > 0
-              ? 'critical'
-              : 'neutral'
-          }
-        />
       </div>
 
       <DetailTabs tabs={tabs} ariaLabel="Tramos del flujo logístico" />

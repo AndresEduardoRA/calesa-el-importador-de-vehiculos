@@ -19,12 +19,11 @@ import { buildPhaseRailColumns } from '@/features/logistica/lib/phase-rail'
 import { buildDecisionCard } from '@/features/logistica/lib/decision-card'
 import { isAdvanceTargetReachable } from '@/features/logistica/lib/advance-panel'
 import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
-import type { TaxDueLabel } from '@/features/logistica/lib/tax-payment'
 import {
   bitacoraTileSummary,
   documentsTileSummary,
   plataTileSummary,
-  viajaConTileSummary,
+  relationsTileSummary,
   type DrawerKey,
   type DrawerTileSummary,
 } from '@/features/logistica/lib/vehicle-drawers'
@@ -36,7 +35,6 @@ import {
 } from '@/features/logistica/lib/vehicle-journey'
 import { LogisticsStepper } from '@/features/logistica/components/stepper'
 import {
-  BelongsToCard,
   DecisionCard,
   PhaseRail,
   RetiredPhaseNotice,
@@ -77,8 +75,8 @@ import { MarginCard } from './margin-card'
  *
  * **Los cuatro cajones reusan los paneles que ya existen, tal cual, sin
  * reescribirlos.** `DocumentChecklistPanel` + `DocumentHistoryPanel`
- * (*Documentos*), `ExpensesPanel` + `MarginCard` (*Plata*), `BelongsToCard` +
- * `VehicleRelationsSection` (*Viaja con*) y `LogisticsStepper` +
+ * (*Documentos*), `ExpensesPanel` + `MarginCard` (*Plata*),
+ * `VehicleRelationsSection` (*Relaciones*) y `LogisticsStepper` +
  * `VehicleStateHistoryCard` (*Bitácora*) — lo nuevo es
  * `VehicleDrawerGrid`, el contenedor, y los números de la carátula
  * (`lib/vehicle-drawers.ts`, puro, con test), no el contenido. `LogisticsStepper`
@@ -88,10 +86,8 @@ import { MarginCard } from './margin-card'
  * **`#gastos-panel` y `#relaciones` ahora abren su cajón** en vez de hacer
  * scroll a un nodo que antes existía siempre — `VehicleDrawerGrid` escucha
  * esos dos hashes (los mismos strings de siempre, no se renombraron) y los
- * traduce a *Plata* / *Viaja con*. `BelongsToCard` no necesitó ningún
- * cambio de código, porque ahora vive SIEMPRE dentro del cajón *Viaja con*
- * junto con `VehicleRelationsSection` — su `href="#relaciones"` apunta a un
- * nodo que ya coexiste en el mismo `Drawer` abierto.
+ * traduce a *Plata* / *Relaciones*. Este último muestra únicamente la ficha
+ * comercial, cliente y cotizaciones; las agrupaciones operativas se retiraron.
  *
  * **`VehicleQuickLinks` perdió sus atajos "Gastos" y "La cadena"** — ver su
  * propio comentario: a 1440×900 con los cuatro cajones, la fila de 4
@@ -143,9 +139,6 @@ export function VehicleLogisticsDetail({
   contactCompanies,
   canWriteDocuments,
   canWriteExpenses,
-  activeShipment,
-  activeCustomsDeclaration,
-  customsTaxDue,
   margin,
   relationsAnchor,
   relations,
@@ -188,11 +181,6 @@ export function VehicleLogisticsDetail({
   contactCompanies: { id: string; name: string }[]
   canWriteDocuments: boolean
   canWriteExpenses: boolean
-  activeShipment: { id: string; reference: string | null } | null
-  activeCustomsDeclaration: { id: string; duiNumber: string | null } | null
-  /** Plazo de tributos de esa declaración, ya redactado por `taxDueLabel()` en
-   *  el servidor. `null` cuando no hay declaración activa. */
-  customsTaxDue: TaxDueLabel | null
   /** `null` si `canReadMargin` es falso o la función no devolvió datos. */
   margin: VehicleMargin | null
   /** Id del ancla de la sección Relaciones, para la fila `Cliente`. */
@@ -279,11 +267,7 @@ export function VehicleLogisticsDetail({
       documents,
     }),
     plata: plataTileSummary({ expensesTotalUsd, margin }),
-    'viaja-con': viajaConTileSummary({
-      activeShipment,
-      activeCustomsDeclaration,
-      customsTaxDue,
-    }),
+    relaciones: relationsTileSummary(),
     bitacora: bitacoraTileSummary({ history, elapsedDays }),
   }
 
@@ -320,17 +304,7 @@ export function VehicleLogisticsDetail({
         {margin && <MarginCard margin={margin} />}
       </div>
     ),
-    'viaja-con': (
-      <div className="space-y-6">
-        <BelongsToCard
-          activeShipment={activeShipment}
-          activeCustomsDeclaration={activeCustomsDeclaration}
-          customsTaxDue={customsTaxDue}
-          relationsAnchor={`#${relationsAnchor}`}
-        />
-        <div id={relationsAnchor}>{relations}</div>
-      </div>
-    ),
+    relaciones: <div id={relationsAnchor}>{relations}</div>,
     bitacora: (
       <div className="space-y-6">
         <LogisticsStepper

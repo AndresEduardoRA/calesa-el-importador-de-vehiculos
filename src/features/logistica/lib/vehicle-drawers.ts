@@ -3,11 +3,10 @@ import { fmtUsd } from '@/lib/utils'
 import type { VehicleState } from '@/types/database'
 import { computeDocumentProgress } from './document-progress'
 import type { LogisticsStep } from './stepper-status'
-import type { TaxDueLabel } from './tax-payment'
 import type { PhaseRequirement } from './vehicle-journey'
 
 /** Las cuatro carátulas de `1a`, en el orden fijo de la especificación. */
-export type DrawerKey = 'documentos' | 'plata' | 'viaja-con' | 'bitacora'
+export type DrawerKey = 'documentos' | 'plata' | 'relaciones' | 'bitacora'
 
 export interface DrawerTileSummary {
   /** El número grande, visible sin abrir el cajón. */
@@ -107,32 +106,13 @@ export function plataTileSummary({
 }
 
 /**
- * *Viaja con* — embarque activo y DUI, con el plazo de tributos.
- *
- * `customsTaxDue` llega ya redactado por `taxDueLabel()` — mismo texto que
- * la columna de `/logistica/declaraciones`, así que esta carátula no puede
- * contar distinto.
+ * *Relaciones* — acceso a la ficha comercial, cliente y cotizaciones sin
+ * exponer las agrupaciones operativas ocultas.
  */
-export function viajaConTileSummary({
-  activeShipment,
-  activeCustomsDeclaration,
-  customsTaxDue,
-}: {
-  activeShipment: { reference: string | null } | null
-  activeCustomsDeclaration: { duiNumber: string | null } | null
-  customsTaxDue: TaxDueLabel | null
-}): DrawerTileSummary {
-  const value = activeShipment
-    ? (activeShipment.reference ?? 'Sin referencia')
-    : 'Sin embarque asignado'
-
-  const duiPart = activeCustomsDeclaration
-    ? (activeCustomsDeclaration.duiNumber ?? 'sin número de DUI')
-    : 'sin declaración asignada'
-
+export function relationsTileSummary(): DrawerTileSummary {
   return {
-    value,
-    hint: customsTaxDue ? `${duiPart} · ${customsTaxDue.text}` : duiPart,
+    value: 'Ficha comercial',
+    hint: 'Cliente y cotizaciones',
   }
 }
 

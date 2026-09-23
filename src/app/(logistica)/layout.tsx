@@ -25,10 +25,9 @@ import { getLogisticsNavBadges } from '@/features/logistica/queries/nav-badges'
  *
  * **Toda la sección es exclusiva de admin/owner, bajo perspectiva.** Un
  * asesor —real o simulado— no ve nada de logística: `notFound()` acá cubre los
- * siete destinos de la nav (`/logistica`, `cadena`, `donde-esta`, `embarques`,
- * `declaraciones`, `archivos`, `medicion`), el detalle de vehículo y las rutas
- * de carpetas, todas de una vez — ninguna página del group repite este chequeo
- * por su cuenta. Es
+ * cinco destinos visibles de la nav, el detalle de vehículo, las rutas de
+ * carpetas y las dos rutas directas de mantenimiento de agrupaciones, todas de
+ * una vez — ninguna página del group repite este chequeo por su cuenta. Es
  * **fidelidad de simulación, no un límite de seguridad**: RLS, los RPC y las
  * actions siguen evaluando el rol real, exactamente igual que antes; esto
  * solo hace que un asesor real, o un owner simulando asesor, no vea la
@@ -50,10 +49,10 @@ import { getLogisticsNavBadges } from '@/features/logistica/queries/nav-badges'
  * `ThemeProvider`, `NuqsAdapter` y `Toaster` viven en el layout raíz, así que
  * se heredan igual.
  *
- * **La nav de la sección vive acá desde G0**, en una sidebar de tres grupos
+ * **La nav de la sección vive acá desde G0**, en una sidebar de dos grupos
  * (`LogisticsSidebar`), y ya no en una fila de pestañas que cada página montaba
- * por su cuenta. Con siete destinos, el rótulo de grupo —«Trabajo», «Se agrupan
- * en», «Respaldo»— es parte del dato: dice para qué sirve cada uno. El enlace
+ * por su cuenta. Los rótulos «Trabajo» y «Respaldo» explican los dos grupos
+ * visibles. El enlace
  * de vuelta al panel se mudó a la cabecera de esa sidebar, y no es decorativo:
  * sin él, y sin el `Sidebar` del panel, no habría salida.
  *

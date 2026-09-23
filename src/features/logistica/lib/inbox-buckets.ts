@@ -8,8 +8,7 @@ import { boliviaDateKey } from '@/lib/dates'
  *
  * Un vehículo del alcance cae en el PRIMER grupo cuya condición cumple,
  * recorriendo `INBOX_BUCKETS` de arriba abajo: fuera de la cadena → bloqueado
- * por un documento → vencido en aduana → embarque por cerrar → listo para
- * avanzar → sin pendientes.
+ * por un documento → listo para avanzar → sin pendientes.
  *
  * Ese array es el ÚNICO lugar donde la precedencia existe: los conteos, el
  * badge de la sidebar, el subtítulo, el orden de render y el estado vacío lo
@@ -19,15 +18,10 @@ import { boliviaDateKey } from '@/lib/dates'
  * revisar acá» y no por tipo de causa.
  * ────────────────────────────────────────────────────────────────────────────
  *
- * POR QUÉ ESE ORDEN. Los cuatro grupos visibles co-ocurren de verdad: un
- * vehículo en «En tránsito terrestre» al que le falta el DUI y cuya declaración
- * ya venció cumple A y B a la vez. En cada choque gana el grupo que nombra la
- * ACCIÓN concreta: «Falta el DUI» dice qué hacer, «vencido» solo dice que se
- * llegó tarde. `fuera-de-la-cadena` va primero y no cuarto porque §E.1 no es
- * una preferencia de orden: un vehículo en fase jubilada no entra a ningún
- * grupo, tenga el vencimiento que tenga.
+ * `fuera-de-la-cadena` va primero porque §E.1 no es una preferencia de orden:
+ * un vehículo en fase jubilada no entra a ningún grupo.
  *
- * SEIS BUCKETS, CUATRO VISIBLES. Los dos silenciosos existen para que la
+ * CUATRO BUCKETS, DOS VISIBLES. Los dos silenciosos existen para que la
  * partición sea exhaustiva y DEMOSTRABLE (`inbox-buckets.test.ts` agota el
  * espacio de hechos), no para dibujarse. `sin-pendientes` además no es un
  * hueco: es el contenido del estado vacío de la pantalla.
@@ -35,24 +29,18 @@ import { boliviaDateKey } from '@/lib/dates'
  * QUÉ NO DECIDE ESTE ARCHIVO. Los hechos. Los deriva SQL
  * (`logistics_inbox_summary()` / `logistics_inbox_rows()`, migración
  * `20260907180000`), que no conoce ningún grupo: solo contesta «¿le falta un
- * requisito bloqueante del destino?», «¿venció su declaración?», «¿su embarque
- * sigue sin arribo confirmado?». La precedencia no aparece en SQL ni una vez.
+ * requisito bloqueante del destino?». La precedencia no aparece en SQL.
  */
 
 export type InboxBucketId =
-  | 'fuera-de-la-cadena'
-  | 'bloqueado'
-  | 'vencido-aduana'
-  | 'embarque-por-cerrar'
-  | 'listo-para-avanzar'
-  | 'sin-pendientes'
+  'fuera-de-la-cadena' | 'bloqueado' | 'listo-para-avanzar' | 'sin-pendientes'
 
 /** Tono del encabezado. `warn` no es `badge-*`: no hay variante ámbar. */
-export type InboxBucketTone = 'rust' | 'warn' | 'copper' | 'pine'
+export type InboxBucketTone = 'rust' | 'warn' | 'pine'
 
 /**
- * Los hechos sobre UN vehículo que la regla necesita: exactamente cinco
- * booleanos, así que el espacio entero son 2⁵ combinaciones y el test las agota
+ * Los hechos sobre UN vehículo que la regla necesita: exactamente tres
+ * booleanos, así que el espacio entero son 2³ combinaciones y el test las agota
  * una por una. Los nombres de los documentos que faltan NO están acá a
  * propósito: son presentación, y la regla no puede depender de ellos.
  */
@@ -70,19 +58,6 @@ export interface InboxFacts {
    * derivar por su cuenta.
    */
   isBlocked: boolean
-  /**
-   * Declaración activa con `tax_due_date <= hoy` **y todavía sin pagar**.
-   *
-   * Las dos mitades las decide SQL y ninguna se recalcula acá: la fecha, en
-   * `logistics_inbox_facts()`; el pago, en el `case` de
-   * `logistics_customs_tax_status()`, que es la única definición de «pagada»
-   * del proyecto. Hasta G11 este hecho era solo la fecha, y por eso la Bandeja
-   * pedía trabajo por una DUI que la pantalla de Declaraciones ya mostraba
-   * `Pagado el …`.
-   */
-  customsOverdue: boolean
-  /** Embarque activo sin `arrived_at` y con la ETA ya dentro del plazo de aviso. */
-  shipmentPending: boolean
 }
 
 export interface InboxBucketDef {
@@ -122,24 +97,6 @@ export const INBOX_BUCKETS: readonly InboxBucketDef[] = [
     match: (f) => f.isBlocked,
   },
   {
-    id: 'vencido-aduana',
-    visible: true,
-    title: 'Vencido en aduana',
-    porque:
-      'Cada día de mora suma almacenaje y multa en el recinto. Las ya pagadas no entran.',
-    tone: 'warn',
-    match: (f) => f.customsOverdue,
-  },
-  {
-    id: 'embarque-por-cerrar',
-    visible: true,
-    title: 'Embarque por cerrar',
-    porque:
-      'El barco llegó o está por llegar y los vehículos siguen marcados a bordo.',
-    tone: 'copper',
-    match: (f) => f.shipmentPending,
-  },
-  {
     id: 'listo-para-avanzar',
     visible: true,
     title: 'Listo para avanzar',
@@ -160,7 +117,7 @@ export const INBOX_BUCKETS: readonly InboxBucketDef[] = [
   },
 ]
 
-/** Los cuatro que se dibujan, en el orden del prototipo. */
+/** Los dos que se dibujan. */
 export const VISIBLE_INBOX_BUCKETS = INBOX_BUCKETS.filter((b) => b.visible)
 
 /**
@@ -196,12 +153,6 @@ export interface InboxVehicleFacts extends InboxFacts {
   stateEnteredAt: string
   nextStateId: string | null
   nextStateName: string | null
-  customsDeclarationId: string | null
-  customsDuiNumber: string | null
-  customsTaxDueDate: string | null
-  shipmentId: string | null
-  shipmentReference: string | null
-  shipmentEta: string | null
 }
 
 export type InboxRowAction =
@@ -236,9 +187,9 @@ export interface InboxGroupView {
 }
 
 export interface DailyInboxView {
-  /** Solo los cuatro visibles, en el orden del prototipo. */
+  /** Solo los dos visibles, en el orden definido arriba. */
   groups: InboxGroupView[]
-  /** La suma de los cuatro: el subtítulo y el badge de la sidebar. */
+  /** La suma de los dos: el subtítulo y el badge de la sidebar. */
   visibleTotal: number
   /** Todo el alcance de la cadena. `visibleTotal + silentTotal`. */
   scopeTotal: number
@@ -288,38 +239,10 @@ export function uploadLabel(names: string[]): string {
   return names.length === 1 ? `Subir ${names[0]}` : 'Subir documentos'
 }
 
-function faltaFor(
-  row: InboxVehicleFacts,
-  bucket: InboxBucketId,
-  today: string,
-): string {
+function faltaFor(row: InboxVehicleFacts, bucket: InboxBucketId): string {
   switch (bucket) {
     case 'bloqueado':
       return missingDocsLabel(row.missingBlockingDocs)
-    case 'vencido-aduana': {
-      const dui = row.customsDuiNumber
-        ? `DUI ${row.customsDuiNumber}`
-        : 'Declaración sin número'
-      if (!row.customsTaxDueDate) {
-        return `${dui} · tributos vencidos`
-      }
-      const d = dayDiff(row.customsTaxDueDate, today)
-      return d <= 0 ? `${dui} · vence hoy` : `${dui} · vencido hace ${d} d`
-    }
-    case 'embarque-por-cerrar': {
-      const ref = row.shipmentReference ?? 'Embarque sin referencia'
-      if (!row.shipmentEta) {
-        return `${ref} · sin arribo confirmado`
-      }
-      const d = dayDiff(boliviaDateKey(row.shipmentEta), today)
-      if (d > 0) {
-        return `${ref} · arribó hace ${d} d, sin confirmar`
-      }
-      if (d === 0) {
-        return `${ref} · arriba hoy, sin confirmar`
-      }
-      return `${ref} · ETA en ${-d} d`
-    }
     case 'listo-para-avanzar':
       return `Pasa a ${row.nextStateName ?? 'la fase siguiente'}`
     default:
@@ -341,22 +264,6 @@ function actionFor(
         kind: 'upload',
         label: uploadLabel(row.missingBlockingDocs),
         href: vehicleHref,
-      }
-    case 'vencido-aduana':
-      return {
-        kind: 'link',
-        label: 'Ver declaración',
-        href: row.customsDeclarationId
-          ? `/logistica/declaraciones/${row.customsDeclarationId}`
-          : vehicleHref,
-      }
-    case 'embarque-por-cerrar':
-      return {
-        kind: 'link',
-        label: 'Ver embarque',
-        href: row.shipmentId
-          ? `/logistica/embarques/${row.shipmentId}`
-          : vehicleHref,
       }
     case 'listo-para-avanzar':
       return row.nextStateId && row.nextStateName
@@ -384,7 +291,7 @@ export function toInboxRow(
     ref: row.lot,
     phase: row.stateName,
     phaseColor: row.stateColor,
-    falta: faltaFor(row, bucket, today),
+    falta: faltaFor(row, bucket),
     age: `${days} d`,
     ageTitle: `En esta fase desde hace ${days} día${days === 1 ? '' : 's'}`,
     action: actionFor(row, bucket),
@@ -392,7 +299,7 @@ export function toInboxRow(
 }
 
 /**
- * Arma la pantalla entera: los cuatro grupos visibles con sus filas y su total,
+ * Arma la pantalla entera: los dos grupos visibles con sus filas y su total,
  * y los dos conteos silenciosos.
  *
  * `counts` viene del RPC de resumen (exacto sobre TODO el alcance); `rows`, del
@@ -444,13 +351,11 @@ export function buildInboxGroups({
   }
 }
 
-/** Los seis en cero — punto de partida para acumular el resumen del RPC. */
+/** Los cuatro en cero — punto de partida para acumular el resumen del RPC. */
 export function emptyInboxCounts(): Record<InboxBucketId, number> {
   return {
     'fuera-de-la-cadena': 0,
     bloqueado: 0,
-    'vencido-aduana': 0,
-    'embarque-por-cerrar': 0,
     'listo-para-avanzar': 0,
     'sin-pendientes': 0,
   }
