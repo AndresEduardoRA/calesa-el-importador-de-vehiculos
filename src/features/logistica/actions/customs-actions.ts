@@ -133,6 +133,54 @@ export async function updateCustomsDeclaration(
 }
 
 /**
+ * Borra definitivamente una o varias declaraciones. El `ON DELETE CASCADE`
+ * de `customs_declaration_vehicles` libera sus vehículos y elimina tanto las
+ * relaciones activas como su historial dentro de esa declaración.
+ *
+ * Los gastos y documentos ya registrados siguen perteneciendo al vehículo y
+ * se conservan como evidencia contable/documental.
+ */
+export async function deleteCustomsDeclarations(
+  declarationIds: string[],
+): Promise<ActionResult & { deletedCount?: number }> {
+  const ids = [...new Set(declarationIds.filter(Boolean))]
+  if (ids.length === 0) {
+    return { error: 'Elegí al menos una declaración para eliminar.' }
+  }
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+
+  const { data, error } = await supabase
+    .from('customs_declarations')
+    .delete()
+    .in('id', ids)
+    .select('id')
+  if (error) {
+    return { error: error.message }
+  }
+
+  const deletedCount = data?.length ?? 0
+  if (deletedCount === 0) {
+    return {
+      error:
+        'No se encontró ninguna declaración para eliminar o ya no tenés acceso.',
+    }
+  }
+
+  revalidatePath('/logistica', 'layout')
+  revalidatePath('/vehiculos', 'layout')
+  revalidatePath('/contactos', 'layout')
+  revalidatePath('/')
+  return { ok: true, deletedCount }
+}
+
+/**
  * Asigna un vehículo a la declaración. Restringido a declaraciones sin
  * `aforo_channel` asignado todavía: una vez que la Aduana asignó canal, la
  * DUI ya quedó presentada con una composición de vehículos específica —
@@ -365,9 +413,21 @@ export async function registerCustomsTaxPayment(
       )
       .select('id')
     if (error) {
-      return { error: error.message, orphanPath: receiptStoragePath }
+      // El tipo fijo del comprobante pertenecía al seed, pero desde que el
+      // catálogo permite borrar tipos huérfanos puede no existir. El archivo
+      // sigue teniendo un vínculo canónico y visible en cada gasto mediante
+      // `vehicle_expenses.receipt_storage_path`, así que esta FK concreta no
+      // debe impedir registrar el pago. El INSERT es atómico: ante 23503 no se
+      // creó ninguna de las N copias documentales.
+      const missingReceiptType =
+        error.code === '23503' &&
+        error.message.includes('vehicle_documents_document_type_id_fkey')
+      if (!missingReceiptType) {
+        return { error: error.message, orphanPath: receiptStoragePath }
+      }
+    } else {
+      documentIds = (data ?? []).map((d) => d.id)
     }
-    documentIds = (data ?? []).map((d) => d.id)
   }
 
   const expenseError = await insertAllocatedExpenses(

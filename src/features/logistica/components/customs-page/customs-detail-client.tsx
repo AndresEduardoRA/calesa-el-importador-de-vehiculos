@@ -3,9 +3,12 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, Package, Receipt } from 'lucide-react'
+import { toast } from 'sonner'
+import { useConfirm } from '@/components/ui/use-confirm'
 import {
   addVehicleToCustomsDeclaration,
   applyCustomsTransition,
+  deleteCustomsDeclarations,
   previewCustomsTransition,
   removeVehicleFromCustomsDeclaration,
   updateCustomsDeclaration,
@@ -73,11 +76,13 @@ export function CustomsDetailClient({
   boardStates: VehicleState[]
 }) {
   const router = useRouter()
+  const { confirm, dialog } = useConfirm()
   const [editOpen, setEditOpen] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
   const [expenseOpen, setExpenseOpen] = useState(false)
   const [commonDocOpen, setCommonDocOpen] = useState(false)
   const [bulkStateOpen, setBulkStateOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const canManageComposition =
     canWriteCustoms && declaration.aforoChannel == null
@@ -133,8 +138,34 @@ export function CustomsDetailClient({
     return res
   }
 
+  async function removeDeclaration() {
+    const accepted = await confirm(
+      `¿Eliminar definitivamente la declaración ${declaration.duiNumber ?? 'sin número'}? Sus vehículos quedarán libres para otra declaración. Los gastos y documentos de sus fichas se conservarán.`,
+      {
+        title: 'Eliminar declaración',
+        confirmLabel: 'Eliminar definitivamente',
+      },
+    )
+    if (!accepted) {
+      return
+    }
+
+    setDeleting(true)
+    const result = await deleteCustomsDeclarations([declaration.id])
+    if (result.error) {
+      setDeleting(false)
+      toast.error(result.error)
+      return
+    }
+
+    toast.success('Declaración eliminada')
+    router.replace('/logistica/declaraciones')
+    router.refresh()
+  }
+
   return (
     <>
+      {dialog}
       <CustomsNextActionCard
         declaration={declaration}
         tax={tax}
@@ -233,6 +264,8 @@ export function CustomsDetailClient({
             declaration={declaration}
             canWrite={canWriteCustoms}
             onEdit={() => setEditOpen(true)}
+            onDelete={removeDeclaration}
+            deleting={deleting}
           />
         </div>
       </div>

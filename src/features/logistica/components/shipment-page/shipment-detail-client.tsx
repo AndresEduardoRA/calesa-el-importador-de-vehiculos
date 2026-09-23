@@ -3,9 +3,12 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, Package, Receipt } from 'lucide-react'
+import { toast } from 'sonner'
+import { useConfirm } from '@/components/ui/use-confirm'
 import {
   addVehicleToShipment,
   applyShipmentTransition,
+  deleteShipments,
   previewShipmentTransition,
   removeVehicleFromShipment,
   updateShipment,
@@ -66,10 +69,12 @@ export function ShipmentDetailClient({
   boardStates: VehicleState[]
 }) {
   const router = useRouter()
+  const { confirm, dialog } = useConfirm()
   const [editOpen, setEditOpen] = useState(false)
   const [prorateOpen, setProrateOpen] = useState(false)
   const [commonDocOpen, setCommonDocOpen] = useState(false)
   const [bulkStateOpen, setBulkStateOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const canManageComposition =
     canWriteShipments && shipment.status === 'planned'
@@ -126,8 +131,34 @@ export function ShipmentDetailClient({
     return res
   }
 
+  async function removeShipment() {
+    const accepted = await confirm(
+      `¿Eliminar definitivamente el embarque ${shipment.reference ?? 'sin referencia'}? Sus vehículos quedarán libres para otro embarque. Los gastos y documentos de sus fichas se conservarán.`,
+      {
+        title: 'Eliminar embarque',
+        confirmLabel: 'Eliminar definitivamente',
+      },
+    )
+    if (!accepted) {
+      return
+    }
+
+    setDeleting(true)
+    const result = await deleteShipments([shipment.id])
+    if (result.error) {
+      setDeleting(false)
+      toast.error(result.error)
+      return
+    }
+
+    toast.success('Embarque eliminado')
+    router.replace('/logistica/embarques')
+    router.refresh()
+  }
+
   return (
     <>
+      {dialog}
       <NextActionCard
         shipment={shipment}
         readyCount={readyCount}
@@ -209,6 +240,8 @@ export function ShipmentDetailClient({
             shipment={shipment}
             canWrite={canWriteShipments}
             onEdit={() => setEditOpen(true)}
+            onDelete={removeShipment}
+            deleting={deleting}
           />
         </div>
       </div>

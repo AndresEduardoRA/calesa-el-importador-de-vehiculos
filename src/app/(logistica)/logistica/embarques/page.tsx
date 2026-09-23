@@ -114,7 +114,10 @@ export default async function EmbarquesPage({
         />
       ) : (
         <>
-          <ShipmentsListClient list={page.items} />
+          <ShipmentsListClient
+            list={page.items}
+            canDelete={permissions.canWriteShipments}
+          />
           {remaining > 0 && (
             <div className="flex justify-center">
               <Link href={nextHref} className="btn btn-secondary btn-sm">

@@ -9,6 +9,7 @@ import {
 } from '@/lib/supabase/server'
 import {
   createShipment,
+  deleteShipments,
   markShipmentArrived,
   updateShipment,
 } from './shipments-actions'
@@ -132,6 +133,35 @@ describe('shipments-actions — anclaje de departure_at/eta/arrived_at a mediano
         arrived_at: '2026-06-15T04:00:00.000Z',
         status: 'arrived',
       })
+    })
+  })
+
+  describe('deleteShipments', () => {
+    it('borra en lote, deduplica ids y devuelve cuántos desaparecieron', async () => {
+      const select = vi.fn().mockResolvedValue({
+        data: [{ id: 'shipment-1' }, { id: 'shipment-2' }],
+        error: null,
+      })
+      const byIds = vi.fn().mockReturnValue({ select })
+      const remove = vi.fn().mockReturnValue({ in: byIds })
+      const supabase = {
+        auth: {
+          getUser: vi.fn().mockResolvedValue({
+            data: { user: { id: 'user-1' } },
+          }),
+        },
+        from: vi.fn().mockReturnValue({ delete: remove }),
+      } as unknown as FakeSupabase
+      vi.mocked(mockedCreateClient).mockResolvedValue(supabase)
+
+      const result = await deleteShipments([
+        'shipment-1',
+        'shipment-1',
+        'shipment-2',
+      ])
+
+      expect(byIds).toHaveBeenCalledWith('id', ['shipment-1', 'shipment-2'])
+      expect(result).toEqual({ ok: true, deletedCount: 2 })
     })
   })
 })

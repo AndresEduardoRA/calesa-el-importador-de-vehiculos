@@ -1,6 +1,6 @@
 'use client'
 
-import { Pencil } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { Card } from '@/components/ui/ui'
 import { fmtDate } from '@/lib/utils'
 import { aforoBadgeClass, aforoDotVar, aforoLabel } from '../../lib/aforo'
@@ -32,10 +32,14 @@ export function CustomsDataCard({
   declaration,
   canWrite,
   onEdit,
+  onDelete,
+  deleting,
 }: {
   declaration: CustomsDeclarationDetail
   canWrite: boolean
   onEdit: () => void
+  onDelete: () => void
+  deleting: boolean
 }) {
   return (
     <Card className="px-4 py-4">
@@ -45,13 +49,25 @@ export function CustomsDataCard({
         </h2>
         <span className="flex-1" />
         {canWrite && (
-          <button
-            type="button"
-            onClick={onEdit}
-            className="flex items-center gap-1 text-[11.5px] font-medium text-(--color-copper-ink) hover:underline"
-          >
-            <Pencil size={11} /> Editar
-          </button>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onEdit}
+              disabled={deleting}
+              className="flex items-center gap-1 text-[11.5px] font-medium text-(--color-copper-ink) hover:underline disabled:opacity-50"
+            >
+              <Pencil size={11} /> Editar
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={deleting}
+              className="flex items-center gap-1 text-[11.5px] font-medium text-(--color-rust-ink) hover:underline disabled:opacity-50"
+            >
+              <Trash2 size={11} />
+              {deleting ? 'Eliminando…' : 'Eliminar'}
+            </button>
+          </div>
         )}
       </div>
 

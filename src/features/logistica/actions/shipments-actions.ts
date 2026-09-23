@@ -123,6 +123,58 @@ export async function updateShipment(
 }
 
 /**
+ * Borra definitivamente uno o varios embarques. Las filas puente se eliminan
+ * por el `ON DELETE CASCADE` de `shipment_vehicles`, de modo que los vehículos
+ * quedan disponibles para otro embarque y ninguna vista derivada conserva una
+ * relación fantasma.
+ *
+ * Los gastos y documentos que ya se registraron a nivel vehículo se conservan:
+ * son evidencia contable/documental del vehículo y no hijos del embarque.
+ */
+export async function deleteShipments(
+  shipmentIds: string[],
+): Promise<ActionResult & { deletedCount?: number }> {
+  const ids = [...new Set(shipmentIds.filter(Boolean))]
+  if (ids.length === 0) {
+    return { error: 'Elegí al menos un embarque para eliminar.' }
+  }
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+
+  const { data, error } = await supabase
+    .from('shipments')
+    .delete()
+    .in('id', ids)
+    .select('id')
+  if (error) {
+    return { error: error.message }
+  }
+
+  const deletedCount = data?.length ?? 0
+  if (deletedCount === 0) {
+    return {
+      error:
+        'No se encontró ningún embarque para eliminar o ya no tenés acceso.',
+    }
+  }
+
+  // El embarque aparece también en Bandeja, La cadena, fichas de vehículo,
+  // medición, dashboard y fichas de contactos. Invalidar esos árboles evita
+  // que el borrado deje referencias visuales hasta la siguiente navegación.
+  revalidatePath('/logistica', 'layout')
+  revalidatePath('/vehiculos', 'layout')
+  revalidatePath('/contactos', 'layout')
+  revalidatePath('/')
+  return { ok: true, deletedCount }
+}
+
+/**
  * Asigna un vehículo al embarque. Restringido a embarques `planned` por la
  * misma razón que `removeVehicleFromShipment`: agregar un vehículo a un
  * contenedor que ya partió no tiene contraparte física real (no se puede

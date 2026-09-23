@@ -63,9 +63,9 @@ logistica/
 ├── actions/
 │   ├── actions.ts               #   changeVehicleStatePhase (Avanzar de la Bandeja y de La cadena)
 │   ├── shipments-actions.ts     #   create/updateShipment, add/removeVehicleFromShipment,
-│   │                             #   prorateShipmentFreight, preview/applyShipmentTransition
+│   │                             #   deleteShipments, prorateShipmentFreight, preview/applyShipmentTransition
 │   └── customs-actions.ts       #   create/updateCustomsDeclaration, add/removeVehicleFromCustomsDeclaration,
-│                                 #   allocateCustomsExpense, preview/applyCustomsTransition
+│                                 #   deleteCustomsDeclarations, allocateCustomsExpense, preview/applyCustomsTransition
 ├── hooks/
 │   └── use-vehicle-phases.ts    #   useVehiclePhases — una lectura por lote de ids, no una por fila
 ├── lib/
@@ -1006,6 +1006,19 @@ La columna **Nota** la calcula `getShipmentVehiclesReadiness`, que compone
 `logistics-vehicles-list.ts`: así el motivo que muestra la fila es el mismo que
 devolvería el servidor si se intentara avanzar.
 
+**Borrado definitivo, desde lista y detalle.** `ShipmentsListClient` deja
+seleccionar uno o varios embarques de la página visible y
+`ShipmentDataCard` ofrece la baja individual. Las dos superficies llaman a
+`deleteShipments`, con confirmación explícita. El `DELETE` sobre `shipments`
+se apoya en el `ON DELETE CASCADE` existente de `shipment_vehicles`: desaparece
+la entidad, se eliminan sus vínculos activos e históricos y los vehículos
+quedan disponibles para otro embarque, sin una fila fantasma ni relaciones
+derivadas. Los `vehicle_expenses`/`vehicle_documents` generados desde
+operaciones masivas **se conservan** porque pertenecen al vehículo y son
+evidencia contable/documental, no hijos del embarque. La action revalida los
+árboles de Logística, Vehículos, Contactos y el dashboard, donde también se
+proyecta esta relación.
+
 **El vacío de la lista distingue "sin embarques todavía" de "ninguno bajo este
 filtro".** `statusCounts` y `catalogs.contactCompanies` ya se piden sin filtrar
 en cada render de esta página, así que `EmbarquesEmptyState` los reusa para
@@ -1229,8 +1242,8 @@ embarque`); "Sigue en aduana" del prototipo no se construyó (mismo motivo
 ## Declaraciones (nacionalización)
 
 `src/app/(logistica)/logistica/declaraciones/page.tsx` →
-`getCustomsDeclarationsListData` → `CustomsTable` (server component, 6
-columnas), y `declaraciones/[id]/page.tsx` → `CustomsDetailClient`, sobre
+`getCustomsDeclarationsListData` → `CustomsTable` (cliente por la selección de
+borrado, 5 columnas), y `declaraciones/[id]/page.tsx` → `CustomsDetailClient`, sobre
 `components/shared/` — mismo esqueleto que la página de embarque de G7.
 
 ✅ **`?open=` es un 308, y el drawer ya no existe (G11).** El censo se volvió a
@@ -1403,6 +1416,16 @@ devolviendo el `path` para que el cliente saque el objeto (capa 2). No hay
 transacción entre las dos tablas: la única garantía posible es no dejar el
 comprobante cargado sin la plata que lo respalda.
 
+El vínculo **canónico** del comprobante es
+`vehicle_expenses.receipt_storage_path`; la fila paralela de
+`vehicle_documents` sirve para que el mismo archivo aparezca también en el
+checklist documental. Desde que Configuración puede borrar tipos documentales
+huérfanos, el tipo fijo `e1000000-…-010` puede no existir: en ese único caso la
+action omite esas copias documentales y registra igualmente los gastos con su
+`receipt_storage_path`. Así el pago y su respaldo no dependen de resucitar un
+tipo que el usuario decidió quitar. Cualquier otro error al insertar el
+documento sigue abortando y devuelve el objeto para rollback.
+
 **Dos permisos, no uno**: el gasto pide `logistics.expense.write` y el
 comprobante `logistics.document.write`. Sin el segundo el campo de archivo no
 se ofrece y el pago se registra igual.
@@ -1435,6 +1458,14 @@ bloquea** —el comprobante es requisito `is_blocking = false` de `023`
 (`02_catalogos.sql:152`), así que `change_vehicle_state()` deja pasar el lote
 igual—; fabricar acá un bloqueo que la BD no tiene sería mentir sobre lo que
 va a ocurrir. Ese aviso es la prop `warning` de `BulkStateChangeModal`.
+
+**Borrado definitivo, desde lista y detalle.** `CustomsTable` permite
+seleccionar y eliminar una o varias declaraciones, y `CustomsDataCard` ofrece
+la baja individual. `deleteCustomsDeclarations` borra la entidad y el
+`ON DELETE CASCADE` de `customs_declaration_vehicles` libera los vehículos y
+retira todas las relaciones derivadas de las pantallas. Igual que en
+Embarques, los gastos y documentos ya cargados se conservan en la ficha del
+vehículo; borrar la agrupación aduanera no borra evidencia financiera.
 
 **La guarda de concurrencia optimista** la comparten las dos features desde
 G8: `queries/bulk-transition.ts` tiene la relectura del estado vivo
