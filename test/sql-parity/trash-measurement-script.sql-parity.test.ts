@@ -21,7 +21,7 @@ const SCRIPT_PATH = path.resolve(
   '../../scripts/papelera-etapa0-medicion.sql',
 )
 
-describe('scripts/papelera-etapa0-medicion.sql mide los diez hijos de la papelera', () => {
+describe('scripts/papelera-etapa0-medicion.sql mide los once hijos de la papelera', () => {
   const sql = fs.readFileSync(SCRIPT_PATH, 'utf8').toLowerCase()
 
   it.each(restrictiveTrashChildren())(

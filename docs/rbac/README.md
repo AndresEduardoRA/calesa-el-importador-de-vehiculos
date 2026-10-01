@@ -256,6 +256,7 @@ el baseline que no esté explicado en esta tabla es una regresión.**
 | 2026-08-06 | `20260806240000` + `20260806250000` + `20260806260000`                                                                                                                     |     11 | **Higiene final.** 11 filas nuevas (sección `internal_rpc`), 0 modificadas, 0 eliminadas. Detalle abajo.                                |
 | 2026-08-06 | `20260806270000` + `20260806280000` + `20260806290000` + `20260806300000`                                                                                                  |     27 | **Dominancia sobre el rol actual + 3 endurecimientos.** 0 nuevas, 13 modificadas, 1 eliminada. Detalle abajo.                           |
 | 2026-09-18 | [`20260918130000`](../../supabase/migrations/20260918130000_papelera_lectores_hijos.sql) (papelera, etapa 3b) + deriva acumulada desde el 2026-08-06                       |   2361 | **3b: 1 fila modificada** (`policies_public` 238 → 248). **Deriva vieja**: 1080 nuevas, 1240 modificadas, 40 eliminadas. Detalle abajo. |
+| 2026-10-01 | [`20261001130000`](../../supabase/migrations/20261001130000_vehicle_transport.sql) (A3 de `docs/repuestos-y-flujos.md`)                                                    |     21 | **Tabla + permiso nuevos.** 21 líneas nuevas, 0 modificadas, 0 eliminadas. Detalle abajo.                                               |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -2686,6 +2687,31 @@ seed, que creció.
   En patio), por los requisitos de documentos de esa fase.
 - `role_gate_drift`, `perspective`, `assert`: **1 MISMATCH y 1 FAIL que no son
   de permisos.** Ver «Asserts que hoy fallan».
+
+### 2026-10-01 · `20261001130000` — `vehicle_transport` (A3 de `docs/repuestos-y-flujos.md`)
+
+**21 líneas nuevas, 0 modificadas, 0 eliminadas.** Tabla y permiso nuevos,
+nada existente cambia de comportamiento.
+
+| Línea                                    | Antes → después                                 | Por qué                                                                                                                                                                                                                     |
+| ---------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `meta,policies_public`                   | 248 → 253                                       | Las 5 políticas de `vehicle_transport`: `leer`, `insertar`, `editar`, `eliminar`, `vehículo fuera de la papelera`.                                                                                                          |
+| `meta,rls_tables_public`                 | 91 → 92                                         | La tabla nueva.                                                                                                                                                                                                             |
+| `meta,rls_tables_swept`                  | 93 → 94                                         | Ídem.                                                                                                                                                                                                                       |
+| `rls_sweep,*,public.permissions,select`  | total 11 → 12                                   | La fila de `logistics.transport.write`.                                                                                                                                                                                     |
+| `rls_sweep,*,public.role_permissions,*`  | total 20 → 22                                   | Las dos concesiones (owner, admin) por `INSERT … SELECT` desde `logistics.shipment.write`.                                                                                                                                  |
+| `rls_sweep,*,public.vehicle_transport,*` | — → 20 filas nuevas (5 actores × 4 operaciones) | owner/admin ven las 27 filas backfilleadas y pueden editar/borrar (tienen `logistics.transport.write`); advisor ve sólo las de sus leads (`can_access_vehicle_logistics`) y no puede escribir (`rls_deny`); anon sin grant. |
+| `residue,-,public.permissions`           | 11 → 12                                         | Ídem.                                                                                                                                                                                                                       |
+| `residue,-,public.role_permissions`      | 20 → 22                                         | Ídem.                                                                                                                                                                                                                       |
+| `residue,-,public.vehicle_transport`     | — → 27                                          | El backfill desde `shipment_vehicles` activos.                                                                                                                                                                              |
+| `residue,-,ALL_RLS_TABLES`               | 3345 → 3375                                     | Suma exacta de las tres filas de arriba (27+1+2).                                                                                                                                                                           |
+
+**Lo que deliberadamente NO cambió:** `role_gate_drift`, `perspective_matrix_rpc_matches_role_gate`
+y el resto de `assert` quedan idénticos — `logistics.transport.write` todavía
+no tiene ningún gate en TypeScript que comparar contra (no hay pantalla: la
+tarjeta «Transporte» es A4), así que no hay una fila nueva que pudiera
+divergir. El FAIL/MISMATCH preexistente de esa sección (ver «Asserts que hoy
+fallan») es el mismo de antes, sin relación con este paso.
 
 ## Asserts que hoy fallan (y por qué siguen ahí)
 

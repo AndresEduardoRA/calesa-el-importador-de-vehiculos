@@ -58,32 +58,47 @@ export async function updatePort(id: string, payload: Partial<PortPayload>) {
 }
 
 /**
- * Sin `force`, cuenta embarques/vehículos que referencian el puerto antes de
- * borrar: las tres FK (`shipments.origin_port_id`/`destination_port_id`,
- * `vehicles.port_id`) son `ON DELETE SET NULL`, así que un borrado directo
- * los deja huérfanos en silencio. Si hay referencias, devuelve el conteo sin
- * borrar — el llamador decide entre deshabilitar o reintentar con `force`.
+ * Sin `force`, cuenta embarques/transportes/vehículos que referencian el
+ * puerto antes de borrar: las cuatro FK (`shipments.origin_port_id`/
+ * `destination_port_id`, `vehicle_transport.origin_port_id`/
+ * `destination_port_id`, `vehicles.port_id`) son `ON DELETE SET NULL`, así
+ * que un borrado directo los deja huérfanos en silencio. Si hay referencias,
+ * devuelve el conteo sin borrar — el llamador decide entre deshabilitar o
+ * reintentar con `force`.
  */
 export async function deletePort(id: string, options?: { force?: boolean }) {
   await requireRole('admin', 'owner')
   const supabase = await createClient()
 
   if (!options?.force) {
-    const [{ count: shipmentsCount }, { count: vehiclesCount }] =
-      await Promise.all([
-        supabase
-          .from('shipments')
-          .select('id', { count: 'exact', head: true })
-          .or(`origin_port_id.eq.${id},destination_port_id.eq.${id}`),
-        supabase
-          .from('vehicles')
-          .select('id', { count: 'exact', head: true })
-          .eq('port_id', id),
-      ])
+    const [
+      { count: shipmentsCount },
+      { count: transportCount },
+      { count: vehiclesCount },
+    ] = await Promise.all([
+      supabase
+        .from('shipments')
+        .select('id', { count: 'exact', head: true })
+        .or(`origin_port_id.eq.${id},destination_port_id.eq.${id}`),
+      supabase
+        .from('vehicle_transport')
+        .select('vehicle_id', { count: 'exact', head: true })
+        .or(`origin_port_id.eq.${id},destination_port_id.eq.${id}`),
+      supabase
+        .from('vehicles')
+        .select('id', { count: 'exact', head: true })
+        .eq('port_id', id),
+    ])
     const operations = shipmentsCount ?? 0
+    const transport = transportCount ?? 0
     const vehicles = vehiclesCount ?? 0
-    if (operations > 0 || vehicles > 0) {
-      return { needsConfirmation: true as const, operations, vehicles }
+    if (operations > 0 || transport > 0 || vehicles > 0) {
+      return {
+        needsConfirmation: true as const,
+        operations,
+        transport,
+        vehicles,
+      }
     }
   }
 

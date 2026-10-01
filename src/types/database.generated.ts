@@ -5750,6 +5750,108 @@ export type Database = {
           },
         ]
       }
+      vehicle_transport: {
+        Row: {
+          booking_reference: string | null
+          carrier_company_id: string | null
+          container_number: string | null
+          created_at: string
+          departed_at: string | null
+          destination_port_id: string | null
+          eta: string | null
+          notes: string | null
+          origin_port_id: string | null
+          updated_at: string
+          updated_by: string | null
+          vehicle_id: string
+        }
+        Insert: {
+          booking_reference?: string | null
+          carrier_company_id?: string | null
+          container_number?: string | null
+          created_at?: string
+          departed_at?: string | null
+          destination_port_id?: string | null
+          eta?: string | null
+          notes?: string | null
+          origin_port_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_id: string
+        }
+        Update: {
+          booking_reference?: string | null
+          carrier_company_id?: string | null
+          container_number?: string | null
+          created_at?: string
+          departed_at?: string | null
+          destination_port_id?: string | null
+          eta?: string | null
+          notes?: string | null
+          origin_port_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'vehicle_transport_carrier_company_id_fkey'
+            columns: ['carrier_company_id']
+            isOneToOne: false
+            referencedRelation: 'contact_companies'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_transport_destination_port_id_fkey'
+            columns: ['destination_port_id']
+            isOneToOne: false
+            referencedRelation: 'ports'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_transport_origin_port_id_fkey'
+            columns: ['origin_port_id']
+            isOneToOne: false
+            referencedRelation: 'ports'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_transport_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_transport_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: true
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_transport_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: true
+            referencedRelation: 'logistics_vehicles_scoped'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_transport_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: true
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_transport_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: true
+            referencedRelation: 'vehicles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       vehicles: {
         Row: {
           auction_auto_state_id: string | null

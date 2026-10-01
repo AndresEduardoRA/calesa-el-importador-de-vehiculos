@@ -1885,6 +1885,14 @@ requisito, pero no hay nada que abrir.
   (`get_vehicle_margin()`) vive del lado de `vehiculos`
   (`queries/vehicle-margin.ts`), no acá: es un dato _del vehículo_, no de
   ninguna entidad de agrupación — ver README de `vehiculos`.
+- `vehicle_transport` (naviera, puertos, contenedor, booking, fechas del
+  vehículo; 1:1 con `vehicles`, clave `logistics.transport.write`) es la
+  tabla nueva de A3 (`docs/repuestos-y-flujos.md` §3.1): reemplaza, para la
+  futura tarjeta de vehículo y para repuestos, la lectura de
+  `shipments`/`shipment_vehicles` que la política del 2026-09-23 prohíbe
+  proyectar en pantallas nuevas. Backfillada una vez desde el embarque activo
+  de cada vehículo; después de esa migración la verdad es esta tabla, no
+  `shipments`. Sin tarjeta propia todavía (A4).
 
 ## Pendientes conocidos
 

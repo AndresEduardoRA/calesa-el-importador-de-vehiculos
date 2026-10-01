@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:c853908d56c8e25987ffeca84c2869dbb1b8ac5ba5510885b854ccb833d67738",
+  "migrationsDigest": "sha256:0e014543f16192a1baa2a1dbf3b9487b335f6f104ba65dcd1e90b16b2ebf9d8e",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -74,7 +74,8 @@
     "20260922120000_document_type_reference_counts.sql",
     "20261001100000_flows_module_and_protected_keys_guard.sql",
     "20261001110000_quotes_reject_trashed_anchor_noop_update.sql",
-    "20261001120000_contact_categories_purpose_key.sql"
+    "20261001120000_contact_categories_purpose_key.sql",
+    "20261001130000_vehicle_transport.sql"
   ],
   "functions": {
     "_trash_purge_one": {
@@ -573,6 +574,14 @@
       "roles": ["public"],
       "table": "vehicle_state_history",
       "using": "(EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = vehicle_state_history.vehicle_id) AND (v.deleted_at IS NULL))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
+    "vehicle_transport: vehículo fuera de la papelera": {
+      "roles": ["public"],
+      "table": "vehicle_transport",
+      "using": "(EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = vehicle_transport.vehicle_id) AND (v.deleted_at IS NULL))))",
       "command": "SELECT",
       "withCheck": null,
       "permissive": "RESTRICTIVE"
@@ -2582,6 +2591,13 @@
       "notNull": true,
       "onDelete": "CASCADE"
     },
+    "vehicle_transport.vehicle_id": {
+      "table": "vehicle_transport",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
     "web_contact_requests.catalog_vehicle_id": {
       "table": "web_contact_requests",
       "column": "catalog_vehicle_id",
@@ -2961,6 +2977,16 @@
           "before": true,
           "after": false
         }
+      },
+      "vehicle_transport": {
+        "live": {
+          "before": true,
+          "after": true
+        },
+        "trashed": {
+          "before": true,
+          "after": false
+        }
       }
     },
     "differential": {
@@ -3010,6 +3036,11 @@
         "trashedParentRowsHidden": true
       },
       "vehicle_state_history": {
+        "compared": true,
+        "liveParentRowsHidden": false,
+        "trashedParentRowsHidden": true
+      },
+      "vehicle_transport": {
         "compared": true,
         "liveParentRowsHidden": false,
         "trashedParentRowsHidden": true

@@ -350,8 +350,12 @@ normal) — sin eso, ambos casos se ven idénticos.
   `can_access_vehicle_logistics()`/`get_vehicle_margin()` RPC, tablas
   `vehicle_documents`/`vehicle_expenses`/`document_types`/
   `expense_categories`/`vehicle_state_requirements`/`customs_declarations`/
-  `customs_declaration_vehicles`, bucket privado de Storage `vehicle-files`
-  — no tiene dueño de feature: ambas lo consumen por igual.
+  `customs_declaration_vehicles`/`vehicle_transport`, bucket privado de
+  Storage `vehicle-files` — no tiene dueño de feature: ambas lo consumen por
+  igual. `vehicle_transport` (naviera, puertos, contenedor, booking, fechas;
+  1:1 con `vehicles`) se gatea con la clave nueva
+  `logistics.transport.write` (docs/repuestos-y-flujos.md §3.1, A3): tabla y
+  RLS existen, pero todavía sin tarjeta en la ficha (A4).
 
 ## Visibilidad para el cliente (`is_client_visible`)
 

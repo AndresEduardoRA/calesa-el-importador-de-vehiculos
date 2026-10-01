@@ -54,6 +54,7 @@ export type PermissionKey =
   | 'logistics.document.write'
   | 'logistics.expense.write'
   | 'logistics.shipment.write'
+  | 'logistics.transport.write'
   | 'logistics.customs.write'
   | 'logistics.catalog.write'
   | 'logistics.margin.read'
@@ -177,6 +178,7 @@ export type VehicleExpense = Tables<'vehicle_expenses'>
 export type VehicleStateRequirement = Tables<'vehicle_state_requirements'>
 export type CustomsDeclaration = Tables<'customs_declarations'>
 export type CustomsDeclarationVehicle = Tables<'customs_declaration_vehicles'>
+export type VehicleTransport = Tables<'vehicle_transport'>
 
 // Quote: constants_snapshot y china_snapshot se usan como Record en el código
 export type Quote = Omit<

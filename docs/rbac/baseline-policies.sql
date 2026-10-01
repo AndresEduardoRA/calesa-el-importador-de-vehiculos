@@ -84,6 +84,7 @@ ALTER TABLE public.vehicle_state_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_state_requirements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_state_transitions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_states ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_transport ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.visited_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.web_advisor_queue ENABLE ROW LEVEL SECURITY;
@@ -1840,6 +1841,44 @@ CREATE POLICY "vehicle_states: owner CRUD"
   TO authenticated
   USING (( SELECT has_permission('logistics.state_config.write'::text) AS has_permission))
   WITH CHECK (( SELECT has_permission('logistics.state_config.write'::text) AS has_permission));
+
+CREATE POLICY "vehicle_transport: editar"
+  ON public.vehicle_transport
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('logistics.transport.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('logistics.transport.write'::text) AS has_permission));
+
+CREATE POLICY "vehicle_transport: eliminar"
+  ON public.vehicle_transport
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('logistics.transport.write'::text) AS has_permission));
+
+CREATE POLICY "vehicle_transport: insertar"
+  ON public.vehicle_transport
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('logistics.transport.write'::text) AS has_permission));
+
+CREATE POLICY "vehicle_transport: leer"
+  ON public.vehicle_transport
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id)));
+
+CREATE POLICY "vehicle_transport: vehículo fuera de la papelera"
+  ON public.vehicle_transport
+  AS RESTRICTIVE
+  FOR SELECT
+  TO public
+  USING ((EXISTS ( SELECT 1
+   FROM vehicles v
+  WHERE ((v.id = vehicle_transport.vehicle_id) AND (v.deleted_at IS NULL)))));
 
 CREATE POLICY "vehicles: editar"
   ON public.vehicles

@@ -5699,3 +5699,84 @@ regla en sí. Queda anotado como punto de extensión en el README de
 Sin cambios de RLS ni de `rbac-smoke`: la policy "contact_categories:
 admin/owner" (`FOR ALL`) ya cubre la columna nueva con el mismo predicado
 que el resto de la fila, y nada en el catálogo de permisos cambia.
+
+## 2026-10-01 — A3 de repuestos-y-flujos: `vehicle_transport`
+
+Paso A3 de `docs/repuestos-y-flujos.md` (§12, detalle en §3.1, §5.4, §7 y
+§11): migración `20261001130000`, tabla `vehicle_transport` (naviera,
+puertos, contenedor, booking, fechas — 1:1 con `vehicles`) + su RLS +
+política restrictiva de la papelera + permiso `logistics.transport.write` +
+backfill desde el embarque activo de cada vehículo. Tres puntos que el paso
+dejaba para verificar contra la base real, no para asumir:
+
+**1. Determinismo del backfill — verificado, no asumido.**
+`shipment_vehicles_active_vehicle_uq` (`20260907123007_remote_schema.sql:13104`)
+es un índice único parcial sobre `vehicle_id` solo, `WHERE removed_at IS
+NULL`: ya garantiza a lo sumo un embarque activo por vehículo en toda la
+base, hoy. El backfill no se apoya únicamente en esa garantía: usa
+`SELECT DISTINCT ON (sv.vehicle_id) … ORDER BY sv.vehicle_id, sv.added_at
+DESC` como cinturón de seguridad explícito (el más reciente gana), en vez de
+dejar que un `ON CONFLICT (vehicle_id) DO NOTHING` mudo dependa de un orden
+arbitrario de la query — si el índice único alguna vez se relajara, el
+backfill seguiría siendo determinista por construcción. Verificado también
+en producción antes del deploy con `scripts/medicion-a3-vehicle-transport.sql`
+(consulta 2): debe dar cero vehículos con más de un embarque activo.
+
+**2. La concesión del permiso es `INSERT … SELECT` sobre `role_permissions`,
+no sobre `roles.key`.** Es el primer permiso del repo que se siembra así: el
+diseño pide que lo reciba todo rol que **hoy** tenga `logistics.shipment.write`,
+incluidos roles aditivos que sólo existen en producción (RBAC dinámico,
+Fase 3+) — una lista literal `(role_key, permission_key) VALUES (...)` como
+la que usan `20260907130000`/`20260912110000` sólo cubriría a los 3 roles de
+sistema y dejaría afuera cualquier rol adicional creado desde
+`/configuracion/roles`. Por eso:
+
+```sql
+INSERT INTO public.role_permissions (role_id, permission_key)
+SELECT rp.role_id, 'logistics.transport.write'
+FROM public.role_permissions rp WHERE rp.permission_key = 'logistics.shipment.write'
+ON CONFLICT (role_id, permission_key) DO NOTHING;
+```
+
+Hace falta deshabilitar `rbac_guard_permission_admin_role_permissions`
+alrededor del `INSERT`, exactamente por el motivo que documenta la cabecera
+de `20260912110000` («POR QUÉ EL INSERT DE ROLE_PERMISSIONS DESHABILITA UN
+TRIGGER»): `supabase db reset` aplica el `INSERT` de una fila _nueva_ en
+`role_permissions` en un punto donde el GUC transaccional `rbac.admin_before`
+todavía no está seteado, y el `CONSTRAINT TRIGGER` (`DEFERRED`) la rechaza
+con «ningún administrador de permisos» aunque la fila no toque ninguna
+clave `rbac.*`. Es seguro: el `INSERT` sólo agrega una clave nueva, nunca
+quita ninguna de las 3 `rbac.*`. `logistics.transport.write` **no** entra al
+arreglo `v_protected_keys` de `rbac_guard_permission_admin_exists()`/
+`rbac_set_role_permissions()` — el diseño (§5.4) sólo pide ese refuerzo para
+`logistics.state_config.write` y, más adelante, `flows.parts.write`.
+Verificado localmente: tras `db reset`, `role_permissions` queda con
+`logistics.transport.write` para exactamente los mismos roles que tienen
+`logistics.shipment.write` (owner, admin en el seed local).
+
+**3. `vehicles.port_id` no se toca.** Sigue siendo la decisión abierta #5 del
+diseño (§14): nada lo escribe hoy, y qué significa en producción (puerto de
+origen o destino) queda para cuando se decida si el filtro «Puerto» de
+`/vehiculos` pasa a leer `vehicle_transport`. Este paso no lo bloquea ni lo
+asume.
+
+**Local vs. producción, una asimetría a tener presente**: en este repo los
+seeds (`supabase/seed/*.sql`) corren DESPUÉS de todas las migraciones, así
+que el backfill de la migración (que lee `shipment_vehicles`/`shipments`)
+encuentra esas tablas vacías en un `supabase db reset` limpio — en
+producción, donde esos datos ya existen, el backfill de la migración sí los
+toma. Para que el criterio de A3 («`count(vehicle_transport) = count(shipment_vehicles
+activos)` tras `db reset`») se cumpla también en local, `supabase/seed/05_logistica_ops.sql`
+repite el mismo `INSERT … SELECT` después de sembrar `shipment_vehicles`
+(comentado como tal, para que no se lea como una segunda fuente de verdad).
+
+`deletePort` (`configuracion/actions/port-actions.ts`) y `getContactCompanyUsage`
+(`contactos/queries/empresas.ts`, usada por `deleteEmpresa` y por el panel
+«Dónde aparece») suman la FK nueva a su conteo de impacto
+(`vehicle_transport.origin_port_id`/`destination_port_id` y
+`vehicle_transport.carrier_company_id`, respectivamente) — ambas son
+`ON DELETE SET NULL`, mismo criterio que las FK existentes de `shipments` a
+esas mismas tablas.
+
+Sin pantallas nuevas: la tarjeta «Transporte» en la ficha del vehículo es A4.
+que el resto de la fila, y nada en el catálogo de permisos cambia.

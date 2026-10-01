@@ -103,6 +103,7 @@ export function PuertosScreen({
   const [confirmDelete, setConfirmDelete] = useState<Port | null>(null)
   const [deleteImpact, setDeleteImpact] = useState<{
     operations: number
+    transport: number
     vehicles: number
   } | null>(null)
   const [forceDeleteAck, setForceDeleteAck] = useState(false)
@@ -377,7 +378,11 @@ export function PuertosScreen({
     setSaving(false)
 
     if ('needsConfirmation' in res && res.needsConfirmation) {
-      setDeleteImpact({ operations: res.operations, vehicles: res.vehicles })
+      setDeleteImpact({
+        operations: res.operations,
+        transport: res.transport,
+        vehicles: res.vehicles,
+      })
       return
     }
     if ('error' in res && res.error) {
@@ -915,7 +920,15 @@ export function PuertosScreen({
               <strong>{confirmDelete?.name}</strong> está referenciado por{' '}
               {deleteImpact.operations === 1
                 ? '1 operación logística'
-                : `${deleteImpact.operations} operaciones logísticas`}{' '}
+                : `${deleteImpact.operations} operaciones logísticas`}
+              {deleteImpact.transport > 0 && (
+                <>
+                  ,{' '}
+                  {deleteImpact.transport === 1
+                    ? '1 ficha de transporte'
+                    : `${deleteImpact.transport} fichas de transporte`}
+                </>
+              )}{' '}
               y{' '}
               {deleteImpact.vehicles === 1
                 ? '1 vehículo'

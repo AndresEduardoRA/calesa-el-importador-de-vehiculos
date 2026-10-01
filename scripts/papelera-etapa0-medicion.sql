@@ -26,17 +26,18 @@
 --   (`chat_messages` de tipo `vehicle` sobre el vehículo, y de tipo `quote`
 --   sobre sus cotizaciones).
 --
---   Las diez primeras columnas de hijo (pagos … reportes) son exactamente los
---   hijos con RESTRICTIVE propia de la papelera — `restrictiveTrashChildren()`
+--   Las once primeras columnas de hijo (pagos … transporte) son exactamente
+--   los hijos con RESTRICTIVE propia de la papelera — `restrictiveTrashChildren()`
 --   en `test/sql-parity/manifest.ts` (`TRASH_FOREIGN_KEYS`) es la lista única
 --   de la que salen; `trash-measurement-script.sql-parity.test.ts` falla si
 --   esta consulta deja de mencionar alguna. Es la lección del incidente del
 --   2026-09-18 (docs/DECISIONES.md): esta medición sólo cubría seis de las
---   diez, y las políticas de la etapa 3b abortaron en producción por las
---   cuatro que faltaban.
+--   diez que había en ese momento, y las políticas de la etapa 3b abortaron en
+--   producción por las cuatro que faltaban. `vehicle_transport` (A3 de
+--   docs/repuestos-y-flujos.md) sumó la décimo primera el 2026-10-01.
 --
 --   `vinculo_lead_activos` y `oportunidades_activas` son las nueve guardas de
---   la etapa 6 (`20260918150000_papelera_legado.sql`), no las diez de la 3b:
+--   la etapa 6 (`20260918150000_papelera_legado.sql`), no las once de la 3b:
 --   la etapa 6 aborta si encuentra un `vehicle_leads` activo (`delete_vehicle`
 --   viejo lo garantizaba — es una sorpresa real, no un caso esperado del
 --   legado) y corta y anota si encuentra una `opportunities` viva (§2.4, igual
@@ -130,6 +131,7 @@ select
   coalesce((select count(*) from public.vehicle_documents d where d.vehicle_id = v.id and d.deleted_at is null), 0) as documentos_activos,
   coalesce((select count(distinct sv.shipment_id) from public.shipment_vehicles sv where sv.vehicle_id = v.id), 0) as embarques_total,
   coalesce((select count(distinct sv.shipment_id) from public.shipment_vehicles sv where sv.vehicle_id = v.id and sv.removed_at is null), 0) as embarques_activos,
+  coalesce((select count(*) from public.vehicle_transport t where t.vehicle_id = v.id), 0) as transporte_total,
   coalesce((select count(distinct cdv.declaration_id) from public.customs_declaration_vehicles cdv where cdv.vehicle_id = v.id), 0) as duis_total,
   coalesce((select count(distinct cdv.declaration_id) from public.customs_declaration_vehicles cdv where cdv.vehicle_id = v.id and cdv.removed_at is null), 0) as duis_activas,
   coalesce((select count(*) from public.vehicle_interests vi where vi.vehicle_id = v.id), 0) as intereses_total,

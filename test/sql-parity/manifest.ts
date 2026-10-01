@@ -144,6 +144,7 @@ export const MANIFEST_POLICIES = [
   'vehicle_documents: vehículo fuera de la papelera',
   'vehicle_state_history: vehículo fuera de la papelera',
   'shipment_vehicles: vehículo fuera de la papelera',
+  'vehicle_transport: vehículo fuera de la papelera',
   'customs_declaration_vehicles: vehículo fuera de la papelera',
   'vehicle_interests: vehículo fuera de la papelera',
   'quote_reports: cotización fuera de la papelera',
@@ -187,6 +188,7 @@ export const TRASH_TABLES = {
     'shipment_vehicles',
     'customs_declaration_vehicles',
     'vehicle_interests',
+    'vehicle_transport',
   ],
   china: [
     'catalog_vehicles',
@@ -276,6 +278,10 @@ export const TRASH_FOREIGN_KEYS: Record<string, TrashForeignKeyDecision> = {
   'shipment_vehicles.vehicle_id': {
     kind: 'restrictiva',
     policy: 'shipment_vehicles: vehículo fuera de la papelera',
+  },
+  'vehicle_transport.vehicle_id': {
+    kind: 'restrictiva',
+    policy: 'vehicle_transport: vehículo fuera de la papelera',
   },
   'customs_declaration_vehicles.vehicle_id': {
     kind: 'restrictiva',

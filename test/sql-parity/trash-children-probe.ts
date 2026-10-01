@@ -248,6 +248,8 @@ begin
 
     insert into public.shipment_vehicles (shipment_id, vehicle_id) values (v_ship, v_id);
 
+    insert into public.vehicle_transport (vehicle_id) values (v_id);
+
     insert into public.customs_declaration_vehicles (declaration_id, vehicle_id) values (v_decl, v_id);
 
     insert into public.vehicle_interests (vehicle_id, lead_id, advisor_id)

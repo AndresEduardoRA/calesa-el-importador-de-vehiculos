@@ -250,6 +250,27 @@ WHERE v.deleted_at IS NULL
 UPDATE public.shipment_vehicles SET removed_at = now() - interval '31 days'
 WHERE vehicle_id = 'd0000000-0000-0000-0000-000000000053';
 
+-- vehicle_transport (20261001130000_vehicle_transport.sql) se backfillea
+-- UNA vez por migración, desde el embarque activo de cada vehículo — pero acá
+-- los seeds corren DESPUÉS de las migraciones, así que ese backfill no
+-- encuentra todavía ningún shipment_vehicles. Se repite el mismo INSERT acá
+-- (idéntico al de la migración, mismo DISTINCT ON determinista) para que
+-- `supabase db reset` deje vehicle_transport con el mismo conteo que
+-- shipment_vehicles activos, igual que en producción el día que corra la
+-- migración de verdad.
+INSERT INTO public.vehicle_transport
+  (vehicle_id, carrier_company_id, origin_port_id, destination_port_id, booking_reference, departed_at, eta)
+SELECT DISTINCT ON (sv.vehicle_id)
+  sv.vehicle_id, s.carrier_company_id, s.origin_port_id, s.destination_port_id,
+  s.reference,
+  (s.departure_at AT TIME ZONE 'America/La_Paz')::date,
+  (s.eta AT TIME ZONE 'America/La_Paz')::date
+FROM public.shipment_vehicles sv
+JOIN public.shipments s ON s.id = sv.shipment_id
+WHERE sv.removed_at IS NULL
+ORDER BY sv.vehicle_id, sv.added_at DESC
+ON CONFLICT (vehicle_id) DO NOTHING;
+
 
 -- -----------------------------------------------------------------------------
 -- 5. DECLARACIONES DE ADUANA
