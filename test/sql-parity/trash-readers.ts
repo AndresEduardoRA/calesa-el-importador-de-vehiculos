@@ -88,6 +88,11 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['quotes', 'vehicle_expenses'],
     why: 'El margen de /finanzas y del dashboard no se mide contra una cotización de la papelera.',
   },
+  'public.vehicle_transport_contact_name': {
+    kind: 'filtra',
+    tables: ['vehicle_transport', 'vehicles'],
+    why: 'No resuelve el nombre de la naviera de un vehículo en la papelera: la tarjeta de transporte no se muestra para un vehículo escondido.',
+  },
   'public.notify_expense_over_budget': {
     kind: 'filtra',
     tables: ['quotes', 'vehicle_expenses', 'vehicles'],

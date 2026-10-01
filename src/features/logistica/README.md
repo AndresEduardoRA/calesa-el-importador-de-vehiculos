@@ -1888,11 +1888,33 @@ requisito, pero no hay nada que abrir.
 - `vehicle_transport` (naviera, puertos, contenedor, booking, fechas del
   vehículo; 1:1 con `vehicles`, clave `logistics.transport.write`) es la
   tabla nueva de A3 (`docs/repuestos-y-flujos.md` §3.1): reemplaza, para la
-  futura tarjeta de vehículo y para repuestos, la lectura de
+  tarjeta de vehículo y para repuestos, la lectura de
   `shipments`/`shipment_vehicles` que la política del 2026-09-23 prohíbe
   proyectar en pantallas nuevas. Backfillada una vez desde el embarque activo
   de cada vehículo; después de esa migración la verdad es esta tabla, no
-  `shipments`. Sin tarjeta propia todavía (A4).
+  `shipments`.
+- **Tarjeta «Transporte» (A4, §3.1/§10.3)**: `VehicleTransportCard`/
+  `VehicleTransportCardBody` (`components/vehicle-transport-card.tsx`) +
+  `VehicleTransportFormModal`, en `/logistica/vehiculo/[id]` (tarjeta
+  independiente, igual que `DecisionCard`/`PhaseRail`) y
+  `/vehiculos/usa/[id]` (dentro de un `AccordionSection`, como sus
+  vecinos — por eso el cuerpo (`…Body`) vive separado de su envoltorio
+  `card`: envolverlo dos veces hubiera duplicado el título). `canWrite`
+  (`logistics.transport.write`, ya en `getLogisticsPermissions()`) es la
+  única bifurcación: sin ella, sólo lectura, sin botón «Editar» ni
+  «Completar transporte». `getVehicleTransportCard()`
+  (`queries/vehicle-transport.ts`) junta la fila, los puertos (`ports: leer
+autenticado` es abierta, sin RPC) y las dos RPC de contacto nuevas:
+  `vehicle_transport_contact_name` (lectura, mismo gate que la policy de la
+  tabla, vacío sin acceso — no error) y `vehicle_transport_contact_options`
+  (sólo con la clave de escritura, replica en SQL la regla de
+  `resolveContactOptionsByPurpose` de `contactos/lib/contact-category-purpose.ts`,
+  ver su README). Son el cierre del hueco que dejó A2:
+  `contact_categories`/`contact_companies` son RLS admin/owner y un asesor
+  llega a `/vehiculos/usa/[id]`. `upsertVehicleTransport()`
+  (`actions/vehicle-transport-actions.ts`) hace `upsert` por `vehicle_id`
+  (fila 1:1, sin distinguir alta/edición) y rechaza una llegada estimada
+  anterior a la salida con mensaje legible antes de tocar la base.
 
 ## Pendientes conocidos
 

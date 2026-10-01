@@ -9,6 +9,7 @@ import {
   Wallet,
   Settings2,
   Truck,
+  Ship,
   Globe,
 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
@@ -55,6 +56,10 @@ import {
 } from '@/features/vehiculos/actions/actions'
 import { getVehicleDetailData } from '@/features/vehiculos/queries/vehicle-detail'
 import { getVehicleLogisticsReference } from '@/features/vehiculos/queries/vehicle-logistics-reference'
+import { getVehicleTransportCard } from '@/features/logistica/queries/vehicle-transport'
+import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
+import { upsertVehicleTransport } from '@/features/logistica/actions/vehicle-transport-actions'
+import { VehicleTransportCardBody } from '@/features/logistica/components'
 import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-showcase'
 import { usaWebVisibility } from '@/features/vehiculos/lib/web-visibility'
 import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
@@ -103,10 +108,18 @@ export default async function VehicleDetailPage({
   // necesitando: los requisitos bloqueantes que atenúan destinos en
   // `StateChanger` —que no es un control logístico, también cubre los estados
   // de venta— y la referencia de solo lectura del sidebar.
-  const [logistics, showcase] = await Promise.all([
+  const [logistics, showcase, permissions] = await Promise.all([
     getVehicleLogisticsReference(id),
     getWebShowcaseSwitches(),
+    getLogisticsPermissions(),
   ])
+
+  // Depende de `permissions.canWriteTransport` (la RPC de opciones de naviera
+  // exige esa clave), así que no puede ir en el mismo Promise.all de arriba.
+  const transportCard = await getVehicleTransportCard(
+    id,
+    permissions.canWriteTransport,
+  )
 
   // Espeja el `WHERE` de `web.vehiculos_usa`: publicar el vehículo y marcar su
   // fase como vitrina son DOS cosas, y se hacen en dos pantallas distintas.
@@ -302,6 +315,23 @@ export default async function VehicleDetailPage({
               steps={logisticsSteps}
               reference={logistics}
               canOpenLogistics={isAdminOrOwner}
+            />
+          </AccordionSection>
+
+          {/* Transporte: igual que Logística, visible para todos los roles —
+              can_access_vehicle_logistics() decide fila a fila, y sin fila de
+              transporte el cuerpo ya muestra su propio estado vacío. */}
+          <AccordionSection
+            title="Transporte"
+            icon={<Ship size={16} className="text-(--color-copper)" />}
+          >
+            <VehicleTransportCardBody
+              transport={transportCard.transport}
+              ports={transportCard.ports}
+              carrier={transportCard.carrier}
+              carrierOptions={transportCard.carrierOptions}
+              canWrite={permissions.canWriteTransport}
+              onSave={upsertVehicleTransport.bind(null, id)}
             />
           </AccordionSection>
 

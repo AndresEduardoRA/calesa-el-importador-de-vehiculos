@@ -12,3 +12,7 @@ export { NewCustomsDeclarationButton } from './new-customs-button'
 export { FilesGridClient } from './files-grid-client'
 export { FilesGroupBySwitch } from './files-groupby-switch'
 export { LogisticsStepper, LogisticsMiniStepper } from './stepper'
+export {
+  VehicleTransportCard,
+  VehicleTransportCardBody,
+} from './vehicle-transport-card'

@@ -5779,4 +5779,83 @@ repite el mismo `INSERT … SELECT` después de sembrar `shipment_vehicles`
 esas mismas tablas.
 
 Sin pantallas nuevas: la tarjeta «Transporte» en la ficha del vehículo es A4.
-que el resto de la fila, y nada en el catálogo de permisos cambia.
+
+## 2026-10-01 — A4 de repuestos-y-flujos: tarjeta «Transporte» + el hueco que dejó A2
+
+Paso A4 (`docs/repuestos-y-flujos.md` §12): la tarjeta «Transporte» en
+`/logistica/vehiculo/[id]` y `/vehiculos/usa/[id]`, escritorio y teléfono.
+Dos decisiones del paso:
+
+**1. El hueco que dejó A2, cerrado con dos RPC `SECURITY DEFINER`.**
+`getContactOptionsByPurpose()` (A2) lee `contact_categories`/
+`contact_companies`/`contact_company_categories` con el cliente de servidor
+normal — válido sólo detrás de `requireRole('admin','owner')`. La tarjeta
+la ve un asesor en `/vehiculos/usa/[id]`, y también un rol aditivo con
+`logistics.transport.write` que no sea admin/owner: ninguno de los dos
+puede leer esas tres tablas directo. Mismo motivo exacto que llevó a
+`parts_contact_options`/`parts_contact_names` en el diseño de repuestos
+(§3.4), así que se resolvió con el mismo patrón — dos RPC nuevas
+(`20261001140000_vehicle_transport_contact_rpcs.sql`), ninguna expone
+teléfono/email/notas (sólo `id, name`):
+
+- `vehicle_transport_contact_name(p_vehicle_id)` — lectura, mismo gate que
+  la policy `"vehicle_transport: leer"` (`logistics.read.all` o
+  `can_access_vehicle_logistics`). Sin acceso devuelve vacío, no un error
+  — una RPC de lectura no debería comportarse distinto de la RLS que
+  replica. Sigue mostrando el nombre de una naviera que después pasó a
+  privada (§3.4). Al ser `SECURITY DEFINER` bypasea la RESTRICTIVE de la
+  papelera de `vehicle_transport`, así que filtra `vehicles.deleted_at is
+null` a mano — se verificó que haga falta (sin eso, un vehículo en la
+  papelera seguiría resolviendo el nombre de su naviera).
+- `vehicle_transport_contact_options(p_purpose)` — sólo con
+  `logistics.transport.write`, raise `42501` si no. Replica en SQL la
+  MISMA regla que ya tiene `resolveContactOptionsByPurpose()` (A2, con
+  test): categoría **activa** con ese `purpose_key` → sus compartidas
+  vinculadas; si ninguna → todas las compartidas, con
+  `hasMarkedCategory: false` para el aviso de §3.3. Devuelve `jsonb` con
+  esa forma exacta para que el cliente reuse el tipo `ContactOptionsByPurpose`
+  de `contactos/lib/contact-category-purpose.ts` sin transformarlo — las dos
+  implementaciones (TS pura y SQL) tienen que seguir dando el mismo
+  resultado por construcción del predicado, no porque una llame a la otra
+  (no se puede: SQL no ejecuta TS). Probado a mano contra el seed local: sin
+  categoría «Naviera» marcada, las 10 compartidas con `hasMarkedCategory:
+false`; marcándola, sólo las 2 vinculadas con `hasMarkedCategory: true`.
+
+  Los puertos **no** tienen este problema: `"ports: leer autenticado"` ya
+  es `USING (true)` para cualquier autenticado — verificado contra el
+  catálogo antes de asumirlo, como pedía el encargo. La tarjeta lee `ports`
+  directo, sin RPC.
+
+**2. Dónde vive la tarjeta y cómo se monta en cada página.**
+`VehicleTransportCard`/`VehicleTransportCardBody` +
+`VehicleTransportFormModal` viven en `logistica/components/` (no en
+`vehiculos`, aunque la consuma): es la misma pieza compartida entre las dos
+páginas, y `logistica` ya es donde vive lo que ambas consumen por igual
+(`getLogisticsPermissions`, el SQL del módulo). El body se separó de su
+envoltorio porque los dos contextos envuelven distinto:
+`/logistica/vehiculo/[id]` la monta como tarjeta independiente (mismo
+patrón que `DecisionCard`/`PhaseRail`, ninguna de las dos es un
+`AccordionSection` tampoco); `/vehiculos/usa/[id]` envuelve TODO su sidebar
+en `AccordionSection`, así que la tarjeta completa (con su propio título)
+hubiera duplicado el título del acordeón. `canWrite` (`logistics.transport.write`,
+nueva en `getLogisticsPermissions()`) es la única bifurcación en los dos
+lugares: sin ella, sólo lectura — ni botón «Editar» ni «Completar
+transporte» — y la página ni siquiera pide la RPC de opciones (no tendría
+permiso para usarla).
+
+Validación de fechas: «llegada estimada no puede ser anterior a la
+salida» se rechaza del lado del servidor (`upsertVehicleTransport`, antes
+de tocar la base) con mensaje legible — no hay un patrón de "toast para
+rango de fechas" ya establecido en el repo (el único precedente,
+`agenda/event-form-fields.tsx`, es 100% client-side vía
+`setCustomValidity()`), así que acá se sumó validación server-side nueva en
+vez de copiar ese patrón: la del cliente es trivialmente saltable llamando
+la action directo. Es una fila 1:1 (PK = `vehicle_id`), así que una sola
+action (`upsertVehicleTransport`, `upsert` por esa PK) cubre alta y edición
+— no hay distinción de "crear" vs. "editar" del lado de la base.
+
+Verificado con Playwright (owner y asesor, 390 px y escritorio): sin la
+clave la tarjeta es de sólo lectura; el estado vacío ofrece «Completar
+transporte» sólo a quien puede escribir; el selector de naviera sin
+categoría marcada muestra el aviso de §3.3; una fecha de llegada anterior a
+la de salida se rechaza con el mensaje.

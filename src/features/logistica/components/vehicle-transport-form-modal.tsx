@@ -1,0 +1,185 @@
+'use client'
+
+import { useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Field } from '@/components/ui/ui'
+import { Modal } from '@/components/ui/modal'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
+import { parseDateOnly } from '@/lib/dates'
+import type { ContactOption } from '@/features/contactos/lib/contact-category-purpose'
+import type { VehicleTransport } from '@/types/database'
+import type { ActionResult } from '../types'
+import type {
+  PortOption,
+  VehicleTransportCarrierOptions,
+} from '../queries/vehicle-transport'
+
+/**
+ * Las opciones del `<select>` de naviera son las compartidas vigentes
+ * (`carrierOptions`) MÁS la actual del vehículo si ya no está en esa lista
+ * (pasó a privada después de cargarse, §3.4): si no se suma a mano, guardar
+ * sin tocar el campo la pisaría a `null` porque el navegador no puede
+ * seleccionar un `<option>` que no existe.
+ */
+function carrierSelectOptions(
+  current: ContactOption | null,
+  carrierOptions: VehicleTransportCarrierOptions | null,
+): ContactOption[] {
+  const shared = carrierOptions?.options ?? []
+  if (!current || shared.some((o) => o.id === current.id)) {
+    return shared
+  }
+  return [...shared, current].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export function VehicleTransportFormModal({
+  open,
+  onClose,
+  transport,
+  ports,
+  carrier,
+  carrierOptions,
+  action,
+}: {
+  open: boolean
+  onClose: () => void
+  transport: VehicleTransport | null
+  ports: PortOption[]
+  carrier: ContactOption | null
+  carrierOptions: VehicleTransportCarrierOptions | null
+  action: (fd: FormData) => Promise<ActionResult>
+}) {
+  const [saving, setSaving] = useState(false)
+
+  async function submit(fd: FormData) {
+    setSaving(true)
+    const res = await action(fd)
+    setSaving(false)
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    toast.success('Transporte actualizado')
+    onClose()
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title="Transporte del vehículo">
+      <form action={submit} className="space-y-3">
+        <Field
+          label="Naviera"
+          hint={
+            carrierOptions && !carrierOptions.hasMarkedCategory
+              ? 'Marcá qué categoría son las navieras en Contactos.'
+              : undefined
+          }
+        >
+          <select
+            name="carrier_company_id"
+            defaultValue={transport?.carrier_company_id ?? ''}
+            className="select"
+          >
+            <option value="">Sin especificar</option>
+            {carrierSelectOptions(carrier, carrierOptions).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Puerto de origen">
+            <select
+              name="origin_port_id"
+              defaultValue={transport?.origin_port_id ?? ''}
+              className="select"
+            >
+              <option value="">Sin especificar</option>
+              {ports.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Puerto de destino">
+            <select
+              name="destination_port_id"
+              defaultValue={transport?.destination_port_id ?? ''}
+              className="select"
+            >
+              <option value="">Sin especificar</option>
+              {ports.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Contenedor">
+            <input
+              name="container_number"
+              defaultValue={transport?.container_number ?? ''}
+              className="input"
+            />
+          </Field>
+          <Field label="Referencia (booking / BL)">
+            <input
+              name="booking_reference"
+              defaultValue={transport?.booking_reference ?? ''}
+              className="input"
+            />
+          </Field>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Fecha de salida">
+            <DateTimePicker
+              mode="date"
+              name="departed_at"
+              defaultValue={parseDateOnly(transport?.departed_at ?? null)}
+            />
+          </Field>
+          <Field label="Llegada estimada">
+            <DateTimePicker
+              mode="date"
+              name="eta"
+              defaultValue={parseDateOnly(transport?.eta ?? null)}
+            />
+          </Field>
+        </div>
+
+        <Field label="Notas">
+          <textarea
+            name="notes"
+            rows={2}
+            defaultValue={transport?.notes ?? ''}
+            className="input"
+          />
+        </Field>
+
+        <div className="flex gap-2 border-t border-(--color-line) pt-3">
+          <button
+            type="submit"
+            disabled={saving}
+            className="btn btn-copper btn-sm"
+          >
+            {saving && <Loader2 size={14} className="animate-spin" />} Guardar
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn btn-ghost btn-sm"
+          >
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

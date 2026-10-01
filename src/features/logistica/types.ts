@@ -10,6 +10,9 @@ export interface LogisticsPermissions {
   canWriteCatalog: boolean
   canReadMargin: boolean
   canConfigStates: boolean
+  /** Editar la tarjeta «Transporte» (`vehicle_transport`): naviera, puertos,
+   *  contenedor, booking, fechas. Sin ella la tarjeta es de solo lectura. */
+  canWriteTransport: boolean
 }
 
 export type ActionResult = { ok?: boolean; error?: string }

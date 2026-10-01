@@ -12,6 +12,7 @@ import type {
   ExpenseCategory,
   VehicleState,
   VehicleStateHistory,
+  VehicleTransport,
 } from '@/types/database'
 import { approvedDocumentTypeIds } from '@/features/logistica/lib/document-progress'
 import { nextBoardPhase } from '@/features/logistica/lib/next-phase'
@@ -34,6 +35,12 @@ import {
   remainingSteps,
 } from '@/features/logistica/lib/vehicle-journey'
 import { LogisticsStepper } from '@/features/logistica/components/stepper'
+import { VehicleTransportCard } from '@/features/logistica/components'
+import type {
+  PortOption,
+  VehicleTransportCarrierOptions,
+} from '@/features/logistica/queries/vehicle-transport'
+import type { ContactOption } from '@/features/contactos/lib/contact-category-purpose'
 import {
   DecisionCard,
   PhaseRail,
@@ -145,6 +152,12 @@ export function VehicleLogisticsDetail({
   onAddExpense,
   onUpdateExpense,
   onDeleteExpense,
+  transport,
+  ports,
+  carrier,
+  carrierOptions,
+  canWriteTransport,
+  onSaveTransport,
 }: {
   vehicleId: string
   hasAccess: boolean
@@ -190,6 +203,12 @@ export function VehicleLogisticsDetail({
   onAddExpense: (fd: FormData) => Promise<ActionResult>
   onUpdateExpense: (expenseId: string, fd: FormData) => Promise<ActionResult>
   onDeleteExpense: (expenseId: string) => Promise<ActionResult>
+  transport: VehicleTransport | null
+  ports: PortOption[]
+  carrier: ContactOption | null
+  carrierOptions: VehicleTransportCarrierOptions | null
+  canWriteTransport: boolean
+  onSaveTransport: (fd: FormData) => Promise<ActionResult>
 }) {
   if (!hasAccess) {
     return (
@@ -342,6 +361,15 @@ export function VehicleLogisticsDetail({
       />
 
       <VehicleDrawerGrid summaries={summaries} bodies={bodies} />
+
+      <VehicleTransportCard
+        transport={transport}
+        ports={ports}
+        carrier={carrier}
+        carrierOptions={carrierOptions}
+        canWrite={canWriteTransport}
+        onSave={onSaveTransport}
+      />
 
       <VehicleQuickLinks
         vehicleId={vehicleId}

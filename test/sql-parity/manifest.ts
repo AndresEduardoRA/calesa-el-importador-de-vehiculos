@@ -92,6 +92,13 @@ export const MANIFEST_FUNCTIONS = [
   // un cuerpo viejo sin que la creación fallara (docs/DECISIONES.md
   // 2026-09-20).
   'update_quote_constants',
+
+  // logistica/lib/vehicle-transport-contact-rpcs.sql-parity.test.ts: el hueco
+  // que dejó A2 (contact_categories/contact_companies son RLS admin/owner,
+  // pero la tarjeta «Transporte» la ve un asesor) — mismo criterio que
+  // parts_contact_options/parts_contact_names (docs/repuestos-y-flujos.md §3.4).
+  'vehicle_transport_contact_name',
+  'vehicle_transport_contact_options',
 ] as const
 
 /**

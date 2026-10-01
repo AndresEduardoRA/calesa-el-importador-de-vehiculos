@@ -8102,6 +8102,17 @@ export type Database = {
         Args: { p_vehicle_id: string }
         Returns: Json
       }
+      vehicle_transport_contact_name: {
+        Args: { p_vehicle_id: string }
+        Returns: {
+          id: string
+          name: string
+        }[]
+      }
+      vehicle_transport_contact_options: {
+        Args: { p_purpose: string }
+        Returns: Json
+      }
       web_anonymize_stale_contact_requests: { Args: never; Returns: number }
       web_expire_stale_requests: { Args: { p_limit?: number }; Returns: number }
       web_new_ref_code: { Args: never; Returns: string }

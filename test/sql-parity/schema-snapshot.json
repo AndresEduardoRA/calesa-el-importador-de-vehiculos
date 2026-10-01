@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:0e014543f16192a1baa2a1dbf3b9487b335f6f104ba65dcd1e90b16b2ebf9d8e",
+  "migrationsDigest": "sha256:bb8536572a318cf7b558f91121c472a7de85e76630fdf082ce3cce8dcfb5797d",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -75,7 +75,8 @@
     "20261001100000_flows_module_and_protected_keys_guard.sql",
     "20261001110000_quotes_reject_trashed_anchor_noop_update.sql",
     "20261001120000_contact_categories_purpose_key.sql",
-    "20261001130000_vehicle_transport.sql"
+    "20261001130000_vehicle_transport.sql",
+    "20261001140000_vehicle_transport_contact_rpcs.sql"
   ],
   "functions": {
     "_trash_purge_one": {
@@ -311,6 +312,18 @@
       "args": "p_source text, p_definition jsonb",
       "config": [],
       "securityDefiner": false
+    },
+    "vehicle_transport_contact_name": {
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not (\n    public.has_permission('logistics.read.all')\n    or public.can_access_vehicle_logistics(p_vehicle_id)\n  ) then\n    return;\n  end if;\n\n  return query\n    select c.id, c.name\n      from public.vehicle_transport vt\n      join public.vehicles v on v.id = vt.vehicle_id\n      join public.contact_companies c on c.id = vt.carrier_company_id\n     where vt.vehicle_id = p_vehicle_id\n       and v.deleted_at is null;\nend;\n",
+      "args": "p_vehicle_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "vehicle_transport_contact_options": {
+      "src": "\ndeclare\n  v_category_id uuid;\n  v_options jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.transport.write') then\n    raise exception 'No tenés permiso para editar el transporte del vehículo.'\n      using errcode = '42501';\n  end if;\n\n  select cc.id into v_category_id\n    from public.contact_categories cc\n   where cc.is_active and cc.purpose_key = p_purpose\n   limit 1;\n\n  if v_category_id is null then\n    select coalesce(\n             jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by c.name),\n             '[]'::jsonb\n           )\n      into v_options\n      from public.contact_companies c\n     where c.visibility = 'shared';\n\n    return jsonb_build_object('options', v_options, 'hasMarkedCategory', false);\n  end if;\n\n  select coalesce(\n           jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by c.name),\n           '[]'::jsonb\n         )\n    into v_options\n    from public.contact_companies c\n    join public.contact_company_categories ccc on ccc.company_id = c.id\n   where c.visibility = 'shared'\n     and ccc.category_id = v_category_id;\n\n  return jsonb_build_object('options', v_options, 'hasMarkedCategory', true);\nend;\n",
+      "args": "p_purpose text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     }
   },
   "policies": {
@@ -2358,6 +2371,12 @@
     },
     "public.vehicle_reservation_summary": {
       "tables": ["vehicle_reservations", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.vehicle_transport_contact_name": {
+      "tables": ["vehicle_transport", "vehicles"],
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true

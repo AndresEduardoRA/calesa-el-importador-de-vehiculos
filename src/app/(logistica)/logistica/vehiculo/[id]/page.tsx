@@ -14,6 +14,8 @@ import {
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import { getLogisticsDrawerContext } from '@/features/logistica/queries/logistics-drawer-context'
 import { getAvgDaysByPhase } from '@/features/logistica/queries/logistics-metrics'
+import { getVehicleTransportCard } from '@/features/logistica/queries/vehicle-transport'
+import { upsertVehicleTransport } from '@/features/logistica/actions/vehicle-transport-actions'
 import { daysSince } from '@/features/logistica/lib/days-in-state'
 import { VehicleRelationsSection } from '@/features/logistica/components/vehicle-page'
 import { changeVehicleStatePhase } from '@/features/logistica/actions/actions'
@@ -97,10 +99,16 @@ export default async function VehicleLogisticsPage({
   // cuándo", que es distinto de "hace 0 días".
   const daysInState = stateEnteredAt ? daysSince(stateEnteredAt) : null
 
-  // Depende de `permissions.canReadMargin`, así que no puede ir en el mismo
-  // Promise.all — `getVehicleMargin` ya corta antes de llamar al RPC cuando es
-  // falso, así que esto no le agrega una llamada de red a un asesor.
-  const margin = await getVehicleMargin(id, permissions.canReadMargin)
+  // Las dos dependen de un flag de `permissions`, así que no pueden ir en el
+  // Promise.all de arriba. `getVehicleMargin` ya corta antes de llamar al RPC
+  // cuando `canReadMargin` es falso; `getVehicleTransportCard` sólo pide las
+  // opciones de naviera (su propia RPC, gateada igual) cuando `canWriteTransport`
+  // es verdad — ninguna de las dos le agrega una llamada de red a un asesor
+  // de sólo lectura.
+  const [margin, transportCard] = await Promise.all([
+    getVehicleMargin(id, permissions.canReadMargin),
+    getVehicleTransportCard(id, permissions.canWriteTransport),
+  ])
 
   const subtitle = [
     vehicle.year != null ? String(vehicle.year) : null,
@@ -176,6 +184,12 @@ export default async function VehicleLogisticsPage({
         onAddExpense={addVehicleExpense.bind(null, id)}
         onUpdateExpense={updateVehicleExpense.bind(null, id)}
         onDeleteExpense={deleteVehicleExpense.bind(null, id)}
+        transport={transportCard.transport}
+        ports={transportCard.ports}
+        carrier={transportCard.carrier}
+        carrierOptions={transportCard.carrierOptions}
+        canWriteTransport={permissions.canWriteTransport}
+        onSaveTransport={upsertVehicleTransport.bind(null, id)}
       />
     </section>
   )

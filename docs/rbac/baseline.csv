@@ -2052,6 +2052,7 @@ storage_objects,anon,bucket:web-testimonials,delete,ok,0,1,-,rls=deny
 has_permission,owner,logistics.document.write,call,ok,true,-,-,facade_key
 has_permission,owner,logistics.expense.write,call,ok,true,-,-,facade_key
 has_permission,owner,logistics.shipment.write,call,ok,true,-,-,facade_key
+has_permission,owner,logistics.transport.write,call,ok,true,-,-,facade_key
 has_permission,owner,logistics.customs.write,call,ok,true,-,-,facade_key
 has_permission,owner,logistics.catalog.write,call,ok,true,-,-,facade_key
 has_permission,owner,logistics.margin.read,call,ok,true,-,-,facade_key
@@ -2064,6 +2065,7 @@ has_permission,owner,rbac.smoke.nonexistent.key,call,ok,false,-,-,control_key_ex
 has_permission,admin,logistics.document.write,call,ok,true,-,-,facade_key
 has_permission,admin,logistics.expense.write,call,ok,true,-,-,facade_key
 has_permission,admin,logistics.shipment.write,call,ok,true,-,-,facade_key
+has_permission,admin,logistics.transport.write,call,ok,true,-,-,facade_key
 has_permission,admin,logistics.customs.write,call,ok,true,-,-,facade_key
 has_permission,admin,logistics.catalog.write,call,ok,true,-,-,facade_key
 has_permission,admin,logistics.margin.read,call,ok,true,-,-,facade_key
@@ -2076,6 +2078,7 @@ has_permission,admin,rbac.smoke.nonexistent.key,call,ok,false,-,-,control_key_ex
 has_permission,advisor,logistics.document.write,call,ok,false,-,-,facade_key
 has_permission,advisor,logistics.expense.write,call,ok,false,-,-,facade_key
 has_permission,advisor,logistics.shipment.write,call,ok,false,-,-,facade_key
+has_permission,advisor,logistics.transport.write,call,ok,false,-,-,facade_key
 has_permission,advisor,logistics.customs.write,call,ok,false,-,-,facade_key
 has_permission,advisor,logistics.catalog.write,call,ok,false,-,-,facade_key
 has_permission,advisor,logistics.margin.read,call,ok,false,-,-,facade_key
@@ -2088,6 +2091,7 @@ has_permission,advisor,rbac.smoke.nonexistent.key,call,ok,false,-,-,control_key_
 has_permission,advisor_blocked,logistics.document.write,call,ok,false,-,-,facade_key
 has_permission,advisor_blocked,logistics.expense.write,call,ok,false,-,-,facade_key
 has_permission,advisor_blocked,logistics.shipment.write,call,ok,false,-,-,facade_key
+has_permission,advisor_blocked,logistics.transport.write,call,ok,false,-,-,facade_key
 has_permission,advisor_blocked,logistics.customs.write,call,ok,false,-,-,facade_key
 has_permission,advisor_blocked,logistics.catalog.write,call,ok,false,-,-,facade_key
 has_permission,advisor_blocked,logistics.margin.read,call,ok,false,-,-,facade_key
@@ -2100,6 +2104,7 @@ has_permission,advisor_blocked,rbac.smoke.nonexistent.key,call,ok,false,-,-,cont
 has_permission,anon,logistics.document.write,call,error,null,-,42501,facade_key
 has_permission,anon,logistics.expense.write,call,error,null,-,42501,facade_key
 has_permission,anon,logistics.shipment.write,call,error,null,-,42501,facade_key
+has_permission,anon,logistics.transport.write,call,error,null,-,42501,facade_key
 has_permission,anon,logistics.customs.write,call,error,null,-,42501,facade_key
 has_permission,anon,logistics.catalog.write,call,error,null,-,42501,facade_key
 has_permission,anon,logistics.margin.read,call,error,null,-,42501,facade_key
@@ -2137,6 +2142,8 @@ anon_rpc,anon,rbac_delete_role,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,rbac_set_role_permissions,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,rbac_grant_role,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,rbac_revoke_role,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,vehicle_transport_contact_name,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,vehicle_transport_contact_options,call,no_grant,-,-,42501,expect_no_grant
 internal_rpc,authenticated,get_owner_id,execute_priv,revoked,-,-,-,ayudante de fan-out de notificaciones
 internal_rpc,authenticated,notify_auction_ended,execute_priv,revoked,-,-,-,fan-out de notificaciones
 internal_rpc,authenticated,notify_auctions_ending_soon,execute_priv,revoked,-,-,-,trabajo de pg_cron

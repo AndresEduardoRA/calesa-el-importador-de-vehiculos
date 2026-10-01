@@ -471,15 +471,16 @@ begin
         (1,'logistics.document.write'),
         (2,'logistics.expense.write'),
         (3,'logistics.shipment.write'),
-        (4,'logistics.customs.write'),
-        (5,'logistics.catalog.write'),
-        (6,'logistics.margin.read'),
-        (7,'logistics.state_config.write'),
-        (8,'logistics.read.all'),
-        (9,'rbac.role.read'),
-        (10,'rbac.role.write'),
-        (11,'rbac.user_role.write'),
-        (12,'rbac.smoke.nonexistent.key')
+        (4,'logistics.transport.write'),
+        (5,'logistics.customs.write'),
+        (6,'logistics.catalog.write'),
+        (7,'logistics.margin.read'),
+        (8,'logistics.state_config.write'),
+        (9,'logistics.read.all'),
+        (10,'rbac.role.read'),
+        (11,'rbac.role.write'),
+        (12,'rbac.user_role.write'),
+        (13,'rbac.smoke.nonexistent.key')
       ) v(ord, key) order by v.ord
     loop
       v_res   := null;
@@ -501,8 +502,13 @@ begin
         a.label, k.key, v_out,
         coalesce(v_res::text, 'null'),
         coalesce(v_state, '-'),
-        case when k.ord = 12 then 'control_key_expect_false'
-             when k.ord >= 9 then 'rbac_key'
+        -- Por el TEXTO de la clave, no por `k.ord`: el ord es sólo el orden del
+        -- bucle (ver el comentario de la sección anon_rpc) y una clave nueva
+        -- insertada en el medio de la lista desalinearía un corte por posición
+        -- sin que nada lo avisara — ya pasó una vez al sumar
+        -- logistics.transport.write.
+        case when k.key = 'rbac.smoke.nonexistent.key' then 'control_key_expect_false'
+             when k.key like 'rbac.%' then 'rbac_key'
              else 'facade_key' end;
     end loop;
   end loop;
@@ -608,7 +614,12 @@ begin
       (25,'rbac_delete_role',            format('select public.rbac_delete_role(%L::uuid)::text', v_role),                                     'expect_no_grant'),
       (26,'rbac_set_role_permissions',   format('select public.rbac_set_role_permissions(%L::uuid, array[]::text[])::text', v_role),           'expect_no_grant'),
       (27,'rbac_grant_role',             format('select public.rbac_grant_role(%L::uuid, %L::uuid)::text', v_adv, v_role),                     'expect_no_grant'),
-      (28,'rbac_revoke_role',            format('select public.rbac_revoke_role(%L::uuid, %L::uuid)::text', v_own, v_role),                    'expect_no_grant')
+      (28,'rbac_revoke_role',            format('select public.rbac_revoke_role(%L::uuid, %L::uuid)::text', v_own, v_role),                    'expect_no_grant'),
+      -- Las dos RPC de A4 (docs/repuestos-y-flujos.md §3.4/§12): mismo motivo
+      -- que can_access_vehicle_logistics (ord 18) — sin esta sonda nadie
+      -- notaría si alguna naciera sin su REVOKE a anon.
+      (29,'vehicle_transport_contact_name',   format('select public.vehicle_transport_contact_name(%L::uuid)::text', v_vehicle),                'expect_no_grant'),
+      (30,'vehicle_transport_contact_options',format('select public.vehicle_transport_contact_options(''naviera'')::text'),                     'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;

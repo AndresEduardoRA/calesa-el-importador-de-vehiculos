@@ -221,12 +221,14 @@ en cada una. La query solo cuenta encargados y gastos; `Dónde aparece` muestra
   mano en `como-se-usa-tab.tsx` — no hay una fuente única que lo derive.
 - **`getContactOptionsByPurpose` asume acceso admin/owner**: lee
   `contact_categories`/`contact_companies` directo con el cliente de
-  servidor normal, válido mientras el único consumidor esté detrás de
-  `requireRole('admin','owner')`. Si un consumidor futuro (A4, tarjeta
-  «Transporte» en `/vehiculos/usa/[id]`, abierta a cualquier perfil
-  autenticado) necesita estas opciones desde una pantalla que un asesor sí
-  alcanza, esa query no sirve tal cual por la RLS de ambas tablas (admin/
-  owner por rol) — hace falta una RPC `SECURITY DEFINER` propia, mismo
-  motivo que ya llevó a `parts_contact_options` en el diseño de repuestos
-  (§3.4). La función **pura** (`resolveContactOptionsByPurpose`) no cambia
-  en ese caso: la seguiría llamando la RPC en vez de la query de TypeScript.
+  servidor normal, válido sólo donde el consumidor esté detrás de
+  `requireRole('admin','owner')`. A4 (tarjeta «Transporte» en
+  `/vehiculos/usa/[id]`, abierta a cualquier perfil autenticado) necesitó
+  exactamente esto y resolvió el gap con una RPC `SECURITY DEFINER` propia,
+  `vehicle_transport_contact_options` (`supabase/migrations/20261001140000_vehicle_transport_contact_rpcs.sql`),
+  en vez de tocar esta query: replica en SQL la MISMA regla que
+  `resolveContactOptionsByPurpose` (categoría activa con el propósito →
+  sus compartidas; si no, todas las compartidas), gateada por
+  `logistics.transport.write` en vez de un rol. Si un consumidor nuevo
+  necesita esto para OTRO propósito desde una pantalla no admin/owner, el
+  patrón a copiar es ese, no esta función.

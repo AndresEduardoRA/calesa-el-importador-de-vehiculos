@@ -257,6 +257,7 @@ el baseline que no esté explicado en esta tabla es una regresión.**
 | 2026-08-06 | `20260806270000` + `20260806280000` + `20260806290000` + `20260806300000`                                                                                                  |     27 | **Dominancia sobre el rol actual + 3 endurecimientos.** 0 nuevas, 13 modificadas, 1 eliminada. Detalle abajo.                           |
 | 2026-09-18 | [`20260918130000`](../../supabase/migrations/20260918130000_papelera_lectores_hijos.sql) (papelera, etapa 3b) + deriva acumulada desde el 2026-08-06                       |   2361 | **3b: 1 fila modificada** (`policies_public` 238 → 248). **Deriva vieja**: 1080 nuevas, 1240 modificadas, 40 eliminadas. Detalle abajo. |
 | 2026-10-01 | [`20261001130000`](../../supabase/migrations/20261001130000_vehicle_transport.sql) (A3 de `docs/repuestos-y-flujos.md`)                                                    |     21 | **Tabla + permiso nuevos.** 21 líneas nuevas, 0 modificadas, 0 eliminadas. Detalle abajo.                                               |
+| 2026-10-01 | [`20261001140000`](../../supabase/migrations/20261001140000_vehicle_transport_contact_rpcs.sql) (A4 de `docs/repuestos-y-flujos.md`)                                       |      7 | **Dos RPC nuevas.** 7 líneas nuevas, 0 modificadas, 0 eliminadas. Detalle abajo.                                                        |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -2712,6 +2713,40 @@ no tiene ningún gate en TypeScript que comparar contra (no hay pantalla: la
 tarjeta «Transporte» es A4), así que no hay una fila nueva que pudiera
 divergir. El FAIL/MISMATCH preexistente de esa sección (ver «Asserts que hoy
 fallan») es el mismo de antes, sin relación con este paso.
+
+### 2026-10-01 · `20261001140000` — RPC de contactos para la tarjeta «Transporte» (A4 de `docs/repuestos-y-flujos.md`)
+
+**7 líneas nuevas, 0 modificadas, 0 eliminadas.** Dos RPC `SECURITY DEFINER`
+nuevas, ninguna policy ni tabla — `baseline-policies.sql` sale idéntico.
+
+| Línea                                                                | Antes → después          | Por qué                                                                                                                                                                                  |
+| -------------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `has_permission,{owner,admin},logistics.transport.write`             | — → 2 filas `true`       | Ya tenían la clave desde A3 (backfill por `shipment.write`); se suma al barrido genérico de `has_permission()` para que quede en la red, igual que el resto de las claves `logistics.*`. |
+| `has_permission,{advisor,advisor_blocked},logistics.transport.write` | — → 2 filas `false`      | Ídem, sin la clave.                                                                                                                                                                      |
+| `has_permission,anon,logistics.transport.write`                      | — → 1 fila `error 42501` | `assert_authenticated()` la frena antes de evaluar, como el resto de las claves `logistics.*` para `anon`.                                                                               |
+| `anon_rpc,anon,vehicle_transport_contact_name`                       | — → `no_grant`           | El `REVOKE … FROM anon` de la migración, medido — mismo motivo que `can_access_vehicle_logistics` (fila 18 de la sonda).                                                                 |
+| `anon_rpc,anon,vehicle_transport_contact_options`                    | — → `no_grant`           | Ídem.                                                                                                                                                                                    |
+
+**Efecto colateral, en el propio script, no en el baseline**: al insertar
+`logistics.transport.write` en el medio de la lista de claves de la sección
+`has_permission` (ord 4), el corte `case when k.ord = 12 then … when k.ord >=
+9 then …` que etiqueta cada fila como `facade_key`/`rbac_key`/
+`control_key_expect_false` **por posición** se desalineó — tres filas
+(`logistics.read.all`, `rbac.user_role.write`, `rbac.smoke.nonexistent.key`)
+salieron con la etiqueta de su vecina. Se arregló cortando por el TEXTO de
+la clave (`k.key like 'rbac.%'` / `= 'rbac.smoke.nonexistent.key'`) en vez
+de `k.ord`, así que una clave nueva insertada en el medio no puede volver a
+desalinearlo. `baseline.csv` no quedó con esas 3 filas corridas: el fix se
+hizo ANTES de regenerar el baseline committeado.
+
+**Lo que deliberadamente NO cambió**: los tres lugares de `role_gate_drift`
+(`canConfigStates` contra `logistics.state_config.write`, por su historia de
+divergencia real documentada arriba) no ganaron una fila para
+`canWriteTransport`/`logistics.transport.write` — esa instrumentación es
+específica de la Fase 9 de ese bug viejo, no un mecanismo genérico por
+clave; `logistics.transport.write` es una clave «plana» más, como
+`logistics.document.write` o `logistics.shipment.write`, que tampoco la
+tienen.
 
 ## Asserts que hoy fallan (y por qué siguen ahí)
 

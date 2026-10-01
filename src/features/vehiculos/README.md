@@ -353,9 +353,17 @@ normal) — sin eso, ambos casos se ven idénticos.
   `customs_declaration_vehicles`/`vehicle_transport`, bucket privado de
   Storage `vehicle-files` — no tiene dueño de feature: ambas lo consumen por
   igual. `vehicle_transport` (naviera, puertos, contenedor, booking, fechas;
-  1:1 con `vehicles`) se gatea con la clave nueva
-  `logistics.transport.write` (docs/repuestos-y-flujos.md §3.1, A3): tabla y
-  RLS existen, pero todavía sin tarjeta en la ficha (A4).
+  1:1 con `vehicles`) se gatea con la clave
+  `logistics.transport.write` (docs/repuestos-y-flujos.md §3.1, A3). Su
+  tarjeta (A4, §10.3) vive en `logistica` —
+  `VehicleTransportCard`/`VehicleTransportCardBody`
+  (`@/features/logistica/components`) — y acá sólo se monta: en
+  `/vehiculos/usa/[id]` dentro de un `AccordionSection` «Transporte» junto a
+  «Logística», visible para cualquier rol (lo mismo que su vecina); editable
+  sólo con `logistics.transport.write`. Las dos RPC `SECURITY DEFINER` que
+  resuelven el nombre/las opciones de naviera sin que `contact_companies`
+  (RLS admin/owner) se lo impida a un asesor están documentadas en el README
+  de `logistica`.
 
 ## Visibilidad para el cliente (`is_client_visible`)
 
