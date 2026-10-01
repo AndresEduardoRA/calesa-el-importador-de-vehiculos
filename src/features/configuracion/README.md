@@ -290,6 +290,15 @@ documentos borrados y los de vehículos en papelera,
 histórico necesario para que el botón «Eliminar» anticipe la misma regla que
 la mutación vuelve a validar.
 
+**`vehicle_state_requirements` admite requisitos de dato desde A5a**
+(`docs/repuestos-y-flujos.md` §2, §12): una fila puede ser `kind = 'document'`
+(la de siempre) o `kind = 'field'` (un dato como naviera/puerto/contenedor en
+vez de un archivo, catálogo en `_vehicle_state_requirement_fields()`). El
+inspector de hoy (`flow-model.ts`, `flujos.ts`) solo sabe mostrar documentos:
+filtra `document_type_id is not null` al leer y al contar
+(`sinRequisito`/`soloAvisan`), así que una fila de dato insertada a mano no
+aparece ni cambia esos números — la UI para crearlas es A6.
+
 **`/configuracion/roles`** hace lo suyo con `getEffectivePermissions()`
 (`rbac.role.read`), llama `getRolesAdminData()` y baja las cuatro actions de
 `actions/role-actions.ts` por props a `RolesAdmin`. Cada action llama a su

@@ -116,7 +116,13 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
 
   const vms: FlowStateVM[] = states.map((state) => {
     const reqs = requirements
-      .filter((r) => r.state_id === state.id)
+      // document_type_id != null deja afuera los requisitos `kind = 'field'`
+      // (A5a, docs/repuestos-y-flujos.md §2.6): el inspector de hoy solo sabe
+      // mostrar documentos, la UI para datos es A6.
+      .filter(
+        (r): r is typeof r & { document_type_id: string } =>
+          r.state_id === state.id && r.document_type_id != null,
+      )
       .map((r) => ({
         id: r.id,
         documentTypeId: r.document_type_id,
@@ -420,6 +426,11 @@ export function buildDocumentTypeCatalog(
   const phaseCounts = new Map<string, number>()
   const blockingCounts = new Map<string, number>()
   for (const r of requirements) {
+    // Un requisito `kind = 'field'` (A5a) no tiene document_type_id: no suma
+    // al catálogo de documentos.
+    if (r.document_type_id == null) {
+      continue
+    }
     phaseCounts.set(
       r.document_type_id,
       (phaseCounts.get(r.document_type_id) ?? 0) + 1,

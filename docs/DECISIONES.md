@@ -5859,3 +5859,78 @@ clave la tarjeta es de sólo lectura; el estado vacío ofrece «Completar
 transporte» sólo a quien puede escribir; el selector de naviera sin
 categoría marcada muestra el aviso de §3.3; una fecha de llegada anterior a
 la de salida se rechaza con el mensaje.
+
+## 2026-10-01 — A5a de repuestos-y-flujos: `vehicle_state_requirements` admite requisitos de dato
+
+**Problema**: `docs/repuestos-y-flujos.md` (§2, §12) necesita que un
+requisito de fase pueda pedir un dato cargado (naviera, puerto, contenedor…)
+y no solo un documento aprobado, sin romper nada de lo que hoy lee la tabla
+mientras la evaluación real (A5b) y la UI para crearlos (A6) todavía no
+existen.
+
+- **Columnas nuevas** (`kind text not null default 'document'`, `field_key`,
+  `min_files`, `max_files`, `allowed_mime_types`) + `document_type_id` pasa a
+  nullable, con CHECKs de equivalencia (`(kind = 'document') = (document_type_id
+is not null)`, análogo para `field_key`). Las filas existentes quedan
+  `document` por el `DEFAULT`, sin `UPDATE`.
+- **Trigger, no CHECK, para validar `field_key`**: una función `IMMUTABLE`
+  referenciada desde un CHECK no se re-evalúa fila por fila cuando cambia el
+  catálogo de claves válidas; un trigger `BEFORE INSERT OR UPDATE` sí. La
+  política de escritura de la tabla es `FOR ALL`, así que el trigger —no
+  `add_state_requirement`— es la única puerta que de verdad no se puede
+  saltear. `_vehicle_state_requirement_fields()` (catálogo de 9 claves con
+  etiqueta, §2.3) es deliberadamente **distinta** de `_vehicle_field_is_set()`
+  (el evaluador real, que es A5b): ésta solo responde «¿existe y cómo se
+  llama?», no «¿está cargado?».
+- **De los "4 lectores SQL" que el diseño marcaba como riesgo (§2.6), solo 2
+  necesitaban tocarse.** `logistics_chain_summary` y
+  `logistics_document_coverage` arman su CTE `reqs` con un `select
+r.document_type_id` crudo, sin join a `document_types` — una fila `field`
+  se contaba como documento esperado que nunca se aprueba, y en `blocked`
+  dejaba el vehículo bloqueado para siempre (`not exists` contra
+  `vehicle_documents` nunca matchea `document_type_id = NULL`). Se les agregó
+  `and r.document_type_id is not null`. `logistics_inbox_facts` y
+  `logistics_document_task_facts` **no se tocaron**: verificado leyendo su
+  cuerpo, su CTE `missing` ya hace `join document_types dt on dt.id =
+r.document_type_id` (INNER JOIN), así que una fila `field`
+  (`document_type_id NULL`) queda afuera por construcción, sin necesidad de
+  ningún cambio. Confirmado en local insertando una fila `field` bloqueante a
+  mano: los cuatro lectores dieron los mismos números con y sin ella.
+- **Auditoría**: `set_state_requirement_blocking` (`20260907150000`, líneas
+  260/263) armaba `v_doc_name || ' → ' || v_state_name` sin `coalesce` — con
+  una fila `field` (`document_type_id NULL`) el nombre auditado salía `NULL`.
+  Se la corrigió para resolver el nombre contra el catálogo de campos cuando
+  `kind = 'field'` y `document_types` cuando no, con `coalesce` de cierre.
+  `remove_state_requirement` ya tenía un `coalesce(v_doc_name, '?')`, pero su
+  fallback era un `'?'` genérico — se le aplicó la misma resolución por
+  catálogo para que audite un nombre legible (`"Naviera → <fase>"`), no un
+  placeholder. `add_state_requirement` no se tocó: su propio `select ...
+where id = p_document_type_id; if not found then raise` sigue exigiendo un
+  `document_type_id` válido, así que no puede crear una fila `field` hoy — su
+  propia falta de `coalesce` es inofensiva y queda para cuando A6 le cambie
+  la firma.
+- **TypeScript**: los 8 archivos de §2.6 que consultan la tabla ganaron
+  `.eq('kind', 'document')` (o el filtro equivalente) más una guarda
+  `!= null` donde el resultado alimenta una estructura que exige
+  `document_type_id` no nulo — mismo patrón `!= null` que ya permite
+  `eqeqeq` en este repo. Los dos "modelos" que tipan su parámetro como
+  `VehicleStateRequirement[]` completo (`configuracion/lib/flow-model.ts`,
+  `logistica/lib/flow-explainer-model.ts`) ganaron el mismo filtro puertas
+  adentro, porque Supabase-js no angosta el tipo TS a partir de un `.eq()` de
+  la query — sus llamantes podían filtrar en SQL, pero el tipo del parámetro
+  seguía viendo `string | null` igual. `logistica/lib/state-transition.ts` y
+  `logistica/lib/document-progress.ts` no se tocaron: tienen su propio tipo
+  local, no importan el tipo generado.
+- **Un test existente se tocó, con autorización explícita**: la fixture
+  `makeRequirement()` de `configuracion/lib/flow-model.test.ts` devuelve un
+  literal tipado como `VehicleStateRequirement` completo; las columnas nuevas
+  son parte del `Row` generado y TS exige declararlas. Se agregaron con los
+  valores que reproducen el comportamiento de siempre
+  (`kind: 'document', field_key: null, min_files: 1, max_files: null,
+allowed_mime_types: null`); ninguna aserción cambió.
+
+Verificado en local (`db reset` limpio, `pnpm gen:types`/`typecheck`/`lint`/
+`build`/`test` en verde, `gen:sql-snapshot` regenerado, `rbac-smoke --check`
+sin diferencias — la sección `state_transition` quedó idéntica porque
+`change_vehicle_state()` no se tocó: su `join document_types` ya excluye una
+fila `field` del cálculo de documentos faltantes, sin evaluarla todavía).

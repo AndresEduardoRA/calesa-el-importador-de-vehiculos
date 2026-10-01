@@ -285,7 +285,8 @@ export async function getLogisticsVehiclesList(
     [
       supabase
         .from('vehicle_state_requirements')
-        .select('state_id, document_type_id'),
+        .select('state_id, document_type_id')
+        .eq('kind', 'document'),
       supabase
         .from('vehicle_documents')
         .select('vehicle_id, document_type_id')
@@ -364,7 +365,12 @@ export async function getLogisticsVehiclesList(
       ? (advisorByLead.get(r.current_lead_id) ?? null)
       : null,
     docsProgress: computeDocumentProgress({
-      requirements: requirementsRaw ?? [],
+      // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
+      // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
+      requirements: (requirementsRaw ?? []).filter(
+        (req): req is typeof req & { document_type_id: string } =>
+          req.document_type_id != null,
+      ),
       approvedTypeIds: approvedByVehicle.get(r.id) ?? new Set<string>(),
       stateSortOrder,
       currentSortOrder: stateSortOrder.get(r.current_state_id) ?? null,

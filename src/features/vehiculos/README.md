@@ -243,6 +243,13 @@ esos destinos con candado + tooltip — mismo patrón `disabledReason` de `XCell
 en `cotizaciones`. El rechazo de `change_vehicle_state()` sigue siendo la
 fuente de verdad si de todos modos se intenta.
 
+Desde A5a (`docs/repuestos-y-flujos.md` §2, §12) `vehicle_state_requirements`
+admite filas `kind = 'field'` (un dato cargado) además de las `kind =
+'document'` de siempre, con `document_type_id` ahora nullable.
+`getVehicleLogisticsData`/`vehicle-logistics-reference.ts` filtran `kind =
+'document'` al leer: una fila de dato no entra a `missingRequirementsByState`
+ni al checklist — `change_vehicle_state()` todavía no la evalúa (A5b).
+
 **Permisos**: `getLogisticsPermissions()` (movida a
 `@/features/logistica/queries/logistics-permissions` — es la pieza
 compartida entre esta ficha y el tablero de operaciones, ver README de

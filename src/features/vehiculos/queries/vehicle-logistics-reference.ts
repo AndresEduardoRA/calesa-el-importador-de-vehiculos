@@ -56,7 +56,8 @@ export async function getVehicleLogisticsReference(
     supabase
       .from('vehicle_state_requirements')
       .select('state_id, document_type_id, document_type:document_types(name)')
-      .eq('is_blocking', true),
+      .eq('is_blocking', true)
+      .eq('kind', 'document'),
   ])
 
   const docs = documents ?? []
@@ -67,7 +68,12 @@ export async function getVehicleLogisticsReference(
 
   const missingRequirementsByState: Record<string, string[]> = {}
   for (const req of requirements ?? []) {
-    if (approvedTypeIds.has(req.document_type_id)) {
+    // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
+    // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
+    if (
+      req.document_type_id == null ||
+      approvedTypeIds.has(req.document_type_id)
+    ) {
       continue
     }
     const docType = Array.isArray(req.document_type)

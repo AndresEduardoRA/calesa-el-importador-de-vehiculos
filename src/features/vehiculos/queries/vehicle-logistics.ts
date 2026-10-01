@@ -142,7 +142,8 @@ export async function getVehicleLogisticsData(
       .from('vehicle_state_requirements')
       .select(
         'state_id, document_type_id, is_blocking, document_type:document_types(name)',
-      ),
+      )
+      .eq('kind', 'document'),
   ])
 
   const docsRaw = documents ?? []
@@ -192,7 +193,13 @@ export async function getVehicleLogisticsData(
   // — un requisito no bloqueante nunca debe leerse como motivo de bloqueo real.
   const missingRequirementsByState: Record<string, string[]> = {}
   for (const req of requirements ?? []) {
-    if (!req.is_blocking || approvedTypeIds.has(req.document_type_id)) {
+    // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
+    // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
+    if (
+      req.document_type_id == null ||
+      !req.is_blocking ||
+      approvedTypeIds.has(req.document_type_id)
+    ) {
       continue
     }
     const docType = Array.isArray(req.document_type)
@@ -209,6 +216,11 @@ export async function getVehicleLogisticsData(
   // `documents`.
   const requirementsByState: Record<string, VehicleDocumentRequirement[]> = {}
   for (const req of requirements ?? []) {
+    // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
+    // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
+    if (req.document_type_id == null) {
+      continue
+    }
     const docType = Array.isArray(req.document_type)
       ? req.document_type[0]
       : req.document_type

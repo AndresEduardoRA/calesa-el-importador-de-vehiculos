@@ -155,6 +155,12 @@ Lo que comparte con owner vive en `OperationsPanel`, no en línea en la vista.
   severidad). La antigüedad **no** tiene ventana temporal: un vehículo trabado
   hace 90 días sigue siendo relevante.
 
+  Desde A5a (`docs/repuestos-y-flujos.md` §2, §12) `vehicle_state_requirements`
+  admite filas `kind = 'field'` (dato) con `document_type_id` nullable; la
+  query de acá filtra `kind = 'document'` al armar `requirementsByState`, así
+  que una fila de dato no entra a `computeTransitionBlock()` ni enciende
+  `blocked` todavía — `change_vehicle_state()` no la evalúa hasta A5b.
+
 - **`queries/admin-queue-notifications.ts`** — notificaciones **operativas**
   (`vehicle_stalled`, `expense_over_budget`, `auction_ending_soon`) **sin leer**
   del admin actual:

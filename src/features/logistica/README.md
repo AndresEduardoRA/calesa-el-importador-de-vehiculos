@@ -274,6 +274,22 @@ admin/owner) y `app_settings.logistics_stale_days_default`. Los cuatro
 `StatTile` de arriba (Bandeja/cadena) no cuestan nada aparte: son `badges`,
 que el layout ya pide en cada página para la sidebar.
 
+**`vehicle_state_requirements` admite requisitos de dato desde A5a**
+(`docs/repuestos-y-flujos.md` §2, §12). Una fila puede ser `kind = 'document'`
+(la de siempre, `document_type_id` manda) o `kind = 'field'` (un dato cargado
+en vez de un archivo, `field_key` manda — catálogo en
+`_vehicle_state_requirement_fields()`). Todo lector de hoy filtra
+`document_type_id is not null`/`kind = 'document'` donde cuenta documentos
+(`transition-context.ts`, `bulk-transition.ts`, `logistics-vehicles-list.ts`,
+`flow-explainer.client.ts` → `flow-explainer-model.ts`), así que una fila de
+dato no bloquea ni cambia ningún número todavía: `change_vehicle_state()` no
+la evalúa (eso es A5b). `logistics_inbox_facts()` y
+`logistics_document_task_facts()` no necesitaron tocarse: su `join
+document_types` ya deja afuera una fila sin `document_type_id` por
+construcción. `logistics_chain_summary()` y `logistics_document_coverage()` sí
+ganaron el filtro explícito, porque su `reqs`/`blocked` no pasaban por ese
+join.
+
 **Todo lo que nombra una fase sale de la fila, nunca de un string fijo.**
 `lib/flow-explainer-model.ts` (`buildFlowExplainerModel`, puro) agrupa el
 catálogo en los mismos 4 tramos que el documento — antes de la cadena, la

@@ -130,7 +130,13 @@ export function buildFlowExplainerModel({
 
   for (const state of states) {
     const reqs = requirements
-      .filter((r) => r.state_id === state.id)
+      // document_type_id != null deja afuera los requisitos `kind = 'field'`
+      // (A5a, docs/repuestos-y-flujos.md §2.6): el explicador de hoy solo
+      // sabe mostrar documentos, la UI para datos es A6.
+      .filter(
+        (r): r is typeof r & { document_type_id: string } =>
+          r.state_id === state.id && r.document_type_id != null,
+      )
       .map((r) => ({
         id: r.id,
         documentTypeName: docNameById.get(r.document_type_id) ?? '—',

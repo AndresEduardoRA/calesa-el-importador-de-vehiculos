@@ -5546,29 +5546,44 @@ export type Database = {
       }
       vehicle_state_requirements: {
         Row: {
+          allowed_mime_types: string[] | null
           created_at: string
           created_by: string | null
-          document_type_id: string
+          document_type_id: string | null
+          field_key: string | null
           id: string
           is_blocking: boolean
+          kind: string
+          max_files: number | null
+          min_files: number
           notes: string | null
           state_id: string
         }
         Insert: {
+          allowed_mime_types?: string[] | null
           created_at?: string
           created_by?: string | null
-          document_type_id: string
+          document_type_id?: string | null
+          field_key?: string | null
           id?: string
           is_blocking?: boolean
+          kind?: string
+          max_files?: number | null
+          min_files?: number
           notes?: string | null
           state_id: string
         }
         Update: {
+          allowed_mime_types?: string[] | null
           created_at?: string
           created_by?: string | null
-          document_type_id?: string
+          document_type_id?: string | null
+          field_key?: string | null
           id?: string
           is_blocking?: boolean
+          kind?: string
+          max_files?: number | null
+          min_files?: number
           notes?: string | null
           state_id?: string
         }
@@ -7223,6 +7238,13 @@ export type Database = {
         Args: { p_roots: Json }
         Returns: {
           quote_id: string
+        }[]
+      }
+      _vehicle_state_requirement_fields: {
+        Args: never
+        Returns: {
+          field_key: string
+          label: string
         }[]
       }
       acquire_inactive_lead: { Args: { p_lead_id: string }; Returns: undefined }

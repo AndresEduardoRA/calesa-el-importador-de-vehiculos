@@ -88,6 +88,13 @@ function makeRequirement(
     notes: null,
     created_at: '2026-01-01T00:00:00Z',
     created_by: null,
+    // A5a (docs/repuestos-y-flujos.md §2.1): valores que reproducen el
+    // comportamiento de siempre para un requisito de documento.
+    kind: 'document',
+    field_key: null,
+    min_files: 1,
+    max_files: null,
+    allowed_mime_types: null,
   }
 }
 

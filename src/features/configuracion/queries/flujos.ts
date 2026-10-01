@@ -97,6 +97,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     supabase
       .from('vehicle_state_requirements')
       .select('*')
+      .eq('kind', 'document')
       .returns<VehicleStateRequirement[]>(),
     supabase
       .from('document_types')

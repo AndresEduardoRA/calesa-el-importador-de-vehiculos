@@ -150,7 +150,8 @@ export async function buildBulkTransitionPreview(
       .from('vehicle_state_requirements')
       .select('document_type_id, document_type:document_types(name)')
       .eq('state_id', toStateId)
-      .eq('is_blocking', true),
+      .eq('is_blocking', true)
+      .eq('kind', 'document'),
     supabase
       .from('vehicle_documents')
       .select('vehicle_id, document_type_id')
@@ -170,15 +171,22 @@ export async function buildBulkTransitionPreview(
     string,
     { document_type_id: string; name: string }[]
   >()
-  const reqList = (requirements ?? []).map((r) => {
-    const docType = Array.isArray(r.document_type)
-      ? r.document_type[0]
-      : r.document_type
-    return {
-      document_type_id: r.document_type_id,
-      name: docType?.name ?? 'Documento',
-    }
-  })
+  // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
+  // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
+  const reqList = (requirements ?? [])
+    .filter(
+      (r): r is typeof r & { document_type_id: string } =>
+        r.document_type_id != null,
+    )
+    .map((r) => {
+      const docType = Array.isArray(r.document_type)
+        ? r.document_type[0]
+        : r.document_type
+      return {
+        document_type_id: r.document_type_id,
+        name: docType?.name ?? 'Documento',
+      }
+    })
   if (reqList.length > 0) {
     requirementsByState.set(toStateId, reqList)
   }

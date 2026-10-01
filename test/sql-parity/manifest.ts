@@ -99,6 +99,18 @@ export const MANIFEST_FUNCTIONS = [
   // parts_contact_options/parts_contact_names (docs/repuestos-y-flujos.md §3.4).
   'vehicle_transport_contact_name',
   'vehicle_transport_contact_options',
+
+  // configuracion/lib/vehicle-state-requirement-kind.sql-parity.test.ts: A5a
+  // de docs/repuestos-y-flujos.md §2, §12 — vehicle_state_requirements admite
+  // requisitos `kind = 'field'`. El catálogo de campos válidos, el trigger que
+  // lo hace cumplir, y los dos lectores (de los 4 de §2.6) que de verdad
+  // necesitaban dejar afuera una fila sin document_type_id.
+  '_vehicle_state_requirement_fields',
+  'enforce_vehicle_state_requirement_shape',
+  'set_state_requirement_blocking',
+  'remove_state_requirement',
+  'logistics_chain_summary',
+  'logistics_document_coverage',
 ] as const
 
 /**
@@ -451,6 +463,8 @@ export const MANIFEST_TRIGGERS = [
   // (docs/papelera-vehiculos.md §6.4). Si este trigger desaparece, se puede
   // postear una ficha de vehículo vacía a mano.
   'trg_chat_messages_require_ficha_ref',
+  // configuracion/lib/vehicle-state-requirement-kind.sql-parity.test.ts (A5a)
+  'trg_vehicle_state_requirements_shape_guard',
 ] as const
 
 /**
@@ -484,6 +498,12 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   // de "Se usa como" (docs/repuestos-y-flujos.md §3.3, A2) tiene que ser
   // exactamente el mismo en el CHECK y en CONTACT_CATEGORY_PURPOSE_VALUES.
   'contact_categories_purpose_key_chk',
+  // configuracion/lib/vehicle-state-requirement-kind.sql-parity.test.ts (A5a,
+  // docs/repuestos-y-flujos.md §2.1): document_type_id no nulo ⇔ document,
+  // field_key no nulo ⇔ field — la única relajación de todo el diseño.
+  'vehicle_state_requirements_kind_check',
+  'vehicle_state_requirements_document_type_id_check',
+  'vehicle_state_requirements_field_key_check',
 ] as const
 
 /**

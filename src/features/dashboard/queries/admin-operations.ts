@@ -144,7 +144,8 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
           'state_id, document_type_id, document_type:document_types(name)',
         )
         .in('state_id', stateIds)
-        .eq('is_blocking', true),
+        .eq('is_blocking', true)
+        .eq('kind', 'document'),
     ])
 
   const staleDefault =
@@ -173,6 +174,11 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
     { document_type_id: string; name: string }[]
   >()
   for (const req of requirements ?? []) {
+    // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
+    // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
+    if (req.document_type_id == null) {
+      continue
+    }
     const docType = firstOf(req.document_type)
     const list = requirementsByState.get(req.state_id) ?? []
     list.push({

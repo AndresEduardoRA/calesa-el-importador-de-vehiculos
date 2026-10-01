@@ -71,6 +71,7 @@ export async function fetchFlowExplainerData(): Promise<FlowExplainerData> {
     supabase
       .from('vehicle_state_requirements')
       .select('*')
+      .eq('kind', 'document')
       .returns<VehicleStateRequirement[]>(),
     supabase.from('document_types').select('*').returns<DocumentType[]>(),
     supabase.rpc('logistics_chain_summary', { p_scoped: false }),
