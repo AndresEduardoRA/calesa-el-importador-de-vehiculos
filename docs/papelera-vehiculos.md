@@ -1157,6 +1157,17 @@ Notas de las etapas con trampa:
 - **3a y los triggers.** Van con los lectores, no con los escritores, porque la
   etapa 6 corre como migración (sin `auth.uid()`) y marca cotizaciones finales:
   sin §5 aplicado, aborta en la primera.
+- **`quotes_reject_trashed_anchor` (etapa 5) sólo rechaza un re-anclaje real,
+  no un touch.** El trigger original (`20260918140000`) comparaba solo `NEW`,
+  así que cualquier `UPDATE` que incluyera `vehicle_id`/`catalog_vehicle_id`/
+  `office_vehicle_id` en el `SET` —aunque no cambiara el valor— se rechazaba
+  igual que un re-anclaje real a un vehículo en la papelera (así dispara un
+  trigger `BEFORE UPDATE OF <cols>` en Postgres: por presencia en el `SET`,
+  no por cambio de valor). Eso rompía `updateQuote()` (incluye siempre
+  `vehicle_id`) para cualquier cotización viva cuyo ancla hubiera quedado en
+  la papelera, y de paso tumbaba `rbac-smoke --check`. Corregido en
+  `20261001110000` agregando `NEW.* IS DISTINCT FROM OLD.*` a cada chequeo —
+  ver `docs/DECISIONES.md`, 2026-10-01.
 - **3b es la única con cambio visible sin acción del usuario**, y es un
   arreglo, no una regresión — pero mueve números de meses cerrados. Por eso va
   separada y con la etapa 0 medida. **Medida el 2026-09-18: cero** hijos bajo

@@ -91,21 +91,23 @@ cotizaciones y leads** a `getEffectivePermissions()`. Mientras tanto ~20
 páginas siguen comparando `role` de la perspectiva directamente, y
 `getPerspective()` conserva su clampeo por eso mismo.
 
-## `rbac-smoke --check` está en rojo por algo ajeno a permisos — hallado 2026-10-01
+## `rbac-smoke --check` estaba en rojo por algo ajeno a permisos · **cerrado 2026-10-01**
 
-Encontrado haciendo A1 de `repuestos-y-flujos.md`: `./scripts/rbac-smoke.sh
---check` reporta un diff contra `docs/rbac/baseline.csv` en la sección
-`rls_sweep` — `UPDATE` de `public.quotes` por owner/admin/advisor pasa de
-`ok` a `blocked_other` con `P0001` (una de las 5 funciones con trigger sobre
-`quotes`, probablemente una que no es `enforce_final_quote_edit` —esa usa
-`42501`, no `P0001`— contra una fila del seed). Verificado con un `db reset`
-**sin** ninguna migración de A1 aplicada: el diff aparece igual, así que es
-deriva acumulada entre `20260918140000` y `20260922120000` (el baseline
-commiteado sigue siendo el del 2026-09-18), no algo que A1 haya tocado.
-Pendiente investigar cuál de los 5 triggers de `quotes` es y si el seed quedó
-desalineado con un `CHECK` nuevo o es un bug real de un UPDATE común. El
-baseline no se regeneró para no atribuirle esta deriva a un commit que no la
-causó.
+Encontrado haciendo A1 de `repuestos-y-flujos.md`, causa confirmada y
+corregida el mismo día (ver `docs/DECISIONES.md`, "`quotes_reject_trashed_anchor()`
+rechazaba un `UPDATE` que no cambiaba el ancla"). No era deriva de permisos:
+`trg_quotes_reject_trashed_anchor` (`20260918140000`, etapa 5 de la papelera)
+dispara por la sola presencia de `vehicle_id`/`catalog_vehicle_id`/
+`office_vehicle_id` en el `SET` de un `UPDATE`, sin mirar si el valor cambió
+— y la sonda genérica de `rbac-smoke.sql` elige justo `vehicle_id` como
+columna de prueba para `quotes`, contra dos filas del seed cuyo vehículo ya
+estaba en la papelera. Lo mismo exponía a `updateQuote()` en producto: editar
+cualquier campo de una cotización viva anclada a un vehículo trashed fallaba
+con el mismo `P0001` crudo. Fix en
+`20261001110000_quotes_reject_trashed_anchor_noop_update.sql`: la función
+sólo rechaza cuando el ancla cambia de verdad (`NEW.* IS DISTINCT FROM
+OLD.*`), preservando el bloqueo real de "crear o re-anclar" a un vehículo en
+la papelera. `rbac-smoke --check` quedó limpio sin tocar `docs/rbac/baseline.csv`.
 
 ## `dashboard` — intentos de duplicado de lead (`src/features/dashboard/README.md:384-402`)
 

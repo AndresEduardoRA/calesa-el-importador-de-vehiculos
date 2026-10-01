@@ -5584,3 +5584,57 @@ el 2026-09-18), ajena al catálogo de permisos y al guardián de roles. No se
 regenera el baseline en este paso para no mezclar esa deriva, sin
 investigar, con un cambio que no la causó — queda pendiente para quien la
 investigue.
+
+## 2026-10-01 — `quotes_reject_trashed_anchor()` rechazaba un `UPDATE` que no cambiaba el ancla
+
+Causa del diff de `rbac-smoke --check` anotado arriba. `trg_quotes_reject_trashed_anchor`
+(`BEFORE INSERT OR UPDATE OF vehicle_id, catalog_vehicle_id, office_vehicle_id`,
+`20260918140000_papelera_escritores.sql`, etapa 5 de la papelera) dispara por
+la sola **presencia** de esas columnas en el `SET` de un `UPDATE` — así
+funciona un trigger `OF <cols>` en Postgres, sin mirar si el valor cambió. La
+función no comparaba `NEW` contra `OLD`, así que cualquier `UPDATE` que
+incluyera `vehicle_id` en el `SET` —aunque fuera el mismo valor— se trataba
+igual que un re-anclaje real a un vehículo en la papelera.
+
+`scripts/rbac-smoke.sql` arma su sonda genérica de `UPDATE` por tabla eligiendo
+la primera columna no-PK por `attnum`; para `quotes` es `vehicle_id`, y corre
+`update quotes set vehicle_id = vehicle_id` sin `WHERE`. Dos cotizaciones del
+seed ya anclan (por construcción del seed, no por ninguna migración del rango
+investigado) a vehículos con `deleted_at` seteado, así que ese no-op disparaba
+el trigger para owner/admin (tocan toda la tabla por RLS) y para el asesor
+dueño de una de esas dos filas — `P0001`, sin relación con permisos.
+
+**No era solo un artefacto del smoke**: `updateQuote()`
+(`src/features/cotizaciones/usa/actions/quotes.ts`) arma su `UPDATE` incluyendo
+siempre `vehicle_id`, edite el usuario ese campo o no. Cualquier edición real
+(precio, notas, estado) de una cotización USA viva cuyo vehículo-ancla quedó
+en la papelera —por ejemplo tras una futura adopción del legado (etapa 6,
+`docs/papelera-vehiculos.md` §11), que el propio comentario de la función ya
+anticipaba como "historia real, no una acción nueva"— chocaba con el mismo
+`P0001` crudo, aunque el usuario no tocara el vehículo.
+
+El hallazgo que motivó el trigger (anotado el 2026-09-18, "Pendiente para la
+etapa 5") era específicamente sobre **crear** una cotización nueva con un
+enlace viejo (`?catalog_vehicle_id=`/`?office_vehicle_id=`) que seguía
+anclando a un vehículo en la papelera — el `INSERT` no lo comprobaba. El
+`COMMENT ON FUNCTION` original también dice "rechaza crear o **re-anclar**":
+nunca "tocar sin cambiar". La implementación había quedado más estricta que
+esa intención.
+
+**Fix** (`20261001110000_quotes_reject_trashed_anchor_noop_update.sql`):
+`CREATE OR REPLACE` de `quotes_reject_trashed_anchor()` agregando
+`(TG_OP = 'INSERT' OR NEW.<col> IS DISTINCT FROM OLD.<col>)` a cada uno de los
+tres chequeos, antes del `EXISTS` que mira `deleted_at`. En un `INSERT` no
+existe `OLD`, así que el guard arranca por `TG_OP = 'INSERT'` (siempre
+verdadero ahí) y preserva exactamente el bloqueo de alta que es el caso real
+documentado. El trigger no cambia — sigue disparando por la sola presencia de
+las columnas en el `SET`; lo que cambia es que, en un `UPDATE`, sólo rechaza
+si el valor realmente cambió. Verificado a mano (transacciones con
+`ROLLBACK`, como owner/admin/advisor): el no-op pasa; cambiar de verdad el
+ancla a un vehículo/modelo/unidad en la papelera sigue rechazado con el mismo
+mensaje; un `INSERT` anclado a un vehículo en la papelera sigue rechazado.
+`./scripts/rbac-smoke.sh --check` vuelve a salir limpio para `quotes` **sin
+regenerar `docs/rbac/baseline.csv`**: ese baseline es anterior a la migración
+que introdujo el bug (se regeneró por última vez en la etapa 3b,
+`20260918110000`), así que ya reflejaba el estado correcto que este fix
+restaura.

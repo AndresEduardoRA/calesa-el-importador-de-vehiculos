@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:96eb5102850504bc3e6377e7c000e10ecc771505be17038ff8237dc06d93638a",
+  "migrationsDigest": "sha256:45042c9b2cb77df5c78d773b385d3ea2d3ea64a4cc08bb2824ac2404c814242b",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -72,7 +72,8 @@
     "20260922100000_document_type_deleted_log_action.sql",
     "20260922110000_customize_vehicle_states_and_delete_document_types.sql",
     "20260922120000_document_type_reference_counts.sql",
-    "20261001100000_flows_module_and_protected_keys_guard.sql"
+    "20261001100000_flows_module_and_protected_keys_guard.sql",
+    "20261001110000_quotes_reject_trashed_anchor_noop_update.sql"
   ],
   "functions": {
     "_trash_purge_one": {
