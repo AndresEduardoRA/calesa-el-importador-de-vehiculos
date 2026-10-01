@@ -5638,3 +5638,64 @@ regenerar `docs/rbac/baseline.csv`**: ese baseline es anterior a la migración
 que introdujo el bug (se regeneró por última vez en la etapa 3b,
 `20260918110000`), así que ya reflejaba el estado correcto que este fix
 restaura.
+
+## 2026-10-01 — A2 de repuestos-y-flujos: «Se usa como» en categorías de contactos
+
+Paso A2 de `docs/repuestos-y-flujos.md` (§12, detalle en §3.3):
+`contact_categories` gana `purpose_key text null` con un CHECK (`naviera |
+taller | proveedor_repuestos | bodega_eeuu | courier`) y un `UNIQUE` llano —
+migración `20261001120000`, sólo estructura, cero `INSERT`/`UPDATE` de datos.
+Tres decisiones que el paso dejaba abiertas:
+
+**1. `UNIQUE` llano, no parcial — una categoría jubilada CONSERVA su
+propósito.** La alternativa (`UNIQUE (purpose_key) WHERE is_active`, o un
+trigger que lo limpie al desactivar) liberaría el propósito automáticamente
+al jubilar la categoría. Se descarta: desmarcar ya es una acción explícita y
+reversible («—» en el `<select>`), y que un simple toggle de `is_active`
+tuviera el efecto colateral de soltar un dato que vive en otra columna sería
+sorprendente — nadie lo pediría mirando el botón de activar/desactivar. La
+categoría jubilada sigue bloqueando el propósito para cualquier otra (el
+mensaje de conflicto la nombra, así que quien lo intente ve exactamente cuál
+hay que desmarcar primero). El **frontend**, en cambio, trata una categoría
+inactiva con propósito como "no marcada": `resolveContactOptionsByPurpose`
+(`contactos/lib/contact-category-purpose.ts`) sólo cuenta categorías con
+`is_active = true`, así que un selector que dependa de ese propósito cae al
+fallback de "todas las empresas compartidas" en vez de ofrecer las de una
+categoría que ya no se usa. La base protege el dato (nadie más puede tomar
+el propósito mientras la jubilada lo retenga); el frontend protege la UX (no
+ofrecer una fuente que ya no corresponde). Son reglas distintas a propósito,
+no una inconsistencia.
+
+**2. El control de «Se usa como» recibe un prop `canEdit`, hoy siempre
+`true`.** `/configuracion/contactos` está detrás de `requireRole('admin',
+'owner')` y la RLS de `contact_categories` es la misma policy `FOR ALL` para
+los dos roles — no existe hoy ningún visitante real que vea la pantalla sin
+poder editarla, así que el caso "sin permiso, solo lectura" no es alcanzable
+por ningún camino real. Se construye igual, como un prop explícito derivado
+del mismo chequeo de rol que ya hace la página
+(`profile.role === 'admin' || profile.role === 'owner'`, en vez de un
+booleano suelto), siguiendo el mismo patrón defensivo que
+`configuracion/lib/role-guards.ts` usa para el resto de la matriz de
+permisos: deja el componente listo para cuando una RBAC más granular (Fases
+4–7, diferidas) toque `contactos`, sin tener que tocar `CategoriasScreen` otra
+vez para agregarlo entonces.
+
+**3. El helper de selector es pura función + query, no una sola cosa.**
+`resolveContactOptionsByPurpose` (sin I/O) vive en `lib/`, con sus tests;
+`getContactOptionsByPurpose` (`queries/contact-options.ts`) sólo junta las
+tres tablas y la llama. La separación es a propósito: la query de hoy lee
+directo con el cliente de servidor, válido porque su único consumidor
+(A4, todavía no construido) estará, al menos por ahora, dentro de pantallas
+de admin/owner — pero si A4 termina necesitando estas opciones desde
+`/vehiculos/usa/[id]` (abierta a cualquier perfil autenticado, no solo
+admin/owner), la RLS de `contact_categories`/`contact_companies` (ambas:
+admin/owner por rol) se lo va a impedir, y hará falta una RPC `SECURITY
+DEFINER` — mismo motivo que ya llevó a `parts_contact_options` en el diseño
+de repuestos (§3.4). Separar la regla pura de la query de hoy significa que
+ese día se cambia quién llama a `resolveContactOptionsByPurpose`, no la
+regla en sí. Queda anotado como punto de extensión en el README de
+`contactos`, abierto para cuando se construya A4.
+
+Sin cambios de RLS ni de `rbac-smoke`: la policy "contact_categories:
+admin/owner" (`FOR ALL`) ya cubre la columna nueva con el mismo predicado
+que el resto de la fila, y nada en el catálogo de permisos cambia.

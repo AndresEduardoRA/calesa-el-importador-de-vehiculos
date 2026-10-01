@@ -467,6 +467,10 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   // vehículo que pasó por el chat; relajarlo para 'event'/'task'/'lead'
   // dejaría insertar fichas vacías de dueños que no se purgan nunca.
   'chat_messages_payload_chk',
+  // contactos/lib/contact-category-purpose.sql-parity.test.ts: el vocabulario
+  // de "Se usa como" (docs/repuestos-y-flujos.md §3.3, A2) tiene que ser
+  // exactamente el mismo en el CHECK y en CONTACT_CATEGORY_PURPOSE_VALUES.
+  'contact_categories_purpose_key_chk',
 ] as const
 
 /**

@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:45042c9b2cb77df5c78d773b385d3ea2d3ea64a4cc08bb2824ac2404c814242b",
+  "migrationsDigest": "sha256:c853908d56c8e25987ffeca84c2869dbb1b8ac5ba5510885b854ccb833d67738",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -73,7 +73,8 @@
     "20260922110000_customize_vehicle_states_and_delete_document_types.sql",
     "20260922120000_document_type_reference_counts.sql",
     "20261001100000_flows_module_and_protected_keys_guard.sql",
-    "20261001110000_quotes_reject_trashed_anchor_noop_update.sql"
+    "20261001110000_quotes_reject_trashed_anchor_noop_update.sql",
+    "20261001120000_contact_categories_purpose_key.sql"
   ],
   "functions": {
     "_trash_purge_one": {
@@ -711,6 +712,10 @@
     "chat_messages_payload_chk": {
       "table": "chat_messages",
       "definition": "CHECK (kind = 'text'::text AND body IS NOT NULL AND btrim(body) <> ''::text AND event_id IS NULL AND task_id IS NULL AND vehicle_id IS NULL AND lead_id IS NULL AND quote_id IS NULL OR kind = 'event'::text AND body IS NULL AND event_id IS NOT NULL AND task_id IS NULL AND vehicle_id IS NULL AND lead_id IS NULL AND quote_id IS NULL OR kind = 'task'::text AND body IS NULL AND event_id IS NULL AND task_id IS NOT NULL AND vehicle_id IS NULL AND lead_id IS NULL AND quote_id IS NULL OR kind = 'vehicle'::text AND body IS NULL AND event_id IS NULL AND task_id IS NULL AND lead_id IS NULL AND quote_id IS NULL OR kind = 'lead'::text AND body IS NULL AND event_id IS NULL AND task_id IS NULL AND vehicle_id IS NULL AND lead_id IS NOT NULL AND quote_id IS NULL OR kind = 'quote'::text AND body IS NULL AND event_id IS NULL AND task_id IS NULL AND vehicle_id IS NULL AND lead_id IS NULL)"
+    },
+    "contact_categories_purpose_key_chk": {
+      "table": "contact_categories",
+      "definition": "CHECK (purpose_key IS NULL OR (purpose_key = ANY (ARRAY['naviera'::text, 'taller'::text, 'proveedor_repuestos'::text, 'bodega_eeuu'::text, 'courier'::text])))"
     },
     "quotes_exchange_mode_chk": {
       "table": "quotes",

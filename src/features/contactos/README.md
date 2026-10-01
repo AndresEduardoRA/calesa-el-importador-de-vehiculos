@@ -11,10 +11,18 @@ features. Gate `requireRole('admin','owner')`, idéntico al resto de
 (lista agrupada por rubro a la izquierda + ficha completa siempre visible a
 la derecha, sin abrir nada — rediseño «1b», ver
 `docs/rediseno/contactos-rediseno.md`), **Categorías** (catálogo compartido,
-alta y activar/desactivar) y **Cómo se usa** (contenido estático, sin
-datos). Las tres, más la tab bar y el drawer de alta/edición, comparten un
-mismo lenguaje visual: cards, bordes, chips y la misma escala de
+alta, activar/desactivar y «Se usa como») y **Cómo se usa** (contenido
+estático, sin datos). Las tres, más la tab bar y el drawer de alta/edición,
+comparten un mismo lenguaje visual: cards, bordes, chips y la misma escala de
 espaciado/tipografía.
+
+**«Se usa como»** (`contact_categories.purpose_key`,
+docs/repuestos-y-flujos.md §3.3, paso A2): una categoría puede declararse la
+fuente de un selector cableado por código —hoy `naviera`, `taller`,
+`proveedor_repuestos`, `bodega_eeuu`, `courier`— para que otra feature pueda
+preguntar "dame las empresas de la naviera" sin que el dato real (Maersk,
+MSC…) deje de ser una fila configurable de `contact_companies`. Pensado para
+que lo consuma A4 (tarjeta «Transporte» de vehículos).
 
 ## Estructura de carpetas
 
@@ -24,16 +32,18 @@ contactos/
 │   ├── empresas.ts                 # getEmpresasData, getContactCompanyUsage (server-only)
 │   ├── personas.ts                 # getContactPeople — join a profiles para el vínculo de usuario
 │   ├── profiles-search.ts          # searchProfiles — búsqueda liviana id/full_name/role
-│   └── categorias.ts               # getCategoriasData — todas, activas e inactivas, con conteos
+│   ├── categorias.ts               # getCategoriasData — todas, activas e inactivas, con conteos
+│   └── contact-options.ts          # getContactOptionsByPurpose — opciones de un selector por propósito
 ├── actions/
 │   ├── form-helpers.ts             # s() — trim a null, copia local (no se importa de configuracion)
 │   ├── empresa-actions.ts          # createEmpresa/updateEmpresa/deleteEmpresa/fetchEmpresaUsage
 │   ├── persona-actions.ts          # fetchPersonas/createPersona/updatePersona/deletePersona
 │   ├── profile-search-actions.ts   # searchContactProfiles — wrapper fino, lo importa el combobox directo
-│   └── categoria-actions.ts        # createCategoria/setCategoriaActive
+│   └── categoria-actions.ts        # createCategoria/setCategoriaActive/setCategoriaPurpose
 ├── lib/
 │   ├── contactos-filters.ts        # filtros 100% client-side del listado de empresas, con tests
-│   └── category-colors.ts          # categoryColor(name) — mapa fijo, sin columna color en la BD
+│   ├── category-colors.ts          # categoryColor(name) — mapa fijo, sin columna color en la BD
+│   └── contact-category-purpose.ts # vocabulario de "Se usa como" + resolveContactOptionsByPurpose (puro, con tests)
 ├── types.ts                        # RELATION_OPTIONS/VISIBILITY_OPTIONS (radio-cards del form de empresa)
 └── components/
     ├── contactos-screen.tsx        # raíz: dueña de activeTab, arma el tab bar y reenvía props
@@ -59,7 +69,7 @@ contactos/
     ├── empresa-drawer/
     │   └── persona-form-modal.tsx       # alta/edición de una persona (Modal, no Drawer anidado)
     ├── profile-combobox.tsx        # vincular persona a usuario (botón + drawer de SearchCombobox)
-    ├── categorias-screen.tsx       # pestaña Categorías: tabla + alta inline + toggle
+    ├── categorias-screen.tsx       # pestaña Categorías: tabla + alta inline + toggle + "Se usa como"
     └── como-se-usa-tab.tsx         # pestaña Cómo se usa: contenido estático (versión larga)
 ```
 
@@ -140,10 +150,32 @@ en cada una. La query solo cuenta encargados y gastos; `Dónde aparece` muestra
   mismo usuario puede quedar vinculado a más de una persona, a propósito
   (verificado en vivo, sin bloquear).
 - **`categorias-screen.tsx`** — catálogo compartido: alta inline (nombre +
-  descripción, sin modal) y `Switch` de activar/desactivar. Sin editar
-  nombre ni eliminar — el diseño no lo pide. Un conteo en cero (empresas o
+  descripción, sin modal), `Switch` de activar/desactivar y el `<select>`
+  de «Se usa como» (`CategoriaPurposeSelect`). Sin editar nombre ni
+  eliminar — el diseño no lo pide. Un conteo en cero (empresas o
   personas) se atenúa en vez de pesar igual que uno real, mismo
   tratamiento que los conteos de `DondeAparecePanel`.
+  - **«Se usa como»**: un `<select>` por fila con los 5 propósitos +
+    `—` (desmarcar). `onSetPurpose` (acción `setCategoriaPurpose`) hace el
+    `UPDATE`; si el `UNIQUE` de `contact_categories_purpose_key_chk` lo
+    rechaza (`23505`, otra categoría ya lo tiene), la action busca cuál es
+    y devuelve un mensaje que la nombra — nunca el error crudo de Postgres.
+    Éxito y error van por `toast` (patrón de `empresas-screen.tsx`), no por
+    el mensaje inline que usa el alta.
+  - **`canEdit`** (prop de `CategoriasScreen`, hoy siempre `true`): deja el
+    `<select>` deshabilitado con un `title` explicando el motivo cuando es
+    `false`. No hay hoy ningún visitante real que llegue a esta pantalla
+    sin poder editarla (`requireRole('admin','owner')` + la misma RLS
+    simétrica para los dos) — el prop es defensivo, para cuando una RBAC
+    más granular toque `contactos` (ver docs/DECISIONES.md, 2026-10-01).
+  - El vocabulario (valores, etiquetas, y `resolveContactOptionsByPurpose`
+    — la función pura que arma las opciones de un selector por propósito:
+    la categoría activa marcada acota a sus empresas compartidas; sin
+    ninguna, caen todas las compartidas) vive en
+    `lib/contact-category-purpose.ts`, con tests puros y un
+    `.sql-parity.test.ts` que fija que el CHECK de la base admite
+    exactamente esos 5 valores. `queries/contact-options.ts` es el único
+    punto de I/O: junta las tres tablas y llama a la función pura.
 - **`como-se-usa-tab.tsx`** — contenido estático (flujo de 3 pasos + 4
   reglas de negocio), sin queries ni actions. Es la versión larga de lo
   que `ComoFuncionaPanel` resume corto en la pestaña Empresas — si un
@@ -180,9 +212,21 @@ en cada una. La query solo cuenta encargados y gastos; `Dónde aparece` muestra
   El conteo "Personas" de `categorias-screen.tsx` refleja solo esas filas
   del seed hasta que se agregue ese selector.
 - **Edición de nombre/descripción/borrado de una categoría existente**: el
-  diseño de `categorias-screen.tsx` solo ofrece alta y activar/desactivar
-  — si hace falta editar una categoría ya creada, es una action nueva
-  (`updateCategoria`) más un affordance en la fila, sin tocar el resto.
+  diseño de `categorias-screen.tsx` solo ofrece alta, activar/desactivar y
+  «Se usa como» — si hace falta editar nombre/descripción, es una action
+  nueva (`updateCategoria`) más un affordance en la fila, sin tocar el
+  resto.
 - **"Cómo se usa" es contenido estático**: si cambia una regla real (ej.
   la política RLS, o qué pasa al borrar), hay que actualizar el copy a
   mano en `como-se-usa-tab.tsx` — no hay una fuente única que lo derive.
+- **`getContactOptionsByPurpose` asume acceso admin/owner**: lee
+  `contact_categories`/`contact_companies` directo con el cliente de
+  servidor normal, válido mientras el único consumidor esté detrás de
+  `requireRole('admin','owner')`. Si un consumidor futuro (A4, tarjeta
+  «Transporte» en `/vehiculos/usa/[id]`, abierta a cualquier perfil
+  autenticado) necesita estas opciones desde una pantalla que un asesor sí
+  alcanza, esa query no sirve tal cual por la RLS de ambas tablas (admin/
+  owner por rol) — hace falta una RPC `SECURITY DEFINER` propia, mismo
+  motivo que ya llevó a `parts_contact_options` en el diseño de repuestos
+  (§3.4). La función **pura** (`resolveContactOptionsByPurpose`) no cambia
+  en ese caso: la seguiría llamando la RPC en vez de la query de TypeScript.

@@ -16,6 +16,7 @@ import type {
 import type { CategoriaActionResult } from '@/features/contactos/actions/categoria-actions'
 import type { EmpresaWithCategories } from '@/features/contactos/queries/empresas'
 import type { CategoriaWithCounts } from '@/features/contactos/queries/categorias'
+import type { ContactCategoryPurposeKey } from '@/features/contactos/lib/contact-category-purpose'
 import type {
   ContactCategory,
   ContactCompanyVisibility,
@@ -27,6 +28,7 @@ export function ContactosScreen({
   empresas,
   categorias,
   categoriasConCounts,
+  canEditCategorias,
   onCreate,
   onUpdate,
   onDelete,
@@ -38,10 +40,13 @@ export function ContactosScreen({
   onDeletePersona,
   onCreateCategoria,
   onSetCategoriaActive,
+  onSetCategoriaPurpose,
 }: {
   empresas: EmpresaWithCategories[]
   categorias: ContactCategory[]
   categoriasConCounts: CategoriaWithCounts[]
+  /** Ver `CategoriasScreen`/`CategoriaPurposeSelect`: hoy siempre `true`. */
+  canEditCategorias: boolean
   onCreate: (formData: FormData) => Promise<EmpresaActionResult>
   onUpdate: (id: string, formData: FormData) => Promise<EmpresaActionResult>
   onDelete: (id: string) => Promise<EmpresaActionResult>
@@ -64,6 +69,10 @@ export function ContactosScreen({
   onSetCategoriaActive: (
     id: string,
     isActive: boolean,
+  ) => Promise<CategoriaActionResult>
+  onSetCategoriaPurpose: (
+    id: string,
+    purposeKey: ContactCategoryPurposeKey | null,
   ) => Promise<CategoriaActionResult>
 }) {
   const [activeTab, setActiveTab] = useState<TabKey>('empresas')
@@ -104,8 +113,10 @@ export function ContactosScreen({
       {activeTab === 'categorias' && (
         <CategoriasScreen
           categorias={categoriasConCounts}
+          canEdit={canEditCategorias}
           onCreate={onCreateCategoria}
           onSetActive={onSetCategoriaActive}
+          onSetPurpose={onSetCategoriaPurpose}
         />
       )}
       {activeTab === 'como-se-usa' && <ComoSeUsaTab />}

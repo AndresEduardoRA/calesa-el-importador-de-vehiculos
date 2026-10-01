@@ -5,7 +5,7 @@ como incompleto o diferido — no son propuestas nuevas, son gaps que alguien
 ya dejó anotados y nadie cerró todavía. Cada punto tiene su archivo/línea.
 Ver [ESTADO.md](ESTADO.md) para la foto completa por feature.
 
-## `repuestos` + `configuracion/flujos` — repuestos y flujos configurables ([repuestos-y-flujos.md](repuestos-y-flujos.md)) · **A1 hecho, A2–A8/B1–B13 pendientes**
+## `repuestos` + `configuracion/flujos` — repuestos y flujos configurables ([repuestos-y-flujos.md](repuestos-y-flujos.md)) · **A1–A2 hechos, A3–A8/B1–B13 pendientes**
 
 Lleva el Excel de repuestos a un módulo propio gobernado desde
 `/configuracion/flujos` (un motor, dos catálogos de fases), agrega requisitos de
@@ -18,7 +18,12 @@ bloquea cada una (el cliente del proyecto bloquea B3; la fórmula, B9–B10).
 
 **A1 cerrado (2026-10-01, ver DECISIONES.md):** `logistics.state_config.write`
 pasa al módulo `flows` y el guardián anti-bloqueo de §9.1 se generaliza a un
-arreglo de claves protegidas. Falta A2 en adelante.
+arreglo de claves protegidas.
+
+**A2 cerrado (2026-10-01, ver DECISIONES.md):** `contact_categories` gana
+«Se usa como» (`purpose_key`, CHECK + UNIQUE) y el helper de selector
+(`contactos/lib/contact-category-purpose.ts` +
+`queries/contact-options.ts`) que A4 va a consumir. Falta A3 en adelante.
 
 ## `logistica` — 4 "pendientes conocidos" de la propia README (líneas 1069–1104)
 

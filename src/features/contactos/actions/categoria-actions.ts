@@ -3,6 +3,10 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { s } from './form-helpers'
+import {
+  CONTACT_CATEGORY_PURPOSE_LABEL,
+  type ContactCategoryPurposeKey,
+} from '@/features/contactos/lib/contact-category-purpose'
 
 const CONTACTOS_PATH = '/configuracion/contactos'
 
@@ -70,6 +74,44 @@ export async function setCategoriaActive(
     .update({ is_active: isActive })
     .eq('id', id)
   if (error) {
+    return { error: error.message }
+  }
+  revalidatePath(CONTACTOS_PATH)
+  return { ok: true }
+}
+
+/**
+ * «Se usa como» (§3.3): marca o desmarca qué selector se alimenta de esta
+ * categoría. `purposeKey: null` desmarca y libera el propósito para que otra
+ * categoría lo tome. El `UNIQUE` de `contact_categories_purpose_key_chk`
+ * rechaza con `23505` si otra categoría —activa o jubilada, ver
+ * docs/DECISIONES.md— ya lo tiene: acá se traduce a un mensaje que nombra a
+ * esa categoría en vez de dejar pasar el error crudo de Postgres.
+ */
+export async function setCategoriaPurpose(
+  id: string,
+  purposeKey: ContactCategoryPurposeKey | null,
+): Promise<CategoriaActionResult> {
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('contact_categories')
+    .update({ purpose_key: purposeKey })
+    .eq('id', id)
+  if (error) {
+    if (error.code === '23505' && purposeKey) {
+      const { data: holder } = await supabase
+        .from('contact_categories')
+        .select('name')
+        .eq('purpose_key', purposeKey)
+        .neq('id', id)
+        .maybeSingle()
+      const label = CONTACT_CATEGORY_PURPOSE_LABEL[purposeKey]
+      return {
+        error: holder
+          ? `"${holder.name}" ya está marcada como ${label}. Desmarcála primero para pasarle el propósito a esta categoría.`
+          : `Ya hay otra categoría marcada como ${label}.`,
+      }
+    }
     return { error: error.message }
   }
   revalidatePath(CONTACTOS_PATH)
