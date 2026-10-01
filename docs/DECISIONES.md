@@ -5546,3 +5546,41 @@ global del origen y no una cotización particular. El modal del ⚙ y
 `update_quote_constants`; su red de paridad continúa exigiendo que el RPC
 asigne exactamente las 23 claves no versionadas: dos tasas globales, dieciocho
 ajustes por origen y tres nombres globales.
+
+## 2026-10-01 — `logistics.state_config.write` pasa al módulo «Flujos» (A1 de repuestos-y-flujos)
+
+Primer paso de `docs/repuestos-y-flujos.md` (§12, A1). La fila de
+`logistics.state_config.write` en `public.permissions` cambia `module` de
+`logistics` a `flows` (junto con `name`/`description`) para que
+`/configuracion/roles` la agrupe con «Configurar el flujo de repuestos»
+(`flows.parts.write`, todavía sin nacer — llega en B2) en vez de con las
+claves operativas de la cadena. **La clave no cambia**: renombrarla hubiera
+obligado a tocar sus 2 policies, sus 4 RPC de configuración y el guardián de
+§9.1, para cero beneficio. Esto deja a esta fila como la única del catálogo
+cuyo `module` no coincide con el prefijo de su `key` (`logistics.*` agrupada
+bajo `flows`) — es una excepción documentada, no una inconsistencia a
+corregir. `MODULE_LABEL` (`configuracion/lib/roles-ui.ts`) suma `flows:
+'Flujos'` y, adelantado, `parts: 'Repuestos'` (sin ninguna clave todavía).
+
+De paso, el guardián anti-bloqueo de §9.1 que protegía esta clave puntual
+(`rbac_guard_permission_admin_exists()` + el chequeo amable de
+`rbac_set_role_permissions()`, ambos desde `20260912110000`/`20260912120000`)
+se generaliza de "esta clave fija" a un arreglo de claves protegidas
+(`array['logistics.state_config.write']` por ahora). Cuando nazca
+`flows.parts.write` en B2 alcanza con sumar el literal al arreglo en los dos
+lugares — no hay que volver a escribir la lógica del guardián. Verificado a
+mano (con y sin la migración, dentro de transacciones con `ROLLBACK`): quitar
+la clave del último rol que la tiene sigue fallando con el mismo mensaje
+legible de siempre (ahora listando todas las claves que quedarían huérfanas,
+no solo una), tanto desde el `CONSTRAINT TRIGGER` como desde
+`rbac_set_role_permissions()`.
+
+**`rbac-smoke --check` sigue en rojo, pero no por este cambio.** El diff que
+reporta hoy contra `docs/rbac/baseline.csv` (`quotes` UPDATE → `blocked_other,
+P0001` para owner/admin/advisor) está presente también en un `db reset` **sin**
+esta migración aplicada: es deriva acumulada de las migraciones entre
+`20260918140000` y `20260922120000` (el baseline sigue sin regenerarse desde
+el 2026-09-18), ajena al catálogo de permisos y al guardián de roles. No se
+regenera el baseline en este paso para no mezclar esa deriva, sin
+investigar, con un cambio que no la causó — queda pendiente para quien la
+investigue.

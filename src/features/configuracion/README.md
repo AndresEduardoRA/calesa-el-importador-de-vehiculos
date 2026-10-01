@@ -497,14 +497,15 @@ en la base. `lib/role-guards.ts` no repite esas reglas para decidir: las
 repite para **explicarlas antes**, con el control deshabilitado y el motivo
 visible (patrón `disabledReason` de `XCell`).
 
-| Regla                                                                    | Dónde decide                         | Cómo se anticipa                                       |
-| ------------------------------------------------------------------------ | ------------------------------------ | ------------------------------------------------------ |
-| Dominancia: no se administra un rol con permisos que no se tienen (§4.5) | las 6 RPC, contra `my_permissions()` | fila "Solo lectura" + toggles y botones deshabilitados |
-| No se otorga un permiso que no se tiene                                  | ídem, antes **y** después del cambio | toggle deshabilitado con el motivo                     |
-| Los roles de sistema no se borran ni cambian su `key` (§4.3)             | `rbac_roles_guard()` + las RPC       | botón deshabilitado + `key` de solo lectura            |
-| El rol `owner` no pierde las 3 claves `rbac.*` (§9.1)                    | CONSTRAINT TRIGGER diferido          | esos 3 toggles quedan fijos con el motivo              |
-| Nadie puede dejar al sistema sin administrador de permisos (§9.1)        | ídem, al COMMIT                      | aviso permanente si solo queda 1, y aviso al guardar   |
-| El catálogo de permisos es fijo por código (§4.6)                        | no hay RPC de alta                   | nota en la matriz explicando por qué no hay botón      |
+| Regla                                                                                                                     | Dónde decide                                                                      | Cómo se anticipa                                                         |
+| ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Dominancia: no se administra un rol con permisos que no se tienen (§4.5)                                                  | las 6 RPC, contra `my_permissions()`                                              | fila "Solo lectura" + toggles y botones deshabilitados                   |
+| No se otorga un permiso que no se tiene                                                                                   | ídem, antes **y** después del cambio                                              | toggle deshabilitado con el motivo                                       |
+| Los roles de sistema no se borran ni cambian su `key` (§4.3)                                                              | `rbac_roles_guard()` + las RPC                                                    | botón deshabilitado + `key` de solo lectura                              |
+| El rol `owner` no pierde las 3 claves `rbac.*` (§9.1)                                                                     | CONSTRAINT TRIGGER diferido                                                       | esos 3 toggles quedan fijos con el motivo                                |
+| Nadie puede dejar al sistema sin administrador de permisos (§9.1)                                                         | ídem, al COMMIT                                                                   | aviso permanente si solo queda 1, y aviso al guardar                     |
+| Ningún rol se queda sin al menos uno de un arreglo de "claves protegidas" (§9.1, hoy solo `logistics.state_config.write`) | `rbac_set_role_permissions()` (amigable) + el mismo CONSTRAINT TRIGGER (absoluto) | mensaje de error con el nombre de cada clave que quedaría sin ningún rol |
+| El catálogo de permisos es fijo por código (§4.6)                                                                         | no hay RPC de alta                                                                | nota en la matriz explicando por qué no hay botón                        |
 
 **Crear a partir de una plantilla copia, no hereda.** Elegir "basado en X"
 precarga la matriz con los permisos de X en ese momento; el rol resultante es

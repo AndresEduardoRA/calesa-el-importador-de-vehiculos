@@ -5,9 +5,8 @@ como incompleto o diferido — no son propuestas nuevas, son gaps que alguien
 ya dejó anotados y nadie cerró todavía. Cada punto tiene su archivo/línea.
 Ver [ESTADO.md](ESTADO.md) para la foto completa por feature.
 
-## `repuestos` + `configuracion/flujos` — repuestos y flujos configurables ([repuestos-y-flujos.md](repuestos-y-flujos.md)) · **diseño cerrado, nada implementado**
+## `repuestos` + `configuracion/flujos` — repuestos y flujos configurables ([repuestos-y-flujos.md](repuestos-y-flujos.md)) · **A1 hecho, A2–A8/B1–B13 pendientes**
 
-A diferencia del resto de esta lista no es un gap anotado: es un diseño nuevo.
 Lleva el Excel de repuestos a un módulo propio gobernado desde
 `/configuracion/flujos` (un motor, dos catálogos de fases), agrega requisitos de
 dato además de documento, conecta naviera, puertos y contenedor a nivel vehículo
@@ -16,6 +15,10 @@ dato además de documento, conecta naviera, puertos y contenedor a nivel vehícu
 (pasos A1–A8 sobre vehículos y B1–B13 de repuestos, cada uno con su criterio de
 terminado). Las **decisiones abiertas para el dueño** de su §14 dicen qué paso
 bloquea cada una (el cliente del proyecto bloquea B3; la fórmula, B9–B10).
+
+**A1 cerrado (2026-10-01, ver DECISIONES.md):** `logistics.state_config.write`
+pasa al módulo `flows` y el guardián anti-bloqueo de §9.1 se generaliza a un
+arreglo de claves protegidas. Falta A2 en adelante.
 
 ## `logistica` — 4 "pendientes conocidos" de la propia README (líneas 1069–1104)
 
@@ -87,6 +90,22 @@ caso de negocio: llevar las claves de permiso de **configuración, vehículos,
 cotizaciones y leads** a `getEffectivePermissions()`. Mientras tanto ~20
 páginas siguen comparando `role` de la perspectiva directamente, y
 `getPerspective()` conserva su clampeo por eso mismo.
+
+## `rbac-smoke --check` está en rojo por algo ajeno a permisos — hallado 2026-10-01
+
+Encontrado haciendo A1 de `repuestos-y-flujos.md`: `./scripts/rbac-smoke.sh
+--check` reporta un diff contra `docs/rbac/baseline.csv` en la sección
+`rls_sweep` — `UPDATE` de `public.quotes` por owner/admin/advisor pasa de
+`ok` a `blocked_other` con `P0001` (una de las 5 funciones con trigger sobre
+`quotes`, probablemente una que no es `enforce_final_quote_edit` —esa usa
+`42501`, no `P0001`— contra una fila del seed). Verificado con un `db reset`
+**sin** ninguna migración de A1 aplicada: el diff aparece igual, así que es
+deriva acumulada entre `20260918140000` y `20260922120000` (el baseline
+commiteado sigue siendo el del 2026-09-18), no algo que A1 haya tocado.
+Pendiente investigar cuál de los 5 triggers de `quotes` es y si el seed quedó
+desalineado con un `CHECK` nuevo o es un bug real de un UPDATE común. El
+baseline no se regeneró para no atribuirle esta deriva a un commit que no la
+causó.
 
 ## `dashboard` — intentos de duplicado de lead (`src/features/dashboard/README.md:384-402`)
 

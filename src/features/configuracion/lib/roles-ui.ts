@@ -8,6 +8,11 @@
 const MODULE_LABEL: Record<string, string> = {
   logistics: 'Logística',
   rbac: 'Roles y permisos',
+  flows: 'Flujos',
+  // 'parts' (Repuestos) no tiene ninguna clave todavía — nace con
+  // flows.parts.write en docs/repuestos-y-flujos.md §12 (B2). Adelantada acá
+  // para no tener que acordarse de sumarla junto con la primera clave.
+  parts: 'Repuestos',
 }
 
 export function moduleLabel(module: string): string {
