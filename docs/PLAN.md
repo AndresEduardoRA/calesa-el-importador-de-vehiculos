@@ -5,6 +5,18 @@ como incompleto o diferido — no son propuestas nuevas, son gaps que alguien
 ya dejó anotados y nadie cerró todavía. Cada punto tiene su archivo/línea.
 Ver [ESTADO.md](ESTADO.md) para la foto completa por feature.
 
+## `repuestos` + `configuracion/flujos` — repuestos y flujos configurables ([repuestos-y-flujos.md](repuestos-y-flujos.md)) · **diseño cerrado, nada implementado**
+
+A diferencia del resto de esta lista no es un gap anotado: es un diseño nuevo.
+Lleva el Excel de repuestos a un módulo propio gobernado desde
+`/configuracion/flujos` (un motor, dos catálogos de fases), agrega requisitos de
+dato además de documento, conecta naviera, puertos y contenedor a nivel vehículo
+(`vehicle_transport`) e ítem sin volver a mostrar embarques, y suma los módulos
+«Flujos» y «Repuestos» a la matriz de roles. El plan de ejecución está en su §12
+(pasos A1–A8 sobre vehículos y B1–B13 de repuestos, cada uno con su criterio de
+terminado). Las **decisiones abiertas para el dueño** de su §14 dicen qué paso
+bloquea cada una (el cliente del proyecto bloquea B3; la fórmula, B9–B10).
+
 ## `logistica` — 4 "pendientes conocidos" de la propia README (líneas 1069–1104)
 
 El rediseño cerró F0–F13; estos son los límites que ese cierre aceptó a
