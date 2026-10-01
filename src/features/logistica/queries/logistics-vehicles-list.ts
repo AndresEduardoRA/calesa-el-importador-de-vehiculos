@@ -10,8 +10,10 @@ import { nextBoardPhase } from '../lib/next-phase'
 import {
   computeTransitionBlock,
   nameTransitionBlock,
+  type ApprovedDocumentFacts,
 } from '../lib/state-transition'
 import { getBoardTransitionContext } from './transition-context'
+import { getVehicleFieldFacts } from './vehicle-field-facts'
 import { getBoardPhaseStates, getChainStates } from './board-states'
 import {
   computeDocumentProgress,
@@ -281,20 +283,23 @@ export async function getLogisticsVehiclesList(
   // cantidad de vehículos, se trae completo), pero `vehicle_documents` sí es
   // por vehículo, así que va acotado a `vehicleIds` (≤20, ya paginado).
   const vehicleIds = rows.map((r) => r.id)
-  const [{ data: requirementsRaw }, { data: approvedDocs }] = await Promise.all(
-    [
-      supabase
-        .from('vehicle_state_requirements')
-        .select('state_id, document_type_id')
-        .eq('kind', 'document'),
-      supabase
-        .from('vehicle_documents')
-        .select('vehicle_id, document_type_id')
-        .in('vehicle_id', vehicleIds)
-        .eq('status', 'approved')
-        .is('deleted_at', null),
-    ],
-  )
+  const [
+    { data: requirementsRaw },
+    { data: approvedDocs },
+    fieldFactsByVehicle,
+  ] = await Promise.all([
+    supabase
+      .from('vehicle_state_requirements')
+      .select('state_id, document_type_id, min_files')
+      .eq('kind', 'document'),
+    supabase
+      .from('vehicle_documents')
+      .select('vehicle_id, document_type_id, mime_type')
+      .in('vehicle_id', vehicleIds)
+      .eq('status', 'approved')
+      .is('deleted_at', null),
+    getVehicleFieldFacts(supabase, vehicleIds),
+  ])
 
   // Destino siguiente + motivo de bloqueo: dos queries acotadas a los ≤24 ids
   // de fase, las mismas que usa el tablero. `computeTransitionBlock` espeja el
@@ -308,16 +313,25 @@ export async function getLogisticsVehiclesList(
     : null
 
   const stateSortOrder = new Map(boardStates.map((s) => [s.id, s.sort_order]))
-  const approvedByVehicle = new Map<string, Set<string>>()
+  // Cuenta por tipo, para requisitos con min_files > 1 (A5b): hoy ningún
+  // requisito sembrado lo usa, así que docsProgress da el mismo resultado de
+  // siempre.
+  const approvedCountsByVehicle = new Map<string, Map<string, number>>()
+  const approvedFactsByVehicle = new Map<string, ApprovedDocumentFacts[]>()
   for (const d of approvedDocs ?? []) {
-    const set = approvedByVehicle.get(d.vehicle_id) ?? new Set<string>()
-    set.add(d.document_type_id)
-    approvedByVehicle.set(d.vehicle_id, set)
+    const counts = approvedCountsByVehicle.get(d.vehicle_id) ?? new Map()
+    counts.set(d.document_type_id, (counts.get(d.document_type_id) ?? 0) + 1)
+    approvedCountsByVehicle.set(d.vehicle_id, counts)
+
+    const facts = approvedFactsByVehicle.get(d.vehicle_id) ?? []
+    facts.push({ document_type_id: d.document_type_id, mime_type: d.mime_type })
+    approvedFactsByVehicle.set(d.vehicle_id, facts)
   }
 
   const nextFor = (
     stateId: string,
-    approvedTypeIds: Set<string>,
+    approvedDocsForVehicle: ApprovedDocumentFacts[],
+    isFieldSet: ((fieldKey: string) => boolean) | undefined,
   ): Pick<LogisticsVehicleRow, 'nextState' | 'nextBlockedReason'> => {
     if (!transitionContext) {
       return {}
@@ -337,7 +351,9 @@ export async function getLogisticsVehiclesList(
       toStateId: target.id,
       transitionsFrom: transitionContext.transitionsFrom,
       requirementsByState: transitionContext.requirementsByState,
-      approvedTypeIds,
+      approvedDocs: approvedDocsForVehicle,
+      fieldRequirementsByState: transitionContext.fieldRequirementsByState,
+      isFieldSet: isFieldSet ?? (() => false),
     })
     return {
       nextState: { id: target.id, name: target.name },
@@ -371,14 +387,15 @@ export async function getLogisticsVehiclesList(
         (req): req is typeof req & { document_type_id: string } =>
           req.document_type_id != null,
       ),
-      approvedTypeIds: approvedByVehicle.get(r.id) ?? new Set<string>(),
+      approvedTypeIds: approvedCountsByVehicle.get(r.id) ?? new Map(),
       stateSortOrder,
       currentSortOrder: stateSortOrder.get(r.current_state_id) ?? null,
     }),
     stateSortOrder: r.state_sort_order,
     ...nextFor(
       r.current_state_id,
-      approvedByVehicle.get(r.id) ?? new Set<string>(),
+      approvedFactsByVehicle.get(r.id) ?? [],
+      fieldFactsByVehicle.get(r.id),
     ),
   }))
 

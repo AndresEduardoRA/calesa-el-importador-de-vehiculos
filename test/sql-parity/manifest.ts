@@ -111,6 +111,15 @@ export const MANIFEST_FUNCTIONS = [
   'remove_state_requirement',
   'logistics_chain_summary',
   'logistics_document_coverage',
+
+  // configuracion/lib/vehicle-state-requirement-evaluation.sql-parity.test.ts:
+  // A5b de docs/repuestos-y-flujos.md §2.2, §2.3, §2.5, §12 —
+  // change_vehicle_state evalúa cantidad/formato/dato de verdad.
+  // logistics_inbox_facts también está acá (y no sólo en trash-readers) para
+  // fijar su mensaje de dato fusionado a missing_blocking_docs.
+  'change_vehicle_state',
+  '_vehicle_field_is_set',
+  'logistics_inbox_facts',
 ] as const
 
 /**
@@ -504,6 +513,10 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'vehicle_state_requirements_kind_check',
   'vehicle_state_requirements_document_type_id_check',
   'vehicle_state_requirements_field_key_check',
+  // configuracion/lib/vehicle-state-requirement-evaluation.sql-parity.test.ts
+  // (A5b): una lista vacía se rechaza, no se normaliza a NULL en silencio —
+  // docs/DECISIONES.md.
+  'vehicle_state_requirements_allowed_mime_types_check',
 ] as const
 
 /**

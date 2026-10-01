@@ -5934,3 +5934,139 @@ Verificado en local (`db reset` limpio, `pnpm gen:types`/`typecheck`/`lint`/
 sin diferencias — la sección `state_transition` quedó idéntica porque
 `change_vehicle_state()` no se tocó: su `join document_types` ya excluye una
 fila `field` del cálculo de documentos faltantes, sin evaluarla todavía).
+
+## 2026-10-01 — A5b de repuestos-y-flujos: `change_vehicle_state` evalúa cantidad, formato y dato
+
+**Problema**: A5a dejó el schema y los lectores tolerantes a una fila
+`kind = 'field'`, pero `change_vehicle_state()` seguía sin evaluar nada
+distinto de "existe al menos un documento aprobado" — ni cantidad
+(`min_files`/`max_files`), ni formato (`allowed_mime_types`), ni datos. Este
+paso lo cierra, con tres decisiones que el encargo pedía explícitas y una
+corrección de un bug de A5a.
+
+**1. `mime_type`/`storage_path` NULL en `vehicle_documents` (producción tiene
+filas así: documentos cargados antes de que `mime_type` se empezara a llenar,
+y originales físicos logueados pero nunca digitalizados — la columna siempre
+fue nullable, sin CHECK que lo impida).** Decisión: un documento con
+`mime_type IS NULL` cuenta como válido para **cualquier** `allowed_mime_types`
+— no se excluye por falta de dato, sólo si su mime_type está presente y no
+matchea la lista. `storage_path` no participa en el conteo, ni antes ni
+ahora. Motivo: "lo que no acepto es que un vehículo que hoy avanza quede
+frenado solo por tener documentos viejos sin mime_type" (encargo) — ya hoy
+`change_vehicle_state` sólo mira `status = 'approved' and deleted_at is
+null`, así que cualquier regla nueva tiene que seguir aceptando esas filas.
+Consulta de solo lectura para medir el impacto en producción (en la cabecera
+de `20261001160000_vehicle_state_requirement_evaluation.sql`):
+
+```sql
+select
+  count(*) filter (where mime_type is null)   as aprobados_sin_mime_type,
+  count(*) filter (where storage_path is null) as aprobados_sin_archivo
+from vehicle_documents
+where status = 'approved' and deleted_at is null;
+```
+
+**2. `allowed_mime_types = '{}'` (lista vacía).** Se **rechaza** con un CHECK
+nuevo (`vehicle_state_requirements_allowed_mime_types_check`), no se
+normaliza a NULL en silencio. Una lista vacía sólo puede ser un error de
+carga — ningún formato cumpliría jamás ese requisito, dejándolo imposible de
+satisfacer para siempre — y el repo prefiere fallar fuerte ante una config
+sin sentido antes que adivinar qué quiso decir quien la cargó (mismo
+criterio que "no adivinar equivalencias" de `20260912150000`). `NULL` sigue
+siendo la forma de decir "lo que acepte el bucket".
+
+**3. Arreglos al trigger `enforce_vehicle_state_requirement_shape()` de
+A5a**, encontrados probándolo como `authenticated` en vez de como `postgres`
+(que fue como se probó en A5a, y por eso el bug pasó desapercibido):
+`authenticated` no tiene `SELECT` sobre `storage.buckets` (RLS habilitado,
+cero políticas — ver `docs/rbac/baseline-policies.sql`, sin ninguna
+`CREATE POLICY ... ON storage.buckets`), así que un trigger `plain` leía
+`v_bucket_mimes = NULL` siempre, y `COALESCE(v_bucket_mimes, ARRAY[]::text[])`
+convertía ese "no puedo leer" en "el bucket no acepta nada": un subconjunto
+genuinamente válido de `allowed_mime_types` se rechazaba igual. Se pasó el
+trigger a `SECURITY DEFINER` (lee la fila real, sin RLS de por medio) y se
+sacó el `COALESCE`: bucket sin lista (`NULL`) ahora significa "acepta
+cualquiera", no "ninguno".
+
+**4. `_vehicle_field_is_set(p_vehicle_id, field_key)`** — el evaluador de un
+requisito `kind = 'field'` (§2.2, §2.3): `SECURITY DEFINER`, filtra
+`deleted_at IS NULL` por las dudas (bypasea RLS, mismo patrón que
+`vehicle_transport_contact_name()`), clasificado en `trash-readers.ts`
+(`filtra`, `['vehicle_transport', 'vehicles']`) y en `MANIFEST_FUNCTIONS`.
+**El encargo pedía revocarle `EXECUTE` a `authenticated` "si sólo la llama la
+RPC"** — la condición no se cumple: `logistics_chain_summary()` y
+`logistics_inbox_facts()` (las dos `SECURITY INVOKER`) también la llaman,
+para contar un vehículo bloqueado por dato en sus agregados, y ejecutan con
+sus propios privilegios (no heredan los de `change_vehicle_state`). Revocarle
+`EXECUTE` a `authenticated` habría roto esas dos vistas con `permission
+denied`. Se le concede `EXECUTE` a `authenticated` (se revoca de `anon`),
+documentado en el `COMMENT` de la función y acá por si alguien vuelve a
+asumir "sólo la RPC la llama".
+
+**Mensaje de rechazo**: para un requisito con la forma de hoy
+(`min_files = 1`, sin tope ni formato) sigue siendo byte a byte
+`Faltan documentos obligatorios para "X": A, B` — fijado por un test de
+sql-parity que lee el `prosrc` congelado, no por una prueba de
+comportamiento end-to-end (no existe infraestructura de integración contra
+una base viva en este repo; `rbac-smoke --check` cumple ese rol para el caso
+sembrado). Los casos nuevos agregan detalle al nombre con esta prioridad
+—tope excedido, después formato, después cantidad— y un dato faltante suma
+una segunda oración (`Faltan documentos obligatorios para "X": A. Faltan
+datos obligatorios: C`) o, si sólo falta un dato, la reemplaza
+(`Faltan datos obligatorios para "X": C`).
+
+**Alcance de los lectores SQL que cuentan bloqueos.** De los cuatro de A5a,
+sólo dos necesitaban la rama de dato: `logistics_chain_summary.blocked_count`
+y `logistics_inbox_facts.is_blocked`. `logistics_document_coverage` no — es
+cobertura documental, una métrica que por diseño excluye datos desde A5a (no
+es "documentos esperados"). `logistics_document_task_facts` tampoco — es
+candidatos a tarea de **Archivos**, y un dato faltante no genera ninguna
+tarea de archivo (no hay nada que subir ni revisar). `logistics_inbox_facts`
+fusiona la etiqueta del dato faltante a la MISMA columna
+`missing_blocking_docs` (no una columna nueva): hoy ningún `missing_blocking_docs`
+puede tener un dato mezclado (no existe ninguna fila `kind = 'field'` fuera
+de una inserción manual), y cuando A6 permita crearlas de verdad, el único
+efecto visible sería el botón "Subir `<nombre>`" de `lib/inbox-buckets.ts`
+leyendo mal un nombre de dato como si fuera de documento — una pulida de UI
+que se revisa junto con la UI de A6, no antes.
+
+**Espejos TS — alcance real.** `state-transition.ts` (`computeTransitionBlock`)
+y `document-progress.ts` ganaron cantidad/formato/dato completos, con tests
+unitarios para los cuatro casos (`state-transition.test.ts`,
+`document-progress.test.ts`, `vehicle-field-status.test.ts`). De los cuatro
+llamantes de `computeTransitionBlock`, tres (`logistics-vehicles-list.ts`,
+`entity-vehicle-readiness.ts`, `bulk-transition.ts`) tienen acceso directo a
+`vehicle_documents` y pasan `mime_type` real. El cuarto,
+`dashboard/queries/admin-operations.ts`, depende de
+`logistics_admin_operations_facts()`, que sólo devuelve
+`approved_document_type_ids` **distintos** por vehículo (sin `mime_type` ni
+cuántos) — se le pasa `mime_type: null` para cada uno, que por la decisión
+del punto 1 nunca rechaza de más; sólo podría no detectar un tope excedido o
+una cantidad insuficiente, algo que hoy ningún requisito sembrado ejercita.
+`flow-model.ts` no se tocó: mostrar un requisito de dato en el inspector de
+`/configuracion/flujos` es A6, no A5b (mismo límite que ya fijó A5a).
+`configuracion/lib/flow-fields.ts` (catálogo `field_key → label`, nuevo)
+reemplaza la lista harcodeada que tenía el test de A5a; el test de paridad
+ahora compara contra él de verdad.
+
+**rbac-smoke, mejora sin cambiar el baseline.** La clasificación de
+`scripts/rbac-smoke.sql` no tenía ningún bucket para un mensaje
+`Faltan datos obligatorios%`: habría caído en `unreachable:other` con
+`role_gate_not_reached`, aunque el rol sí se hubiera evaluado (sólo que
+después de los documentos). Se agregó el bucket `allowed_missing_data` en
+los dos bloques (transición normal e inicial) — no cambia `baseline.csv` hoy
+(verificado con `--check`) porque ningún `vehicle_state_requirements`
+sembrado es `kind = 'field'`, pero deja listo el día que A6 permita crear
+uno.
+
+Verificado en local con `change_vehicle_state` real (vía `psql`, como
+`authenticated`, no `postgres`): dato faltante solo, documento + dato
+faltando a la vez, cantidad (`0 de 4`), tope (`hay 6, máx. 4`), formato
+(`sólo application/pdf`), un documento aprobado con `mime_type` NULL que
+sigue contando contra un requisito con formato, FK de naviera borrada que
+apaga el dato (`ON DELETE SET NULL`), texto en blanco que cuenta como no
+cargado, un documento `uploaded` (no aprobado) que no cuenta, y un vehículo
+de la papelera (`_vehicle_field_is_set` da `false` en vez de filtrar un
+error). `pnpm gen:types`/`typecheck`/`lint`/`build`/`test` en verde,
+`gen:sql-snapshot` regenerado, `rbac-smoke --check` sin diferencias en
+`baseline.csv`/`baseline-policies.sql`.

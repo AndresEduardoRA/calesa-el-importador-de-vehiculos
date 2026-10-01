@@ -157,9 +157,20 @@ Lo que comparte con owner vive en `OperationsPanel`, no en línea en la vista.
 
   Desde A5a (`docs/repuestos-y-flujos.md` §2, §12) `vehicle_state_requirements`
   admite filas `kind = 'field'` (dato) con `document_type_id` nullable; la
-  query de acá filtra `kind = 'document'` al armar `requirementsByState`, así
-  que una fila de dato no entra a `computeTransitionBlock()` ni enciende
-  `blocked` todavía — `change_vehicle_state()` no la evalúa hasta A5b.
+  query de acá filtra `kind = 'document'` al armar `requirementsByState`.
+  Desde A5b `change_vehicle_state()` evalúa esas filas de verdad, y esta
+  query también: suma los requisitos `kind = 'field'` bloqueantes del
+  destino (`fieldRequirementsByState`) y resuelve si cada vehículo los tiene
+  cargados contra `vehicles`/`vehicle_transport`
+  (`getVehicleFieldFacts`/`isVehicleFieldSet`, espejo de
+  `_vehicle_field_is_set()`). Una diferencia real frente a los otros tres
+  llamantes de `computeTransitionBlock`: `logistics_admin_operations_facts()`
+  sólo trae `document_type_id` **distintos** por vehículo (sin `mime_type` ni
+  cuántos), así que acá la cantidad/formato de un documento no se evalúa con
+  la misma precisión — no rechaza de más (un `mime_type` desconocido cuenta
+  igual que uno viejo sin ese dato), sólo podría no detectar un tope
+  excedido o una cantidad insuficiente, algo que hoy ningún requisito
+  sembrado ejercita.
 
 - **`queries/admin-queue-notifications.ts`** — notificaciones **operativas**
   (`vehicle_stalled`, `expense_over_budget`, `auction_ending_soon`) **sin leer**

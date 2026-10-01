@@ -56,14 +56,30 @@ export function computeDocumentProgress({
   stateSortOrder,
   currentSortOrder,
 }: {
-  requirements: { state_id: string; document_type_id: string }[]
-  approvedTypeIds: Set<string>
+  requirements: {
+    state_id: string
+    document_type_id: string
+    /** Cuántos aprobados pide este requisito (A5b). `1` para la forma de
+     *  siempre, que es exactamente el `has()` booleano de antes de A5b. */
+    min_files?: number
+  }[]
+  /** `Set` = sólo presencia (igual que siempre). `Map` = cuenta de aprobados
+   *  y vivos por tipo, para requisitos con `min_files > 1` (A5b,
+   *  docs/repuestos-y-flujos.md §2.2). */
+  approvedTypeIds: Set<string> | Map<string, number>
   stateSortOrder: Map<string, number>
   currentSortOrder: number | null
 }): DocumentProgress {
   if (currentSortOrder == null) {
     return { approved: 0, expected: 0 }
   }
+
+  const countOf = (documentTypeId: string): number =>
+    approvedTypeIds instanceof Map
+      ? (approvedTypeIds.get(documentTypeId) ?? 0)
+      : approvedTypeIds.has(documentTypeId)
+        ? 1
+        : 0
 
   let expected = 0
   let approved = 0
@@ -72,10 +88,9 @@ export function computeDocumentProgress({
     if (sortOrder == null || sortOrder > currentSortOrder) {
       continue
     }
-    expected += 1
-    if (approvedTypeIds.has(req.document_type_id)) {
-      approved += 1
-    }
+    const minFiles = req.min_files ?? 1
+    expected += minFiles
+    approved += Math.min(countOf(req.document_type_id), minFiles)
   }
   return { approved, expected }
 }

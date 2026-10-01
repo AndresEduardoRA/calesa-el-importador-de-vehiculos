@@ -5,6 +5,7 @@ import {
   sqlFunction,
   sqlTrigger,
 } from '../../../../test/sql-parity/catalog'
+import { FLOW_FIELDS } from './flow-fields'
 
 /**
  * A5a de `docs/repuestos-y-flujos.md` (§2, §12):
@@ -26,26 +27,17 @@ import {
  * `test/sql-parity/schema-snapshot.json`.
  */
 
-const EXPECTED_FIELD_KEYS = [
-  'transport.carrier',
-  'transport.origin_port',
-  'transport.destination_port',
-  'transport.container_number',
-  'transport.booking_reference',
-  'transport.departed_at',
-  'transport.eta',
-  'vehicle.vin',
-  'vehicle.current_lead',
-]
-
 describe('vehicle_state_requirements admite requisitos de dato (A5a)', () => {
-  it('el catálogo de campos del flujo de vehículos es exactamente el de docs/repuestos-y-flujos.md §2.3', () => {
+  it('configuracion/lib/flow-fields.ts coincide exactamente con _vehicle_state_requirement_fields() (claves y etiquetas)', () => {
     const { src } = sqlFunction('_vehicle_state_requirement_fields')
-    const matches = [...src.matchAll(/'([a-z_.]+)'\s*,\s*'[^']*'/g)]
-    const sqlKeys = matches.map((m) => m[1])
+    const matches = [...src.matchAll(/'([a-z_.]+)'\s*,\s*'([^']*)'/g)]
+    const sqlPairs = matches.map((m) => [m[1], m[2]])
+    const tsPairs = FLOW_FIELDS.map((f) => [f.fieldKey, f.label])
 
-    expect(new Set(sqlKeys)).toEqual(new Set(EXPECTED_FIELD_KEYS))
-    expect(sqlKeys).toHaveLength(EXPECTED_FIELD_KEYS.length)
+    expect(new Set(sqlPairs.map((p) => p.join('\u0000')))).toEqual(
+      new Set(tsPairs.map((p) => p.join('\u0000'))),
+    )
+    expect(sqlPairs).toHaveLength(tsPairs.length)
   })
 
   it('existe un trigger BEFORE INSERT OR UPDATE que valida field_key y allowed_mime_types', () => {

@@ -247,8 +247,14 @@ Desde A5a (`docs/repuestos-y-flujos.md` §2, §12) `vehicle_state_requirements`
 admite filas `kind = 'field'` (un dato cargado) además de las `kind =
 'document'` de siempre, con `document_type_id` ahora nullable.
 `getVehicleLogisticsData`/`vehicle-logistics-reference.ts` filtran `kind =
-'document'` al leer: una fila de dato no entra a `missingRequirementsByState`
-ni al checklist — `change_vehicle_state()` todavía no la evalúa (A5b).
+'document'` al leer para el checklist de documentos, pero desde A5b
+**también** leen los requisitos `kind = 'field'` bloqueantes del destino y
+los suman a `missingRequirementsByState` con la misma etiqueta que usa el
+resto del sistema (`@/features/configuracion/lib/flow-fields.ts`,
+`isVehicleFieldSet()` de `@/features/logistica/lib/vehicle-field-status`):
+`change_vehicle_state()` ya los evalúa de verdad, así que la ficha no puede
+seguir mostrando "sin pendientes" cuando el servidor rechazaría por falta de
+un dato.
 
 **Permisos**: `getLogisticsPermissions()` (movida a
 `@/features/logistica/queries/logistics-permissions` — es la pieza

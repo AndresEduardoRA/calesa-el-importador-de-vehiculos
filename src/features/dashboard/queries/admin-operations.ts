@@ -2,8 +2,15 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
-import { computeTransitionBlock } from '@/features/logistica/lib/state-transition'
+import {
+  computeTransitionBlock,
+  type ApprovedDocumentFacts,
+  type DocumentRequirementCheck,
+  type FieldRequirementsByState,
+} from '@/features/logistica/lib/state-transition'
 import { getBoardPhaseStates } from '@/features/logistica/queries/board-states'
+import { getVehicleFieldFacts } from '@/features/logistica/queries/vehicle-field-facts'
+import { flowFieldLabel } from '@/features/configuracion/lib/flow-fields'
 
 /** Qué le pasa a un vehículo. Una fila puede tener varias señales a la vez. */
 export type AdminAlertSignal =
@@ -124,29 +131,39 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
   }
   const stateById = new Map(states.map((s) => [s.id, s]))
 
-  const [{ data: settings }, { data: transitionsRaw }, { data: requirements }] =
-    await Promise.all([
-      supabase
-        .from('app_settings')
-        .select('logistics_stale_days_default')
-        .eq('id', 1)
-        .maybeSingle(),
-      // Acotado a las 12 fases de tablero (~12 uuids): no es el `.in()` que
-      // reventaba §E.5, ese era el de 200 ids de vehículo que absorbió el RPC.
-      supabase
-        .from('vehicle_state_transitions')
-        .select('from_state_id, to_state_id')
-        .in('from_state_id', stateIds)
-        .in('to_state_id', stateIds),
-      supabase
-        .from('vehicle_state_requirements')
-        .select(
-          'state_id, document_type_id, document_type:document_types(name)',
-        )
-        .in('state_id', stateIds)
-        .eq('is_blocking', true)
-        .eq('kind', 'document'),
-    ])
+  const [
+    { data: settings },
+    { data: transitionsRaw },
+    { data: requirements },
+    { data: fieldRequirements },
+  ] = await Promise.all([
+    supabase
+      .from('app_settings')
+      .select('logistics_stale_days_default')
+      .eq('id', 1)
+      .maybeSingle(),
+    // Acotado a las 12 fases de tablero (~12 uuids): no es el `.in()` que
+    // reventaba §E.5, ese era el de 200 ids de vehículo que absorbió el RPC.
+    supabase
+      .from('vehicle_state_transitions')
+      .select('from_state_id, to_state_id')
+      .in('from_state_id', stateIds)
+      .in('to_state_id', stateIds),
+    supabase
+      .from('vehicle_state_requirements')
+      .select(
+        'state_id, document_type_id, min_files, max_files, allowed_mime_types, document_type:document_types(name)',
+      )
+      .in('state_id', stateIds)
+      .eq('is_blocking', true)
+      .eq('kind', 'document'),
+    supabase
+      .from('vehicle_state_requirements')
+      .select('state_id, field_key')
+      .in('state_id', stateIds)
+      .eq('is_blocking', true)
+      .eq('kind', 'field'),
+  ])
 
   const staleDefault =
     settings?.logistics_stale_days_default ?? STALE_DAYS_FALLBACK
@@ -169,10 +186,27 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
     return { ...empty, scanTruncated }
   }
 
-  const requirementsByState = new Map<
-    string,
-    { document_type_id: string; name: string }[]
-  >()
+  const fieldFactsByVehicle = await getVehicleFieldFacts(
+    supabase,
+    facts.map((f) => f.vehicle_id),
+  )
+
+  const fieldRequirementsByState: FieldRequirementsByState = new Map()
+  for (const req of fieldRequirements ?? []) {
+    // El filtro .eq('kind', 'field') ya lo garantiza; este != null solo
+    // angosta el tipo (A5b).
+    if (req.field_key == null) {
+      continue
+    }
+    const list = fieldRequirementsByState.get(req.state_id) ?? []
+    list.push({
+      field_key: req.field_key,
+      label: flowFieldLabel(req.field_key),
+    })
+    fieldRequirementsByState.set(req.state_id, list)
+  }
+
+  const requirementsByState = new Map<string, DocumentRequirementCheck[]>()
   for (const req of requirements ?? []) {
     // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
     // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
@@ -184,6 +218,9 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
     list.push({
       document_type_id: req.document_type_id,
       name: docType?.name ?? 'Documento',
+      min_files: req.min_files,
+      max_files: req.max_files,
+      allowed_mime_types: req.allowed_mime_types,
     })
     requirementsByState.set(req.state_id, list)
   }
@@ -211,7 +248,15 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
     // configurada, así que `computeTransitionBlock` únicamente puede devolver
     // `Falta: …` — su otra rama ('Sin transición configurada…') es inalcanzable
     // por acá, igual que en `operations-board.ts`.
-    const approvedTypes = new Set(f.approved_document_type_ids ?? [])
+    // `logistics_admin_operations_facts()` sólo trae `document_type_id`
+    // DISTINCT por vehículo (sin mime_type ni cuántos) — mime_type: null
+    // cuenta para cualquier `allowed_mime_types` (igual que un documento
+    // viejo sin ese dato, ver docs/DECISIONES.md A5b), así que esto nunca
+    // rechaza de más; sólo podría no detectar un tope excedido o una
+    // cantidad insuficiente, que hoy ningún requisito sembrado ejercita.
+    const approvedDocs: ApprovedDocumentFacts[] = (
+      f.approved_document_type_ids ?? []
+    ).map((document_type_id) => ({ document_type_id, mime_type: null }))
     const blockedReasons: Record<string, string> = {}
     for (const toStateId of transitionsFrom.get(f.current_state_id) ?? []) {
       const reason = computeTransitionBlock({
@@ -219,7 +264,9 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
         toStateId,
         transitionsFrom,
         requirementsByState,
-        approvedTypeIds: approvedTypes,
+        approvedDocs,
+        fieldRequirementsByState,
+        isFieldSet: fieldFactsByVehicle.get(f.vehicle_id) ?? (() => false),
       })
       if (reason) {
         blockedReasons[toStateId] = reason

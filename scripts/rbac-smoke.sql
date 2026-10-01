@@ -1225,6 +1225,13 @@ $phones$;
 -- los requisitos documentales. Por eso:
 --   allowed              → el rol pasó y la transición se completó
 --   allowed_missing_docs → el rol PASÓ; falló por documentos faltantes
+--   allowed_missing_data → el rol PASÓ; falló por datos faltantes (A5b,
+--                          docs/repuestos-y-flujos.md §2.2) — hoy nunca sale
+--                          porque ningún vehicle_state_requirements sembrado
+--                          es kind = 'field'; el bucket existe para que el
+--                          día que exista uno no cuente como
+--                          'unreachable:other'/role_gate_not_reached (el rol
+--                          sí se evaluó, sólo que después de los documentos)
 --   role_denied          → el rol no pasó  ← lo que estamos midiendo
 --   unreachable:*        → nunca se llegó al gate de rol
 --
@@ -1295,6 +1302,7 @@ begin
             when v_msg like 'Tu cuenta está bloqueada%'       then 'blocked_denied'
             when v_msg like 'Tu rol no tiene permiso%'        then 'role_denied'
             when v_msg like 'Faltan documentos obligatorios%' then 'allowed_missing_docs'
+            when v_msg like 'Faltan datos obligatorios%'      then 'allowed_missing_data'
             when v_msg like '%está inactivo%'                 then 'unreachable:inactive_dest'
             when v_msg like 'Transición no permitida%'        then 'unreachable:no_transition'
             when v_msg like 'Vehículo no encontrado%'         then 'unreachable:no_vehicle'
@@ -1305,7 +1313,7 @@ begin
 
       raise notice 'RBAC|state_transition,%,% -> %,change_vehicle_state,%,%,-,%,%',
         a.label, tr.from_code, tr.to_code, v_out,
-        case when v_out in ('allowed','allowed_missing_docs','role_denied') then 'role_gate_reached'
+        case when v_out in ('allowed','allowed_missing_docs','allowed_missing_data','role_denied') then 'role_gate_reached'
              else 'role_gate_not_reached' end,
         coalesce(v_state, '-'),
         'allowed_roles=' || replace(coalesce(tr.eff_roles::text, 'null'), ',', ';')
@@ -1342,6 +1350,7 @@ begin
             when v_msg like 'Tu cuenta está bloqueada%'       then 'blocked_denied'
             when v_msg like 'Tu rol no tiene permiso%'        then 'role_denied'
             when v_msg like 'Faltan documentos obligatorios%' then 'allowed_missing_docs'
+            when v_msg like 'Faltan datos obligatorios%'      then 'allowed_missing_data'
             when v_msg like '%está inactivo%'                 then 'unreachable:inactive_dest'
             when v_msg like 'Este estado no puede ser el estado inicial%' then 'unreachable:not_initial'
             else 'unreachable:other'
@@ -1351,7 +1360,7 @@ begin
 
       raise notice 'RBAC|state_transition,%,(inicial) -> %,change_vehicle_state,%,%,-,%,%',
         a.label, tr.to_code, v_out,
-        case when v_out in ('allowed','allowed_missing_docs','role_denied') then 'role_gate_reached'
+        case when v_out in ('allowed','allowed_missing_docs','allowed_missing_data','role_denied') then 'role_gate_reached'
              else 'role_gate_not_reached' end,
         coalesce(v_state, '-'),
         'allowed_roles=' || replace(coalesce(tr.eff_roles::text, 'null'), ',', ';') || ' inherits_from_state=n/a';

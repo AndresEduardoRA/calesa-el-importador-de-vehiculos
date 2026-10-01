@@ -65,6 +65,7 @@ configuracion/
 │   ├── quote-formula.ts            # qué clave va a la versión de qué origen (5 conjuntos + guarda de exhaustividad), tipos de params, QuoteRates
 │   ├── quote-formula-rows.ts       # bandas/filas/precedentes en el orden real de cálculo (CIF → impuestos → póliza → lado origen) — consumida por la grilla de cotizaciones, con su propio test de cobertura
 │   ├── flow-model.ts               # modelo de la pantalla de flujos: cadena/salidas/jubiladas, requisitos resueltos, franja «Revisar» — puro, con tests
+│   ├── flow-fields.ts              # catálogo field_key → label del flujo de vehículos (A5b), espejo de _vehicle_state_requirement_fields()
 │   ├── state-reorder.ts            # el arrastre de fases en puro: permuta los sort_order ya ocupados + el «esperado» de la lista — con tests y sql-parity contra la RPC
 │   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
 │   ├── roles-ui.ts                 # moduleLabel + roleKeyFromName
@@ -298,6 +299,14 @@ inspector de hoy (`flow-model.ts`, `flujos.ts`) solo sabe mostrar documentos:
 filtra `document_type_id is not null` al leer y al contar
 (`sinRequisito`/`soloAvisan`), así que una fila de dato insertada a mano no
 aparece ni cambia esos números — la UI para crearlas es A6.
+
+**`lib/flow-fields.ts` (A5b)** es el catálogo `field_key → label` del flujo de
+vehículos, en código y no en la base: espejo exacto de
+`_vehicle_state_requirement_fields()` (SQL), con un test de sql-parity que
+los compara. Lo usan los lectores de `logistica`/`dashboard`/`vehiculos` para
+mostrar la etiqueta de un dato faltante (p. ej. «Naviera») sin ir a la base —
+agregar una clave sigue siendo código (una rama en `_vehicle_field_is_set()`,
+una fila acá, una migración), nunca una fila de datos.
 
 **`/configuracion/roles`** hace lo suyo con `getEffectivePermissions()`
 (`rbac.role.read`), llama `getRolesAdminData()` y baja las cuatro actions de

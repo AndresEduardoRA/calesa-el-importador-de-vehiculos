@@ -2,7 +2,14 @@ import 'server-only'
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database'
-import { computeTransitionBlock } from '../lib/state-transition'
+import { flowFieldLabel } from '@/features/configuracion/lib/flow-fields'
+import {
+  computeTransitionBlock,
+  type ApprovedDocumentFacts,
+  type DocumentRequirementCheck,
+  type FieldRequirementsByState,
+} from '../lib/state-transition'
+import { getVehicleFieldFacts } from './vehicle-field-facts'
 import type {
   BulkTransitionPreviewRow,
   BulkTransitionVehicleInput,
@@ -135,7 +142,9 @@ export async function buildBulkTransitionPreview(
   const [
     { data: transitions },
     { data: requirements },
+    { data: fieldRequirements },
     { data: approvedDocs },
+    fieldFactsByVehicle,
   ] = await Promise.all([
     fromStateIds.length > 0
       ? supabase
@@ -148,16 +157,25 @@ export async function buildBulkTransitionPreview(
         }),
     supabase
       .from('vehicle_state_requirements')
-      .select('document_type_id, document_type:document_types(name)')
+      .select(
+        'document_type_id, min_files, max_files, allowed_mime_types, document_type:document_types(name)',
+      )
       .eq('state_id', toStateId)
       .eq('is_blocking', true)
       .eq('kind', 'document'),
     supabase
+      .from('vehicle_state_requirements')
+      .select('field_key')
+      .eq('state_id', toStateId)
+      .eq('is_blocking', true)
+      .eq('kind', 'field'),
+    supabase
       .from('vehicle_documents')
-      .select('vehicle_id, document_type_id')
+      .select('vehicle_id, document_type_id, mime_type')
       .in('vehicle_id', vehicleIds)
       .eq('status', 'approved')
       .is('deleted_at', null),
+    getVehicleFieldFacts(supabase, vehicleIds),
   ])
 
   const transitionsFrom = new Map<string, Set<string>>()
@@ -167,10 +185,7 @@ export async function buildBulkTransitionPreview(
     transitionsFrom.set(t.from_state_id, set)
   }
 
-  const requirementsByState = new Map<
-    string,
-    { document_type_id: string; name: string }[]
-  >()
+  const requirementsByState = new Map<string, DocumentRequirementCheck[]>()
   // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
   // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
   const reqList = (requirements ?? [])
@@ -185,17 +200,34 @@ export async function buildBulkTransitionPreview(
       return {
         document_type_id: r.document_type_id,
         name: docType?.name ?? 'Documento',
+        min_files: r.min_files,
+        max_files: r.max_files,
+        allowed_mime_types: r.allowed_mime_types,
       }
     })
   if (reqList.length > 0) {
     requirementsByState.set(toStateId, reqList)
   }
 
-  const approvedByVehicle = new Map<string, Set<string>>()
+  const fieldRequirementsByState: FieldRequirementsByState = new Map()
+  const fieldReqList = (fieldRequirements ?? [])
+    .filter((r): r is { field_key: string } => r.field_key != null)
+    .map((r) => ({
+      field_key: r.field_key,
+      label: flowFieldLabel(r.field_key),
+    }))
+  if (fieldReqList.length > 0) {
+    fieldRequirementsByState.set(toStateId, fieldReqList)
+  }
+
+  const approvedByVehicle = new Map<string, ApprovedDocumentFacts[]>()
   for (const row of approvedDocs ?? []) {
-    const set = approvedByVehicle.get(row.vehicle_id) ?? new Set<string>()
-    set.add(row.document_type_id)
-    approvedByVehicle.set(row.vehicle_id, set)
+    const list = approvedByVehicle.get(row.vehicle_id) ?? []
+    list.push({
+      document_type_id: row.document_type_id,
+      mime_type: row.mime_type,
+    })
+    approvedByVehicle.set(row.vehicle_id, list)
   }
 
   return vehicles.map((v) => {
@@ -216,7 +248,9 @@ export async function buildBulkTransitionPreview(
       toStateId,
       transitionsFrom,
       requirementsByState,
-      approvedTypeIds: approvedByVehicle.get(v.id) ?? new Set<string>(),
+      approvedDocs: approvedByVehicle.get(v.id) ?? [],
+      fieldRequirementsByState,
+      isFieldSet: fieldFactsByVehicle.get(v.id) ?? (() => false),
     })
     return {
       vehicleId: v.id,

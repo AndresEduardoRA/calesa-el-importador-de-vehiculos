@@ -7240,6 +7240,10 @@ export type Database = {
           quote_id: string
         }[]
       }
+      _vehicle_field_is_set: {
+        Args: { p_field_key: string; p_vehicle_id: string }
+        Returns: boolean
+      }
       _vehicle_state_requirement_fields: {
         Args: never
         Returns: {

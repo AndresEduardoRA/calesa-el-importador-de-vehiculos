@@ -290,6 +290,25 @@ construcción. `logistics_chain_summary()` y `logistics_document_coverage()` sí
 ganaron el filtro explícito, porque su `reqs`/`blocked` no pasaban por ese
 join.
 
+**Desde A5b, `change_vehicle_state()` evalúa cantidad, formato y dato de
+verdad** (`docs/repuestos-y-flujos.md` §2.2, §2.3). Un documento aprobado
+cuenta si matchea `allowed_mime_types` del requisito — `mime_type IS NULL`
+(documento viejo, cargado antes de que esa columna existiera) cuenta para
+cualquier formato, nunca se excluye por falta de dato
+(`docs/DECISIONES.md`, A5b). Un dato (`kind = 'field'`) se evalúa con
+`_vehicle_field_is_set()`, que lee `vehicle_transport`/`vehicles`. De los
+cuatro lectores de A5a, sólo `logistics_chain_summary.blocked_count` y
+`logistics_inbox_facts.is_blocked` ganaron la rama de dato —
+`logistics_document_coverage` (cobertura documental, por diseño sin datos) y
+`logistics_document_task_facts` (candidatos a tarea de Archivos, sin
+equivalente para un dato) quedaron igual. `logistics_inbox_facts` fusiona la
+etiqueta del dato faltante a la misma columna `missing_blocking_docs`, no a
+una nueva. El espejo TS vive en `lib/state-transition.ts`
+(`computeTransitionBlock`, con tests) y `lib/vehicle-field-status.ts`
+(`isVehicleFieldSet`, espejo puro de `_vehicle_field_is_set()`); el catálogo
+de campos para mostrar etiquetas sin ir a la base es
+`configuracion/lib/flow-fields.ts`.
+
 **Todo lo que nombra una fase sale de la fila, nunca de un string fijo.**
 `lib/flow-explainer-model.ts` (`buildFlowExplainerModel`, puro) agrupa el
 catálogo en los mismos 4 tramos que el documento — antes de la cadena, la

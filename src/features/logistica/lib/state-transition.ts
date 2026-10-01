@@ -12,21 +12,78 @@ import { joinWithY } from './decision-card'
  * embarques y declaraciones. Nació duplicado dentro del tablero de operaciones,
  * que G11 retiró; el helper sobrevive porque nunca fue del tablero.
  */
+/** stateId destino -> un requisito de dato bloqueante que exige. */
+export type FieldRequirementsByState = Map<
+  string,
+  { field_key: string; label: string }[]
+>
+
+/** Un requisito de documento bloqueante del destino, con su cantidad y
+ *  formato (A5b, docs/repuestos-y-flujos.md §2.1, §2.2). */
+export interface DocumentRequirementCheck {
+  document_type_id: string
+  name: string
+  /** `1` reproduce la forma de siempre. */
+  min_files: number
+  max_files: number | null
+  allowed_mime_types: string[] | null
+}
+
+/** Un documento aprobado y vivo de ESTE vehículo. */
+export interface ApprovedDocumentFacts {
+  document_type_id: string
+  /** `null` cuenta para cualquier `allowed_mime_types` — documento viejo sin
+   *  este dato, o fuente que no lo sabe (ver docs/DECISIONES.md, A5b). */
+  mime_type: string | null
+}
+
+/**
+ * El detalle que se agrega al nombre cuando un requisito con la forma de
+ * siempre (`min_files = 1`, sin tope ni formato) seguiría dando `''` —
+ * byte a byte lo que ya hacía este espejo antes de A5b. Misma prioridad que
+ * `change_vehicle_state()`: tope excedido, después formato, después cantidad.
+ */
+function missingDocDetail(
+  req: DocumentRequirementCheck,
+  matching: number,
+): string {
+  if (req.max_files != null && matching > req.max_files) {
+    return ` (hay ${matching}, máx. ${req.max_files})`
+  }
+  if (req.allowed_mime_types != null) {
+    return ` (sólo ${req.allowed_mime_types.join('/')})`
+  }
+  if (req.min_files > 1) {
+    return ` (${matching} de ${req.min_files})`
+  }
+  return ''
+}
+
 export function computeTransitionBlock({
   fromStateId,
   toStateId,
   transitionsFrom,
   requirementsByState,
-  approvedTypeIds,
+  approvedDocs,
+  fieldRequirementsByState,
+  isFieldSet,
 }: {
   fromStateId: string
   toStateId: string
   /** stateId origen -> Set de stateId destino con transición configurada. */
   transitionsFrom: Map<string, Set<string>>
   /** stateId destino -> documentos bloqueantes que exige. */
-  requirementsByState: Map<string, { document_type_id: string; name: string }[]>
-  /** document_type_id ya aprobados para ESTE vehículo. */
-  approvedTypeIds: Set<string>
+  requirementsByState: Map<string, DocumentRequirementCheck[]>
+  /** Documentos aprobados y vivos de ESTE vehículo (de cualquier tipo). */
+  approvedDocs: ApprovedDocumentFacts[]
+  /**
+   * stateId destino -> datos bloqueantes que exige (A5b). Opcional: un
+   * llamante que todavía no trae esta información sigue viendo sólo el
+   * bloqueo documental, nunca un bloqueo fantasma.
+   */
+  fieldRequirementsByState?: FieldRequirementsByState
+  /** Si ESTE vehículo tiene cargado el dato de `field_key` (A5b). */
+  isFieldSet?: (fieldKey: string) => boolean
 }): string | null {
   if (fromStateId === toStateId) {
     return null
@@ -34,11 +91,28 @@ export function computeTransitionBlock({
   if (!transitionsFrom.get(fromStateId)?.has(toStateId)) {
     return 'Sin transición configurada entre esos estados.'
   }
-  const missing = (requirementsByState.get(toStateId) ?? []).filter(
-    (r) => !approvedTypeIds.has(r.document_type_id),
+  const missingDocs = (requirementsByState.get(toStateId) ?? []).flatMap(
+    (req) => {
+      const matching = approvedDocs.filter(
+        (d) =>
+          d.document_type_id === req.document_type_id &&
+          (req.allowed_mime_types == null ||
+            d.mime_type == null ||
+            req.allowed_mime_types.includes(d.mime_type)),
+      ).length
+      const overCap = req.max_files != null && matching > req.max_files
+      if (matching >= req.min_files && !overCap) {
+        return []
+      }
+      return [req.name + missingDocDetail(req, matching)]
+    },
   )
+  const missingFields = (fieldRequirementsByState?.get(toStateId) ?? [])
+    .filter((r) => !(isFieldSet?.(r.field_key) ?? false))
+    .map((r) => r.label)
+  const missing = [...missingDocs, ...missingFields]
   if (missing.length > 0) {
-    return `Falta: ${missing.map((r) => r.name).join(', ')}`
+    return `Falta: ${missing.join(', ')}`
   }
   return null
 }

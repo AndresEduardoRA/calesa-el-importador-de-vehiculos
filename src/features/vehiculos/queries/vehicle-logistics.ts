@@ -1,6 +1,8 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { flowFieldLabel } from '@/features/configuracion/lib/flow-fields'
+import { getVehicleFieldFacts } from '@/features/logistica/queries/vehicle-field-facts'
 import type { DocumentType, ExpenseCategory } from '@/types/database'
 
 const BUCKET = 'vehicle-files'
@@ -108,6 +110,8 @@ export async function getVehicleLogisticsData(
     { data: expenseCategories },
     { data: contactCompanies },
     { data: requirements },
+    { data: fieldRequirements },
+    fieldFactsByVehicle,
   ] = await Promise.all([
     supabase
       .from('vehicle_documents')
@@ -144,6 +148,12 @@ export async function getVehicleLogisticsData(
         'state_id, document_type_id, is_blocking, document_type:document_types(name)',
       )
       .eq('kind', 'document'),
+    supabase
+      .from('vehicle_state_requirements')
+      .select('state_id, field_key')
+      .eq('kind', 'field')
+      .eq('is_blocking', true),
+    getVehicleFieldFacts(supabase, [vehicleId]),
   ])
 
   const docsRaw = documents ?? []
@@ -208,6 +218,19 @@ export async function getVehicleLogisticsData(
     const name = docType?.name ?? 'Documento'
     const list = missingRequirementsByState[req.state_id] ?? []
     list.push(name)
+    missingRequirementsByState[req.state_id] = list
+  }
+
+  // A5b: un requisito de dato bloqueante no satisfecho frena igual que uno
+  // documental — mismo lugar (missingRequirementsByState alimenta los mismos
+  // blockedReasons), docs/repuestos-y-flujos.md §2.2.
+  const isFieldSet = fieldFactsByVehicle.get(vehicleId)
+  for (const req of fieldRequirements ?? []) {
+    if (req.field_key == null || (isFieldSet?.(req.field_key) ?? false)) {
+      continue
+    }
+    const list = missingRequirementsByState[req.state_id] ?? []
+    list.push(flowFieldLabel(req.field_key))
     missingRequirementsByState[req.state_id] = list
   }
 

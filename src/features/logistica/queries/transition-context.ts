@@ -1,20 +1,24 @@
 import 'server-only'
 
 import type { createClient } from '@/lib/supabase/server'
+import { flowFieldLabel } from '@/features/configuracion/lib/flow-fields'
+import type {
+  DocumentRequirementCheck,
+  FieldRequirementsByState,
+} from '../lib/state-transition'
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
 /** stateId destino -> documentos bloqueantes que exige esa fase. */
-type RequirementsByState = Map<
-  string,
-  { document_type_id: string; name: string }[]
->
+type RequirementsByState = Map<string, DocumentRequirementCheck[]>
 
 export interface BoardTransitionContext {
   /** Pares (from,to) disponibles entre las 12 fases de la cadena. */
   transitions: { from_state_id: string; to_state_id: string }[]
   transitionsFrom: Map<string, Set<string>>
   requirementsByState: RequirementsByState
+  /** stateId destino -> datos bloqueantes que exige esa fase (A5b). */
+  fieldRequirementsByState: FieldRequirementsByState
 }
 
 /**
@@ -38,22 +42,31 @@ export async function getBoardTransitionContext(
   supabase: SupabaseServerClient,
   stateIds: string[],
 ): Promise<BoardTransitionContext> {
-  const [{ data: transitionsRaw }, { data: requirementsRaw }] =
-    await Promise.all([
-      supabase
-        .from('vehicle_state_transitions')
-        .select('from_state_id, to_state_id')
-        .in('from_state_id', stateIds)
-        .in('to_state_id', stateIds),
-      supabase
-        .from('vehicle_state_requirements')
-        .select(
-          'state_id, document_type_id, is_blocking, document_type:document_types(name)',
-        )
-        .in('state_id', stateIds)
-        .eq('is_blocking', true)
-        .eq('kind', 'document'),
-    ])
+  const [
+    { data: transitionsRaw },
+    { data: requirementsRaw },
+    { data: fieldRequirementsRaw },
+  ] = await Promise.all([
+    supabase
+      .from('vehicle_state_transitions')
+      .select('from_state_id, to_state_id')
+      .in('from_state_id', stateIds)
+      .in('to_state_id', stateIds),
+    supabase
+      .from('vehicle_state_requirements')
+      .select(
+        'state_id, document_type_id, is_blocking, min_files, max_files, allowed_mime_types, document_type:document_types(name)',
+      )
+      .in('state_id', stateIds)
+      .eq('is_blocking', true)
+      .eq('kind', 'document'),
+    supabase
+      .from('vehicle_state_requirements')
+      .select('state_id, field_key')
+      .in('state_id', stateIds)
+      .eq('is_blocking', true)
+      .eq('kind', 'field'),
+  ])
   const transitions = transitionsRaw ?? []
 
   const transitionsFrom = new Map<string, Set<string>>()
@@ -77,9 +90,32 @@ export async function getBoardTransitionContext(
     list.push({
       document_type_id: req.document_type_id,
       name: docType?.name ?? 'Documento',
+      min_files: req.min_files,
+      max_files: req.max_files,
+      allowed_mime_types: req.allowed_mime_types,
     })
     requirementsByState.set(req.state_id, list)
   }
 
-  return { transitions, transitionsFrom, requirementsByState }
+  const fieldRequirementsByState: FieldRequirementsByState = new Map()
+  for (const req of fieldRequirementsRaw ?? []) {
+    // El filtro .eq('kind', 'field') ya lo garantiza; este != null solo
+    // angosta el tipo (A5b).
+    if (req.field_key == null) {
+      continue
+    }
+    const list = fieldRequirementsByState.get(req.state_id) ?? []
+    list.push({
+      field_key: req.field_key,
+      label: flowFieldLabel(req.field_key),
+    })
+    fieldRequirementsByState.set(req.state_id, list)
+  }
+
+  return {
+    transitions,
+    transitionsFrom,
+    requirementsByState,
+    fieldRequirementsByState,
+  }
 }

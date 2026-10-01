@@ -1,6 +1,8 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { flowFieldLabel } from '@/features/configuracion/lib/flow-fields'
+import { getVehicleFieldFacts } from '@/features/logistica/queries/vehicle-field-facts'
 
 export interface VehicleLogisticsReferenceData {
   /** false = RLS no dejó ver nada de este vehículo (no es "de este asesor"). */
@@ -47,7 +49,12 @@ export async function getVehicleLogisticsReference(
     return EMPTY
   }
 
-  const [{ data: documents }, { data: requirements }] = await Promise.all([
+  const [
+    { data: documents },
+    { data: requirements },
+    { data: fieldRequirements },
+    fieldFactsByVehicle,
+  ] = await Promise.all([
     supabase
       .from('vehicle_documents')
       .select('status, document_type_id')
@@ -58,6 +65,12 @@ export async function getVehicleLogisticsReference(
       .select('state_id, document_type_id, document_type:document_types(name)')
       .eq('is_blocking', true)
       .eq('kind', 'document'),
+    supabase
+      .from('vehicle_state_requirements')
+      .select('state_id, field_key')
+      .eq('is_blocking', true)
+      .eq('kind', 'field'),
+    getVehicleFieldFacts(supabase, [vehicleId]),
   ])
 
   const docs = documents ?? []
@@ -82,6 +95,18 @@ export async function getVehicleLogisticsReference(
     const name = docType?.name ?? 'Documento'
     const list = missingRequirementsByState[req.state_id] ?? []
     list.push(name)
+    missingRequirementsByState[req.state_id] = list
+  }
+
+  // A5b: un requisito de dato bloqueante no satisfecho frena igual que uno
+  // documental (docs/repuestos-y-flujos.md §2.2).
+  const isFieldSet = fieldFactsByVehicle.get(vehicleId)
+  for (const req of fieldRequirements ?? []) {
+    if (req.field_key == null || (isFieldSet?.(req.field_key) ?? false)) {
+      continue
+    }
+    const list = missingRequirementsByState[req.state_id] ?? []
+    list.push(flowFieldLabel(req.field_key))
     missingRequirementsByState[req.state_id] = list
   }
 

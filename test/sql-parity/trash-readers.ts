@@ -223,6 +223,11 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['vehicle_documents', 'vehicle_state_history', 'vehicles'],
     why: 'Lee el vehículo con deleted_at IS NULL; los documentos, de ese vehículo.',
   },
+  'public._vehicle_field_is_set': {
+    kind: 'filtra',
+    tables: ['vehicle_transport', 'vehicles'],
+    why: 'Filtra deleted_at IS NULL por las dudas (A5b): bypasea RLS, y la llaman también logistics_chain_summary()/logistics_inbox_facts() (SECURITY INVOKER) con vehicle_ids ya propios, no sólo change_vehicle_state().',
+  },
   'public.notify_auctions_ending_soon': {
     kind: 'filtra',
     tables: ['vehicles'],
