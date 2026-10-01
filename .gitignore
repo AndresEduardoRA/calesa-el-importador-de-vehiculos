@@ -42,3 +42,4 @@ next-env.d.ts
 
 # artefacto temporal de `pnpm gen:types`
 src/types/database.generated.ts.tmp
+supabase/.temp/
