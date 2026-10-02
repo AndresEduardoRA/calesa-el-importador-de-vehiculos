@@ -7029,3 +7029,77 @@ las líneas `residue` y `rls_sweep` de la baseline —conteos de `audit_logs`,
 `part_states` y `vehicle_state_transitions`, no de políticas—. No es una
 regresión: tras `supabase db reset` el `--check` da cero diferencias. Por eso
 `rbac-smoke --check` se corre sobre una base recién reseteada.
+
+## 2026-10-02 — «anon cerrado»: una red estática sobre las migraciones, y una auditoría de lo ya aplicado
+
+**Problema**: `verify:leaks` y `rbac-smoke` miden `anon` en el stack **local**,
+y allí `anon` no recibe privilegios por defecto (`anon=Dxtm`: sólo el residuo
+`TRUNCATE/REFERENCES/TRIGGER`). Un `REVOKE … FROM anon` olvidado no se nota en
+esa base, pero en un proyecto alojado de Supabase `anon` **sí** recibe
+privilegios y `EXECUTE` por `ALTER DEFAULT PRIVILEGES` (`pg_default_acl`), como
+hacía la CLI 2.117. La red local dejó de poder detectar ese olvido; hace falta
+una que no dependa del entorno. Y un `REVOKE … FROM PUBLIC` **no** alcanza:
+`anon` es un rol con grant propio, no hereda de PUBLIC lo que le dieron aparte.
+
+**La regla** (desde `20261002160000`, la migración correctiva), por archivo:
+
+- cada `CREATE TABLE` en `public` tiene después, en el **mismo archivo**, un
+  `REVOKE ALL … FROM anon`;
+- cada `CREATE FUNCTION/PROCEDURE` en `public`, salvo las que devuelven
+  `trigger`, también (misma firma: nombre y aridad);
+- **un `CREATE OR REPLACE` repite su `REVOKE`.** Postgres conserva las ACL al
+  reemplazar, pero la red no ve la migración original, y fue justo ahí donde se
+  coló el hueco: las cuatro RPC de `20261001150000` sólo hicieron `REVOKE …
+FROM PUBLIC`;
+- **nada de `DO` dinámico para revocar** (`execute format('REVOKE …')`):
+  correcto al ejecutarse, ilegible estáticamente. B1/B2a lo usaban; ahora el
+  analizador lo rechaza como indecidible;
+- cada `CREATE POLICY` declara `TO` explícito y no nombra `public` ni `anon`.
+  Única excepción, por **nombre exacto + tabla + `RESTRICTIVE`** (no un
+  patrón): `vehicle_transport: vehículo fuera de la papelera`. Una `RESTRICTIVE`
+  sólo resta filas a todos —`anon` incluido— y `TO PUBLIC` es lo correcto ahí;
+  `trash-policies.sql-parity` fija su texto. Vive en
+  `RESTRICTIVE_PUBLIC_EXCEPTIONS` (`test/sql-parity/anon-grants.ts`) con su
+  motivo, y un test falla si deja de existir en las migraciones.
+- un `GRANT … TO anon|PUBLIC` posterior sobre el mismo objeto reabre el hueco y
+  también falla; un `REVOKE` parcial (`REVOKE SELECT …`) no cuenta: se usa
+  `ALL`.
+
+**El analizador no puede dar falsos verdes** (`test/sql-parity/anon-grants.ts`,
+con `anon-grants.test.ts`): tokeniza (comentarios, literales, `$$`) en vez de
+buscar con regex en el texto, y todo lo que no sabe decidir —bloque `DO` con
+DDL/permisos, sobrecarga ambigua por aridad, comilla sin cerrar, `REVOKE` que
+no entiende y nombra `anon`— se devuelve como violación con su motivo, no se
+ignora. Se prueba **en negativo** con migraciones falsas en
+`test/sql-parity/fixtures/anon-grants/`, nunca en `supabase/migrations/`.
+**Alcance**: migraciones desde `FIRST_GUARDED` (`20261002160000`). Lo anterior
+es historia aplicada y no se edita; su estado real lo mira la auditoría.
+
+**La migración correctiva** (`20261002160000_anon_revoke_static_closure.sql`)
+hace `REVOKE ALL … FROM PUBLIC` y `FROM anon`, estáticos y con firma completa,
+sobre las 27 funciones que la primera corrida de la red marcó (las 17 de B1/B2a
+más `rbac_*`, las `logistics_*`, `change_vehicle_state`…). No toca
+`authenticated` ni `service_role` (tienen su GRANT explícito; verificado en
+`proacl`). Se cruzó antes con lo que el sitio público llama como `anon`
+(`registrar_evento`, `solicitar_asesor`, `portal_*`, y `get_registration_open`
+de la lista blanca de `rbac-smoke`): **ninguna coincide.** `rbac-smoke` ganó
+siete sondas `anon_rpc` (50–56) para las que aún no tenían.
+
+**Lo que dejó a la vista la auditoría local** (sin arreglar, fuera de alcance):
+en la base local `anon` ejecuta ~25 funciones `SECURITY DEFINER` de `public`
+**por el EXECUTE de PUBLIC** que nunca se revocó (`create_vehicle_state`,
+`delete_event`, `delete_task`, `delete_vehicle_document`,
+`rename_document_type`…, más los `can_see_*`). La lista blanca de `verify:leaks`
+sólo cubre 13 + 9, así que no las ve; probablemente se frenan por dentro con
+`assert_authenticated()`, pero «probablemente» es lo que `rbac-smoke` quiso
+evitar con `expect_no_grant`. Queda como deuda para decidir.
+
+**`scripts/auditoria-anon-produccion.sql`** es el complemento sobre lo ya
+aplicado: una sola `SELECT` de sólo lectura sobre el catálogo, para que el dueño
+la corra **una vez** en el editor SQL de producción. Ordenada por urgencia:
+tablas con privilegio de `anon` y sin RLS o con política abierta primero;
+luego funciones `SECURITY DEFINER`, vistas, funciones invoker y de trigger,
+políticas `TO public`, y `pg_default_acl`. Lista **siempre** las cuatro de
+`20261001150000` —abiertas o no— para saber si producción las tuvo abiertas
+antes de desplegar la corrección. Hay que correrla **antes** de aplicar
+`20261002160000` si se quiere esa respuesta.

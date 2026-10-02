@@ -229,6 +229,27 @@ agregación se empuja a SQL una vez, no se recalcula por página.
    `test/sql-parity/snapshot-freshness.test.ts` falla en rojo. Es a propósito —
    ver [Tests de `sql-parity`](#tests-de-sql-parity).
 
+### Migraciones: `anon` siempre cerrado
+
+Regla dura, vigilada por `test/sql-parity/anon-grants.test.ts` (estático, sobre
+`supabase/migrations/` desde `20261002160000`; no depende del entorno local, que
+no concede nada a `anon` por defecto — un proyecto alojado sí):
+
+- cada `CREATE TABLE` y cada `CREATE FUNCTION/PROCEDURE` (menos las que
+  devuelven `trigger`) en `public` lleva **en el mismo archivo** un
+  `REVOKE ALL … FROM anon` **estático y con firma completa**. `FROM PUBLIC` solo
+  no alcanza;
+- un `CREATE OR REPLACE` **repite** su `REVOKE` (las ACL se conservan, pero la
+  red no ve la migración original);
+- **nada de `DO` + `EXECUTE format` para revocar**: es indecidible y falla;
+- cada `CREATE POLICY` lleva `TO` explícito, sin `public` ni `anon`. Única
+  excepción: las `RESTRICTIVE` listadas por nombre exacto en
+  `RESTRICTIVE_PUBLIC_EXCEPTIONS`.
+
+Si el analizador no puede decidir una sentencia, falla y dice por qué. Lo ya
+aplicado en producción se mira con `scripts/auditoria-anon-produccion.sql`.
+Detalle: `docs/DECISIONES.md#2026-10-02--anon-cerrado-una-red-estática-sobre-las-migraciones-y-una-auditoría-de-lo-ya-aplicado`.
+
 ### Tests de `sql-parity`
 
 Cinco archivos `*.sql-parity.test.ts` (agenda ×2, leads, cotizaciones,

@@ -650,7 +650,19 @@ begin
       (46,'set_part_state_requirement_blocking', format('select public.set_part_state_requirement_blocking(%L::uuid, true)::text', v_state),   'expect_no_grant'),
       (47,'set_part_state_requirement_shape', format('select public.set_part_state_requirement_shape(%L::uuid, 1)::text', v_state),             'expect_no_grant'),
       (48,'remove_part_state_requirement',    format('select public.remove_part_state_requirement(%L::uuid)::text', v_state),                   'expect_no_grant'),
-      (49,'set_part_state_allowed_roles',     format('select public.set_part_state_allowed_roles(%L::uuid, array[]::uuid[])::text', v_state),   'expect_no_grant')
+      (49,'set_part_state_allowed_roles',     format('select public.set_part_state_allowed_roles(%L::uuid, array[]::uuid[])::text', v_state),   'expect_no_grant'),
+      -- Las siete funciones que 20261002160000 cierra a anon con un REVOKE
+      -- estático (docs/DECISIONES.md, 2026-10-02, «anon cerrado»): eran
+      -- CREATE OR REPLACE de funciones previas y las cuatro primeras sólo
+      -- habían hecho REVOKE … FROM PUBLIC en 20261001150000. Las demás
+      -- reemplazadas ya tenían sonda arriba (5, 25, 26, 33-49).
+      (50,'set_state_requirement_blocking',   format('select public.set_state_requirement_blocking(%L::uuid, true)::text', v_state),           'expect_no_grant'),
+      (51,'remove_state_requirement',         format('select public.remove_state_requirement(%L::uuid)::text', v_state),                       'expect_no_grant'),
+      (52,'logistics_chain_summary',          'select count(*) from public.logistics_chain_summary()',                                          'expect_no_grant'),
+      (53,'logistics_document_coverage',      'select count(*) from public.logistics_document_coverage()',                                      'expect_no_grant'),
+      (54,'logistics_inbox_facts',            'select count(*) from public.logistics_inbox_facts()',                                            'expect_no_grant'),
+      (55,'_vehicle_state_requirement_fields','select count(*) from public._vehicle_state_requirement_fields()',                               'expect_no_grant'),
+      (56,'_vehicle_field_is_set',            format('select public._vehicle_field_is_set(%L::uuid, %L)::text', v_vehicle, 'name'),            'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;

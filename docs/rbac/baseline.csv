@@ -2383,6 +2383,13 @@ anon_rpc,anon,set_part_state_requirement_blocking,call,no_grant,-,-,42501,expect
 anon_rpc,anon,set_part_state_requirement_shape,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,remove_part_state_requirement,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,set_part_state_allowed_roles,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,set_state_requirement_blocking,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,remove_state_requirement,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,logistics_chain_summary,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,logistics_document_coverage,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,logistics_inbox_facts,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,_vehicle_state_requirement_fields,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,_vehicle_field_is_set,call,no_grant,-,-,42501,expect_no_grant
 internal_rpc,authenticated,_part_state_requirement_fields,execute_priv,revoked,-,-,-,catalogo de campos del flujo de repuestos; sólo lo llaman el trigger de forma y las RPC
 internal_rpc,authenticated,_parts_catalog_meta,execute_priv,revoked,-,-,-,ayudante de las RPC de catalogos de repuestos
 internal_rpc,authenticated,_parts_catalog_reference_sql,execute_priv,revoked,-,-,-,ayudante de las RPC de catalogos de repuestos

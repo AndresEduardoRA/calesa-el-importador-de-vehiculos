@@ -2896,6 +2896,27 @@ tablas con RLS, conteos antes/después idénticos (cero residuo). Y `bash
 scripts/rbac-smoke.sh --check` inmediatamente después: `baseline.csv` y
 `baseline-policies.sql` idénticos.
 
+### 2026-10-02 · `20261002160000` — cierre estático de `anon` («anon cerrado»)
+
+**7 líneas nuevas, 0 modificadas, 0 eliminadas**, todas de la sección
+`anon_rpc` (+7 sondas): las sondas
+50-56 de `rbac-smoke.sql`. `baseline-policies.sql` idéntico; el resto del CSV,
+ni una línea.
+
+| Línea                                                                                                                         | Antes → después        | Por qué                                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `anon_rpc,anon,{set_state_requirement_blocking,remove_state_requirement,logistics_chain_summary,logistics_document_coverage}` | — → 4 filas `no_grant` | Las cuatro que `20261001150000` dejó con `REVOKE … FROM PUBLIC` solamente. En un proyecto alojado eso no cerraba `anon`. |
+| `anon_rpc,anon,{logistics_inbox_facts,_vehicle_state_requirement_fields,_vehicle_field_is_set}`                               | — → 3 filas `no_grant` | Mismas reemplazadas por `CREATE OR REPLACE` sin sonda propia.                                                            |
+
+**Las filas nuevas salen `no_grant` también sin la migración**: en el stack
+local `anon` no recibe privilegios por defecto, así que esta baseline no habría
+detectado el hueco. Por eso existe `test/sql-parity/anon-grants.test.ts` (estático)
+y `scripts/auditoria-anon-produccion.sql` (producción). Las sondas fijan que no
+vuelva a abrirse localmente.
+
+Se regeneró contra un stack hecho con la CLI instalada (2.109.1, `supabase db
+reset`); antes de escribir, `--check` mostró exactamente este diff.
+
 ## Asserts que hoy fallan (y por qué siguen ahí)
 
 > **Actualización 2026-10-01**: `perspective_matrix_rpc_matches_role_gate` y
