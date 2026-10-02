@@ -6318,20 +6318,19 @@ los dos componentes: no es un bug de accesibilidad que A6 haya introducido,
 y arreglarlo es una entrada aparte si alguna vez importa para un lector de
 pantalla real.
 
-**Lo que `pnpm verify:leaks` reportó, y por qué no se tocó**: un `FAIL` en
-`WEB` ("anon pudo leer directo: catalog_vehicles, office_vehicles, vehicles,
-app_settings, quote_formula_versions") aparece en **cualquier**
-`supabase db reset` fresco de este entorno — se confirmó corriendo el mismo
-script con la migración de A6 retirada del todo (`mv` fuera de
-`supabase/migrations/`, reset, verify:leaks: mismo `FAIL`, misma lista de
-tablas). Es el mismo hueco de `pg_default_acl` que ya documenta este archivo
-(entrada "A5b-fix" arriba) y que `docs/PLAN.md` describe como clase de
-problema recurrente del entorno, no algo que A6 haya abierto — ninguna de
-las cinco tablas de la lista tiene relación con `vehicle_state_requirements`
-ni con ninguna función de esta migración. Queda sin cerrar a propósito: es
-una fuga pre-existente del entorno de este sandbox, no de este paso, y
-cerrarla es trabajo de otra entrada (como ya pasó una vez con
-`_vehicle_field_is_set`).
+**Corrección (2026-10-02): el `FAIL` de `WEB` de este párrafo no reproduce.**
+Esta entrada afirmaba un `FAIL` en `WEB` ("anon pudo leer directo:
+catalog_vehicles, office_vehicles, vehicles, app_settings,
+quote_formula_versions") en cualquier `supabase db reset` fresco, atribuido
+a `pg_default_acl`. Verificado de nuevo con `supabase db reset` real en
+`177850dd`, `e16184dd` y `5c53ec0b`: **90 OK · 0 FAIL en los tres**, sin
+excepción — esa línea de `WEB` pasa limpia en cada uno. La hipótesis de
+`pg_default_acl` tampoco se sostiene: `db reset` recrea la base entera, así
+que un default ACL manual no sobrevive de una corrida a la siguiente. Causa
+no determinada; lo más probable es que el `FAIL` original reflejara el
+estado de la base durante la verificación en vivo de esa sesión (datos o
+permisos de esa corrida puntual), no un hueco del esquema. No queda ninguna
+deuda abierta por A6 en `verify:leaks`.
 
 **Verificación**: `supabase db reset` limpio; `pnpm gen:types`,
 `pnpm gen:sql-snapshot` (mismo digest antes/después de A6, sin residuo),
