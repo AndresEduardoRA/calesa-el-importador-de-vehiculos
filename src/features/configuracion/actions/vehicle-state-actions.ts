@@ -278,3 +278,90 @@ export async function deleteState(
   revalidateFlujos()
   return { ok: true }
 }
+
+/**
+ * La regla de roles de UNA transición (A7, docs/repuestos-y-flujos.md §4.2):
+ * su lista propia del enum (`allowedRoles`, `null` = «usar la regla de la
+ * fase») más los roles adicionales concedidos (`roleIds`, reemplazo completo).
+ *
+ * Acá no se replica nada: el gate (`logistics.state_config.write`), la
+ * dominancia sobre cada rol que se agrega o se quita (42501 con las claves que
+ * faltan), «filas puente sólo con lista propia» (22023) y «sólo roles
+ * no-sistema» (23514) los decide `set_vehicle_transition_roles`, que además
+ * audita (`transition_updated`) y es idempotente.
+ */
+export async function setTransitionRoles(
+  id: string,
+  allowedRoles: UserRole[] | null,
+  roleIds: string[],
+): Promise<VehicleStateActionResult> {
+  const denied = await denyUnlessCanConfigStates()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc('set_vehicle_transition_roles', {
+    p_id: id,
+    // El generador de tipos no marca nullable el parámetro; la RPC lo
+    // documenta: NULL = «usar la regla de la fase».
+    p_allowed_roles: allowedRoles as UserRole[],
+    p_role_ids: roleIds,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}
+
+/**
+ * La regla de roles de una FASE: los roles adicionales
+ * (`set_vehicle_state_allowed_roles`, reemplazo completo, con dominancia) y,
+ * si cambió, la lista del enum (`update_vehicle_state`, con el bloqueo
+ * optimista de `updateState`). Son dos RPC y no una transacción: se llama
+ * primero a la que puede rechazar por dominancia, para que el fallo común no
+ * deje nada a medias, y si la segunda falla el mensaje dice qué quedó
+ * guardado.
+ */
+export async function setStateRoleRule(
+  stateId: string,
+  rule: { allowedRoles?: UserRole[]; roleIds: string[] },
+  expectedUpdatedAt?: string,
+): Promise<VehicleStateActionResult> {
+  const denied = await denyUnlessCanConfigStates()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+
+  const { error: grantError } = await supabase.rpc(
+    'set_vehicle_state_allowed_roles',
+    { p_state_id: stateId, p_role_ids: rule.roleIds },
+  )
+  if (grantError) {
+    return { error: grantError.message }
+  }
+
+  if (rule.allowedRoles) {
+    const { error } = await supabase.rpc('update_vehicle_state', {
+      p_id: stateId,
+      p_patch: { allowed_roles: rule.allowedRoles } as Json,
+      ...(expectedUpdatedAt !== undefined
+        ? { p_expected_updated_at: expectedUpdatedAt }
+        : {}),
+    })
+    if (error) {
+      revalidateFlujos()
+      return {
+        error: `Los roles adicionales se guardaron, pero «los asesores también pueden» no: ${error.message}`,
+      }
+    }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}

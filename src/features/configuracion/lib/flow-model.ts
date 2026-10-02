@@ -3,6 +3,7 @@ import type {
   VehicleState,
   VehicleStateRequirement,
   VehicleStateRequirementKind,
+  UserRole,
   VehicleStateTransition,
 } from '@/types/database'
 import { flowFieldLabel } from './flow-fields'
@@ -52,7 +53,15 @@ export interface FlowStateVM {
   autoAssignCount: number
   requirements: FlowRequirement[]
   blockingCount: number
-  incoming: { transitionId: string; state: VehicleState }[]
+  /**
+   * `allowedRoles` es la lista propia de la transición (`null` = usa la regla
+   * de la fase destino) — A7 de docs/repuestos-y-flujos.md §4.2.
+   */
+  incoming: {
+    transitionId: string
+    state: VehicleState
+    allowedRoles: UserRole[] | null
+  }[]
   outgoing: { transitionId: string; state: VehicleState }[]
   /** Promedio real de estadía, de `logistics_state_durations`. */
   avgDays: number | null
@@ -160,7 +169,15 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
       .filter((t) => t.to_state_id === state.id)
       .flatMap((t) => {
         const from = stateById.get(t.from_state_id)
-        return from ? [{ transitionId: t.id, state: from }] : []
+        return from
+          ? [
+              {
+                transitionId: t.id,
+                state: from,
+                allowedRoles: t.allowed_roles,
+              },
+            ]
+          : []
       })
       .sort((a, b) => a.state.sort_order - b.state.sort_order)
 

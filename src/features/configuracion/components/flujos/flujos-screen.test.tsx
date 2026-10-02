@@ -13,6 +13,7 @@ import {
 import { useRouter } from 'next/navigation'
 import type { VehicleState } from '@/types/database'
 import type { FlujosData } from '@/features/configuracion/queries/flujos'
+import { NO_FLOW_ROLE_GRANTS } from '@/features/configuracion/lib/flow-role-rules'
 import { FlujosScreen, type FlujosActions } from './flujos-screen'
 
 /**
@@ -85,6 +86,7 @@ function makeData(): FlujosData {
     autoAssignCounts: {},
     documentUsageCounts: {},
     documentReferenceCounts: {},
+    roleGrants: NO_FLOW_ROLE_GRANTS,
     durations: [],
     staleDefaultDays: 15,
   }
@@ -100,6 +102,8 @@ function makeActions(overrides: Partial<FlujosActions> = {}): FlujosActions {
     onUpdate: noop,
     onAddTransition: noop,
     onRemoveTransition: noop,
+    onSetTransitionRoles: noop,
+    onSetStateRoleRule: noop,
     onDelete: noop,
     onAddRequirement: noop,
     onSetRequirementBlocking: noop,
@@ -251,5 +255,184 @@ describe('FlujosScreen — arrastre de fases', () => {
       b.textContent?.includes('Recargar'),
     )
     expect(reloadButton).toBeDefined()
+  })
+})
+
+describe('FlujosScreen — regla de roles por transición (A7)', () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    vi.mocked(useRouter).mockReturnValue({
+      refresh: vi.fn(),
+      push: vi.fn(),
+      replace: vi.fn(),
+    } as unknown as ReturnType<typeof useRouter>)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    document.body.innerHTML = ''
+    vi.clearAllMocks()
+  })
+
+  function ruleData(): FlujosData {
+    const data = makeData()
+    return {
+      ...data,
+      // Alfa → Beta con lista propia {owner,admin,advisor} y un rol adicional;
+      // la fase Beta (allowed_roles = {}) no deja pasar a ningún asesor.
+      transitions: [
+        {
+          id: 't-ab',
+          from_state_id: 'a',
+          to_state_id: 'b',
+          allowed_roles: ['owner', 'admin', 'advisor'],
+          created_at: '2026-01-01T00:00:00Z',
+          created_by: 'user-1',
+        },
+      ],
+      roleGrants: {
+        roles: [
+          {
+            id: 'r-ok',
+            key: 'encargado',
+            name: 'Encargado de repuestos',
+            isSystem: false,
+            isDominated: true,
+            missingPermissions: [],
+          },
+        ],
+        byState: {},
+        byTransition: { 't-ab': ['r-ok'] },
+      },
+    }
+  }
+
+  async function renderAndSelectBeta(actions: FlujosActions) {
+    await act(async () => {
+      root.render(
+        <FlujosScreen
+          data={ruleData()}
+          audit={[]}
+          canWrite
+          canWriteCatalog
+          showUsa
+          actions={actions}
+        />,
+      )
+      await Promise.resolve()
+    })
+    const betaNode = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('Beta'),
+    )
+    await act(async () => {
+      betaNode!.click()
+      await Promise.resolve()
+    })
+  }
+
+  function byText(text: string): HTMLButtonElement {
+    const found = Array.from(document.body.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === text,
+    )
+    if (!found) {
+      throw new Error(`No hay botón «${text}»`)
+    }
+    return found
+  }
+
+  it('volver a la regla de la fase cuenta qué cambia para el asesor ANTES de escribir', async () => {
+    const onSetTransitionRoles = vi.fn(() =>
+      Promise.resolve({ ok: true as const }),
+    )
+    await renderAndSelectBeta(makeActions({ onSetTransitionRoles }))
+
+    await act(async () => {
+      byText('Usar la regla de la fase').click()
+      await Promise.resolve()
+    })
+
+    const dialog = document.body.textContent ?? ''
+    expect(dialog).toContain(
+      'Los asesores dejan de poder mover un vehículo de «Alfa» → «Beta»',
+    )
+    expect(dialog).toContain('«Encargado de repuestos» deja de poder moverlo')
+    expect(onSetTransitionRoles).not.toHaveBeenCalled()
+
+    // Cancelar no escribe.
+    await act(async () => {
+      byText('Cancelar').click()
+      await Promise.resolve()
+    })
+    expect(onSetTransitionRoles).not.toHaveBeenCalled()
+
+    // Confirmar: lista propia a NULL y sin roles adicionales.
+    await act(async () => {
+      byText('Usar la regla de la fase').click()
+      await Promise.resolve()
+    })
+    await act(async () => {
+      const confirm = Array.from(
+        document.body.querySelectorAll('button'),
+      ).filter((b) => b.textContent?.trim() === 'Usar la regla de la fase')
+      confirm[confirm.length - 1]!.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(onSetTransitionRoles).toHaveBeenCalledWith('t-ab', null, [])
+  })
+
+  it('cerrar una transición pide confirmar con el aviso de «sólo dueño y admin»; confirmar guarda la lista sin asesor', async () => {
+    const onSetTransitionRoles = vi.fn(() =>
+      Promise.resolve({ ok: true as const }),
+    )
+    await renderAndSelectBeta(makeActions({ onSetTransitionRoles }))
+
+    await act(async () => {
+      document.body
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="Editar la regla de la transición desde Alfa"]',
+        )!
+        .click()
+      await Promise.resolve()
+    })
+    const advisor = Array.from(
+      container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ).find((el) => el.closest('label')?.textContent === 'Los asesores pueden')!
+    const role = Array.from(
+      container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ).find((el) =>
+      el.closest('label')?.textContent?.includes('Encargado de repuestos'),
+    )!
+    // Sin asesor ni rol adicional: sólo dueño y admin.
+    await act(async () => {
+      advisor.click()
+      role.click()
+      await Promise.resolve()
+    })
+    await act(async () => {
+      byText('Guardar regla de la transición').click()
+      await Promise.resolve()
+    })
+    expect(document.body.textContent).toContain(
+      'sólo dueño y admin van a poder',
+    )
+    expect(onSetTransitionRoles).not.toHaveBeenCalled()
+
+    await act(async () => {
+      byText('Guardar igual').click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(onSetTransitionRoles).toHaveBeenCalledWith(
+      't-ab',
+      ['owner', 'admin'],
+      [],
+    )
   })
 })

@@ -6481,3 +6481,105 @@ el dueño), lo ofrece y el vehículo se mueve.
 nueva con fila en el historial de `docs/rbac/README.md`; `pnpm verify:leaks`:
 `93 OK · 0 FAIL` (los 3 nuevos, F7, verificados también en negativo: con un
 GRANT inyectado dentro de una transacción, los tres dan FAIL).
+
+## 2026-10-02 — A7b de repuestos-y-flujos: el inspector muestra y edita la regla de roles por transición
+
+Cierra A7 (§4.2 de `docs/repuestos-y-flujos.md`; hallazgo en §13). La base y las
+dos RPC ya estaban (`c74e0ef8`); esto es la pantalla. **No hay migración**:
+`gen:types` y `gen:sql-snapshot` salen sin diff, y `rbac-smoke --check` contra
+el seed recién reseteado da idéntico al baseline.
+
+**La pantalla muestra la regla, no la reimplementa.** `lib/flow-role-rules.ts`
+es el espejo de lectura de `passesRoleGate()` (`vehiculos`): lo que ese espejo
+evalúa para un sujeto, acá se describe sin sujeto. Por cada transición que
+entra a la fase, el inspector dice (a) «Siempre pueden: Dueño y admin» —en
+todas, sin condicional: una lista `{owner}` no excluye al admin y `{}` es
+«nadie más»—, (b) quién manda, **lista propia** o **regla de la fase**, y (c)
+asesores y roles adicionales concedidos _donde manda la regla_ (las filas de la
+transición si tiene lista propia, las de la fase si no).
+
+**La casilla «Los asesores también pueden» de la fase se reemplazó**, no se
+retocó: no tenía efecto en las transiciones con lista propia (todas las
+sembradas) y decir «Esta opción se usa cuando la transición no define una regla
+más específica» no alcanzaba para que alguien lo notara. Ahora hay un bloque
+«Regla de la fase» que dice **en cuántas entradas manda hoy** (y cuenta la
+entrada inicial de una fase inicial, donde no hay transición) y que las de lista
+propia no la miran; si no manda en ninguna, dice que cambiarla no afecta a nadie.
+Asesor y roles adicionales de la fase se editan juntos, con un borrador y
+«Guardar».
+
+### Decisiones
+
+- **Un solo editor para fase y transición** (`role-rule-editor.tsx`): asesores
+  sí/no + roles adicionales, borrador local, nada se escribe hasta «Guardar»,
+  «Guardar» deshabilitado si no cambió nada. Sólo se tocan las claves del enum
+  que importan: se agrega o se quita `advisor` y el resto de la lista (`owner`,
+  `admin`) se conserva tal cual, para no auditar un cambio que no es cambio.
+- **Una transición que hoy sigue la fase pasa a tener lista propia al
+  guardar** (la RPC rechaza filas puente sin lista propia, `22023`), y el editor
+  lo dice antes. La lista inicial es la efectiva (la de la fase), con el asesor
+  ajustado.
+- **Roles no ofrecidos / deshabilitados.** Los de sistema no se ofrecen (el
+  trigger los rechaza; dueño y admin ya pueden siempre y el asesor es su
+  casilla). Un rol que quien edita no domina aparece deshabilitado con el
+  motivo (los permisos que le faltan, por nombre); si ya estaba concedido
+  sigue marcado y **viaja al guardar** — la RPC reemplaza el conjunto
+  completo y sin eso se lo estaría quitando sin dominancia. La dominancia sale
+  de `my_role_context().is_selectable` (la misma que calcula la base, con los
+  permisos reales); el motivo nombra lo que falta en `getEffectivePermissions()`
+  (la regla de lint prohíbe `my_permissions()` directo): bajo una perspectiva
+  puede nombrar de más, nunca de menos, y un rol no dominado tiene siempre al
+  menos uno. «Usar la regla de la fase» se deshabilita si quitaría un rol así.
+- **Avisos antes de guardar, en dos capas**: en vivo en el editor y un diálogo
+  de confirmación («Guardar igual»). Un aviso por transición que, tras el
+  cambio, sólo deja pasar a dueño y admin, otro por cada entrada que sigue la
+  fase si se cierra la fase, y otro si la fase queda sin ninguna entrada
+  abierta. **Sólo cuenta lo que cambia**: algo que ya era sólo de dueño y admin
+  y sigue siéndolo no avisa.
+- **Volver a «usar la regla de la fase»** cuenta antes de confirmar qué pasa
+  con el asesor (pasa a poder / deja de poder / sigue igual), qué roles de la
+  transición dejan de poder, cuáles de la fase empiezan a valer y si queda sólo
+  dueño y admin (`revertImpact`).
+- **La fase se guarda con dos RPC, no una** (`setStateRoleRule`): los roles
+  adicionales (`set_vehicle_state_allowed_roles`) y, sólo si cambió el asesor,
+  `update_vehicle_state` con el bloqueo optimista. No hay RPC que haga las dos
+  cosas en una transacción y no se creó una sólo para esto; se llama primero la
+  que puede rechazar por dominancia (el fallo común no deja nada a medias) y,
+  si la segunda falla, el mensaje dice qué quedó guardado.
+- **Historial en frases**: las filas `transition_updated` y `state_updated`
+  con `extra_roles` se leen ««Encargado de repuestos» ahora puede mover un
+  vehículo de «Grúa → Patio»» (`describeRuleAudit`, sobre los nombres que el
+  jsonb ya guarda — sin joins), en vez del diff crudo; `allowed_roles` del resto
+  de las filas sale como «Dueño, Admin, Asesor», no `owner, admin, advisor`.
+- **Sin `logistics.state_config.write` todo es lectura**: la regla efectiva se
+  ve igual (explica por qué un asesor no puede mover un vehículo), sin botones
+  ni casillas.
+- **Teléfono (390 px)**: las casillas miden ≥ 44 px de alto, no hay scroll
+  horizontal (medido en Playwright) y el editor se usa de punta a punta.
+
+### Cómo se probó
+
+- Unitarios (`lib/flow-role-rules.test.ts`): precedencia lista propia / fase,
+  `{}` no es «cualquiera», entrada inicial, avisos (cierra una transición,
+  cierra la fase, no repite lo que ya estaba cerrado), impacto de volver a la
+  regla de la fase, frases del historial.
+- Componente: `role-rule-section.test.tsx` (qué manda, roles no ofrecidos y
+  deshabilitados con motivo, rol no dominado concedido viaja al guardar,
+  solo lectura, avisos en vivo), `flow-history.test.tsx`,
+  `flujos-screen.test.tsx` (el diálogo cuenta qué cambia **antes** de llamar a
+  la acción; cancelar no escribe).
+- En vivo, `e2e/flujos-roles-ui.spec.ts`: **como owner se concede un rol
+  adicional desde la pantalla**, queda en el historial con rol y transición por
+  nombre, y un asesor con ese rol mueve el vehículo desde
+  `/vehiculos/usa/[id]`; cerrar una transición avisa antes de guardar y volver a
+  la regla de la fase cuenta qué cambia; a 390 px se edita y no desborda.
+  `pnpm test:e2e`: 6/6 (con A6 y los dos de A7 de antes).
+
+**Verificación**: `supabase db reset` limpio; `pnpm typecheck`, `pnpm run
+lint`, `pnpm build` en 0 errores / 0 warnings; `pnpm test` verde (2176);
+`bash scripts/rbac-smoke.sh --check`: `FAIL=0 · ROLE_GATE MISMATCH=0`,
+baseline.csv y baseline-policies.sql idénticos; `pnpm verify:leaks`: `93 OK ·
+0 FAIL`. (Un primer `--check` sin reset dio diff de filas de residuo —
+`audit_logs`, `notifications`, `visited_items`, `storage.objects`— de las
+corridas e2e previas sobre la misma base, no de catálogo; contra el seed
+reseteado, idéntico.)

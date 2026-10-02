@@ -33,6 +33,11 @@ import type {
   RequirementShapeInput,
 } from '@/features/configuracion/actions/state-requirement-actions'
 import type { UpdateStatePatch } from './flujos-screen'
+import { RoleRuleSection } from './role-rule-section'
+import type {
+  FlowRoleGrants,
+  RoleRuleDraft,
+} from '@/features/configuracion/lib/flow-role-rules'
 import { StateRequirementsSection } from './state-requirements-section'
 import type { DocumentType } from '@/types/database'
 
@@ -40,6 +45,7 @@ export function FlowInspector({
   vm,
   model,
   documentTypes,
+  roleGrants,
   canWrite,
   busy,
   showUsa,
@@ -56,10 +62,15 @@ export function FlowInspector({
   onSetRequirementShape,
   onRemoveRequirement,
   onRenameDocumentType,
+  onSavePhaseRule,
+  onSaveTransitionRule,
+  onRevertTransitionRule,
 }: {
   vm: FlowStateVM | null
   model: FlowModel
   documentTypes: DocumentType[]
+  /** Roles adicionales concedidos en fases y transiciones (A7) y los que se pueden ofrecer. */
+  roleGrants: FlowRoleGrants
   canWrite: boolean
   busy: boolean
   /** Umbral global que se aplica cuando la fase no tiene uno propio. */
@@ -82,6 +93,16 @@ export function FlowInspector({
   onSetRequirementShape: (id: string, input: RequirementShapeInput) => void
   onRemoveRequirement: (r: FlowRequirement) => void
   onRenameDocumentType: (id: string, name: string) => void
+  onSavePhaseRule: (vm: FlowStateVM, draft: RoleRuleDraft) => void
+  onSaveTransitionRule: (
+    vm: FlowStateVM,
+    incoming: FlowStateVM['incoming'][number],
+    draft: RoleRuleDraft,
+  ) => void
+  onRevertTransitionRule: (
+    vm: FlowStateVM,
+    incoming: FlowStateVM['incoming'][number],
+  ) => void
 }) {
   const [addingTarget, setAddingTarget] = useState('')
   /**
@@ -604,37 +625,18 @@ export function FlowInspector({
         )}
       </section>
 
-      <section className="border-t border-(--color-line) px-4 py-3.5">
-        <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
-          Quién puede mover un vehículo hasta acá
-        </h3>
-        <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-          Dueño y admin siempre pueden. Esta opción se usa cuando la transición
-          de entrada no define una regla más específica.
-        </p>
-        {canWrite ? (
-          <label className="flex items-center gap-2 text-[13px] text-(--color-ink)">
-            <input
-              type="checkbox"
-              checked={state.allowed_roles.includes('advisor')}
-              disabled={busy}
-              onChange={(e) => {
-                const roles = e.target.checked
-                  ? [...new Set([...state.allowed_roles, 'advisor' as const])]
-                  : state.allowed_roles.filter((role) => role !== 'advisor')
-                onUpdate(state.id, { allowed_roles: roles })
-              }}
-            />
-            Los asesores también pueden
-          </label>
-        ) : (
-          <p className="m-0 text-[13px] text-(--color-ink)">
-            {state.allowed_roles.includes('advisor')
-              ? 'Los asesores también pueden'
-              : 'Sólo dueño y admin'}
-          </p>
-        )}
-      </section>
+      <RoleRuleSection
+        key={state.id}
+        vm={vm}
+        grants={roleGrants}
+        canWrite={canWrite}
+        busy={busy}
+        onSavePhase={(draft) => onSavePhaseRule(vm, draft)}
+        onSaveTransition={(incoming, draft) =>
+          onSaveTransitionRule(vm, incoming, draft)
+        }
+        onRevertTransition={(incoming) => onRevertTransitionRule(vm, incoming)}
+      />
 
       <section className="border-t border-(--color-line) px-4 py-3.5">
         <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">

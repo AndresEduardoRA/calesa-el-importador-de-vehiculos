@@ -65,6 +65,7 @@ configuracion/
 │   ├── quote-formula.ts            # qué clave va a la versión de qué origen (5 conjuntos + guarda de exhaustividad), tipos de params, QuoteRates
 │   ├── quote-formula-rows.ts       # bandas/filas/precedentes en el orden real de cálculo (CIF → impuestos → póliza → lado origen) — consumida por la grilla de cotizaciones, con su propio test de cobertura
 │   ├── flow-model.ts               # modelo de la pantalla de flujos: cadena/salidas/jubiladas, requisitos resueltos, franja «Revisar» — puro, con tests
+│   ├── flow-role-rules.ts          # la regla de roles de cada entrada a una fase (A7b): lista propia o de la fase, asesor, roles adicionales, avisos de «sólo dueño y admin», impacto de volver a la regla de la fase y las frases del historial — puro, con tests
 │   ├── flow-fields.ts              # catálogo field_key → label del flujo de vehículos (A5a), espejo de _vehicle_state_requirement_fields()
 │   ├── document-mime-groups.ts     # MIME_GROUPS («PDF»/«Imágenes», A6) que ofrece el requisito documental, fijado por sql-parity contra storage.buckets('vehicle-files')
 │   ├── state-reorder.ts            # el arrastre de fases en puro: permuta los sort_order ya ocupados + el «esperado» de la lista — con tests y sql-parity contra la RPC
@@ -95,6 +96,7 @@ configuracion/
 │   ├── config-hub-metadata.ts      # getConfigHubMetadata: conteos reales de las tarjetas, sólo los que hacen falta según isOwner/canReadRoles
 │   ├── cotizacion-config.ts        # settings + historial de fórmula sólo cuando canSeeQuoteFormulas
 │   ├── flujos.ts                   # getFlujosData: estados + transiciones + requisitos + tipos de documento + conteos + duraciones
+│   ├── flujos-roles.ts             # getFlowRoleGrants: las dos tablas puente + los roles no-sistema con su dominancia y el motivo cuando no se dominan (A7b)
 │   ├── flujos-audit.ts             # getFlujosAudit: las 10 acciones de configuración del flujo, desde audit_logs
 │   ├── state-config-permissions.ts # canConfigStates + el gate de las server actions
 │   ├── exchange-rates.ts           # getExchangeRates (cache): el tipo de cambio para el topbar
@@ -108,7 +110,7 @@ configuracion/
 │   ├── form-helpers.ts             # num()/s(): parseo de FormData compartido por las actions
 │   ├── role-actions.ts             # createRole/updateRole/deleteRole/setRolePermissions (4 de las 6 RPC del RBAC)
 │   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen, updateVisitedTtl, updateCompanyInfo, updatePortsDefaultCountry
-│   ├── vehicle-state-actions.ts    # CRUD completo de vehicle_states/vehicle_state_transitions + reorderStates (arrastre); un patch auditado cubre todos los campos de negocio
+│   ├── vehicle-state-actions.ts    # CRUD completo de vehicle_states/vehicle_state_transitions + reorderStates (arrastre) + setTransitionRoles/setStateRoleRule (A7b); un patch auditado cubre todos los campos de negocio
 │   ├── state-requirement-actions.ts # requisitos por fase (documento o dato, A6) + su forma (set_state_requirement_shape) + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
 │   ├── formula-actions.ts          # saveFormulaDraft/publishFormulaDraft/revertFormulaVersion — escriben quote_formula_versions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
@@ -149,6 +151,9 @@ configuracion/
     │   ├── flow-list.tsx            #   vista «Lista»: 7 columnas
     │   ├── flow-history.tsx         #   vista «Historial de cambios», sobre audit_logs
     │   ├── flow-inspector.tsx       #   panel lateral: editar la fase seleccionada
+    │   ├── role-rule-section.tsx    #   «Quién puede mover un vehículo hasta acá»: la regla de la fase + una tarjeta por transición de entrada (A7b)
+    │   ├── role-rule-editor.tsx     #   borrador asesor sí/no + roles adicionales, con avisos en vivo y roles no dominados deshabilitados con motivo
+    │   ├── rule-summary.tsx         #   la regla efectiva leída: «Siempre pueden: Dueño y admin» + asesores + roles adicionales
     │   ├── state-requirements-section.tsx  #   «Qué pide para entrar»: documento (formatos+cantidad) o dato (A6) + renombre del tipo de documento
     │   └── new-state-form.tsx       #   alta de fase, en Modal
     ├── roles/                       # pantalla de roles y permisos (ruta propia /configuracion/roles)
@@ -320,23 +325,55 @@ mostrar la etiqueta de un dato faltante (p. ej. «Naviera») sin ir a la base �
 agregar una clave sigue siendo código (una rama en `_vehicle_field_is_set()`,
 una fila acá, una migración), nunca una fila de datos.
 
-**Roles adicionales por fase y por transición — base lista, pantalla
-pendiente (A7 / A7b de `docs/repuestos-y-flujos.md` §4.2).** Desde
-`20261002110000` existen las dos tablas puente de la Fase 6 del RBAC
-(`vehicle_state_allowed_roles`, `vehicle_state_transition_allowed_roles`;
-sólo roles no-sistema, por trigger) y sus dos RPC de escritura:
-`set_vehicle_state_allowed_roles(fase, roles)` y
-`set_vehicle_transition_roles(transición, allowed_roles | null, roles)` —
-gate `logistics.state_config.write` + dominancia sobre cada rol que se
-agrega o se quita, `42501` con las claves que faltan. Las tablas son de
+**Roles adicionales por fase y por transición (A7 / A7b de
+`docs/repuestos-y-flujos.md` §4.2).** Desde `20261002110000` existen las dos
+tablas puente de la Fase 6 del RBAC (`vehicle_state_allowed_roles`,
+`vehicle_state_transition_allowed_roles`; sólo roles no-sistema, por
+trigger) y sus dos RPC de escritura: `set_vehicle_state_allowed_roles(fase,
+roles)` y `set_vehicle_transition_roles(transición, allowed_roles | null,
+roles)` — gate `logistics.state_config.write` + dominancia sobre cada rol que
+se agrega o se quita, `42501` con las claves que faltan. Las tablas son de
 lectura abierta y **no tienen política de escritura**: la RPC es la única
 puerta, a propósito (ver DECISIONES, A7). Precedencia: si la transición tiene
-lista propia mandan sus filas; si no, las de la fase. El inspector que las
-edita es A7b; mientras tanto la casilla «Los asesores también pueden» sigue
-igual. El historial muestra `transition_updated` (valor de `log_action`
-nuevo, `20261002100000`) y `state_updated` con `extra_roles`
-(«Roles adicionales»); `flow-history.tsx` pinta las listas separadas por
-coma.
+lista propia mandan sus filas; si no, las de la fase.
+
+El inspector (A7b) **muestra esa regla, no la reimplementa**
+(`role-rule-section.tsx`, sobre `lib/flow-role-rules.ts`, el espejo de lectura
+de `passesRoleGate()` de `vehiculos`). Por cada transición que entra a la fase:
+
+- «Siempre pueden: Dueño y admin», dicho siempre y sin condicional: una lista
+  `{owner}` no deja afuera al admin, y `{}` es «nadie más», no «cualquiera».
+- Quién manda: **lista propia** de la transición o **regla de la fase**.
+- Asesores sí/no y los roles adicionales concedidos _donde manda la regla_.
+
+Reemplaza la casilla «Los asesores también pueden» de la fase, que no tenía
+efecto en las transiciones con lista propia (todas las sembradas): ahora la
+«regla de la fase» dice en cuántas entradas manda hoy (y cuenta la entrada
+inicial de una fase inicial) y que las de lista propia no la miran. Se edita
+con un borrador y «Guardar»; nada se escribe antes.
+
+- Los roles de sistema no se ofrecen como adicionales. Un rol que quien edita
+  no domina aparece deshabilitado con el motivo (los permisos que le faltan);
+  si ya estaba concedido sigue marcado y viaja al guardar, porque la RPC
+  reemplaza el conjunto completo. «Usar la regla de la fase» se deshabilita
+  si quitaría un rol así.
+- Antes de guardar, si tras el cambio sólo llegan dueño y admin por una
+  entrada o a toda la fase, un aviso en vivo en el editor **y** un diálogo de
+  confirmación («Guardar igual»). Sólo cuenta lo que cambia.
+- «Usar la regla de la fase» (`allowed_roles = NULL` y sin filas puente) cuenta
+  antes de confirmar qué cambia para el asesor y para los roles de la
+  transición (`revertImpact`).
+- Una transición que hoy sigue la fase pasa a tener lista propia al guardar, y
+  el editor lo dice. Sin `logistics.state_config.write` todo es lectura.
+- La fase se guarda con dos RPC (`setStateRoleRule`: grants y, si cambió, el
+  enum): se llama primero la que puede rechazar por dominancia, y si la
+  segunda falla el mensaje dice qué quedó guardado.
+
+El historial muestra `transition_updated` (valor de `log_action` nuevo,
+`20261002100000`) y `state_updated` con `extra_roles` como frases con el rol y
+la transición por nombre (`describeRuleAudit`: ««Encargado» ahora puede mover un
+vehículo de «A → B»»); `allowed_roles` sale con «Dueño, Admin, Asesor», no con
+las claves del enum.
 
 **`/configuracion/roles`** hace lo suyo con `getEffectivePermissions()`
 (`rbac.role.read`), llama `getRolesAdminData()` y baja las cuatro actions de

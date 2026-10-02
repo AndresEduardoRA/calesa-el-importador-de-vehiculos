@@ -105,6 +105,7 @@ export interface RoleGrantFixture {
   roleName: string
   advisorEmail: string
   fromStateId: string
+  fromStateName: string
   toStateId: string
   toStateName: string
   transitionId: string
@@ -139,9 +140,10 @@ export function createRoleGrantFixture(): RoleGrantFixture {
     values ('${advisorId}', '${roleId}', false)
   `)
 
+  const fromStateName = `E2E A7 origen ${ts}`
   const fromStateId = psql(`
     insert into vehicle_states (name, sort_order, allowed_roles, created_by)
-    values ('E2E A7 origen ${ts}', 9990, array['owner','admin']::user_role[], '${ownerId}')
+    values ('${fromStateName}', 9990, array['owner','admin']::user_role[], '${ownerId}')
     returning id
   `)
   const toStateName = `E2E A7 destino ${ts}`
@@ -166,6 +168,7 @@ export function createRoleGrantFixture(): RoleGrantFixture {
     roleName,
     advisorEmail,
     fromStateId,
+    fromStateName,
     toStateId,
     toStateName,
     transitionId,
@@ -175,7 +178,7 @@ export function createRoleGrantFixture(): RoleGrantFixture {
 
 /**
  * Concede el rol en la transición con la RPC real, como el dueño — la misma
- * puerta que usará el inspector (A7b): gate de la clave, dominancia y
+ * puerta que usa el inspector (A7b): gate de la clave, dominancia y
  * auditoría incluidos. No hay `psql` con JWT, así que se simula la sesión
  * como lo hacen `rbac-smoke.sql` y las sondas de `test/sql-parity`.
  */

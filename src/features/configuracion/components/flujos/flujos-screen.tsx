@@ -27,6 +27,15 @@ import {
 } from '@/features/configuracion/lib/state-reorder'
 import type { FlujosData } from '@/features/configuracion/queries/flujos'
 import type { FlujosAuditRow } from '@/features/configuracion/queries/flujos-audit'
+import {
+  hasAdvisor,
+  ownerAdminOnlyWarnings,
+  phaseRule,
+  revertImpact,
+  transitionRule,
+  withAdvisor,
+  type RoleRuleDraft,
+} from '@/features/configuracion/lib/flow-role-rules'
 import type { UserRole } from '@/types/database'
 import { DocumentCatalogModal } from './document-catalog-modal'
 import { FlowChain } from './flow-chain'
@@ -73,6 +82,22 @@ export interface FlujosActions {
   ) => Promise<ActionResult>
   onAddTransition: (fromId: string, toId: string) => Promise<ActionResult>
   onRemoveTransition: (id: string) => Promise<ActionResult>
+  /**
+   * La regla de roles de una transición (`set_vehicle_transition_roles`, A7):
+   * su lista propia (`null` = usar la regla de la fase) y los roles
+   * adicionales (reemplazo completo).
+   */
+  onSetTransitionRoles: (
+    id: string,
+    allowedRoles: UserRole[] | null,
+    roleIds: string[],
+  ) => Promise<ActionResult>
+  /** La regla de roles de una fase: roles adicionales y, si cambió, el enum. */
+  onSetStateRoleRule: (
+    stateId: string,
+    rule: { allowedRoles?: UserRole[]; roleIds: string[] },
+    expectedUpdatedAt?: string,
+  ) => Promise<ActionResult>
   /** Borrado real (`delete_vehicle_state`) — sólo tiene efecto si la fase nunca se usó. */
   onDelete: (id: string) => Promise<ActionResult>
   onAddRequirement: (
@@ -501,6 +526,95 @@ export function FlujosScreen({
     })
   }
 
+  /**
+   * Guardar la regla de una transición. Si tras el cambio sólo llegan dueño y
+   * admin por esa entrada (o a toda la fase), se avisa ANTES de escribir: el
+   * editor ya lo muestra en vivo, y el diálogo es el último freno.
+   */
+  async function handleSaveTransitionRule(
+    vm: FlowStateVM,
+    incoming: FlowStateVM['incoming'][number],
+    draft: RoleRuleDraft,
+  ) {
+    const warnings = ownerAdminOnlyWarnings({
+      vm,
+      grants: data.roleGrants,
+      scope: { kind: 'transition', transitionId: incoming.transitionId },
+      draft,
+    })
+    if (warnings.length > 0) {
+      const ok = await confirm(warnings.join(' '), {
+        title: 'Sólo dueño y admin',
+        confirmLabel: 'Guardar igual',
+      })
+      if (!ok) {
+        return
+      }
+    }
+    const current = transitionRule(vm.state, incoming, data.roleGrants)
+    runMutation(() =>
+      actions.onSetTransitionRoles(
+        incoming.transitionId,
+        withAdvisor(current.baseRoles, draft.advisor),
+        draft.roleIds,
+      ),
+    )
+  }
+
+  /**
+   * Volver a «usar la regla de la fase»: antes de confirmar se dice qué cambia
+   * para el asesor y para los roles adicionales de la transición.
+   */
+  async function handleRevertTransitionRule(
+    vm: FlowStateVM,
+    incoming: FlowStateVM['incoming'][number],
+  ) {
+    const impact = revertImpact({ vm, incoming, grants: data.roleGrants })
+    const ok = await confirm(
+      `Esta transición va a dejar de tener lista propia y a seguir la regla de la fase «${vm.state.name}». ${impact.lines.join(' ')}`,
+      {
+        title: 'Usar la regla de la fase',
+        confirmLabel: 'Usar la regla de la fase',
+      },
+    )
+    if (ok) {
+      runMutation(() =>
+        actions.onSetTransitionRoles(incoming.transitionId, null, []),
+      )
+    }
+  }
+
+  async function handleSavePhaseRule(vm: FlowStateVM, draft: RoleRuleDraft) {
+    const warnings = ownerAdminOnlyWarnings({
+      vm,
+      grants: data.roleGrants,
+      scope: { kind: 'phase' },
+      draft,
+    })
+    if (warnings.length > 0) {
+      const ok = await confirm(warnings.join(' '), {
+        title: 'Sólo dueño y admin',
+        confirmLabel: 'Guardar igual',
+      })
+      if (!ok) {
+        return
+      }
+    }
+    const current = phaseRule(vm.state, data.roleGrants)
+    runMutation(() =>
+      actions.onSetStateRoleRule(
+        vm.state.id,
+        {
+          ...(hasAdvisor(vm.state.allowed_roles) !== draft.advisor
+            ? { allowedRoles: withAdvisor(current.baseRoles, draft.advisor) }
+            : {}),
+          roleIds: draft.roleIds,
+        },
+        vm.state.updated_at,
+      ),
+    )
+  }
+
   function handleCreate(fd: FormData) {
     setError(null)
     startTransition(async () => {
@@ -617,6 +731,7 @@ export function FlujosScreen({
               vm={selected}
               model={model}
               documentTypes={data.documentTypes}
+              roleGrants={data.roleGrants}
               canWrite={canWrite}
               busy={pending}
               showUsa={showUsa}
@@ -662,6 +777,15 @@ export function FlujosScreen({
               onRenameDocumentType={(id, name) =>
                 runMutation(() => actions.onRenameDocumentType(id, name))
               }
+              onSavePhaseRule={(vm, draft) => {
+                void handleSavePhaseRule(vm, draft)
+              }}
+              onSaveTransitionRule={(vm, incoming, draft) => {
+                void handleSaveTransitionRule(vm, incoming, draft)
+              }}
+              onRevertTransitionRule={(vm, incoming) => {
+                void handleRevertTransitionRule(vm, incoming)
+              }}
             />
           </div>
         </div>

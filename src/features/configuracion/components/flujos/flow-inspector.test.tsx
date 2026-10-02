@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VehicleState } from '@/types/database'
 import { buildFlowModel } from '@/features/configuracion/lib/flow-model'
+import { NO_FLOW_ROLE_GRANTS } from '@/features/configuracion/lib/flow-role-rules'
 import { FlowInspector } from './flow-inspector'
 
 function makeState(overrides: Partial<VehicleState> = {}): VehicleState {
@@ -70,6 +71,7 @@ describe('FlowInspector — edición completa de una fase', () => {
           vm={vm}
           model={model}
           documentTypes={[]}
+          roleGrants={NO_FLOW_ROLE_GRANTS}
           canWrite
           busy={false}
           showUsa
@@ -86,6 +88,9 @@ describe('FlowInspector — edición completa de una fase', () => {
           onSetRequirementShape={vi.fn()}
           onRemoveRequirement={vi.fn()}
           onRenameDocumentType={vi.fn()}
+          onSavePhaseRule={vi.fn()}
+          onSaveTransitionRule={vi.fn()}
+          onRevertTransitionRule={vi.fn()}
         />,
       )
     })
@@ -122,29 +127,33 @@ describe('FlowInspector — edición completa de una fase', () => {
     })
   })
 
-  it('expone descripción y permiso para asesores', () => {
+  it('expone la descripción interna', () => {
     const { onUpdate } = renderInspector()
     const description = container.querySelector<HTMLTextAreaElement>(
       '[aria-label="Descripción interna de la fase"]',
     )!
-    const advisor = Array.from(
-      container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
-    ).find((el) =>
-      el.parentElement?.textContent?.includes('Los asesores también pueden'),
-    )
 
     act(() => {
       description.value = 'Descargado y listo'
       description.dispatchEvent(new Event('input', { bubbles: true }))
       description.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
-      advisor!.click()
     })
 
     expect(onUpdate).toHaveBeenCalledWith('state-1', {
       description: 'Descargado y listo',
     })
-    expect(onUpdate).toHaveBeenCalledWith('state-1', {
-      allowed_roles: ['owner', 'admin', 'advisor'],
-    })
+  })
+
+  it('ya no tiene la casilla de asesores que no hacía nada: la regla de la fase se edita aparte', () => {
+    const { onUpdate } = renderInspector()
+    const labels = Array.from(
+      container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ).map((el) => el.parentElement?.textContent ?? '')
+
+    expect(labels.some((t) => t.includes('Los asesores también pueden'))).toBe(
+      false,
+    )
+    expect(container.textContent).toContain('Dueño y admin siempre pueden')
+    expect(onUpdate).not.toHaveBeenCalled()
   })
 })

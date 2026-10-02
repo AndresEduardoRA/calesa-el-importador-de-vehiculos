@@ -8,6 +8,10 @@ import {
 } from '@/features/actividad/lib/action-labels'
 import { changedKeys } from '@/features/actividad/lib/audit-summary'
 import { fieldLabel } from '@/features/actividad/lib/field-labels'
+import {
+  baseRoleListText,
+  describeRuleAudit,
+} from '@/features/configuracion/lib/flow-role-rules'
 import type { FlujosAuditRow } from '@/features/configuracion/queries/flujos-audit'
 import type { LogAction } from '@/types/database'
 
@@ -38,7 +42,7 @@ function subjectOf(row: FlujosAuditRow): string | null {
   return typeof name === 'string' ? name : null
 }
 
-function valueText(v: unknown): string {
+function valueText(v: unknown, key?: string): string {
   if (v === null || v === undefined || v === '') {
     return '—'
   }
@@ -48,7 +52,14 @@ function valueText(v: unknown): string {
   // Listas de roles (`allowed_roles`, `extra_roles`): `String([])` daría una
   // píldora vacía y `String(['a','b'])` las pegaría sin espacio.
   if (Array.isArray(v)) {
-    return v.length === 0 ? '—' : v.map(String).join(', ')
+    if (v.length === 0) {
+      return '—'
+    }
+    // `allowed_roles` guarda las claves del enum (owner, admin, advisor): en
+    // pantalla van con su nombre. `extra_roles` ya trae nombres de rol.
+    return key === 'allowed_roles'
+      ? baseRoleListText(v)
+      : v.map(String).join(', ')
   }
   return String(v)
 }
@@ -87,7 +98,10 @@ export function FlowHistory({ rows }: { rows: FlujosAuditRow[] }) {
       {rows.map((row) => {
         const Icon = iconFor(row.action)
         const subject = subjectOf(row)
-        const changed = changedKeys(row)
+        // Las filas de la regla de roles (A7) se leen como frases, con el rol
+        // y la transición por nombre; el diff campo por campo queda para el resto.
+        const sentences = describeRuleAudit(row)
+        const changed = sentences.length > 0 ? [] : changedKeys(row)
 
         return (
           <article
@@ -120,6 +134,19 @@ export function FlowHistory({ rows }: { rows: FlujosAuditRow[] }) {
               </time>
             </div>
 
+            {sentences.length > 0 && (
+              <ul className="m-0 mb-2.5 flex list-none flex-col gap-1 p-0">
+                {sentences.map((sentence) => (
+                  <li
+                    key={sentence}
+                    className="text-[12.5px] leading-relaxed text-(--color-ink)"
+                  >
+                    {sentence}
+                  </li>
+                ))}
+              </ul>
+            )}
+
             {changed.length > 0 && (
               <dl className="m-0 mb-2.5 flex flex-col gap-1">
                 {changed.map((key) => (
@@ -129,14 +156,14 @@ export function FlowHistory({ rows }: { rows: FlujosAuditRow[] }) {
                     </dt>
                     <dd className="m-0 flex flex-wrap items-center gap-1.5">
                       <span className="rounded-md bg-(--color-surface-3) px-1.5 py-px font-mono text-[11.5px] text-(--color-ink-soft) line-through">
-                        {valueText(row.old_data?.[key])}
+                        {valueText(row.old_data?.[key], key)}
                       </span>
                       <ArrowRight
                         size={11}
                         className="text-(--color-ink-faint)"
                       />
                       <span className="rounded-md bg-(--color-copper-soft) px-1.5 py-px font-mono text-[11.5px] font-medium text-(--color-copper-ink)">
-                        {valueText(row.new_data?.[key])}
+                        {valueText(row.new_data?.[key], key)}
                       </span>
                     </dd>
                   </div>

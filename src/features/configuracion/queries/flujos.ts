@@ -1,5 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import type { FlowRoleGrants } from '@/features/configuracion/lib/flow-role-rules'
+import { getFlowRoleGrants } from './flujos-roles'
 import type {
   DocumentType,
   VehicleState,
@@ -47,6 +49,11 @@ export interface FlujosData {
    */
   documentReferenceCounts: Record<string, number>
   durations: PhaseDuration[]
+  /**
+   * Roles adicionales concedidos en fases y transiciones (A7) y los roles que
+   * el inspector puede ofrecer, con su dominancia. Ver `getFlowRoleGrants`.
+   */
+  roleGrants: FlowRoleGrants
   /** `app_settings.logistics_stale_days_default`: el umbral que todas heredan. */
   staleDefaultDays: number
 }
@@ -82,6 +89,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     { data: durations },
     { data: settings },
     { data: documentReferenceRows },
+    roleGrants,
   ] = await Promise.all([
     supabase
       .from('vehicle_states')
@@ -116,6 +124,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     // El RPC devuelve sólo el agregado que hace falta para anticipar si el FK
     // permite borrar el tipo; la mutación reafirma la condición bajo candado.
     supabase.rpc('get_document_type_reference_counts'),
+    getFlowRoleGrants(),
   ])
 
   const stateList = states ?? []
@@ -146,6 +155,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     autoAssignCounts,
     documentUsageCounts,
     documentReferenceCounts,
+    roleGrants,
     durations: (durations ?? []).map((d) => ({
       stateId: d.state_id as string,
       avgDays: d.avg_days as number | null,

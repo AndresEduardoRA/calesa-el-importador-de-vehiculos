@@ -10,6 +10,8 @@ import {
   removeTransition,
   deleteState,
   reorderStates,
+  setStateRoleRule,
+  setTransitionRoles,
 } from '@/features/configuracion/actions/vehicle-state-actions'
 import {
   addRequirement,
@@ -87,6 +89,8 @@ export default async function FlujosPage() {
           onUpdate: updateState,
           onAddTransition: addTransition,
           onRemoveTransition: removeTransition,
+          onSetTransitionRoles: setTransitionRoles,
+          onSetStateRoleRule: setStateRoleRule,
           onDelete: deleteState,
           onReorder: reorderStates,
           onAddRequirement: addRequirement,

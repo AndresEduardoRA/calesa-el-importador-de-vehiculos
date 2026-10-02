@@ -1036,6 +1036,8 @@ la Fase 6, sólo roles no-sistema), RPC de concesión con dominancia,
 `set_vehicle_transition_roles`, precuenta en `rbac_delete_role`, rama aditiva en
 `change_vehicle_state`, inspector por transición, `resolveStateTargets` con la
 regla real.
+_Estado_: base y espejo en `c74e0ef8`; inspector por transición (A7b) en el
+commit siguiente — ver `docs/DECISIONES.md`.
 _Terminado_: en SQL, la matriz transición × 3 roles de sistema es idéntica a la
 baseline; el único cambio visible (el asesor deja de ver destinos que el RPC le
 rechazaba) está cubierto por un test del espejo contra esa matriz y anunciado en
@@ -1151,10 +1153,12 @@ repo ni en un bucket.
 
 ## 13. Hallazgos colaterales y fuera de alcance
 
-- **La casilla «Los asesores también pueden» del inspector no tiene efecto** en
+- **La casilla «Los asesores también pueden» del inspector no tenía efecto** en
   las transiciones que traen su propia lista, que son todas las sembradas
-  (`flow-inspector.tsx:600-631` frente a `02_catalogos.sql:130-141`). A7 lo
-  resuelve mostrando la regla efectiva por transición.
+  (`flow-inspector.tsx:600-631` frente a `02_catalogos.sql:130-141`). **Resuelto
+  en A7b**: el inspector muestra la regla efectiva por transición y la casilla
+  de la fase se reemplazó por «Regla de la fase», que dice en cuántas entradas
+  manda.
 - **`resolveStateTargets` diverge del RPC**: ya documentado en
   `docs/rbac/00-diseno-rbac.md` §2.6; A7 lo corrige como paso 4 de la Fase 6
   adelantado.
