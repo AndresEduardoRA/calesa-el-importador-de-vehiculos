@@ -709,7 +709,15 @@ begin
       (78,'is_chat_conversation_creator',     format('select public.is_chat_conversation_creator(%L::uuid)::text', v_conv),                     'expect_no_grant'),
       (79,'is_chat_member',                   format('select public.is_chat_member(%L::uuid)::text', v_conv),                                   'expect_no_grant'),
       (80,'is_standalone_task',               format('select public.is_standalone_task(%L::uuid)::text', v_task),                               'expect_no_grant'),
-      (81,'reply_target_in_conversation',     format('select public.reply_target_in_conversation(%L::uuid, %L::uuid)::text', v_chatmsg, v_conv),    'expect_no_grant')
+      (81,'reply_target_in_conversation',     format('select public.reply_target_in_conversation(%L::uuid, %L::uuid)::text', v_chatmsg, v_conv),    'expect_no_grant'),
+      -- Las tres RPC de proyectos de repuestos de B3a
+      -- (docs/repuestos-y-flujos.md §3.4, §5.1): la única puerta para borrar un
+      -- proyecto y las dos de contactos (id y nombre de empresas que la RLS de
+      -- admin/owner no deja leer directo). Mismo motivo que las de A4/A7/B1/B2a:
+      -- sin sonda nadie notaría si alguna naciera sin su REVOKE a anon.
+      (82,'delete_part_project',              format('select public.delete_part_project(%L::uuid)::text', v_state),                            'expect_no_grant'),
+      (83,'parts_contact_options',            format('select public.parts_contact_options(%L)::text', 'naviera'),                               'expect_no_grant'),
+      (84,'parts_contact_names',              format('select count(*) from public.parts_contact_names(array[%L::uuid])', v_state),              'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;
@@ -828,7 +836,10 @@ begin
       -- flujo de repuestos y el trigger de forma de sus requisitos. Sólo los
       -- llaman el trigger y las RPC de requisitos, todos SECURITY DEFINER.
       ('_part_state_requirement_fields',    'catalogo de campos del flujo de repuestos; sólo lo llaman el trigger de forma y las RPC'),
-      ('enforce_part_state_requirement_shape', 'trigger de forma de part_state_requirements; no es una RPC')
+      ('enforce_part_state_requirement_shape', 'trigger de forma de part_state_requirements; no es una RPC'),
+      -- B3a (docs/repuestos-y-flujos.md §6.1): la guarda del segundo proyecto de
+      -- un vehículo. Es un trigger SECURITY DEFINER; no es una RPC.
+      ('enforce_part_project_vehicle_unique', 'guarda de part_projects (un proyecto por vehículo); no es una RPC')
     ) v(fn, note) order by v.fn
   loop
     raise notice 'RBAC|internal_rpc,authenticated,%,execute_priv,%,-,-,-,%',

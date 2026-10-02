@@ -271,7 +271,7 @@ con los roles de sistema) y avisa **«nadie puede mover hasta acá»** cuando un
 fase queda restringida a roles que ninguna persona con `parts.item.advance`
 tiene (`lib/part-role-rules.ts`, con `advanceHolders` que sale de `user_roles ⋈
 role_permissions`). «Qué pide para entrar» ofrece sólo documento mientras
-`PART_FLOW_FIELDS` esté vacío (hasta B3), y no ofrece renombrar el tipo: el
+`PART_FLOW_FIELDS` esté vacío (hasta B3b), y no ofrece renombrar el tipo: el
 catálogo de documentos de repuestos vive en `/repuestos/catalogos`
 (`parts.catalog.write`), y el botón de la pantalla es un enlace allí.
 
@@ -292,7 +292,9 @@ nada.
 («Al borrarla se van también 3 transiciones y 1 requisito»), el diálogo lo
 repite y la auditoría guarda `transitions_removed` / `requirements_removed`.
 `stateCascade(vm)` (puro) es la fuente de los tres. Sólo se rechaza la fase
-inicial; «fase con ítems» entra con `part_items` (B3).
+inicial y, desde B3a, una fase con repuestos parados en ella o en su historial
+(23514, mensaje legible; la pantalla todavía no cuenta ítems por fase: lo hará B4
+cuando los ítems puedan crearse).
 
 **El historial se acota por `target_table`.** Las RPC de repuestos reutilizan los
 verbos de las de vehículos y sólo las distingue `audit_logs.target_table`;
@@ -392,9 +394,9 @@ una fila acá, una migración), nunca una fila de datos.
 tiene su propio catálogo de datos evaluables, `_part_state_requirement_fields()`
 (misma forma `(field_key, label)`), y este mismo archivo lo espeja. Cada clave
 necesita su evaluador, `_part_item_field_is_set()`, y éste necesita
-`part_items`, que nace en B3: con el catálogo vacío el trigger de la base
+`part_items`, que nació en B3a (el evaluador es B3b): con el catálogo vacío el trigger de la base
 rechaza todo requisito de dato de repuestos (`23514`), así que nadie puede
-cargar uno que nada evalúe. B3 agrega las claves `item.*` de §2.3 acá y en
+cargar uno que nada evalúe. B3b agrega las claves `item.*` de §2.3 acá y en
 SQL, en la misma migración que el evaluador; `project.vehicle_arrived` entra
 con B5 y `project.client_paid` con B7. Los prefijos de los dos flujos no se
 pisan (`transport.*`/`vehicle.*` frente a `item.*`/`project.*`), así que

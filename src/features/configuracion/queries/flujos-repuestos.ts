@@ -11,7 +11,7 @@ import {
 } from '@/features/configuracion/lib/part-flow-data'
 import type { FlujosData } from './flujos'
 
-/** La clave que da derecho a mover un repuesto de fase (B3 la hace cumplir). */
+/** La clave que da derecho a mover un repuesto de fase (B3b la hace cumplir). */
 const ADVANCE_KEY = 'parts.item.advance'
 
 /**
@@ -23,8 +23,11 @@ const ADVANCE_KEY = 'parts.item.advance'
  * Lo que repuestos todavía **no** tiene, y por lo tanto va vacío (no es un
  * `null` que esconda un error):
  *  · Conteos por fase (`vehicleCounts`, `historyCounts`, `autoAssignCounts`):
- *    `part_items` nace en B3. Cuando exista, estos tres se llenan acá, con el
- *    patrón de cabeza-sólo de `getFlujosData`.
+ *    `part_items` existe desde B3a, pero ningún ítem se puede crear sin la
+ *    pantalla de B4: estos tres se llenan acá cuando B4 los cree, con el
+ *    patrón de cabeza-sólo de `getFlujosData`. Mientras tanto
+ *    `delete_part_state` ya frena una fase con repuestos, con un mensaje
+ *    legible.
  *  · Duraciones y umbral de demora: fuera de alcance (§13).
  *  · Documentos cargados por tipo: `part_item_documents` nace en B6.
  *

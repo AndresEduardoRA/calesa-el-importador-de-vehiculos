@@ -64,6 +64,8 @@ export type PermissionKey =
   | 'rbac.role.write'
   | 'rbac.user_role.write'
   | 'parts.project.read'
+  | 'parts.project.write'
+  | 'parts.item.advance'
   | 'parts.catalog.write'
   | 'flows.parts.write'
 
@@ -194,6 +196,10 @@ export type PartStateTransition = Tables<'part_state_transitions'>
 export type PartStateRequirement = Tables<'part_state_requirements'>
 export type PartStateAllowedRole = Tables<'part_state_allowed_roles'>
 export type PartDocumentType = Tables<'part_document_types'>
+export type PartProject = Tables<'part_projects'>
+export type PartItem = Tables<'part_items'>
+export type PartItemStateHistory = Tables<'part_item_state_history'>
+export type PartItemNote = Tables<'part_item_notes'>
 export type PartStateRequirementKind = 'document' | 'field'
 
 // Quote: constants_snapshot y china_snapshot se usan como Record en el código

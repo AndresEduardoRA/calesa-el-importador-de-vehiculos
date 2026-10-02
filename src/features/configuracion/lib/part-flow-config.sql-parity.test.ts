@@ -14,7 +14,7 @@ import { FLOW_FIELDS, PART_FLOW_FIELDS, flowFieldLabel } from './flow-fields'
 /**
  * B2a de `docs/repuestos-y-flujos.md` (§1.1, §4.3, §5.1, §5.4, §11.4): la base
  * del flujo de repuestos — cuatro tablas, once RPC de configuración, el
- * catálogo de campos (vacío hasta B3) y la clave `flows.parts.write`. Fija
+ * catálogo de campos (vacío hasta B3b) y la clave `flows.parts.write`. Fija
  * contra el catálogo congelado lo que un refactor podría aflojar sin que nada
  * falle a la vista:
  *

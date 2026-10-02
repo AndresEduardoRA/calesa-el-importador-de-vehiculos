@@ -21,34 +21,39 @@ import { loginAs } from './fixtures/login'
  *    pantalla, ve sólo la pestaña Repuestos, y un `?flujo=vehiculos` cae a ella.
  *  - BORRAR una fase muestra cuántas transiciones se van, antes de confirmar.
  *
- * Los nombres de las fases entre los dos extremos que fija el diseño
- * (COMPRANDO … ENTREGADO CLIENTE, PERDIDO) son los de este spec: el Excel de
- * origen no está en el repo.
+ * Los nombres y el orden de las fases son los del desplegable «Estado» del
+ * Excel de origen (COMPRANDO … ENTREGADO CLIENTE), PERDIDO incluido.
  */
 
 const PHASES = [
   'COMPRANDO',
-  'COMPRADO',
-  'EN BODEGA EEUU',
-  'EN CAMINO A BOLIVIA',
-  'EN ADUANA',
-  'EN ARICA',
-  'EN BODEGA LOCAL',
-  'EN TALLER',
-  'INSTALANDO',
-  'LISTO PARA ENTREGAR',
-  'ENTREGADO CLIENTE',
+  'EN TRANSITO',
+  'RUTA MARITIMA',
+  'BODEGA DON JUAN',
+  'RUTA AEREA',
+  'PUERTO ARICA',
+  'SANTA CRUZ',
+  'RUTA TALLER',
+  'RUTA CAMIONERO',
+  'ENTREGADO TALLER',
   'PERDIDO',
+  'ENTREGADO CLIENTE',
 ] as const
 
 const MOBILE_PHASE = 'E2E B2b móvil'
 
 const FINAL = new Set<string>(['ENTREGADO CLIENTE', 'PERDIDO'])
-const PRE_DELIVERY = PHASES.slice(0, 10)
 
-/** Las dos hojas del Excel que no son el camino: sólo entran, no salen. */
+/**
+ * El camino es la lista sin PERDIDO: ésa sólo se alcanza como salida desde
+ * cualquier fase anterior a la entrega, no es un paso de la cadena.
+ */
+const CHAIN = PHASES.filter((name) => name !== 'PERDIDO')
+/** Las fases desde las que se sale: todas las del camino menos la última. */
+const PRE_DELIVERY = CHAIN.slice(0, -1)
+
 function chainTargetOf(name: string): string {
-  return PHASES[PHASES.indexOf(name as (typeof PHASES)[number]) + 1] as string
+  return CHAIN[CHAIN.indexOf(name as (typeof CHAIN)[number]) + 1] as string
 }
 
 async function openPartsFlow(page: Page) {
@@ -144,7 +149,7 @@ test.describe('owner', () => {
     await expect(page.getByText(/usan el umbral por defecto/)).toHaveCount(0)
 
     // ── El inspector de repuestos: sin lo que es de vehículos ───────────────
-    await phaseButton(page, 'EN ADUANA').click()
+    await phaseButton(page, 'RUTA AEREA').click()
     await expect(page.getByText('Qué pide para entrar')).toBeVisible()
     await expect(
       page.getByText('Quién puede mover un repuesto hasta acá'),
@@ -159,9 +164,9 @@ test.describe('owner', () => {
     }
 
     // ── Borrar una fase: cuenta lo que se va ANTES de confirmar ────────────
-    // EN ARICA tiene 2 entradas (desde EN ADUANA... y PERDIDO no entra a ella):
-    // llega desde EN ADUANA y sale a EN BODEGA LOCAL y a PERDIDO = 3.
-    await phaseButton(page, 'EN ARICA').click()
+    // PUERTO ARICA llega desde RUTA AEREA (PERDIDO no entra a ella) y sale a
+    // SANTA CRUZ y a PERDIDO: 1 + 2 = 3.
+    await phaseButton(page, 'PUERTO ARICA').click()
     await expect(
       page.getByText('Al borrarla se van también 3 transiciones'),
     ).toBeVisible()
@@ -171,12 +176,12 @@ test.describe('owner', () => {
     ).toBeVisible()
     // Cancelar no borra nada.
     await page.getByRole('button', { name: 'Cancelar' }).click()
-    expect(partStateNames()).toContain('EN ARICA')
+    expect(partStateNames()).toContain('PUERTO ARICA')
     expect(partTransitionCount()).toBe(PRE_DELIVERY.length * 2)
 
     await page.getByRole('button', { name: 'Borrar fase' }).click()
     await page.getByRole('button', { name: 'Borrar', exact: true }).click()
-    await expect.poll(() => partStateNames()).not.toContain('EN ARICA')
+    await expect.poll(() => partStateNames()).not.toContain('PUERTO ARICA')
     // Se fueron exactamente las 3 que el diálogo dijo, y quedó el registro.
     expect(partTransitionCount()).toBe(PRE_DELIVERY.length * 2 - 3)
     expect(partFlowAuditCount('state_deleted')).toBe(deletedBefore + 1)
@@ -186,12 +191,12 @@ test.describe('owner', () => {
     await page.goto('/configuracion/flujos?flujo=vehiculos')
     await page.getByRole('radio', { name: 'Historial de cambios' }).click()
     await expect(page.getByText('COMPRANDO')).toHaveCount(0)
-    await expect(page.getByText('EN ARICA')).toHaveCount(0)
+    await expect(page.getByText('PUERTO ARICA')).toHaveCount(0)
     // Y el de repuestos sí las ve.
     await openPartsFlow(page)
     await page.getByRole('radio', { name: 'Historial de cambios' }).click()
     await expect(page.getByText('Estado eliminado').first()).toBeVisible()
-    await expect(page.getByText('EN ARICA').first()).toBeVisible()
+    await expect(page.getByText('PUERTO ARICA').first()).toBeVisible()
   })
 })
 

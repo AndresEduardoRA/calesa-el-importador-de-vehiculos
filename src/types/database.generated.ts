@@ -2746,6 +2746,344 @@ export type Database = {
           },
         ]
       }
+      part_item_notes: {
+        Row: {
+          body: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          happened_on: string
+          id: string
+          item_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          happened_on?: string
+          id?: string
+          item_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          happened_on?: string
+          id?: string
+          item_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_item_notes_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_item_notes_deleted_by_fkey'
+            columns: ['deleted_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_item_notes_item_id_fkey'
+            columns: ['item_id']
+            isOneToOne: false
+            referencedRelation: 'part_items'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_item_notes_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      part_item_state_history: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          from_state_id: string | null
+          id: string
+          item_id: string
+          note: string | null
+          to_state_id: string
+        }
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          from_state_id?: string | null
+          id?: string
+          item_id: string
+          note?: string | null
+          to_state_id: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          from_state_id?: string | null
+          id?: string
+          item_id?: string
+          note?: string | null
+          to_state_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_item_state_history_changed_by_fkey'
+            columns: ['changed_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_item_state_history_from_state_id_fkey'
+            columns: ['from_state_id']
+            isOneToOne: false
+            referencedRelation: 'part_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_item_state_history_item_id_fkey'
+            columns: ['item_id']
+            isOneToOne: false
+            referencedRelation: 'part_items'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_item_state_history_to_state_id_fkey'
+            columns: ['to_state_id']
+            isOneToOne: false
+            referencedRelation: 'part_states'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      part_items: {
+        Row: {
+          ap_expires_at: string | null
+          carrier_company_id: string | null
+          condition_id: string | null
+          container_number: string | null
+          courier_company_id: string | null
+          created_at: string
+          created_by: string | null
+          current_state_id: string
+          departed_at: string | null
+          description: string
+          destination_port_id: string | null
+          eta: string | null
+          id: string
+          notes: string | null
+          ordered_at: string | null
+          origin_country_id: string | null
+          origin_order: string | null
+          origin_port_id: string | null
+          part_type_id: string | null
+          price: number | null
+          project_id: string
+          quantity: number
+          supplier_company_id: string | null
+          surplus_at: string | null
+          surplus_note: string | null
+          tracking_number: string | null
+          transport_mode_id: string | null
+          updated_at: string
+          updated_by: string | null
+          us_warehouse_company_id: string | null
+          workshop_arrived_at: string | null
+          workshop_company_id: string | null
+        }
+        Insert: {
+          ap_expires_at?: string | null
+          carrier_company_id?: string | null
+          condition_id?: string | null
+          container_number?: string | null
+          courier_company_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          current_state_id: string
+          departed_at?: string | null
+          description: string
+          destination_port_id?: string | null
+          eta?: string | null
+          id?: string
+          notes?: string | null
+          ordered_at?: string | null
+          origin_country_id?: string | null
+          origin_order?: string | null
+          origin_port_id?: string | null
+          part_type_id?: string | null
+          price?: number | null
+          project_id: string
+          quantity?: number
+          supplier_company_id?: string | null
+          surplus_at?: string | null
+          surplus_note?: string | null
+          tracking_number?: string | null
+          transport_mode_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          us_warehouse_company_id?: string | null
+          workshop_arrived_at?: string | null
+          workshop_company_id?: string | null
+        }
+        Update: {
+          ap_expires_at?: string | null
+          carrier_company_id?: string | null
+          condition_id?: string | null
+          container_number?: string | null
+          courier_company_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          current_state_id?: string
+          departed_at?: string | null
+          description?: string
+          destination_port_id?: string | null
+          eta?: string | null
+          id?: string
+          notes?: string | null
+          ordered_at?: string | null
+          origin_country_id?: string | null
+          origin_order?: string | null
+          origin_port_id?: string | null
+          part_type_id?: string | null
+          price?: number | null
+          project_id?: string
+          quantity?: number
+          supplier_company_id?: string | null
+          surplus_at?: string | null
+          surplus_note?: string | null
+          tracking_number?: string | null
+          transport_mode_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          us_warehouse_company_id?: string | null
+          workshop_arrived_at?: string | null
+          workshop_company_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_items_carrier_company_id_fkey'
+            columns: ['carrier_company_id']
+            isOneToOne: false
+            referencedRelation: 'contact_companies'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_condition_id_fkey'
+            columns: ['condition_id']
+            isOneToOne: false
+            referencedRelation: 'part_conditions'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_courier_company_id_fkey'
+            columns: ['courier_company_id']
+            isOneToOne: false
+            referencedRelation: 'contact_companies'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_current_state_id_fkey'
+            columns: ['current_state_id']
+            isOneToOne: false
+            referencedRelation: 'part_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_destination_port_id_fkey'
+            columns: ['destination_port_id']
+            isOneToOne: false
+            referencedRelation: 'ports'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_origin_country_id_fkey'
+            columns: ['origin_country_id']
+            isOneToOne: false
+            referencedRelation: 'part_origin_countries'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_origin_port_id_fkey'
+            columns: ['origin_port_id']
+            isOneToOne: false
+            referencedRelation: 'ports'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_part_type_id_fkey'
+            columns: ['part_type_id']
+            isOneToOne: false
+            referencedRelation: 'part_types'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_project_id_fkey'
+            columns: ['project_id']
+            isOneToOne: false
+            referencedRelation: 'part_projects'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_supplier_company_id_fkey'
+            columns: ['supplier_company_id']
+            isOneToOne: false
+            referencedRelation: 'contact_companies'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_transport_mode_id_fkey'
+            columns: ['transport_mode_id']
+            isOneToOne: false
+            referencedRelation: 'part_transport_modes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_us_warehouse_company_id_fkey'
+            columns: ['us_warehouse_company_id']
+            isOneToOne: false
+            referencedRelation: 'contact_companies'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_workshop_company_id_fkey'
+            columns: ['workshop_company_id']
+            isOneToOne: false
+            referencedRelation: 'contact_companies'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       part_origin_countries: {
         Row: {
           created_at: string
@@ -2793,6 +3131,114 @@ export type Database = {
             columns: ['updated_by']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      part_projects: {
+        Row: {
+          client_name: string
+          client_phone: string | null
+          closed_at: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          lead_id: string | null
+          notes: string | null
+          updated_at: string
+          updated_by: string | null
+          vehicle_arrived_on: string | null
+          vehicle_id: string | null
+          vehicle_label: string
+          vin: string | null
+        }
+        Insert: {
+          client_name: string
+          client_phone?: string | null
+          closed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          lead_id?: string | null
+          notes?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_arrived_on?: string | null
+          vehicle_id?: string | null
+          vehicle_label: string
+          vin?: string | null
+        }
+        Update: {
+          client_name?: string
+          client_phone?: string | null
+          closed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          lead_id?: string | null
+          notes?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_arrived_on?: string | null
+          vehicle_id?: string | null
+          vehicle_label?: string
+          vin?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_projects_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_projects_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_projects_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads_safe'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_projects_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_projects_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_projects_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_vehicles_scoped'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_projects_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_projects_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'vehicles'
             referencedColumns: ['id']
           },
         ]
@@ -8029,6 +8475,7 @@ export type Database = {
       }
       delete_document_type: { Args: { p_id: string }; Returns: undefined }
       delete_event: { Args: { p_event_id: string }; Returns: undefined }
+      delete_part_project: { Args: { p_id: string }; Returns: undefined }
       delete_part_state: { Args: { p_id: string }; Returns: undefined }
       delete_parts_catalog_entry: {
         Args: { p_catalog: string; p_id: string }
@@ -8366,6 +8813,14 @@ export type Database = {
         Returns: undefined
       }
       owns_pipeline: { Args: { p_pipeline_id: string }; Returns: boolean }
+      parts_contact_names: {
+        Args: { p_ids: string[] }
+        Returns: {
+          id: string
+          name: string
+        }[]
+      }
+      parts_contact_options: { Args: { p_purpose: string }; Returns: Json }
       process_ended_auctions: { Args: never; Returns: undefined }
       quote_card_template_discard_draft: {
         Args: { p_draft_id: string; p_expected_published_id: string }
@@ -8960,6 +9415,7 @@ export type Database = {
         | 'parts_catalog_created'
         | 'parts_catalog_updated'
         | 'parts_catalog_deleted'
+        | 'part_project_deleted'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -9225,6 +9681,7 @@ export const Constants = {
         'parts_catalog_created',
         'parts_catalog_updated',
         'parts_catalog_deleted',
+        'part_project_deleted',
       ],
       notification_type: [
         'auction_ended',

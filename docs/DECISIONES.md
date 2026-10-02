@@ -7225,3 +7225,177 @@ vehículo sin registro); `rbac_permission_admin_count` (`equipo.ts`, `roles.ts`:
 `adminCount ?? 0` alimenta el guardián anti-bloqueo de la UI); y las lecturas de
 `roles`/`role_permissions`/`permissions`/tablas puente de `flujos-roles.ts` y
 `roles.ts`, que usan `?? []`.
+
+## 2026-10-02 — B3a de repuestos-y-flujos: proyectos, ítems, historial y notas (la parte de datos de B3)
+
+La mitad de datos de B3 (§3.4, §5.1, §6.1–§6.3, §6.7, §7, §12 de
+`docs/repuestos-y-flujos.md`). **B3b** —`change_part_item_state(s)`,
+`_part_item_field_is_set` y el catálogo de campos— queda para el paso siguiente.
+
+**Qué quedó** (`20261002180000` + `20261002190000`): `part_projects`,
+`part_items`, `part_item_state_history` y `part_item_notes`, **sin ninguna fila**
+(producción no recibe nada por migración); su RLS por clave; las claves
+`parts.project.write` y `parts.item.advance` (owner y admin, por `roles.key`, con
+`ON CONFLICT DO NOTHING`); `parts_contact_options` y `parts_contact_names`;
+`delete_part_project`; una guarda de trigger; `part_projects.vehicle_id` clasificada
+`queda` en `TRASH_FOREIGN_KEYS`; y una sonda de comportamiento nueva
+(`test/sql-parity/part-projects-probe.ts`) con su test.
+
+### Quién ve `client_phone` (lo que pidió anotar)
+
+**Cualquiera con `parts.project.read`.** Hoy son owner y admin; mañana, cualquier
+rol aditivo —también sobre asesor— al que se le dé esa clave. Es la decisión #1
+del §14 (respondida por el dueño): el cliente es un dato **propio** del proyecto
+(`client_name` obligatorio, `client_phone` opcional) con un vínculo opcional a un
+lead (`lead_id`, `ON DELETE SET NULL`), y **la protección de teléfono por asesor
+de `leads` no se aplica a ese dato**. La descripción de la clave en la matriz de
+`/configuracion/roles` lo dice con todas las letras, para que nadie la otorgue sin
+saberlo. Dos consecuencias medidas, no supuestas:
+
+- **Mostrar el lead vinculado no se salta la RLS de leads.** Ninguna función de
+  repuestos lee `leads` (la sonda lista las `SECURITY DEFINER` que nombran a la vez
+  repuestos y leads: ninguna) y quien no ve el lead lee, igual, el nombre y el
+  celular propios del proyecto. `client_name` es obligatorio justamente para que
+  ese «los datos propios» exista siempre. **Qué quedó fuera**: nada impide
+  _vincular_ un `lead_id` que uno no ve (la FK no mira la RLS), así que un uuid
+  conocido se puede probar por el error de FK. No filtra ningún dato —mostrarlo
+  sigue pasando por la RLS— y hace falta conocer el uuid; no se cerró para no
+  inventar una regla que el pedido no nombra.
+- **Una lectura sin la clave sería una fuga de teléfonos**, así que `verify:leaks`
+  tiene una sección nueva (F11) que lo mide: un asesor sin `parts.project.read` lee 0
+  filas de las cuatro tablas y el dueño sí lee el `client_phone` sembrado.
+
+### Decisiones
+
+1. **`parts.item.advance` no es decorativa, aunque su RPC sea B3b.** Si
+   `part_items.current_state_id` se pudiera escribir con la política de
+   `parts.project.write`, quien tiene esa clave movería un repuesto de fase por la
+   API sin la clave de avanzar, sin historial y sin requisitos. Dos candados:
+   (a) **UPDATE por columna** (el patrón de `tasks`): `authenticated` no tiene
+   `GRANT UPDATE` sobre `current_state_id`, `project_id` ni `created_by` —ni el
+   owner—; (b) **el INSERT sólo entra a una fase inicial y activa** (§6.8), en la
+   política. Las RPC `DEFINER` (B3b, el importador de B13) no pasan por RLS y
+   pueden insertar en otra fase. `part_item_state_history` no tiene política ni
+   `GRANT` de escritura. **Lo que se paga**: una columna nueva de `part_items` no
+   es editable hasta que se le da su `GRANT UPDATE`; el test nombra las que
+   faltan (la lista de columnas sin grant es exactamente `created_at`, `created_by`,
+   `current_state_id`, `id`, `project_id`, `updated_at`).
+2. **Excepción a §5.4, anotada**: `parts.item.advance` entra **antes** que su punto
+   de enforcement (las RPC de B3b), porque el pedido de B3a la incluye. Su
+   `enforced_at` empieza con `pendiente:` (precedente: `rbac.role.read`) y lo dice;
+   B3b lo reemplaza junto con las RPC. Alternativa descartada: diferir la clave a
+   B3b —contradice el pedido, y sin clave la matriz no podría conceder «avanzar»
+   cuando B3b llegue—.
+3. **Borrar un proyecto: `delete_part_project`, no un DELETE.** Es lo que dice §5.1
+   (`rls:part_projects(insert,update)` + `fn:delete_part_project`) y lo que hace
+   testeable «falla legible»: cuenta los repuestos, rechaza con 23514 y un mensaje
+   que dice cuántos y qué hacer («Cerralo para archivarlo»), y audita
+   (`part_project_deleted`, verbo nuevo en su propia migración: `55P04`). La FK
+   `part_items.project_id` es `RESTRICT` y es el respaldo —un `DELETE` crudo da
+   `23503`, medido—, y la función atrapa el `23503` de los hijos futuros (compras,
+   pagos, cotizaciones: B7, B10) sin volver a tocarla. **Ninguna de las cuatro
+   tablas tiene DELETE directo** (ni política ni `GRANT`, ni para el owner): los
+   ítems, las notas (borrado suave) y el historial no tienen puerta de borrado
+   todavía; B8 y B13 la decidirán.
+4. **Un proyecto por vehículo, con mensaje legible.** El índice único parcial
+   (`vehicle_id IS NOT NULL`) es la regla; un trigger `BEFORE INSERT OR UPDATE OF
+vehicle_id` la anticipa con un mensaje en castellano (23505), `SECURITY
+DEFINER` para que funcione aunque quien escribe no pueda leer el otro proyecto
+   (medido con un rol que sólo tiene `parts.project.write`) y **sin decir cuál es**.
+   Dos altas simultáneas igual chocan con el índice (23505 crudo): es el respaldo,
+   también medido (con el trigger apagado dentro de la sonda).
+5. **Papelera (§7): `queda`, sin tocar `trash-readers.ts`.** La FK es `SET NULL` y
+   ninguna política de las cuatro tablas mira a `vehicles`, así que un vehículo en
+   la papelera **no esconde su proyecto**, que conserva la foto. La sonda lo mide
+   con las RPC reales de la papelera: antes (vehículo y proyecto visibles), en la
+   papelera (vehículo oculto, proyecto visible con `vehicle_label` y `vin`),
+   restaurado (el vínculo nunca se cortó) y purgado por el dueño (`vehicle_id` en
+   `NULL`, foto intacta). **`trash-readers.ts` no cambió** y no es olvido: la Red 2
+   sólo exige clasificar una función `SECURITY DEFINER` que _nombre_ una tabla de la
+   papelera, y ninguna de las funciones nuevas lo hace (la guarda y
+   `delete_part_project` hablan de `part_projects`/`part_items`; las de contactos,
+   de `contact_*`). El texto de contexto va en la cabecera de la migración, que no
+   es cuerpo de ninguna función. `trash-policies` y `trash-readers` siguen en verde
+   con `part_projects.vehicle_id` ya clasificada.
+6. **Las RPC de contactos devuelven sólo `id` y nombre, y piden la clave con 42501.**
+   A diferencia de su hermana `vehicle_transport_contact_name` (que devuelve vacío sin
+   acceso), éstas fallan: sin `parts.project.read` no hay silencio que esconda un
+   permiso mal dado. `parts_contact_options` devuelve el mismo `jsonb` que
+   `vehicle_transport_contact_options` (`{options, hasMarkedCategory}`, con el
+   fallback de §3.3) para que el cliente reuse el tipo. `parts_contact_names` se
+   acota a los ids que se le pasan **y** a empresas que algún repuesto referencia
+   (en cualquiera de las cinco columnas): no sirve para volcar el directorio, y
+   sigue nombrando una empresa que pasó a privada. La sonda siembra una empresa con
+   teléfono, email, notas y dirección y mide que **ninguno** aparece en lo devuelto,
+   ni las claves de las filas pasan de `id` y `name`. `create_parts_contact` no
+   entró: no estaba en el pedido, y es de `parts.catalog.write`.
+7. **`delete_part_state` suma lo que B2 dejó prometido** (el pendiente de las
+   entradas de B2a y B2b): rechaza (23514) una fase con repuestos parados en ella o
+   con repuestos que la tienen en su historial, **antes** del chequeo de la fase
+   inicial, en el mismo orden y con el mismo SQLSTATE que `delete_vehicle_state`.
+   Las FK de `part_items` y del historial hacia `part_states` son `RESTRICT`. El
+   caso salió de `vehiclesOnly` y es un **gemelo más** de la sonda de B2a
+   (`deleteState/inUse`). **Lo que no se hizo**: la pestaña Repuestos de
+   `/configuracion/flujos` sigue sin contar ítems por fase (`vehicleCounts` y
+   compañía van en `{}`); con la RPC ya frenando con un mensaje legible no hay
+   daño, y los ítems no se pueden crear hasta B4.
+8. **Las columnas de `part_items` siguen las claves de §2.3** (`item.supplier` →
+   `supplier_company_id`, `item.workshop_arrived_at` → `workshop_arrived_at`,
+   `item.price` → `price`…) para que el evaluador de B3b no renombre nada.
+   `carrier_company_id` es la **naviera** (el mismo nombre que en `shipments` y
+   `vehicle_transport`) y `courier_company_id` el transportista (USPS, FedEx).
+   **Queda abierto** (#4): si `price` es unitario o el total de la línea, y la
+   moneda. Ninguna columna habla de costo (la sonda lo comprueba por nombre).
+9. **El borrado suave de una nota no filtra `deleted_at` en su política de
+   lectura**: un `UPDATE … deleted_at` con `RETURNING` fallaría contra una `SELECT`
+   que esconde la fila nueva (el mismo `42501` que hizo que el chat borre por RPC).
+   Los lectores filtran `deleted_at IS NULL`. Medido: el borrado suave por la API
+   funciona (1 fila).
+
+### Lo que NO se hizo, a propósito
+
+- **`deletePort` y `deleteEmpresa` no cuentan `part_items`** (las FK a puertos y
+  empresas son `SET NULL`, como las de `vehicle_transport`, que A3 sí sumó). Hoy no
+  puede haber ítems; es un **requisito de B4**, cuando se puedan crear, y está en
+  el README de `repuestos`.
+- Ningún cambio de TS más allá de lo que obliga la base: `PermissionKey`, los alias
+  de tablas, la etiqueta y el tono de `part_project_deleted` en `/actividad`, y
+  comentarios que decían «cuando B3 cree part_items».
+- El borrado por lote de la papelera sigue ignorando los repuestos (el aviso
+  `repuestos_en_curso` es B11, y su decisión #8 sigue abierta).
+
+### Verificación
+
+Todo contra un `supabase db reset` limpio con la CLI instalada (2.109.1), desde
+el árbol principal.
+
+- `pnpm gen:types`, `typecheck`, `lint` y `build`: 0 errores y 0 advertencias.
+  `pnpm gen:sql-snapshot` y `gen:types` regenerados sobre un reset nuevo dejan el
+  snapshot, la baseline y los tipos **byte a byte** iguales.
+- `pnpm test`: 190 archivos / 2544 tests verdes (eran 2486; +58: 57 de
+  `part-projects.sql-parity.test.ts` y 1 del gemelo nuevo `deleteState/inUse` de la
+  sonda de B2a). Los que se pidieron por nombre: `trash-policies` 37,
+  `trash-readers` 95, `anon-grants` 12 (alcanza las dos migraciones nuevas) y
+  `snapshot-freshness` 2 (incluido el que regenera las sondas contra la base viva).
+  El único omitido es el regenerador del golden de tarjetas, que se activa por
+  variable de entorno, como antes.
+- `rbac-smoke`: baseline regenerada con fila en `docs/rbac/README.md`; 92 líneas
+  nuevas, 46 modificadas (sólo cifras), 0 eliminadas, `state_transition` y
+  `state_catalog` sin una línea. Stdout: `FAIL=0 · ROLE_GATE MISMATCH=0`, 117 tablas
+  con RLS, conteos antes/después idénticos; `--check` inmediato: idéntico.
+- `pnpm verify:leaks`: **124 OK · 0 FAIL** (114 + los 10 de F11). F11 verificada
+  también en negativo: con `GRANT`s inyectados a `authenticated` (DELETE en notas,
+  INSERT en el historial, UPDATE de `current_state_id`) da `FAIL` y nombra cada uno;
+  los de `anon` los corta antes el guardia de entorno.
+- e2e: `pnpm test:e2e` dos veces seguidas **sin reset**, 12/12 las dos (con los
+  nombres reales de las fases del Excel en `repuestos-flujo`).
+- Reaplicar la siembra de las claves deja los mismos conteos (17 permisos / 32
+  concesiones; eran 15 / 28).
+
+**Sobre un «fallo» que apareció y no era de este paso**: antes de tocar nada,
+`rbac-smoke --check` contra HEAD dio un diff de conteos (`visited_items` 0 → 41,
+`storage.objects` 0 → 8, secuencias). **Bisección**: con mis cambios guardados y
+`supabase db reset` sobre HEAD, `--check` da `baseline.csv` y `baseline-policies.sql`
+idénticos (113 tablas, 3352 líneas, `FAIL=0`): era residuo de corridas e2e previas en
+la base, no una regresión de HEAD. La baseline se mide y se regenera **sobre una
+base recién reseteada, nunca después de un e2e**.

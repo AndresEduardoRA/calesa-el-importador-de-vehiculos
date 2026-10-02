@@ -1,0 +1,25 @@
+-- =============================================================================
+-- 20261002180000 — Valor de log_action para borrar un proyecto de repuestos
+-- -----------------------------------------------------------------------------
+-- B3a de docs/repuestos-y-flujos.md (§5.1, §6.1, §12). La migración siguiente
+-- (20261002190000) crea delete_part_project, la única puerta para borrar un
+-- proyecto (part_projects no tiene política de DELETE), y la audita.
+--
+-- Un solo verbo y no el trío created/updated/deleted: hoy sólo se escribe el de
+-- borrado. Las altas y ediciones de proyecto llegan con las pantallas de B4, que
+-- decidirán si pasan por RPC o por escritura directa; ese paso agrega los suyos.
+-- Termina en `_deleted` para que /actividad y el historial dibujen el diff y el
+-- tono correcto (features/actividad/lib/audit-summary.ts).
+--
+-- Va SOLO en su archivo: un valor agregado con ALTER TYPE … ADD VALUE no se
+-- puede USAR en la misma transacción que lo agrega (55P04), y la CLI aplica
+-- cada archivo en una (misma razón que 20261002120000 y 20261002100000).
+--
+-- Comportamiento observable: ninguno. `pnpm gen:types` amplía la unión
+-- Enums<'log_action'>, y ACTION_LABEL/ACTION_TONE (Record exhaustivos) no
+-- compilan hasta que se agregue su etiqueta — a propósito.
+--
+-- Idempotente: ADD VALUE IF NOT EXISTS. Irreversible sin recrear el tipo.
+-- =============================================================================
+
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'part_project_deleted';

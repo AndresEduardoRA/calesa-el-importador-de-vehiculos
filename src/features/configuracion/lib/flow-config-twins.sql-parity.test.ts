@@ -226,11 +226,19 @@ describe('la cascada al borrar una fase: lo que se va y lo que queda en la audit
     )
   })
 
-  it('«fase con ítems» todavía no tiene gemelo: vehículos la rechaza; repuestos la tendrá cuando B3 cree part_items', () => {
-    expect(partFlowConfigProbe().vehiclesOnly.deleteStateInUse).toEqual({
-      sqlstate: '23514',
-      message:
-        'No se puede borrar «Sonda B2a V en uso»: 1 vehículo(s) están en esta fase ahora mismo.',
+  it('una fase con un vehículo (o un repuesto) parado en ella no se borra: 23514 en las dos, con el motivo de cada una', () => {
+    // B3a creó part_items: lo que era «sólo vehículos» ya es un par.
+    expect(partFlowConfigProbe().twins['deleteState/inUse']).toEqual({
+      vehicles: {
+        sqlstate: '23514',
+        message:
+          'No se puede borrar «Sonda B2a V en uso»: 1 vehículo(s) están en esta fase ahora mismo.',
+      },
+      parts: {
+        sqlstate: '23514',
+        message:
+          'No se puede borrar «Sonda B2a P en uso»: 1 repuesto(s) están en esta fase ahora mismo.',
+      },
     })
   })
 })

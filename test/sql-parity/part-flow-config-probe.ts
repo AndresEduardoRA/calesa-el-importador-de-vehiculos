@@ -29,8 +29,8 @@
  *
  * `partsOnly` mide lo que no tiene gemelo: el borrado con un solo tipo de
  * dependencia, las escrituras directas por la API, la auditoría de cada verbo, y
- * el guardián de la clave. `vehiclesOnly` es lo que no tiene gemelo TODAVÍA: una
- * fase con ítems (B3 crea part_items y lo convierte en un par).
+ * el guardián de la clave. «Fase con ítems» fue lo último que no tenía gemelo:
+ * B3a creó part_items y es un par más (`deleteState/inUse`).
  *
  * FIXTURES (como `postgres`, para que no dependan de las RPC bajo prueba): por
  * flujo, una fase inicial, dos fases A y B con la transición A → B, una fase
@@ -70,11 +70,6 @@ export interface PartFlowConfigProbeSnapshot {
   cascade: {
     vehicles: CascadeOutcome
     parts: CascadeOutcome & { auditExtraRoles: string[] }
-  }
-  /** Lo que todavía no tiene gemelo en repuestos. */
-  vehiclesOnly: {
-    /** Un vehículo parado en la fase. En repuestos no hay ítems hasta B3. */
-    deleteStateInUse: ProbeOutcome
   }
   partsOnly: {
     /** Filas de `_part_state_requirement_fields()`: nace vacío. */
@@ -225,6 +220,7 @@ declare
   v_ps_b       uuid;
   v_ps_free    uuid;
   v_ps_used    uuid;
+  v_pp         uuid;
   v_ps_req     uuid;
   v_ps_tr      uuid;
   v_ps_casc    uuid;
@@ -245,7 +241,6 @@ declare
   v_extra      jsonb;
   v_casc_v     jsonb;
   v_casc_p     jsonb;
-  v_vo         jsonb := '{}'::jsonb;
   v_po         jsonb := '{}'::jsonb;
   v_res        jsonb;
 begin
@@ -324,6 +319,12 @@ begin
   values (v_ps_a, v_ps_b, v_owner) returning id into v_pt;
   insert into public.part_state_transitions (from_state_id, to_state_id, created_by)
   values (v_ps_a, v_ps_used, v_owner);
+  -- El gemelo del vehículo parado en su fase «en uso»: un repuesto parado en la
+  -- suya (B3a creó part_items; antes no podía haber ninguno).
+  insert into public.part_projects (vehicle_label, client_name, created_by)
+  values ('Sonda B2a P proyecto', 'Cliente B2a', v_owner) returning id into v_pp;
+  insert into public.part_items (project_id, description, current_state_id, created_by)
+  values (v_pp, 'Sonda B2a P repuesto', v_ps_used, v_owner);
   insert into public.part_state_transitions (from_state_id, to_state_id, created_by)
   values (v_ps_init, v_ps_tr, v_owner);
   insert into public.part_document_types (name, created_by) values ('Sonda B2a P doc', v_owner) returning id into v_pdt;
@@ -406,6 +407,10 @@ begin
   perform pg_temp.pair('deleteState/notFound', v_owner,
     format('select public.delete_vehicle_state(%L::uuid)', v_nil),
     format('select public.delete_part_state(%L::uuid)', v_nil));
+  -- Con un vehículo (o un repuesto) parado en la fase: 23514 en las dos.
+  perform pg_temp.pair('deleteState/inUse', v_owner,
+    format('select public.delete_vehicle_state(%L::uuid)', v_vs_used),
+    format('select public.delete_part_state(%L::uuid)', v_ps_used));
   perform pg_temp.pair('deleteState/initial', v_owner,
     format('select public.delete_vehicle_state(%L::uuid)', v_vs_init),
     format('select public.delete_part_state(%L::uuid)', v_ps_init));
@@ -592,8 +597,6 @@ begin
   -- ── La cascada, de verdad ────────────────────────────────────────────
   -- Borra la fase de la cascada en cada flujo (los efectos quedan hasta el
   -- ROLLBACK de la sonda) y mide qué sobrevive y qué dejó la auditoría.
-  v_vo := v_vo || jsonb_build_object('deleteStateInUse', pg_temp.as_user(v_owner, format(
-    'select public.delete_vehicle_state(%L::uuid)', v_vs_used), false));
   select coalesce(max(id), 0) into v_mark from public.audit_logs;
   v_res := pg_temp.as_user(v_owner, format(
     'select public.delete_vehicle_state(%L::uuid)', v_vs_casc), true);
@@ -725,7 +728,6 @@ begin
     'divergences', (select coalesce(jsonb_object_agg(substr(key, 5), jsonb_build_object('vehicles', vehicles, 'parts', parts)), '{}'::jsonb)
                 from _pares where key like 'div/%'),
     'cascade', jsonb_build_object('vehicles', v_casc_v, 'parts', v_casc_p),
-    'vehiclesOnly', v_vo,
     'partsOnly', v_po));
 end
 $sonda$;

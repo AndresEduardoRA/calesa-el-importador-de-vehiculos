@@ -10,6 +10,7 @@ import type { TrashPurgeProbeSnapshot } from './trash-purge-probe'
 import type { StateTransitionMatrixProbeSnapshot } from './state-transition-matrix-probe'
 import type { VehicleTransitionRolesProbeSnapshot } from './vehicle-transition-roles-probe'
 import type { PartFlowConfigProbeSnapshot } from './part-flow-config-probe'
+import type { PartProjectsProbeSnapshot } from './part-projects-probe'
 
 /**
  * El lector de `sql-parity` — la fuente única de los tests que fijan un
@@ -187,6 +188,8 @@ export interface SchemaSnapshot {
   vehicleTransitionRolesProbe: VehicleTransitionRolesProbeSnapshot
   /** B2a: cada RPC de configuración de repuestos contra su gemela de vehículos. */
   partFlowConfigProbe: PartFlowConfigProbeSnapshot
+  /** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */
+  partProjectsProbe: PartProjectsProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
   storageColumns: string[]
   /** Por bucket de `MANIFEST_STORAGE_BUCKETS`, sus formatos/tope admitidos. */
@@ -393,6 +396,11 @@ export function vehicleTransitionRolesProbe(): VehicleTransitionRolesProbeSnapsh
 /** B2a: las RPC de configuración del flujo de repuestos, por comportamiento. */
 export function partFlowConfigProbe(): PartFlowConfigProbeSnapshot {
   return loadSnapshot().partFlowConfigProbe
+}
+
+/** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */
+export function partProjectsProbe(): PartProjectsProbeSnapshot {
+  return loadSnapshot().partProjectsProbe
 }
 
 /**

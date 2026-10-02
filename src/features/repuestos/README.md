@@ -7,14 +7,18 @@ cada vehículo (hoy un Excel). Diseño completo en
 [`docs/repuestos-y-flujos.md`](../../../docs/repuestos-y-flujos.md); este
 README describe **lo que existe** y se va completando paso a paso (§12, bloque B).
 
-**Estado: B1 + B2 completo (B2a la base, B2b la pantalla).** Existen la sección
-(`(repuestos)`, con layout, sidebar y nav móvil), los **cinco catálogos propios**
-y su pantalla (`/repuestos/catalogos`), las claves de permiso
-(`parts.project.read`, `parts.catalog.write` y `flows.parts.write`),
-`/repuestos` con su estado vacío, y el **flujo**: cuatro tablas, once RPC y su
+**Estado: B1 + B2 completo (B2a la base, B2b la pantalla) y B3a (la base de
+proyectos e ítems).** Existen la sección (`(repuestos)`, con layout, sidebar y
+nav móvil), los **cinco catálogos propios** y su pantalla (`/repuestos/catalogos`),
+las claves de permiso (`parts.project.read`, `parts.project.write`,
+`parts.item.advance`, `parts.catalog.write` y `flows.parts.write`),
+`/repuestos` con su estado vacío, el **flujo**: cuatro tablas, once RPC y su
 pantalla, la pestaña Repuestos de `/configuracion/flujos?flujo=repuestos` (ver
-«El flujo», abajo). Todavía no hay proyectos, ítems ni cotizador: `/repuestos`
-es una guía de lo que falta dejar listo.
+«El flujo», abajo), y **la base de los proyectos y los ítems**: cuatro tablas,
+RLS por clave, dos RPC de contactos y `delete_part_project` (ver «Proyectos e
+ítems», abajo). **Todavía no hay ninguna pantalla ni action de proyectos o
+ítems** (B4) ni el cambio de fase (B3b) ni cotizador: `/repuestos` es una guía de
+lo que falta dejar listo.
 
 ## Acceso: por clave, no por rol
 
@@ -23,11 +27,13 @@ A diferencia de `(logistica)` (que exige admin/owner), **la sección entra por
 asesor que tenga esa clave entra; owner y admin entran porque la migración
 `20261002130000` se la concede (por `roles.key`), no por serlo.
 
-| Clave                 | Qué hace hoy                                                                                                                                                     |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `parts.project.read`  | Entrar a la sección (`notFound()` en el layout si falta), mostrar el ítem «Repuestos» de la nav principal y leer los catálogos.                                  |
-| `parts.catalog.write` | Crear, renombrar, ordenar, desactivar y borrar valores de los catálogos. Sin ella, `/repuestos/catalogos` es de solo lectura.                                    |
-| `flows.parts.write`   | Configurar el flujo de repuestos (módulo «Flujos» de la matriz): entrar y editar la pestaña Repuestos de `/configuracion/flujos`, y ver su enlace en la sidebar. |
+| Clave                 | Qué hace hoy                                                                                                                                                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `parts.project.read`  | Entrar a la sección (`notFound()` en el layout si falta), mostrar el ítem «Repuestos» de la nav principal y leer los catálogos y, desde B3a, los proyectos, ítems, historial y notas (**incluido el celular del cliente**). |
+| `parts.project.write` | **Base (B3a):** crear y editar proyectos, repuestos y notas (RLS), y borrar un proyecto sin repuestos (`delete_part_project`). Sin pantalla todavía (B4).                                                                   |
+| `parts.item.advance`  | **Base (B3a), sin RPC todavía:** mover un repuesto de fase. Su `enforced_at` dice «pendiente»: `change_part_item_state(s)` es B3b. Mientras tanto nadie mueve por la API.                                                   |
+| `parts.catalog.write` | Crear, renombrar, ordenar, desactivar y borrar valores de los catálogos. Sin ella, `/repuestos/catalogos` es de solo lectura.                                                                                               |
+| `flows.parts.write`   | Configurar el flujo de repuestos (módulo «Flujos» de la matriz): entrar y editar la pestaña Repuestos de `/configuracion/flujos`, y ver su enlace en la sidebar.                                                            |
 
 Sin `parts.project.read`: `notFound()` en **todas** las rutas del group (el
 layout lo hace una vez) y el ítem de la nav principal no aparece (`NAV` lo
@@ -132,13 +138,16 @@ Lo que existe hoy:
   sin política de escritura: es el desvío de A7a.
 - **Borrar una fase cascadea** transiciones, requisitos y roles concedidos,
   como vehículos (`20261002150000`, B2b): el diálogo cuenta lo que se va y la
-  auditoría guarda los conteos. Sólo rechaza la fase inicial; con `part_items`
-  (B3) suma «ítems en la fase» e historial — y las FK de esas tablas hacia
-  `part_states` nacen `RESTRICT`: un ítem nunca se va con su fase.
+  auditoría guarda los conteos. Rechaza la fase inicial y, desde B3a, una fase
+  con repuestos parados en ella o con repuestos que la tienen en su historial
+  (23514, en ese orden y con el mismo SQLSTATE que `delete_vehicle_state`); las
+  FK de `part_items` y del historial hacia `part_states` son `RESTRICT`: un
+  repuesto nunca se va con su fase.
 - **El catálogo de datos evaluables nace vacío** (`_part_state_requirement_fields()`,
   espejo `PART_FLOW_FIELDS` en `configuracion/lib/flow-fields.ts`): por ahora sólo
-  hay requisitos de documento, y la pantalla no ofrece «Dato». B3 lo llena junto
-  con el evaluador.
+  hay requisitos de documento, y la pantalla no ofrece «Dato». **B3b** lo llena
+  junto con el evaluador (`_part_item_field_is_set`): B3a creó `part_items`, pero
+  una clave sin evaluador frenaría ítems de golpe.
 - **La pantalla** es la pestaña **Repuestos** de `/configuracion/flujos`
   (`?flujo=repuestos`), de la feature `configuracion`: la misma pantalla que
   vehículos, con la tabla de capacidades por flujo (`FLOW_CAPABILITIES`). Sin
@@ -147,6 +156,61 @@ Lo que existe hoy:
   quien tiene `flows.parts.write` (o es dueño/admin, en solo lectura); el
   enlace «Flujo de fases» de la sidebar sólo aparece con esa clave. Los tipos de
   documento que piden las fases se siguen cargando acá, en `/repuestos/catalogos`.
+
+## Proyectos e ítems (B3a: sólo la base)
+
+Un **proyecto** es un vehículo para el que se compran repuestos; un **ítem** es
+un repuesto (una fila del Excel) y **es el ítem el que recorre el flujo**, no el
+proyecto (§6.8). Lo que existe hoy es la base de datos; no hay queries, actions
+ni pantallas (B4).
+
+- **Cuatro tablas, sin ninguna fila**: `part_projects`, `part_items`,
+  `part_item_state_history` y `part_item_notes` (borrado suave). Migración
+  `20261002190000`; el verbo `part_project_deleted` va en `20261002180000`.
+- **RLS por clave** (§6.7): leer con `parts.project.read`, escribir con
+  `parts.project.write`. Toda política es `TO authenticated`; `anon` no tiene
+  ningún privilegio. **Ninguna de las cuatro tiene DELETE directo**, y el
+  historial no tiene escritura alguna.
+- **El cliente es un dato propio** (decisión #1, respondida por el dueño):
+  `client_name` (obligatorio) y `client_phone` (opcional) viven en el proyecto;
+  `lead_id` es un vínculo opcional (`ON DELETE SET NULL`). **Quién ve
+  `client_phone`: cualquiera con `parts.project.read`** — hoy owner y admin, y
+  cualquier rol aditivo que reciba la clave. La protección de teléfono por asesor
+  de `leads` no se aplica a este dato. El lead vinculado se muestra **por la RLS
+  de leads**: quien no lo ve, ve los datos propios; ninguna función de repuestos
+  lee `leads` (lo mide la sonda).
+- **Ningún costo en `part_items`** (§6.2): `price` es el precio **al cliente**.
+  Los costos son B7, con su propia política.
+- **`parts.item.advance` no es decorativa**: `current_state_id`, `project_id` y
+  `created_by` **no se pueden actualizar directo** (UPDATE por columna, el patrón
+  de `tasks`), el alta sólo entra a una fase **inicial y activa** (política de
+  INSERT) y el historial no se escribe por la API. La única puerta para mover de
+  fase será la RPC de B3b. Consecuencia: **una columna nueva de `part_items` no es
+  editable hasta que se le da su `GRANT UPDATE`**; el test nombra las que faltan.
+- **Un proyecto por vehículo, con mensaje legible**: un trigger `SECURITY DEFINER`
+  (`trg_part_projects_vehicle_unique`) da «Ese vehículo ya tiene un proyecto de
+  repuestos…» (23505) sin decir cuál es; el índice único parcial es el respaldo
+  ante dos altas simultáneas.
+- **Borrar un proyecto: `delete_part_project`** (`parts.project.write`). Con
+  repuestos rechaza con un mensaje legible (23514); la FK `part_items.project_id`
+  es `RESTRICT` y es el respaldo, y la función traduce también el 23503 de los
+  hijos futuros (compras, pagos, cotizaciones). Cerrar (`closed_at`) archiva.
+- **Papelera (§7)**: `part_projects.vehicle_id` es `SET NULL` y está clasificada
+  `queda` en `TRASH_FOREIGN_KEYS`. Un vehículo en la papelera **no esconde su
+  proyecto**, que conserva la foto (`vehicle_label`, `vin`); restaurar no toca
+  nada y al purgarlo `vehicle_id` pasa a `NULL`. `trash-readers.ts` no cambió:
+  ninguna función nueva nombra una tabla de la papelera.
+- **RPC de contactos (§3.4)**: `parts_contact_options(p_purpose)` y
+  `parts_contact_names(p_ids)`, gate `parts.project.read` (sin ella, 42501).
+  Devuelven **sólo `id` y nombre** de empresas compartidas (nunca teléfono, email
+  ni notas); `names` se acota a los ids de la página y a empresas que algún
+  repuesto usa, y sigue nombrando una empresa que pasó a privada.
+- Lo que **no** está: `change_part_item_state(s)`, `_part_item_field_is_set` y el
+  catálogo de campos (B3b); `create_parts_contact`; cualquier DELETE de ítems,
+  notas o historial (B8/B13 lo decidirán).
+- **Antes de B4** (cuando los ítems puedan existir): `deletePort` y
+  `deleteEmpresa` tienen que sumar `part_items` a su conteo de impacto (las FK a
+  puertos y empresas son `SET NULL`, como las de `vehicle_transport`).
 
 ## ## Dependencias
 
@@ -165,6 +229,13 @@ Lo que existe hoy:
   `parts.catalog.write`, es `SECURITY DEFINER` con `search_path` fijo y no deja
   llegar `p_catalog` al SQL dinámico sin pasar por la lista cerrada; las
   políticas leen con `parts.project.read` y escriben con `parts.catalog.write`.
+- `lib/part-projects.sql-parity.test.ts` (B3a): un `describe` por caso del pedido,
+  apoyado en la sonda `test/sql-parity/part-projects-probe.ts` (actores reales, RPC
+  reales, dentro de un `BEGIN … ROLLBACK`): sin `parts.project.read` no se lee
+  ninguna fila; con read pero sin write no se crea ni se edita; un segundo
+  proyecto para el mismo vehículo; borrar con repuestos; el vehículo en la
+  papelera (antes, dentro, restaurado y purgado); contactos sin teléfono, email ni
+  notas; el lead vinculado por la RLS de leads.
 - `lib/catalog-entries.test.ts`, `lib/parts-nav.test.ts`,
   `components/catalogos/catalog-card.test.tsx`.
 - E2E (`e2e/repuestos-seccion.spec.ts`): owner, asesor sin la clave y asesor con

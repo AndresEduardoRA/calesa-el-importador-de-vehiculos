@@ -2056,3 +2056,208 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F11 · Proyectos e ítems de repuestos (B3a): sin la clave no se lee ni se escribe, y anon no toca nada ═══
+-- 20261002190000 (docs/repuestos-y-flujos.md §3.4, §5.1, §6.1–§6.3, §6.7): cuatro
+-- tablas nuevas (con el nombre y el celular de clientes), tres funciones nuevas
+-- para el usuario y una guarda. El riesgo de una tabla o una función nueva es el
+-- de F6–F10 (pg_default_acl le suma privilegios y EXECUTE a `anon` pese al
+-- REVOKE … FROM PUBLIC), más dos propios: part_projects.client_phone lo lee
+-- CUALQUIERA con parts.project.read (decisión #1), así que una lectura sin la
+-- clave sería una fuga de teléfonos de clientes; y current_state_id / el
+-- historial son lo que hace que parts.item.advance gobierne algo — una puerta
+-- lateral ESCALA. Seis cosas:
+--   1. anon no tiene NINGÚN privilegio sobre las cuatro tablas, y un SELECT real
+--      como anon falla con 42501;
+--   2. anon no tiene EXECUTE sobre delete_part_project, parts_contact_options ni
+--      parts_contact_names, ni sobre la guarda; authenticated no ejecuta la guarda;
+--   3. authenticated no tiene DELETE en ninguna tabla, ni escritura alguna en el
+--      historial, ni UPDATE sobre current_state_id / project_id (grant por columna);
+--   4. un asesor SIN parts.project.read lee 0 filas de cada tabla aunque existan;
+--   5. un asesor SIN las claves no escribe (RLS 42501) y las tres RPC le dan 42501;
+--   6. control positivo: el dueño sí lee las cuatro y sí llama a las RPC.
+do $$
+declare
+  v_owner   constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_diego   constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_tables  constant text[] := array[
+    'part_projects', 'part_items', 'part_item_state_history', 'part_item_notes'];
+  v_funcs   constant text[] := array[
+    'delete_part_project', 'parts_contact_options', 'parts_contact_names',
+    'enforce_part_project_vehicle_unique'];
+  v_bad     text;
+  v_t       text;
+  v_stmt    text;
+  v_ok      boolean;
+  v_n       integer;
+  v_state   uuid;
+  v_project uuid;
+  v_item    uuid;
+begin
+  reset role;
+
+  -- 1a. Ningún privilegio de tabla para anon.
+  select string_agg(t || ':' || p, ', ' order by t, p) into v_bad
+    from unnest(v_tables) as t
+   cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) as p
+   where has_table_privilege('anon', 'public.' || t, p);
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F11|anon no tiene ningún privilegio sobre las cuatro tablas de proyectos e ítems de repuestos';
+  else
+    raise notice 'LEAK|FAIL|F11|anon tiene privilegios sobre proyectos e ítems de repuestos: %', v_bad;
+  end if;
+
+  -- 1b. Y una lectura real como anon falla por permisos en cada una.
+  v_bad := null;
+  foreach v_t in array v_tables loop
+    begin
+      execute 'set local role anon';
+      execute format('select count(*) from public.%I', v_t) into v_n;
+      v_ok := false;
+    exception when insufficient_privilege then
+      v_ok := true;
+    end;
+    reset role;
+    if not v_ok then
+      v_bad := concat_ws(', ', v_bad, v_t);
+    end if;
+  end loop;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F11|un SELECT como anon sobre cada tabla de proyectos e ítems de repuestos falla con 42501';
+  else
+    raise notice 'LEAK|FAIL|F11|anon pudo leer: %', v_bad;
+  end if;
+
+  -- 2. EXECUTE de las funciones.
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname = any(v_funcs)
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F11|anon no tiene EXECUTE sobre las tres RPC de proyectos de repuestos ni sobre su guarda';
+  else
+    raise notice 'LEAK|FAIL|F11|anon tiene EXECUTE sobre: %', v_bad;
+  end if;
+
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname = 'enforce_part_project_vehicle_unique'
+     and has_function_privilege('authenticated', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F11|authenticated no puede ejecutar la guarda interna de proyectos de repuestos';
+  else
+    raise notice 'LEAK|FAIL|F11|authenticated tiene EXECUTE sobre la guarda interna: %', v_bad;
+  end if;
+
+  -- 3. Lo que authenticated NO puede escribir, ni siquiera con la clave.
+  select string_agg(x.what, ', ' order by x.what) into v_bad
+    from (
+      select 'DELETE ' || t as what
+        from unnest(v_tables) t
+       where has_table_privilege('authenticated', 'public.' || t, 'DELETE')
+      union all
+      select p || ' part_item_state_history'
+        from unnest(array['INSERT', 'UPDATE', 'TRUNCATE']) p
+       where has_table_privilege('authenticated', 'public.part_item_state_history', p)
+      union all
+      select 'UPDATE part_items.' || c
+        from unnest(array['current_state_id', 'project_id', 'created_by']) c
+       where has_column_privilege('authenticated', 'public.part_items', c, 'UPDATE')
+    ) x;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F11|authenticated no borra directo, no escribe el historial y no mueve current_state_id/project_id (sin GRANT)';
+  else
+    raise notice 'LEAK|FAIL|F11|authenticated puede escribir directo: %', v_bad;
+  end if;
+
+  -- 4. Fixture como postgres: una fila en cada tabla.
+  select id into v_state from public.part_states where is_initial and is_active limit 1;
+  if v_state is null then
+    insert into public.part_states (name, sort_order, is_initial) values ('LEAK-PROBE F11', 10, true) returning id into v_state;
+  end if;
+  insert into public.part_projects (vehicle_label, client_name, client_phone)
+  values ('LEAK-PROBE F11', 'LEAK-PROBE F11 cliente', '+591 000 11111') returning id into v_project;
+  insert into public.part_items (project_id, description, current_state_id)
+  values (v_project, 'LEAK-PROBE F11', v_state) returning id into v_item;
+  insert into public.part_item_state_history (item_id, to_state_id) values (v_item, v_state);
+  insert into public.part_item_notes (item_id, body) values (v_item, 'LEAK-PROBE F11');
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+
+  -- 4. Un asesor sin parts.project.read lee 0 filas de cada tabla.
+  v_bad := null;
+  foreach v_t in array v_tables loop
+    execute format('select count(*) from public.%I', v_t) into v_n;
+    if v_n <> 0 then
+      v_bad := concat_ws(', ', v_bad, format('%s (%s fila(s))', v_t, v_n));
+    end if;
+  end loop;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F11|un asesor sin parts.project.read lee 0 filas de proyectos, ítems, historial y notas (incluido client_phone)';
+  else
+    raise notice 'LEAK|FAIL|F11|un asesor sin parts.project.read leyó: %', v_bad;
+  end if;
+
+  -- 5. Un asesor sin las claves no escribe: ni directo (RLS) ni por las RPC.
+  v_bad := null;
+  foreach v_stmt in array array[
+    'insert into public.part_projects (vehicle_label, client_name) values (''LEAK-PROBE F11 directo'', ''x'')',
+    format('insert into public.part_items (project_id, description, current_state_id) values (%L, ''LEAK-PROBE F11 directo'', %L)', v_project, v_state),
+    format('insert into public.part_item_notes (item_id, body) values (%L, ''LEAK-PROBE F11 directo'')', v_item)
+  ] loop
+    begin
+      execute v_stmt;
+      v_bad := concat_ws('; ', v_bad, v_stmt);
+    exception when insufficient_privilege then
+      null;
+    end;
+  end loop;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F11|un asesor sin parts.project.write no inserta directo en proyectos, ítems ni notas (RLS, 42501)';
+  else
+    raise notice 'LEAK|FAIL|F11|un asesor sin parts.project.write insertó directo: %', v_bad;
+  end if;
+
+  v_bad := null;
+  foreach v_stmt in array array[
+    format('select public.delete_part_project(%L::uuid)', v_project),
+    'select public.parts_contact_options(''naviera'')',
+    'select * from public.parts_contact_names(array[''00000000-0000-0000-0000-00000000ffff''::uuid])'
+  ] loop
+    begin
+      execute v_stmt;
+      v_bad := concat_ws('; ', v_bad, v_stmt);
+    exception when insufficient_privilege then
+      null;
+    end;
+  end loop;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F11|un asesor sin las claves recibe 42501 de delete_part_project y de las dos RPC de contactos';
+  else
+    raise notice 'LEAK|FAIL|F11|un asesor sin las claves ejecutó: %', v_bad;
+  end if;
+
+  -- 6. Control positivo: el dueño sí lee y sí llama a las RPC.
+  reset role;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_projects where id = v_project and client_phone = '+591 000 11111';
+  if v_n = 1 then
+    raise notice 'LEAK|PASS|F11|control positivo: el dueño (con parts.project.read) lee el proyecto con su client_phone';
+  else
+    raise notice 'LEAK|FAIL|F11|control positivo roto: el dueño leyó % fila(s), se esperaba 1', v_n;
+  end if;
+  begin
+    perform public.parts_contact_options('naviera');
+    perform * from public.parts_contact_names(array[]::uuid[]);
+    raise notice 'LEAK|PASS|F11|control positivo: el dueño llama a las dos RPC de contactos';
+  exception when others then
+    raise notice 'LEAK|FAIL|F11|control positivo roto: las RPC de contactos fallaron para el dueño (%)', sqlerrm;
+  end;
+end;
+$$;
+
+reset role;

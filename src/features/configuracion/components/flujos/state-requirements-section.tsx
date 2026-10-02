@@ -192,7 +192,7 @@ export function StateRequirementsSection({
 }: {
   /**
    * El flujo. Decide qué datos se ofrecen (`requirementFields`: en repuestos
-   * nace vacío hasta B3, así que sólo se pide documento) y si «Renombrar» está
+   * nace vacío hasta B3b, así que sólo se pide documento) y si «Renombrar» está
    * (el catálogo de documentos de repuestos se edita en `/repuestos/catalogos`).
    */
   kind?: FlowKind
@@ -235,7 +235,7 @@ export function StateRequirementsSection({
 
   const hasCandidates =
     kind === 'document' ? docCandidates.length > 0 : fieldCandidates.length > 0
-  // Sin datos en el catálogo del flujo (repuestos hasta B3) no hay nada que
+  // Sin datos en el catálogo del flujo (repuestos hasta B3b) no hay nada que
   // elegir entre documento y dato: sólo se ofrece documento.
   const offersFields = fields.length > 0
 

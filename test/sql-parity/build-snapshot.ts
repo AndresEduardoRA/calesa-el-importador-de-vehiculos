@@ -60,6 +60,10 @@ import {
   parsePartFlowConfigProbe,
   partFlowConfigProbeSql,
 } from './part-flow-config-probe'
+import {
+  parsePartProjectsProbe,
+  partProjectsProbeSql,
+} from './part-projects-probe'
 
 const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
 
@@ -488,6 +492,10 @@ export function buildSnapshot(): SchemaSnapshot {
     partFlowConfigProbe: parsePartFlowConfigProbe(
       psql(partFlowConfigProbeSql()),
     ),
+    // B3a (docs/repuestos-y-flujos.md §3.4, §6.7, §7): proyectos, ítems,
+    // historial y notas — qué lee y qué escribe cada actor, y qué pasa con el
+    // vehículo en la papelera.
+    partProjectsProbe: parsePartProjectsProbe(psql(partProjectsProbeSql())),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

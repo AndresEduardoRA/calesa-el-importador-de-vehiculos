@@ -1084,8 +1084,8 @@ guardián) y B2b (la pantalla: selector `?flujo=repuestos`, gate por clave,
 capacidades en `flow-model`); ver `docs/DECISIONES.md`, 2026-10-02. Una decisión
 de B2a se **revirtió** en B2b: `delete_part_state` **cascadea** transiciones,
 requisitos y concesiones como `delete_vehicle_state` (migración `20261002150000`);
-el diálogo cuenta lo que se va. «Fase con ítems» se rechazará cuando B3 cree
-`part_items`. El catálogo de datos evaluables de repuestos **nace vacío** hasta B3,
+el diálogo cuenta lo que se va. «Fase con ítems» se rechaza desde B3a, que creó
+`part_items`. El catálogo de datos evaluables de repuestos **nace vacío** hasta B3b,
 así que por ahora sólo hay requisitos de documento y la pantalla no ofrece «Dato».
 _Terminado_: en local se arman las fases del Excel con sus transiciones desde la
 UI; los tests de la pestaña vehículos siguen verdes sin cambios; un usuario con
@@ -1097,6 +1097,14 @@ un rol aditivo que sólo tiene `flows.parts.write` entra a
 por clave, `change_part_item_state(s)` con `_part_item_field_is_set`, RPC de
 contactos (§3.4), claves `parts.project.write` y `parts.item.advance`,
 `TRASH_FOREIGN_KEYS` (`queda`) y `trash-readers.ts`.
+_Estado_: **B3a hecho** (la parte de datos: las cuatro tablas, la RLS por clave,
+las claves `parts.project.write` y `parts.item.advance`, las RPC de contactos,
+`delete_part_project`, `TRASH_FOREIGN_KEYS` y su sonda de comportamiento); ver
+`docs/DECISIONES.md`, 2026-10-02. **B3b pendiente**: `change_part_item_state(s)`,
+`_part_item_field_is_set` y el catálogo de campos (hoy vacío). De los criterios
+de abajo, B3a cumple «sin `parts.project.read` no se lee ninguna fila» y «mandar
+el vehículo a la papelera no esconde el proyecto»; el `42501` de mover, los
+requisitos que bloquean y el `40001` son de B3b.
 _Terminado_: sin `parts.project.read` no se lee ninguna fila; mover sin
 `parts.item.advance` da `42501`; requisitos de documento y de dato bloquean; dos
 movimientos del mismo ítem con el mismo `p_expected_state_id` → el segundo da

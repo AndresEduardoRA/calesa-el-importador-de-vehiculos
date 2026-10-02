@@ -44,7 +44,11 @@ ALTER TABLE public.opportunities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.opportunity_state_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_conditions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_document_types ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_item_notes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_item_state_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_origin_countries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_projects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_state_allowed_roles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_state_requirements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_state_transitions ENABLE ROW LEVEL SECURITY;
@@ -991,6 +995,59 @@ CREATE POLICY "part_document_types: leer"
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
 
+CREATE POLICY "part_item_notes: editar"
+  ON public.part_item_notes
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('parts.project.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('parts.project.write'::text) AS has_permission));
+
+CREATE POLICY "part_item_notes: insertar"
+  ON public.part_item_notes
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('parts.project.write'::text) AS has_permission));
+
+CREATE POLICY "part_item_notes: leer"
+  ON public.part_item_notes
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_item_state_history: leer"
+  ON public.part_item_state_history
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_items: editar"
+  ON public.part_items
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('parts.project.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('parts.project.write'::text) AS has_permission));
+
+CREATE POLICY "part_items: insertar"
+  ON public.part_items
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK ((( SELECT has_permission('parts.project.write'::text) AS has_permission) AND (EXISTS ( SELECT 1
+   FROM part_states s
+  WHERE ((s.id = part_items.current_state_id) AND s.is_initial AND s.is_active)))));
+
+CREATE POLICY "part_items: leer"
+  ON public.part_items
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
 CREATE POLICY "part_origin_countries: editar"
   ON public.part_origin_countries
   AS PERMISSIVE
@@ -1015,6 +1072,28 @@ CREATE POLICY "part_origin_countries: insertar"
 
 CREATE POLICY "part_origin_countries: leer"
   ON public.part_origin_countries
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_projects: editar"
+  ON public.part_projects
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('parts.project.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('parts.project.write'::text) AS has_permission));
+
+CREATE POLICY "part_projects: insertar"
+  ON public.part_projects
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('parts.project.write'::text) AS has_permission));
+
+CREATE POLICY "part_projects: leer"
+  ON public.part_projects
   AS PERMISSIVE
   FOR SELECT
   TO authenticated

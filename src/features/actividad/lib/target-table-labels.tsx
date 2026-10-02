@@ -35,6 +35,7 @@ const TARGET_TABLE_LABEL: Record<string, string> = {
   part_types: 'Tipo de pieza',
   part_origin_countries: 'País de origen de repuestos',
   part_document_types: 'Tipo de documento de repuestos',
+  part_projects: 'Proyecto de repuestos',
   quotes: 'Cotización',
   quote_formula_versions: 'Fórmula de cotización',
   quote_card_template_versions: 'Plantilla de la tarjeta de cotización',
@@ -81,6 +82,7 @@ export function TargetTableIcon({
     case 'vehicle_payments':
     case 'vehicle_states':
     case 'vehicle_state_transitions':
+    case 'part_projects':
       return <Car size={size} className={className} />
     case 'vehicle_state_requirements':
     case 'part_state_requirements':

@@ -34,11 +34,11 @@ export const FLOW_FIELDS: FlowField[] = [
 /**
  * Datos evaluables del flujo de repuestos. **Nace vacío en B2a, a propósito**
  * (docs/DECISIONES.md, B2a): cada clave necesita su evaluador,
- * `_part_item_field_is_set()`, y éste necesita `part_items`, que nace en B3.
- * Con la función de catálogo vacía, el trigger de la base rechaza todo
- * requisito de dato de repuestos, así que nadie puede cargar uno que nada
- * evalúe. B3 agrega acá y en SQL, en la misma migración que el evaluador, las
- * claves `item.*` de §2.3; `project.vehicle_arrived` entra con B5 y
+ * `_part_item_field_is_set()`, y éste necesita `part_items`, que nació en B3a
+ * (el evaluador es B3b y por eso sigue vacío). Con la función de catálogo
+ * vacía, el trigger de la base rechaza todo requisito de dato de repuestos, así
+ * que nadie puede cargar uno que nada evalúe. B3b agrega acá y en SQL, en la
+ * misma migración que el evaluador, las claves `item.*` de §2.3; `project.vehicle_arrived` entra con B5 y
  * `project.client_paid` con B7.
  */
 export const PART_FLOW_FIELDS: FlowField[] = []

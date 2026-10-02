@@ -175,6 +175,17 @@ export const MANIFEST_FUNCTIONS = [
   'remove_vehicle_state_transition',
   'rbac_guard_permission_admin_exists',
   'rbac_set_role_permissions',
+
+  // repuestos/lib/part-projects.sql-parity.test.ts: B3a de
+  // docs/repuestos-y-flujos.md §3.4, §5.1, §6.1, §12 — proyectos e ítems. La
+  // única puerta para borrar un proyecto, las dos RPC de contactos (sólo id y
+  // nombre, nunca teléfono/email/notas) y la guarda que da un mensaje legible
+  // al segundo proyecto de un vehículo. delete_part_state ya está arriba: B3a le
+  // suma «repuestos en la fase» e «historial».
+  'delete_part_project',
+  'parts_contact_options',
+  'parts_contact_names',
+  'enforce_part_project_vehicle_unique',
 ] as const
 
 /**
@@ -275,6 +286,21 @@ export const MANIFEST_POLICIES = [
   'part_state_requirements: editar',
   'part_state_requirements: eliminar',
   'part_state_allowed_roles: leer',
+
+  // repuestos/lib/part-projects.sql-parity.test.ts (B3a): leer con
+  // parts.project.read, escribir con parts.project.write (§6.7). Sin ninguna
+  // política de DELETE ni de escritura del historial: lo fijan las políticas
+  // completas de MANIFEST_TABLE_POLICIES, más abajo.
+  'part_projects: leer',
+  'part_projects: insertar',
+  'part_projects: editar',
+  'part_items: leer',
+  'part_items: insertar',
+  'part_items: editar',
+  'part_item_state_history: leer',
+  'part_item_notes: leer',
+  'part_item_notes: insertar',
+  'part_item_notes: editar',
 ] as const
 
 /**
@@ -296,6 +322,14 @@ export const MANIFEST_TABLE_POLICIES = [
   // alta y baja, sin política de UPDATE.
   'part_state_allowed_roles',
   'part_state_transitions',
+  // B3a (repuestos/lib/part-projects.sql-parity.test.ts): ninguna de las cuatro
+  // tiene política de DELETE, y el historial no tiene NINGUNA de escritura —
+  // sólo lo escribirá la RPC de cambio de fase (B3b). Una `FOR ALL` nueva con
+  // otro nombre las saltearía.
+  'part_projects',
+  'part_items',
+  'part_item_state_history',
+  'part_item_notes',
 ] as const
 
 /**
@@ -493,6 +527,10 @@ export const TRASH_FOREIGN_KEYS: Record<string, TrashForeignKeyDecision> = {
     kind: 'queda',
     why: 'Cruce Oficina → USA: la ficha muestra «Vehículo de origen» sin link. SET NULL.',
   },
+  'part_projects.vehicle_id': {
+    kind: 'queda',
+    why: 'Un proyecto de repuestos tiene plata pagada y piezas en tránsito: no se esconde con su vehículo (docs/repuestos-y-flujos.md §7). Ninguna política suya mira a vehicles, así que sigue visible con la foto (vehicle_label, vin); SET NULL en la purga lo deja como externo. Medido por comportamiento en part-projects-probe.',
+  },
   'chat_messages.vehicle_id': {
     kind: 'queda',
     why: 'Ficha en una conversación: queda inerte (hydrate-messages). RESTRICT hasta la etapa 7 (§6.4).',
@@ -562,6 +600,10 @@ export const MANIFEST_COLUMN_UPDATE_GRANTS = [
   'chat_conversations',
   'chat_messages',
   'chat_conversation_members',
+  // B3a (repuestos/lib/part-projects.sql-parity.test.ts): current_state_id y
+  // project_id NO están en la lista — mover de fase es sólo de la RPC de B3b,
+  // que es lo que hace que parts.item.advance gobierne algo.
+  'part_items',
 ] as const
 
 /** Triggers de `public`, por nombre. */
@@ -595,6 +637,9 @@ export const MANIFEST_TRIGGERS = [
   // configuracion/lib/part-flow-config.sql-parity.test.ts (B2a): el gemelo del
   // de requisitos de vehículos, SECURITY DEFINER desde el día uno.
   'trg_part_state_requirements_shape_guard',
+  // repuestos/lib/part-projects.sql-parity.test.ts (B3a): el mensaje legible
+  // del segundo proyecto de un vehículo.
+  'trg_part_projects_vehicle_unique',
 ] as const
 
 /**

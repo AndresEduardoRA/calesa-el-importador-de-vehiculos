@@ -177,7 +177,8 @@ export async function removePartTransition(
  * transiciones, requisitos y roles concedidos, como `delete_vehicle_state`: el
  * diálogo de `FlujosScreen` cuenta lo que se va antes de llamar acá
  * (`stateCascade`) y la RPC lo deja contado en la auditoría. Sólo rechaza la
- * fase inicial (y, cuando B3 cree `part_items`, una fase con ítems).
+ * fase inicial y (desde B3a) una fase con repuestos parados en ella o en su
+ * historial, con un mensaje legible (23514).
  */
 export async function deletePartState(
   id: string,

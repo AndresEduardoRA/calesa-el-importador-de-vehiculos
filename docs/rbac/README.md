@@ -261,6 +261,7 @@ el baseline que no esté explicado en esta tabla es una regresión.**
 | 2026-10-02 | [`20261002110000`](../../supabase/migrations/20261002110000_vehicle_state_role_grants.sql) (A7 de `docs/repuestos-y-flujos.md`) + sección `state_catalog` del smoke        |    120 | **Tablas puente + 2 RPC; `state_transition` idéntica.** 117 líneas nuevas, 3 modificadas, 0 eliminadas. Detalle abajo.                           |
 | 2026-10-02 | [`20261002130000`](../../supabase/migrations/20261002130000_parts_catalogs.sql) (B1 de `docs/repuestos-y-flujos.md`)                                                       |    156 | **5 catálogos + 2 claves + 6 RPC.** 118 líneas nuevas, 46 modificadas, 0 eliminadas. Detalle abajo.                                              |
 | 2026-10-02 | [`20261002140000`](../../supabase/migrations/20261002140000_part_flow_config.sql) (B2a de `docs/repuestos-y-flujos.md`)                                                    |    147 | **4 tablas + 1 clave + 11 RPC; `state_transition` y `state_catalog` idénticas.** 101 líneas nuevas, 46 modificadas, 0 eliminadas. Detalle abajo. |
+| 2026-10-02 | [`20261002190000`](../../supabase/migrations/20261002190000_part_projects_items.sql) (B3a de `docs/repuestos-y-flujos.md`)                                                 |    138 | **4 tablas + 2 claves + 3 RPC; `state_transition` y `state_catalog` idénticas.** 92 líneas nuevas, 46 modificadas, 0 eliminadas. Detalle abajo.  |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -2895,6 +2896,40 @@ exactamente este diff y `scripts/env-guard.sql` pasó. Stdout de
 tablas con RLS, conteos antes/después idénticos (cero residuo). Y `bash
 scripts/rbac-smoke.sh --check` inmediatamente después: `baseline.csv` y
 `baseline-policies.sql` idénticos.
+
+### 2026-10-02 · `20261002190000` — proyectos, ítems, historial y notas de repuestos (B3a de `docs/repuestos-y-flujos.md`)
+
+**92 líneas nuevas, 46 modificadas, 0 eliminadas. Las secciones
+`state_transition` y `state_catalog` no cambiaron ni una línea**: B3a no toca el
+flujo de vehículos. Las 46 modificadas son **sólo cifras**: las dos claves
+nuevas suman 2 filas a `permissions` (15 → 17) y 4 a `role_permissions`
+(28 → 32: owner y admin, las dos claves), y eso se refleja en las filas
+`rls_sweep`/`residue` de esas dos tablas y en tres `meta`.
+`baseline-policies.sql`: 79 líneas nuevas (las cuatro tablas y sus 10
+políticas), ninguna modificada ni eliminada.
+
+| Línea                                                                           | Antes → después           | Por qué                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `meta,policies_public`                                                          | 287 → 297                 | Las 10 políticas: leer en las 4 tablas; insertar/editar en proyectos, repuestos y notas. **Ninguna de DELETE y ninguna de escritura en el historial**, a propósito.                                        |
+| `meta,rls_tables_public` / `rls_tables_swept`                                   | 103 → 107 / 105 → 109     | Las cuatro tablas nuevas.                                                                                                                                                                                  |
+| `rls_sweep,*,public.part_projects,*` y `part_item_notes`                        | — → 20 filas c/u          | Leen los 4 autenticados (0 filas); `insert` es `rls_deny` para asesor y asesor bloqueado, `blocked_other`/23502 para owner y admin (la sonda no manda `vehicle_label`); `delete` es `no_grant` para todos. |
+| `rls_sweep,*,public.part_items,*`                                               | — → 20 filas              | Ídem, con `insert` en `rls_deny` también para owner y admin (la sonda no apunta a una fase inicial: la política lo exige) y **`update` en `no_grant`**: el UPDATE es por columna y la sonda escribe todas. |
+| `rls_sweep,*,public.part_item_state_history,*`                                  | — → 20 filas              | Leen los 4 (0 filas); **escribir es `no_grant` para todos**, el dueño incluido: sólo la RPC de B3b la escribirá.                                                                                           |
+| `coverage,-,public.part_*`                                                      | — → 4 filas `empty_table` | Sin filas, update/delete devuelven 0 y no distinguen denegado de vacío. Es la contracara de «ninguna fila de negocio en la migración».                                                                     |
+| `residue,-,public.part_*`                                                       | — → 4 filas en 0          | Producción no recibe ningún dato por migración (§11.1).                                                                                                                                                    |
+| `anon_rpc,anon,{delete_part_project,parts_contact_options,parts_contact_names}` | — → 3 filas `no_grant`    | Las tres RPC con su `REVOKE … FROM anon` explícito, medido (sondas nuevas 82-84 de `rbac-smoke.sql`).                                                                                                      |
+| `internal_rpc,authenticated,enforce_part_project_vehicle_unique`                | — → 1 fila `revoked`      | La guarda del segundo proyecto de un vehículo, sin `EXECUTE` para `authenticated`: sólo la dispara el trigger.                                                                                             |
+| `rls_sweep,*,public.permissions` / `role_permissions`                           | cifras 15 → 17 / 28 → 32  | `parts.project.write` y `parts.item.advance` con sus concesiones (owner y admin).                                                                                                                          |
+| `residue,-,public.permissions` / `role_permissions` / `ALL_RLS_TABLES`          | 15/28/3384 → 17/32/3390   | Ídem.                                                                                                                                                                                                      |
+
+Se regeneró contra un stack hecho con la CLI instalada (2.109.1, `supabase db
+reset` desde el árbol principal). Primero se regeneró con la migración sola
+(88 líneas nuevas + las 46 de cifras) y, al sumar las cuatro sondas de `anon` e
+`internal_rpc` a `rbac-smoke.sql`, `--check` mostró **exactamente esas 4 líneas
+y nada más** antes de volver a escribir. Stdout de `bash scripts/rbac-smoke.sh`
+con B3a: `FAIL=0 · ROLE_GATE MISMATCH=0`, 117 tablas con RLS, conteos
+antes/después idénticos (cero residuo). Y `bash scripts/rbac-smoke.sh --check`
+inmediatamente después: `baseline.csv` y `baseline-policies.sql` idénticos.
 
 ### 2026-10-02 · `20261002160000` — cierre estático de `anon` («anon cerrado»)
 

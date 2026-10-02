@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:e5fd751d96dcda0f67819d074b85bff0f191da8b7a36011d769edda7994b1124",
+  "migrationsDigest": "sha256:cd733a325f3a975753267acac6179a149f2e3c6560976ee066ad38057a8f27b8",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -88,7 +88,9 @@
     "20261002140000_part_flow_config.sql",
     "20261002150000_part_state_delete_cascade.sql",
     "20261002160000_anon_revoke_static_closure.sql",
-    "20261002170000_anon_revoke_definer_public_execute.sql"
+    "20261002170000_anon_revoke_definer_public_execute.sql",
+    "20261002180000_part_project_log_actions.sql",
+    "20261002190000_part_projects_items.sql"
   ],
   "functions": {
     "_part_state_requirement_fields": {
@@ -241,8 +243,14 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "delete_part_project": {
+      "src": "\ndeclare\n  v_old        record;\n  v_item_count integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.write') then\n    raise exception 'No tenés permiso para editar proyectos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de contar: dos borrados simultáneos se serializan y un\n  -- repuesto que entra mientras tanto no se cuela entre el conteo y el delete.\n  select * into v_old from public.part_projects where id = p_id for update;\n  if not found then\n    raise exception 'El proyecto % no existe: puede que ya lo hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  select count(*) into v_item_count from public.part_items where project_id = p_id;\n  if v_item_count > 0 then\n    raise exception 'No se puede borrar el proyecto «%»: tiene % repuesto(s). Cerralo para archivarlo.',\n      v_old.vehicle_label, v_item_count using errcode = '23514';\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('part_project_deleted', auth.uid(), 'part_projects', p_id,\n     jsonb_build_object(\n       'vehicle_label', v_old.vehicle_label,\n       'vin', v_old.vin,\n       'client_name', v_old.client_name,\n       'vehicle_id', v_old.vehicle_id,\n       'lead_id', v_old.lead_id,\n       'closed_at', v_old.closed_at));\n\n  begin\n    delete from public.part_projects where id = p_id;\n  exception when foreign_key_violation then\n    -- Cotizaciones, compras o pagos (B7, B10): las FK RESTRICT de esos hijos lo\n    -- frenan sin que esta función los conozca.\n    raise exception 'No se puede borrar el proyecto «%»: todavía tiene datos que dependen de él. Cerralo para archivarlo.',\n      v_old.vehicle_label using errcode = '23514';\n  end;\nend;\n",
+      "args": "p_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "delete_part_state": {
-      "src": "\ndeclare\n  v_old                record;\n  v_transition_count   integer;\n  v_requirement_count  integer;\n  v_extra_roles        jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar el flujo de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de leer nada: dos borrados simultáneos de la misma\n  -- fase se serializan en vez de que el segundo borre 0 filas en silencio.\n  select * into v_old from public.part_states where id = p_id for update;\n  if not found then\n    raise exception 'La fase % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  if v_old.is_initial then\n    raise exception 'No se puede borrar «%»: es la fase inicial, todo repuesto nuevo entra por acá.',\n      v_old.name using errcode = '23514';\n  end if;\n\n  select count(*) into v_transition_count\n    from public.part_state_transitions\n   where from_state_id = p_id or to_state_id = p_id;\n\n  select count(*) into v_requirement_count\n    from public.part_state_requirements\n   where state_id = p_id;\n\n  select coalesce(jsonb_agg(r.name order by r.name), '[]'::jsonb)\n    into v_extra_roles\n    from public.part_state_allowed_roles g\n    join public.roles r on r.id = g.role_id\n   where g.state_id = p_id;\n\n  -- La auditoría va ANTES del delete: después la fila ya no se puede leer, y los\n  -- conteos de lo que se va en cascada tampoco (mismo orden y mismas claves que\n  -- delete_vehicle_state). Los roles concedidos quedan por nombre.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_deleted', auth.uid(), 'part_states', p_id,\n     jsonb_build_object(\n       'name', v_old.name,\n       'color', v_old.color,\n       'is_initial', v_old.is_initial,\n       'is_final', v_old.is_final,\n       'sort_order', v_old.sort_order,\n       'transitions_removed', v_transition_count,\n       'requirements_removed', v_requirement_count,\n       'extra_roles', v_extra_roles));\n\n  delete from public.part_states where id = p_id;\nend;\n",
+      "src": "\ndeclare\n  v_old                record;\n  v_item_count         integer;\n  v_history_count      integer;\n  v_transition_count   integer;\n  v_requirement_count  integer;\n  v_extra_roles        jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar el flujo de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de leer nada: dos borrados simultáneos de la misma\n  -- fase se serializan en vez de que el segundo borre 0 filas en silencio.\n  select * into v_old from public.part_states where id = p_id for update;\n  if not found then\n    raise exception 'La fase % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  select count(*) into v_item_count\n    from public.part_items where current_state_id = p_id;\n  if v_item_count > 0 then\n    raise exception 'No se puede borrar «%»: % repuesto(s) están en esta fase ahora mismo.',\n      v_old.name, v_item_count using errcode = '23514';\n  end if;\n\n  select count(distinct item_id) into v_history_count\n    from public.part_item_state_history\n   where from_state_id = p_id or to_state_id = p_id;\n  if v_history_count > 0 then\n    raise exception 'No se puede borrar «%»: % repuesto(s) la tienen en su historial.',\n      v_old.name, v_history_count using errcode = '23514';\n  end if;\n\n  if v_old.is_initial then\n    raise exception 'No se puede borrar «%»: es la fase inicial, todo repuesto nuevo entra por acá.',\n      v_old.name using errcode = '23514';\n  end if;\n\n  select count(*) into v_transition_count\n    from public.part_state_transitions\n   where from_state_id = p_id or to_state_id = p_id;\n\n  select count(*) into v_requirement_count\n    from public.part_state_requirements\n   where state_id = p_id;\n\n  select coalesce(jsonb_agg(r.name order by r.name), '[]'::jsonb)\n    into v_extra_roles\n    from public.part_state_allowed_roles g\n    join public.roles r on r.id = g.role_id\n   where g.state_id = p_id;\n\n  -- La auditoría va ANTES del delete: después la fila ya no se puede leer, y los\n  -- conteos de lo que se va en cascada tampoco (mismo orden y mismas claves que\n  -- delete_vehicle_state). Los roles concedidos quedan por nombre.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_deleted', auth.uid(), 'part_states', p_id,\n     jsonb_build_object(\n       'name', v_old.name,\n       'color', v_old.color,\n       'is_initial', v_old.is_initial,\n       'is_final', v_old.is_final,\n       'sort_order', v_old.sort_order,\n       'transitions_removed', v_transition_count,\n       'requirements_removed', v_requirement_count,\n       'extra_roles', v_extra_roles));\n\n  delete from public.part_states where id = p_id;\nend;\n",
       "args": "p_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -261,6 +269,12 @@
     },
     "enforce_final_quote_edit": {
       "src": "\nDECLARE\n  -- Ruido: contadores y campos legacy de moderación que escriben triggers de\n  -- otras tablas, más el `updated_at` que pisa `trg_quotes_upd`. Y las tres\n  -- columnas de la papelera (docs/papelera-vehiculos.md §5): mandar a la\n  -- papelera o restaurar una final no es editarla. La autorización de la\n  -- papelera vive entera en su RPC; sin esto, la migración de adopción del\n  -- legado (sin auth.uid()) abortaría en la primera final.\n  v_ignored text[] := ARRAY[\n    'favorites_count', 'reports_count', 'view_count', 'last_viewed_at',\n    'updated_at', 'reported_by', 'reported_at', 'report_reason',\n    'deleted_at', 'deleted_by', 'trash_batch_id'\n  ];\n  v_old jsonb := to_jsonb(OLD);\n  v_new jsonb := to_jsonb(NEW);\n  k text;\nBEGIN\n  FOREACH k IN ARRAY v_ignored LOOP\n    v_old := v_old - k;\n    v_new := v_new - k;\n  END LOOP;\n\n  -- Diff vacío = sólo cambiaron contadores/moderación. Pasa sin mirar el rol.\n  IF v_old = v_new THEN\n    RETURN NEW;\n  END IF;\n\n  IF OLD.kind = 'final'\n     AND COALESCE(public.get_my_role()::text, '') NOT IN ('admin', 'owner') THEN\n    RAISE EXCEPTION\n      'Una cotización final sólo puede editarla un administrador'\n      USING ERRCODE = '42501';\n  END IF;\n\n  RETURN NEW;\nEND;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "enforce_part_project_vehicle_unique": {
+      "src": "\nbegin\n  if new.vehicle_id is not null\n     and exists (\n       select 1 from public.part_projects p\n        where p.vehicle_id = new.vehicle_id and p.id <> new.id\n     ) then\n    raise exception 'Ese vehículo ya tiene un proyecto de repuestos. Cada vehículo tiene uno solo: abrí el que existe en vez de crear otro.'\n      using errcode = '23505';\n  end if;\n  return new;\nend;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -354,6 +368,18 @@
       "args": "p_scoped boolean, p_today date, p_eta_warn_days integer",
       "config": [],
       "securityDefiner": false
+    },
+    "parts_contact_names": {
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Sólo empresas que algún repuesto referencia Y que vienen en p_ids: no es una\n  -- forma de volcar el directorio. Sigue nombrando una empresa que pasó a\n  -- privada después de usarse (§3.4).\n  return query\n    select c.id, c.name\n      from public.contact_companies c\n     where c.id = any (coalesce(p_ids, '{}'::uuid[]))\n       and exists (\n         select 1\n           from public.part_items i\n          where i.supplier_company_id = c.id\n             or i.us_warehouse_company_id = c.id\n             or i.courier_company_id = c.id\n             or i.carrier_company_id = c.id\n             or i.workshop_company_id = c.id\n       )\n     order by c.name;\nend;\n",
+      "args": "p_ids uuid[]",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "parts_contact_options": {
+      "src": "\ndeclare\n  v_category_id uuid;\n  v_options jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select cc.id into v_category_id\n    from public.contact_categories cc\n   where cc.is_active and cc.purpose_key = p_purpose\n   limit 1;\n\n  if v_category_id is null then\n    select coalesce(\n             jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by c.name),\n             '[]'::jsonb\n           )\n      into v_options\n      from public.contact_companies c\n     where c.visibility = 'shared';\n\n    return jsonb_build_object('options', v_options, 'hasMarkedCategory', false);\n  end if;\n\n  select coalesce(\n           jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by c.name),\n           '[]'::jsonb\n         )\n    into v_options\n    from public.contact_companies c\n    join public.contact_company_categories ccc on ccc.company_id = c.id\n   where c.visibility = 'shared'\n     and ccc.category_id = v_category_id;\n\n  return jsonb_build_object('options', v_options, 'hasMarkedCategory', true);\nend;\n",
+      "args": "p_purpose text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     },
     "quote_card_template_discard_draft": {
       "src": "\ndeclare\n  v_role user_role := public.get_my_role();\n  v_draft public.quote_card_template_versions;\n  v_current_published_id uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if v_role not in ('admin','owner') then\n    raise exception 'Sin permisos';\n  end if;\n\n  select * into v_draft\n  from public.quote_card_template_versions\n  where id = p_draft_id and status = 'draft'\n  for update;\n\n  if not found then\n    raise exception 'Borrador no encontrado: %', p_draft_id;\n  end if;\n\n  select id into v_current_published_id\n  from public.quote_card_template_versions\n  where import_source = v_draft.import_source and status = 'published'\n  for update;\n\n  if v_current_published_id is distinct from p_expected_published_id then\n    raise exception 'La versión publicada de % cambió desde que se abrió el borrador (esperada %, vigente %). Recargá antes de descartar.',\n      v_draft.import_source, p_expected_published_id, v_current_published_id;\n  end if;\n\n  delete from public.quote_card_template_versions where id = v_draft.id;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n  values (\n    'quote_card_template_updated', auth.uid(), 'quote_card_template_versions', v_draft.id,\n    jsonb_build_object('op', 'discard_draft', 'import_source', v_draft.import_source)\n  );\nend;\n",
@@ -783,6 +809,62 @@
       "withCheck": null,
       "permissive": "PERMISSIVE"
     },
+    "part_item_notes: editar": {
+      "roles": ["authenticated"],
+      "table": "part_item_notes",
+      "using": "( SELECT has_permission('parts.project.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('parts.project.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_item_notes: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_item_notes",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('parts.project.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_item_notes: leer": {
+      "roles": ["authenticated"],
+      "table": "part_item_notes",
+      "using": "( SELECT has_permission('parts.project.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_item_state_history: leer": {
+      "roles": ["authenticated"],
+      "table": "part_item_state_history",
+      "using": "( SELECT has_permission('parts.project.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_items: editar": {
+      "roles": ["authenticated"],
+      "table": "part_items",
+      "using": "( SELECT has_permission('parts.project.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('parts.project.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_items: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_items",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "(( SELECT has_permission('parts.project.write'::text) AS has_permission) AND (EXISTS ( SELECT 1\n   FROM part_states s\n  WHERE ((s.id = part_items.current_state_id) AND s.is_initial AND s.is_active))))",
+      "permissive": "PERMISSIVE"
+    },
+    "part_items: leer": {
+      "roles": ["authenticated"],
+      "table": "part_items",
+      "using": "( SELECT has_permission('parts.project.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
     "part_origin_countries: editar": {
       "roles": ["authenticated"],
       "table": "part_origin_countries",
@@ -810,6 +892,30 @@
     "part_origin_countries: leer": {
       "roles": ["authenticated"],
       "table": "part_origin_countries",
+      "using": "( SELECT has_permission('parts.project.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_projects: editar": {
+      "roles": ["authenticated"],
+      "table": "part_projects",
+      "using": "( SELECT has_permission('parts.project.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('parts.project.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_projects: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_projects",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('parts.project.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_projects: leer": {
+      "roles": ["authenticated"],
+      "table": "part_projects",
       "using": "( SELECT has_permission('parts.project.read'::text) AS has_permission)",
       "command": "SELECT",
       "withCheck": null,
@@ -1140,6 +1246,34 @@
     "chat_conversation_members": ["last_read_at"],
     "chat_conversations": ["is_everyone", "name"],
     "chat_messages": ["body"],
+    "part_items": [
+      "ap_expires_at",
+      "carrier_company_id",
+      "condition_id",
+      "container_number",
+      "courier_company_id",
+      "departed_at",
+      "description",
+      "destination_port_id",
+      "eta",
+      "notes",
+      "ordered_at",
+      "origin_country_id",
+      "origin_order",
+      "origin_port_id",
+      "part_type_id",
+      "price",
+      "quantity",
+      "supplier_company_id",
+      "surplus_at",
+      "surplus_note",
+      "tracking_number",
+      "transport_mode_id",
+      "updated_by",
+      "us_warehouse_company_id",
+      "workshop_arrived_at",
+      "workshop_company_id"
+    ],
     "tasks": ["description", "due_at", "status", "title"]
   },
   "triggers": {
@@ -1177,6 +1311,13 @@
       "timing": "AFTER",
       "enabled": true,
       "execFunction": "notify_web_content_revalidate"
+    },
+    "trg_part_projects_vehicle_unique": {
+      "table": "part_projects",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_part_project_vehicle_unique"
     },
     "trg_part_state_requirements_shape_guard": {
       "table": "part_state_requirements",
@@ -2528,6 +2669,64 @@
         "permissive": "PERMISSIVE"
       }
     ],
+    "part_item_notes": [
+      {
+        "name": "part_item_notes: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_item_notes: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_item_notes: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "part_item_state_history": [
+      {
+        "name": "part_item_state_history: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "part_items": [
+      {
+        "name": "part_items: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_items: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_items: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "part_projects": [
+      {
+        "name": "part_projects: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_projects: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_projects: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
     "part_state_allowed_roles": [
       {
         "name": "part_state_allowed_roles: leer",
@@ -3112,6 +3311,13 @@
       "parent": "vehicles",
       "notNull": false,
       "onDelete": "NO ACTION"
+    },
+    "part_projects.vehicle_id": {
+      "table": "part_projects",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": false,
+      "onDelete": "SET NULL"
     },
     "quote_attachments.quote_id": {
       "table": "quote_attachments",
@@ -4783,6 +4989,16 @@
           "sqlstate": null
         }
       },
+      "deleteState/inUse": {
+        "parts": {
+          "message": "No se puede borrar «Sonda B2a P en uso»: 1 repuesto(s) están en esta fase ahora mismo.",
+          "sqlstate": "23514"
+        },
+        "vehicles": {
+          "message": "No se puede borrar «Sonda B2a V en uso»: 1 vehículo(s) están en esta fase ahora mismo.",
+          "sqlstate": "23514"
+        }
+      },
       "reorder/missingId": {
         "parts": {
           "message": "La fase 00000000-0000-0000-0000-00000000ffff no existe.",
@@ -5421,13 +5637,392 @@
           "sqlstate": null
         }
       }
+    }
+  },
+  "partProjectsProbe": {
+    "keys": [
+      {
+        "key": "parts.item.advance",
+        "module": "parts",
+        "enforcedAt": "pendiente: su punto de enforcement, fn:change_part_item_state y fn:change_part_items_state, llega con B3b. Mientras tanto part_items.current_state_id no se puede escribir directo (authenticated no tiene GRANT UPDATE de la columna): nadie mueve un repuesto de fase por la API."
+      },
+      {
+        "key": "parts.project.read",
+        "module": "parts",
+        "enforcedAt": "rls:part_conditions(select), rls:part_transport_modes(select), rls:part_types(select), rls:part_origin_countries(select), rls:part_document_types(select), rls:part_projects(select), rls:part_items(select), rls:part_item_state_history(select), rls:part_item_notes(select), fn:parts_contact_options, fn:parts_contact_names"
+      },
+      {
+        "key": "parts.project.write",
+        "module": "parts",
+        "enforcedAt": "rls:part_projects(insert,update), rls:part_items(insert,update), rls:part_item_notes(insert,update), fn:delete_part_project"
+      }
+    ],
+    "lead": {
+      "ownerSeesLead": true,
+      "readerSeesLead": false,
+      "readerSeesOwnData": true,
+      "definersReadingPartsAndLeads": []
     },
-    "vehiclesOnly": {
-      "deleteStateInUse": {
-        "message": "No se puede borrar «Sonda B2a V en uso»: 1 vehículo(s) están en esta fase ahora mismo.",
+    "read": {
+      "owner": {
+        "items": 1,
+        "notes": 1,
+        "history": 2,
+        "projects": 4
+      },
+      "advisorRead": {
+        "items": 1,
+        "notes": 1,
+        "history": 2,
+        "projects": 4
+      },
+      "advisorNoKey": {
+        "items": 0,
+        "notes": 0,
+        "history": 0,
+        "projects": 0
+      }
+    },
+    "trash": {
+      "purge": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "inTrash": {
+        "linkKept": true,
+        "projectVisible": true,
+        "vehicleVisible": false,
+        "projectKeepsPhoto": true
+      },
+      "afterPurge": {
+        "photoKept": true,
+        "vehicleGone": true,
+        "projectExists": true,
+        "vehicleIdNull": true
+      },
+      "beforeTrash": {
+        "projectVisible": true,
+        "vehicleVisible": true
+      },
+      "afterRestore": {
+        "linkKept": true,
+        "vehicleVisible": true
+      }
+    },
+    "delete": {
+      "audit": [
+        [
+          "part_project_deleted",
+          "part_projects",
+          "Sonda B3a vacío",
+          "Cliente B3a"
+        ]
+      ],
+      "empty": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "missing": {
+        "rows": null,
+        "message": "El proyecto 00000000-0000-0000-0000-00000000ffff no existe: puede que ya lo hayan borrado.",
+        "sqlstate": "23503"
+      },
+      "emptyGone": true,
+      "withItems": {
+        "rows": null,
+        "message": "No se puede borrar el proyecto «Sonda B3a con ítems»: tiene 1 repuesto(s). Cerralo para archivarlo.",
+        "sqlstate": "23514"
+      },
+      "rawForeignKey": {
+        "rows": null,
+        "message": "update or delete on table \"part_projects\" violates foreign key constraint \"part_items_project_id_fkey\" on table \"part_items\"",
+        "sqlstate": "23503"
+      }
+    },
+    "writes": {
+      "readOnly": {
+        "insertItem": {
+          "rows": null,
+          "message": "new row violates row-level security policy for table \"part_items\"",
+          "sqlstate": "42501"
+        },
+        "insertNote": {
+          "rows": null,
+          "message": "new row violates row-level security policy for table \"part_item_notes\"",
+          "sqlstate": "42501"
+        },
+        "updateItem": {
+          "rows": 0,
+          "message": null,
+          "sqlstate": null
+        },
+        "updateNote": {
+          "rows": 0,
+          "message": null,
+          "sqlstate": null
+        },
+        "insertProject": {
+          "rows": null,
+          "message": "new row violates row-level security policy for table \"part_projects\"",
+          "sqlstate": "42501"
+        },
+        "updateProject": {
+          "rows": 0,
+          "message": null,
+          "sqlstate": null
+        },
+        "deleteProjectRpc": {
+          "rows": null,
+          "message": "No tenés permiso para editar proyectos de repuestos.",
+          "sqlstate": "42501"
+        }
+      },
+      "withWrite": {
+        "insertItem": {
+          "rows": 1,
+          "message": null,
+          "sqlstate": null
+        },
+        "insertNote": {
+          "rows": 1,
+          "message": null,
+          "sqlstate": null
+        },
+        "insertProject": {
+          "rows": 1,
+          "message": null,
+          "sqlstate": null
+        },
+        "updateProject": {
+          "rows": 1,
+          "message": null,
+          "sqlstate": null
+        },
+        "softDeleteNote": {
+          "rows": 1,
+          "message": null,
+          "sqlstate": null
+        },
+        "updateItemPrice": {
+          "rows": 1,
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "directDelete": {
+        "item": {
+          "rows": null,
+          "message": "permission denied for table part_items",
+          "sqlstate": "42501"
+        },
+        "note": {
+          "rows": null,
+          "message": "permission denied for table part_item_notes",
+          "sqlstate": "42501"
+        },
+        "history": {
+          "rows": null,
+          "message": "permission denied for table part_item_state_history",
+          "sqlstate": "42501"
+        },
+        "project": {
+          "rows": null,
+          "message": "permission denied for table part_projects",
+          "sqlstate": "42501"
+        }
+      }
+    },
+    "holders": {
+      "parts.item.advance": ["admin", "owner"],
+      "parts.project.read": ["admin", "owner"],
+      "parts.project.write": ["admin", "owner"]
+    },
+    "contacts": {
+      "marked": {
+        "nameRows": ["Sonda B3a Courier A", "Sonda B3a Courier privada"],
+        "namesKeys": ["id", "name"],
+        "optionNames": ["Sonda B3a Courier A", "Sonda B3a Courier B"],
+        "optionsKeys": ["hasMarkedCategory", "options"],
+        "leaksSensitive": false,
+        "hasMarkedCategory": true,
+        "optionElementKeys": ["id", "name"]
+      },
+      "advisorNoKey": {
+        "names": {
+          "rows": null,
+          "message": "No tenés permiso para ver los repuestos.",
+          "sqlstate": "42501"
+        },
+        "options": {
+          "rows": null,
+          "message": "No tenés permiso para ver los repuestos.",
+          "sqlstate": "42501"
+        }
+      },
+      "namesBounded": {
+        "emptyArray": 0,
+        "unreferenced": 0
+      },
+      "directTableRead": 0,
+      "noMarkedCategory": {
+        "includesShared": true,
+        "excludesPrivate": true,
+        "hasMarkedCategory": false
+      }
+    },
+    "deleteState": {
+      "withItems": {
+        "rows": null,
+        "message": "No se puede borrar «Sonda B3a inicial»: 1 repuesto(s) están en esta fase ahora mismo.",
+        "sqlstate": "23514"
+      },
+      "historyOnly": {
+        "rows": null,
+        "message": "No se puede borrar «Sonda B3a sólo historial»: 1 repuesto(s) la tienen en su historial.",
         "sqlstate": "23514"
       }
-    }
+    },
+    "foreignKeys": {
+      "part_items_project_id_fkey": "RESTRICT",
+      "part_projects_lead_id_fkey": "SET NULL",
+      "part_item_notes_item_id_fkey": "CASCADE",
+      "part_items_condition_id_fkey": "RESTRICT",
+      "part_items_part_type_id_fkey": "RESTRICT",
+      "part_projects_vehicle_id_fkey": "SET NULL",
+      "part_items_origin_port_id_fkey": "SET NULL",
+      "part_items_current_state_id_fkey": "RESTRICT",
+      "part_items_origin_country_id_fkey": "RESTRICT",
+      "part_items_transport_mode_id_fkey": "RESTRICT",
+      "part_items_carrier_company_id_fkey": "SET NULL",
+      "part_items_courier_company_id_fkey": "SET NULL",
+      "part_items_destination_port_id_fkey": "SET NULL",
+      "part_items_supplier_company_id_fkey": "SET NULL",
+      "part_items_workshop_company_id_fkey": "SET NULL",
+      "part_item_state_history_item_id_fkey": "CASCADE",
+      "part_items_us_warehouse_company_id_fkey": "SET NULL",
+      "part_item_state_history_to_state_id_fkey": "RESTRICT",
+      "part_item_state_history_from_state_id_fkey": "RESTRICT"
+    },
+    "itemColumns": [
+      "ap_expires_at",
+      "carrier_company_id",
+      "condition_id",
+      "container_number",
+      "courier_company_id",
+      "created_at",
+      "created_by",
+      "current_state_id",
+      "departed_at",
+      "description",
+      "destination_port_id",
+      "eta",
+      "id",
+      "notes",
+      "ordered_at",
+      "origin_country_id",
+      "origin_order",
+      "origin_port_id",
+      "part_type_id",
+      "price",
+      "project_id",
+      "quantity",
+      "supplier_company_id",
+      "surplus_at",
+      "surplus_note",
+      "tracking_number",
+      "transport_mode_id",
+      "updated_at",
+      "updated_by",
+      "us_warehouse_company_id",
+      "workshop_arrived_at",
+      "workshop_company_id"
+    ],
+    "stateGuards": {
+      "owner": {
+        "insertHistory": {
+          "rows": null,
+          "message": "permission denied for table part_item_state_history",
+          "sqlstate": "42501"
+        },
+        "updateHistory": {
+          "rows": null,
+          "message": "permission denied for table part_item_state_history",
+          "sqlstate": "42501"
+        },
+        "updateCurrentState": {
+          "rows": null,
+          "message": "permission denied for table part_items",
+          "sqlstate": "42501"
+        }
+      },
+      "withWrite": {
+        "insertHistory": {
+          "rows": null,
+          "message": "permission denied for table part_item_state_history",
+          "sqlstate": "42501"
+        },
+        "insertInInitial": {
+          "rows": 1,
+          "message": null,
+          "sqlstate": null
+        },
+        "updateCreatedBy": {
+          "rows": null,
+          "message": "permission denied for table part_items",
+          "sqlstate": "42501"
+        },
+        "updateProjectId": {
+          "rows": null,
+          "message": "permission denied for table part_items",
+          "sqlstate": "42501"
+        },
+        "updateCurrentState": {
+          "rows": null,
+          "message": "permission denied for table part_items",
+          "sqlstate": "42501"
+        },
+        "insertInIntermediate": {
+          "rows": null,
+          "message": "new row violates row-level security policy for table \"part_items\"",
+          "sqlstate": "42501"
+        },
+        "insertInRetiredInitial": {
+          "rows": null,
+          "message": "new row violates row-level security policy for table \"part_items\"",
+          "sqlstate": "42501"
+        }
+      }
+    },
+    "vehicleUnique": {
+      "twoExternals": {
+        "rows": 2,
+        "message": null,
+        "sqlstate": null
+      },
+      "indexBackstop": {
+        "rows": null,
+        "message": "duplicate key value violates unique constraint \"part_projects_vehicle_id_key\"",
+        "sqlstate": "23505"
+      },
+      "insertDuplicate": {
+        "rows": null,
+        "message": "Ese vehículo ya tiene un proyecto de repuestos. Cada vehículo tiene uno solo: abrí el que existe en vez de crear otro.",
+        "sqlstate": "23505"
+      },
+      "updateToDuplicate": {
+        "rows": null,
+        "message": "Ese vehículo ya tiene un proyecto de repuestos. Cada vehículo tiene uno solo: abrí el que existe en vez de crear otro.",
+        "sqlstate": "23505"
+      },
+      "writeOnlyInsertDuplicate": {
+        "rows": null,
+        "message": "Ese vehículo ya tiene un proyecto de repuestos. Cada vehículo tiene uno solo: abrí el que existe en vez de crear otro.",
+        "sqlstate": "23505"
+      }
+    },
+    "advisorSystemRoleParts": 0
   },
   "storageColumns": [
     "catalog_vehicle_files.storage_path",
