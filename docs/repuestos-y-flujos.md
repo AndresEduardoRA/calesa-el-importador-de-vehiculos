@@ -1059,6 +1059,11 @@ antes/después, modo Live incluido).
 el índice de CLAUDE.md; grupo `(repuestos)` con layout, sidebar y nav móvil;
 catálogos propios y `part_document_types`; claves `parts.project.read` y
 `parts.catalog.write`; `/repuestos/catalogos`; `/repuestos` con estado vacío.
+_Estado_: hecho — ver `docs/DECISIONES.md` (2026-10-02). El ítem «Repuestos» de
+la nav principal (con `permission: 'parts.project.read'`) entró acá y no en B4:
+sin él la sección no tiene entrada. Los enlaces del sidebar a
+`/configuracion/flujos?flujo=repuestos` y `/configuracion/cotizacion` se suman
+con sus claves (B2 y B9).
 _Terminado_: sin `parts.project.read`, `notFound()`; con ella, la sección abre y
 los catálogos sólo se editan con `parts.catalog.write`; la migración no inserta
 valores de catálogo.
@@ -1187,10 +1192,21 @@ Sólo lo que el código no deja decidir. Cada una dice qué paso de §12 bloquea
    (nombre y celular, visibles para todo el que ve repuestos, como hoy en el
    Excel)? Recomendación: dato propio, con vínculo opcional a un lead.
    _Bloquea B3._
+   **Respondida (dueño, 2026-10-02): el cliente del proyecto es un dato
+   propio, con vínculo opcional a un lead.** B3 modela `client_name` y
+   `client_phone` en `part_projects` y deja `lead_id` anulable; la protección de
+   teléfono por asesor de `leads` no se aplica a ese dato.
 2. **Qué roles de sistema reciben las claves al sembrar.** Propuesta: owner y
    admin todas, asesor ninguna. ¿Los costos (`parts.cost.read` y
    `parts.cost.write`) también para admin, o sólo para el dueño?
    _Bloquea B1 (primeras claves) y B7 (costos)._
+   **Respondida (dueño, 2026-10-02): las claves `parts.cost.*` se siembran
+   sólo en `owner`; el admin no recibe nada por migración y se le dan después
+   desde la matriz de `/configuracion/roles`.** Las demás claves de repuestos
+   (las de B1 incluidas) siguen la propuesta: `owner` y `admin`, asesor ninguna.
+   Además, **«Entregado» lo pueden marcar dueño y admin**, como ya permite la
+   base desde A7a (la transición «En proceso de entrega → Entregado» es
+   `{owner,admin}`); no hay nada que cambiar.
 3. **Alcance de la importación del Excel.** ¿Todo el historial (también
    ENTREGADO CLIENTE y PERDIDO) o sólo lo abierto? ¿Con los ~280 comentarios
    como bitácora? Si van los comentarios, hace falta una dependencia que lea

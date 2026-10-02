@@ -13,6 +13,7 @@ import {
   Building2,
   MessageCircle,
   Wallet,
+  Wrench,
 } from 'lucide-react'
 import type { PermissionKey } from '@/types/database'
 
@@ -198,6 +199,22 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         label: 'Logística',
         icon: Truck,
         roles: ['admin', 'owner'],
+      },
+    ],
+  },
+  {
+    // Va por CLAVE y no por rol: es el primer item que usa `permission`.
+    // Un rol aditivo sobre asesor con `parts.project.read` lo ve; owner y
+    // admin lo tienen por la concesión de la migración, no por ser owner o
+    // admin. Con la perspectiva en «asesor» `my_effective_permissions()` ya
+    // no trae la clave, así que el item desaparece sin lógica propia.
+    section: 'Repuestos',
+    items: [
+      {
+        href: '/repuestos',
+        label: 'Repuestos',
+        icon: Wrench,
+        permission: 'parts.project.read',
       },
     ],
   },

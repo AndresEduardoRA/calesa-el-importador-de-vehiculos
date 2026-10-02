@@ -215,3 +215,77 @@ export function cleanupRoleGrantFixture(fixture: RoleGrantFixture): void {
   psql(`delete from user_roles where role_id = '${fixture.roleId}'`)
   psql(`delete from roles where id = '${fixture.roleId}'`)
 }
+
+export interface PartsReadRoleFixture {
+  roleId: string
+  roleName: string
+  /** El asesor al que se le asigna el rol aditivo. */
+  advisorEmail: string
+}
+
+/**
+ * B1 (`docs/repuestos-y-flujos.md` §5.3, §12): un rol aditivo —no de
+ * sistema— que contiene SOLO `parts.project.read`, asignado a `asesor1`. Las
+ * claves se le ponen con la RPC real (`rbac_set_role_permissions`, como el
+ * dueño: gate y dominancia incluidos), no con un INSERT: la fixture prueba
+ * también que el dueño tiene la clave que migró.
+ */
+export function createPartsReadRoleFixture(): PartsReadRoleFixture {
+  const ts = Date.now()
+  const advisorEmail = 'asesor1@importadora.bo'
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const advisorId = psql(
+    `select id from profiles where email = '${advisorEmail}'`,
+  )
+
+  const roleName = `E2E B1 lector ${ts}`
+  const roleId = psql(`
+    insert into roles (key, name, is_system, sort_order)
+    values ('e2e_b1_${ts}', '${roleName}', false, 951)
+    returning id
+  `)
+  psql(`
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${ownerId}', 'role', 'authenticated')::text, false);
+    set role authenticated;
+    select public.rbac_set_role_permissions(
+      '${roleId}'::uuid, array['parts.project.read']::text[]);
+    reset role;
+  `)
+  psql(`
+    insert into user_roles (user_id, role_id, is_primary)
+    values ('${advisorId}', '${roleId}', false)
+  `)
+
+  return { roleId, roleName, advisorEmail }
+}
+
+/** Asignación primero (la FK del rol es RESTRICT), después el rol; sus claves
+ *  caen con él (CASCADE). */
+export function cleanupPartsReadRoleFixture(
+  fixture: PartsReadRoleFixture,
+): void {
+  psql(`delete from user_roles where role_id = '${fixture.roleId}'`)
+  psql(`delete from roles where id = '${fixture.roleId}'`)
+}
+
+/** Los valores de catálogo que creó el spec del dueño (todos llevan el prefijo
+ *  en el nombre), por si un run anterior se cortó a mitad de camino. */
+export function cleanupPartsCatalogE2e(): void {
+  for (const table of [
+    'part_conditions',
+    'part_transport_modes',
+    'part_types',
+    'part_origin_countries',
+    'part_document_types',
+  ]) {
+    psql(`delete from ${table} where name like 'E2E B1%'`)
+  }
+}
+
+export function partsCatalogNames(table: 'part_conditions'): string[] {
+  const out = psql(`select name from ${table} order by name`)
+  return out ? out.split('\n') : []
+}

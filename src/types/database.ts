@@ -63,6 +63,8 @@ export type PermissionKey =
   | 'rbac.role.read'
   | 'rbac.role.write'
   | 'rbac.user_role.write'
+  | 'parts.project.read'
+  | 'parts.catalog.write'
 
 // ── Tablas ────────────────────────────────────────────────────────────────────
 export type Profile = Tables<'profiles'>

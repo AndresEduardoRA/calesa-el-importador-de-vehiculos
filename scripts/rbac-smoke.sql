@@ -624,7 +624,17 @@ begin
       -- escriben las tablas puente del flujo de vehículos, que no tienen otra
       -- puerta de escritura. Mismo motivo que las de A4.
       (31,'set_vehicle_state_allowed_roles',  format('select public.set_vehicle_state_allowed_roles(%L::uuid, array[]::uuid[])::text', v_state), 'expect_no_grant'),
-      (32,'set_vehicle_transition_roles',     format('select public.set_vehicle_transition_roles(%L::uuid, null, array[]::uuid[])::text', v_state), 'expect_no_grant')
+      (32,'set_vehicle_transition_roles',     format('select public.set_vehicle_transition_roles(%L::uuid, null, array[]::uuid[])::text', v_state), 'expect_no_grant'),
+      -- Las seis RPC de los catálogos de repuestos de B1
+      -- (docs/repuestos-y-flujos.md §6.6): son la puerta bonita de cinco tablas
+      -- cuya RLS de escritura ya exige parts.catalog.write. Mismo motivo que las
+      -- de A4/A7: sin sonda nadie notaría si alguna naciera sin su REVOKE a anon.
+      (33,'create_parts_catalog_entry',       format('select public.create_parts_catalog_entry(%L, %L)::text', 'conditions', 'smoke'),          'expect_no_grant'),
+      (34,'update_parts_catalog_entry',       format('select public.update_parts_catalog_entry(%L, %L::uuid, %L)::text', 'conditions', v_role, 'smoke'), 'expect_no_grant'),
+      (35,'set_parts_catalog_entry_active',   format('select public.set_parts_catalog_entry_active(%L, %L::uuid, false)::text', 'conditions', v_role), 'expect_no_grant'),
+      (36,'swap_parts_catalog_sort_order',    format('select public.swap_parts_catalog_sort_order(%L, %L::uuid, %L::uuid)::text', 'conditions', v_role, v_state), 'expect_no_grant'),
+      (37,'get_parts_catalog_reference_counts', format('select count(*) from public.get_parts_catalog_reference_counts(%L)', 'conditions'),      'expect_no_grant'),
+      (38,'delete_parts_catalog_entry',       format('select public.delete_parts_catalog_entry(%L, %L::uuid)::text', 'conditions', v_role),     'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;
@@ -732,7 +742,13 @@ begin
       ('notify_auctions_ending_soon',       'trabajo de pg_cron'),
       ('notify_customs_tax_due',            'trabajo de pg_cron'),
       ('notify_shipment_eta_due',           'trabajo de pg_cron'),
-      ('notify_stalled_logistics_vehicles', 'trabajo de pg_cron')
+      ('notify_stalled_logistics_vehicles', 'trabajo de pg_cron'),
+      -- B1 (docs/repuestos-y-flujos.md §6.6): los dos helpers de las RPC de
+      -- catálogos de repuestos. Sólo los llaman ellas; si un autenticado pudiera
+      -- invocarlos, `_parts_catalog_reference_sql` le devolvería el SELECT que
+      -- cuenta referencias (sin filas, pero con los nombres de tablas y columnas).
+      ('_parts_catalog_meta',               'ayudante de las RPC de catalogos de repuestos'),
+      ('_parts_catalog_reference_sql',      'ayudante de las RPC de catalogos de repuestos')
     ) v(fn, note) order by v.fn
   loop
     raise notice 'RBAC|internal_rpc,authenticated,%,execute_priv,%,-,-,-,%',

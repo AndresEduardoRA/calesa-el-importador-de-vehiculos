@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:e4237733490808f942d16297b7499903d9f000d755892a60fda00233106346e9",
+  "migrationsDigest": "sha256:d30fdd02f8f17ad3703bfa595d50dfd06e0ea32b1c03a428976a11af71a31260",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -82,9 +82,23 @@
     "20261001170000_vehicle_field_is_set_security_invoker.sql",
     "20261001180000_vehicle_state_requirement_ui_rpcs.sql",
     "20261002100000_transition_updated_log_action.sql",
-    "20261002110000_vehicle_state_role_grants.sql"
+    "20261002110000_vehicle_state_role_grants.sql",
+    "20261002120000_parts_catalog_log_actions.sql",
+    "20261002130000_parts_catalogs.sql"
   ],
   "functions": {
+    "_parts_catalog_meta": {
+      "src": "\nbegin\n  select m.tbl, m.title into tbl, title\n    from (values\n      ('conditions',      'part_conditions',      'Condiciones del repuesto'),\n      ('transport_modes', 'part_transport_modes', 'Vías de transporte'),\n      ('types',           'part_types',           'Tipos de pieza'),\n      ('origin_countries','part_origin_countries','Países de origen'),\n      ('document_types',  'part_document_types',  'Tipos de documento de repuestos')\n    ) as m(key, tbl, title)\n   where m.key = p_catalog;\n\n  if tbl is null then\n    raise exception 'Catálogo de repuestos desconocido: %.', coalesce(p_catalog, '(vacío)')\n      using errcode = '22023';\n  end if;\nend;\n",
+      "args": "p_catalog text, OUT tbl text, OUT title text",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_parts_catalog_reference_sql": {
+      "src": "\n  select string_agg(\n           format('select %I as entry_id, count(*)::bigint as reference_count from %s where %I is not null group by %I',\n                  a.attname, c.conrelid::regclass::text, a.attname, a.attname),\n           ' union all ' order by c.conrelid::regclass::text, a.attname)\n    from pg_constraint c\n    join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]\n   where c.contype = 'f'\n     and c.confrelid = ('public.' || quote_ident(p_tbl))::regclass\n     and array_length(c.conkey, 1) = 1;\n",
+      "args": "p_tbl text",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "_trash_purge_one": {
       "src": "\ndeclare\n  v_batch    public.trash_batches;\n  v_now      timestamptz := now();\n  v_usa      uuid[];\n  v_china    uuid[];\n  v_oficina  uuid[];\n  v_quotes   uuid[];\n  v_detail   text;\n  v_queued   integer := 0;\n  v_root     record;\n  v_deleted  jsonb;\nbegin\n  -- 1. El lote, o salir. `skip locked`: si otro proceso lo tiene (cron y dueño\n  --    a la vez), éste lo saltea en vez de esperarlo, y cuando vuelva a\n  --    mirarlo el status ya no va a ser 'trashed'.\n  select * into v_batch\n    from public.trash_batches\n   where id = p_batch_id and status = 'trashed'\n   for update skip locked;\n  if not found then\n    return jsonb_build_object('batch_id', p_batch_id, 'purged', false,\n                              'reason', 'no_esta_en_la_papelera');\n  end if;\n\n  -- p_actor NULL = el job: respeta la retención. El dueño (p_actor no nulo)\n  -- puede vaciar antes de tiempo (§10).\n  if p_actor is null and v_batch.purge_after > v_now then\n    return jsonb_build_object('batch_id', p_batch_id, 'purged', false,\n                              'reason', 'todavia_no_vence',\n                              'purge_after', v_batch.purge_after);\n  end if;\n\n  select coalesce(array_agg(id), '{}') into v_usa\n    from public.vehicles where trash_batch_id = p_batch_id;\n  select coalesce(array_agg(id), '{}') into v_china\n    from public.catalog_vehicles where trash_batch_id = p_batch_id;\n  select coalesce(array_agg(id), '{}') into v_oficina\n    from public.office_vehicles where trash_batch_id = p_batch_id;\n  select coalesce(array_agg(id), '{}') into v_quotes\n    from public.quotes where trash_batch_id = p_batch_id;\n\n  -- 2. Invariantes que no deberían poder fallar (§6.4). Si fallan, error y el\n  --    lote queda entero: la purga no decide por su cuenta qué sacrificar.\n  select string_agg(distinct format('%s-%s', qi.series, qi.number), ', ' order by format('%s-%s', qi.series, qi.number))\n    into v_detail\n    from public.quote_invoices qi\n   where qi.quote_id = any(v_quotes);\n  if v_detail is not null then\n    raise exception 'El lote % tiene cotizaciones con comprobante emitido (%). Una cotización con comprobante no entra a la papelera (docs/papelera-vehiculos.md §7); si llegó igual, resolvelo a mano antes de purgar.',\n      p_batch_id, v_detail;\n  end if;\n\n  -- Una cotización de AFUERA del lote apuntando por vehicle_id (NO ACTION) a\n  -- un USA del lote: el DELETE abortaría con un 23503 ilegible.\n  select string_agg(distinct q.id::text, ', ' order by q.id::text) into v_detail\n    from public.quotes q\n   where q.vehicle_id = any(v_usa)\n     and q.trash_batch_id is distinct from p_batch_id;\n  if v_detail is not null then\n    raise exception 'El lote % no se puede purgar: las cotizaciones % siguen ancladas a un vehículo del lote y no son parte de él (quotes.vehicle_id es NO ACTION).',\n      p_batch_id, v_detail;\n  end if;\n\n  -- Ídem opportunities.vehicle_id (NO ACTION). Al entrar a la papelera se\n  -- cortan (§2.4); una oportunidad creada DESPUÉS sobre el vehículo escondido\n  -- no pasa por ahí.\n  select string_agg(distinct o.id::text, ', ' order by o.id::text) into v_detail\n    from public.opportunities o\n   where o.vehicle_id = any(v_usa);\n  if v_detail is not null then\n    raise exception 'El lote % no se puede purgar: las oportunidades % siguen apuntando a un vehículo del lote (opportunities.vehicle_id es NO ACTION). Desvinculalas primero.',\n      p_batch_id, v_detail;\n  end if;\n\n  -- Una cotización FINAL de afuera que se quedaría sin ninguna ancla viva\n  -- después del SET NULL: reventaría quotes_final_requires_vehicle (23514).\n  select string_agg(distinct q.id::text, ', ' order by q.id::text) into v_detail\n    from public.quotes q\n   where q.trash_batch_id is distinct from p_batch_id\n     and q.kind = 'final'\n     and (q.catalog_vehicle_id = any(v_china) or q.office_vehicle_id = any(v_oficina))\n     and not (\n       (q.import_source = 'china' and (\n            (q.catalog_vehicle_id is not null and not (q.catalog_vehicle_id = any(v_china)))\n         or (q.office_vehicle_id  is not null and not (q.office_vehicle_id  = any(v_oficina)))))\n       or (q.import_source = 'office'\n           and q.office_vehicle_id is not null\n           and not (q.office_vehicle_id = any(v_oficina)))\n     );\n  if v_detail is not null then\n    raise exception 'El lote % no se puede purgar: las cotizaciones finales % se quedarían sin ningún vehículo (quotes_final_requires_vehicle).',\n      p_batch_id, v_detail;\n  end if;\n\n  -- 3. Encolar storage ANTES de borrar (§4.1, capa 4 reubicada). El encolado y\n  --    el DELETE son atómicos: o quedan las dos cosas, o ninguna. Las fotos de\n  --    USA (`vehicles.image_url…image_url_5`) son URLs externas de Copart y no\n  --    se encolan nunca — no hay bucket que barrer. Los comprobantes tampoco:\n  --    una cotización con comprobante no llega hasta acá (invariante 2).\n  with encolables as (\n    select 'catalog'::text as bucket,\n           public.storage_path_from_public_url('catalog', i.url) as path\n      from public.catalog_vehicle_images i\n     where i.catalog_vehicle_id = any(v_china)\n    union all\n    select 'office',\n           public.storage_path_from_public_url('office', i.url)\n      from public.office_vehicle_images i\n     where i.office_vehicle_id = any(v_oficina)\n    union all\n    select 'catalog-files', f.storage_path\n      from public.catalog_vehicle_files f\n     where f.catalog_vehicle_id = any(v_china)\n    union all\n    select 'vehicle-files', d.storage_path\n      from public.vehicle_documents d\n     where d.vehicle_id = any(v_usa)\n    union all\n    select 'vehicle-files', e.receipt_storage_path\n      from public.vehicle_expenses e\n     where e.vehicle_id = any(v_usa)\n    union all\n    select 'quote-files', a.storage_path\n      from public.quote_attachments a\n     where a.quote_id = any(v_quotes)\n  ), encoladas as (\n    insert into public.storage_gc_queue (bucket, path, batch_id)\n    select distinct bucket, path, p_batch_id\n      from encolables\n     where path is not null and path <> ''\n    on conflict (bucket, path) do nothing\n    returning 1\n  )\n  select count(*) into v_queued from encoladas;\n\n  -- 4. Auditoría (§6.5): una fila por raíz, con la identidad mínima y los\n  --    conteos por hija. Sin costos. Va ANTES del DELETE, para poder leer la\n  --    fila que está por desaparecer.\n  for v_root in\n    select id, name as label, platform::text as platform, lot, vin from public.vehicles where trash_batch_id = p_batch_id\n  loop\n    insert into public.audit_logs (action, actor_id, target_table, target_id, old_data)\n    values ('vehicle_purged', p_actor, 'vehicles', v_root.id, jsonb_build_object(\n      'origin', 'usa', 'batch_id', p_batch_id, 'name', v_root.label,\n      'platform', v_root.platform, 'lot', v_root.lot, 'vin', v_root.vin,\n      'counts', jsonb_build_object(\n        'quotes',        (select count(*) from public.quotes q where q.trash_batch_id = p_batch_id and q.vehicle_id = v_root.id),\n        'payments',      (select count(*) from public.vehicle_payments      where vehicle_id = v_root.id),\n        'expenses',      (select count(*) from public.vehicle_expenses      where vehicle_id = v_root.id),\n        'documents',     (select count(*) from public.vehicle_documents     where vehicle_id = v_root.id),\n        'follow_ups',    (select count(*) from public.vehicle_follow_ups    where vehicle_id = v_root.id),\n        'reservations',  (select count(*) from public.vehicle_reservations  where vehicle_id = v_root.id),\n        'state_history', (select count(*) from public.vehicle_state_history where vehicle_id = v_root.id),\n        'shipments',     (select count(*) from public.shipment_vehicles     where vehicle_id = v_root.id),\n        'customs',       (select count(*) from public.customs_declaration_vehicles where vehicle_id = v_root.id),\n        'interests',     (select count(*) from public.vehicle_interests     where vehicle_id = v_root.id))));\n  end loop;\n\n  for v_root in\n    select id, description as label, brand from public.catalog_vehicles where trash_batch_id = p_batch_id\n  loop\n    insert into public.audit_logs (action, actor_id, target_table, target_id, old_data)\n    values ('vehicle_purged', p_actor, 'catalog_vehicles', v_root.id, jsonb_build_object(\n      'origin', 'china', 'batch_id', p_batch_id, 'description', v_root.label, 'brand', v_root.brand,\n      'counts', jsonb_build_object(\n        'quotes', (select count(*) from public.quotes q where q.trash_batch_id = p_batch_id and q.catalog_vehicle_id = v_root.id),\n        'images', (select count(*) from public.catalog_vehicle_images where catalog_vehicle_id = v_root.id),\n        'files',  (select count(*) from public.catalog_vehicle_files  where catalog_vehicle_id = v_root.id))));\n  end loop;\n\n  for v_root in\n    select id, title as label, plate, vin from public.office_vehicles where trash_batch_id = p_batch_id\n  loop\n    insert into public.audit_logs (action, actor_id, target_table, target_id, old_data)\n    values ('vehicle_purged', p_actor, 'office_vehicles', v_root.id, jsonb_build_object(\n      'origin', 'oficina', 'batch_id', p_batch_id, 'title', v_root.label,\n      'plate', v_root.plate, 'vin', v_root.vin,\n      'counts', jsonb_build_object(\n        'quotes', (select count(*) from public.quotes q where q.trash_batch_id = p_batch_id and q.office_vehicle_id = v_root.id),\n        'images', (select count(*) from public.office_vehicle_images where office_vehicle_id = v_root.id))));\n  end loop;\n\n  -- 5. Borrar, en el orden del §6.2. Los hijos se van por el CASCADE de su\n  --    padre: la purga nunca selecciona hijos por deleted_at.\n  delete from public.quotes           where trash_batch_id = p_batch_id;\n  delete from public.vehicles         where trash_batch_id = p_batch_id;\n  delete from public.catalog_vehicles where trash_batch_id = p_batch_id;\n  delete from public.office_vehicles  where trash_batch_id = p_batch_id;\n\n  update public.trash_batches\n     set status = 'purged', purged_at = v_now, purged_by = p_actor, purge_error = null\n   where id = p_batch_id;\n\n  v_deleted := jsonb_build_object(\n    'usa',     coalesce(array_length(v_usa, 1), 0),\n    'china',   coalesce(array_length(v_china, 1), 0),\n    'oficina', coalesce(array_length(v_oficina, 1), 0),\n    'quotes',  coalesce(array_length(v_quotes, 1), 0));\n\n  return jsonb_build_object('batch_id', p_batch_id, 'purged', true,\n                            'deleted', v_deleted, 'queued_objects', v_queued);\nend;\n",
       "args": "p_batch_id uuid, p_actor uuid",
@@ -175,9 +189,21 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "create_parts_catalog_entry": {
+      "src": "\ndeclare\n  v_meta        record;\n  v_name        text := nullif(btrim(coalesce(p_name, '')), '');\n  v_description text := nullif(btrim(coalesce(p_description, '')), '');\n  v_sort_order  integer;\n  v_id          uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.catalog.write') then\n    raise exception 'No tenés permiso para editar los catálogos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_meta from public._parts_catalog_meta(p_catalog);\n\n  if v_name is null then\n    raise exception 'El nombre no puede estar vacío.' using errcode = '23514';\n  end if;\n\n  begin\n    execute format('select coalesce(max(sort_order), 0) + 10 from public.%I', v_meta.tbl)\n      into v_sort_order;\n\n    execute format(\n      'insert into public.%I (name, description, sort_order, is_active, created_by)\n       values ($1, $2, $3, true, auth.uid()) returning id', v_meta.tbl)\n      into v_id using v_name, v_description, v_sort_order;\n  exception when unique_violation then\n    raise exception 'Ya existe «%» en %.', v_name, v_meta.title using errcode = '23505';\n  end;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('parts_catalog_created', auth.uid(), v_meta.tbl, v_id,\n     jsonb_build_object(\n       'name', v_name, 'description', v_description, 'sort_order', v_sort_order));\n\n  return v_id;\nend;\n",
+      "args": "p_catalog text, p_name text, p_description text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "delete_document_type": {
       "src": "\ndeclare\n  v_old               record;\n  v_requirement_count integer;\n  v_document_count    integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.catalog.write') then\n    raise exception 'No tenés permiso para editar el catálogo de documentos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old\n    from public.document_types\n   where id = p_id\n     for update;\n  if not found then\n    raise exception 'El tipo de documento % no existe: puede que ya lo hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  select count(*) into v_requirement_count\n    from public.vehicle_state_requirements\n   where document_type_id = p_id;\n  if v_requirement_count > 0 then\n    raise exception 'No se puede borrar «%»: % fase(s) todavía lo usan como requisito. Podés jubilarlo en su lugar.',\n      v_old.name, v_requirement_count using errcode = '23514';\n  end if;\n\n  -- Cuenta TODAS las filas, incluso deleted_at no nulo. Un documento borrado\n  -- suavemente sigue conservando la FK y su historial no se destruye al borrar\n  -- un nombre del catálogo.\n  select count(*) into v_document_count\n    from public.vehicle_documents\n   where document_type_id = p_id;\n  if v_document_count > 0 then\n    raise exception 'No se puede borrar «%»: tiene % documento(s) en el historial. Podés jubilarlo en su lugar.',\n      v_old.name, v_document_count using errcode = '23514';\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('document_type_deleted', auth.uid(), 'document_types', p_id,\n     jsonb_build_object(\n       'name', v_old.name,\n       'description', v_old.description,\n       'sort_order', v_old.sort_order,\n       'is_active', v_old.is_active,\n       'is_client_visible_allowed', v_old.is_client_visible_allowed));\n\n  delete from public.document_types where id = p_id;\nend;\n",
       "args": "p_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "delete_parts_catalog_entry": {
+      "src": "\ndeclare\n  v_meta  record;\n  v_old   jsonb;\n  v_sql   text;\n  v_count bigint := 0;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.catalog.write') then\n    raise exception 'No tenés permiso para editar los catálogos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_meta from public._parts_catalog_meta(p_catalog);\n\n  execute format('select to_jsonb(t) from public.%I t where id = $1 for update', v_meta.tbl)\n    into v_old using p_id;\n  if v_old is null then\n    raise exception 'El valor % no existe: puede que ya lo hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  v_sql := public._parts_catalog_reference_sql(v_meta.tbl);\n  if v_sql is not null then\n    execute 'select coalesce(sum(r.reference_count), 0)::bigint from (' || v_sql || ') r where r.entry_id = $1'\n      into v_count using p_id;\n  end if;\n  if v_count > 0 then\n    raise exception 'No se puede borrar «%»: está en uso (% referencia(s)). Podés desactivarlo en su lugar: deja de ofrecerse y no toca lo que ya lo usa.',\n      v_old ->> 'name', v_count using errcode = '23514';\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('parts_catalog_deleted', auth.uid(), v_meta.tbl, p_id,\n     jsonb_build_object(\n       'name', v_old ->> 'name',\n       'description', v_old ->> 'description',\n       'sort_order', (v_old ->> 'sort_order')::integer,\n       'is_active', (v_old ->> 'is_active')::boolean));\n\n  execute format('delete from public.%I where id = $1', v_meta.tbl) using p_id;\nend;\n",
+      "args": "p_catalog text, p_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -208,6 +234,12 @@
     "get_document_type_reference_counts": {
       "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.catalog.write') then\n    raise exception 'No tenés permiso para editar el catálogo de documentos.'\n      using errcode = '42501';\n  end if;\n\n  return query\n    select vd.document_type_id, count(*)::bigint\n      from public.vehicle_documents vd\n     group by vd.document_type_id;\nend;\n",
       "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "get_parts_catalog_reference_counts": {
+      "src": "\ndeclare\n  v_meta record;\n  v_sql  text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.catalog.write') then\n    raise exception 'No tenés permiso para editar los catálogos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_meta from public._parts_catalog_meta(p_catalog);\n\n  v_sql := public._parts_catalog_reference_sql(v_meta.tbl);\n  if v_sql is null then\n    return;\n  end if;\n\n  return query execute\n    'select r.entry_id, sum(r.reference_count)::bigint from (' || v_sql || ') r group by r.entry_id';\nend;\n",
+      "args": "p_catalog text",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -313,6 +345,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "set_parts_catalog_entry_active": {
+      "src": "\ndeclare\n  v_meta record;\n  v_old  jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.catalog.write') then\n    raise exception 'No tenés permiso para editar los catálogos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_meta from public._parts_catalog_meta(p_catalog);\n\n  execute format('select to_jsonb(t) from public.%I t where id = $1 for update', v_meta.tbl)\n    into v_old using p_id;\n  if v_old is null then\n    raise exception 'El valor % no existe: puede que ya lo hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  if (v_old ->> 'is_active')::boolean = p_is_active then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  execute format('update public.%I set is_active = $2, updated_by = auth.uid() where id = $1', v_meta.tbl)\n    using p_id, p_is_active;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('parts_catalog_updated', auth.uid(), v_meta.tbl, p_id,\n     jsonb_build_object('name', v_old ->> 'name', 'is_active', (v_old ->> 'is_active')::boolean),\n     jsonb_build_object('name', v_old ->> 'name', 'is_active', p_is_active));\nend;\n",
+      "args": "p_catalog text, p_id uuid, p_is_active boolean",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "set_state_requirement_blocking": {
       "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.vehicle_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.is_blocking = p_is_blocking then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.vehicle_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._vehicle_state_requirement_fields()\n     where field_key = v_old.field_key;\n  else\n    select name into v_doc_name from public.document_types where id = v_old.document_type_id;\n  end if;\n\n  update public.vehicle_state_requirements\n     set is_blocking = p_is_blocking\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'vehicle_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', v_old.is_blocking),\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', p_is_blocking));\nend;\n",
       "args": "p_id uuid, p_is_blocking boolean",
@@ -355,6 +393,12 @@
       "config": ["search_path=public"],
       "securityDefiner": false
     },
+    "swap_parts_catalog_sort_order": {
+      "src": "\ndeclare\n  v_meta record;\n  v_a    jsonb;\n  v_b    jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.catalog.write') then\n    raise exception 'No tenés permiso para editar los catálogos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_meta from public._parts_catalog_meta(p_catalog);\n\n  if p_id_a = p_id_b then\n    return;\n  end if;\n\n  -- Un solo candado, en orden de id: dos swaps cruzados no se esperan el uno\n  -- al otro (mismo criterio que cualquier lock multi-fila).\n  execute format('select 1 from public.%I where id in ($1, $2) order by id for update', v_meta.tbl)\n    using p_id_a, p_id_b;\n  execute format('select to_jsonb(t) from public.%I t where id = $1', v_meta.tbl)\n    into v_a using p_id_a;\n  execute format('select to_jsonb(t) from public.%I t where id = $1', v_meta.tbl)\n    into v_b using p_id_b;\n\n  if v_a is null or v_b is null then\n    raise exception 'El valor no existe: puede que ya lo hayan borrado.'\n      using errcode = '23503';\n  end if;\n\n  execute format('update public.%I set sort_order = $2, updated_by = auth.uid() where id = $1', v_meta.tbl)\n    using p_id_a, (v_b ->> 'sort_order')::integer;\n  execute format('update public.%I set sort_order = $2, updated_by = auth.uid() where id = $1', v_meta.tbl)\n    using p_id_b, (v_a ->> 'sort_order')::integer;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('parts_catalog_updated', auth.uid(), v_meta.tbl, p_id_a,\n     jsonb_build_object('name', v_a ->> 'name', 'sort_order', (v_a ->> 'sort_order')::integer),\n     jsonb_build_object('name', v_a ->> 'name', 'sort_order', (v_b ->> 'sort_order')::integer)),\n    ('parts_catalog_updated', auth.uid(), v_meta.tbl, p_id_b,\n     jsonb_build_object('name', v_b ->> 'name', 'sort_order', (v_b ->> 'sort_order')::integer),\n     jsonb_build_object('name', v_b ->> 'name', 'sort_order', (v_a ->> 'sort_order')::integer));\nend;\n",
+      "args": "p_catalog text, p_id_a uuid, p_id_b uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "transfer_lead_ownership": {
       "src": "\ndeclare\n  v_caller      uuid      := auth.uid();\n  v_caller_role user_role := public.get_my_role();\n  v_lead        public.leads;\n  v_target      public.profiles;\n  v_old_owner   uuid;\n  v_opps        int := 0;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if v_caller is null then raise exception 'No autenticado'; end if;\n\n  select * into v_lead from public.leads\n   where id = p_lead_id and deleted_at is null;\n  if not found then raise exception 'Lead no encontrado'; end if;\n\n  -- Permiso: dueño actual del lead, o el owner del sistema (no admin).\n  if v_caller_role <> 'owner' and not public.is_lead_owner(p_lead_id) then\n    raise exception 'Solo el dueño del lead o el owner del sistema puede transferir la propiedad';\n  end if;\n\n  -- Validar asesor destino\n  select * into v_target from public.profiles where id = p_to_advisor_id;\n  if not found then raise exception 'Asesor destino no encontrado'; end if;\n  if coalesce(v_target.is_blocked, false) then raise exception 'El asesor destino está bloqueado'; end if;\n  if not v_target.is_active then raise exception 'El asesor destino no está activo'; end if;\n  if v_target.role not in ('advisor','admin','owner') then\n    raise exception 'El destino no es un asesor válido';\n  end if;\n\n  -- Dueño actual (defensivo: podría no existir en datos inconsistentes)\n  select advisor_id into v_old_owner from public.lead_advisors\n   where lead_id = p_lead_id and access_type = 'owner' and revoked_at is null\n   limit 1;\n\n  if v_old_owner = p_to_advisor_id then\n    raise exception 'El asesor destino ya es el dueño de este lead';\n  end if;\n\n  -- Degradar al dueño saliente a 'shared' (conserva acceso)\n  if v_old_owner is not null then\n    update public.lead_advisors\n       set access_type = 'shared', shared_by = v_caller, revoked_at = null\n     where lead_id = p_lead_id and advisor_id = v_old_owner;\n  end if;\n\n  -- Promover al nuevo dueño (reactiva si tenía acceso por shared/inactivity)\n  insert into public.lead_advisors (lead_id, advisor_id, access_type)\n  values (p_lead_id, p_to_advisor_id, 'owner')\n  on conflict (lead_id, advisor_id) do update\n    set access_type = 'owner', revoked_at = null, shared_by = null, acquired_at = now();\n\n  -- Reasignar las oportunidades del dueño saliente al nuevo dueño\n  if v_old_owner is not null then\n    update public.opportunities\n       set advisor_id = p_to_advisor_id\n     where lead_id = p_lead_id\n       and advisor_id = v_old_owner\n       and deleted_at is null;\n    get diagnostics v_opps = row_count;\n  end if;\n\n  -- Auditoría\n  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n  values ('lead_transferred', v_caller, 'leads', p_lead_id,\n          jsonb_build_object('from_advisor', v_old_owner),\n          jsonb_build_object('to_advisor', p_to_advisor_id));\n\n  -- Avisar al nuevo dueño (si no es quien ejecuta la acción)\n  if p_to_advisor_id is distinct from v_caller then\n    insert into public.notifications (recipient_id, type, title, body, ref_table, ref_id)\n    values (p_to_advisor_id, 'lead_shared', 'Te transfirieron un lead',\n            'Ahora eres el dueño del lead \"' || v_lead.full_name || '\".',\n            'leads', p_lead_id);\n  end if;\n\n  return jsonb_build_object(\n    'success',                  true,\n    'lead_id',                  p_lead_id,\n    'previous_owner',           v_old_owner,\n    'new_owner',                p_to_advisor_id,\n    'opportunities_reassigned', v_opps\n  );\nend; ",
       "args": "p_lead_id uuid, p_to_advisor_id uuid",
@@ -388,6 +432,12 @@
     "update_lead_phone": {
       "src": "\ndeclare\n  v_caller      uuid      := auth.uid();\n  v_lead        public.leads;\n  v_conflict    public.leads;\nbegin\n  -- 1. Autenticación básica\n  if v_caller is null then\n    raise exception 'No autenticado';\n  end if;\n\n  -- 2. Cargar el lead objetivo (también valida que exista y no esté borrado)\n  select * into v_lead\n  from public.leads\n  where id = p_lead_id and deleted_at is null;\n\n  if not found then\n    raise exception 'Lead no encontrado';\n  end if;\n\n  -- 3. Permiso: mismo predicado que \"leads: editar\" — ver can_write_lead().\n  --    El rol ya no participa: admin/owner pierden el bypass de escritura,\n  --    conservan lectura vía can_access_lead().\n  if not public.can_write_lead(p_lead_id) then\n    raise exception 'Sin acceso a este lead';\n  end if;\n\n  -- 4. Bloqueo del usuario\n  if (select coalesce(is_blocked, false) from public.profiles where id = v_caller) then\n    raise exception 'Usuario bloqueado';\n  end if;\n\n  -- 5. Teléfono sin cambio → noop limpio\n  if v_lead.primary_phone = p_new_phone then\n    return jsonb_build_object('success', true, 'changed', false);\n  end if;\n\n  -- 6. Detección de duplicado (mismo patrón que create_lead)\n  select * into v_conflict\n  from public.leads\n  where primary_phone = p_new_phone\n    and deleted_at is null\n    and id <> p_lead_id        -- excluir el propio lead\n  limit 1;\n\n  if found then\n    -- Reutiliza la misma lógica de notificación al creador del lead existente\n    return public.notify_duplicate_lead_attempt(v_conflict.id, v_caller);\n  end if;\n\n  -- 7. Actualizar\n  begin\n    update public.leads\n    set primary_phone = p_new_phone\n    where id = p_lead_id;\n  exception\n    -- Carrera: otro asesor lo insertó/actualizó entre el SELECT y el UPDATE\n    when unique_violation then\n      select * into v_conflict\n      from public.leads\n      where primary_phone = p_new_phone\n        and deleted_at is null\n        and id <> p_lead_id\n      limit 1;\n\n      return public.notify_duplicate_lead_attempt(v_conflict.id, v_caller);\n  end;\n\n  -- 8. El trigger trg_log_leads (log_lead_changes) ya registra el UPDATE\n  --    en audit_logs automáticamente, no hace falta insert manual aquí.\n\n  return jsonb_build_object('success', true, 'changed', true);\nend;\n",
       "args": "p_lead_id uuid, p_new_phone text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "update_parts_catalog_entry": {
+      "src": "\ndeclare\n  v_meta        record;\n  v_old         jsonb;\n  v_name        text := nullif(btrim(coalesce(p_name, '')), '');\n  v_description text := nullif(btrim(coalesce(p_description, '')), '');\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.catalog.write') then\n    raise exception 'No tenés permiso para editar los catálogos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_meta from public._parts_catalog_meta(p_catalog);\n\n  if v_name is null then\n    raise exception 'El nombre no puede estar vacío.' using errcode = '23514';\n  end if;\n\n  execute format('select to_jsonb(t) from public.%I t where id = $1 for update', v_meta.tbl)\n    into v_old using p_id;\n  if v_old is null then\n    raise exception 'El valor % no existe: puede que ya lo hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  if v_old ->> 'name' = v_name\n     and (v_old ->> 'description') is not distinct from v_description then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  begin\n    execute format(\n      'update public.%I set name = $2, description = $3, updated_by = auth.uid() where id = $1',\n      v_meta.tbl)\n      using p_id, v_name, v_description;\n  exception when unique_violation then\n    raise exception 'Ya existe «%» en %.', v_name, v_meta.title using errcode = '23505';\n  end;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('parts_catalog_updated', auth.uid(), v_meta.tbl, p_id,\n     jsonb_build_object('name', v_old ->> 'name', 'description', v_old ->> 'description'),\n     jsonb_build_object('name', v_name, 'description', v_description));\nend;\n",
+      "args": "p_catalog text, p_id uuid, p_name text, p_description text",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -549,6 +599,166 @@
       "using": null,
       "command": "INSERT",
       "withCheck": "((advisor_id = auth.uid()) AND can_write_lead(lead_id))",
+      "permissive": "PERMISSIVE"
+    },
+    "part_conditions: editar": {
+      "roles": ["authenticated"],
+      "table": "part_conditions",
+      "using": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_conditions: eliminar": {
+      "roles": ["authenticated"],
+      "table": "part_conditions",
+      "using": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_conditions: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_conditions",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_conditions: leer": {
+      "roles": ["authenticated"],
+      "table": "part_conditions",
+      "using": "( SELECT has_permission('parts.project.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_document_types: editar": {
+      "roles": ["authenticated"],
+      "table": "part_document_types",
+      "using": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_document_types: eliminar": {
+      "roles": ["authenticated"],
+      "table": "part_document_types",
+      "using": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_document_types: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_document_types",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_document_types: leer": {
+      "roles": ["authenticated"],
+      "table": "part_document_types",
+      "using": "( SELECT has_permission('parts.project.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_origin_countries: editar": {
+      "roles": ["authenticated"],
+      "table": "part_origin_countries",
+      "using": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_origin_countries: eliminar": {
+      "roles": ["authenticated"],
+      "table": "part_origin_countries",
+      "using": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_origin_countries: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_origin_countries",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_origin_countries: leer": {
+      "roles": ["authenticated"],
+      "table": "part_origin_countries",
+      "using": "( SELECT has_permission('parts.project.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_transport_modes: editar": {
+      "roles": ["authenticated"],
+      "table": "part_transport_modes",
+      "using": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_transport_modes: eliminar": {
+      "roles": ["authenticated"],
+      "table": "part_transport_modes",
+      "using": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_transport_modes: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_transport_modes",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_transport_modes: leer": {
+      "roles": ["authenticated"],
+      "table": "part_transport_modes",
+      "using": "( SELECT has_permission('parts.project.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_types: editar": {
+      "roles": ["authenticated"],
+      "table": "part_types",
+      "using": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_types: eliminar": {
+      "roles": ["authenticated"],
+      "table": "part_types",
+      "using": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_types: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_types",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('parts.catalog.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_types: leer": {
+      "roles": ["authenticated"],
+      "table": "part_types",
+      "using": "( SELECT has_permission('parts.project.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
       "permissive": "PERMISSIVE"
     },
     "quote_reports: cotización fuera de la papelera": {

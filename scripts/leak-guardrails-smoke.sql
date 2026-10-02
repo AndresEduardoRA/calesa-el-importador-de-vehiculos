@@ -1639,3 +1639,140 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F8 · Los catálogos de repuestos (B1) no se leen sin la clave, y anon no los toca ═══
+-- 20261002130000 (docs/repuestos-y-flujos.md §6.6, §6.7): cinco tablas
+-- nuevas y ocho funciones. El riesgo de una tabla nueva es el mismo de F6/F7:
+-- pg_default_acl le suma privilegios (y EXECUTE) a `anon` pese al REVOKE …
+-- FROM PUBLIC. Cuatro cosas:
+--   1. anon no tiene NINGÚN privilegio sobre las cinco tablas, y un SELECT
+--      real como anon falla con 42501 (el grant, no sólo la falta de filas);
+--   2. anon no tiene EXECUTE sobre las seis RPC ni sobre los dos helpers, y
+--      authenticated no lo tiene sobre los helpers (sólo las llaman las RPC);
+--   3. un asesor SIN parts.project.read ve cero filas aunque la fila exista
+--      (control positivo: el dueño sí la ve);
+--   4. ese mismo asesor no escribe: ni por la RPC (42501) ni por un INSERT
+--      directo (RLS, 42501).
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_diego  constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_tables constant text[] := array[
+    'part_conditions', 'part_transport_modes', 'part_types',
+    'part_origin_countries', 'part_document_types'];
+  v_bad    text;
+  v_t      text;
+  v_ok     boolean;
+  v_n      integer;
+begin
+  reset role;
+
+  -- 1a. Ningún privilegio de tabla para anon.
+  select string_agg(t || ':' || p, ', ' order by t, p) into v_bad
+    from unnest(v_tables) as t
+   cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) as p
+   where has_table_privilege('anon', 'public.' || t, p);
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F8|anon no tiene ningún privilegio sobre las cinco tablas de catálogos de repuestos';
+  else
+    raise notice 'LEAK|FAIL|F8|anon tiene privilegios sobre catálogos de repuestos: %', v_bad;
+  end if;
+
+  -- 1b. Y una lectura real como anon falla por permisos en cada una.
+  v_bad := null;
+  foreach v_t in array v_tables loop
+    begin
+      execute 'set local role anon';
+      execute format('select count(*) from public.%I', v_t) into v_n;
+      v_ok := false;
+    exception when insufficient_privilege then
+      v_ok := true;
+    end;
+    reset role;
+    if not v_ok then
+      v_bad := concat_ws(', ', v_bad, v_t);
+    end if;
+  end loop;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F8|un SELECT como anon sobre cada catálogo de repuestos falla con 42501';
+  else
+    raise notice 'LEAK|FAIL|F8|anon pudo leer: %', v_bad;
+  end if;
+
+  -- 2. EXECUTE de las funciones.
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in (
+       'create_parts_catalog_entry', 'update_parts_catalog_entry',
+       'set_parts_catalog_entry_active', 'swap_parts_catalog_sort_order',
+       'get_parts_catalog_reference_counts', 'delete_parts_catalog_entry',
+       '_parts_catalog_meta', '_parts_catalog_reference_sql')
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F8|anon no tiene EXECUTE sobre las seis RPC de catálogos de repuestos ni sobre sus dos helpers';
+  else
+    raise notice 'LEAK|FAIL|F8|anon tiene EXECUTE sobre: %', v_bad;
+  end if;
+
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('_parts_catalog_meta', '_parts_catalog_reference_sql')
+     and has_function_privilege('authenticated', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F8|authenticated no puede ejecutar los helpers internos de catálogos de repuestos';
+  else
+    raise notice 'LEAK|FAIL|F8|authenticated tiene EXECUTE sobre helpers internos: %', v_bad;
+  end if;
+
+  -- 3. Una fila existe; el asesor sin la clave no la ve, el dueño sí.
+  insert into public.part_conditions (name, sort_order) values ('LEAK-PROBE F8', 10);
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_conditions where name = 'LEAK-PROBE F8';
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F8|un asesor sin parts.project.read lee 0 filas de part_conditions aunque exista una';
+  else
+    raise notice 'LEAK|FAIL|F8|un asesor sin parts.project.read leyó % fila(s) de part_conditions', v_n;
+  end if;
+
+  -- 4. Y no escribe: ni por la RPC ni directo.
+  begin
+    perform public.create_parts_catalog_entry('conditions', 'LEAK-PROBE F8 asesor');
+    v_ok := false;
+  exception when insufficient_privilege then
+    v_ok := true;
+  end;
+  if v_ok then
+    raise notice 'LEAK|PASS|F8|un asesor sin parts.catalog.write no crea un valor por la RPC (42501)';
+  else
+    raise notice 'LEAK|FAIL|F8|un asesor sin parts.catalog.write creó un valor por la RPC';
+  end if;
+
+  begin
+    insert into public.part_conditions (name) values ('LEAK-PROBE F8 directo');
+    v_ok := false;
+  exception when insufficient_privilege then
+    v_ok := true;
+  end;
+  if v_ok then
+    raise notice 'LEAK|PASS|F8|un asesor sin parts.catalog.write no inserta directo en part_conditions (RLS, 42501)';
+  else
+    raise notice 'LEAK|FAIL|F8|un asesor sin parts.catalog.write insertó directo en part_conditions';
+  end if;
+
+  reset role;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_conditions where name = 'LEAK-PROBE F8';
+  if v_n = 1 then
+    raise notice 'LEAK|PASS|F8|control positivo: el dueño (con parts.project.read) sí lee la fila';
+  else
+    raise notice 'LEAK|FAIL|F8|control positivo roto: el dueño leyó % fila(s), se esperaba 1', v_n;
+  end if;
+end;
+$$;
+
+reset role;

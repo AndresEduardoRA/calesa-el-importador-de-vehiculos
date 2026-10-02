@@ -42,6 +42,11 @@ ALTER TABLE public.office_vehicle_images ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.office_vehicles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.opportunities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.opportunity_state_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_conditions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_document_types ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_origin_countries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_transport_modes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_types ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.permissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pipeline_stages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pipeline_transitions ENABLE ROW LEVEL SECURITY;
@@ -923,6 +928,151 @@ CREATE POLICY "osh: no insert directo"
   FOR INSERT
   TO authenticated
   WITH CHECK (false);
+
+CREATE POLICY "part_conditions: editar"
+  ON public.part_conditions
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('parts.catalog.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_conditions: eliminar"
+  ON public.part_conditions
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_conditions: insertar"
+  ON public.part_conditions
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_conditions: leer"
+  ON public.part_conditions
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_document_types: editar"
+  ON public.part_document_types
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('parts.catalog.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_document_types: eliminar"
+  ON public.part_document_types
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_document_types: insertar"
+  ON public.part_document_types
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_document_types: leer"
+  ON public.part_document_types
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_origin_countries: editar"
+  ON public.part_origin_countries
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('parts.catalog.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_origin_countries: eliminar"
+  ON public.part_origin_countries
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_origin_countries: insertar"
+  ON public.part_origin_countries
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_origin_countries: leer"
+  ON public.part_origin_countries
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_transport_modes: editar"
+  ON public.part_transport_modes
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('parts.catalog.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_transport_modes: eliminar"
+  ON public.part_transport_modes
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_transport_modes: insertar"
+  ON public.part_transport_modes
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_transport_modes: leer"
+  ON public.part_transport_modes
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_types: editar"
+  ON public.part_types
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('parts.catalog.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_types: eliminar"
+  ON public.part_types
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_types: insertar"
+  ON public.part_types
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('parts.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "part_types: leer"
+  ON public.part_types
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
 
 CREATE POLICY "permissions: leer"
   ON public.permissions

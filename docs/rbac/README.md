@@ -259,6 +259,7 @@ el baseline que no esté explicado en esta tabla es una regresión.**
 | 2026-10-01 | [`20261001130000`](../../supabase/migrations/20261001130000_vehicle_transport.sql) (A3 de `docs/repuestos-y-flujos.md`)                                                    |     21 | **Tabla + permiso nuevos.** 21 líneas nuevas, 0 modificadas, 0 eliminadas. Detalle abajo.                                               |
 | 2026-10-01 | [`20261001140000`](../../supabase/migrations/20261001140000_vehicle_transport_contact_rpcs.sql) (A4 de `docs/repuestos-y-flujos.md`)                                       |      7 | **Dos RPC nuevas.** 7 líneas nuevas, 0 modificadas, 0 eliminadas. Detalle abajo.                                                        |
 | 2026-10-02 | [`20261002110000`](../../supabase/migrations/20261002110000_vehicle_state_role_grants.sql) (A7 de `docs/repuestos-y-flujos.md`) + sección `state_catalog` del smoke        |    120 | **Tablas puente + 2 RPC; `state_transition` idéntica.** 117 líneas nuevas, 3 modificadas, 0 eliminadas. Detalle abajo.                  |
+| 2026-10-02 | [`20261002130000`](../../supabase/migrations/20261002130000_parts_catalogs.sql) (B1 de `docs/repuestos-y-flujos.md`)                                                       |    156 | **5 catálogos + 2 claves + 6 RPC.** 118 líneas nuevas, 46 modificadas, 0 eliminadas. Detalle abajo.                                     |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -2823,6 +2824,48 @@ SECURITY` y sus dos políticas `FOR SELECT TO authenticated USING (true)`.
 sonda del smoke borra un rol concedido: el caso vive en la sonda de A7 de
 `test/sql-parity`. Stdout de `bash scripts/rbac-smoke.sh`: `FAIL=0 · ROLE_GATE
 MISMATCH=0`.
+
+### 2026-10-02 · `20261002130000` — catálogos de repuestos y sus dos claves (B1 de `docs/repuestos-y-flujos.md`)
+
+**118 líneas nuevas, 46 modificadas, 0 eliminadas.** Las 46 modificadas son
+**sólo cifras**: las dos claves nuevas sumaron 2 filas a `permissions` (12 → 14)
+y 4 a `role_permissions` (22 → 26), y eso se refleja en las filas
+`rls_sweep`/`residue` de esas dos tablas y en tres `meta`. **La sección
+`state_transition` no cambió ni una línea.** `baseline-policies.sql`: 150
+líneas nuevas, ninguna modificada ni eliminada.
+
+| Línea                                                                  | Antes → después           | Por qué                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `meta,policies_public`                                                 | 255 → 275                 | Las 4 políticas de cada uno de los 5 catálogos (leer, insertar, editar, eliminar).                                                                                                                                      |
+| `meta,rls_tables_public` / `rls_tables_swept`                          | 94 → 99 / 96 → 101        | Las cinco tablas nuevas.                                                                                                                                                                                                |
+| `rls_sweep,*,public.part_*,*`                                          | — → 100 filas             | owner y admin: leen y escriben (`insert` sale `blocked_other`/23502 porque la sonda no manda `name`: la RLS lo dejó pasar); advisor y advisor_blocked: leen 0 filas y `insert` es `rls_deny`; anon: `no_grant` en todo. |
+| `coverage,-,public.part_*`                                             | — → 5 filas `empty_table` | Sin filas, update/delete devuelven 0 y no distinguen denegado de vacío. Es la contracara de «ningún valor de catálogo en la migración».                                                                                 |
+| `residue,-,public.part_*`                                              | — → 5 filas en 0          | La migración no inserta ningún valor.                                                                                                                                                                                   |
+| `anon_rpc,anon,*_parts_catalog_*`                                      | — → 6 filas `no_grant`    | Las seis RPC con su `REVOKE … FROM anon` explícito, medido (sondas nuevas 33-38 de `rbac-smoke.sql`, mismo motivo que las de A4/A7).                                                                                    |
+| `internal_rpc,authenticated,_parts_catalog_*`                          | — → 2 filas `revoked`     | Los dos helpers, sin `EXECUTE` para `authenticated` (sólo los llaman las RPC).                                                                                                                                          |
+| `rls_sweep,*,public.permissions` / `role_permissions`                  | cifras 12 → 14 / 22 → 26  | Las dos claves y sus 4 concesiones (owner y admin, ambas).                                                                                                                                                              |
+| `residue,-,public.permissions` / `role_permissions` / `ALL_RLS_TABLES` | 12/22/3375 → 14/26/3381   | Ídem.                                                                                                                                                                                                                   |
+
+**Cómo se obtuvo esta baseline (leer antes de volver a regenerarla).** Al
+correr el smoke en la base local de hoy, **la baseline se movió 441
+filas (882 líneas de diff) que nada tienen que ver con B1**: el mismo `HEAD` limpio (`872733e1`,
+`supabase db reset` real) ya daba esas 441 filas de diferencia contra la baseline
+commiteada, distribuidas en `rls_sweep` (392 filas: `anon` y `authenticated` pasan de
+`no_grant` a tener privilegios de tabla y quedar parados sólo en la RLS),
+`anon_rpc` (25), `has_permission` (13) e `internal_rpc` (11), con
+`baseline-policies.sql` **idéntico**. Es la misma deriva de `pg_default_acl`/
+privilegios por defecto que la entrada de A6 en `docs/DECISIONES.md` describió
+y no commiteó; ver la entrada de B1 para lo que se pudo y no se pudo
+determinar de su causa. Para que el diff de este commit sea sólo B1, se corrió
+el smoke **dos veces en la misma base** —en `HEAD` limpio y con B1— y se aplicó
+a la baseline commiteada únicamente la diferencia entre las dos (fusión por
+clave de fila, campo por campo, sin conflictos: `final − commiteada` = 210
+líneas = `B1 − HEAD`). Cuando el entorno vuelva a coincidir con el de la
+baseline commiteada, `--check` tiene que dar sin diferencias; mientras no, da
+esas 441 filas de ruido y **ninguna** más.
+
+Stdout de `bash scripts/rbac-smoke.sh` con B1: `FAIL=0 · ROLE_GATE MISMATCH=0`
+(109 tablas con RLS, conteos antes/después idénticos).
 
 ## Asserts que hoy fallan (y por qué siguen ahí)
 

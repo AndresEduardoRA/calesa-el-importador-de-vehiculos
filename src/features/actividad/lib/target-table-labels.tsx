@@ -27,6 +27,11 @@ const TARGET_TABLE_LABEL: Record<string, string> = {
   vehicle_state_transitions: 'Transición de estado',
   vehicle_state_requirements: 'Requisito de fase',
   document_types: 'Tipo de documento',
+  part_conditions: 'Condición de repuesto',
+  part_transport_modes: 'Vía de transporte de repuestos',
+  part_types: 'Tipo de pieza',
+  part_origin_countries: 'País de origen de repuestos',
+  part_document_types: 'Tipo de documento de repuestos',
   quotes: 'Cotización',
   quote_formula_versions: 'Fórmula de cotización',
   quote_card_template_versions: 'Plantilla de la tarjeta de cotización',
@@ -76,6 +81,7 @@ export function TargetTableIcon({
       return <Car size={size} className={className} />
     case 'vehicle_state_requirements':
     case 'document_types':
+    case 'part_document_types':
       return <FileText size={size} className={className} />
     case 'quotes':
     case 'quote_formula_versions':

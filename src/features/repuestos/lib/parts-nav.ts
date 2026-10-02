@@ -1,0 +1,70 @@
+import { Book, ListChecks, type LucideIcon } from 'lucide-react'
+import type { PermissionKey } from '@/types/database'
+
+export interface PartsNavItem {
+  href: string
+  label: string
+  icon: LucideIcon
+  /** Clave que tiene que estar en los permisos efectivos. Sin ella, el item
+   *  es para todo el que entra a la sección. */
+  permission?: PermissionKey
+}
+
+export interface PartsNavGroup {
+  /** El rótulo del grupo, textual. */
+  label: string
+  items: PartsNavItem[]
+}
+
+/**
+ * La navegación de `(repuestos)`: «Trabajo» y «Configuración», como los
+ * grupos de `LOGISTICS_NAV` (docs/repuestos-y-flujos.md §10.1).
+ *
+ * «Catálogos» lo ve todo el que entra a la sección: sin `parts.catalog.write`
+ * se abre en solo lectura. Los enlaces a `/configuracion/flujos?flujo=repuestos`
+ * y a `/configuracion/cotizacion` se suman con sus claves (`flows.parts.write`
+ * en B2, `parts.quote_config.write` en B9) — hasta entonces no hay a dónde
+ * llevar.
+ *
+ * Vive en `lib/` y no junto a la sidebar porque lo consumen las dos puntas: el
+ * `<aside>` de escritorio y el cajón de móvil.
+ */
+export const PARTS_NAV: PartsNavGroup[] = [
+  {
+    label: 'Trabajo',
+    items: [{ href: '/repuestos', label: 'Pedidos', icon: ListChecks }],
+  },
+  {
+    label: 'Configuración',
+    items: [{ href: '/repuestos/catalogos', label: 'Catálogos', icon: Book }],
+  },
+]
+
+/** Los grupos con sólo los items que los permisos dejan ver; un grupo que se
+ *  queda sin items se descarta. */
+export function visiblePartsNav(
+  permissions: readonly string[],
+  groups: readonly PartsNavGroup[] = PARTS_NAV,
+): PartsNavGroup[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) => !item.permission || permissions.includes(item.permission),
+      ),
+    }))
+    .filter((group) => group.items.length > 0)
+}
+
+/**
+ * Qué item se enciende. `/repuestos` va por igualdad estricta (si no,
+ * «Pedidos» se encendería también en `/repuestos/catalogos`); el resto por
+ * prefijo, para que `/repuestos/proyectos/[id]` siga siendo parte de «Pedidos»
+ * cuando exista — ése lo agrega B4 con su propia regla.
+ */
+export function isPartsNavActive(href: string, pathname: string): boolean {
+  if (href === '/repuestos') {
+    return pathname === '/repuestos'
+  }
+  return pathname === href || pathname.startsWith(`${href}/`)
+}

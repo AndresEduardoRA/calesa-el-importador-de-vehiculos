@@ -2644,6 +2644,261 @@ export type Database = {
           },
         ]
       }
+      part_conditions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          is_active: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_conditions_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_conditions_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      part_document_types: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          is_active: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_document_types_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_document_types_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      part_origin_countries: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          is_active: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_origin_countries_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_origin_countries_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      part_transport_modes: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          is_active: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_transport_modes_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_transport_modes_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      part_types: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          is_active: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_types_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_types_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       permissions: {
         Row: {
           action: string
@@ -7322,6 +7577,11 @@ export type Database = {
       }
     }
     Functions: {
+      _parts_catalog_meta: {
+        Args: { p_catalog: string }
+        Returns: Record<string, unknown>
+      }
+      _parts_catalog_reference_sql: { Args: { p_tbl: string }; Returns: string }
       _trash_preview: { Args: { p_roots: Json }; Returns: Json }
       _trash_purge_one: {
         Args: { p_actor?: string; p_batch_id: string }
@@ -7481,6 +7741,10 @@ export type Database = {
         }
         Returns: string
       }
+      create_parts_catalog_entry: {
+        Args: { p_catalog: string; p_description?: string; p_name: string }
+        Returns: string
+      }
       create_reservation: {
         Args: {
           p_deposit_bob?: number
@@ -7510,6 +7774,10 @@ export type Database = {
       }
       delete_document_type: { Args: { p_id: string }; Returns: undefined }
       delete_event: { Args: { p_event_id: string }; Returns: undefined }
+      delete_parts_catalog_entry: {
+        Args: { p_catalog: string; p_id: string }
+        Returns: undefined
+      }
       delete_quote: { Args: { p_quote_id: string }; Returns: undefined }
       delete_quote_comment: {
         Args: { p_comment_id: string }
@@ -7542,6 +7810,13 @@ export type Database = {
         Returns: Database['public']['Enums']['user_role']
       }
       get_owner_id: { Args: never; Returns: string }
+      get_parts_catalog_reference_counts: {
+        Args: { p_catalog: string }
+        Returns: {
+          entry_id: string
+          reference_count: number
+        }[]
+      }
       get_registration_open: { Args: never; Returns: boolean }
       get_vehicle_estimate: { Args: { p_vehicle_id: string }; Returns: Json }
       get_vehicle_margin: { Args: { p_vehicle_id: string }; Returns: Json }
@@ -8121,6 +8396,10 @@ export type Database = {
         Args: { p_id: string; p_is_active: boolean }
         Returns: undefined
       }
+      set_parts_catalog_entry_active: {
+        Args: { p_catalog: string; p_id: string; p_is_active: boolean }
+        Returns: undefined
+      }
       set_payment_refund: {
         Args: {
           p_amount_bob?: number
@@ -8182,6 +8461,10 @@ export type Database = {
         Args: { p_id_a: string; p_id_b: string }
         Returns: undefined
       }
+      swap_parts_catalog_sort_order: {
+        Args: { p_catalog: string; p_id_a: string; p_id_b: string }
+        Returns: undefined
+      }
       toggle_lead_favorite: { Args: { p_lead_id: string }; Returns: Json }
       toggle_lead_strikethrough: { Args: { p_lead_id: string }; Returns: Json }
       toggle_quote_favorite: { Args: { p_quote_id: string }; Returns: Json }
@@ -8225,6 +8508,15 @@ export type Database = {
       update_lead_phone: {
         Args: { p_lead_id: string; p_new_phone: string }
         Returns: Json
+      }
+      update_parts_catalog_entry: {
+        Args: {
+          p_catalog: string
+          p_description?: string
+          p_id: string
+          p_name: string
+        }
+        Returns: undefined
       }
       update_quote_constants: {
         Args: { p_constants: Json }
@@ -8376,6 +8668,9 @@ export type Database = {
         | 'vehicle_purged'
         | 'document_type_deleted'
         | 'transition_updated'
+        | 'parts_catalog_created'
+        | 'parts_catalog_updated'
+        | 'parts_catalog_deleted'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -8638,6 +8933,9 @@ export const Constants = {
         'vehicle_purged',
         'document_type_deleted',
         'transition_updated',
+        'parts_catalog_created',
+        'parts_catalog_updated',
+        'parts_catalog_deleted',
       ],
       notification_type: [
         'auction_ended',

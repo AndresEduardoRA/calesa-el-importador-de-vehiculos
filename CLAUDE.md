@@ -58,7 +58,7 @@ typecheck están en verde.
 
 ## Arquitectura por features
 
-Todo el dominio vive en `src/features/<nombre>/`. Convención (uniforme en las 14
+Todo el dominio vive en `src/features/<nombre>/`. Convención (uniforme en las 20
 features):
 
 ```
@@ -410,6 +410,7 @@ componentes principales, dependencias y puntos de extensión.
 | [`vehiculos`](src/features/vehiculos/README.md)           | Inventario + scraper Copart + combobox/shims públicos                                                            |
 | [`catalogo`](src/features/catalogo/README.md)             | Orígenes china/oficina de `/vehiculos`: catálogo Oficina (venta en plaza) + tab China                            |
 | [`logistica`](src/features/logistica/README.md)           | La cadena (vehículos agrupados por fase) + gestión de embarques y declaraciones aduaneras                        |
+| [`repuestos`](src/features/repuestos/README.md)           | Sección Repuestos, por clave `parts.project.read`: catálogos propios hoy; pedidos y flujo en camino              |
 | [`oportunidades`](src/features/oportunidades/README.md)   | Embudo kanban de oportunidades                                                                                   |
 | [`share`](src/features/share/README.md)                   | Compartir cotización/vehículo (texto IA, imagen, editor Konva)                                                   |
 | [`configuracion`](src/features/configuracion/README.md)   | Ajustes del cotizador, estados, fiscal, transporte, puertos, equipo (roles/bloqueo)                              |

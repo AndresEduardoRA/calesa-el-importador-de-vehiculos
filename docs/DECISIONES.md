@@ -6608,3 +6608,129 @@ Lo que hay que respetar:
   portal, no cambia el layout).
 - **`decimals` rige sólo el formato `usd`** (principal y secundario); por
   defecto 0, que es el `fmtUsd` de siempre. `pct` y `raw` no cambian.
+
+## 2026-10-02 — B1 de repuestos-y-flujos: la sección entra por clave y los catálogos son cinco tablas con seis RPC genéricas
+
+**Respuestas del dueño que entran con este paso** (anotadas en
+`docs/repuestos-y-flujos.md` §14): el cliente del proyecto es un dato propio con
+vínculo opcional a un lead (#1, lo usa B3); las claves `parts.cost.*` se siembran
+**sólo en `owner`**, el admin no recibe nada por migración y se le dan después
+desde la matriz (#2, lo usa B7); «Entregado» lo pueden marcar dueño y admin,
+como ya permite la base desde A7a (no hay nada que cambiar).
+
+**Qué quedó** (`20261002120000` + `20261002130000`): `src/features/repuestos/`,
+el grupo `(repuestos)` con layout/sidebar/nav móvil, cinco catálogos
+(`part_conditions`, `part_transport_modes`, `part_types`,
+`part_origin_countries`, `part_document_types`) **sin ningún valor** —los carga
+el dueño desde `/repuestos/catalogos` en cada ambiente—, las claves
+`parts.project.read` y `parts.catalog.write` (concedidas a `owner` y `admin` por
+`roles.key`, con el trigger del guardián deshabilitado alrededor del `INSERT`,
+como `20260912110000`) y `/repuestos` con su estado vacío.
+
+Lo que hay que respetar:
+
+1. **La sección entra por clave, no por rol.** El layout hace
+   `getEffectivePermissions().has('parts.project.read')` y `notFound()` si falta;
+   no hay `getPerspective().role` en ningún lado, a diferencia de `(logistica)`.
+   El ítem «Repuestos» de la nav principal (`NAV`, sección propia) lleva
+   `permission: 'parts.project.read'`: es **el primer ítem que usa
+   `NavItem.permission`**. El diseño lo ponía en B4; entró acá porque sin él la
+   sección no tiene entrada.
+2. **La nav de `(repuestos)` baja permisos, no grupos.** Los items llevan su
+   ícono como componente y no pueden cruzar de Server a Client Component;
+   `PartsNavList` (cliente) importa `PARTS_NAV` y filtra por los permisos que le
+   llegan como strings. Esto lo destapó el e2e (el layout daba un error 500 al
+   primer render con acceso); los tests de unidad no lo ven.
+3. **Seis RPC genéricas, no treinta.** Las cinco tablas son idénticas, así que
+   `create_/update_/set_..._active/swap_.../delete_parts_catalog_entry` y
+   `get_parts_catalog_reference_counts` reciben `p_catalog` y lo resuelven contra
+   una **lista cerrada** (`_parts_catalog_meta`) antes de tocar SQL dinámico:
+   nada que mande el cliente llega a un identificador. `PARTS_CATALOGS` en
+   TypeScript es su espejo y `parts-catalogs.sql-parity.test.ts` los compara (ya
+   atrapó una divergencia de título durante este paso).
+4. **Borrar cuenta referencias leyendo `pg_constraint`**, no una lista a mano
+   (toda FK de una columna hacia la tabla del catálogo, con cualquier
+   `ON DELETE`, contando también filas con borrado suave). Cuando B2/B3/B6 sumen
+   `part_items.condition_id`, `part_state_requirements.document_type_id`, etc., el
+   borrado se frena **solo** y con mensaje legible, sin tocar la función. Es el
+   patrón de `delete_document_type`, sin su lista fija. Desactivar es la baja que
+   no rompe nada y es reversible.
+5. **Nombre único sin distinguir mayúsculas ni espacios** (índice sobre
+   `lower(btrim(name))`): «Usado» y «usado » son el mismo valor. Las RPC
+   chequean antes y atrapan `unique_violation` por si dos personas crean a la vez;
+   nadie ve el `23505` crudo.
+6. **Dos puertas de escritura, como `document_types`**: políticas RLS por
+   `parts.catalog.write` (lo que dice `enforced_at`) y las RPC. Una escritura
+   directa por PostgREST pasa la RLS pero no deja auditoría; la UI usa siempre las
+   RPC. `parts_catalog_created|updated|deleted` son `log_action` genéricos (uno
+   por verbo, no por catálogo; en su propia migración por el `55P04`).
+7. **`enforced_at` dice sólo lo que hoy se hace cumplir** (los `select` de los
+   cinco catálogos para `parts.project.read`). Cada paso siguiente (B3, B6…)
+   suma su tabla al texto en su propia migración.
+8. **El sidebar no enlaza todavía a `/configuracion/flujos` ni a
+   `/configuracion/cotizacion`**: no hay a dónde llevar (la pestaña de repuestos
+   es B2; el cotizador, B9) y esa página sigue siendo sólo de admin/owner. El
+   estado vacío sí manda a `/configuracion/flujos?flujo=repuestos`, pero sólo a
+   quien `getPartsPermissions().canConfigureFlow` deja entrar hoy (admin/owner con
+   `logistics.state_config.write`); a los demás les dice quién lo hace en vez de un 404. B2 cambia esa línea a `flows.parts.write`.
+9. **El cajón móvil trae el enlace «Panel»**; el de logística no (en escritorio
+   vive en la cabecera de la sidebar). No se tocó logística: queda anotado como
+   hallazgo colateral.
+
+**No protegidas por el guardián**: `parts.project.read` y `parts.catalog.write`
+no entran al arreglo de claves protegidas (B2 lo extiende con
+`flows.parts.write`, según §5.4). Si algún día ningún rol las conserva, nadie
+puede volver a otorgarlas (regla de dominancia): vale para toda clave y el
+arreglo deja preparada la extensión; no se amplió acá porque el pedido de B1 no
+lo incluía.
+
+### El `FAIL` de `WEB` de `verify:leaks` y el ruido de `rbac-smoke`: no son de B1, causa sin determinar
+
+`pnpm verify:leaks` da `LEAK|FAIL|WEB|anon pudo leer directo: {catalog_vehicles,
+office_vehicles, vehicles, app_settings, quote_formula_versions}` en la base
+local de hoy. La entrada de A6 (arriba) lo había dado por no reproducible; hoy sí
+reproduce. Bisección hecha con `supabase db reset` real:
+
+| Árbol                                                                        | `verify:leaks`                                        |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `HEAD` limpio `872733e1` (worktree, `git status` vacío, sin tablas `part_*`) | 92 OK · **1 FAIL** (el mismo de `WEB`)                |
+| `HEAD` + B1                                                                  | 100 OK · **1 FAIL** (el mismo; los 8 de `F8` en PASS) |
+
+No hay diferencias en `supabase/`, `scripts/` ni `test/` entre `c74e0ef8` (A7,
+que reportó 93 OK · 0 FAIL) y `HEAD`: el esquema es byte a byte el mismo, así que
+la diferencia es del **entorno**, no del repo. La sonda falla porque `anon`
+tiene hoy `SELECT` de tabla sobre esas cinco (`has_table_privilege` = `t`, ACL
+`anon=arwdm`) y la RLS le devuelve 0 filas sin error; en el entorno de A7 ese
+`SELECT` fallaba por permisos. **Lo mismo mueve `rbac-smoke`**: contra la
+baseline commiteada, `HEAD` limpio da 441 filas de diferencia (`rls_sweep` 392,
+`anon_rpc` 25, `has_permission` 13, `internal_rpc` 11; `baseline-policies.sql`
+idéntico), p. ej. `internal_rpc,authenticated,notify_*` en `granted` donde la
+baseline dice `revoked`. Descartado: la imagen de Postgres (probadas las cuatro que hay en
+esta máquina, `17.6.1.121`, `.143`, `.159` y `.165`: en todas `anon` tiene `SELECT`), y que la causa sea un `pg_default_acl` «manual» que
+`db reset` no podría heredar (hipótesis de A6): el `ALTER DEFAULT PRIVILEGES` de
+`public` viene en el propio dump (`remote_schema.sql:17711+`) y se reaplica igual en
+cada reset. No determinado: qué cambió en la máquina entre A7 y
+hoy (versión de la CLI —hoy `2.117.0`— o de las imágenes de Docker). **No se
+tocó nada de esto en B1**; queda como deuda abierta con la bisección hecha. El
+`FAIL` de `WEB` es, de hecho, un hueco latente real si el entorno de producción se
+parece al de hoy: las tablas viejas conservan `GRANT … TO anon` del dump y sólo
+la RLS las cierra.
+
+**La baseline de `rbac-smoke` se regeneró sin ese ruido**: el smoke se corrió dos
+veces en la misma base (en `HEAD` limpio y con B1) y a la baseline commiteada se
+le aplicó sólo la diferencia entre las dos, fusionada por clave de fila y por
+campo, sin conflictos (`final − commiteada` = 210 líneas = `B1 − HEAD`). Detalle en
+`docs/rbac/README.md`. Cuando el entorno vuelva a coincidir, `--check` debe dar
+sin diferencias; mientras no, da las 441 filas de ruido y ninguna más.
+
+### Sobre la infraestructura local (para quien repita esto)
+
+Correr `pnpm dlx supabase db reset` desde un worktree **sin `supabase/.temp/`**
+(está en `.gitignore`) usa los pines por defecto de la CLI y baja imágenes
+nuevas; con la red de esta máquina (~90 KB/s) eso deja el stack local sin base
+durante un buen rato. `supabase/.temp/` hay que copiarlo al worktree antes de
+resetear. Y `pnpm dlx supabase` sin versión resuelve la última de la CLI
+(`2.119.0` hoy), con imágenes distintas a las de `2.117.0`; hay que fijar
+`supabase@2.117.0` o se vuelve a bajar todo.
+
+**Verificación**: ver el mensaje del commit.

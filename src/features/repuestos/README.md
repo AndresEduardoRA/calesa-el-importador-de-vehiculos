@@ -1,0 +1,144 @@
+# Repuestos
+
+## Propósito
+
+La sección **Repuestos**: el seguimiento de los repuestos que se compran para
+cada vehículo (hoy un Excel). Diseño completo en
+[`docs/repuestos-y-flujos.md`](../../../docs/repuestos-y-flujos.md); este
+README describe **lo que existe** y se va completando paso a paso (§12, bloque B).
+
+**Estado: B1.** Existen la sección (`(repuestos)`, con layout, sidebar y nav
+móvil), los **cinco catálogos propios** y su pantalla (`/repuestos/catalogos`),
+las dos primeras claves de permiso y `/repuestos` con su estado vacío. Todavía
+no hay proyectos, ítems, flujo ni cotizador (B2 en adelante): `/repuestos` es
+una guía de lo que falta dejar listo.
+
+## Acceso: por clave, no por rol
+
+A diferencia de `(logistica)` (que exige admin/owner), **la sección entra por
+`getEffectivePermissions().has('parts.project.read')`**. Un rol aditivo sobre
+asesor que tenga esa clave entra; owner y admin entran porque la migración
+`20261002130000` se la concede (por `roles.key`), no por serlo.
+
+| Clave                 | Qué hace hoy                                                                                                                    |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `parts.project.read`  | Entrar a la sección (`notFound()` en el layout si falta), mostrar el ítem «Repuestos» de la nav principal y leer los catálogos. |
+| `parts.catalog.write` | Crear, renombrar, ordenar, desactivar y borrar valores de los catálogos. Sin ella, `/repuestos/catalogos` es de solo lectura.   |
+
+Sin `parts.project.read`: `notFound()` en **todas** las rutas del group (el
+layout lo hace una vez) y el ítem de la nav principal no aparece (`NAV` lo
+filtra por la misma clave, es el primer ítem que usa `NavItem.permission`). La
+perspectiva simulada se aplica sola: `getEffectivePermissions()` viene
+intersectada con ella. Es fidelidad de UI; el límite real es RLS y las RPC.
+
+## Estructura de carpetas
+
+```
+repuestos/
+├── actions/
+│   └── catalog-actions.ts          # create/update/setActive/swap/delete → RPC *_parts_catalog_* ('use server')
+├── queries/
+│   ├── parts-permissions.ts        # getPartsPermissions (botones) + denyUnlessCanWritePartsCatalog (actions)
+│   └── parts-catalogs.ts           # getPartsCatalogs: los 5 catálogos + referencias por valor (server-only)
+├── lib/
+│   ├── parts-catalogs.ts           # PARTS_CATALOGS: clave, tabla, título y descripción de cada catálogo
+│   ├── parts-catalogs.sql-parity.test.ts  # lista TS = lista cerrada de la base; gates de RPC y RLS
+│   ├── catalog-entries.ts          # splitEntries / swapNeighborId / countLoadedCatalogs (puros, con tests)
+│   └── parts-nav.ts                # PARTS_NAV ('Trabajo', 'Configuración'), isPartsNavActive, visiblePartsNav
+├── types.ts                        # ActionResult, PartsCatalogEntry/Data, PartsPermissions
+└── components/
+    ├── nav/                        # PartsSidebar (escritorio) · PartsMobileNav (cajón < lg) · PartsNavList
+    ├── catalogos/                  # CatalogosScreen (dueña del estado) → CatalogCard → CatalogEntryRow/Form
+    └── pedidos/pedidos-empty-state.tsx  # guía de /repuestos mientras no hay nada cargado
+```
+
+Rutas (en `src/app/(repuestos)/`): `layout.tsx` (el gate), `repuestos/page.tsx`
+y `repuestos/catalogos/page.tsx`.
+
+## Flujo de datos
+
+- `layout.tsx`: `requireProfile()` + `getEffectivePermissions()`; baja los
+  **permisos como strings** a la sidebar y al cajón móvil, y cada lista resuelve
+  sus grupos con `visiblePartsNav(permisos)`. No se pasan los grupos porque
+  llevan el ícono de cada item como componente (`LucideIcon`) y Next no deja
+  cruzar eso de Server a Client Component («Functions cannot be passed directly
+  to Client Components»): lo encontró el e2e, no los tests de unidad. Monta
+  `ProfileProvider` (el historial de «visitado» es por perfil) pero **no** el
+  chrome del panel (`Sidebar`, `TopbarApp`, notificaciones, chat): la sección es
+  su propia área de trabajo, como logística. El enlace de vuelta al panel vive
+  en la sidebar y, en móvil, en el cajón.
+- `/repuestos/catalogos`: `getPartsCatalogs(canWrite)` lee las 5 tablas (RLS:
+  `parts.project.read`) y, solo si puede escribir, las referencias por valor
+  (`get_parts_catalog_reference_counts`). `CatalogosScreen` corre las actions,
+  muestra el error **en la tarjeta del catálogo donde ocurrió** y refresca con
+  `toast` + `router.refresh()`.
+- `/repuestos`: cuenta cuántos catálogos tienen algún valor activo y compone
+  `PedidosEmptyState`, que manda a `/repuestos/catalogos` y a
+  `/configuracion/flujos?flujo=repuestos` a quien puede, y dice quién lo hace a
+  quien no (en vez de un enlace que daría 404).
+
+## Los catálogos (§6.6)
+
+Cinco tablas con la misma forma: `part_conditions` (condición),
+`part_transport_modes` (vía), `part_types` (tipo de pieza, para el tamaño de
+caja), `part_origin_countries` y `part_document_types` (aparte de
+`document_types`, que es el de los vehículos). `id`, `name`, `description`,
+`sort_order`, `is_active` y auditoría.
+
+- **Ninguna migración inserta valores.** Los carga el dueño desde la UI, en
+  cada ambiente.
+- **Nombre único sin distinguir mayúsculas ni espacios** (índice único sobre
+  `lower(btrim(name))`). Vacío o repetido da un mensaje legible desde la RPC,
+  nunca el `23505` crudo — también cuando dos personas crean a la vez.
+- **Desactivar** (`is_active = false`) oculta el valor de los selectores futuros
+  sin borrarlo y sin romper lo que ya lo usa. Es reversible.
+- **Borrar** sigue el patrón de `delete_document_type`: solo si nada lo
+  referencia. La diferencia es que la lista de referencias sale de
+  `pg_constraint` (toda FK de una columna hacia la tabla del catálogo, también
+  las que cuentan filas con borrado suave), así que cuando `part_items` y
+  compañía nazcan, el borrado se frena **solo**. La pantalla esconde «Eliminar»
+  donde la base lo rechazaría y dice cuántas referencias hay.
+- **Seis RPC genéricas** (`create_/update_/set_..._active/swap_.../delete_parts_catalog_entry`
+  y `get_parts_catalog_reference_counts`), parametrizadas por `p_catalog`. La
+  clave se resuelve contra una lista cerrada (`_parts_catalog_meta`) antes de
+  tocar SQL dinámico; `PARTS_CATALOGS` es su espejo y el test de
+  `sql-parity` los compara. Todas piden `parts.catalog.write` y auditan con
+  `parts_catalog_created|updated|deleted` (visibles en `/actividad`).
+- Además de las RPC hay políticas RLS de escritura por `parts.catalog.write`
+  (defensa en profundidad, como `document_types`); una escritura directa pasa
+  la RLS pero no deja auditoría — la UI usa siempre las RPC.
+
+## Dependencias
+
+- **De otras features**: `auth` (`requireProfile`, `getEffectivePermissions`,
+  `ProfileProvider`), `configuracion` solo por enlace (`/configuracion/flujos`).
+  Ninguna importación contra el barrel de otra feature.
+- **Compartido** (`src/components`, `src/lib`): `Drawer`, `Modal`/`useConfirm`,
+  `Field`/`PageHeader`, `navLinkClass`, `ThemeToggle`, `lib/layout/nav.ts` (el
+  ítem «Repuestos» con `permission: 'parts.project.read'`).
+- Nadie depende de `repuestos` todavía.
+
+## Tests
+
+- `lib/parts-catalogs.sql-parity.test.ts`: la lista de catálogos de la base es
+  la de TypeScript; cada RPC pide candados de sesión y luego
+  `parts.catalog.write`, es `SECURITY DEFINER` con `search_path` fijo y no deja
+  llegar `p_catalog` al SQL dinámico sin pasar por la lista cerrada; las
+  políticas leen con `parts.project.read` y escriben con `parts.catalog.write`.
+- `lib/catalog-entries.test.ts`, `lib/parts-nav.test.ts`,
+  `components/catalogos/catalog-card.test.tsx`.
+- E2E (`e2e/repuestos-seccion.spec.ts`): owner, asesor sin la clave y asesor con
+  un rol aditivo que solo tiene `parts.project.read`; el cajón móvil a 390 px.
+
+## Puntos de extensión
+
+- **Un catálogo nuevo**: migración (tabla + RLS + fila en `_parts_catalog_meta`),
+  entrada en `PARTS_CATALOGS` y en `getPartsCatalogs`; el test de paridad
+  avisa si falta alguna.
+- **Más rutas de la sección** (B2 en adelante): una página en
+  `src/app/(repuestos)/` hereda el gate del layout; el ítem de nav va en
+  `PARTS_NAV` (con `permission` si lleva clave propia). Los enlaces a
+  `/configuracion/flujos?flujo=repuestos` y `/configuracion/cotizacion` se suman
+  con `flows.parts.write` (B2) y `parts.quote_config.write` (B9).
+- **`getPartsPermissions().canConfigureFlow`** es un puente: hoy replica el gate
+  por rol de `/configuracion/flujos`; B2 lo cambia a `flows.parts.write`.

@@ -137,6 +137,18 @@ export const MANIFEST_FUNCTIONS = [
   'set_vehicle_transition_roles',
   'enforce_vehicle_state_role_grant_not_system',
   'rbac_delete_role',
+
+  // repuestos/lib/parts-catalogs.sql-parity.test.ts: B1 de
+  // docs/repuestos-y-flujos.md §6.6, §12 — las RPC genéricas de los cinco
+  // catálogos propios de repuestos y su lista cerrada de catálogos.
+  '_parts_catalog_meta',
+  '_parts_catalog_reference_sql',
+  'create_parts_catalog_entry',
+  'update_parts_catalog_entry',
+  'set_parts_catalog_entry_active',
+  'swap_parts_catalog_sort_order',
+  'get_parts_catalog_reference_counts',
+  'delete_parts_catalog_entry',
 ] as const
 
 /**
@@ -198,6 +210,29 @@ export const MANIFEST_POLICIES = [
   // padre VIVO desaparecería para quien pierde el padre.
   'vehicles: leer todos autenticado',
   'quotes: leer',
+
+  // repuestos/lib/parts-catalogs.sql-parity.test.ts (B1): leer con
+  // parts.project.read, escribir con parts.catalog.write (§6.7).
+  'part_conditions: leer',
+  'part_conditions: insertar',
+  'part_conditions: editar',
+  'part_conditions: eliminar',
+  'part_transport_modes: leer',
+  'part_transport_modes: insertar',
+  'part_transport_modes: editar',
+  'part_transport_modes: eliminar',
+  'part_types: leer',
+  'part_types: insertar',
+  'part_types: editar',
+  'part_types: eliminar',
+  'part_origin_countries: leer',
+  'part_origin_countries: insertar',
+  'part_origin_countries: editar',
+  'part_origin_countries: eliminar',
+  'part_document_types: leer',
+  'part_document_types: insertar',
+  'part_document_types: editar',
+  'part_document_types: eliminar',
 ] as const
 
 /**
