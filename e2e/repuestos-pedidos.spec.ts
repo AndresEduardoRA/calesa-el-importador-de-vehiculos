@@ -14,7 +14,6 @@ import {
   type PedidosFixture,
 } from './fixtures/db'
 import { loginAs } from './fixtures/login'
-import { PEDIDOS_COLUMNS } from '../src/features/repuestos/lib/pedidos-columns'
 
 /**
  * Verificación en vivo de B4a (`docs/repuestos-y-flujos.md` §10.2, §12):
@@ -68,10 +67,30 @@ test.describe('la hoja (owner)', () => {
     await page.goto('/repuestos')
     await expect(page.getByRole('heading', { name: 'Pedidos' })).toBeVisible()
 
-    // Mismas columnas en el mismo orden (la primera celda es la del checkbox).
+    // Las columnas del Excel, en el orden real de la hoja (escrito acá a
+    // propósito, no importado: si alguien reordena `PEDIDOS_COLUMNS` el test
+    // tiene que enterarse). La primera celda es la del checkbox. El vehículo, el
+    // cliente y el VIN no son columnas: van en la fila separadora.
     const headers = await page.locator('thead th[scope="col"]').allInnerTexts()
     expect(headers.slice(1).map((h) => h.trim())).toEqual(
-      PEDIDOS_COLUMNS.map((c) => c.label.toUpperCase()),
+      [
+        'Repuesto',
+        'Precio',
+        'Tracking',
+        'Estado',
+        'Fecha pedido',
+        'Taller destino',
+        'Bodega EEUU',
+        'Proveedor',
+        'Vía de transporte',
+        'N° contenedor',
+        'Fecha salida',
+        'Llegada estimada',
+        'Llegada a taller',
+        'Vencimiento AP',
+        'Orden de origen',
+        'Observaciones',
+      ].map((h) => h.toUpperCase()),
     )
 
     // Un bloque por vehículo, con su cliente.

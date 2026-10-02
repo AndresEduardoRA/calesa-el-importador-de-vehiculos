@@ -662,7 +662,9 @@ quien tiene `parts.project.read` la leería directo por la API (es la fuga F6 de
   suave. Es donde aterrizan los ~280 comentarios de celda del Excel, que hoy
   funcionan como bitácora del estado.
 - El drawer del ítem muestra una sola línea de tiempo: transiciones (con su
-  nota) y notas sueltas, por fecha.
+  nota) y notas sueltas, por fecha. Una nota sólo la modifica o la borra su autor
+  (`trg_part_item_notes_author`, B4b) y un repuesto sólo se borra si no tiene
+  historial ni notas (`delete_part_item`, B4b).
 
 ### 6.4 Documentos de ítems
 
@@ -1134,14 +1136,20 @@ movimientos del mismo ítem con el mismo `p_expected_state_id` → el segundo da
 **B4 · Pantallas de trabajo.** `/repuestos` (vista Excel con filtros y mover por
 lote), `/repuestos/proyectos/[id]` con drawer de ítem y línea de tiempo, alta de
 proyecto (inventario o externo), ítem de nav con `permission`.
-_Estado_: **B4a hecho** (`/repuestos` con sus filtros y el movimiento por lote, el alta
-de proyecto, el cierre del lead de B3a y los conteos por fase en
-`/configuracion/flujos`; ver `docs/DECISIONES.md`, B4a); **B4b pendiente**
-(`/repuestos/proyectos/[id]`, el drawer de un repuesto y `returnTo`). El ítem de nav ya
-estaba desde B1.
+_Estado_: **hecho** — B4a (`/repuestos` con sus filtros y el movimiento por lote, el alta
+de proyecto, el cierre del lead de B3a y los conteos por fase en `/configuracion/flujos`) y
+B4b (`/repuestos/proyectos/[id]`: la cabecera, el estado derivado, la hoja editable como el
+Excel, el drawer con su línea de tiempo y `returnTo`; `delete_part_item` y la autoría de las
+notas, migración `20261002260000`); ver `docs/DECISIONES.md`, B4a y B4b. B4b corrigió el orden
+de las columnas de B4a por el real de la hoja y sacó de ellas el tipo, la condición, la
+cantidad, el transportista, la naviera, los puertos y el país de origen (viven en el drawer).
+El ítem de nav ya estaba desde B1.
 _Terminado_: filtrar por cliente y por VIN sobrevive a recargar y a compartir el
 enlace (B4a); volver desde el drawer y desde la ficha respeta `returnTo` (B4b); la
-perspectiva simulada de asesor no ve el ítem de nav (B4a).
+perspectiva simulada de asesor no ve el ítem de nav (B4a). B4b además: un proyecto con
+tres repuestos se carga sólo con el teclado; mover uno bloqueado por un requisito muestra el
+motivo; una nota se carga con fecha propia; sin `parts.project.write` todo es de sólo lectura
+y sin `parts.item.advance` no se mueve.
 
 **B5 · Llegada del vehículo.** Marca en `vehicle_states` + inspector,
 `part_projects_vehicle_status`, política aditiva de lectura de

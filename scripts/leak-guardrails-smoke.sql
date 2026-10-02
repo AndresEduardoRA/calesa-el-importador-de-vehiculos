@@ -2084,7 +2084,9 @@ declare
     'part_projects', 'part_items', 'part_item_state_history', 'part_item_notes'];
   v_funcs   constant text[] := array[
     'delete_part_project', 'parts_contact_options', 'parts_contact_names',
-    'enforce_part_project_vehicle_unique'];
+    'enforce_part_project_vehicle_unique',
+    -- B4b: la única puerta para borrar un repuesto y la guarda de autoría de notas.
+    'delete_part_item', 'enforce_part_item_note_author'];
   v_bad     text;
   v_t       text;
   v_stmt    text;
@@ -2135,7 +2137,7 @@ begin
      and p.proname = any(v_funcs)
      and has_function_privilege('anon', p.oid, 'EXECUTE');
   if v_bad is null then
-    raise notice 'LEAK|PASS|F11|anon no tiene EXECUTE sobre las tres RPC de proyectos de repuestos ni sobre su guarda';
+    raise notice 'LEAK|PASS|F11|anon no tiene EXECUTE sobre las RPC de proyectos y repuestos (borrar, contactos) ni sobre sus guardas';
   else
     raise notice 'LEAK|FAIL|F11|anon tiene EXECUTE sobre: %', v_bad;
   end if;
@@ -2143,10 +2145,10 @@ begin
   select string_agg(p.proname, ', ' order by p.proname) into v_bad
     from pg_proc p
    where p.pronamespace = 'public'::regnamespace
-     and p.proname = 'enforce_part_project_vehicle_unique'
+     and p.proname in ('enforce_part_project_vehicle_unique', 'enforce_part_item_note_author')
      and has_function_privilege('authenticated', p.oid, 'EXECUTE');
   if v_bad is null then
-    raise notice 'LEAK|PASS|F11|authenticated no puede ejecutar la guarda interna de proyectos de repuestos';
+    raise notice 'LEAK|PASS|F11|authenticated no puede ejecutar las guardas internas de proyectos y notas de repuestos';
   else
     raise notice 'LEAK|FAIL|F11|authenticated tiene EXECUTE sobre la guarda interna: %', v_bad;
   end if;
@@ -2224,6 +2226,7 @@ begin
   v_bad := null;
   foreach v_stmt in array array[
     format('select public.delete_part_project(%L::uuid)', v_project),
+    format('select public.delete_part_item(%L::uuid)', v_item),
     'select public.parts_contact_options(''naviera'')',
     'select * from public.parts_contact_names(array[''00000000-0000-0000-0000-00000000ffff''::uuid])'
   ] loop
@@ -2235,7 +2238,7 @@ begin
     end;
   end loop;
   if v_bad is null then
-    raise notice 'LEAK|PASS|F11|un asesor sin las claves recibe 42501 de delete_part_project y de las dos RPC de contactos';
+    raise notice 'LEAK|PASS|F11|un asesor sin las claves recibe 42501 de delete_part_project, de delete_part_item y de las dos RPC de contactos';
   else
     raise notice 'LEAK|FAIL|F11|un asesor sin las claves ejecutó: %', v_bad;
   end if;

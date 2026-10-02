@@ -8502,6 +8502,7 @@ export type Database = {
       }
       delete_document_type: { Args: { p_id: string }; Returns: undefined }
       delete_event: { Args: { p_event_id: string }; Returns: undefined }
+      delete_part_item: { Args: { p_id: string }; Returns: undefined }
       delete_part_project: { Args: { p_id: string }; Returns: undefined }
       delete_part_state: { Args: { p_id: string }; Returns: undefined }
       delete_parts_catalog_entry: {
@@ -9452,6 +9453,7 @@ export type Database = {
         | 'parts_catalog_deleted'
         | 'part_project_deleted'
         | 'part_item_state_changed'
+        | 'part_item_deleted'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -9719,6 +9721,7 @@ export const Constants = {
         'parts_catalog_deleted',
         'part_project_deleted',
         'part_item_state_changed',
+        'part_item_deleted',
       ],
       notification_type: [
         'auction_ended',

@@ -1,6 +1,8 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
+import { useCurrentReturnTo } from '@/hooks/use-return-to'
+import { withReturnTo } from '@/lib/return-to'
 import { PEDIDOS_COLUMNS } from '../../lib/pedidos-columns'
 import { isSheetNavKey, nextRowIndex } from '../../lib/sheet-keys'
 import type { PedidoGroup } from '../../types'
@@ -33,7 +35,7 @@ const HEAD_CELL =
  *
  * **Scroll**: la tabla se desplaza DENTRO de su contenedor (`overflow-x-auto`),
  * nunca la página; el contenedor es `min-w-0` hasta la raíz para que el ancho de
- * las 24 columnas no ensanche el layout.
+ * las columnas no ensanche el layout.
  */
 export function PedidosSheet({
   groups,
@@ -51,6 +53,9 @@ export function PedidosSheet({
   onClearSelection: () => void
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
+  // La URL de esta pantalla (filtros, página), para volver tal cual desde el
+  // detalle del proyecto.
+  const returnTo = useCurrentReturnTo()
   const [activeId, setActiveId] = useState<string | null>(null)
 
   const itemIds = useMemo(
@@ -152,6 +157,10 @@ export function PedidosSheet({
                 group={group}
                 columnCount={columnCount}
                 selectable={selectable}
+                projectHref={withReturnTo(
+                  `/repuestos/proyectos/${group.projectId}`,
+                  returnTo,
+                )}
                 selectedCount={
                   group.items.filter((i) => selected.has(i.id)).length
                 }
@@ -207,7 +216,14 @@ export function PedidosSheet({
                             : ''
                         }`}
                       >
-                        <PedidoCell column={col} item={item} />
+                        <PedidoCell
+                          column={col}
+                          item={item}
+                          openHref={withReturnTo(
+                            `/repuestos/proyectos/${group.projectId}?item=${item.id}`,
+                            returnTo,
+                          )}
+                        />
                       </td>
                     ))}
                   </tr>

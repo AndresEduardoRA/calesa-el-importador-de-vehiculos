@@ -813,7 +813,7 @@ export function partItemStateName(itemId: string): string {
  * que hace «otra persona» entre que alguien carga la hoja y aprieta Mover.
  */
 export function moveItemAsOwner(
-  fixture: PedidosFixture,
+  fixture: { ownerId: string },
   itemId: string,
   toStateId: string,
 ): void {
@@ -953,4 +953,374 @@ export function partProjectByClient(clientName: string): {
     phone: phone || null,
     leadId: leadId || null,
   }
+}
+
+// ── B4b: el detalle de un proyecto (`/repuestos/proyectos/[id]`) ─────────────
+
+export interface ProyectoFixture {
+  ownerId: string
+  states: { init: string; dest: string; other: string; final: string }
+  names: { init: string; dest: string; other: string; final: string }
+  /** Un proyecto con tres repuestos, uno vacío, uno vinculado y uno con el vehículo en la papelera. */
+  projects: { main: string; empty: string; linked: string; trashed: string }
+  clients: { main: string; empty: string; linked: string; trashed: string }
+  labels: { main: string; empty: string; linked: string; trashed: string }
+  vehicles: { live: string; trashed: string }
+  vehicleNames: { live: string; trashed: string }
+  lots: { live: string }
+  items: {
+    /** main · fase inicial, con tracking. */
+    faro: string
+    /** main · fase inicial, SIN tracking (el destino lo exige). */
+    parachoques: string
+    /** main · en una fase FINAL. */
+    espejo: string
+    /** linked · en una fase final (el único: el proyecto queda «Completo»). */
+    capo: string
+    /** trashed · fase inicial. */
+    puerta: string
+  }
+  /** Una vía y una empresa compartida para probar los selectores. */
+  catalog: { modeName: string; companyName: string }
+}
+
+/** Todo lo que un run anterior pudo dejar con el prefijo de B4b, por si se cortó. */
+export function cleanupProyectoByPrefix(): void {
+  psql(`
+    delete from audit_logs where action in ('part_item_state_changed', 'part_item_deleted')
+      and (target_id in
+        (select i.id from part_items i join part_projects p on p.id = i.project_id
+          where p.client_name like 'E2E B4b%')
+       or old_data->>'description' like 'E2E B4b%');
+    delete from part_items where project_id in
+      (select id from part_projects where client_name like 'E2E B4b%');
+    delete from part_projects where client_name like 'E2E B4b%';
+    delete from part_states where name like 'E2E B4b%';
+    delete from vehicles where lot like 'E2E-B4B-%';
+    delete from part_transport_modes where name like 'E2E B4b%';
+    delete from contact_companies where name like 'E2E B4b%';
+  `)
+}
+
+export function createProyectoFixture(): ProyectoFixture {
+  cleanupProyectoByPrefix()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const names = {
+    init: `E2E B4b inicial ${ts}`,
+    dest: `E2E B4b destino ${ts}`,
+    other: `E2E B4b otro ${ts}`,
+    final: `E2E B4b final ${ts}`,
+  }
+  const init = psql(`
+    insert into part_states (name, sort_order, is_initial, color, created_by)
+    values ('${names.init}', 9940, true, '#2563eb', '${ownerId}') returning id`)
+  const dest = psql(`
+    insert into part_states (name, sort_order, color, created_by)
+    values ('${names.dest}', 9941, '#d97706', '${ownerId}') returning id`)
+  const other = psql(`
+    insert into part_states (name, sort_order, color, created_by)
+    values ('${names.other}', 9942, '#7c3aed', '${ownerId}') returning id`)
+  const final = psql(`
+    insert into part_states (name, sort_order, is_final, color, created_by)
+    values ('${names.final}', 9943, true, '#16a34a', '${ownerId}') returning id`)
+  psql(`
+    insert into part_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${init}', '${dest}', '${ownerId}'), ('${init}', '${other}', '${ownerId}'),
+           ('${init}', '${final}', '${ownerId}'), ('${dest}', '${final}', '${ownerId}')`)
+  // El destino pide el tracking: el repuesto sin él no se mueve.
+  psql(`
+    insert into part_state_requirements (state_id, kind, field_key, is_blocking, created_by)
+    values ('${dest}', 'field', 'item.tracking_number', true, '${ownerId}')`)
+
+  const catalog = {
+    modeName: `E2E B4b Aéreo ${ts}`,
+    companyName: `E2E B4b Proveedor ${ts}`,
+  }
+  psql(`
+    insert into part_transport_modes (name, created_by) values ('${catalog.modeName}', '${ownerId}');
+    insert into contact_companies (name, visibility, owner_id)
+    values ('${catalog.companyName}', 'shared', '${ownerId}');`)
+
+  const stateForVehicle = psql(
+    `select id from vehicle_states where is_initial limit 1`,
+  )
+  const vehicleNames = {
+    live: `E2E B4b Vehículo vivo ${ts}`,
+    trashed: `E2E B4b Vehículo en papelera ${ts}`,
+  }
+  const lots = { live: `E2E-B4B-L-${ts}` }
+  const liveVehicle = psql(`
+    insert into vehicles (lot, name, vin, current_state_id, created_by)
+    values ('${lots.live}', '${vehicleNames.live}', 'E2EB4BVIN00000002', '${stateForVehicle}', '${ownerId}')
+    returning id`)
+  const trashedVehicle = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('E2E-B4B-T-${ts}', '${vehicleNames.trashed}', '${stateForVehicle}', '${ownerId}')
+    returning id`)
+
+  const clients = {
+    main: 'E2E B4b Cliente Alfa',
+    empty: 'E2E B4b Cliente Vacío',
+    linked: 'E2E B4b Cliente Beta',
+    trashed: 'E2E B4b Cliente Gamma',
+  }
+  const labels = {
+    main: `E2E B4b Externo Alfa ${ts}`,
+    empty: `E2E B4b Externo Vacío ${ts}`,
+    linked: `E2E B4b foto vieja del vinculado ${ts}`,
+    trashed: `E2E B4b foto de la papelera ${ts}`,
+  }
+  const main = psql(`
+    insert into part_projects (vehicle_label, vin, client_name, client_phone, created_by)
+    values ('${labels.main}', 'E2EB4BVIN00000001', '${clients.main}', '+591 700 11111', '${ownerId}') returning id`)
+  const empty = psql(`
+    insert into part_projects (vehicle_label, client_name, created_by)
+    values ('${labels.empty}', '${clients.empty}', '${ownerId}') returning id`)
+  const linked = psql(`
+    insert into part_projects (vehicle_id, vehicle_label, vin, client_name, created_by)
+    values ('${liveVehicle}', '${labels.linked}', 'E2EB4BVINVIEJO', '${clients.linked}', '${ownerId}') returning id`)
+  const trashed = psql(`
+    insert into part_projects (vehicle_id, vehicle_label, vin, client_name, created_by)
+    values ('${trashedVehicle}', '${labels.trashed}', 'E2EB4BVIN00000003', '${clients.trashed}', '${ownerId}') returning id`)
+  psql(`
+    begin;
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${ownerId}', 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select public.trash_vehicles(
+      jsonb_build_array(jsonb_build_object('origin', 'usa', 'id', '${trashedVehicle}')),
+      'single', 'E2E B4b', true, null);
+    commit;
+  `)
+
+  const item = (
+    project: string,
+    description: string,
+    state: string,
+    tracking: string | null = null,
+  ) =>
+    psql(`
+      insert into part_items (project_id, description, current_state_id, tracking_number, created_by)
+      values ('${project}', '${description}', '${state}',
+              ${tracking ? `'${tracking}'` : 'null'}, '${ownerId}')
+      returning id`)
+  const items = {
+    faro: item(main, 'E2E B4b Faro delantero', init, 'TRK-B4B-1'),
+    parachoques: item(main, 'E2E B4b Parachoques', init),
+    espejo: item(main, 'E2E B4b Espejo', final),
+    capo: item(linked, 'E2E B4b Capó', final),
+    puerta: item(trashed, 'E2E B4b Puerta', init),
+  }
+
+  return {
+    ownerId,
+    states: { init, dest, other, final },
+    names,
+    projects: { main, empty, linked, trashed },
+    clients,
+    labels,
+    vehicles: { live: liveVehicle, trashed: trashedVehicle },
+    vehicleNames,
+    lots,
+    items,
+    catalog,
+  }
+}
+
+export function cleanupProyectoFixture(): void {
+  cleanupProyectoByPrefix()
+}
+
+export interface PartItemRowFacts {
+  id: string
+  description: string
+  price: string | null
+  tracking: string | null
+  eta: string | null
+  quantity: number
+  stateName: string
+  mode: string | null
+  supplier: string | null
+}
+
+/** Los repuestos de un proyecto, tal como están en la base (en orden de alta). */
+export function partItemsOfProject(projectId: string): PartItemRowFacts[] {
+  const out = psql(`
+    select i.id || '|' || i.description || '|' || coalesce(i.price::text, '') || '|' ||
+           coalesce(i.tracking_number, '') || '|' || coalesce(i.eta::text, '') || '|' ||
+           i.quantity || '|' || s.name || '|' || coalesce(m.name, '') || '|' || coalesce(c.name, '')
+      from part_items i
+      join part_states s on s.id = i.current_state_id
+      left join part_transport_modes m on m.id = i.transport_mode_id
+      left join contact_companies c on c.id = i.supplier_company_id
+     where i.project_id = '${projectId}'
+     order by i.created_at, i.id`)
+  if (!out) {
+    return []
+  }
+  return out.split('\n').map((line) => {
+    const [
+      id = '',
+      description = '',
+      price = '',
+      tracking = '',
+      eta = '',
+      quantity = '1',
+      stateName = '',
+      mode = '',
+      supplier = '',
+    ] = line.split('|')
+    return {
+      id,
+      description,
+      price: price || null,
+      tracking: tracking || null,
+      eta: eta || null,
+      quantity: Number(quantity),
+      stateName,
+      mode: mode || null,
+      supplier: supplier || null,
+    }
+  })
+}
+
+export function partItemExists(itemId: string): boolean {
+  return (
+    Number(psql(`select count(*) from part_items where id = '${itemId}'`)) === 1
+  )
+}
+
+export function setItemTracking(itemId: string, tracking: string): void {
+  psql(
+    `update part_items set tracking_number = '${tracking}' where id = '${itemId}'`,
+  )
+}
+
+/** Las notas de un repuesto: `[texto, fecha, borrada]`, en orden de fecha. */
+export function partNotes(itemId: string): [string, string, boolean][] {
+  const out = psql(`
+    select body || '|' || happened_on || '|' || (deleted_at is not null)
+      from part_item_notes where item_id = '${itemId}' order by happened_on, created_at`)
+  return out
+    ? out.split('\n').map((l) => {
+        const [body = '', date = '', deleted = ''] = l.split('|')
+        return [body, date, deleted === 'true'] as [string, string, boolean]
+      })
+    : []
+}
+
+/** Una nota escrita por otra persona (por la API, como esa persona). */
+export function addNoteAs(
+  userId: string,
+  itemId: string,
+  body: string,
+): string {
+  const out = psql(`
+    begin;
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${userId}', 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    with n as (
+      insert into public.part_item_notes (item_id, body, created_by)
+      values ('${itemId}', '${body}', '${userId}') returning id)
+    select 'NOTE:' || id from n;
+    commit;`)
+  const m = out.match(/NOTE:([0-9a-f-]{36})/)
+  if (!m) {
+    throw new Error(`No se pudo crear la nota ajena: ${out}`)
+  }
+  return m[1] as string
+}
+
+/**
+ * Lo que dice la base cuando alguien intenta borrar (suavemente) una nota por la
+ * API: `null` si pudo, o `[sqlstate, mensaje]`. Una sesión real, deshecha.
+ */
+export function tryDeleteNoteAs(
+  userId: string,
+  noteId: string,
+): { code: string; message: string } | null {
+  try {
+    psql(
+      `begin;
+       select set_config('request.jwt.claims',
+         json_build_object('sub', '${userId}', 'role', 'authenticated')::text, true);
+       set local role authenticated;
+       \\set VERBOSITY verbose
+       update public.part_item_notes set deleted_at = now(), deleted_by = '${userId}'
+        where id = '${noteId}';
+       rollback;`,
+    )
+    return null
+  } catch (e) {
+    const text = String((e as { stderr?: string }).stderr ?? e)
+    const m = text.match(/ERROR:\s+(\w{5}):\s+(.+)/)
+    return m
+      ? { code: m[1] as string, message: (m[2] as string).trim() }
+      : { code: '', message: text }
+  }
+}
+
+export function partProjectClosedAt(projectId: string): string | null {
+  return (
+    psql(
+      `select coalesce(closed_at::text, '') from part_projects where id = '${projectId}'`,
+    ) || null
+  )
+}
+
+export function partProjectPhoto(projectId: string): {
+  label: string
+  vin: string | null
+} {
+  const [label = '', vin = ''] = psql(
+    `select vehicle_label || '|' || coalesce(vin, '') from part_projects where id = '${projectId}'`,
+  ).split('|')
+  return { label, vin: vin || null }
+}
+
+/** Le cambia el nombre al vehículo vivo: la foto del proyecto queda vieja. */
+export function renameVehicle(vehicleId: string, name: string): void {
+  psql(`update vehicles set name = '${name}' where id = '${vehicleId}'`)
+}
+
+/** Una segunda fase inicial (el alta pide elegir cuál). */
+export function addSecondInitialState(fixture: ProyectoFixture): string {
+  const name = `E2E B4b inicial B ${Date.now()}`
+  psql(`
+    insert into part_states (name, sort_order, is_initial, created_by)
+    values ('${name}', 9939, true, '${fixture.ownerId}')`)
+  return name
+}
+
+export function partItemHistoryCount(itemId: string): number {
+  return Number(
+    psql(
+      `select count(*) from part_item_state_history where item_id = '${itemId}'`,
+    ),
+  )
+}
+
+/** Otra persona (el admin del seed), para las notas y los movimientos «de otro». */
+export function adminUserId(): string {
+  return psql(`select id from profiles where email = 'admin@importadora.bo'`)
+}
+
+/** Vincula (o desvincula, con `null`) un lead a un proyecto, sin pasar por la app. */
+export function setProjectLead(projectId: string, leadId: string | null): void {
+  psql(
+    `update part_projects set lead_id = ${leadId ? `'${leadId}'` : 'null'} where id = '${projectId}'`,
+  )
+}
+
+export function deleteLeadsByPrefix(prefix: string): void {
+  psql(`delete from leads where full_name like '${prefix}%'`)
+}
+
+/** Borra un repuesto por debajo de la app: lo que hace «otra persona» mientras se edita su fila. */
+export function deletePartItemBehindTheApp(itemId: string): void {
+  psql(`delete from part_items where id = '${itemId}'`)
 }

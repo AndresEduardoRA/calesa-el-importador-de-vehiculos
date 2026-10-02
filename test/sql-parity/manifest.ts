@@ -206,6 +206,13 @@ export const MANIFEST_FUNCTIONS = [
   // agregados; gate: flows.parts.write o parts.project.read).
   'enforce_part_project_lead_visible',
   'part_flow_counts',
+
+  // repuestos/lib/part-item-crud.sql-parity.test.ts: B4b de
+  // docs/repuestos-y-flujos.md §6.2, §6.3, §12. La única puerta para borrar un
+  // repuesto (sólo sin historial) y la guarda que deja a una nota en manos de
+  // quien la escribió (SECURITY INVOKER: usa la identidad de quien llama).
+  'delete_part_item',
+  'enforce_part_item_note_author',
 ] as const
 
 /**
@@ -663,6 +670,9 @@ export const MANIFEST_TRIGGERS = [
   // repuestos/lib/part-lead-link.sql-parity.test.ts (B4a): el lead vinculado
   // tiene que ser visible para quien escribe.
   'trg_part_projects_lead_visible',
+  // repuestos/lib/part-item-crud.sql-parity.test.ts (B4b): una nota la modifica
+  // o la borra sólo quien la escribió.
+  'trg_part_item_notes_author',
 ] as const
 
 /**

@@ -1,0 +1,95 @@
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
+import { ProjectHeader } from '@/features/repuestos/components/proyecto/project-header'
+import { ProjectStatusPanel } from '@/features/repuestos/components/proyecto/project-status-panel'
+import { ProjectWorkspace } from '@/features/repuestos/components/proyecto/project-workspace'
+import { deriveProjectStatus } from '@/features/repuestos/lib/project-status'
+import { getItemTimeline } from '@/features/repuestos/queries/item-timeline'
+import { getPartsPermissions } from '@/features/repuestos/queries/parts-permissions'
+import { getProjectDetail } from '@/features/repuestos/queries/project-detail'
+
+export const dynamic = 'force-dynamic'
+
+function first(value: string | string[] | undefined): string | null {
+  return typeof value === 'string' ? value : null
+}
+
+/**
+ * El detalle de un proyecto de repuestos: la cabecera (vehículo y cliente), su
+ * estado derivado, la hoja editable de sus repuestos y el drawer de un repuesto
+ * (`?item=`). El gate de entrada es el del layout (`parts.project.read`); acá no
+ * se repite, y un proyecto que no existe o que no se ve es un 404.
+ *
+ * **`?returnTo=`** (`@/lib/return-to`): de dónde se llegó, con sus filtros. «Volver»
+ * lleva ahí, y sin él a `/repuestos`. Es un `Link` y no `router.back()`: el
+ * historial puede tener pasos intermedios (el drawer abre y cierra entradas).
+ */
+export default async function ProyectoPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const { id } = await params
+  const sp = await searchParams
+
+  const [detail, permissions] = await Promise.all([
+    getProjectDetail(id),
+    getPartsPermissions(),
+  ])
+  if (!detail) {
+    notFound()
+  }
+
+  const returnTo = sanitizeReturnTo(first(sp[RETURN_TO_PARAM]))
+  const itemParam = first(sp['item'])
+  const openItem = itemParam
+    ? detail.items.find((i) => i.id === itemParam)
+    : undefined
+  const timeline = openItem ? await getItemTimeline(openItem) : null
+
+  const status = deriveProjectStatus({
+    items: detail.items,
+    phases: detail.states,
+    closedAt: detail.closedAt,
+  })
+
+  return (
+    <div className="min-w-0 space-y-6">
+      <Link
+        href={returnTo ?? '/repuestos'}
+        className="relative inline-flex items-center gap-1.5 text-sm text-(--color-ink-soft) after:absolute after:-inset-4 after:content-[''] hover:text-(--color-copper)"
+      >
+        <span aria-hidden>←</span> {returnTo ? 'Volver' : 'Pedidos'}
+      </Link>
+
+      <ProjectHeader detail={detail} canEdit={permissions.canWriteProject} />
+
+      <ProjectStatusPanel status={status} />
+
+      {detail.itemsTruncated && (
+        <p
+          role="status"
+          className="m-0 rounded-lg border border-(--color-line) bg-(--color-paper-soft) px-3 py-2 text-[12.5px] text-(--color-ink-soft)"
+        >
+          Este proyecto tiene más repuestos de los que se pueden mostrar de una
+          vez.
+        </p>
+      )}
+
+      <ProjectWorkspace
+        projectId={detail.id}
+        items={detail.items}
+        states={detail.states}
+        transitions={detail.transitions}
+        options={detail.options}
+        canEdit={permissions.canWriteProject}
+        canAdvance={permissions.canAdvanceItems}
+        timeline={timeline}
+        returnHref={returnTo}
+      />
+    </div>
+  )
+}

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import Link from 'next/link'
 import { Phone, User } from 'lucide-react'
 import type { PedidoGroup } from '../../types'
 
@@ -9,7 +10,7 @@ import type { PedidoGroup } from '../../types'
  * su VIN), el cliente y cuántos repuestos trae. Es lo único que muestra el
  * vehículo: el proyecto no repite esos datos en cada fila.
  *
- * El contenido va en un bloque `sticky left-0`: al desplazar la hoja de lado, el
+ * El nombre del vehículo abre el detalle del proyecto. El contenido va en un bloque `sticky left-0`: al desplazar la hoja de lado, el
  * encabezado del vehículo se queda a la vista en vez de irse con las columnas.
  *
  * Un vehículo vinculado que ya no se puede leer (papelera, o sin acceso) se
@@ -21,9 +22,12 @@ export function PedidoGroupHeader({
   columnCount,
   selectable,
   selectedCount,
+  projectHref,
   onToggle,
 }: {
   group: PedidoGroup
+  /** El detalle del proyecto, con el `returnTo` de esta pantalla. */
+  projectHref: string
   /** Cantidad de columnas de la hoja (para el `colSpan`). */
   columnCount: number
   selectable: boolean
@@ -61,9 +65,12 @@ export function PedidoGroupHeader({
             />
           )}
 
-          <span className="text-[13px] font-semibold text-(--color-ink)">
+          <Link
+            href={projectHref}
+            className="text-[13px] font-semibold text-(--color-ink) underline-offset-2 hover:text-(--color-copper) hover:underline"
+          >
             {vehicle.label}
-          </span>
+          </Link>
           {vehicle.lot && (
             <span className="tabular text-[11.5px] text-(--color-ink-faint)">
               Lote {vehicle.lot}
@@ -72,6 +79,14 @@ export function PedidoGroupHeader({
           {vehicle.vin && (
             <span className="font-mono text-[11.5px] text-(--color-ink-soft)">
               {vehicle.vin}
+            </span>
+          )}
+          {group.closed && (
+            <span
+              className="badge"
+              title="El proyecto está archivado: sigue en la hoja"
+            >
+              Cerrado
             </span>
           )}
           {vehicle.mode === 'unavailable' && (

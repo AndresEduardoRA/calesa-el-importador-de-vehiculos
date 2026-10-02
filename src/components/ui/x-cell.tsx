@@ -61,6 +61,30 @@ export interface XCellProps {
    * editando; sin él no hay ⚙. La celda no sabe qué abre ni quién puede verlo.
    */
   settingsSlot?: ReactNode
+  /**
+   * Para una hoja densa en vez de un formulario: la celda baja de `h-11` a `h-8`
+   * y la letra de `text-base` a `text-[13px]`. No cambia nada más.
+   */
+  compact?: boolean
+  /**
+   * El valor no está cargado (la columna admite «sin valor»): se dibuja `—` en
+   * vez de `0`, y al editar el borrador arranca vacío. Con `onClear`, confirmar
+   * un borrador vacío llama a `onClear` en lugar de guardar un 0.
+   */
+  empty?: boolean
+  onClear?: () => void
+  /**
+   * Cómo se escribe el valor principal en vista (por ejemplo, con separador de
+   * miles de la región o sin símbolo de moneda). Sustituye a `format`/`decimals`
+   * sólo en el texto mostrado; la edición sigue siendo un `type=number`.
+   */
+  formatDisplay?: (n: number) => string
+  /**
+   * Una cifra, un punto o un signo tecleados con la celda enfocada (sin editar)
+   * abren el editor con ese carácter, como una hoja de cálculo. Sin esto sólo se
+   * edita con clic, Enter o F2.
+   */
+  typeToEdit?: boolean
 }
 
 function formatValue(
@@ -100,6 +124,11 @@ export function XCell({
   live = false,
   decimals = 0,
   settingsSlot,
+  compact = false,
+  empty = false,
+  onClear,
+  formatDisplay,
+  typeToEdit = false,
 }: XCellProps) {
   const [mode, setMode] = useState<XMode>('view')
   const [draft, setDraft] = useState<string | null>(null)
@@ -140,16 +169,22 @@ export function XCell({
     return format === 'pct' ? value * 100 : value
   }
 
-  function enterEdit(m: XMode) {
-    setDraft(String(valueForMode(m) || ''))
+  function enterEdit(m: XMode, seed?: string) {
+    setDraft(
+      seed ?? (empty && m === 'edit' ? '' : String(valueForMode(m) || '')),
+    )
     setMode(m)
   }
 
   function confirmEdit() {
     if (draft !== null) {
-      // Límite de 3 decimales en todas las celdas.
-      const n = Math.round((Number(draft) || 0) * 1000) / 1000
-      commit(n)
+      if (draft.trim() === '' && onClear && mode === 'edit') {
+        onClear()
+      } else {
+        // Límite de 3 decimales en todas las celdas.
+        const n = Math.round((Number(draft) || 0) * 1000) / 1000
+        commit(n)
+      }
     }
     setDraft(null)
     setMode('view')
@@ -164,7 +199,8 @@ export function XCell({
     <div
       title={disabled ? disabledReason : undefined}
       className={cn(
-        'group relative flex h-11 w-full items-center rounded-md border transition-colors',
+        'group relative flex w-full items-center rounded-md border transition-colors',
+        compact ? 'h-8' : 'h-11',
         color === 'yellow'
           ? 'border-amber-300/70 bg-amber-50 hover:bg-amber-100 dark:border-amber-700/50 dark:bg-amber-900/25 dark:hover:bg-amber-900/35'
           : color === 'green'
@@ -206,7 +242,10 @@ export function XCell({
           autoFocus
           type="number"
           aria-label={label}
-          className="h-full w-full rounded-md bg-transparent px-3 text-right font-mono text-base font-semibold tabular-nums outline-none"
+          className={cn(
+            'h-full w-full rounded-md bg-transparent px-3 text-right font-mono font-semibold tabular-nums outline-none',
+            compact ? 'text-[13px]' : 'text-base',
+          )}
           value={draft ?? ''}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={confirmEdit}
@@ -237,12 +276,31 @@ export function XCell({
                 : (e) => {
                     if (e.key === 'F2') {
                       enterEdit('edit')
+                    } else if (
+                      typeToEdit &&
+                      /^[0-9.,-]$/.test(e.key) &&
+                      !e.ctrlKey &&
+                      !e.metaKey &&
+                      !e.altKey
+                    ) {
+                      e.preventDefault()
+                      enterEdit('edit', e.key === ',' ? '.' : e.key)
                     }
                   }
             }
           >
-            <span className="font-mono text-base font-semibold tabular-nums">
-              {formatValue(value, format, live, decimals)}
+            <span
+              className={cn(
+                'font-mono font-semibold tabular-nums',
+                compact ? 'text-[13px]' : 'text-base',
+                empty && 'font-normal text-(--color-ink-faint)',
+              )}
+            >
+              {empty
+                ? '—'
+                : formatDisplay
+                  ? formatDisplay(value)
+                  : formatValue(value, format, live, decimals)}
             </span>
           </button>
 

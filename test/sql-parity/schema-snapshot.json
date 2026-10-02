@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:99ac3ba9283ff3325555001aa61c8dfec80325c12c860667af0e95c8aec9d8b3",
+  "migrationsDigest": "sha256:8a7c99444a52148f7899fa7642628ec697fcdd17f86687b55333676658421dfb",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -95,7 +95,9 @@
     "20261002210000_part_item_state_change.sql",
     "20261002220000_conflict_sqlstate_pt409.sql",
     "20261002230000_part_project_lead_visible.sql",
-    "20261002240000_part_flow_counts.sql"
+    "20261002240000_part_flow_counts.sql",
+    "20261002250000_part_item_deleted_log_action.sql",
+    "20261002260000_part_item_delete_note_author.sql"
   ],
   "functions": {
     "_part_item_field_is_set": {
@@ -266,6 +268,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "delete_part_item": {
+      "src": "\ndeclare\n  v_old      record;\n  v_moves    integer;\n  v_notes    integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.write') then\n    raise exception 'No tenés permiso para editar repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de contar (serializa con change_part_item_state).\n  select * into v_old from public.part_items where id = p_id for update;\n  if not found then\n    raise exception 'El repuesto % no existe: puede que ya lo hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  select count(*) into v_moves\n    from public.part_item_state_history where item_id = p_id;\n  -- Todas las notas, también las borradas: retirar una nota es un hecho.\n  select count(*) into v_notes\n    from public.part_item_notes where item_id = p_id;\n\n  if v_moves > 0 or v_notes > 0 then\n    raise exception 'No se puede borrar el repuesto «%»: ya tiene historial (% movimiento(s) de fase, % nota(s)). Movelo a una fase final para sacarlo del camino.',\n      v_old.description, v_moves, v_notes using errcode = '23514';\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('part_item_deleted', auth.uid(), 'part_items', p_id,\n     jsonb_build_object(\n       'description', v_old.description,\n       'project_id', v_old.project_id,\n       'current_state_id', v_old.current_state_id,\n       'quantity', v_old.quantity,\n       'price', v_old.price,\n       'created_by', v_old.created_by));\n\n  begin\n    delete from public.part_items where id = p_id;\n  exception when foreign_key_violation then\n    -- Documentos, compras o cotizaciones (B6, B7, B10): las FK de esos hijos lo\n    -- frenan sin que esta función los conozca.\n    raise exception 'No se puede borrar el repuesto «%»: todavía tiene datos que dependen de él.',\n      v_old.description using errcode = '23514';\n  end;\nend;\n",
+      "args": "p_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "delete_part_project": {
       "src": "\ndeclare\n  v_old        record;\n  v_item_count integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.write') then\n    raise exception 'No tenés permiso para editar proyectos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de contar: dos borrados simultáneos se serializan y un\n  -- repuesto que entra mientras tanto no se cuela entre el conteo y el delete.\n  select * into v_old from public.part_projects where id = p_id for update;\n  if not found then\n    raise exception 'El proyecto % no existe: puede que ya lo hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  select count(*) into v_item_count from public.part_items where project_id = p_id;\n  if v_item_count > 0 then\n    raise exception 'No se puede borrar el proyecto «%»: tiene % repuesto(s). Cerralo para archivarlo.',\n      v_old.vehicle_label, v_item_count using errcode = '23514';\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('part_project_deleted', auth.uid(), 'part_projects', p_id,\n     jsonb_build_object(\n       'vehicle_label', v_old.vehicle_label,\n       'vin', v_old.vin,\n       'client_name', v_old.client_name,\n       'vehicle_id', v_old.vehicle_id,\n       'lead_id', v_old.lead_id,\n       'closed_at', v_old.closed_at));\n\n  begin\n    delete from public.part_projects where id = p_id;\n  exception when foreign_key_violation then\n    -- Cotizaciones, compras o pagos (B7, B10): las FK RESTRICT de esos hijos lo\n    -- frenan sin que esta función los conozca.\n    raise exception 'No se puede borrar el proyecto «%»: todavía tiene datos que dependen de él. Cerralo para archivarlo.',\n      v_old.vehicle_label using errcode = '23514';\n  end;\nend;\n",
       "args": "p_id uuid",
@@ -295,6 +303,12 @@
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
+    },
+    "enforce_part_item_note_author": {
+      "src": "\nbegin\n  if auth.uid() is not null\n     and old.created_by is distinct from auth.uid()\n     and (new.body is distinct from old.body\n          or new.happened_on is distinct from old.happened_on\n          or new.deleted_at is distinct from old.deleted_at) then\n    raise exception 'Una nota sólo la modifica o la borra quien la escribió.'\n      using errcode = '42501';\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
     },
     "enforce_part_project_lead_visible": {
       "src": "\nbegin\n  if new.lead_id is null then\n    return new;\n  end if;\n\n  if tg_op = 'UPDATE' and new.lead_id is not distinct from old.lead_id then\n    return new;\n  end if;\n\n  -- SECURITY INVOKER: esta consulta pasa por la RLS de leads de quien escribe.\n  if not exists (select 1 from public.leads l where l.id = new.lead_id) then\n    raise exception 'No podés vincular ese lead: no existe o no tenés acceso a él.'\n      using errcode = '42501';\n  end if;\n\n  return new;\nend;\n",
@@ -1346,6 +1360,13 @@
       "timing": "AFTER",
       "enabled": true,
       "execFunction": "notify_web_content_revalidate"
+    },
+    "trg_part_item_notes_author": {
+      "table": "part_item_notes",
+      "events": ["UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_part_item_note_author"
     },
     "trg_part_projects_lead_visible": {
       "table": "part_projects",
@@ -6671,6 +6692,71 @@
     "unrelatedUpdateKeeps": {
       "message": null,
       "sqlstate": null
+    }
+  },
+  "partItemCrudProbe": {
+    "trigger": {
+      "exists": true,
+      "securityDefiner": false
+    },
+    "cleanGone": true,
+    "survivors": {
+      "withMove": true,
+      "withNote": true,
+      "withoutKey": true
+    },
+    "cleanAudit": {
+      "rows": 1,
+      "description": "Sonda B4b limpio"
+    },
+    "deleteClean": {
+      "message": null,
+      "sqlstate": null
+    },
+    "noteByOther": {
+      "message": "Una nota sólo la modifica o la borra quien la escribió.",
+      "sqlstate": "42501"
+    },
+    "directDelete": {
+      "message": "permission denied for table part_items",
+      "sqlstate": "42501"
+    },
+    "deleteMissing": {
+      "message": "El repuesto 00000000-0000-0000-0000-00000000dead no existe: puede que ya lo hayan borrado.",
+      "sqlstate": "23503"
+    },
+    "noteNoSession": {
+      "rows": 1,
+      "message": null,
+      "sqlstate": null
+    },
+    "deleteWithMove": {
+      "message": "No se puede borrar el repuesto «Sonda B4b con movimiento»: ya tiene historial (1 movimiento(s) de fase, 0 nota(s)). Movelo a una fase final para sacarlo del camino.",
+      "sqlstate": "23514"
+    },
+    "deleteWithNote": {
+      "message": "No se puede borrar el repuesto «Sonda B4b con nota»: ya tiene historial (0 movimiento(s) de fase, 1 nota(s)). Movelo a una fase final para sacarlo del camino.",
+      "sqlstate": "23514"
+    },
+    "deleteWithoutKey": {
+      "message": "No tenés permiso para editar repuestos.",
+      "sqlstate": "42501"
+    },
+    "noteDeleteByOther": {
+      "message": "Una nota sólo la modifica o la borra quien la escribió.",
+      "sqlstate": "42501"
+    },
+    "noteDeleteByAuthor": {
+      "message": null,
+      "sqlstate": null
+    },
+    "noteSetNullByOther": {
+      "message": null,
+      "sqlstate": null
+    },
+    "deleteWithDeletedNote": {
+      "message": "No se puede borrar el repuesto «Sonda B4b con nota borrada»: ya tiene historial (0 movimiento(s) de fase, 1 nota(s)). Movelo a una fase final para sacarlo del camino.",
+      "sqlstate": "23514"
     }
   },
   "storageColumns": [

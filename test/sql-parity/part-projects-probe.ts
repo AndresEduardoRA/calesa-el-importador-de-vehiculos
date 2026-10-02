@@ -469,8 +469,10 @@ begin
   insert into public.part_item_state_history (item_id, from_state_id, to_state_id, changed_by, note)
   values (v_item, null, v_s_init, v_owner, 'Sonda B3a entrada'),
          (v_item, v_s_init, v_s_hist, v_owner, 'Sonda B3a pasó y volvió');
+  -- La escribió el asesor que escribe (B4b): una nota sólo la borra su autor, y
+  -- este caso prueba que CON la clave se puede borrar la propia.
   insert into public.part_item_notes (item_id, body, created_by)
-  values (v_item, 'Sonda B3a nota', v_owner) returning id into v_note;
+  values (v_item, 'Sonda B3a nota', v_adv_rw) returning id into v_note;
 
   -- =====================================================================
   -- READ: sin parts.project.read no se lee NINGUNA fila de las cuatro tablas

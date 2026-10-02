@@ -1,0 +1,194 @@
+'use client'
+
+import Link from 'next/link'
+import { Trash2 } from 'lucide-react'
+import { Drawer } from '@/components/ui/drawer'
+import { useConfirm } from '@/components/ui/use-confirm'
+import type { ItemFieldValue } from '../../lib/item-fields'
+import type {
+  ItemActionResult,
+  ItemOptions,
+  ItemTimeline,
+  PartTransition,
+  PedidoState,
+  ProjectItem,
+} from '../../types'
+import { AddNoteForm } from './add-note-form'
+import { ItemFieldsPanel } from './item-fields-panel'
+import { ItemMoveForm } from './item-move-form'
+import { ItemTimelineList } from './item-timeline-list'
+
+/**
+ * El drawer de un repuesto (`?item=` en la URL): su fase y cómo moverla con una
+ * nota, **todos** sus campos, y **una sola línea de tiempo** con los cambios de
+ * fase y las notas sueltas. Ocupa la pantalla en un teléfono (el `Drawer`
+ * compartido es `w-full` hasta `max-w-xl`).
+ *
+ * Se dibuja con los datos de la hoja (`item`, que ya incluye lo editado), así que
+ * abre al instante; la línea de tiempo llega del servidor y mientras tanto se
+ * dice que está cargando. `returnHref` sólo viene cuando el drawer **era la
+ * entrada** (se llegó con `?item=` desde la hoja de pedidos): ofrece volver ahí
+ * con los filtros intactos (`returnTo`).
+ */
+export function ItemDrawer({
+  item,
+  open,
+  onClose,
+  returnHref,
+  options,
+  states,
+  transitions,
+  canEdit,
+  canAdvance,
+  timeline,
+  onSaveField,
+  onInvalid,
+  onMove,
+  onDelete,
+  onAddNote,
+  onDeleteNote,
+}: {
+  item: ProjectItem | null
+  open: boolean
+  onClose: () => void
+  returnHref: string | null
+  options: ItemOptions
+  states: readonly PedidoState[]
+  transitions: readonly PartTransition[]
+  canEdit: boolean
+  canAdvance: boolean
+  timeline: ItemTimeline | null
+  onSaveField: (itemId: string, key: string, value: ItemFieldValue) => void
+  onInvalid: (message: string) => void
+  onMove: (
+    itemId: string,
+    toStateId: string,
+    note: string | null,
+  ) => Promise<ItemActionResult>
+  onDelete: (itemId: string) => Promise<ItemActionResult>
+  onAddNote: (
+    itemId: string,
+    body: string,
+    happenedOn: string | null,
+  ) => Promise<boolean>
+  onDeleteNote: (noteId: string) => Promise<void>
+}) {
+  const { confirm, dialog } = useConfirm()
+
+  const current = item ? states.find((s) => s.id === item.stateId) : undefined
+  const reachable = item
+    ? transitions
+        .filter((t) => t.fromStateId === item.stateId)
+        .map((t) => states.find((s) => s.id === t.toStateId))
+        .filter((s): s is PedidoState => s != null && s.isActive)
+    : []
+  const ready = item != null && timeline?.itemId === item.id
+
+  async function handleDelete() {
+    if (!item) {
+      return
+    }
+    const ok = await confirm(
+      `¿Borrar «${String(item.values.description)}»? Sólo se puede borrar un repuesto que no tiene historial; esto no se puede deshacer.`,
+      { title: 'Borrar repuesto', confirmLabel: 'Borrar' },
+    )
+    if (ok) {
+      await onDelete(item.id)
+    }
+  }
+
+  async function handleDeleteNote(noteId: string) {
+    const ok = await confirm('¿Borrar esta nota?', {
+      title: 'Borrar nota',
+      confirmLabel: 'Borrar',
+    })
+    if (ok) {
+      await onDeleteNote(noteId)
+    }
+  }
+
+  return (
+    <>
+      <Drawer
+        open={open && item != null}
+        onClose={onClose}
+        size="xl"
+        title={item ? String(item.values.description) : 'Repuesto'}
+        headerExtra={
+          returnHref ? (
+            <Link href={returnHref} className="btn btn-ghost btn-sm">
+              <span aria-hidden>←</span> Volver
+            </Link>
+          ) : undefined
+        }
+      >
+        {item && (
+          <div className="space-y-6">
+            <section aria-label="Fase">
+              <ItemMoveForm
+                key={`${item.id}-${item.stateId}`}
+                current={current}
+                reachable={reachable}
+                canAdvance={canAdvance}
+                onMove={(to, note) => onMove(item.id, to, note)}
+              />
+            </section>
+
+            <ItemFieldsPanel
+              key={item.id}
+              item={item}
+              options={options}
+              canEdit={canEdit}
+              onSaveField={onSaveField}
+              onInvalid={onInvalid}
+            />
+
+            <section aria-label="Línea de tiempo" className="space-y-3">
+              <h3 className="text-[11px] font-semibold tracking-[0.08em] text-(--color-ink-faint) uppercase">
+                Línea de tiempo
+              </h3>
+              {canEdit && (
+                <AddNoteForm
+                  key={item.id}
+                  onAdd={(body, date) => onAddNote(item.id, body, date)}
+                />
+              )}
+              {ready && timeline ? (
+                <ItemTimelineList
+                  entries={timeline.entries}
+                  currentUserId={timeline.currentUserId}
+                  canEdit={canEdit}
+                  onDeleteNote={(id) => void handleDeleteNote(id)}
+                />
+              ) : (
+                <p className="m-0 text-[12.5px] text-(--color-ink-faint)">
+                  Cargando la línea de tiempo…
+                </p>
+              )}
+            </section>
+
+            {canEdit && (
+              <section
+                aria-label="Borrar"
+                className="border-t border-(--color-line) pt-4"
+              >
+                <button
+                  type="button"
+                  onClick={() => void handleDelete()}
+                  className="btn btn-ghost btn-sm text-(--color-rust-ink)"
+                >
+                  <Trash2 size={13} aria-hidden /> Borrar repuesto
+                </button>
+                <p className="m-0 mt-1.5 text-[11.5px] text-(--color-ink-faint)">
+                  Sólo se puede borrar un repuesto sin historial: si ya cambió
+                  de fase o tiene notas, se mueve a una fase final.
+                </p>
+              </section>
+            )}
+          </div>
+        )}
+      </Drawer>
+      {dialog}
+    </>
+  )
+}

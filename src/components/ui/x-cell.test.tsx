@@ -66,4 +66,121 @@ describe('XCell (núcleo)', () => {
     render()
     expect(container.querySelector('[data-testid="slot"]')).toBeNull()
   })
+
+  describe('para una hoja (compact, empty, onClear, formatDisplay)', () => {
+    function type(input: HTMLInputElement, text: string) {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      )!.set!
+      act(() => {
+        setter.call(input, text)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+
+    function openEditor(): HTMLInputElement {
+      const button = container.querySelector('button')!
+      act(() => button.click())
+      return container.querySelector('input')!
+    }
+
+    it('formatDisplay sustituye el texto de la vista', () => {
+      expect(render({ formatDisplay: (n) => `Bs ${n.toFixed(1)}` })).toBe(
+        'Bs 23.5',
+      )
+    })
+
+    it('empty dibuja un guion en vez del valor', () => {
+      expect(render({ value: 0, empty: true })).toBe('—')
+    })
+
+    it('empty abre el editor con el borrador vacío', () => {
+      render({ value: 0, empty: true })
+      expect(openEditor().value).toBe('')
+    })
+
+    it('con onClear, confirmar un borrador vacío limpia en vez de guardar 0', () => {
+      const changes: number[] = []
+      let cleared = 0
+      render({
+        value: 12,
+        onChange: (v) => changes.push(v),
+        onClear: () => {
+          cleared += 1
+        },
+      })
+      const input = openEditor()
+      type(input, '')
+      act(() => {
+        input.blur()
+      })
+      expect(cleared).toBe(1)
+      expect(changes).toEqual([])
+    })
+
+    it('sin onClear, un borrador vacío sigue guardando 0 (como siempre)', () => {
+      const changes: number[] = []
+      render({ value: 12, onChange: (v) => changes.push(v) })
+      const input = openEditor()
+      type(input, '')
+      act(() => {
+        input.blur()
+      })
+      expect(changes).toEqual([0])
+    })
+
+    it('un valor tecleado se confirma con onChange, también con onClear presente', () => {
+      const changes: number[] = []
+      render({
+        value: 12,
+        onChange: (v) => changes.push(v),
+        onClear: () => {},
+      })
+      const input = openEditor()
+      type(input, '7.5')
+      act(() => {
+        input.blur()
+      })
+      expect(changes).toEqual([7.5])
+    })
+
+    it('typeToEdit: una cifra tecleada con la celda enfocada abre el editor con ella', () => {
+      render({ typeToEdit: true })
+      const button = container.querySelector('button')!
+      act(() => {
+        button.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: '7',
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+      })
+      expect(container.querySelector('input')?.value).toBe('7')
+    })
+
+    it('sin typeToEdit, una cifra no abre el editor', () => {
+      render()
+      const button = container.querySelector('button')!
+      act(() => {
+        button.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: '7',
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+      })
+      expect(container.querySelector('input')).toBeNull()
+    })
+
+    it('compact baja la altura de la celda', () => {
+      render({ compact: true })
+      expect(container.firstElementChild?.className).toContain('h-8')
+      expect(container.firstElementChild?.className).not.toContain('h-11')
+      render()
+      expect(container.firstElementChild?.className).toContain('h-11')
+    })
+  })
 })

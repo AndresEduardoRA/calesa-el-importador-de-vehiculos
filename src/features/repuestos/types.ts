@@ -1,6 +1,12 @@
 import type { PartsCatalogKey } from './lib/parts-catalogs'
 import type { MoveOutcome } from './lib/batch-move'
 import type { VehicleDisplay } from './lib/vehicle-display'
+import type {
+  ItemFieldKey,
+  ItemFieldValue,
+  ItemOptionsSource,
+} from './lib/item-fields'
+import type { TimelineEntry } from './lib/item-timeline'
 
 /** Resultado de una server action de esta feature (mismo contrato que
  *  `ActionResult` de logística: `error` legible o `ok`). */
@@ -45,32 +51,25 @@ export interface PartsPermissions {
 /**
  * Un repuesto (una fila de la hoja), ya con los nombres resueltos: los
  * componentes no reciben ids de catálogo ni de empresa, sólo lo que se dibuja.
- * Ningún costo (`part_items` no tiene ninguno: `price` es el precio al cliente).
+ * Son las columnas de la hoja (`PEDIDOS_COLUMNS`); el resto de los campos vive
+ * en el drawer del proyecto. Ningún costo (`part_items` no tiene ninguno: `price` es el precio al cliente).
  */
 export interface PedidoItemRow {
   id: string
   description: string
-  typeName: string | null
-  conditionName: string | null
-  quantity: number
   price: number | null
+  tracking: string | null
   stateId: string
   stateName: string
   stateColor: string
   orderedAt: string | null
-  supplier: string | null
+  workshop: string | null
   usWarehouse: string | null
-  courier: string | null
-  tracking: string | null
+  supplier: string | null
   mode: string | null
-  carrier: string | null
-  originPort: string | null
-  destinationPort: string | null
   container: string | null
-  originCountry: string | null
   departedAt: string | null
   eta: string | null
-  workshop: string | null
   workshopArrivedAt: string | null
   apExpiresAt: string | null
   originOrder: string | null
@@ -80,6 +79,8 @@ export interface PedidoItemRow {
 /** El bloque de un vehículo: su fila separadora y sus repuestos. */
 export interface PedidoGroup {
   projectId: string
+  /** El proyecto está cerrado (archivado): la hoja lo sigue mostrando, con la marca. */
+  closed: boolean
   vehicle: VehicleDisplay
   clientName: string
   clientPhone: string | null
@@ -93,6 +94,8 @@ export interface PedidoState {
   color: string
   isActive: boolean
   isFinal: boolean
+  /** Fase en la que entra un repuesto nuevo (el alta pide elegir si hay más de una). */
+  isInitial: boolean
 }
 
 export interface PedidosData {
@@ -119,5 +122,77 @@ export interface MoveItemsResult {
 export interface CreateProjectResult {
   ok?: boolean
   error?: string
+  id?: string
+}
+
+// ── Detalle de un proyecto (`/repuestos/proyectos/[id]`, B4b) ───────────────
+
+/** Una opción de un selector de la hoja. */
+export interface SelectOption {
+  value: string
+  label: string
+}
+
+/** Las opciones de cada selector: catálogos propios, puertos y empresas por propósito. */
+export type ItemOptions = Record<ItemOptionsSource, SelectOption[]>
+
+/**
+ * Un repuesto del proyecto, con el valor **crudo** de cada campo (el id de la
+ * opción en los selectores): es lo que se edita. El nombre que se dibuja sale de
+ * `ProjectDetail.options`.
+ */
+export interface ProjectItem {
+  id: string
+  stateId: string
+  values: Record<ItemFieldKey, ItemFieldValue>
+  createdAt: string
+  createdBy: string | null
+}
+
+/** Una transición permitida entre fases (para ofrecer sólo destinos alcanzables). */
+export interface PartTransition {
+  fromStateId: string
+  toStateId: string
+}
+
+export interface ProjectDetail {
+  id: string
+  vehicle: VehicleDisplay
+  /** El vehículo vinculado, esté o no legible (para «Actualizar datos»). */
+  vehicleId: string | null
+  /** La foto copiada al proyecto (puede estar vieja), para avisar cuando difiere del vehículo vivo. */
+  snapshot: { label: string; vin: string | null }
+  clientName: string
+  clientPhone: string | null
+  notes: string | null
+  closedAt: string | null
+  /** El lead vinculado **si quien mira lo ve** (por la RLS de leads). */
+  lead: { id: string; name: string } | null
+  /** El proyecto tiene un lead vinculado, lo vea quien mira o no. */
+  hasLinkedLead: boolean
+  items: ProjectItem[]
+  states: PedidoState[]
+  transitions: PartTransition[]
+  options: ItemOptions
+  /** La API devolvió tantos repuestos como su tope: puede faltar alguno. */
+  itemsTruncated: boolean
+}
+
+/** Lo que el drawer muestra de un repuesto además de sus campos. */
+export interface ItemTimeline {
+  /** De qué repuesto es: el drawer abre antes de que llegue y no debe mostrar la de otro. */
+  itemId: string
+  entries: TimelineEntry[]
+  /** Quien mira, para saber qué notas puede borrar. */
+  currentUserId: string
+}
+
+/** Resultado de una action que cambia un repuesto. */
+export interface ItemActionResult {
+  ok?: boolean
+  error?: string
+  /** `PT409`: otra persona lo movió antes (se reconoce por el código, no por el texto). */
+  conflict?: boolean
+  /** El id del repuesto creado (`createPartItem`). */
   id?: string
 }

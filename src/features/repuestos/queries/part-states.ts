@@ -14,7 +14,7 @@ export const getPartStates = cache(async (): Promise<PedidoState[]> => {
   const supabase = await createClient()
   const { data } = await supabase
     .from('part_states')
-    .select('id, name, color, is_active, is_final')
+    .select('id, name, color, is_active, is_final, is_initial')
     .order('sort_order')
     .order('name')
     .order('id')
@@ -24,5 +24,6 @@ export const getPartStates = cache(async (): Promise<PedidoState[]> => {
     color: s.color,
     isActive: s.is_active,
     isFinal: s.is_final,
+    isInitial: s.is_initial,
   }))
 })

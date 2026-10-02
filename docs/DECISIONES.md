@@ -7724,3 +7724,131 @@ del repuesto): para eso están los filtros de cliente y VIN.
 **Verificación.** Pegada en el cierre de la tarea: `supabase db reset` limpio, `rbac-smoke
 --check` sin diferencias, `verify:leaks` en 0 FAIL (F13 nuevo, probado en negativo), `pnpm
 test`, `typecheck`, `lint`, `build` y la suite e2e dos veces seguidas con su propio servidor.
+
+## 2026-10-02 — B4b de repuestos-y-flujos: el detalle de un proyecto, la hoja que se edita como el Excel, borrar un repuesto y las notas de su autor
+
+B4b de `docs/repuestos-y-flujos.md` §12 (pantallas en §10.2, proyecto en §6.1, bitácora en
+§6.3): `/repuestos/proyectos/[id]` con su hoja editable, el drawer de un repuesto (`?item=`) y
+su línea de tiempo. Dos migraciones (`20261002250000`, el verbo `part_item_deleted`;
+`20261002260000`, `delete_part_item` y la guarda de autoría de las notas), la capa de datos, las
+pantallas y un e2e nuevo. El README de la feature (`src/features/repuestos/README.md`, «Detalle de
+un proyecto») describe lo que existe.
+
+**El orden de las columnas es el real, y B4a se corrige.** B4a dijo que «el Excel no está en el
+repo» y puso el orden de §6.2. El orden real de las columnas del repuesto es: Repuesto, Precio,
+Tracking, Estado, Fecha pedido, Taller destino, Bodega EEUU, Proveedor, Vía de transporte, N°
+contenedor, Fecha salida, Llegada estimada, Llegada a taller, Vencimiento AP, Orden de origen,
+Observaciones; el cliente, el celular, el vehículo, el VIN y la llegada del vehículo van en la fila
+separadora. `PEDIDOS_COLUMNS` pasó a ser **exactamente esa lista** —y las dos hojas, la de
+`/repuestos` y la del proyecto, la recorren—. Consecuencias que se decidieron en vez de dejarlas
+pasar: **(a)** el tipo de pieza, la condición, la cantidad, el transportista, la naviera, los puertos
+y el país de origen **dejaron de ser columnas** (la lista del pedido no los trae); siguen en la
+base y se editan en el drawer, y `getPedidosData` dejó de leerlos y de resolver sus nombres;
+**(b)** el filtro por transportista de `/repuestos` se quedó aunque ya no haya columna (un filtro
+no necesita su columna; sacarlo es otra decisión); **(c)** «llegada del vehículo» en la fila
+separadora espera a B5: no se pone un hueco vacío. El e2e de B4a **no se ajustó a ciegas**: antes
+comparaba contra `PEDIDOS_COLUMNS` (así que si alguien la reordenaba el test seguía verde) y ahora
+fija la lista literal.
+
+**Borrar un repuesto: de verdad, y sólo si no dejó rastro (`delete_part_item`).** Las dos opciones
+eran un borrado **suave** (`deleted_at` en `part_items`) o un borrado **de verdad pero acotado**. El
+suave obliga a tocar a **todo** lector de `part_items` para que lo esconda —la hoja, los conteos
+por fase, `delete_part_state`, `part_flow_counts`, el filtro de cada query futura (B8, B10…)— y un
+solo olvido muestra un fantasma; y la pantalla agrega una fila con un Enter, así que equivocarse
+tiene que poder deshacerse limpio. Se eligió el segundo: **«historial» es cualquier fila de
+`part_item_state_history` o de `part_item_notes`, incluidas las notas ya borradas** (retirar una
+nota es un hecho que alguien escribió), y con alguna se rechaza con un 23514 y la cuenta («ya tiene
+historial (1 movimiento(s) de fase, 0 nota(s)). Movelo a una fase final»): un repuesto que ya
+recorrió el flujo no se borra, se mueve a una fase final (PERDIDO, ENTREGADO…) para sacarlo del
+camino. Es la **única puerta** (`part_items` sigue sin DELETE directo), bloquea la fila **antes** de
+contar (serializa con `change_part_item_state`, que también la bloquea: un movimiento que entra
+mientras tanto no se cuela entre el conteo y el borrado), audita `part_item_deleted` en la misma
+transacción y traduce el 23503 de los hijos futuros (documentos B6, compras B7) como
+`delete_part_project`. «Más allá del alta»: el alta no escribe historial (un `INSERT` por la política
+no crea fila en `part_item_state_history`; el historial sólo lo escribe la RPC de cambio de fase), así
+que «sin historial» y «sin historial más allá del alta» coinciden hoy; si B13 (el importador) o un
+trigger de alta llegaran a escribir una primera entrada, la regla tendría que contar «más de una».
+La línea de tiempo muestra el alta como «Repuesto cargado» sacándola de `created_at`, no del
+historial.
+
+**Una nota la modifica quien la escribió, también en la base.** El pedido dice «borrarla
+suavemente si sos el autor». La política de UPDATE de `part_item_notes` sólo pide
+`parts.project.write` (lo que le sirve a cualquiera que escriba, para agregar), así que hacerlo
+sólo en la acción dejaba a cualquier escritor borrar —o reescribir— la nota de otra persona
+llamando a la API. `trg_part_item_notes_author` (BEFORE UPDATE, `SECURITY INVOKER`) rechaza con 42501
+cambiar `body`, `happened_on` o `deleted_at` si quien escribe no es el autor. **No mira
+`created_by`**, a propósito: el `ON DELETE SET NULL` de un perfil borrado actualiza esa columna con
+la identidad de quien lo borra, y bloquearlo impediría borrar perfiles (la sonda lo prueba). Sin
+sesión (`service_role`, migraciones) no se aplica. Una cosa que la sonda de B3a daba por buena
+cambió con esto: «con `parts.project.write` se puede borrar suavemente una nota» sembraba la nota
+con el **owner** de autor y la borraba un asesor; con la regla nueva eso es justo lo que se rechaza.
+**Se corrigió la sonda** (`part-projects-probe.ts`: la nota de ese caso la escribe el asesor que la
+borra), no el snapshot a mano: el único cambio del snapshot en la sonda de B3a fue ese caso pasando de «ok» a 42501 con
+el mensaje del trigger, y regenerado sobre una base reseteada sale idéntico.
+
+**La hoja se edita como el Excel, con las reglas dichas.** Enter, F2 o un clic abren una celda;
+teclear un carácter también (texto, fecha y número); Tab pasa a la de al lado, Enter baja por la
+columna, las flechas se mueven (`lib/sheet-grid.ts`, puro y con tests); Esc cancela; **se guarda al
+salir de la celda y una sola vez**: el Enter y el blur que le sigue no duplican el guardado (una
+guarda `settled` por celda; el test la ejerce con los dos eventos en el mismo lote de React y se
+probó **mutando la guarda**: sin ella, dos tests se ponen en rojo). Las **fechas se teclean
+`dd/mm/aaaa`**, no con `<input type="date">`: esa partiría la fecha en tres segmentos que Tab recorre
+uno a uno y rompería el avance entre celdas. El foco se mueve **de inmediato** si el destino ya
+existe: con `setTimeout` un Tab o una flecha repetidos encontraban el foco donde estaba antes (lo
+encontró el e2e del teclado: tres ↑ seguidos se quedaban en el último repuesto).
+
+**Guardar es optimista y gana la última, sin bloqueo.** El pedido: «dos personas editan la misma
+celda y gana la última, pero el que pierde se entera al recargar». `updatePartItemField` es un
+`UPDATE` de **esa columna** sin versión, así que dos personas que editan celdas **distintas** del
+mismo repuesto no se pisan, y en la misma celda queda lo último. El valor se ve al instante
+(`useOptimistic`) y, si la action falla (el repuesto ya no existe, no hay permiso), vuelve a lo que
+decía **con un aviso**; un valor inválido (una fecha que no existe, una cantidad de 0) avisa y no
+llega a guardarse. No hay realtime: lo que no se ve en vivo se ve al recargar, que es lo pedido. La
+validación (`coerceItemFieldValue`) es **una sola función** para el cliente y la action. El
+repuesto en una fase final **sigue editable en sus datos**: la fase decide qué se puede mover, no
+qué se puede corregir.
+
+**La fase no es una celda: se cambia con `change_part_item_state`, y el motivo queda a la vista.**
+La celda de la fase ofrece sólo los destinos con transición desde la actual y manda la fase en que
+se vio el repuesto (`p_expected_state_id`): otra persona lo movió antes → `PT409`, reconocido por el
+código. Cuáles puede **de verdad** usar quien mira lo sigue decidiendo la base (roles de la fase,
+requisitos). Si rechaza, el motivo es un `role="alert"` sobre la hoja (o dentro del drawer), no un
+toast que se va. Mover depende **sólo** de `parts.item.advance` y editar sólo de
+`parts.project.write`: quien tiene una sin la otra hace sólo eso (el pedido: «sin write, todo en
+solo lectura; sin advance, no se mueve»).
+
+**`returnTo` y el drawer.** «Volver» de la ficha es un `Link` a `returnTo ?? /repuestos`, no
+`router.back()` (CLAUDE.md: el historial tiene pasos intermedios, y acá además el drawer abre y
+cierra entradas). El drawer ofrece su propio «Volver» **sólo si era la entrada** (se llegó con
+`?item=` desde la hoja de pedidos, que enlaza a cada repuesto con su URL como `returnTo`); si se
+abrió desde dentro de la ficha no lo ofrece, cerrarlo deja la ficha y el `returnTo` sigue en la URL.
+Abrirlo escribe una entrada en el historial del navegador (Atrás lo cierra); cerrarlo la
+reemplaza. Esc dentro de una celda abierta cierra la celda, no el drawer.
+
+**`XCell` ganó cinco props, todas opcionales** (`compact`, `empty`, `onClear`, `formatDisplay`,
+`typeToEdit`): lo que le faltaba para ser una celda de hoja en vez de una de formulario. Los
+cotizadores no las pasan y se ven y se comportan igual (los tests existentes, sin diff, y nueve
+nuevos). El precio vacío se ve `—`, no `0`: un 0 es un valor (`_part_item_field_is_set` lo cuenta
+como cargado), y confundirlos sería declarar un precio que nadie puso.
+
+**Cerrar un proyecto no lo esconde de `/repuestos`.** Cerrar (`closed_at`) archiva y se puede
+reabrir; la hoja de pedidos muestra todos y marca el bloque «Cerrado». Ocultarlos por defecto es una
+decisión de listado (con su filtro y su estado vacío) que B4a dejó explícitamente para cuando
+`closed_at` tuviera pantalla; no se tomó acá.
+
+**Lo que no se hizo.** Los campos de sobrante (`surplus_at`, `surplus_note`) no están en el
+drawer: son del stock (B8) y ahí tendrán su acción, no una celda suelta; la llegada del vehículo en la
+fila separadora (B5); las secciones de
+cotizaciones, compras y pagos, y documentos (B6, B7, B10: «sin marcadores vacíos»); realtime en la
+hoja; cerrar el hueco de `vehicle_id` que B4a dejó anotado (la acción «Actualizar datos del
+vehículo» lee el vehículo por la RLS de quien actúa, pero un `vehicle_id` ajeno por la API sigue sin
+trigger).
+
+**Verificación.** Sobre `supabase db reset` limpio con la CLI instalada (2.109.1, árbol
+principal): `bash scripts/rbac-smoke.sh` con `FAIL=0 · ROLE_GATE MISMATCH=0` (117 tablas con RLS,
+cero residuo) y `--check` con `baseline.csv` y `baseline-policies.sql` idénticos (el único cambio de
+baseline es la sonda 88, `delete_part_item`); `pnpm verify:leaks` en `136 OK · 0 FAIL` (F11 extendido
+a `delete_part_item` y a la guarda de notas); `gen:sql-snapshot` idéntico tras el reset; `pnpm
+test` 2777 tests en verde; `typecheck`, `lint` y `build` en 0 errores y 0 warnings; y la suite e2e
+completa —57 tests— **dos veces seguidas** sobre el código final (4,8 min cada una), cada una con
+su propio servidor en el 3210. El rbac-smoke se midió **antes** de cualquier e2e sobre esa base.

@@ -69,6 +69,10 @@ import {
   partLeadLinkProbeSql,
 } from './part-lead-link-probe'
 import {
+  parsePartItemCrudProbe,
+  partItemCrudProbeSql,
+} from './part-item-crud-probe'
+import {
   parsePartItemStateProbe,
   partItemStateProbeSql,
 } from './part-item-state-probe'
@@ -511,6 +515,9 @@ export function buildSnapshot(): SchemaSnapshot {
     // B4a (docs/repuestos-y-flujos.md §12): un proyecto sólo vincula un lead que
     // quien escribe puede ver, y la base no confirma si el uuid existe.
     partLeadLinkProbe: parsePartLeadLinkProbe(psql(partLeadLinkProbeSql())),
+    // B4b (docs/repuestos-y-flujos.md §6.2, §6.3): borrar un repuesto sólo si no
+    // dejó historial, y una nota sólo la modifica quien la escribió.
+    partItemCrudProbe: parsePartItemCrudProbe(psql(partItemCrudProbeSql())),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

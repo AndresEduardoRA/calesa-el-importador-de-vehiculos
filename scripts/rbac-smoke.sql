@@ -726,7 +726,11 @@ begin
       -- REVOKE a anon.
       (85,'change_part_item_state',           format('select public.change_part_item_state(%L::uuid, %L::uuid)::text', v_state, v_state),     'expect_no_grant'),
       (86,'change_part_items_state',          format('select count(*) from public.change_part_items_state(array[%L::uuid], %L::uuid)', v_state, v_state), 'expect_no_grant'),
-      (87,'_part_item_field_is_set',          format('select public._part_item_field_is_set(%L::uuid, %L)::text', v_state, 'item.price'),     'expect_no_grant')
+      (87,'_part_item_field_is_set',          format('select public._part_item_field_is_set(%L::uuid, %L)::text', v_state, 'item.price'),     'expect_no_grant'),
+      -- La única puerta para borrar un repuesto (B4b, docs/repuestos-y-flujos.md
+      -- §6.2): sólo sin historial, con parts.project.write. Mismo motivo: sin
+      -- sonda nadie notaría si naciera sin su REVOKE a anon.
+      (88,'delete_part_item',                 format('select public.delete_part_item(%L::uuid)::text', v_state),                              'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;

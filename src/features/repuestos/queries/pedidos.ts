@@ -19,28 +19,20 @@ import type { PedidoGroup, PedidoItemRow, PedidosData } from '../types'
 const API_MAX_ROWS = 1000
 
 const PROJECT_COLUMNS =
-  'id, vehicle_id, vehicle_label, vin, client_name, client_phone, created_at'
+  'id, vehicle_id, vehicle_label, vin, client_name, client_phone, closed_at, created_at'
 
 const ITEM_COLUMNS = [
   'id',
   'project_id',
   'description',
-  'part_type_id',
-  'condition_id',
-  'quantity',
   'price',
   'current_state_id',
   'ordered_at',
   'supplier_company_id',
   'us_warehouse_company_id',
-  'courier_company_id',
   'tracking_number',
   'transport_mode_id',
-  'carrier_company_id',
-  'origin_port_id',
-  'destination_port_id',
   'container_number',
-  'origin_country_id',
   'departed_at',
   'eta',
   'workshop_company_id',
@@ -70,8 +62,8 @@ type Supabase = Awaited<ReturnType<typeof createClient>>
  *     mismas condiciones, para que cada bloque muestre sólo lo que filtró.
  *
  * Después se resuelven nombres con consultas acotadas a la página: empresas
- * (`parts_contact_names`, sólo id y nombre), puertos, catálogos y los vehículos
- * vivos. **El vehículo se lee por la RLS de quien mira**: uno en la papelera —o
+ * (`parts_contact_names`, sólo id y nombre), la vía de transporte y los
+ * vehículos vivos (sólo lo que las columnas de la hoja muestran). **El vehículo se lee por la RLS de quien mira**: uno en la papelera —o
  * que quien mira no puede ver— no vuelve, y el proyecto se muestra con su foto
  * («Vehículo no disponible»), no se esconde.
  */
@@ -119,27 +111,19 @@ export async function getPedidosData(
     const row: PedidoItemRow = {
       id: raw.id,
       description: raw.description,
-      typeName: lookup(names.types, raw.part_type_id),
-      conditionName: lookup(names.conditions, raw.condition_id),
-      quantity: raw.quantity,
       price: raw.price == null ? null : Number(raw.price),
+      tracking: raw.tracking_number,
       stateId: raw.current_state_id,
       stateName: state?.name ?? '—',
       stateColor: state?.color ?? '#6b7280',
       orderedAt: raw.ordered_at,
-      supplier: lookup(names.companies, raw.supplier_company_id),
+      workshop: lookup(names.companies, raw.workshop_company_id),
       usWarehouse: lookup(names.companies, raw.us_warehouse_company_id),
-      courier: lookup(names.companies, raw.courier_company_id),
-      tracking: raw.tracking_number,
+      supplier: lookup(names.companies, raw.supplier_company_id),
       mode: lookup(names.modes, raw.transport_mode_id),
-      carrier: lookup(names.companies, raw.carrier_company_id),
-      originPort: lookup(names.ports, raw.origin_port_id),
-      destinationPort: lookup(names.ports, raw.destination_port_id),
       container: raw.container_number,
-      originCountry: lookup(names.countries, raw.origin_country_id),
       departedAt: raw.departed_at,
       eta: raw.eta,
-      workshop: lookup(names.companies, raw.workshop_company_id),
       workshopArrivedAt: raw.workshop_arrived_at,
       apExpiresAt: raw.ap_expires_at,
       originOrder: raw.origin_order,
@@ -152,6 +136,7 @@ export async function getPedidosData(
 
   const groups: PedidoGroup[] = projects.map((p) => ({
     projectId: p.id,
+    closed: p.closed_at != null,
     vehicle: resolveVehicleDisplay(
       {
         vehicleId: p.vehicle_id,
@@ -183,28 +168,21 @@ interface ProjectRow {
   vin: string | null
   client_name: string
   client_phone: string | null
+  closed_at: string | null
 }
 
 interface ItemRow {
   id: string
   project_id: string
   description: string
-  part_type_id: string | null
-  condition_id: string | null
-  quantity: number
   price: number | string | null
   current_state_id: string
   ordered_at: string | null
   supplier_company_id: string | null
   us_warehouse_company_id: string | null
-  courier_company_id: string | null
   tracking_number: string | null
   transport_mode_id: string | null
-  carrier_company_id: string | null
-  origin_port_id: string | null
-  destination_port_id: string | null
   container_number: string | null
-  origin_country_id: string | null
   departed_at: string | null
   eta: string | null
   workshop_company_id: string | null
@@ -311,11 +289,7 @@ async function readItems(
 
 interface Names {
   companies: Map<string, string>
-  ports: Map<string, string>
-  types: Map<string, string>
-  conditions: Map<string, string>
   modes: Map<string, string>
-  countries: Map<string, string>
   vehicles: Map<string, LiveVehicle>
 }
 
@@ -341,70 +315,39 @@ async function resolveNames(
     items.flatMap((i) => [
       i.supplier_company_id,
       i.us_warehouse_company_id,
-      i.courier_company_id,
-      i.carrier_company_id,
       i.workshop_company_id,
     ]),
   )
-  const portIds = unique(
-    items.flatMap((i) => [i.origin_port_id, i.destination_port_id]),
-  )
-  const typeIds = unique(items.map((i) => i.part_type_id))
-  const conditionIds = unique(items.map((i) => i.condition_id))
   const modeIds = unique(items.map((i) => i.transport_mode_id))
-  const countryIds = unique(items.map((i) => i.origin_country_id))
   const vehicleIds = unique(projects.map((p) => p.vehicle_id))
 
-  const [companies, ports, types, conditions, modes, countries, vehicles] =
-    await Promise.all([
-      companyIds.length > 0
-        ? supabase.rpc('parts_contact_names', { p_ids: companyIds })
-        : null,
-      portIds.length > 0
-        ? supabase.from('ports').select('id, name').in('id', portIds)
-        : null,
-      typeIds.length > 0
-        ? supabase.from('part_types').select('id, name').in('id', typeIds)
-        : null,
-      conditionIds.length > 0
-        ? supabase
-            .from('part_conditions')
-            .select('id, name')
-            .in('id', conditionIds)
-        : null,
-      modeIds.length > 0
-        ? supabase
-            .from('part_transport_modes')
-            .select('id, name')
-            .in('id', modeIds)
-        : null,
-      countryIds.length > 0
-        ? supabase
-            .from('part_origin_countries')
-            .select('id, name')
-            .in('id', countryIds)
-        : null,
-      // Por la RLS de quien mira, y sin los de la papelera (`deleted_at`): un
-      // vehículo que no vuelve se muestra con la foto del proyecto.
-      vehicleIds.length > 0
-        ? supabase
-            .from('vehicles')
-            .select('id, name, lot, vin')
-            .in('id', vehicleIds)
-            .is('deleted_at', null)
-        : null,
-    ])
+  const [companies, modes, vehicles] = await Promise.all([
+    companyIds.length > 0
+      ? supabase.rpc('parts_contact_names', { p_ids: companyIds })
+      : null,
+    modeIds.length > 0
+      ? supabase
+          .from('part_transport_modes')
+          .select('id, name')
+          .in('id', modeIds)
+      : null,
+    // Por la RLS de quien mira, y sin los de la papelera (`deleted_at`): un
+    // vehículo que no vuelve se muestra con la foto del proyecto.
+    vehicleIds.length > 0
+      ? supabase
+          .from('vehicles')
+          .select('id, name, lot, vin')
+          .in('id', vehicleIds)
+          .is('deleted_at', null)
+      : null,
+  ])
 
   const toMap = (rows: { id: string; name: string }[] | null | undefined) =>
     new Map((rows ?? []).map((r) => [r.id, r.name]))
 
   return {
     companies: toMap(companies?.data),
-    ports: toMap(ports?.data),
-    types: toMap(types?.data),
-    conditions: toMap(conditions?.data),
     modes: toMap(modes?.data),
-    countries: toMap(countries?.data),
     vehicles: new Map(
       (vehicles?.data ?? []).map((v) => [
         v.id,

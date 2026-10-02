@@ -52,3 +52,13 @@ export async function denyUnlessCanAdvanceParts(): Promise<string | null> {
     ? null
     : 'No tenés permiso para mover repuestos de fase.'
 }
+
+/** Candado de afuera de editar un repuesto (celdas, alta, borrado, notas, cerrar
+ *  el proyecto): falla rápido y en castellano. El de adentro es la RLS
+ *  (`parts.project.write`) o la RPC. */
+export async function denyUnlessCanEditParts(): Promise<string | null> {
+  const can = await getEffectivePermissions()
+  return can.has('parts.project.write')
+    ? null
+    : 'No tenés permiso para editar repuestos.'
+}

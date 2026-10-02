@@ -13,6 +13,7 @@ import type { PartFlowConfigProbeSnapshot } from './part-flow-config-probe'
 import type { PartProjectsProbeSnapshot } from './part-projects-probe'
 import type { PartItemStateProbeSnapshot } from './part-item-state-probe'
 import type { PartLeadLinkProbeSnapshot } from './part-lead-link-probe'
+import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
 
 /**
  * El lector de `sql-parity` — la fuente única de los tests que fijan un
@@ -196,6 +197,8 @@ export interface SchemaSnapshot {
   partItemStateProbe: PartItemStateProbeSnapshot
   /** B4a: el vínculo proyecto de repuestos → lead sólo con un lead visible. */
   partLeadLinkProbe: PartLeadLinkProbeSnapshot
+  /** B4b: borrar un repuesto sin historial y la autoría de las notas. */
+  partItemCrudProbe: PartItemCrudProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
   storageColumns: string[]
   /** Por bucket de `MANIFEST_STORAGE_BUCKETS`, sus formatos/tope admitidos. */
@@ -417,6 +420,11 @@ export function partItemStateProbe(): PartItemStateProbeSnapshot {
 /** B4a: el vínculo proyecto de repuestos → lead, por comportamiento. */
 export function partLeadLinkProbe(): PartLeadLinkProbeSnapshot {
   return loadSnapshot().partLeadLinkProbe
+}
+
+/** B4b: borrar un repuesto y la autoría de las notas, por comportamiento. */
+export function partItemCrudProbe(): PartItemCrudProbeSnapshot {
+  return loadSnapshot().partItemCrudProbe
 }
 
 /**
