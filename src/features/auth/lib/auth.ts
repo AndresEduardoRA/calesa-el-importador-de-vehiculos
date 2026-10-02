@@ -1,28 +1,47 @@
 import { cache } from 'react'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { readWithRetry } from '@/lib/supabase/read-retry'
 import type { Profile } from '@/types/database'
 
 /**
  * Returns the authenticated user's profile, or null. Cached per request so
  * multiple Server Components can call it without extra round-trips.
+ *
+ * `null` significa **sin sesión o sin perfil**, nunca «falló la lectura»: un
+ * 502 en `auth.getUser()` o en `profiles` se leía como no autenticado y
+ * `requireProfile()` mandaba al login a alguien con sesión (que el proxy
+ * devuelve a `/dashboard`: un bucle). Ahora una falla transitoria se reintenta
+ * una vez y, si persiste, lanza para que la muestre el error boundary. Lo que
+ * sí es «null» de verdad: un 4xx de auth (sin sesión, JWT inválido) y el
+ * `PGRST116` de `.single()` cuando no hay fila.
  */
 export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+
+  const user = await readWithRetry(
+    'auth.getUser',
+    async () => {
+      const { data, error } = await supabase.auth.getUser()
+      return {
+        data: data.user,
+        error,
+        // auth-js no devuelve `status` aparte: viene en el error (0 si fue red).
+        status: error ? (error.status ?? 0) : 200,
+      }
+    },
+    { tolerate: (_error, status) => status >= 400 && status < 500 },
+  )
   if (!user) {
     return null
   }
 
-  const { data } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', user.id)
-    .single<Profile>()
-
-  return data ?? null
+  return readWithRetry(
+    'profiles.select',
+    () =>
+      supabase.from('profiles').select('*').eq('id', user.id).single<Profile>(),
+    { tolerate: (error) => error.code === 'PGRST116' },
+  )
 })
 
 /** Like getCurrentProfile but redirects to /login if unauthenticated. */

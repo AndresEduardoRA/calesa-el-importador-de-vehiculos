@@ -7177,3 +7177,51 @@ auditoría de producción (urgencia 4 y 5).
 se escribe de ahora en adelante; esta mira lo ya aplicado. Una función
 `SECURITY DEFINER` nueva en `public` nace sin `EXECUTE` para `anon` (REVOKE de
 PUBLIC **y** de `anon`, estático) o `verify:leaks` F10 falla.
+
+## 2026-10-02 — Un fallo de la RPC de permisos o roles ya no se lee como «sin permisos»
+
+**Problema** (causa probada en el diagnóstico previo): `getEffectivePermissions()`
+y `getRoleContext()` hacían `const { data } = await supabase.rpc(...)` y
+`data ?? []`. Un 502 de `my_effective_permissions` o `my_role_context` dejaba
+`data` en `null` y se volvía un conjunto vacío **sin ningún registro**: el dueño
+veía «Solo lectura», o un 404 en las rutas que se cierran por clave
+(`/repuestos`, `/configuracion/flujos`).
+
+**Decisión**: un helper único, `readWithRetry()` (`src/lib/supabase/read-retry.ts`):
+registra cada intento fallido (`[supabase-read]`, con estado y código), reintenta
+**una vez** ante 502/503/504 o error de red (`status: 0` en supabase-js) y, si
+sigue fallando —o si el error no es transitorio—, lanza `SupabaseReadError`. El
+error boundary (`app/error.tsx` + un `error.tsx` por route group con chrome,
+`components/layout/route-error.tsx`) lo muestra con «Reintentar»
+(`unstable_retry`, que vuelve a pedir al servidor).
+
+**Qué no se hizo, a propósito**: ningún reintento global en `fetch`. Las RPC de
+permisos son `STABLE` y de sólo lectura; reintentar un POST que escribe no es
+seguro. El reintento va por llamada, sólo donde se pide.
+
+**El mismo patrón, en el mismo alcance (`src/features/auth/lib/`, `src/lib/`)**:
+
+- `getCurrentProfile()` — **corregido**: un fallo de `auth.getUser()` o de
+  `profiles` devolvía `null`, y `requireProfile()` lo leía como «sin sesión» y
+  redirigía a `/auth/login`; el proxy devuelve a `/dashboard` a quien ya tiene
+  sesión, así que un 502 sostenido podía armar un bucle de redirecciones.
+  Sigue siendo `null` lo que es de verdad `null`: un 4xx de auth y el `PGRST116`
+  de `.single()` sin fila.
+- `getPerspective()` — **sin cambio**: su `profile?.role ?? 'advisor'` sólo cae
+  al fallback si no hay perfil, y ahora «no hay perfil» ya no incluye «falló la
+  lectura» (lanza antes). Idem `getRoleSubjects()` y `getDisplayRole()`, que
+  consumen las dos fuentes de arriba.
+- `src/lib/supabase/session.ts` (el proxy) — **no se tocó**: `getUser()` con
+  error se lee como «sin usuario» y redirige a `/auth/login`. Es el mismo
+  patrón, pero es el gate: cambiar si falla abierto o cerrado, y lanzar en un
+  proxy (que no tiene error boundary), es una decisión aparte.
+- `src/lib/visited-queries.ts` — ya registra el error; degrada a «sin historial»,
+  que no es un permiso.
+
+**El mismo patrón, fuera de ese alcance, sin tocar** (se reporta, no se
+arregla acá): `can_access_vehicle_logistics` (4 sitios en `vehiculos` y
+`logistica`: un error se lee como `false` y esconde la sección de logística del
+vehículo sin registro); `rbac_permission_admin_count` (`equipo.ts`, `roles.ts`:
+`adminCount ?? 0` alimenta el guardián anti-bloqueo de la UI); y las lecturas de
+`roles`/`role_permissions`/`permissions`/tablas puente de `flujos-roles.ts` y
+`roles.ts`, que usan `?? []`.

@@ -3,6 +3,7 @@ import 'server-only'
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentProfile } from '@/features/auth/lib/auth'
+import { readWithRetry } from '@/lib/supabase/read-retry'
 
 /** Un rol del catálogo `public.roles` con las banderas del usuario actual. */
 export interface RoleContextEntry {
@@ -37,7 +38,11 @@ export interface RoleContextEntry {
  */
 export const getRoleContext = cache(async (): Promise<RoleContextEntry[]> => {
   const supabase = await createClient()
-  const { data } = await supabase.rpc('my_role_context')
+  // Mismo criterio que `getEffectivePermissions()`: un fallo de la RPC lanza
+  // (tras un reintento ante un fallo transitorio) en vez de volverse «sin roles».
+  const data = await readWithRetry('my_role_context', () =>
+    supabase.rpc('my_role_context'),
+  )
 
   return (data ?? []).map((r) => ({
     key: r.role_key,

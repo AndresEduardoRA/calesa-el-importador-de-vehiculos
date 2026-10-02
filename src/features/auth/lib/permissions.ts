@@ -3,6 +3,7 @@ import 'server-only'
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { getPerspective } from '@/lib/layout/perspective'
+import { readWithRetry } from '@/lib/supabase/read-retry'
 import type { PermissionKey } from '@/types/database'
 
 /**
@@ -58,10 +59,15 @@ export const getEffectivePermissions = cache(
       ? { p_perspective_role: role }
       : {}
 
-    const { data } = await supabase.rpc('my_effective_permissions', args)
+    // Un fallo de la RPC NO es «sin permisos»: `readWithRetry` registra, reintenta
+    // una vez ante 502/503/504 o error de red, y lanza si sigue fallando —lo
+    // muestra el error boundary—. Un conjunto vacío sólo sale de una respuesta
+    // exitosa que de verdad venga vacía (la perspectiva sin permisos, o un rol
+    // inexistente en la cookie), y ese caso sí degrada sin registrar nada.
+    const data = await readWithRetry('my_effective_permissions', () =>
+      supabase.rpc('my_effective_permissions', args),
+    )
 
-    // `data` es null si la RPC falló (sin sesión, error de red). Un conjunto
-    // vacío es la degradación correcta: la UI se ve sin permisos, nunca de más.
     return new Set((data ?? []) as PermissionKey[])
   },
 )

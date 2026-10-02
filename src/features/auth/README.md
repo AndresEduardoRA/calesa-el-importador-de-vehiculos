@@ -88,6 +88,21 @@ Tres cosas que hay que saber antes de tocarla:
    `permisos ∩ permisos(advisor) = ∅`. Es el "Sin simular" de §8.2 ④ del
    diseño. **Si tocás esto, el síntoma de romperlo es que otorgar un rol
    aditivo no surta ningún efecto visible.**
+5. 🔴 **Un fallo de la RPC no es «sin permisos».** Antes, un 502 en
+   `my_effective_permissions` o en `my_role_context` dejaba `data` en `null` y
+   `data ?? []` lo volvía un conjunto vacío **sin registro**: el dueño veía
+   «Solo lectura», o un 404 en las rutas que se cierran por clave. Ahora las
+   dos (y `getCurrentProfile()`, con el mismo riesgo: un fallo se leía como
+   «sin sesión» y mandaba al login) leen con `readWithRetry()`
+   (`@/lib/supabase/read-retry`): registran con el prefijo `[supabase-read]`,
+   reintentan **una vez** ante 502/503/504 o error de red y, si siguen
+   fallando, **lanzan** `SupabaseReadError` para que lo muestre el error
+   boundary (`app/error.tsx`, y el `error.tsx` de cada route group con
+   chrome, con botón «Reintentar»). Un vacío sólo sale de una respuesta
+   exitosa que de verdad venga vacía. El reintento es **por llamada y sólo en
+   lecturas**: nunca global en `fetch`, porque reintentar un POST que escribe
+   no es seguro. «Sin la clave → `notFound()`» no cambia: sigue dando 404
+   cuando la RPC responde bien y la clave falta.
 
 **Una clave nueva** se agrega por migración —al catálogo `public.permissions`
 y a algún rol en `role_permissions`— y después al tipo `PermissionKey` de

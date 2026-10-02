@@ -25,6 +25,33 @@ arreglo de claves protegidas.
 (`contactos/lib/contact-category-purpose.ts` +
 `queries/contact-options.ts`) que A4 va a consumir. Falta A3 en adelante.
 
+## `configuracion/flujos` — ~90 conteos HEAD por render (deuda de rendimiento, 2026-10-02)
+
+Renderizar `/configuracion/flujos` dispara, del servidor a PostgREST, **87
+`HEAD` + 19 `GET` + 4 `POST` (RPC)** — medido contando en el log de Kong las
+peticiones de `node` a `/rest/v1/` tras cargar la ruta como dueño en el stack
+local (tres corridas seguidas, el mismo número cada vez; ~1,7 s de render con
+el servidor ya caliente). Los HEAD son los `count: 'exact', head: true` de
+`countVehiclesByState` y sus gemelas en `queries/flujos.ts`: uno **por fase**,
+en paralelo, y la ruta carga el catálogo entero.
+
+No es un fallo: cada HEAD no baja ni una fila y el costo no crece con el
+inventario, sino con el número de fases. Pero es una ráfaga de ~90 peticiones
+para pintar una pantalla de configuración, y cada una es una oportunidad de
+502 (ver la nota de abajo).
+
+**Opción pendiente («4» del diagnóstico):** empujar los conteos a SQL, una sola
+consulta agregada (`GROUP BY current_state_id`, o una vista/RPC `STABLE` que
+devuelva una fila por fase) en vez de N HEAD. Es agregación: aplica la
+excepción de `CLAUDE.md` («una vista pre-agregada se consulta entera»).
+
+**No implementada** a propósito: se anota para decidir cuándo.
+
+**Relacionado:** esos HEAD hacen `count ?? 0`, así que un 502 en uno de ellos
+se pinta como «0 vehículos» sin registro — el mismo patrón que se cerró en
+`getEffectivePermissions()`/`getRoleContext()` (`lib/supabase/read-retry.ts`).
+Al pasar a una sola consulta, que lea con `readWithRetry` y no con `?? 0`.
+
 ## `logistica` — 4 "pendientes conocidos" de la propia README (líneas 1069–1104)
 
 El rediseño cerró F0–F13; estos son los límites que ese cierre aceptó a
