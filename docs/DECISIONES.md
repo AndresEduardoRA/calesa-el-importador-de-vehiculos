@@ -6583,3 +6583,28 @@ baseline.csv y baseline-policies.sql idénticos; `pnpm verify:leaks`: `93 OK ·
 `audit_logs`, `notifications`, `visited_items`, `storage.objects`— de las
 corridas e2e previas sobre la misma base, no de catálogo; contra el seed
 reseteado, idéntico.)
+
+## 2026-10-02 — `XCell`: núcleo en `ui/`, sin features, con un solo slot para el ⚙
+
+Repuestos va a usar la misma celda numérica que el cotizador, y importarla de
+`cotizaciones` arrastraría `QuoteDefaultModal` (que sólo sabe escribir
+`app_settings` y `quote_formula_versions`). Se extrajo el núcleo a
+`src/components/ui/x-cell.tsx`; `cotizaciones/components/x-cell.tsx` quedó como
+envoltorio con el mismo nombre y las mismas props (menos `decimals`), y los
+archivos de los wizards no cambiaron.
+
+Lo que hay que respetar:
+
+- **El núcleo no importa `@/features/*`.** Recibe `live` y `settingsSlot` por
+  props; el ⚙ (`XCellSettingsButton` + su modal) lo monta quien usa la celda. No
+  hay regla de ESLint que lo haga cumplir (comprobado en este paso: un import de
+  `@/features/live/...` dentro del núcleo pasa `eslint` con 0 errores), así que
+  hoy lo sostiene la revisión.
+- **Un solo `settingsSlot`, no dos.** El diseño (§9.4) nombraba también un
+  `formulaSettingsSlot?`, pero la celda sólo tiene un ⚙: el valor secundario
+  usa el mismo y lo resuelve el envoltorio. Se agrega otro el día que haya dos.
+- **El slot sólo se muestra con la celda habilitada y sin editar**, igual que
+  el ⚙ de antes; el modal vive dentro del slot, no al final de la celda (usa
+  portal, no cambia el layout).
+- **`decimals` rige sólo el formato `usd`** (principal y secundario); por
+  defecto 0, que es el `fmtUsd` de siempre. `pct` y `raw` no cambian.

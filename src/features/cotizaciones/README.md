@@ -47,7 +47,7 @@ cotizaciones/
 │   ├── build-editor-quote.ts    #   aplana los tres orígenes al EditorQuote de share (fotos: columnas de vehicles / catalog_vehicle_images / office_vehicle_images)
 │   └── export-data.ts           #   buildAccordionExportData: elige el BUILDER de datos por origen (hermano de resolveExportTemplate)
 ├── stores/                      # scraping-store.ts (zustand del scraping USA)
-├── components/                  # compartidos entre subdominios (new-quote-switcher, tax-modal, client-assign-modal, quote-attachments-section, x-cell)
+├── components/                  # compartidos entre subdominios (new-quote-switcher, tax-modal, client-assign-modal, quote-attachments-section, x-cell — envoltorio del núcleo `@/components/ui/x-cell`, ver «Valores por defecto vs. valor de esta cotización»)
 │   ├── quotes-list-client.tsx · quote-card.tsx   #   listado clicable
 │   ├── quote-quick-drawer/           #   detalle en drawer: cascarón + body (tabs) + footer + una tab por archivo
 │   ├── quote-export-template.ts      #   resolveExportTemplate(import_source): elige la TARJETA (usa/china/office)
@@ -568,6 +568,15 @@ panel de admin. El `XCell` distingue dos acciones con dos zonas distintas:
   por llamada). Los porcentajes se escriben en entero (12 = 12%). Una casilla
   marcada por defecto, «Aplicar también a esta cotización», es el único puente
   entre ambos.
+
+**Dónde vive el código.** La celda en sí (valor, formato, colores, edición,
+revertir, valor secundario, `disabledReason`, `suggested`, `decimals`) es el
+núcleo `src/components/ui/x-cell.tsx`, que no importa nada de `@/features/*`:
+recibe `live` y el ⚙ (`settingsSlot`, con el botón `XCellSettingsButton`) por
+props. `components/x-cell.tsx` es el envoltorio de esta feature —mismo nombre y
+mismas props que siempre, sin `decimals`—: llama a `useLive()` y
+`useQuoteDefaults()` y arma el ⚙ con `x-cell-default-setting.tsx` (botón +
+`QuoteDefaultModal`). Los cinco archivos de los wizards importan el envoltorio.
 
 El permiso llega por contexto (`QuoteDefaultsProvider`, montado en
 `new-quote-switcher.tsx`) y no por props: el `XCell` ya consumía `useLive` con

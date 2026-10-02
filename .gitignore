@@ -48,3 +48,5 @@ supabase/.temp/
 playwright-report/
 test-results/
 e2e/.auth/
+# capturas antes/después de A8 (XCell) — pesan, no se commitean
+e2e/.screenshots/

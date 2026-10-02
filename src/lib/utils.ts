@@ -39,12 +39,42 @@ const BOB = new Intl.NumberFormat('es-BO', {
 
 const USD_BARE = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 
+// Formateadores con decimales fijos (mínimo = máximo), uno por cantidad. El de
+// 0 decimales es el de arriba, para que el caso de siempre no cambie de camino.
+const USD_FIXED = new Map<number, Intl.NumberFormat>()
+const USD_BARE_FIXED = new Map<number, Intl.NumberFormat>()
+
+function usdFixed(decimals: number, bare: boolean): Intl.NumberFormat {
+  const cache = bare ? USD_BARE_FIXED : USD_FIXED
+  let fmt = cache.get(decimals)
+  if (!fmt) {
+    const digits = {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    }
+    fmt = new Intl.NumberFormat(
+      'en-US',
+      bare ? digits : { style: 'currency', currency: 'USD', ...digits },
+    )
+    cache.set(decimals, fmt)
+  }
+  return fmt
+}
+
 // `bare` oculta el símbolo de moneda (para Modo Live) conservando el número.
-export function fmtUsd(n: number | null | undefined, bare = false): string {
+// `decimals` fija la cantidad de decimales; por defecto 0, como siempre.
+export function fmtUsd(
+  n: number | null | undefined,
+  bare = false,
+  decimals = 0,
+): string {
   if (n == null) {
     return '—'
   }
-  return bare ? USD_BARE.format(n) : USD.format(n)
+  if (decimals === 0) {
+    return bare ? USD_BARE.format(n) : USD.format(n)
+  }
+  return usdFixed(decimals, bare).format(n)
 }
 
 export function fmtBob(n: number | null | undefined, bare = false): string {

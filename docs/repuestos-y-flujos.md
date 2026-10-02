@@ -1047,7 +1047,9 @@ DECISIONES; un rol adicional concedido en una transición mueve un vehículo des
 
 **A8 · Extracción de XCell.** Núcleo a `src/components/ui/`, envoltorio en
 cotizaciones, `decimals`.
-_Terminado_: los 6 archivos que usan XCell sin diff; tests verdes; los
+_Estado_: hecho — ver `docs/DECISIONES.md` (2026-10-02). Son 5 los archivos
+que importan XCell, no 6: los cinco quedan sin diff.
+_Terminado_: los archivos que usan XCell sin diff; tests verdes; los
 cotizadores USA, China y Oficina se ven y se comportan igual (captura
 antes/después, modo Live incluido).
 
