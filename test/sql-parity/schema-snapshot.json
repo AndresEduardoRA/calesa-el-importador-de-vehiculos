@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:0985304b9d203531e2e5cd8be74db2b1cd87bfde5c47407bcfc9dc91240c3c35",
+  "migrationsDigest": "sha256:99ac3ba9283ff3325555001aa61c8dfec80325c12c860667af0e95c8aec9d8b3",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -93,7 +93,9 @@
     "20261002190000_part_projects_items.sql",
     "20261002200000_part_item_log_action.sql",
     "20261002210000_part_item_state_change.sql",
-    "20261002220000_conflict_sqlstate_pt409.sql"
+    "20261002220000_conflict_sqlstate_pt409.sql",
+    "20261002230000_part_project_lead_visible.sql",
+    "20261002240000_part_flow_counts.sql"
   ],
   "functions": {
     "_part_item_field_is_set": {
@@ -294,6 +296,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "enforce_part_project_lead_visible": {
+      "src": "\nbegin\n  if new.lead_id is null then\n    return new;\n  end if;\n\n  if tg_op = 'UPDATE' and new.lead_id is not distinct from old.lead_id then\n    return new;\n  end if;\n\n  -- SECURITY INVOKER: esta consulta pasa por la RLS de leads de quien escribe.\n  if not exists (select 1 from public.leads l where l.id = new.lead_id) then\n    raise exception 'No podés vincular ese lead: no existe o no tenés acceso a él.'\n      using errcode = '42501';\n  end if;\n\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "enforce_part_project_vehicle_unique": {
       "src": "\nbegin\n  if new.vehicle_id is not null\n     and exists (\n       select 1 from public.part_projects p\n        where p.vehicle_id = new.vehicle_id and p.id <> new.id\n     ) then\n    raise exception 'Ese vehículo ya tiene un proyecto de repuestos. Cada vehículo tiene uno solo: abrí el que existe en vez de crear otro.'\n      using errcode = '23505';\n  end if;\n  return new;\nend;\n",
       "args": "",
@@ -389,6 +397,12 @@
       "args": "p_scoped boolean, p_today date, p_eta_warn_days integer",
       "config": [],
       "securityDefiner": false
+    },
+    "part_flow_counts": {
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not (public.has_permission('flows.parts.write')\n          or public.has_permission('parts.project.read')) then\n    raise exception 'No tenés permiso para ver el flujo de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  return query\n    select s.id,\n           (select count(*) from public.part_items i\n             where i.current_state_id = s.id),\n           (select count(distinct h.item_id) from public.part_item_state_history h\n             where h.from_state_id = s.id or h.to_state_id = s.id)\n      from public.part_states s;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     },
     "parts_contact_names": {
       "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Sólo empresas que algún repuesto referencia Y que vienen en p_ids: no es una\n  -- forma de volcar el directorio. Sigue nombrando una empresa que pasó a\n  -- privada después de usarse (§3.4).\n  return query\n    select c.id, c.name\n      from public.contact_companies c\n     where c.id = any (coalesce(p_ids, '{}'::uuid[]))\n       and exists (\n         select 1\n           from public.part_items i\n          where i.supplier_company_id = c.id\n             or i.us_warehouse_company_id = c.id\n             or i.courier_company_id = c.id\n             or i.carrier_company_id = c.id\n             or i.workshop_company_id = c.id\n       )\n     order by c.name;\nend;\n",
@@ -1332,6 +1346,13 @@
       "timing": "AFTER",
       "enabled": true,
       "execFunction": "notify_web_content_revalidate"
+    },
+    "trg_part_projects_lead_visible": {
+      "table": "part_projects",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_part_project_lead_visible"
     },
     "trg_part_projects_vehicle_unique": {
       "table": "part_projects",
@@ -6599,6 +6620,57 @@
         "message": "permission denied for function _part_item_field_is_set",
         "sqlstate": "42501"
       }
+    }
+  },
+  "partLeadLinkProbe": {
+    "unlink": {
+      "message": null,
+      "sqlstate": null
+    },
+    "premise": {
+      "advisorSeesOwn": true,
+      "advisorSeesOwners": false
+    },
+    "trigger": {
+      "exists": true,
+      "securityDefiner": false
+    },
+    "sameMessage": true,
+    "insertVisible": {
+      "message": null,
+      "sqlstate": null
+    },
+    "ownerLinksAny": {
+      "message": null,
+      "sqlstate": null
+    },
+    "insertInvisible": {
+      "message": "No podés vincular ese lead: no existe o no tenés acceso a él.",
+      "sqlstate": "42501"
+    },
+    "updateToVisible": {
+      "message": null,
+      "sqlstate": null
+    },
+    "insertDeletedLead": {
+      "message": "No podés vincular ese lead: no existe o no tenés acceso a él.",
+      "sqlstate": "42501"
+    },
+    "insertNonexistent": {
+      "message": "No podés vincular ese lead: no existe o no tenés acceso a él.",
+      "sqlstate": "42501"
+    },
+    "updateToInvisible": {
+      "message": "No podés vincular ese lead: no existe o no tenés acceso a él.",
+      "sqlstate": "42501"
+    },
+    "updateToNonexistent": {
+      "message": "No podés vincular ese lead: no existe o no tenés acceso a él.",
+      "sqlstate": "42501"
+    },
+    "unrelatedUpdateKeeps": {
+      "message": null,
+      "sqlstate": null
     }
   },
   "storageColumns": [

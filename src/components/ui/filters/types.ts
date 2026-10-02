@@ -64,12 +64,24 @@ export interface BoolFilterField extends FilterFieldBase {
   falseLabel: string
 }
 
+/**
+ * Texto libre (un param, un valor): «contiene». Para campos con demasiados
+ * valores para una lista de checkboxes (cliente, VIN, contenedor). Se confirma
+ * al salir del campo o con Enter, como el rango: no navega por cada tecla.
+ */
+export interface TextFilterField extends FilterFieldBase {
+  kind: 'text'
+  param: string
+  placeholder?: string | undefined
+}
+
 export type FilterField =
   | MultiFilterField
   | SingleFilterField
   | RangeFilterField
   | DateRangeFilterField
   | BoolFilterField
+  | TextFilterField
 
 /** Accordion del panel: un título y los campos que agrupa. */
 export interface FilterGroupDef {
@@ -101,6 +113,7 @@ export function fieldParams(field: FilterField): string[] {
     case 'multi':
     case 'single':
     case 'bool':
+    case 'text':
       return [field.param]
     case 'range':
       return [field.minParam, field.maxParam]

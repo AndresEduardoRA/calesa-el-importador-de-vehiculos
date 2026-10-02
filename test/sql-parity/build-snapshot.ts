@@ -65,6 +65,10 @@ import {
   partProjectsProbeSql,
 } from './part-projects-probe'
 import {
+  parsePartLeadLinkProbe,
+  partLeadLinkProbeSql,
+} from './part-lead-link-probe'
+import {
   parsePartItemStateProbe,
   partItemStateProbeSql,
 } from './part-item-state-probe'
@@ -504,6 +508,9 @@ export function buildSnapshot(): SchemaSnapshot {
     // ítem contra su gemela de vehículos, los roles de la fase, los requisitos,
     // el lote y la papelera.
     partItemStateProbe: parsePartItemStateProbe(psql(partItemStateProbeSql())),
+    // B4a (docs/repuestos-y-flujos.md §12): un proyecto sólo vincula un lead que
+    // quien escribe puede ver, y la base no confirma si el uuid existe.
+    partLeadLinkProbe: parsePartLeadLinkProbe(psql(partLeadLinkProbeSql())),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

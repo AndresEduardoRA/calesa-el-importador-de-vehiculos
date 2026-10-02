@@ -198,6 +198,14 @@ export const MANIFEST_FUNCTIONS = [
   'change_part_item_state',
   'change_part_items_state',
   '_part_item_field_is_set',
+
+  // repuestos/lib/part-lead-link.sql-parity.test.ts y part-flow-counts: B4a de
+  // docs/repuestos-y-flujos.md §12. La guarda que exige que el lead de un
+  // proyecto sea visible para quien escribe (SECURITY INVOKER a propósito) y los
+  // conteos por fase de la pestaña Repuestos de /configuracion/flujos (sólo
+  // agregados; gate: flows.parts.write o parts.project.read).
+  'enforce_part_project_lead_visible',
+  'part_flow_counts',
 ] as const
 
 /**
@@ -652,6 +660,9 @@ export const MANIFEST_TRIGGERS = [
   // repuestos/lib/part-projects.sql-parity.test.ts (B3a): el mensaje legible
   // del segundo proyecto de un vehículo.
   'trg_part_projects_vehicle_unique',
+  // repuestos/lib/part-lead-link.sql-parity.test.ts (B4a): el lead vinculado
+  // tiene que ser visible para quien escribe.
+  'trg_part_projects_lead_visible',
 ] as const
 
 /**

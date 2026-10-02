@@ -29,7 +29,7 @@ function psql(sql: string): string {
       'ON_ERROR_STOP=1',
       '-qAt',
     ],
-    { input: sql, encoding: 'utf8' },
+    { input: sql, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] },
   ).trim()
 }
 
@@ -606,4 +606,351 @@ export async function waitFor(
     await new Promise((r) => setTimeout(r, 100))
   }
   throw new Error(`Se agotó el tiempo esperando: ${what}`)
+}
+
+// ── B4a: la hoja de pedidos (`/repuestos`) y el alta de proyecto ─────────────
+
+export interface PedidosFixture {
+  ownerId: string
+  states: { init: string; dest: string; other: string }
+  names: { init: string; dest: string; other: string }
+  vehicles: { live: string; trashed: string; free: string }
+  vehicleNames: { live: string; trashed: string; free: string }
+  /** Lote de cada vehículo de la fixture. */
+  lots: { free: string }
+  projects: { external: string; linked: string; trashed: string }
+  /** Etiquetas y clientes de los tres bloques, tal como la hoja los dibuja. */
+  labels: { external: string; linked: string; trashed: string }
+  clients: { alfa: string; beta: string; gamma: string }
+  vins: { alfa: string; beta: string; gamma: string; free: string }
+  items: {
+    /** Alfa · en la fase inicial, con tracking (cumple el requisito de dato). */
+    a1: string
+    /** Alfa · en la fase inicial, SIN tracking (el destino lo exige). */
+    a2: string
+    /** Alfa · en «otro»: no hay transición desde ahí al destino. */
+    a3: string
+    /** Beta · en la fase inicial, con tracking. */
+    b1: string
+    /** Gamma (vehículo en la papelera) · en la fase inicial. */
+    c1: string
+  }
+}
+
+/** Todo lo que un run anterior pudo dejar con el prefijo de B4a, por si se cortó. */
+export function cleanupPedidosByPrefix(): void {
+  psql(`
+    delete from audit_logs where action = 'part_item_state_changed' and target_id in
+      (select i.id from part_items i join part_projects p on p.id = i.project_id
+        where p.client_name like 'E2E B4a%');
+    delete from part_items where project_id in
+      (select id from part_projects where client_name like 'E2E B4a%');
+    delete from part_projects where client_name like 'E2E B4a%';
+    delete from part_states where name like 'E2E B4a%';
+    delete from vehicles where lot like 'E2E-B4A-%';
+    delete from leads where full_name like 'E2E B4a%';
+  `)
+}
+
+/**
+ * Tres fases propias (inicial, destino, otro; transición inicial → destino e
+ * inicial → otro, **ninguna** de «otro» al destino), tres proyectos —uno externo,
+ * uno vinculado a un vehículo vivo y uno vinculado a un vehículo en la
+ * papelera— y cinco repuestos repartidos entre ellos. Aislado del seed: nada de
+ * lo que ya existe se toca.
+ */
+export function createPedidosFixture(): PedidosFixture {
+  cleanupPedidosByPrefix()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const names = {
+    init: `E2E B4a inicial ${ts}`,
+    dest: `E2E B4a destino ${ts}`,
+    other: `E2E B4a otro ${ts}`,
+  }
+  const init = psql(`
+    insert into part_states (name, sort_order, is_initial, created_by)
+    values ('${names.init}', 9960, true, '${ownerId}') returning id`)
+  const dest = psql(`
+    insert into part_states (name, sort_order, created_by)
+    values ('${names.dest}', 9961, '${ownerId}') returning id`)
+  const other = psql(`
+    insert into part_states (name, sort_order, created_by)
+    values ('${names.other}', 9962, '${ownerId}') returning id`)
+  psql(`
+    insert into part_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${init}', '${dest}', '${ownerId}'), ('${init}', '${other}', '${ownerId}')`)
+  // El destino pide el tracking: el repuesto sin él no se mueve.
+  psql(`
+    insert into part_state_requirements (state_id, kind, field_key, is_blocking, created_by)
+    values ('${dest}', 'field', 'item.tracking_number', true, '${ownerId}')`)
+
+  const vehicleNames = {
+    live: `E2E B4a Vehículo vivo ${ts}`,
+    trashed: `E2E B4a Vehículo en papelera ${ts}`,
+    free: `E2E B4a Vehículo libre ${ts}`,
+  }
+  const stateForVehicle = psql(
+    `select id from vehicle_states where is_initial limit 1`,
+  )
+  const liveVehicle = psql(`
+    insert into vehicles (lot, name, vin, current_state_id, created_by)
+    values ('E2E-B4A-L-${ts}', '${vehicleNames.live}', 'E2EB4AVINVIVO${String(ts).slice(-4)}', '${stateForVehicle}', '${ownerId}')
+    returning id`)
+  const trashedVehicle = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('E2E-B4A-T-${ts}', '${vehicleNames.trashed}', '${stateForVehicle}', '${ownerId}')
+    returning id`)
+
+  const lots = { free: `E2E-B4A-F-${ts}` }
+  const freeVin = `E2EB4AVINLIBRE${String(ts).slice(-3)}`
+  const freeVehicle = psql(`
+    insert into vehicles (lot, name, vin, current_state_id, created_by)
+    values ('${lots.free}', '${vehicleNames.free}', '${freeVin}', '${stateForVehicle}', '${ownerId}')
+    returning id`)
+
+  const clients = {
+    alfa: 'E2E B4a Cliente Alfa',
+    beta: 'E2E B4a Cliente Beta',
+    gamma: 'E2E B4a Cliente Gamma',
+  }
+  const vins = {
+    alfa: 'E2EB4AVIN00000001',
+    beta: 'E2EB4AVIN00000002',
+    gamma: 'E2EB4AVIN00000003',
+    free: freeVin,
+  }
+  const labels = {
+    external: `E2E B4a Externo Alfa ${ts}`,
+    linked: `E2E B4a foto del vinculado ${ts}`,
+    trashed: `E2E B4a foto de la papelera ${ts}`,
+  }
+  const external = psql(`
+    insert into part_projects (vehicle_label, vin, client_name, client_phone, created_by)
+    values ('${labels.external}', '${vins.alfa}', '${clients.alfa}', '+591 700 11111', '${ownerId}') returning id`)
+  const linked = psql(`
+    insert into part_projects (vehicle_id, vehicle_label, vin, client_name, created_by)
+    values ('${liveVehicle}', '${labels.linked}', '${vins.beta}', '${clients.beta}', '${ownerId}') returning id`)
+  const trashed = psql(`
+    insert into part_projects (vehicle_id, vehicle_label, vin, client_name, created_by)
+    values ('${trashedVehicle}', '${labels.trashed}', '${vins.gamma}', '${clients.gamma}', '${ownerId}') returning id`)
+  // A la papelera por la RPC real (la misma que usa la app), como el owner: un
+  // UPDATE de deleted_at no alcanza, el CHECK pide también el lote.
+  psql(`
+    begin;
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${ownerId}', 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select public.trash_vehicles(
+      jsonb_build_array(jsonb_build_object('origin', 'usa', 'id', '${trashedVehicle}')),
+      'single', 'E2E B4a', true, null);
+    commit;
+  `)
+
+  const item = (
+    project: string,
+    description: string,
+    state: string,
+    tracking: string | null = null,
+    container: string | null = null,
+  ) =>
+    psql(`
+      insert into part_items
+        (project_id, description, current_state_id, tracking_number, container_number, created_by)
+      values
+        ('${project}', '${description}', '${state}',
+         ${tracking ? `'${tracking}'` : 'null'}, ${container ? `'${container}'` : 'null'}, '${ownerId}')
+      returning id`)
+  const items = {
+    a1: item(external, 'E2E B4a Faro delantero', init, 'TRK-A1', 'CONT-E2E-1'),
+    a2: item(external, 'E2E B4a Parachoques', init),
+    a3: item(external, 'E2E B4a Espejo', other),
+    b1: item(linked, 'E2E B4a Capó', init, 'TRK-B1'),
+    c1: item(trashed, 'E2E B4a Puerta', init),
+  }
+
+  return {
+    ownerId,
+    states: { init, dest, other },
+    names,
+    vehicles: { live: liveVehicle, trashed: trashedVehicle, free: freeVehicle },
+    vehicleNames,
+    lots,
+    projects: { external, linked, trashed },
+    labels,
+    clients,
+    vins,
+    items,
+  }
+}
+
+export function cleanupPedidosFixture(fixture: PedidosFixture): void {
+  const ids = Object.values(fixture.items)
+    .map((id) => `'${id}'`)
+    .join(', ')
+  psql(`
+    delete from audit_logs where target_id in (${ids}) and action = 'part_item_state_changed';
+    delete from part_items where project_id in
+      (select id from part_projects where client_name like 'E2E B4a%');
+    delete from part_projects where client_name like 'E2E B4a%';
+    delete from part_states where id in
+      ('${fixture.states.init}', '${fixture.states.dest}', '${fixture.states.other}');
+    delete from vehicles where id in ('${fixture.vehicles.live}', '${fixture.vehicles.trashed}', '${fixture.vehicles.free}');
+  `)
+}
+
+/** La fase actual de un repuesto, por nombre. */
+export function partItemStateName(itemId: string): string {
+  return psql(
+    `select s.name from part_items i join part_states s on s.id = i.current_state_id where i.id = '${itemId}'`,
+  )
+}
+
+/**
+ * Mueve un repuesto como el owner, por la RPC real —la que usa la hoja—: es lo
+ * que hace «otra persona» entre que alguien carga la hoja y aprieta Mover.
+ */
+export function moveItemAsOwner(
+  fixture: PedidosFixture,
+  itemId: string,
+  toStateId: string,
+): void {
+  psql(`
+    begin;
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${fixture.ownerId}', 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select public.change_part_item_state(
+      '${itemId}'::uuid, '${toStateId}'::uuid, 'movido por otra persona', null::uuid);
+    commit;
+  `)
+}
+
+export interface PartsKeysRoleFixture {
+  roleId: string
+  roleName: string
+  advisorEmail: string
+  advisorId: string
+}
+
+/**
+ * Un rol aditivo —no de sistema— con EXACTAMENTE esas claves, asignado a un
+ * asesor del seed. Las claves se ponen con la RPC real
+ * (`rbac_set_role_permissions`, como el dueño: gate y dominancia incluidos).
+ */
+export function createPartsKeysRoleFixture(
+  advisorEmail: string,
+  keys: readonly string[],
+  tag: string,
+): PartsKeysRoleFixture {
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const advisorId = psql(
+    `select id from profiles where email = '${advisorEmail}'`,
+  )
+  const roleName = `E2E B4a ${tag} ${ts}`
+  const roleId = psql(`
+    insert into roles (key, name, is_system, sort_order)
+    values ('e2e_b4a_${tag}_${ts}', '${roleName}', false, 953)
+    returning id
+  `)
+  const list = keys.map((k) => `'${k}'`).join(', ')
+  psql(`
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${ownerId}', 'role', 'authenticated')::text, false);
+    set role authenticated;
+    select public.rbac_set_role_permissions(
+      '${roleId}'::uuid, array[${list}]::text[]);
+    reset role;
+  `)
+  psql(`
+    insert into user_roles (user_id, role_id, is_primary)
+    values ('${advisorId}', '${roleId}', false)
+  `)
+  return { roleId, roleName, advisorEmail, advisorId }
+}
+
+export function cleanupPartsKeysRoleFixture(
+  fixture: PartsKeysRoleFixture,
+): void {
+  psql(`delete from user_roles where role_id = '${fixture.roleId}'`)
+  psql(`delete from roles where id = '${fixture.roleId}'`)
+}
+
+/** Un lead creado por esa persona (lo ve ella, no los demás asesores). */
+export function createLeadFor(
+  userId: string,
+  fullName: string,
+  phone: string,
+): string {
+  return psql(`
+    insert into leads (full_name, primary_phone, created_by)
+    values ('${fullName}', '${phone}', '${userId}') returning id`)
+}
+
+/**
+ * Lo que dice la base cuando un asesor intenta vincular un lead por la API:
+ * `[sqlstate, message]` o `null` si entró. Una sesión `psql` real, autenticada
+ * como esa persona, que deshace lo que haga.
+ */
+export function tryLinkLead(
+  advisorId: string,
+  leadId: string,
+): { code: string; message: string } | null {
+  try {
+    psql(
+      `begin;
+       select set_config('request.jwt.claims',
+         json_build_object('sub', '${advisorId}', 'role', 'authenticated')::text, true);
+       set local role authenticated;
+       \\set VERBOSITY verbose
+       insert into public.part_projects (vehicle_label, client_name, lead_id)
+       values ('E2E B4a vínculo', 'E2E B4a vínculo', '${leadId}');
+       rollback;`,
+    )
+    return null
+  } catch (e) {
+    const text = String((e as { stderr?: string }).stderr ?? e)
+    const m = text.match(/ERROR:\s+(\w{5}):\s+(.+)/)
+    return m
+      ? { code: m[1] as string, message: (m[2] as string).trim() }
+      : { code: '', message: text }
+  }
+}
+
+export function partProjectCount(clientLike: string): number {
+  return Number(
+    psql(
+      `select count(*) from part_projects where client_name like '${clientLike}'`,
+    ),
+  )
+}
+
+export function partProjectByClient(clientName: string): {
+  vehicleId: string | null
+  label: string
+  vin: string | null
+  phone: string | null
+  leadId: string | null
+} | null {
+  const out = psql(`
+    select coalesce(vehicle_id::text,'') || '|' || vehicle_label || '|' || coalesce(vin,'') || '|' ||
+           coalesce(client_phone,'') || '|' || coalesce(lead_id::text,'')
+      from part_projects where client_name = '${clientName}' limit 1`)
+  if (!out) {
+    return null
+  }
+  const [vehicleId = '', label = '', vin = '', phone = '', leadId = ''] =
+    out.split('|')
+  return {
+    vehicleId: vehicleId || null,
+    label,
+    vin: vin || null,
+    phone: phone || null,
+    leadId: leadId || null,
+  }
 }

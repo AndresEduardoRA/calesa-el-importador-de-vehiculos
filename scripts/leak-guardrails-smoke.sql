@@ -2394,3 +2394,131 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F13 · B4a: los conteos por fase no son un oráculo, y el vínculo con un lead respeta su RLS ═══
+-- 20261002230000 / 20261002240000 (docs/repuestos-y-flujos.md §12, B4a):
+--   · `part_flow_counts()` es DEFINER y devuelve sólo agregados por fase, para quien
+--     tenga flows.parts.write O parts.project.read. El riesgo es el de siempre
+--     (pg_default_acl le suma EXECUTE a `anon`) más uno propio: dar conteos de
+--     repuestos a quien no tiene ninguna de las dos claves.
+--   · `enforce_part_project_lead_visible()` es el trigger INVOKER que exige que el lead
+--     de un proyecto sea visible para quien escribe: sin él, quien escribe repuestos
+--     vincula a ciegas un lead que la RLS de leads le esconde, y la FK distingue «existe»
+--     de «no existe». Cuatro cosas:
+--   1. anon sin EXECUTE sobre ninguna de las dos; authenticated ejecuta `part_flow_counts`
+--      (control) y NO la función del trigger;
+--   2. un asesor sin ninguna de las dos claves recibe 42501 de `part_flow_counts`; el dueño
+--      (control positivo) recibe una fila por fase con sus conteos;
+--   3. un asesor CON parts.project.write que no ve el lead del dueño recibe 42501 al vincularlo;
+--   4. …y el MISMO SQLSTATE y el MISMO mensaje al vincular un uuid que no existe: no confirma
+--      si el uuid existe.
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_diego  constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_ghost  constant uuid := '00000000-0000-0000-0000-00000000dead';
+  v_bad    text;
+  v_state  uuid;
+  v_role   uuid;
+  v_lead   uuid;
+  v_code_a text;
+  v_msg_a  text;
+  v_code_b text;
+  v_msg_b  text;
+  v_n      integer;
+begin
+  reset role;
+
+  -- 1. EXECUTE de anon y de authenticated.
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and p.proname in ('part_flow_counts', 'enforce_part_project_lead_visible')
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F13|anon no tiene EXECUTE sobre part_flow_counts ni sobre la guarda del lead';
+  else
+    raise notice 'LEAK|FAIL|F13|anon puede ejecutar: %', v_bad;
+  end if;
+
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and ((p.proname = 'part_flow_counts' and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+       or (p.proname = 'enforce_part_project_lead_visible' and has_function_privilege('authenticated', p.oid, 'EXECUTE')));
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F13|authenticated ejecuta part_flow_counts y no puede ejecutar la guarda interna del lead';
+  else
+    raise notice 'LEAK|FAIL|F13|permisos de EXECUTE mal en: %', v_bad;
+  end if;
+
+  -- Fixture como postgres: una fase, un lead del dueño y un rol aditivo (leer y
+  -- escribir repuestos) para Diego, que NO ve ese lead.
+  insert into public.part_states (name, sort_order, is_initial) values ('LEAK-PROBE F13', 10, true) returning id into v_state;
+  insert into public.leads (full_name, primary_phone, created_by)
+  values ('LEAK-PROBE F13 lead', '+591 000 13131', v_owner) returning id into v_lead;
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f13', 'LEAK-PROBE F13', false, 990) returning id into v_role;
+  insert into public.role_permissions (role_id, permission_key)
+  values (v_role, 'parts.project.read'), (v_role, 'parts.project.write');
+
+  -- 2. Diego, SIN ninguna de las dos claves: 42501.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  begin
+    perform * from public.part_flow_counts();
+    reset role;
+    raise notice 'LEAK|FAIL|F13|un asesor sin flows.parts.write ni parts.project.read pudo llamar a part_flow_counts';
+  exception when insufficient_privilege then
+    reset role;
+    raise notice 'LEAK|PASS|F13|un asesor sin flows.parts.write ni parts.project.read recibe 42501 de part_flow_counts';
+  end;
+
+  -- Control positivo: el dueño recibe una fila por fase.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_flow_counts() where state_id = v_state and item_count = 0 and history_count = 0;
+  reset role;
+  if v_n = 1 then
+    raise notice 'LEAK|PASS|F13|control positivo: el dueño recibe la fila de la fase con sus conteos';
+  else
+    raise notice 'LEAK|FAIL|F13|control positivo roto: el dueño recibió % fila(s) para la fase de prueba, se esperaba 1', v_n;
+  end if;
+
+  -- 3 y 4. Diego, ahora CON las claves de leer y escribir repuestos.
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_role, false);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  begin
+    execute format('insert into public.part_projects (vehicle_label, client_name, lead_id) values (''LEAK-PROBE F13'', ''x'', %L)', v_lead);
+    v_code_a := null;
+  exception when others then
+    v_code_a := sqlstate;
+    v_msg_a := sqlerrm;
+  end;
+  reset role;
+  if v_code_a = '42501' and v_msg_a not ilike '%foreign key%' then
+    raise notice 'LEAK|PASS|F13|un asesor con parts.project.write no vincula un lead que no ve (42501)';
+  else
+    raise notice 'LEAK|FAIL|F13|vincular un lead invisible dio: % / %', coalesce(v_code_a, 'entró'), v_msg_a;
+  end if;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  begin
+    execute format('insert into public.part_projects (vehicle_label, client_name, lead_id) values (''LEAK-PROBE F13'', ''x'', %L)', v_ghost);
+    v_code_b := null;
+  exception when others then
+    v_code_b := sqlstate;
+    v_msg_b := sqlerrm;
+  end;
+  reset role;
+  if v_code_b is not distinct from v_code_a and v_msg_b is not distinct from v_msg_a and v_code_b is not null then
+    raise notice 'LEAK|PASS|F13|un lead que no existe y uno que no se ve dan el mismo SQLSTATE y el mismo mensaje (no confirma si el uuid existe)';
+  else
+    raise notice 'LEAK|FAIL|F13|distingue «existe» de «no existe»: (%, %) contra (%, %)', v_code_a, v_msg_a, v_code_b, v_msg_b;
+  end if;
+end;
+$$;
+
+reset role;

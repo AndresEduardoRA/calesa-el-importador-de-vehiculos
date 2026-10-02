@@ -1,0 +1,106 @@
+'use client'
+
+import { useEffect, useRef } from 'react'
+import { Phone, User } from 'lucide-react'
+import type { PedidoGroup } from '../../types'
+
+/**
+ * La fila separadora de un vehículo, como en el Excel: el vehículo (con su lote y
+ * su VIN), el cliente y cuántos repuestos trae. Es lo único que muestra el
+ * vehículo: el proyecto no repite esos datos en cada fila.
+ *
+ * El contenido va en un bloque `sticky left-0`: al desplazar la hoja de lado, el
+ * encabezado del vehículo se queda a la vista en vez de irse con las columnas.
+ *
+ * Un vehículo vinculado que ya no se puede leer (papelera, o sin acceso) se
+ * marca «Vehículo no disponible» y se muestra con su foto: el proyecto no se
+ * esconde, tiene plata pagada y piezas en tránsito.
+ */
+export function PedidoGroupHeader({
+  group,
+  columnCount,
+  selectable,
+  selectedCount,
+  onToggle,
+}: {
+  group: PedidoGroup
+  /** Cantidad de columnas de la hoja (para el `colSpan`). */
+  columnCount: number
+  selectable: boolean
+  selectedCount: number
+  onToggle: (checked: boolean) => void
+}) {
+  const { vehicle } = group
+  const total = group.items.length
+  const all = total > 0 && selectedCount === total
+  const some = selectedCount > 0 && !all
+
+  const checkboxRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (checkboxRef.current) {
+      checkboxRef.current.indeterminate = some
+    }
+  }, [some])
+
+  return (
+    <tr className="border-b border-(--color-line) bg-(--color-paper-soft)">
+      <th
+        colSpan={columnCount}
+        scope="colgroup"
+        className="px-2.5 py-2 text-left font-normal"
+      >
+        <div className="sticky left-0 flex w-[min(calc(100vw-4rem),64rem)] flex-wrap items-center gap-x-4 gap-y-1">
+          {selectable && total > 0 && (
+            <input
+              ref={checkboxRef}
+              type="checkbox"
+              checked={all}
+              onChange={(e) => onToggle(e.target.checked)}
+              aria-label={`Seleccionar los ${total} repuestos de ${vehicle.label}`}
+              className="h-3.5 w-3.5 shrink-0 accent-(--color-copper)"
+            />
+          )}
+
+          <span className="text-[13px] font-semibold text-(--color-ink)">
+            {vehicle.label}
+          </span>
+          {vehicle.lot && (
+            <span className="tabular text-[11.5px] text-(--color-ink-faint)">
+              Lote {vehicle.lot}
+            </span>
+          )}
+          {vehicle.vin && (
+            <span className="font-mono text-[11.5px] text-(--color-ink-soft)">
+              {vehicle.vin}
+            </span>
+          )}
+          {vehicle.mode === 'unavailable' && (
+            <span
+              className="badge"
+              title="Los datos son los que se copiaron al crear el proyecto"
+            >
+              Vehículo no disponible
+            </span>
+          )}
+
+          <span className="flex items-center gap-1 text-[12px] text-(--color-ink-soft)">
+            <User size={12} aria-hidden className="shrink-0" />
+            {group.clientName}
+          </span>
+          {group.clientPhone && (
+            <span className="tabular flex items-center gap-1 text-[12px] text-(--color-ink-faint)">
+              <Phone size={12} aria-hidden className="shrink-0" />
+              {group.clientPhone}
+            </span>
+          )}
+
+          <span className="tabular ml-auto text-[11.5px] text-(--color-ink-faint)">
+            {total === 0
+              ? 'Sin repuestos todavía'
+              : `${total} ${total === 1 ? 'repuesto' : 'repuestos'}`}
+          </span>
+        </div>
+      </th>
+    </tr>
+  )
+}

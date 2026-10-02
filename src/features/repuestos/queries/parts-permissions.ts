@@ -20,6 +20,8 @@ export async function getPartsPermissions(): Promise<PartsPermissions> {
   const can = await getEffectivePermissions()
   return {
     canWriteCatalog: can.has('parts.catalog.write'),
+    canWriteProject: can.has('parts.project.write'),
+    canAdvanceItems: can.has('parts.item.advance'),
     canConfigureFlow: can.has('flows.parts.write'),
   }
 }
@@ -31,4 +33,22 @@ export async function denyUnlessCanWritePartsCatalog(): Promise<string | null> {
   return can.has('parts.catalog.write')
     ? null
     : 'No tenés permiso para editar los catálogos de repuestos.'
+}
+
+/** Candado de afuera del alta de proyecto: falla rápido y en castellano. El de
+ *  adentro es la RLS de `part_projects` (`parts.project.write`). */
+export async function denyUnlessCanWritePartsProject(): Promise<string | null> {
+  const can = await getEffectivePermissions()
+  return can.has('parts.project.write')
+    ? null
+    : 'No tenés permiso para crear proyectos de repuestos.'
+}
+
+/** Candado de afuera del movimiento por lote: el de adentro son las RPC
+ *  (`parts.item.advance`, 42501 sin la clave). */
+export async function denyUnlessCanAdvanceParts(): Promise<string | null> {
+  const can = await getEffectivePermissions()
+  return can.has('parts.item.advance')
+    ? null
+    : 'No tenés permiso para mover repuestos de fase.'
 }

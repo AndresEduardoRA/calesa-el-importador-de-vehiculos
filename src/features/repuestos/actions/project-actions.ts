@@ -1,0 +1,129 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { createClient } from '@/lib/supabase/server'
+import { denyUnlessCanWritePartsProject } from '../queries/parts-permissions'
+import type { CreateProjectResult } from '../types'
+
+const MAX_TEXT = 200
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export interface CreateProjectInput {
+  /** Un vehículo del inventario, o `null` para un vehículo externo. */
+  vehicleId: string | null
+  /** Sólo externos: la etiqueta (obligatoria) y el VIN (opcional). */
+  externalLabel: string
+  externalVin: string
+  clientName: string
+  clientPhone: string
+  /** El lead del CRM al que se vincula, opcional. */
+  leadId: string | null
+}
+
+function clean(value: string): string {
+  return value.trim().slice(0, MAX_TEXT)
+}
+
+/**
+ * Crea un proyecto de repuestos (el alta de `/repuestos`): un vehículo del
+ * inventario o uno externo, el cliente (dato propio: nombre obligatorio,
+ * teléfono opcional) y un lead opcional.
+ *
+ * **Vehículo del inventario**: se lee por la RLS de quien crea —un vehículo en la
+ * papelera o que no puede ver no vuelve— y se copia su foto (`vehicle_label`,
+ * `vin`) al proyecto, que es lo que se muestra si después deja de poder leerse
+ * (§6.1, §7). **Externo**: la etiqueta y el VIN que se escriben SON el dato.
+ *
+ * **El lead**: el selector sólo ofrece los que la persona ve, y la base lo
+ * vuelve a exigir (`trg_part_projects_lead_visible`, 42501) con un mensaje que no
+ * confirma si el uuid existe; el mensaje llega tal cual. Un vehículo que ya tiene
+ * proyecto da el de `trg_part_projects_vehicle_unique` (23505), también legible.
+ */
+export async function createPartProject(
+  input: CreateProjectInput,
+): Promise<CreateProjectResult> {
+  const denied = await denyUnlessCanWritePartsProject()
+  if (denied) {
+    return { error: denied }
+  }
+
+  if (
+    (input.vehicleId != null && !UUID_RE.test(input.vehicleId)) ||
+    (input.leadId != null && !UUID_RE.test(input.leadId))
+  ) {
+    return { error: 'La selección no es válida. Recargá la página.' }
+  }
+
+  const clientName = clean(input.clientName)
+  if (!clientName) {
+    return { error: 'El nombre del cliente es obligatorio.' }
+  }
+  const clientPhone = clean(input.clientPhone)
+
+  const supabase = await createClient()
+  let vehicleLabel: string
+  let vin: string | null
+  let vehicleId: string | null = null
+
+  if (input.vehicleId) {
+    const { data: vehicle } = await supabase
+      .from('vehicles')
+      .select('id, name, lot, vin')
+      .eq('id', input.vehicleId)
+      .is('deleted_at', null)
+      .maybeSingle()
+    if (!vehicle) {
+      return {
+        error:
+          'No encontramos ese vehículo: puede estar en la papelera o no tenés acceso a él.',
+      }
+    }
+    vehicleId = vehicle.id
+    vehicleLabel = `${vehicle.name} · ${vehicle.lot}`
+    vin = vehicle.vin?.trim() || null
+  } else {
+    vehicleLabel = clean(input.externalLabel)
+    if (!vehicleLabel) {
+      return {
+        error: 'Escribí la etiqueta del vehículo externo (marca, modelo, año).',
+      }
+    }
+    vin = clean(input.externalVin) || null
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  const { data, error } = await supabase
+    .from('part_projects')
+    .insert({
+      vehicle_id: vehicleId,
+      vehicle_label: vehicleLabel,
+      vin,
+      lead_id: input.leadId,
+      client_name: clientName,
+      client_phone: clientPhone || null,
+      ...(user ? { created_by: user.id, updated_by: user.id } : {}),
+    })
+    .select('id')
+    .single()
+  if (error) {
+    // Dos altas simultáneas del mismo vehículo: la segunda choca con el índice
+    // único (el trigger sólo ve lo ya confirmado) y llega el 23505 crudo.
+    if (
+      error.code === '23505' &&
+      error.message.includes('part_projects_vehicle')
+    ) {
+      return {
+        error:
+          'Ese vehículo ya tiene un proyecto de repuestos. Cada vehículo tiene uno solo: abrí el que existe en vez de crear otro.',
+      }
+    }
+    return { error: error.message }
+  }
+
+  revalidatePath('/repuestos')
+  return { ok: true, id: data.id }
+}

@@ -12,6 +12,7 @@ import type { VehicleTransitionRolesProbeSnapshot } from './vehicle-transition-r
 import type { PartFlowConfigProbeSnapshot } from './part-flow-config-probe'
 import type { PartProjectsProbeSnapshot } from './part-projects-probe'
 import type { PartItemStateProbeSnapshot } from './part-item-state-probe'
+import type { PartLeadLinkProbeSnapshot } from './part-lead-link-probe'
 
 /**
  * El lector de `sql-parity` — la fuente única de los tests que fijan un
@@ -193,6 +194,8 @@ export interface SchemaSnapshot {
   partProjectsProbe: PartProjectsProbeSnapshot
   /** B3b: el cambio de fase de un repuesto, por comportamiento. */
   partItemStateProbe: PartItemStateProbeSnapshot
+  /** B4a: el vínculo proyecto de repuestos → lead sólo con un lead visible. */
+  partLeadLinkProbe: PartLeadLinkProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
   storageColumns: string[]
   /** Por bucket de `MANIFEST_STORAGE_BUCKETS`, sus formatos/tope admitidos. */
@@ -409,6 +412,11 @@ export function partProjectsProbe(): PartProjectsProbeSnapshot {
 /** B3b: el cambio de fase de un repuesto (ítem y lote), por comportamiento. */
 export function partItemStateProbe(): PartItemStateProbeSnapshot {
   return loadSnapshot().partItemStateProbe
+}
+
+/** B4a: el vínculo proyecto de repuestos → lead, por comportamiento. */
+export function partLeadLinkProbe(): PartLeadLinkProbeSnapshot {
+  return loadSnapshot().partLeadLinkProbe
 }
 
 /**

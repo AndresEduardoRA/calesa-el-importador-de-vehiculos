@@ -77,6 +77,19 @@ function chipsForField(
         },
       ]
     }
+    case 'text': {
+      const value = get(field.param)?.trim()
+      if (!value) {
+        return []
+      }
+      return [
+        {
+          key: field.param,
+          label: `${field.label}: ${value}`,
+          clear: [{ param: field.param, value: null }],
+        },
+      ]
+    }
     case 'bool': {
       const value = get(field.param)
       if (value !== 'true' && value !== 'false') {

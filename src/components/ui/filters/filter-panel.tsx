@@ -7,6 +7,7 @@ import {
   MultiField,
   RangeField,
   SingleField,
+  TextField,
 } from '@/components/ui/filters/fields'
 import { activeCountForGroup } from '@/components/ui/filters/build-active-chips'
 import type { FilterGroupDef } from '@/components/ui/filters/types'
@@ -66,6 +67,16 @@ export function FilterPanel({
                       field={field}
                       value={api.get(field.param)}
                       onChange={(next) => api.set(field.param, next)}
+                    />
+                  )}
+                  {field.kind === 'text' && (
+                    <TextField
+                      // Remonta cuando el param cambia desde fuera (chip
+                      // removido / limpiar todo).
+                      key={api.get(field.param) ?? ''}
+                      field={field}
+                      value={api.get(field.param) ?? ''}
+                      onCommit={(next) => api.set(field.param, next)}
                     />
                   )}
                   {field.kind === 'range' && (

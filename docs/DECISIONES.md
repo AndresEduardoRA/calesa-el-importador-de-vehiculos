@@ -7627,3 +7627,100 @@ action marca `conflict: true` con PT409 y no con otro código (tampoco con `4000
 (5) e2e `repuestos-movimiento`: `supabase.rpc()` con el valor esperado viejo, las cinco
 RPC, HTTP 409 + `PT409` + mensaje intacto en **menos de 2 s** (4–6 ms medidos). Con la
 RPC de un ítem vuelta a `40001` ese caso falla a los 60 s.
+
+## 2026-10-02 — B4a de repuestos-y-flujos: la hoja de pedidos, el alta de proyecto, el lead que sólo se vincula si se ve y los conteos por fase
+
+B4 de `docs/repuestos-y-flujos.md` §12 se parte en dos: **B4a** (`/repuestos` y el alta de
+proyecto) y B4b (`/repuestos/proyectos/[id]`, su drawer y `returnTo`). Esta entrada es B4a.
+Dos migraciones (`20261002230000`, `20261002240000`), un arnés de e2e nuevo y las pantallas;
+el README de la feature (`src/features/repuestos/README.md`, «Pedidos») describe lo que
+existe.
+
+**El arnés de e2e ya no comparte servidor.** Una corrida de Playwright quedó colgada cuando
+otra sesión reinició el `pnpm dev` del 3000 que la suite reaprovechaba
+(`reuseExistingServer`). Ahora `webServer` levanta **su propio `next dev`** en `E2E_PORT`
+(3210) con `NEXT_DIST_DIR=.next-e2e` y **sin** `reuseExistingServer`: si el puerto está
+ocupado, aborta en vez de adoptar un servidor ajeno. Hace falta el `distDir` aparte porque
+`next dev` toma un candado en `<distDir>/lock` (`.next/dev/lock` guarda el PID y el puerto
+del otro): sin él no pueden convivir. `next.config.ts` lee `NEXT_DIST_DIR`; sin la variable
+no cambia nada. `.next-e2e` entra en `.gitignore`, `.prettierignore`, el ignore de ESLint y
+el `include` de `tsconfig.json` (si no, `next dev` reescribe el `tsconfig` —y le reformatea
+todo— en cada primera corrida, como ya había pasado con `.next-repro-tmp`). El stack de
+Supabase sí sigue siendo uno solo.
+
+**Un lead sólo se vincula si quien escribe lo ve (`20261002230000`).** B3a dejó
+`part_projects.lead_id` como una FK a `leads` con una política que sólo pedía
+`parts.project.write`: la FK no mira la RLS, así que se podía apuntar un proyecto al uuid de
+un lead ajeno, y además **distinguir «existe» de «no existe»** (la FK acepta uno y rechaza
+el otro con `23503`: un oráculo de existencia sobre leads de otros). Ahora
+`trg_part_projects_lead_visible` (BEFORE INSERT OR UPDATE OF `lead_id`) consulta `leads` con
+la identidad del que llama. Decisiones:
+
+- **`SECURITY INVOKER`, a propósito.** Es lo contrario de la guarda de «un proyecto por
+  vehículo» (DEFINER, para no depender de lo que quien escribe lee): acá la gracia es
+  justamente depender de lo que lee. Manda la RLS de leads (borrado suave, rol, autoría,
+  acceso compartido), no una copia de ella; una DEFINER la saltearía y, además, la sonda de
+  B3a (`definersReadingPartsAndLeads`) la rechazaría con razón. El test verifica que su
+  cuerpo **no** nombre `deleted_at`, `created_by` ni `can_access_lead`.
+- **Un solo mensaje y un solo SQLSTATE para los dos casos** (`42501`, «No podés vincular
+  ese lead: no existe o no tenés acceso a él.»). Un uuid que no existe ni llega a la FK: el
+  trigger corre antes. `verify:leaks` F13 lo mide **y se probó en negativo**: con el trigger
+  apagado, uno «entró» y el otro dio `23503`, y la red se puso en rojo.
+- **Sólo cuando el vínculo cambia.** En un UPDATE que no toca `lead_id` no mira nada: quien
+  no ve el lead que otro vinculó puede igual editar el teléfono y las notas. Quitar el
+  vínculo siempre se puede.
+- **`vehicle_id` NO recibió lo mismo, y queda dicho.** Un `vehicle_id` ajeno por la API no
+  lo rechaza ningún trigger; la acción de la app lo lee por RLS (uno en la papelera o que no
+  ve no vuelve). El efecto es menor que el del lead —el proyecto no lee el vehículo, la foto
+  la escribe quien crea, y el único dato que filtra es «ese vehículo ya tiene proyecto» por
+  el mensaje del trigger de unicidad— pero es el mismo agujero de forma. No se cerró acá
+  porque el pedido era el lead y porque mirar `vehicles` desde un trigger de `part_projects`
+  toca la papelera (`trash-readers`), que merece su propia decisión.
+
+**Los conteos por fase son una RPC de agregados, no un `count` por la RLS
+(`20261002240000`).** La pestaña Repuestos de `/configuracion/flujos` pasó a mostrar cuántos
+repuestos hay en cada fase y cuántos la tienen en su historial (lo que frena el borrado),
+como vehículos. Un `count` por `part_items` le habría dado **ceros falsos** a quien abre la
+pestaña con sólo `flows.parts.write` —un caso probado en `repuestos-flujo.spec.ts`— porque no
+lee repuestos: «no hay ningún repuesto acá» sobre una fase que sí tiene es peor que no
+mostrar el número. `part_flow_counts()` es `SECURITY DEFINER`, devuelve **sólo agregados**
+(ningún id de repuesto, ningún dato de cliente) y se da con `flows.parts.write` **o**
+`parts.project.read`. Una llamada y no una por fase. No nombra tablas de la papelera.
+
+**Se pagina por vehículo, y la segunda consulta va acotada a la primera.** Una hoja que
+pagina por repuesto parte un bloque entre dos páginas. `getPedidosData` lee una página de
+proyectos (`.range()`, con un `part_items!inner` sólo si hay filtros de repuesto, para que un
+proyecto recién creado y vacío aparezca) y después los repuestos de **esos** ids, con la misma
+lista de condiciones (`ItemCondition`): el conteo y las filas no pueden discrepar. Es la regla
+de CLAUDE.md («acotar una query de seguimiento») aplicada a algo más que `.in()`: las
+condiciones del filtro viajan una sola vez, como datos, y se aplican a las dos consultas.
+
+**Cliente y VIN son filtros de texto.** Las dos macros del Excel filtran la hoja por uno o
+por el otro; con cientos de clientes y de VIN una lista de checkboxes no se recorre. El panel
+compartido (`ui/filters`) ganó un tipo de campo `text` (aditivo: tipo, chip, campo y el
+`switch` de `fieldParams`; los tres listados que lo usan no cambian). Todo valor de la URL se
+valida antes de tocar una query: las listas sólo conservan uuids, las fechas tienen que
+existir en el calendario, los textos se acotan y sus comodines se toman literales.
+
+**«Quitar filtros» no es un enlace.** `useFilterMemory` restaura la última selección cuando
+se entra a la página **sin query**; un `<Link href="/repuestos">` volvería a poner el filtro
+que se quería quitar (lo encontró el e2e al encadenar dos filtros en la misma pestaña). El
+botón borra los params por nuqs (`shallow: false`).
+
+**El orden de las columnas es el de §6.2, y hay que confirmarlo.** El pedido dice «mismas
+columnas en el mismo orden» que el Excel, pero **el Excel no está en el repo**: el único
+orden escrito es el de la lista de campos de §6.2 (con el vehículo y el cliente como fila
+separadora). Se usó ese, en una sola lista (`PEDIDOS_COLUMNS`). Si en la hoja real el orden
+es otro, se corrige ahí y nada más. Tampoco hay moneda en `part_items.price`: se muestra el
+número con dos decimales, sin símbolo.
+
+**Lo que no se hizo.** El detalle del proyecto, el drawer del repuesto y `returnTo` (B4b);
+cerrar/archivar un proyecto desde la hoja (`closed_at` no tiene pantalla, así que la hoja
+muestra todos); ocultar los sobrantes por defecto (`surplus_at`, B8); «Actualizar datos del
+vehículo» (la foto sólo se refresca por B5). La búsqueda de la hoja no cubre la etiqueta del
+vehículo ni el cliente (PostgREST no permite un `.or()` que mezcle columnas del proyecto y
+del repuesto): para eso están los filtros de cliente y VIN.
+
+**Verificación.** Pegada en el cierre de la tarea: `supabase db reset` limpio, `rbac-smoke
+--check` sin diferencias, `verify:leaks` en 0 FAIL (F13 nuevo, probado en negativo), `pnpm
+test`, `typecheck`, `lint`, `build` y la suite e2e dos veces seguidas con su propio servidor.

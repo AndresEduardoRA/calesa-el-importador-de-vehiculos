@@ -8840,6 +8840,14 @@ export type Database = {
         Returns: undefined
       }
       owns_pipeline: { Args: { p_pipeline_id: string }; Returns: boolean }
+      part_flow_counts: {
+        Args: never
+        Returns: {
+          history_count: number
+          item_count: number
+          state_id: string
+        }[]
+      }
       parts_contact_names: {
         Args: { p_ids: string[] }
         Returns: {

@@ -20,4 +20,5 @@ export type {
   MultiFilterField,
   RangeFilterField,
   SingleFilterField,
+  TextFilterField,
 } from '@/components/ui/filters/types'

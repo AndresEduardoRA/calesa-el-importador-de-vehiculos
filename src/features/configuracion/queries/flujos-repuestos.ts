@@ -22,14 +22,18 @@ const ADVANCE_KEY = 'parts.item.advance'
  *
  * Lo que repuestos todavía **no** tiene, y por lo tanto va vacío (no es un
  * `null` que esconda un error):
- *  · Conteos por fase (`vehicleCounts`, `historyCounts`, `autoAssignCounts`):
- *    `part_items` existe desde B3a, pero ningún ítem se puede crear sin la
- *    pantalla de B4: estos tres se llenan acá cuando B4 los cree, con el
- *    patrón de cabeza-sólo de `getFlujosData`. Mientras tanto
- *    `delete_part_state` ya frena una fase con repuestos, con un mensaje
- *    legible.
+ *  · `autoAssignCounts`: no hay autoclasificación de fases en repuestos.
  *  · Duraciones y umbral de demora: fuera de alcance (§13).
  *  · Documentos cargados por tipo: `part_item_documents` nace en B6.
+ *
+ * **Conteos por fase (B4a)**: `vehicleCounts` (repuestos parados en la fase) e
+ * `historyCounts` (repuestos que la tienen en su historial, de cualquiera de los
+ * dos lados) salen de `part_flow_counts()`, una RPC de **agregados** con gate
+ * `flows.parts.write` o `parts.project.read`. No son un `count` por la RLS de
+ * `part_items`: quien abre esta pestaña con sólo `flows.parts.write` no lee
+ * repuestos y la RLS le daría ceros falsos («no hay ningún repuesto acá») sobre
+ * fases que sí tienen. Una sola llamada, no una por fase. Los nombres
+ * `vehicleCounts`/`historyCounts` son los del contrato compartido con vehículos.
  *
  * Se lee todo entero: son catálogos de cardinalidad fija (una decena de fases),
  * como en vehículos.
@@ -42,6 +46,7 @@ export async function getPartFlowData(): Promise<FlujosData> {
     { data: transitions },
     { data: requirements },
     { data: documentTypes },
+    { data: counts },
     roleGrants,
   ] = await Promise.all([
     supabase
@@ -57,16 +62,24 @@ export async function getPartFlowData(): Promise<FlujosData> {
       .select('*')
       .order('sort_order')
       .order('name'),
+    supabase.rpc('part_flow_counts'),
     getPartFlowRoleGrants(),
   ])
+
+  const vehicleCounts: Record<string, number> = {}
+  const historyCounts: Record<string, number> = {}
+  for (const c of counts ?? []) {
+    vehicleCounts[c.state_id] = Number(c.item_count)
+    historyCounts[c.state_id] = Number(c.history_count)
+  }
 
   return {
     states: (states ?? []).map(partStateAsFlowState),
     transitions: (transitions ?? []).map(partTransitionAsFlowTransition),
     requirements: (requirements ?? []).map(partRequirementAsFlowRequirement),
     documentTypes: (documentTypes ?? []).map(partDocumentTypeAsDocumentType),
-    vehicleCounts: {},
-    historyCounts: {},
+    vehicleCounts,
+    historyCounts,
     autoAssignCounts: {},
     documentUsageCounts: {},
     documentReferenceCounts: {},

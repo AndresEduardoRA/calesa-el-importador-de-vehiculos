@@ -1134,9 +1134,14 @@ movimientos del mismo ítem con el mismo `p_expected_state_id` → el segundo da
 **B4 · Pantallas de trabajo.** `/repuestos` (vista Excel con filtros y mover por
 lote), `/repuestos/proyectos/[id]` con drawer de ítem y línea de tiempo, alta de
 proyecto (inventario o externo), ítem de nav con `permission`.
+_Estado_: **B4a hecho** (`/repuestos` con sus filtros y el movimiento por lote, el alta
+de proyecto, el cierre del lead de B3a y los conteos por fase en
+`/configuracion/flujos`; ver `docs/DECISIONES.md`, B4a); **B4b pendiente**
+(`/repuestos/proyectos/[id]`, el drawer de un repuesto y `returnTo`). El ítem de nav ya
+estaba desde B1.
 _Terminado_: filtrar por cliente y por VIN sobrevive a recargar y a compartir el
-enlace; volver desde el drawer y desde la ficha respeta `returnTo`; la
-perspectiva simulada de asesor no ve el ítem de nav.
+enlace (B4a); volver desde el drawer y desde la ficha respeta `returnTo` (B4b); la
+perspectiva simulada de asesor no ve el ítem de nav (B4a).
 
 **B5 · Llegada del vehículo.** Marca en `vehicle_states` + inspector,
 `part_projects_vehicle_status`, política aditiva de lectura de

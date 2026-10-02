@@ -7,19 +7,18 @@ cada vehículo (hoy un Excel). Diseño completo en
 [`docs/repuestos-y-flujos.md`](../../../docs/repuestos-y-flujos.md); este
 README describe **lo que existe** y se va completando paso a paso (§12, bloque B).
 
-**Estado: B1 + B2 completo (B2a la base, B2b la pantalla) y B3 completo (B3a la
-base de proyectos e ítems, B3b el cambio de fase).** Existen la sección (`(repuestos)`, con layout, sidebar y
-nav móvil), los **cinco catálogos propios** y su pantalla (`/repuestos/catalogos`),
-las claves de permiso (`parts.project.read`, `parts.project.write`,
-`parts.item.advance`, `parts.catalog.write` y `flows.parts.write`),
-`/repuestos` con su estado vacío, el **flujo**: cuatro tablas, once RPC y su
-pantalla, la pestaña Repuestos de `/configuracion/flujos?flujo=repuestos` (ver
-«El flujo», abajo), y **la base de los proyectos y los ítems**: cuatro tablas,
-RLS por clave, dos RPC de contactos y `delete_part_project` (ver «Proyectos e
-ítems», abajo), y **el cambio de fase de un ítem**: `change_part_item_state` y
-`change_part_items_state` (ver «Mover un repuesto de fase», abajo). **Todavía no
-hay ninguna pantalla ni action de proyectos o ítems** (B4) ni cotizador:
-`/repuestos` es una guía de lo que falta dejar listo.
+**Estado: B1 + B2 + B3 completos y B4a (la hoja de pedidos y el alta de proyecto).**
+Existen la sección (`(repuestos)`, con layout, sidebar y nav móvil), los **cinco
+catálogos propios** y su pantalla (`/repuestos/catalogos`), las claves de permiso
+(`parts.project.read`, `parts.project.write`, `parts.item.advance`,
+`parts.catalog.write` y `flows.parts.write`), el **flujo** (cuatro tablas, once
+RPC y la pestaña Repuestos de `/configuracion/flujos?flujo=repuestos`, ver «El
+flujo»), **la base de los proyectos y los ítems** (cuatro tablas, RLS por clave,
+dos RPC de contactos y `delete_part_project`, ver «Proyectos e ítems»), **el cambio
+de fase de un ítem** (`change_part_item_state(s)`, ver «Mover un repuesto de
+fase») y, desde B4a, **`/repuestos`: la hoja de pedidos** con sus filtros, el
+movimiento por lote y el **alta de proyecto** (ver «Pedidos»). **Todavía no hay**
+el detalle de un proyecto ni el drawer de un repuesto (B4b), ni cotizador.
 
 ## Acceso: por clave, no por rol
 
@@ -28,13 +27,13 @@ A diferencia de `(logistica)` (que exige admin/owner), **la sección entra por
 asesor que tenga esa clave entra; owner y admin entran porque la migración
 `20261002130000` se la concede (por `roles.key`), no por serlo.
 
-| Clave                 | Qué hace hoy                                                                                                                                                                                                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `parts.project.read`  | Entrar a la sección (`notFound()` en el layout si falta), mostrar el ítem «Repuestos» de la nav principal y leer los catálogos y, desde B3a, los proyectos, ítems, historial y notas (**incluido el celular del cliente**).                                               |
-| `parts.project.write` | **Base (B3a):** crear y editar proyectos, repuestos y notas (RLS), y borrar un proyecto sin repuestos (`delete_part_project`). Sin pantalla todavía (B4).                                                                                                                 |
-| `parts.item.advance`  | **B3b:** mover un repuesto de fase, solo o por lote (`change_part_item_state(s)`, 42501 sin la clave). Es la única puerta: nadie mueve por la API de otra forma. Si la fase destino restringe roles, hace falta además uno de ellos, **sin exención por dueño ni admin**. |
-| `parts.catalog.write` | Crear, renombrar, ordenar, desactivar y borrar valores de los catálogos. Sin ella, `/repuestos/catalogos` es de solo lectura.                                                                                                                                             |
-| `flows.parts.write`   | Configurar el flujo de repuestos (módulo «Flujos» de la matriz): entrar y editar la pestaña Repuestos de `/configuracion/flujos`, y ver su enlace en la sidebar.                                                                                                          |
+| Clave                 | Qué hace hoy                                                                                                                                                                                                                                                                                                                                              |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `parts.project.read`  | Entrar a la sección (`notFound()` en el layout si falta), mostrar el ítem «Repuestos» de la nav principal y leer los catálogos y, desde B3a, los proyectos, ítems, historial y notas (**incluido el celular del cliente**).                                                                                                                               |
+| `parts.project.write` | Crear y editar proyectos, repuestos y notas (RLS), y borrar un proyecto sin repuestos (`delete_part_project`). **B4a:** el botón «Nuevo proyecto» de `/repuestos` (sin la clave no hay botón).                                                                                                                                                            |
+| `parts.item.advance`  | Mover un repuesto de fase, solo o por lote (`change_part_item_state(s)`, 42501 sin la clave). Es la única puerta: nadie mueve por la API de otra forma. Si la fase destino restringe roles, hace falta además uno de ellos, **sin exención por dueño ni admin**. **B4a:** la selección y la barra de «Mover» de la hoja (sin la clave no hay checkboxes). |
+| `parts.catalog.write` | Crear, renombrar, ordenar, desactivar y borrar valores de los catálogos. Sin ella, `/repuestos/catalogos` es de solo lectura.                                                                                                                                                                                                                             |
+| `flows.parts.write`   | Configurar el flujo de repuestos (módulo «Flujos» de la matriz): entrar y editar la pestaña Repuestos de `/configuracion/flujos`, y ver su enlace en la sidebar.                                                                                                                                                                                          |
 
 Sin `parts.project.read`: `notFound()` en **todas** las rutas del group (el
 layout lo hace una vez) y el ítem de la nav principal no aparece (`NAV` lo
@@ -47,11 +46,21 @@ intersectada con ella. Es fidelidad de UI; el límite real es RLS y las RPC.
 ```
 repuestos/
 ├── actions/
-│   └── catalog-actions.ts          # create/update/setActive/swap/delete → RPC *_parts_catalog_* ('use server')
+│   ├── catalog-actions.ts          # create/update/setActive/swap/delete → RPC *_parts_catalog_* ('use server')
+│   ├── item-actions.ts             # moveItemsToState → change_part_items_state, ítem por ítem (B4a)
+│   └── project-actions.ts          # createPartProject: inventario o externo, cliente propio, lead opcional (B4a)
 ├── queries/
-│   ├── parts-permissions.ts        # getPartsPermissions (botones) + denyUnlessCanWritePartsCatalog (actions)
-│   └── parts-catalogs.ts           # getPartsCatalogs: los 5 catálogos + referencias por valor (server-only)
+│   ├── parts-permissions.ts        # getPartsPermissions (botones) + los deny* de las actions
+│   ├── parts-catalogs.ts           # getPartsCatalogs: los 5 catálogos + referencias por valor (server-only)
+│   ├── part-states.ts              # getPartStates (cache): las fases, para dibujar y para elegir destino
+│   ├── pedidos.ts                  # getPedidosData: una página de vehículos con todos sus repuestos (B4a)
+│   └── pedidos-filter-options.ts   # fases, empresas por propósito (parts_contact_options) y vías
 ├── lib/
+│   ├── pedidos-filters.ts          # params de la URL, esquema del panel y condiciones de la query (puro)
+│   ├── pedidos-columns.ts          # PEDIDOS_COLUMNS: las columnas de la hoja, en orden (un solo lugar)
+│   ├── vehicle-display.ts          # vivo vs. foto vs. externo (puro)
+│   ├── batch-move.ts               # el resultado del lote ítem por ítem y el PT409 (puro)
+│   ├── sheet-keys.ts               # teclado de la hoja (puro)
 │   ├── parts-catalogs.ts           # PARTS_CATALOGS: clave, tabla, título y descripción de cada catálogo
 │   ├── parts-catalogs.sql-parity.test.ts  # lista TS = lista cerrada de la base; gates de RPC y RLS
 │   ├── catalog-entries.ts          # splitEntries / swapNeighborId / countLoadedCatalogs (puros, con tests)
@@ -60,11 +69,13 @@ repuestos/
 └── components/
     ├── nav/                        # PartsSidebar (escritorio) · PartsMobileNav (cajón < lg) · PartsNavList
     ├── catalogos/                  # CatalogosScreen (dueña del estado) → CatalogCard → CatalogEntryRow/Form
-    └── pedidos/pedidos-empty-state.tsx  # guía de /repuestos mientras no hay nada cargado
+    └── pedidos/                    # PedidosScreen (dueña de la selección) → PedidosSheet → PedidoGroupHeader/PedidoCell;
+                                    # BatchMoveBar · MoveResultPanel · NewProjectButton/Modal · PedidosFilteredEmpty ·
+                                    # PedidosEmptyState (la guía cuando no hay nada cargado)
 ```
 
 Rutas (en `src/app/(repuestos)/`): `layout.tsx` (el gate), `repuestos/page.tsx`
-y `repuestos/catalogos/page.tsx`.
+(la hoja) y `repuestos/catalogos/page.tsx`.
 
 ## Flujo de datos
 
@@ -83,7 +94,7 @@ y `repuestos/catalogos/page.tsx`.
   (`get_parts_catalog_reference_counts`). `CatalogosScreen` corre las actions,
   muestra el error **en la tarjeta del catálogo donde ocurrió** y refresca con
   `toast` + `router.refresh()`.
-- `/repuestos`: cuenta cuántos catálogos tienen algún valor activo y compone
+- `/repuestos`: ver «Pedidos». Sin ningún proyecto cargado compone
   `PedidosEmptyState`, que manda a `/repuestos/catalogos` y a
   `/configuracion/flujos?flujo=repuestos` a quien puede, y dice quién lo hace a
   quien no (en vez de un enlace que daría 404).
@@ -272,15 +283,137 @@ para "X": Factura (0 de 1)`—. **B6 reemplaza esa rama** por la cuenta real de
   (lo mide la sonda con las RPC reales de la papelera).
 - Sin notificación ni bandeja al mover (§13: fuera de alcance).
 
-## ## Dependencias
+## Pedidos (`/repuestos`, B4a)
+
+La hoja principal: **una página de vehículos con todos sus repuestos**, como el
+Excel. Lo que tiene que reconocer quien hoy trabaja en la hoja de cálculo.
+
+- **Filas y columnas.** Cada repuesto es una fila; cada vehículo, una **fila
+  separadora** (vehículo con su lote y VIN, cliente con su teléfono y cuántos
+  repuestos trae). Las columnas salen de `PEDIDOS_COLUMNS` **en el orden de
+  `docs/repuestos-y-flujos.md` §6.2** (repuesto, tipo, condición, cantidad, precio,
+  fase, pedido, proveedor, bodega EEUU, transportista, tracking, vía, naviera,
+  puertos, contenedor, país de origen, salida, llegada estimada, taller, llegada a
+  taller, vencimiento AP, orden de origen, observaciones). ⚠ **El Excel no está en el
+  repo**: ese orden es el del diseño, no una copia de la hoja. Si en la hoja real va
+  otro, se cambia **sólo** en `pedidos-columns.ts`. Ningún costo (`price` es el
+  precio al cliente; los costos son B7) y ninguna mención a embarques ni declaraciones.
+- **Se pagina por vehículo, no por repuesto** (`PEDIDOS_PAGE_SIZE` = 25): un bloque
+  nunca queda partido entre dos páginas. `getPedidosData` hace dos consultas y la
+  segunda va **acotada a los ids de la primera** (CLAUDE.md, «Acotar una query de
+  seguimiento…»): (1) los proyectos de la página, con un `part_items!inner` si hay
+  filtros de repuesto —un vehículo entra sólo si tiene algún repuesto que los
+  cumple—; sin filtros de repuesto el join es izquierdo y un proyecto recién creado,
+  **sin repuestos todavía**, aparece igual; (2) los repuestos de **esos** proyectos
+  con las mismas condiciones (la lista `ItemCondition` es una sola para las dos
+  consultas, así que el conteo y las filas no discrepan). Después se resuelven
+  nombres, todos acotados a la página: empresas por `parts_contact_names` (sólo id y
+  nombre), puertos, catálogos y los vehículos vivos. Un error de la API **no** se
+  disfraza de «no hay nada»: lo recoge `error.tsx`. Si la API devuelve tantas filas
+  como su tope (1000), la página avisa que puede faltar alguna.
+- **Filtros en la URL** (nuqs + `FilterShell`, `shallow: false`; `useFilterMemory`
+  recuerda la última selección sólo si se entra sin query): **cliente** y **VIN**
+  (las dos macros del Excel; son de **texto**, «contiene», sobre los datos propios
+  del proyecto —con cientos de clientes y de VIN una lista de checkboxes no se
+  recorre—), **fase**, **taller**, **proveedor**, **transportista**, **vía**,
+  **contenedor** y cuatro rangos de **fechas** (pedido, salida, llegada estimada,
+  llegada al taller), más el buscador (descripción, tracking, orden de origen). Todo
+  valor de la URL se **valida** antes de tocar una query (`lib/pedidos-filters.ts`):
+  las listas sólo conservan uuids, las fechas tienen que existir en el calendario, los
+  textos se acotan y sus comodines `% _ * \` se toman literales. Para esto el panel
+  compartido ganó un tipo de campo **`text`** (`ui/filters`, aditivo): se confirma al
+  salir del campo o con Enter, como el rango.
+- **Un filtro que no devuelve nada** muestra «Ningún repuesto coincide con estos
+  filtros» y **Quitar filtros** (`PedidosFilteredEmpty`, que borra los params por
+  nuqs; **no** es un `<Link href="/repuestos">`: sin query, `useFilterMemory`
+  restauraría el filtro que se quería quitar). Tres vacíos distintos: **nada
+  cargado** (la guía de arranque), **el filtro no dejó nada** (quitar filtros) y un
+  **proyecto sin repuestos** (su bloque se dibuja). Una página más allá del final
+  vuelve a la primera.
+- **El vehículo: vivo mientras se pueda leer, la foto cuando no** (§6.1, §7;
+  `lib/vehicle-display.ts`). Se lee `vehicles` **por la RLS de quien mira**: uno en la
+  papelera —o que esa persona no puede ver— no vuelve, y el proyecto se muestra con su
+  foto (`vehicle_label`, `vin`) y la marca «Vehículo no disponible». **No se esconde**.
+- **Mover de fase por lote** (sólo con `parts.item.advance`; sin ella la hoja no
+  dibuja checkboxes ni barra). Se selecciona con checkboxes (por fila, por vehículo o
+  toda la página) o con el teclado; la barra pide la **fase destino** (todas las
+  activas: cuáles son alcanzables lo decide la base ítem por ítem) y una **nota** para
+  el historial. `moveItemsToState` llama a `change_part_items_state` mandando, para
+  cada repuesto, **la fase en la que la persona lo vio** (`p_expected_state_ids`: el
+  bloqueo optimista). El panel de resultado muestra **ítem por ítem** cuáles se
+  movieron y **por qué no los demás** —sin transición, falta un requisito, un rol que
+  no alcanza…—, con el motivo de la base; el conflicto **PT409** («alguien lo movió
+  antes que vos») se dice con su propio texto y ofrece recargar la hoja (se reconoce
+  por el código, `@/lib/db-conflict`, no por la redacción). Los que se movieron salen
+  de la selección y los que no se quedan para reintentar.
+- **Teclado** (`lib/sheet-keys.ts`): cada repuesto es una fila enfocable con un solo
+  punto de tabulación (`tabindex` itinerante); ↑ ↓ Inicio Fin Re Pág Av Pág se mueven
+  entre repuestos —se saltan las filas separadoras, sin dar la vuelta en los bordes—,
+  **Espacio** selecciona y **Esc** limpia la selección. Los checkboxes quedan fuera
+  del orden de tabulación: el foco vive en la fila.
+- **Densidad y tokens.** Una `<table>` propia y no `DataTable`/`TableCell` (que fijan
+  `px-4 py-3`, el aire de un listado, y no pueden intercalar filas separadoras); el
+  lenguaje visual es el de las tablas de logística (`docs/rediseno/TOKENS.md`: cabecera
+  `paper-soft` en mayúsculas chicas, divisores `line/60`, `tabular` en los números,
+  `-ink` en el texto de color). La primera columna y el checkbox quedan fijos
+  (`sticky`) al desplazar de lado.
+- **A 390 px la hoja se desplaza dentro de su contenedor, nunca la página**
+  (`overflow-x-auto` en el contenedor y `min-w-0` hasta la raíz del layout; lo mide el
+  e2e).
+
+### Alta de proyecto
+
+El botón **Nuevo proyecto** (sólo con `parts.project.write`) abre un modal:
+
+- **Vehículo**: del inventario (`VehicleCombobox`) o **externo** (etiqueta
+  obligatoria + VIN opcional). Del inventario se lee el vehículo **por la RLS de quien
+  crea** (uno en la papelera o que no ve no vuelve) y se copia su foto
+  (`vehicle_label` = «nombre · lote», `vin`) al proyecto. Un vehículo que ya tiene
+  proyecto da el mensaje legible del trigger de B3a, también si dos altas chocan con el
+  índice único.
+- **Cliente**: dato propio —nombre obligatorio, teléfono opcional—. Elegir un lead
+  rellena el nombre si está vacío; **no** copia el teléfono (la protección de teléfono de
+  leads manda).
+- **Lead** opcional. **El selector sólo ofrece los que la persona ve**
+  (`LeadCombobox` → `searchLeads`, que lee `leads_safe` con su RLS) **y la base lo
+  vuelve a exigir** (migración `20261002230000`): `trg_part_projects_lead_visible`,
+  `SECURITY INVOKER`, consulta `leads` con la identidad de quien escribe, así que manda
+  la RLS de leads y no una copia de ella. «No existe» y «existe pero no lo ves» dan el
+  **mismo SQLSTATE (42501) y el mismo mensaje** —«No podés vincular ese lead: no existe
+  o no tenés acceso a él.»—, así que la acción no es un oráculo de existencia (sin el
+  trigger, la FK sí lo era: `23503` contra «entró»; lo mide `verify:leaks` F13). Sólo
+  mira cuando `lead_id` cambia: quien no ve el lead que otro vinculó puede igual editar
+  el teléfono o las notas; quitar el vínculo siempre se puede.
+- **No cubre `vehicle_id`**: la misma pregunta («¿puede quien escribe ver ese
+  vehículo?») no se hace en la base; la acción lo lee por RLS, pero quien llame a la API
+  directo con un `vehicle_id` ajeno no es rechazado por un trigger. Anotado en
+  `docs/DECISIONES.md` (B4a).
+
+### Conteos por fase en `/configuracion/flujos`
+
+La pestaña Repuestos muestra cuántos repuestos hay en cada fase (y en cuántos aparece
+en el historial, lo que frena el borrado). Salen de **`part_flow_counts()`**
+(`20261002240000`), una RPC `SECURITY DEFINER` de **agregados** (ningún id de repuesto,
+ningún dato de cliente) con gate `flows.parts.write` **o** `parts.project.read`: un
+`count` por la RLS de `part_items` le daría **ceros falsos** a quien abre la pestaña con
+sólo `flows.parts.write` (un caso probado), y «no hay ningún repuesto acá» sobre una
+fase que sí tiene es peor que no mostrar el número.
+
+## Dependencias
 
 - **De otras features**: `auth` (`requireProfile`, `getEffectivePermissions`,
-  `ProfileProvider`), `configuracion` solo por enlace (`/configuracion/flujos`).
-  Ninguna importación contra el barrel de otra feature.
+  `ProfileProvider`), `configuracion` solo por enlace (`/configuracion/flujos`), y —el
+  alta de proyecto, **composición de UI**, no una dependencia de datos— `leads`
+  (`components/lead-combobox`, que llama a `searchLeads`) y `vehiculos`
+  (`components/subs/vehicle-combobox`, que llama a `searchVehicles`). Ninguna
+  importación contra el barrel de otra feature.
 - **Compartido** (`src/components`, `src/lib`): `Drawer`, `Modal`/`useConfirm`,
-  `Field`/`PageHeader`, `navLinkClass`, `ThemeToggle`, `lib/layout/nav.ts` (el
-  ítem «Repuestos» con `permission: 'parts.project.read'`).
-- Nadie depende de `repuestos` todavía.
+  `Field`/`PageHeader`/`EmptyState`, `FilterShell` (con el tipo de campo `text`),
+  `PaginationBar`, `SegmentedControl`, `navLinkClass`, `ThemeToggle`, `lib/db-conflict`,
+  `lib/search-pattern`, `lib/layout/nav.ts` (el ítem «Repuestos» con
+  `permission: 'parts.project.read'`).
+- `configuracion` depende de `repuestos` por la **base de datos** (`part_flow_counts`),
+  no por código.
 
 ## Tests
 
@@ -306,8 +439,16 @@ para "X": Factura (0 de 1)`—. **B6 reemplaza esa rama** por la cuenta real de
   en el evaluador. El segundo compara, caso por caso, `change_part_item_state`
   contra `change_vehicle_state` (código, mensaje y orden) y fija lo que difiere a
   propósito.
-- `lib/catalog-entries.test.ts`, `lib/parts-nav.test.ts`,
-  `components/catalogos/catalog-card.test.tsx`.
+- `lib/part-lead-link.sql-parity.test.ts` (B4a), apoyado en
+  `test/sql-parity/part-lead-link-probe.ts`: un asesor con un rol aditivo que lee y
+  escribe repuestos vincula un lead que ve, no uno que no ve (ajeno o en borrado suave), ni
+  uno que no existe —los dos rechazos son idénticos—; editar otro campo no se rechaza;
+  quitar el vínculo siempre se puede; el trigger es `SECURITY INVOKER`; y `part_flow_counts`
+  (candados, sólo agregados, sin papelera).
+- `lib/pedidos-filters.test.ts`, `lib/vehicle-display.test.ts`, `lib/batch-move.test.ts`,
+  `lib/sheet-keys.test.ts` (B4a), `lib/catalog-entries.test.ts`, `lib/parts-nav.test.ts`,
+  `components/catalogos/catalog-card.test.tsx`; y el chip del campo `text` en
+  `src/components/ui/filters/build-active-chips.test.ts`.
 - E2E (`e2e/repuestos-seccion.spec.ts`): owner, asesor sin la clave y asesor con
   un rol aditivo que solo tiene `parts.project.read`; el cajón móvil a 390 px.
 - E2E (`e2e/repuestos-movimiento.spec.ts`, B3b): **dos conexiones reales** — dos
@@ -317,6 +458,16 @@ para "X": Factura (0 de 1)`—. **B6 reemplaza esa rama** por la cuenta real de
   `supabase.rpc()` en las cinco RPC con bloqueo optimista vuelve en **menos de 2 s**
   (HTTP 409); sin la clave, 42501 por la API; un
   lote por la API mueve el que cumple el requisito de dato y reporta el otro.
+- E2E (`e2e/repuestos-pedidos.spec.ts`, B4a): las columnas en su orden y un bloque por
+  vehículo; el vehículo en la papelera con su foto y «no disponible»; **cliente y VIN en la
+  URL sobreviven a recargar y a compartir el enlace (otra pestaña)**; un filtro vacío ofrece
+  «Quitar filtros»; el teclado; **el lote ítem por ítem** (uno se mueve, uno no cumple el
+  requisito, uno no tiene transición y uno lo movió otra persona → PT409); 390 px sin scroll
+  de página; el alta (externo, duplicado, inventario); sin `parts.project.write` no hay
+  botón y sin `parts.item.advance` no hay selección; el selector de leads no ofrece el
+  ajeno y la base rechaza igual ante uno que existe y uno que no; la perspectiva de asesor
+  no ve el ítem de nav ni la sección; y los conteos por fase en `/configuracion/flujos`
+  (también para quien sólo tiene `flows.parts.write`).
 - E2E (`e2e/repuestos-flujo.spec.ts`, B2b): el owner arma las doce fases con sus
   transiciones por el selector `?flujo=repuestos` y borra una viendo cuántas
   transiciones se van; un rol aditivo que solo tiene `flows.parts.write` entra,
@@ -328,6 +479,15 @@ para "X": Factura (0 de 1)`—. **B6 reemplaza esa rama** por la cuenta real de
 - **Un catálogo nuevo**: migración (tabla + RLS + fila en `_parts_catalog_meta`),
   entrada en `PARTS_CATALOGS` y en `getPartsCatalogs`; el test de paridad
   avisa si falta alguna.
+- **Una columna nueva de la hoja**: un campo en `PedidoItemRow` (`types.ts`), su lectura
+  en `queries/pedidos.ts` y una fila en `PEDIDOS_COLUMNS` (el orden de la lista es el de la
+  tabla); si es un nombre de una tabla aparte, se resuelve en `resolveNames`, acotado a la
+  página. Un filtro nuevo: un param en `PEDIDOS_FILTER_PARAMS`, su lectura validada en
+  `parsePedidosFilters`, su condición en `buildItemConditions` (o un `.ilike` del proyecto
+  en `readProjectsPage`) y su campo en `buildPedidosFilterGroups`.
+- **El detalle de un proyecto y el drawer de un repuesto** (B4b): cuelgan de
+  `/repuestos/proyectos/[id]`; la fila separadora de la hoja ya tiene el `projectId` para
+  enlazar y `returnTo` (`@/lib/return-to`) para volver.
 - **Más rutas de la sección** (B3 en adelante): una página en
   `src/app/(repuestos)/` hereda el gate del layout; el ítem de nav va en
   `PARTS_NAV` (con `permission` si lleva clave propia). El enlace a
