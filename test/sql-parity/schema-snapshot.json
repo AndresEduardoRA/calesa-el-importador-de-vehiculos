@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:62918217b5c5ef9b3d354e9d19681dfc4403c90a65d84e6d944b2b0daa446767",
+  "migrationsDigest": "sha256:6faabbd5370892747e06d1ec51845097a7537c1239460c52a11914570353e3ee",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -78,7 +78,8 @@
     "20261001130000_vehicle_transport.sql",
     "20261001140000_vehicle_transport_contact_rpcs.sql",
     "20261001150000_vehicle_state_requirement_kind.sql",
-    "20261001160000_vehicle_state_requirement_evaluation.sql"
+    "20261001160000_vehicle_state_requirement_evaluation.sql",
+    "20261001170000_vehicle_field_is_set_security_invoker.sql"
   ],
   "functions": {
     "_trash_purge_one": {
@@ -91,7 +92,7 @@
       "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'transport.carrier'           THEN vt.carrier_company_id IS NOT NULL\n      WHEN 'transport.origin_port'       THEN vt.origin_port_id IS NOT NULL\n      WHEN 'transport.destination_port'  THEN vt.destination_port_id IS NOT NULL\n      WHEN 'transport.container_number'  THEN NULLIF(BTRIM(vt.container_number), '') IS NOT NULL\n      WHEN 'transport.booking_reference' THEN NULLIF(BTRIM(vt.booking_reference), '') IS NOT NULL\n      WHEN 'transport.departed_at'       THEN vt.departed_at IS NOT NULL\n      WHEN 'transport.eta'               THEN vt.eta IS NOT NULL\n      WHEN 'vehicle.vin'                 THEN NULLIF(BTRIM(v.vin), '') IS NOT NULL\n      WHEN 'vehicle.current_lead'        THEN v.current_lead_id IS NOT NULL\n      ELSE false\n    END\n    FROM public.vehicles v\n    LEFT JOIN public.vehicle_transport vt ON vt.vehicle_id = v.id\n    WHERE v.id = p_vehicle_id\n      AND v.deleted_at IS NULL\n  ), false)\n",
       "args": "p_vehicle_id uuid, p_field_key text",
       "config": ["search_path=public"],
-      "securityDefiner": true
+      "securityDefiner": false
     },
     "_vehicle_state_requirement_fields": {
       "src": "\n  VALUES\n    ('transport.carrier',           'Naviera'),\n    ('transport.origin_port',       'Puerto de origen'),\n    ('transport.destination_port',  'Puerto de destino'),\n    ('transport.container_number',  'Contenedor'),\n    ('transport.booking_reference', 'Booking / BL'),\n    ('transport.departed_at',       'Fecha de salida'),\n    ('transport.eta',               'Llegada estimada'),\n    ('vehicle.vin',                 'VIN'),\n    ('vehicle.current_lead',        'Cliente vinculado')\n",
@@ -2067,7 +2068,7 @@
     "public._vehicle_field_is_set": {
       "tables": ["vehicle_transport", "vehicles"],
       "webRelations": [],
-      "securityDefiner": true,
+      "securityDefiner": false,
       "mentionsDeletedAt": true
     },
     "public.can_access_vehicle_logistics": {

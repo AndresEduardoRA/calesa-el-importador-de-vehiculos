@@ -68,9 +68,9 @@ describe('change_vehicle_state evalúa cantidad, formato y dato (A5b)', () => {
     expect(src).toMatch(/_vehicle_field_is_set\(p_vehicle_id, req\.field_key\)/)
   })
 
-  it('_vehicle_field_is_set es SECURITY DEFINER y filtra deleted_at', () => {
+  it('_vehicle_field_is_set es SECURITY INVOKER (20261001170000) y filtra deleted_at', () => {
     const fn = sqlFunction('_vehicle_field_is_set')
-    expect(fn.securityDefiner).toBe(true)
+    expect(fn.securityDefiner).toBe(false)
     expect(fn.src).toMatch(/deleted_at is null/i)
   })
 

@@ -1513,3 +1513,73 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F6 · _vehicle_field_is_set() ya no es un oráculo de dato para authenticated,
+-- y anon no tiene EXECUTE pese al REVOKE … FROM PUBLIC de 20261001160000 ═══
+-- Cerrado en 20261001170000 (fix sobre A5b, sin editar la migración ya
+-- aplicada): la función pasó de SECURITY DEFINER sin chequeo de alcance a
+-- SECURITY INVOKER, así que ahora es la RLS de vehicle_transport/vehicles la
+-- que decide qué ve cada llamante — igual que si consultara esas tablas
+-- directo. Antes, cualquier authenticated podía invocarla con un
+-- p_vehicle_id arbitrario y aprender si ese vehículo tenía un dato cargado,
+-- sin tener logistics.read.all ni can_access_vehicle_logistics().
+do $$
+declare
+  v_diego  constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_vid    uuid;
+  v_res    boolean;
+  v_ok     boolean;
+begin
+  -- Vehículo con transport.carrier CARGADO (para que un resultado 'true'
+  -- filtrado sería inequívocamente una fuga, no un falso negativo), que
+  -- Diego (asesor3) no registró, no tiene como lead vigente ni por
+  -- vehicle_leads — así que hoy no puede leer su vehicle_transport.
+  reset role;
+  select v.id into v_vid
+    from public.vehicles v
+    join public.vehicle_transport vt on vt.vehicle_id = v.id
+   where v.deleted_at is null
+     and vt.carrier_company_id is not null
+     and v.created_by <> v_diego
+     and v.current_lead_id is null
+     and not exists (
+       select 1 from public.vehicle_leads vl
+        where vl.vehicle_id = v.id and vl.is_active
+          and vl.lead_id in (select id from public.leads)
+     )
+   limit 1;
+  execute 'set local role authenticated';
+
+  -- anon: ni el GRANT (REVOKE … FROM PUBLIC no alcanzaba, pg_default_acl sí
+  -- le daba EXECUTE) ni el resultado deberían sobrevivir.
+  begin
+    execute 'set local role anon';
+    perform public._vehicle_field_is_set(v_vid, 'transport.carrier');
+    v_ok := false;
+  exception when insufficient_privilege then
+    v_ok := true;
+  end;
+  execute 'set local role authenticated';
+  if v_ok then
+    raise notice 'LEAK|PASS|F6|anon no tiene EXECUTE sobre _vehicle_field_is_set (42501)';
+  else
+    raise notice 'LEAK|FAIL|F6|anon pudo ejecutar _vehicle_field_is_set — pg_default_acl sigue dando EXECUTE pese al REVOKE';
+  end if;
+
+  -- Diego, sobre un vehículo cuya logística no puede leer y que SÍ tiene el
+  -- dato cargado (carrier_company_id not null): antes del fix, SECURITY
+  -- DEFINER bypaseaba la RLS de vehicle_transport y le devolvía 'true' igual
+  -- — el oráculo. Ahora, como INVOKER, la RLS de vehicle_transport no le deja
+  -- ver la fila, así que da 'false': el mismo resultado que tendría
+  -- consultando vehicle_transport directo, no la verdad del dato.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  select public._vehicle_field_is_set(v_vid, 'transport.carrier') into v_res;
+  if v_res = false then
+    raise notice 'LEAK|PASS|F6|un asesor sin acceso a la logística de ese vehículo no distingue "dato no cargado" de "no puedo verlo" — ambos dan false, pese a que el dato SÍ está cargado';
+  else
+    raise notice 'LEAK|FAIL|F6|un asesor sin acceso igual vio que transport.carrier está cargado: %', v_res;
+  end if;
+end;
+$$;
+
+reset role;

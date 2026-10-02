@@ -6070,3 +6070,109 @@ de la papelera (`_vehicle_field_is_set` da `false` en vez de filtrar un
 error). `pnpm gen:types`/`typecheck`/`lint`/`build`/`test` en verde,
 `gen:sql-snapshot` regenerado, `rbac-smoke --check` sin diferencias en
 `baseline.csv`/`baseline-policies.sql`.
+
+## 2026-10-01 — A5b-fix: `_vehicle_field_is_set` era un oráculo de dato para `authenticated`, y `anon` tenía `EXECUTE` pese al `REVOKE … FROM PUBLIC`
+
+Dos huecos reales que dejó A5b (`20261001160000`), cerrados en una migración
+nueva (`20261001170000_vehicle_field_is_set_security_invoker.sql`) **sin
+tocar la ya aplicada** — el patrón del repo para corregir una migración que
+ya corrió en algún ambiente.
+
+**Hueco 1 — `pg_default_acl` seguía dándole `EXECUTE` a `anon`.** El
+encabezado de `20261001160000` decía "Sí se revoca de `anon`", pero nunca
+había un `REVOKE ALL … FROM "anon"` explícito en ese archivo — sólo `REVOKE
+ALL … FROM PUBLIC`, que no alcanza a un default-ACL que ya apunta a `anon`
+directamente (deuda documentada en `docs/PLAN.md`, "`pg_default_acl` sigue
+dejando `EXECUTE` a `anon`..."). Se agregó el `REVOKE … FROM anon` explícito
+en la migración nueva.
+
+**Hueco 2 — el que de verdad importa.** A diferencia de toda otra función
+`SECURITY DEFINER` nueva de A4/A5a/A5b
+(`vehicle_transport_contact_name`/`_options`, `set_state_requirement_blocking`,
+`remove_state_requirement`, `change_vehicle_state`), que o llaman
+`assert_authenticated()` + un chequeo de alcance (`has_permission(...)` o
+`can_access_vehicle_logistics()`), o sólo operan sobre una fila que el
+llamante ya nombró dentro de una transacción ya autorizada por esas
+funciones, `_vehicle_field_is_set(p_vehicle_id, p_field_key)` no tenía
+NINGUNO de los dos: `SECURITY DEFINER` (bypasea RLS) + un `p_vehicle_id`
+arbitrario sin validar alcance. Con `EXECUTE` para `authenticated`,
+cualquier usuario autenticado —incluso uno sin ningún permiso de
+logística— podía invocarla directo por RPC para un vehículo cuya logística
+no puede leer (`vehicle_transport: leer` exige `has_permission(
+'logistics.read.all') OR can_access_vehicle_logistics(vehicle_id)`) y
+aprender si, por ejemplo, ese vehículo ya tiene naviera cargada.
+
+**La decisión — `SECURITY INVOKER`, no un chequeo de alcance a mano.** El
+encargo pedía preferir pasarla a `SECURITY INVOKER` si los tres llamantes no
+cambiaban de resultado, y comprobarlo contra el seed como owner, admin y
+asesor — así fue. Verificado localmente (vía `psql`, alternando `ALTER
+FUNCTION ... SECURITY DEFINER/INVOKER` sobre la misma base ya sembrada, para
+comparar antes/después sin re-sembrar):
+
+- `logistics_chain_summary(true)` y `logistics_inbox_facts(true, ...)`,
+  como los cuatro perfiles del seed (`owner`, `admin`, `asesor2`, `asesor3`):
+  mismo `md5(string_agg(...))` de la salida completa, DEFINER vs. INVOKER,
+  los 4 roles × 2 funciones (8 comparaciones, las 8 idénticas).
+- `change_vehicle_state()` con un requisito `kind = 'field'` insertado a
+  mano en el destino de una transición real del seed: mismo mensaje byte a
+  byte (`Faltan documentos obligatorios para "...": ... . Faltan datos
+obligatorios: Naviera`) antes y después.
+
+Por qué no hacía falta un chequeo de alcance a mano: `vehicle_transport`/
+`vehicles` YA tienen el chequeo correcto en su propia RLS
+(`vehicle_transport: leer` = `has_permission('logistics.read.all') OR
+can_access_vehicle_logistics(vehicle_id)`; `vehicles: leer todos
+autenticado` = `deleted_at IS NULL`, abierta a cualquier autenticado desde
+antes de A5b — no es un hueco nuevo de esta función). Escribir
+`assert_authenticated()` + `can_access_vehicle_logistics()` a mano en
+plpgsql hubiera sido reimplementar en código una regla que el motor ya
+aplica solo en SQL apenas la función deja de bypasear RLS. Por qué los tres
+llamantes no pierden nada: `change_vehicle_state()` sigue siendo `SECURITY
+DEFINER` (dueño `postgres`) — una función `DEFINER` corre con el rol
+EFECTIVO de su dueño durante toda su ejecución, incluidas las funciones
+`INVOKER` que llama desde adentro, así que nada cambia ahí (`postgres`
+bypasea RLS por ser superusuario). `logistics_chain_summary()`/
+`logistics_inbox_facts()` son `SECURITY INVOKER` desde que nacieron (G4/G6)
+y arman su conjunto de `vehicle_id` con `logistics_chain_scope()` →
+`logistics_vehicles`/`logistics_vehicles_scoped`, cuyo filtro para un
+asesor (`created_by = auth.uid()` o lead propio) es un SUBCONJUNTO estricto
+de lo que cubre `can_access_vehicle_logistics()` — todo `vehicle_id` que
+llega a `_vehicle_field_is_set()` desde esas dos funciones YA pasa la RLS de
+`vehicle_transport` por construcción.
+
+**Revisión del resto del rango (20261001130000-20261001160000), pedida en
+el encargo.** Ninguna otra función nueva depende sólo de `REVOKE … FROM
+PUBLIC` sin alguna de las dos defensas de arriba:
+`vehicle_transport_contact_name`/`_options` ya tenían su propio `REVOKE …
+FROM "anon"` explícito desde que nacieron (`20261001140000`);
+`set_state_requirement_blocking`/`remove_state_requirement`/
+`change_vehicle_state` llaman `assert_authenticated()` +
+`has_permission(...)`; `enforce_vehicle_state_requirement_shape` es un
+trigger — Postgres rechaza invocarla fuera de ese contexto
+(`trigger functions can only be called as triggers`), así que el `GRANT` a
+`authenticated` no es una superficie real pese a no tener `REVOKE … FROM
+anon`; `_vehicle_state_requirement_fields()` no lee ninguna tabla (es un
+catálogo fijo vía `VALUES`), misma sensibilidad que `vehicle_states`/
+`document_types`, ya legibles por cualquier autenticado.
+
+**Consecuencia en la red de paridad.** `_vehicle_field_is_set` sale de
+`test/sql-parity/trash-readers.ts`: esa red (Red 2) está acotada a
+funciones `SECURITY DEFINER` por diseño (`trash-readers.sql-parity.test.ts`
+falla si una entrada "ya no es DEFINER" — hay que sacarla, no dejarla). El
+test de paridad de A5b (`vehicle-state-requirement-evaluation.sql-parity.test.ts`)
+ahora fija `securityDefiner === false`. Nueva sonda en
+`scripts/leak-guardrails-smoke.sql` (bloque F6): como `anon`, la llamada
+falla con `permission denied`; como un asesor sin acceso a la logística de
+un vehículo con `transport.carrier` realmente cargado, el resultado es
+`false` (no distingue "no cargado" de "no lo puedo ver" — mismo
+comportamiento que tendría consultando `vehicle_transport` directo, nunca
+un error ni el dato real).
+
+Verificado: `pnpm verify:leaks` (90 OK · 0 FAIL, incluidas las 2 nuevas de
+F6), `scripts/rbac-smoke.sh --check` (`baseline.csv`/`baseline-policies.sql`
+idénticos — el único `FAIL` que muestra, `perspective_matrix_rpc_matches_role_gate`,
+es deuda preexistente sin relación con este fix, confirmada reproduciéndola
+contra `8f64a93b` sin ninguno de estos cambios), `pnpm test` (2072 passed · 1
+skipped), `pnpm typecheck`/`lint`/`build` en verde, `pnpm gen:sql-snapshot`
+regenerado (55 funciones DEFINER de papelera, antes 56 — `_vehicle_field_is_set`
+salió de la cuenta).
