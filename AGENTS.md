@@ -21,6 +21,18 @@ stacks Next.js/Supabase en paralelo. Detén únicamente el PID exacto que hayas
 iniciado o un proceso identificado por el puerto específico de este proyecto,
 tal como explica `CLAUDE.md`.
 
+## Integridad del working tree
+
+Mismo motivo que la sección anterior: el hook de `.claude/settings.json` que
+bloquea `git clean` (con cualquier flag, incluida la forma `git -C <dir>
+clean`) y `git reset --hard` no corre en Codex, así que la regla se repite
+aquí. `git clean` ya borró en una sesión real una carpeta no trackeada
+(`docs/rediseno/uploads/`, 13 capturas) sin dejar rastro en el historial —no
+es recuperable ni corriendo `-n` (dry run) primero, porque el siguiente
+comando puede ser el real. Para guardar algo no trackeado antes de
+inspeccionar otro estado, usa `git stash -u`; para mirar otro commit sin
+tocar el working tree no trackeado, usa `git checkout <sha>`.
+
 ## Continuidad entre agentes
 
 El historial durable del trabajo es Git y la documentación del repositorio.
