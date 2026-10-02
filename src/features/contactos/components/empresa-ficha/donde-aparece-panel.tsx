@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ChevronRight, Loader2, Receipt, Ship } from 'lucide-react'
+import { ChevronRight, Loader2, Receipt, Ship, Wrench } from 'lucide-react'
 import type { EmpresaUsageResult } from '@/features/contactos/actions/empresa-actions'
 import type { ContactCompanyUsage } from '@/features/contactos/queries/empresas'
 
@@ -15,12 +15,13 @@ import type { ContactCompanyUsage } from '@/features/contactos/queries/empresas'
  * de fila — el dato real es el número.
  */
 const ROWS: {
-  key: 'vehicleExpenses' | 'vehicleTransport'
+  key: 'vehicleExpenses' | 'vehicleTransport' | 'partItems'
   label: string
   icon: typeof Receipt
 }[] = [
   { key: 'vehicleExpenses', label: 'Gastos de vehículos', icon: Receipt },
   { key: 'vehicleTransport', label: 'Transporte de vehículos', icon: Ship },
+  { key: 'partItems', label: 'Repuestos', icon: Wrench },
 ]
 
 export function DondeAparecePanel({

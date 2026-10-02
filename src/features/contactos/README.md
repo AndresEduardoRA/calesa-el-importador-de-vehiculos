@@ -113,8 +113,14 @@ esos piden `onFetchUsage(companyId)` al montarse (una acción por props, no
 una query nueva de la pantalla: es la misma que ya usaba el borrado para
 el mensaje de impacto). `EmpresaFicha` remonta con `key={empresa.id}` al
 cambiar de empresa, así que `DondeAparecePanel` arranca con estado fresco
-en cada una. La query solo cuenta encargados y gastos; `Dónde aparece` muestra
-únicamente gastos porque embarques y declaraciones están ocultos de toda la UI.
+en cada una. La query cuenta encargados, gastos, fichas de transporte de
+vehículo y, desde B3b, **repuestos** (`part_items`, por las cinco FK de empresa:
+proveedor, bodega EEUU, transportista, naviera y taller: todas `ON DELETE SET
+NULL`); `Dónde aparece` muestra gastos, transporte y repuestos porque embarques
+y declaraciones están ocultos de toda la UI. El conteo de repuestos lo hace la
+RLS de `part_items`: quien no tenga `parts.project.read` ve 0 (el borrado nunca
+se frena, sólo se avisa) — el mismo límite que `vehicle_transport` con
+`logistics.read.all`.
 
 ## Componentes principales
 

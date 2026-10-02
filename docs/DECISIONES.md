@@ -7399,3 +7399,175 @@ el árbol principal.
 idénticos (113 tablas, 3352 líneas, `FAIL=0`): era residuo de corridas e2e previas en
 la base, no una regresión de HEAD. La baseline se mide y se regenera **sobre una
 base recién reseteada, nunca después de un e2e**.
+
+## 2026-10-02 — B3b de repuestos-y-flujos: el cambio de fase de un repuesto (`change_part_item_state(s)`, el evaluador de datos y el catálogo de campos)
+
+La mitad de B3 que faltaba (§2.2, §2.3, §4.3, §6.8 y §12 de
+`docs/repuestos-y-flujos.md`). **B4** (las pantallas) no entra.
+
+**Qué quedó** (`20261002200000` + `20261002210000`): el verbo `part_item_state_changed`
+de `log_action` (solo en su archivo: `55P04`); `change_part_item_state(p_item_id,
+p_to_state_id, p_note, p_expected_state_id)` y `change_part_items_state(p_item_ids,
+p_to_state_id, p_note, p_expected_state_ids)`; `_part_item_field_is_set`; el
+catálogo de campos de repuestos **con sus 14 claves `item.*`** (`PART_FLOW_FIELDS`
+deja de estar vacío y la pantalla de B2b ofrece «Dato» sin tocar la UI); y
+`parts.item.advance` con `enforced_at` real. Ninguna tabla, ninguna política, ninguna
+clave nueva: es una migración de funciones.
+
+### ⚠ Hallazgo que no es de B3b y hay que decidir: un `40001` llamado por PostgREST cuelga 60 s
+
+Lo encontró el e2e al probar «dos movimientos simultáneos» **por HTTP** y se
+reprodujo sin concurrencia alguna (un `p_expected_state_id` viejo y nada más):
+
+| Llamada por `supabase.rpc()` (PostgREST)                              | Resultado                                                         |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `change_part_item_state` con la fase esperada vieja → `40001`         | **60 005 ms** y `{"message":"The upstream server is timing out"}` |
+| `update_part_state` (B2a) con `p_expected_updated_at` viejo → `40001` | **60 005 ms**, ídem                                               |
+| `change_part_item_state` sin transición → `P0001` (control)           | **28 ms** y el mensaje de siempre                                 |
+
+**Causa** (por observación, no por lectura de su código): PostgREST reintenta toda
+transacción que termina en `40001` —`pg_stat_activity` muestra el backend en
+`idle in transaction (aborted)`— y como el conflicto es determinístico (la fase
+esperada ya cambió, y sigue cambiada en cada reintento) no deja de salir hasta que
+Kong corta a los 60 s. **El mensaje nunca llega a la app.** Por psql, o dentro de
+otra función, el `40001` sale bien: es el contrato de la base y es lo que pide el
+criterio de B3 («el segundo da `40001`»), así que **no se cambió el SQLSTATE**.
+
+**Qué afecta, y es previo a B3b**: toda RPC que levante `40001` y se llame con
+`supabase.rpc()` desde una server action. **Medido** con `update_part_state` (B2a) y
+con `change_part_item_state` (B3b); **inferido por el mecanismo, no medido**, para las
+demás de bloqueo optimista de A7/B2a (`update_vehicle_state`, `reorder_vehicle_states`,
+`reorder_part_states`). La pantalla de flujos hace `/cambió en otra
+pestaña/i` sobre ese mensaje (B2b); por esta vía nunca lo verá. Ningún test lo
+había medido porque las sondas y los specs llaman por psql.
+
+**Lo que B3b hace con eso**: (1) el e2e prueba el `40001` con **dos conexiones psql
+reales** (el criterio) y la concurrencia por HTTP con el **lote**, que atrapa el
+`40001` por ítem y lo devuelve **como dato** (`error_code = '40001'`) sin
+levantarlo: es, hoy, el único camino que llega a la app, y B4 puede llamarlo con
+una lista de un solo ítem; (2) el README de `repuestos` lo advierte en la sección
+de mover. **Qué se hace con las RPC que ya levantan `40001` es una decisión
+aparte** y no se tocó: las opciones son un SQLSTATE propio que PostgREST mapee a
+409 y no reintente (`PT409`, que cambia el contrato `40001` de los gemelos y de este
+criterio), o que las server actions las llamen por una conexión directa.
+
+### Decisiones
+
+1. **`project.vehicle_arrived` espera a B5 (y `project.client_paid` a B7); no entran
+   al catálogo.** Era la decisión que quedaba abierta para el vehículo externo
+   (`vehicle_arrived_on` manual). Entrar ya con sólo esa rama dejaría una clave que
+   **nunca se cumple para un proyecto vinculado**: §8 define una regla única
+   (vinculado → historial de logística; ilegible o externo → fecha manual) y la
+   mitad vinculada es B5. Es la clave que el dueño ofrecería en la pantalla («RUTA
+   TALLER pide que llegó el vehículo») y la que frenaría ítems para siempre, y B5
+   tendría que cambiarle el significado a filas ya cargadas. Además leería
+   vehículos: habría que clasificar el evaluador en `trash-readers.ts` ahora y de
+   nuevo en B5. Con las 14 `item.*` el evaluador sólo mira `part_items`: **ninguna de
+   las tres funciones lee vehículos** y ninguna entra a `trash-readers` (lo fija un
+   test).
+2. **El requisito de documento es provisorio y dice que no hay dónde cumplirlo.**
+   `part_item_documents` nace en B6: hasta entonces un requisito bloqueante de
+   documento **falta siempre**, con la cuenta a la vista: `Faltan documentos
+obligatorios para "X": Factura (0 de 1)`. Es la **única** diferencia de texto con
+   `change_vehicle_state` (que sólo agrega «(n de m)» cuando m > 1): acá el «0 de m»
+   es el modo de decir «no hay dónde subirlo todavía». **B6 reemplaza esa rama** (una
+   CTE de la función, comentada con su nombre) por la cuenta real de archivos
+   aprobados, vivos y de formato admitido, como hizo A5b. Un test lo fija, y fija
+   que el código no nombra todavía `part_item_documents`.
+3. **Los roles de la fase son `42501`, no `P0001`.** `change_vehicle_state` da
+   `P0001 'Tu rol no tiene permiso para esta transición'` (un `raise exception` sin
+   código). Acá es una falta de **permiso** como la de `parts.item.advance`, y las
+   RPC de B2a/B3a devuelven `42501` para eso: quien consume el error distingue «no
+   tenés permiso» de «no cumple una regla del flujo» por el código. El mensaje
+   nombra la fase. **Sin exención por dueño ni admin** (§4.3): con filas en
+   `part_state_allowed_roles` hace falta uno de esos roles aunque se sea dueño;
+   cuentan los roles **reales** de `auth.uid()` (`user_roles`, que incluye el de
+   sistema, así que una fase concedida al rol `owner` la mueve el dueño y no el
+   admin: medido). El rol se mira **antes** que los requisitos, para que quien no
+   puede mover no se entere de qué falta.
+4. **El candado es `FOR UPDATE` antes de mirar nada** (§2.2). Dos movimientos
+   simultáneos se serializan en la fila: el segundo relee el ítem ya movido y, si
+   traía `p_expected_state_id`, da `40001` sin un segundo historial. **Sin fase
+   esperada** (`NULL`) no hay chequeo optimista: el candado igual serializa y la
+   segunda se evalúa contra la fase nueva (casi siempre `Transición no permitida`,
+   `P0001`). La redacción dice «cambió en otra pestaña» a propósito (B2b).
+5. **El lote lleva una fase esperada POR ÍTEM** (`p_expected_state_ids`, paralelo a
+   `p_item_ids`, un elemento `NULL` = sin chequeo; otra longitud, `22023`). Los ítems
+   de un lote pueden estar en fases distintas, así que una sola «fase esperada» no
+   tiene sentido. Devuelve `(item_id, ok, error_code, reason)` **en el orden de
+   entrada**; cada ítem corre en su propio sub-bloque llamando a la RPC de un ítem
+   (**una sola implementación de la secuencia**) y es **atómico por sí mismo**: la
+   sonda hace reventar la auditoría del segundo de tres a propósito y comprueba que
+   se deshace su `UPDATE` y su historial y que los otros dos quedan. Los fallos de
+   **llamada** (sin sesión, bloqueado, sin `parts.item.advance`, longitud) son una
+   excepción; un destino inexistente o inactivo se informa **en cada ítem** (el lote
+   no tiene dos formas de fallar). Bloquea todos los ítems **antes**, en orden de id
+   (dos lotes con ítems en común no se traban). Un id repetido se evalúa dos veces,
+   por separado (la segunda ve la fase nueva); una lista vacía no devuelve filas.
+6. **El evaluador es `SECURITY INVOKER` y `authenticated` no lo ejecuta**: sólo lo
+   llaman las dos RPC (`DEFINER`), así que la superficie es cero y no hace falta el
+   chequeo de alcance que, si no, tendría que reimplementar la RLS de `part_items`.
+   Un paso más allá de `_vehicle_field_is_set`, que necesitaba `EXECUTE` porque lo
+   llaman dos lectores `INVOKER` (medido: `permission denied` como `authenticated`).
+   Un texto en blanco no cuenta como dato cargado; **el cero sí** (un precio en 0);
+   una FK con `ON DELETE SET NULL` (empresa o puerto borrados) lo deja sin cargar
+   sola (medido borrando la empresa).
+7. **La auditoría es un verbo propio**, `part_item_state_changed`
+   (`target_table = 'part_items'`), con los **nombres** de las fases y la nota en el
+   JSON además de los ids: `/actividad` lo rotula sin resolver uuids y sigue
+   legible si la fase se renombra. La nota se recorta y una en blanco queda `NULL`
+   (no una cadena vacía en el historial). **Sin notificación** (§13: fuera de
+   alcance) a diferencia de vehículos.
+8. **`deletePort` y la ficha de una empresa cuentan `part_items`** (lo que B3a dejó
+   como requisito de B4 y esta tarea adelantó). Puertos: origen y destino. Empresas:
+   las **cinco** columnas (proveedor, bodega EEUU, transportista, naviera, taller),
+   en `getContactCompanyUsage`, que alimenta tanto el mensaje de borrar como «Dónde
+   aparece». **Lo cuenta la RLS de `part_items`**: quien no tenga `parts.project.read`
+   (un admin al que el dueño se la quitó) ve 0; el borrado nunca se frena, sólo se
+   avisa. Es el mismo límite que ya tiene `vehicle_transport` con `logistics.read.all`,
+   y no se construyó una RPC `DEFINER` para esquivarlo. Con sólo repuestos
+   referenciándolo, `deletePort` ahora **pide confirmación** (antes borraba sin
+   avisar).
+9. **«Dato» aparece en la pantalla de flujos de repuestos.** Es la consecuencia
+   visible de llenar el catálogo: el selector Documento/Dato (que ya estaba
+   cableado por `requirementFields`) deja de esconderse. Se actualizó el texto de la
+   fase sin requisitos («ningún documento ni dato») y los tests que fijaban «sólo
+   documento».
+
+### Lo que NO se hizo, a propósito
+
+- **Ninguna pantalla ni action** de mover (B4): hoy nada de `src/` llama a estas RPC.
+- **El `40001` por PostgREST**: se midió, se documentó y no se tocó (arriba).
+- **`project.*`** en el catálogo (B5/B7) y **la cuenta real de documentos** (B6).
+- **Fase esperada del lote como un solo valor**: descartada (decisión 5).
+
+### Verificación
+
+Todo contra un `supabase db reset` limpio con la CLI instalada (2.109.1), desde el
+árbol principal; la baseline de `rbac-smoke` se midió **antes** de cualquier e2e.
+
+- `pnpm gen:types`, `typecheck`, `lint` y `build`: 0 errores y 0 advertencias.
+  `gen:types` y `gen:sql-snapshot` regenerados tras un **segundo** reset dejan los
+  tipos y el snapshot **byte a byte** iguales.
+- `pnpm test`: 194 archivos / 2622 tests verdes (eran 190 / 2544: +78 =
+  `part-item-state.sql-parity` 46, `part-item-state-twins.sql-parity` 26, el conteo de
+  `deletePort` 4 y el de empresas 2). Los pedidos por nombre: `trash-policies` 37,
+  `trash-readers` 95 (las tres funciones nuevas **no** son lectoras), `anon-grants` 12
+  (alcanza las dos migraciones nuevas) y `snapshot-freshness` 2. El único omitido es
+  el regenerador del golden de tarjetas, como antes.
+- `rbac-smoke`: stdout `FAIL=0 · ROLE_GATE MISMATCH=0`, 117 tablas con RLS, cero
+  residuo; **+4 líneas, 0 modificadas, 0 eliminadas** (tres `anon_rpc` y un
+  `internal_rpc`), `baseline-policies.sql` idéntico y `state_transition` /
+  `state_catalog` sin una línea. `--check` inmediato: idéntico; y de nuevo tras el
+  segundo reset.
+- `pnpm verify:leaks`: **130 OK · 0 FAIL** (124 + los 6 de F12). F12 verificada también
+  **en negativo** con privilegios inyectados (`anon` con `EXECUTE`, `authenticated`
+  sin él en el lote o con él en el evaluador, `GRANT UPDATE (current_state_id)`):
+  da `FAIL` y nombra cada uno.
+- e2e: `pnpm test:e2e` dos veces seguidas **sin reset**, 16/16 las dos (12 de antes +
+  4 de `repuestos-movimiento`: dos conexiones psql con `40001` y un solo historial;
+  dos peticiones HTTP a la vez por el lote, una mueve y la otra recibe el `40001` como
+  dato; sin fase esperada el candado igual serializa; y por la API `42501` sin la
+  clave y un lote con un ítem bloqueado). Sin residuo de fixtures en la base.
+- Medido a mano en la base local: la secuencia completa y el helper cerrado a
+  `authenticated`; el `40001`/`P0001` por PostgREST de la tabla de arriba.

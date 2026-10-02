@@ -191,9 +191,9 @@ export function StateRequirementsSection({
   onRenameDocumentType,
 }: {
   /**
-   * El flujo. Decide qué datos se ofrecen (`requirementFields`: en repuestos
-   * nace vacío hasta B3b, así que sólo se pide documento) y si «Renombrar» está
-   * (el catálogo de documentos de repuestos se edita en `/repuestos/catalogos`).
+   * El flujo. Decide qué datos se ofrecen (`requirementFields`: las claves
+   * `item.*` en repuestos, desde B3b) y si «Renombrar» está (el catálogo de
+   * documentos de repuestos se edita en `/repuestos/catalogos`).
    */
   kind?: FlowKind
   /** Dónde se cargan los tipos de documento cuando no es acá (repuestos). */
@@ -235,8 +235,9 @@ export function StateRequirementsSection({
 
   const hasCandidates =
     kind === 'document' ? docCandidates.length > 0 : fieldCandidates.length > 0
-  // Sin datos en el catálogo del flujo (repuestos hasta B3b) no hay nada que
-  // elegir entre documento y dato: sólo se ofrece documento.
+  // Sin datos en el catálogo del flujo no hay nada que elegir entre documento y
+  // dato: sólo se ofrece documento. Hoy los dos flujos tienen catálogo (el de
+  // repuestos se llenó en B3b); el guardia queda por si un flujo nace sin él.
   const offersFields = fields.length > 0
 
   function openAdding() {
@@ -414,7 +415,7 @@ export function StateRequirementsSection({
         <p className="m-0 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
           {flowKind === 'vehicles'
             ? 'Esta fase no pide ningún documento ni dato. El medidor de un vehículo acá muestra «—», que significa «nadie definió qué se espera», no «está al día».'
-            : 'Esta fase no pide ningún documento: cualquier repuesto puede entrar a ella sin cargar nada.'}
+            : 'Esta fase no pide ningún documento ni dato: cualquier repuesto puede entrar a ella sin cargar nada.'}
         </p>
       )}
 

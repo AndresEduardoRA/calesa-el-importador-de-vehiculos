@@ -2498,6 +2498,10 @@ anon_rpc,anon,reply_target_in_conversation,call,no_grant,-,-,42501,expect_no_gra
 anon_rpc,anon,delete_part_project,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,parts_contact_options,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,parts_contact_names,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,change_part_item_state,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,change_part_items_state,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,_part_item_field_is_set,call,no_grant,-,-,42501,expect_no_grant
+internal_rpc,authenticated,_part_item_field_is_set,execute_priv,revoked,-,-,-,evaluador de datos de repuestos; sólo lo llaman las RPC de cambio de fase
 internal_rpc,authenticated,_part_state_requirement_fields,execute_priv,revoked,-,-,-,catalogo de campos del flujo de repuestos; sólo lo llaman el trigger de forma y las RPC
 internal_rpc,authenticated,_parts_catalog_meta,execute_priv,revoked,-,-,-,ayudante de las RPC de catalogos de repuestos
 internal_rpc,authenticated,_parts_catalog_reference_sql,execute_priv,revoked,-,-,-,ayudante de las RPC de catalogos de repuestos

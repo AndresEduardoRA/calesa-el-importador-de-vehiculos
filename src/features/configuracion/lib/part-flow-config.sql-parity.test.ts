@@ -14,11 +14,13 @@ import { FLOW_FIELDS, PART_FLOW_FIELDS, flowFieldLabel } from './flow-fields'
 /**
  * B2a de `docs/repuestos-y-flujos.md` (§1.1, §4.3, §5.1, §5.4, §11.4): la base
  * del flujo de repuestos — cuatro tablas, once RPC de configuración, el
- * catálogo de campos (vacío hasta B3b) y la clave `flows.parts.write`. Fija
+ * catálogo de campos (nació vacío; B3b lo llenó con las claves `item.*`) y la
+ * clave `flows.parts.write`. Fija
  * contra el catálogo congelado lo que un refactor podría aflojar sin que nada
  * falle a la vista:
  *
- * - el catálogo de campos y su espejo TS, y que nazca vacío;
+ * - el catálogo de campos y su espejo TS (el cuerpo y el evaluador de cada clave
+ *   los fija `repuestos/lib/part-item-state.sql-parity.test.ts`);
  * - cada RPC: candados de sesión, después la clave, `SECURITY DEFINER` con
  *   `search_path` fijo — y que la clave de repuestos no se mezcle con la de
  *   vehículos;
@@ -65,16 +67,18 @@ const VEHICLE_RPC = [
   'set_vehicle_state_allowed_roles',
 ] as const
 
-describe('el catálogo de campos del flujo de repuestos (nace vacío)', () => {
-  it('_part_state_requirement_fields() no tiene ninguna clave, y PART_FLOW_FIELDS tampoco', () => {
+describe('el catálogo de campos del flujo de repuestos (las claves item.* desde B3b)', () => {
+  it('_part_state_requirement_fields() y PART_FLOW_FIELDS son la MISMA lista, par por par y en el mismo orden', () => {
     const { src } = sqlFunction('_part_state_requirement_fields')
     const pairs = [...src.matchAll(/'([a-z_.]+)'\s*,\s*'([^']*)'/g)].map(
       (m) => [m[1], m[2]],
     )
     expect(pairs).toEqual(PART_FLOW_FIELDS.map((f) => [f.fieldKey, f.label]))
-    expect(PART_FLOW_FIELDS).toHaveLength(0)
-    // …y por comportamiento: la función no devuelve ninguna fila.
-    expect(partFlowConfigProbe().partsOnly.catalogRows).toBe(0)
+    expect(PART_FLOW_FIELDS).toHaveLength(14)
+    // …y por comportamiento: la función devuelve esas filas.
+    expect(partFlowConfigProbe().partsOnly.catalogRows).toBe(
+      PART_FLOW_FIELDS.length,
+    )
   })
 
   it('es un catálogo fijo, sin tablas (no hace falta DEFINER) y sólo la llaman el trigger y la RPC de alta, que sí lo son', () => {

@@ -173,7 +173,7 @@ describe('las divergencias deliberadas, con las dos salidas a la vista', () => {
     })
   })
 
-  it('un requisito de dato: vehículos acepta uno de su catálogo; el de repuestos nace vacío', () => {
+  it('un requisito de dato: cada flujo acepta SÓLO las claves de su catálogo (transport.carrier es de vehículos)', () => {
     expect(divergences.fieldRequirement?.vehicles.sqlstate).toBeNull()
     expect(divergences.fieldRequirement?.parts).toEqual({
       sqlstate: '23514',

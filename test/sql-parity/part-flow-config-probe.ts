@@ -24,8 +24,10 @@
  *                           repuestos admite cualquier rol (§4.3).
  *   allowedRolesInPatch     vehículos edita el enum allowed_roles de la fase;
  *                           repuestos no tiene esa columna (22023).
- *   fieldRequirement        vehículos acepta un requisito de dato del
- *                           catálogo; el de repuestos nace vacío (23514).
+ *   fieldRequirement        vehículos acepta un requisito de dato de su
+ *                           catálogo (transport.*); el de repuestos tiene el
+ *                           suyo (item.*, desde B3b) y rechaza esa clave de
+ *                           vehículos (23514).
  *
  * `partsOnly` mide lo que no tiene gemelo: el borrado con un solo tipo de
  * dependencia, las escrituras directas por la API, la auditoría de cada verbo, y
@@ -72,7 +74,7 @@ export interface PartFlowConfigProbeSnapshot {
     parts: CascadeOutcome & { auditExtraRoles: string[] }
   }
   partsOnly: {
-    /** Filas de `_part_state_requirement_fields()`: nace vacío. */
+    /** Filas de `_part_state_requirement_fields()`: las claves item.* (B3b). */
     catalogRows: number
     /** «sonda b2a p a » (otra capitalización y espacios) es el mismo nombre. */
     duplicateIgnoresCaseAndSpaces: ProbeOutcome

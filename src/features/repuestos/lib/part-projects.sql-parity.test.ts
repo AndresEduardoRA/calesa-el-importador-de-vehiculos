@@ -155,7 +155,7 @@ describe('sin DELETE directo: ni política, ni GRANT, ni siquiera para el owner'
     ])
   })
 
-  it('el historial no tiene NINGUNA política de escritura: sólo lo escribirá la RPC de B3b', () => {
+  it('el historial no tiene NINGUNA política de escritura: sólo lo escribe la RPC de cambio de fase (B3b)', () => {
     expect(tablePolicies('part_item_state_history')).toEqual([
       {
         name: 'part_item_state_history: leer',
@@ -234,7 +234,7 @@ describe('parts.item.advance no es decorativa: nadie mueve un repuesto de fase p
     )
   })
 
-  it('las claves entran a owner y admin, nunca al rol asesor; la de avanzar dice con todas las letras que su RPC es B3b', () => {
+  it('las claves entran a owner y admin, nunca al rol asesor; la de avanzar tiene su punto de enforcement real desde B3b', () => {
     expect(probe.holders).toEqual({
       'parts.item.advance': ['admin', 'owner'],
       'parts.project.read': ['admin', 'owner'],
@@ -247,7 +247,12 @@ describe('parts.item.advance no es decorativa: nadie mueve un repuesto de fase p
       /rls:part_projects\(insert,update\).*rls:part_items\(insert,update\).*rls:part_item_notes\(insert,update\).*fn:delete_part_project/,
     )
     expect(keys['parts.item.advance']).toMatchObject({ module: 'parts' })
-    expect(keys['parts.item.advance']?.enforcedAt).toMatch(/^pendiente: .*B3b/)
+    // B3a la dejó «pendiente: … llega con B3b»; B3b creó las RPC y la reemplazó
+    // (part-item-state.sql-parity.test.ts fija el texto exacto).
+    expect(keys['parts.item.advance']?.enforcedAt).not.toMatch(/pendiente/)
+    expect(keys['parts.item.advance']?.enforcedAt).toMatch(
+      /fn:change_part_item_state.*fn:change_part_items_state/,
+    )
     expect(keys['parts.project.read']?.enforcedAt).toMatch(
       /rls:part_projects\(select\).*rls:part_items\(select\).*rls:part_item_state_history\(select\).*rls:part_item_notes\(select\).*fn:parts_contact_options.*fn:parts_contact_names/,
     )

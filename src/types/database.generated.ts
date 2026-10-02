@@ -8242,6 +8242,10 @@ export type Database = {
       }
     }
     Functions: {
+      _part_item_field_is_set: {
+        Args: { p_field_key: string; p_item_id: string }
+        Returns: boolean
+      }
       _part_state_requirement_fields: {
         Args: never
         Returns: {
@@ -8354,6 +8358,29 @@ export type Database = {
           p_to_stage_id: string
         }
         Returns: undefined
+      }
+      change_part_item_state: {
+        Args: {
+          p_expected_state_id?: string
+          p_item_id: string
+          p_note?: string
+          p_to_state_id: string
+        }
+        Returns: undefined
+      }
+      change_part_items_state: {
+        Args: {
+          p_expected_state_ids?: string[]
+          p_item_ids: string[]
+          p_note?: string
+          p_to_state_id: string
+        }
+        Returns: {
+          error_code: string
+          item_id: string
+          ok: boolean
+          reason: string
+        }[]
       }
       change_vehicle_state: {
         Args: { p_note?: string; p_to_state_id: string; p_vehicle_id: string }
@@ -9416,6 +9443,7 @@ export type Database = {
         | 'parts_catalog_updated'
         | 'parts_catalog_deleted'
         | 'part_project_deleted'
+        | 'part_item_state_changed'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -9682,6 +9710,7 @@ export const Constants = {
         'parts_catalog_updated',
         'parts_catalog_deleted',
         'part_project_deleted',
+        'part_item_state_changed',
       ],
       notification_type: [
         'auction_ended',

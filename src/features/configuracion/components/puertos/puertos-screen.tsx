@@ -104,6 +104,7 @@ export function PuertosScreen({
   const [deleteImpact, setDeleteImpact] = useState<{
     operations: number
     transport: number
+    partItems: number
     vehicles: number
   } | null>(null)
   const [forceDeleteAck, setForceDeleteAck] = useState(false)
@@ -381,6 +382,7 @@ export function PuertosScreen({
       setDeleteImpact({
         operations: res.operations,
         transport: res.transport,
+        partItems: res.partItems,
         vehicles: res.vehicles,
       })
       return
@@ -927,6 +929,14 @@ export function PuertosScreen({
                   {deleteImpact.transport === 1
                     ? '1 ficha de transporte'
                     : `${deleteImpact.transport} fichas de transporte`}
+                </>
+              )}
+              {deleteImpact.partItems > 0 && (
+                <>
+                  ,{' '}
+                  {deleteImpact.partItems === 1
+                    ? '1 repuesto'
+                    : `${deleteImpact.partItems} repuestos`}
                 </>
               )}{' '}
               y{' '}

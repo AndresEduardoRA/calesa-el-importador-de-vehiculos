@@ -272,7 +272,10 @@ llevan prefijo de origen para que se lean solas en la auditoría.
 | `vehicle.vin`                 | VIN               | `vehicles.vin`                          |
 | `vehicle.current_lead`        | Cliente vinculado | `vehicles.current_lead_id`              |
 
-**Flujo de repuestos** (`_part_item_field_is_set`):
+**Flujo de repuestos** (`_part_item_field_is_set`). Las 14 filas `item.*` entraron
+en **B3b**; `project.vehicle_arrived` entra con **B5** (la regla es una sola, §8,
+y depende del historial de logística) y `project.client_paid` con **B7** (depende
+de `part_project_payments`):
 
 | Clave                                                                                 | Etiqueta                                               | Fuente                                   |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------- |
@@ -1085,8 +1088,9 @@ capacidades en `flow-model`); ver `docs/DECISIONES.md`, 2026-10-02. Una decisió
 de B2a se **revirtió** en B2b: `delete_part_state` **cascadea** transiciones,
 requisitos y concesiones como `delete_vehicle_state` (migración `20261002150000`);
 el diálogo cuenta lo que se va. «Fase con ítems» se rechaza desde B3a, que creó
-`part_items`. El catálogo de datos evaluables de repuestos **nace vacío** hasta B3b,
-así que por ahora sólo hay requisitos de documento y la pantalla no ofrece «Dato».
+`part_items`. El catálogo de datos evaluables de repuestos **nació vacío** (sólo
+había requisitos de documento y la pantalla no ofrecía «Dato») y **B3b lo llenó**
+con las claves `item.*`.
 _Terminado_: en local se arman las fases del Excel con sus transiciones desde la
 UI; los tests de la pestaña vehículos siguen verdes sin cambios; un usuario con
 un rol aditivo que sólo tiene `flows.parts.write` entra a
@@ -1097,14 +1101,17 @@ un rol aditivo que sólo tiene `flows.parts.write` entra a
 por clave, `change_part_item_state(s)` con `_part_item_field_is_set`, RPC de
 contactos (§3.4), claves `parts.project.write` y `parts.item.advance`,
 `TRASH_FOREIGN_KEYS` (`queda`) y `trash-readers.ts`.
-_Estado_: **B3a hecho** (la parte de datos: las cuatro tablas, la RLS por clave,
+_Estado_: **hecho** — B3a (la parte de datos: las cuatro tablas, la RLS por clave,
 las claves `parts.project.write` y `parts.item.advance`, las RPC de contactos,
-`delete_part_project`, `TRASH_FOREIGN_KEYS` y su sonda de comportamiento); ver
-`docs/DECISIONES.md`, 2026-10-02. **B3b pendiente**: `change_part_item_state(s)`,
-`_part_item_field_is_set` y el catálogo de campos (hoy vacío). De los criterios
-de abajo, B3a cumple «sin `parts.project.read` no se lee ninguna fila» y «mandar
-el vehículo a la papelera no esconde el proyecto»; el `42501` de mover, los
-requisitos que bloquean y el `40001` son de B3b.
+`delete_part_project`, `TRASH_FOREIGN_KEYS` y su sonda de comportamiento) y B3b
+(el cambio de fase: `change_part_item_state(s)`, `_part_item_field_is_set`, el
+catálogo de campos con las claves `item.*`, y `parts.item.advance` con
+`enforced_at` real); ver `docs/DECISIONES.md`, 2026-10-02. B3b dejó dos cosas
+para después, a propósito: el requisito de **documento** de repuestos no se
+cumple nunca hasta que B6 cree `part_item_documents` (B6 reemplaza esa rama), y
+`project.vehicle_arrived` (B5) y `project.client_paid` (B7) no entran al catálogo
+todavía. `deletePort` y la ficha de una empresa ya cuentan `part_items` en su
+mensaje de impacto.
 _Terminado_: sin `parts.project.read` no se lee ninguna fila; mover sin
 `parts.item.advance` da `42501`; requisitos de documento y de dato bloquean; dos
 movimientos del mismo ítem con el mismo `p_expected_state_id` → el segundo da

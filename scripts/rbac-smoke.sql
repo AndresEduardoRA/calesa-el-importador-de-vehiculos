@@ -717,7 +717,16 @@ begin
       -- sin sonda nadie notaría si alguna naciera sin su REVOKE a anon.
       (82,'delete_part_project',              format('select public.delete_part_project(%L::uuid)::text', v_state),                            'expect_no_grant'),
       (83,'parts_contact_options',            format('select public.parts_contact_options(%L)::text', 'naviera'),                               'expect_no_grant'),
-      (84,'parts_contact_names',              format('select count(*) from public.parts_contact_names(array[%L::uuid])', v_state),              'expect_no_grant')
+      (84,'parts_contact_names',              format('select count(*) from public.parts_contact_names(array[%L::uuid])', v_state),              'expect_no_grant'),
+      -- Las dos RPC de cambio de fase de repuestos de B3b
+      -- (docs/repuestos-y-flujos.md §2.2, §6.8) y su evaluador de datos: son LA
+      -- puerta de escritura de part_items.current_state_id (authenticated no
+      -- tiene GRANT UPDATE sobre esa columna) y del historial de fases. Mismo
+      -- motivo que las de B3a: sin sonda nadie notaría si alguna naciera sin su
+      -- REVOKE a anon.
+      (85,'change_part_item_state',           format('select public.change_part_item_state(%L::uuid, %L::uuid)::text', v_state, v_state),     'expect_no_grant'),
+      (86,'change_part_items_state',          format('select count(*) from public.change_part_items_state(array[%L::uuid], %L::uuid)', v_state, v_state), 'expect_no_grant'),
+      (87,'_part_item_field_is_set',          format('select public._part_item_field_is_set(%L::uuid, %L)::text', v_state, 'item.price'),     'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;
@@ -836,6 +845,11 @@ begin
       -- flujo de repuestos y el trigger de forma de sus requisitos. Sólo los
       -- llaman el trigger y las RPC de requisitos, todos SECURITY DEFINER.
       ('_part_state_requirement_fields',    'catalogo de campos del flujo de repuestos; sólo lo llaman el trigger de forma y las RPC'),
+      -- B3b (docs/repuestos-y-flujos.md §2.2, §11.2): el evaluador de cada clave
+      -- del catálogo. Sólo lo llaman change_part_item_state y change_part_items_state
+      -- (DEFINER): sin EXECUTE para authenticated no es un oráculo de datos de
+      -- repuestos ajenos.
+      ('_part_item_field_is_set',            'evaluador de datos de repuestos; sólo lo llaman las RPC de cambio de fase'),
       ('enforce_part_state_requirement_shape', 'trigger de forma de part_state_requirements; no es una RPC'),
       -- B3a (docs/repuestos-y-flujos.md §6.1): la guarda del segundo proyecto de
       -- un vehículo. Es un trigger SECURITY DEFINER; no es una RPC.

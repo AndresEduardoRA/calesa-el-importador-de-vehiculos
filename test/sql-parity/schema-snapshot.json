@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:cd733a325f3a975753267acac6179a149f2e3c6560976ee066ad38057a8f27b8",
+  "migrationsDigest": "sha256:83585e80df399b11a97090f011067ccfb26d3e94a548818b8b760135e674b572",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -90,11 +90,19 @@
     "20261002160000_anon_revoke_static_closure.sql",
     "20261002170000_anon_revoke_definer_public_execute.sql",
     "20261002180000_part_project_log_actions.sql",
-    "20261002190000_part_projects_items.sql"
+    "20261002190000_part_projects_items.sql",
+    "20261002200000_part_item_log_action.sql",
+    "20261002210000_part_item_state_change.sql"
   ],
   "functions": {
+    "_part_item_field_is_set": {
+      "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'item.supplier'            THEN i.supplier_company_id IS NOT NULL\n      WHEN 'item.courier'             THEN i.courier_company_id IS NOT NULL\n      WHEN 'item.carrier'             THEN i.carrier_company_id IS NOT NULL\n      WHEN 'item.workshop'            THEN i.workshop_company_id IS NOT NULL\n      WHEN 'item.us_warehouse'        THEN i.us_warehouse_company_id IS NOT NULL\n      WHEN 'item.tracking_number'     THEN NULLIF(BTRIM(i.tracking_number), '') IS NOT NULL\n      WHEN 'item.container_number'    THEN NULLIF(BTRIM(i.container_number), '') IS NOT NULL\n      WHEN 'item.transport_mode'      THEN i.transport_mode_id IS NOT NULL\n      WHEN 'item.origin_port'         THEN i.origin_port_id IS NOT NULL\n      WHEN 'item.destination_port'    THEN i.destination_port_id IS NOT NULL\n      WHEN 'item.departed_at'         THEN i.departed_at IS NOT NULL\n      WHEN 'item.eta'                 THEN i.eta IS NOT NULL\n      WHEN 'item.workshop_arrived_at' THEN i.workshop_arrived_at IS NOT NULL\n      WHEN 'item.price'               THEN i.price IS NOT NULL\n      ELSE false\n    END\n    FROM public.part_items i\n    WHERE i.id = p_item_id\n  ), false)\n",
+      "args": "p_item_id uuid, p_field_key text",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "_part_state_requirement_fields": {
-      "src": "\n  SELECT NULL::text AS field_key, NULL::text AS label WHERE false\n",
+      "src": "\n  VALUES\n    ('item.supplier',             'Proveedor'),\n    ('item.courier',              'Transportista'),\n    ('item.carrier',              'Naviera'),\n    ('item.workshop',             'Taller'),\n    ('item.us_warehouse',         'Bodega EEUU'),\n    ('item.tracking_number',      'Tracking'),\n    ('item.container_number',     'Contenedor'),\n    ('item.transport_mode',       'Vía'),\n    ('item.origin_port',          'Puerto de origen'),\n    ('item.destination_port',     'Puerto de destino'),\n    ('item.departed_at',          'Fecha de salida'),\n    ('item.eta',                  'Llegada estimada'),\n    ('item.workshop_arrived_at',  'Llegada a taller'),\n    ('item.price',                'Precio al cliente')\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -182,6 +190,18 @@
       "args": "p_value catalog_drivetrain",
       "config": ["search_path=public, pg_catalog"],
       "securityDefiner": false
+    },
+    "change_part_item_state": {
+      "src": "\ndeclare\n  v_item           public.part_items;\n  v_dest           public.part_states;\n  v_from_name      text;\n  v_note           text := nullif(btrim(coalesce(p_note, '')), '');\n  v_missing_docs   text;\n  v_missing_fields text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.item.advance') then\n    raise exception 'No tenés permiso para mover repuestos de fase.'\n      using errcode = '42501';\n  end if;\n\n  -- El candado de fila va ANTES de mirar la fase: dos movimientos del mismo ítem\n  -- se serializan acá, y el segundo relee el ítem ya movido.\n  select * into v_item from public.part_items where id = p_item_id for update;\n  if not found then\n    raise exception 'Repuesto no encontrado';\n  end if;\n\n  -- 40001 = serialization_failure: otro movimiento (u otra pestaña) ganó. La\n  -- redacción importa: la pantalla levanta «Recargar» con /cambió en otra pestaña/i.\n  if p_expected_state_id is not null\n     and v_item.current_state_id is distinct from p_expected_state_id then\n    raise exception\n      'El repuesto cambió en otra pestaña o por otra persona mientras lo movías: ya no está en la fase que veías. Recargá para ver su fase actual.'\n      using errcode = '40001';\n  end if;\n\n  select * into v_dest from public.part_states where id = p_to_state_id;\n  if not found then\n    raise exception 'Estado destino no encontrado';\n  end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if not exists (\n    select 1\n      from public.part_state_transitions t\n     where t.from_state_id = v_item.current_state_id\n       and t.to_state_id = p_to_state_id\n  ) then\n    raise exception 'Transición no permitida entre esos estados';\n  end if;\n\n  -- Roles de la fase destino (§4.3). Sin filas = cualquiera con la clave; con\n  -- filas = además uno de esos roles, SIN exención por dueño ni admin.\n  if exists (select 1 from public.part_state_allowed_roles g where g.state_id = p_to_state_id)\n     and not exists (\n       select 1\n         from public.part_state_allowed_roles g\n         join public.user_roles ur on ur.role_id = g.role_id\n        where g.state_id = p_to_state_id\n          and ur.user_id = auth.uid()\n     ) then\n    raise exception 'Tu rol no tiene permiso para mover repuestos hasta \"%\"', v_dest.name\n      using errcode = '42501';\n  end if;\n\n  -- Requisitos bloqueantes del destino (§2.2): sólo al ENTRAR a la fase.\n  --\n  -- DOCUMENTOS — part_item_documents nace en B6, así que todavía no hay dónde\n  -- contar archivos: un requisito bloqueante de documento FALTA SIEMPRE, con la\n  -- cuenta a la vista («0 de m»). B6 reemplaza ESTA consulta por la cuenta real\n  -- de archivos aprobados, vivos y de formato admitido (como change_vehicle_state).\n  select string_agg(dt.name || format(' (0 de %s)', req.min_files), ', ' order by dt.name)\n    into v_missing_docs\n    from public.part_state_requirements req\n    join public.part_document_types dt on dt.id = req.document_type_id\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'document';\n\n  -- DATOS — el catálogo pone la etiqueta; una clave que ya no está en él no\n  -- bloquea (no hay etiqueta ni rama que la evalúe).\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.part_state_requirements req\n    join public._part_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._part_item_field_is_set(p_item_id, req.field_key);\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  select name into v_from_name from public.part_states where id = v_item.current_state_id;\n\n  update public.part_items\n     set current_state_id = p_to_state_id, updated_by = auth.uid()\n   where id = p_item_id;\n\n  insert into public.part_item_state_history\n    (item_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_item_id, v_item.current_state_id, p_to_state_id, auth.uid(), v_note);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'part_item_state_changed', auth.uid(), 'part_items', p_item_id,\n    jsonb_build_object('state_id', v_item.current_state_id, 'state_name', v_from_name),\n    jsonb_build_object('state_id', p_to_state_id, 'state_name', v_dest.name,\n                       'note', v_note, 'project_id', v_item.project_id)\n  );\nend;\n",
+      "args": "p_item_id uuid, p_to_state_id uuid, p_note text, p_expected_state_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "change_part_items_state": {
+      "src": "\ndeclare\n  v_count integer := coalesce(cardinality(p_item_ids), 0);\n  v_i     integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.item.advance') then\n    raise exception 'No tenés permiso para mover repuestos de fase.'\n      using errcode = '42501';\n  end if;\n\n  if v_count = 0 then\n    return;\n  end if;\n\n  if p_expected_state_ids is not null\n     and cardinality(p_expected_state_ids) is distinct from v_count then\n    raise exception 'La lista de fases esperadas tiene que tener un elemento por cada repuesto, en el mismo orden (o ir vacía).'\n      using errcode = '22023';\n  end if;\n\n  -- Todos los candados de fila de una vez y en orden de id: dos lotes con ítems\n  -- en común y distinto orden de entrada no se pueden trabar entre sí.\n  perform 1\n     from public.part_items i\n    where i.id = any (p_item_ids)\n    order by i.id\n      for update;\n\n  for v_i in 1 .. v_count loop\n    item_id := p_item_ids[v_i];\n    begin\n      perform public.change_part_item_state(\n        p_item_ids[v_i],\n        p_to_state_id,\n        p_note,\n        case when p_expected_state_ids is null then null else p_expected_state_ids[v_i] end);\n      ok := true;\n      error_code := null;\n      reason := null;\n    exception when others then\n      ok := false;\n      error_code := sqlstate;\n      reason := sqlerrm;\n    end;\n    return next;\n  end loop;\nend;\n",
+      "args": "p_item_ids uuid[], p_to_state_id uuid, p_note text, p_expected_state_ids uuid[]",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     },
     "change_vehicle_state": {
       "src": "\ndeclare\n  v_vehicle       public.vehicles;\n  v_dest          public.vehicle_states;\n  v_transition    public.vehicle_state_transitions;\n  v_allowed_roles user_role[];\n  v_caller_role   user_role := public.get_my_role();\n  v_missing_docs   text;\n  v_missing_fields text;\n  v_grants_from_transition boolean := false;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  select * into v_vehicle\n    from public.vehicles where id = p_vehicle_id and deleted_at is null;\n  if not found then raise exception 'Vehículo no encontrado'; end if;\n\n  select * into v_dest from public.vehicle_states where id = p_to_state_id;\n  if not found then raise exception 'Estado destino no encontrado'; end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if v_vehicle.current_state_id is not null then\n    select * into v_transition\n      from public.vehicle_state_transitions\n      where from_state_id = v_vehicle.current_state_id and to_state_id = p_to_state_id;\n    if not found then\n      raise exception 'Transición no permitida entre esos estados';\n    end if;\n    v_allowed_roles := coalesce(v_transition.allowed_roles, v_dest.allowed_roles);\n    v_grants_from_transition := v_transition.allowed_roles is not null;\n  else\n    if not v_dest.is_initial then\n      raise exception 'Este estado no puede ser el estado inicial del vehículo';\n    end if;\n    v_allowed_roles := v_dest.allowed_roles;\n  end if;\n\n  -- Owner y admin siempre pueden; advisor debe estar en allowed_roles.\n  -- A7 (docs/repuestos-y-flujos.md §4.2): o tener un rol adicional concedido\n  -- donde manda la regla — en la transición si tiene lista propia, si no en\n  -- la fase destino (el mismo `coalesce` de arriba, ahora para las tablas\n  -- puente). Los roles son los REALES de auth.uid(): la perspectiva es\n  -- simulación de UI y no llega a la base. Con las dos tablas vacías (así\n  -- nacen en producción) el `exists` es falso y el rechazo es el de siempre.\n  if v_caller_role not in ('owner', 'admin') then\n    if not (v_caller_role = any(v_allowed_roles)) then\n      if not exists (\n        select 1\n          from public.user_roles ur\n         where ur.user_id = auth.uid()\n           and case\n                 when v_grants_from_transition then exists (\n                   select 1 from public.vehicle_state_transition_allowed_roles g\n                    where g.transition_id = v_transition.id and g.role_id = ur.role_id)\n                 else exists (\n                   select 1 from public.vehicle_state_allowed_roles g\n                    where g.state_id = p_to_state_id and g.role_id = ur.role_id)\n               end\n      ) then\n        raise exception 'Tu rol no tiene permiso para esta transición';\n      end if;\n    end if;\n  end if;\n\n  -- Requisitos bloqueantes del estado destino: documentos (cantidad y\n  -- formato) y datos (A5b, docs/repuestos-y-flujos.md §2.2). Sólo al ENTRAR\n  -- a la fase destino — rechazar un documento o vaciar un dato después no\n  -- hace retroceder a nadie, igual que siempre.\n  --\n  -- doc_reqs cuenta, por requisito, los vehicle_documents aprobados y vivos\n  -- cuyo mime_type matchea `allowed_mime_types` (NULL en la columna O en el\n  -- requisito = cuenta igual — ver DECISIÓN de mime_type NULL en la cabecera\n  -- de esta migración). Para un requisito de la forma de hoy (min_files = 1,\n  -- max_files NULL, allowed_mime_types NULL) el CASE de abajo da siempre ''\n  -- y el WHERE se reduce a «n_matching < 1», exactamente el `not exists` que\n  -- change_vehicle_state usaba antes de A5b — el mensaje para ese caso queda\n  -- byte a byte igual.\n  with doc_reqs as (\n    select req.id, req.min_files, req.max_files, req.allowed_mime_types,\n           dt.name as doc_name,\n           count(vd.id) filter (\n             where vd.status = 'approved' and vd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or vd.mime_type is null\n                    or vd.mime_type = any(req.allowed_mime_types))\n           ) as n_matching\n      from public.vehicle_state_requirements req\n      join public.document_types dt on dt.id = req.document_type_id\n      left join public.vehicle_documents vd\n             on vd.vehicle_id = p_vehicle_id\n            and vd.document_type_id = req.document_type_id\n     where req.state_id = p_to_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n  )\n  select string_agg(\n           doc_name || case\n             -- Prioridad cuando varias faltas aplican a la vez: tope\n             -- excedido primero (es el único caso donde SUBIR más empeora\n             -- las cosas), después formato (la causa más probable de un\n             -- conteo en cero), después cantidad.\n             when max_files is not null and n_matching > max_files\n               then format(' (hay %s, máx. %s)', n_matching, max_files)\n             when allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(allowed_mime_types, '/'))\n             when min_files > 1\n               then format(' (%s de %s)', n_matching, min_files)\n             else ''\n           end,\n           ', ' order by doc_name\n         )\n    into v_missing_docs\n    from doc_reqs\n   where n_matching < min_files or (max_files is not null and n_matching > max_files);\n\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.vehicle_state_requirements req\n    join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._vehicle_field_is_set(p_vehicle_id, req.field_key);\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  update public.vehicles\n    set current_state_id = p_to_state_id, updated_by = auth.uid()\n    where id = p_vehicle_id;\n\n  insert into public.vehicle_state_history\n    (vehicle_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_vehicle_id, v_vehicle.current_state_id, p_to_state_id, auth.uid(), p_note);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'vehicle_state_changed', auth.uid(), 'vehicles', p_vehicle_id,\n    jsonb_build_object('state_id', v_vehicle.current_state_id),\n    jsonb_build_object('state_id', p_to_state_id, 'note', p_note)\n  );\n\n  perform public.notify_vehicle_state_change(p_vehicle_id, v_vehicle.current_state_id, p_to_state_id);\nend;\n",
@@ -5533,7 +5553,7 @@
           "sqlstate": "23514"
         }
       },
-      "catalogRows": 0,
+      "catalogRows": 14,
       "auditSequence": [
         ["state_created", "part_states"],
         ["state_updated", "part_states"],
@@ -5644,7 +5664,7 @@
       {
         "key": "parts.item.advance",
         "module": "parts",
-        "enforcedAt": "pendiente: su punto de enforcement, fn:change_part_item_state y fn:change_part_items_state, llega con B3b. Mientras tanto part_items.current_state_id no se puede escribir directo (authenticated no tiene GRANT UPDATE de la columna): nadie mueve un repuesto de fase por la API."
+        "enforcedAt": "fn:change_part_item_state, fn:change_part_items_state"
       },
       {
         "key": "parts.project.read",
@@ -6023,6 +6043,560 @@
       }
     },
     "advisorSystemRoleParts": 0
+  },
+  "partItemStateProbe": {
+    "keys": [
+      {
+        "key": "parts.item.advance",
+        "module": "parts",
+        "enforcedAt": "fn:change_part_item_state, fn:change_part_items_state"
+      }
+    ],
+    "batch": {
+      "mixed": {
+        "rows": [
+          {
+            "ok": true,
+            "item": "Sonda B3b lote 1 con naviera",
+            "reason": null,
+            "errorCode": null
+          },
+          {
+            "ok": false,
+            "item": "Sonda B3b lote 2 sin naviera",
+            "reason": "Faltan datos obligatorios para \"Sonda B3b pide dato\": Naviera",
+            "errorCode": "P0001"
+          },
+          {
+            "ok": false,
+            "item": "Sonda B3b lote 4 sin camino",
+            "reason": "Transición no permitida entre esos estados",
+            "errorCode": "P0001"
+          },
+          {
+            "ok": false,
+            "item": "(no existe)",
+            "reason": "Repuesto no encontrado",
+            "errorCode": "P0001"
+          },
+          {
+            "ok": true,
+            "item": "Sonda B3b lote 3 con naviera",
+            "reason": null,
+            "errorCode": null
+          }
+        ],
+        "auditByItem": {
+          "Sonda B3b lote 4 sin camino": 0,
+          "Sonda B3b lote 1 con naviera": 1,
+          "Sonda B3b lote 2 sin naviera": 0,
+          "Sonda B3b lote 3 con naviera": 1
+        },
+        "statesAfter": {
+          "Sonda B3b lote 4 sin camino": "Sonda B3b sin transición",
+          "Sonda B3b lote 1 con naviera": "Sonda B3b pide dato",
+          "Sonda B3b lote 2 sin naviera": "Sonda B3b inicial",
+          "Sonda B3b lote 3 con naviera": "Sonda B3b pide dato"
+        },
+        "historyByItem": {
+          "Sonda B3b lote 4 sin camino": 0,
+          "Sonda B3b lote 1 con naviera": 1,
+          "Sonda B3b lote 2 sin naviera": 0,
+          "Sonda B3b lote 3 con naviera": 1
+        }
+      },
+      "atomic": {
+        "rows": [
+          {
+            "ok": true,
+            "item": "Sonda B3b atómico 1",
+            "reason": null,
+            "errorCode": null
+          },
+          {
+            "ok": false,
+            "item": "Sonda B3b atómico 2 (auditoría rota)",
+            "reason": "sonda B3b: la auditoría de este ítem falla",
+            "errorCode": "P0001"
+          },
+          {
+            "ok": true,
+            "item": "Sonda B3b atómico 3",
+            "reason": null,
+            "errorCode": null
+          }
+        ],
+        "auditByItem": {
+          "Sonda B3b atómico 1": 1,
+          "Sonda B3b atómico 3": 1,
+          "Sonda B3b atómico 2 (auditoría rota)": 0
+        },
+        "statesAfter": {
+          "Sonda B3b atómico 1": "Sonda B3b destino",
+          "Sonda B3b atómico 3": "Sonda B3b destino",
+          "Sonda B3b atómico 2 (auditoría rota)": "Sonda B3b inicial"
+        },
+        "historyByItem": {
+          "Sonda B3b atómico 1": 1,
+          "Sonda B3b atómico 3": 1,
+          "Sonda B3b atómico 2 (auditoría rota)": 0
+        }
+      },
+      "emptyList": 0,
+      "duplicateId": [
+        {
+          "ok": true,
+          "item": "Sonda B3b repetido",
+          "reason": null,
+          "errorCode": null
+        },
+        {
+          "ok": false,
+          "item": "Sonda B3b repetido",
+          "reason": "Transición no permitida entre esos estados",
+          "errorCode": "P0001"
+        }
+      ],
+      "expectedPerItem": {
+        "rows": [
+          {
+            "ok": true,
+            "item": "Sonda B3b esperado 1 vigente",
+            "reason": null,
+            "errorCode": null
+          },
+          {
+            "ok": false,
+            "item": "Sonda B3b esperado 2 viejo",
+            "reason": "El repuesto cambió en otra pestaña o por otra persona mientras lo movías: ya no está en la fase que veías. Recargá para ver su fase actual.",
+            "errorCode": "40001"
+          }
+        ],
+        "statesAfter": {
+          "Sonda B3b esperado 2 viejo": "Sonda B3b inicial",
+          "Sonda B3b esperado 1 vigente": "Sonda B3b destino"
+        }
+      },
+      "destinationMissing": [
+        {
+          "ok": false,
+          "item": "Sonda B3b ítem",
+          "reason": "Estado destino no encontrado",
+          "errorCode": "P0001"
+        },
+        {
+          "ok": false,
+          "item": "Sonda B3b ítem completo",
+          "reason": "Estado destino no encontrado",
+          "errorCode": "P0001"
+        }
+      ],
+      "wrongExpectedLength": {
+        "message": "La lista de fases esperadas tiene que tener un elemento por cada repuesto, en el mismo orden (o ir vacía).",
+        "sqlstate": "22023"
+      }
+    },
+    "roles": {
+      "restricted": {
+        "admin": {
+          "message": "Tu rol no tiene permiso para mover repuestos hasta \"Sonda B3b restringida\"",
+          "sqlstate": "42501"
+        },
+        "owner": {
+          "message": "Tu rol no tiene permiso para mover repuestos hasta \"Sonda B3b restringida\"",
+          "sqlstate": "42501"
+        },
+        "keyWithRole": {
+          "message": null,
+          "sqlstate": null
+        },
+        "keyWithoutRole": {
+          "message": "Tu rol no tiene permiso para mover repuestos hasta \"Sonda B3b restringida\"",
+          "sqlstate": "42501"
+        }
+      },
+      "unrestricted": {
+        "advisorWithKey": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "systemOwnerRole": {
+        "admin": {
+          "message": "Tu rol no tiene permiso para mover repuestos hasta \"Sonda B3b sólo dueño\"",
+          "sqlstate": "42501"
+        },
+        "owner": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "roleBeforeRequirements": {
+        "keyWithRole": {
+          "message": "Faltan datos obligatorios para \"Sonda B3b restringida y pide dato\": Naviera",
+          "sqlstate": "P0001"
+        },
+        "keyWithoutRole": {
+          "message": "Tu rol no tiene permiso para mover repuestos hasta \"Sonda B3b restringida y pide dato\"",
+          "sqlstate": "42501"
+        }
+      }
+    },
+    "trash": {
+      "move": {
+        "message": null,
+        "sqlstate": null
+      },
+      "stateAfter": "Sonda B3b destino",
+      "historyRows": 1,
+      "projectVisibleToOwner": true,
+      "vehicleVisibleToOwner": false
+    },
+    "twins": {
+      "plainMove": {
+        "parts": {
+          "message": null,
+          "sqlstate": null
+        },
+        "vehicles": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "destInactive": {
+        "parts": {
+          "message": "El estado \"Sonda B3b inactiva\" está inactivo y ya no puede usarse como destino",
+          "sqlstate": "P0001"
+        },
+        "vehicles": {
+          "message": "El estado \"Sonda B3b inactiva\" está inactivo y ya no puede usarse como destino",
+          "sqlstate": "P0001"
+        }
+      },
+      "destNotFound": {
+        "parts": {
+          "message": "Estado destino no encontrado",
+          "sqlstate": "P0001"
+        },
+        "vehicles": {
+          "message": "Estado destino no encontrado",
+          "sqlstate": "P0001"
+        }
+      },
+      "noTransition": {
+        "parts": {
+          "message": "Transición no permitida entre esos estados",
+          "sqlstate": "P0001"
+        },
+        "vehicles": {
+          "message": "Transición no permitida entre esos estados",
+          "sqlstate": "P0001"
+        }
+      },
+      "requirementField": {
+        "parts": {
+          "message": "Faltan datos obligatorios para \"Sonda B3b pide dato\": Naviera",
+          "sqlstate": "P0001"
+        },
+        "vehicles": {
+          "message": "Faltan datos obligatorios para \"Sonda B3b pide dato\": Naviera",
+          "sqlstate": "P0001"
+        }
+      },
+      "requirementsOnlyWarn": {
+        "parts": {
+          "message": null,
+          "sqlstate": null
+        },
+        "vehicles": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "inactiveBeforeTransition": {
+        "parts": {
+          "message": "El estado \"Sonda B3b inactiva sin transición\" está inactivo y ya no puede usarse como destino",
+          "sqlstate": "P0001"
+        },
+        "vehicles": {
+          "message": "El estado \"Sonda B3b inactiva sin transición\" está inactivo y ya no puede usarse como destino",
+          "sqlstate": "P0001"
+        }
+      },
+      "transitionBeforeRequirements": {
+        "parts": {
+          "message": "Transición no permitida entre esos estados",
+          "sqlstate": "P0001"
+        },
+        "vehicles": {
+          "message": "Transición no permitida entre esos estados",
+          "sqlstate": "P0001"
+        }
+      }
+    },
+    "catalog": [
+      ["item.supplier", "Proveedor"],
+      ["item.courier", "Transportista"],
+      ["item.carrier", "Naviera"],
+      ["item.workshop", "Taller"],
+      ["item.us_warehouse", "Bodega EEUU"],
+      ["item.tracking_number", "Tracking"],
+      ["item.container_number", "Contenedor"],
+      ["item.transport_mode", "Vía"],
+      ["item.origin_port", "Puerto de origen"],
+      ["item.destination_port", "Puerto de destino"],
+      ["item.departed_at", "Fecha de salida"],
+      ["item.eta", "Llegada estimada"],
+      ["item.workshop_arrived_at", "Llegada a taller"],
+      ["item.price", "Precio al cliente"]
+    ],
+    "effects": {
+      "failure": {
+        "outcome": {
+          "message": "Faltan datos obligatorios para \"Sonda B3b pide dato\": Naviera",
+          "sqlstate": "P0001"
+        },
+        "auditRows": 0,
+        "stateAfter": "Sonda B3b inicial",
+        "historyRows": 0
+      },
+      "success": {
+        "audit": [
+          [
+            "part_item_state_changed",
+            "part_items",
+            "Sonda B3b inicial",
+            "Sonda B3b destino",
+            "nota de la sonda",
+            true,
+            true
+          ]
+        ],
+        "history": [
+          ["Sonda B3b inicial", "Sonda B3b destino", "nota de la sonda", true]
+        ],
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        },
+        "stateAfter": "Sonda B3b destino"
+      },
+      "blankNote": {
+        "history": [["Sonda B3b inicial", "Sonda B3b destino", null, true]]
+      }
+    },
+    "holders": ["admin", "owner"],
+    "fieldEdge": {
+      "unknownKey": false,
+      "missingItem": false,
+      "zeroPriceCounts": true,
+      "afterCompanyDeleted": false,
+      "blankTrackingCounts": false
+    },
+    "optimistic": {
+      "stale": {
+        "message": "El repuesto cambió en otra pestaña o por otra persona mientras lo movías: ya no está en la fase que veías. Recargá para ver su fase actual.",
+        "sqlstate": "40001"
+      },
+      "matching": {
+        "message": null,
+        "sqlstate": null
+      },
+      "itemNotFound": {
+        "message": "Repuesto no encontrado",
+        "sqlstate": "P0001"
+      },
+      "staleLeavesNothing": {
+        "auditRows": 0,
+        "stateAfter": "Sonda B3b inicial",
+        "historyRows": 0
+      },
+      "staleBeforeDestination": {
+        "message": "El repuesto cambió en otra pestaña o por otra persona mientras lo movías: ya no está en la fase que veías. Recargá para ver su fase actual.",
+        "sqlstate": "40001"
+      }
+    },
+    "permission": {
+      "noAdvance": {
+        "batch": {
+          "message": "No tenés permiso para mover repuestos de fase.",
+          "sqlstate": "42501"
+        },
+        "single": {
+          "message": "No tenés permiso para mover repuestos de fase.",
+          "sqlstate": "42501"
+        },
+        "stateAfter": "Sonda B3b inicial"
+      },
+      "advanceOnly": {
+        "single": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "ownerAndAdmin": {
+        "admin": {
+          "message": null,
+          "sqlstate": null
+        },
+        "owner": {
+          "message": null,
+          "sqlstate": null
+        }
+      }
+    },
+    "divergences": {
+      "entityNotFound": {
+        "parts": {
+          "message": "Repuesto no encontrado",
+          "sqlstate": "P0001"
+        },
+        "vehicles": {
+          "message": "Vehículo no encontrado",
+          "sqlstate": "P0001"
+        }
+      },
+      "requirementDocument": {
+        "parts": {
+          "message": "Faltan documentos obligatorios para \"Sonda B3b pide documento\": Sonda B3b Factura (0 de 1)",
+          "sqlstate": "P0001"
+        },
+        "vehicles": {
+          "message": "Faltan documentos obligatorios para \"Sonda B3b pide documento\": Sonda B3b Factura",
+          "sqlstate": "P0001"
+        }
+      },
+      "requirementDocumentAndField": {
+        "parts": {
+          "message": "Faltan documentos obligatorios para \"Sonda B3b pide ambos\": Sonda B3b Factura (0 de 1). Faltan datos obligatorios: Naviera",
+          "sqlstate": "P0001"
+        },
+        "vehicles": {
+          "message": "Faltan documentos obligatorios para \"Sonda B3b pide ambos\": Sonda B3b Factura. Faltan datos obligatorios: Naviera",
+          "sqlstate": "P0001"
+        }
+      }
+    },
+    "requirements": {
+      "both": {
+        "message": "Faltan documentos obligatorios para \"Sonda B3b pide ambos\": Sonda B3b Factura (0 de 1). Faltan datos obligatorios: Naviera",
+        "sqlstate": "P0001"
+      },
+      "field": {
+        "set": {
+          "message": null,
+          "sqlstate": null
+        },
+        "missing": {
+          "message": "Faltan datos obligatorios para \"Sonda B3b pide dato\": Naviera",
+          "sqlstate": "P0001"
+        },
+        "softOnly": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "document": {
+        "blocking": {
+          "message": "Faltan documentos obligatorios para \"Sonda B3b pide documento\": Sonda B3b Factura (0 de 1)",
+          "sqlstate": "P0001"
+        },
+        "nonBlocking": {
+          "message": null,
+          "sqlstate": null
+        },
+        "twoFilesAndOrder": {
+          "message": "Faltan documentos obligatorios para \"Sonda B3b pide dos documentos\": Sonda B3b Factura (0 de 1), Sonda B3b Fotos (0 de 2)",
+          "sqlstate": "P0001"
+        }
+      },
+      "blankText": {
+        "message": "Faltan datos obligatorios para \"Sonda B3b pide tracking\": Tracking",
+        "sqlstate": "P0001"
+      }
+    },
+    "fieldBranches": [
+      {
+        "key": "item.supplier",
+        "setOnBare": false,
+        "setOnFull": true
+      },
+      {
+        "key": "item.courier",
+        "setOnBare": false,
+        "setOnFull": true
+      },
+      {
+        "key": "item.carrier",
+        "setOnBare": false,
+        "setOnFull": true
+      },
+      {
+        "key": "item.workshop",
+        "setOnBare": false,
+        "setOnFull": true
+      },
+      {
+        "key": "item.us_warehouse",
+        "setOnBare": false,
+        "setOnFull": true
+      },
+      {
+        "key": "item.tracking_number",
+        "setOnBare": false,
+        "setOnFull": true
+      },
+      {
+        "key": "item.container_number",
+        "setOnBare": false,
+        "setOnFull": true
+      },
+      {
+        "key": "item.transport_mode",
+        "setOnBare": false,
+        "setOnFull": true
+      },
+      {
+        "key": "item.origin_port",
+        "setOnBare": false,
+        "setOnFull": true
+      },
+      {
+        "key": "item.destination_port",
+        "setOnBare": false,
+        "setOnFull": true
+      },
+      {
+        "key": "item.departed_at",
+        "setOnBare": false,
+        "setOnFull": true
+      },
+      {
+        "key": "item.eta",
+        "setOnBare": false,
+        "setOnFull": true
+      },
+      {
+        "key": "item.workshop_arrived_at",
+        "setOnBare": false,
+        "setOnFull": true
+      },
+      {
+        "key": "item.price",
+        "setOnBare": false,
+        "setOnFull": true
+      }
+    ],
+    "helperExecute": {
+      "catalog": {
+        "message": "permission denied for function _part_state_requirement_fields",
+        "sqlstate": "42501"
+      },
+      "evaluator": {
+        "message": "permission denied for function _part_item_field_is_set",
+        "sqlstate": "42501"
+      }
+    }
   },
   "storageColumns": [
     "catalog_vehicle_files.storage_path",

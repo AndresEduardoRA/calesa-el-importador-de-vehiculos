@@ -69,7 +69,7 @@ configuracion/
 │   ├── part-flow-data.ts           # B2b: las filas de part_* adaptadas a la forma de vehicle_* que consume la pantalla — puro
 │   ├── part-role-rules.ts          # B2b: la regla de roles de repuestos (§4.3, sólo por fase, sin exención) y el aviso «nadie puede mover hasta acá» — puro
 │   ├── flow-role-rules.ts          # la regla de roles de cada entrada a una fase (A7b): lista propia o de la fase, asesor, roles adicionales, avisos de «sólo dueño y admin», impacto de volver a la regla de la fase y las frases del historial — puro, con tests
-│   ├── flow-fields.ts              # catálogos field_key → label de los dos flujos: FLOW_FIELDS (vehículos, A5a) y PART_FLOW_FIELDS (repuestos, vacío hasta B3), espejos de las funciones _*_state_requirement_fields()
+│   ├── flow-fields.ts              # catálogos field_key → label de los dos flujos: FLOW_FIELDS (vehículos, A5a) y PART_FLOW_FIELDS (repuestos, las 14 claves item.* desde B3b), espejos de las funciones _*_state_requirement_fields()
 │   ├── part-flow-config.sql-parity.test.ts   # B2a: la base del flujo de repuestos contra el catálogo congelado (gates, políticas, trigger, CHECK, guardián)
 │   ├── flow-config-twins.sql-parity.test.ts  # B2a: cada RPC de repuestos contra su gemela de vehículos — misma firma, mismo SQLSTATE por comportamiento, divergencias nombradas
 │   ├── document-mime-groups.ts     # MIME_GROUPS («PDF»/«Imágenes», A6) que ofrece el requisito documental, fijado por sql-parity contra storage.buckets('vehicle-files')
@@ -270,10 +270,11 @@ Lista tampoco; y los roles son **sólo por fase y sin exención** (§4.3):
 con los roles de sistema) y avisa **«nadie puede mover hasta acá»** cuando una
 fase queda restringida a roles que ninguna persona con `parts.item.advance`
 tiene (`lib/part-role-rules.ts`, con `advanceHolders` que sale de `user_roles ⋈
-role_permissions`). «Qué pide para entrar» ofrece sólo documento mientras
-`PART_FLOW_FIELDS` esté vacío (hasta B3b), y no ofrece renombrar el tipo: el
-catálogo de documentos de repuestos vive en `/repuestos/catalogos`
-(`parts.catalog.write`), y el botón de la pantalla es un enlace allí.
+role_permissions`). «Qué pide para entrar» ofrece **documento y dato** (el dato sale de
+`PART_FLOW_FIELDS`, desde B3b; con una lista vacía ofrecería sólo documento, como
+hizo en B2b), y no ofrece renombrar el tipo: el catálogo de documentos de
+repuestos vive en `/repuestos/catalogos` (`parts.catalog.write`), y el botón de
+la pantalla es un enlace allí.
 
 **Las filas de repuestos se adaptan, no se duplican pantallas.**
 `lib/part-flow-data.ts` convierte `part_states`/`part_state_transitions`/
@@ -390,17 +391,18 @@ mostrar la etiqueta de un dato faltante (p. ej. «Naviera») sin ir a la base �
 agregar una clave sigue siendo código (una rama en `_vehicle_field_is_set()`,
 una fila acá, una migración), nunca una fila de datos.
 
-**`PART_FLOW_FIELDS` (B2a) nace vacío, a propósito.** El flujo de repuestos
-tiene su propio catálogo de datos evaluables, `_part_state_requirement_fields()`
-(misma forma `(field_key, label)`), y este mismo archivo lo espeja. Cada clave
-necesita su evaluador, `_part_item_field_is_set()`, y éste necesita
-`part_items`, que nació en B3a (el evaluador es B3b): con el catálogo vacío el trigger de la base
-rechaza todo requisito de dato de repuestos (`23514`), así que nadie puede
-cargar uno que nada evalúe. B3b agrega las claves `item.*` de §2.3 acá y en
-SQL, en la misma migración que el evaluador; `project.vehicle_arrived` entra
-con B5 y `project.client_paid` con B7. Los prefijos de los dos flujos no se
-pisan (`transport.*`/`vehicle.*` frente a `item.*`/`project.*`), así que
-`flowFieldLabel` resuelve los dos con un solo lookup. Ver DECISIONES, B2a.
+**`PART_FLOW_FIELDS`: nació vacío en B2a y B3b lo llenó.** El flujo de
+repuestos tiene su propio catálogo de datos evaluables,
+`_part_state_requirement_fields()` (misma forma `(field_key, label)`), y este
+mismo archivo lo espeja. Cada clave necesita su evaluador,
+`_part_item_field_is_set()`, que necesita `part_items`: por eso el catálogo
+empezó vacío (el trigger de la base rechazaba todo requisito de dato de
+repuestos con `23514`, así que nadie podía cargar uno que nada evaluara) y B3b
+lo llenó **en la misma migración que el evaluador**, con las 14 claves `item.*`
+de §2.3. `project.vehicle_arrived` entra con B5 y `project.client_paid` con B7.
+Los prefijos de los dos flujos no se pisan (`transport.*`/`vehicle.*` frente a
+`item.*`/`project.*`), así que `flowFieldLabel` resuelve los dos con un solo
+lookup. Ver DECISIONES, B2a y B3b.
 
 **La base del flujo de repuestos (B2a de `docs/repuestos-y-flujos.md` §1.1).**
 Cuatro tablas propias (`part_states`, `part_state_transitions`,
@@ -518,11 +520,13 @@ país todavía vacío".
 
 Las 4 actions de `port-actions.ts` no cambiaron; `updatePort` desde la modal
 sólo manda `{ area }`, sin tocar el resto de la fila. `deletePort(id, { force })`
-no borra a ciegas: sin `force`, cuenta cuántos `shipments`/`vehicles`
-referencian el puerto (las tres FK son `ON DELETE SET NULL`) y, si hay
-alguno, devuelve `{ needsConfirmation, operations, vehicles }` sin tocar la
-fila. El nombre `operations` evita exponer la sección oculta de embarques en
-la UI, aunque la comprobación interna siga usando su FK. `PuertosScreen` usa
+no borra a ciegas: sin `force`, cuenta cuántos `shipments`,
+`vehicle_transport`, `part_items` (desde B3b: sus puertos de origen y destino) y
+`vehicles` referencian el puerto (las FK son `ON DELETE SET NULL`) y, si hay
+alguno, devuelve `{ needsConfirmation, operations, transport, partItems,
+vehicles }` sin tocar la fila. El nombre `operations` evita exponer la sección
+oculta de embarques en la UI, aunque la comprobación interna siga usando su FK.
+`partItems` lo cuenta la RLS de `part_items`: sin `parts.project.read` ve 0. `PuertosScreen` usa
 esa respuesta para reabrir el mismo modal de borrado con el conteo genérico,
 un atajo a `togglePortAvailability` ("Deshabilitar en
 su lugar") y un checkbox que habilita recién ahí un segundo botón que reintenta
@@ -856,11 +860,11 @@ que da el mensaje específico de HEIC.
 - **Una sección más del inspector, o una capacidad que un flujo no tiene**: una
   columna en `FLOW_CAPABILITIES` (`lib/flow-model.ts`) y el `if (caps.x)` que la
   envuelve en `flow-inspector.tsx`; nadie compara `kind` a mano. **Una clave
-  más de dato evaluable en repuestos** (B3 en adelante): la fila en
+  más de dato evaluable en repuestos** (`project.*` en B5/B7): la fila en
   `PART_FLOW_FIELDS` (`lib/flow-fields.ts`) **y** en
-  `_part_state_requirement_fields()` + su rama del evaluador, en la misma
-  migración; en cuanto la lista deja de estar vacía, «Qué pide para entrar» de
-  repuestos ofrece la opción «Dato» sin tocar la UI.
+  `_part_state_requirement_fields()` + su rama de `_part_item_field_is_set()`, en
+  la misma migración (el test de paridad compara las dos listas y exige una rama
+  por clave); «Qué pide para entrar» la ofrece sin tocar la UI.
 - **Nueva constante del cotizador**: la clave a `QUOTE_SETTING_TYPES`
   (`lib/quote-settings.ts`), **clasificarla** en uno de los cinco conjuntos de
   `lib/quote-formula.ts` —si no, la guarda de exhaustividad deja de compilar a

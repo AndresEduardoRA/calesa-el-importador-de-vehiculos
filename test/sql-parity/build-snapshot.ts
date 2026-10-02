@@ -64,6 +64,10 @@ import {
   parsePartProjectsProbe,
   partProjectsProbeSql,
 } from './part-projects-probe'
+import {
+  parsePartItemStateProbe,
+  partItemStateProbeSql,
+} from './part-item-state-probe'
 
 const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
 
@@ -496,6 +500,10 @@ export function buildSnapshot(): SchemaSnapshot {
     // historial y notas — qué lee y qué escribe cada actor, y qué pasa con el
     // vehículo en la papelera.
     partProjectsProbe: parsePartProjectsProbe(psql(partProjectsProbeSql())),
+    // B3b (docs/repuestos-y-flujos.md §2.2, §4.3, §6.8): el cambio de fase de un
+    // ítem contra su gemela de vehículos, los roles de la fase, los requisitos,
+    // el lote y la papelera.
+    partItemStateProbe: parsePartItemStateProbe(psql(partItemStateProbeSql())),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

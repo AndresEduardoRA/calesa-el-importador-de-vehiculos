@@ -186,6 +186,18 @@ export const MANIFEST_FUNCTIONS = [
   'parts_contact_options',
   'parts_contact_names',
   'enforce_part_project_vehicle_unique',
+
+  // repuestos/lib/part-item-state.sql-parity.test.ts y
+  // part-item-state-twins.sql-parity.test.ts: B3b de docs/repuestos-y-flujos.md
+  // §2.2, §2.3, §4.3, §6.8, §12 — el cambio de fase de un repuesto. Las dos RPC
+  // (cada una nombra parts.item.advance, y la del lote llama a la del ítem solo:
+  // una sola implementación de la secuencia) y el evaluador de los datos
+  // (SECURITY INVOKER y sin EXECUTE para authenticated: sólo lo llaman ellas).
+  // _part_state_requirement_fields ya está arriba (B2a): B3b la llena con las
+  // 14 claves item.* y el test compara cada una con su rama del evaluador.
+  'change_part_item_state',
+  'change_part_items_state',
+  '_part_item_field_is_set',
 ] as const
 
 /**

@@ -1,0 +1,27 @@
+-- =============================================================================
+-- 20261002200000 — Valor de log_action para el cambio de fase de un repuesto
+-- -----------------------------------------------------------------------------
+-- B3b de docs/repuestos-y-flujos.md (§2.2, §6.3, §12). La migración siguiente
+-- (20261002210000) crea change_part_item_state y change_part_items_state, que
+-- auditan cada movimiento de un ítem en la misma transacción que su historial.
+--
+-- Un verbo propio y no `vehicle_state_changed`: ése dice «Estado del vehículo
+-- cambiado» en /actividad y su `target_table` es `vehicles`. Acá `target_table`
+-- es `part_items` y el verbo dice de qué flujo es. Termina en `_changed`, como
+-- `vehicle_state_changed`, a propósito: no es un `*_updated`, así que
+-- features/actividad/lib/audit-summary.ts no intenta dibujar un diff campo a
+-- campo y muestra el movimiento tal cual (de qué fase a cuál, con su nota).
+--
+-- Va SOLO en su archivo: un valor agregado con ALTER TYPE … ADD VALUE no se
+-- puede USAR en la misma transacción que lo agrega (55P04), y la CLI aplica
+-- cada archivo en una (misma razón que 20261002180000, 20261002120000 y
+-- 20261002100000).
+--
+-- Comportamiento observable: ninguno. `pnpm gen:types` amplía la unión
+-- Enums<'log_action'>, y ACTION_LABEL/ACTION_TONE (Record exhaustivos) no
+-- compilan hasta que se agregue su etiqueta — a propósito.
+--
+-- Idempotente: ADD VALUE IF NOT EXISTS. Irreversible sin recrear el tipo.
+-- =============================================================================
+
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'part_item_state_changed';

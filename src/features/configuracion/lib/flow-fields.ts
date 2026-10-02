@@ -8,8 +8,8 @@
  * exactamente con su función.
  *
  * Las claves llevan prefijo de origen (§2.3) y los dos vocabularios no se
- * pisan: `transport.*` y `vehicle.*` son de vehículos; `item.*` y `project.*`
- * serán de repuestos. Por eso `flowFieldLabel` puede resolver las de los dos
+ * pisan: `transport.*` y `vehicle.*` son de vehículos; `item.*` es de repuestos
+ * (y `project.*` lo será desde B5/B7). Por eso `flowFieldLabel` puede resolver las de los dos
  * flujos con un solo lookup, y el test de paridad exige que no se solapen.
  *
  * docs/repuestos-y-flujos.md §2.3.
@@ -32,16 +32,31 @@ export const FLOW_FIELDS: FlowField[] = [
 ]
 
 /**
- * Datos evaluables del flujo de repuestos. **Nace vacío en B2a, a propósito**
- * (docs/DECISIONES.md, B2a): cada clave necesita su evaluador,
- * `_part_item_field_is_set()`, y éste necesita `part_items`, que nació en B3a
- * (el evaluador es B3b y por eso sigue vacío). Con la función de catálogo
- * vacía, el trigger de la base rechaza todo requisito de dato de repuestos, así
- * que nadie puede cargar uno que nada evalúe. B3b agrega acá y en SQL, en la
- * misma migración que el evaluador, las claves `item.*` de §2.3; `project.vehicle_arrived` entra con B5 y
- * `project.client_paid` con B7.
+ * Datos evaluables del flujo de repuestos: las 14 claves `item.*` de §2.3, cada
+ * una con su rama en `_part_item_field_is_set()`. Nació vacío en B2a, a
+ * propósito (docs/DECISIONES.md, B2a: con la función de catálogo vacía el
+ * trigger de la base rechaza todo requisito de dato, así que nadie podía cargar
+ * uno que nada evaluara) y se llenó en B3b, en la misma migración que el
+ * evaluador. `project.vehicle_arrived` entra con B5 y `project.client_paid` con
+ * B7 (docs/DECISIONES.md, B3b): una clave que depende de algo que todavía no
+ * existe no se ofrece.
  */
-export const PART_FLOW_FIELDS: FlowField[] = []
+export const PART_FLOW_FIELDS: FlowField[] = [
+  { fieldKey: 'item.supplier', label: 'Proveedor' },
+  { fieldKey: 'item.courier', label: 'Transportista' },
+  { fieldKey: 'item.carrier', label: 'Naviera' },
+  { fieldKey: 'item.workshop', label: 'Taller' },
+  { fieldKey: 'item.us_warehouse', label: 'Bodega EEUU' },
+  { fieldKey: 'item.tracking_number', label: 'Tracking' },
+  { fieldKey: 'item.container_number', label: 'Contenedor' },
+  { fieldKey: 'item.transport_mode', label: 'Vía' },
+  { fieldKey: 'item.origin_port', label: 'Puerto de origen' },
+  { fieldKey: 'item.destination_port', label: 'Puerto de destino' },
+  { fieldKey: 'item.departed_at', label: 'Fecha de salida' },
+  { fieldKey: 'item.eta', label: 'Llegada estimada' },
+  { fieldKey: 'item.workshop_arrived_at', label: 'Llegada a taller' },
+  { fieldKey: 'item.price', label: 'Precio al cliente' },
+]
 
 const LABEL_BY_FIELD_KEY = new Map(
   [...FLOW_FIELDS, ...PART_FLOW_FIELDS].map((f) => [f.fieldKey, f.label]),

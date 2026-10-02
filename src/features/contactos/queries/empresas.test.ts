@@ -1,0 +1,71 @@
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('server-only', () => ({}))
+vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }))
+
+import { createClient } from '@/lib/supabase/server'
+import { getContactCompanyUsage } from './empresas'
+
+/**
+ * `getContactCompanyUsage` es la única implementación del conteo de usos de una
+ * empresa (el tab «Dónde aparece» y el mensaje de confirmar el borrado). B3b
+ * suma `part_items`: las CINCO FK de un repuesto hacia una empresa (proveedor,
+ * bodega EEUU, transportista, naviera, taller) son `ON DELETE SET NULL`, así que
+ * borrar una empresa deja repuestos sin su proveedor en silencio. Un cliente
+ * falso mínimo alcanza: lo que importa es qué filtro arma y cómo suma.
+ */
+
+function fakeSupabase(counts: Record<string, number>) {
+  const or: Record<string, string> = {}
+  const from = vi.fn((table: string) => ({
+    select: vi.fn(() => {
+      const builder = {
+        eq: () => builder,
+        is: () => builder,
+        or(expr: string) {
+          or[table] = expr
+          return builder
+        },
+        then(resolve: (v: { count: number; error: null }) => unknown) {
+          return resolve({ count: counts[table] ?? 0, error: null })
+        },
+      }
+      return builder
+    }),
+  }))
+  return { client: { from }, or }
+}
+
+describe('getContactCompanyUsage', () => {
+  it('cuenta los repuestos que la nombran en CUALQUIERA de sus cinco columnas de empresa', async () => {
+    const fake = fakeSupabase({ part_items: 4 })
+    vi.mocked(createClient).mockResolvedValue(fake.client as never)
+
+    const usage = await getContactCompanyUsage('c1')
+
+    expect(usage.partItems).toBe(4)
+    expect(fake.or['part_items']?.split(',').sort()).toEqual([
+      'carrier_company_id.eq.c1',
+      'courier_company_id.eq.c1',
+      'supplier_company_id.eq.c1',
+      'us_warehouse_company_id.eq.c1',
+      'workshop_company_id.eq.c1',
+    ])
+  })
+
+  it('devuelve los cuatro conteos, con 0 donde no hay nada', async () => {
+    const fake = fakeSupabase({
+      vehicle_expenses: 2,
+      vehicle_transport: 1,
+      contact_people: 5,
+    })
+    vi.mocked(createClient).mockResolvedValue(fake.client as never)
+
+    expect(await getContactCompanyUsage('c1')).toEqual({
+      vehicleExpenses: 2,
+      vehicleTransport: 1,
+      partItems: 0,
+      contactPeople: 5,
+    })
+  })
+})

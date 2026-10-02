@@ -93,6 +93,8 @@ export async function getEmpresasData(): Promise<EmpresasData> {
 export interface ContactCompanyUsage {
   vehicleExpenses: number
   vehicleTransport: number
+  /** Repuestos que la nombran como proveedor, bodega, transportista, naviera o taller. */
+  partItems: number
   contactPeople: number
 }
 
@@ -106,25 +108,44 @@ export async function getContactCompanyUsage(
 ): Promise<ContactCompanyUsage> {
   const supabase = await createClient()
 
-  const [vehicleExpenses, vehicleTransport, contactPeople] = await Promise.all([
-    supabase
-      .from('vehicle_expenses')
-      .select('id', { count: 'exact', head: true })
-      .eq('contact_company_id', companyId)
-      .is('deleted_at', null),
-    supabase
-      .from('vehicle_transport')
-      .select('vehicle_id', { count: 'exact', head: true })
-      .eq('carrier_company_id', companyId),
-    supabase
-      .from('contact_people')
-      .select('id', { count: 'exact', head: true })
-      .eq('company_id', companyId),
-  ])
+  const [vehicleExpenses, vehicleTransport, partItems, contactPeople] =
+    await Promise.all([
+      supabase
+        .from('vehicle_expenses')
+        .select('id', { count: 'exact', head: true })
+        .eq('contact_company_id', companyId)
+        .is('deleted_at', null),
+      supabase
+        .from('vehicle_transport')
+        .select('vehicle_id', { count: 'exact', head: true })
+        .eq('carrier_company_id', companyId),
+      // Las cinco FK de part_items hacia empresas son ON DELETE SET NULL. Lo
+      // cuenta la RLS de part_items: quien no tenga parts.project.read ve 0
+      // (como vehicle_transport con logistics.read.all); el borrado no se frena.
+      supabase
+        .from('part_items')
+        .select('id', { count: 'exact', head: true })
+        .or(
+          [
+            'supplier_company_id',
+            'us_warehouse_company_id',
+            'courier_company_id',
+            'carrier_company_id',
+            'workshop_company_id',
+          ]
+            .map((column) => `${column}.eq.${companyId}`)
+            .join(','),
+        ),
+      supabase
+        .from('contact_people')
+        .select('id', { count: 'exact', head: true })
+        .eq('company_id', companyId),
+    ])
 
   return {
     vehicleExpenses: vehicleExpenses.count ?? 0,
     vehicleTransport: vehicleTransport.count ?? 0,
+    partItems: partItems.count ?? 0,
     contactPeople: contactPeople.count ?? 0,
   }
 }

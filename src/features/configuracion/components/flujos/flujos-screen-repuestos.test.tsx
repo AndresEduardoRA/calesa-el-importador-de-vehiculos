@@ -11,6 +11,7 @@ import {
   partTransitionAsFlowTransition,
   partDocumentTypeAsDocumentType,
 } from '@/features/configuracion/lib/part-flow-data'
+import { PART_FLOW_FIELDS } from '@/features/configuracion/lib/flow-fields'
 import { FlujosScreen, type FlujosActions } from './flujos-screen'
 
 /**
@@ -243,7 +244,7 @@ describe('FlujosScreen — pestaña Repuestos', () => {
     expect(text).toContain('repuesto')
   })
 
-  it('«Qué pide para entrar» ofrece sólo documento: no hay opción de dato mientras el catálogo esté vacío, ni «Renombrar»', async () => {
+  it('«Qué pide para entrar» ofrece documento y dato (el catálogo item.* de repuestos), y no «Renombrar»', async () => {
     const onAddRequirement = vi.fn(ok)
     await render(makeActions({ onAddRequirement }))
     await select('Alfa')
@@ -252,14 +253,14 @@ describe('FlujosScreen — pestaña Repuestos', () => {
       button('Agregar').click()
       await Promise.resolve()
     })
-    expect(
-      container.querySelector('[aria-label="Tipo de requisito"]'),
-    ).toBeNull()
-    expect(
-      Array.from(container.querySelectorAll('[role="radio"]')).some(
-        (r) => r.textContent === 'Dato',
+    // Desde B3b el catálogo de datos de repuestos no está vacío: se elige
+    // entre Documento y Dato, como en vehículos.
+    const kindRadios = Array.from(
+      container.querySelectorAll(
+        '[aria-label="Tipo de requisito"] [role="radio"]',
       ),
-    ).toBe(false)
+    )
+    expect(kindRadios.map((r) => r.textContent)).toEqual(['Documento', 'Dato'])
     const picker = container.querySelector<HTMLSelectElement>(
       '[aria-label="Tipo de documento"]',
     )
@@ -284,6 +285,41 @@ describe('FlujosScreen — pestaña Repuestos', () => {
         documentTypeId: 'd1',
       }),
     )
+
+    // «Dato» ofrece exactamente las claves del catálogo de repuestos, con sus
+    // etiquetas, y agregar manda un requisito de dato.
+    await act(async () => {
+      button('Agregar').click()
+      await Promise.resolve()
+    })
+    await act(async () => {
+      Array.from(
+        container.querySelectorAll<HTMLElement>(
+          '[aria-label="Tipo de requisito"] [role="radio"]',
+        ),
+      )
+        .find((r) => r.textContent === 'Dato')!
+        .click()
+      await Promise.resolve()
+    })
+    const fieldPicker = container.querySelector<HTMLSelectElement>(
+      '[aria-label="Dato"]',
+    )
+    expect(fieldPicker).not.toBeNull()
+    expect(Array.from(fieldPicker!.options).map((o) => o.textContent)).toEqual(
+      PART_FLOW_FIELDS.map((f) => f.label),
+    )
+    await act(async () => {
+      Array.from(container.querySelectorAll('button'))
+        .filter((b) => b.textContent?.includes('Agregar'))
+        .at(-1)!
+        .click()
+      await Promise.resolve()
+    })
+    expect(onAddRequirement).toHaveBeenLastCalledWith('Alfa', {
+      kind: 'field',
+      fieldKey: 'item.supplier',
+    })
 
     // La fase que ya pide un documento no ofrece renombrar el tipo: el
     // catálogo de repuestos se edita en /repuestos/catalogos.

@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 
 /**
  * Fixtures de A6 por `psql` dentro del contenedor de la base local — mismo
@@ -383,4 +383,227 @@ export function partFlowAuditCount(action: string): number {
       `select count(*) from audit_logs where action = '${action}' and target_table like 'part\\_state%'`,
     ),
   )
+}
+
+// ── B3b: el cambio de fase de un repuesto ────────────────────────────────────
+
+export interface PartMoveFixture {
+  ownerId: string
+  adminId: string
+  projectId: string
+  /** Con tracking cargado (cumple un requisito de dato `item.tracking_number`). */
+  itemId: string
+  /** Sin tracking. */
+  itemBareId: string
+  states: { init: string; dest: string; other: string }
+  names: { init: string; dest: string; other: string }
+}
+
+/**
+ * Tres fases propias (inicial, destino, otro destino, con una transición de la
+ * inicial a cada una), un proyecto externo y dos repuestos parados en la
+ * inicial. Aislado del seed: nada de lo que ya existe se toca. Los nombres
+ * llevan el timestamp para que un run anterior sin cleanup no choque contra el
+ * UNIQUE del nombre de la fase.
+ */
+export function createPartMoveFixture(): PartMoveFixture {
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const adminId = psql(
+    `select id from profiles where email = 'admin@importadora.bo'`,
+  )
+  const names = {
+    init: `E2E B3b inicial ${ts}`,
+    dest: `E2E B3b destino ${ts}`,
+    other: `E2E B3b otro ${ts}`,
+  }
+  const init = psql(`
+    insert into part_states (name, sort_order, is_initial, created_by)
+    values ('${names.init}', 9970, true, '${ownerId}') returning id`)
+  const dest = psql(`
+    insert into part_states (name, sort_order, created_by)
+    values ('${names.dest}', 9971, '${ownerId}') returning id`)
+  const other = psql(`
+    insert into part_states (name, sort_order, created_by)
+    values ('${names.other}', 9972, '${ownerId}') returning id`)
+  psql(`
+    insert into part_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${init}', '${dest}', '${ownerId}'), ('${init}', '${other}', '${ownerId}')`)
+  const projectId = psql(`
+    insert into part_projects (vehicle_label, client_name, created_by)
+    values ('E2E B3b proyecto ${ts}', 'Cliente E2E B3b', '${ownerId}') returning id`)
+  const itemId = psql(`
+    insert into part_items (project_id, description, current_state_id, tracking_number, created_by)
+    values ('${projectId}', 'E2E B3b repuesto ${ts}', '${init}', 'TRK-E2E', '${ownerId}') returning id`)
+  const itemBareId = psql(`
+    insert into part_items (project_id, description, current_state_id, created_by)
+    values ('${projectId}', 'E2E B3b repuesto sin tracking ${ts}', '${init}', '${ownerId}') returning id`)
+  return {
+    ownerId,
+    adminId,
+    projectId,
+    itemId,
+    itemBareId,
+    states: { init, dest, other },
+    names,
+  }
+}
+
+/** El destino pasa a pedir el tracking (un requisito de DATO bloqueante). */
+export function requireTrackingOnDest(fixture: PartMoveFixture): void {
+  psql(`
+    insert into part_state_requirements (state_id, kind, field_key, is_blocking, created_by)
+    values ('${fixture.states.dest}', 'field', 'item.tracking_number', true, '${fixture.ownerId}')`)
+}
+
+/**
+ * En orden de FK: los repuestos (su historial cascadea), el proyecto, y las
+ * fases (transiciones y requisitos cascadean con ellas). Borra también las filas
+ * de auditoría que los movimientos dejaron, para no ensuciar la bitácora local.
+ */
+export function cleanupPartMoveFixture(fixture: PartMoveFixture): void {
+  const items = `'${fixture.itemId}', '${fixture.itemBareId}'`
+  psql(
+    `delete from audit_logs where target_id in (${items}) and action = 'part_item_state_changed'`,
+  )
+  psql(`delete from part_items where id in (${items})`)
+  psql(`delete from part_projects where id = '${fixture.projectId}'`)
+  psql(
+    `delete from part_states where id in ('${fixture.states.init}', '${fixture.states.dest}', '${fixture.states.other}')`,
+  )
+}
+
+export interface PartItemFacts {
+  stateName: string
+  /** `[from, to, note]` en orden. */
+  history: [string, string, string][]
+  auditRows: number
+}
+
+/** Lo que un repuesto tiene ahora: su fase, su historial y cuántas auditorías dejó. */
+export function partItemFacts(itemId: string): PartItemFacts {
+  const stateName = psql(
+    `select s.name from part_items i join part_states s on s.id = i.current_state_id where i.id = '${itemId}'`,
+  )
+  const rows = psql(`
+    select coalesce(f.name, '') || '|' || t.name || '|' || coalesce(h.note, '')
+      from part_item_state_history h
+      left join part_states f on f.id = h.from_state_id
+      join part_states t on t.id = h.to_state_id
+     where h.item_id = '${itemId}' order by h.changed_at`)
+  const auditRows = Number(
+    psql(
+      `select count(*) from audit_logs where target_id = '${itemId}' and action = 'part_item_state_changed'`,
+    ),
+  )
+  return {
+    stateName,
+    history: rows
+      ? rows.split('\n').map((r) => r.split('|') as [string, string, string])
+      : [],
+    auditRows,
+  }
+}
+
+// ── Sesiones concurrentes ────────────────────────────────────────────────────
+
+export interface PsqlSession {
+  /** Termina cuando psql termina: `code` 0 = el script entero salió bien. */
+  done: Promise<{
+    code: number | null
+    stdout: string
+    stderr: string
+    ms: number
+  }>
+}
+
+/**
+ * Una conexión REAL a la base, en su propio proceso `psql` dentro del
+ * contenedor — la única forma de tener dos transacciones abiertas a la vez (una
+ * sonda de `test/sql-parity` es una sola). `VERBOSITY verbose` hace que un error
+ * salga con su SQLSTATE: `ERROR:  40001: …`.
+ */
+export function startPsqlSession(sql: string): PsqlSession {
+  const started = Date.now()
+  const child = spawn(
+    'docker',
+    [
+      'exec',
+      '-i',
+      CONTAINER,
+      'psql',
+      '-U',
+      'postgres',
+      '-d',
+      'postgres',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-qAt',
+    ],
+    { stdio: ['pipe', 'pipe', 'pipe'] },
+  )
+  let stdout = ''
+  let stderr = ''
+  child.stdout.on('data', (d: Buffer) => (stdout += d.toString()))
+  child.stderr.on('data', (d: Buffer) => (stderr += d.toString()))
+  child.stdin.end(`\\set VERBOSITY verbose\n${sql}\n`)
+  const done = new Promise<{
+    code: number | null
+    stdout: string
+    stderr: string
+    ms: number
+  }>((resolve, reject) => {
+    child.on('error', reject)
+    child.on('close', (code) =>
+      resolve({ code, stdout, stderr, ms: Date.now() - started }),
+    )
+  })
+  return { done }
+}
+
+/** La sentencia que corre una sesión autenticada como ese usuario. */
+export function asUser(userId: string, statements: string): string {
+  return `
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${userId}', 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    ${statements}`
+}
+
+/** Cuántas sesiones ajenas tienen en ejecución una sentencia que contiene `needle`. */
+export function activeSessionsRunning(needle: string): number {
+  return Number(
+    psql(`
+      select count(*) from pg_stat_activity
+       where datname = current_database() and pid <> pg_backend_pid()
+         and state = 'active' and query like '%${needle}%'`),
+  )
+}
+
+/** Cuántas de esas sesiones esperan un candado de otra transacción. */
+export function sessionsWaitingOnLock(needle: string): number {
+  return Number(
+    psql(`
+      select count(*) from pg_stat_activity
+       where datname = current_database() and pid <> pg_backend_pid()
+         and wait_event_type = 'Lock' and query like '%${needle}%'`),
+  )
+}
+
+/** Sondea hasta que `cond` se cumpla; falla con `what` si pasa el tiempo. */
+export async function waitFor(
+  what: string,
+  cond: () => boolean,
+  timeoutMs = 15_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (cond()) {
+      return
+    }
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  throw new Error(`Se agotó el tiempo esperando: ${what}`)
 }

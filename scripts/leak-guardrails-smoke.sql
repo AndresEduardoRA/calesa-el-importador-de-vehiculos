@@ -2261,3 +2261,136 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F12 · Cambio de fase de repuestos (B3b): sólo por las RPC y con la clave, y anon no toca nada ═══
+-- 20261002210000 (docs/repuestos-y-flujos.md §2.2, §6.8): dos RPC DEFINER que son la
+-- ÚNICA puerta de part_items.current_state_id y del historial de fases, y un
+-- evaluador interno. El riesgo es el de F6–F11 (pg_default_acl le suma EXECUTE a
+-- `anon` pese al REVOKE … FROM PUBLIC), más uno propio: una función DEFINER que
+-- mueve repuestos sin pedir la clave es una escalada para quien sólo lee. Cuatro cosas:
+--   1. anon no tiene EXECUTE sobre ninguna de las tres;
+--   2. authenticated ejecuta las dos RPC (control: el REVOKE de PUBLIC no se las
+--      quitó) y NO el evaluador (sólo lo llaman las RPC: no es un oráculo);
+--   3. un asesor SIN parts.item.advance recibe 42501 de las dos RPC, y el ítem
+--      no se mueve;
+--   4. control positivo: el dueño (con la clave) mueve un ítem por la RPC y deja su
+--      historial, y el mismo dueño NO puede hacerlo por un UPDATE directo.
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_diego  constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_funcs  constant text[] := array['change_part_item_state', 'change_part_items_state'];
+  v_helper constant text := '_part_item_field_is_set';
+  v_bad    text;
+  v_stmt   text;
+  v_a      uuid;
+  v_b      uuid;
+  v_project uuid;
+  v_item   uuid;
+  v_n      integer;
+begin
+  reset role;
+
+  -- 1. anon sin EXECUTE sobre ninguna de las tres.
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and p.proname = any (v_funcs || v_helper)
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F12|anon no tiene EXECUTE sobre change_part_item_state, change_part_items_state ni _part_item_field_is_set';
+  else
+    raise notice 'LEAK|FAIL|F12|anon puede ejecutar: %', v_bad;
+  end if;
+
+  -- 2a. authenticated SÍ ejecuta las dos RPC (control: el REVOKE no le quitó nada).
+  select string_agg(f, ', ' order by f) into v_bad
+    from unnest(v_funcs) f
+   where not exists (
+     select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.proname = f
+        and has_function_privilege('authenticated', p.oid, 'EXECUTE'));
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F12|authenticated ejecuta las dos RPC de cambio de fase de repuestos (el REVOKE de PUBLIC no se las quitó)';
+  else
+    raise notice 'LEAK|FAIL|F12|authenticated no puede ejecutar: %', v_bad;
+  end if;
+
+  -- 2b. …y NO el evaluador interno.
+  select string_agg(p.proname, ', ') into v_bad
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname = v_helper
+     and has_function_privilege('authenticated', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F12|authenticated no puede ejecutar el evaluador interno _part_item_field_is_set';
+  else
+    raise notice 'LEAK|FAIL|F12|authenticated tiene EXECUTE sobre el evaluador interno: %', v_bad;
+  end if;
+
+  -- Fixture como postgres: dos fases con su transición, un proyecto y un ítem.
+  insert into public.part_states (name, sort_order, is_initial) values ('LEAK-PROBE F12 inicial', 10, true) returning id into v_a;
+  insert into public.part_states (name, sort_order) values ('LEAK-PROBE F12 destino', 11) returning id into v_b;
+  insert into public.part_state_transitions (from_state_id, to_state_id) values (v_a, v_b);
+  insert into public.part_projects (vehicle_label, client_name)
+  values ('LEAK-PROBE F12', 'LEAK-PROBE F12 cliente') returning id into v_project;
+  insert into public.part_items (project_id, description, current_state_id)
+  values (v_project, 'LEAK-PROBE F12', v_a) returning id into v_item;
+
+  -- 3. Un asesor sin parts.item.advance no mueve: 42501 de las dos RPC.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  v_bad := null;
+  foreach v_stmt in array array[
+    format('select public.change_part_item_state(%L::uuid, %L::uuid)', v_item, v_b),
+    format('select * from public.change_part_items_state(array[%L::uuid], %L::uuid)', v_item, v_b)
+  ] loop
+    begin
+      execute v_stmt;
+      v_bad := concat_ws('; ', v_bad, v_stmt);
+    exception when insufficient_privilege then
+      null;
+    end;
+  end loop;
+  reset role;
+  select count(*) into v_n from public.part_items where id = v_item and current_state_id = v_a;
+  if v_bad is null and v_n = 1 then
+    raise notice 'LEAK|PASS|F12|un asesor sin parts.item.advance recibe 42501 de las dos RPC de cambio de fase y el repuesto no se mueve';
+  else
+    raise notice 'LEAK|FAIL|F12|un asesor sin parts.item.advance movió o pudo ejecutar: % (repuesto sin mover: %)', coalesce(v_bad, '-'), v_n;
+  end if;
+
+  -- 4. Control positivo: el dueño mueve por la RPC (y queda su historial)…
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  begin
+    perform public.change_part_item_state(v_item, v_b, 'LEAK-PROBE F12');
+    reset role;
+    select count(*) into v_n
+      from public.part_items i
+      join public.part_item_state_history h on h.item_id = i.id and h.to_state_id = v_b
+     where i.id = v_item and i.current_state_id = v_b;
+    if v_n = 1 then
+      raise notice 'LEAK|PASS|F12|control positivo: el dueño (con parts.item.advance) mueve el repuesto por la RPC y queda su historial';
+    else
+      raise notice 'LEAK|FAIL|F12|control positivo roto: el dueño movió pero quedaron % fila(s) coherentes, se esperaba 1', v_n;
+    end if;
+  exception when others then
+    reset role;
+    raise notice 'LEAK|FAIL|F12|control positivo roto: la RPC falló para el dueño (%)', sqlerrm;
+  end;
+
+  -- …y el mismo dueño no puede hacerlo por un UPDATE directo (la RPC es la única puerta).
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  begin
+    execute format('update public.part_items set current_state_id = %L where id = %L', v_a, v_item);
+    reset role;
+    raise notice 'LEAK|FAIL|F12|el dueño movió un repuesto con un UPDATE directo (sin RPC, sin historial, sin requisitos)';
+  exception when insufficient_privilege then
+    reset role;
+    raise notice 'LEAK|PASS|F12|ni el dueño mueve un repuesto con un UPDATE directo: la RPC es la única puerta';
+  end;
+end;
+$$;
+
+reset role;
