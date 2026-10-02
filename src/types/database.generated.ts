@@ -5450,6 +5450,56 @@ export type Database = {
           },
         ]
       }
+      vehicle_state_allowed_roles: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          role_id: string
+          state_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          role_id: string
+          state_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          role_id?: string
+          state_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'vehicle_state_allowed_roles_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_allowed_roles_role_id_fkey'
+            columns: ['role_id']
+            isOneToOne: false
+            referencedRelation: 'roles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_allowed_roles_state_id_fkey'
+            columns: ['state_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_state_durations'
+            referencedColumns: ['state_id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_allowed_roles_state_id_fkey'
+            columns: ['state_id']
+            isOneToOne: false
+            referencedRelation: 'vehicle_states'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       vehicle_state_history: {
         Row: {
           changed_at: string
@@ -5614,6 +5664,49 @@ export type Database = {
             columns: ['state_id']
             isOneToOne: false
             referencedRelation: 'vehicle_states'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      vehicle_state_transition_allowed_roles: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          role_id: string
+          transition_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          role_id: string
+          transition_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          role_id?: string
+          transition_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'vehicle_state_transition_allowed_roles_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_transition_allowed_roles_role_id_fkey'
+            columns: ['role_id']
+            isOneToOne: false
+            referencedRelation: 'roles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_transition_allowed_roles_transition_id_fkey'
+            columns: ['transition_id']
+            isOneToOne: false
+            referencedRelation: 'vehicle_state_transitions'
             referencedColumns: ['id']
           },
         ]
@@ -8061,6 +8154,18 @@ export type Database = {
         Args: { p_blocked: boolean; p_reason?: string; p_user_id: string }
         Returns: undefined
       }
+      set_vehicle_state_allowed_roles: {
+        Args: { p_role_ids: string[]; p_state_id: string }
+        Returns: undefined
+      }
+      set_vehicle_transition_roles: {
+        Args: {
+          p_allowed_roles: Database['public']['Enums']['user_role'][]
+          p_id: string
+          p_role_ids: string[]
+        }
+        Returns: undefined
+      }
       share_lead: {
         Args: { p_advisor_id: string; p_lead_id: string }
         Returns: undefined
@@ -8270,6 +8375,7 @@ export type Database = {
         | 'vehicle_restored'
         | 'vehicle_purged'
         | 'document_type_deleted'
+        | 'transition_updated'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -8531,6 +8637,7 @@ export const Constants = {
         'vehicle_restored',
         'vehicle_purged',
         'document_type_deleted',
+        'transition_updated',
       ],
       notification_type: [
         'auction_ended',

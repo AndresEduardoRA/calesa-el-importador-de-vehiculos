@@ -48,6 +48,14 @@ import {
 } from './trash-children-probe'
 import { parseTrashProbe, trashProbeSql } from './trash-probe'
 import { parseTrashPurgeProbe, trashPurgeProbeSql } from './trash-purge-probe'
+import {
+  parseStateTransitionMatrixProbe,
+  stateTransitionMatrixProbeSql,
+} from './state-transition-matrix-probe'
+import {
+  parseVehicleTransitionRolesProbe,
+  vehicleTransitionRolesProbeSql,
+} from './vehicle-transition-roles-probe'
 
 const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
 
@@ -461,6 +469,15 @@ export function buildSnapshot(): SchemaSnapshot {
     // transacción (ver trash-bulk-candidates-probe.ts).
     trashBulkCandidatesProbe: parseTrashBulkCandidatesProbe(
       psql(trashBulkCandidatesProbeSql()),
+    ),
+    // A7 (docs/repuestos-y-flujos.md §4.2): la matriz de change_vehicle_state
+    // con mensaje completo —lo que NO tiene que cambiar— y los roles
+    // adicionales —lo nuevo—. Cada una en su propia transacción.
+    stateTransitionMatrixProbe: parseStateTransitionMatrixProbe(
+      psql(stateTransitionMatrixProbeSql()),
+    ),
+    vehicleTransitionRolesProbe: parseVehicleTransitionRolesProbe(
+      psql(vehicleTransitionRolesProbeSql()),
     ),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),

@@ -45,6 +45,11 @@ function valueText(v: unknown): string {
   if (typeof v === 'boolean') {
     return v ? 'sí' : 'no'
   }
+  // Listas de roles (`allowed_roles`, `extra_roles`): `String([])` daría una
+  // píldora vacía y `String(['a','b'])` las pegaría sin espacio.
+  if (Array.isArray(v)) {
+    return v.length === 0 ? '—' : v.map(String).join(', ')
+  }
   return String(v)
 }
 

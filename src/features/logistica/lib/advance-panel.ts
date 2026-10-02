@@ -114,13 +114,12 @@ export function buildAdvancePlan<
  * siguiente del camino feliz aunque este rol no pueda moverla —son
  * informativos—, pero el paso guiado es una acción: solo se ofrece para un
  * destino que `resolveStateTargets` haya devuelto, que es el mismo filtro de
- * `is_active` + `allowed_roles` que ya gatea al `StateChanger`.
+ * `is_active` + gate de rol que ya gatea al `StateChanger`.
  *
- * El caso admin/owner que el RPC exime (mira `allowed_roles` de la
- * *transición*, y a esos dos roles ni eso) **se resuelve del lado del RPC**:
- * esta función no lo replica. Si un destino queda fuera por esa asimetría, el
- * camino sigue siendo «Cambiar estado» en la cabecera, que lista los mismos
- * `targets` y deja que el servidor conteste.
+ * Desde A7 (docs/repuestos-y-flujos.md §4.2) `resolveStateTargets` espeja el
+ * gate de rol real del RPC —lista de la transición, exención de owner/admin y
+ * roles adicionales—, así que esta función no necesita replicar nada: un
+ * destino que el RPC acepta está en `targets`, y uno que rechaza, no.
  */
 export function isAdvanceTargetReachable({
   target,

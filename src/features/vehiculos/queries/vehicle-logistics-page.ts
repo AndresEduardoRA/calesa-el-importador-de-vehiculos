@@ -1,12 +1,13 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
-import { resolveStateTargets } from '@/features/vehiculos/lib/state-targets'
-import type {
-  VehicleState,
-  VehicleStateHistory,
-  VehicleStateTransition,
-} from '@/types/database'
+import {
+  resolveStateTargets,
+  type StateTargetTransition,
+} from '@/features/vehiculos/lib/state-targets'
+import { getStateRoleGrants } from '@/features/vehiculos/queries/state-role-grants'
+import type { RoleSubjects } from '@/features/auth/lib/role-subjects'
+import type { VehicleState, VehicleStateHistory } from '@/types/database'
 
 /** Identidad mínima del vehículo para la cabecera del detalle logístico. */
 export interface LogisticsPageVehicle {
@@ -74,8 +75,9 @@ export interface VehicleLogisticsPageData {
  */
 export async function getVehicleLogisticsPageData(
   id: string,
-  /** `roles.key` de la perspectiva activa (RBAC Fase 3: ya no es el enum). */
-  role: string,
+  /** Roles reales y perspectiva (`getRoleSubjects()`): qué destinos ofrece
+   *  «Cambiar estado». */
+  subjects: RoleSubjects,
 ): Promise<VehicleLogisticsPageData | null> {
   const supabase = await createClient()
 
@@ -106,7 +108,7 @@ export async function getVehicleLogisticsPageData(
     leadName: leadEmbed?.full_name ?? null,
   }
 
-  const [{ data: states }, { data: transitions }, { data: history }] =
+  const [{ data: states }, { data: transitions }, { data: history }, grants] =
     await Promise.all([
       supabase
         .from('vehicle_states')
@@ -115,16 +117,15 @@ export async function getVehicleLogisticsPageData(
         .returns<VehicleState[]>(),
       supabase
         .from('vehicle_state_transitions')
-        .select('from_state_id, to_state_id')
-        .returns<
-          Pick<VehicleStateTransition, 'from_state_id' | 'to_state_id'>[]
-        >(),
+        .select('id, from_state_id, to_state_id, allowed_roles')
+        .returns<StateTargetTransition[]>(),
       supabase
         .from('vehicle_state_history')
         .select('*')
         .eq('vehicle_id', id)
         .order('changed_at', { ascending: false })
         .returns<VehicleStateHistory[]>(),
+      getStateRoleGrants(),
     ])
 
   const allStates = states ?? []
@@ -146,7 +147,8 @@ export async function getVehicleLogisticsPageData(
       allStates,
       transitions: transitions ?? [],
       currentState,
-      role,
+      grants,
+      subjects,
     }),
     history: history ?? [],
     transitionsFrom,

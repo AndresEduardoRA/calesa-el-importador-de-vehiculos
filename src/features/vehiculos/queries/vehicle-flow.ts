@@ -12,6 +12,7 @@ import {
   deriveLogisticsSteps,
   type LogisticsStep,
 } from '@/features/logistica/lib/stepper-status'
+import type { RoleSubjects } from '@/features/auth/lib/role-subjects'
 
 export interface VehicleFlow {
   pageData: VehicleLogisticsPageData
@@ -42,10 +43,10 @@ export interface VehicleFlow {
  */
 export async function getVehicleFlow(
   id: string,
-  /** `roles.key` de la perspectiva activa, ver `getVehicleLogisticsPageData`. */
-  role: string,
+  /** Roles reales y perspectiva, ver `getVehicleLogisticsPageData`. */
+  subjects: RoleSubjects,
 ): Promise<VehicleFlow | null> {
-  const pageData = await getVehicleLogisticsPageData(id, role)
+  const pageData = await getVehicleLogisticsPageData(id, subjects)
   if (!pageData) {
     return null
   }

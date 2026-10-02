@@ -105,8 +105,10 @@ export async function updateRole(input: {
 
 /**
  * Borra un rol aditivo. La RPC rechaza los roles de sistema (11 funciones de
- * fan-out nombran sus `key` literalmente y dejarían de notificar en silencio) y
- * los que estén asignados a alguien.
+ * fan-out nombran sus `key` literalmente y dejarían de notificar en silencio),
+ * los que estén asignados a alguien, y —desde A7— los que tengan poder de
+ * avance concedido en alguna fase o transición del flujo de vehículos (el
+ * mensaje nombra cada una).
  */
 export async function deleteRole(roleId: string): Promise<RoleActionResult> {
   const supabase = await createClient()

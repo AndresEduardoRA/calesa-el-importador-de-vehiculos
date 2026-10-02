@@ -127,6 +127,16 @@ export const MANIFEST_FUNCTIONS = [
   // editar la forma (cantidad/formato) de un requisito documental.
   'add_state_requirement',
   'set_state_requirement_shape',
+
+  // vehiculos/lib/vehicle-transition-roles.sql-parity.test.ts: A7 de
+  // docs/repuestos-y-flujos.md §4.2, §12 — roles adicionales en el flujo de
+  // vehículos. Las dos RPC de concesión (gate + dominancia), el trigger que
+  // deja afuera a los roles de sistema, y la precuenta de rbac_delete_role.
+  // change_vehicle_state ya está arriba (A5b); el test le suma la rama aditiva.
+  'set_vehicle_state_allowed_roles',
+  'set_vehicle_transition_roles',
+  'enforce_vehicle_state_role_grant_not_system',
+  'rbac_delete_role',
 ] as const
 
 /**
@@ -199,6 +209,11 @@ export const MANIFEST_POLICIES = [
 export const MANIFEST_TABLE_POLICIES = [
   'catalog_vehicle_images',
   'office_vehicle_images',
+  // A7 (vehiculos/lib/vehicle-transition-roles.sql-parity.test.ts): las dos
+  // tablas puente no tienen NINGUNA política de escritura — la única puerta
+  // son las RPC con dominancia. Una FOR ALL nueva con otro nombre la saltearía.
+  'vehicle_state_allowed_roles',
+  'vehicle_state_transition_allowed_roles',
 ] as const
 
 /**
@@ -491,6 +506,10 @@ export const MANIFEST_TRIGGERS = [
   'trg_chat_messages_require_ficha_ref',
   // configuracion/lib/vehicle-state-requirement-kind.sql-parity.test.ts (A5a)
   'trg_vehicle_state_requirements_shape_guard',
+  // vehiculos/lib/vehicle-transition-roles.sql-parity.test.ts (A7): sólo roles
+  // no-sistema en las tablas puente, hasta la Fase 6 completa.
+  'trg_vehicle_state_allowed_roles_not_system',
+  'trg_vehicle_state_transition_allowed_roles_not_system',
 ] as const
 
 /**

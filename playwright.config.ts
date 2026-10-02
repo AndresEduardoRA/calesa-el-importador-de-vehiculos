@@ -13,10 +13,12 @@ try {
 }
 
 /**
- * e2e contra el stack local (`supabase start` + `pnpm dev`) — hoy sólo la
- * verificación en vivo de A6 (`docs/repuestos-y-flujos.md` §12): crear un
+ * e2e contra el stack local (`supabase start` + `pnpm dev`) — las
+ * verificaciones en vivo de `docs/repuestos-y-flujos.md` §12: A6 (crear un
  * requisito de dato y uno de documento desde `/configuracion/flujos` y ver
- * que la cadena y el avance del vehículo los respetan.
+ * que la cadena y el avance del vehículo los respetan) y A7 (un asesor con un
+ * rol adicional concedido en una transición mueve el vehículo desde
+ * `/vehiculos/usa/[id]`; sin la concesión, no).
  *
  * No hay `@playwright/test` config en ningún otro repo de este workspace
  * salvo `../elimportador-web` (otro sitio, otro puerto): acá arranca de cero,

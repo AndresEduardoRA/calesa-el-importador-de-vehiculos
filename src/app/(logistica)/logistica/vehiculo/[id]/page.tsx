@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { getPerspective } from '@/lib/layout/perspective'
+import { getRoleSubjects } from '@/features/auth/lib/role-subjects'
 import { BackLink } from '@/components/ui/back-link'
 import { MarkVisited } from '@/components/ui/mark-visited'
 import { StateChanger } from '@/features/vehiculos/components/state-changer'
@@ -43,9 +43,9 @@ export const dynamic = 'force-dynamic'
  * **El gate de perspectiva (admin/owner, `notFound()` si no) vive en el
  * layout de `(logistica)`**, no acá — cubre toda la sección de una sola vez.
  * Antes esta página lo repetía por su cuenta; se sacó cuando el layout pasó a
- * cubrirlo, para no tener el mismo chequeo en dos lugares. `getPerspective()`
- * se sigue llamando acá porque `role` alimenta `getVehicleFlow()` (qué
- * destinos de `StateChanger` puede mover este rol), no por el gate.
+ * cubrirlo, para no tener el mismo chequeo en dos lugares. `getRoleSubjects()`
+ * (roles reales + perspectiva) se llama acá porque alimenta `getVehicleFlow()`
+ * (qué destinos de `StateChanger` puede mover esta persona), no por el gate.
  *
  * `getVehicleFlow()` es la fuente única del flujo (F2 del rediseño): envuelve
  * `getVehicleLogisticsPageData` + `getVehicleLogisticsData`, arma
@@ -58,13 +58,13 @@ export default async function VehicleLogisticsPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const { role } = await getPerspective()
+  const roleSubjects = await getRoleSubjects()
 
   // `getLogisticsPermissions()` ya intersecta el rol real con la perspectiva
   // simulada (permisos_efectivos = permisos(rol_real) ∩ permisos(perspectiva)),
   // así que no hace falta repetir esa lógica acá.
   const [flow, permissions, drawerContext, phaseDurations] = await Promise.all([
-    getVehicleFlow(id, role),
+    getVehicleFlow(id, roleSubjects),
     getLogisticsPermissions(),
     getLogisticsDrawerContext(),
     // Vista PRE-AGREGADA, una fila por fase: se consulta entera y sin acotar

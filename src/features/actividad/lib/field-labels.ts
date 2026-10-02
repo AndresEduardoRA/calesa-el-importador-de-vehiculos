@@ -26,6 +26,9 @@ const FIELD_LABEL: Record<string, string> = {
   is_initial: 'Es inicial',
   is_final: 'Es final',
   allowed_roles: 'Roles permitidos',
+  // Roles RBAC no-sistema concedidos en una fase o transición del flujo de
+  // vehículos (A7, `set_vehicle_state_allowed_roles`/`set_vehicle_transition_roles`).
+  extra_roles: 'Roles adicionales',
   is_logistics_phase: 'Fase de logística',
   stale_after_days: 'Días antes de alertar',
   is_public_listing: 'Vitrina pública',

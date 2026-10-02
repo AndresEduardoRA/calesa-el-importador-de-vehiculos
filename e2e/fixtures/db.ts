@@ -99,3 +99,116 @@ export function cleanupTestPhaseFixture(fixture: TestPhaseFixture): void {
   psql(`delete from vehicles where id = '${fixture.vehicleId}'`)
   psql(`delete from vehicle_states where id = '${fixture.phaseId}'`)
 }
+
+export interface RoleGrantFixture {
+  roleId: string
+  roleName: string
+  advisorEmail: string
+  fromStateId: string
+  toStateId: string
+  toStateName: string
+  transitionId: string
+  vehicleId: string
+}
+
+/**
+ * A7 (`docs/repuestos-y-flujos.md` §4.2, §12): un rol aditivo asignado a un
+ * asesor del seed, dos fases propias con una sola transición entre ellas
+ * —con lista propia `{owner,admin}`, como todas las sembradas— y un vehículo
+ * parado en el origen. Aislado de la cadena real: ninguna fase ni vehículo
+ * del seed se toca.
+ */
+export function createRoleGrantFixture(): RoleGrantFixture {
+  const ts = Date.now()
+  const advisorEmail = 'asesor1@importadora.bo'
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const advisorId = psql(
+    `select id from profiles where email = '${advisorEmail}'`,
+  )
+
+  const roleName = `E2E A7 rol ${ts}`
+  const roleId = psql(`
+    insert into roles (key, name, is_system, sort_order)
+    values ('e2e_a7_${ts}', '${roleName}', false, 950)
+    returning id
+  `)
+  psql(`
+    insert into user_roles (user_id, role_id, is_primary)
+    values ('${advisorId}', '${roleId}', false)
+  `)
+
+  const fromStateId = psql(`
+    insert into vehicle_states (name, sort_order, allowed_roles, created_by)
+    values ('E2E A7 origen ${ts}', 9990, array['owner','admin']::user_role[], '${ownerId}')
+    returning id
+  `)
+  const toStateName = `E2E A7 destino ${ts}`
+  const toStateId = psql(`
+    insert into vehicle_states (name, sort_order, allowed_roles, created_by)
+    values ('${toStateName}', 9991, array['owner','admin']::user_role[], '${ownerId}')
+    returning id
+  `)
+  const transitionId = psql(`
+    insert into vehicle_state_transitions (from_state_id, to_state_id, allowed_roles, created_by)
+    values ('${fromStateId}', '${toStateId}', array['owner','admin']::user_role[], '${ownerId}')
+    returning id
+  `)
+  const vehicleId = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('E2E-A7-${ts}', 'Vehículo de prueba A7', '${fromStateId}', '${ownerId}')
+    returning id
+  `)
+
+  return {
+    roleId,
+    roleName,
+    advisorEmail,
+    fromStateId,
+    toStateId,
+    toStateName,
+    transitionId,
+    vehicleId,
+  }
+}
+
+/**
+ * Concede el rol en la transición con la RPC real, como el dueño — la misma
+ * puerta que usará el inspector (A7b): gate de la clave, dominancia y
+ * auditoría incluidos. No hay `psql` con JWT, así que se simula la sesión
+ * como lo hacen `rbac-smoke.sql` y las sondas de `test/sql-parity`.
+ */
+export function grantRoleOnTransition(fixture: RoleGrantFixture): void {
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  psql(`
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${ownerId}', 'role', 'authenticated')::text, false);
+    set role authenticated;
+    select public.set_vehicle_transition_roles(
+      '${fixture.transitionId}'::uuid,
+      array['owner','admin']::user_role[],
+      array['${fixture.roleId}']::uuid[]);
+    reset role;
+  `)
+}
+
+export function vehicleStateOf(vehicleId: string): string {
+  return psql(`select current_state_id from vehicles where id = '${vehicleId}'`)
+}
+
+/**
+ * En orden de FK: el vehículo primero (su historial cascadea), después las
+ * fases (transición y concesiones cascadean con ellas), y por último el rol
+ * (su asignación es ON DELETE RESTRICT, y las concesiones ya no existen).
+ */
+export function cleanupRoleGrantFixture(fixture: RoleGrantFixture): void {
+  psql(`delete from vehicles where id = '${fixture.vehicleId}'`)
+  psql(
+    `delete from vehicle_states where id in ('${fixture.fromStateId}', '${fixture.toStateId}')`,
+  )
+  psql(`delete from user_roles where role_id = '${fixture.roleId}'`)
+  psql(`delete from roles where id = '${fixture.roleId}'`)
+}

@@ -619,7 +619,12 @@ begin
       -- que can_access_vehicle_logistics (ord 18) — sin esta sonda nadie
       -- notaría si alguna naciera sin su REVOKE a anon.
       (29,'vehicle_transport_contact_name',   format('select public.vehicle_transport_contact_name(%L::uuid)::text', v_vehicle),                'expect_no_grant'),
-      (30,'vehicle_transport_contact_options',format('select public.vehicle_transport_contact_options(''naviera'')::text'),                     'expect_no_grant')
+      (30,'vehicle_transport_contact_options',format('select public.vehicle_transport_contact_options(''naviera'')::text'),                     'expect_no_grant'),
+      -- Las dos RPC de concesión de A7 (docs/repuestos-y-flujos.md §4.2):
+      -- escriben las tablas puente del flujo de vehículos, que no tienen otra
+      -- puerta de escritura. Mismo motivo que las de A4.
+      (31,'set_vehicle_state_allowed_roles',  format('select public.set_vehicle_state_allowed_roles(%L::uuid, array[]::uuid[])::text', v_state), 'expect_no_grant'),
+      (32,'set_vehicle_transition_roles',     format('select public.set_vehicle_transition_roles(%L::uuid, null, array[]::uuid[])::text', v_state), 'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;
@@ -1228,6 +1233,84 @@ end
 $phones$;
 
 -- ---------------------------------------------------------------------
+-- SECCION state_catalog — la configuración que ASSERT 4 mide, sin medir nada.
+--
+-- ASSERT 4 dice qué decide change_vehicle_state() para cada (transición,
+-- rol), pero no qué catálogo tenía delante: sus notas traen la lista
+-- EFECTIVA (`coalesce(transición, fase)`), no la de la fase por separado ni
+-- si el destino está activo. Sin eso, el espejo de TypeScript
+-- (`vehiculos/lib/state-targets.ts`) no se puede comparar contra la matriz:
+-- el test `state-targets.baseline.test.ts` (A7 de
+-- docs/repuestos-y-flujos.md §4.2) arma el catálogo con estas filas y
+-- exige que `resolveStateTargets` reproduzca ASSERT 4 caso por caso.
+--
+-- Son hechos de configuración, no sondas: `outcome` es siempre `ok`.
+--   vehicle_state            nota = allowed_roles, is_active, is_initial
+--   vehicle_state_transition nota = allowed_roles PROPIA (null = hereda)
+--   *_allowed_roles,count    filas de las dos tablas puente de A7. En 0 la
+--                            matriz de ASSERT 4 tiene que ser la de antes de
+--                            A7 (sin backfill, así nacen en producción).
+--   *_allowed_role           una fila por concesión (value = roles.key).
+-- ---------------------------------------------------------------------
+do $catalog$
+declare
+  s record;
+begin
+  for s in
+    select replace(vs.name, ',', ';') as code, vs.allowed_roles, vs.is_active, vs.is_initial
+      from public.vehicle_states vs
+     order by vs.name, vs.id
+  loop
+    raise notice 'RBAC|state_catalog,-,%,vehicle_state,ok,-,-,-,allowed_roles=% is_active=% is_initial=%',
+      s.code, replace(s.allowed_roles::text, ',', ';'), s.is_active::text, s.is_initial::text;
+  end loop;
+
+  for s in
+    select replace(fs.name, ',', ';') as from_code,
+           replace(ts.name, ',', ';') as to_code,
+           t.allowed_roles
+      from public.vehicle_state_transitions t
+      join public.vehicle_states fs on fs.id = t.from_state_id
+      join public.vehicle_states ts on ts.id = t.to_state_id
+     order by fs.name, ts.name, fs.id, ts.id
+  loop
+    raise notice 'RBAC|state_catalog,-,% -> %,vehicle_state_transition,ok,-,-,-,allowed_roles=%',
+      s.from_code, s.to_code, replace(coalesce(s.allowed_roles::text, 'null'), ',', ';');
+  end loop;
+
+  raise notice 'RBAC|state_catalog,-,vehicle_state_allowed_roles,count,ok,%,-,-,-',
+    (select count(*) from public.vehicle_state_allowed_roles);
+  raise notice 'RBAC|state_catalog,-,vehicle_state_transition_allowed_roles,count,ok,%,-,-,-',
+    (select count(*) from public.vehicle_state_transition_allowed_roles);
+
+  for s in
+    select replace(vs.name, ',', ';') as code, r.key
+      from public.vehicle_state_allowed_roles g
+      join public.vehicle_states vs on vs.id = g.state_id
+      join public.roles r on r.id = g.role_id
+     order by vs.name, r.key
+  loop
+    raise notice 'RBAC|state_catalog,-,%,vehicle_state_allowed_role,ok,%,-,-,-', s.code, s.key;
+  end loop;
+
+  for s in
+    select replace(fs.name, ',', ';') as from_code,
+           replace(ts.name, ',', ';') as to_code,
+           r.key
+      from public.vehicle_state_transition_allowed_roles g
+      join public.vehicle_state_transitions t on t.id = g.transition_id
+      join public.vehicle_states fs on fs.id = t.from_state_id
+      join public.vehicle_states ts on ts.id = t.to_state_id
+      join public.roles r on r.id = g.role_id
+     order by fs.name, ts.name, r.key
+  loop
+    raise notice 'RBAC|state_catalog,-,% -> %,vehicle_state_transition_allowed_role,ok,%,-,-,-',
+      s.from_code, s.to_code, s.key;
+  end loop;
+end
+$catalog$;
+
+-- ---------------------------------------------------------------------
 -- ASSERT 4 — change_vehicle_state(): (from_state, to_state) × rol.
 --
 -- El gate de rol de la función corre DESPUÉS de validar que la
@@ -1246,8 +1329,16 @@ $phones$;
 --   unreachable:*        → nunca se llegó al gate de rol
 --
 -- Corresponde a la Fase 6, que quedó diferida (ver README §Alcance).
--- Se documenta igual porque el conjunto es chico y cerrado: no hay UI
--- que edite allowed_roles, solo migraciones.
+-- Se documenta igual porque el conjunto es chico y cerrado.
+--
+-- A7 (docs/repuestos-y-flujos.md §4.2) le sumó a change_vehicle_state()
+-- una rama aditiva por roles no-sistema concedidos en las tablas puente
+-- (vehicle_state_allowed_roles / vehicle_state_transition_allowed_roles).
+-- Los actores de esta sección sólo tienen su rol de sistema, así que con
+-- las tablas vacías (state_catalog,…,count = 0) esta sección tiene que
+-- quedar IDÉNTICA a la de antes de A7: es la prueba de que el cambio es
+-- aditivo. Lo fija además, con el mensaje completo,
+-- src/features/vehiculos/lib/vehicle-transition-roles.sql-parity.test.ts.
 -- ---------------------------------------------------------------------
 do $states$
 declare

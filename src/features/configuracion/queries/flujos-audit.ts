@@ -6,9 +6,12 @@ import type { AuditLog, LogAction } from '@/types/database'
  * Las acciones que produce la pantalla de configuración de fases: las cinco que
  * G1 empezó a emitir, las cuatro que estrenó G2, `document_type_created`
  * (administración del catálogo de tipos de documento) y `state_order_updated`
- * (el arrastre, que deja UNA fila por gesto y no una por fase movida). Es la
- * lista completa de lo que puede aparecer en este historial, y filtrar por ella
- * es lo que lo distingue de `/actividad`, que muestra las 66.
+ * (el arrastre, que deja UNA fila por gesto y no una por fase movida), y
+ * `transition_updated` (A7: la regla de roles de una transición, que
+ * `set_vehicle_transition_roles()` audita; los roles adicionales de una fase
+ * salen como `state_updated` con `extra_roles`). Es la lista completa de lo que
+ * puede aparecer en este historial, y filtrar por ella es lo que lo distingue
+ * de `/actividad`, que muestra las 67.
  */
 export const FLUJOS_ACTIONS = [
   'state_created',
@@ -16,6 +19,7 @@ export const FLUJOS_ACTIONS = [
   'state_order_updated',
   'state_deleted',
   'transition_created',
+  'transition_updated',
   'transition_deleted',
   'state_requirement_created',
   'state_requirement_updated',

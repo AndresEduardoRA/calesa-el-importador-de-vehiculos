@@ -1,9 +1,9 @@
 section,actor,object,op,outcome,value,total,sqlstate,note
-meta,-,policies_public,count,ok,253,-,-,-
+meta,-,policies_public,count,ok,255,-,-,-
 meta,-,policies_storage,count,ok,42,-,-,-
 meta,-,policies_other_schemas,count,ok,2,-,-,-
-meta,-,rls_tables_public,count,ok,92,-,-,-
-meta,-,rls_tables_swept,count,ok,94,-,-,-
+meta,-,rls_tables_public,count,ok,94,-,-,-
+meta,-,rls_tables_swept,count,ok,96,-,-,-
 actors,owner,00000000-0000-0000-0000-000000000001,resolve,ok,00000000-0000-0000-0000-000000000001,-,-,authenticated
 actors,admin,00000000-0000-0000-0000-000000000002,resolve,ok,00000000-0000-0000-0000-000000000002,-,-,authenticated
 actors,advisor,00000000-0000-0000-0000-000000000003,resolve,ok,00000000-0000-0000-0000-000000000003,-,-,authenticated
@@ -1549,6 +1549,26 @@ rls_sweep,anon,public.vehicle_reservations,select,no_grant,-,6,42501,rls=not_rea
 rls_sweep,anon,public.vehicle_reservations,insert,no_grant,-,6,42501,rls=not_reached
 rls_sweep,anon,public.vehicle_reservations,update,no_grant,-,6,42501,rls=not_reached
 rls_sweep,anon,public.vehicle_reservations,delete,no_grant,-,6,42501,rls=not_reached
+rls_sweep,owner,public.vehicle_state_allowed_roles,select,ok,0,0,-,rls=allow
+rls_sweep,owner,public.vehicle_state_allowed_roles,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.vehicle_state_allowed_roles,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.vehicle_state_allowed_roles,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.vehicle_state_allowed_roles,select,ok,0,0,-,rls=allow
+rls_sweep,admin,public.vehicle_state_allowed_roles,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.vehicle_state_allowed_roles,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.vehicle_state_allowed_roles,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.vehicle_state_allowed_roles,select,ok,0,0,-,rls=allow
+rls_sweep,advisor,public.vehicle_state_allowed_roles,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.vehicle_state_allowed_roles,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.vehicle_state_allowed_roles,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.vehicle_state_allowed_roles,select,ok,0,0,-,rls=allow
+rls_sweep,advisor_blocked,public.vehicle_state_allowed_roles,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.vehicle_state_allowed_roles,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.vehicle_state_allowed_roles,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_state_allowed_roles,select,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_state_allowed_roles,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_state_allowed_roles,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_state_allowed_roles,delete,no_grant,-,0,42501,rls=not_reached
 rls_sweep,owner,public.vehicle_state_history,select,ok,478,478,-,rls=allow
 rls_sweep,owner,public.vehicle_state_history,insert,rls_deny,-,478,42501,rls=deny
 rls_sweep,owner,public.vehicle_state_history,update,ok,0,478,-,rls=deny_all_rows
@@ -1589,6 +1609,26 @@ rls_sweep,anon,public.vehicle_state_requirements,select,no_grant,-,15,42501,rls=
 rls_sweep,anon,public.vehicle_state_requirements,insert,no_grant,-,15,42501,rls=not_reached
 rls_sweep,anon,public.vehicle_state_requirements,update,no_grant,-,15,42501,rls=not_reached
 rls_sweep,anon,public.vehicle_state_requirements,delete,no_grant,-,15,42501,rls=not_reached
+rls_sweep,owner,public.vehicle_state_transition_allowed_roles,select,ok,0,0,-,rls=allow
+rls_sweep,owner,public.vehicle_state_transition_allowed_roles,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.vehicle_state_transition_allowed_roles,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.vehicle_state_transition_allowed_roles,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.vehicle_state_transition_allowed_roles,select,ok,0,0,-,rls=allow
+rls_sweep,admin,public.vehicle_state_transition_allowed_roles,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.vehicle_state_transition_allowed_roles,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.vehicle_state_transition_allowed_roles,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.vehicle_state_transition_allowed_roles,select,ok,0,0,-,rls=allow
+rls_sweep,advisor,public.vehicle_state_transition_allowed_roles,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.vehicle_state_transition_allowed_roles,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.vehicle_state_transition_allowed_roles,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.vehicle_state_transition_allowed_roles,select,ok,0,0,-,rls=allow
+rls_sweep,advisor_blocked,public.vehicle_state_transition_allowed_roles,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.vehicle_state_transition_allowed_roles,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.vehicle_state_transition_allowed_roles,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_state_transition_allowed_roles,select,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_state_transition_allowed_roles,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_state_transition_allowed_roles,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_state_transition_allowed_roles,delete,no_grant,-,0,42501,rls=not_reached
 rls_sweep,owner,public.vehicle_state_transitions,select,ok,45,45,-,rls=allow
 rls_sweep,owner,public.vehicle_state_transitions,insert,blocked_other,-,45,23502,rls=allow
 rls_sweep,owner,public.vehicle_state_transitions,update,ok,45,45,-,rls=allow
@@ -2144,6 +2184,8 @@ anon_rpc,anon,rbac_grant_role,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,rbac_revoke_role,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,vehicle_transport_contact_name,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,vehicle_transport_contact_options,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,set_vehicle_state_allowed_roles,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,set_vehicle_transition_roles,call,no_grant,-,-,42501,expect_no_grant
 internal_rpc,authenticated,get_owner_id,execute_priv,revoked,-,-,-,ayudante de fan-out de notificaciones
 internal_rpc,authenticated,notify_auction_ended,execute_priv,revoked,-,-,-,fan-out de notificaciones
 internal_rpc,authenticated,notify_auctions_ending_soon,execute_priv,revoked,-,-,-,trabajo de pg_cron
@@ -2655,6 +2697,77 @@ lead_phone,advisor_blocked,lead:c0000000-0000-0000-0000-000000000060,get_lead_ph
 lead_phone,advisor_blocked,lead:c0000000-0000-0000-0000-000000000060,get_lead_phones,masked,false,-,-,in_lead_advisors=false
 assert,-,phone_masking_without_lead_advisors,get_lead_phone,PASS,0,195,-,sin fila activa en lead_advisors el numero debe venir enmascarado (owner incluido)
 assert,-,phone_masking_without_lead_advisors,get_lead_phones,PASS,0,195,-,sin fila activa en lead_advisors full_access debe ser false (owner incluido)
+state_catalog,-,Alistamiento / preparación final,vehicle_state,ok,-,-,-,allowed_roles={owner;admin} is_active=true is_initial=false
+state_catalog,-,Arribado a puerto Chile,vehicle_state,ok,-,-,-,allowed_roles={} is_active=true is_initial=false
+state_catalog,-,Cancelado,vehicle_state,ok,-,-,-,allowed_roles={owner;admin} is_active=true is_initial=false
+state_catalog,-,Chapería finalizada / control de calidad,vehicle_state,ok,-,-,-,allowed_roles={} is_active=true is_initial=false
+state_catalog,-,Embarcado (naviera),vehicle_state,ok,-,-,-,allowed_roles={} is_active=true is_initial=false
+state_catalog,-,En aduana,vehicle_state,ok,-,-,-,allowed_roles={owner;admin} is_active=false is_initial=false
+state_catalog,-,En chapería (Chile),vehicle_state,ok,-,-,-,allowed_roles={} is_active=true is_initial=false
+state_catalog,-,En nacionalización (aduana Bolivia),vehicle_state,ok,-,-,-,allowed_roles={} is_active=true is_initial=false
+state_catalog,-,En patio,vehicle_state,ok,-,-,-,allowed_roles={owner;admin;advisor} is_active=true is_initial=false
+state_catalog,-,En patio/warehouse USA,vehicle_state,ok,-,-,-,allowed_roles={} is_active=true is_initial=false
+state_catalog,-,En proceso de entrega,vehicle_state,ok,-,-,-,allowed_roles={owner;admin} is_active=true is_initial=false
+state_catalog,-,En subasta,vehicle_state,ok,-,-,-,allowed_roles={owner;admin;advisor} is_active=true is_initial=true
+state_catalog,-,En tránsito,vehicle_state,ok,-,-,-,allowed_roles={owner;admin} is_active=false is_initial=false
+state_catalog,-,En tránsito terrestre a Bolivia,vehicle_state,ok,-,-,-,allowed_roles={} is_active=true is_initial=false
+state_catalog,-,Entregado,vehicle_state,ok,-,-,-,allowed_roles={owner} is_active=true is_initial=false
+state_catalog,-,Grúa a patio USA,vehicle_state,ok,-,-,-,allowed_roles={} is_active=true is_initial=false
+state_catalog,-,Liberado de aduana,vehicle_state,ok,-,-,-,allowed_roles={owner;admin} is_active=false is_initial=false
+state_catalog,-,Pago completo,vehicle_state,ok,-,-,-,allowed_roles={owner;admin} is_active=true is_initial=false
+state_catalog,-,Pago parcial,vehicle_state,ok,-,-,-,allowed_roles={owner;admin} is_active=true is_initial=false
+state_catalog,-,Pendiente de resultado,vehicle_state,ok,-,-,-,allowed_roles={owner;admin} is_active=true is_initial=false
+state_catalog,-,Reservado,vehicle_state,ok,-,-,-,allowed_roles={owner;admin;advisor} is_active=true is_initial=false
+state_catalog,-,RUAT en trámite,vehicle_state,ok,-,-,-,allowed_roles={} is_active=true is_initial=false
+state_catalog,-,Subasta ganada,vehicle_state,ok,-,-,-,allowed_roles={owner;admin} is_active=true is_initial=false
+state_catalog,-,Subasta perdida,vehicle_state,ok,-,-,-,allowed_roles={owner;admin} is_active=true is_initial=false
+state_catalog,-,Alistamiento / preparación final -> Cancelado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Alistamiento / preparación final -> En patio,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Arribado a puerto Chile -> En chapería (Chile),vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Chapería finalizada / control de calidad -> En tránsito terrestre a Bolivia,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Embarcado (naviera) -> Arribado a puerto Chile,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En aduana -> Cancelado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En aduana -> Liberado de aduana,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En chapería (Chile) -> Chapería finalizada / control de calidad,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En nacionalización (aduana Bolivia) -> RUAT en trámite,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En patio -> Alistamiento / preparación final,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En patio -> Cancelado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En patio -> Pago parcial,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En patio -> Reservado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin;advisor}
+state_catalog,-,En patio/warehouse USA -> Embarcado (naviera),vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En proceso de entrega -> Cancelado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En proceso de entrega -> Entregado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner}
+state_catalog,-,En proceso de entrega -> Pago completo,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En subasta -> Cancelado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En subasta -> Pendiente de resultado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En subasta -> Subasta ganada,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En subasta -> Subasta perdida,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En tránsito -> Cancelado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En tránsito -> En aduana,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,En tránsito terrestre a Bolivia -> En nacionalización (aduana Bolivia),vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Grúa a patio USA -> En patio/warehouse USA,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Liberado de aduana -> Alistamiento / preparación final,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Liberado de aduana -> Cancelado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Liberado de aduana -> En patio,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Pago completo -> Cancelado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Pago completo -> En proceso de entrega,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Pago parcial -> Cancelado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Pago parcial -> Pago completo,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Pago parcial -> Reservado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Pendiente de resultado -> Cancelado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Pendiente de resultado -> Subasta ganada,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Pendiente de resultado -> Subasta perdida,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Reservado -> Cancelado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Reservado -> En patio,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin;advisor}
+state_catalog,-,Reservado -> Pago completo,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Reservado -> Pago parcial,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,RUAT en trámite -> En patio,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Subasta ganada -> Cancelado,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Subasta ganada -> En aduana,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Subasta ganada -> En tránsito,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,Subasta ganada -> Grúa a patio USA,vehicle_state_transition,ok,-,-,-,allowed_roles={owner;admin}
+state_catalog,-,vehicle_state_allowed_roles,count,ok,0,-,-,-
+state_catalog,-,vehicle_state_transition_allowed_roles,count,ok,0,-,-,-
 state_transition,owner,Alistamiento / preparación final -> Cancelado,change_vehicle_state,allowed,role_gate_reached,-,-,allowed_roles={owner;admin} inherits_from_state=false
 state_transition,owner,Alistamiento / preparación final -> En patio,change_vehicle_state,allowed,role_gate_reached,-,-,allowed_roles={owner;admin} inherits_from_state=false
 state_transition,owner,Arribado a puerto Chile -> En chapería (Chile),change_vehicle_state,allowed_missing_docs,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
@@ -2881,6 +2994,8 @@ coverage,-,public.china_commission_rates,partial,empty_table,0,0,-,sin filas: up
 coverage,-,public.lead_strikethroughs,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.share_templates,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.storage_gc_queue,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
+coverage,-,public.vehicle_state_allowed_roles,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
+coverage,-,public.vehicle_state_transition_allowed_roles,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.visited_items,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.web_articles,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.web_contact_requests,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
@@ -2964,8 +3079,10 @@ residue,-,public.vehicle_interests,rowcount_after_probes,ok,29,-,-,-
 residue,-,public.vehicle_leads,rowcount_after_probes,ok,24,-,-,-
 residue,-,public.vehicle_payments,rowcount_after_probes,ok,92,-,-,-
 residue,-,public.vehicle_reservations,rowcount_after_probes,ok,6,-,-,-
+residue,-,public.vehicle_state_allowed_roles,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.vehicle_state_history,rowcount_after_probes,ok,478,-,-,-
 residue,-,public.vehicle_state_requirements,rowcount_after_probes,ok,15,-,-,-
+residue,-,public.vehicle_state_transition_allowed_roles,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.vehicle_state_transitions,rowcount_after_probes,ok,45,-,-,-
 residue,-,public.vehicle_states,rowcount_after_probes,ok,24,-,-,-
 residue,-,public.vehicle_transport,rowcount_after_probes,ok,27,-,-,-

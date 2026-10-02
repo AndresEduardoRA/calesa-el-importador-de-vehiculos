@@ -7,6 +7,8 @@ import type { TrashBulkCandidatesProbeSnapshot } from './trash-bulk-candidates-p
 import type { TrashChildrenProbeSnapshot } from './trash-children-probe'
 import type { TrashProbeSnapshot } from './trash-probe'
 import type { TrashPurgeProbeSnapshot } from './trash-purge-probe'
+import type { StateTransitionMatrixProbeSnapshot } from './state-transition-matrix-probe'
+import type { VehicleTransitionRolesProbeSnapshot } from './vehicle-transition-roles-probe'
 
 /**
  * El lector de `sql-parity` — la fuente única de los tests que fijan un
@@ -178,6 +180,10 @@ export interface SchemaSnapshot {
   trashPurgeProbe: TrashPurgeProbeSnapshot
   /** Candidatos de borrado por lotes (etapa 8): el resultado de su sonda. */
   trashBulkCandidatesProbe: TrashBulkCandidatesProbeSnapshot
+  /** A7: la matriz (transición × actor) de change_vehicle_state, con mensaje. */
+  stateTransitionMatrixProbe: StateTransitionMatrixProbeSnapshot
+  /** A7: los roles adicionales en el flujo de vehículos, por comportamiento. */
+  vehicleTransitionRolesProbe: VehicleTransitionRolesProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
   storageColumns: string[]
   /** Por bucket de `MANIFEST_STORAGE_BUCKETS`, sus formatos/tope admitidos. */
@@ -369,6 +375,16 @@ export function trashPurgeProbe(): TrashPurgeProbeSnapshot {
 /** Candidatos de borrado por lotes (etapa 8): el resultado de su sonda. */
 export function trashBulkCandidatesProbe(): TrashBulkCandidatesProbeSnapshot {
   return loadSnapshot().trashBulkCandidatesProbe
+}
+
+/** A7: la matriz (transición × actor) de `change_vehicle_state()`. */
+export function stateTransitionMatrixProbe(): StateTransitionMatrixProbeSnapshot {
+  return loadSnapshot().stateTransitionMatrixProbe
+}
+
+/** A7: los roles adicionales en el flujo de vehículos, por comportamiento. */
+export function vehicleTransitionRolesProbe(): VehicleTransitionRolesProbeSnapshot {
+  return loadSnapshot().vehicleTransitionRolesProbe
 }
 
 /**

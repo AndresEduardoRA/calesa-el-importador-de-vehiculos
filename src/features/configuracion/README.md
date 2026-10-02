@@ -320,6 +320,24 @@ mostrar la etiqueta de un dato faltante (p. ej. «Naviera») sin ir a la base �
 agregar una clave sigue siendo código (una rama en `_vehicle_field_is_set()`,
 una fila acá, una migración), nunca una fila de datos.
 
+**Roles adicionales por fase y por transición — base lista, pantalla
+pendiente (A7 / A7b de `docs/repuestos-y-flujos.md` §4.2).** Desde
+`20261002110000` existen las dos tablas puente de la Fase 6 del RBAC
+(`vehicle_state_allowed_roles`, `vehicle_state_transition_allowed_roles`;
+sólo roles no-sistema, por trigger) y sus dos RPC de escritura:
+`set_vehicle_state_allowed_roles(fase, roles)` y
+`set_vehicle_transition_roles(transición, allowed_roles | null, roles)` —
+gate `logistics.state_config.write` + dominancia sobre cada rol que se
+agrega o se quita, `42501` con las claves que faltan. Las tablas son de
+lectura abierta y **no tienen política de escritura**: la RPC es la única
+puerta, a propósito (ver DECISIONES, A7). Precedencia: si la transición tiene
+lista propia mandan sus filas; si no, las de la fase. El inspector que las
+edita es A7b; mientras tanto la casilla «Los asesores también pueden» sigue
+igual. El historial muestra `transition_updated` (valor de `log_action`
+nuevo, `20261002100000`) y `state_updated` con `extra_roles`
+(«Roles adicionales»); `flow-history.tsx` pinta las listas separadas por
+coma.
+
 **`/configuracion/roles`** hace lo suyo con `getEffectivePermissions()`
 (`rbac.role.read`), llama `getRolesAdminData()` y baja las cuatro actions de
 `actions/role-actions.ts` por props a `RolesAdmin`. Cada action llama a su

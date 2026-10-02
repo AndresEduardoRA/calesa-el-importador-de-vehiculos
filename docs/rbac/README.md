@@ -258,6 +258,7 @@ el baseline que no esté explicado en esta tabla es una regresión.**
 | 2026-09-18 | [`20260918130000`](../../supabase/migrations/20260918130000_papelera_lectores_hijos.sql) (papelera, etapa 3b) + deriva acumulada desde el 2026-08-06                       |   2361 | **3b: 1 fila modificada** (`policies_public` 238 → 248). **Deriva vieja**: 1080 nuevas, 1240 modificadas, 40 eliminadas. Detalle abajo. |
 | 2026-10-01 | [`20261001130000`](../../supabase/migrations/20261001130000_vehicle_transport.sql) (A3 de `docs/repuestos-y-flujos.md`)                                                    |     21 | **Tabla + permiso nuevos.** 21 líneas nuevas, 0 modificadas, 0 eliminadas. Detalle abajo.                                               |
 | 2026-10-01 | [`20261001140000`](../../supabase/migrations/20261001140000_vehicle_transport_contact_rpcs.sql) (A4 de `docs/repuestos-y-flujos.md`)                                       |      7 | **Dos RPC nuevas.** 7 líneas nuevas, 0 modificadas, 0 eliminadas. Detalle abajo.                                                        |
+| 2026-10-02 | [`20261002110000`](../../supabase/migrations/20261002110000_vehicle_state_role_grants.sql) (A7 de `docs/repuestos-y-flujos.md`) + sección `state_catalog` del smoke        |    120 | **Tablas puente + 2 RPC; `state_transition` idéntica.** 117 líneas nuevas, 3 modificadas, 0 eliminadas. Detalle abajo.                  |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -2788,6 +2789,40 @@ idéntico — no hay policy ni tabla de por medio):
 Verificado con `bash scripts/rbac-smoke.sh` (sin `--check`, para ver el
 stdout completo): `FAIL=0 · ROLE_GATE MISMATCH=0`, las 6 líneas de `assert`
 en `PASS`. `pnpm test`, `pnpm build` y `git status` limpios.
+
+### 2026-10-02 · `20261002110000` — roles adicionales en el flujo de vehículos (A7 de `docs/repuestos-y-flujos.md`)
+
+**117 líneas nuevas, 3 modificadas, 0 eliminadas. La sección
+`state_transition` (ASSERT 4) no cambió ni una línea**, y es la prueba que
+pide §11.4 para todo el bloque A: el cambio a `change_vehicle_state()` es
+aditivo. Con las dos tablas puente vacías —producción, sin backfill— la rama
+nueva nunca concede nada, y los actores del smoke sólo tienen su rol de
+sistema. Lo fija además, con el **mensaje completo** y el SQLSTATE de cada
+caso (el CSV sólo guarda la categoría), `src/features/vehiculos/lib/
+vehicle-transition-roles.sql-parity.test.ts` contra una foto tomada antes de
+la migración (`test/sql-parity/state-transition-matrix.pre-a7.json`).
+
+Se regeneró en dos tiempos, los dos medidos con `--check` antes de escribir:
+primero sólo la sección `state_catalog` nueva contra la base de `2ccefdf9`
+(69 líneas nuevas, nada más), después la migración.
+
+| Línea                                                                  | Antes → después           | Por qué                                                                                                                                                                                                                                                                         |
+| ---------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `state_catalog,*`                                                      | — → 71 filas              | Sección nueva, sin sondas: las 24 fases (`allowed_roles`, `is_active`, `is_initial`), las 45 transiciones (lista propia o `null`) y el conteo de cada tabla puente (0 y 0). Es el catálogo con el que `state-targets.baseline.test.ts` compara el espejo de TS contra ASSERT 4. |
+| `meta,policies_public`                                                 | 253 → 255                 | Las dos políticas `…: leer` de las tablas puente. No tienen política de escritura, a propósito (ver DECISIONES, A7).                                                                                                                                                            |
+| `meta,rls_tables_public` / `rls_tables_swept`                          | 92 → 94 / 94 → 96         | Las dos tablas nuevas.                                                                                                                                                                                                                                                          |
+| `rls_sweep,*,public.vehicle_state_allowed_roles,*`                     | — → 20 filas              | Los 4 autenticados leen (`ok`, 0 filas); escribir es `no_grant` para todos (sólo tienen `SELECT`: la única puerta son las RPC con dominancia); anon sin nada.                                                                                                                   |
+| `rls_sweep,*,public.vehicle_state_transition_allowed_roles,*`          | — → 20 filas              | Ídem.                                                                                                                                                                                                                                                                           |
+| `coverage,-,public.vehicle_state*_allowed_roles`                       | — → 2 filas `empty_table` | Sin filas, update/delete devuelven 0 y no distinguen denegado de vacío — es el `no_grant` de arriba el que mide el cierre.                                                                                                                                                      |
+| `residue,-,public.vehicle_state*_allowed_roles`                        | — → 2 filas en 0          | Sin backfill.                                                                                                                                                                                                                                                                   |
+| `anon_rpc,anon,set_vehicle_state_allowed_roles` / `…_transition_roles` | — → `no_grant`            | El `REVOKE … FROM anon` explícito de la migración, medido (mismo motivo que las de A4).                                                                                                                                                                                         |
+
+`baseline-policies.sql`: las dos tablas en la lista de `ENABLE ROW LEVEL
+SECURITY` y sus dos políticas `FOR SELECT TO authenticated USING (true)`.
+`rbac_delete_role` cambió de cuerpo (precuenta de concesiones), pero ninguna
+sonda del smoke borra un rol concedido: el caso vive en la sonda de A7 de
+`test/sql-parity`. Stdout de `bash scripts/rbac-smoke.sh`: `FAIL=0 · ROLE_GATE
+MISMATCH=0`.
 
 ## Asserts que hoy fallan (y por qué siguen ahí)
 

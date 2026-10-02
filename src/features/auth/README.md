@@ -18,12 +18,13 @@ auth/
 ├── lib/
 │   ├── auth.ts                   # getCurrentProfile, requireProfile, requireRole
 │   ├── permissions.ts            # getEffectivePermissions — LA puerta de permisos
-│   └── roles.ts                  # getRoleContext, getDisplayRole
+│   ├── roles.ts                  # getRoleContext, getDisplayRole
+│   └── role-subjects.ts          # getRoleSubjects — «qué roles tengo», real + perspectiva
 └── components/
     └── panel-form.tsx            # AdvisorLoginForm: único formulario de login
 ```
 
-> Los tres archivos de `lib/` hacen I/O, a contramano de la convención general
+> Los cuatro archivos de `lib/` hacen I/O, a contramano de la convención general
 > (`lib/` = helpers puros). Es deliberado y precede a esta fase: esta feature
 > **es** su propia capa de lectura, no tiene dominio que separar en `queries/`,
 > y partirla en dos carpetas por un archivo de cada lado sería peor.
@@ -110,6 +111,24 @@ saber qué roles se pueden editar, otorgar y quitar: es la regla de dominancia
 de §4.5 calculada en SQL para todo el catálogo de una vez, la misma que
 aplican las seis RPC. `rbac_role_is_dominated_by_me(uuid)` responde lo mismo
 para un rol puntual; en una lista serían N llamadas para el mismo dato.
+
+### «Qué roles tengo» para reglas por rol (`getRoleSubjects`)
+
+Casi todo se decide por **clave** (`getEffectivePermissions()`). La excepción
+es el gate de `change_vehicle_state()`, que decide por **rol**: el enum
+`allowed_roles`, la exención de owner/admin y, desde A7
+(`docs/repuestos-y-flujos.md` §4.2), los roles aditivos concedidos en una fase
+o transición. Su espejo (`vehiculos/lib/state-targets.ts`) necesita entonces
+los roles de la persona, no una clave.
+
+`getRoleSubjects()` (`lib/role-subjects.ts`) sale de la misma fuente que
+`getEffectivePermissions()` —`getPerspective()` + `my_role_context()`— y
+devuelve dos sujetos: `real` (rol base real + todos los roles asignados) y
+`perspective` (como una persona que sólo tuviera el rol simulado; `null` sin
+simular). Quien los consume los **intersecta**: la perspectiva sólo puede
+esconder, nunca mostrar algo que el servidor le rechazaría a quien mira — el
+mismo invariante que `my_effective_permissions()` garantiza para las claves.
+Vive en su propio archivo porque `perspective.ts` ya importa `roles.ts`.
 
 ### Convención de nombres de los tipos de RBAC
 

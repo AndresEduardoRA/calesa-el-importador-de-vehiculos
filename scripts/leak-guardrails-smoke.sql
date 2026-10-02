@@ -1583,3 +1583,59 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F7 · Las concesiones del flujo de vehículos (A7) no tienen puerta lateral ═══
+-- 20261002110000 (docs/repuestos-y-flujos.md §4.2): las dos tablas puente
+-- deciden QUIÉN mueve vehículos por una fase o una transición. Su única
+-- puerta de escritura son set_vehicle_state_allowed_roles() y
+-- set_vehicle_transition_roles(), que exigen la clave y la regla de
+-- dominancia. Una fuga acá no expone datos: ESCALA. Tres cosas:
+--   1. anon no tiene EXECUTE sobre las dos RPC ni sobre el trigger (el REVOKE
+--      … FROM PUBLIC no alcanza contra pg_default_acl, mismo motivo que F6);
+--   2. anon no tiene NINGÚN privilegio sobre las dos tablas;
+--   3. authenticated sólo puede LEERLAS: un INSERT directo por PostgREST
+--      saltearía la dominancia (por eso no hay política de escritura).
+do $$
+declare
+  v_bad text;
+begin
+  reset role;
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and p.proname in ('set_vehicle_state_allowed_roles', 'set_vehicle_transition_roles',
+                       'enforce_vehicle_state_role_grant_not_system')
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F7|anon no tiene EXECUTE sobre las RPC de concesión del flujo ni sobre su trigger';
+  else
+    raise notice 'LEAK|FAIL|F7|anon tiene EXECUTE sobre: %', v_bad;
+  end if;
+
+  select string_agg(t.tbl || ':' || t.priv, ', ' order by t.tbl, t.priv) into v_bad
+    from unnest(array['public.vehicle_state_allowed_roles',
+                      'public.vehicle_state_transition_allowed_roles']) as t0(tbl)
+   cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) as p0(priv)
+   cross join lateral (select t0.tbl, p0.priv) t
+   where has_table_privilege('anon', t.tbl, t.priv);
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F7|anon no tiene ningún privilegio sobre las dos tablas puente del flujo';
+  else
+    raise notice 'LEAK|FAIL|F7|anon tiene privilegios sobre las tablas puente: %', v_bad;
+  end if;
+
+  select string_agg(t.tbl || ':' || t.priv, ', ' order by t.tbl, t.priv) into v_bad
+    from unnest(array['public.vehicle_state_allowed_roles',
+                      'public.vehicle_state_transition_allowed_roles']) as t0(tbl)
+   cross join unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) as p0(priv)
+   cross join lateral (select t0.tbl, p0.priv) t
+   where has_table_privilege('authenticated', t.tbl, t.priv);
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F7|authenticated no puede escribir las tablas puente por fuera de las RPC (sin GRANT de escritura)';
+  else
+    raise notice 'LEAK|FAIL|F7|authenticated puede escribir directo: %', v_bad;
+  end if;
+end;
+$$;
+
+reset role;

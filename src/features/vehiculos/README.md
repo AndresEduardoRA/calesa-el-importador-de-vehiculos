@@ -33,6 +33,7 @@ vehiculos/
 │   ├── vehicle-follow-ups.client.ts #   fetchVehicleFollowUps (paginado + búsqueda, vía browser) — tab "Seguimientos" del drawer
 │   ├── vehicle-logistics.ts         #   getVehicleLogisticsData (documentos+gastos+catálogos+requisitos) — tab "Logística"
 │   ├── vehicle-margin.ts            #   getVehicleMargin (get_vehicle_margin(), gateado por canReadMargin) — bloque "Margen real"
+│   ├── state-role-grants.ts         #   getStateRoleGrants (las dos tablas puente de A7, con roles.key) — para resolveStateTargets
 │   ├── vehicle-documents.client.ts  #   upload/setStatus/deleteVehicleDocument (Storage bucket vehicle-files, vía browser)
 │   └── vehicle-logistics-summary.client.ts  # fetchVehicleLogisticsSummary (timeline + conteo) — tab "Logística" del drawer
 ├── hooks/
@@ -45,6 +46,7 @@ vehiculos/
 │   ├── auction-options.ts           #   SALE_STATUS_OPTIONS / SALE_FLAG_OPTIONS (formulario + panel de filtros)
 │   ├── vehicles-filters.ts          #   esquema del panel de filtros del listado + parseVehicleFilters
 │   ├── vehicle-form-defaults.ts     #   vehicleToFormDefaults (Vehicle → VehicleFormDefaults, para el editDefaults del modal de edición)
+│   ├── state-targets.ts             #   resolveStateTargets/passesRoleGate: espejo del gate de rol de change_vehicle_state (A7)
 └── components/
     ├── vehicle-form/                # image-gallery, form-field, auction-card, advanced-section, inline-error, inline-warning, types — subcomponentes sueltos consumidos directamente por el ScrapedVehicleModal de cotizaciones, no por un formulario propio de vehiculos
     ├── vehicle-detail/              # 12 componentes + index.ts (add-payment, lead-linker, payments-panel, reservations, interests, add/edit follow-up, delete, documents-panel, expenses-panel, expense-form-modal, margin-card)
@@ -243,6 +245,23 @@ esos destinos con candado + tooltip — mismo patrón `disabledReason` de `XCell
 en `cotizaciones`. El rechazo de `change_vehicle_state()` sigue siendo la
 fuente de verdad si de todos modos se intenta.
 
+**Qué destinos se ofrecen** (`lib/state-targets.ts`, `resolveStateTargets`):
+desde A7 (`docs/repuestos-y-flujos.md` §4.2) es el gate de rol REAL de
+`change_vehicle_state()`, línea por línea — owner/admin siempre; si no, el rol
+base en `coalesce(transición.allowed_roles, fase.allowed_roles)` (`'{}'` es
+«nadie más», no «cualquiera»); si no, un rol aditivo concedido donde manda la
+regla (en la transición si tiene lista propia, si no en la fase destino;
+`queries/state-role-grants.ts` lee las dos tablas puente). Los roles salen de
+`getRoleSubjects()` (`auth`): los reales y, si se simula, la perspectiva,
+intersectados — la perspectiva sólo esconde. Antes miraba sólo
+`vehicle_states.allowed_roles` del destino: a un asesor le ofrecía 13
+destinos del seed que el RPC le rechazaba, y al admin le escondía «En proceso
+de entrega → Entregado», que el RPC le acepta. `lib/state-targets.baseline.
+test.ts` lo fija contra la matriz que mide `rbac-smoke` (secciones
+`state_catalog` + `state_transition` de `docs/rbac/baseline.csv`), y
+`e2e/roles-adicionales.spec.ts` lo verifica en vivo desde `/vehiculos/usa/[id]`
+como asesor con un rol concedido.
+
 Desde A5a (`docs/repuestos-y-flujos.md` §2, §12) `vehicle_state_requirements`
 admite filas `kind = 'field'` (un dato cargado) además de las `kind =
 'document'` de siempre, con `document_type_id` ahora nullable.
@@ -350,7 +369,9 @@ normal) — sin eso, ambos casos se ven idénticos.
   cuatro genéricos, compartidos con `leads` — `ListSearch`/`SimplePagination`
   son las versiones sin URL de `FilterBar`/`PaginationBar`, para listas
   paginadas con estado local dentro de un drawer/tab).
-- **`@/features/auth`** (`requireProfile`), **`@/lib`** (supabase, dates, utils).
+- **`@/features/auth`** (`requireProfile`; `getRoleSubjects` y su tipo
+  `RoleSubjects` para `resolveStateTargets`), **`@/lib`** (supabase, dates,
+  utils).
 - Consumida por **`catalogo`** y **`cotizaciones`**: `lib/trash`,
   `actions/trash-actions` y `components/trash/*` (§Papelera abajo) — es
   composición de UI (el mismo botón «Eliminar» en los tres orígenes), no una

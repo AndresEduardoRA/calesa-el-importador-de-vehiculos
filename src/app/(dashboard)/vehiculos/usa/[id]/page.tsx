@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
+import { getRoleSubjects } from '@/features/auth/lib/role-subjects'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
 import { BackLink } from '@/components/ui/back-link'
@@ -79,11 +80,14 @@ export default async function VehicleDetailPage({
   const sp = await searchParams
   const returnTo = sanitizeReturnTo(sp[RETURN_TO_PARAM])
   const profile = await requireProfile()
-  const { role } = await getPerspective()
+  const [{ role }, roleSubjects] = await Promise.all([
+    getPerspective(),
+    getRoleSubjects(),
+  ])
   const isOwner = role === 'owner'
   const isAdminOrOwner = role === 'admin' || role === 'owner'
 
-  const data = await getVehicleDetailData(id, role)
+  const data = await getVehicleDetailData(id, role, roleSubjects)
   if (!data) {
     notFound()
   }

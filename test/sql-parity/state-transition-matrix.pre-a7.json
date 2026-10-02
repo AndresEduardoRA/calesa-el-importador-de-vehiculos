@@ -1,0 +1,742 @@
+{
+  "$comment": "Foto CONGELADA de change_vehicle_state() ANTES de A7 (docs/repuestos-y-flujos.md §4.2): la matriz (transición × actor) con mensaje completo y SQLSTATE, sacada con test/sql-parity/state-transition-matrix-probe.ts de la base local en 2ccefdf9 tras supabase db reset. NO se regenera: es la referencia contra la que vehicle-transition-roles.sql-parity.test.ts compara la matriz de hoy con las tablas puente vacías. Si una migración posterior cambia la matriz a propósito, esa decisión reemplaza este archivo y lo anota en docs/DECISIONES.md.",
+  "bridgeRows": null,
+  "matrix": {
+    "admin|(inicial) -> En subasta": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Alistamiento / preparación final -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Alistamiento / preparación final -> En patio": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Arribado a puerto Chile -> En chapería (Chile)": {
+      "message": "Faltan documentos obligatorios para \"En chapería (Chile)\": Evidencia fotográfica pre-reparación",
+      "sqlstate": "P0001"
+    },
+    "admin|Chapería finalizada / control de calidad -> En tránsito terrestre a Bolivia": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Embarcado (naviera) -> Arribado a puerto Chile": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En aduana -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En aduana -> Liberado de aduana": {
+      "message": "El estado \"Liberado de aduana\" está inactivo y ya no puede usarse como destino",
+      "sqlstate": "P0001"
+    },
+    "admin|En chapería (Chile) -> Chapería finalizada / control de calidad": {
+      "message": "Faltan documentos obligatorios para \"Chapería finalizada / control de calidad\": Evidencia fotográfica post-reparación",
+      "sqlstate": "P0001"
+    },
+    "admin|En nacionalización (aduana Bolivia) -> RUAT en trámite": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En patio -> Alistamiento / preparación final": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En patio -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En patio -> Pago parcial": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En patio -> Reservado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En patio/warehouse USA -> Embarcado (naviera)": {
+      "message": "Faltan documentos obligatorios para \"Embarcado (naviera)\": Bill of Lading",
+      "sqlstate": "P0001"
+    },
+    "admin|En proceso de entrega -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En proceso de entrega -> Entregado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En proceso de entrega -> Pago completo": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En subasta -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En subasta -> Pendiente de resultado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En subasta -> Subasta ganada": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En subasta -> Subasta perdida": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En tránsito -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|En tránsito -> En aduana": {
+      "message": "El estado \"En aduana\" está inactivo y ya no puede usarse como destino",
+      "sqlstate": "P0001"
+    },
+    "admin|En tránsito terrestre a Bolivia -> En nacionalización (aduana Bolivia)": {
+      "message": "Faltan documentos obligatorios para \"En nacionalización (aduana Bolivia)\": DUI, MIC/DTA",
+      "sqlstate": "P0001"
+    },
+    "admin|Grúa a patio USA -> En patio/warehouse USA": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Liberado de aduana -> Alistamiento / preparación final": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Liberado de aduana -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Liberado de aduana -> En patio": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Pago completo -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Pago completo -> En proceso de entrega": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Pago parcial -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Pago parcial -> Pago completo": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Pago parcial -> Reservado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Pendiente de resultado -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Pendiente de resultado -> Subasta ganada": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Pendiente de resultado -> Subasta perdida": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|RUAT en trámite -> En patio": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Reservado -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Reservado -> En patio": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Reservado -> Pago completo": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Reservado -> Pago parcial": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Subasta ganada -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "admin|Subasta ganada -> En aduana": {
+      "message": "El estado \"En aduana\" está inactivo y ya no puede usarse como destino",
+      "sqlstate": "P0001"
+    },
+    "admin|Subasta ganada -> En tránsito": {
+      "message": "El estado \"En tránsito\" está inactivo y ya no puede usarse como destino",
+      "sqlstate": "P0001"
+    },
+    "admin|Subasta ganada -> Grúa a patio USA": {
+      "message": null,
+      "sqlstate": null
+    },
+    "advisor_blocked|(inicial) -> En subasta": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Alistamiento / preparación final -> Cancelado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Alistamiento / preparación final -> En patio": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Arribado a puerto Chile -> En chapería (Chile)": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Chapería finalizada / control de calidad -> En tránsito terrestre a Bolivia": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Embarcado (naviera) -> Arribado a puerto Chile": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En aduana -> Cancelado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En aduana -> Liberado de aduana": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En chapería (Chile) -> Chapería finalizada / control de calidad": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En nacionalización (aduana Bolivia) -> RUAT en trámite": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En patio -> Alistamiento / preparación final": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En patio -> Cancelado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En patio -> Pago parcial": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En patio -> Reservado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En patio/warehouse USA -> Embarcado (naviera)": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En proceso de entrega -> Cancelado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En proceso de entrega -> Entregado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En proceso de entrega -> Pago completo": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En subasta -> Cancelado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En subasta -> Pendiente de resultado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En subasta -> Subasta ganada": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En subasta -> Subasta perdida": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En tránsito -> Cancelado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En tránsito -> En aduana": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|En tránsito terrestre a Bolivia -> En nacionalización (aduana Bolivia)": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Grúa a patio USA -> En patio/warehouse USA": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Liberado de aduana -> Alistamiento / preparación final": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Liberado de aduana -> Cancelado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Liberado de aduana -> En patio": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Pago completo -> Cancelado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Pago completo -> En proceso de entrega": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Pago parcial -> Cancelado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Pago parcial -> Pago completo": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Pago parcial -> Reservado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Pendiente de resultado -> Cancelado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Pendiente de resultado -> Subasta ganada": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Pendiente de resultado -> Subasta perdida": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|RUAT en trámite -> En patio": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Reservado -> Cancelado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Reservado -> En patio": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Reservado -> Pago completo": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Reservado -> Pago parcial": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Subasta ganada -> Cancelado": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Subasta ganada -> En aduana": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Subasta ganada -> En tránsito": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor_blocked|Subasta ganada -> Grúa a patio USA": {
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "advisor|(inicial) -> En subasta": {
+      "message": null,
+      "sqlstate": null
+    },
+    "advisor|Alistamiento / preparación final -> Cancelado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Alistamiento / preparación final -> En patio": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Arribado a puerto Chile -> En chapería (Chile)": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Chapería finalizada / control de calidad -> En tránsito terrestre a Bolivia": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Embarcado (naviera) -> Arribado a puerto Chile": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En aduana -> Cancelado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En aduana -> Liberado de aduana": {
+      "message": "El estado \"Liberado de aduana\" está inactivo y ya no puede usarse como destino",
+      "sqlstate": "P0001"
+    },
+    "advisor|En chapería (Chile) -> Chapería finalizada / control de calidad": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En nacionalización (aduana Bolivia) -> RUAT en trámite": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En patio -> Alistamiento / preparación final": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En patio -> Cancelado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En patio -> Pago parcial": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En patio -> Reservado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "advisor|En patio/warehouse USA -> Embarcado (naviera)": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En proceso de entrega -> Cancelado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En proceso de entrega -> Entregado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En proceso de entrega -> Pago completo": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En subasta -> Cancelado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En subasta -> Pendiente de resultado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En subasta -> Subasta ganada": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En subasta -> Subasta perdida": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En tránsito -> Cancelado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|En tránsito -> En aduana": {
+      "message": "El estado \"En aduana\" está inactivo y ya no puede usarse como destino",
+      "sqlstate": "P0001"
+    },
+    "advisor|En tránsito terrestre a Bolivia -> En nacionalización (aduana Bolivia)": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Grúa a patio USA -> En patio/warehouse USA": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Liberado de aduana -> Alistamiento / preparación final": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Liberado de aduana -> Cancelado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Liberado de aduana -> En patio": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Pago completo -> Cancelado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Pago completo -> En proceso de entrega": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Pago parcial -> Cancelado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Pago parcial -> Pago completo": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Pago parcial -> Reservado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Pendiente de resultado -> Cancelado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Pendiente de resultado -> Subasta ganada": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Pendiente de resultado -> Subasta perdida": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|RUAT en trámite -> En patio": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Reservado -> Cancelado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Reservado -> En patio": {
+      "message": null,
+      "sqlstate": null
+    },
+    "advisor|Reservado -> Pago completo": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Reservado -> Pago parcial": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Subasta ganada -> Cancelado": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "advisor|Subasta ganada -> En aduana": {
+      "message": "El estado \"En aduana\" está inactivo y ya no puede usarse como destino",
+      "sqlstate": "P0001"
+    },
+    "advisor|Subasta ganada -> En tránsito": {
+      "message": "El estado \"En tránsito\" está inactivo y ya no puede usarse como destino",
+      "sqlstate": "P0001"
+    },
+    "advisor|Subasta ganada -> Grúa a patio USA": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "owner|(inicial) -> En subasta": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Alistamiento / preparación final -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Alistamiento / preparación final -> En patio": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Arribado a puerto Chile -> En chapería (Chile)": {
+      "message": "Faltan documentos obligatorios para \"En chapería (Chile)\": Evidencia fotográfica pre-reparación",
+      "sqlstate": "P0001"
+    },
+    "owner|Chapería finalizada / control de calidad -> En tránsito terrestre a Bolivia": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Embarcado (naviera) -> Arribado a puerto Chile": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En aduana -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En aduana -> Liberado de aduana": {
+      "message": "El estado \"Liberado de aduana\" está inactivo y ya no puede usarse como destino",
+      "sqlstate": "P0001"
+    },
+    "owner|En chapería (Chile) -> Chapería finalizada / control de calidad": {
+      "message": "Faltan documentos obligatorios para \"Chapería finalizada / control de calidad\": Evidencia fotográfica post-reparación",
+      "sqlstate": "P0001"
+    },
+    "owner|En nacionalización (aduana Bolivia) -> RUAT en trámite": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En patio -> Alistamiento / preparación final": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En patio -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En patio -> Pago parcial": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En patio -> Reservado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En patio/warehouse USA -> Embarcado (naviera)": {
+      "message": "Faltan documentos obligatorios para \"Embarcado (naviera)\": Bill of Lading",
+      "sqlstate": "P0001"
+    },
+    "owner|En proceso de entrega -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En proceso de entrega -> Entregado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En proceso de entrega -> Pago completo": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En subasta -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En subasta -> Pendiente de resultado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En subasta -> Subasta ganada": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En subasta -> Subasta perdida": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En tránsito -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|En tránsito -> En aduana": {
+      "message": "El estado \"En aduana\" está inactivo y ya no puede usarse como destino",
+      "sqlstate": "P0001"
+    },
+    "owner|En tránsito terrestre a Bolivia -> En nacionalización (aduana Bolivia)": {
+      "message": "Faltan documentos obligatorios para \"En nacionalización (aduana Bolivia)\": DUI, MIC/DTA",
+      "sqlstate": "P0001"
+    },
+    "owner|Grúa a patio USA -> En patio/warehouse USA": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Liberado de aduana -> Alistamiento / preparación final": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Liberado de aduana -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Liberado de aduana -> En patio": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Pago completo -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Pago completo -> En proceso de entrega": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Pago parcial -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Pago parcial -> Pago completo": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Pago parcial -> Reservado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Pendiente de resultado -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Pendiente de resultado -> Subasta ganada": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Pendiente de resultado -> Subasta perdida": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|RUAT en trámite -> En patio": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Reservado -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Reservado -> En patio": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Reservado -> Pago completo": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Reservado -> Pago parcial": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Subasta ganada -> Cancelado": {
+      "message": null,
+      "sqlstate": null
+    },
+    "owner|Subasta ganada -> En aduana": {
+      "message": "El estado \"En aduana\" está inactivo y ya no puede usarse como destino",
+      "sqlstate": "P0001"
+    },
+    "owner|Subasta ganada -> En tránsito": {
+      "message": "El estado \"En tránsito\" está inactivo y ya no puede usarse como destino",
+      "sqlstate": "P0001"
+    },
+    "owner|Subasta ganada -> Grúa a patio USA": {
+      "message": null,
+      "sqlstate": null
+    }
+  }
+}

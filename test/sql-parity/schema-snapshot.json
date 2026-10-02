@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:61b3db78117d7a8ce530def4991458cab616d6cb641addd479992a5e418278c4",
+  "migrationsDigest": "sha256:e4237733490808f942d16297b7499903d9f000d755892a60fda00233106346e9",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -80,7 +80,9 @@
     "20261001150000_vehicle_state_requirement_kind.sql",
     "20261001160000_vehicle_state_requirement_evaluation.sql",
     "20261001170000_vehicle_field_is_set_security_invoker.sql",
-    "20261001180000_vehicle_state_requirement_ui_rpcs.sql"
+    "20261001180000_vehicle_state_requirement_ui_rpcs.sql",
+    "20261002100000_transition_updated_log_action.sql",
+    "20261002110000_vehicle_state_role_grants.sql"
   ],
   "functions": {
     "_trash_purge_one": {
@@ -138,7 +140,7 @@
       "securityDefiner": false
     },
     "change_vehicle_state": {
-      "src": "\ndeclare\n  v_vehicle       public.vehicles;\n  v_dest          public.vehicle_states;\n  v_transition    public.vehicle_state_transitions;\n  v_allowed_roles user_role[];\n  v_caller_role   user_role := public.get_my_role();\n  v_missing_docs   text;\n  v_missing_fields text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  select * into v_vehicle\n    from public.vehicles where id = p_vehicle_id and deleted_at is null;\n  if not found then raise exception 'Vehículo no encontrado'; end if;\n\n  select * into v_dest from public.vehicle_states where id = p_to_state_id;\n  if not found then raise exception 'Estado destino no encontrado'; end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if v_vehicle.current_state_id is not null then\n    select * into v_transition\n      from public.vehicle_state_transitions\n      where from_state_id = v_vehicle.current_state_id and to_state_id = p_to_state_id;\n    if not found then\n      raise exception 'Transición no permitida entre esos estados';\n    end if;\n    v_allowed_roles := coalesce(v_transition.allowed_roles, v_dest.allowed_roles);\n  else\n    if not v_dest.is_initial then\n      raise exception 'Este estado no puede ser el estado inicial del vehículo';\n    end if;\n    v_allowed_roles := v_dest.allowed_roles;\n  end if;\n\n  -- Owner y admin siempre pueden; advisor debe estar en allowed_roles\n  if v_caller_role not in ('owner', 'admin') then\n    if not (v_caller_role = any(v_allowed_roles)) then\n      raise exception 'Tu rol no tiene permiso para esta transición';\n    end if;\n  end if;\n\n  -- Requisitos bloqueantes del estado destino: documentos (cantidad y\n  -- formato) y datos (A5b, docs/repuestos-y-flujos.md §2.2). Sólo al ENTRAR\n  -- a la fase destino — rechazar un documento o vaciar un dato después no\n  -- hace retroceder a nadie, igual que siempre.\n  --\n  -- doc_reqs cuenta, por requisito, los vehicle_documents aprobados y vivos\n  -- cuyo mime_type matchea `allowed_mime_types` (NULL en la columna O en el\n  -- requisito = cuenta igual — ver DECISIÓN de mime_type NULL en la cabecera\n  -- de esta migración). Para un requisito de la forma de hoy (min_files = 1,\n  -- max_files NULL, allowed_mime_types NULL) el CASE de abajo da siempre ''\n  -- y el WHERE se reduce a «n_matching < 1», exactamente el `not exists` que\n  -- change_vehicle_state usaba antes de A5b — el mensaje para ese caso queda\n  -- byte a byte igual.\n  with doc_reqs as (\n    select req.id, req.min_files, req.max_files, req.allowed_mime_types,\n           dt.name as doc_name,\n           count(vd.id) filter (\n             where vd.status = 'approved' and vd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or vd.mime_type is null\n                    or vd.mime_type = any(req.allowed_mime_types))\n           ) as n_matching\n      from public.vehicle_state_requirements req\n      join public.document_types dt on dt.id = req.document_type_id\n      left join public.vehicle_documents vd\n             on vd.vehicle_id = p_vehicle_id\n            and vd.document_type_id = req.document_type_id\n     where req.state_id = p_to_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n  )\n  select string_agg(\n           doc_name || case\n             -- Prioridad cuando varias faltas aplican a la vez: tope\n             -- excedido primero (es el único caso donde SUBIR más empeora\n             -- las cosas), después formato (la causa más probable de un\n             -- conteo en cero), después cantidad.\n             when max_files is not null and n_matching > max_files\n               then format(' (hay %s, máx. %s)', n_matching, max_files)\n             when allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(allowed_mime_types, '/'))\n             when min_files > 1\n               then format(' (%s de %s)', n_matching, min_files)\n             else ''\n           end,\n           ', ' order by doc_name\n         )\n    into v_missing_docs\n    from doc_reqs\n   where n_matching < min_files or (max_files is not null and n_matching > max_files);\n\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.vehicle_state_requirements req\n    join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._vehicle_field_is_set(p_vehicle_id, req.field_key);\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  update public.vehicles\n    set current_state_id = p_to_state_id, updated_by = auth.uid()\n    where id = p_vehicle_id;\n\n  insert into public.vehicle_state_history\n    (vehicle_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_vehicle_id, v_vehicle.current_state_id, p_to_state_id, auth.uid(), p_note);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'vehicle_state_changed', auth.uid(), 'vehicles', p_vehicle_id,\n    jsonb_build_object('state_id', v_vehicle.current_state_id),\n    jsonb_build_object('state_id', p_to_state_id, 'note', p_note)\n  );\n\n  perform public.notify_vehicle_state_change(p_vehicle_id, v_vehicle.current_state_id, p_to_state_id);\nend;\n",
+      "src": "\ndeclare\n  v_vehicle       public.vehicles;\n  v_dest          public.vehicle_states;\n  v_transition    public.vehicle_state_transitions;\n  v_allowed_roles user_role[];\n  v_caller_role   user_role := public.get_my_role();\n  v_missing_docs   text;\n  v_missing_fields text;\n  v_grants_from_transition boolean := false;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  select * into v_vehicle\n    from public.vehicles where id = p_vehicle_id and deleted_at is null;\n  if not found then raise exception 'Vehículo no encontrado'; end if;\n\n  select * into v_dest from public.vehicle_states where id = p_to_state_id;\n  if not found then raise exception 'Estado destino no encontrado'; end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if v_vehicle.current_state_id is not null then\n    select * into v_transition\n      from public.vehicle_state_transitions\n      where from_state_id = v_vehicle.current_state_id and to_state_id = p_to_state_id;\n    if not found then\n      raise exception 'Transición no permitida entre esos estados';\n    end if;\n    v_allowed_roles := coalesce(v_transition.allowed_roles, v_dest.allowed_roles);\n    v_grants_from_transition := v_transition.allowed_roles is not null;\n  else\n    if not v_dest.is_initial then\n      raise exception 'Este estado no puede ser el estado inicial del vehículo';\n    end if;\n    v_allowed_roles := v_dest.allowed_roles;\n  end if;\n\n  -- Owner y admin siempre pueden; advisor debe estar en allowed_roles.\n  -- A7 (docs/repuestos-y-flujos.md §4.2): o tener un rol adicional concedido\n  -- donde manda la regla — en la transición si tiene lista propia, si no en\n  -- la fase destino (el mismo `coalesce` de arriba, ahora para las tablas\n  -- puente). Los roles son los REALES de auth.uid(): la perspectiva es\n  -- simulación de UI y no llega a la base. Con las dos tablas vacías (así\n  -- nacen en producción) el `exists` es falso y el rechazo es el de siempre.\n  if v_caller_role not in ('owner', 'admin') then\n    if not (v_caller_role = any(v_allowed_roles)) then\n      if not exists (\n        select 1\n          from public.user_roles ur\n         where ur.user_id = auth.uid()\n           and case\n                 when v_grants_from_transition then exists (\n                   select 1 from public.vehicle_state_transition_allowed_roles g\n                    where g.transition_id = v_transition.id and g.role_id = ur.role_id)\n                 else exists (\n                   select 1 from public.vehicle_state_allowed_roles g\n                    where g.state_id = p_to_state_id and g.role_id = ur.role_id)\n               end\n      ) then\n        raise exception 'Tu rol no tiene permiso para esta transición';\n      end if;\n    end if;\n  end if;\n\n  -- Requisitos bloqueantes del estado destino: documentos (cantidad y\n  -- formato) y datos (A5b, docs/repuestos-y-flujos.md §2.2). Sólo al ENTRAR\n  -- a la fase destino — rechazar un documento o vaciar un dato después no\n  -- hace retroceder a nadie, igual que siempre.\n  --\n  -- doc_reqs cuenta, por requisito, los vehicle_documents aprobados y vivos\n  -- cuyo mime_type matchea `allowed_mime_types` (NULL en la columna O en el\n  -- requisito = cuenta igual — ver DECISIÓN de mime_type NULL en la cabecera\n  -- de esta migración). Para un requisito de la forma de hoy (min_files = 1,\n  -- max_files NULL, allowed_mime_types NULL) el CASE de abajo da siempre ''\n  -- y el WHERE se reduce a «n_matching < 1», exactamente el `not exists` que\n  -- change_vehicle_state usaba antes de A5b — el mensaje para ese caso queda\n  -- byte a byte igual.\n  with doc_reqs as (\n    select req.id, req.min_files, req.max_files, req.allowed_mime_types,\n           dt.name as doc_name,\n           count(vd.id) filter (\n             where vd.status = 'approved' and vd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or vd.mime_type is null\n                    or vd.mime_type = any(req.allowed_mime_types))\n           ) as n_matching\n      from public.vehicle_state_requirements req\n      join public.document_types dt on dt.id = req.document_type_id\n      left join public.vehicle_documents vd\n             on vd.vehicle_id = p_vehicle_id\n            and vd.document_type_id = req.document_type_id\n     where req.state_id = p_to_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n  )\n  select string_agg(\n           doc_name || case\n             -- Prioridad cuando varias faltas aplican a la vez: tope\n             -- excedido primero (es el único caso donde SUBIR más empeora\n             -- las cosas), después formato (la causa más probable de un\n             -- conteo en cero), después cantidad.\n             when max_files is not null and n_matching > max_files\n               then format(' (hay %s, máx. %s)', n_matching, max_files)\n             when allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(allowed_mime_types, '/'))\n             when min_files > 1\n               then format(' (%s de %s)', n_matching, min_files)\n             else ''\n           end,\n           ', ' order by doc_name\n         )\n    into v_missing_docs\n    from doc_reqs\n   where n_matching < min_files or (max_files is not null and n_matching > max_files);\n\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.vehicle_state_requirements req\n    join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._vehicle_field_is_set(p_vehicle_id, req.field_key);\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  update public.vehicles\n    set current_state_id = p_to_state_id, updated_by = auth.uid()\n    where id = p_vehicle_id;\n\n  insert into public.vehicle_state_history\n    (vehicle_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_vehicle_id, v_vehicle.current_state_id, p_to_state_id, auth.uid(), p_note);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'vehicle_state_changed', auth.uid(), 'vehicles', p_vehicle_id,\n    jsonb_build_object('state_id', v_vehicle.current_state_id),\n    jsonb_build_object('state_id', p_to_state_id, 'note', p_note)\n  );\n\n  perform public.notify_vehicle_state_change(p_vehicle_id, v_vehicle.current_state_id, p_to_state_id);\nend;\n",
       "args": "p_vehicle_id uuid, p_to_state_id uuid, p_note text",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -196,6 +198,12 @@
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
+    },
+    "enforce_vehicle_state_role_grant_not_system": {
+      "src": "\ndeclare\n  v_role public.roles;\nbegin\n  select * into v_role from public.roles where id = new.role_id;\n  -- Rol inexistente: que lo diga la FK (23503), no este trigger.\n  if found and v_role.is_system then\n    raise exception 'El rol de sistema «%» no se concede como rol adicional: dueño, administrador y asesor se configuran con los roles permitidos de la fase o de la transición.', v_role.name\n      using errcode = '23514',\n            hint = 'Las tablas puente de la Fase 6 del RBAC aceptan por ahora sólo roles no-sistema (docs/repuestos-y-flujos.md §4.2).';\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
     },
     "get_document_type_reference_counts": {
       "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.catalog.write') then\n    raise exception 'No tenés permiso para editar el catálogo de documentos.'\n      using errcode = '42501';\n  end if;\n\n  return query\n    select vd.document_type_id, count(*)::bigint\n      from public.vehicle_documents vd\n     group by vd.document_type_id;\nend;\n",
@@ -281,6 +289,12 @@
       "config": ["search_path=\"\""],
       "securityDefiner": false
     },
+    "rbac_delete_role": {
+      "src": "\ndeclare\n  v_old    record;\n  v_keys   text[];\n  v_users  bigint;\n  v_grants text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  perform public.rbac_assert_permission('rbac.role.write');\n\n  select r.* into v_old from public.roles r where r.\"id\" = \"p_role_id\";\n  if not found then\n    raise exception 'El rol % no existe.', \"p_role_id\";\n  end if;\n\n  if v_old.\"is_system\" then\n    raise exception\n      'El rol de sistema \"%\" no se puede borrar (§4.3): 11 funciones de fan-out de notificaciones nombran su key literalmente y dejarían de notificar en silencio.',\n      v_old.\"key\"\n      using hint = 'Sí se le pueden quitar permisos y cambiar el nombre visible.';\n  end if;\n\n  select coalesce(array_agg(rp.\"permission_key\" order by rp.\"permission_key\"), array[]::text[])\n    into v_keys\n    from public.role_permissions rp where rp.\"role_id\" = \"p_role_id\";\n\n  perform public.rbac_assert_dominates_keys(\n    v_keys, format('borrar el rol \"%s\"', v_old.\"name\"));\n\n  select count(*) into v_users from public.user_roles ur where ur.\"role_id\" = \"p_role_id\";\n  if v_users > 0 then\n    raise exception\n      'El rol \"%\" está asignado a % persona(s): quitáselo a todas antes de borrarlo.',\n      v_old.\"name\", v_users\n      using hint = 'user_roles.role_id es ON DELETE RESTRICT a propósito: borrar un rol asignado dejaría gente sin las capacidades que hoy usa, sin aviso.';\n  end if;\n\n  -- A7 (docs/repuestos-y-flujos.md §4.2): las dos tablas puente del flujo de\n  -- vehículos también son ON DELETE RESTRICT. Se nombra cada fase y\n  -- transición para que el mensaje diga dónde quitarlo.\n  select string_agg(s.lugar, ', ' order by s.lugar)\n    into v_grants\n    from (\n      select vs.\"name\" as lugar\n        from public.vehicle_state_allowed_roles g\n        join public.vehicle_states vs on vs.\"id\" = g.\"state_id\"\n       where g.\"role_id\" = \"p_role_id\"\n      union all\n      select fs.\"name\" || ' → ' || ts.\"name\"\n        from public.vehicle_state_transition_allowed_roles g\n        join public.vehicle_state_transitions t on t.\"id\" = g.\"transition_id\"\n        join public.vehicle_states fs on fs.\"id\" = t.\"from_state_id\"\n        join public.vehicle_states ts on ts.\"id\" = t.\"to_state_id\"\n       where g.\"role_id\" = \"p_role_id\"\n    ) s;\n  if v_grants is not null then\n    raise exception\n      'El rol \"%\" puede mover vehículos en el flujo (%): quitale esas concesiones antes de borrarlo.',\n      v_old.\"name\", v_grants\n      using hint = 'vehicle_state_allowed_roles y vehicle_state_transition_allowed_roles referencian el rol con ON DELETE RESTRICT a propósito: borrarlo le quitaría en silencio a quien lo tiene el poder de avance que hoy usa.';\n  end if;\n\n  -- old_data lleva el rol ENTERO más su lista de permisos: es lo que hace\n  -- reconstruible la operación desde audit_logs (§9.4 ③).\n  insert into public.audit_logs (\"action\", \"actor_id\", \"target_table\", \"target_id\", \"old_data\")\n  values ('role_deleted', auth.uid(), 'roles', \"p_role_id\",\n          jsonb_build_object('key', v_old.\"key\", 'name', v_old.\"name\",\n                             'description', v_old.\"description\", 'color', v_old.\"color\",\n                             'sort_order', v_old.\"sort_order\", 'is_system', v_old.\"is_system\",\n                             'permissions', to_jsonb(v_keys)));\n\n  delete from public.roles r where r.\"id\" = \"p_role_id\";\nend;\n",
+      "args": "p_role_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "reassign_task": {
       "src": "\ndeclare\n  v_me uuid := auth.uid();\n  v_created_by uuid;\n  v_assignee_id uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if p_assignee_id is null then\n    raise exception 'La tarea necesita un responsable.';\n  end if;\n\n  -- Permiso del llamante: mismo alcance que \"tasks: editar\". Sin cambios.\n  select t.created_by, t.assignee_id into v_created_by, v_assignee_id\n    from public.tasks t\n   where t.id = p_task_id\n     and t.deleted_at is null\n     and (\n       t.created_by = v_me\n       or t.assignee_id = v_me\n       or public.can_access_task(t.id)\n     );\n\n  if v_created_by is null then\n    raise exception 'Tarea no encontrada o sin permiso para reasignarla'\n      using errcode = '42501';\n  end if;\n\n  -- Regla de no-concesión. El destino que ya alcanza la tarea por creador o\n  -- por responsable actual pasa sin preguntas, igual que antes: ahí no hay\n  -- nada que conceder.\n  if p_assignee_id <> v_created_by and p_assignee_id <> v_assignee_id then\n\n    if public.is_standalone_task(p_task_id) then\n      -- ── Tarea SUELTA (nacida en la agenda, sin ficha, nunca) ────────────\n      -- Único caso en que reasignar SÍ concede lectura, y está acotado a\n      -- quien escribió el contenido: pasarlo es desclasificación de lo\n      -- propio, no bootstrap. Y no agrega capacidad real -- el creador ya\n      -- puede llegar al mismo estado con delete_task + un INSERT nuevo.\n      if v_me <> v_created_by then\n        raise exception 'Solo quien creó la tarea puede pasarla a otra persona.'\n          using errcode = '42501';\n      end if;\n\n      -- El destino, acotado al padrón real. Sólo corre en esta rama, así que\n      -- el chat no se entera: create_chat_task sigue aceptando a cualquier\n      -- miembro de la conversación, bloqueado incluido, como hasta hoy.\n      if not exists (\n        select 1 from public.profiles p\n         where p.id = p_assignee_id\n           and p.is_active\n           and not p.is_blocked\n      ) then\n        raise exception 'El responsable tiene que ser alguien del equipo, activo y no bloqueado.'\n          using errcode = '42501';\n      end if;\n\n    elsif not exists (\n      -- ── Tarea nacida en el CHAT: la regla de 20260904090000, intacta ────\n      select 1\n        from public.chat_messages m\n        join public.chat_conversation_members cm\n          on cm.conversation_id = m.conversation_id\n         and cm.member_id = p_assignee_id\n       where m.task_id = p_task_id\n         and m.deleted_at is null\n    ) then\n      raise exception 'El responsable tiene que ser miembro de la conversación de la tarea.'\n        using errcode = '42501';\n    end if;\n\n  end if;\n\n  update public.tasks\n     set assignee_id = p_assignee_id\n   where id = p_task_id;\nend;\n",
       "args": "p_task_id uuid, p_assignee_id uuid",
@@ -308,6 +322,18 @@
     "set_state_requirement_shape": {
       "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\n  v_min_files  integer := coalesce(p_min_files, 1);\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.vehicle_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.kind <> 'document' then\n    raise exception 'Este requisito pide un dato, no un documento: no tiene cantidad ni formato para editar.'\n      using errcode = '22023';\n  end if;\n\n  if v_min_files < 1 then\n    raise exception 'El mínimo tiene que ser 1 o más.' using errcode = '23514';\n  end if;\n  if p_max_files is not null and p_max_files < v_min_files then\n    raise exception 'El máximo no puede ser menor que el mínimo.' using errcode = '23514';\n  end if;\n  if p_allowed_mime_types is not null and cardinality(p_allowed_mime_types) = 0 then\n    raise exception 'Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.'\n      using errcode = '23514';\n  end if;\n\n  if v_old.min_files = v_min_files\n     and v_old.max_files is not distinct from p_max_files\n     and v_old.allowed_mime_types is not distinct from p_allowed_mime_types then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.vehicle_states where id = v_old.state_id;\n  select name into v_doc_name   from public.document_types where id = v_old.document_type_id;\n\n  update public.vehicle_state_requirements\n     set min_files = v_min_files,\n         max_files = p_max_files,\n         allowed_mime_types = p_allowed_mime_types\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'vehicle_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'min_files', v_old.min_files, 'max_files', v_old.max_files,\n       'allowed_mime_types', v_old.allowed_mime_types),\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'min_files', v_min_files, 'max_files', p_max_files,\n       'allowed_mime_types', p_allowed_mime_types));\nend;\n",
       "args": "p_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "set_vehicle_state_allowed_roles": {
+      "src": "\ndeclare\n  v_state    public.vehicle_states;\n  v_new      uuid[];\n  v_old      uuid[];\n  v_role     public.roles;\n  v_missing  uuid;\n  v_old_names jsonb;\n  v_new_names jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar el flujo de vehículos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_state from public.vehicle_states where id = p_state_id for update;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  select coalesce(array_agg(distinct r order by r), array[]::uuid[])\n    into v_new\n    from unnest(coalesce(p_role_ids, array[]::uuid[])) r\n   where r is not null;\n\n  select r into v_missing\n    from unnest(v_new) r\n   where not exists (select 1 from public.roles x where x.id = r)\n   limit 1;\n  if v_missing is not null then\n    raise exception 'El rol % no existe.', v_missing using errcode = '23503';\n  end if;\n\n  select coalesce(array_agg(g.role_id order by g.role_id), array[]::uuid[])\n    into v_old\n    from public.vehicle_state_allowed_roles g\n   where g.state_id = p_state_id;\n\n  if v_old @> v_new and v_new @> v_old then\n    return;  -- idempotente: nada cambia, nada se audita\n  end if;\n\n  -- Dominancia (§4.5 del diseño RBAC) sobre lo que cambia, ANTES de escribir.\n  for v_role in\n    select * from public.roles x\n     where x.id = any(v_new) and not x.id = any(v_old)\n     order by x.name\n  loop\n    if not public.rbac_role_is_dominated_by_me(v_role.id) then\n      raise exception 'No podés darle a «%» poder de avance en «%»: ese rol tiene permisos que vos no tenés (%).',\n        v_role.name, v_state.name,\n        array_to_string(public.rbac_permissions_i_lack(\n          (select array_agg(rp.permission_key) from public.role_permissions rp where rp.role_id = v_role.id)), ', ')\n        using errcode = '42501',\n              hint = 'Regla de dominancia (§4.5 del diseño RBAC): sólo se le da o se le quita poder de avance a un rol cuyos permisos estén contenidos en los tuyos. La base la aplica igual si se llama la RPC por fuera de la pantalla.';\n    end if;\n  end loop;\n\n  for v_role in\n    select * from public.roles x\n     where x.id = any(v_old) and not x.id = any(v_new)\n     order by x.name\n  loop\n    if not public.rbac_role_is_dominated_by_me(v_role.id) then\n      raise exception 'No podés quitarle a «%» el poder de avance en «%»: ese rol tiene permisos que vos no tenés (%).',\n        v_role.name, v_state.name,\n        array_to_string(public.rbac_permissions_i_lack(\n          (select array_agg(rp.permission_key) from public.role_permissions rp where rp.role_id = v_role.id)), ', ')\n        using errcode = '42501',\n              hint = 'Regla de dominancia (§4.5 del diseño RBAC): sólo se le da o se le quita poder de avance a un rol cuyos permisos estén contenidos en los tuyos. La base la aplica igual si se llama la RPC por fuera de la pantalla.';\n    end if;\n  end loop;\n\n  select coalesce(jsonb_agg(x.name order by x.name), '[]'::jsonb)\n    into v_old_names from public.roles x where x.id = any(v_old);\n\n  delete from public.vehicle_state_allowed_roles g\n   where g.state_id = p_state_id and not g.role_id = any(v_new);\n\n  -- Un rol de sistema lo rechaza el trigger (23514), no esta función.\n  insert into public.vehicle_state_allowed_roles (state_id, role_id, created_by)\n  select p_state_id, r, auth.uid()\n    from unnest(v_new) r\n   where not r = any(v_old);\n\n  select coalesce(jsonb_agg(x.name order by x.name), '[]'::jsonb)\n    into v_new_names from public.roles x where x.id = any(v_new);\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n  values ('state_updated', auth.uid(), 'vehicle_states', p_state_id,\n          jsonb_build_object('name', v_state.name, 'extra_roles', v_old_names),\n          jsonb_build_object('name', v_state.name, 'extra_roles', v_new_names));\nend;\n",
+      "args": "p_state_id uuid, p_role_ids uuid[]",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "set_vehicle_transition_roles": {
+      "src": "\ndeclare\n  v_tr        public.vehicle_state_transitions;\n  v_label     text;\n  v_from_name text;\n  v_to_name   text;\n  v_enum_new  public.user_role[];\n  v_enum_same boolean;\n  v_new       uuid[];\n  v_old       uuid[];\n  v_role      public.roles;\n  v_missing   uuid;\n  v_old_names jsonb;\n  v_new_names jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar el flujo de vehículos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_tr from public.vehicle_state_transitions where id = p_id for update;\n  if not found then\n    raise exception 'La transición % no existe.', p_id using errcode = '23503';\n  end if;\n\n  select name into v_from_name from public.vehicle_states where id = v_tr.from_state_id;\n  select name into v_to_name   from public.vehicle_states where id = v_tr.to_state_id;\n  v_label := coalesce(v_from_name, '?') || ' → ' || coalesce(v_to_name, '?');\n\n  -- NULL = «usar la regla de la fase». Si no, sin duplicados y en el orden\n  -- del enum (owner, admin, advisor), que es como está escrito el seed.\n  if p_allowed_roles is null then\n    v_enum_new := null;\n  else\n    select coalesce(array_agg(distinct r order by r), array[]::public.user_role[])\n      into v_enum_new\n      from unnest(p_allowed_roles) r\n     where r is not null;\n  end if;\n\n  select coalesce(array_agg(distinct r order by r), array[]::uuid[])\n    into v_new\n    from unnest(coalesce(p_role_ids, array[]::uuid[])) r\n   where r is not null;\n\n  if v_enum_new is null and cardinality(v_new) > 0 then\n    raise exception 'La transición «%» usa la regla de la fase: para darle roles adicionales propios, primero tiene que tener su propia lista de roles permitidos.', v_label\n      using errcode = '22023',\n            hint = 'Sin lista propia (allowed_roles NULL) mandan los roles adicionales de la fase destino; filas en la transición no tendrían efecto.';\n  end if;\n\n  select r into v_missing\n    from unnest(v_new) r\n   where not exists (select 1 from public.roles x where x.id = r)\n   limit 1;\n  if v_missing is not null then\n    raise exception 'El rol % no existe.', v_missing using errcode = '23503';\n  end if;\n\n  select coalesce(array_agg(g.role_id order by g.role_id), array[]::uuid[])\n    into v_old\n    from public.vehicle_state_transition_allowed_roles g\n   where g.transition_id = p_id;\n\n  -- Mismo CONJUNTO (no misma escritura) = sin cambio.\n  v_enum_same := (v_tr.allowed_roles is null and v_enum_new is null)\n              or (v_tr.allowed_roles is not null and v_enum_new is not null\n                  and v_tr.allowed_roles @> v_enum_new and v_enum_new @> v_tr.allowed_roles);\n\n  if v_enum_same and v_old @> v_new and v_new @> v_old then\n    return;  -- idempotente: nada cambia, nada se audita\n  end if;\n\n  -- Dominancia (§4.5 del diseño RBAC) sobre las concesiones que cambian,\n  -- ANTES de escribir. El enum no pasa por acá (ver cabecera).\n  for v_role in\n    select * from public.roles x\n     where x.id = any(v_new) and not x.id = any(v_old)\n     order by x.name\n  loop\n    if not public.rbac_role_is_dominated_by_me(v_role.id) then\n      raise exception 'No podés darle a «%» poder de avance en «%»: ese rol tiene permisos que vos no tenés (%).',\n        v_role.name, v_label,\n        array_to_string(public.rbac_permissions_i_lack(\n          (select array_agg(rp.permission_key) from public.role_permissions rp where rp.role_id = v_role.id)), ', ')\n        using errcode = '42501',\n              hint = 'Regla de dominancia (§4.5 del diseño RBAC): sólo se le da o se le quita poder de avance a un rol cuyos permisos estén contenidos en los tuyos. La base la aplica igual si se llama la RPC por fuera de la pantalla.';\n    end if;\n  end loop;\n\n  for v_role in\n    select * from public.roles x\n     where x.id = any(v_old) and not x.id = any(v_new)\n     order by x.name\n  loop\n    if not public.rbac_role_is_dominated_by_me(v_role.id) then\n      raise exception 'No podés quitarle a «%» el poder de avance en «%»: ese rol tiene permisos que vos no tenés (%).',\n        v_role.name, v_label,\n        array_to_string(public.rbac_permissions_i_lack(\n          (select array_agg(rp.permission_key) from public.role_permissions rp where rp.role_id = v_role.id)), ', ')\n        using errcode = '42501',\n              hint = 'Regla de dominancia (§4.5 del diseño RBAC): sólo se le da o se le quita poder de avance a un rol cuyos permisos estén contenidos en los tuyos. La base la aplica igual si se llama la RPC por fuera de la pantalla.';\n    end if;\n  end loop;\n\n  select coalesce(jsonb_agg(x.name order by x.name), '[]'::jsonb)\n    into v_old_names from public.roles x where x.id = any(v_old);\n\n  if not v_enum_same then\n    update public.vehicle_state_transitions\n       set allowed_roles = v_enum_new\n     where id = p_id;\n  end if;\n\n  delete from public.vehicle_state_transition_allowed_roles g\n   where g.transition_id = p_id and not g.role_id = any(v_new);\n\n  -- Un rol de sistema lo rechaza el trigger (23514), no esta función.\n  insert into public.vehicle_state_transition_allowed_roles (transition_id, role_id, created_by)\n  select p_id, r, auth.uid()\n    from unnest(v_new) r\n   where not r = any(v_old);\n\n  select coalesce(jsonb_agg(x.name order by x.name), '[]'::jsonb)\n    into v_new_names from public.roles x where x.id = any(v_new);\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n  values ('transition_updated', auth.uid(), 'vehicle_state_transitions', p_id,\n          jsonb_build_object(\n            'name', v_label,\n            'from_state_id', v_tr.from_state_id, 'to_state_id', v_tr.to_state_id,\n            'from_name', v_from_name, 'to_name', v_to_name,\n            'allowed_roles', to_jsonb(v_tr.allowed_roles),\n            'extra_roles', v_old_names),\n          jsonb_build_object(\n            'name', v_label,\n            'from_state_id', v_tr.from_state_id, 'to_state_id', v_tr.to_state_id,\n            'from_name', v_from_name, 'to_name', v_to_name,\n            'allowed_roles', to_jsonb(v_enum_new),\n            'extra_roles', v_new_names));\nend;\n",
+      "args": "p_id uuid, p_allowed_roles user_role[], p_role_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -756,12 +782,26 @@
       "enabled": true,
       "execFunction": "enforce_vehicle_document_client_visible"
     },
+    "trg_vehicle_state_allowed_roles_not_system": {
+      "table": "vehicle_state_allowed_roles",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_vehicle_state_role_grant_not_system"
+    },
     "trg_vehicle_state_requirements_shape_guard": {
       "table": "vehicle_state_requirements",
       "events": ["INSERT", "UPDATE"],
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "enforce_vehicle_state_requirement_shape"
+    },
+    "trg_vehicle_state_transition_allowed_roles_not_system": {
+      "table": "vehicle_state_transition_allowed_roles",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_vehicle_state_role_grant_not_system"
     },
     "trg_vehicles_revalidate": {
       "table": "vehicles",
@@ -2025,6 +2065,20 @@
       },
       {
         "name": "office_vehicle_images: leer autenticado",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "vehicle_state_allowed_roles": [
+      {
+        "name": "vehicle_state_allowed_roles: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "vehicle_state_transition_allowed_roles": [
+      {
+        "name": "vehicle_state_transition_allowed_roles: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
       }
@@ -3313,6 +3367,836 @@
       "china": true,
       "oficina": true
     }
+  },
+  "stateTransitionMatrixProbe": {
+    "matrix": {
+      "admin|(inicial) -> En subasta": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Alistamiento / preparación final -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Alistamiento / preparación final -> En patio": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Arribado a puerto Chile -> En chapería (Chile)": {
+        "message": "Faltan documentos obligatorios para \"En chapería (Chile)\": Evidencia fotográfica pre-reparación",
+        "sqlstate": "P0001"
+      },
+      "admin|Chapería finalizada / control de calidad -> En tránsito terrestre a Bolivia": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Embarcado (naviera) -> Arribado a puerto Chile": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En aduana -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En aduana -> Liberado de aduana": {
+        "message": "El estado \"Liberado de aduana\" está inactivo y ya no puede usarse como destino",
+        "sqlstate": "P0001"
+      },
+      "admin|En chapería (Chile) -> Chapería finalizada / control de calidad": {
+        "message": "Faltan documentos obligatorios para \"Chapería finalizada / control de calidad\": Evidencia fotográfica post-reparación",
+        "sqlstate": "P0001"
+      },
+      "admin|En nacionalización (aduana Bolivia) -> RUAT en trámite": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En patio -> Alistamiento / preparación final": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En patio -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En patio -> Pago parcial": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En patio -> Reservado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En patio/warehouse USA -> Embarcado (naviera)": {
+        "message": "Faltan documentos obligatorios para \"Embarcado (naviera)\": Bill of Lading",
+        "sqlstate": "P0001"
+      },
+      "admin|En proceso de entrega -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En proceso de entrega -> Entregado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En proceso de entrega -> Pago completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En subasta -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En subasta -> Pendiente de resultado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En subasta -> Subasta ganada": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En subasta -> Subasta perdida": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En tránsito -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|En tránsito -> En aduana": {
+        "message": "El estado \"En aduana\" está inactivo y ya no puede usarse como destino",
+        "sqlstate": "P0001"
+      },
+      "admin|En tránsito terrestre a Bolivia -> En nacionalización (aduana Bolivia)": {
+        "message": "Faltan documentos obligatorios para \"En nacionalización (aduana Bolivia)\": DUI, MIC/DTA",
+        "sqlstate": "P0001"
+      },
+      "admin|Grúa a patio USA -> En patio/warehouse USA": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Liberado de aduana -> Alistamiento / preparación final": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Liberado de aduana -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Liberado de aduana -> En patio": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Pago completo -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Pago completo -> En proceso de entrega": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Pago parcial -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Pago parcial -> Pago completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Pago parcial -> Reservado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Pendiente de resultado -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Pendiente de resultado -> Subasta ganada": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Pendiente de resultado -> Subasta perdida": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|RUAT en trámite -> En patio": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Reservado -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Reservado -> En patio": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Reservado -> Pago completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Reservado -> Pago parcial": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Subasta ganada -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "admin|Subasta ganada -> En aduana": {
+        "message": "El estado \"En aduana\" está inactivo y ya no puede usarse como destino",
+        "sqlstate": "P0001"
+      },
+      "admin|Subasta ganada -> En tránsito": {
+        "message": "El estado \"En tránsito\" está inactivo y ya no puede usarse como destino",
+        "sqlstate": "P0001"
+      },
+      "admin|Subasta ganada -> Grúa a patio USA": {
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor_blocked|(inicial) -> En subasta": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Alistamiento / preparación final -> Cancelado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Alistamiento / preparación final -> En patio": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Arribado a puerto Chile -> En chapería (Chile)": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Chapería finalizada / control de calidad -> En tránsito terrestre a Bolivia": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Embarcado (naviera) -> Arribado a puerto Chile": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En aduana -> Cancelado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En aduana -> Liberado de aduana": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En chapería (Chile) -> Chapería finalizada / control de calidad": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En nacionalización (aduana Bolivia) -> RUAT en trámite": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En patio -> Alistamiento / preparación final": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En patio -> Cancelado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En patio -> Pago parcial": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En patio -> Reservado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En patio/warehouse USA -> Embarcado (naviera)": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En proceso de entrega -> Cancelado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En proceso de entrega -> Entregado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En proceso de entrega -> Pago completo": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En subasta -> Cancelado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En subasta -> Pendiente de resultado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En subasta -> Subasta ganada": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En subasta -> Subasta perdida": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En tránsito -> Cancelado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En tránsito -> En aduana": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|En tránsito terrestre a Bolivia -> En nacionalización (aduana Bolivia)": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Grúa a patio USA -> En patio/warehouse USA": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Liberado de aduana -> Alistamiento / preparación final": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Liberado de aduana -> Cancelado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Liberado de aduana -> En patio": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Pago completo -> Cancelado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Pago completo -> En proceso de entrega": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Pago parcial -> Cancelado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Pago parcial -> Pago completo": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Pago parcial -> Reservado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Pendiente de resultado -> Cancelado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Pendiente de resultado -> Subasta ganada": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Pendiente de resultado -> Subasta perdida": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|RUAT en trámite -> En patio": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Reservado -> Cancelado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Reservado -> En patio": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Reservado -> Pago completo": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Reservado -> Pago parcial": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Subasta ganada -> Cancelado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Subasta ganada -> En aduana": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Subasta ganada -> En tránsito": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor_blocked|Subasta ganada -> Grúa a patio USA": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "advisor|(inicial) -> En subasta": {
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor|Alistamiento / preparación final -> Cancelado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Alistamiento / preparación final -> En patio": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Arribado a puerto Chile -> En chapería (Chile)": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Chapería finalizada / control de calidad -> En tránsito terrestre a Bolivia": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Embarcado (naviera) -> Arribado a puerto Chile": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En aduana -> Cancelado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En aduana -> Liberado de aduana": {
+        "message": "El estado \"Liberado de aduana\" está inactivo y ya no puede usarse como destino",
+        "sqlstate": "P0001"
+      },
+      "advisor|En chapería (Chile) -> Chapería finalizada / control de calidad": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En nacionalización (aduana Bolivia) -> RUAT en trámite": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En patio -> Alistamiento / preparación final": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En patio -> Cancelado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En patio -> Pago parcial": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En patio -> Reservado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor|En patio/warehouse USA -> Embarcado (naviera)": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En proceso de entrega -> Cancelado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En proceso de entrega -> Entregado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En proceso de entrega -> Pago completo": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En subasta -> Cancelado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En subasta -> Pendiente de resultado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En subasta -> Subasta ganada": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En subasta -> Subasta perdida": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En tránsito -> Cancelado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|En tránsito -> En aduana": {
+        "message": "El estado \"En aduana\" está inactivo y ya no puede usarse como destino",
+        "sqlstate": "P0001"
+      },
+      "advisor|En tránsito terrestre a Bolivia -> En nacionalización (aduana Bolivia)": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Grúa a patio USA -> En patio/warehouse USA": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Liberado de aduana -> Alistamiento / preparación final": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Liberado de aduana -> Cancelado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Liberado de aduana -> En patio": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Pago completo -> Cancelado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Pago completo -> En proceso de entrega": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Pago parcial -> Cancelado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Pago parcial -> Pago completo": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Pago parcial -> Reservado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Pendiente de resultado -> Cancelado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Pendiente de resultado -> Subasta ganada": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Pendiente de resultado -> Subasta perdida": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|RUAT en trámite -> En patio": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Reservado -> Cancelado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Reservado -> En patio": {
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor|Reservado -> Pago completo": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Reservado -> Pago parcial": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Subasta ganada -> Cancelado": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "advisor|Subasta ganada -> En aduana": {
+        "message": "El estado \"En aduana\" está inactivo y ya no puede usarse como destino",
+        "sqlstate": "P0001"
+      },
+      "advisor|Subasta ganada -> En tránsito": {
+        "message": "El estado \"En tránsito\" está inactivo y ya no puede usarse como destino",
+        "sqlstate": "P0001"
+      },
+      "advisor|Subasta ganada -> Grúa a patio USA": {
+        "message": "Tu rol no tiene permiso para esta transición",
+        "sqlstate": "P0001"
+      },
+      "owner|(inicial) -> En subasta": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Alistamiento / preparación final -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Alistamiento / preparación final -> En patio": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Arribado a puerto Chile -> En chapería (Chile)": {
+        "message": "Faltan documentos obligatorios para \"En chapería (Chile)\": Evidencia fotográfica pre-reparación",
+        "sqlstate": "P0001"
+      },
+      "owner|Chapería finalizada / control de calidad -> En tránsito terrestre a Bolivia": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Embarcado (naviera) -> Arribado a puerto Chile": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En aduana -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En aduana -> Liberado de aduana": {
+        "message": "El estado \"Liberado de aduana\" está inactivo y ya no puede usarse como destino",
+        "sqlstate": "P0001"
+      },
+      "owner|En chapería (Chile) -> Chapería finalizada / control de calidad": {
+        "message": "Faltan documentos obligatorios para \"Chapería finalizada / control de calidad\": Evidencia fotográfica post-reparación",
+        "sqlstate": "P0001"
+      },
+      "owner|En nacionalización (aduana Bolivia) -> RUAT en trámite": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En patio -> Alistamiento / preparación final": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En patio -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En patio -> Pago parcial": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En patio -> Reservado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En patio/warehouse USA -> Embarcado (naviera)": {
+        "message": "Faltan documentos obligatorios para \"Embarcado (naviera)\": Bill of Lading",
+        "sqlstate": "P0001"
+      },
+      "owner|En proceso de entrega -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En proceso de entrega -> Entregado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En proceso de entrega -> Pago completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En subasta -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En subasta -> Pendiente de resultado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En subasta -> Subasta ganada": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En subasta -> Subasta perdida": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En tránsito -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|En tránsito -> En aduana": {
+        "message": "El estado \"En aduana\" está inactivo y ya no puede usarse como destino",
+        "sqlstate": "P0001"
+      },
+      "owner|En tránsito terrestre a Bolivia -> En nacionalización (aduana Bolivia)": {
+        "message": "Faltan documentos obligatorios para \"En nacionalización (aduana Bolivia)\": DUI, MIC/DTA",
+        "sqlstate": "P0001"
+      },
+      "owner|Grúa a patio USA -> En patio/warehouse USA": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Liberado de aduana -> Alistamiento / preparación final": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Liberado de aduana -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Liberado de aduana -> En patio": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Pago completo -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Pago completo -> En proceso de entrega": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Pago parcial -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Pago parcial -> Pago completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Pago parcial -> Reservado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Pendiente de resultado -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Pendiente de resultado -> Subasta ganada": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Pendiente de resultado -> Subasta perdida": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|RUAT en trámite -> En patio": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Reservado -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Reservado -> En patio": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Reservado -> Pago completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Reservado -> Pago parcial": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Subasta ganada -> Cancelado": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner|Subasta ganada -> En aduana": {
+        "message": "El estado \"En aduana\" está inactivo y ya no puede usarse como destino",
+        "sqlstate": "P0001"
+      },
+      "owner|Subasta ganada -> En tránsito": {
+        "message": "El estado \"En tránsito\" está inactivo y ya no puede usarse como destino",
+        "sqlstate": "P0001"
+      },
+      "owner|Subasta ganada -> Grúa a patio USA": {
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "bridgeRows": {
+      "states": 0,
+      "transitions": 0
+    }
+  },
+  "vehicleTransitionRolesProbe": {
+    "noGrant": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "auditState": {
+      "newExtraRoles": ["Sonda A7 concedido"],
+      "oldExtraRoles": []
+    },
+    "inheritsDenied": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "auditTransition": {
+      "newExtraRoles": ["Sonda A7 concedido"],
+      "oldExtraRoles": [],
+      "newAllowedRoles": ["owner", "admin"],
+      "oldAllowedRoles": ["owner", "admin"]
+    },
+    "deleteRoleRawFk": {
+      "message": null,
+      "sqlstate": "23503"
+    },
+    "inheritsGranted": {
+      "message": null,
+      "sqlstate": null
+    },
+    "resetToPhaseRule": {
+      "bridgeRows": 0,
+      "allowedRolesNull": true
+    },
+    "systemRoleViaRpc": {
+      "message": "El rol de sistema «Asesor» no se concede como rol adicional: dueño, administrador y asesor se configuran con los roles permitidos de la fase o de la transición.",
+      "sqlstate": "23514"
+    },
+    "directWriteDenied": {
+      "message": "permission denied for table vehicle_state_allowed_roles",
+      "sqlstate": "42501"
+    },
+    "grantedTransition": {
+      "message": null,
+      "sqlstate": null
+    },
+    "idempotentNoAudit": true,
+    "nonDominatedGrant": {
+      "message": "No podés darle a «Sonda A7 no dominado» poder de avance en «Sonda A7 origen → Sonda A7 con lista»: ese rol tiene permisos que vos no tenés (rbac.role.read).",
+      "sqlstate": "42501"
+    },
+    "advisorCannotGrant": {
+      "message": "No tenés permiso para configurar el flujo de vehículos.",
+      "sqlstate": "42501"
+    },
+    "rowsWithoutOwnList": {
+      "message": "La transición «Sonda A7 origen → Sonda A7 sin lista» usa la regla de la fase: para darle roles adicionales propios, primero tiene que tener su propia lista de roles permitidos.",
+      "sqlstate": "22023"
+    },
+    "nonDominatedRemoval": {
+      "message": "No podés quitarle a «Sonda A7 no dominado» el poder de avance en «Sonda A7 sin lista»: ese rol tiene permisos que vos no tenés (rbac.role.read).",
+      "sqlstate": "42501"
+    },
+    "deleteRoleWithGrants": {
+      "message": "El rol \"Sonda A7 borrable\" puede mover vehículos en el flujo (Sonda A7 origen → Sonda A7 con lista): quitale esas concesiones antes de borrarlo.",
+      "sqlstate": "P0001"
+    },
+    "systemRoleDirectInsert": {
+      "message": "El rol de sistema «Administrador» no se concede como rol adicional: dueño, administrador y asesor se configuran con los roles permitidos de la fase o de la transición.",
+      "sqlstate": "23514"
+    },
+    "afterResetInheritsPhase": {
+      "message": null,
+      "sqlstate": null
+    },
+    "otherAdvisorWithoutRole": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "phaseGrantIgnoredWithOwnList": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "deleteRoleAfterRemovingGrants": {
+      "message": null,
+      "sqlstate": null
+    },
+    "nonDominatedGrantWroteNothing": true
   },
   "storageColumns": [
     "catalog_vehicle_files.storage_path",

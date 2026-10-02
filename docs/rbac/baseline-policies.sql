@@ -80,8 +80,10 @@ ALTER TABLE public.vehicle_interests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_leads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_reservations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_state_allowed_roles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_state_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_state_requirements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_state_transition_allowed_roles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_state_transitions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_states ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_transport ENABLE ROW LEVEL SECURITY;
@@ -1774,6 +1776,13 @@ CREATE POLICY "vr: leer"
   TO authenticated
   USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid()) OR can_access_lead(lead_id)));
 
+CREATE POLICY "vehicle_state_allowed_roles: leer"
+  ON public.vehicle_state_allowed_roles
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
 CREATE POLICY "vehicle_state_history: leer autenticado"
   ON public.vehicle_state_history
   AS PERMISSIVE
@@ -1807,6 +1816,13 @@ CREATE POLICY "vehicle_state_requirements: gestionar"
 
 CREATE POLICY "vehicle_state_requirements: leer"
   ON public.vehicle_state_requirements
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "vehicle_state_transition_allowed_roles: leer"
+  ON public.vehicle_state_transition_allowed_roles
   AS PERMISSIVE
   FOR SELECT
   TO authenticated

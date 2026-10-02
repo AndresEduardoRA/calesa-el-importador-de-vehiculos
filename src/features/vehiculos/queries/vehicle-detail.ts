@@ -2,6 +2,8 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { resolveStateTargets } from '@/features/vehiculos/lib/state-targets'
+import { getStateRoleGrants } from '@/features/vehiculos/queries/state-role-grants'
+import type { RoleSubjects } from '@/features/auth/lib/role-subjects'
 import type {
   Vehicle,
   VehicleState,
@@ -51,8 +53,12 @@ export interface VehicleDetailData {
  */
 export async function getVehicleDetailData(
   id: string,
-  /** `roles.key` de la perspectiva activa (RBAC Fase 3: ya no es el enum). */
+  /** `roles.key` de la perspectiva activa (RBAC Fase 3: ya no es el enum).
+   *  Sólo decide qué secciones comerciales se cargan (pagos). */
   role: string,
+  /** Roles reales y perspectiva (`getRoleSubjects()`): qué destinos ofrece
+   *  «Cambiar estado». */
+  subjects: RoleSubjects,
 ): Promise<VehicleDetailData | null> {
   const supabase = await createClient()
   const isAdminOrOwner = role === 'admin' || role === 'owner'
@@ -69,9 +75,10 @@ export async function getVehicleDetailData(
   }
 
   // Load all states + transitions for the vehicle workflow.
-  const [{ data: states }, { data: transitions }] = await Promise.all([
+  const [{ data: states }, { data: transitions }, grants] = await Promise.all([
     supabase.from('vehicle_states').select('*').order('sort_order'),
     supabase.from('vehicle_state_transitions').select('*'),
+    getStateRoleGrants(),
   ])
 
   const allStates = states ?? []
@@ -84,7 +91,8 @@ export async function getVehicleDetailData(
     allStates,
     transitions: transitions ?? [],
     currentState,
-    role,
+    grants,
+    subjects,
   })
 
   // Accessible leads (for linking).

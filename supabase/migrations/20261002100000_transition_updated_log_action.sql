@@ -1,0 +1,25 @@
+-- =============================================================================
+-- 20261002100000 — Valor de log_action para editar una transición
+-- -----------------------------------------------------------------------------
+-- A7 de docs/repuestos-y-flujos.md (§4.2, §12). La migración siguiente
+-- (20261002110000) crea set_vehicle_transition_roles(), la primera escritura
+-- del repo que EDITA una vehicle_state_transitions existente (hasta ahora
+-- sólo se creaban y se borraban: transition_created / transition_deleted).
+-- §4.2 exige que «cada cambio queda auditado», y sólo una acción terminada en
+-- `_updated` activa el diff campo por campo del historial de flujos y de
+-- /actividad (changedKeys() en features/actividad/lib/audit-summary.ts) — el
+-- mismo motivo por el que 20260907140000 agregó state_requirement_updated.
+--
+-- Va SOLO en su archivo por la misma razón que 20260907140000: un valor
+-- agregado con ALTER TYPE … ADD VALUE no se puede USAR en la misma
+-- transacción que lo agrega (55P04), y la CLI aplica cada archivo en una.
+--
+-- Comportamiento observable: ninguno. `pnpm gen:types` amplía la unión
+-- Enums<'log_action'>, y ACTION_LABEL/ACTION_TONE (Record exhaustivos) no
+-- compilan hasta que se agregue su etiqueta — a propósito.
+--
+-- Idempotente: ADD VALUE IF NOT EXISTS. Irreversible sin recrear el tipo
+-- (PostgreSQL no borra valores de un enum).
+-- =============================================================================
+
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'transition_updated';

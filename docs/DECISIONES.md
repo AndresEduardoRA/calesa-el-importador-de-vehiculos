@@ -6348,3 +6348,136 @@ bloqueante) en una fase de prueba; la ficha del vehículo muestra
 subir+aprobar 2 PDFs de DUI por «Historial de documentos», el destino se
 habilita y el vehículo avanza. Cleanup de la fixture verificado por SQL
 directo tras cada corrida (cero filas `E2E A6%`/`E2E-A6%` residuales).
+
+## 2026-10-02 — A7 de repuestos-y-flujos (base y espejo): roles adicionales en el flujo de vehículos
+
+Base de §4.2 de `docs/repuestos-y-flujos.md`: un rol RBAC aditivo puede
+habilitar transiciones del flujo de vehículos. El inspector por transición
+que las edita es **A7b** y no entra acá.
+
+**Qué se hizo (`20261002100000` + `20261002110000`)**: las dos tablas puente
+de la Fase 6 del RBAC con sus nombres (`vehicle_state_allowed_roles`,
+`vehicle_state_transition_allowed_roles`; FK a `roles` `ON DELETE RESTRICT`,
+sólo roles no-sistema por trigger, sin backfill); `set_vehicle_state_allowed_roles`
+y `set_vehicle_transition_roles` (gate `logistics.state_config.write` +
+`rbac_role_is_dominated_by_me` sobre cada rol que se agrega o se quita);
+precuenta en `rbac_delete_role`; rama aditiva en `change_vehicle_state`
+(misma firma). Precedencia, la de siempre: si la transición tiene lista
+propia mandan sus filas, si no las de la fase destino. El servidor mira los
+roles REALES de `auth.uid()`; la perspectiva no llega a la base.
+
+### 📣 Cambio visible: «Cambiar estado» pasa a ofrecer lo que el RPC acepta
+
+`resolveStateTargets` (`vehiculos/lib/state-targets.ts`) pasa a la regla real
+del RPC: owner/admin siempre; si no, el rol base en
+`coalesce(transición.allowed_roles, fase.allowed_roles)`; si no, un rol
+adicional concedido. Hasta acá miraba sólo `vehicle_states.allowed_roles` del
+destino, ignoraba la lista de la transición y la exención de owner/admin, y
+trataba `'{}'` como «cualquiera» cuando la base lo trata como «nadie salvo
+owner/admin». **Nada cambia en lo que la base decide**; cambia lo que la UI
+ofrece. Contra el seed, 14 pares (arista, rol de sistema):
+
+- **El asesor deja de ver 13 destinos que el RPC ya le rechazaba** — 9 porque
+  la fase destino tiene `allowed_roles = '{}'` (las fases logísticas) y 4
+  porque la transición trae su lista propia `{owner,admin}` aunque la fase
+  incluya al asesor (las tres que entran a «En patio» y «Pago parcial →
+  Reservado»). Hoy el asesor los veía, hacía clic y recibía «Tu rol no tiene
+  permiso para esta transición».
+- **El admin empieza a ver 1 destino que el RPC ya le aceptaba**: «En proceso
+  de entrega → Entregado» (fase y transición `{owner}`; el admin está exento
+  en el RPC). ⚠ El diseño (§4.2) y el encargo hablaban de «el único cambio
+  visible» como el del asesor; no es así: la regla real incluye la exención
+  de owner/admin, así que el admin gana este destino. Es la misma dirección
+  (la UI deja de mentir sobre lo que el servidor hace), pero es un cambio que
+  un admin va a notar.
+
+**Producción puede tener más**: las fases creadas desde la pantalla después
+del 2026-09-22 (`update_vehicle_state` admite `allowed_roles`;
+`add_vehicle_state_transition` crea transiciones que heredan) pueden tener
+listas distintas del seed, incluido `'{}'`. La cabecera de `20261002110000`
+trae una **consulta de solo lectura** que lista, para la base donde se corra,
+cada par (arista, rol de sistema) que cambia de visibilidad y en qué
+sentido. Correrla antes de desplegar el frontend.
+
+El test que lo fija se escribió **antes** de cambiar el espejo:
+`vehiculos/lib/state-targets.baseline.test.ts` arma el catálogo con la
+sección nueva `state_catalog` de `rbac-smoke` y exige que `resolveStateTargets`
+reproduzca ASSERT 4 (`state_transition`) caso por caso para owner, admin y
+asesor. Contra el espejo viejo daba exactamente esas 14 discrepancias
+(13 del asesor, 1 del admin); con el nuevo, 0.
+
+### Decisiones
+
+- **Sin política de escritura en las tablas puente** (desvío de §5.1, que
+  anota `rls:…(all)` para la clave). Una `FOR ALL` por
+  `logistics.state_config.write` dejaría insertar concesiones por PostgREST
+  sin la regla de dominancia, que §4.2 exige para escribirlas. Las tablas son
+  de lectura abierta (`SELECT` para `authenticated`, como `vehicle_states`) y
+  la RPC es la única puerta, además auditada — mismo criterio que las cuatro
+  tablas del RBAC. `MANIFEST_TABLE_POLICIES` y el bloque F7 de
+  `verify:leaks` fijan que no aparezca una puerta lateral.
+- **Dominancia sobre lo que cambia**, no sobre lo que queda: si no, quien no
+  domina un rol ya concedido no podría tocar nada más de esa fase. Dar y
+  quitar tienen mensajes propios (`No podés darle a «X»…` / `No podés quitarle
+a «X»…`), con las claves que faltan, `42501`. El enum `allowed_roles` de la
+  transición **no** pasa por dominancia: es la misma columna que
+  `update_vehicle_state()` ya expone en la fase sin ese chequeo, y sus únicos
+  valores con efecto son de sistema (owner/admin exentos; `advisor` no tiene
+  permisos, lo domina cualquiera).
+- **Filas puente en una transición sin lista propia se rechazan** (`22023`):
+  con `allowed_roles` NULL manda la fase, así que no tendrían efecto y la
+  pantalla mentiría. «Usar la regla de la fase» = `allowed_roles` NULL y sin
+  filas.
+- **Un rol de sistema lo rechaza el trigger** (`23514`), no la RPC: la misma
+  frase sale por la RPC o por un INSERT directo como `postgres`. Si quien
+  concede no domina ese rol de sistema (un admin con `owner`), sale antes la
+  dominancia — también legible, también `42501`.
+- **`rbac_delete_role` cuenta antes de borrar** y nombra cada fase y
+  transición donde el rol está concedido (`P0001`, como el chequeo de
+  personas asignadas, que sigue yendo primero). Antes habría salido el
+  `23503` crudo de la FK.
+- **Auditoría**: `transition_updated` es valor nuevo de `log_action`, en su
+  propia migración (55P04); la concesión por fase sale como `state_updated`
+  con `extra_roles`. Llevan nombres, no uuids (el historial no hace joins), y
+  repetir la misma regla no audita. `flow-history.tsx` pinta las listas
+  separadas por coma (`String([])` daba una píldora vacía).
+- **«Qué roles tengo» para el espejo** sale de `getRoleSubjects()`
+  (`auth/lib/role-subjects.ts`), la misma fuente que
+  `getEffectivePermissions()`: los roles reales (`my_role_context().is_assigned`)
+  y, si se simula, la perspectiva como una persona que sólo tuviera ese rol.
+  Se **intersectan**: la perspectiva sólo esconde destinos, nunca muestra uno
+  que el servidor le rechazaría a quien mira (un asesor que domina un rol con
+  concesiones, pero no lo tiene, no las ve al simularlo).
+- `logistics.state_config.write` suma `fn:set_vehicle_state_allowed_roles,
+fn:set_vehicle_transition_roles` a su `enforced_at` (metadatos del
+  catálogo, idempotente, mismo tipo de `UPDATE` que A1).
+
+### Comportamiento preservado y cómo se probó
+
+Con las tablas puente vacías la matriz (transición × actor) de
+`change_vehicle_state` es la de antes **con el mensaje completo y el
+SQLSTATE**: `test/sql-parity/state-transition-matrix-probe.ts` la mide en
+cada `gen:sql-snapshot` y `vehicle-transition-roles.sql-parity.test.ts` la
+compara contra una foto tomada de la base de `2ccefdf9` tras `supabase db
+reset`, antes de escribir la migración (`state-transition-matrix.pre-a7.json`,
+184 casos, no se regenera). `rbac-smoke --check` tras aplicar: 0 líneas de
+`state_transition` en el diff.
+
+Los casos nuevos, con las RPC reales, en `vehicle-transition-roles-probe.ts`
+(`BEGIN … ROLLBACK`): sin concesión, rechazo de siempre; concedido en la
+transición, mueve; otro asesor sin el rol, no; concedido sólo en la fase con
+transición de lista propia, no; transición sin lista, usa la fase (`'{}'` →
+no; concedido en la fase → sí); dominancia al dar y al quitar; rol de
+sistema por RPC y por INSERT directo; borrar un rol concedido; sin la clave;
+escritura directa; auditoría e idempotencia; volver a la regla de la fase.
+En vivo, `e2e/roles-adicionales.spec.ts`: como `asesor1` con un rol aditivo,
+`/vehiculos/usa/[id]` no ofrece el destino; tras concederlo con la RPC (como
+el dueño), lo ofrece y el vehículo se mueve.
+
+**Verificación**: `supabase db reset` limpio; `pnpm gen:types`,
+`pnpm typecheck`, `pnpm run lint`, `pnpm build` en 0 errores / 0 warnings;
+`pnpm test` verde; `pnpm gen:sql-snapshot` regenerado;
+`bash scripts/rbac-smoke.sh`: `FAIL=0 · ROLE_GATE MISMATCH=0`, baseline
+nueva con fila en el historial de `docs/rbac/README.md`; `pnpm verify:leaks`:
+`93 OK · 0 FAIL` (los 3 nuevos, F7, verificados también en negativo: con un
+GRANT inyectado dentro de una transacción, los tres dan FAIL).
