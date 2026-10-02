@@ -12,6 +12,11 @@ const buildId =
   })()
 
 const nextConfig: NextConfig = {
+  // `next dev` toma un candado en `<distDir>/lock`: dos servidores sobre el mismo
+  // directorio no conviven. El arnés e2e (`playwright.config.ts`) levanta el
+  // suyo con su propio `NEXT_DIST_DIR` para no compartir carpeta ni puerto con
+  // el `pnpm dev` de quien esté trabajando. Sin la variable, todo igual que antes.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   env: {
     NEXT_PUBLIC_BUILD_ID: buildId,
   },

@@ -13,7 +13,7 @@ try {
 }
 
 /**
- * e2e contra el stack local (`supabase start` + `pnpm dev`) — las
+ * e2e contra el stack local (`supabase start` + su propio `next dev`, ver abajo) — las
  * verificaciones en vivo de `docs/repuestos-y-flujos.md` §12: A6 (crear un
  * requisito de dato y uno de documento desde `/configuracion/flujos` y ver
  * que la cadena y el avance del vehículo los respetan) y A7 (un asesor con un
@@ -30,11 +30,18 @@ try {
  * Correr dos specs de flujos en paralelo sería una condición de carrera
  * real, no una optimización gratis.
  *
- * `pnpm dev` ya ocupa el puerto 3000 en local (`../elimportador-web` corre
- * en 3001 justamente por esto) — `reuseExistingServer` en no-CI reaprovecha
- * el que ya esté corriendo.
+ * **Servidor propio, en un puerto propio.** El `pnpm dev` de quien trabaja en
+ * el repo ocupa el 3000 y otras sesiones lo reinician cuando quieren: una
+ * corrida que lo reaprovechaba quedó colgada a mitad de camino cuando el
+ * servidor compartido se reinició, por algo que la suite no controla. Por eso `webServer` levanta SU
+ * `next dev` en `E2E_PORT` (3210 por defecto) con `NEXT_DIST_DIR=.next-e2e` —
+ * `next dev` toma un candado en `<distDir>/lock`, así que sin un directorio
+ * propio no puede convivir con el otro— y **sin `reuseExistingServer`**: si el
+ * puerto ya está ocupado, Playwright aborta en vez de adoptar un servidor
+ * ajeno. El stack de Supabase sí es el mismo (uno solo por máquina).
  */
-const PORT = 3000
+const PORT = Number(process.env['E2E_PORT'] ?? 3210)
+const DIST_DIR = '.next-e2e'
 const BASE_URL = `http://localhost:${PORT}`
 
 export default defineConfig({
@@ -50,9 +57,12 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: process.env['CI'] ? 'pnpm build && pnpm start' : 'pnpm dev',
+    command: process.env['CI']
+      ? `pnpm build && pnpm exec next start -p ${PORT}`
+      : `pnpm exec next dev -p ${PORT}`,
     url: BASE_URL,
-    reuseExistingServer: !process.env['CI'],
+    env: { NEXT_DIST_DIR: DIST_DIR },
+    reuseExistingServer: false,
     timeout: 120_000,
   },
   projects: [

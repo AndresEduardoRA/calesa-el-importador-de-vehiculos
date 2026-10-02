@@ -35,7 +35,9 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts",
     ".next-repro-tmp/types/**/*.ts",
-    ".next-repro-tmp/dev/types/**/*.ts"
+    ".next-repro-tmp/dev/types/**/*.ts",
+    ".next-e2e/types/**/*.ts",
+    ".next-e2e/dev/types/**/*.ts"
   ],
   "exclude": ["node_modules", "supabase"]
 }
