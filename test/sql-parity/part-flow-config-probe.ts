@@ -7,7 +7,7 @@
  * `snapshot-freshness` la puede regenerar y comparar byte a byte.
  *
  * QUÉ MIDE. §1.1 promete que las RPC de configuración de repuestos tienen «la
- * misma firma y los mismos códigos (`40001`, `23505`, `23514`, `42501`)» que las
+ * misma firma y los mismos códigos (`PT409`, `23505`, `23514`, `42501`)» que las
  * de vehículos. Esa promesa es sobre COMPORTAMIENTO, no sobre texto: un
  * cuerpo puede decir `errcode = '23505'` y no llegar nunca a esa rama. Por eso
  * cada caso se corre contra las dos RPC, con el mismo actor, sobre fixtures

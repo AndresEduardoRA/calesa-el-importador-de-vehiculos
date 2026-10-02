@@ -751,6 +751,12 @@ export const MANIFEST_PROBES = [
   // El literal del intervalo de dormancia. Tiene que aparecer en UNA sola
   // función: is_lead_dormant().
   "interval '3 months'",
+  // Conflicto de edición concurrente: SQLSTATE PT409, nunca 40001 (PostgREST
+  // reintenta toda transacción que termina en 40001, y un `p_expected_*` viejo
+  // no se resuelve reintentando: la petición cuelga 60 s). Ninguna función de
+  // `public` levanta 40001 a mano — ni por su número ni por su nombre.
+  "'40001'",
+  'serialization_failure',
 ] as const
 
 /**

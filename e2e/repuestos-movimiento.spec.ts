@@ -34,17 +34,15 @@ import {
  *    HTTP se mandan a la vez y se comprueba que las DOS están esperando el
  *    candado antes de soltarlo. Quién gana es lo único que no se fija.
  *
- * POR QUÉ EL CASO HTTP VA POR EL LOTE Y NO POR LA RPC DE UN ÍTEM. Medido contra
- * este stack: PostgREST REINTENTA toda transacción que termina en `40001`
- * (hasql-transaction la trata como un conflicto transitorio) y un `40001` que sale
- * de una comprobación determinística —la fase esperada ya cambió— no deja de
- * salir: la petición queda colgada hasta el timeout de Kong (60 s,
- * «The upstream server is timing out») y nunca llega el mensaje. Pasa con
- * cualquier RPC que levante 40001 (`change_part_item_state`, y también
- * `update_part_state` de B2a: es previo a B3b). Un `P0001` vuelve en ~30 ms. El
- * LOTE no levanta el 40001: lo atrapa por ítem y lo devuelve COMO DATO
- * (`error_code: '40001'`), así que por HTTP es el camino que funciona. Ver
- * `docs/DECISIONES.md`, B3b.
+ * EL CONFLICTO ES PT409, NO 40001. Medido en B3b contra este stack: PostgREST
+ * REINTENTA toda transacción que termina en `40001` (hasql-transaction la trata
+ * como un conflicto transitorio) y un `40001` que sale de una comprobación
+ * determinística —la fase esperada ya cambió— no deja de salir: la petición
+ * quedaba colgada hasta el timeout de Kong (60 s, «The upstream server is
+ * timing out») y nunca llegaba el mensaje. Desde `20261002220000` esas RPC
+ * levantan `PT409`, que PostgREST devuelve como HTTP 409 sin reintentar. El
+ * último caso de este archivo lo mide para las cinco: menos de 2 s, con el
+ * mensaje intacto. Ver `docs/DECISIONES.md`, B3b y «conflicto PT409».
  *
  * Los usuarios son los del seed local (password fija, el stack es local):
  * `owner` y `admin` tienen `parts.item.advance` desde B3a; `asesor3` no.
@@ -85,7 +83,7 @@ test.describe('B3b — el cambio de fase de un repuesto con conexiones reales', 
     cleanupPartMoveFixture(fx)
   })
 
-  test('dos conexiones, el MISMO ítem y la MISMA fase esperada: la segunda espera el candado y da 40001, sin un segundo historial', async () => {
+  test('dos conexiones, el MISMO ítem y la MISMA fase esperada: la segunda espera el candado y da PT409, sin un segundo historial', async () => {
     const sleep = '3.31'
     // A: mueve el ítem y se queda dormida con la transacción abierta.
     const a = startPsqlSession(`
@@ -119,9 +117,9 @@ test.describe('B3b — el cambio de fase de un repuesto con conexiones reales', 
     const [ra, rb] = await Promise.all([a.done, b.done])
 
     expect(ra.code, ra.stderr).toBe(0)
-    // B falló con 40001 (psql con ON_ERROR_STOP sale con 3), y no escribió nada.
+    // B falló con PT409 (psql con ON_ERROR_STOP sale con 3), y no escribió nada.
     expect(rb.code).toBe(3)
-    expect(rb.stderr).toMatch(/40001/)
+    expect(rb.stderr).toMatch(/PT409/)
     expect(rb.stderr).toMatch(/cambió en otra pestaña/)
     // Y esperó de verdad: arrancó cuando A ya llevaba un rato y terminó cuando A soltó.
     expect(rb.ms).toBeGreaterThan(1_000)
@@ -134,7 +132,7 @@ test.describe('B3b — el cambio de fase de un repuesto con conexiones reales', 
     })
   })
 
-  test('dos peticiones HTTP a la vez por el LOTE (owner y admin), las dos bloqueadas en la fila: exactamente una mueve y la otra recibe el 40001 como dato', async () => {
+  test('dos peticiones HTTP a la vez por el LOTE (owner y admin), las dos bloqueadas en la fila: exactamente una mueve y la otra recibe el PT409 como dato', async () => {
     const owner = await signedIn('owner@importadora.bo')
     const admin = await signedIn('admin@importadora.bo')
     const sleep = '3.47'
@@ -193,7 +191,7 @@ test.describe('B3b — el cambio de fase de un repuesto con conexiones reales', 
     expect(losers[0]?.res.data?.[0]).toEqual({
       item_id: fx.itemId,
       ok: false,
-      error_code: '40001',
+      error_code: 'PT409',
       reason: expect.stringMatching(/cambió en otra pestaña/),
     })
 
@@ -241,7 +239,7 @@ test.describe('B3b — el cambio de fase de un repuesto con conexiones reales', 
     const outcomes = [ro, rad]
     expect(outcomes.filter((r) => r.error === null)).toHaveLength(1)
     // La que llegó segunda ya encuentra al ítem en el destino: no hay camino
-    // destino → destino. Es P0001, no 40001: no traía fase esperada.
+    // destino → destino. Es P0001, no PT409: no traía fase esperada.
     const loser = outcomes.find((r) => r.error !== null)
     expect(loser?.error?.code).toBe('P0001')
     expect(loser?.error?.message).toBe(
@@ -251,6 +249,77 @@ test.describe('B3b — el cambio de fase de un repuesto con conexiones reales', 
     expect(facts.stateName).toBe(fx.names.dest)
     expect(facts.history).toHaveLength(1)
     expect(facts.auditRows).toBe(1)
+  })
+
+  test('un valor esperado viejo por supabase.rpc() vuelve como conflicto en menos de 2 s, con HTTP 409, PT409 y el mensaje intacto — las cinco RPC', async () => {
+    const owner = await signedIn('owner@importadora.bo')
+    const OLD = '2000-01-01T00:00:00Z'
+    const vehicleIds = await owner
+      .from('vehicle_states')
+      .select('id')
+      .order('sort_order')
+      .limit(2)
+    expect(vehicleIds.error).toBeNull()
+    const [va, vb] = (vehicleIds.data ?? []).map((r) => r.id as string)
+    expect(va && vb).toBeTruthy()
+
+    // Cada caso pide algo que la RPC rechaza ANTES de escribir: no deja residuo.
+    const cases = [
+      {
+        rpc: 'change_part_item_state',
+        args: {
+          p_item_id: fx.itemId,
+          p_to_state_id: fx.states.dest,
+          p_expected_state_id: fx.states.other, // el ítem está en `init`
+        },
+        message: /El repuesto cambió en otra pestaña/,
+      },
+      {
+        rpc: 'update_part_state',
+        args: {
+          p_id: fx.states.init,
+          p_patch: { description: 'e2e conflicto' },
+          p_expected_updated_at: OLD,
+        },
+        message: /cambió en otra pestaña/,
+      },
+      {
+        rpc: 'reorder_part_states',
+        args: {
+          p_ids: [fx.states.init, fx.states.dest],
+          p_expected_updated_at: OLD,
+        },
+        message: /El orden de las fases cambió en otra pestaña/,
+      },
+      {
+        rpc: 'update_vehicle_state',
+        args: {
+          p_id: va!,
+          p_patch: { description: 'e2e conflicto' },
+          p_expected_updated_at: OLD,
+        },
+        message: /cambió en otra pestaña/,
+      },
+      {
+        rpc: 'reorder_vehicle_states',
+        args: { p_ids: [va!, vb!], p_expected_updated_at: OLD },
+        message: /El orden de las fases cambió en otra pestaña/,
+      },
+    ] as const
+
+    for (const c of cases) {
+      const started = Date.now()
+      // `rpc()` es perezoso: el `await` es lo que manda la petición.
+      const res = await owner.rpc(c.rpc, c.args as never)
+      const ms = Date.now() - started
+      const seen = `${c.rpc}: ${ms} ms · ${JSON.stringify({ status: res.status, error: res.error })}`
+      expect(res.error?.code, seen).toBe('PT409')
+      expect(res.status, seen).toBe(409)
+      expect(res.error?.message, seen).toMatch(c.message)
+      expect(ms, seen).toBeLessThan(2_000)
+    }
+    // …y no escribió nada.
+    expect(partItemFacts(fx.itemId).stateName).toBe(fx.names.init)
   })
 
   test('por la API: sin parts.item.advance, 42501; con la clave, un lote mueve los que cumplen y reporta el bloqueado', async () => {

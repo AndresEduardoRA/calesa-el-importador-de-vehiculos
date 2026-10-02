@@ -16,7 +16,7 @@
  * LO QUE NO PUEDE MEDIR. Dos movimientos SIMULTÁNEOS del mismo ítem necesitan
  * dos conexiones de verdad, y esta sonda es una sola transacción. Eso lo prueba
  * `e2e/repuestos-movimiento.spec.ts` con dos sesiones psql concurrentes. Acá sí
- * se mide lo que sale de un `p_expected_state_id` viejo: el 40001 y que no se
+ * se mide lo que sale de un `p_expected_state_id` viejo: el PT409 y que no se
  * escriba nada.
  *
  * ACTORES. El owner y el admin del seed, y tres asesores a los que se les da un
@@ -125,7 +125,7 @@ export interface PartItemStateProbeSnapshot {
       auditRows: number
     }
     matching: Outcome
-    /** Con la fase esperada vieja Y un destino inexistente: gana el 40001. */
+    /** Con la fase esperada vieja Y un destino inexistente: gana el PT409. */
     staleBeforeDestination: Outcome
     /** Un ítem que no existe, aun con fase esperada. */
     itemNotFound: Outcome

@@ -227,7 +227,7 @@ verbo `part_item_state_changed` va en `20261002200000`):
 - **`change_part_item_state(p_item_id, p_to_state_id, p_note, p_expected_state_id)`**
   mueve **un** ítem. La secuencia es la de `change_vehicle_state` (§2.2): sesión y
   bloqueo → la clave (42501) → el ítem `FOR UPDATE` → `p_expected_state_id` contra
-  la fase actual (**40001**) → destino existente y activo → transición actual →
+  la fase actual (**PT409**) → destino existente y activo → transición actual →
   destino → roles de la fase → requisitos bloqueantes → `UPDATE` + historial con
   la nota + auditoría, **todo en una transacción**. Los mensajes de destino
   inexistente, inactivo, transición inexistente y requisitos son **los de
@@ -247,22 +247,20 @@ verbo `part_item_state_changed` va en `20261002200000`):
   no el P0001 de vehículos: es una falta de permiso.
 - **Dos movimientos simultáneos del mismo ítem**: el candado de fila los
   serializa; el segundo relee el ítem ya movido y, si traía `p_expected_state_id`,
-  da **40001** — nunca un segundo historial. Sin fase esperada no hay chequeo
+  da **PT409** — nunca un segundo historial. Sin fase esperada no hay chequeo
   optimista y la segunda se evalúa contra la fase nueva. Lo prueban dos
   conexiones de verdad (`e2e/repuestos-movimiento.spec.ts`), no la sonda.
-- **⚠ Un `40001` llamado por PostgREST cuelga 60 s (medido).** PostgREST reintenta
-  toda transacción que termina en `40001` y, como acá el conflicto es
-  determinístico (la fase esperada ya cambió), no deja de salir: la petición queda
-  colgada hasta el timeout de Kong —«The upstream server is timing out»— y el
-  mensaje nunca llega. Un `P0001` vuelve en ~30 ms. **Es previo a B3b** (pasa igual
-  con `update_part_state` de B2a y con toda RPC que levante `40001`) y vale para
-  `supabase.rpc()` desde las server actions. Por psql, o dentro de otra función, el
-  `40001` sale bien (es el contrato de la base y lo prueba el e2e con dos
-  conexiones). **Para la app, el camino que funciona hoy es
-  `change_part_items_state([id], …, p_expected_state_ids => [fase])`: el lote
-  atrapa el `40001` por ítem y lo devuelve como dato** (`error_code = '40001'`), sin
-  levantarlo. Qué se hace con las RPC que ya levantan `40001` es una decisión
-  aparte: ver `docs/DECISIONES.md`, B3b.
+- **El conflicto es `PT409`, no `40001`.** PostgREST reintenta toda transacción que
+  termina en `40001` y un valor esperado viejo no se resuelve reintentando: la
+  petición colgaba 60 s —«The upstream server is timing out»— y el mensaje nunca
+  llegaba (medido en B3b, también con `update_part_state` de B2a y con las RPC de
+  vehículos). Desde `20261002220000` el conflicto sale como `PT409`, que PostgREST
+  devuelve como **HTTP 409 en milisegundos**, con el mensaje intacto. Se puede
+  llamar `change_part_item_state` por `supabase.rpc()` y reconocer el conflicto con
+  `isConflictError`/`conflictFlag` de `@/lib/db-conflict` (no leyendo la redacción);
+  el lote, además, lo devuelve como dato (`error_code = 'PT409'`) sin levantarlo.
+  Contrato y mediciones: `docs/repuestos-y-flujos.md` §1.1 y `docs/DECISIONES.md`,
+  «Conflictos de edición concurrente».
 - **Requisitos**: un requisito de **dato** bloquea hasta que `_part_item_field_is_set`
   lo ve cargado (no nulo; un texto en blanco no cuenta; un precio en 0 sí). Un
   requisito de **documento** **no se cumple nunca todavía**: `part_item_documents`
@@ -302,7 +300,7 @@ para "X": Factura (0 de 1)`—. **B6 reemplaza esa rama** por la cuenta real de
   (B3b), apoyados en `test/sql-parity/part-item-state-probe.ts`: sin
   `parts.item.advance`, 42501 (las dos RPC, el ítem no se mueve); un requisito de
   documento y uno de dato bloquean; los roles de la fase sin exención por
-  dueño/admin; el 40001 y que no escriba nada; el lote mueve los demás y reporta
+  dueño/admin; el PT409 y que no escriba nada; el lote mueve los demás y reporta
   el bloqueado, con la atomicidad por ítem probada con una auditoría que revienta
   a propósito; el vehículo en la papelera; cada clave del catálogo tiene su rama
   en el evaluador. El segundo compara, caso por caso, `change_part_item_state`
@@ -314,8 +312,10 @@ para "X": Factura (0 de 1)`—. **B6 reemplaza esa rama** por la cuenta real de
   un rol aditivo que solo tiene `parts.project.read`; el cajón móvil a 390 px.
 - E2E (`e2e/repuestos-movimiento.spec.ts`, B3b): **dos conexiones reales** — dos
   sesiones `psql` (la segunda espera el candado de la primera, comprobado en
-  `pg_stat_activity`, y da 40001) y dos peticiones HTTP a la vez por la API (una
-  mueve, la otra 40001, un solo historial); sin la clave, 42501 por la API; un
+  `pg_stat_activity`, y da PT409) y dos peticiones HTTP a la vez por la API (una
+  mueve, la otra PT409, un solo historial); un valor esperado viejo por
+  `supabase.rpc()` en las cinco RPC con bloqueo optimista vuelve en **menos de 2 s**
+  (HTTP 409); sin la clave, 42501 por la API; un
   lote por la API mueve el que cumple el requisito de dato y reporta el otro.
 - E2E (`e2e/repuestos-flujo.spec.ts`, B2b): el owner arma las doce fases con sus
   transiciones por el selector `?flujo=repuestos` y borra una viendo cuántas

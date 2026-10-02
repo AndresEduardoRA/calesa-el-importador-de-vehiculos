@@ -20,7 +20,7 @@ import { FlujosScreen, type FlujosActions } from './flujos-screen'
  * Cubre los dos casos que `state-reorder.test.ts` no puede: acá el cálculo ya
  * está probado en puro, lo que falta es la integración con React — que el
  * arrastre por TECLADO llegue a `actions.onReorder` con los ids correctos, y
- * que un rechazo del servidor (40001, "cambió en otra pestaña") deje la
+ * que un rechazo del servidor (conflicto PT409, "cambió en otra pestaña") deje la
  * lista donde estaba en vez de mostrando un orden que no se guardó.
  */
 
@@ -202,60 +202,73 @@ describe('FlujosScreen — arrastre de fases', () => {
     expect(refresh).toHaveBeenCalled()
   })
 
-  it('si el servidor rechaza por lista vieja, el orden vuelve a como estaba y aparece "Recargar"', async () => {
-    const onReorder = vi.fn(() =>
-      Promise.resolve({
-        error:
-          'La lista de fases cambió en otra pestaña. Recargá para ver la versión más reciente.',
-      }),
-    )
-
-    await act(async () => {
-      root.render(
-        <FlujosScreen
-          data={makeData()}
-          audit={[]}
-          canWrite
-          canWriteCatalog
-          showUsa
-          actions={makeActions({ onReorder })}
-        />,
+  it.each([
+    { caso: 'con la marca de conflicto (PT409)', conflict: true },
+    {
+      caso: 'sin la marca: un error común no ofrece "Recargar" aunque diga «otra pestaña»',
+      conflict: false,
+    },
+  ])(
+    'si el servidor rechaza por lista vieja, el orden vuelve a como estaba · $caso',
+    async ({ conflict }) => {
+      const onReorder = vi.fn(() =>
+        Promise.resolve({
+          error:
+            'La lista de fases cambió en otra pestaña. Recargá para ver la versión más reciente.',
+          ...(conflict ? { conflict: true } : {}),
+        }),
       )
-      await Promise.resolve()
-    })
 
-    await openListView()
+      await act(async () => {
+        root.render(
+          <FlujosScreen
+            data={makeData()}
+            audit={[]}
+            canWrite
+            canWriteCatalog
+            showUsa
+            actions={makeActions({ onReorder })}
+          />,
+        )
+        await Promise.resolve()
+      })
 
-    function fasesEnOrden(): string[] {
-      return Array.from(container.querySelectorAll('button.grid')).map(
-        (el) => el.querySelector('.truncate')?.textContent ?? '',
+      await openListView()
+
+      function fasesEnOrden(): string[] {
+        return Array.from(container.querySelectorAll('button.grid')).map(
+          (el) => el.querySelector('.truncate')?.textContent ?? '',
+        )
+      }
+
+      expect(fasesEnOrden()).toEqual(['Alfa', 'Beta', 'Gamma'])
+
+      const handle = dragHandle('Beta')
+
+      await act(async () => {
+        handle.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+        )
+        await Promise.resolve()
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      expect(onReorder).toHaveBeenCalledTimes(1)
+      // El orden visual volvió exactamente a como estaba: nunca se queda
+      // mostrando el arrastre que el servidor no confirmó.
+      expect(fasesEnOrden()).toEqual(['Alfa', 'Beta', 'Gamma'])
+
+      const buttons = Array.from(container.querySelectorAll('button'))
+      const reloadButton = buttons.find((b) =>
+        b.textContent?.includes('Recargar'),
       )
-    }
-
-    expect(fasesEnOrden()).toEqual(['Alfa', 'Beta', 'Gamma'])
-
-    const handle = dragHandle('Beta')
-
-    await act(async () => {
-      handle.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
-      )
-      await Promise.resolve()
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-
-    expect(onReorder).toHaveBeenCalledTimes(1)
-    // El orden visual volvió exactamente a como estaba: nunca se queda
-    // mostrando el arrastre que el servidor no confirmó.
-    expect(fasesEnOrden()).toEqual(['Alfa', 'Beta', 'Gamma'])
-
-    const buttons = Array.from(container.querySelectorAll('button'))
-    const reloadButton = buttons.find((b) =>
-      b.textContent?.includes('Recargar'),
-    )
-    expect(reloadButton).toBeDefined()
-  })
+      // «Recargar» lo decide la marca del servidor (PT409), no la redacción.
+      expect(reloadButton !== undefined).toBe(conflict)
+      // El mensaje se muestra igual en los dos casos.
+      expect(container.textContent).toContain('cambió en otra pestaña')
+    },
+  )
 })
 
 describe('FlujosScreen — regla de roles por transición (A7)', () => {

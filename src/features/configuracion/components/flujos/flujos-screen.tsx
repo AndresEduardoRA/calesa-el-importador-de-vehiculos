@@ -51,7 +51,7 @@ import { FlowInspector } from './flow-inspector'
 import { FlowList } from './flow-list'
 import { NewStateForm } from './new-state-form'
 
-type ActionResult = { ok?: boolean; error?: string }
+type ActionResult = { ok?: boolean; error?: string; conflict?: boolean }
 
 export type UpdateStatePatch = {
   name?: string
@@ -295,7 +295,7 @@ export function FlujosScreen({
 
   /**
    * El único de los handlers de `FlowList` que golpea el servidor. Si la RPC
-   * rechaza (40001 por lista vieja, o cualquier otro error), el override se
+   * rechaza (conflicto PT409 por lista vieja, o cualquier otro error), el override se
    * limpia y la lista vuelve a como estaba — nunca se queda mostrando un
    * orden que no se guardó.
    */
@@ -314,7 +314,7 @@ export function FlujosScreen({
       const res = await actions.onReorder(ids, expectedListVersion(rows))
       if (res.error) {
         setError(res.error)
-        setStale(/cambió en otra pestaña/i.test(res.error))
+        setStale(res.conflict === true)
         setOrderOverride(null)
         return
       }
@@ -335,7 +335,7 @@ export function FlujosScreen({
       const res = await fn()
       if (res.error) {
         setError(res.error)
-        setStale(/cambió en otra pestaña/i.test(res.error))
+        setStale(res.conflict === true)
         return
       }
       setStale(false)
@@ -550,7 +550,7 @@ export function FlujosScreen({
       const res = await actions.onDelete(vm.state.id)
       if (res.error) {
         setError(res.error)
-        setStale(/cambió en otra pestaña/i.test(res.error))
+        setStale(res.conflict === true)
         setDeletingId(null)
         router.refresh()
         return

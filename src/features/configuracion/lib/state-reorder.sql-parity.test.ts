@@ -153,12 +153,12 @@ describe('SQL: el candado de lista contra dos arrastres simultáneos', () => {
     expect(src.slice(0, lock)).toMatch(/order by id\s*$/m)
   })
 
-  it('el conflicto sale por 40001 y con la frase que la pantalla busca', () => {
-    // `flujos-screen.tsx` hace /cambió en otra pestaña/i sobre el mensaje para
-    // levantar el botón «Recargar». Reescribir el texto sin esa frase deja al
-    // usuario con el error y sin salida.
+  it('el conflicto sale por PT409 y con la frase de siempre', () => {
+    // La pantalla ofrece «Recargar» por el código (`conflict`, ver
+    // `@/lib/db-conflict`), no por la frase; la frase sigue siendo la que el
+    // usuario lee.
     const { src } = sqlFunction(REORDER)
-    expect(src).toMatch(/errcode = '40001'/)
+    expect(src).toMatch(/errcode = 'PT409'/)
     expect(src).toMatch(/cambió en otra pestaña/)
   })
 

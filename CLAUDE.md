@@ -407,6 +407,14 @@ propia URL en `?returnTo=` y quien guarda la respeta.
   vuelva a verde. Es la foto del catálogo; editarla es apagar la alarma, no
   arreglar nada. Si un `sql-parity` falla, o cambió el SQL (y entonces hay que
   decidir si el cambio está bien) o falta `pnpm gen:sql-snapshot`.
+- **Un conflicto de edición concurrente (un `p_expected_*` que ya no coincide)
+  se levanta con `using errcode = 'PT409'`, nunca `40001`.** PostgREST reintenta
+  toda transacción que termina en `40001`; un valor esperado viejo no se
+  resuelve reintentando, así que la petición colgaba 60 s con un 504 y el
+  mensaje no llegaba. `PT409` sale como HTTP 409 en milisegundos. La action lo
+  reconoce con `conflictFlag` de `@/lib/db-conflict` (no leyendo la redacción
+  del mensaje). `test/sql-parity` falla si alguna función de `public` levanta
+  `40001`. Detalle: `docs/DECISIONES.md#2026-10-02--conflictos-de-edición-concurrente-sqlstate-pt409-nunca-40001`.
 - **No consultar la BD desde un componente/hook** (ver capa de datos).
 - **No dividir un archivo por tamaño** si es un solo concern cohesivo.
 - **Un badge con color usa `badge badge-pine` / `badge-copper` / `badge-rust`**

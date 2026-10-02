@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { conflictFlag } from '@/lib/db-conflict'
 import { denyUnlessCanConfigPartStates } from '@/features/configuracion/queries/state-config-permissions'
 import type { Json, UserRole } from '@/types/database'
 import type { UpdateStatePatch } from '@/features/configuracion/components/flujos/flujos-screen'
@@ -40,6 +41,8 @@ function revalidateFlujos() {
 export interface PartStateActionResult {
   ok?: boolean
   error?: string
+  /** El error es el conflicto de edición concurrente (PT409): ofrecer «Recargar». */
+  conflict?: boolean
 }
 
 export async function createPartState(
@@ -98,7 +101,7 @@ export async function updatePartState(
       : {}),
   })
   if (error) {
-    return { error: error.message }
+    return { error: error.message, ...conflictFlag(error) }
   }
 
   revalidateFlujos()
@@ -123,7 +126,7 @@ export async function reorderPartStates(
       : {}),
   })
   if (error) {
-    return { error: error.message }
+    return { error: error.message, ...conflictFlag(error) }
   }
 
   revalidateFlujos()

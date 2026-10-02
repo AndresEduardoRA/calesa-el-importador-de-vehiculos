@@ -124,10 +124,24 @@ Las cinco preguntas que este diseño tenía que contestar:
 | Historial                                                                         | `vehicle_state_history`                                     | `part_item_state_history`                                                                    | No                                             |
 | Tipos de documento                                                                | `document_types`                                            | `part_document_types`                                                                        | No (permisos y explorador de archivos propios) |
 | Concesiones de rol                                                                | `vehicle_state_allowed_roles`, `…_transition_allowed_roles` | `part_state_allowed_roles`                                                                   | **Mismo modelo** (§4)                          |
-| RPC de configuración (crear, editar, reordenar, borrar, transiciones, requisitos) | las de hoy                                                  | `*_part_state*` con la misma firma y los mismos códigos (`40001`, `23505`, `23514`, `42501`) | **Mismo contrato**                             |
+| RPC de configuración (crear, editar, reordenar, borrar, transiciones, requisitos) | las de hoy                                                  | `*_part_state*` con la misma firma y los mismos códigos (`PT409`, `23505`, `23514`, `42501`) | **Mismo contrato**                             |
 | RPC de cambio de fase                                                             | `change_vehicle_state`                                      | `change_part_item_state(s)`                                                                  | Misma secuencia (§2.2), evaluador por entidad  |
 | Modelo TS                                                                         | `configuracion/lib/flow-model.ts`                           | el mismo, con capacidades por flujo (§1.3)                                                   | **Sí**                                         |
 | Pantalla                                                                          | `FlujosScreen`                                              | la misma, con `?flujo=repuestos`                                                             | **Sí**                                         |
+
+**El contrato del conflicto de edición concurrente (`PT409`).** Toda RPC con bloqueo
+optimista —un valor esperado (`p_expected_updated_at`, `p_expected_state_id`, …) que se
+compara con el actual— levanta, si no coinciden, **SQLSTATE `PT409`** con el mensaje
+«… cambió en otra pestaña o por otra persona … Recargá …». **Nunca `40001`**:
+PostgREST reintenta toda transacción que termina en `40001`, y un valor esperado viejo
+no se resuelve reintentando, así que la petición colgaba 60 s y el mensaje no llegaba
+(medido, B3b). `PTxyz` sale como HTTP `xyz` sin reintento: 409, en milisegundos. Es el
+mismo contrato en las RPC de vehículos y en sus gemelas de repuestos, y lo fija
+`src/lib/db-conflict.sql-parity.test.ts` (ninguna función de `public` levanta `40001`).
+En la app se reconoce con `isConflictError`/`conflictFlag` de `src/lib/db-conflict.ts`,
+no leyendo la redacción. Un `40001` que genere Postgres por sí mismo bajo aislamiento
+fuerte sigue siendo transitorio y se reintenta. Detalle y mediciones: `docs/DECISIONES.md`,
+«Conflictos de edición concurrente».
 
 `FlujosScreen` ya recibe sus 14 acciones por props desde la página
 (`flujos-screen.tsx:62-101`): la página pasa las de vehículos o las de repuestos
@@ -215,7 +229,7 @@ vehículos conserva su firma y su orden):
 1. autenticado y no bloqueado;
 2. (repuestos) `has_permission('parts.item.advance')`, si no `42501`; la fila
    del ítem se toma `FOR UPDATE` y, si se pasa `p_expected_state_id` distinto
-   del actual, `40001`;
+   del actual, `PT409` (el conflicto de edición concurrente; ver §1.1);
 3. destino existe y está activo;
 4. transición `actual → destino` existe (o el destino es inicial si no hay
    estado);
@@ -1115,7 +1129,7 @@ mensaje de impacto.
 _Terminado_: sin `parts.project.read` no se lee ninguna fila; mover sin
 `parts.item.advance` da `42501`; requisitos de documento y de dato bloquean; dos
 movimientos del mismo ítem con el mismo `p_expected_state_id` → el segundo da
-`40001`; mandar el vehículo a la papelera no esconde el proyecto.
+`PT409` (el criterio decía `40001`; cambió, ver §1.1); mandar el vehículo a la papelera no esconde el proyecto.
 
 **B4 · Pantallas de trabajo.** `/repuestos` (vista Excel con filtros y mover por
 lote), `/repuestos/proyectos/[id]` con drawer de ítem y línea de tiempo, alta de

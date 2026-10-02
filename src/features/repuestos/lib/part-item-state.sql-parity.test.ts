@@ -34,7 +34,7 @@ const DESTINATION_ROLE = (name: string) => ({
   message: `Tu rol no tiene permiso para mover repuestos hasta "${name}"`,
 })
 const STALE = {
-  sqlstate: '40001',
+  sqlstate: 'PT409',
   message:
     'El repuesto cambió en otra pestaña o por otra persona mientras lo movías: ya no está en la fase que veías. Recargá para ver su fase actual.',
 }
@@ -207,12 +207,12 @@ describe('los requisitos bloqueantes del destino', () => {
   })
 })
 
-describe('el candado de fila y el control optimista: 40001, sin escribir nada', () => {
-  it('un p_expected_state_id distinto de la fase actual da 40001', () => {
+describe('el candado de fila y el control optimista: PT409, sin escribir nada', () => {
+  it('un p_expected_state_id distinto de la fase actual da PT409', () => {
     expect(probe.optimistic.stale).toEqual(STALE)
   })
 
-  it('el 40001 no deja ni cambio de fase, ni historial, ni auditoría', () => {
+  it('el PT409 no deja ni cambio de fase, ni historial, ni auditoría', () => {
     expect(probe.optimistic.staleLeavesNothing).toEqual({
       stateAfter: 'Sonda B3b inicial',
       historyRows: 0,
@@ -220,7 +220,7 @@ describe('el candado de fila y el control optimista: 40001, sin escribir nada', 
     })
   })
 
-  it('la fase esperada vigente mueve, y se evalúa ANTES que un destino inexistente (gana el 40001)', () => {
+  it('la fase esperada vigente mueve, y se evalúa ANTES que un destino inexistente (gana el PT409)', () => {
     expect(probe.optimistic.matching).toEqual(OK)
     expect(probe.optimistic.staleBeforeDestination).toEqual(STALE)
   })
@@ -240,8 +240,8 @@ describe('el candado de fila y el control optimista: 40001, sin escribir nada', 
     )
     const expected = at(src, 'p_expected_state_id is not null')
     expect(lock).toBeLessThan(expected)
-    expect(src.slice(expected, expected + 450)).toMatch(/errcode = '40001'/)
-    // …y la redacción levanta el botón «Recargar» de la pantalla.
+    expect(src.slice(expected, expected + 450)).toMatch(/errcode = 'PT409'/)
+    // …y la redacción dice que cambió en otra pestaña (el «Recargar» de la pantalla lo decide el código).
     expect(src).toMatch(/cambió en otra pestaña/)
     // Antes de la fase destino, de la transición, del rol y de los requisitos.
     expect(expected).toBeLessThan(
@@ -358,7 +358,7 @@ describe('el lote: cada ítem por separado, ok o el motivo POR ÍTEM', () => {
     expect(b.mixed.auditByItem).toEqual(b.mixed.historyByItem)
   })
 
-  it('la fase esperada es PARALELA a los ítems: el que trae una vieja da 40001 y los demás se mueven', () => {
+  it('la fase esperada es PARALELA a los ítems: el que trae una vieja da PT409 y los demás se mueven', () => {
     expect(b.expectedPerItem.rows).toEqual([
       {
         item: 'Sonda B3b esperado 1 vigente',
@@ -369,7 +369,7 @@ describe('el lote: cada ítem por separado, ok o el motivo POR ÍTEM', () => {
       {
         item: 'Sonda B3b esperado 2 viejo',
         ok: false,
-        errorCode: '40001',
+        errorCode: 'PT409',
         reason: STALE.message,
       },
     ])

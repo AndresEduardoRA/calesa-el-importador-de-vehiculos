@@ -8,7 +8,7 @@ import {
 /**
  * B2a de `docs/repuestos-y-flujos.md` (§1.1, §11.4): las RPC de configuración
  * de repuestos son GEMELAS de las de vehículos — «la misma firma y los mismos
- * códigos (`40001`, `23505`, `23514`, `42501`)». Esta red recorre cada par:
+ * códigos (`PT409`, `23505`, `23514`, `42501`)». Esta red recorre cada par:
  *
  * - FIRMA: los mismos argumentos, en el mismo orden y con los mismos tipos
  *   (`pg_get_function_identity_arguments`), para que `FlujosScreen` pueda
@@ -92,11 +92,11 @@ describe('mismos códigos para los mismos casos (por comportamiento, con las RPC
     }
   })
 
-  it('conflicto de orden → 40001 en las dos, con la frase que la pantalla busca para ofrecer «Recargar»', () => {
+  it('conflicto de orden → PT409 en las dos (no 40001: PostgREST lo reintentaría 60 s), con el mismo mensaje', () => {
     for (const key of ['updateState/stale', 'reorder/stale']) {
-      expect(twins[key]?.vehicles.sqlstate, key).toBe('40001')
-      expect(twins[key]?.parts.sqlstate, key).toBe('40001')
-      // flujos-screen.tsx: /cambió en otra pestaña/i
+      expect(twins[key]?.vehicles.sqlstate, key).toBe('PT409')
+      expect(twins[key]?.parts.sqlstate, key).toBe('PT409')
+      // La redacción no cambia con el código.
       expect(twins[key]?.parts.message, key).toMatch(/cambió en otra pestaña/i)
     }
     // Y el que no es de concurrencia: ids repetidos al reordenar.

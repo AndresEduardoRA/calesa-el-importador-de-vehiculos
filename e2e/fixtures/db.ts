@@ -523,7 +523,7 @@ export interface PsqlSession {
  * Una conexión REAL a la base, en su propio proceso `psql` dentro del
  * contenedor — la única forma de tener dos transacciones abiertas a la vez (una
  * sonda de `test/sql-parity` es una sola). `VERBOSITY verbose` hace que un error
- * salga con su SQLSTATE: `ERROR:  40001: …`.
+ * salga con su SQLSTATE: `ERROR:  PT409: …`.
  */
 export function startPsqlSession(sql: string): PsqlSession {
   const started = Date.now()

@@ -311,7 +311,7 @@ repartidos entre `(dashboard)` y `(logistica)`: con la ruta sola, renombrar
 una fase dejaba el nombre viejo en el tablero y en Medición.
 
 `update_vehicle_state` acepta un patch JSON con allowlist y un `updated_at`
-esperado; aborta con `40001` si no coincide. El JSON distingue campo ausente
+esperado; aborta con `PT409` (el conflicto de edición concurrente, HTTP 409; no `40001`: PostgREST lo reintentaría 60 s — ver `@/lib/db-conflict`) si no coincide. El JSON distingue campo ausente
 (no tocar) de `null` explícito (limpiar descripción, icono, umbral propio o
 copy del portal), así el inspector edita todos los campos de negocio de
 `vehicle_states` sin abrir un `.update(patch)` arbitrario. La RPC bloquea la

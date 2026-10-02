@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { conflictFlag } from '@/lib/db-conflict'
 import { denyUnlessCanConfigStates } from '@/features/configuracion/queries/state-config-permissions'
 import type { Json, UserRole } from '@/types/database'
 import { num, s } from './form-helpers'
@@ -55,6 +56,8 @@ function revalidateFlujos() {
 export interface VehicleStateActionResult {
   ok?: boolean
   error?: string
+  /** El error es el conflicto de edición concurrente (PT409): ofrecer «Recargar». */
+  conflict?: boolean
 }
 
 /**
@@ -121,7 +124,7 @@ export async function updateState(
   },
   /**
    * `updated_at` que el cliente tenía cuando dibujó el formulario. Si en la
-   * base cambió, la RPC aborta con 40001 en vez de pisar el cambio ajeno: es
+   * base cambió, la RPC aborta con PT409 (conflicto, ver `@/lib/db-conflict`) en vez de pisar el cambio ajeno: es
    * el caso de dos pestañas abiertas sobre la misma fase, donde el `onBlur`
    * del inspector reenvía el valor viejo. Omitirlo desactiva el chequeo.
    */
@@ -146,7 +149,7 @@ export async function updateState(
       : {}),
   })
   if (error) {
-    return { error: error.message }
+    return { error: error.message, ...conflictFlag(error) }
   }
 
   revalidateFlujos()
@@ -179,7 +182,7 @@ export async function reorderStates(
    * El `updated_at` más nuevo de las filas reordenadas, tal como el cliente las
    * vio (`expectedListVersion()` de `lib/state-reorder`). Es el bloqueo
    * optimista a nivel LISTA: si en la base cambió cualquiera de ellas, la RPC
-   * aborta con 40001 en vez de pisar el arrastre ajeno. Omitirlo desactiva el
+   * aborta con PT409 en vez de pisar el arrastre ajeno. Omitirlo desactiva el
    * chequeo.
    */
   expectedUpdatedAt?: string,
@@ -198,7 +201,7 @@ export async function reorderStates(
       : {}),
   })
   if (error) {
-    return { error: error.message }
+    return { error: error.message, ...conflictFlag(error) }
   }
 
   revalidateFlujos()
@@ -358,6 +361,7 @@ export async function setStateRoleRule(
       revalidateFlujos()
       return {
         error: `Los roles adicionales se guardaron, pero «los asesores también pueden» no: ${error.message}`,
+        ...conflictFlag(error),
       }
     }
   }

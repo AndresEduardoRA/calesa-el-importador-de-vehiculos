@@ -4250,7 +4250,7 @@ entero de antes y de después.
 `p_expected_updated_at` es el **máximo `updated_at` de las filas que se
 reordenan**, tal como el cliente las vio. Cualquier escritura sobre cualquiera
 de ellas mueve ese máximo vía `trg_vehicle_states_upd`, así que un solo escalar
-cubre la lista entera y reusa el 40001 y la redacción del bloqueo optimista de
+cubre la lista entera y reusa el conflicto (entonces 40001, hoy PT409) y la redacción del bloqueo optimista de
 una fila que ya existía. Es deliberadamente conservador: un renombre ajeno
 también invalida el arrastre, porque la lista que el cliente tiene en pantalla
 efectivamente quedó vieja.
@@ -4259,13 +4259,15 @@ efectivamente quedó vieja.
 simultáneos leen el mismo máximo, los dos pasan la comparación y sus UPDATE se
 intercalan, dejando un orden que no es ninguno de los dos pedidos. Con él, el
 segundo espera el commit del primero, relee un `updated_at` más nuevo y sale por
-40001 en vez de pisar. `ORDER BY id` (y no el orden de `p_ids`) es para que dos
+conflicto (entonces 40001, hoy PT409) en vez de pisar. `ORDER BY id` (y no el orden de `p_ids`) es para que dos
 arrastres con conjuntos que se solapan tomen los candados en la misma secuencia
 y se serialicen en vez de abrazarse en un deadlock (40P01).
 
-**La redacción del 40001 importa funcionalmente**: `flujos-screen.tsx` hace
-`/cambió en otra pestaña/i.test(res.error)` para levantar el botón «Recargar».
-Un mensaje que no diga esa frase deja al usuario con el error y sin salida.
+**La redacción del conflicto** es lo que el usuario lee. Hasta 2026-10-02
+`flujos-screen.tsx` además hacía `/cambió en otra pestaña/i.test(res.error)` para
+levantar el botón «Recargar»; hoy lo decide el código del error (PT409, marcado como
+`conflict: true` por la action — ver «Conflictos de edición concurrente»), y la frase
+ya no es contrato de la pantalla.
 
 ### Gate
 
@@ -4296,7 +4298,7 @@ rojos.
 Además se ejercitó la RPC **contra la base local**, que es la única forma de
 probar la concurrencia de verdad: dos sesiones psql que dibujan la pantalla con
 el mismo `expected`, arrastran ambas sobre las mismas 6 fases y una commitea
-primero — la segunda se bloquea en el `FOR UPDATE`, sale por 40001 y hace
+primero — la segunda se bloquea en el `FOR UPDATE`, sale por 40001 (hoy PT409) y hace
 rollback; el estado final es exactamente el orden de la primera, con **una** fila
 de auditoría y ninguna de la segunda. Se verificó también que las filas de otros
 grupos (35, 40, 50, 60, 130, 999) no se movieron, y los rechazos 23514 / 23503 /
@@ -6850,8 +6852,8 @@ repuestos en el flujo (Fase): quitale esas concesiones antes de borrarlo.`
 `BEGIN … ROLLBACK`, como la de A7) corre **cada caso contra la RPC de vehículos y
 contra su gemela**, con el mismo actor y fixtures gemelos: **58 pares**, todos con
 el mismo SQLSTATE. Fija por nombre los cuatro casos del pedido —duplicado
-(`23505` en alta, edición, transición y requisito), conflicto de orden (`40001`
-en `update` y `reorder`, con la frase que la pantalla busca para «Recargar»), sin
+(`23505` en alta, edición, transición y requisito), conflicto de orden (entonces `40001`,
+hoy `PT409`, en `update` y `reorder`), sin
 permiso (`42501` en cada una de las once RPC) y fase en uso (`23514`)— además de
 la firma, que tiene que ser idéntica argumento por argumento
 (`flow-config-twins.sql-parity.test.ts`). Un cuerpo que diga `errcode = '23505'`
@@ -7414,42 +7416,13 @@ deja de estar vacío y la pantalla de B2b ofrece «Dato» sin tocar la UI); y
 `parts.item.advance` con `enforced_at` real. Ninguna tabla, ninguna política, ninguna
 clave nueva: es una migración de funciones.
 
-### ⚠ Hallazgo que no es de B3b y hay que decidir: un `40001` llamado por PostgREST cuelga 60 s
+### El conflicto de fase sale por `PT409`, no por `40001`
 
-Lo encontró el e2e al probar «dos movimientos simultáneos» **por HTTP** y se
-reprodujo sin concurrencia alguna (un `p_expected_state_id` viejo y nada más):
-
-| Llamada por `supabase.rpc()` (PostgREST)                              | Resultado                                                         |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `change_part_item_state` con la fase esperada vieja → `40001`         | **60 005 ms** y `{"message":"The upstream server is timing out"}` |
-| `update_part_state` (B2a) con `p_expected_updated_at` viejo → `40001` | **60 005 ms**, ídem                                               |
-| `change_part_item_state` sin transición → `P0001` (control)           | **28 ms** y el mensaje de siempre                                 |
-
-**Causa** (por observación, no por lectura de su código): PostgREST reintenta toda
-transacción que termina en `40001` —`pg_stat_activity` muestra el backend en
-`idle in transaction (aborted)`— y como el conflicto es determinístico (la fase
-esperada ya cambió, y sigue cambiada en cada reintento) no deja de salir hasta que
-Kong corta a los 60 s. **El mensaje nunca llega a la app.** Por psql, o dentro de
-otra función, el `40001` sale bien: es el contrato de la base y es lo que pide el
-criterio de B3 («el segundo da `40001`»), así que **no se cambió el SQLSTATE**.
-
-**Qué afecta, y es previo a B3b**: toda RPC que levante `40001` y se llame con
-`supabase.rpc()` desde una server action. **Medido** con `update_part_state` (B2a) y
-con `change_part_item_state` (B3b); **inferido por el mecanismo, no medido**, para las
-demás de bloqueo optimista de A7/B2a (`update_vehicle_state`, `reorder_vehicle_states`,
-`reorder_part_states`). La pantalla de flujos hace `/cambió en otra
-pestaña/i` sobre ese mensaje (B2b); por esta vía nunca lo verá. Ningún test lo
-había medido porque las sondas y los specs llaman por psql.
-
-**Lo que B3b hace con eso**: (1) el e2e prueba el `40001` con **dos conexiones psql
-reales** (el criterio) y la concurrencia por HTTP con el **lote**, que atrapa el
-`40001` por ítem y lo devuelve **como dato** (`error_code = '40001'`) sin
-levantarlo: es, hoy, el único camino que llega a la app, y B4 puede llamarlo con
-una lista de un solo ítem; (2) el README de `repuestos` lo advierte en la sección
-de mover. **Qué se hace con las RPC que ya levantan `40001` es una decisión
-aparte** y no se tocó: las opciones son un SQLSTATE propio que PostgREST mapee a
-409 y no reintente (`PT409`, que cambia el contrato `40001` de los gemelos y de este
-criterio), o que las server actions las llamen por una conexión directa.
+El e2e de B3b encontró que un `40001` llamado por PostgREST cuelga 60 s (PostgREST
+reintenta toda transacción que termina en `40001`). Lo que se decidió —y la lista de
+RPC afectadas, con las de **producción** arriba de todo— está en la entrada
+**«Conflictos de edición concurrente: SQLSTATE `PT409`»**, más abajo. Esta migración
+(`20261002210000`) levantaba `40001`; `20261002220000` lo cambió a `PT409`.
 
 ### Decisiones
 
@@ -7487,7 +7460,7 @@ obligatorios para "X": Factura (0 de 1)`. Es la **única** diferencia de texto c
    puede mover no se entere de qué falta.
 4. **El candado es `FOR UPDATE` antes de mirar nada** (§2.2). Dos movimientos
    simultáneos se serializan en la fila: el segundo relee el ítem ya movido y, si
-   traía `p_expected_state_id`, da `40001` sin un segundo historial. **Sin fase
+   traía `p_expected_state_id`, da `PT409` (en esta migración era `40001`; ver la entrada de abajo) sin un segundo historial. **Sin fase
    esperada** (`NULL`) no hay chequeo optimista: el candado igual serializa y la
    segunda se evalúa contra la fase nueva (casi siempre `Transición no permitida`,
    `P0001`). La redacción dice «cambió en otra pestaña» a propósito (B2b).
@@ -7537,7 +7510,7 @@ obligatorios para "X": Factura (0 de 1)`. Es la **única** diferencia de texto c
 ### Lo que NO se hizo, a propósito
 
 - **Ninguna pantalla ni action** de mover (B4): hoy nada de `src/` llama a estas RPC.
-- **El `40001` por PostgREST**: se midió, se documentó y no se tocó (arriba).
+- **El `40001` por PostgREST**: se midió en B3b y se resolvió después con `PT409` (entrada «Conflictos de edición concurrente», más abajo).
 - **`project.*`** en el catálogo (B5/B7) y **la cuenta real de documentos** (B6).
 - **Fase esperada del lote como un solo valor**: descartada (decisión 5).
 
@@ -7565,9 +7538,92 @@ Todo contra un `supabase db reset` limpio con la CLI instalada (2.109.1), desde 
   sin él en el lote o con él en el evaluador, `GRANT UPDATE (current_state_id)`):
   da `FAIL` y nombra cada uno.
 - e2e: `pnpm test:e2e` dos veces seguidas **sin reset**, 16/16 las dos (12 de antes +
-  4 de `repuestos-movimiento`: dos conexiones psql con `40001` y un solo historial;
-  dos peticiones HTTP a la vez por el lote, una mueve y la otra recibe el `40001` como
-  dato; sin fase esperada el candado igual serializa; y por la API `42501` sin la
+  4 de `repuestos-movimiento`: dos conexiones psql con el conflicto (entonces `40001`, hoy
+  `PT409`) y un solo historial; dos peticiones HTTP a la vez por el lote, una mueve y la
+  otra recibe el conflicto como dato; sin fase esperada el candado igual serializa; y por la API `42501` sin la
   clave y un lote con un ítem bloqueado). Sin residuo de fixtures en la base.
 - Medido a mano en la base local: la secuencia completa y el helper cerrado a
-  `authenticated`; el `40001`/`P0001` por PostgREST de la tabla de arriba.
+  `authenticated`; el `40001`/`P0001` por PostgREST (la tabla de la entrada «Conflictos de edición concurrente»).
+
+## 2026-10-02 — Conflictos de edición concurrente: SQLSTATE `PT409`, nunca `40001`
+
+**⚠ PRODUCCIÓN — para que el despliegue lo priorice.** Dos de las cinco RPC afectadas
+**ya están desplegadas** (sus migraciones están en `origin/main`): `update_vehicle_state`
+y `reorder_vehicle_states` (A7). Con un `p_expected_updated_at` viejo —dos pestañas
+sobre `/configuracion/flujos`, o un arrastre dibujado con la lista vieja— la petición
+**queda colgada 60 s y termina en 504** (`The upstream server is timing out`); el
+usuario nunca llega a leer «cambió en otra pestaña… Recargá» y la pantalla no ofrece
+«Recargar». **Medido en el stack local** (CLI 2.109.1): 60 004 ms y 60 003 ms, estado 504. **No verificado en el PostgREST alojado** (su versión no se auditó desde acá; la
+ref `origin/main` local es del 2026-09-23 porque el `git fetch` falló por falta de
+credenciales, y se toma como «lo desplegado»). Las otras tres (`update_part_state`,
+`reorder_part_states`, `change_part_item_state`: B2a y B3b) **no están en producción**
+todavía. **`20261002220000_conflict_sqlstate_pt409.sql` es lo que lo arregla y tiene
+que viajar con (o antes de) lo que ya está en producción de A7.**
+
+**Problema** (medido en B3b, 2026-10-02). PostgREST reintenta toda transacción que
+termina en `40001` (`serialization_failure`): es lo correcto ante un conflicto
+transitorio. Pero estas RPC levantaban `40001` por un valor esperado **viejo**
+(`p_expected_*` que ya no coincide), y eso no se resuelve reintentando: el reintento
+vuelve a fallar igual, en bucle, hasta que Kong corta a los 60 s. `pg_stat_activity`
+mostraba el backend en `idle in transaction (aborted)`.
+
+| Llamada por `supabase.rpc()` con el valor esperado viejo | Con `40001` (antes)                                  | Con `PT409` (ahora)               |
+| -------------------------------------------------------- | ---------------------------------------------------- | --------------------------------- |
+| `change_part_item_state`                                 | **59 685 ms** (el e2e de control falla)              | 4 ms · HTTP 409 · mensaje intacto |
+| `update_part_state`                                      | 60 005 ms (B3b)                                      | 6 ms · HTTP 409                   |
+| `reorder_part_states`                                    | inferido                                             | 5 ms · HTTP 409                   |
+| `update_vehicle_state` (**producción**)                  | **60 004 ms · 504** (medido al volver a poner 40001) | 5 ms · HTTP 409                   |
+| `reorder_vehicle_states` (**producción**)                | **60 003 ms · 504** (medido al volver a poner 40001) | 5 ms · HTTP 409                   |
+| un `P0001` de control                                    | 28 ms                                                | —                                 |
+
+**Decisión.** Los conflictos **determinísticos** (un `p_expected_*` viejo, un orden ya
+cambiado por otro) usan **SQLSTATE `PT409`**. PostgREST mapea `PTxyz` a HTTP `xyz` y
+no lo reintenta: responde 409 con el `message` intacto. Mismo mensaje, mismo orden de
+comprobaciones, mismo bloqueo de fila; sólo cambia el código.
+
+**Inventario** (hecho contra el catálogo vivo, `prosrc ~ '40001'`, y contra las
+migraciones):
+
+| RPC                                              | Migración vigente | ¿En producción? |
+| ------------------------------------------------ | ----------------- | --------------- |
+| `update_vehicle_state(uuid, jsonb, timestamptz)` | `20260922110000`  | **sí**          |
+| `reorder_vehicle_states(uuid[], timestamptz)`    | `20260915140000`  | **sí**          |
+| `update_part_state(uuid, jsonb, timestamptz)`    | `20261002140000`  | no (B2a)        |
+| `reorder_part_states(uuid[], timestamptz)`       | `20261002140000`  | no (B2a)        |
+| `change_part_item_state(uuid, uuid, text, uuid)` | `20261002210000`  | no (B3b)        |
+
+`change_part_items_state` (el lote) no se tocó: devuelve el SQLSTATE capturado como
+dato y ahora dice `'PT409'`. **Ninguna** de las cinco era un conflicto de
+serialización real y pasajero: todas comparan un valor esperado contra el actual. No
+hay una sola función que levante `40001` por un motivo legítimo, y un `40001` que
+genere Postgres por sí mismo (REPEATABLE READ/SERIALIZABLE) sigue siéndolo y sigue
+reintentándose. `quote_card_template_publish`/`discard_draft` dicen «40001» sólo en un
+`COMMENT` y levantan `P0001`: no se reintentan y no se tocaron.
+
+**En `src/`: ningún lugar comparaba `error.code` con `'40001'`.** Lo que había era
+`/cambió en otra pestaña/i.test(res.error)` en tres sitios de `flujos-screen.tsx`
+(reordenar, toda mutación, borrar) para levantar «Recargar» — una dependencia de la
+**redacción**, no del código. Cinco llamadas (`updateState`, `reorderStates`,
+`setStateRoleRule` en `vehicle-state-actions.ts`; `updatePartState`, `reorderPartStates`
+en `part-state-actions.ts`) devolvían sólo `{ error: error.message }`.
+
+**En la app: un solo helper**, `src/lib/db-conflict.ts` (`CONFLICT_SQLSTATE`,
+`isConflictError`, `conflictFlag`). Las cinco llamadas lo usan
+(`{ error: error.message, ...conflictFlag(error) }`) y la pantalla lee `res.conflict`
+en sus tres sitios en vez de la frase. El texto que ve el usuario no cambió.
+
+**Para quien siga (B4 y después).** Una RPC nueva con bloqueo optimista levanta
+`PT409`, no `40001`, y la action usa `conflictFlag`. `change_part_item_state` ya se
+puede llamar por `supabase.rpc()` y el conflicto llega como 409 en ~5 ms; el lote
+sigue devolviéndolo como dato (`error_code = 'PT409'`).
+
+**Las redes.** (1) `test/sql-parity/manifest.ts` suma las sondas de texto `'40001'` y
+`serialization_failure`: `src/lib/db-conflict.sql-parity.test.ts` exige que **ninguna
+función de `public`** las mencione (verificado en negativo con una función que levanta
+`40001`: da rojo y la nombra). (2) El mismo archivo fija las cinco en `PT409` y los
+pares de vehículos/repuestos por comportamiento. (3) `state-conflict.test.ts`: cada
+action marca `conflict: true` con PT409 y no con otro código (tampoco con `40001`).
+(4) `flujos-screen.test.tsx`: «Recargar» aparece con la marca y **no** con sólo la frase.
+(5) e2e `repuestos-movimiento`: `supabase.rpc()` con el valor esperado viejo, las cinco
+RPC, HTTP 409 + `PT409` + mensaje intacto en **menos de 2 s** (4–6 ms medidos). Con la
+RPC de un ítem vuelta a `40001` ese caso falla a los 60 s.
