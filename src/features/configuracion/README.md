@@ -6,14 +6,14 @@ Ajustes globales del sistema. Ya no es un panel único apilado: `/configuracion`
 es un **hub** (`ConfigHub`) con datos del negocio, controles rápidos y una
 grilla de tarjetas — cada sección grande vive en su propia ruta:
 
-| Ruta                        | Qué                                                                                     | Gate                                            |
-| --------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `/configuracion`            | Hub: datos del negocio, acceso, caducidad del "visto", y la grilla de tarjetas de abajo | `requireRole('admin', 'owner')`                 |
-| `/configuracion/cotizacion` | Defaults de presentación; fórmula e historial completos sólo para dueño efectivo        | `requireRole('admin', 'owner')`                 |
-| `/configuracion/flujos`     | El camino del vehículo: fases, transiciones y requisitos documentales                   | `logistics.state_config.write` (admin: lectura) |
-| `/configuracion/roles`      | CRUD de roles + matriz rol × permiso del RBAC                                           | `getEffectivePermissions()` → `rbac.role.read`  |
-| `/configuracion/equipo`     | Listado del equipo, roles asignados, bloqueo, reasignación de asesores                  | `requireRole('admin', 'owner')`                 |
-| `/configuracion/puertos`    | Mapa político por país, buscador, más cercano, país predeterminado y CRUD de puertos    | `requireRole('admin', 'owner')`                 |
+| Ruta                        | Qué                                                                                     | Gate                                           |
+| --------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `/configuracion`            | Hub: datos del negocio, acceso, caducidad del "visto", y la grilla de tarjetas de abajo | `requireRole('admin', 'owner')`                |
+| `/configuracion/cotizacion` | Defaults de presentación; fórmula e historial completos sólo para dueño efectivo        | `requireRole('admin', 'owner')`                |
+| `/configuracion/flujos`     | El camino del vehículo: fases, transiciones y requisitos documentales                   | `logistics.state_config.write` (admin y owner) |
+| `/configuracion/roles`      | CRUD de roles + matriz rol × permiso del RBAC                                           | `getEffectivePermissions()` → `rbac.role.read` |
+| `/configuracion/equipo`     | Listado del equipo, roles asignados, bloqueo, reasignación de asesores                  | `requireRole('admin', 'owner')`                |
+| `/configuracion/puertos`    | Mapa político por país, buscador, más cercano, país predeterminado y CRUD de puertos    | `requireRole('admin', 'owner')`                |
 
 Las cinco últimas necesitan URL y gate propios por el mismo motivo que roles
 siempre lo tuvo: son editores con estado propio (grafo interactivo, matriz
@@ -222,9 +222,12 @@ revalidan `/configuracion/cotizacion` +
 
 **`/configuracion/flujos`** gatea por **permiso**, no por rol: `notFound()`
 para quien no entra a la sección, y `canConfigStates`
-(`logistics.state_config.write`, hoy sólo `owner`) decide si edita o mira. Un
-admin **entra en solo lectura** — antes `requireRole('owner')` lo rebotaba al
-panel sin explicación. Llama `getFlujosData()` + `getFlujosAudit()` y monta
+(`logistics.state_config.write`, hoy `admin` y `owner`) decide si edita o
+mira. Desde `20260912110000` (2026-09-12, docs/DECISIONES.md "Admin
+administra `/configuracion/flujos` igual que el dueño") el admin administra
+el flujo completo igual que el dueño — antes `requireRole('owner')` lo
+rebotaba al panel sin explicación, y durante un tiempo entró en solo
+lectura. Llama `getFlujosData()` + `getFlujosAudit()` y monta
 `FlujosScreen`, que arma el modelo con `lib/flow-model.ts` (puro, testeado).
 
 Las mutaciones del flujo **pasan por RPC `SECURITY DEFINER`**, no por

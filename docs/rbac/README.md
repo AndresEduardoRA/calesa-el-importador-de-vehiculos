@@ -2748,8 +2748,64 @@ clave; `logistics.transport.write` es una clave «plana» más, como
 `logistics.document.write` o `logistics.shipment.write`, que tampoco la
 tienen.
 
+### 2026-10-01 · corrección de `scripts/rbac-smoke.sql` — sin migración
+
+**4 líneas modificadas, 0 nuevas, 0 eliminadas.** No se tocó ninguna
+migración ni `role_permissions`: el estado de la base ya era correcto, lo
+que se corrigió fue el smoke.
+
+**Qué estaba mal.** `scripts/rbac-smoke.sql` transcribía a mano, en tres
+lugares (`role_gate_drift` de `ASSERT 1`, la matriz `perspective` de
+`ASSERT 2`, la comparación de `ASSERT 2b`), un `ROLE_GATE` que decía
+`canConfigStates` (`logistics.state_config.write`) `'{owner}'` — mientras las
+otras 6 claves de logística ya eran `'{admin,owner}'`.
+
+**Desde cuándo estaba mal.** Desde `20260912110000_admin_vehicle_state_config_write.sql`
+(2026-09-12, docs/DECISIONES.md "Admin administra `/configuracion/flujos`
+igual que el dueño"), que le dio esa clave al admin a propósito —seis
+semanas antes de esta corrección—. El síntoma (`FAIL`/`MISMATCH`) se
+detectó y diagnosticó el 2026-09-18 (ver «Actualización 2026-09-18» abajo y
+`docs/PLAN.md`), pero quedó anotado como tarea aparte sin cerrar hasta
+ahora.
+
+**Por qué la base tenía razón.** `role_permissions` siempre fue la fuente de
+verdad: `my_effective_permissions()` calcula `permisos(yo) ∩
+permisos(perspectiva)` a partir de esa tabla, sin ningún `CASE` por clave.
+El `ROLE_GATE` hardcodeado del smoke es una transcripción de apoyo para dos
+asserts (comparar la vía vieja contra la nueva), no la autoridad — y esa
+transcripción fue la que no se actualizó cuando `role_permissions` cambió.
+
+**El diff** (`docs/rbac/baseline.csv`, 4 líneas, `baseline-policies.sql`
+idéntico — no hay policy ni tabla de por medio):
+
+| Línea                                                                | Antes → después           | Por qué                                                                                                                                                        |
+| -------------------------------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `role_gate_drift,admin,logistics.state_config.write,canConfigStates` | `MISMATCH` → `MATCH`      | El `ROLE_GATE` transcrito ya dice lo mismo que `has_permission()`.                                                                                             |
+| `perspective,admin,perspective:admin,canConfigStates`                | `false` → `true`          | Con el `ROLE_GATE` corregido, un admin viéndose a sí mismo (perspectiva `admin`) sí puede configurar fases — que es lo que la UI ya hacía desde el 2026-09-12. |
+| `perspective,owner,perspective:admin,canConfigStates`                | `false` → `true`          | Un owner simulando la perspectiva `admin` ve lo mismo que un admin real: la corrección es simétrica entre las dos filas que miran la perspectiva `admin`.      |
+| `assert,-,perspective_matrix_rpc_matches_role_gate,…`                | `FAIL,2,42` → `PASS,0,42` | Las 2 combinaciones que divergían (las de arriba) ya no divergen.                                                                                              |
+
+Verificado con `bash scripts/rbac-smoke.sh` (sin `--check`, para ver el
+stdout completo): `FAIL=0 · ROLE_GATE MISMATCH=0`, las 6 líneas de `assert`
+en `PASS`. `pnpm test`, `pnpm build` y `git status` limpios.
+
 ## Asserts que hoy fallan (y por qué siguen ahí)
 
+> **Actualización 2026-10-01**: `perspective_matrix_rpc_matches_role_gate` y
+> `role_gate_drift,admin,…,canConfigStates` pasaron a **PASS**/**MATCH**. Como
+> diagnosticaba la actualización de abajo, no era un permiso roto: era la
+> transcripción a mano del `ROLE_GATE` en `scripts/rbac-smoke.sql` la que
+> había quedado vieja, en los tres lugares que la repetían (el `role_gate_drift`
+> de `ASSERT 1`, la matriz `perspective` de `ASSERT 2` y la comparación de
+> `ASSERT 2b`). Las tres pasaron de tratar `canConfigStates` como
+> `'{owner}'` a `'{admin,owner}'`, igual que las otras 6 claves — reflejando
+> lo que `role_permissions` ya decía desde el 2026-09-12. **Hoy no hay
+> asserts en FAIL ni filas en MISMATCH** (`bash scripts/rbac-smoke.sh` sin
+> argumentos lo confirma: `FAIL=0 · ROLE_GATE MISMATCH=0`). `docs/PLAN.md`
+> tenía este mismo pendiente anotado ("actualizar la transcripción del
+> smoke") — se cierra acá. No se tocó ninguna migración ni `role_permissions`:
+> la base siempre tuvo razón.
+>
 > **Actualización 2026-09-18**: `perspective_matrix_rpc_matches_role_gate` está
 > en **FAIL** (y `role_gate_drift,admin,…,canConfigStates` en **MISMATCH**).
 > **No es un permiso roto: es el smoke el que quedó viejo.** `rbac-smoke.sql`

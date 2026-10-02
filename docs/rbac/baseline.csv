@@ -2175,7 +2175,7 @@ role_gate_drift,advisor,logistics.catalog.write,canWriteCatalog,MATCH,false,fals
 role_gate_drift,admin,logistics.margin.read,canReadMargin,MATCH,true,true,-,ts=true sql=true
 role_gate_drift,owner,logistics.margin.read,canReadMargin,MATCH,true,true,-,ts=true sql=true
 role_gate_drift,advisor,logistics.margin.read,canReadMargin,MATCH,false,false,-,ts=false sql=false
-role_gate_drift,admin,logistics.state_config.write,canConfigStates,MISMATCH,true,false,-,ts=false sql=true
+role_gate_drift,admin,logistics.state_config.write,canConfigStates,MATCH,true,true,-,ts=true sql=true
 role_gate_drift,owner,logistics.state_config.write,canConfigStates,MATCH,true,true,-,ts=true sql=true
 role_gate_drift,advisor,logistics.state_config.write,canConfigStates,MATCH,false,false,-,ts=false sql=false
 perspective,advisor,perspective:advisor,canWriteDocuments,false,false,false,-,effective = real AND gate
@@ -2198,7 +2198,7 @@ perspective,admin,perspective:admin,canWriteShipments,true,true,true,-,effective
 perspective,admin,perspective:admin,canWriteCustoms,true,true,true,-,effective = real AND gate
 perspective,admin,perspective:admin,canWriteCatalog,true,true,true,-,effective = real AND gate
 perspective,admin,perspective:admin,canReadMargin,true,true,true,-,effective = real AND gate
-perspective,admin,perspective:admin,canConfigStates,false,true,false,-,effective = real AND gate
+perspective,admin,perspective:admin,canConfigStates,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:advisor,canWriteDocuments,false,true,false,-,effective = real AND gate
 perspective,owner,perspective:advisor,canWriteExpenses,false,true,false,-,effective = real AND gate
 perspective,owner,perspective:advisor,canWriteShipments,false,true,false,-,effective = real AND gate
@@ -2212,7 +2212,7 @@ perspective,owner,perspective:admin,canWriteShipments,true,true,true,-,effective
 perspective,owner,perspective:admin,canWriteCustoms,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:admin,canWriteCatalog,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:admin,canReadMargin,true,true,true,-,effective = real AND gate
-perspective,owner,perspective:admin,canConfigStates,false,true,false,-,effective = real AND gate
+perspective,owner,perspective:admin,canConfigStates,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:owner,canWriteDocuments,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:owner,canWriteExpenses,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:owner,canWriteShipments,true,true,true,-,effective = real AND gate
@@ -2220,7 +2220,7 @@ perspective,owner,perspective:owner,canWriteCustoms,true,true,true,-,effective =
 perspective,owner,perspective:owner,canWriteCatalog,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:owner,canReadMargin,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:owner,canConfigStates,true,true,true,-,effective = real AND gate
-assert,-,perspective_matrix_rpc_matches_role_gate,my_effective_permissions,FAIL,2,42,-,my_effective_permissions(perspectiva) debe dar lo mismo que has_permission(rol real) AND ROLE_GATE
+assert,-,perspective_matrix_rpc_matches_role_gate,my_effective_permissions,PASS,0,42,-,my_effective_permissions(perspectiva) debe dar lo mismo que has_permission(rol real) AND ROLE_GATE
 lead_phone,owner,lead:c0000000-0000-0000-0000-000000000001,get_lead_phone,masked,+*** ******77,-,-,in_lead_advisors=false
 lead_phone,owner,lead:c0000000-0000-0000-0000-000000000001,get_lead_phones,masked,false,-,-,in_lead_advisors=false
 lead_phone,owner,lead:c0000000-0000-0000-0000-000000000002,get_lead_phone,masked,+*** ******54,-,-,in_lead_advisors=false

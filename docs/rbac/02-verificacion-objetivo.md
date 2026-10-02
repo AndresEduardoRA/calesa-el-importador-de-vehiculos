@@ -607,6 +607,24 @@ borrando roles aditivos y no solo los de sistema.
 
 ### N5 · Un admin no puede marcar permisos que no tiene, y ve el motivo
 
+> **Desactualizado desde 2026-09-12.** Este recorrido usaba
+> `logistics.state_config.write` como la clave que "el Dueño tiene y el admin
+> no" para demostrar la dominancia. Desde
+> `20260912110000_admin_vehicle_state_config_write.sql`
+> (docs/DECISIONES.md, "Admin administra `/configuracion/flujos` igual que el
+> dueño") el admin **también** tiene esa clave — hoy owner y admin coinciden en
+> las 9 claves `logistics.*`, y las únicas dos que el Dueño conserva en
+> exclusiva son `rbac.role.read` y `rbac.role.write` (verificado contra el
+> seed: `role_permissions` por `role.key`). Son, además, las dos claves que el
+> propio paso de **Preparación** de abajo le otorga al admin para que pueda
+> siquiera ver `/configuracion/roles` — con la escritura actual, al terminar
+> la preparación el admin queda con el mismo conjunto de claves que el Dueño,
+> y la fila "Dueño" deja de mostrar "Solo lectura". El recorrido necesita
+> rediseñarse (otra preparación que no entregue las dos claves que distinguen
+> al Dueño, u otra clave de ejemplo) antes de volver a usarse — no se
+> reescribió acá porque hacerlo sin repetir el recorrido contra la UI real
+> sería inventar pasos sin validar.
+
 **Necesita dos pasos de preparación**, porque con el seed el admin **ni siquiera
 ve** la pantalla de roles (le falta `rbac.role.read`). Sin la preparación, este
 negativo no se puede observar.

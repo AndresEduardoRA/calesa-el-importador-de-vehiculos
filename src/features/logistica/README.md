@@ -1741,8 +1741,8 @@ la alerta funcione), `0` = nunca alertar por este estado, `N` = umbral propio.
 `logistics_alert_settings` con una fila por estado sería una tabla puente 1:1
 contra `vehicle_states`, con su RLS, su CRUD y su riesgo de filas huérfanas,
 para guardar un entero. La columna hereda el permiso que ya existe
-(`logistics.state_config.write`, owner-only) y el acceso que ya se hace (el
-tablero lee `vehicle_states` entera en cada carga).
+(`logistics.state_config.write`, hoy admin y owner) y el acceso que ya se
+hace (el tablero lee `vehicle_states` entera en cada carga).
 
 Consecuencia útil de que `NULL` signifique "usar el default": como no se
 siembra ningún valor por estado, **esta tanda no necesitó espejo en el seed**,

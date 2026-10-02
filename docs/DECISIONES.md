@@ -6176,3 +6176,58 @@ contra `8f64a93b` sin ninguno de estos cambios), `pnpm test` (2072 passed · 1
 skipped), `pnpm typecheck`/`lint`/`build` en verde, `pnpm gen:sql-snapshot`
 regenerado (55 funciones DEFINER de papelera, antes 56 — `_vehicle_field_is_set`
 salió de la cuenta).
+
+## 2026-10-01 — El `FAIL` de `rbac-smoke` (admin + `logistics.state_config.write`) era el smoke desactualizado, no un permiso roto
+
+Diagnosticado corriendo `rbac-smoke.sh --check` con `supabase db reset` real
+contra `b3b6086d` (A5a), `8f64a93b` (A5b) y el commit del fix de
+`_vehicle_field_is_set` (`177850dd`): el mismo `FAIL`
+(`perspective_matrix_rpc_matches_role_gate`) y el mismo `MISMATCH`
+(`role_gate_drift,admin,logistics.state_config.write,canConfigStates`)
+aparecían en los tres — y yendo más atrás con `git show <sha>:docs/rbac/
+baseline.csv` (sin reset), en `92b73192` (A3) también, hasta el commit que
+creó el archivo (`05811f1b baseline`). Es decir: nada de A3/A4/A5a/A5b ni del
+fix de `_vehicle_field_is_set` lo causó — es anterior a toda esa cadena de
+trabajo.
+
+**Opción elegida (1 de 3 consideradas): el permiso del admin es deliberado
+desde `20260912110000_admin_vehicle_state_config_write.sql`** (ver la entrada
+de 2026-09-12 arriba), así que lo que había que corregir era la expectativa
+del smoke, no `role_permissions` (opción 2, revertir el permiso — descartada,
+hubiera deshecho una decisión de producto ya tomada) ni dejarlo como deuda
+documentada sin tocar código (opción 3 — innecesaria, la 1 no tenía costo
+real). `scripts/rbac-smoke.sql` transcribía a mano, en tres lugares distintos
+(`role_gate_drift` de `ASSERT 1`, la matriz `perspective` de `ASSERT 2`, la
+comparación `ASSERT 2b`), un `ROLE_GATE` donde `canConfigStates` era
+`'{owner}'` mientras las otras 6 claves de logística ya eran
+`'{admin,owner}'` — una transcripción de 2026-08-05 (Fase 3 del RBAC) que
+nunca se actualizó cuando `20260912110000` cambió `role_permissions` un mes
+después. Detalle completo del diff (4 líneas de `baseline.csv`,
+`baseline-policies.sql` idéntico) en `docs/rbac/README.md`, entrada
+"2026-10-01 · corrección de `scripts/rbac-smoke.sql`".
+
+**Lo que NO se tocó, a propósito**: ninguna migración, `role_permissions`, ni
+el comentario de `ASSERT 2` que congela "cómo resolvía permisos el frontend
+ANTES de la Fase 3" para las otras 6 claves — se agregó una excepción
+explícita documentando por qué `canConfigStates` sí se actualiza (el permiso
+que protege es posterior a esa foto congelada, así que congelarlo al valor
+pre-Fase-3 lo hubiera vuelto una foto de un comportamiento que ya no existe
+en ningún lado). También se corrigieron, buscando la misma afirmación vieja
+(«`logistics.state_config.write`, hoy sólo owner» / «admin entra en solo
+lectura»), `src/features/configuracion/README.md`, `docs/logistica-flujo.md`
+(dos lugares) y `src/features/logistica/README.md` — todos databan de antes
+del 2026-09-12 y nunca se habían corregido. `docs/rbac/02-verificacion-
+objetivo.md` (N5) tenía algo más que prosa vieja: su recorrido manual usaba
+`logistics.state_config.write` como la única clave que distinguía al Dueño
+del admin, y hoy esa clave ya no distingue a nadie (el Dueño sólo conserva en
+exclusiva `rbac.role.read`/`rbac.role.write` — verificado contra el seed —,
+que son justo las dos que el propio recorrido le otorga al admin en su paso
+de preparación). Se marcó como desactualizado con una nota explicando por
+qué, en vez de inventar un recorrido nuevo sin poder validarlo contra la UI
+real en esta sesión.
+
+**Verificación**: `bash scripts/rbac-smoke.sh` (sin `--check`, para ver el
+stdout entero) da `FAIL=0 · ROLE_GATE MISMATCH=0`, las 6 líneas de `assert`
+en `PASS`. `pnpm test`, `pnpm typecheck`, `pnpm run lint`, `pnpm build` y
+`git status` limpios. `docs/PLAN.md` tenía este mismo pendiente anotado
+("actualizar la transcripción del smoke") y se cerró ahí también.

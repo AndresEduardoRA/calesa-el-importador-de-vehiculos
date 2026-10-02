@@ -34,7 +34,7 @@ Lo primero que separa cómo se explica todo lo demás.
   `logistics_tax_due_warn_days` / `logistics_eta_warn_days`.
 
 **La brecha real entre "es dato" y "se edita desde la UI".** `/configuracion/flujos`
-(gate: permiso `logistics.state_config.write`, hoy solo `owner`;
+(gate: permiso `logistics.state_config.write`, hoy `admin` y `owner`;
 `src/features/configuracion/README.md:156-161`) permite:
 
 - de un estado: **nombre, color, `sort_order`, `is_initial`/`is_final`** (alta:
@@ -437,7 +437,7 @@ propio repo, no un hallazgo nuevo de este documento.
   cuando `getLogisticsSetupStatus()` detecta que la Bandeja está vacía por
   falta de setup, no por falta de trabajo del día
   (`src/features/logistica/README.md:516-535`).
-- **Permisos**: `logistics.state_config.write` (hoy solo `owner`) para
+- **Permisos**: `logistics.state_config.write` (hoy `admin` y `owner`) para
   escribir en `/configuracion/flujos`; `logistics.customs.write`,
   `logistics.expense.write`, `logistics.document.write` para operar
   embarques/declaraciones.

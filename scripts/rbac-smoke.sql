@@ -886,13 +886,14 @@ begin
       (21,'logistics.state_config.write','canConfigStates','advisor')
     ) v(ord, key, ts_field, role) order by v.ord
   loop
-    -- lo que dice ROLE_GATE en TypeScript, transcrito
-    -- (admin+owner en todas salvo canConfigStates, que es solo owner)
+    -- lo que dice ROLE_GATE en TypeScript, transcrito: admin+owner en las 7
+    -- claves. canConfigStates fue '{owner}' hasta el 2026-09-12: 20260912110000
+    -- (docs/DECISIONES.md, "Admin administra /configuracion/flujos igual que
+    -- el dueño") le dio la clave logistics.state_config.write al admin a
+    -- propósito. Esta transcripción quedó vieja varias semanas (ver "Asserts
+    -- que hoy fallan" en docs/rbac/README.md) hasta corregirse acá.
     execute format('select %L::user_role = any (%L::user_role[])', g.role,
-      case g.ts_field
-        when 'canConfigStates' then '{owner}'
-        else '{admin,owner}'
-      end) into v_sql;
+      '{admin,owner}') into v_sql;
 
     select p.id into v_uid
       from public.profiles p
@@ -942,6 +943,16 @@ $drift$;
 -- frontend nuevo habilita y deshabilita exactamente lo mismo que el
 -- viejo. Es el assert que la Fase 3 existía para pasar.
 --
+-- Excepción, 2026-10-01: ROLE_GATE['canConfigStates'] no quedó congelado en
+-- el estado de antes de la Fase 3 (donde era '{owner}') porque
+-- 20260912110000 —posterior a la Fase 3— le dio esa clave al admin a
+-- propósito (docs/DECISIONES.md, "Admin administra /configuracion/flujos
+-- igual que el dueño"). Esta sección deja de ser "lo que el frontend viejo
+-- hacía" y pasa a ser "lo que role_permissions dice hoy, por clave" — que es
+-- lo que my_effective_permissions() calcula de verdad; mantenerla congelada
+-- al valor pre-Fase-3 la habría vuelto una foto de un comportamiento que ya
+-- no existe en ningún lado, ni en SQL ni en la UI.
+--
 -- Quien las compara una por una contra la vía nueva es ASSERT 2b, abajo.
 -- ---------------------------------------------------------------------
 do $persp$
@@ -990,10 +1001,9 @@ begin
       end;
       reset role;
 
-      -- ROLE_GATE[k].includes(perspectiva)
-      v_gate := c.perspective = any (
-        case k.ts_field when 'canConfigStates' then array['owner']
-                        else array['admin','owner'] end);
+      -- ROLE_GATE[k].includes(perspectiva). Las 7 claves son admin+owner
+      -- desde 20260912110000 (canConfigStates incluido — ver ASSERT 1).
+      v_gate := c.perspective = any (array['admin','owner']);
 
       raise notice 'RBAC|perspective,%,perspective:%,%,%,%,%,-,%',
         c.real_role, c.perspective, k.ts_field,
@@ -1087,9 +1097,9 @@ begin
       end;
       reset role;
 
-      v_gate := c.perspective = any (
-        case k.ts_field when 'canConfigStates' then array['owner']
-                        else array['admin','owner'] end);
+      -- ROLE_GATE, con la misma excepción al congelamiento que ASSERT 2
+      -- (canConfigStates incluye admin desde 20260912110000).
+      v_gate := c.perspective = any (array['admin','owner']);
       v_old := coalesce(v_real, false) and v_gate;
       v_new := k.key = any (coalesce(v_perms, array[]::text[]));
 

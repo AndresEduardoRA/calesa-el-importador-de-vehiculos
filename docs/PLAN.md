@@ -510,11 +510,14 @@ policy`, para el autor y para un admin por igual (doc oficial de
 - **`docs/rbac/baseline.csv` se regeneró el 2026-09-18**, con la etapa 3b de
   la papelera, después de estar desactualizado desde el 2026-08-06. El diff
   se leyó por clase y está en el historial de `docs/rbac/README.md`: lo de la
-  3b es una fila, y lo demás es deriva vieja con causa identificada. Queda
-  **un `FAIL` que no es de permisos**: `rbac-smoke.sql` transcribe a mano un
-  `ROLE_GATE` que ya no existe en TypeScript y sigue diciendo
-  «`canConfigStates` sólo owner», pero `20260912110000` le dio esa clave al
-  admin a propósito. Pendiente: actualizar la transcripción del smoke.
+  3b es una fila, y lo demás es deriva vieja con causa identificada.
+  **Cerrado el 2026-10-01**: el `FAIL` que no era de permisos (`rbac-smoke.sql`
+  transcribía a mano un `ROLE_GATE` que seguía diciendo «`canConfigStates`
+  sólo owner», pero `20260912110000` le dio esa clave al admin a propósito) se
+  corrigió actualizando la transcripción en las tres secciones que la
+  repetían. Detalle completo en `docs/rbac/README.md`, entrada "2026-10-01 ·
+  corrección de `scripts/rbac-smoke.sql`". Hoy `bash scripts/rbac-smoke.sh`
+  sale con `FAIL=0 · ROLE_GATE MISMATCH=0`.
 
 ## Buscador global — lo que la v1 de la capa de datos dejó afuera
 
