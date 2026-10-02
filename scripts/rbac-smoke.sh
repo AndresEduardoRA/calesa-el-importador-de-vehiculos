@@ -32,7 +32,11 @@ MODE="write"
 [[ "${1:-}" == "--check" ]] && MODE="check"
 [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]] && { sed -n '2,25p' "$0"; exit 0; }
 
-DB_URL="${DATABASE_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}"
+# 54342, no 54322: el puerto de la CLI para ESTE proyecto lleva offset +20
+# (supabase/config.toml, project_id = "ip"). Con 54322 y `psql` en el PATH
+# apuntaba al proyecto vecino (coramo); sin `psql` caía al `docker exec` de
+# abajo y no se notaba. Mismo arreglo que leak-guardrails-smoke.sh.
+DB_URL="${DATABASE_URL:-postgresql://postgres:postgres@127.0.0.1:54342/postgres}"
 
 case "$DB_URL" in
   *@127.0.0.1:*|*@localhost:*|*@0.0.0.0:*) ;;
@@ -49,6 +53,17 @@ else
     exit 2
   fi
   psql_run() { docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -X -q "$@"; }
+fi
+
+# ---------------------------------------------------------------------
+# Antes de medir: ¿el entorno salió de un bootstrap sano? (scripts/env-guard.sql)
+# Un smoke contra una base contaminada devuelve cientos de filas de «ruido» que
+# no son del repo; mejor abortar acá, con la causa, que dejar una baseline o un
+# diff que nadie sabe leer.
+# ---------------------------------------------------------------------
+if ! GUARD_OUT="$(psql_run -v ON_ERROR_STOP=1 < "$REPO_ROOT/scripts/env-guard.sql" 2>&1)"; then
+  echo "$GUARD_OUT" | sed -E '/^CONTEXT:/d; s/^(psql:[^ ]+ )?ERROR:  //' >&2
+  exit 2
 fi
 
 # ---------------------------------------------------------------------

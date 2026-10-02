@@ -2846,23 +2846,17 @@ líneas nuevas, ninguna modificada ni eliminada.
 | `rls_sweep,*,public.permissions` / `role_permissions`                  | cifras 12 → 14 / 22 → 26  | Las dos claves y sus 4 concesiones (owner y admin, ambas).                                                                                                                                                              |
 | `residue,-,public.permissions` / `role_permissions` / `ALL_RLS_TABLES` | 12/22/3375 → 14/26/3381   | Ídem.                                                                                                                                                                                                                   |
 
-**Cómo se obtuvo esta baseline (leer antes de volver a regenerarla).** Al
-correr el smoke en la base local de hoy, **la baseline se movió 441
-filas (882 líneas de diff) que nada tienen que ver con B1**: el mismo `HEAD` limpio (`872733e1`,
-`supabase db reset` real) ya daba esas 441 filas de diferencia contra la baseline
-commiteada, distribuidas en `rls_sweep` (392 filas: `anon` y `authenticated` pasan de
-`no_grant` a tener privilegios de tabla y quedar parados sólo en la RLS),
-`anon_rpc` (25), `has_permission` (13) e `internal_rpc` (11), con
-`baseline-policies.sql` **idéntico**. Es la misma deriva de `pg_default_acl`/
-privilegios por defecto que la entrada de A6 en `docs/DECISIONES.md` describió
-y no commiteó; ver la entrada de B1 para lo que se pudo y no se pudo
-determinar de su causa. Para que el diff de este commit sea sólo B1, se corrió
-el smoke **dos veces en la misma base** —en `HEAD` limpio y con B1— y se aplicó
-a la baseline commiteada únicamente la diferencia entre las dos (fusión por
-clave de fila, campo por campo, sin conflictos: `final − commiteada` = 210
-líneas = `B1 − HEAD`). Cuando el entorno vuelva a coincidir con el de la
-baseline commiteada, `--check` tiene que dar sin diferencias; mientras no, da
-esas 441 filas de ruido y **ninguna** más.
+**Cómo se obtuvo esta baseline.** Al cerrar B1 el smoke daba 441 filas de
+diferencia contra la baseline commiteada, también en `HEAD` limpio (`rls_sweep`,
+`anon_rpc`, `has_permission`, `internal_rpc`). **No eran del repo: era la CLI de
+Supabase que había hecho el `db reset`** (`pnpm dlx supabase@2.117.0` deja
+`anon=arwdDxtm` en el default ACL de `public`; la instalada, 2.109.1, deja
+`anon=Dxtm`). Causa probada en `docs/DECISIONES.md` (2026-10-02, corrección de la
+entrada de A6). Para que el diff de B1 fuera sólo B1 se había fusionado a mano la
+diferencia entre una corrida en `HEAD` limpio y otra con B1; contra un stack sano
+(CLI instalada) esta baseline resultó **idéntica** a la salida del smoke, así que
+no hubo que regenerarla. Desde entonces `scripts/env-guard.sql` hace abortar al
+smoke con «entorno contaminado» antes de medir si la base salió de un bootstrap así.
 
 Stdout de `bash scripts/rbac-smoke.sh` con B1: `FAIL=0 · ROLE_GATE MISMATCH=0`
 (109 tablas con RLS, conteos antes/después idénticos).

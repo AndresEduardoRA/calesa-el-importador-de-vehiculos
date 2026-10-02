@@ -51,6 +51,13 @@ else
   run_sql() { docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 -f - < "$1" 2>&1; }
 fi
 
+# Antes de medir: ¿el entorno salió de un bootstrap sano? (scripts/env-guard.sql)
+# Una base contaminada hace fallar el assert WEB por el entorno y no por el repo.
+if ! GUARD_OUT="$(run_sql "$REPO_ROOT/scripts/env-guard.sql")"; then
+  echo "$GUARD_OUT" | sed -E '/^CONTEXT:/d; s/^(psql:[^ ]+ )?ERROR:  //' >&2
+  exit 2
+fi
+
 echo "leak-guardrails-smoke: verificando F1/F2/F3/F5 + buscador global (BG) + fichas de chat (CHAT) contra la base local..."
 echo
 

@@ -43,6 +43,15 @@ typecheck están en verde.
     está corriendo). Primera vez: `npx playwright install chromium`. No hay
     baseline que regenerar; `e2e/fixtures/db.ts` siembra y limpia sus propios
     datos de prueba por `psql` dentro del contenedor de la base.
+- **Supabase local: la CLI instalada (`supabase …`), nunca `pnpm dlx supabase`.**
+  `dlx` sin versión resuelve la última y su `db reset` deja a `anon` con
+  privilegios de tabla que las migraciones no pretenden: `pnpm verify:leaks`
+  da FAIL en `WEB` y `rbac-smoke` mueve cientos de filas sin que el repo haya
+  cambiado (causa probada en `docs/DECISIONES.md`, 2026-10-02). Ambos scripts
+  corren antes `scripts/env-guard.sql` y abortan con «entorno contaminado» si la
+  base salió de un bootstrap así; se arregla con `supabase stop --no-backup &&
+supabase start && supabase db reset`. Y no se resetea desde un worktree: el
+  stack (`supabase_db_ip`) es uno solo.
 - **Pre-commit** (husky + lint-staged): `prettier --write` + `eslint --fix`
   sobre lo staged, y `pnpm typecheck` global. Todo commit debe dejar
   `typecheck` + `lint` + `build` en **0 errores / 0 warnings**.

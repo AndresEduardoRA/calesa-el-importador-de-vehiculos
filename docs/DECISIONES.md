@@ -6318,19 +6318,32 @@ los dos componentes: no es un bug de accesibilidad que A6 haya introducido,
 y arreglarlo es una entrada aparte si alguna vez importa para un lector de
 pantalla real.
 
-**Corrección (2026-10-02): el `FAIL` de `WEB` de este párrafo no reproduce.**
-Esta entrada afirmaba un `FAIL` en `WEB` ("anon pudo leer directo:
-catalog_vehicles, office_vehicles, vehicles, app_settings,
-quote_formula_versions") en cualquier `supabase db reset` fresco, atribuido
-a `pg_default_acl`. Verificado de nuevo con `supabase db reset` real en
-`177850dd`, `e16184dd` y `5c53ec0b`: **90 OK · 0 FAIL en los tres**, sin
-excepción — esa línea de `WEB` pasa limpia en cada uno. La hipótesis de
-`pg_default_acl` tampoco se sostiene: `db reset` recrea la base entera, así
-que un default ACL manual no sobrevive de una corrida a la siguiente. Causa
-no determinada; lo más probable es que el `FAIL` original reflejara el
-estado de la base durante la verificación en vivo de esa sesión (datos o
-permisos de esa corrida puntual), no un hueco del esquema. No queda ninguna
-deuda abierta por A6 en `verify:leaks`.
+**Corrección (2026-10-02, causa probada): el `FAIL` de `WEB` era real y era del
+entorno, no del repo.** Esta entrada lo atribuía a `pg_default_acl`; una
+corrección posterior lo dio por no reproducible («90 OK · 0 FAIL en tres
+commits»). Las dos veces se midió con una CLI distinta sin saberlo. La causa
+es la **versión de la CLI de Supabase que hace el `db reset`**: antes de aplicar
+las migraciones, `db reset` hace un bootstrap propio que deja el default ACL de
+`postgres` en `public` distinto según la versión. Sobre la misma base, con la
+misma imagen de Postgres (`17.6.1.121`) y las mismas migraciones:
+
+| CLI que hizo el `db reset`                          | default ACL de tablas (`postgres`, `public`) | `anon` `SELECT` sobre `vehicles` | `verify:leaks`          |
+| --------------------------------------------------- | -------------------------------------------- | -------------------------------- | ----------------------- |
+| `supabase` instalada (`2.109.1`, la de `gen:types`) | `anon=Dxtm`                                  | no                               | 101 OK · 0 FAIL         |
+| `pnpm dlx supabase@2.117.0`                         | `anon=arwdDxtm` (y `anon=X` en funciones)    | **sí** (`anon=arwdm` por tabla)  | 100 OK · 1 FAIL (`WEB`) |
+
+Se alternó entre las dos sobre el mismo stack (reset con 2.117.0 → contaminado;
+reset con 2.109.1 → sano), así que lo único que cambia es la CLI. La imagen no
+influye (probadas `.121`, `.143`, `.159` y `.165` con 2.117.0: todas
+contaminadas). Con `anon` sin privilegios de tabla, el `SELECT` del assert falla
+por permisos y pasa; con ellos, la RLS devuelve 0 filas sin error y el assert lo
+toma por lectura. `pnpm dlx supabase` sin versión resuelve la última, y
+`README.md` lo pedía así: por eso el entorno de cada sesión dependía de cuándo
+se había hecho el último `reset`. **El mismo cambio movía 441 filas de
+`rbac-smoke`** contra la baseline commiteada (ver la entrada de B1). Desde esta
+corrección, `scripts/env-guard.sql` aborta ambos scripts con «entorno
+contaminado: …» si la base salió de un bootstrap así, y `README.md` pide la CLI
+instalada.
 
 **Verificación**: `supabase db reset` limpio; `pnpm gen:types`,
 `pnpm gen:sql-snapshot` (mismo digest antes/después de A6, sin residuo),
@@ -6684,53 +6697,42 @@ puede volver a otorgarlas (regla de dominancia): vale para toda clave y el
 arreglo deja preparada la extensión; no se amplió acá porque el pedido de B1 no
 lo incluía.
 
-### El `FAIL` de `WEB` de `verify:leaks` y el ruido de `rbac-smoke`: no son de B1, causa sin determinar
+### El `FAIL` de `WEB` de `verify:leaks` y el ruido de `rbac-smoke`: no eran de B1 — causa probada, entorno corregido
 
-`pnpm verify:leaks` da `LEAK|FAIL|WEB|anon pudo leer directo: {catalog_vehicles,
-office_vehicles, vehicles, app_settings, quote_formula_versions}` en la base
-local de hoy. La entrada de A6 (arriba) lo había dado por no reproducible; hoy sí
-reproduce. Bisección hecha con `supabase db reset` real:
+Al cerrar B1, `verify:leaks` daba 1 FAIL (`WEB`) y `rbac-smoke --check` 441 filas
+de diferencia contra la baseline commiteada. Se bisecó con `supabase db reset`
+real: `HEAD` limpio (`872733e1`) daba lo mismo, y no hay diferencias en
+`supabase/`, `scripts/` ni `test/` entre `c74e0ef8` (A7, que había reportado 0
+FAIL) y `HEAD`. Un paso posterior (ver la corrección de la entrada de A6, arriba)
+probó la causa: **la versión de la CLI que hace el `db reset`** (2.117+ por
+`pnpm dlx supabase` vs la instalada, 2.109.1). Con un stack nuevo de verdad
+(`supabase stop --no-backup`, `supabase start`, `supabase db reset`, todo con la
+CLI instalada) y el árbol de B1: `verify:leaks` **101 OK · 0 FAIL** y
+`rbac-smoke --check` **sin diferencias**, `FAIL=0 · ROLE_GATE MISMATCH=0`.
 
-| Árbol                                                                        | `verify:leaks`                                        |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `HEAD` limpio `872733e1` (worktree, `git status` vacío, sin tablas `part_*`) | 92 OK · **1 FAIL** (el mismo de `WEB`)                |
-| `HEAD` + B1                                                                  | 100 OK · **1 FAIL** (el mismo; los 8 de `F8` en PASS) |
+La baseline de `rbac-smoke` que entró en B1 se había armado fusionando a mano
+(corrida en `HEAD` limpio + corrida con B1, sólo la diferencia entre las dos,
+aplicada a la commiteada). Contra el stack sano **es idéntica byte a byte** a lo
+que el smoke produce: la fusión no introdujo ninguna diferencia, no hizo falta
+regenerarla.
 
-No hay diferencias en `supabase/`, `scripts/` ni `test/` entre `c74e0ef8` (A7,
-que reportó 93 OK · 0 FAIL) y `HEAD`: el esquema es byte a byte el mismo, así que
-la diferencia es del **entorno**, no del repo. La sonda falla porque `anon`
-tiene hoy `SELECT` de tabla sobre esas cinco (`has_table_privilege` = `t`, ACL
-`anon=arwdm`) y la RLS le devuelve 0 filas sin error; en el entorno de A7 ese
-`SELECT` fallaba por permisos. **Lo mismo mueve `rbac-smoke`**: contra la
-baseline commiteada, `HEAD` limpio da 441 filas de diferencia (`rls_sweep` 392,
-`anon_rpc` 25, `has_permission` 13, `internal_rpc` 11; `baseline-policies.sql`
-idéntico), p. ej. `internal_rpc,authenticated,notify_*` en `granted` donde la
-baseline dice `revoked`. Descartado: la imagen de Postgres (probadas las cuatro que hay en
-esta máquina, `17.6.1.121`, `.143`, `.159` y `.165`: en todas `anon` tiene `SELECT`), y que la causa sea un `pg_default_acl` «manual» que
-`db reset` no podría heredar (hipótesis de A6): el `ALTER DEFAULT PRIVILEGES` de
-`public` viene en el propio dump (`remote_schema.sql:17711+`) y se reaplica igual en
-cada reset. No determinado: qué cambió en la máquina entre A7 y
-hoy (versión de la CLI —hoy `2.117.0`— o de las imágenes de Docker). **No se
-tocó nada de esto en B1**; queda como deuda abierta con la bisección hecha. El
-`FAIL` de `WEB` es, de hecho, un hueco latente real si el entorno de producción se
-parece al de hoy: las tablas viejas conservan `GRANT … TO anon` del dump y sólo
-la RLS las cierra.
+Lo que hay que respetar de acá en adelante:
 
-**La baseline de `rbac-smoke` se regeneró sin ese ruido**: el smoke se corrió dos
-veces en la misma base (en `HEAD` limpio y con B1) y a la baseline commiteada se
-le aplicó sólo la diferencia entre las dos, fusionada por clave de fila y por
-campo, sin conflictos (`final − commiteada` = 210 líneas = `B1 − HEAD`). Detalle en
-`docs/rbac/README.md`. Cuando el entorno vuelva a coincidir, `--check` debe dar
-sin diferencias; mientras no, da las 441 filas de ruido y ninguna más.
-
-### Sobre la infraestructura local (para quien repita esto)
-
-Correr `pnpm dlx supabase db reset` desde un worktree **sin `supabase/.temp/`**
-(está en `.gitignore`) usa los pines por defecto de la CLI y baja imágenes
-nuevas; con la red de esta máquina (~90 KB/s) eso deja el stack local sin base
-durante un buen rato. `supabase/.temp/` hay que copiarlo al worktree antes de
-resetear. Y `pnpm dlx supabase` sin versión resuelve la última de la CLI
-(`2.119.0` hoy), con imágenes distintas a las de `2.117.0`; hay que fijar
-`supabase@2.117.0` o se vuelve a bajar todo.
+- **Usar siempre la CLI instalada** (`supabase …`, la misma que usa `gen:types`),
+  no `pnpm dlx supabase`. Si alguna vez hay que cambiar de versión, la baseline y
+  el assert `WEB` se vuelven a medir contra un stack nuevo, no se «explican».
+- `scripts/env-guard.sql` corre antes de `rbac-smoke.sh` y de
+  `leak-guardrails-smoke.sh` y aborta (exit 2) si el default ACL de `postgres` en
+  `public` o los privilegios de tabla de `anon` no son los que dejan las
+  migraciones sobre un bootstrap sano. Probado en los dos sentidos sobre el
+  mismo stack: tras un reset con 2.117.0 ambos abortan con el mensaje; tras uno
+  con 2.109.1 ambos miden.
+- `rbac-smoke.sh` apuntaba por defecto al puerto `54322` (el del proyecto vecino,
+  `coramo`) y sólo funcionaba porque sin `psql` en el `PATH` caía a `docker exec`;
+  ahora es `54342`, como `leak-guardrails-smoke.sh`.
+- La infraestructura: un `db reset` desde un worktree comparte el stack local
+  (`supabase_db_ip`) y lo rompe para el árbol principal; para bisecar se hace
+  checkout en el árbol principal. `supabase/.temp/` está en `.gitignore`: un
+  worktree no lo trae y la CLI usa pines por defecto.
 
 **Verificación**: ver el mensaje del commit.

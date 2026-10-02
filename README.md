@@ -39,11 +39,17 @@ migración incremental; el detalle está en
 
    ```bash
    pnpm install
-   pnpm dlx supabase start
+   supabase start
    ```
 
+   Usa la CLI de Supabase **instalada** (`supabase --version`; hoy 2.109.1), no
+   `pnpm dlx supabase`: sin versión fija, `dlx` resuelve la última y su
+   `db reset` deja `anon` con privilegios de tabla que las migraciones no
+   pretenden, lo que rompe `pnpm verify:leaks` y `scripts/rbac-smoke.sh`
+   (ver `scripts/env-guard.sql` y `docs/DECISIONES.md`, 2026-10-02).
+
 2. Copia `.env.example` a `.env.local` y completa con lo que imprime
-   `pnpm dlx supabase status`:
+   `supabase status`:
 
    ```env
    NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54341
@@ -61,7 +67,7 @@ migración incremental; el detalle está en
    `password123`: `owner@`, `admin@`, `asesor1@`, `asesor2@`, `asesor3@` y
    `bloqueado@`, todas `@importadora.bo`. Entra con `owner@importadora.bo`.
    Para volver al estado canónico en cualquier momento:
-   `pnpm dlx supabase db reset`.
+   `supabase db reset`.
 
 ### Contra un proyecto Supabase remoto
 
