@@ -43,3 +43,8 @@ next-env.d.ts
 # artefacto temporal de `pnpm gen:types`
 src/types/database.generated.ts.tmp
 supabase/.temp/
+
+# playwright (e2e, A6 — docs/repuestos-y-flujos.md §12)
+playwright-report/
+test-results/
+e2e/.auth/

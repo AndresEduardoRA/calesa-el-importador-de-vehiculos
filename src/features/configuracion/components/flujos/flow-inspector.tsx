@@ -28,6 +28,10 @@ import {
   type FlowStateVM,
   type FlowRequirement,
 } from '@/features/configuracion/lib/flow-model'
+import type {
+  AddRequirementInput,
+  RequirementShapeInput,
+} from '@/features/configuracion/actions/state-requirement-actions'
 import type { UpdateStatePatch } from './flujos-screen'
 import { StateRequirementsSection } from './state-requirements-section'
 import type { DocumentType } from '@/types/database'
@@ -49,6 +53,7 @@ export function FlowInspector({
   onDeleteState,
   onAddRequirement,
   onSetRequirementBlocking,
+  onSetRequirementShape,
   onRemoveRequirement,
   onRenameDocumentType,
 }: {
@@ -72,8 +77,9 @@ export function FlowInspector({
   onAddTransition: (fromId: string, toId: string) => void
   onRemoveTransition: (id: string) => void
   onDeleteState: (vm: FlowStateVM) => void
-  onAddRequirement: (stateId: string, documentTypeId: string) => void
+  onAddRequirement: (stateId: string, input: AddRequirementInput) => void
   onSetRequirementBlocking: (id: string, isBlocking: boolean) => void
+  onSetRequirementShape: (id: string, input: RequirementShapeInput) => void
   onRemoveRequirement: (r: FlowRequirement) => void
   onRenameDocumentType: (id: string, name: string) => void
 }) {
@@ -386,8 +392,9 @@ export function FlowInspector({
         documentTypes={documentTypes}
         canWrite={canWrite}
         busy={busy}
-        onAdd={(docId) => onAddRequirement(state.id, docId)}
+        onAdd={(input) => onAddRequirement(state.id, input)}
         onSetBlocking={onSetRequirementBlocking}
+        onEditShape={onSetRequirementShape}
         onRemove={onRemoveRequirement}
         onRenameDocumentType={onRenameDocumentType}
       />

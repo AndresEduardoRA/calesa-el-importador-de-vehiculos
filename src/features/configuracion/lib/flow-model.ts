@@ -2,19 +2,37 @@ import type {
   DocumentType,
   VehicleState,
   VehicleStateRequirement,
+  VehicleStateRequirementKind,
   VehicleStateTransition,
 } from '@/types/database'
+import { flowFieldLabel } from './flow-fields'
 
 /** Cuántos nodos por fila dibuja «El camino». Sale del prototipo. */
 export const CHAIN_ROW_SIZE = 5
 
-/** Un requisito ya resuelto contra el catálogo de tipos de documento. */
+/**
+ * Un requisito ya resuelto contra el catálogo de tipos de documento (`kind =
+ * 'document'`) o el catálogo de campos (`kind = 'field'`, A6). Los campos del
+ * otro tipo quedan en `null` — nunca los dos a la vez, el CHECK de la base lo
+ * garantiza.
+ */
 export interface FlowRequirement {
   id: string
-  documentTypeId: string
-  documentTypeName: string
+  kind: VehicleStateRequirementKind
+  documentTypeId: string | null
+  documentTypeName: string | null
+  fieldKey: string | null
+  fieldLabel: string | null
   isBlocking: boolean
   notes: string | null
+  minFiles: number
+  maxFiles: number | null
+  allowedMimeTypes: string[] | null
+}
+
+/** El nombre a mostrar, sin importar el `kind`. */
+export function requirementName(r: FlowRequirement): string {
+  return r.documentTypeName ?? r.fieldLabel ?? '—'
 }
 
 export interface FlowStateVM {
@@ -116,24 +134,26 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
 
   const vms: FlowStateVM[] = states.map((state) => {
     const reqs = requirements
-      // document_type_id != null deja afuera los requisitos `kind = 'field'`
-      // (A5a, docs/repuestos-y-flujos.md §2.6): el inspector de hoy solo sabe
-      // mostrar documentos, la UI para datos es A6.
-      .filter(
-        (r): r is typeof r & { document_type_id: string } =>
-          r.state_id === state.id && r.document_type_id != null,
-      )
+      .filter((r) => r.state_id === state.id)
       .map((r) => ({
         id: r.id,
+        kind: r.kind as VehicleStateRequirementKind,
         documentTypeId: r.document_type_id,
-        documentTypeName: docById.get(r.document_type_id)?.name ?? '—',
+        documentTypeName: r.document_type_id
+          ? (docById.get(r.document_type_id)?.name ?? '—')
+          : null,
+        fieldKey: r.field_key,
+        fieldLabel: r.field_key ? flowFieldLabel(r.field_key) : null,
         isBlocking: r.is_blocking,
         notes: r.notes,
+        minFiles: r.min_files,
+        maxFiles: r.max_files,
+        allowedMimeTypes: r.allowed_mime_types,
       }))
       .sort(
         (a, b) =>
           Number(b.isBlocking) - Number(a.isBlocking) ||
-          a.documentTypeName.localeCompare(b.documentTypeName, 'es'),
+          requirementName(a).localeCompare(requirementName(b), 'es'),
       )
 
     const incoming = transitions
@@ -468,7 +488,7 @@ export function formatRequirements(reqs: FlowRequirement[]): string {
   }
   return reqs
     .map((r) =>
-      r.isBlocking ? r.documentTypeName : `${r.documentTypeName} (solo avisa)`,
+      r.isBlocking ? requirementName(r) : `${requirementName(r)} (solo avisa)`,
     )
     .join(' · ')
 }

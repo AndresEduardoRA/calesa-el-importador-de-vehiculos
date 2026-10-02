@@ -256,6 +256,22 @@ resto del sistema (`@/features/configuracion/lib/flow-fields.ts`,
 seguir mostrando "sin pendientes" cuando el servidor rechazaría por falta de
 un dato.
 
+**A6** (`docs/repuestos-y-flujos.md` §12) sumó `min_files`/`max_files`/
+`allowed_mime_types` al `select` de `vehicle-logistics.ts` y el checklist
+dejó de asumir "un documento vigente, reemplazable" como único caso: cuando
+un requisito pide `min_files > 1` o fija un `max_files`
+(`document-checklist/document-checklist-row-multi.tsx`, nuevo), la fila
+lista todos los documentos vivos del tipo — no sólo el vigente
+(`latestDocumentByType`) — y permite agregar hasta el tope, aprobar,
+rechazar y quitar cada uno; sin tope ni mínimo explícito sigue en
+`document-checklist-row.tsx` de siempre. La base ya toleraba varios
+documentos vivos del mismo tipo (no hay `UNIQUE` sobre
+`(vehicle_id, document_type_id)` en `vehicle_documents`), así que esto fue
+sólo UI, sin migración. El caption del requisito («PDF · 2 a 4 archivos»)
+sale de `@/features/configuracion/lib/document-mime-groups.ts`
+(`formatMimeGroupsLabel`), el mismo catálogo que usa la UI de alta en
+`configuracion/flujos`.
+
 **Permisos**: `getLogisticsPermissions()` (movida a
 `@/features/logistica/queries/logistics-permissions` — es la pieza
 compartida entre esta ficha y el tablero de operaciones, ver README de

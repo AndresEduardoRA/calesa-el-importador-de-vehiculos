@@ -38,6 +38,11 @@ typecheck están en verde.
   - `pnpm gen:types` — regenera los tipos de la BD (ver [Tipos](#tipos-de-bd)).
   - `pnpm gen:sql-snapshot` — regenera la foto del catálogo que leen los tests
     de paridad (ver [Tests de `sql-parity`](#tests-de-sql-parity)).
+  - `pnpm test:e2e` — Playwright contra el stack local (`supabase start` +
+    `pnpm dev` en el puerto 3000, que `playwright.config.ts` reaprovecha si ya
+    está corriendo). Primera vez: `npx playwright install chromium`. No hay
+    baseline que regenerar; `e2e/fixtures/db.ts` siembra y limpia sus propios
+    datos de prueba por `psql` dentro del contenedor de la base.
 - **Pre-commit** (husky + lint-staged): `prettier --write` + `eslint --fix`
   sobre lo staged, y `pnpm typecheck` global. Todo commit debe dejar
   `typecheck` + `lint` + `build` en **0 errores / 0 warnings**.

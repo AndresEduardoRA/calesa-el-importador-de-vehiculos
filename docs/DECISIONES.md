@@ -6231,3 +6231,121 @@ stdout entero) da `FAIL=0 · ROLE_GATE MISMATCH=0`, las 6 líneas de `assert`
 en `PASS`. `pnpm test`, `pnpm typecheck`, `pnpm run lint`, `pnpm build` y
 `git status` limpios. `docs/PLAN.md` tenía este mismo pendiente anotado
 ("actualizar la transcripción del smoke") y se cerró ahí también.
+
+## 2026-10-02 — A6 de repuestos-y-flujos: UI de requisitos de documento y de dato
+
+A5a/A5b dejaron el schema y la evaluación de `change_vehicle_state()` listos
+para requisitos `kind = 'field'` y para `min_files`/`max_files`/
+`allowed_mime_types`, pero nadie podía crearlos: `add_state_requirement()`
+seguía exigiendo `document_type_id` no nulo (la propia A5a lo dejó anotado a
+propósito, "eso es A6"). Esta entrada cierra A6: administración completa de
+los dos tipos de requisito desde `/configuracion/flujos`, y la ficha del
+vehículo anticipando lo que pide la próxima fase.
+
+**`add_state_requirement` cambia de firma (`20261001180000`)**: DROP + CREATE
+(nunca `CREATE OR REPLACE` con otra lista de tipos — dejaría una sobrecarga
+ambigua), gana `p_kind`/`p_field_key`/`p_min_files`/`p_max_files`/
+`p_allowed_mime_types`. Valida con mensajes legibles ANTES de depender del
+CHECK/UNIQUE crudo: `kind` inválido, el identificador que exige cada `kind`,
+`min_files <= max_files`, `allowed_mime_types` no vacío, y duplicado — por
+`document_type_id` o por `field_key` según corresponda (antes sólo
+comparaba por `document_type_id`; el `UNIQUE(state_id, field_key)` de A5a no
+tenía ningún caller que pudiera dispararlo con un mensaje propio). Audita con
+la misma rama `coalesce`/`_vehicle_state_requirement_fields()` que ya tenían
+`set_state_requirement_blocking`/`remove_state_requirement` desde A5a.
+
+**`set_state_requirement_shape`, RPC nueva**: edita `min_files`/`max_files`/
+`allowed_mime_types` de un requisito `kind = 'document'` ya creado —
+reemplazo completo de los tres juntos, no un patch parcial: `NULL` es un
+valor de negocio real en los dos últimos ("sin tope"/"lo que acepte el
+bucket"), así que no sirve como sentinela de "no tocar". Rechaza editar un
+requisito `kind = 'field'` (no tiene forma que editar). **Decisión**: no se
+puede editar `kind`, `document_type_id` ni `field_key` de un requisito
+existente — para cambiar el tipo o el dato pedido hay que quitar y volver a
+crear, misma limitación que ya existía para `document_type_id`.
+
+**Gap real que destapó la verificación en vivo, no el diseño**:
+`getFlujosData()` (`configuracion/queries/flujos.ts`) seguía con
+`.eq('kind', 'document')` en su query de `vehicle_state_requirements` — un
+filtro de A5a (cuando el inspector todavía no sabía mostrar datos) que nadie
+sacó al escribir la UI de A6. Sin la columna de datos en el resultado,
+`buildFlowModel` nunca veía las filas `field` aunque el trigger y la RPC ya
+las crearan: la fase los guardaba en la base pero la pantalla seguía
+mostrando "Nada". Se encontró recién al crear un requisito de dato de
+verdad con Playwright contra la base local y ver que la card nunca
+aparecía — ningún test unitario lo cubría porque todos construían el
+`FlowModel` a mano, nunca a través de la query real. Se sacó el filtro (la
+función ya no necesita separar por `kind`, `buildFlowModel` resuelve los dos
+tipos).
+
+**Alcance que el dueño pidió ampliar sobre el paso original**: dos
+decisiones tomadas explícitamente para esta entrada, no implícitas en el
+texto de A6 del documento de diseño:
+
+1. **La ficha del vehículo gestiona varios archivos, no sólo los anticipa.**
+   Cuando un requisito pide `min_files > 1` o fija un `max_files`
+   (`MultiDocumentChecklistRow`, nuevo, hermano de `DocumentChecklistRow` —
+   el caso por defecto, `min_files = 1 ∧ max_files = NULL`, sigue en la fila
+   de siempre sin tocar), el checklist lista todos los documentos vivos del
+   tipo (no sólo "el vigente") y permite agregar hasta el tope, aprobar,
+   rechazar y quitar cada uno. La base ya toleraba esto —no hay `UNIQUE`
+   sobre `(vehicle_id, document_type_id)` en `vehicle_documents`, el
+   comentario de la tabla dice explícito "un mismo tipo puede recargarse
+   tras un rechazo y se conserva el historial de intentos"— así que no hizo
+   falta ninguna migración para esto, sólo la UI.
+2. **Infraestructura de Playwright nueva, committeada.** El repo no tenía
+   ninguna (`playwright` sólo era devDependency de
+   `scripts/verify-appraisal-report.ts`, que empaqueta componentes
+   aislados con esbuild, sin pasar por `pnpm dev`). Se agregó
+   `@playwright/test` (misma versión `1.62.1` que la ya instalada),
+   `playwright.config.ts` (`workers: 1` a propósito: el spec escribe
+   estado real en la base local de este dev, no corre dentro de un
+   `BEGIN … ROLLBACK` como `rbac-smoke.sh`), `e2e/auth.setup.ts` (login
+   real por UI como `owner@importadora.bo` / `password123` — las
+   credenciales fijas del seed local, con la misma guardia de "nunca
+   contra algo que no sea 127.0.0.1/localhost" que ya usa
+   `rbac-smoke.sh`), y `e2e/fixtures/db.ts` (una fase y un vehículo de
+   prueba por `psql` dentro del contenedor —no hay `psql` en el PATH de
+   este entorno, sólo en el contenedor que levanta `supabase start`—,
+   aislados de la cadena real y con cleanup en `afterAll`).
+
+**Dos descubrimientos del propio formulario de login y del modal de
+Transporte, no de A6**: ninguno de los dos asocia su `<label>` con el
+`<input>` (sin `htmlFor`, sin envolverlo) — `getByLabel` de Playwright no
+los encuentra. El spec usa `getByPlaceholder` para el login y
+`select[name="carrier_company_id"]` para la Naviera. No se tocó ninguno de
+los dos componentes: no es un bug de accesibilidad que A6 haya introducido,
+y arreglarlo es una entrada aparte si alguna vez importa para un lector de
+pantalla real.
+
+**Lo que `pnpm verify:leaks` reportó, y por qué no se tocó**: un `FAIL` en
+`WEB` ("anon pudo leer directo: catalog_vehicles, office_vehicles, vehicles,
+app_settings, quote_formula_versions") aparece en **cualquier**
+`supabase db reset` fresco de este entorno — se confirmó corriendo el mismo
+script con la migración de A6 retirada del todo (`mv` fuera de
+`supabase/migrations/`, reset, verify:leaks: mismo `FAIL`, misma lista de
+tablas). Es el mismo hueco de `pg_default_acl` que ya documenta este archivo
+(entrada "A5b-fix" arriba) y que `docs/PLAN.md` describe como clase de
+problema recurrente del entorno, no algo que A6 haya abierto — ninguna de
+las cinco tablas de la lista tiene relación con `vehicle_state_requirements`
+ni con ninguna función de esta migración. Queda sin cerrar a propósito: es
+una fuga pre-existente del entorno de este sandbox, no de este paso, y
+cerrarla es trabajo de otra entrada (como ya pasó una vez con
+`_vehicle_field_is_set`).
+
+**Verificación**: `supabase db reset` limpio; `pnpm gen:types`,
+`pnpm gen:sql-snapshot` (mismo digest antes/después de A6, sin residuo),
+`pnpm typecheck`, `pnpm run lint`, `pnpm build` y `pnpm test`
+(166 archivos · 2106 tests) en 0 errores. `bash scripts/rbac-smoke.sh` (sin
+`--check`) da `FAIL=0 · ROLE_GATE MISMATCH=0`, `baseline-policies.sql`
+idéntico al commiteado (confirmado con `--check`: A6 no cambia ninguna
+policy) — el único diff de `baseline.csv` es el ruido de `pg_default_acl`
+ya descripto, no se commiteó. `pnpm test:e2e` (`e2e/flujos-requisitos.spec.ts`)
+corrido en vivo contra la base local, dos veces consecutivas, las dos en
+verde: crea «Naviera» (dato, bloqueante) y «DUI, PDF, 2 a 4» (documento,
+bloqueante) en una fase de prueba; la ficha del vehículo muestra
+"Se pide en «fase» · PDF · 0 de 2-4"; `StateChanger` bloquea el destino con
+`title="Falta: DUI, Naviera"`; tras cargar la Naviera en «Transporte» y
+subir+aprobar 2 PDFs de DUI por «Historial de documentos», el destino se
+habilita y el vehículo avanza. Cleanup de la fixture verificado por SQL
+directo tras cada corrida (cero filas `E2E A6%`/`E2E-A6%` residuales).

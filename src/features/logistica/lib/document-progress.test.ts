@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { computeDocumentProgress } from './document-progress'
+import {
+  approvedDocumentCounts,
+  computeDocumentProgress,
+  documentsByType,
+} from './document-progress'
 
 const STATE_SORT_ORDER = new Map([
   ['s1', 10],
@@ -56,5 +60,38 @@ describe('computeDocumentProgress', () => {
       currentSortOrder: null,
     })
     expect(progress).toEqual({ approved: 0, expected: 0 })
+  })
+})
+
+describe('approvedDocumentCounts (A6)', () => {
+  it('cuenta aprobados por tipo, no sólo presencia', () => {
+    const counts = approvedDocumentCounts([
+      { document_type_id: 'fotos', status: 'approved' },
+      { document_type_id: 'fotos', status: 'approved' },
+      { document_type_id: 'fotos', status: 'rejected' },
+      { document_type_id: 'dui', status: 'uploaded' },
+    ])
+    expect(counts).toEqual(new Map([['fotos', 2]]))
+  })
+
+  it('sin aprobados, da un mapa vacío', () => {
+    expect(
+      approvedDocumentCounts([{ document_type_id: 'dui', status: 'uploaded' }]),
+    ).toEqual(new Map())
+  })
+})
+
+describe('documentsByType (A6)', () => {
+  it('agrupa todos los vivos por tipo, preservando el orden de entrada', () => {
+    const a = { document_type_id: 'fotos', id: 'a' }
+    const b = { document_type_id: 'fotos', id: 'b' }
+    const c = { document_type_id: 'dui', id: 'c' }
+    const byType = documentsByType([a, b, c])
+    expect(byType.get('fotos')).toEqual([a, b])
+    expect(byType.get('dui')).toEqual([c])
+  })
+
+  it('un tipo sin documentos no aparece en el mapa', () => {
+    expect(documentsByType([]).get('fotos')).toBeUndefined()
   })
 })

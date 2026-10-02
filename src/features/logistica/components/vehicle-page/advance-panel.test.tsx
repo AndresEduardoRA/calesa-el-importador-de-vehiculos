@@ -76,6 +76,9 @@ function row(
       documentTypeId: id,
       documentTypeName: name,
       isBlocking: true,
+      minFiles: 1,
+      maxFiles: null,
+      allowedMimeTypes: null,
     },
     blocking,
   }

@@ -83,6 +83,7 @@ describe('FlowInspector — edición completa de una fase', () => {
           onDeleteState={vi.fn()}
           onAddRequirement={vi.fn()}
           onSetRequirementBlocking={vi.fn()}
+          onSetRequirementShape={vi.fn()}
           onRemoveRequirement={vi.fn()}
           onRenameDocumentType={vi.fn()}
         />,

@@ -103,6 +103,7 @@ function makeActions(overrides: Partial<FlujosActions> = {}): FlujosActions {
     onDelete: noop,
     onAddRequirement: noop,
     onSetRequirementBlocking: noop,
+    onSetRequirementShape: noop,
     onRemoveRequirement: noop,
     onRenameDocumentType: noop,
     onReorder: noop,

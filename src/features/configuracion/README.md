@@ -65,7 +65,8 @@ configuracion/
 │   ├── quote-formula.ts            # qué clave va a la versión de qué origen (5 conjuntos + guarda de exhaustividad), tipos de params, QuoteRates
 │   ├── quote-formula-rows.ts       # bandas/filas/precedentes en el orden real de cálculo (CIF → impuestos → póliza → lado origen) — consumida por la grilla de cotizaciones, con su propio test de cobertura
 │   ├── flow-model.ts               # modelo de la pantalla de flujos: cadena/salidas/jubiladas, requisitos resueltos, franja «Revisar» — puro, con tests
-│   ├── flow-fields.ts              # catálogo field_key → label del flujo de vehículos (A5b), espejo de _vehicle_state_requirement_fields()
+│   ├── flow-fields.ts              # catálogo field_key → label del flujo de vehículos (A5a), espejo de _vehicle_state_requirement_fields()
+│   ├── document-mime-groups.ts     # MIME_GROUPS («PDF»/«Imágenes», A6) que ofrece el requisito documental, fijado por sql-parity contra storage.buckets('vehicle-files')
 │   ├── state-reorder.ts            # el arrastre de fases en puro: permuta los sort_order ya ocupados + el «esperado» de la lista — con tests y sql-parity contra la RPC
 │   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
 │   ├── roles-ui.ts                 # moduleLabel + roleKeyFromName
@@ -108,7 +109,7 @@ configuracion/
 │   ├── role-actions.ts             # createRole/updateRole/deleteRole/setRolePermissions (4 de las 6 RPC del RBAC)
 │   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen, updateVisitedTtl, updateCompanyInfo, updatePortsDefaultCountry
 │   ├── vehicle-state-actions.ts    # CRUD completo de vehicle_states/vehicle_state_transitions + reorderStates (arrastre); un patch auditado cubre todos los campos de negocio
-│   ├── state-requirement-actions.ts # requisitos por fase + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
+│   ├── state-requirement-actions.ts # requisitos por fase (documento o dato, A6) + su forma (set_state_requirement_shape) + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
 │   ├── formula-actions.ts          # saveFormulaDraft/publishFormulaDraft/revertFormulaVersion — escriben quote_formula_versions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
 │   ├── transport-actions.ts        # CRUD de transport_routes/transport_rates (payloads tipados)
@@ -148,7 +149,7 @@ configuracion/
     │   ├── flow-list.tsx            #   vista «Lista»: 7 columnas
     │   ├── flow-history.tsx         #   vista «Historial de cambios», sobre audit_logs
     │   ├── flow-inspector.tsx       #   panel lateral: editar la fase seleccionada
-    │   ├── state-requirements-section.tsx  #   «Qué pide para entrar» + renombre del tipo de documento
+    │   ├── state-requirements-section.tsx  #   «Qué pide para entrar»: documento (formatos+cantidad) o dato (A6) + renombre del tipo de documento
     │   └── new-state-form.tsx       #   alta de fase, en Modal
     ├── roles/                       # pantalla de roles y permisos (ruta propia /configuracion/roles)
     │   ├── index.ts                 #   barrel
@@ -294,14 +295,22 @@ documentos borrados y los de vehículos en papelera,
 histórico necesario para que el botón «Eliminar» anticipe la misma regla que
 la mutación vuelve a validar.
 
-**`vehicle_state_requirements` admite requisitos de dato desde A5a**
-(`docs/repuestos-y-flujos.md` §2, §12): una fila puede ser `kind = 'document'`
-(la de siempre) o `kind = 'field'` (un dato como naviera/puerto/contenedor en
-vez de un archivo, catálogo en `_vehicle_state_requirement_fields()`). El
-inspector de hoy (`flow-model.ts`, `flujos.ts`) solo sabe mostrar documentos:
-filtra `document_type_id is not null` al leer y al contar
-(`sinRequisito`/`soloAvisan`), así que una fila de dato insertada a mano no
-aparece ni cambia esos números — la UI para crearlas es A6.
+**`vehicle_state_requirements` admite requisitos de dato desde A5a, con UI
+completa desde A6** (`docs/repuestos-y-flujos.md` §2, §12): una fila puede
+ser `kind = 'document'` (con `min_files`/`max_files`/`allowed_mime_types`,
+A5b/A6) o `kind = 'field'` (un dato como naviera/puerto/contenedor en vez de
+un archivo, catálogo en `_vehicle_state_requirement_fields()`/
+`lib/flow-fields.ts`). `state-requirements-section.tsx` ofrece los dos tipos
+desde «Qué pide para entrar»: formatos agrupados («PDF», «Imágenes» —
+`lib/document-mime-groups.ts`, fijado por sql-parity contra
+`storage.buckets('vehicle-files')`) y cantidad mínima/máxima para documento,
+el catálogo de `flow-fields.ts` para dato. `add_state_requirement` (firma
+de A6, `20261001180000`) crea cualquiera de los dos con sus validaciones
+amigables; `set_state_requirement_shape` edita cantidad/formato de un
+requisito documental ya creado (nunca `kind`/`document_type_id`/`field_key`:
+eso es quitar y volver a crear). `flow-model.ts` ya no filtra
+`document_type_id is not null` — `buildFlowModel` resuelve los dos `kind` por
+igual.
 
 **`lib/flow-fields.ts` (A5b)** es el catálogo `field_key → label` del flujo de
 vehículos, en código y no en la base: espejo exacto de

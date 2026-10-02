@@ -7254,8 +7254,13 @@ export type Database = {
       acquire_inactive_lead: { Args: { p_lead_id: string }; Returns: undefined }
       add_state_requirement: {
         Args: {
-          p_document_type_id: string
+          p_allowed_mime_types?: string[]
+          p_document_type_id?: string
+          p_field_key?: string
           p_is_blocking?: boolean
+          p_kind?: string
+          p_max_files?: number
+          p_min_files?: number
           p_notes?: string
           p_state_id: string
         }
@@ -8041,6 +8046,15 @@ export type Database = {
       }
       set_state_requirement_blocking: {
         Args: { p_id: string; p_is_blocking: boolean }
+        Returns: undefined
+      }
+      set_state_requirement_shape: {
+        Args: {
+          p_allowed_mime_types?: string[]
+          p_id: string
+          p_max_files?: number
+          p_min_files: number
+        }
         Returns: undefined
       }
       set_user_blocked: {

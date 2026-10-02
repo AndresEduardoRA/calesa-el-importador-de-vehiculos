@@ -10,12 +10,17 @@ import {
   buildDocumentTypeCatalog,
   buildFlowModel,
   canDeleteDocumentType,
+  requirementName,
   stateDeletionBlockers,
   type DocumentTypeUsage,
   type FlowGroup,
   type FlowRequirement,
   type FlowStateVM,
 } from '@/features/configuracion/lib/flow-model'
+import type {
+  AddRequirementInput,
+  RequirementShapeInput,
+} from '@/features/configuracion/actions/state-requirement-actions'
 import {
   expectedListVersion,
   reorderToSlots,
@@ -72,11 +77,15 @@ export interface FlujosActions {
   onDelete: (id: string) => Promise<ActionResult>
   onAddRequirement: (
     stateId: string,
-    documentTypeId: string,
+    input: AddRequirementInput,
   ) => Promise<ActionResult>
   onSetRequirementBlocking: (
     id: string,
     isBlocking: boolean,
+  ) => Promise<ActionResult>
+  onSetRequirementShape: (
+    id: string,
+    input: RequirementShapeInput,
   ) => Promise<ActionResult>
   onRemoveRequirement: (id: string) => Promise<ActionResult>
   onRenameDocumentType: (id: string, name: string) => Promise<ActionResult>
@@ -269,10 +278,13 @@ export function FlujosScreen({
   }
 
   async function handleRemoveRequirement(r: FlowRequirement) {
+    const name = requirementName(r)
     const ok = await confirm(
       r.isBlocking
-        ? `«${r.documentTypeName}» hoy bloquea la entrada a esta fase. Al quitarlo, los vehículos van a poder entrar sin ese documento. ¿Lo quitás?`
-        : `¿Quitar «${r.documentTypeName}» de los documentos que se esperan en esta fase?`,
+        ? `«${name}» hoy bloquea la entrada a esta fase. Al quitarlo, los vehículos van a poder entrar sin ${
+            r.kind === 'document' ? 'ese documento' : 'ese dato'
+          }. ¿Lo quitás?`
+        : `¿Quitar «${name}» de lo que se pide en esta fase?`,
       { title: 'Quitar requisito', confirmLabel: 'Quitar' },
     )
     if (ok) {
@@ -282,8 +294,11 @@ export function FlujosScreen({
 
   async function handleSetBlocking(id: string, isBlocking: boolean) {
     if (isBlocking) {
+      const req = selected?.requirements.find((r) => r.id === id)
       const ok = await confirm(
-        'Al marcarlo como bloqueante, ningún vehículo va a poder entrar a esta fase sin ese documento aprobado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien cargue y apruebe el documento de cada uno.',
+        req?.kind === 'field'
+          ? 'Al marcarlo como bloqueante, ningún vehículo va a poder entrar a esta fase sin ese dato cargado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien lo cargue.'
+          : 'Al marcarlo como bloqueante, ningún vehículo va a poder entrar a esta fase sin ese documento aprobado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien cargue y apruebe el documento de cada uno.',
         { title: 'Hacer que bloquee', confirmLabel: 'Sí, que bloquee' },
       )
       if (!ok) {
@@ -291,6 +306,11 @@ export function FlujosScreen({
       }
     }
     runMutation(() => actions.onSetRequirementBlocking(id, isBlocking))
+  }
+
+  /** Cambiar la forma no saca de la fase a los vehículos que ya están adentro — se evalúa sólo al entrar. */
+  function handleEditShape(id: string, input: RequirementShapeInput) {
+    runMutation(() => actions.onSetRequirementShape(id, input))
   }
 
   /**
@@ -629,12 +649,13 @@ export function FlujosScreen({
               onDeleteState={(vm) => {
                 void handleDeleteState(vm)
               }}
-              onAddRequirement={(stateId, docId) =>
-                runMutation(() => actions.onAddRequirement(stateId, docId))
+              onAddRequirement={(stateId, input) =>
+                runMutation(() => actions.onAddRequirement(stateId, input))
               }
               onSetRequirementBlocking={(id, isBlocking) => {
                 void handleSetBlocking(id, isBlocking)
               }}
+              onSetRequirementShape={handleEditShape}
               onRemoveRequirement={(r) => {
                 void handleRemoveRequirement(r)
               }}

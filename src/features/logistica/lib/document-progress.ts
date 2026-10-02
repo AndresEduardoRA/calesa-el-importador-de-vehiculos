@@ -127,3 +127,45 @@ export function latestDocumentByType<T extends { document_type_id: string }>(
   }
   return latest
 }
+
+/**
+ * Cuenta de aprobados **por tipo**, no sólo presencia — el `Map` que
+ * `computeDocumentProgress` necesita para un requisito con `min_files > 1`
+ * (A6: hasta acá nadie lo pasaba, siempre `approvedDocumentTypeIds`, que da
+ * un `Set`).
+ */
+export function approvedDocumentCounts(
+  documents: { document_type_id: string; status: string }[],
+): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const doc of documents) {
+    if (doc.status === 'approved') {
+      counts.set(
+        doc.document_type_id,
+        (counts.get(doc.document_type_id) ?? 0) + 1,
+      )
+    }
+  }
+  return counts
+}
+
+/**
+ * Todos los documentos vivos de un tipo, en el mismo orden de entrada
+ * (`created_at desc`, como los entrega `getVehicleLogisticsData`) — a
+ * diferencia de `latestDocumentByType`, que da sólo el primero.
+ *
+ * A6: lo usa el checklist cuando un requisito pide más de un archivo
+ * (`min_files > 1` o `max_files != null`) y tiene que listarlos todos, no
+ * sólo "el vigente".
+ */
+export function documentsByType<T extends { document_type_id: string }>(
+  documents: T[],
+): Map<string, T[]> {
+  const byType = new Map<string, T[]>()
+  for (const doc of documents) {
+    const list = byType.get(doc.document_type_id) ?? []
+    list.push(doc)
+    byType.set(doc.document_type_id, list)
+  }
+  return byType
+}

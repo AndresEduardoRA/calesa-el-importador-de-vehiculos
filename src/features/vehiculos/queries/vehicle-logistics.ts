@@ -31,6 +31,12 @@ export interface VehicleDocumentRequirement {
   documentTypeId: string
   documentTypeName: string
   isBlocking: boolean
+  /** A6: cantidad mínima de archivos aprobados y vivos (default 1). */
+  minFiles: number
+  /** A6: tope de archivos aprobados y vivos. `null` = sin tope. */
+  maxFiles: number | null
+  /** A6: subconjunto del bucket `vehicle-files`. `null` = lo que acepte el bucket. */
+  allowedMimeTypes: string[] | null
 }
 
 export interface VehicleExpenseRow {
@@ -145,7 +151,7 @@ export async function getVehicleLogisticsData(
     supabase
       .from('vehicle_state_requirements')
       .select(
-        'state_id, document_type_id, is_blocking, document_type:document_types(name)',
+        'state_id, document_type_id, is_blocking, min_files, max_files, allowed_mime_types, document_type:document_types(name)',
       )
       .eq('kind', 'document'),
     supabase
@@ -252,6 +258,9 @@ export async function getVehicleLogisticsData(
       documentTypeId: req.document_type_id,
       documentTypeName: docType?.name ?? 'Documento',
       isBlocking: req.is_blocking,
+      minFiles: req.min_files,
+      maxFiles: req.max_files,
+      allowedMimeTypes: req.allowed_mime_types,
     })
     requirementsByState[req.state_id] = list
   }

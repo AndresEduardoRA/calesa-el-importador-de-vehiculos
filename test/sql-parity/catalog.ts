@@ -143,6 +143,12 @@ export interface TrashForeignKeySnapshot {
   onDelete: string
 }
 
+/** Una fila de `storage.buckets`, lo poco que `sql-parity` necesita de ella. */
+export interface SqlStorageBucketSnapshot {
+  allowedMimeTypes: string[] | null
+  fileSizeLimit: number | null
+}
+
 export interface SchemaSnapshot {
   $comment: string
   /** sha256 de `supabase/migrations/*.sql`. Ver `migrationsDigest()`. */
@@ -174,6 +180,8 @@ export interface SchemaSnapshot {
   trashBulkCandidatesProbe: TrashBulkCandidatesProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
   storageColumns: string[]
+  /** Por bucket de `MANIFEST_STORAGE_BUCKETS`, sus formatos/tope admitidos. */
+  storageBuckets: Record<string, SqlStorageBucketSnapshot>
 }
 
 const REGEN = 'Regenerá el snapshot con `pnpm gen:sql-snapshot`.'
@@ -371,4 +379,18 @@ export function trashBulkCandidatesProbe(): TrashBulkCandidatesProbeSnapshot {
  */
 export function storageColumns(): string[] {
   return loadSnapshot().storageColumns
+}
+
+/**
+ * `allowed_mime_types`/`file_size_limit` de un bucket de
+ * `MANIFEST_STORAGE_BUCKETS`, del catálogo de `storage.buckets` — nunca del
+ * array literal de la migración que lo crea (mismo motivo que el resto de
+ * este archivo: el catálogo no se desincroniza con cómo quedó escrito el SQL).
+ */
+export function sqlStorageBucket(id: string): SqlStorageBucketSnapshot {
+  const bucket = loadSnapshot().storageBuckets[id]
+  if (bucket == null) {
+    throw missing('el bucket storage.', id)
+  }
+  return bucket
 }

@@ -19,6 +19,7 @@ import {
   renameDocumentType,
   setDocumentTypeActive,
   setRequirementBlocking,
+  setRequirementShape,
   swapDocumentTypeOrder,
 } from '@/features/configuracion/actions/state-requirement-actions'
 import { getFlujosData } from '@/features/configuracion/queries/flujos'
@@ -90,6 +91,7 @@ export default async function FlujosPage() {
           onReorder: reorderStates,
           onAddRequirement: addRequirement,
           onSetRequirementBlocking: setRequirementBlocking,
+          onSetRequirementShape: setRequirementShape,
           onRemoveRequirement: removeRequirement,
           onRenameDocumentType: renameDocumentType,
           onCreateDocumentType: createDocumentType,

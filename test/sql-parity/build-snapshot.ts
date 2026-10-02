@@ -17,6 +17,7 @@ import {
   MANIFEST_FUNCTIONS,
   MANIFEST_POLICIES,
   MANIFEST_PROBES,
+  MANIFEST_STORAGE_BUCKETS,
   MANIFEST_TABLE_POLICIES,
   MANIFEST_TRIGGERS,
   MANIFEST_VIEW_COLUMN_USAGE,
@@ -30,6 +31,7 @@ import {
   type SqlCheckConstraintSnapshot,
   type SqlFunctionSnapshot,
   type SqlPolicySnapshot,
+  type SqlStorageBucketSnapshot,
   type SqlTablePolicy,
   type SqlTriggerSnapshot,
   type SqlViewColumnUsage,
@@ -111,6 +113,7 @@ interface RawSnapshot {
   trashForeignKeys: Record<string, TrashForeignKeySnapshot>
   duplicateTrashForeignKeys: string[]
   storageColumns: string[]
+  storageBuckets: Record<string, SqlStorageBucketSnapshot>
 }
 
 function query(): string {
@@ -284,6 +287,18 @@ storage_cols as (
      and not a.attisdropped
      and a.atttypid in ('text'::regtype, 'varchar'::regtype)
      and (a.attname like '%storage_path%' or a.attname like '%url%')
+),
+-- configuracion/lib/document-mime-groups.sql-parity.test.ts (A6): formatos y
+-- tope admitidos de cada bucket de MANIFEST_STORAGE_BUCKETS, del catálogo de
+-- storage.buckets.
+storage_buckets as (
+  select id as name,
+         jsonb_build_object(
+           'allowedMimeTypes', to_jsonb(allowed_mime_types),
+           'fileSizeLimit',    file_size_limit
+         ) as obj
+    from storage.buckets
+   where id = any(${sqlTextArray(MANIFEST_STORAGE_BUCKETS)})
 )
 select jsonb_build_object(
   'functions',          (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from fns),
@@ -308,7 +323,8 @@ select jsonb_build_object(
   'trashForeignKeys',   (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from trash_fks),
   'duplicateTrashForeignKeys', (select coalesce(jsonb_agg(name order by name), '[]'::jsonb)
                            from (select name from trash_fks group by name having count(*) > 1) d),
-  'storageColumns',     (select coalesce(jsonb_agg(name order by name), '[]'::jsonb) from storage_cols)
+  'storageColumns',     (select coalesce(jsonb_agg(name order by name), '[]'::jsonb) from storage_cols),
+  'storageBuckets',     (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from storage_buckets)
 );
 `
 }
@@ -404,6 +420,12 @@ export function buildSnapshot(): SchemaSnapshot {
       raw.trashForeignKeys,
       raw.duplicateTrashForeignKeys,
     ),
+    ...checkComplete(
+      'El bucket storage.',
+      MANIFEST_STORAGE_BUCKETS,
+      raw.storageBuckets,
+      [],
+    ),
   ]
   if (problems.length > 0) {
     throw new Error(
@@ -441,5 +463,6 @@ export function buildSnapshot(): SchemaSnapshot {
       psql(trashBulkCandidatesProbeSql()),
     ),
     storageColumns: raw.storageColumns,
+    storageBuckets: sortKeys(raw.storageBuckets),
   }
 }

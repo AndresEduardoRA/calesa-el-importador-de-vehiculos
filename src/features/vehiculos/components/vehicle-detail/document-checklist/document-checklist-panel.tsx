@@ -9,13 +9,22 @@ import type {
   VehicleDocumentRow,
 } from '@/features/vehiculos/queries/vehicle-logistics'
 import {
-  approvedDocumentTypeIds,
+  approvedDocumentCounts,
   computeDocumentProgress,
+  documentsByType,
   latestDocumentByType,
 } from '@/features/logistica/lib/document-progress'
 import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
 import type { VehicleState } from '@/types/database'
 import { DocumentChecklistRow } from './document-checklist-row'
+import { MultiDocumentChecklistRow } from './document-checklist-row-multi'
+
+/** A6: un requisito pasa al checklist de varios archivos en cuanto pide más
+ *  de uno — `min_files > 1` o un `max_files` explícito. La forma de siempre
+ *  (`min_files = 1, max_files = null`) sigue en la fila simple de toda la vida. */
+function isShaped(req: VehicleDocumentRequirement): boolean {
+  return req.minFiles > 1 || req.maxFiles != null
+}
 
 interface ChecklistGroup {
   state: VehicleState
@@ -55,8 +64,15 @@ export function DocumentChecklistPanel({
    *  cliente propio y no se enteraría del cambio. */
   onChanged?: (() => void) | undefined
 }) {
-  const { uploadingTypeId, reviewingId, handleUpload, handleReview, dialog } =
-    useVehicleDocuments(vehicleId, onChanged)
+  const {
+    uploadingTypeId,
+    reviewingId,
+    deletingId,
+    handleUpload,
+    handleReview,
+    handleDelete,
+    dialog,
+  } = useVehicleDocuments(vehicleId, onChanged)
 
   // `Infinity` a propósito y SOLO para el candado de las filas: un vehículo
   // fuera de la cadena logística ("Reservado", "Entregado") no debe quedarse
@@ -78,12 +94,17 @@ export function DocumentChecklistPanel({
   // tipo → gana la nueva). El criterio se comparte con el paso guiado, así
   // que vive en `logistica/lib/document-progress`, no inline acá.
   const latestByType = latestDocumentByType(documents)
+  // A6: todos los vivos de cada tipo, para el requisito `shaped` (varios
+  // archivos a la vez) — `latestByType` sigue siendo lo que usa la fila simple.
+  const byType = documentsByType(documents)
 
   // El total NO se cuenta acá: sale de `computeDocumentProgress`, la misma
   // función que alimenta la columna de la lista y el tab Resumen del drawer.
   // Antes este panel llevaba su propia cuenta y daba otro número que el resto
   // — el drawer llegaba a mostrar las dos versiones en dos pestañas.
-  const approvedTypeIds = approvedDocumentTypeIds(documents)
+  // A6: Map (cuenta real), no Set (presencia) — para que un requisito con
+  // `min_files > 1` sume de verdad en vez de contar 1 por tipo.
+  const approvedCounts = approvedDocumentCounts(documents)
   // "Fase actual" = la del vehículo SI es una fase del tablero. `steps` ya son
   // solo fases (`isBoardPhaseState`), así que no encontrarla es la respuesta:
   // el vehículo está fuera de la cadena y no hay etapas "hasta la actual".
@@ -96,9 +117,10 @@ export function DocumentChecklistPanel({
         reqs.map((r) => ({
           state_id: stateId,
           document_type_id: r.documentTypeId,
+          min_files: r.minFiles,
         })),
     ),
-    approvedTypeIds,
+    approvedTypeIds: approvedCounts,
     stateSortOrder: new Map(
       steps.map((step) => [step.state.id, step.state.sort_order]),
     ),
@@ -135,7 +157,7 @@ export function DocumentChecklistPanel({
             // Mismo predicado que el total, para que los parciales sumen lo
             // que dice el header.
             const approved = group.requirements.filter((r) =>
-              approvedTypeIds.has(r.documentTypeId),
+              approvedCounts.has(r.documentTypeId),
             ).length
             return (
               <AccordionSection
@@ -154,20 +176,37 @@ export function DocumentChecklistPanel({
                   </p>
                 ) : (
                   <div>
-                    {group.requirements.map((req) => (
-                      <DocumentChecklistRow
-                        key={req.documentTypeId}
-                        requirement={req}
-                        document={latestByType.get(req.documentTypeId)}
-                        locked={group.locked}
-                        lockedStateName={group.state.name}
-                        canWrite={canWrite}
-                        uploadingTypeId={uploadingTypeId}
-                        reviewingId={reviewingId}
-                        onUpload={handleUpload}
-                        onReview={handleReview}
-                      />
-                    ))}
+                    {group.requirements.map((req) =>
+                      isShaped(req) ? (
+                        <MultiDocumentChecklistRow
+                          key={req.documentTypeId}
+                          requirement={req}
+                          documents={byType.get(req.documentTypeId) ?? []}
+                          locked={group.locked}
+                          lockedStateName={group.state.name}
+                          canWrite={canWrite}
+                          uploadingTypeId={uploadingTypeId}
+                          reviewingId={reviewingId}
+                          deletingId={deletingId}
+                          onUpload={handleUpload}
+                          onReview={handleReview}
+                          onDelete={handleDelete}
+                        />
+                      ) : (
+                        <DocumentChecklistRow
+                          key={req.documentTypeId}
+                          requirement={req}
+                          document={latestByType.get(req.documentTypeId)}
+                          locked={group.locked}
+                          lockedStateName={group.state.name}
+                          canWrite={canWrite}
+                          uploadingTypeId={uploadingTypeId}
+                          reviewingId={reviewingId}
+                          onUpload={handleUpload}
+                          onReview={handleReview}
+                        />
+                      ),
+                    )}
                   </div>
                 )}
               </AccordionSection>

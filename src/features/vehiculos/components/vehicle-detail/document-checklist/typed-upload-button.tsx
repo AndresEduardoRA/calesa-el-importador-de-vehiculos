@@ -28,6 +28,7 @@ export function TypedUploadButton({
   uploading = false,
   className = 'btn btn-ghost btn-sm',
   icon = false,
+  accept,
 }: {
   documentTypeId: string
   /** Nodo y no `string`: el checklist antepone «Subir» al nombre del tipo, y
@@ -40,6 +41,9 @@ export function TypedUploadButton({
   className?: string
   /** Antepone el icono de subida — para botones angostos donde el texto se recorta. */
   icon?: boolean
+  /** A6: `acceptForMimeTypes(requirement.allowedMimeTypes)` cuando el requisito
+   *  restringe formato. Sin esto cae a la lista fija de siempre. */
+  accept?: string
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -48,7 +52,7 @@ export function TypedUploadButton({
       <input
         ref={fileRef}
         type="file"
-        accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif"
+        accept={accept ?? '.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif'}
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0]

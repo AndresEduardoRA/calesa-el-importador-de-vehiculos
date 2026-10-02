@@ -39,7 +39,7 @@ function main(): void {
     (r) => r.securityDefiner,
   ).length
   console.warn(
-    `✓ ${SNAPSHOT_PATH}\n  ${Object.keys(snapshot.functions).length} funciones · ${Object.keys(snapshot.policies).length} policies · ${Object.keys(snapshot.triggers).length} triggers · ${Object.keys(snapshot.checkConstraints).length} checks · ${Object.keys(snapshot.columnUpdateGrants).length} grants · ${Object.keys(snapshot.probes).length} sondas · ${Object.keys(snapshot.viewColumnUsage).length} vistas\n  papelera: ${Object.keys(snapshot.trashProbe.views).length} vistas de web sondeadas · ${Object.keys(snapshot.trashReaders).length} funciones lectoras (${definers} DEFINER) · ${Object.keys(snapshot.trashChildrenProbe.children).length} hijos sondeados · ${Object.keys(snapshot.trashForeignKeys).length} FK a raíces\n  ${snapshot.migrationsDigest}`,
+    `✓ ${SNAPSHOT_PATH}\n  ${Object.keys(snapshot.functions).length} funciones · ${Object.keys(snapshot.policies).length} policies · ${Object.keys(snapshot.triggers).length} triggers · ${Object.keys(snapshot.checkConstraints).length} checks · ${Object.keys(snapshot.columnUpdateGrants).length} grants · ${Object.keys(snapshot.probes).length} sondas · ${Object.keys(snapshot.viewColumnUsage).length} vistas · ${Object.keys(snapshot.storageBuckets).length} buckets\n  papelera: ${Object.keys(snapshot.trashProbe.views).length} vistas de web sondeadas · ${Object.keys(snapshot.trashReaders).length} funciones lectoras (${definers} DEFINER) · ${Object.keys(snapshot.trashChildrenProbe.children).length} hijos sondeados · ${Object.keys(snapshot.trashForeignKeys).length} FK a raíces\n  ${snapshot.migrationsDigest}`,
   )
 }
 

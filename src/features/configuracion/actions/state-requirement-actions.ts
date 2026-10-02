@@ -46,6 +46,24 @@ export interface RequirementActionResult {
 }
 
 /**
+ * Input de alta — A6: un requisito es de documento (con formatos y cantidad
+ * mínima/máxima opcionales) o de dato (`fieldKey` del catálogo de
+ * `flow-fields.ts`). `addRequirement` no normaliza nada: lo que no aplica al
+ * `kind` elegido (p.ej. `minFiles` en un requisito de dato) lo descarta la
+ * propia RPC.
+ */
+export interface AddRequirementInput {
+  kind: 'document' | 'field'
+  documentTypeId?: string
+  fieldKey?: string
+  isBlocking?: boolean
+  notes?: string
+  minFiles?: number
+  maxFiles?: number | null
+  allowedMimeTypes?: string[] | null
+}
+
+/**
  * Agrega un requisito a una fase.
  *
  * **Arranca en `solo avisa` y el formulario no ofrece otra cosa**: promover a
@@ -57,18 +75,75 @@ export interface RequirementActionResult {
  */
 export async function addRequirement(
   stateId: string,
-  documentTypeId: string,
+  input: AddRequirementInput,
 ): Promise<RequirementActionResult> {
   const denied = await denyUnlessCanConfigStates()
   if (denied) {
     return { error: denied }
   }
 
+  // Las claves que se omiten caen en el DEFAULT NULL de la RPC — mismo
+  // resultado que mandar `null` explícito, sin chocar con
+  // `exactOptionalPropertyTypes` (CLAUDE.md: spreads condicionales).
   const supabase = await createClient()
   const { error } = await supabase.rpc('add_state_requirement', {
     p_state_id: stateId,
-    p_document_type_id: documentTypeId,
-    p_is_blocking: false,
+    p_kind: input.kind,
+    p_is_blocking: input.isBlocking ?? false,
+    p_min_files: input.minFiles ?? 1,
+    ...(input.documentTypeId
+      ? { p_document_type_id: input.documentTypeId }
+      : {}),
+    ...(input.fieldKey ? { p_field_key: input.fieldKey } : {}),
+    ...(input.notes ? { p_notes: input.notes } : {}),
+    ...(input.maxFiles != null ? { p_max_files: input.maxFiles } : {}),
+    ...(input.allowedMimeTypes
+      ? { p_allowed_mime_types: input.allowedMimeTypes }
+      : {}),
+  })
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}
+
+/** Reemplazo completo de cantidad/formato de un requisito `kind = 'document'`. */
+export interface RequirementShapeInput {
+  minFiles: number
+  maxFiles: number | null
+  allowedMimeTypes: string[] | null
+}
+
+/**
+ * Edita cantidad/formato de un requisito documental ya creado. No cambia
+ * `is_blocking` (eso es `setRequirementBlocking`) ni `kind`/`documentTypeId`/
+ * `fieldKey` (no se puede: hay que quitar y volver a crear). No saca de la
+ * fase a los vehículos que ya están adentro — `change_vehicle_state()` sólo
+ * evalúa requisitos al entrar.
+ */
+export async function setRequirementShape(
+  requirementId: string,
+  input: RequirementShapeInput,
+): Promise<RequirementActionResult> {
+  const denied = await denyUnlessCanConfigStates()
+  if (denied) {
+    return { error: denied }
+  }
+
+  // Omitir max_files/allowed_mime_types cuando son null da el mismo resultado
+  // que mandarlos: la RPC los declara DEFAULT NULL (reemplazo completo, §1.2
+  // de la migración — NULL es un valor real, "sin tope"/"lo que acepte el
+  // bucket", no "no tocar").
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_state_requirement_shape', {
+    p_id: requirementId,
+    p_min_files: input.minFiles,
+    ...(input.maxFiles != null ? { p_max_files: input.maxFiles } : {}),
+    ...(input.allowedMimeTypes
+      ? { p_allowed_mime_types: input.allowedMimeTypes }
+      : {}),
   })
   if (error) {
     return { error: error.message }

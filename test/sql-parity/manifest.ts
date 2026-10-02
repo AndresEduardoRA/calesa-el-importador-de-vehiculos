@@ -120,6 +120,13 @@ export const MANIFEST_FUNCTIONS = [
   'change_vehicle_state',
   '_vehicle_field_is_set',
   'logistics_inbox_facts',
+
+  // configuracion/lib/vehicle-state-requirement-ui.sql-parity.test.ts: A6 de
+  // docs/repuestos-y-flujos.md §2.1, §2.4, §2.5, §12 — add_state_requirement
+  // gana kind/field_key/min_files/max_files/allowed_mime_types; RPC nueva para
+  // editar la forma (cantidad/formato) de un requisito documental.
+  'add_state_requirement',
+  'set_state_requirement_shape',
 ] as const
 
 /**
@@ -442,6 +449,16 @@ export const TRASH_TABLES_REGEX = String.raw`\m(${ALL_TRASH_TABLES.join('|')})\M
  * `authenticated`: el grant por columna es lo que impide que un
  * `PATCH /rest/v1/<tabla>` escriba una columna que otorga lectura.
  */
+/**
+ * Buckets de `storage.buckets` de los que el snapshot guarda
+ * `allowed_mime_types`/`file_size_limit`. Entra para
+ * `configuracion/lib/document-mime-groups.sql-parity.test.ts` (A6): los
+ * grupos de formato que ofrece la UI de requisitos tienen que ser
+ * exactamente los que acepta `vehicle-files`, fijados contra el catálogo y no
+ * contra el array literal de la migración que crea los buckets.
+ */
+export const MANIFEST_STORAGE_BUCKETS = ['vehicle-files'] as const
+
 export const MANIFEST_COLUMN_UPDATE_GRANTS = [
   'tasks',
   // Mismo patrón: 20260912180000_tasks_column_update_grant_hardening.sql

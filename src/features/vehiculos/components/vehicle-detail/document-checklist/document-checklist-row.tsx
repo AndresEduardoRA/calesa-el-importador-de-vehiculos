@@ -2,6 +2,10 @@
 
 import { Check, Circle, Clock, Loader2, Lock, X } from 'lucide-react'
 import { fmtDate } from '@/lib/dates'
+import {
+  acceptForMimeTypes,
+  formatMimeGroupsLabel,
+} from '@/features/configuracion/lib/document-mime-groups'
 import type {
   VehicleDocumentRequirement,
   VehicleDocumentRow,
@@ -75,9 +79,11 @@ export function DocumentChecklistRow({
               ? 'uploaded'
               : 'empty'
 
+  const lockedFormat = formatMimeGroupsLabel(requirement.allowedMimeTypes)
+  const accept = acceptForMimeTypes(requirement.allowedMimeTypes)
   const metaText =
     status === 'locked'
-      ? `Se pide en ${lockedStateName}`
+      ? `Se pide en ${lockedStateName}${lockedFormat ? ` · ${lockedFormat}` : ''}`
       : status === 'empty'
         ? 'Falta'
         : status === 'uploading'
@@ -166,6 +172,7 @@ export function DocumentChecklistRow({
             <TypedUploadButton
               documentTypeId={requirement.documentTypeId}
               className="btn btn-ghost btn-sm h-11"
+              {...(accept ? { accept } : {})}
               label={
                 status === 'empty' ? (
                   <>
