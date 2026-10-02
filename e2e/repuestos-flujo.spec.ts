@@ -99,6 +99,8 @@ test.describe('owner', () => {
   }) => {
     test.setTimeout(300_000)
     const vehicles = vehicleFlowCounts()
+    // La bitácora es persistente: se mide lo que ESTE spec agrega, no el total.
+    const deletedBefore = partFlowAuditCount('state_deleted')
 
     // ── El selector: las dos pestañas y la de repuestos activa ──────────────
     await page.goto('/configuracion/flujos')
@@ -177,7 +179,7 @@ test.describe('owner', () => {
     await expect.poll(() => partStateNames()).not.toContain('EN ARICA')
     // Se fueron exactamente las 3 que el diálogo dijo, y quedó el registro.
     expect(partTransitionCount()).toBe(PRE_DELIVERY.length * 2 - 3)
-    expect(partFlowAuditCount('state_deleted')).toBe(1)
+    expect(partFlowAuditCount('state_deleted')).toBe(deletedBefore + 1)
 
     // ── Lo de vehículos no se movió, y su historial no ve nada de esto ─────
     expect(vehicleFlowCounts()).toEqual(vehicles)
