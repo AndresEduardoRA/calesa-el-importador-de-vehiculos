@@ -14,12 +14,20 @@
 -- qué quedó abierto. `test/sql-parity/anon-grants.test.ts` cierra el futuro;
 -- esto mira lo ya aplicado.
 --
--- Cómo leerlo. Una fila por hallazgo, ordenada por `urgencia` (1 = lo peor):
+-- Cómo leerlo. Una fila por hallazgo, ordenada por `urgencia` (0 = lo peor):
 --
+--   0  las 36 funciones SECURITY DEFINER de `public` que tenían el EXECUTE de
+--      PUBLIC y que 20261002170000 cierra (lista fija abajo, `hotfix`), si en
+--      ESTA base anon todavía puede ejecutarlas. Ordenadas: primero las que
+--      MUTAN (frenadas sólo por assert_authenticated() de su cuerpo), luego los
+--      helpers (cinco devuelven un dato sin barrera alguna), luego los
+--      triggers. Cerradas o inexistentes salen con urgencia 8, para que se vea
+--      que se miraron. CORRER ESTO ANTES de aplicar 20261002170000 si se quiere
+--      saber si producción las tuvo abiertas.
 --   1  tabla/vista donde anon tiene privilegio Y nada se lo frena: sin RLS,
 --      o con una política PERMISSIVE abierta (TO public / sin TO / TO anon)
 --      que coincide con ese privilegio.            → corregir ya.
---   2  función SECURITY DEFINER ejecutable por anon (corre con permisos del
+--   2  OTRA función SECURITY DEFINER ejecutable por anon (corre con permisos del
 --      dueño), vista sin security_invoker, y las cuatro funciones de
 --      20261001150000 si están abiertas.           → corregir pronto.
 --   3  tabla con privilegio de anon y RLS activa, pero sin política que lo deje
@@ -175,8 +183,80 @@ with
      and p.pronamespace = (select oid from pg_namespace where nspname = (select sch from cfg))
   ),
 
+  -- Las 36 de 20261002170000 (hotfix «anon cerrado», 2.ª parte). Por nombre:
+  -- en `public` ninguna tiene sobrecarga. kind: 1 = muta (sólo la frena el
+  -- assert_authenticated() del cuerpo), 2 = helper booleano (los marcados * no
+  -- tienen barrera y devuelven un dato a anon), 3 = función de trigger.
+  hotfix(nombre, kind, nota) as (
+    values
+      ('delete_event', 1, 'borra (soft) un evento'),
+      ('delete_task', 1, 'borra (soft) una tarea y su ficha de chat'),
+      ('delete_chat_message', 1, 'borra (soft) un mensaje'),
+      ('delete_vehicle_document', 1, 'borra (soft) un documento de vehículo'),
+      ('delete_vehicle_expense', 1, 'borra (soft) un gasto de vehículo'),
+      ('reassign_task', 1, 'reasigna una tarea'),
+      ('create_document_type', 1, 'crea un tipo de documento'),
+      ('rename_document_type', 1, 'renombra un tipo de documento'),
+      ('set_document_type_active', 1, 'activa/desactiva un tipo de documento'),
+      ('swap_document_type_sort_order', 1, 'reordena tipos de documento'),
+      ('create_vehicle_state', 1, 'crea una fase del flujo de vehículos'),
+      ('add_vehicle_state_transition', 1, 'agrega una transición del flujo'),
+      ('remove_vehicle_state_transition', 1, 'borra una transición del flujo'),
+      ('update_visited_ttl', 1, 'cambia app_settings.visited_ttl_hours'),
+      ('can_see_quote_directly', 2, '* ¿existe esta cotización (fuera de la papelera)?'),
+      ('can_see_vehicle_directly', 2, '* ¿existe este vehículo (fuera de la papelera)?'),
+      ('can_see_event_directly', 2, '* ¿es público este evento?'),
+      ('is_standalone_task', 2, '* ¿nació esta tarea en el chat?'),
+      ('reply_target_in_conversation', 2, '* ¿pertenece este mensaje a esta conversación?'),
+      ('can_access_event', 2, 'devuelve false (compara con auth.uid() NULL)'),
+      ('can_access_task', 2, 'devuelve false (compara con auth.uid() NULL)'),
+      ('can_see_lead_directly', 2, 'devuelve NULL (can_access_lead con auth.uid() NULL)'),
+      ('can_see_task_directly', 2, 'devuelve false (compara con auth.uid() NULL)'),
+      ('is_chat_conversation_creator', 2, 'devuelve false (compara con auth.uid() NULL)'),
+      ('is_chat_member', 2, 'devuelve false (compara con auth.uid() NULL)'),
+      ('chat_touch_ficha_messages', 3, 'trigger: no se llama directo (0A000)'),
+      ('enforce_final_quote_edit', 3, 'trigger'),
+      ('lead_origins_guard', 3, 'trigger'),
+      ('log_quote_revision', 3, 'trigger'),
+      ('rbac_assert_role_coherence', 3, 'trigger'),
+      ('rbac_roles_guard', 3, 'trigger'),
+      ('rbac_sync_profile_role', 3, 'trigger'),
+      ('rbac_sync_user_primary_role', 3, 'trigger'),
+      ('rbac_user_roles_guard', 3, 'trigger'),
+      ('web_advisor_queue_sync', 3, 'trigger'),
+      ('web_contact_confirm_on_follow_up', 3, 'trigger')
+  ),
+  hotfix_estado as (
+    select
+      h.nombre, h.kind, h.nota,
+      p.oid,
+      p.proacl,
+      p.prosecdef,
+      pg_get_function_identity_arguments(p.oid) as args
+    from hotfix h
+    left join pg_proc p
+      on p.proname = h.nombre
+     and p.pronamespace = (select oid from pg_namespace where nspname = (select sch from cfg))
+  ),
+
   hallazgos as (
 
+    -- 0/8 · las 36 del hotfix 20261002170000, abiertas o cerradas, existan o no
+    select
+      case when he.oid is not null and has_function_privilege('anon', he.oid, 'EXECUTE') then 0 else 8 end as urgencia,
+      'HOTFIX 20261002170000 · ' || case he.kind when 1 then '1/3 muta' when 2 then '2/3 helper' else '3/3 trigger' end as seccion,
+      he.nombre || coalesce('(' || he.args || ')', '') as objeto,
+      case
+        when he.oid is null then 'no existe en esta base'
+        when has_function_privilege('anon', he.oid, 'EXECUTE')
+          then 'ABIERTA a anon · ' || he.nota
+               || case when he.prosecdef then '' else ' · (NO es SECURITY DEFINER aquí)' end
+               || ' · proacl = ' || coalesce(he.proacl::text, 'NULL (default: PUBLIC)')
+        else 'cerrada: anon no puede ejecutarla · proacl = ' || coalesce(he.proacl::text, 'NULL')
+      end as detalle
+    from hotfix_estado he
+
+    union all
     -- 1 · tabla con privilegio de anon y nada que lo frene
     select
       1 as urgencia,
@@ -244,11 +324,12 @@ with
       case when f.is_trigger then 'FUNCIÓN TRIGGER'
            when f.prosecdef  then 'FUNCIÓN DEFINER' else 'FUNCIÓN INVOKER' end,
       f.sig,
-      'anon puede ejecutar · via ' || f.via
+      'anon puede ejecutar · via ' || ltrim(f.via, ' +')
         || case when f.prosecdef then ' · SECURITY DEFINER (corre como su dueño)' else '' end
         || case when f.proname in (select nombre from pedidas)
                 then ' · ★ una de las cuatro de 20261001150000' else '' end
     from fn f
+    where f.proname not in (select nombre from hotfix)
 
     union all
     -- 2/8 · las cuatro pedidas, abiertas o cerradas, existan o no

@@ -1969,3 +1969,90 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F10 · anon no ejecuta ninguna función SECURITY DEFINER de public (salvo la lista del sitio público) ═══
+-- Incidente medido el 2026-10-02 (docs/DECISIONES.md, «anon cerrado», 2.ª parte):
+-- 36 funciones SECURITY DEFINER de `public` —delete_event, delete_task,
+-- delete_vehicle_document, create_vehicle_state…— tenían EXECUTE de PUBLIC, o
+-- sea de `anon`, que nunca se revocó. Todas las que mutan se frenaban SOLO por
+-- el `assert_authenticated()` de su cuerpo; once helpers booleanos
+-- no tenían ninguna barrera, y cinco (can_see_quote_directly,
+-- can_see_vehicle_directly, can_see_event_directly, is_standalone_task,
+-- reply_target_in_conversation) devolvían un dato a anon. Un REVOKE cierra el
+-- grant; un `assert_*` es una segunda línea que un CREATE OR REPLACE
+-- distraído puede borrar sin que ningún test lo note.
+--
+-- A diferencia de F6-F9, esto no enumera funciones: mira el CATÁLOGO, así que
+-- una función DEFINER nueva (o un CREATE OR REPLACE que reabra el grant) que
+-- nazca ejecutable por anon falla acá aunque nadie la haya listado.
+--   1. anon no tiene EXECUTE sobre ninguna SECURITY DEFINER de `public` fuera
+--      de v_public_site (lo que el sitio público llama como anon desde
+--      `public`; las RPC de elimportador-web viven en el esquema `web`);
+--   2. la lista blanca no se achicó en silencio: get_registration_open SÍ la
+--      ejecuta anon (la pantalla de login lo necesita);
+--   3. revocar PUBLIC no le quitó el acceso a quien lo necesita: authenticated
+--      y service_role siguen ejecutando las RPC de la app.
+do $$
+declare
+  v_public_site constant text[] := array['get_registration_open'];
+  v_app_rpcs    constant text[] := array[
+    'add_vehicle_state_transition', 'create_document_type',
+    'create_vehicle_state', 'delete_chat_message', 'delete_event',
+    'delete_task', 'delete_vehicle_document', 'delete_vehicle_expense',
+    'reassign_task', 'remove_vehicle_state_transition',
+    'rename_document_type', 'set_document_type_active',
+    'swap_document_type_sort_order', 'update_visited_ttl',
+    'can_access_event', 'can_access_task', 'can_see_event_directly',
+    'can_see_lead_directly', 'can_see_quote_directly',
+    'can_see_task_directly', 'can_see_vehicle_directly',
+    'is_chat_conversation_creator', 'is_chat_member', 'is_standalone_task',
+    'reply_target_in_conversation'];
+  v_bad  text;
+  v_n    integer;
+begin
+  reset role;
+
+  -- 1. Ninguna SECURITY DEFINER de public ejecutable por anon, fuera de la lista.
+  select string_agg(p.oid::regprocedure::text, ', ' order by p.proname) into v_bad
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and p.prosecdef
+     and p.proname <> all (v_public_site)
+     and has_function_privilege('anon', p.oid, 'EXECUTE')
+     -- las de extensiones no son de la app (unaccent, pg_trgm…)
+     and not exists (
+       select 1 from pg_depend d
+        where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F10|anon no ejecuta ninguna función SECURITY DEFINER de public fuera de la lista del sitio público';
+  else
+    raise notice 'LEAK|FAIL|F10|anon ejecuta SECURITY DEFINER de public: %', v_bad;
+  end if;
+
+  -- 2. La lista blanca sigue existiendo y anon sigue pudiendo.
+  select count(*) into v_n
+    from unnest(v_public_site) f
+    join pg_proc p on p.proname = f and p.pronamespace = 'public'::regnamespace
+   where has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_n = cardinality(v_public_site) then
+    raise notice 'LEAK|PASS|F10|get_registration_open sigue ejecutable por anon (la pantalla de login la llama)';
+  else
+    raise notice 'LEAK|FAIL|F10|la lista del sitio público perdió EXECUTE de anon (% de %)', v_n, cardinality(v_public_site);
+  end if;
+
+  -- 3. authenticated y service_role siguen ejecutando las RPC de la app.
+  select string_agg(f || ':' || r, ', ' order by f, r) into v_bad
+    from unnest(v_app_rpcs) f
+   cross join unnest(array['authenticated', 'service_role']) r
+    left join pg_proc p on p.proname = f and p.pronamespace = 'public'::regnamespace
+   where p.oid is null or not has_function_privilege(r, p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F10|authenticated y service_role ejecutan las 25 RPC/helpers de la app (el REVOKE de PUBLIC no les quitó nada)';
+  else
+    raise notice 'LEAK|FAIL|F10|sin EXECUTE para quien lo necesita: %', v_bad;
+  end if;
+end;
+$$;
+
+reset role;

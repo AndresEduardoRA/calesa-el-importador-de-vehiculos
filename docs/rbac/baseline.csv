@@ -2390,6 +2390,31 @@ anon_rpc,anon,logistics_document_coverage,call,no_grant,-,-,42501,expect_no_gran
 anon_rpc,anon,logistics_inbox_facts,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,_vehicle_state_requirement_fields,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,_vehicle_field_is_set,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,delete_event,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,delete_task,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,delete_chat_message,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,delete_vehicle_document,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,delete_vehicle_expense,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,reassign_task,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,create_document_type,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,rename_document_type,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,set_document_type_active,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,swap_document_type_sort_order,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,create_vehicle_state,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,add_vehicle_state_transition,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,remove_vehicle_state_transition,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,update_visited_ttl,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,can_access_event,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,can_access_task,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,can_see_event_directly,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,can_see_lead_directly,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,can_see_quote_directly,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,can_see_task_directly,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,can_see_vehicle_directly,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,is_chat_conversation_creator,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,is_chat_member,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,is_standalone_task,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,reply_target_in_conversation,call,no_grant,-,-,42501,expect_no_grant
 internal_rpc,authenticated,_part_state_requirement_fields,execute_priv,revoked,-,-,-,catalogo de campos del flujo de repuestos; sólo lo llaman el trigger de forma y las RPC
 internal_rpc,authenticated,_parts_catalog_meta,execute_priv,revoked,-,-,-,ayudante de las RPC de catalogos de repuestos
 internal_rpc,authenticated,_parts_catalog_reference_sql,execute_priv,revoked,-,-,-,ayudante de las RPC de catalogos de repuestos

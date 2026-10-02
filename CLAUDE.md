@@ -246,6 +246,11 @@ no concede nada a `anon` por defecto — un proyecto alojado sí):
   excepción: las `RESTRICTIVE` listadas por nombre exacto en
   `RESTRICTIVE_PUBLIC_EXCEPTIONS`.
 
+Además, `pnpm verify:leaks` (F10) mira el catálogo: `anon` no ejecuta ninguna
+función `SECURITY DEFINER` de `public` fuera de la lista del sitio público
+(hoy sólo `get_registration_open`). Una función nueva nace sin `EXECUTE` para
+`anon` o ese chequeo falla.
+
 Si el analizador no puede decidir una sentencia, falla y dice por qué. Lo ya
 aplicado en producción se mira con `scripts/auditoria-anon-produccion.sql`.
 Detalle: `docs/DECISIONES.md#2026-10-02--anon-cerrado-una-red-estática-sobre-las-migraciones-y-una-auditoría-de-lo-ya-aplicado`.

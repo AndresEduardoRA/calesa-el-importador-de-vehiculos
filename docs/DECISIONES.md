@@ -7092,7 +7092,7 @@ en la base local `anon` ejecuta ~25 funciones `SECURITY DEFINER` de `public`
 `rename_document_type`…, más los `can_see_*`). La lista blanca de `verify:leaks`
 sólo cubre 13 + 9, así que no las ve; probablemente se frenan por dentro con
 `assert_authenticated()`, pero «probablemente» es lo que `rbac-smoke` quiso
-evitar con `expect_no_grant`. Queda como deuda para decidir.
+evitar con `expect_no_grant`. **Resuelto en la entrada siguiente** (36 funciones, medidas de verdad).
 
 **`scripts/auditoria-anon-produccion.sql`** es el complemento sobre lo ya
 aplicado: una sola `SELECT` de sólo lectura sobre el catálogo, para que el dueño
@@ -7103,3 +7103,77 @@ políticas `TO public`, y `pg_default_acl`. Lista **siempre** las cuatro de
 `20261001150000` —abiertas o no— para saber si producción las tuvo abiertas
 antes de desplegar la corrección. Hay que correrla **antes** de aplicar
 `20261002160000` si se quiere esa respuesta.
+
+## 2026-10-02 — «anon cerrado», segunda parte: 36 funciones `SECURITY DEFINER` de `public` seguían ejecutables por PUBLIC
+
+**Problema**: la auditoría local de la entrada anterior mostró que `anon` ejecutaba
+36 funciones `SECURITY DEFINER` de `public`, por el `EXECUTE` de PUBLIC que
+Postgres concede al crear toda función y que nadie revocó (`20260803180000`
+cerró el esquema entero, pero lo creado después sin su `REVOKE` quedó abierto).
+`verify:leaks` y `rbac-smoke` sólo vigilaban listas escritas a mano, así que no
+las veían. «Probablemente se frenan por dentro» no es una medida; se llamaron de
+verdad como `anon` (rol `anon`, `request.jwt.claims = {"role":"anon"}`, en una
+subtransacción con `ROLLBACK`, con ids reales del seed y un testigo del dato
+antes/después):
+
+| Grupo                       | Funciones                                                                                                                                                                                                                                                                                                                                                | Primera barrera que encuentra `anon`                                                                                              | Resultado de la llamada real                                 |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| **14 mutadoras**            | `delete_event`, `delete_task`, `delete_chat_message`, `delete_vehicle_document`, `delete_vehicle_expense`, `reassign_task`, `create_document_type`, `rename_document_type`, `set_document_type_active`, `swap_document_type_sort_order`, `create_vehicle_state`, `add_vehicle_state_transition`, `remove_vehicle_state_transition`, `update_visited_ttl` | `assert_authenticated()` (la primera línea del cuerpo); detrás hay `assert_not_blocked()` y `has_permission(…)` o `get_my_role()` | `42501 No autenticado.` — el testigo no cambia en ninguna    |
+| **5 helpers con dato**      | `can_see_quote_directly`, `can_see_vehicle_directly`, `can_see_event_directly`, `is_standalone_task`, `reply_target_in_conversation`                                                                                                                                                                                                                     | **ninguna**                                                                                                                       | devuelven `true` a `anon`                                    |
+| **6 helpers sin dato**      | `can_access_event`, `can_access_task`, `can_see_task_directly`, `is_chat_conversation_creator`, `is_chat_member`, `can_see_lead_directly`                                                                                                                                                                                                                | ninguna explícita; comparan con `auth.uid()` (NULL)                                                                               | `false` (`NULL` la de leads)                                 |
+| **11 funciones de trigger** | `chat_touch_ficha_messages`, `enforce_final_quote_edit`, `lead_origins_guard`, `log_quote_revision`, `rbac_*` (5), `web_advisor_queue_sync`, `web_contact_confirm_on_follow_up`                                                                                                                                                                          | no se llaman directo                                                                                                              | `0A000` («trigger functions can only be called as triggers») |
+
+**Lo peor que había**: ninguna función sin barrera **modifica** datos. Las cinco
+sin barrera que **devuelven** datos dan un bit de existencia sobre un uuid
+(¿existe esta cotización/este vehículo fuera de la papelera?, ¿es público este
+evento?, ¿nació esta tarea en el chat?, ¿pertenece este mensaje a esta
+conversación?): no listan ni escriben nada y exigen conocer el uuid. Y las 14
+mutadoras dependían de **una sola línea**: un `CREATE OR REPLACE` que perdiera
+`assert_authenticated()` habría dejado `delete_event` o `create_vehicle_state`
+abiertas a cualquiera con la clave `anon` del bundle público. Nada de eso es un
+incidente, pero es el patrón exacto del 2026-08-03.
+
+**La migración** `20261002170000_anon_revoke_definer_public_execute.sql` cierra
+**las 36**, haya barrera o no: `REVOKE ALL … FROM PUBLIC` y `FROM anon`
+estáticos y con firma completa, más un `GRANT` explícito a `authenticated` y
+`service_role`. Esos grants ya estaban en cada una (`proacl` local); se repiten
+para que el hotfix no dependa de que producción los tenga. Se verificó antes
+que revocar PUBLIC no rompe nada: ninguna política que aplique a `anon` ni
+vista de `web` las llama (`pg_depend`; `events_agenda` usa una pero es
+`security_invoker` y `anon` no la lee), y los triggers no comprueban `EXECUTE`
+al dispararse. **Hotfix autónomo**: las 36 existen en `origin/main` con la firma
+que usa la migración (las más tardías nacen en `20260915110000`); no toca nada
+posterior. Salvedad honesta: el `origin/main` local no se pudo refrescar
+(`git fetch` sin credenciales en esta sesión) y está en `015e6cab`, del
+2026-09-23; la comprobación es contra ese ref.
+
+**Fuera de la lista del sitio público**: `get_registration_open` (el login la
+llama como `anon`). Las RPC del sitio —`registrar_evento`, `solicitar_asesor`,
+`portal_*`— viven en el esquema `web`, no en `public`.
+
+**Lo que falta cerrar y no se tocó** (fuera de alcance: no son `DEFINER`): 11
+funciones `SECURITY INVOKER` ejecutables por `anon` por PUBLIC
+(`create_chat_conversation`, `mark_visited`, `web_slugify`…) y 5 triggers
+invoker. Corren con los permisos de `anon`, que no tiene grants de tabla, así
+que lo que puedan tocar lo frena el ACL de las tablas; quedan listadas en la
+auditoría de producción (urgencia 4 y 5).
+
+**Las redes**:
+
+- `verify:leaks` F10: genérico, mira el **catálogo** y no una lista — `anon` no
+  ejecuta ninguna `SECURITY DEFINER` de `public` fuera de
+  `v_public_site = {get_registration_open}`; `get_registration_open` sigue
+  abierta; y `authenticated`/`service_role` siguen ejecutando las 25 RPC/helpers.
+  Verificado en rojo antes de la migración (`113 OK · 1 FAIL`, con las 36
+  nombradas) y en verde después (`114 OK · 0 FAIL`).
+- `rbac-smoke` `anon_rpc`: 25 sondas nuevas (57–81), una por función no-trigger,
+  todas `expect_no_grant`. Antes de la migración habrían salido `denied` las 14
+  mutadoras y `executed` los 11 helpers.
+- `scripts/auditoria-anon-produccion.sql`: las 36 van **arriba** (urgencia 0,
+  mutadoras → helpers → triggers), cerradas o no. Correrlo en producción
+  **antes** de aplicar la migración dice cuáles estuvieron abiertas.
+
+**Regla que sale de esto**: la red estática de la entrada anterior mira lo que
+se escribe de ahora en adelante; esta mira lo ya aplicado. Una función
+`SECURITY DEFINER` nueva en `public` nace sin `EXECUTE` para `anon` (REVOKE de
+PUBLIC **y** de `anon`, estático) o `verify:leaks` F10 falla.

@@ -2917,6 +2917,23 @@ vuelva a abrirse localmente.
 Se regeneró contra un stack hecho con la CLI instalada (2.109.1, `supabase db
 reset`); antes de escribir, `--check` mostró exactamente este diff.
 
+### 2026-10-02 · `20261002170000` — cierre de `anon` sobre 36 funciones `SECURITY DEFINER` («anon cerrado», 2.ª parte)
+
+**25 líneas nuevas, 0 modificadas, 0 eliminadas**, todas de `anon_rpc`: las
+sondas 57-81 de `rbac-smoke.sql`, una por cada función no-trigger que la
+migración cierra (las 11 de trigger no se pueden llamar directo y las mide
+`verify:leaks` F10 por catálogo). `baseline-policies.sql` idéntico; el resto del
+CSV, ni una línea.
+
+| Línea                                                                                                                                                                                                                                                                                                                             | Antes → después         | Por qué                                                                                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `anon_rpc,anon,{delete_event,delete_task,delete_chat_message,delete_vehicle_document,delete_vehicle_expense,reassign_task,create_document_type,rename_document_type,set_document_type_active,swap_document_type_sort_order,create_vehicle_state,add_vehicle_state_transition,remove_vehicle_state_transition,update_visited_ttl}` | — → 14 filas `no_grant` | Las 14 mutadoras. Medidas antes de la migración salían `denied` (`42501 No autenticado.`, del `assert_authenticated()` de su cuerpo): las frenaba una línea, no el ACL. |
+| `anon_rpc,anon,{can_access_event,can_access_task,can_see_*_directly (5),is_chat_conversation_creator,is_chat_member,is_standalone_task,reply_target_in_conversation}`                                                                                                                                                             | — → 11 filas `no_grant` | Los helpers booleanos. Antes salían `executed`; cinco devolvían `true` a `anon` sin barrera alguna.                                                                     |
+
+Se regeneró contra un stack hecho con la CLI instalada (2.109.1, `supabase db
+reset` desde el árbol principal); antes de escribir, `--check` mostró
+exactamente estas 25 líneas y nada más.
+
 ## Asserts que hoy fallan (y por qué siguen ahí)
 
 > **Actualización 2026-10-01**: `perspective_matrix_rpc_matches_role_gate` y

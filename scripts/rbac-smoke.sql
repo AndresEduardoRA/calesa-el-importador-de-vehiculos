@@ -547,6 +547,15 @@ declare
   v_adv     uuid;
   v_own     uuid;
   v_role    uuid;
+  v_event   uuid;
+  v_task    uuid;
+  v_chatmsg uuid;
+  v_conv    uuid;
+  v_dt      uuid;
+  v_trans   uuid;
+  v_vdoc    uuid;
+  v_vexp    uuid;
+  v_vexp_veh uuid;
   v_out     text;
   v_sqlst   text;
   v_msg     text;
@@ -562,6 +571,13 @@ begin
   select p2.id into v_adv from public.profiles p2 where p2.role = 'advisor' order by p2.id limit 1;
   select p2.id into v_own from public.profiles p2 where p2.role = 'owner'   order by p2.id limit 1;
   select r.id  into v_role from public.roles r where r.key = 'owner';
+  select id into v_event from public.events where deleted_at is null order by id limit 1;
+  select id into v_task  from public.tasks  where deleted_at is null order by id limit 1;
+  select id, conversation_id into v_chatmsg, v_conv from public.chat_messages where deleted_at is null order by id limit 1;
+  select id into v_dt    from public.document_types order by id limit 1;
+  select id into v_trans from public.vehicle_state_transitions order by id limit 1;
+  select id into v_vdoc  from public.vehicle_documents where deleted_at is null order by id limit 1;
+  select id, vehicle_id into v_vexp, v_vexp_veh from public.vehicle_expenses where deleted_at is null order by id limit 1;
 
   for p in
     select * from (values
@@ -662,7 +678,38 @@ begin
       (53,'logistics_document_coverage',      'select count(*) from public.logistics_document_coverage()',                                      'expect_no_grant'),
       (54,'logistics_inbox_facts',            'select count(*) from public.logistics_inbox_facts()',                                            'expect_no_grant'),
       (55,'_vehicle_state_requirement_fields','select count(*) from public._vehicle_state_requirement_fields()',                               'expect_no_grant'),
-      (56,'_vehicle_field_is_set',            format('select public._vehicle_field_is_set(%L::uuid, %L)::text', v_vehicle, 'name'),            'expect_no_grant')
+      (56,'_vehicle_field_is_set',            format('select public._vehicle_field_is_set(%L::uuid, %L)::text', v_vehicle, 'name'),            'expect_no_grant'),
+      -- Las 25 SECURITY DEFINER no-trigger de `public` que 20261002170000 cierra
+      -- (docs/DECISIONES.md, 2026-10-02, «anon cerrado», 2.ª parte). Hasta esa
+      -- migración tenían el EXECUTE de PUBLIC: las 14 mutadoras salían `denied`
+      -- (42501 «No autenticado.», del assert_authenticated() de su cuerpo) y los
+      -- 11 helpers `executed`, cinco de ellos con un dato. `no_grant` es lo
+      -- exigido: que frene el ACL y no el cuerpo.
+      (57,'delete_event',                     format('select public.delete_event(%L::uuid)', v_event),                                          'expect_no_grant'),
+      (58,'delete_task',                      format('select public.delete_task(%L::uuid)', v_task),                                            'expect_no_grant'),
+      (59,'delete_chat_message',              format('select public.delete_chat_message(%L::uuid)', v_chatmsg),                                     'expect_no_grant'),
+      (60,'delete_vehicle_document',          format('select public.delete_vehicle_document(%L::uuid)', v_vdoc),                                'expect_no_grant'),
+      (61,'delete_vehicle_expense',           format('select public.delete_vehicle_expense(%L::uuid, %L::uuid)', v_vexp_veh, v_vexp),           'expect_no_grant'),
+      (62,'reassign_task',                    format('select public.reassign_task(%L::uuid, %L::uuid)', v_task, v_adv),                         'expect_no_grant'),
+      (63,'create_document_type',             format('select public.create_document_type(%L)::text', 'sonda anon'),                              'expect_no_grant'),
+      (64,'rename_document_type',             format('select public.rename_document_type(%L::uuid, %L)', v_dt, 'sonda anon'),                    'expect_no_grant'),
+      (65,'set_document_type_active',         format('select public.set_document_type_active(%L::uuid, false)', v_dt),                           'expect_no_grant'),
+      (66,'swap_document_type_sort_order',    format('select public.swap_document_type_sort_order(%L::uuid, %L::uuid)', v_dt, v_dt),             'expect_no_grant'),
+      (67,'create_vehicle_state',             format('select public.create_vehicle_state(%L)::text', 'sonda anon'),                              'expect_no_grant'),
+      (68,'add_vehicle_state_transition',     format('select public.add_vehicle_state_transition(%L::uuid, %L::uuid)::text', v_state, v_state), 'expect_no_grant'),
+      (69,'remove_vehicle_state_transition',  format('select public.remove_vehicle_state_transition(%L::uuid)', v_trans),                        'expect_no_grant'),
+      (70,'update_visited_ttl',               'select public.update_visited_ttl(1)',                                                            'expect_no_grant'),
+      (71,'can_access_event',                 format('select public.can_access_event(%L::uuid)::text', v_event),                                'expect_no_grant'),
+      (72,'can_access_task',                  format('select public.can_access_task(%L::uuid)::text', v_task),                                  'expect_no_grant'),
+      (73,'can_see_event_directly',           format('select public.can_see_event_directly(%L::uuid)::text', v_event),                          'expect_no_grant'),
+      (74,'can_see_lead_directly',            format('select public.can_see_lead_directly(%L::uuid)::text', v_lead),                            'expect_no_grant'),
+      (75,'can_see_quote_directly',           format('select public.can_see_quote_directly(%L::uuid)::text', v_quote),                          'expect_no_grant'),
+      (76,'can_see_task_directly',            format('select public.can_see_task_directly(%L::uuid)::text', v_task),                            'expect_no_grant'),
+      (77,'can_see_vehicle_directly',         format('select public.can_see_vehicle_directly(%L::uuid)::text', v_vehicle),                      'expect_no_grant'),
+      (78,'is_chat_conversation_creator',     format('select public.is_chat_conversation_creator(%L::uuid)::text', v_conv),                     'expect_no_grant'),
+      (79,'is_chat_member',                   format('select public.is_chat_member(%L::uuid)::text', v_conv),                                   'expect_no_grant'),
+      (80,'is_standalone_task',               format('select public.is_standalone_task(%L::uuid)::text', v_task),                               'expect_no_grant'),
+      (81,'reply_target_in_conversation',     format('select public.reply_target_in_conversation(%L::uuid, %L::uuid)::text', v_chatmsg, v_conv),    'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;
