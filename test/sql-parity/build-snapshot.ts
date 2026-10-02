@@ -56,6 +56,10 @@ import {
   parseVehicleTransitionRolesProbe,
   vehicleTransitionRolesProbeSql,
 } from './vehicle-transition-roles-probe'
+import {
+  parsePartFlowConfigProbe,
+  partFlowConfigProbeSql,
+} from './part-flow-config-probe'
 
 const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
 
@@ -478,6 +482,11 @@ export function buildSnapshot(): SchemaSnapshot {
     ),
     vehicleTransitionRolesProbe: parseVehicleTransitionRolesProbe(
       psql(vehicleTransitionRolesProbeSql()),
+    ),
+    // B2a (docs/repuestos-y-flujos.md §1.1, §11.4): cada RPC de configuración
+    // de repuestos contra su gemela de vehículos, y el guardián de la clave.
+    partFlowConfigProbe: parsePartFlowConfigProbe(
+      psql(partFlowConfigProbeSql()),
     ),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),

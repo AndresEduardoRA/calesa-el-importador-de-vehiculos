@@ -45,6 +45,10 @@ ALTER TABLE public.opportunity_state_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_conditions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_document_types ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_origin_countries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_state_allowed_roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_state_requirements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_state_transitions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_states ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_transport_modes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_types ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.permissions ENABLE ROW LEVEL SECURITY;
@@ -1015,6 +1019,92 @@ CREATE POLICY "part_origin_countries: leer"
   FOR SELECT
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_state_allowed_roles: leer"
+  ON public.part_state_allowed_roles
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "part_state_requirements: editar"
+  ON public.part_state_requirements
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('flows.parts.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('flows.parts.write'::text) AS has_permission));
+
+CREATE POLICY "part_state_requirements: eliminar"
+  ON public.part_state_requirements
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('flows.parts.write'::text) AS has_permission));
+
+CREATE POLICY "part_state_requirements: insertar"
+  ON public.part_state_requirements
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('flows.parts.write'::text) AS has_permission));
+
+CREATE POLICY "part_state_requirements: leer"
+  ON public.part_state_requirements
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "part_state_transitions: eliminar"
+  ON public.part_state_transitions
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('flows.parts.write'::text) AS has_permission));
+
+CREATE POLICY "part_state_transitions: insertar"
+  ON public.part_state_transitions
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('flows.parts.write'::text) AS has_permission));
+
+CREATE POLICY "part_state_transitions: leer"
+  ON public.part_state_transitions
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "part_states: editar"
+  ON public.part_states
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('flows.parts.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('flows.parts.write'::text) AS has_permission));
+
+CREATE POLICY "part_states: eliminar"
+  ON public.part_states
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('flows.parts.write'::text) AS has_permission));
+
+CREATE POLICY "part_states: insertar"
+  ON public.part_states
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('flows.parts.write'::text) AS has_permission));
+
+CREATE POLICY "part_states: leer"
+  ON public.part_states
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
 
 CREATE POLICY "part_transport_modes: editar"
   ON public.part_transport_modes

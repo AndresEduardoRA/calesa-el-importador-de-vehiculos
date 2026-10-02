@@ -65,6 +65,7 @@ export type PermissionKey =
   | 'rbac.user_role.write'
   | 'parts.project.read'
   | 'parts.catalog.write'
+  | 'flows.parts.write'
 
 // ── Tablas ────────────────────────────────────────────────────────────────────
 export type Profile = Tables<'profiles'>
@@ -184,6 +185,15 @@ export type VehicleStateRequirementKind = 'document' | 'field'
 export type CustomsDeclaration = Tables<'customs_declarations'>
 export type CustomsDeclarationVehicle = Tables<'customs_declaration_vehicles'>
 export type VehicleTransport = Tables<'vehicle_transport'>
+
+// ── Repuestos: el flujo (B2a de docs/repuestos-y-flujos.md) ─────────────────
+// Cuatro tablas propias, no columnas de las de vehículos (§1.2). `kind` es
+// `text` + CHECK, igual que en `vehicle_state_requirements`.
+export type PartState = Tables<'part_states'>
+export type PartStateTransition = Tables<'part_state_transitions'>
+export type PartStateRequirement = Tables<'part_state_requirements'>
+export type PartStateAllowedRole = Tables<'part_state_allowed_roles'>
+export type PartStateRequirementKind = 'document' | 'field'
 
 // Quote: constants_snapshot y china_snapshot se usan como Record en el código
 export type Quote = Omit<

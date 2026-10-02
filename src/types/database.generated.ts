@@ -2797,6 +2797,225 @@ export type Database = {
           },
         ]
       }
+      part_state_allowed_roles: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          role_id: string
+          state_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          role_id: string
+          state_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          role_id?: string
+          state_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_state_allowed_roles_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_state_allowed_roles_role_id_fkey'
+            columns: ['role_id']
+            isOneToOne: false
+            referencedRelation: 'roles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_state_allowed_roles_state_id_fkey'
+            columns: ['state_id']
+            isOneToOne: false
+            referencedRelation: 'part_states'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      part_state_requirements: {
+        Row: {
+          allowed_mime_types: string[] | null
+          created_at: string
+          created_by: string | null
+          document_type_id: string | null
+          field_key: string | null
+          id: string
+          is_blocking: boolean
+          kind: string
+          max_files: number | null
+          min_files: number
+          notes: string | null
+          state_id: string
+        }
+        Insert: {
+          allowed_mime_types?: string[] | null
+          created_at?: string
+          created_by?: string | null
+          document_type_id?: string | null
+          field_key?: string | null
+          id?: string
+          is_blocking?: boolean
+          kind?: string
+          max_files?: number | null
+          min_files?: number
+          notes?: string | null
+          state_id: string
+        }
+        Update: {
+          allowed_mime_types?: string[] | null
+          created_at?: string
+          created_by?: string | null
+          document_type_id?: string | null
+          field_key?: string | null
+          id?: string
+          is_blocking?: boolean
+          kind?: string
+          max_files?: number | null
+          min_files?: number
+          notes?: string | null
+          state_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_state_requirements_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_state_requirements_document_type_id_fkey'
+            columns: ['document_type_id']
+            isOneToOne: false
+            referencedRelation: 'part_document_types'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_state_requirements_state_id_fkey'
+            columns: ['state_id']
+            isOneToOne: false
+            referencedRelation: 'part_states'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      part_state_transitions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          from_state_id: string
+          id: string
+          to_state_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          from_state_id: string
+          id?: string
+          to_state_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          from_state_id?: string
+          id?: string
+          to_state_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_state_transitions_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_state_transitions_from_state_id_fkey'
+            columns: ['from_state_id']
+            isOneToOne: false
+            referencedRelation: 'part_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_state_transitions_to_state_id_fkey'
+            columns: ['to_state_id']
+            isOneToOne: false
+            referencedRelation: 'part_states'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      part_states: {
+        Row: {
+          color: string
+          created_at: string
+          created_by: string | null
+          description: string | null
+          icon: string | null
+          id: string
+          is_active: boolean
+          is_final: boolean
+          is_initial: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          color?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          icon?: string | null
+          id?: string
+          is_active?: boolean
+          is_final?: boolean
+          is_initial?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          color?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          icon?: string | null
+          id?: string
+          is_active?: boolean
+          is_final?: boolean
+          is_initial?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_states_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_states_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       part_transport_modes: {
         Row: {
           created_at: string
@@ -7577,6 +7796,13 @@ export type Database = {
       }
     }
     Functions: {
+      _part_state_requirement_fields: {
+        Args: never
+        Returns: {
+          field_key: string
+          label: string
+        }[]
+      }
       _parts_catalog_meta: {
         Args: { p_catalog: string }
         Returns: Record<string, unknown>
@@ -7605,6 +7831,24 @@ export type Database = {
         }[]
       }
       acquire_inactive_lead: { Args: { p_lead_id: string }; Returns: undefined }
+      add_part_state_requirement: {
+        Args: {
+          p_allowed_mime_types?: string[]
+          p_document_type_id?: string
+          p_field_key?: string
+          p_is_blocking?: boolean
+          p_kind?: string
+          p_max_files?: number
+          p_min_files?: number
+          p_notes?: string
+          p_state_id: string
+        }
+        Returns: string
+      }
+      add_part_state_transition: {
+        Args: { p_from_state_id: string; p_to_state_id: string }
+        Returns: string
+      }
       add_state_requirement: {
         Args: {
           p_allowed_mime_types?: string[]
@@ -7741,6 +7985,17 @@ export type Database = {
         }
         Returns: string
       }
+      create_part_state: {
+        Args: {
+          p_color?: string
+          p_description?: string
+          p_is_final?: boolean
+          p_is_initial?: boolean
+          p_name: string
+          p_sort_order?: number
+        }
+        Returns: string
+      }
       create_parts_catalog_entry: {
         Args: { p_catalog: string; p_description?: string; p_name: string }
         Returns: string
@@ -7774,6 +8029,7 @@ export type Database = {
       }
       delete_document_type: { Args: { p_id: string }; Returns: undefined }
       delete_event: { Args: { p_event_id: string }; Returns: undefined }
+      delete_part_state: { Args: { p_id: string }; Returns: undefined }
       delete_parts_catalog_entry: {
         Args: { p_catalog: string; p_id: string }
         Returns: undefined
@@ -8258,6 +8514,14 @@ export type Database = {
         Args: { p_notes?: string; p_reservation_id: string }
         Returns: undefined
       }
+      remove_part_state_requirement: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
+      remove_part_state_transition: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
       remove_state_requirement: { Args: { p_id: string }; Returns: undefined }
       remove_vehicle_state_transition: {
         Args: { p_id: string }
@@ -8265,6 +8529,10 @@ export type Database = {
       }
       rename_document_type: {
         Args: { p_id: string; p_name: string }
+        Returns: undefined
+      }
+      reorder_part_states: {
+        Args: { p_expected_updated_at?: string; p_ids: string[] }
         Returns: undefined
       }
       reorder_vehicle_states: {
@@ -8396,6 +8664,23 @@ export type Database = {
         Args: { p_id: string; p_is_active: boolean }
         Returns: undefined
       }
+      set_part_state_allowed_roles: {
+        Args: { p_role_ids: string[]; p_state_id: string }
+        Returns: undefined
+      }
+      set_part_state_requirement_blocking: {
+        Args: { p_id: string; p_is_blocking: boolean }
+        Returns: undefined
+      }
+      set_part_state_requirement_shape: {
+        Args: {
+          p_allowed_mime_types?: string[]
+          p_id: string
+          p_max_files?: number
+          p_min_files: number
+        }
+        Returns: undefined
+      }
       set_parts_catalog_entry_active: {
         Args: { p_catalog: string; p_id: string; p_is_active: boolean }
         Returns: undefined
@@ -8508,6 +8793,10 @@ export type Database = {
       update_lead_phone: {
         Args: { p_lead_id: string; p_new_phone: string }
         Returns: Json
+      }
+      update_part_state: {
+        Args: { p_expected_updated_at?: string; p_id: string; p_patch: Json }
+        Returns: undefined
       }
       update_parts_catalog_entry: {
         Args: {

@@ -66,7 +66,9 @@ configuracion/
 │   ├── quote-formula-rows.ts       # bandas/filas/precedentes en el orden real de cálculo (CIF → impuestos → póliza → lado origen) — consumida por la grilla de cotizaciones, con su propio test de cobertura
 │   ├── flow-model.ts               # modelo de la pantalla de flujos: cadena/salidas/jubiladas, requisitos resueltos, franja «Revisar» — puro, con tests
 │   ├── flow-role-rules.ts          # la regla de roles de cada entrada a una fase (A7b): lista propia o de la fase, asesor, roles adicionales, avisos de «sólo dueño y admin», impacto de volver a la regla de la fase y las frases del historial — puro, con tests
-│   ├── flow-fields.ts              # catálogo field_key → label del flujo de vehículos (A5a), espejo de _vehicle_state_requirement_fields()
+│   ├── flow-fields.ts              # catálogos field_key → label de los dos flujos: FLOW_FIELDS (vehículos, A5a) y PART_FLOW_FIELDS (repuestos, vacío hasta B3), espejos de las funciones _*_state_requirement_fields()
+│   ├── part-flow-config.sql-parity.test.ts   # B2a: la base del flujo de repuestos contra el catálogo congelado (gates, políticas, trigger, CHECK, guardián)
+│   ├── flow-config-twins.sql-parity.test.ts  # B2a: cada RPC de repuestos contra su gemela de vehículos — misma firma, mismo SQLSTATE por comportamiento, divergencias nombradas
 │   ├── document-mime-groups.ts     # MIME_GROUPS («PDF»/«Imágenes», A6) que ofrece el requisito documental, fijado por sql-parity contra storage.buckets('vehicle-files')
 │   ├── state-reorder.ts            # el arrastre de fases en puro: permuta los sort_order ya ocupados + el «esperado» de la lista — con tests y sql-parity contra la RPC
 │   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
@@ -324,6 +326,32 @@ los compara. Lo usan los lectores de `logistica`/`dashboard`/`vehiculos` para
 mostrar la etiqueta de un dato faltante (p. ej. «Naviera») sin ir a la base —
 agregar una clave sigue siendo código (una rama en `_vehicle_field_is_set()`,
 una fila acá, una migración), nunca una fila de datos.
+
+**`PART_FLOW_FIELDS` (B2a) nace vacío, a propósito.** El flujo de repuestos
+tiene su propio catálogo de datos evaluables, `_part_state_requirement_fields()`
+(misma forma `(field_key, label)`), y este mismo archivo lo espeja. Cada clave
+necesita su evaluador, `_part_item_field_is_set()`, y éste necesita
+`part_items`, que nace en B3: con el catálogo vacío el trigger de la base
+rechaza todo requisito de dato de repuestos (`23514`), así que nadie puede
+cargar uno que nada evalúe. B3 agrega las claves `item.*` de §2.3 acá y en
+SQL, en la misma migración que el evaluador; `project.vehicle_arrived` entra
+con B5 y `project.client_paid` con B7. Los prefijos de los dos flujos no se
+pisan (`transport.*`/`vehicle.*` frente a `item.*`/`project.*`), así que
+`flowFieldLabel` resuelve los dos con un solo lookup. Ver DECISIONES, B2a.
+
+**La base del flujo de repuestos (B2a de `docs/repuestos-y-flujos.md` §1.1).**
+Cuatro tablas propias (`part_states`, `part_state_transitions`,
+`part_state_requirements`, `part_state_allowed_roles`), once RPC `*_part_state*`
+gemelas de las de vehículos (misma firma y mismos SQLSTATE: lo fija
+`flow-config-twins.sql-parity.test.ts` con las RPC reales) y la clave
+`flows.parts.write`, protegida por el guardián. **La pantalla (selector en
+`/configuracion/flujos`, gate por clave, capacidades en `flow-model`) es B2b y
+no existe todavía**: hoy nada de `src/` llama a esas RPC. Dos divergencias
+con vehículos que B2b tiene que respetar: borrar una fase con transiciones o
+requisitos **no** cascadea (`delete_part_state` lo rechaza con un mensaje
+legible; el diálogo no puede decir «se van N transiciones»), y
+`getFlujosAudit` filtra sólo por acción, así que B2b acota cada historial por
+`target_table`. Detalle en DECISIONES, B2a.
 
 **Roles adicionales por fase y por transición (A7 / A7b de
 `docs/repuestos-y-flujos.md` §4.2).** Desde `20261002110000` existen las dos

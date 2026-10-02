@@ -1776,3 +1776,196 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F9 · El flujo de repuestos (B2a): sin la clave no se escribe, y anon no toca nada ═══
+-- 20261002140000 (docs/repuestos-y-flujos.md §1.1, §5.1, §5.4): cuatro tablas
+-- nuevas, once RPC de configuración y dos helpers. El riesgo de una tabla o una
+-- función nueva es el de F6/F7/F8 (pg_default_acl le suma privilegios y EXECUTE
+-- a `anon` pese al REVOKE … FROM PUBLIC), más uno propio: las concesiones de
+-- rol (part_state_allowed_roles) deciden QUIÉN mueve repuestos, así que una
+-- puerta lateral no expone datos — ESCALA. Cinco cosas:
+--   1. anon no tiene NINGÚN privilegio sobre las cuatro tablas, y un SELECT
+--      real como anon falla con 42501 (el grant, no sólo la falta de filas);
+--   2. anon no tiene EXECUTE sobre las once RPC ni sobre los dos helpers, y
+--      authenticated no lo tiene sobre los helpers (sólo los llaman las RPC);
+--   3. authenticated no escribe part_state_allowed_roles por fuera de la RPC
+--      (sin INSERT/UPDATE/DELETE: saltearía la dominancia de §4.5) ni edita
+--      part_state_transitions (alta y baja, nada que editar);
+--   4. un asesor SIN flows.parts.write no escribe: ni por la RPC (42501) ni
+--      directo en las tres tablas de configuración (RLS), y sus UPDATE/DELETE
+--      no tocan ninguna fila;
+--   5. control positivo: el dueño sí crea una fase por la RPC y sí edita una.
+do $$
+declare
+  v_owner   constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_diego   constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_tables  constant text[] := array[
+    'part_states', 'part_state_transitions', 'part_state_requirements',
+    'part_state_allowed_roles'];
+  v_funcs   constant text[] := array[
+    'create_part_state', 'update_part_state', 'reorder_part_states',
+    'delete_part_state', 'add_part_state_transition',
+    'remove_part_state_transition', 'add_part_state_requirement',
+    'set_part_state_requirement_blocking', 'set_part_state_requirement_shape',
+    'remove_part_state_requirement', 'set_part_state_allowed_roles'];
+  v_helpers constant text[] := array[
+    '_part_state_requirement_fields', 'enforce_part_state_requirement_shape'];
+  v_bad     text;
+  v_t       text;
+  v_stmt    text;
+  v_ok      boolean;
+  v_n       integer;
+  v_a       uuid;
+  v_b       uuid;
+  v_dt      uuid;
+  v_new     uuid;
+begin
+  reset role;
+
+  -- 1a. Ningún privilegio de tabla para anon.
+  select string_agg(t || ':' || p, ', ' order by t, p) into v_bad
+    from unnest(v_tables) as t
+   cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) as p
+   where has_table_privilege('anon', 'public.' || t, p);
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F9|anon no tiene ningún privilegio sobre las cuatro tablas del flujo de repuestos';
+  else
+    raise notice 'LEAK|FAIL|F9|anon tiene privilegios sobre el flujo de repuestos: %', v_bad;
+  end if;
+
+  -- 1b. Y una lectura real como anon falla por permisos en cada una.
+  v_bad := null;
+  foreach v_t in array v_tables loop
+    begin
+      execute 'set local role anon';
+      execute format('select count(*) from public.%I', v_t) into v_n;
+      v_ok := false;
+    exception when insufficient_privilege then
+      v_ok := true;
+    end;
+    reset role;
+    if not v_ok then
+      v_bad := concat_ws(', ', v_bad, v_t);
+    end if;
+  end loop;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F9|un SELECT como anon sobre cada tabla del flujo de repuestos falla con 42501';
+  else
+    raise notice 'LEAK|FAIL|F9|anon pudo leer: %', v_bad;
+  end if;
+
+  -- 2. EXECUTE de las funciones.
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname = any(v_funcs || v_helpers)
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F9|anon no tiene EXECUTE sobre las once RPC del flujo de repuestos ni sobre sus dos helpers';
+  else
+    raise notice 'LEAK|FAIL|F9|anon tiene EXECUTE sobre: %', v_bad;
+  end if;
+
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname = any(v_helpers)
+     and has_function_privilege('authenticated', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F9|authenticated no puede ejecutar los helpers internos del flujo de repuestos';
+  else
+    raise notice 'LEAK|FAIL|F9|authenticated tiene EXECUTE sobre helpers internos: %', v_bad;
+  end if;
+
+  -- 3. Las concesiones de rol sólo se escriben por la RPC (dominancia).
+  select string_agg(x.tbl || ':' || x.priv, ', ' order by x.tbl, x.priv) into v_bad
+    from (values
+      ('public.part_state_allowed_roles', 'INSERT'),
+      ('public.part_state_allowed_roles', 'UPDATE'),
+      ('public.part_state_allowed_roles', 'DELETE'),
+      ('public.part_state_allowed_roles', 'TRUNCATE'),
+      ('public.part_state_transitions',   'UPDATE')
+    ) as x(tbl, priv)
+   where has_table_privilege('authenticated', x.tbl, x.priv);
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F9|authenticated no escribe las concesiones de rol por fuera de la RPC ni edita las transiciones (sin GRANT)';
+  else
+    raise notice 'LEAK|FAIL|F9|authenticated puede escribir directo: %', v_bad;
+  end if;
+
+  -- 4. Un asesor sin flows.parts.write no escribe. Fixture como postgres.
+  insert into public.part_states (name, sort_order) values ('LEAK-PROBE F9 A', 10) returning id into v_a;
+  insert into public.part_states (name, sort_order) values ('LEAK-PROBE F9 B', 20) returning id into v_b;
+  insert into public.part_document_types (name) values ('LEAK-PROBE F9 doc') returning id into v_dt;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+
+  begin
+    perform public.create_part_state('LEAK-PROBE F9 asesor');
+    v_ok := false;
+  exception when insufficient_privilege then
+    v_ok := true;
+  end;
+  if v_ok then
+    raise notice 'LEAK|PASS|F9|un asesor sin flows.parts.write no crea una fase por la RPC (42501)';
+  else
+    raise notice 'LEAK|FAIL|F9|un asesor sin flows.parts.write creó una fase por la RPC';
+  end if;
+
+  v_bad := null;
+  foreach v_stmt in array array[
+    'insert into public.part_states (name) values (''LEAK-PROBE F9 directo'')',
+    format('insert into public.part_state_transitions (from_state_id, to_state_id) values (%L, %L)', v_a, v_b),
+    format('insert into public.part_state_requirements (state_id, kind, document_type_id) values (%L, ''document'', %L)', v_a, v_dt)
+  ] loop
+    begin
+      execute v_stmt;
+      v_bad := concat_ws('; ', v_bad, v_stmt);
+    exception when insufficient_privilege then
+      null;
+    end;
+  end loop;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F9|un asesor sin flows.parts.write no inserta directo en las tres tablas de configuración (RLS, 42501)';
+  else
+    raise notice 'LEAK|FAIL|F9|un asesor sin flows.parts.write insertó directo: %', v_bad;
+  end if;
+
+  -- UPDATE/DELETE: la RLS filtra en silencio (0 filas), así que se mide el efecto.
+  update public.part_states set name = 'LEAK-PROBE F9 editada' where id = v_a;
+  get diagnostics v_n = row_count;
+  v_bad := case when v_n > 0 then format('update (%s fila(s))', v_n) end;
+  delete from public.part_states where id = v_b;
+  get diagnostics v_n = row_count;
+  if v_n > 0 then
+    v_bad := concat_ws(', ', v_bad, format('delete (%s fila(s))', v_n));
+  end if;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F9|un asesor sin flows.parts.write no edita ni borra fases (0 filas afectadas)';
+  else
+    raise notice 'LEAK|FAIL|F9|un asesor sin flows.parts.write modificó fases: %', v_bad;
+  end if;
+
+  -- 5. Control positivo: el dueño sí.
+  reset role;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  v_new := public.create_part_state('LEAK-PROBE F9 dueño');
+  select count(*) into v_n from public.part_states where id = v_new;
+  if v_n = 1 then
+    raise notice 'LEAK|PASS|F9|control positivo: el dueño crea una fase por la RPC y la lee';
+  else
+    raise notice 'LEAK|FAIL|F9|control positivo roto: el dueño no vio la fase que creó (% fila(s))', v_n;
+  end if;
+  update public.part_states set name = 'LEAK-PROBE F9 editada por el dueño' where id = v_a;
+  get diagnostics v_n = row_count;
+  if v_n = 1 then
+    raise notice 'LEAK|PASS|F9|control positivo: el dueño sí edita una fase directo (la RLS lo deja con la clave)';
+  else
+    raise notice 'LEAK|FAIL|F9|control positivo roto: el dueño editó % fila(s), se esperaba 1', v_n;
+  end if;
+end;
+$$;
+
+reset role;

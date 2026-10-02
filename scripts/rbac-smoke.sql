@@ -634,7 +634,23 @@ begin
       (35,'set_parts_catalog_entry_active',   format('select public.set_parts_catalog_entry_active(%L, %L::uuid, false)::text', 'conditions', v_role), 'expect_no_grant'),
       (36,'swap_parts_catalog_sort_order',    format('select public.swap_parts_catalog_sort_order(%L, %L::uuid, %L::uuid)::text', 'conditions', v_role, v_state), 'expect_no_grant'),
       (37,'get_parts_catalog_reference_counts', format('select count(*) from public.get_parts_catalog_reference_counts(%L)', 'conditions'),      'expect_no_grant'),
-      (38,'delete_parts_catalog_entry',       format('select public.delete_parts_catalog_entry(%L, %L::uuid)::text', 'conditions', v_role),     'expect_no_grant')
+      (38,'delete_parts_catalog_entry',       format('select public.delete_parts_catalog_entry(%L, %L::uuid)::text', 'conditions', v_role),     'expect_no_grant'),
+      -- Las once RPC de configuración del flujo de repuestos de B2a
+      -- (docs/repuestos-y-flujos.md §1.1, §5.1): gemelas de las de vehículos, y
+      -- la única puerta de escritura de part_state_allowed_roles. Mismo motivo que
+      -- las de A4/A7/B1: sin sonda nadie notaría si alguna naciera sin su REVOKE
+      -- a anon.
+      (39,'create_part_state',                format('select public.create_part_state(%L)::text', 'smoke'),                                     'expect_no_grant'),
+      (40,'update_part_state',                format('select public.update_part_state(%L::uuid, %L::jsonb)::text', v_state, '{}'),              'expect_no_grant'),
+      (41,'reorder_part_states',              format('select public.reorder_part_states(array[%L::uuid, %L::uuid])::text', v_state, v_role),    'expect_no_grant'),
+      (42,'delete_part_state',                format('select public.delete_part_state(%L::uuid)::text', v_state),                               'expect_no_grant'),
+      (43,'add_part_state_transition',        format('select public.add_part_state_transition(%L::uuid, %L::uuid)::text', v_state, v_role),    'expect_no_grant'),
+      (44,'remove_part_state_transition',     format('select public.remove_part_state_transition(%L::uuid)::text', v_state),                    'expect_no_grant'),
+      (45,'add_part_state_requirement',       format('select public.add_part_state_requirement(%L::uuid)::text', v_state),                      'expect_no_grant'),
+      (46,'set_part_state_requirement_blocking', format('select public.set_part_state_requirement_blocking(%L::uuid, true)::text', v_state),   'expect_no_grant'),
+      (47,'set_part_state_requirement_shape', format('select public.set_part_state_requirement_shape(%L::uuid, 1)::text', v_state),             'expect_no_grant'),
+      (48,'remove_part_state_requirement',    format('select public.remove_part_state_requirement(%L::uuid)::text', v_state),                   'expect_no_grant'),
+      (49,'set_part_state_allowed_roles',     format('select public.set_part_state_allowed_roles(%L::uuid, array[]::uuid[])::text', v_state),   'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;
@@ -748,7 +764,12 @@ begin
       -- invocarlos, `_parts_catalog_reference_sql` le devolvería el SELECT que
       -- cuenta referencias (sin filas, pero con los nombres de tablas y columnas).
       ('_parts_catalog_meta',               'ayudante de las RPC de catalogos de repuestos'),
-      ('_parts_catalog_reference_sql',      'ayudante de las RPC de catalogos de repuestos')
+      ('_parts_catalog_reference_sql',      'ayudante de las RPC de catalogos de repuestos'),
+      -- B2a (docs/repuestos-y-flujos.md §2.4, §11.2): el catálogo de campos del
+      -- flujo de repuestos y el trigger de forma de sus requisitos. Sólo los
+      -- llaman el trigger y las RPC de requisitos, todos SECURITY DEFINER.
+      ('_part_state_requirement_fields',    'catalogo de campos del flujo de repuestos; sólo lo llaman el trigger de forma y las RPC'),
+      ('enforce_part_state_requirement_shape', 'trigger de forma de part_state_requirements; no es una RPC')
     ) v(fn, note) order by v.fn
   loop
     raise notice 'RBAC|internal_rpc,authenticated,%,execute_priv,%,-,-,-,%',

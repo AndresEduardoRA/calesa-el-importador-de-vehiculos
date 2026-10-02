@@ -149,6 +149,32 @@ export const MANIFEST_FUNCTIONS = [
   'swap_parts_catalog_sort_order',
   'get_parts_catalog_reference_counts',
   'delete_parts_catalog_entry',
+
+  // configuracion/lib/part-flow-config.sql-parity.test.ts y
+  // flow-config-twins.sql-parity.test.ts: B2a de docs/repuestos-y-flujos.md
+  // §1.1, §4.3, §5.4, §11.4 — el flujo de repuestos. Las once RPC de
+  // configuración, su catálogo de campos (vacío hasta B3) y el trigger de
+  // forma; las gemelas de vehículos que todavía no estaban acá (para comparar
+  // firmas); y el guardián de claves protegidas, que ahora lleva dos.
+  '_part_state_requirement_fields',
+  'enforce_part_state_requirement_shape',
+  'create_part_state',
+  'update_part_state',
+  'reorder_part_states',
+  'delete_part_state',
+  'add_part_state_transition',
+  'remove_part_state_transition',
+  'add_part_state_requirement',
+  'set_part_state_requirement_blocking',
+  'set_part_state_requirement_shape',
+  'remove_part_state_requirement',
+  'set_part_state_allowed_roles',
+  'create_vehicle_state',
+  'delete_vehicle_state',
+  'add_vehicle_state_transition',
+  'remove_vehicle_state_transition',
+  'rbac_guard_permission_admin_exists',
+  'rbac_set_role_permissions',
 ] as const
 
 /**
@@ -233,6 +259,22 @@ export const MANIFEST_POLICIES = [
   'part_document_types: insertar',
   'part_document_types: editar',
   'part_document_types: eliminar',
+
+  // configuracion/lib/part-flow-config.sql-parity.test.ts (B2a): leer abierto a
+  // authenticated; escribir con flows.parts.write, sin UPDATE en las
+  // transiciones y sin ninguna escritura en part_state_allowed_roles.
+  'part_states: leer',
+  'part_states: insertar',
+  'part_states: editar',
+  'part_states: eliminar',
+  'part_state_transitions: leer',
+  'part_state_transitions: insertar',
+  'part_state_transitions: eliminar',
+  'part_state_requirements: leer',
+  'part_state_requirements: insertar',
+  'part_state_requirements: editar',
+  'part_state_requirements: eliminar',
+  'part_state_allowed_roles: leer',
 ] as const
 
 /**
@@ -249,6 +291,11 @@ export const MANIFEST_TABLE_POLICIES = [
   // son las RPC con dominancia. Una FOR ALL nueva con otro nombre la saltearía.
   'vehicle_state_allowed_roles',
   'vehicle_state_transition_allowed_roles',
+  // B2a (configuracion/lib/part-flow-config.sql-parity.test.ts): ídem para las
+  // concesiones de repuestos, y las transiciones de repuestos no se editan —
+  // alta y baja, sin política de UPDATE.
+  'part_state_allowed_roles',
+  'part_state_transitions',
 ] as const
 
 /**
@@ -545,6 +592,9 @@ export const MANIFEST_TRIGGERS = [
   // no-sistema en las tablas puente, hasta la Fase 6 completa.
   'trg_vehicle_state_allowed_roles_not_system',
   'trg_vehicle_state_transition_allowed_roles_not_system',
+  // configuracion/lib/part-flow-config.sql-parity.test.ts (B2a): el gemelo del
+  // de requisitos de vehículos, SECURITY DEFINER desde el día uno.
+  'trg_part_state_requirements_shape_guard',
 ] as const
 
 /**
@@ -588,6 +638,15 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   // (A5b): una lista vacía se rechaza, no se normaliza a NULL en silencio —
   // docs/DECISIONES.md.
   'vehicle_state_requirements_allowed_mime_types_check',
+  // configuracion/lib/part-flow-config.sql-parity.test.ts (B2a): la misma forma
+  // en las tablas de repuestos, desde el día uno.
+  'part_state_requirements_kind_check',
+  'part_state_requirements_document_type_id_check',
+  'part_state_requirements_field_key_check',
+  'part_state_requirements_min_files_check',
+  'part_state_requirements_max_files_check',
+  'part_state_requirements_allowed_mime_types_check',
+  'part_state_transitions_no_self_loop',
 ] as const
 
 /**

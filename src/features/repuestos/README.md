@@ -7,11 +7,13 @@ cada vehículo (hoy un Excel). Diseño completo en
 [`docs/repuestos-y-flujos.md`](../../../docs/repuestos-y-flujos.md); este
 README describe **lo que existe** y se va completando paso a paso (§12, bloque B).
 
-**Estado: B1.** Existen la sección (`(repuestos)`, con layout, sidebar y nav
-móvil), los **cinco catálogos propios** y su pantalla (`/repuestos/catalogos`),
-las dos primeras claves de permiso y `/repuestos` con su estado vacío. Todavía
-no hay proyectos, ítems, flujo ni cotizador (B2 en adelante): `/repuestos` es
-una guía de lo que falta dejar listo.
+**Estado: B1 + la base de B2 (B2a).** Existen la sección (`(repuestos)`, con
+layout, sidebar y nav móvil), los **cinco catálogos propios** y su pantalla
+(`/repuestos/catalogos`), las claves de permiso (`parts.project.read`,
+`parts.catalog.write` y `flows.parts.write`), `/repuestos` con su estado vacío,
+y — **sólo en la base de datos** — el flujo: cuatro tablas y once RPC (ver
+«El flujo», abajo). Todavía no hay proyectos, ítems, la pantalla del flujo
+(B2b) ni cotizador: `/repuestos` es una guía de lo que falta dejar listo.
 
 ## Acceso: por clave, no por rol
 
@@ -20,10 +22,11 @@ A diferencia de `(logistica)` (que exige admin/owner), **la sección entra por
 asesor que tenga esa clave entra; owner y admin entran porque la migración
 `20261002130000` se la concede (por `roles.key`), no por serlo.
 
-| Clave                 | Qué hace hoy                                                                                                                    |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `parts.project.read`  | Entrar a la sección (`notFound()` en el layout si falta), mostrar el ítem «Repuestos» de la nav principal y leer los catálogos. |
-| `parts.catalog.write` | Crear, renombrar, ordenar, desactivar y borrar valores de los catálogos. Sin ella, `/repuestos/catalogos` es de solo lectura.   |
+| Clave                 | Qué hace hoy                                                                                                                     |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `parts.project.read`  | Entrar a la sección (`notFound()` en el layout si falta), mostrar el ítem «Repuestos» de la nav principal y leer los catálogos.  |
+| `parts.catalog.write` | Crear, renombrar, ordenar, desactivar y borrar valores de los catálogos. Sin ella, `/repuestos/catalogos` es de solo lectura.    |
+| `flows.parts.write`   | Configurar el flujo de repuestos (módulo «Flujos» de la matriz). Hoy sólo la hace cumplir la base; la pestaña que la usa es B2b. |
 
 Sin `parts.project.read`: `notFound()` en **todas** las rutas del group (el
 layout lo hace una vez) y el ítem de la nav principal no aparece (`NAV` lo
@@ -107,6 +110,37 @@ caja), `part_origin_countries` y `part_document_types` (aparte de
 - Además de las RPC hay políticas RLS de escritura por `parts.catalog.write`
   (defensa en profundidad, como `document_types`); una escritura directa pasa
   la RLS pero no deja auditoría — la UI usa siempre las RPC.
+
+## El flujo (B2a: sólo la base)
+
+Cada repuesto (no el proyecto) recorrerá un flujo propio de fases (§1.1, §6.8).
+Lo que existe hoy, en `supabase/migrations/20261002140000_part_flow_config.sql`:
+
+- **Cuatro tablas, sin ninguna fila** (el dueño carga las fases desde la UI):
+  `part_states`, `part_state_transitions` (sin lista de roles propia),
+  `part_state_requirements` (documento o dato, con la misma forma que
+  `vehicle_state_requirements`) y `part_state_allowed_roles` (§4.3: roles que
+  pueden mover un ítem hasta una fase; cualquier rol, también los de sistema).
+- **Once RPC `*_part_state*`** con la misma firma y los mismos SQLSTATE que las
+  de vehículos (`create/update/reorder/delete_part_state`,
+  `add/remove_part_state_transition`, `add/remove_part_state_requirement`,
+  `set_part_state_requirement_blocking`/`_shape`, `set_part_state_allowed_roles`),
+  todas con `flows.parts.write`. Lo fija
+  `configuracion/lib/flow-config-twins.sql-parity.test.ts`.
+- **`part_state_allowed_roles` se escribe sólo por RPC**, con dominancia (§4.5),
+  sin política de escritura: es el desvío de A7a.
+- **Una fase con transiciones o requisitos no se borra** (a diferencia de
+  vehículos, que cascadea): `delete_part_state` cuenta y lo dice.
+- **El catálogo de datos evaluables nace vacío** (`_part_state_requirement_fields()`,
+  espejo `PART_FLOW_FIELDS` en `configuracion/lib/flow-fields.ts`): por ahora sólo
+  hay requisitos de documento. B3 lo llena junto con el evaluador.
+- `delete_part_state` suma «ítems en la fase» e historial cuando B3 cree
+  `part_items`, antes del chequeo de la fase inicial.
+
+La pantalla, el gate por clave de `/configuracion/flujos` y las capacidades de
+`flow-model` son **B2b**. Mientras tanto
+`getPartsPermissions().canConfigureFlow` sigue replicando el gate por rol de la
+página (ver «Puntos de extensión»).
 
 ## Dependencias
 

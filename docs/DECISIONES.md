@@ -6736,3 +6736,168 @@ Lo que hay que respetar de acá en adelante:
   worktree no lo trae y la CLI usa pines por defecto.
 
 **Verificación**: ver el mensaje del commit.
+
+## 2026-10-02 — B2a de repuestos-y-flujos: la base del flujo de repuestos (cuatro tablas, once RPC gemelas y `flows.parts.write`)
+
+Base de §1.1, §2, §4.3, §5.1 y §5.4 de `docs/repuestos-y-flujos.md`. **La
+pantalla (selector en `/configuracion/flujos`, gate por clave, capacidades en
+`flow-model`) es B2b y no entra**: hoy nada de `src/` llama a estas RPC.
+
+**Qué quedó** (`20261002140000`, sin valor nuevo de `log_action`): `part_states`,
+`part_state_transitions`, `part_state_requirements` (documento y dato desde el
+día uno, con la forma de A5a/A5b) y `part_state_allowed_roles`, **sin ninguna
+fila** (producción no recibe fases, transiciones ni requisitos; los carga el
+dueño desde la UI). Once RPC `*_part_state*` con la misma firma y los mismos
+SQLSTATE que las de vehículos. La clave `flows.parts.write` (módulo «Flujos»),
+concedida a `owner` y `admin` por `roles.key` con `ON CONFLICT DO NOTHING` y el
+trigger del guardián deshabilitado alrededor del `INSERT`, y agregada al arreglo
+de claves protegidas de A1: quitársela al último rol que la tiene falla, por la
+RPC (`rbac_set_role_permissions`, mensaje amable) y por el `CONSTRAINT TRIGGER`
+si se saltea. Es la clave que abre `fn:*` y `rls:*` de §5.1; `enforced_at` dice
+sólo lo que hoy la hace cumplir.
+
+### Decisiones
+
+1. **Una fase con transiciones o requisitos no se borra: da un mensaje legible.**
+   `delete_vehicle_state` cascadea transiciones y requisitos (y la pantalla
+   cuenta cuántos se van antes de confirmar). `delete_part_state` **no**: las FK
+   son `RESTRICT` y la RPC cuenta antes de borrar y lo dice — `No se puede borrar
+«X»: tiene 2 transición(es) y 1 requisito(s). Quitalos primero, o jubilá la
+fase en su lugar…` (`23514`, nombrando sólo lo que hay). Es el patrón de
+   `rbac_delete_role` con las concesiones y el mismo SQLSTATE que el «fase en
+   uso» de vehículos. Un `DELETE` directo por la API sale por el `23503` de la
+   FK en vez de llevarse la configuración puesta. La fase inicial tampoco se
+   borra. **Es una lectura del pedido, no del diseño** (§1.1 sólo dice «mismo
+   contrato»): si se prefiere cascada, es cambiar las tres FK a `CASCADE` y
+   quitar el bloque de conteo de `delete_part_state`. Lo que B2b tiene que
+   respetar: el diálogo de borrar una fase de repuestos **no puede decir «se
+   van N transiciones»** — tiene que ofrecer borrar sólo cuando no hay ninguna
+   y, si no, decir cuántas hay y que se quitan primero (o jubilar). Los roles
+   concedidos (`part_state_allowed_roles`) sí se van en cascada: son la regla
+   propia de la fase, y sus nombres quedan en la fila de auditoría. Cuando B3
+   cree `part_items`, `delete_part_state` suma «ítems en la fase» e historial
+   **antes** del chequeo de la inicial, como `delete_vehicle_state`.
+2. **El catálogo de datos evaluables de repuestos nace vacío.** Forma:
+   `_part_state_requirement_fields()` devuelve `(field_key, label)` — idéntica a
+   `_vehicle_state_requirement_fields()` — y su espejo es `PART_FLOW_FIELDS` en
+   `configuracion/lib/flow-fields.ts` (con `flowFieldLabel` sirviendo a los dos
+   flujos: los prefijos no se pisan, `transport.*`/`vehicle.*` frente a
+   `item.*`/`project.*`, y un test lo exige). **Por qué vacío y no con las claves
+   que §6.2 ya fija:** §2.3 dice que cada clave tiene «una fuente concreta y su
+   evaluador», y `_part_item_field_is_set()` necesita `part_items`, que nace en
+   B3. Con las `item.*` en el catálogo, B2b dejaría a la UI crear «el proveedor es
+   obligatorio» sobre una fase y, el día que B3 llegue, esa fase empezaría a
+   frenar ítems de golpe — justo lo que §11.3 ordena evitar (los lectores
+   toleran, la base evalúa, **recién después** la UI permite crearlo). Con el
+   catálogo vacío el trigger rechaza todo requisito de dato (`23514`) y la RPC
+   `add_part_state_requirement` también, con el mismo mensaje; los de documento
+   funcionan desde hoy. Vehículos hizo el orden inverso en A5a (catálogo lleno,
+   evaluador en A5b) porque ahí la UI venía después del evaluador (A6); en
+   repuestos la UI (B2b) viene **antes** del evaluador (B3). **B3 llena el
+   catálogo** —las claves `item.*` de §2.3— **y crea `_part_item_field_is_set()`
+   en la misma migración**, agregando las filas a `PART_FLOW_FIELDS`; el test de
+   paridad compara las dos listas por pares `(clave, etiqueta)` y no necesita
+   cambios. `project.vehicle_arrived` entra con B5 y `project.client_paid` con B7.
+3. **`part_state_allowed_roles` se escribe sólo por RPC, sin política de
+   escritura** (desvío de A7a; §5.1 estaba desactualizado y quedó corregido). Una
+   política por `flows.parts.write` dejaría insertar concesiones por PostgREST sin
+   la regla de dominancia. La tabla es de lectura abierta y `set_part_state_allowed_roles`
+   es la única puerta: dominancia (`rbac_role_is_dominated_by_me`) sobre lo que
+   cambia, `42501` con las claves que faltan, sin escribir nada; idempotente (sin
+   cambios no audita); audita `state_updated` con `extra_roles` por nombre.
+   **Acepta cualquier rol, también los de sistema** (§4.3): no hay enum que lo
+   cubra, así que no hay trigger de «sólo no-sistema». Sin filas = cualquiera con
+   `parts.item.advance`; con filas = además uno de esos roles (la evaluación es de
+   B3). `verify:leaks` F9 y `MANIFEST_TABLE_POLICIES` fijan que no aparezca una
+   puerta lateral.
+4. **Las transiciones de repuestos son sólo alta y baja**: sin lista de roles
+   propia (§4.3) no hay nada que editar, así que no hay política de `UPDATE` ni
+   `GRANT UPDATE` para `authenticated`.
+5. **Mismos verbos de `log_action`, distinto `target_table`** (`part_states`,
+   `part_state_transitions`, `part_state_requirements`): precedente de
+   `parts_catalog_*` en B1. Consecuencia para B2b: `getFlujosAudit()` filtra sólo
+   por acción, así que una vez que la UI cree fases de repuestos el historial del
+   flujo de vehículos las mostraría mezcladas. **B2b tiene que acotar cada
+   historial por `target_table`**; no se toca acá para dejar la UI de vehículos
+   exactamente como está. `/actividad` ya las rotula (`Fase de repuestos`,
+   `Transición de fase de repuestos`, `Requisito de fase de repuestos`).
+6. **`rbac_delete_role` cuenta también las concesiones de repuestos.**
+   `part_state_allowed_roles.role_id` es `ON DELETE RESTRICT`; sin el bloque,
+   borrar un rol concedido saldría con el `23503` crudo — lo que A7a cerró para
+   vehículos. Mismo cuerpo que A7a más un bloque: `El rol "X" puede mover
+repuestos en el flujo (Fase): quitale esas concesiones antes de borrarlo.`
+   (`P0001`). El mensaje de vehículos no cambia (lo fija la sonda de A7).
+7. **`part_state_requirements.document_type_id` → `part_document_types` con
+   `RESTRICT`**, y el borrado de un tipo de documento de repuestos se frena solo,
+   con mensaje legible, **sin tocar `delete_parts_catalog_entry`** (B1 cuenta toda
+   FK desde `pg_constraint`): lo confirma la sonda (`está en uso (1 referencia(s))`).
+8. **Lecciones aplicadas**: el trigger de forma es `SECURITY DEFINER` (lee
+   `storage.buckets`, A5b) y trata un bucket sin lista como «acepta cualquiera»;
+   toda tabla y función nueva con `REVOKE` explícito a `anon` y, a `authenticated`,
+   sólo lo que usa (`SELECT/INSERT/UPDATE/DELETE` en tres tablas, `SELECT` en la
+   cuarta); toda política `TO authenticated`; las funciones nuevas no nombran
+   tablas de la papelera en su cuerpo (la Red 2 las trataría como lectoras: el
+   texto de contexto va en la cabecera de la migración, que no es un cuerpo). Los
+   dos helpers (catálogo y trigger) no son ejecutables por `authenticated`
+   (§11.2); lo probó la sonda: un `authenticated` con la clave inserta un
+   requisito válido igual, porque Postgres no revisa `EXECUTE` al disparar un
+   trigger.
+
+### Paridad con vehículos: por comportamiento, no por texto
+
+`test/sql-parity/part-flow-config-probe.ts` (en `gen:sql-snapshot`, dentro de un
+`BEGIN … ROLLBACK`, como la de A7) corre **cada caso contra la RPC de vehículos y
+contra su gemela**, con el mismo actor y fixtures gemelos: **58 pares**, todos con
+el mismo SQLSTATE. Fija por nombre los cuatro casos del pedido —duplicado
+(`23505` en alta, edición, transición y requisito), conflicto de orden (`40001`
+en `update` y `reorder`, con la frase que la pantalla busca para «Recargar»), sin
+permiso (`42501` en cada una de las once RPC) y fase en uso (`23514`)— además de
+la firma, que tiene que ser idéntica argumento por argumento
+(`flow-config-twins.sql-parity.test.ts`). Un cuerpo que diga `errcode = '23505'`
+puede no llegar nunca a esa rama; la sonda sí lo ve.
+
+Las **cuatro divergencias son a propósito y están nombradas, con las dos salidas
+a la vista**; una quinta es un bug: borrar con transiciones o requisitos
+(vehículos cascadea; repuestos `23514`), un rol de sistema como concesión
+(vehículos `23514` por trigger; repuestos lo acepta), `allowed_roles` en el patch
+de la fase (vehículos lo edita; repuestos no tiene esa columna, `22023`) y un
+requisito de dato (vehículos acepta uno de su catálogo; el de repuestos nace
+vacío, `23514`). Lo sólo-repuestos: el borrado con un solo tipo de dependencia,
+las FK frente a un `DELETE` crudo, las escrituras directas por la API, la
+auditoría de cada verbo (11 filas, `target_table` de repuestos, repetir el mismo
+conjunto de roles no audita) y el guardián de la clave.
+
+### Comportamiento preservado y cómo se probó
+
+Los tests de vehículos y la sección `state_transition` quedan sin cambios:
+**ningún archivo de test existente se modificó** (sólo se agregaron dos), las
+sondas congeladas de A7 (`stateTransitionMatrixProbe`, `vehicleTransitionRolesProbe`)
+son idénticas a las de `HEAD` en el snapshot regenerado, y la baseline de
+`rbac-smoke` tiene **0 líneas de diff** en `state_transition` (184) y en
+`state_catalog`. Una fase de repuestos creada por RPC no aparece en ninguna
+lectura de vehículos (tablas separadas, §1.2): ningún lector de `vehicle_states`
+cambia.
+
+### Qué heredan B2b y B3
+
+- **B2b**: acotar cada historial por `target_table` (5); el diálogo de borrar una
+  fase de repuestos no cascadea (1); el selector pasa las acciones de uno u otro
+  flujo (misma firma, lo fija el test); `getPartsPermissions().canConfigureFlow`
+  pasa de «admin/owner con `logistics.state_config.write`» a `flows.parts.write`;
+  los enlaces del sidebar de `(repuestos)` a `/configuracion/flujos?flujo=repuestos`.
+- **B3**: llenar el catálogo y crear `_part_item_field_is_set()` juntos (2);
+  `delete_part_state` suma ítems e historial (1); `change_part_item_state(s)`
+  evalúa roles con `part_state_allowed_roles` (3) y `parts.item.advance`; las
+  FK a raíces de la papelera (`TRASH_FOREIGN_KEYS`).
+
+**Verificación**: `supabase db reset` limpio con la CLI instalada (2.109.1) desde
+el árbol principal; `pnpm gen:types`, `pnpm typecheck`, `pnpm run lint`
+(0 errores / 0 warnings), `pnpm build`; `pnpm test` verde (2407 tests; el único
+skip es el de regenerar el golden de plantillas, por diseño) con 162 tests nuevos;
+`pnpm gen:sql-snapshot` regenerado; `bash scripts/rbac-smoke.sh`: `FAIL=0 ·
+ROLE_GATE MISMATCH=0`, baseline nueva con fila en el historial de
+`docs/rbac/README.md` y `--check` idéntico después; `pnpm verify:leaks`:
+`111 OK · 0 FAIL` (los 10 nuevos, F9, verificados también en negativo: con GRANTs
+y políticas inyectadas dentro de una transacción, 7 de los 10 dan `FAIL` y los
+tres que miden controles positivos o el gate de la RPC siguen en `PASS`, como
+corresponde). Reaplicar la siembra de la clave deja los mismos conteos (15 / 28).
