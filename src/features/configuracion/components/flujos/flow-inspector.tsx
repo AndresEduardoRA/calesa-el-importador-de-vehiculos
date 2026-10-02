@@ -11,6 +11,7 @@ import {
   Globe,
   Lock,
   MousePointerClick,
+  Package,
   Plus,
   Trash2,
   X,
@@ -22,8 +23,11 @@ import {
   PHASE_PRESET_COLORS,
 } from '@/features/configuracion/lib/flow-color'
 import {
+  FLOW_CAPABILITIES,
   flowDisplayOrder,
+  stateCascade,
   stateDeletionBlockers,
+  type FlowKind,
   type FlowModel,
   type FlowStateVM,
   type FlowRequirement,
@@ -33,6 +37,7 @@ import type {
   RequirementShapeInput,
 } from '@/features/configuracion/actions/state-requirement-actions'
 import type { UpdateStatePatch } from './flujos-screen'
+import { PartRoleRuleSection } from './part-role-rule-section'
 import { RoleRuleSection } from './role-rule-section'
 import type {
   FlowRoleGrants,
@@ -42,6 +47,7 @@ import { StateRequirementsSection } from './state-requirements-section'
 import type { DocumentType } from '@/types/database'
 
 export function FlowInspector({
+  kind = 'vehicles',
   vm,
   model,
   documentTypes,
@@ -50,6 +56,7 @@ export function FlowInspector({
   busy,
   showUsa,
   staleDefaultDays,
+  documentCatalogHref = null,
   onClear,
   onUpdate,
   onSetActive,
@@ -66,6 +73,12 @@ export function FlowInspector({
   onSaveTransitionRule,
   onRevertTransitionRule,
 }: {
+  /**
+   * El flujo (§1.3): decide qué secciones existen. En repuestos no hay
+   * participación en logística, alerta por demora, vitrina ni portal, y los
+   * roles son sólo por fase.
+   */
+  kind?: FlowKind
   vm: FlowStateVM | null
   model: FlowModel
   documentTypes: DocumentType[]
@@ -81,6 +94,8 @@ export function FlowInspector({
    * único lugar donde se toma esta decisión.
    */
   showUsa: boolean
+  /** A dónde mandar para cargar tipos de documento cuando el catálogo no está acá (repuestos). */
+  documentCatalogHref?: string | null
   onClear: () => void
   onUpdate: (id: string, patch: UpdateStatePatch) => void
   onSetActive: (vm: FlowStateVM, isActive: boolean) => void
@@ -131,7 +146,10 @@ export function FlowInspector({
   }
 
   const { state } = vm
-  const deleteBlockers = stateDeletionBlockers(vm)
+  const caps = FLOW_CAPABILITIES[kind]
+  const CountIcon = kind === 'parts' ? Package : Car
+  const deleteBlockers = stateDeletionBlockers(vm, kind)
+  const cascade = stateCascade(vm)
   const taken = new Set(vm.outgoing.map((o) => o.state.id))
   taken.add(state.id)
   const candidates = [...model.chain, ...model.exits].filter(
@@ -172,16 +190,18 @@ export function FlowInspector({
       </header>
 
       <div className="flex items-center gap-2.5 bg-(--color-copper-soft) px-4 py-3">
-        <Car size={15} className="flex-none text-(--color-copper-ink)" />
+        <CountIcon size={15} className="flex-none text-(--color-copper-ink)" />
         <p className="m-0 text-[12.5px] leading-relaxed text-(--color-ink-soft)">
           {vm.vehicles === 0 ? (
-            <>No hay ningún vehículo acá ahora.</>
+            <>No hay ningún {caps.noun.one} acá ahora.</>
           ) : (
             <>
               <strong>
                 {vm.vehicles}{' '}
-                {vm.vehicles === 1 ? 'vehículo está' : 'vehículos están'} acá
-                ahora.
+                {vm.vehicles === 1
+                  ? `${caps.noun.one} está`
+                  : `${caps.noun.many} están`}{' '}
+                acá ahora.
               </strong>{' '}
               Lo que cambies los afecta.
             </>
@@ -360,7 +380,7 @@ export function FlowInspector({
                 <span>
                   <strong>Estado inicial</strong>
                   <span className="mt-0.5 block text-[11px] leading-relaxed font-normal text-(--color-ink-faint)">
-                    Se ofrece cuando un vehículo todavía no tiene estado.
+                    Se ofrece cuando un {caps.noun.one} todavía no tiene estado.
                   </span>
                 </span>
               </label>
@@ -410,6 +430,8 @@ export function FlowInspector({
 
       <StateRequirementsSection
         vm={vm}
+        kind={kind}
+        catalogHref={documentCatalogHref}
         documentTypes={documentTypes}
         canWrite={canWrite}
         busy={busy}
@@ -518,8 +540,9 @@ export function FlowInspector({
 
         {vm.outgoing.length === 0 && !state.is_final && (
           <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
-            Sin salida: un vehículo que entre acá no puede seguir avanzando, ni
-            con permiso de dueño — el grafo no ofrece a dónde ir.
+            Sin salida: un {caps.noun.one} que entre acá no puede seguir
+            avanzando{kind === 'vehicles' ? ', ni con permiso de dueño' : ''} —
+            el grafo no ofrece a dónde ir.
             {vm.vehicles > 0 && (
               <>
                 {' '}
@@ -530,230 +553,255 @@ export function FlowInspector({
         )}
       </section>
 
-      <section className="border-t border-(--color-line) px-4 py-3.5">
-        <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
-          <GitBranch size={11} /> Participación en logística
-        </h3>
-        {canWrite ? (
-          <label className="flex items-start gap-2 text-[13px] text-(--color-ink)">
-            <input
-              type="checkbox"
-              checked={state.is_logistics_phase}
-              disabled={busy}
-              onChange={(e) => onSetLogisticsPhase(vm, e.target.checked)}
-            />
-            <span>
-              <strong>Es fase de logística</strong>
-              <span className="mt-0.5 block text-[11.5px] leading-relaxed font-normal text-(--color-ink-faint)">
-                Aparece en La cadena, Medición y los filtros cuando además está
-                activa y no es final.
-              </span>
-            </span>
-          </label>
-        ) : (
-          <span
-            className={cn(
-              'badge !text-[10.5px]',
-              state.is_logistics_phase ? 'badge-copper' : '',
-            )}
-          >
-            {state.is_logistics_phase
-              ? 'Es fase de logística'
-              : 'No es fase de logística'}
-          </span>
-        )}
-        {!state.is_logistics_phase && vm.vehicles > 0 && (
-          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
-            Hay {vm.vehicles} vehículo{vm.vehicles === 1 ? '' : 's'} acá, pero
-            esta fase no participa en las pantallas de logística.
-          </p>
-        )}
-      </section>
-
-      <section className="border-t border-(--color-line) px-4 py-3.5">
-        <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
-          <BellRing size={11} /> Alerta por demora
-        </h3>
-        <div className="flex items-center gap-2.5">
+      {caps.logisticsPhase && (
+        <section className="border-t border-(--color-line) px-4 py-3.5">
+          <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+            <GitBranch size={11} /> Participación en logística
+          </h3>
           {canWrite ? (
-            <input
-              key={`${state.id}-stale-${state.updated_at}`}
-              type="number"
-              min={0}
-              defaultValue={state.stale_after_days ?? ''}
-              placeholder={String(staleDefaultDays)}
-              onBlur={(e) => {
-                const raw = e.target.value.trim()
-                const value = raw === '' ? null : Number(raw)
-                if (
-                  (value === null || (Number.isInteger(value) && value >= 0)) &&
-                  value !== state.stale_after_days
-                ) {
-                  onUpdate(state.id, { stale_after_days: value })
-                }
-              }}
-              className="input w-[88px] text-center font-mono"
-              aria-label="Días antes de alertar por demora"
-            />
-          ) : (
-            <span className="rounded-lg border border-(--color-line) bg-(--color-surface) px-3 py-1.5 font-mono text-[13px] text-(--color-ink)">
-              {vm.staleDays}
-            </span>
-          )}
-          <span className="text-[12.5px] text-(--color-ink-soft)">
-            días en la fase
-          </span>
-          <span className="flex-1" />
-          {vm.staleInherited && (
-            <span className="flex-none rounded-lg bg-(--color-surface-3) px-2 py-1 text-[11px] font-semibold text-(--color-ink-soft)">
-              heredado
-            </span>
-          )}
-        </div>
-        <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-          Dejá el campo vacío para heredar {staleDefaultDays} días; escribí 0
-          para no generar alertas en esta fase.{' '}
-          {vm.avgDays != null
-            ? `El promedio real acá es ${vm.avgDays} días.`
-            : 'Todavía no hay estadías cerradas para calcular el promedio real.'}
-        </p>
-        {!state.is_logistics_phase && (
-          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-            Este umbral sólo tiene efecto cuando «Es fase de logística» está
-            marcado y la fase está activa y no es final.
-          </p>
-        )}
-      </section>
-
-      <RoleRuleSection
-        key={state.id}
-        vm={vm}
-        grants={roleGrants}
-        canWrite={canWrite}
-        busy={busy}
-        onSavePhase={(draft) => onSavePhaseRule(vm, draft)}
-        onSaveTransition={(incoming, draft) =>
-          onSaveTransitionRule(vm, incoming, draft)
-        }
-        onRevertTransition={(incoming) => onRevertTransitionRule(vm, incoming)}
-      />
-
-      <section className="border-t border-(--color-line) px-4 py-3.5">
-        <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
-          <Globe size={11} /> Vitrina del sitio público
-        </h3>
-        <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-          Los vehículos que estén en esta fase <strong>pueden</strong> salir en
-          elimportadordevehiculos.com, donde los ve cualquiera sin iniciar
-          sesión. «Pueden» y no «salen»: hacen falta las dos cosas, la fase
-          marcada acá y cada vehículo publicado desde su ficha. No confundir con
-          el portal del cliente de abajo, que es para una persona que ya compró.
-        </p>
-        {canWrite ? (
-          <label className="flex items-center gap-2 text-[13px] text-(--color-ink)">
-            <input
-              type="checkbox"
-              checked={state.is_public_listing}
-              disabled={busy}
-              onChange={(e) =>
-                onUpdate(state.id, {
-                  is_public_listing: e.target.checked,
-                })
-              }
-            />
-            Fase vitrina
-          </label>
-        ) : (
-          <p className="m-0 text-[13px] text-(--color-ink)">
-            {state.is_public_listing ? 'Es fase vitrina' : 'No es fase vitrina'}
-          </p>
-        )}
-        {state.is_public_listing && !showUsa && (
-          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
-            El catálogo USA del sitio está apagado en Configuración → Sitio web,
-            así que hoy esto no muestra nada, por más vehículos publicados que
-            haya acá.
-          </p>
-        )}
-        {state.is_public_listing && !state.is_active && (
-          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
-            Esta fase está jubilada, y la vista pública sólo cruza contra fases
-            activas: marcarla como vitrina no la hace aparecer.
-          </p>
-        )}
-        {state.is_public_listing && vm.vehicles > 0 && (
-          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-            Hay <strong>{vm.vehicles}</strong>{' '}
-            {vm.vehicles === 1 ? 'vehículo' : 'vehículos'} acá ahora: los que
-            estén publicados se ven en el sitio.
-          </p>
-        )}
-      </section>
-
-      <section className="border-t border-(--color-line) px-4 py-3.5">
-        <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
-          Portal del cliente
-        </h3>
-        <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-          Esto reemplaza la jerga interna: el cliente ve el nombre de abajo,
-          nunca el nombre de esta fase. Sin ese nombre cargado, la fase no
-          aparece en el portal aunque esta casilla esté prendida.
-        </p>
-        {canWrite ? (
-          <>
-            <label className="mb-2.5 flex items-center gap-2 text-[13px] text-(--color-ink)">
+            <label className="flex items-start gap-2 text-[13px] text-(--color-ink)">
               <input
                 type="checkbox"
-                checked={state.is_client_visible}
+                checked={state.is_logistics_phase}
+                disabled={busy}
+                onChange={(e) => onSetLogisticsPhase(vm, e.target.checked)}
+              />
+              <span>
+                <strong>Es fase de logística</strong>
+                <span className="mt-0.5 block text-[11.5px] leading-relaxed font-normal text-(--color-ink-faint)">
+                  Aparece en La cadena, Medición y los filtros cuando además
+                  está activa y no es final.
+                </span>
+              </span>
+            </label>
+          ) : (
+            <span
+              className={cn(
+                'badge !text-[10.5px]',
+                state.is_logistics_phase ? 'badge-copper' : '',
+              )}
+            >
+              {state.is_logistics_phase
+                ? 'Es fase de logística'
+                : 'No es fase de logística'}
+            </span>
+          )}
+          {!state.is_logistics_phase && vm.vehicles > 0 && (
+            <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
+              Hay {vm.vehicles} vehículo{vm.vehicles === 1 ? '' : 's'} acá, pero
+              esta fase no participa en las pantallas de logística.
+            </p>
+          )}
+        </section>
+      )}
+
+      {caps.staleAlert && (
+        <section className="border-t border-(--color-line) px-4 py-3.5">
+          <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+            <BellRing size={11} /> Alerta por demora
+          </h3>
+          <div className="flex items-center gap-2.5">
+            {canWrite ? (
+              <input
+                key={`${state.id}-stale-${state.updated_at}`}
+                type="number"
+                min={0}
+                defaultValue={state.stale_after_days ?? ''}
+                placeholder={String(staleDefaultDays)}
+                onBlur={(e) => {
+                  const raw = e.target.value.trim()
+                  const value = raw === '' ? null : Number(raw)
+                  if (
+                    (value === null ||
+                      (Number.isInteger(value) && value >= 0)) &&
+                    value !== state.stale_after_days
+                  ) {
+                    onUpdate(state.id, { stale_after_days: value })
+                  }
+                }}
+                className="input w-[88px] text-center font-mono"
+                aria-label="Días antes de alertar por demora"
+              />
+            ) : (
+              <span className="rounded-lg border border-(--color-line) bg-(--color-surface) px-3 py-1.5 font-mono text-[13px] text-(--color-ink)">
+                {vm.staleDays}
+              </span>
+            )}
+            <span className="text-[12.5px] text-(--color-ink-soft)">
+              días en la fase
+            </span>
+            <span className="flex-1" />
+            {vm.staleInherited && (
+              <span className="flex-none rounded-lg bg-(--color-surface-3) px-2 py-1 text-[11px] font-semibold text-(--color-ink-soft)">
+                heredado
+              </span>
+            )}
+          </div>
+          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+            Dejá el campo vacío para heredar {staleDefaultDays} días; escribí 0
+            para no generar alertas en esta fase.{' '}
+            {vm.avgDays != null
+              ? `El promedio real acá es ${vm.avgDays} días.`
+              : 'Todavía no hay estadías cerradas para calcular el promedio real.'}
+          </p>
+          {!state.is_logistics_phase && (
+            <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+              Este umbral sólo tiene efecto cuando «Es fase de logística» está
+              marcado y la fase está activa y no es final.
+            </p>
+          )}
+        </section>
+      )}
+
+      {caps.roleRule === 'vehicle' ? (
+        <RoleRuleSection
+          key={state.id}
+          vm={vm}
+          grants={roleGrants}
+          canWrite={canWrite}
+          busy={busy}
+          onSavePhase={(draft) => onSavePhaseRule(vm, draft)}
+          onSaveTransition={(incoming, draft) =>
+            onSaveTransitionRule(vm, incoming, draft)
+          }
+          onRevertTransition={(incoming) =>
+            onRevertTransitionRule(vm, incoming)
+          }
+        />
+      ) : (
+        <PartRoleRuleSection
+          key={state.id}
+          vm={vm}
+          grants={roleGrants}
+          canWrite={canWrite}
+          busy={busy}
+          onSave={(draft) => onSavePhaseRule(vm, draft)}
+        />
+      )}
+
+      {caps.publicShowcase && (
+        <section className="border-t border-(--color-line) px-4 py-3.5">
+          <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+            <Globe size={11} /> Vitrina del sitio público
+          </h3>
+          <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+            Los vehículos que estén en esta fase <strong>pueden</strong> salir
+            en elimportadordevehiculos.com, donde los ve cualquiera sin iniciar
+            sesión. «Pueden» y no «salen»: hacen falta las dos cosas, la fase
+            marcada acá y cada vehículo publicado desde su ficha. No confundir
+            con el portal del cliente de abajo, que es para una persona que ya
+            compró.
+          </p>
+          {canWrite ? (
+            <label className="flex items-center gap-2 text-[13px] text-(--color-ink)">
+              <input
+                type="checkbox"
+                checked={state.is_public_listing}
                 disabled={busy}
                 onChange={(e) =>
                   onUpdate(state.id, {
-                    is_client_visible: e.target.checked,
+                    is_public_listing: e.target.checked,
                   })
                 }
               />
-              Visible para el cliente
+              Fase vitrina
             </label>
-            <input
-              key={`${state.id}-client_label-${state.updated_at}`}
-              defaultValue={state.client_label ?? ''}
-              onBlur={(e) => {
-                const value = e.target.value.trim()
-                if (value !== (state.client_label ?? '')) {
-                  onUpdate(state.id, {
-                    client_label: value || null,
-                  })
-                }
-              }}
-              placeholder="Nombre para el cliente (ej. «En camino al puerto»)"
-              className="input mb-2.5"
-              aria-label="Nombre de la fase para el cliente"
-            />
-            <textarea
-              key={`${state.id}-client_description-${state.updated_at}`}
-              defaultValue={state.client_description ?? ''}
-              onBlur={(e) => {
-                const value = e.target.value.trim()
-                if (value !== (state.client_description ?? '')) {
-                  onUpdate(state.id, {
-                    client_description: value || null,
-                  })
-                }
-              }}
-              placeholder="Descripción para el cliente (opcional)"
-              rows={2}
-              className="textarea"
-              aria-label="Descripción de la fase para el cliente"
-            />
-          </>
-        ) : (
-          <p className="m-0 text-[13px] text-(--color-ink)">
-            {state.is_client_visible
-              ? `Visible para el cliente como «${state.client_label ?? 'sin nombre cargado'}»`
-              : 'No visible para el cliente'}
+          ) : (
+            <p className="m-0 text-[13px] text-(--color-ink)">
+              {state.is_public_listing
+                ? 'Es fase vitrina'
+                : 'No es fase vitrina'}
+            </p>
+          )}
+          {state.is_public_listing && !showUsa && (
+            <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
+              El catálogo USA del sitio está apagado en Configuración → Sitio
+              web, así que hoy esto no muestra nada, por más vehículos
+              publicados que haya acá.
+            </p>
+          )}
+          {state.is_public_listing && !state.is_active && (
+            <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
+              Esta fase está jubilada, y la vista pública sólo cruza contra
+              fases activas: marcarla como vitrina no la hace aparecer.
+            </p>
+          )}
+          {state.is_public_listing && vm.vehicles > 0 && (
+            <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+              Hay <strong>{vm.vehicles}</strong>{' '}
+              {vm.vehicles === 1 ? 'vehículo' : 'vehículos'} acá ahora: los que
+              estén publicados se ven en el sitio.
+            </p>
+          )}
+        </section>
+      )}
+
+      {caps.clientPortal && (
+        <section className="border-t border-(--color-line) px-4 py-3.5">
+          <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+            Portal del cliente
+          </h3>
+          <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+            Esto reemplaza la jerga interna: el cliente ve el nombre de abajo,
+            nunca el nombre de esta fase. Sin ese nombre cargado, la fase no
+            aparece en el portal aunque esta casilla esté prendida.
           </p>
-        )}
-      </section>
+          {canWrite ? (
+            <>
+              <label className="mb-2.5 flex items-center gap-2 text-[13px] text-(--color-ink)">
+                <input
+                  type="checkbox"
+                  checked={state.is_client_visible}
+                  disabled={busy}
+                  onChange={(e) =>
+                    onUpdate(state.id, {
+                      is_client_visible: e.target.checked,
+                    })
+                  }
+                />
+                Visible para el cliente
+              </label>
+              <input
+                key={`${state.id}-client_label-${state.updated_at}`}
+                defaultValue={state.client_label ?? ''}
+                onBlur={(e) => {
+                  const value = e.target.value.trim()
+                  if (value !== (state.client_label ?? '')) {
+                    onUpdate(state.id, {
+                      client_label: value || null,
+                    })
+                  }
+                }}
+                placeholder="Nombre para el cliente (ej. «En camino al puerto»)"
+                className="input mb-2.5"
+                aria-label="Nombre de la fase para el cliente"
+              />
+              <textarea
+                key={`${state.id}-client_description-${state.updated_at}`}
+                defaultValue={state.client_description ?? ''}
+                onBlur={(e) => {
+                  const value = e.target.value.trim()
+                  if (value !== (state.client_description ?? '')) {
+                    onUpdate(state.id, {
+                      client_description: value || null,
+                    })
+                  }
+                }}
+                placeholder="Descripción para el cliente (opcional)"
+                rows={2}
+                className="textarea"
+                aria-label="Descripción de la fase para el cliente"
+              />
+            </>
+          ) : (
+            <p className="m-0 text-[13px] text-(--color-ink)">
+              {state.is_client_visible
+                ? `Visible para el cliente como «${state.client_label ?? 'sin nombre cargado'}»`
+                : 'No visible para el cliente'}
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="border-t border-(--color-line) px-4 py-3.5">
         <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
@@ -777,8 +825,19 @@ export function FlowInspector({
             </>
           ) : (
             <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-              No tiene vehículos, historial ni autoclasificación de subasta
-              asociados: se puede borrar de verdad.
+              {kind === 'vehicles'
+                ? 'No tiene vehículos, historial ni autoclasificación de subasta asociados: se puede borrar de verdad.'
+                : `No tiene ${caps.noun.many} ni historial asociados: se puede borrar de verdad.`}
+              {kind === 'parts' && cascade.label != null && (
+                <>
+                  {' '}
+                  Al borrarla se van también{' '}
+                  <strong className="text-(--color-ink)">
+                    {cascade.label}
+                  </strong>
+                  .
+                </>
+              )}
             </p>
           )}
           {canWrite && (deleteBlockers.length === 0 || state.is_active) && (

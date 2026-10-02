@@ -193,6 +193,7 @@ export type PartState = Tables<'part_states'>
 export type PartStateTransition = Tables<'part_state_transitions'>
 export type PartStateRequirement = Tables<'part_state_requirements'>
 export type PartStateAllowedRole = Tables<'part_state_allowed_roles'>
+export type PartDocumentType = Tables<'part_document_types'>
 export type PartStateRequirementKind = 'document' | 'field'
 
 // Quote: constants_snapshot y china_snapshot se usan como Record en el código

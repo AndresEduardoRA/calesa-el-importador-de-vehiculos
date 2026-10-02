@@ -7,10 +7,26 @@ describe('PARTS_NAV', () => {
     expect(PARTS_NAV.map((g) => g.label)).toEqual(['Trabajo', 'Configuración'])
   })
 
-  it('cada item apunta dentro de /repuestos', () => {
+  it('cada item apunta dentro de /repuestos, salvo los de configuración que viven en otra sección y llevan su clave', () => {
     for (const item of PARTS_NAV.flatMap((g) => g.items)) {
-      expect(item.href).toMatch(/^\/repuestos(\/|$)/)
+      if (item.href.startsWith('/configuracion/')) {
+        expect(item.permission, item.href).toBeDefined()
+      } else {
+        expect(item.href).toMatch(/^\/repuestos(\/|$)/)
+      }
     }
+  })
+
+  it('«Flujo de fases» lleva a la pestaña Repuestos y sólo lo ve quien tiene flows.parts.write', () => {
+    const flujo = PARTS_NAV.flatMap((g) => g.items).find(
+      (i) => i.label === 'Flujo de fases',
+    )
+    expect(flujo?.href).toBe('/configuracion/flujos?flujo=repuestos')
+    expect(flujo?.permission).toBe('flows.parts.write')
+    const labels = (permissions: string[]) =>
+      visiblePartsNav(permissions).flatMap((g) => g.items.map((i) => i.label))
+    expect(labels([])).not.toContain('Flujo de fases')
+    expect(labels(['flows.parts.write'])).toContain('Flujo de fases')
   })
 })
 
@@ -37,8 +53,13 @@ describe('isPartsNavActive', () => {
 })
 
 describe('visiblePartsNav', () => {
-  it('sin items con clave, todos los grupos se ven con cualquier permiso', () => {
-    expect(visiblePartsNav([])).toEqual(PARTS_NAV)
+  it('con los permisos vacíos se ven todos los items que no llevan clave, y con todas las claves, todos', () => {
+    const withoutKey = PARTS_NAV.map((g) => ({
+      ...g,
+      items: g.items.filter((i) => !i.permission),
+    })).filter((g) => g.items.length > 0)
+    expect(visiblePartsNav([])).toEqual(withoutKey)
+    expect(visiblePartsNav(['flows.parts.write'])).toEqual(PARTS_NAV)
   })
 
   it('filtra por clave y descarta el grupo que queda vacío', () => {

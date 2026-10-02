@@ -7,13 +7,14 @@ cada vehículo (hoy un Excel). Diseño completo en
 [`docs/repuestos-y-flujos.md`](../../../docs/repuestos-y-flujos.md); este
 README describe **lo que existe** y se va completando paso a paso (§12, bloque B).
 
-**Estado: B1 + la base de B2 (B2a).** Existen la sección (`(repuestos)`, con
-layout, sidebar y nav móvil), los **cinco catálogos propios** y su pantalla
-(`/repuestos/catalogos`), las claves de permiso (`parts.project.read`,
-`parts.catalog.write` y `flows.parts.write`), `/repuestos` con su estado vacío,
-y — **sólo en la base de datos** — el flujo: cuatro tablas y once RPC (ver
-«El flujo», abajo). Todavía no hay proyectos, ítems, la pantalla del flujo
-(B2b) ni cotizador: `/repuestos` es una guía de lo que falta dejar listo.
+**Estado: B1 + B2 completo (B2a la base, B2b la pantalla).** Existen la sección
+(`(repuestos)`, con layout, sidebar y nav móvil), los **cinco catálogos propios**
+y su pantalla (`/repuestos/catalogos`), las claves de permiso
+(`parts.project.read`, `parts.catalog.write` y `flows.parts.write`),
+`/repuestos` con su estado vacío, y el **flujo**: cuatro tablas, once RPC y su
+pantalla, la pestaña Repuestos de `/configuracion/flujos?flujo=repuestos` (ver
+«El flujo», abajo). Todavía no hay proyectos, ítems ni cotizador: `/repuestos`
+es una guía de lo que falta dejar listo.
 
 ## Acceso: por clave, no por rol
 
@@ -22,11 +23,11 @@ A diferencia de `(logistica)` (que exige admin/owner), **la sección entra por
 asesor que tenga esa clave entra; owner y admin entran porque la migración
 `20261002130000` se la concede (por `roles.key`), no por serlo.
 
-| Clave                 | Qué hace hoy                                                                                                                     |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `parts.project.read`  | Entrar a la sección (`notFound()` en el layout si falta), mostrar el ítem «Repuestos» de la nav principal y leer los catálogos.  |
-| `parts.catalog.write` | Crear, renombrar, ordenar, desactivar y borrar valores de los catálogos. Sin ella, `/repuestos/catalogos` es de solo lectura.    |
-| `flows.parts.write`   | Configurar el flujo de repuestos (módulo «Flujos» de la matriz). Hoy sólo la hace cumplir la base; la pestaña que la usa es B2b. |
+| Clave                 | Qué hace hoy                                                                                                                                                     |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `parts.project.read`  | Entrar a la sección (`notFound()` en el layout si falta), mostrar el ítem «Repuestos» de la nav principal y leer los catálogos.                                  |
+| `parts.catalog.write` | Crear, renombrar, ordenar, desactivar y borrar valores de los catálogos. Sin ella, `/repuestos/catalogos` es de solo lectura.                                    |
+| `flows.parts.write`   | Configurar el flujo de repuestos (módulo «Flujos» de la matriz): entrar y editar la pestaña Repuestos de `/configuracion/flujos`, y ver su enlace en la sidebar. |
 
 Sin `parts.project.read`: `notFound()` en **todas** las rutas del group (el
 layout lo hace una vez) y el ítem de la nav principal no aparece (`NAV` lo
@@ -111,10 +112,10 @@ caja), `part_origin_countries` y `part_document_types` (aparte de
   (defensa en profundidad, como `document_types`); una escritura directa pasa
   la RLS pero no deja auditoría — la UI usa siempre las RPC.
 
-## El flujo (B2a: sólo la base)
+## El flujo (B2a la base, B2b la pantalla)
 
 Cada repuesto (no el proyecto) recorrerá un flujo propio de fases (§1.1, §6.8).
-Lo que existe hoy, en `supabase/migrations/20261002140000_part_flow_config.sql`:
+Lo que existe hoy:
 
 - **Cuatro tablas, sin ninguna fila** (el dueño carga las fases desde la UI):
   `part_states`, `part_state_transitions` (sin lista de roles propia),
@@ -129,20 +130,25 @@ Lo que existe hoy, en `supabase/migrations/20261002140000_part_flow_config.sql`:
   `configuracion/lib/flow-config-twins.sql-parity.test.ts`.
 - **`part_state_allowed_roles` se escribe sólo por RPC**, con dominancia (§4.5),
   sin política de escritura: es el desvío de A7a.
-- **Una fase con transiciones o requisitos no se borra** (a diferencia de
-  vehículos, que cascadea): `delete_part_state` cuenta y lo dice.
+- **Borrar una fase cascadea** transiciones, requisitos y roles concedidos,
+  como vehículos (`20261002150000`, B2b): el diálogo cuenta lo que se va y la
+  auditoría guarda los conteos. Sólo rechaza la fase inicial; con `part_items`
+  (B3) suma «ítems en la fase» e historial — y las FK de esas tablas hacia
+  `part_states` nacen `RESTRICT`: un ítem nunca se va con su fase.
 - **El catálogo de datos evaluables nace vacío** (`_part_state_requirement_fields()`,
   espejo `PART_FLOW_FIELDS` en `configuracion/lib/flow-fields.ts`): por ahora sólo
-  hay requisitos de documento. B3 lo llena junto con el evaluador.
-- `delete_part_state` suma «ítems en la fase» e historial cuando B3 cree
-  `part_items`, antes del chequeo de la fase inicial.
+  hay requisitos de documento, y la pantalla no ofrece «Dato». B3 lo llena junto
+  con el evaluador.
+- **La pantalla** es la pestaña **Repuestos** de `/configuracion/flujos`
+  (`?flujo=repuestos`), de la feature `configuracion`: la misma pantalla que
+  vehículos, con la tabla de capacidades por flujo (`FLOW_CAPABILITIES`). Sin
+  logística, demora, vitrina, portal ni «cuenta como llegada»; roles sólo por
+  fase y sin exención (§4.3), con el aviso «nadie puede mover hasta acá». Entra
+  quien tiene `flows.parts.write` (o es dueño/admin, en solo lectura); el
+  enlace «Flujo de fases» de la sidebar sólo aparece con esa clave. Los tipos de
+  documento que piden las fases se siguen cargando acá, en `/repuestos/catalogos`.
 
-La pantalla, el gate por clave de `/configuracion/flujos` y las capacidades de
-`flow-model` son **B2b**. Mientras tanto
-`getPartsPermissions().canConfigureFlow` sigue replicando el gate por rol de la
-página (ver «Puntos de extensión»).
-
-## Dependencias
+## ## Dependencias
 
 - **De otras features**: `auth` (`requireProfile`, `getEffectivePermissions`,
   `ProfileProvider`), `configuracion` solo por enlace (`/configuracion/flujos`).
@@ -163,16 +169,22 @@ página (ver «Puntos de extensión»).
   `components/catalogos/catalog-card.test.tsx`.
 - E2E (`e2e/repuestos-seccion.spec.ts`): owner, asesor sin la clave y asesor con
   un rol aditivo que solo tiene `parts.project.read`; el cajón móvil a 390 px.
+- E2E (`e2e/repuestos-flujo.spec.ts`, B2b): el owner arma las doce fases con sus
+  transiciones por el selector `?flujo=repuestos` y borra una viendo cuántas
+  transiciones se van; un rol aditivo que solo tiene `flows.parts.write` entra,
+  ve sólo la pestaña Repuestos y edita (390 px, sin scroll de lado); un asesor
+  sin ninguna de las dos claves recibe 404.
 
 ## Puntos de extensión
 
 - **Un catálogo nuevo**: migración (tabla + RLS + fila en `_parts_catalog_meta`),
   entrada en `PARTS_CATALOGS` y en `getPartsCatalogs`; el test de paridad
   avisa si falta alguna.
-- **Más rutas de la sección** (B2 en adelante): una página en
+- **Más rutas de la sección** (B3 en adelante): una página en
   `src/app/(repuestos)/` hereda el gate del layout; el ítem de nav va en
-  `PARTS_NAV` (con `permission` si lleva clave propia). Los enlaces a
-  `/configuracion/flujos?flujo=repuestos` y `/configuracion/cotizacion` se suman
-  con `flows.parts.write` (B2) y `parts.quote_config.write` (B9).
-- **`getPartsPermissions().canConfigureFlow`** es un puente: hoy replica el gate
-  por rol de `/configuracion/flujos`; B2 lo cambia a `flows.parts.write`.
+  `PARTS_NAV` (con `permission` si lleva clave propia). El enlace a
+  `/configuracion/flujos?flujo=repuestos` ya está (con `flows.parts.write`, B2b);
+  el de `/configuracion/cotizacion` se suma con `parts.quote_config.write` (B9).
+- **`getPartsPermissions().canConfigureFlow`** es la clave `flows.parts.write`
+  (desde B2b), la misma que gatea la pestaña Repuestos de
+  `/configuracion/flujos`.

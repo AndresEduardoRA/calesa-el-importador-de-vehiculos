@@ -3,8 +3,10 @@
 import { GripVertical, Info } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
+  FLOW_CAPABILITIES,
   formatRequirements,
   type FlowGroup,
+  type FlowKind,
   type FlowStateVM,
 } from '@/features/configuracion/lib/flow-model'
 import {
@@ -12,8 +14,11 @@ import {
   type FlowDragHandleProps,
 } from './use-flow-drag-group'
 
+/** La columna «Umbral» es de vehículos (`staleAlert`): repuestos no la tiene. */
 const COLS =
   'grid grid-cols-[54px_minmax(0,1.5fr)_92px_minmax(0,1.35fr)_96px_96px_108px] gap-3.5'
+const COLS_NO_THRESHOLD =
+  'grid grid-cols-[54px_minmax(0,1.5fr)_92px_minmax(0,1.35fr)_96px_96px] gap-3.5'
 
 /**
  * Vista «Lista»: las 7 columnas del prototipo, partidas en tres tablas — una
@@ -24,6 +29,7 @@ const COLS =
  * salidas y jubilados.
  */
 export function FlowList({
+  kind = 'vehicles',
   chain,
   exits,
   retired,
@@ -34,6 +40,7 @@ export function FlowList({
   onReorderPreview,
   onReorderCommit,
 }: {
+  kind?: FlowKind
   chain: FlowStateVM[]
   exits: FlowStateVM[]
   retired: FlowStateVM[]
@@ -46,13 +53,15 @@ export function FlowList({
   onReorderCommit: (group: FlowGroup, ids: string[]) => void
 }) {
   const sinSalida = chain.filter((v) => v.outgoing.length === 0).length
+  const caps = FLOW_CAPABILITIES[kind]
 
   return (
     <div className="space-y-5">
       <FlowListGroup
+        kind={kind}
         group="chain"
         title="En la cadena"
-        description="El orden en que un vehículo pasa de una fase a la siguiente."
+        description={`El orden en que un ${caps.noun.one} pasa de una fase a la siguiente.`}
         items={chain}
         canWrite={canWrite}
         reordering={reordering}
@@ -64,9 +73,10 @@ export function FlowList({
 
       {exits.length > 0 && (
         <FlowListGroup
+          kind={kind}
           group="exits"
           title="Salidas del camino"
-          description="Estados finales: el vehículo se va de la cadena y no vuelve."
+          description={`Estados finales: el ${caps.noun.one} se va de la cadena y no vuelve.`}
           items={exits}
           canWrite={canWrite}
           reordering={reordering}
@@ -79,9 +89,10 @@ export function FlowList({
 
       {retired.length > 0 && (
         <FlowListGroup
+          kind={kind}
           group="retired"
           title="Jubiladas"
-          description="Fuera de las opciones futuras, pero siguen siendo el estado actual de vehículos viejos."
+          description={`Fuera de las opciones futuras, pero siguen siendo el estado actual de ${caps.noun.many} viejos.`}
           items={retired}
           canWrite={canWrite}
           reordering={reordering}
@@ -96,7 +107,7 @@ export function FlowList({
         <Info size={14} className="flex-none text-(--color-ink-faint)" />
         <span className="text-[12.5px] text-(--color-ink-faint)">
           {sinSalida > 0
-            ? `«Va hacia 0» significa sin salida: el vehículo entra y no puede seguir. ${
+            ? `«Va hacia 0» significa sin salida: el ${caps.noun.one} entra y no puede seguir. ${
                 sinSalida === 1 ? 'Una fase está' : `${sinSalida} fases están`
               } así hoy.`
             : 'Ninguna fase quedó sin salida: de todas se puede seguir avanzando. «Llega desde 0» en la primera fila es correcto — es el estado inicial.'}
@@ -107,6 +118,7 @@ export function FlowList({
 }
 
 function FlowListGroup({
+  kind,
   group,
   title,
   description,
@@ -118,6 +130,7 @@ function FlowListGroup({
   onReorderPreview,
   onReorderCommit,
 }: {
+  kind: FlowKind
   group: FlowGroup
   title: string
   description: string
@@ -136,6 +149,8 @@ function FlowListGroup({
     onCommit: (ids) => onReorderCommit(group, ids),
   })
   const instructionsId = `flow-reorder-instructions-${group}`
+  const caps = FLOW_CAPABILITIES[kind]
+  const cols = caps.staleAlert ? COLS : COLS_NO_THRESHOLD
 
   return (
     <section className="overflow-hidden rounded-2xl border border-(--color-line) bg-(--color-surface)">
@@ -172,20 +187,25 @@ function FlowListGroup({
             )}
           >
             {canWrite && <span className="w-9 flex-none" aria-hidden />}
-            <div className={cn(COLS, 'flex-1 px-5')}>
+            <div className={cn(cols, 'flex-1 px-5')}>
               <div>Orden</div>
               <div>Fase</div>
-              <div>Vehículos</div>
+              <div>
+                {caps.noun.many.charAt(0).toUpperCase() +
+                  caps.noun.many.slice(1)}
+              </div>
               <div>Qué pide para entrar</div>
               <div>Llega desde</div>
               <div>Va hacia</div>
-              <div className="text-right">Umbral</div>
+              {caps.staleAlert && <div className="text-right">Umbral</div>}
             </div>
           </div>
 
           {items.map((vm, index) => (
             <FlowListRow
               key={vm.state.id}
+              cols={cols}
+              showThreshold={caps.staleAlert}
               vm={vm}
               selected={vm.state.id === selectedId}
               canWrite={canWrite}
@@ -203,6 +223,8 @@ function FlowListGroup({
 }
 
 function FlowListRow({
+  cols,
+  showThreshold,
   vm,
   selected,
   canWrite,
@@ -212,6 +234,8 @@ function FlowListRow({
   instructionsId,
   onSelect,
 }: {
+  cols: string
+  showThreshold: boolean
   vm: FlowStateVM
   selected: boolean
   canWrite: boolean
@@ -249,7 +273,7 @@ function FlowListRow({
         type="button"
         onClick={onSelect}
         className={cn(
-          COLS,
+          cols,
           'min-w-0 flex-1 items-center px-5 py-3 text-left',
           selected
             ? 'bg-(--color-copper-soft)'
@@ -337,9 +361,11 @@ function FlowListRow({
           {vm.outgoing.length}
         </div>
 
-        <div className="text-right text-[12px] text-(--color-ink-faint)">
-          {vm.staleDays} d{vm.staleInherited ? ' · heredado' : ''}
-        </div>
+        {showThreshold && (
+          <div className="text-right text-[12px] text-(--color-ink-faint)">
+            {vm.staleDays} d{vm.staleInherited ? ' · heredado' : ''}
+          </div>
+        )}
       </button>
     </div>
   )

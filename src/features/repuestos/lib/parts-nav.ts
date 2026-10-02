@@ -1,4 +1,4 @@
-import { Book, ListChecks, type LucideIcon } from 'lucide-react'
+import { Book, ListChecks, Workflow, type LucideIcon } from 'lucide-react'
 import type { PermissionKey } from '@/types/database'
 
 export interface PartsNavItem {
@@ -21,10 +21,13 @@ export interface PartsNavGroup {
  * grupos de `LOGISTICS_NAV` (docs/repuestos-y-flujos.md §10.1).
  *
  * «Catálogos» lo ve todo el que entra a la sección: sin `parts.catalog.write`
- * se abre en solo lectura. Los enlaces a `/configuracion/flujos?flujo=repuestos`
- * y a `/configuracion/cotizacion` se suman con sus claves (`flows.parts.write`
- * en B2, `parts.quote_config.write` en B9) — hasta entonces no hay a dónde
- * llevar.
+ * se abre en solo lectura. «Flujo de fases» lleva a la pestaña Repuestos de
+ * `/configuracion/flujos` (B2b) y sólo lo ve quien tiene `flows.parts.write`:
+ * es el enlace por el que llega alguien cuyo rol aditivo no ve el hub de
+ * Configuración. El de `/configuracion/cotizacion` se suma con
+ * `parts.quote_config.write` en B9. Ninguno de los dos es una ruta de esta
+ * sección, así que **no se enciende nunca** (`isPartsNavActive` compara la ruta
+ * propia).
  *
  * Vive en `lib/` y no junto a la sidebar porque lo consumen las dos puntas: el
  * `<aside>` de escritorio y el cajón de móvil.
@@ -36,7 +39,15 @@ export const PARTS_NAV: PartsNavGroup[] = [
   },
   {
     label: 'Configuración',
-    items: [{ href: '/repuestos/catalogos', label: 'Catálogos', icon: Book }],
+    items: [
+      { href: '/repuestos/catalogos', label: 'Catálogos', icon: Book },
+      {
+        href: '/configuracion/flujos?flujo=repuestos',
+        label: 'Flujo de fases',
+        icon: Workflow,
+        permission: 'flows.parts.write',
+      },
+    ],
   },
 ]
 

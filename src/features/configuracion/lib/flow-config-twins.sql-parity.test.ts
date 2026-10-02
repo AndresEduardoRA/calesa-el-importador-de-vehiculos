@@ -20,6 +20,9 @@ import {
  *   uso— están fijados por nombre abajo, además del recorrido general: si un
  *   caso desapareciera de la sonda, el recorrido pasaría en verde sin
  *   comprobarlo.
+ * - BORRAR UNA FASE CON CONFIGURACIÓN (B2b, 20261002150000): cascadea en los
+ *   dos flujos. Dejó de ser una divergencia; abajo se fija qué sobrevive y qué
+ *   dice la auditoría.
  * - DIVERGENCIAS: las que son a propósito están nombradas, con las dos salidas
  *   a la vista. Cualquier otra diferencia es un bug.
  *
@@ -127,16 +130,18 @@ describe('mismos códigos para los mismos casos (por comportamiento, con las RPC
     })
   })
 
-  it('fase en uso → 23514 en las dos: en vehículos, con un vehículo parado ahí; en repuestos (todavía sin ítems), con una transición de entrada', () => {
-    const t = twins['deleteState/inUse']
-    expect(t?.vehicles).toEqual({
-      sqlstate: '23514',
-      message:
-        'No se puede borrar «Sonda B2a V en uso»: 1 vehículo(s) están en esta fase ahora mismo.',
-    })
-    expect(t?.parts.sqlstate).toBe('23514')
-    expect(t?.parts.message).toMatch(/^No se puede borrar «Sonda B2a P en uso»/)
-    // La fase inicial tampoco se borra, y dice por qué.
+  it('borrar una fase con dos transiciones y un requisito → sale bien en las dos, también por un DELETE directo de la API', () => {
+    for (const key of ['deleteState/withConfig', 'deleteState/rawWithConfig']) {
+      expect(twins[key]?.vehicles, key).toEqual({
+        sqlstate: null,
+        message: null,
+      })
+      expect(twins[key]?.parts, key).toEqual({ sqlstate: null, message: null })
+    }
+  })
+
+  it('la fase inicial no se borra, y dice por qué', () => {
+    expect(twins['deleteState/initial']?.vehicles.sqlstate).toBe('23514')
     expect(twins['deleteState/initial']?.parts).toEqual({
       sqlstate: '23514',
       message:
@@ -154,16 +159,6 @@ describe('mismos códigos para los mismos casos (por comportamiento, con las RPC
 
 describe('las divergencias deliberadas, con las dos salidas a la vista', () => {
   const { divergences } = partFlowConfigProbe()
-
-  it('borrar una fase con transiciones o requisitos: vehículos cascadea; repuestos da un mensaje legible con los números', () => {
-    const d = divergences.deleteWithTransitions
-    expect(d?.vehicles).toEqual({ sqlstate: null, message: null })
-    expect(d?.parts).toEqual({
-      sqlstate: '23514',
-      message:
-        'No se puede borrar «Sonda B2a P A»: tiene 2 transición(es) y 1 requisito(s). Quitalos primero, o jubilá la fase en su lugar: deja de ofrecerse y no toca lo configurado.',
-    })
-  })
 
   it('un rol de sistema como concesión: vehículos lo rechaza por trigger; repuestos lo acepta (§4.3)', () => {
     expect(divergences.systemRoleAsGrant?.vehicles.sqlstate).toBe('23514')
@@ -190,35 +185,62 @@ describe('las divergencias deliberadas, con las dos salidas a la vista', () => {
   it('son exactamente éstas: una divergencia nueva tiene que decidirse acá', () => {
     expect(Object.keys(divergences).sort()).toEqual([
       'allowedRolesInPatch',
-      'deleteWithTransitions',
       'fieldRequirement',
       'systemRoleAsGrant',
     ])
   })
 })
 
-describe('lo que sólo tiene repuestos', () => {
-  const p = partFlowConfigProbe().partsOnly
+describe('la cascada al borrar una fase: lo que se va y lo que queda en la auditoría', () => {
+  const { cascade } = partFlowConfigProbe()
+  const expected = {
+    deleteOutcome: { sqlstate: null, message: null },
+    stateLeft: 0,
+    transitionsLeft: 0,
+    requirementsLeft: 0,
+    grantsLeft: 0,
+    auditTransitionsRemoved: 2,
+    auditRequirementsRemoved: 1,
+  }
 
-  it('borrar una fase con SÓLO transiciones, o con SÓLO requisitos, nombra sólo lo que hay', () => {
-    expect(p.deleteOnlyTransitions).toEqual({
-      sqlstate: '23514',
-      message:
-        'No se puede borrar «Sonda B2a P con transición»: tiene 1 transición(es). Quitalos primero, o jubilá la fase en su lugar: deja de ofrecerse y no toca lo configurado.',
-    })
-    expect(p.deleteOnlyRequirements).toEqual({
-      sqlstate: '23514',
-      message:
-        'No se puede borrar «Sonda B2a P con requisito»: tiene 1 requisito(s). Quitalos primero, o jubilá la fase en su lugar: deja de ofrecerse y no toca lo configurado.',
+  it('vehículos: se va la fase con sus dos transiciones, su requisito y su rol concedido', () => {
+    expect(cascade.vehicles).toEqual(expected)
+  })
+
+  it('repuestos: exactamente lo mismo, y además deja los roles que se fueron por nombre', () => {
+    expect(cascade.parts).toEqual({
+      ...expected,
+      auditExtraRoles: ['Sonda B2a concedido'],
     })
   })
 
-  it('un DELETE directo de esa fase lo frena la FK RESTRICT (23503): nada se lleva puesta la configuración', () => {
-    expect(p.deleteStateRawFk.sqlstate).toBe('23503')
-    expect(p.deleteStateRawFk.message).toMatch(
-      /part_state_transitions_from_state_id_fkey/,
+  it('el diálogo cuenta lo que muestra: los números de la auditoría son los que había', () => {
+    // Si estos dos números dejaran de coincidir con lo que la pantalla anuncia
+    // («se van 2 transiciones y 1 requisito») la cascada estaría llevándose
+    // algo que el diálogo no dijo.
+    expect(cascade.parts.auditTransitionsRemoved).toBe(
+      cascade.vehicles.auditTransitionsRemoved,
     )
-    expect(p.ownerDeleteStateRaw.sqlstate).toBe('23503')
+    expect(cascade.parts.auditRequirementsRemoved).toBe(
+      cascade.vehicles.auditRequirementsRemoved,
+    )
+  })
+
+  it('«fase con ítems» todavía no tiene gemelo: vehículos la rechaza; repuestos la tendrá cuando B3 cree part_items', () => {
+    expect(partFlowConfigProbe().vehiclesOnly.deleteStateInUse).toEqual({
+      sqlstate: '23514',
+      message:
+        'No se puede borrar «Sonda B2a V en uso»: 1 vehículo(s) están en esta fase ahora mismo.',
+    })
+  })
+})
+
+describe('lo que sólo tiene repuestos', () => {
+  const p = partFlowConfigProbe().partsOnly
+
+  it('borrar una fase con SÓLO transiciones, o con SÓLO requisitos, también sale bien', () => {
+    expect(p.deleteOnlyTransitions).toEqual({ sqlstate: null, message: null })
+    expect(p.deleteOnlyRequirements).toEqual({ sqlstate: null, message: null })
   })
 
   it('el nombre duplicado no distingue mayúsculas ni espacios, y avisa en castellano', () => {

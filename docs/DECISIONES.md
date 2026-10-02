@@ -6769,7 +6769,8 @@ fase en su lugar…` (`23514`, nombrando sólo lo que hay). Es el patrón de
    FK en vez de llevarse la configuración puesta. La fase inicial tampoco se
    borra. **Es una lectura del pedido, no del diseño** (§1.1 sólo dice «mismo
    contrato»): si se prefiere cascada, es cambiar las tres FK a `CASCADE` y
-   quitar el bloque de conteo de `delete_part_state`. Lo que B2b tiene que
+   quitar el bloque de conteo de `delete_part_state`. **Revertida en B2b** (ver
+   la entrada siguiente): se prefirió la cascada. Lo que B2b tiene que
    respetar: el diálogo de borrar una fase de repuestos **no puede decir «se
    van N transiciones»** — tiene que ofrecer borrar sólo cuando no hay ninguna
    y, si no, decir cuántas hay y que se quitan primero (o jubilar). Los roles
@@ -6901,3 +6902,130 @@ ROLE_GATE MISMATCH=0`, baseline nueva con fila en el historial de
 y políticas inyectadas dentro de una transacción, 7 de los 10 dan `FAIL` y los
 tres que miden controles positivos o el gate de la RPC siguen en `PASS`, como
 corresponde). Reaplicar la siembra de la clave deja los mismos conteos (15 / 28).
+
+## 2026-10-02 — B2b de repuestos-y-flujos: la pantalla del flujo de repuestos (selector, gate por clave, capacidades) y la cascada de `delete_part_state`
+
+La parte de UI de B2 (§1.1, §1.3, §4.3, §5.3 de `docs/repuestos-y-flujos.md`).
+`/configuracion/flujos` gobierna ahora a vehículos **y** a repuestos
+(`?flujo=repuestos`), entra por clave, y `flow-model` recibe la tabla de
+capacidades por flujo. Antes, un ajuste de base que el diálogo de borrar
+necesitaba.
+
+### Decisiones
+
+1. **`delete_part_state` cascadea, como `delete_vehicle_state` (revierte la
+   decisión 1 de B2a).** Migración `20261002150000`: las tres FK que apuntaban a
+   `part_states` con `RESTRICT` (las dos de `part_state_transitions`, la de
+   `part_state_requirements.state_id`) pasan a `CASCADE` —`part_state_allowed_roles`
+   ya lo era—, y la RPC deja de contar y rechazar: cuenta lo que se va y lo deja
+   en la auditoría **antes** del `DELETE` (`transitions_removed`,
+   `requirements_removed`, `extra_roles` por nombre). **Por qué**: el diálogo de
+   la pantalla cuenta lo que se va y borra, igual que en vehículos; quien arma las
+   doce fases del Excel y se equivoca de una no tiene por qué quitar sus
+   transiciones una por una antes. Consecuencia buena: un `DELETE` directo por la
+   API (la RLS lo permite con la clave) se comporta igual en los dos flujos.
+   **`part_state_requirements.document_type_id` sigue `RESTRICT`**: un tipo de
+   documento en uso se frena solo (B1). **«Sigue rechazando si hay ítems en la
+   fase»**: hoy no puede haberlos —`part_items` nace en B3—, así que no hay nada que
+   rechazar ni nada que escribir; cuando B3 cree `part_items` y su historial,
+   `delete_part_state` suma ahí el rechazo (antes del chequeo de la inicial) y las
+   FK de esas tablas hacia `part_states` nacen `RESTRICT`: un ítem nunca se va en
+   cascada con su fase. **La sonda de paridad** (`part-flow-config-probe.ts`) lo
+   refleja: «borrar con dos transiciones y un requisito» deja de ser una
+   _divergencia_ (quedan tres) y pasa a ser un **gemelo** —`deleteState/withConfig`
+   y `deleteState/rawWithConfig` (el `DELETE` directo)—, y un caso `cascade`
+   borra de verdad una fase gemela en cada flujo y mide que se fue con sus
+   transiciones, su requisito y su rol concedido, y que la auditoría dice 2 y 1.
+   «Fase con ítems» no tiene gemelo todavía y queda en `vehiclesOnly`, para que B3
+   lo convierta en un par.
+2. **Las filas de repuestos se adaptan a la forma de las de vehículos, no se
+   duplican las pantallas** (`configuracion/lib/part-flow-data.ts`). Alternativa
+   descartada: un tipo `FlowState` genérico en `buildFlowModel`, los componentes
+   y los tests; toca decenas de firmas y los tests de vehículos. Las columnas que
+   sólo tienen sentido para vehículos van con un valor neutro y **ninguna sección
+   que las muestre se renderiza** (`FLOW_CAPABILITIES`); `allowed_roles = null` en
+   la transición dice «sin lista propia, manda la fase», que es lo que es (§4.3).
+   Lo que se paga: `FlowStateVM.vehicles` guarda también los ítems de repuestos
+   (hoy siempre 0), anotado en el modelo.
+3. **Capacidades por flujo en una sola tabla** (`FLOW_CAPABILITIES` en
+   `flow-model.ts`): logística, demora, vitrina, portal, «cuenta como llegada»,
+   regla de roles (`'vehicle'` | `'phase'`), datos evaluables (el catálogo de
+   cada flujo), dónde vive el catálogo de documentos y el sustantivo (vehículo /
+   repuesto). Nadie compara `kind` a mano. `buildFlowChecks` corre «umbral» sólo
+   en vehículos. **`arrivalMarker` está en la tabla pero no tiene sección que la
+   consuma**: es de B5 (la marca «cuenta como llegada»); está para que el test
+   fije que repuestos no la tiene y para que B5 sólo agregue la sección.
+4. **El gate (§5.3) es por clave, y está en un módulo puro** (`lib/flow-access.ts`).
+   _Edita_ cada pestaña quien tiene su clave; _ve_ una pestaña quien la edita y,
+   además, dueño y admin aunque no la tengan (solo lectura: la configuración del
+   flujo es lo que explica por qué algo está trabado, la razón del cambio de A1).
+   _Entra_ quien ve alguna. **Un `?flujo=` que no puede ver cae a la pestaña que sí
+   puede ver** —vehículos antes que repuestos—: ni 404 ni pantalla vacía; `notFound()`
+   sólo si no ve ninguna. El rol sale de `getPerspective()` y las claves de
+   `getEffectivePermissions()` (ya intersectada con la perspectiva): **un cambio
+   chico de comportamiento en vehículos** —bajo una perspectiva simulada de
+   asesor, el dueño seguía viendo la pantalla en solo lectura porque el gate
+   usaba su rol real; ahora recibe el 404 que recibiría un asesor, como el resto
+   de la app—.
+5. **Roles en repuestos (§4.3): sólo por fase, sin exención, y la pantalla avisa
+   «nadie puede mover hasta acá».** `PartRoleRuleSection` reusa el
+   `RoleRuleEditor` de A7b —sin casilla de asesor, con los roles de sistema
+   (`includeSystemRoles`)— y no ofrece lista por transición ni «usar la regla de
+   la fase». **El aviso se calcula por persona, no por rol**: una fase restringida
+   a roles queda sin nadie cuando _ninguna persona activa que tiene
+   `parts.item.advance`_ tiene alguno de esos roles (`user_roles ⋈ role_permissions`,
+   de lectura abierta; las personas bloqueadas no cuentan). Por rol sería
+   incorrecto: una persona con «Encargado» (sin la clave) más «Asesor» (con ella)
+   sí puede mover. Se muestra siempre que la regla guardada deja la fase sin
+   nadie, y en el editor y en un diálogo de confirmación antes de guardar (se
+   puede guardar igual: es un aviso, la base no lo impide). Es informativo: lo
+   que de verdad decide es `change_part_item_state` (B3). Con `advanceHolders`
+   ausente no se inventa ningún aviso.
+6. **Cada historial se acota por `target_table`** (el pendiente que B2a dejó):
+   `getFlujosAudit(flujo)` filtra por `FLUJOS_AUDIT_TABLES[flujo]` —vehículos:
+   `vehicle_states`, `vehicle_state_transitions`, `vehicle_state_requirements`,
+   `document_types`; repuestos: sus tres—. Lo comprueba el e2e: tras armar las
+   fases, el historial de vehículos no menciona ninguna.
+7. **«Qué pide para entrar» en repuestos ofrece sólo documento** mientras
+   `PART_FLOW_FIELDS` esté vacío (sin selector Documento/Dato), no ofrece
+   «Renombrar» el tipo —el catálogo de repuestos se edita en `/repuestos/catalogos`
+   con `parts.catalog.write`, otra clave—, y el botón «Catálogo de documentos» es un
+   enlace allí (sólo si la persona tiene `parts.project.read`; si no, no se muestra
+   en vez de llevar a un 404). Cuando no hay tipos activos que pedir, la sección lo
+   dice y apunta a Catálogos.
+8. **Acciones propias, con la misma firma** (`actions/part-state-actions.ts`):
+   las once RPC, gate `flows.parts.write`. `FlujosActions` tiene ahora opcionales
+   las que sólo existen en vehículos (`onSetTransitionRoles` y las del catálogo de
+   documentos); la pantalla las llama con un `missingAction` que dice por qué en
+   vez de callar. `setPartStateRoles` rechaza `allowedRoles` en vez de ignorarlo.
+9. **Enlaces**: `getPartsPermissions().canConfigureFlow` pasa de «admin/owner con
+   `logistics.state_config.write`» a `flows.parts.write`, y la sidebar de
+   `(repuestos)` suma «Flujo de fases» → `/configuracion/flujos?flujo=repuestos`,
+   visible sólo con esa clave (el primer ítem de la sidebar que apunta fuera de la
+   sección; no se enciende nunca).
+10. **Lo único visible en la pestaña de vehículos**: el diálogo de borrar una fase
+    decía «transiciónes» (error de plural de siempre) y «requisitos de documento»
+    aunque hubiera de dato; ahora dice «Con ella se van 2 transiciones y 1
+    requisito.» (`stateCascade`, puro, con tests). Ningún test de la pestaña de
+    vehículos se tocó.
+
+### Verificación
+
+`supabase db reset` limpio con la CLI instalada (2.109.1) desde el árbol
+principal; `pnpm gen:sql-snapshot` regenerado; `pnpm typecheck`, `pnpm run lint`
+(0 errores / 0 warnings) y `pnpm build` en verde; `pnpm test` verde (2456 tests, el
+único skip es el de regenerar el golden de plantillas). Los 12 tests de e2e pasan
+(Playwright contra el stack local): los tres nuevos de `e2e/repuestos-flujo.spec.ts`
+—las doce fases con sus veinte transiciones armadas desde la UI, un rol aditivo con
+sólo `flows.parts.write`, y borrar una fase viendo «3 transiciones» antes de
+confirmar— más los de A6, A7b y B1, sin cambios. `bash scripts/rbac-smoke.sh
+--check` con `FAIL=0 · ROLE_GATE MISMATCH=0` y `baseline.csv` /
+`baseline-policies.sql` **idénticos** (el paso no cambia políticas ni catálogo: sólo
+FK y el cuerpo de una función); `pnpm verify:leaks`: `111 OK · 0 FAIL`.
+
+**Una nota de proceso**: una corrida de `rbac-smoke` sobre una base con residuo
+(los e2e y una fase `fase repuestos` que no creó ningún spec) dio diferencias en
+las líneas `residue` y `rls_sweep` de la baseline —conteos de `audit_logs`,
+`part_states` y `vehicle_state_transitions`, no de políticas—. No es una
+regresión: tras `supabase db reset` el `--check` da cero diferencias. Por eso
+`rbac-smoke --check` se corre sobre una base recién reseteada.

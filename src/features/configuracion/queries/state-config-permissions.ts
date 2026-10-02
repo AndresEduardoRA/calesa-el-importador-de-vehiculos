@@ -74,3 +74,17 @@ export async function denyUnlessCanWriteCatalog(): Promise<string | null> {
     ? null
     : 'No tenés permiso para editar el catálogo de documentos.'
 }
+
+/**
+ * El candado de afuera de las actions del flujo de REPUESTOS: la clave
+ * `flows.parts.write`, que es la que exigen las once RPC `*_part_state*` y las
+ * políticas de `part_states` y compañía (B2a). Misma razón y misma forma que
+ * `denyUnlessCanConfigStates`; no reutiliza `logistics.state_config.write`
+ * porque son claves distintas y un rol aditivo puede tener una sola.
+ */
+export async function denyUnlessCanConfigPartStates(): Promise<string | null> {
+  const can = await getEffectivePermissions()
+  return can.has('flows.parts.write')
+    ? null
+    : 'No tenés permiso para configurar el flujo de repuestos.'
+}

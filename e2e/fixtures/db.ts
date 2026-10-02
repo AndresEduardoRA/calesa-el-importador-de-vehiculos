@@ -289,3 +289,98 @@ export function partsCatalogNames(table: 'part_conditions'): string[] {
   const out = psql(`select name from ${table} order by name`)
   return out ? out.split('\n') : []
 }
+
+// ── B2b: el flujo de repuestos ───────────────────────────────────────────────
+
+export interface PartsFlowRoleFixture {
+  roleId: string
+  roleName: string
+  advisorEmail: string
+}
+
+/**
+ * Un rol aditivo —no de sistema— que contiene SOLO `flows.parts.write`,
+ * asignado a `asesor2`. Es el actor de la verificación de B2b: entra a
+ * `/configuracion/flujos` por la clave, no por el rol base. Las claves se ponen
+ * con la RPC real (`rbac_set_role_permissions`, como el dueño: gate y
+ * dominancia incluidos), igual que `createPartsReadRoleFixture`.
+ */
+export function createPartsFlowRoleFixture(): PartsFlowRoleFixture {
+  const ts = Date.now()
+  const advisorEmail = 'asesor2@importadora.bo'
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const advisorId = psql(
+    `select id from profiles where email = '${advisorEmail}'`,
+  )
+
+  const roleName = `E2E B2b flujos ${ts}`
+  const roleId = psql(`
+    insert into roles (key, name, is_system, sort_order)
+    values ('e2e_b2b_${ts}', '${roleName}', false, 952)
+    returning id
+  `)
+  psql(`
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${ownerId}', 'role', 'authenticated')::text, false);
+    set role authenticated;
+    select public.rbac_set_role_permissions(
+      '${roleId}'::uuid, array['flows.parts.write']::text[]);
+    reset role;
+  `)
+  psql(`
+    insert into user_roles (user_id, role_id, is_primary)
+    values ('${advisorId}', '${roleId}', false)
+  `)
+
+  return { roleId, roleName, advisorEmail }
+}
+
+/** Las concesiones de fase primero (la FK del rol es RESTRICT), después la
+ *  asignación y el rol; sus claves caen con él (CASCADE). */
+export function cleanupPartsFlowRoleFixture(
+  fixture: PartsFlowRoleFixture,
+): void {
+  psql(
+    `delete from part_state_allowed_roles where role_id = '${fixture.roleId}'`,
+  )
+  psql(`delete from user_roles where role_id = '${fixture.roleId}'`)
+  psql(`delete from roles where id = '${fixture.roleId}'`)
+}
+
+/**
+ * Las fases de repuestos que un spec de B2b creó por la UI. Borrar la fase se
+ * lleva sus transiciones y requisitos (`delete_part_state` cascadea desde
+ * 20261002150000), así que alcanza con borrar por nombre.
+ */
+export function cleanupPartStatesByName(names: readonly string[]): void {
+  const list = names.map((n) => `'${n.replace(/'/g, "''")}'`).join(', ')
+  psql(`delete from part_states where name in (${list})`)
+}
+
+export function partStateNames(): string[] {
+  const out = psql(`select name from part_states order by sort_order, name`)
+  return out ? out.split('\n') : []
+}
+
+export function partTransitionCount(): number {
+  return Number(psql(`select count(*) from part_state_transitions`))
+}
+
+/** Fases y transiciones de vehículos que NO deben moverse por tocar repuestos. */
+export function vehicleFlowCounts(): { states: number; transitions: number } {
+  return {
+    states: Number(psql(`select count(*) from vehicle_states`)),
+    transitions: Number(psql(`select count(*) from vehicle_state_transitions`)),
+  }
+}
+
+/** `[action, target_table]` de lo que el flujo de repuestos dejó en la bitácora. */
+export function partFlowAuditCount(action: string): number {
+  return Number(
+    psql(
+      `select count(*) from audit_logs where action = '${action}' and target_table like 'part\\_state%'`,
+    ),
+  )
+}

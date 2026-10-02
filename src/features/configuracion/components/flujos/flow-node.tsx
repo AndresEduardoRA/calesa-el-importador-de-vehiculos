@@ -1,11 +1,15 @@
 'use client'
 
-import { Car, CircleAlert, Lock, Minus } from 'lucide-react'
+import { Car, CircleAlert, Lock, Minus, Package } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { FlowStateVM } from '@/features/configuracion/lib/flow-model'
+import {
+  FLOW_CAPABILITIES,
+  type FlowKind,
+  type FlowStateVM,
+} from '@/features/configuracion/lib/flow-model'
 
 /**
- * Un nodo de «El camino». Muestra orden, nombre, cuántos vehículos están
+ * Un nodo de «El camino». Muestra orden, nombre, cuántos ítems están
  * parados ahí y qué documentos pide, con la lista desplegada debajo — el
  * prototipo la quiere visible sin un clic de por medio.
  *
@@ -13,6 +17,7 @@ import type { FlowStateVM } from '@/features/configuracion/lib/flow-model'
  * único indicador, siempre va con el nombre al lado.
  */
 export function FlowNode({
+  kind = 'vehicles',
   vm,
   selected,
   showRequirements,
@@ -20,6 +25,7 @@ export function FlowNode({
   railRight,
   onSelect,
 }: {
+  kind?: FlowKind
   vm: FlowStateVM
   selected: boolean
   showRequirements: boolean
@@ -28,6 +34,8 @@ export function FlowNode({
   onSelect: () => void
 }) {
   const { state, vehicles, requirements, blockingCount } = vm
+  const caps = FLOW_CAPABILITIES[kind]
+  const CountIcon = kind === 'parts' ? Package : Car
 
   return (
     <div className="relative min-w-0">
@@ -78,7 +86,7 @@ export function FlowNode({
               inicio
             </span>
           )}
-          {!state.is_logistics_phase && (
+          {caps.logisticsPhase && !state.is_logistics_phase && (
             <span
               className="flex-none rounded-lg bg-(--color-surface-3) px-1.5 py-px text-[9.5px] font-semibold text-(--color-ink-soft)"
               title="No es fase de logística: no aparece en el tablero ni en Medición"
@@ -110,7 +118,7 @@ export function FlowNode({
                   : 'text-(--color-ink-soft)',
             )}
           >
-            <Car size={10} />
+            <CountIcon size={10} aria-label={caps.noun.many} />
             {vehicles}
           </span>
           <span className="flex-1" />

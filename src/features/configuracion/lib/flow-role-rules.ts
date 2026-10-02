@@ -45,6 +45,14 @@ export interface FlowRoleGrants {
   byState: Record<string, string[]>
   /** `transition_id` → ids de rol concedidos en la transición. */
   byTransition: Record<string, string[]>
+  /**
+   * Sólo en repuestos (§4.3): una entrada por persona activa que TIENE la clave
+   * `parts.item.advance`, con los ids de todos sus roles. Es lo que permite
+   * decir «nadie puede mover hasta acá» cuando una fase queda restringida a
+   * roles que ninguna de esas personas tiene. Ausente en vehículos, donde dueño
+   * y admin pueden siempre y la pregunta no tiene sentido.
+   */
+  advanceHolders?: readonly (readonly string[])[]
 }
 
 export const NO_FLOW_ROLE_GRANTS: FlowRoleGrants = {
@@ -356,6 +364,8 @@ function quoted(names: readonly string[]): string {
  */
 export function describeRuleAudit(row: {
   action: string
+  /** `part_states` = el flujo de repuestos; cualquier otro valor, vehículos. */
+  target_table?: string | null
   old_data: Record<string, unknown> | null
   new_data: Record<string, unknown> | null
 }): string[] {
@@ -373,9 +383,13 @@ export function describeRuleAudit(row: {
   }
 
   const subject = typeof n.name === 'string' ? n.name : null
+  const thing =
+    row.target_table === 'part_states' ? 'un repuesto' : 'un vehículo'
   const where = isTransition
-    ? `mover un vehículo de «${subject ?? '?'}»`
-    : `mover un vehículo hasta «${subject ?? '?'}» (por la regla de la fase)`
+    ? `mover ${thing} de «${subject ?? '?'}»`
+    : row.target_table === 'part_states'
+      ? `mover ${thing} hasta «${subject ?? '?'}»`
+      : `mover ${thing} hasta «${subject ?? '?'}» (por la regla de la fase)`
   const out: string[] = []
 
   if (isTransition) {

@@ -1,7 +1,6 @@
 import 'server-only'
 
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
-import { getPerspective } from '@/lib/layout/perspective'
 import type { PartsPermissions } from '../types'
 
 /**
@@ -12,21 +11,16 @@ import type { PartsPermissions } from '../types'
  * `has('parts.project.read')` directo y hace `notFound()`. Esto es lo que
  * deciden los botones de adentro.
  *
- * `canConfigureFlow` es el puente hasta B2. `/configuracion/flujos` todavía
- * deja entrar sólo a admin/owner por rol (su `page.tsx`), así que ofrecer el
- * enlace a quien tiene la clave pero no el rol llevaría a un 404. B2 cambia
- * ese gate a `flows.parts.write` y esta línea a la misma clave.
+ * `canConfigureFlow` es la clave `flows.parts.write`, la misma que gatea la
+ * pestaña Repuestos de `/configuracion/flujos` (B2b): quien la tiene entra
+ * ahí aunque su rol base no sea admin/owner, así que el enlace no lleva a un
+ * 404. (Hasta B2a era un puente que replicaba el gate por rol de esa página.)
  */
 export async function getPartsPermissions(): Promise<PartsPermissions> {
-  const [can, { role }] = await Promise.all([
-    getEffectivePermissions(),
-    getPerspective(),
-  ])
+  const can = await getEffectivePermissions()
   return {
     canWriteCatalog: can.has('parts.catalog.write'),
-    canConfigureFlow:
-      (role === 'admin' || role === 'owner') &&
-      can.has('logistics.state_config.write'),
+    canConfigureFlow: can.has('flows.parts.write'),
   }
 }
 

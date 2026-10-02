@@ -15,10 +15,11 @@
  * el mismo SQLSTATE en cada par.
  *
  * `divergences` son los pares donde las dos DEBEN diferir, nombrados y con las
- * dos salidas a la vista — para que ninguna diferencia sea accidental:
+ * dos salidas a la vista — para que ninguna diferencia sea accidental. Borrar
+ * una fase con transiciones o requisitos YA NO es una de ellas (B2b,
+ * 20261002150000: repuestos cascadea como vehículos); es un gemelo más y su
+ * resultado —qué queda, qué dice la auditoría— está en `cascade`:
  *
- *   deleteWithTransitions   vehículos cascadea transiciones y requisitos;
- *                           repuestos las cuenta y rechaza (23514, legible).
  *   systemRoleAsGrant       vehículos sólo admite roles no-sistema (trigger);
  *                           repuestos admite cualquier rol (§4.3).
  *   allowedRolesInPatch     vehículos edita el enum allowed_roles de la fase;
@@ -27,8 +28,9 @@
  *                           catálogo; el de repuestos nace vacío (23514).
  *
  * `partsOnly` mide lo que no tiene gemelo: el borrado con un solo tipo de
- * dependencia, las FK RESTRICT frente a un DELETE crudo, las escrituras
- * directas por la API, la auditoría de cada verbo, y el guardián de la clave.
+ * dependencia, las escrituras directas por la API, la auditoría de cada verbo, y
+ * el guardián de la clave. `vehiclesOnly` es lo que no tiene gemelo TODAVÍA: una
+ * fase con ítems (B3 crea part_items y lo convierte en un par).
  *
  * FIXTURES (como `postgres`, para que no dependan de las RPC bajo prueba): por
  * flujo, una fase inicial, dos fases A y B con la transición A → B, una fase
@@ -40,6 +42,16 @@
 
 import type { ProbeOutcome } from './vehicle-transition-roles-probe'
 
+export interface CascadeOutcome {
+  deleteOutcome: ProbeOutcome
+  stateLeft: number
+  transitionsLeft: number
+  requirementsLeft: number
+  grantsLeft: number
+  auditTransitionsRemoved: number
+  auditRequirementsRemoved: number
+}
+
 export interface TwinOutcome {
   vehicles: ProbeOutcome
   parts: ProbeOutcome
@@ -50,6 +62,20 @@ export interface PartFlowConfigProbeSnapshot {
   twins: Record<string, TwinOutcome>
   /** Los casos donde difieren A PROPÓSITO (ver la cabecera). */
   divergences: Record<string, TwinOutcome>
+  /**
+   * Borrar una fase con dos transiciones, un requisito y un rol concedido, de
+   * verdad (los efectos quedan hasta el ROLLBACK de la sonda): qué sobrevive y
+   * qué dejó la auditoría. Las dos salidas, lado a lado.
+   */
+  cascade: {
+    vehicles: CascadeOutcome
+    parts: CascadeOutcome & { auditExtraRoles: string[] }
+  }
+  /** Lo que todavía no tiene gemelo en repuestos. */
+  vehiclesOnly: {
+    /** Un vehículo parado en la fase. En repuestos no hay ítems hasta B3. */
+    deleteStateInUse: ProbeOutcome
+  }
   partsOnly: {
     /** Filas de `_part_state_requirement_fields()`: nace vacío. */
     catalogRows: number
@@ -57,8 +83,6 @@ export interface PartFlowConfigProbeSnapshot {
     duplicateIgnoresCaseAndSpaces: ProbeOutcome
     deleteOnlyTransitions: ProbeOutcome
     deleteOnlyRequirements: ProbeOutcome
-    /** El DELETE crudo de una fase con transiciones: lo frena la FK. */
-    deleteStateRawFk: ProbeOutcome
     /** Borrar un tipo de documento que un requisito usa: B1 lo cuenta solo. */
     deleteDocTypeInUse: ProbeOutcome
     deleteDocTypeRawFk: ProbeOutcome
@@ -71,7 +95,6 @@ export interface PartFlowConfigProbeSnapshot {
     ownerInsertDocumentRequirement: ProbeOutcome
     ownerInsertFieldRequirement: ProbeOutcome
     ownerInsertBadMimeRequirement: ProbeOutcome
-    ownerDeleteStateRaw: ProbeOutcome
     /** `[action, target_table]` de cada fila de audit_logs, en orden. */
     auditSequence: [string, string][]
     /** `old_data.extra_roles` del `state_deleted`: los roles que se fueron. */
@@ -191,6 +214,7 @@ declare
   v_vs_b       uuid;
   v_vs_free    uuid;
   v_vs_used    uuid;
+  v_vs_casc    uuid;
   v_vt         uuid;
   v_vdt        uuid;
   v_vdt2       uuid;
@@ -203,6 +227,7 @@ declare
   v_ps_used    uuid;
   v_ps_req     uuid;
   v_ps_tr      uuid;
+  v_ps_casc    uuid;
   v_ps_audit   uuid;
   v_pt         uuid;
   v_pt_audit   uuid;
@@ -218,6 +243,9 @@ declare
   v_guard      jsonb;
   v_audit      jsonb;
   v_extra      jsonb;
+  v_casc_v     jsonb;
+  v_casc_p     jsonb;
+  v_vo         jsonb := '{}'::jsonb;
   v_po         jsonb := '{}'::jsonb;
   v_res        jsonb;
 begin
@@ -264,6 +292,18 @@ begin
   insert into public.document_types (name, created_by) values ('Sonda B2a V doc 2', v_owner) returning id into v_vdt2;
   insert into public.vehicle_state_requirements (state_id, kind, document_type_id, is_blocking, created_by)
   values (v_vs_a, 'document', v_vdt, false, v_owner) returning id into v_vr;
+  -- La fase de la cascada: una transición de salida, una de entrada, un
+  -- requisito y un rol concedido (en los dos flujos, fixtures gemelos).
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order)
+  values ('Sonda B2a V cascada', '{owner,admin}', v_owner, 9987) returning id into v_vs_casc;
+  insert into public.vehicle_state_transitions (from_state_id, to_state_id, allowed_roles, created_by)
+  values (v_vs_casc, v_vs_b, null, v_owner);
+  insert into public.vehicle_state_transitions (from_state_id, to_state_id, allowed_roles, created_by)
+  values (v_vs_b, v_vs_casc, null, v_owner);
+  insert into public.vehicle_state_requirements (state_id, kind, document_type_id, is_blocking, created_by)
+  values (v_vs_casc, 'document', v_vdt2, false, v_owner);
+  insert into public.vehicle_state_allowed_roles (state_id, role_id, created_by)
+  values (v_vs_casc, v_r_ok, v_owner);
 
   -- ── Fixture: repuestos ───────────────────────────────────────────────
   insert into public.part_states (name, created_by, sort_order, is_initial)
@@ -292,6 +332,16 @@ begin
   values (v_ps_a, 'document', v_pdt, false, v_owner) returning id into v_pr;
   insert into public.part_state_requirements (state_id, kind, document_type_id, is_blocking, created_by)
   values (v_ps_req, 'document', v_pdt2, false, v_owner);
+  insert into public.part_states (name, created_by, sort_order)
+  values ('Sonda B2a P cascada', v_owner, 9987) returning id into v_ps_casc;
+  insert into public.part_state_transitions (from_state_id, to_state_id, created_by)
+  values (v_ps_casc, v_ps_b, v_owner);
+  insert into public.part_state_transitions (from_state_id, to_state_id, created_by)
+  values (v_ps_b, v_ps_casc, v_owner);
+  insert into public.part_state_requirements (state_id, kind, document_type_id, is_blocking, created_by)
+  values (v_ps_casc, 'document', v_pdt2, false, v_owner);
+  insert into public.part_state_allowed_roles (state_id, role_id, created_by)
+  values (v_ps_casc, v_r_ok, v_owner);
 
   -- ══ GEMELOS: el mismo caso contra las dos RPC ════════════════════════
 
@@ -359,11 +409,16 @@ begin
   perform pg_temp.pair('deleteState/initial', v_owner,
     format('select public.delete_vehicle_state(%L::uuid)', v_vs_init),
     format('select public.delete_part_state(%L::uuid)', v_ps_init));
-  -- «En uso»: en vehículos, un vehículo parado en la fase; en repuestos todavía
-  -- no hay ítems (B3), así que es una fase con una transición de entrada.
-  perform pg_temp.pair('deleteState/inUse', v_owner,
-    format('select public.delete_vehicle_state(%L::uuid)', v_vs_used),
-    format('select public.delete_part_state(%L::uuid)', v_ps_used));
+  -- Con transiciones (dos) y un requisito: las dos cascadean (B2b). Antes de
+  -- 20261002150000 repuestos rechazaba acá con 23514 y era una divergencia.
+  perform pg_temp.pair('deleteState/withConfig', v_owner,
+    format('select public.delete_vehicle_state(%L::uuid)', v_vs_a),
+    format('select public.delete_part_state(%L::uuid)', v_ps_a));
+  -- El mismo borrado por la API (DELETE crudo, con la RLS de la clave): las FK
+  -- cascadean igual en los dos flujos.
+  perform pg_temp.pair('deleteState/rawWithConfig', v_owner,
+    format('delete from public.vehicle_states where id = %L::uuid', v_vs_a),
+    format('delete from public.part_states where id = %L::uuid', v_ps_a));
   perform pg_temp.pair('deleteState/noPermission', v_advisor,
     format('select public.delete_vehicle_state(%L::uuid)', v_vs_free),
     format('select public.delete_part_state(%L::uuid)', v_ps_free));
@@ -489,9 +544,6 @@ begin
     format('select public.set_part_state_allowed_roles(%L::uuid, array[%L::uuid])', v_ps_a, v_r_ok));
 
   -- ══ DIVERGENCIAS: donde difieren A PROPÓSITO ═════════════════════════
-  perform pg_temp.pair('div/deleteWithTransitions', v_owner,
-    format('select public.delete_vehicle_state(%L::uuid)', v_vs_a),
-    format('select public.delete_part_state(%L::uuid)', v_ps_a));
   perform pg_temp.pair('div/systemRoleAsGrant', v_owner,
     format('select public.set_vehicle_state_allowed_roles(%L::uuid, array[%L::uuid])', v_vs_a, v_sys_adv),
     format('select public.set_part_state_allowed_roles(%L::uuid, array[%L::uuid])', v_ps_a, v_sys_adv));
@@ -517,8 +569,6 @@ begin
       'select public.delete_part_state(%L::uuid)', v_ps_tr), false),
     'deleteOnlyRequirements', pg_temp.as_user(v_owner, format(
       'select public.delete_part_state(%L::uuid)', v_ps_req), false),
-    'deleteStateRawFk', pg_temp.as_postgres(format(
-      'delete from public.part_states where id = %L::uuid', v_ps_a)),
     'deleteDocTypeInUse', pg_temp.as_user(v_owner, format(
       'select public.delete_parts_catalog_entry(%L, %L::uuid)', 'document_types', v_pdt), false),
     'deleteDocTypeRawFk', pg_temp.as_postgres(format(
@@ -537,9 +587,48 @@ begin
     'ownerInsertFieldRequirement', pg_temp.as_user(v_owner, format(
       'insert into public.part_state_requirements (state_id, kind, field_key) values (%L::uuid, ''field'', ''transport.carrier'')', v_ps_b), false),
     'ownerInsertBadMimeRequirement', pg_temp.as_user(v_owner, format(
-      'insert into public.part_state_requirements (state_id, kind, document_type_id, allowed_mime_types) values (%L::uuid, ''document'', %L::uuid, array[''text/plain''])', v_ps_b, v_pdt2), false),
-    'ownerDeleteStateRaw', pg_temp.as_user(v_owner, format(
-      'delete from public.part_states where id = %L::uuid', v_ps_a), false));
+      'insert into public.part_state_requirements (state_id, kind, document_type_id, allowed_mime_types) values (%L::uuid, ''document'', %L::uuid, array[''text/plain''])', v_ps_b, v_pdt2), false));
+
+  -- ── La cascada, de verdad ────────────────────────────────────────────
+  -- Borra la fase de la cascada en cada flujo (los efectos quedan hasta el
+  -- ROLLBACK de la sonda) y mide qué sobrevive y qué dejó la auditoría.
+  v_vo := v_vo || jsonb_build_object('deleteStateInUse', pg_temp.as_user(v_owner, format(
+    'select public.delete_vehicle_state(%L::uuid)', v_vs_used), false));
+  select coalesce(max(id), 0) into v_mark from public.audit_logs;
+  v_res := pg_temp.as_user(v_owner, format(
+    'select public.delete_vehicle_state(%L::uuid)', v_vs_casc), true);
+  v_casc_v := jsonb_build_object(
+    'deleteOutcome', v_res,
+    'stateLeft', (select count(*) from public.vehicle_states where id = v_vs_casc),
+    'transitionsLeft', (select count(*) from public.vehicle_state_transitions
+                         where from_state_id = v_vs_casc or to_state_id = v_vs_casc),
+    'requirementsLeft', (select count(*) from public.vehicle_state_requirements where state_id = v_vs_casc),
+    'grantsLeft', (select count(*) from public.vehicle_state_allowed_roles where state_id = v_vs_casc),
+    'auditTransitionsRemoved', (select (a.old_data ->> 'transitions_removed')::int
+                                  from public.audit_logs a
+                                 where a.id > v_mark and a.action = 'state_deleted' and a.target_id = v_vs_casc),
+    'auditRequirementsRemoved', (select (a.old_data ->> 'requirements_removed')::int
+                                   from public.audit_logs a
+                                  where a.id > v_mark and a.action = 'state_deleted' and a.target_id = v_vs_casc));
+  select coalesce(max(id), 0) into v_mark from public.audit_logs;
+  v_res := pg_temp.as_user(v_owner, format(
+    'select public.delete_part_state(%L::uuid)', v_ps_casc), true);
+  v_casc_p := jsonb_build_object(
+    'deleteOutcome', v_res,
+    'stateLeft', (select count(*) from public.part_states where id = v_ps_casc),
+    'transitionsLeft', (select count(*) from public.part_state_transitions
+                         where from_state_id = v_ps_casc or to_state_id = v_ps_casc),
+    'requirementsLeft', (select count(*) from public.part_state_requirements where state_id = v_ps_casc),
+    'grantsLeft', (select count(*) from public.part_state_allowed_roles where state_id = v_ps_casc),
+    'auditTransitionsRemoved', (select (a.old_data ->> 'transitions_removed')::int
+                                  from public.audit_logs a
+                                 where a.id > v_mark and a.action = 'state_deleted' and a.target_id = v_ps_casc),
+    'auditRequirementsRemoved', (select (a.old_data ->> 'requirements_removed')::int
+                                   from public.audit_logs a
+                                  where a.id > v_mark and a.action = 'state_deleted' and a.target_id = v_ps_casc),
+    'auditExtraRoles', (select coalesce(a.old_data -> 'extra_roles', '[]'::jsonb)
+                          from public.audit_logs a
+                         where a.id > v_mark and a.action = 'state_deleted' and a.target_id = v_ps_casc));
 
   -- ── Borrar un rol concedido en una fase de repuestos ─────────────────
   perform pg_temp.must(v_owner, format(
@@ -635,6 +724,8 @@ begin
                 from _pares where key not like 'div/%'),
     'divergences', (select coalesce(jsonb_object_agg(substr(key, 5), jsonb_build_object('vehicles', vehicles, 'parts', parts)), '{}'::jsonb)
                 from _pares where key like 'div/%'),
+    'cascade', jsonb_build_object('vehicles', v_casc_v, 'parts', v_casc_p),
+    'vehiclesOnly', v_vo,
     'partsOnly', v_po));
 end
 $sonda$;

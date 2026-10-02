@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import type { FlowKind } from '@/features/configuracion/lib/flow-model'
 import type { AuditLog, LogAction } from '@/types/database'
 
 /**
@@ -29,12 +30,32 @@ export const FLUJOS_ACTIONS = [
   'document_type_deleted',
 ] as const satisfies readonly LogAction[]
 
+/**
+ * Las tablas que cada flujo audita, por `audit_logs.target_table`. **Las RPC de
+ * repuestos reutilizan los verbos de las de vehículos** (`state_created`,
+ * `transition_deleted`…) y se distinguen sólo por esta columna (B2a,
+ * docs/DECISIONES.md): sin acotar por ella, el historial de vehículos mostraría
+ * las fases de repuestos y al revés. `document_types` es el catálogo de tipos de
+ * documento de vehículos; el de repuestos audita con `parts_catalog_*`, que no
+ * está en `FLUJOS_ACTIONS`.
+ */
+export const FLUJOS_AUDIT_TABLES = {
+  vehicles: [
+    'vehicle_states',
+    'vehicle_state_transitions',
+    'vehicle_state_requirements',
+    'document_types',
+  ],
+  parts: ['part_states', 'part_state_transitions', 'part_state_requirements'],
+} as const satisfies Record<FlowKind, readonly string[]>
+
 export type FlujosAuditRow = AuditLog & {
   actor: { full_name: string } | null
 }
 
 /**
- * Historial de cambios de configuración del flujo (§B.9, tercera vista).
+ * Historial de cambios de configuración del flujo (§B.9, tercera vista), de UN
+ * flujo: `flow` acota por `target_table` (ver `FLUJOS_AUDIT_TABLES`).
  *
  * **No relee la fila para "traducirla"**: el jsonb de cada acción ya trae los
  * nombres además de los uuids —lo hacen a propósito las RPC de G1 y G2— así
@@ -47,13 +68,17 @@ export type FlujosAuditRow = AuditLog & {
  * owner (y a admin salvo filas de un owner), así que acá no hay gate propio:
  * un admin ve el historial que le corresponde y nada más.
  */
-export async function getFlujosAudit(limit = 40): Promise<FlujosAuditRow[]> {
+export async function getFlujosAudit(
+  flow: FlowKind = 'vehicles',
+  limit = 40,
+): Promise<FlujosAuditRow[]> {
   const supabase = await createClient()
 
   const { data } = await supabase
     .from('audit_logs')
     .select('*, actor:profiles!actor_id(full_name)')
     .in('action', FLUJOS_ACTIONS)
+    .in('target_table', [...FLUJOS_AUDIT_TABLES[flow]])
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .limit(limit)

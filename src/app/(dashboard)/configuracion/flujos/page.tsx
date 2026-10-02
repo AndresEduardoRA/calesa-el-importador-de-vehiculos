@@ -1,8 +1,11 @@
 import { notFound } from 'next/navigation'
 import { getCurrentProfile } from '@/features/auth/lib/auth'
+import { getEffectivePermissions } from '@/features/auth/lib/permissions'
+import { getPerspective } from '@/lib/layout/perspective'
 import { BackLink } from '@/components/ui/back-link'
 import { PageHeader } from '@/components/ui/ui'
 import { FlujosScreen } from '@/features/configuracion/components/flujos'
+import { FlowTabs } from '@/features/configuracion/components/flujos/flow-tabs'
 import {
   createState,
   updateState,
@@ -14,6 +17,19 @@ import {
   setTransitionRoles,
 } from '@/features/configuracion/actions/vehicle-state-actions'
 import {
+  addPartRequirement,
+  addPartTransition,
+  createPartState,
+  deletePartState,
+  removePartRequirement,
+  removePartTransition,
+  reorderPartStates,
+  setPartRequirementBlocking,
+  setPartRequirementShape,
+  setPartStateRoles,
+  updatePartState,
+} from '@/features/configuracion/actions/part-state-actions'
+import {
   addRequirement,
   createDocumentType,
   deleteDocumentType,
@@ -24,39 +40,81 @@ import {
   setRequirementShape,
   swapDocumentTypeOrder,
 } from '@/features/configuracion/actions/state-requirement-actions'
+import {
+  flowFromQuery,
+  FLOW_CAPABILITIES,
+  type FlowKind,
+} from '@/features/configuracion/lib/flow-model'
+import {
+  flowTabAccess,
+  resolveFlowTab,
+} from '@/features/configuracion/lib/flow-access'
 import { getFlujosData } from '@/features/configuracion/queries/flujos'
 import { getFlujosAudit } from '@/features/configuracion/queries/flujos-audit'
+import { getPartFlowData } from '@/features/configuracion/queries/flujos-repuestos'
 import { getStateConfigPermissions } from '@/features/configuracion/queries/state-config-permissions'
 import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-showcase'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * El gate ya no es `requireRole('owner')`.
+ * Dos flujos, una pantalla (docs/repuestos-y-flujos.md §1.1): `?flujo=vehiculos`
+ * (el de siempre) o `?flujo=repuestos` (B2b).
  *
- * Aquel comparaba el rol a mano —lo que la regla del proyecto prohíbe desde la
- * Fase 3 del RBAC— y hacía `redirect('/dashboard')`, así que un admin que
- * entraba a esta URL **rebotaba al panel sin ninguna explicación**, que es el
- * peor de los tres finales posibles. Ahora entra y ve la pantalla en solo
- * lectura: la configuración de fases es lo que explica por qué un vehículo
- * está trabado, y eso el admin lo necesita.
+ * **El gate es por clave** (§5.3), no sólo por rol: `flowTabAccess` decide quién
+ * ve y quién edita cada pestaña —`logistics.state_config.write` la de vehículos,
+ * `flows.parts.write` la de repuestos; dueño y admin ven las dos aunque no
+ * escriban—. Sin eso, un rol aditivo sobre asesor que sólo tiene
+ * `flows.parts.write` nunca llegaría a su pantalla.
  *
- * Quien no tiene ni acceso a la sección sigue sin ver nada, pero con
- * `notFound()` en vez de un rebote silencioso.
+ * **Un `?flujo=` que la persona no puede ver cae a la pestaña que sí puede**
+ * (`resolveFlowTab`): ni 404 ni una pantalla vacía. Sólo `notFound()` si no ve
+ * ninguna. La perspectiva simulada se respeta: el rol sale de
+ * `getPerspective()` y las claves de `getEffectivePermissions()`, que ya viene
+ * intersectada con ella.
  */
-export default async function FlujosPage() {
+export default async function FlujosPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ flujo?: string | string[] }>
+}) {
   const profile = await getCurrentProfile()
   if (!profile || profile.is_blocked) {
     notFound()
   }
-  if (profile.role !== 'admin' && profile.role !== 'owner') {
+
+  const [{ role }, can, sp] = await Promise.all([
+    getPerspective(),
+    getEffectivePermissions(),
+    searchParams,
+  ])
+  const access = flowTabAccess({ role, has: (key) => can.has(key) })
+  const kind = resolveFlowTab(flowFromQuery(sp.flujo), access)
+  if (!kind) {
     notFound()
   }
 
+  const tabs = access.filter((a) => a.canView).map((a) => a.kind)
+  const canWrite = access.find((a) => a.kind === kind)?.canWrite ?? false
+
+  return (
+    <div className="section space-y-6">
+      <BackLink href="/configuracion" label="Configuración" />
+
+      {kind === 'parts' ? (
+        <PartsFlow tabs={tabs} canWrite={canWrite} />
+      ) : (
+        <VehiclesFlow tabs={tabs} />
+      )}
+    </div>
+  )
+}
+
+async function VehiclesFlow({ tabs }: { tabs: FlowKind[] }) {
   const [data, audit, { canConfigStates, canWriteCatalog }, showcase] =
     await Promise.all([
       getFlujosData(),
-      getFlujosAudit(),
+      getFlujosAudit('vehicles'),
       getStateConfigPermissions(),
       getWebShowcaseSwitches(),
     ])
@@ -64,9 +122,7 @@ export default async function FlujosPage() {
   const inChain = data.states.filter((s) => s.is_active && !s.is_final).length
 
   return (
-    <div className="section space-y-6">
-      <BackLink href="/configuracion" label="Configuración" />
-
+    <>
       <PageHeader
         title="El camino del vehículo"
         subtitle={`De la subasta al patio, en ${inChain} fases. Cada cambio de acá afecta a los ${data.states.reduce(
@@ -78,7 +134,11 @@ export default async function FlujosPage() {
         )} vehículos que están en la cadena ahora mismo.`}
       />
 
+      <FlowTabs tabs={tabs} active="vehicles" />
+
       <FlujosScreen
+        key="vehicles"
+        kind="vehicles"
         data={data}
         audit={audit}
         canWrite={canConfigStates}
@@ -104,6 +164,62 @@ export default async function FlujosPage() {
           onDeleteDocumentType: deleteDocumentType,
         }}
       />
-    </div>
+    </>
+  )
+}
+
+async function PartsFlow({
+  tabs,
+  canWrite,
+}: {
+  tabs: FlowKind[]
+  canWrite: boolean
+}) {
+  const [data, audit, can] = await Promise.all([
+    getPartFlowData(),
+    getFlujosAudit('parts'),
+    getEffectivePermissions(),
+  ])
+
+  const inChain = data.states.filter((s) => s.is_active && !s.is_final).length
+  const { noun } = FLOW_CAPABILITIES.parts
+
+  return (
+    <>
+      <PageHeader
+        title="El camino del repuesto"
+        subtitle={`De la compra a la entrega, en ${inChain} fases. Cada ${noun.one} recorre este camino por su cuenta, no el proyecto entero.`}
+      />
+
+      <FlowTabs tabs={tabs} active="parts" />
+
+      <FlujosScreen
+        key="parts"
+        kind="parts"
+        data={data}
+        audit={audit}
+        canWrite={canWrite}
+        // El catálogo de documentos de repuestos no se edita acá: vive en
+        // /repuestos/catalogos, con otra clave.
+        canWriteCatalog={false}
+        showUsa={false}
+        documentCatalogHref={
+          can.has('parts.project.read') ? '/repuestos/catalogos' : null
+        }
+        actions={{
+          onCreate: createPartState,
+          onUpdate: updatePartState,
+          onAddTransition: addPartTransition,
+          onRemoveTransition: removePartTransition,
+          onSetStateRoleRule: setPartStateRoles,
+          onDelete: deletePartState,
+          onReorder: reorderPartStates,
+          onAddRequirement: addPartRequirement,
+          onSetRequirementBlocking: setPartRequirementBlocking,
+          onSetRequirementShape: setPartRequirementShape,
+          onRemoveRequirement: removePartRequirement,
+        }}
+      />
+    </>
   )
 }

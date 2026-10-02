@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { Check, Lock, Minus, Pencil, SlidersHorizontal, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -9,9 +10,10 @@ import {
   mimeTypesForGroups,
   MIME_GROUPS,
 } from '@/features/configuracion/lib/document-mime-groups'
-import { FLOW_FIELDS } from '@/features/configuracion/lib/flow-fields'
 import {
+  FLOW_CAPABILITIES,
   requirementName,
+  type FlowKind,
   type FlowRequirement,
   type FlowStateVM,
 } from '@/features/configuracion/lib/flow-model'
@@ -21,8 +23,8 @@ import type {
 } from '@/features/configuracion/actions/state-requirement-actions'
 import type { DocumentType } from '@/types/database'
 
-const SHAPE_NOTICE =
-  'Cambiar esto no saca de la fase a los vehículos que ya están adentro: se evalúa sólo al entrar.'
+const shapeNotice = (noun: string) =>
+  `Cambiar esto no saca de la fase a los ${noun} que ya están adentro: se evalúa sólo al entrar.`
 
 /** Estado del subformulario de cantidad/formato, compartido por alta y edición. */
 interface ShapeDraft {
@@ -79,9 +81,11 @@ function shapeFromDraft(draft: ShapeDraft): RequirementShapeInput {
 /** Dos `<input type="number">` + checkboxes de formato apilados (390px, §7). */
 function ShapeFields({
   draft,
+  noun,
   onChange,
 }: {
   draft: ShapeDraft
+  noun: string
   onChange: (next: ShapeDraft) => void
 }) {
   return (
@@ -156,7 +160,7 @@ function ShapeFields({
       )}
 
       <p className="m-0 text-[10.5px] leading-snug text-(--color-ink-faint)">
-        {SHAPE_NOTICE}
+        {shapeNotice(noun)}
       </p>
     </div>
   )
@@ -174,6 +178,8 @@ function ShapeFields({
  * y vive en la ficha del vehículo. Conviven a propósito.
  */
 export function StateRequirementsSection({
+  kind: flowKind = 'vehicles',
+  catalogHref = null,
   vm,
   documentTypes,
   canWrite,
@@ -184,6 +190,14 @@ export function StateRequirementsSection({
   onRemove,
   onRenameDocumentType,
 }: {
+  /**
+   * El flujo. Decide qué datos se ofrecen (`requirementFields`: en repuestos
+   * nace vacío hasta B3, así que sólo se pide documento) y si «Renombrar» está
+   * (el catálogo de documentos de repuestos se edita en `/repuestos/catalogos`).
+   */
+  kind?: FlowKind
+  /** Dónde se cargan los tipos de documento cuando no es acá (repuestos). */
+  catalogHref?: string | null
   vm: FlowStateVM
   documentTypes: DocumentType[]
   canWrite: boolean
@@ -194,6 +208,8 @@ export function StateRequirementsSection({
   onRemove: (requirement: FlowRequirement) => void
   onRenameDocumentType: (documentTypeId: string, name: string) => void
 }) {
+  const caps = FLOW_CAPABILITIES[flowKind]
+  const fields = caps.requirementFields
   const [adding, setAdding] = useState(false)
   const [kind, setKind] = useState<'document' | 'field'>('document')
   const [documentTypeId, setDocumentTypeId] = useState('')
@@ -215,12 +231,13 @@ export function StateRequirementsSection({
   const usedFieldKeys = new Set(
     vm.requirements.filter((r) => r.kind === 'field').map((r) => r.fieldKey),
   )
-  const fieldCandidates = FLOW_FIELDS.filter(
-    (f) => !usedFieldKeys.has(f.fieldKey),
-  )
+  const fieldCandidates = fields.filter((f) => !usedFieldKeys.has(f.fieldKey))
 
   const hasCandidates =
     kind === 'document' ? docCandidates.length > 0 : fieldCandidates.length > 0
+  // Sin datos en el catálogo del flujo (repuestos hasta B3) no hay nada que
+  // elegir entre documento y dato: sólo se ofrece documento.
+  const offersFields = fields.length > 0
 
   function openAdding() {
     setKind('document')
@@ -274,22 +291,45 @@ export function StateRequirementsSection({
           )}
       </div>
 
+      {canWrite &&
+        !adding &&
+        docCandidates.length === 0 &&
+        fieldCandidates.length === 0 &&
+        caps.documentCatalog === 'page' && (
+          <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+            No hay tipos de documento activos para pedir en esta fase
+            {usedDocIds.size > 0 ? ' (ya pediste todos)' : ''}.
+            {catalogHref && (
+              <>
+                {' '}
+                Se cargan en{' '}
+                <Link href={catalogHref} className="underline">
+                  Catálogos de repuestos
+                </Link>
+                .
+              </>
+            )}
+          </p>
+        )}
+
       {adding && (
         <div className="mb-2.5 rounded-xl border border-(--color-line) bg-(--color-paper-soft) p-2.5">
-          <SegmentedControl
-            size="sm"
-            className="mb-2"
-            options={[
-              { value: 'document', label: 'Documento' },
-              { value: 'field', label: 'Dato' },
-            ]}
-            value={kind}
-            onChange={(v) => {
-              setKind(v as 'document' | 'field')
-              setFormError(null)
-            }}
-            ariaLabel="Tipo de requisito"
-          />
+          {offersFields && (
+            <SegmentedControl
+              size="sm"
+              className="mb-2"
+              options={[
+                { value: 'document', label: 'Documento' },
+                { value: 'field', label: 'Dato' },
+              ]}
+              value={kind}
+              onChange={(v) => {
+                setKind(v as 'document' | 'field')
+                setFormError(null)
+              }}
+              ariaLabel="Tipo de requisito"
+            />
+          )}
 
           {kind === 'document' ? (
             <>
@@ -311,7 +351,11 @@ export function StateRequirementsSection({
                       </option>
                     ))}
                   </select>
-                  <ShapeFields draft={shape} onChange={setShape} />
+                  <ShapeFields
+                    draft={shape}
+                    noun={caps.noun.many}
+                    onChange={setShape}
+                  />
                 </>
               )}
             </>
@@ -337,7 +381,7 @@ export function StateRequirementsSection({
           <p className="m-0 mb-2 text-[11px] leading-snug text-(--color-ink-faint)">
             Entra como <strong>solo avisa</strong>. Para que bloquee la entrada
             a la fase hay que marcarlo después, a propósito: un bloqueante de
-            más frena vehículos reales.
+            más frena {caps.noun.many} reales.
           </p>
 
           {formError && (
@@ -368,9 +412,9 @@ export function StateRequirementsSection({
 
       {vm.requirements.length === 0 && !adding && (
         <p className="m-0 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-          Esta fase no pide ningún documento ni dato. El medidor de un vehículo
-          acá muestra «—», que significa «nadie definió qué se espera», no «está
-          al día».
+          {flowKind === 'vehicles'
+            ? 'Esta fase no pide ningún documento ni dato. El medidor de un vehículo acá muestra «—», que significa «nadie definió qué se espera», no «está al día».'
+            : 'Esta fase no pide ningún documento: cualquier repuesto puede entrar a ella sin cargar nada.'}
         </p>
       )}
 
@@ -379,6 +423,7 @@ export function StateRequirementsSection({
           <RequirementCard
             key={r.id}
             requirement={r}
+            kind={flowKind}
             vehicles={vm.vehicles}
             stateName={vm.state.name}
             canWrite={canWrite}
@@ -395,6 +440,7 @@ export function StateRequirementsSection({
 }
 
 function RequirementCard({
+  kind: flowKind,
   requirement: r,
   vehicles,
   stateName,
@@ -405,6 +451,7 @@ function RequirementCard({
   onRemove,
   onRename,
 }: {
+  kind: FlowKind
   requirement: FlowRequirement
   vehicles: number
   stateName: string
@@ -415,6 +462,7 @@ function RequirementCard({
   onRemove: (r: FlowRequirement) => void
   onRename: (documentTypeId: string, name: string) => void
 }) {
+  const caps = FLOW_CAPABILITIES[flowKind]
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState(r.documentTypeName ?? '')
   const [editingShape, setEditingShape] = useState(false)
@@ -520,19 +568,25 @@ function RequirementCard({
 
       <p className="m-0 text-[11.5px] leading-relaxed text-(--color-ink-soft)">
         {r.isBlocking
-          ? `Ningún vehículo entra a «${stateName}» sin ${
+          ? `Ningún ${caps.noun.one} entra a «${stateName}» sin ${
               r.kind === 'document'
                 ? 'este documento aprobado'
                 : 'este dato cargado'
             }.${vehicles > 0 ? ` Hoy hay ${vehicles} adentro.` : ''}`
           : r.kind === 'document'
-            ? 'Aparece en el checklist del vehículo y en Archivos, pero no frena la fase.'
+            ? flowKind === 'vehicles'
+              ? 'Aparece en el checklist del vehículo y en Archivos, pero no frena la fase.'
+              : 'Aparece como documento esperado del repuesto, pero no frena la fase.'
             : 'Aparece como dato esperado, pero no frena la fase.'}
       </p>
 
       {editingShape && r.kind === 'document' && (
         <div className="mt-2 rounded-lg border border-(--color-line) bg-(--color-paper) p-2">
-          <ShapeFields draft={shape} onChange={setShape} />
+          <ShapeFields
+            draft={shape}
+            noun={caps.noun.many}
+            onChange={setShape}
+          />
           {shapeError && (
             <p className="m-0 mb-2 text-[11.5px] text-(--color-rust-ink)">
               {shapeError}
@@ -578,17 +632,19 @@ function RequirementCard({
           </button>
           {r.kind === 'document' && (
             <>
-              <button
-                type="button"
-                onClick={() => {
-                  setDraft(r.documentTypeName ?? '')
-                  setRenaming(true)
-                }}
-                className="btn btn-ghost btn-sm !text-[11.5px]"
-                title="Renombrar el tipo de documento en todo el catálogo"
-              >
-                <Pencil size={12} /> Renombrar
-              </button>
+              {caps.documentCatalog === 'modal' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft(r.documentTypeName ?? '')
+                    setRenaming(true)
+                  }}
+                  className="btn btn-ghost btn-sm !text-[11.5px]"
+                  title="Renombrar el tipo de documento en todo el catálogo"
+                >
+                  <Pencil size={12} /> Renombrar
+                </button>
+              )}
               <button
                 type="button"
                 onClick={openEditShape}

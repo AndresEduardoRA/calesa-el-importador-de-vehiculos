@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:808283dbf6eedd1b0f2d0d694b9dfdc49090bfc0c76477a88830b4e899b06277",
+  "migrationsDigest": "sha256:83208a305204777ce9f59eb1ed3ee924f096d9711b1aa1efab6aa2fa86584837",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -85,7 +85,8 @@
     "20261002110000_vehicle_state_role_grants.sql",
     "20261002120000_parts_catalog_log_actions.sql",
     "20261002130000_parts_catalogs.sql",
-    "20261002140000_part_flow_config.sql"
+    "20261002140000_part_flow_config.sql",
+    "20261002150000_part_state_delete_cascade.sql"
   ],
   "functions": {
     "_part_state_requirement_fields": {
@@ -239,7 +240,7 @@
       "securityDefiner": true
     },
     "delete_part_state": {
-      "src": "\ndeclare\n  v_old                record;\n  v_transition_count   integer;\n  v_requirement_count  integer;\n  v_extra_roles        jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar el flujo de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de leer nada: dos borrados simultáneos de la misma\n  -- fase se serializan en vez de que el segundo borre 0 filas en silencio.\n  select * into v_old from public.part_states where id = p_id for update;\n  if not found then\n    raise exception 'La fase % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  if v_old.is_initial then\n    raise exception 'No se puede borrar «%»: es la fase inicial, todo repuesto nuevo entra por acá.',\n      v_old.name using errcode = '23514';\n  end if;\n\n  select count(*) into v_transition_count\n    from public.part_state_transitions\n   where from_state_id = p_id or to_state_id = p_id;\n\n  select count(*) into v_requirement_count\n    from public.part_state_requirements\n   where state_id = p_id;\n\n  if v_transition_count > 0 or v_requirement_count > 0 then\n    raise exception 'No se puede borrar «%»: tiene %. Quitalos primero, o jubilá la fase en su lugar: deja de ofrecerse y no toca lo configurado.',\n      v_old.name,\n      concat_ws(' y ',\n        case when v_transition_count > 0\n          then format('%s transición(es)', v_transition_count) end,\n        case when v_requirement_count > 0\n          then format('%s requisito(s)', v_requirement_count) end)\n      using errcode = '23514';\n  end if;\n\n  select coalesce(jsonb_agg(r.name order by r.name), '[]'::jsonb)\n    into v_extra_roles\n    from public.part_state_allowed_roles g\n    join public.roles r on r.id = g.role_id\n   where g.state_id = p_id;\n\n  -- La auditoría va ANTES del delete: después la fila ya no se puede leer. Los\n  -- roles concedidos se van en cascada y quedan acá, por nombre.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_deleted', auth.uid(), 'part_states', p_id,\n     jsonb_build_object(\n       'name', v_old.name,\n       'color', v_old.color,\n       'is_initial', v_old.is_initial,\n       'is_final', v_old.is_final,\n       'sort_order', v_old.sort_order,\n       'extra_roles', v_extra_roles));\n\n  delete from public.part_states where id = p_id;\nend;\n",
+      "src": "\ndeclare\n  v_old                record;\n  v_transition_count   integer;\n  v_requirement_count  integer;\n  v_extra_roles        jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar el flujo de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de leer nada: dos borrados simultáneos de la misma\n  -- fase se serializan en vez de que el segundo borre 0 filas en silencio.\n  select * into v_old from public.part_states where id = p_id for update;\n  if not found then\n    raise exception 'La fase % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  if v_old.is_initial then\n    raise exception 'No se puede borrar «%»: es la fase inicial, todo repuesto nuevo entra por acá.',\n      v_old.name using errcode = '23514';\n  end if;\n\n  select count(*) into v_transition_count\n    from public.part_state_transitions\n   where from_state_id = p_id or to_state_id = p_id;\n\n  select count(*) into v_requirement_count\n    from public.part_state_requirements\n   where state_id = p_id;\n\n  select coalesce(jsonb_agg(r.name order by r.name), '[]'::jsonb)\n    into v_extra_roles\n    from public.part_state_allowed_roles g\n    join public.roles r on r.id = g.role_id\n   where g.state_id = p_id;\n\n  -- La auditoría va ANTES del delete: después la fila ya no se puede leer, y los\n  -- conteos de lo que se va en cascada tampoco (mismo orden y mismas claves que\n  -- delete_vehicle_state). Los roles concedidos quedan por nombre.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_deleted', auth.uid(), 'part_states', p_id,\n     jsonb_build_object(\n       'name', v_old.name,\n       'color', v_old.color,\n       'is_initial', v_old.is_initial,\n       'is_final', v_old.is_final,\n       'sort_order', v_old.sort_order,\n       'transitions_removed', v_transition_count,\n       'requirements_removed', v_requirement_count,\n       'extra_roles', v_extra_roles));\n\n  delete from public.part_states where id = p_id;\nend;\n",
       "args": "p_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -4780,16 +4781,6 @@
           "sqlstate": null
         }
       },
-      "deleteState/inUse": {
-        "parts": {
-          "message": "No se puede borrar «Sonda B2a P en uso»: tiene 1 transición(es). Quitalos primero, o jubilá la fase en su lugar: deja de ofrecerse y no toca lo configurado.",
-          "sqlstate": "23514"
-        },
-        "vehicles": {
-          "message": "No se puede borrar «Sonda B2a V en uso»: 1 vehículo(s) están en esta fase ahora mismo.",
-          "sqlstate": "23514"
-        }
-      },
       "reorder/missingId": {
         "parts": {
           "message": "La fase 00000000-0000-0000-0000-00000000ffff no existe.",
@@ -4970,6 +4961,16 @@
           "sqlstate": "23514"
         }
       },
+      "deleteState/withConfig": {
+        "parts": {
+          "message": null,
+          "sqlstate": null
+        },
+        "vehicles": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
       "setShape/emptyMimeList": {
         "parts": {
           "message": "Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.",
@@ -5108,6 +5109,16 @@
         "vehicles": {
           "message": "No podés darle a «Sonda B2a no dominado» poder de avance en «Sonda B2a V A»: ese rol tiene permisos que vos no tenés (rbac.role.read).",
           "sqlstate": "42501"
+        }
+      },
+      "deleteState/rawWithConfig": {
+        "parts": {
+          "message": null,
+          "sqlstate": null
+        },
+        "vehicles": {
+          "message": null,
+          "sqlstate": null
         }
       },
       "removeTransition/notFound": {
@@ -5261,6 +5272,33 @@
         }
       }
     },
+    "cascade": {
+      "parts": {
+        "stateLeft": 0,
+        "grantsLeft": 0,
+        "deleteOutcome": {
+          "message": null,
+          "sqlstate": null
+        },
+        "auditExtraRoles": ["Sonda B2a concedido"],
+        "transitionsLeft": 0,
+        "requirementsLeft": 0,
+        "auditTransitionsRemoved": 2,
+        "auditRequirementsRemoved": 1
+      },
+      "vehicles": {
+        "stateLeft": 0,
+        "grantsLeft": 0,
+        "deleteOutcome": {
+          "message": null,
+          "sqlstate": null
+        },
+        "transitionsLeft": 0,
+        "requirementsLeft": 0,
+        "auditTransitionsRemoved": 2,
+        "auditRequirementsRemoved": 1
+      }
+    },
     "partsOnly": {
       "guard": {
         "holdersAfter": ["owner"],
@@ -5295,10 +5333,6 @@
         "message": "update or delete on table \"roles\" violates foreign key constraint \"part_state_allowed_roles_role_id_fkey\" on table \"part_state_allowed_roles\"",
         "sqlstate": "23503"
       },
-      "deleteStateRawFk": {
-        "message": "update or delete on table \"part_states\" violates foreign key constraint \"part_state_transitions_from_state_id_fkey\" on table \"part_state_transitions\"",
-        "sqlstate": "23503"
-      },
       "idempotentNoAudit": true,
       "advisorInsertState": {
         "message": "new row violates row-level security policy for table \"part_states\"",
@@ -5316,13 +5350,9 @@
         "message": "El rol \"Sonda B2a borrable\" puede mover repuestos en el flujo (Sonda B2a P A): quitale esas concesiones antes de borrarlo.",
         "sqlstate": "P0001"
       },
-      "ownerDeleteStateRaw": {
-        "message": "update or delete on table \"part_states\" violates foreign key constraint \"part_state_transitions_from_state_id_fkey\" on table \"part_state_transitions\"",
-        "sqlstate": "23503"
-      },
       "deleteOnlyTransitions": {
-        "message": "No se puede borrar «Sonda B2a P con transición»: tiene 1 transición(es). Quitalos primero, o jubilá la fase en su lugar: deja de ofrecerse y no toca lo configurado.",
-        "sqlstate": "23514"
+        "message": null,
+        "sqlstate": null
       },
       "ownerUpdateTransition": {
         "message": "permission denied for table part_state_transitions",
@@ -5330,8 +5360,8 @@
       },
       "auditDeletedExtraRoles": ["Sonda B2a concedido"],
       "deleteOnlyRequirements": {
-        "message": "No se puede borrar «Sonda B2a P con requisito»: tiene 1 requisito(s). Quitalos primero, o jubilá la fase en su lugar: deja de ofrecerse y no toca lo configurado.",
-        "sqlstate": "23514"
+        "message": null,
+        "sqlstate": null
       },
       "ownerInsertAllowedRoles": {
         "message": "permission denied for table part_state_allowed_roles",
@@ -5388,16 +5418,12 @@
           "message": null,
           "sqlstate": null
         }
-      },
-      "deleteWithTransitions": {
-        "parts": {
-          "message": "No se puede borrar «Sonda B2a P A»: tiene 2 transición(es) y 1 requisito(s). Quitalos primero, o jubilá la fase en su lugar: deja de ofrecerse y no toca lo configurado.",
-          "sqlstate": "23514"
-        },
-        "vehicles": {
-          "message": null,
-          "sqlstate": null
-        }
+      }
+    },
+    "vehiclesOnly": {
+      "deleteStateInUse": {
+        "message": "No se puede borrar «Sonda B2a V en uso»: 1 vehículo(s) están en esta fase ahora mismo.",
+        "sqlstate": "23514"
       }
     }
   },

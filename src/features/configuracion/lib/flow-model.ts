@@ -6,7 +6,106 @@ import type {
   UserRole,
   VehicleStateTransition,
 } from '@/types/database'
-import { flowFieldLabel } from './flow-fields'
+import {
+  FLOW_FIELDS,
+  PART_FLOW_FIELDS,
+  flowFieldLabel,
+  type FlowField,
+} from './flow-fields'
+
+/**
+ * Los dos flujos que gobierna `/configuracion/flujos` (docs/repuestos-y-flujos.md
+ * §1): el de **vehículos** (el de siempre) y el de **repuestos** (B2). Un motor,
+ * una pantalla, dos catálogos de fases.
+ */
+export type FlowKind = 'vehicles' | 'parts'
+
+/** El valor de `?flujo=` para cada flujo. */
+export const FLOW_QUERY_VALUE: Record<FlowKind, string> = {
+  vehicles: 'vehiculos',
+  parts: 'repuestos',
+}
+
+/** `?flujo=` → flujo; cualquier otra cosa (o nada) es `null`, nunca un error. */
+export function flowFromQuery(
+  raw: string | string[] | undefined,
+): FlowKind | null {
+  const value = Array.isArray(raw) ? raw[0] : raw
+  return value === 'repuestos'
+    ? 'parts'
+    : value === 'vehiculos'
+      ? 'vehicles'
+      : null
+}
+
+/**
+ * Qué secciones del inspector y qué reglas aplican a cada flujo (§1.3).
+ * **Es la única fuente**: ni el inspector ni la pantalla comparan `kind ===
+ * 'parts'` para decidir si muestran algo; preguntan acá. Así una capacidad nueva
+ * es una fila, y agregar un tercer flujo no obliga a buscar comparaciones
+ * sueltas.
+ */
+export interface FlowCapabilities {
+  /** «Participación en logística» (`is_logistics_phase`). */
+  logisticsPhase: boolean
+  /** «Alerta por demora» (`stale_after_days`) y el chequeo «umbral» de «Revisar». */
+  staleAlert: boolean
+  /** «Vitrina del sitio público» (`is_public_listing`). */
+  publicShowcase: boolean
+  /** «Portal del cliente» (`is_client_visible`, `client_label`, …). */
+  clientPortal: boolean
+  /** «Cuenta como llegada para repuestos» (§8, B5): sólo existe en vehículos. */
+  arrivalMarker: boolean
+  /**
+   * Quién puede mover hasta una fase. `'vehicle'`: el enum con su exención de
+   * dueño/admin, roles adicionales y lista por transición (A7). `'phase'`:
+   * sólo roles, sólo por fase, sin exención (§4.3).
+   */
+  roleRule: 'vehicle' | 'phase'
+  /** Los datos evaluables que ofrece «Qué pide para entrar». Vacío = sólo documentos. */
+  requirementFields: readonly FlowField[]
+  /**
+   * Dónde se administra el catálogo de tipos de documento. `'modal'`: el de
+   * vehículos, acá mismo. `'page'`: el de repuestos vive en `/repuestos/catalogos`
+   * (otra clave, `parts.catalog.write`), y renombrar un tipo desde un requisito
+   * no se ofrece.
+   */
+  documentCatalog: 'modal' | 'page'
+  noun: { one: string; many: string }
+}
+
+export const FLOW_CAPABILITIES: Record<FlowKind, FlowCapabilities> = {
+  vehicles: {
+    logisticsPhase: true,
+    staleAlert: true,
+    publicShowcase: true,
+    clientPortal: true,
+    arrivalMarker: true,
+    roleRule: 'vehicle',
+    requirementFields: FLOW_FIELDS,
+    documentCatalog: 'modal',
+    noun: { one: 'vehículo', many: 'vehículos' },
+  },
+  parts: {
+    logisticsPhase: false,
+    staleAlert: false,
+    publicShowcase: false,
+    clientPortal: false,
+    arrivalMarker: false,
+    roleRule: 'phase',
+    // Nace vacío hasta B3 (docs/DECISIONES.md, B2a): sin datos que evaluar,
+    // «Qué pide para entrar» ofrece sólo documento.
+    requirementFields: PART_FLOW_FIELDS,
+    documentCatalog: 'page',
+    noun: { one: 'repuesto', many: 'repuestos' },
+  },
+}
+
+/** «1 vehículo» / «3 repuestos». */
+export function countNoun(kind: FlowKind, n: number): string {
+  const { one, many } = FLOW_CAPABILITIES[kind].noun
+  return `${n} ${n === 1 ? one : many}`
+}
 
 /** Cuántos nodos por fila dibuja «El camino». Sale del prototipo. */
 export const CHAIN_ROW_SIZE = 5
@@ -81,6 +180,7 @@ export interface FlowCheck {
 }
 
 export interface FlowModel {
+  kind: FlowKind
   /** Fases por las que pasa el vehículo: activas y no finales, en orden. */
   chain: FlowStateVM[]
   /** Estados finales activos: el vehículo se va de la cadena y no vuelve. */
@@ -95,6 +195,14 @@ export interface FlowModel {
 }
 
 export interface BuildFlowModelInput {
+  /** Por defecto, vehículos: es lo que los tests y la pestaña de siempre usan. */
+  kind?: FlowKind
+  /**
+   * Las fases del flujo, con la forma de `vehicle_states`. Las de repuestos
+   * llegan adaptadas (`lib/part-flow-data.ts`): las columnas que sólo tienen
+   * sentido para vehículos van con su valor neutro y ninguna sección que las
+   * use se muestra (`FLOW_CAPABILITIES`).
+   */
   states: VehicleState[]
   transitions: VehicleStateTransition[]
   requirements: VehicleStateRequirement[]
@@ -119,6 +227,7 @@ export interface BuildFlowModelInput {
  */
 export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
   const {
+    kind = 'vehicles',
     states,
     transitions,
     requirements,
@@ -215,11 +324,12 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
   }
 
   return {
+    kind,
     chain,
     exits,
     retired,
     byId: new Map(vms.map((v) => [v.state.id, v])),
-    checks: buildFlowChecks(chain),
+    checks: buildFlowChecks(chain, kind),
     chainRows,
     totalVehiclesInChain: chain.reduce((acc, v) => acc + v.vehicles, 0),
   }
@@ -236,7 +346,10 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
  * bien. No hay ámbar porque no hay clase de badge ámbar en el tema, y el hue
  * suelto como texto no llega a 4.5:1 en oscuro.
  */
-export function buildFlowChecks(chain: FlowStateVM[]): FlowCheck[] {
+export function buildFlowChecks(
+  chain: FlowStateVM[],
+  kind: FlowKind = 'vehicles',
+): FlowCheck[] {
   const checks: FlowCheck[] = []
 
   const sinSalida = chain.filter((v) => v.outgoing.length === 0)
@@ -285,11 +398,14 @@ export function buildFlowChecks(chain: FlowStateVM[]): FlowCheck[] {
     checks.push({
       key: 'acumula',
       tone: 'rust',
-      label: `${acumula.state.name} acumula ${acumula.vehicles} vehículos`,
+      label: `${acumula.state.name} acumula ${countNoun(kind, acumula.vehicles)}`,
     })
   }
 
-  const heredan = chain.filter((v) => v.staleInherited).length
+  // El umbral de demora es de vehículos: repuestos no tiene `stale_after_days`.
+  const heredan = FLOW_CAPABILITIES[kind].staleAlert
+    ? chain.filter((v) => v.staleInherited).length
+    : 0
   if (heredan > 0) {
     checks.push({
       key: 'umbral',
@@ -376,19 +492,24 @@ export interface StateDeletionBlocker {
  *
  * Vacío ⇒ se puede borrar de verdad.
  */
-export function stateDeletionBlockers(vm: FlowStateVM): StateDeletionBlocker[] {
+export function stateDeletionBlockers(
+  vm: FlowStateVM,
+  kind: FlowKind = 'vehicles',
+): StateDeletionBlocker[] {
   const blockers: StateDeletionBlocker[] = []
+  const { one, many } = FLOW_CAPABILITIES[kind].noun
+  const plural = (n: number) => (n === 1 ? one : many)
 
   if (vm.state.is_initial) {
     blockers.push({
       key: 'initial',
-      label: 'Es la fase inicial: todo vehículo nuevo entra por acá.',
+      label: `Es la fase inicial: todo ${one} nuevo entra por acá.`,
     })
   }
   if (vm.vehicles > 0) {
     blockers.push({
       key: 'vehicles',
-      label: `${vm.vehicles} vehículo${vm.vehicles === 1 ? '' : 's'} ${
+      label: `${vm.vehicles} ${plural(vm.vehicles)} ${
         vm.vehicles === 1 ? 'está' : 'están'
       } acá ahora.`,
     })
@@ -396,7 +517,7 @@ export function stateDeletionBlockers(vm: FlowStateVM): StateDeletionBlocker[] {
   if (vm.inHistory > 0) {
     blockers.push({
       key: 'history',
-      label: `${vm.inHistory} vehículo${vm.inHistory === 1 ? '' : 's'} la ${
+      label: `${vm.inHistory} ${plural(vm.inHistory)} la ${
         vm.inHistory === 1 ? 'tiene' : 'tienen'
       } en su historial.`,
     })
@@ -404,13 +525,51 @@ export function stateDeletionBlockers(vm: FlowStateVM): StateDeletionBlocker[] {
   if (vm.autoAssignCount > 0) {
     blockers.push({
       key: 'auto-assign',
-      label: `${vm.autoAssignCount} vehículo${vm.autoAssignCount === 1 ? '' : 's'} la ${
+      label: `${vm.autoAssignCount} ${plural(vm.autoAssignCount)} la ${
         vm.autoAssignCount === 1 ? 'usa' : 'usan'
       } para autoclasificación de subasta.`,
     })
   }
 
   return blockers
+}
+
+/**
+ * Lo que se lleva puesto el borrado de una fase, para que el diálogo lo cuente
+ * ANTES de confirmar. **Es lo que `delete_vehicle_state` y `delete_part_state`
+ * cascadean** (B2b, 20261002150000: repuestos dejó de rechazar y cascadea como
+ * vehículos): las transiciones de entrada y de salida y los requisitos propios.
+ * Los roles concedidos a la fase de repuestos también se van, pero no son
+ * configuración que alguien arme a ojo: quedan por nombre en la auditoría.
+ *
+ * Las transiciones de una fase hacia sí misma no existen (CHECK), así que
+ * `incoming + outgoing` no cuenta ninguna dos veces.
+ */
+export interface StateCascade {
+  transitions: number
+  requirements: number
+  /** «2 transiciones y 1 requisito», o `null` si no se va nada. */
+  label: string | null
+}
+
+export function stateCascade(vm: FlowStateVM): StateCascade {
+  const transitions = vm.incoming.length + vm.outgoing.length
+  const requirements = vm.requirements.length
+  const parts = [
+    transitions > 0
+      ? transitions === 1
+        ? '1 transición'
+        : `${transitions} transiciones`
+      : null,
+    requirements > 0
+      ? `${requirements} requisito${requirements === 1 ? '' : 's'}`
+      : null,
+  ].filter((p): p is string => p != null)
+  return {
+    transitions,
+    requirements,
+    label: parts.length > 0 ? parts.join(' y ') : null,
+  }
 }
 
 /** Un tipo de documento con su uso real, para la administración del catálogo. */

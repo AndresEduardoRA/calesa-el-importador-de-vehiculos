@@ -15,8 +15,10 @@ import {
  * nada se escribe hasta «Guardar»; los avisos de «sólo dueño y admin» se
  * recalculan con cada cambio, ANTES de guardar.
  *
- * **Quién se ofrece**: sólo roles no-sistema (dueño y admin ya pueden siempre;
- * el asesor es su casilla). Un rol que quien edita no domina aparece
+ * **Quién se ofrece**: en vehículos, sólo roles no-sistema (dueño y admin ya
+ * pueden siempre; el asesor es su casilla). En repuestos (§4.3) no hay enum ni
+ * exención: `includeSystemRoles` los ofrece a todos y `advisorLabel` se omite
+ * (sin casilla de asesor). Un rol que quien edita no domina aparece
  * deshabilitado, con el motivo — si ya estaba concedido sigue marcado: no se
  * puede quitar, y al guardar viaja igual para no perderlo (la RPC reemplaza
  * el conjunto completo).
@@ -27,6 +29,8 @@ export function RoleRuleEditor({
   roles,
   busy,
   advisorLabel,
+  includeSystemRoles = false,
+  legend = 'Roles adicionales',
   hint,
   warnings,
   saveLabel,
@@ -37,7 +41,11 @@ export function RoleRuleEditor({
   initial: RoleRuleDraft
   roles: readonly FlowRoleOption[]
   busy: boolean
-  advisorLabel: string
+  /** Sin etiqueta no hay casilla de asesor (repuestos no tiene enum). */
+  advisorLabel?: string
+  /** Ofrece también dueño, admin y asesor (repuestos: cualquier rol sirve, §4.3). */
+  includeSystemRoles?: boolean
+  legend?: string
   hint?: string
   warnings: (draft: RoleRuleDraft) => string[]
   saveLabel: string
@@ -45,7 +53,7 @@ export function RoleRuleEditor({
   onCancel: () => void
 }) {
   const [draft, setDraft] = useState<RoleRuleDraft>(initial)
-  const offered = roles.filter((r) => !r.isSystem)
+  const offered = includeSystemRoles ? roles : roles.filter((r) => !r.isSystem)
   const dirty =
     draft.advisor !== initial.advisor ||
     !sameIds(draft.roleIds, initial.roleIds)
@@ -66,25 +74,27 @@ export function RoleRuleEditor({
         </p>
       )}
 
-      <label
-        htmlFor={`${idPrefix}-advisor`}
-        className="flex min-h-[44px] items-center gap-2.5 text-[13px] text-(--color-ink)"
-      >
-        <input
-          id={`${idPrefix}-advisor`}
-          type="checkbox"
-          checked={draft.advisor}
-          disabled={busy}
-          onChange={(e) =>
-            setDraft((d) => ({ ...d, advisor: e.target.checked }))
-          }
-        />
-        {advisorLabel}
-      </label>
+      {advisorLabel && (
+        <label
+          htmlFor={`${idPrefix}-advisor`}
+          className="flex min-h-[44px] items-center gap-2.5 text-[13px] text-(--color-ink)"
+        >
+          <input
+            id={`${idPrefix}-advisor`}
+            type="checkbox"
+            checked={draft.advisor}
+            disabled={busy}
+            onChange={(e) =>
+              setDraft((d) => ({ ...d, advisor: e.target.checked }))
+            }
+          />
+          {advisorLabel}
+        </label>
+      )}
 
       <fieldset className="m-0 grid gap-1 border-0 p-0">
         <legend className="mb-1 p-0 text-[11px] font-semibold tracking-[0.07em] text-(--color-ink-faint) uppercase">
-          Roles adicionales
+          {legend}
         </legend>
         {offered.length === 0 && (
           <p className="m-0 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
@@ -128,11 +138,13 @@ export function RoleRuleEditor({
             </label>
           )
         })}
-        <p className="m-0 mt-1 text-[11px] leading-relaxed text-(--color-ink-faint)">
-          Dueño, admin y asesor son roles de sistema: no se ofrecen como
-          adicionales (dueño y admin ya pueden siempre; el asesor es la casilla
-          de arriba).
-        </p>
+        {!includeSystemRoles && (
+          <p className="m-0 mt-1 text-[11px] leading-relaxed text-(--color-ink-faint)">
+            Dueño, admin y asesor son roles de sistema: no se ofrecen como
+            adicionales (dueño y admin ya pueden siempre; el asesor es la
+            casilla de arriba).
+          </p>
+        )}
       </fieldset>
 
       {alerts.length > 0 && (

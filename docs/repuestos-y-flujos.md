@@ -1079,13 +1079,14 @@ valores de catálogo.
 desde el día uno), `part_state_allowed_roles`, RPC de configuración, clave
 `flows.parts.write` protegida por el guardián, selector en
 `/configuracion/flujos` y gate por clave, `flow-model` con capacidades.
-_Estado_: **B2a hecho** (la base: las cuatro tablas, las once RPC, la clave y el
-guardián; ver `docs/DECISIONES.md`, 2026-10-02). **B2b pendiente** (selector,
-gate por clave, capacidades en `flow-model`). Dos decisiones de B2a que B2b hereda:
-borrar una fase con transiciones o requisitos **no** cascadea como en vehículos
-(la RPC lo rechaza con un mensaje legible), y el catálogo de datos evaluables de
-repuestos **nace vacío** hasta B3, así que por ahora sólo hay requisitos de
-documento.
+_Estado_: **hecho** — B2a (la base: las cuatro tablas, las once RPC, la clave y el
+guardián) y B2b (la pantalla: selector `?flujo=repuestos`, gate por clave,
+capacidades en `flow-model`); ver `docs/DECISIONES.md`, 2026-10-02. Una decisión
+de B2a se **revirtió** en B2b: `delete_part_state` **cascadea** transiciones,
+requisitos y concesiones como `delete_vehicle_state` (migración `20261002150000`);
+el diálogo cuenta lo que se va. «Fase con ítems» se rechazará cuando B3 cree
+`part_items`. El catálogo de datos evaluables de repuestos **nace vacío** hasta B3,
+así que por ahora sólo hay requisitos de documento y la pantalla no ofrece «Dato».
 _Terminado_: en local se arman las fases del Excel con sus transiciones desde la
 UI; los tests de la pestaña vehículos siguen verdes sin cambios; un usuario con
 un rol aditivo que sólo tiene `flows.parts.write` entra a

@@ -10,7 +10,7 @@ grilla de tarjetas — cada sección grande vive en su propia ruta:
 | --------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------- |
 | `/configuracion`            | Hub: datos del negocio, acceso, caducidad del "visto", y la grilla de tarjetas de abajo | `requireRole('admin', 'owner')`                |
 | `/configuracion/cotizacion` | Defaults de presentación; fórmula e historial completos sólo para dueño efectivo        | `requireRole('admin', 'owner')`                |
-| `/configuracion/flujos`     | El camino del vehículo: fases, transiciones y requisitos documentales                   | `logistics.state_config.write` (admin y owner) |
+| `/configuracion/flujos`     | El camino del vehículo **y** del repuesto (`?flujo=`): fases, transiciones y requisitos | por clave, cada pestaña la suya (ver abajo)    |
 | `/configuracion/roles`      | CRUD de roles + matriz rol × permiso del RBAC                                           | `getEffectivePermissions()` → `rbac.role.read` |
 | `/configuracion/equipo`     | Listado del equipo, roles asignados, bloqueo, reasignación de asesores                  | `requireRole('admin', 'owner')`                |
 | `/configuracion/puertos`    | Mapa político por país, buscador, más cercano, país predeterminado y CRUD de puertos    | `requireRole('admin', 'owner')`                |
@@ -64,7 +64,10 @@ configuracion/
 │   ├── quote-settings.ts           # allowlist QUOTE_SETTING_TYPES + validateQuoteSetting
 │   ├── quote-formula.ts            # qué clave va a la versión de qué origen (5 conjuntos + guarda de exhaustividad), tipos de params, QuoteRates
 │   ├── quote-formula-rows.ts       # bandas/filas/precedentes en el orden real de cálculo (CIF → impuestos → póliza → lado origen) — consumida por la grilla de cotizaciones, con su propio test de cobertura
-│   ├── flow-model.ts               # modelo de la pantalla de flujos: cadena/salidas/jubiladas, requisitos resueltos, franja «Revisar» — puro, con tests
+│   ├── flow-model.ts               # modelo de la pantalla de flujos: cadena/salidas/jubiladas, requisitos resueltos, franja «Revisar», y FLOW_CAPABILITIES (qué secciones tiene cada flujo, B2b) — puro, con tests
+│   ├── flow-access.ts              # B2b: quién ve y quién edita cada pestaña (flowTabAccess) y a cuál cae un ?flujo= ajeno (resolveFlowTab) — puro, con tests
+│   ├── part-flow-data.ts           # B2b: las filas de part_* adaptadas a la forma de vehicle_* que consume la pantalla — puro
+│   ├── part-role-rules.ts          # B2b: la regla de roles de repuestos (§4.3, sólo por fase, sin exención) y el aviso «nadie puede mover hasta acá» — puro
 │   ├── flow-role-rules.ts          # la regla de roles de cada entrada a una fase (A7b): lista propia o de la fase, asesor, roles adicionales, avisos de «sólo dueño y admin», impacto de volver a la regla de la fase y las frases del historial — puro, con tests
 │   ├── flow-fields.ts              # catálogos field_key → label de los dos flujos: FLOW_FIELDS (vehículos, A5a) y PART_FLOW_FIELDS (repuestos, vacío hasta B3), espejos de las funciones _*_state_requirement_fields()
 │   ├── part-flow-config.sql-parity.test.ts   # B2a: la base del flujo de repuestos contra el catálogo congelado (gates, políticas, trigger, CHECK, guardián)
@@ -98,9 +101,10 @@ configuracion/
 │   ├── config-hub-metadata.ts      # getConfigHubMetadata: conteos reales de las tarjetas, sólo los que hacen falta según isOwner/canReadRoles
 │   ├── cotizacion-config.ts        # settings + historial de fórmula sólo cuando canSeeQuoteFormulas
 │   ├── flujos.ts                   # getFlujosData: estados + transiciones + requisitos + tipos de documento + conteos + duraciones
+│   ├── flujos-repuestos.ts         # getPartFlowData (B2b): lo mismo para repuestos, con la forma de FlujosData; los roles ofrecidos son todos y trae quién tiene parts.item.advance
 │   ├── flujos-roles.ts             # getFlowRoleGrants: las dos tablas puente + los roles no-sistema con su dominancia y el motivo cuando no se dominan (A7b)
-│   ├── flujos-audit.ts             # getFlujosAudit: las 10 acciones de configuración del flujo, desde audit_logs
-│   ├── state-config-permissions.ts # canConfigStates + el gate de las server actions
+│   ├── flujos-audit.ts             # getFlujosAudit(flujo): las acciones de configuración del flujo, desde audit_logs, acotadas por target_table (B2b)
+│   ├── state-config-permissions.ts # canConfigStates + el gate de las server actions (vehículos: logistics.state_config.write; repuestos: flows.parts.write)
 │   ├── exchange-rates.ts           # getExchangeRates (cache): el tipo de cambio para el topbar
 │   ├── web-showcase.ts             # getWebShowcaseSwitches: show_usa/show_china/show_office — los leen /vehiculos y las 3 fichas
 │   ├── roles.ts                    # getRolesAdminData: roles + catálogo de permisos + dominancia
@@ -113,6 +117,7 @@ configuracion/
 │   ├── role-actions.ts             # createRole/updateRole/deleteRole/setRolePermissions (4 de las 6 RPC del RBAC)
 │   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen, updateVisitedTtl, updateCompanyInfo, updatePortsDefaultCountry
 │   ├── vehicle-state-actions.ts    # CRUD completo de vehicle_states/vehicle_state_transitions + reorderStates (arrastre) + setTransitionRoles/setStateRoleRule (A7b); un patch auditado cubre todos los campos de negocio
+│   ├── part-state-actions.ts       # B2b: las gemelas de las dos de arriba para repuestos (mismas firmas, once RPC *_part_state*), gate flows.parts.write — sin roles por transición ni catálogo de documentos
 │   ├── state-requirement-actions.ts # requisitos por fase (documento o dato, A6) + su forma (set_state_requirement_shape) + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
 │   ├── formula-actions.ts          # saveFormulaDraft/publishFormulaDraft/revertFormulaVersion — escriben quote_formula_versions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
@@ -146,15 +151,17 @@ configuracion/
     │   └── clear-visited-card.tsx   #   ClearVisitedCard: fila compacta que llama a la action de perfil (ver Dependencias)
     ├── flujos/                      # pantalla de flujos de estado (ruta propia /configuracion/flujos)
     │   ├── index.ts                 #   barrel
-    │   ├── flujos-screen.tsx        #   FlujosScreen: dueño del estado (vista, selección, busy/error)
+    │   ├── flujos-screen.tsx        #   FlujosScreen: dueño del estado (vista, selección, busy/error); `kind` = el flujo (B2b)
+    │   ├── flow-tabs.tsx            #   B2b: selector Vehículos / Repuestos — enlaces a ?flujo=, sólo las pestañas que la persona ve
+    │   ├── part-role-rule-section.tsx #   B2b: «Quién puede mover un repuesto hasta acá» — sólo por fase, sin exención de dueño/admin
     │   ├── flow-checks.tsx          #   franja «Revisar»: lo que está mal, contado sobre los mismos arrays
     │   ├── flow-chain.tsx           #   vista «El camino»: filas de 5 nodos + salidas + jubiladas
     │   ├── flow-node.tsx            #   un nodo de la cadena, con sus requisitos desplegados
-    │   ├── flow-list.tsx            #   vista «Lista»: 7 columnas
+    │   ├── flow-list.tsx            #   vista «Lista»: 7 columnas (6 en repuestos: sin «Umbral»)
     │   ├── flow-history.tsx         #   vista «Historial de cambios», sobre audit_logs
     │   ├── flow-inspector.tsx       #   panel lateral: editar la fase seleccionada
     │   ├── role-rule-section.tsx    #   «Quién puede mover un vehículo hasta acá»: la regla de la fase + una tarjeta por transición de entrada (A7b)
-    │   ├── role-rule-editor.tsx     #   borrador asesor sí/no + roles adicionales, con avisos en vivo y roles no dominados deshabilitados con motivo
+    │   ├── role-rule-editor.tsx     #   borrador asesor sí/no + roles adicionales, con avisos en vivo y roles no dominados deshabilitados con motivo (repuestos: sin casilla de asesor y con los roles de sistema)
     │   ├── rule-summary.tsx         #   la regla efectiva leída: «Siempre pueden: Dueño y admin» + asesores + roles adicionales
     │   ├── state-requirements-section.tsx  #   «Qué pide para entrar»: documento (formatos+cantidad) o dato (A6) + renombre del tipo de documento
     │   └── new-state-form.tsx       #   alta de fase, en Modal
@@ -228,15 +235,69 @@ revalidan `/configuracion/cotizacion` +
 `/configuracion` (el hub muestra la versión publicada como metadato) +
 `/cotizaciones/nuevo`.
 
-**`/configuracion/flujos`** gatea por **permiso**, no por rol: `notFound()`
-para quien no entra a la sección, y `canConfigStates`
-(`logistics.state_config.write`, hoy `admin` y `owner`) decide si edita o
-mira. Desde `20260912110000` (2026-09-12, docs/DECISIONES.md "Admin
-administra `/configuracion/flujos` igual que el dueño") el admin administra
-el flujo completo igual que el dueño — antes `requireRole('owner')` lo
-rebotaba al panel sin explicación, y durante un tiempo entró en solo
-lectura. Llama `getFlujosData()` + `getFlujosAudit()` y monta
-`FlujosScreen`, que arma el modelo con `lib/flow-model.ts` (puro, testeado).
+**`/configuracion/flujos`** gatea por **clave** (B2b, §5.3 de
+`docs/repuestos-y-flujos.md`), y tiene **dos pestañas** que se eligen con
+`?flujo=vehiculos` o `?flujo=repuestos` (`FlowTabs`: enlaces, no estado de
+cliente — cada flujo se renderiza en el servidor con sus propias tablas).
+`lib/flow-access.ts` lo decide, puro y con tests:
+
+- **Edita** cada pestaña quien tiene _su_ clave: `logistics.state_config.write`
+  (vehículos, hoy `admin` y `owner`) o `flows.parts.write` (repuestos).
+- **Ve** una pestaña quien la edita, y además dueño y admin aunque no la tengan
+  (solo lectura: la configuración es lo que explica por qué algo está trabado).
+  Un rol aditivo sobre asesor que sólo tiene `flows.parts.write` entra y ve
+  **sólo** Repuestos.
+- Un `?flujo=` que la persona no puede ver (o uno desconocido, o ninguno) **cae a
+  la pestaña que sí puede ver**: ni 404 ni una pantalla vacía. `notFound()`
+  sólo si no ve ninguna. La perspectiva simulada se respeta (el rol sale de
+  `getPerspective()` y las claves de `getEffectivePermissions()`).
+
+Desde `20260912110000` (2026-09-12, docs/DECISIONES.md "Admin administra
+`/configuracion/flujos` igual que el dueño") el admin administra el flujo de
+vehículos igual que el dueño — antes `requireRole('owner')` lo rebotaba al panel
+sin explicación. Llama `getFlujosData()` (o `getPartFlowData()`) +
+`getFlujosAudit(flujo)` y monta `FlujosScreen`, que arma el modelo con
+`lib/flow-model.ts` (puro, testeado).
+
+**Un motor, dos flujos: `FLOW_CAPABILITIES` (B2b, §1.3).** La tabla de
+`flow-model.ts` decide qué secciones tiene el inspector y cómo se llama lo que
+recorre el flujo; ni el inspector ni la pantalla comparan `kind === 'parts'`,
+preguntan ahí. En repuestos **no existen** participación en logística, alerta
+por demora, vitrina, portal del cliente ni «cuenta como llegada»; el chequeo de
+«umbral» de «Revisar» sólo corre en vehículos; la columna «Umbral» de la vista
+Lista tampoco; y los roles son **sólo por fase y sin exención** (§4.3):
+`PartRoleRuleSection` reusa el `RoleRuleEditor` de A7b (sin casilla de asesor,
+con los roles de sistema) y avisa **«nadie puede mover hasta acá»** cuando una
+fase queda restringida a roles que ninguna persona con `parts.item.advance`
+tiene (`lib/part-role-rules.ts`, con `advanceHolders` que sale de `user_roles ⋈
+role_permissions`). «Qué pide para entrar» ofrece sólo documento mientras
+`PART_FLOW_FIELDS` esté vacío (hasta B3), y no ofrece renombrar el tipo: el
+catálogo de documentos de repuestos vive en `/repuestos/catalogos`
+(`parts.catalog.write`), y el botón de la pantalla es un enlace allí.
+
+**Las filas de repuestos se adaptan, no se duplican pantallas.**
+`lib/part-flow-data.ts` convierte `part_states`/`part_state_transitions`/
+`part_state_requirements`/`part_document_types` a la forma de las de vehículos
+(`partStateAsFlowState`, …): las columnas que sólo tienen sentido para
+vehículos van con su valor neutro y ninguna sección que las use se renderiza;
+`allowed_roles = null` en la transición dice, sin código aparte, «no tiene lista
+propia: manda la fase». `FlujosActions` tiene opcionales las acciones que sólo
+existen en vehículos (`onSetTransitionRoles`, las del catálogo de documentos);
+la pantalla las llama con un `missingAction` que dice por qué en vez de no hacer
+nada.
+
+**Borrar una fase cuenta antes lo que se va.** Desde `20261002150000`
+`delete_part_state` cascadea transiciones, requisitos y roles concedidos como
+`delete_vehicle_state` (revierte la decisión 1 de B2a): el inspector lo anticipa
+(«Al borrarla se van también 3 transiciones y 1 requisito»), el diálogo lo
+repite y la auditoría guarda `transitions_removed` / `requirements_removed`.
+`stateCascade(vm)` (puro) es la fuente de los tres. Sólo se rechaza la fase
+inicial; «fase con ítems» entra con `part_items` (B3).
+
+**El historial se acota por `target_table`.** Las RPC de repuestos reutilizan los
+verbos de las de vehículos y sólo las distingue `audit_logs.target_table`;
+`getFlujosAudit(flujo)` filtra por `FLUJOS_AUDIT_TABLES[flujo]`, así que el
+historial de un flujo no muestra las fases del otro.
 
 Las mutaciones del flujo **pasan por RPC `SECURITY DEFINER`**, no por
 PostgREST: la policy `"audit_logs: nadie inserta directo"` hace imposible
@@ -344,14 +405,11 @@ Cuatro tablas propias (`part_states`, `part_state_transitions`,
 `part_state_requirements`, `part_state_allowed_roles`), once RPC `*_part_state*`
 gemelas de las de vehículos (misma firma y mismos SQLSTATE: lo fija
 `flow-config-twins.sql-parity.test.ts` con las RPC reales) y la clave
-`flows.parts.write`, protegida por el guardián. **La pantalla (selector en
-`/configuracion/flujos`, gate por clave, capacidades en `flow-model`) es B2b y
-no existe todavía**: hoy nada de `src/` llama a esas RPC. Dos divergencias
-con vehículos que B2b tiene que respetar: borrar una fase con transiciones o
-requisitos **no** cascadea (`delete_part_state` lo rechaza con un mensaje
-legible; el diálogo no puede decir «se van N transiciones»), y
-`getFlujosAudit` filtra sólo por acción, así que B2b acota cada historial por
-`target_table`. Detalle en DECISIONES, B2a.
+`flows.parts.write`, protegida por el guardián. La pantalla es B2b (arriba).
+Tres divergencias deliberadas con vehículos —un rol de sistema como concesión,
+`allowed_roles` en el patch de la fase y el catálogo de datos vacío— siguen
+nombradas en la sonda; la de **borrar con transiciones o requisitos ya no es
+divergencia**: cascadea igual. Detalle en DECISIONES, B2a y B2b.
 
 **Roles adicionales por fase y por transición (A7 / A7b de
 `docs/repuestos-y-flujos.md` §4.2).** Desde `20261002110000` existen las dos
@@ -780,6 +838,12 @@ que da el mensaje específico de HEIC.
   feature y en `port-actions.ts`; `checkAdminOrOwner` (variante que devuelve
   `{error}` en vez de redirigir) en las actions llamadas desde el cliente,
   `updateDollarRates` incluida.
+- **`repuestos`, sólo por URL** (B2b): la pestaña Repuestos de
+  `/configuracion/flujos` envía a `/repuestos/catalogos` para los tipos de
+  documento (si la persona tiene `parts.project.read`), y la sidebar de
+  `(repuestos)` envía de vuelta a `?flujo=repuestos`. **Ninguna importación**
+  entre las dos features en ningún sentido: los datos de repuestos se leen con
+  sus propias queries (`queries/flujos-repuestos.ts`) y las RPC son de la base.
 - **`@/features/actividad/lib/*`** — `flow-history.tsx` reusa `ACTION_LABEL`,
   `ACTION_TONE`, `changedKeys()` y `fieldLabel()` en vez de duplicar los mapas
   de traducción. La dirección es `configuracion → actividad` y no se invierte:
@@ -787,6 +851,14 @@ que da el mensaje específico de HEIC.
 
 ## Puntos de extensión
 
+- **Una sección más del inspector, o una capacidad que un flujo no tiene**: una
+  columna en `FLOW_CAPABILITIES` (`lib/flow-model.ts`) y el `if (caps.x)` que la
+  envuelve en `flow-inspector.tsx`; nadie compara `kind` a mano. **Una clave
+  más de dato evaluable en repuestos** (B3 en adelante): la fila en
+  `PART_FLOW_FIELDS` (`lib/flow-fields.ts`) **y** en
+  `_part_state_requirement_fields()` + su rama del evaluador, en la misma
+  migración; en cuanto la lista deja de estar vacía, «Qué pide para entrar» de
+  repuestos ofrece la opción «Dato» sin tocar la UI.
 - **Nueva constante del cotizador**: la clave a `QUOTE_SETTING_TYPES`
   (`lib/quote-settings.ts`), **clasificarla** en uno de los cinco conjuntos de
   `lib/quote-formula.ts` —si no, la guarda de exhaustividad deja de compilar a

@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { BookText, Eye, Plus, RotateCw, TriangleAlert } from 'lucide-react'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useConfirm } from '@/components/ui/use-confirm'
@@ -10,10 +11,14 @@ import {
   buildDocumentTypeCatalog,
   buildFlowModel,
   canDeleteDocumentType,
+  countNoun,
+  FLOW_CAPABILITIES,
   requirementName,
+  stateCascade,
   stateDeletionBlockers,
   type DocumentTypeUsage,
   type FlowGroup,
+  type FlowKind,
   type FlowRequirement,
   type FlowStateVM,
 } from '@/features/configuracion/lib/flow-model'
@@ -36,6 +41,7 @@ import {
   withAdvisor,
   type RoleRuleDraft,
 } from '@/features/configuracion/lib/flow-role-rules'
+import { nobodyCanMoveMessage } from '@/features/configuracion/lib/part-role-rules'
 import type { UserRole } from '@/types/database'
 import { DocumentCatalogModal } from './document-catalog-modal'
 import { FlowChain } from './flow-chain'
@@ -85,20 +91,28 @@ export interface FlujosActions {
   /**
    * La regla de roles de una transición (`set_vehicle_transition_roles`, A7):
    * su lista propia (`null` = usar la regla de la fase) y los roles
-   * adicionales (reemplazo completo).
+   * adicionales (reemplazo completo). **Sólo vehículos**: las transiciones de
+   * repuestos no tienen lista propia (§4.3) y el inspector no la ofrece.
    */
-  onSetTransitionRoles: (
+  onSetTransitionRoles?: (
     id: string,
     allowedRoles: UserRole[] | null,
     roleIds: string[],
   ) => Promise<ActionResult>
-  /** La regla de roles de una fase: roles adicionales y, si cambió, el enum. */
+  /**
+   * La regla de roles de una fase: en vehículos, roles adicionales y, si
+   * cambió, el enum; en repuestos, el conjunto de roles (`allowedRoles` no
+   * viaja nunca).
+   */
   onSetStateRoleRule: (
     stateId: string,
     rule: { allowedRoles?: UserRole[]; roleIds: string[] },
     expectedUpdatedAt?: string,
   ) => Promise<ActionResult>
-  /** Borrado real (`delete_vehicle_state`) — sólo tiene efecto si la fase nunca se usó. */
+  /**
+   * Borrado real (`delete_vehicle_state` / `delete_part_state`): cascadea sus
+   * transiciones y requisitos, y sólo se rechaza si la fase se usó.
+   */
   onDelete: (id: string) => Promise<ActionResult>
   onAddRequirement: (
     stateId: string,
@@ -113,7 +127,8 @@ export interface FlujosActions {
     input: RequirementShapeInput,
   ) => Promise<ActionResult>
   onRemoveRequirement: (id: string) => Promise<ActionResult>
-  onRenameDocumentType: (id: string, name: string) => Promise<ActionResult>
+  /** El catálogo de tipos de documento es de vehículos: el de repuestos vive en `/repuestos/catalogos`. */
+  onRenameDocumentType?: (id: string, name: string) => Promise<ActionResult>
   /**
    * `orderedIds` es UN grupo (cadena, salidas o jubilados), nunca las 24
    * fases — ver el comentario de archivo de `reorderStates`.
@@ -122,26 +137,44 @@ export interface FlujosActions {
     orderedIds: string[],
     expectedUpdatedAt?: string,
   ) => Promise<ActionResult>
-  onCreateDocumentType: (
+  onCreateDocumentType?: (
     name: string,
     description?: string,
   ) => Promise<ActionResult>
-  onSetDocumentTypeActive: (
+  onSetDocumentTypeActive?: (
     id: string,
     isActive: boolean,
   ) => Promise<ActionResult>
-  onSwapDocumentTypeOrder: (idA: string, idB: string) => Promise<ActionResult>
-  onDeleteDocumentType: (id: string) => Promise<ActionResult>
+  onSwapDocumentTypeOrder?: (idA: string, idB: string) => Promise<ActionResult>
+  onDeleteDocumentType?: (id: string) => Promise<ActionResult>
+}
+
+/**
+ * Una acción que sólo existe en un flujo. Con la capacidad apagada la pantalla
+ * no ofrece nunca el botón que la llama; esto es el cinturón: si alguna vez
+ * llegara a invocarse, dice por qué en vez de no hacer nada.
+ */
+function missingAction(): Promise<ActionResult> {
+  return Promise.resolve({ error: 'Esta acción no existe en este flujo.' })
 }
 
 export function FlujosScreen({
+  kind = 'vehicles',
   data,
   audit,
   canWrite,
   canWriteCatalog,
   showUsa,
+  documentCatalogHref = null,
   actions,
 }: {
+  /**
+   * El flujo que muestra (`?flujo=`, §1.1). Decide qué secciones del inspector
+   * existen (`FLOW_CAPABILITIES`) y cómo se llama lo que recorre el flujo. La
+   * página lo monta con `key={kind}`: cambiar de pestaña no arrastra la
+   * selección ni los diálogos abiertos.
+   */
+  kind?: FlowKind
   data: FlujosData
   audit: FlujosAuditRow[]
   canWrite: boolean
@@ -158,8 +191,15 @@ export function FlujosScreen({
    * apagado.
    */
   showUsa: boolean
+  /**
+   * Con el catálogo de documentos fuera de esta pantalla (repuestos), a dónde
+   * lleva el botón. `null` = la persona no tiene cómo llegar (no entra a esa
+   * sección) y el botón no se muestra.
+   */
+  documentCatalogHref?: string | null
   actions: FlujosActions
 }) {
+  const caps = FLOW_CAPABILITIES[kind]
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [pending, startTransition] = useTransition()
@@ -202,6 +242,7 @@ export function FlujosScreen({
   const model = useMemo(
     () =>
       buildFlowModel({
+        kind,
         states: deletingId
           ? data.states.filter((s) => s.id !== deletingId)
           : data.states,
@@ -214,7 +255,7 @@ export function FlujosScreen({
         durations: data.durations,
         staleDefaultDays: data.staleDefaultDays,
       }),
-    [data, deletingId],
+    [kind, data, deletingId],
   )
 
   const documentCatalog = useMemo(
@@ -306,7 +347,7 @@ export function FlujosScreen({
     const name = requirementName(r)
     const ok = await confirm(
       r.isBlocking
-        ? `«${name}» hoy bloquea la entrada a esta fase. Al quitarlo, los vehículos van a poder entrar sin ${
+        ? `«${name}» hoy bloquea la entrada a esta fase. Al quitarlo, los ${caps.noun.many} van a poder entrar sin ${
             r.kind === 'document' ? 'ese documento' : 'ese dato'
           }. ¿Lo quitás?`
         : `¿Quitar «${name}» de lo que se pide en esta fase?`,
@@ -322,8 +363,8 @@ export function FlujosScreen({
       const req = selected?.requirements.find((r) => r.id === id)
       const ok = await confirm(
         req?.kind === 'field'
-          ? 'Al marcarlo como bloqueante, ningún vehículo va a poder entrar a esta fase sin ese dato cargado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien lo cargue.'
-          : 'Al marcarlo como bloqueante, ningún vehículo va a poder entrar a esta fase sin ese documento aprobado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien cargue y apruebe el documento de cada uno.',
+          ? `Al marcarlo como bloqueante, ningún ${caps.noun.one} va a poder entrar a esta fase sin ese dato cargado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien lo cargue.`
+          : `Al marcarlo como bloqueante, ningún ${caps.noun.one} va a poder entrar a esta fase sin ese documento aprobado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien cargue y apruebe el documento de cada uno.`,
         { title: 'Hacer que bloquee', confirmLabel: 'Sí, que bloquee' },
       )
       if (!ok) {
@@ -361,7 +402,9 @@ export function FlujosScreen({
         return
       }
     }
-    runMutation(() => actions.onSetDocumentTypeActive(doc.id, isActive))
+    runMutation(() =>
+      (actions.onSetDocumentTypeActive ?? missingAction)(doc.id, isActive),
+    )
   }
 
   async function handleDeleteDocumentType(doc: DocumentTypeUsage) {
@@ -374,7 +417,7 @@ export function FlujosScreen({
       { title: 'Eliminar tipo de documento', confirmLabel: 'Eliminar' },
     )
     if (ok) {
-      runMutation(() => actions.onDeleteDocumentType(doc.id))
+      runMutation(() => (actions.onDeleteDocumentType ?? missingAction)(doc.id))
     }
   }
 
@@ -383,7 +426,7 @@ export function FlujosScreen({
       const ok = await confirm(
         `¿Jubilar «${vm.state.name}»? Dejará de ofrecerse como destino.${
           vm.vehicles > 0
-            ? ` Los ${vm.vehicles} vehículo${vm.vehicles === 1 ? '' : 's'} que ya están acá conservan esta fase.`
+            ? ` Los ${countNoun(kind, vm.vehicles)} que ya ${vm.vehicles === 1 ? 'está' : 'están'} acá conservan esta fase.`
             : ''
         }`,
         { title: 'Jubilar fase', confirmLabel: 'Jubilar' },
@@ -434,12 +477,14 @@ export function FlujosScreen({
     if (idx === -1 || !other) {
       return
     }
-    runMutation(() => actions.onSwapDocumentTypeOrder(id, other.id))
+    runMutation(() =>
+      (actions.onSwapDocumentTypeOrder ?? missingAction)(id, other.id),
+    )
   }
 
   async function handleRemoveTransition(id: string, name: string) {
     const ok = await confirm(
-      `¿Quitar la salida hacia «${name}»? Los vehículos que estén en esta fase pierden ese destino.`,
+      `¿Quitar la salida hacia «${name}»? Los ${caps.noun.many} que estén en esta fase pierden ese destino.`,
       { title: 'Quitar salida', confirmLabel: 'Quitar' },
     )
     if (ok) {
@@ -463,7 +508,7 @@ export function FlujosScreen({
    * lista mostrando una fase que la base ya no tiene.
    */
   async function handleDeleteState(vm: FlowStateVM) {
-    const blockers = stateDeletionBlockers(vm)
+    const blockers = stateDeletionBlockers(vm, kind)
 
     if (blockers.length > 0) {
       const ok = await confirm(
@@ -486,22 +531,11 @@ export function FlujosScreen({
       return
     }
 
-    const transitionsCount = vm.incoming.length + vm.outgoing.length
-    const requirementsCount = vm.requirements.length
-    const cascadeParts = [
-      transitionsCount > 0
-        ? `${transitionsCount} transición${transitionsCount === 1 ? '' : 'es'}`
-        : null,
-      requirementsCount > 0
-        ? `${requirementsCount} requisito${requirementsCount === 1 ? '' : 's'} de documento`
-        : null,
-    ].filter((p): p is string => p != null)
+    const cascade = stateCascade(vm)
 
     const ok = await confirm(
       `¿Borrar «${vm.state.name}»? No se puede deshacer.${
-        cascadeParts.length > 0
-          ? ` Se van a borrar también ${cascadeParts.join(' y ')} asociados.`
-          : ''
+        cascade.label != null ? ` Con ella se van ${cascade.label}.` : ''
       }`,
       { title: 'Borrar fase', confirmLabel: 'Borrar' },
     )
@@ -553,7 +587,7 @@ export function FlujosScreen({
     }
     const current = transitionRule(vm.state, incoming, data.roleGrants)
     runMutation(() =>
-      actions.onSetTransitionRoles(
+      (actions.onSetTransitionRoles ?? missingAction)(
         incoming.transitionId,
         withAdvisor(current.baseRoles, draft.advisor),
         draft.roleIds,
@@ -579,7 +613,11 @@ export function FlujosScreen({
     )
     if (ok) {
       runMutation(() =>
-        actions.onSetTransitionRoles(incoming.transitionId, null, []),
+        (actions.onSetTransitionRoles ?? missingAction)(
+          incoming.transitionId,
+          null,
+          [],
+        ),
       )
     }
   }
@@ -615,6 +653,36 @@ export function FlujosScreen({
     )
   }
 
+  /**
+   * La regla de una fase de repuestos (§4.3): sólo roles, sin enum ni
+   * exención. Si la fase queda restringida a roles que nadie con
+   * `parts.item.advance` tiene, se avisa ANTES de escribir —el editor ya lo
+   * muestra en vivo— porque guardarla así deja la fase sin nadie que pueda
+   * llegar a ella.
+   */
+  async function handleSavePartPhaseRule(
+    vm: FlowStateVM,
+    draft: RoleRuleDraft,
+  ) {
+    const warning = nobodyCanMoveMessage({
+      stateName: vm.state.name,
+      roleIds: draft.roleIds,
+      grants: data.roleGrants,
+    })
+    if (warning) {
+      const ok = await confirm(warning, {
+        title: 'Nadie puede mover hasta acá',
+        confirmLabel: 'Guardar igual',
+      })
+      if (!ok) {
+        return
+      }
+    }
+    runMutation(() =>
+      actions.onSetStateRoleRule(vm.state.id, { roleIds: draft.roleIds }),
+    )
+  }
+
   function handleCreate(fd: FormData) {
     setError(null)
     startTransition(async () => {
@@ -639,13 +707,21 @@ export function FlujosScreen({
           ariaLabel="Vista de la configuración del flujo"
         />
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setCatalogOpen(true)}
-            className="btn btn-ghost btn-sm"
-          >
-            <BookText size={15} /> Catálogo de documentos
-          </button>
+          {caps.documentCatalog === 'modal' ? (
+            <button
+              type="button"
+              onClick={() => setCatalogOpen(true)}
+              className="btn btn-ghost btn-sm"
+            >
+              <BookText size={15} /> Catálogo de documentos
+            </button>
+          ) : (
+            documentCatalogHref && (
+              <Link href={documentCatalogHref} className="btn btn-ghost btn-sm">
+                <BookText size={15} /> Catálogo de documentos
+              </Link>
+            )
+          )}
           {canWrite ? (
             <button
               type="button"
@@ -664,8 +740,9 @@ export function FlujosScreen({
 
       {!canWrite && (
         <p className="m-0 text-[12.5px] leading-relaxed text-(--color-ink-faint)">
-          Podés ver cómo está armado el flujo —es lo que explica por qué un
-          vehículo está trabado— pero configurarlo queda en el rol dueño.
+          Podés ver cómo está armado el flujo —es lo que explica por qué un{' '}
+          {caps.noun.one} está trabado— pero configurarlo pide el permiso de
+          configurar el flujo de {kind === 'parts' ? 'repuestos' : 'vehículos'}.
         </p>
       )}
 
@@ -706,6 +783,7 @@ export function FlujosScreen({
           <div className="min-w-0 lg:pr-[360px]">
             {view === 'camino' ? (
               <FlowChain
+                kind={kind}
                 model={model}
                 selectedId={selectedId}
                 showRequirements
@@ -713,6 +791,7 @@ export function FlujosScreen({
               />
             ) : (
               <FlowList
+                kind={kind}
                 chain={chainOrdered}
                 exits={exitsOrdered}
                 retired={retiredOrdered}
@@ -728,6 +807,7 @@ export function FlujosScreen({
 
           <div className="mt-3 lg:absolute lg:top-0 lg:right-0 lg:mt-0 lg:w-[344px]">
             <FlowInspector
+              kind={kind}
               vm={selected}
               model={model}
               documentTypes={data.documentTypes}
@@ -736,6 +816,7 @@ export function FlujosScreen({
               busy={pending}
               showUsa={showUsa}
               staleDefaultDays={data.staleDefaultDays}
+              documentCatalogHref={documentCatalogHref}
               onClear={() => setSelectedId(null)}
               onUpdate={(id, patch) =>
                 runMutation(() =>
@@ -775,10 +856,14 @@ export function FlujosScreen({
                 void handleRemoveRequirement(r)
               }}
               onRenameDocumentType={(id, name) =>
-                runMutation(() => actions.onRenameDocumentType(id, name))
+                runMutation(() =>
+                  (actions.onRenameDocumentType ?? missingAction)(id, name),
+                )
               }
               onSavePhaseRule={(vm, draft) => {
-                void handleSavePhaseRule(vm, draft)
+                void (kind === 'parts'
+                  ? handleSavePartPhaseRule(vm, draft)
+                  : handleSavePhaseRule(vm, draft))
               }}
               onSaveTransitionRule={(vm, incoming, draft) => {
                 void handleSaveTransitionRule(vm, incoming, draft)
@@ -805,14 +890,16 @@ export function FlujosScreen({
       )}
 
       <DocumentCatalogModal
-        open={catalogOpen}
+        open={catalogOpen && caps.documentCatalog === 'modal'}
         documentTypes={documentCatalog}
         canWrite={canWriteCatalog}
         busy={pending}
         error={error}
         onClose={() => setCatalogOpen(false)}
         onCreate={(name, description) =>
-          runMutation(() => actions.onCreateDocumentType(name, description))
+          runMutation(() =>
+            (actions.onCreateDocumentType ?? missingAction)(name, description),
+          )
         }
         onSetActive={(doc, isActive) => {
           void handleSetDocumentTypeActive(doc, isActive)

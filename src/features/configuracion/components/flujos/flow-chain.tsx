@@ -1,7 +1,12 @@
 'use client'
 
 import { Archive, LogOut } from 'lucide-react'
-import type { FlowModel } from '@/features/configuracion/lib/flow-model'
+import {
+  countNoun,
+  FLOW_CAPABILITIES,
+  type FlowKind,
+  type FlowModel,
+} from '@/features/configuracion/lib/flow-model'
 import { FlowNode } from './flow-node'
 
 /**
@@ -15,16 +20,20 @@ import { FlowNode } from './flow-node'
  * el inspector, que sí es fiel al grafo.
  */
 export function FlowChain({
+  kind = 'vehicles',
   model,
   selectedId,
   showRequirements,
   onSelect,
 }: {
+  kind?: FlowKind
   model: FlowModel
   selectedId: string | null
   showRequirements: boolean
   onSelect: (id: string) => void
 }) {
+  const { noun } = FLOW_CAPABILITIES[kind]
+
   return (
     <div className="overflow-hidden rounded-2xl border border-(--color-line) bg-(--color-surface)">
       <div className="flex flex-wrap items-center gap-2.5 border-b border-(--color-line) px-4 py-3">
@@ -37,7 +46,7 @@ export function FlowChain({
         <span className="flex-1" />
         <span className="flex items-center gap-1.5 text-[11.5px] text-(--color-ink-faint)">
           <span className="h-0.5 w-3.5 bg-(--color-line-strong)" />
-          el vehículo avanza por acá
+          el {noun.one} avanza por acá
         </span>
       </div>
 
@@ -50,6 +59,7 @@ export function FlowChain({
                   key={vm.state.id}
                   vm={vm}
                   selected={vm.state.id === selectedId}
+                  kind={kind}
                   showRequirements={showRequirements}
                   railLeft={i > 0}
                   railRight={i < row.length - 1}
@@ -75,7 +85,7 @@ export function FlowChain({
                 Salidas del camino
               </span>
               <span className="text-[11.5px] text-(--color-ink-faint)">
-                El vehículo se va de la cadena y no vuelve.
+                El {noun.one} se va de la cadena y no vuelve.
               </span>
             </div>
             <p className="m-0 mb-3 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
@@ -106,7 +116,7 @@ export function FlowChain({
                   <p className="m-0 text-[11.5px] leading-snug text-(--color-ink-faint)">
                     Llega desde {vm.incoming.length}{' '}
                     {vm.incoming.length === 1 ? 'fase' : 'fases'} ·{' '}
-                    {vm.vehicles} {vm.vehicles === 1 ? 'vehículo' : 'vehículos'}
+                    {countNoun(kind, vm.vehicles)}
                   </p>
                 </button>
               ))}
@@ -123,7 +133,7 @@ export function FlowChain({
               </span>
               <span className="text-[11.5px] text-(--color-ink-faint)">
                 Fuera de las opciones futuras, pero siguen siendo el estado
-                actual de vehículos viejos.
+                actual de {noun.many} viejos.
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
