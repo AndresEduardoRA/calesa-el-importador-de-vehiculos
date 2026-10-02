@@ -25,6 +25,7 @@ function makeState(overrides: Partial<VehicleState> = {}): VehicleState {
     is_client_visible: false,
     client_label: null,
     client_description: null,
+    counts_as_parts_arrival: false,
     created_at: '2026-01-01T00:00:00Z',
     created_by: 'user-1',
     updated_at: '2026-01-01T00:00:00Z',
@@ -49,9 +50,12 @@ describe('FlowInspector — edición completa de una fase', () => {
     vi.clearAllMocks()
   })
 
-  function renderInspector(stateOverrides: Partial<VehicleState> = {}) {
+  function renderInspector(
+    stateOverrides: Partial<VehicleState> = {},
+    others: VehicleState[] = [],
+  ) {
     const model = buildFlowModel({
-      states: [makeState(stateOverrides)],
+      states: [makeState(stateOverrides), ...others],
       transitions: [],
       requirements: [],
       documentTypes: [],
@@ -109,6 +113,44 @@ describe('FlowInspector — edición completa de una fase', () => {
     expect(input).toBeDefined()
     act(() => input!.click())
     expect(onSetLogisticsPhase).toHaveBeenCalledWith(vm, false)
+  })
+
+  it('B5: marca la fase como llegada del vehículo para repuestos con una casilla', () => {
+    const { onUpdate } = renderInspector()
+    const input = Array.from(
+      container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ).find((el) =>
+      el.parentElement?.textContent?.includes(
+        'Cuenta como llegada del vehículo para repuestos',
+      ),
+    )
+
+    expect(input).toBeDefined()
+    expect(input!.checked).toBe(false)
+    act(() => input!.click())
+    expect(onUpdate).toHaveBeenCalledWith('state-1', {
+      counts_as_parts_arrival: true,
+    })
+  })
+
+  it('B5: avisa qué fase deja de contar cuando se marca otra (sólo una puede)', () => {
+    renderInspector({}, [
+      makeState({
+        id: 'state-2',
+        name: 'En patio',
+        sort_order: 20,
+        counts_as_parts_arrival: true,
+      }),
+    ])
+    expect(container.textContent).toContain(
+      'Hoy cuenta «En patio»: al marcar ésta, esa deja de contar.',
+    )
+  })
+
+  it('B5: una fase marcada explica de dónde sale la fecha y no muestra el aviso de la otra', () => {
+    renderInspector({ counts_as_parts_arrival: true })
+    expect(container.textContent).toContain('primera vez')
+    expect(container.textContent).not.toContain('deja de contar')
   })
 
   it('guarda null para volver a heredar el umbral de demora', () => {

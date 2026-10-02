@@ -857,7 +857,10 @@ begin
                         'key', f.field_key,
                         'setOnFull', public._part_item_field_is_set(v_item_full, f.field_key),
                         'setOnBare', public._part_item_field_is_set(v_item, f.field_key))), '[]'::jsonb)
-                        from public._part_state_requirement_fields() f),
+                        from public._part_state_requirement_fields() f
+                       -- Las project.* no dependen de la fila del ítem sino de la llegada del
+                       -- vehículo: las mide la sonda de B5 (part-vehicle-arrival-probe.ts).
+                       where f.field_key like 'item.%'),
     'fieldEdge', jsonb_build_object(
       'unknownKey', public._part_item_field_is_set(v_item_full, 'item.no_existe'),
       'missingItem', public._part_item_field_is_set(v_nil::uuid, 'item.price'),

@@ -202,8 +202,14 @@ test.describe('la cabecera y el estado derivado', () => {
     await expect(status(page).getByText('Cerrado')).toBeVisible()
     expect(partProjectClosedAt(fx.projects.main)).not.toBeNull()
 
-    // En la hoja de pedidos sigue, con su marca.
-    await page.goto(`/repuestos?cliente=${encodeURIComponent(fx.clients.main)}`)
+    // En la hoja de pedidos se oculta por defecto (B5) y vuelve, con su marca,
+    // con «Incluir cerrados» (`?cerrados=1`).
+    const cliente = encodeURIComponent(fx.clients.main)
+    await page.goto(`/repuestos?cliente=${cliente}`)
+    await expect(
+      page.locator('th[scope="colgroup"]', { hasText: fx.labels.main }),
+    ).toHaveCount(0)
+    await page.goto(`/repuestos?cliente=${cliente}&cerrados=1`)
     await expect(
       page.locator('th[scope="colgroup"]', { hasText: fx.labels.main }),
     ).toContainText('Cerrado')
@@ -574,6 +580,15 @@ test.describe('mover de fase', () => {
     const drawer = page.getByRole('dialog')
     await expect(drawer).toBeVisible()
     await expect(page).toHaveURL(/[?&]item=/)
+    // Esperar a que la línea de tiempo llegue del servidor: es la señal de que la
+    // navegación a `?item=` terminó. Un `router.refresh()` que sale antes (la
+    // celda y el movimiento de abajo lo hacen) refresca la URL vieja, sin el
+    // `?item=`, y el drawer se queda en «Cargando la línea de tiempo…».
+    await expect(
+      drawer
+        .getByRole('list', { name: 'Línea de tiempo' })
+        .locator('[data-timeline-kind="created"]'),
+    ).toContainText('Repuesto cargado')
 
     await drawer.getByLabel('Mover a').selectOption({ label: fx.names.dest })
     await drawer.getByLabel('Nota del movimiento').fill('salió el vuelo')

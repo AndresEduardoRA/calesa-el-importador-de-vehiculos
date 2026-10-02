@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:8a7c99444a52148f7899fa7642628ec697fcdd17f86687b55333676658421dfb",
+  "migrationsDigest": "sha256:b7ff11ecf6ea5d745e5a1bd8fc83eb0fafba24001e21ae922497bfc9b0cbe982",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -97,17 +97,18 @@
     "20261002230000_part_project_lead_visible.sql",
     "20261002240000_part_flow_counts.sql",
     "20261002250000_part_item_deleted_log_action.sql",
-    "20261002260000_part_item_delete_note_author.sql"
+    "20261002260000_part_item_delete_note_author.sql",
+    "20261002270000_part_vehicle_arrival.sql"
   ],
   "functions": {
     "_part_item_field_is_set": {
-      "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'item.supplier'            THEN i.supplier_company_id IS NOT NULL\n      WHEN 'item.courier'             THEN i.courier_company_id IS NOT NULL\n      WHEN 'item.carrier'             THEN i.carrier_company_id IS NOT NULL\n      WHEN 'item.workshop'            THEN i.workshop_company_id IS NOT NULL\n      WHEN 'item.us_warehouse'        THEN i.us_warehouse_company_id IS NOT NULL\n      WHEN 'item.tracking_number'     THEN NULLIF(BTRIM(i.tracking_number), '') IS NOT NULL\n      WHEN 'item.container_number'    THEN NULLIF(BTRIM(i.container_number), '') IS NOT NULL\n      WHEN 'item.transport_mode'      THEN i.transport_mode_id IS NOT NULL\n      WHEN 'item.origin_port'         THEN i.origin_port_id IS NOT NULL\n      WHEN 'item.destination_port'    THEN i.destination_port_id IS NOT NULL\n      WHEN 'item.departed_at'         THEN i.departed_at IS NOT NULL\n      WHEN 'item.eta'                 THEN i.eta IS NOT NULL\n      WHEN 'item.workshop_arrived_at' THEN i.workshop_arrived_at IS NOT NULL\n      WHEN 'item.price'               THEN i.price IS NOT NULL\n      ELSE false\n    END\n    FROM public.part_items i\n    WHERE i.id = p_item_id\n  ), false)\n",
+      "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'item.supplier'            THEN i.supplier_company_id IS NOT NULL\n      WHEN 'item.courier'             THEN i.courier_company_id IS NOT NULL\n      WHEN 'item.carrier'             THEN i.carrier_company_id IS NOT NULL\n      WHEN 'item.workshop'            THEN i.workshop_company_id IS NOT NULL\n      WHEN 'item.us_warehouse'        THEN i.us_warehouse_company_id IS NOT NULL\n      WHEN 'item.tracking_number'     THEN NULLIF(BTRIM(i.tracking_number), '') IS NOT NULL\n      WHEN 'item.container_number'    THEN NULLIF(BTRIM(i.container_number), '') IS NOT NULL\n      WHEN 'item.transport_mode'      THEN i.transport_mode_id IS NOT NULL\n      WHEN 'item.origin_port'         THEN i.origin_port_id IS NOT NULL\n      WHEN 'item.destination_port'    THEN i.destination_port_id IS NOT NULL\n      WHEN 'item.departed_at'         THEN i.departed_at IS NOT NULL\n      WHEN 'item.eta'                 THEN i.eta IS NOT NULL\n      WHEN 'item.workshop_arrived_at' THEN i.workshop_arrived_at IS NOT NULL\n      WHEN 'item.price'               THEN i.price IS NOT NULL\n      WHEN 'project.vehicle_arrived'  THEN EXISTS (\n        SELECT 1\n          FROM public.part_projects_vehicle_status(ARRAY[i.project_id]) s\n         WHERE s.status IN ('arrived', 'passed'))\n      ELSE false\n    END\n    FROM public.part_items i\n    WHERE i.id = p_item_id\n  ), false)\n",
       "args": "p_item_id uuid, p_field_key text",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
     "_part_state_requirement_fields": {
-      "src": "\n  VALUES\n    ('item.supplier',             'Proveedor'),\n    ('item.courier',              'Transportista'),\n    ('item.carrier',              'Naviera'),\n    ('item.workshop',             'Taller'),\n    ('item.us_warehouse',         'Bodega EEUU'),\n    ('item.tracking_number',      'Tracking'),\n    ('item.container_number',     'Contenedor'),\n    ('item.transport_mode',       'Vía'),\n    ('item.origin_port',          'Puerto de origen'),\n    ('item.destination_port',     'Puerto de destino'),\n    ('item.departed_at',          'Fecha de salida'),\n    ('item.eta',                  'Llegada estimada'),\n    ('item.workshop_arrived_at',  'Llegada a taller'),\n    ('item.price',                'Precio al cliente')\n",
+      "src": "\n  VALUES\n    ('item.supplier',             'Proveedor'),\n    ('item.courier',              'Transportista'),\n    ('item.carrier',              'Naviera'),\n    ('item.workshop',             'Taller'),\n    ('item.us_warehouse',         'Bodega EEUU'),\n    ('item.tracking_number',      'Tracking'),\n    ('item.container_number',     'Contenedor'),\n    ('item.transport_mode',       'Vía'),\n    ('item.origin_port',          'Puerto de origen'),\n    ('item.destination_port',     'Puerto de destino'),\n    ('item.departed_at',          'Fecha de salida'),\n    ('item.eta',                  'Llegada estimada'),\n    ('item.workshop_arrived_at',  'Llegada a taller'),\n    ('item.price',                'Precio al cliente'),\n    ('project.vehicle_arrived',   'Llegó el vehículo')\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -418,6 +419,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "part_projects_vehicle_status": {
+      "src": "\n  WITH mark AS (\n    SELECT s.id, s.name, s.sort_order\n      FROM public.vehicle_states s\n     WHERE s.counts_as_parts_arrival\n  ),\n  base AS (\n    SELECT p.id AS project_id,\n           p.vehicle_arrived_on,\n           v.id AS vehicle_id,\n           v.current_state_id\n      FROM public.part_projects p\n      LEFT JOIN public.vehicles v\n             ON v.id = p.vehicle_id AND v.deleted_at IS NULL\n     WHERE p.id = ANY (COALESCE(p_project_ids, ARRAY[]::uuid[]))\n  )\n  SELECT b.project_id,\n         CASE\n           WHEN b.vehicle_id IS NULL THEN\n             CASE WHEN b.vehicle_arrived_on IS NOT NULL THEN 'arrived' ELSE 'pending' END\n           WHEN m.id IS NULL THEN 'unconfigured'\n           WHEN h.first_at IS NOT NULL THEN 'arrived'\n           WHEN b.current_state_id = m.id OR cs.sort_order > m.sort_order THEN 'passed'\n           ELSE 'pending'\n         END,\n         CASE WHEN b.vehicle_id IS NULL THEN 'manual' ELSE 'history' END,\n         CASE\n           WHEN b.vehicle_id IS NULL THEN b.vehicle_arrived_on\n           ELSE (h.first_at AT TIME ZONE 'America/La_Paz')::date\n         END,\n         t.eta,\n         m.name\n    FROM base b\n    LEFT JOIN mark m ON true\n    LEFT JOIN public.vehicle_states cs ON cs.id = b.current_state_id\n    LEFT JOIN LATERAL (\n      SELECT min(hh.changed_at) AS first_at\n        FROM public.vehicle_state_history hh\n       WHERE hh.vehicle_id = b.vehicle_id AND hh.to_state_id = m.id\n    ) h ON true\n    LEFT JOIN public.vehicle_transport t ON t.vehicle_id = b.vehicle_id\n",
+      "args": "p_project_ids uuid[]",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "parts_contact_names": {
       "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Sólo empresas que algún repuesto referencia Y que vienen en p_ids: no es una\n  -- forma de volcar el directorio. Sigue nombrando una empresa que pasó a\n  -- privada después de usarse (§3.4).\n  return query\n    select c.id, c.name\n      from public.contact_companies c\n     where c.id = any (coalesce(p_ids, '{}'::uuid[]))\n       and exists (\n         select 1\n           from public.part_items i\n          where i.supplier_company_id = c.id\n             or i.us_warehouse_company_id = c.id\n             or i.courier_company_id = c.id\n             or i.carrier_company_id = c.id\n             or i.workshop_company_id = c.id\n       )\n     order by c.name;\nend;\n",
       "args": "p_ids uuid[]",
@@ -641,7 +648,7 @@
       "securityDefiner": true
     },
     "update_vehicle_state": {
-      "src": "\ndeclare\n  v_old                record;\n  v_unknown            text[];\n  v_name               text;\n  v_description        text;\n  v_color              text;\n  v_icon               text;\n  v_is_initial         boolean;\n  v_is_final           boolean;\n  v_allowed_roles      public.user_role[];\n  v_sort_order         integer;\n  v_is_active          boolean;\n  v_is_logistics_phase boolean;\n  v_stale_after_days   integer;\n  v_is_public_listing  boolean;\n  v_is_client_visible  boolean;\n  v_client_label       text;\n  v_client_description text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los estados de vehículo.'\n      using errcode = '42501';\n  end if;\n\n  if p_patch is null or jsonb_typeof(p_patch) <> 'object' then\n    raise exception 'Los cambios de la fase deben ser un objeto.'\n      using errcode = '22023';\n  end if;\n\n  select array_agg(k order by k) into v_unknown\n    from jsonb_object_keys(p_patch) as k\n   where k <> all(array[\n     'name', 'description', 'color', 'icon', 'is_initial', 'is_final',\n     'allowed_roles', 'sort_order', 'is_active', 'is_logistics_phase',\n     'stale_after_days', 'is_public_listing', 'is_client_visible',\n     'client_label', 'client_description'\n   ]::text[]);\n\n  if v_unknown is not null then\n    raise exception 'Campos no editables en la fase: %.', array_to_string(v_unknown, ', ')\n      using errcode = '22023';\n  end if;\n\n  -- El candado hace atómico el chequeo optimista: nadie puede cambiar la fila\n  -- entre comparar updated_at y escribir el patch.\n  select * into v_old\n    from public.vehicle_states\n   where id = p_id\n     for update;\n  if not found then\n    raise exception 'La fase % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if p_expected_updated_at is not null\n     and v_old.updated_at is distinct from p_expected_updated_at then\n    raise exception\n      'La fase «%» cambió en otra pestaña o por otra persona mientras la editabas. Recargá para ver el valor actual.',\n      v_old.name using errcode = 'PT409';\n  end if;\n\n  v_name := case when p_patch ? 'name'\n    then nullif(btrim(coalesce(p_patch ->> 'name', '')), '')\n    else v_old.name end;\n  if v_name is null then\n    raise exception 'El nombre de la fase no puede estar vacío.'\n      using errcode = '23514';\n  end if;\n\n  v_description := case when p_patch ? 'description'\n    then nullif(btrim(coalesce(p_patch ->> 'description', '')), '')\n    else v_old.description end;\n  v_color := case when p_patch ? 'color'\n    then nullif(btrim(coalesce(p_patch ->> 'color', '')), '')\n    else v_old.color end;\n  if v_color is null then\n    raise exception 'El color de la fase no puede estar vacío.'\n      using errcode = '23514';\n  end if;\n  v_icon := case when p_patch ? 'icon'\n    then nullif(btrim(coalesce(p_patch ->> 'icon', '')), '')\n    else v_old.icon end;\n\n  v_is_initial := case when p_patch ? 'is_initial'\n    then (p_patch ->> 'is_initial')::boolean else v_old.is_initial end;\n  v_is_final := case when p_patch ? 'is_final'\n    then (p_patch ->> 'is_final')::boolean else v_old.is_final end;\n\n  if p_patch ? 'allowed_roles' then\n    if jsonb_typeof(p_patch -> 'allowed_roles') <> 'array' then\n      raise exception 'allowed_roles debe ser una lista de roles.'\n        using errcode = '22023';\n    end if;\n    select coalesce(array_agg(x.value::public.user_role order by x.ord), array[]::public.user_role[])\n      into v_allowed_roles\n      from jsonb_array_elements_text(p_patch -> 'allowed_roles')\n           with ordinality as x(value, ord);\n  else\n    v_allowed_roles := v_old.allowed_roles;\n  end if;\n\n  v_sort_order := case when p_patch ? 'sort_order'\n    then (p_patch ->> 'sort_order')::integer else v_old.sort_order end;\n  v_is_active := case when p_patch ? 'is_active'\n    then (p_patch ->> 'is_active')::boolean else v_old.is_active end;\n  v_is_logistics_phase := case when p_patch ? 'is_logistics_phase'\n    then (p_patch ->> 'is_logistics_phase')::boolean\n    else v_old.is_logistics_phase end;\n  v_stale_after_days := case when p_patch ? 'stale_after_days'\n    then (p_patch ->> 'stale_after_days')::integer\n    else v_old.stale_after_days end;\n  v_is_public_listing := case when p_patch ? 'is_public_listing'\n    then (p_patch ->> 'is_public_listing')::boolean\n    else v_old.is_public_listing end;\n  v_is_client_visible := case when p_patch ? 'is_client_visible'\n    then (p_patch ->> 'is_client_visible')::boolean\n    else v_old.is_client_visible end;\n  v_client_label := case when p_patch ? 'client_label'\n    then nullif(btrim(coalesce(p_patch ->> 'client_label', '')), '')\n    else v_old.client_label end;\n  v_client_description := case when p_patch ? 'client_description'\n    then nullif(btrim(coalesce(p_patch ->> 'client_description', '')), '')\n    else v_old.client_description end;\n\n  if v_name = v_old.name\n     and v_description is not distinct from v_old.description\n     and v_color = v_old.color\n     and v_icon is not distinct from v_old.icon\n     and v_is_initial = v_old.is_initial\n     and v_is_final = v_old.is_final\n     and v_allowed_roles = v_old.allowed_roles\n     and v_sort_order = v_old.sort_order\n     and v_is_active = v_old.is_active\n     and v_is_logistics_phase = v_old.is_logistics_phase\n     and v_stale_after_days is not distinct from v_old.stale_after_days\n     and v_is_public_listing = v_old.is_public_listing\n     and v_is_client_visible = v_old.is_client_visible\n     and v_client_label is not distinct from v_old.client_label\n     and v_client_description is not distinct from v_old.client_description then\n    return;\n  end if;\n\n  update public.vehicle_states\n     set name               = v_name,\n         description        = v_description,\n         color              = v_color,\n         icon               = v_icon,\n         is_initial         = v_is_initial,\n         is_final           = v_is_final,\n         allowed_roles      = v_allowed_roles,\n         sort_order         = v_sort_order,\n         is_active          = v_is_active,\n         is_logistics_phase = v_is_logistics_phase,\n         stale_after_days   = v_stale_after_days,\n         is_public_listing  = v_is_public_listing,\n         is_client_visible  = v_is_client_visible,\n         client_label       = v_client_label,\n         client_description = v_client_description,\n         updated_by         = auth.uid()\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_updated', auth.uid(), 'vehicle_states', p_id,\n     jsonb_build_object(\n       'name', v_old.name, 'description', v_old.description,\n       'color', v_old.color, 'icon', v_old.icon,\n       'is_initial', v_old.is_initial, 'is_final', v_old.is_final,\n       'allowed_roles', v_old.allowed_roles, 'sort_order', v_old.sort_order,\n       'is_active', v_old.is_active,\n       'is_logistics_phase', v_old.is_logistics_phase,\n       'stale_after_days', v_old.stale_after_days,\n       'is_public_listing', v_old.is_public_listing,\n       'is_client_visible', v_old.is_client_visible,\n       'client_label', v_old.client_label,\n       'client_description', v_old.client_description),\n     jsonb_build_object(\n       'name', v_name, 'description', v_description,\n       'color', v_color, 'icon', v_icon,\n       'is_initial', v_is_initial, 'is_final', v_is_final,\n       'allowed_roles', v_allowed_roles, 'sort_order', v_sort_order,\n       'is_active', v_is_active,\n       'is_logistics_phase', v_is_logistics_phase,\n       'stale_after_days', v_stale_after_days,\n       'is_public_listing', v_is_public_listing,\n       'is_client_visible', v_is_client_visible,\n       'client_label', v_client_label,\n       'client_description', v_client_description));\nend;\n",
+      "src": "\ndeclare\n  v_old                record;\n  v_unknown            text[];\n  v_name               text;\n  v_description        text;\n  v_color              text;\n  v_icon               text;\n  v_is_initial         boolean;\n  v_is_final           boolean;\n  v_allowed_roles      public.user_role[];\n  v_sort_order         integer;\n  v_is_active          boolean;\n  v_is_logistics_phase boolean;\n  v_stale_after_days   integer;\n  v_is_public_listing  boolean;\n  v_is_client_visible  boolean;\n  v_client_label       text;\n  v_client_description text;\n  v_counts_as_parts_arrival boolean;\n  v_prev               record;\n  v_prev_set           jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los estados de vehículo.'\n      using errcode = '42501';\n  end if;\n\n  if p_patch is null or jsonb_typeof(p_patch) <> 'object' then\n    raise exception 'Los cambios de la fase deben ser un objeto.'\n      using errcode = '22023';\n  end if;\n\n  select array_agg(k order by k) into v_unknown\n    from jsonb_object_keys(p_patch) as k\n   where k <> all(array[\n     'counts_as_parts_arrival',\n     'name', 'description', 'color', 'icon', 'is_initial', 'is_final',\n     'allowed_roles', 'sort_order', 'is_active', 'is_logistics_phase',\n     'stale_after_days', 'is_public_listing', 'is_client_visible',\n     'client_label', 'client_description'\n   ]::text[]);\n\n  if v_unknown is not null then\n    raise exception 'Campos no editables en la fase: %.', array_to_string(v_unknown, ', ')\n      using errcode = '22023';\n  end if;\n\n  -- El candado hace atómico el chequeo optimista: nadie puede cambiar la fila\n  -- entre comparar updated_at y escribir el patch.\n  select * into v_old\n    from public.vehicle_states\n   where id = p_id\n     for update;\n  if not found then\n    raise exception 'La fase % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if p_expected_updated_at is not null\n     and v_old.updated_at is distinct from p_expected_updated_at then\n    raise exception\n      'La fase «%» cambió en otra pestaña o por otra persona mientras la editabas. Recargá para ver el valor actual.',\n      v_old.name using errcode = 'PT409';\n  end if;\n\n  v_name := case when p_patch ? 'name'\n    then nullif(btrim(coalesce(p_patch ->> 'name', '')), '')\n    else v_old.name end;\n  if v_name is null then\n    raise exception 'El nombre de la fase no puede estar vacío.'\n      using errcode = '23514';\n  end if;\n\n  v_description := case when p_patch ? 'description'\n    then nullif(btrim(coalesce(p_patch ->> 'description', '')), '')\n    else v_old.description end;\n  v_color := case when p_patch ? 'color'\n    then nullif(btrim(coalesce(p_patch ->> 'color', '')), '')\n    else v_old.color end;\n  if v_color is null then\n    raise exception 'El color de la fase no puede estar vacío.'\n      using errcode = '23514';\n  end if;\n  v_icon := case when p_patch ? 'icon'\n    then nullif(btrim(coalesce(p_patch ->> 'icon', '')), '')\n    else v_old.icon end;\n\n  v_is_initial := case when p_patch ? 'is_initial'\n    then (p_patch ->> 'is_initial')::boolean else v_old.is_initial end;\n  v_is_final := case when p_patch ? 'is_final'\n    then (p_patch ->> 'is_final')::boolean else v_old.is_final end;\n\n  if p_patch ? 'allowed_roles' then\n    if jsonb_typeof(p_patch -> 'allowed_roles') <> 'array' then\n      raise exception 'allowed_roles debe ser una lista de roles.'\n        using errcode = '22023';\n    end if;\n    select coalesce(array_agg(x.value::public.user_role order by x.ord), array[]::public.user_role[])\n      into v_allowed_roles\n      from jsonb_array_elements_text(p_patch -> 'allowed_roles')\n           with ordinality as x(value, ord);\n  else\n    v_allowed_roles := v_old.allowed_roles;\n  end if;\n\n  v_sort_order := case when p_patch ? 'sort_order'\n    then (p_patch ->> 'sort_order')::integer else v_old.sort_order end;\n  v_is_active := case when p_patch ? 'is_active'\n    then (p_patch ->> 'is_active')::boolean else v_old.is_active end;\n  v_is_logistics_phase := case when p_patch ? 'is_logistics_phase'\n    then (p_patch ->> 'is_logistics_phase')::boolean\n    else v_old.is_logistics_phase end;\n  v_stale_after_days := case when p_patch ? 'stale_after_days'\n    then (p_patch ->> 'stale_after_days')::integer\n    else v_old.stale_after_days end;\n  v_is_public_listing := case when p_patch ? 'is_public_listing'\n    then (p_patch ->> 'is_public_listing')::boolean\n    else v_old.is_public_listing end;\n  v_is_client_visible := case when p_patch ? 'is_client_visible'\n    then (p_patch ->> 'is_client_visible')::boolean\n    else v_old.is_client_visible end;\n  v_client_label := case when p_patch ? 'client_label'\n    then nullif(btrim(coalesce(p_patch ->> 'client_label', '')), '')\n    else v_old.client_label end;\n  v_client_description := case when p_patch ? 'client_description'\n    then nullif(btrim(coalesce(p_patch ->> 'client_description', '')), '')\n    else v_old.client_description end;\n  v_counts_as_parts_arrival := case when p_patch ? 'counts_as_parts_arrival'\n    then (p_patch ->> 'counts_as_parts_arrival')::boolean\n    else v_old.counts_as_parts_arrival end;\n\n  if v_name = v_old.name\n     and v_counts_as_parts_arrival = v_old.counts_as_parts_arrival\n     and v_description is not distinct from v_old.description\n     and v_color = v_old.color\n     and v_icon is not distinct from v_old.icon\n     and v_is_initial = v_old.is_initial\n     and v_is_final = v_old.is_final\n     and v_allowed_roles = v_old.allowed_roles\n     and v_sort_order = v_old.sort_order\n     and v_is_active = v_old.is_active\n     and v_is_logistics_phase = v_old.is_logistics_phase\n     and v_stale_after_days is not distinct from v_old.stale_after_days\n     and v_is_public_listing = v_old.is_public_listing\n     and v_is_client_visible = v_old.is_client_visible\n     and v_client_label is not distinct from v_old.client_label\n     and v_client_description is not distinct from v_old.client_description then\n    return;\n  end if;\n\n  -- B5: a lo sumo una fase cuenta como llegada, y el índice único parcial no se\n  -- puede diferir: la que lo estaba se desmarca ANTES de marcar ésta, en la misma\n  -- transacción, y se audita (su updated_at también cambia).\n  if v_counts_as_parts_arrival and not v_old.counts_as_parts_arrival then\n    for v_prev in\n      update public.vehicle_states\n         set counts_as_parts_arrival = false,\n             updated_by              = auth.uid()\n       where counts_as_parts_arrival and id <> p_id\n      returning *\n    loop\n      v_prev_set := jsonb_build_object(\n        'name', v_prev.name, 'description', v_prev.description,\n        'color', v_prev.color, 'icon', v_prev.icon,\n        'is_initial', v_prev.is_initial, 'is_final', v_prev.is_final,\n        'allowed_roles', v_prev.allowed_roles, 'sort_order', v_prev.sort_order,\n        'is_active', v_prev.is_active,\n        'is_logistics_phase', v_prev.is_logistics_phase,\n        'stale_after_days', v_prev.stale_after_days,\n        'is_public_listing', v_prev.is_public_listing,\n        'is_client_visible', v_prev.is_client_visible,\n        'client_label', v_prev.client_label,\n        'client_description', v_prev.client_description,\n        'counts_as_parts_arrival', v_prev.counts_as_parts_arrival);\n      insert into public.audit_logs\n        (action, actor_id, target_table, target_id, old_data, new_data)\n      values\n        ('state_updated', auth.uid(), 'vehicle_states', v_prev.id,\n         v_prev_set || jsonb_build_object('counts_as_parts_arrival', true),\n         v_prev_set);\n    end loop;\n  end if;\n\n  update public.vehicle_states\n     set name               = v_name,\n         counts_as_parts_arrival = v_counts_as_parts_arrival,\n         description        = v_description,\n         color              = v_color,\n         icon               = v_icon,\n         is_initial         = v_is_initial,\n         is_final           = v_is_final,\n         allowed_roles      = v_allowed_roles,\n         sort_order         = v_sort_order,\n         is_active          = v_is_active,\n         is_logistics_phase = v_is_logistics_phase,\n         stale_after_days   = v_stale_after_days,\n         is_public_listing  = v_is_public_listing,\n         is_client_visible  = v_is_client_visible,\n         client_label       = v_client_label,\n         client_description = v_client_description,\n         updated_by         = auth.uid()\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_updated', auth.uid(), 'vehicle_states', p_id,\n     jsonb_build_object(\n       'counts_as_parts_arrival', v_old.counts_as_parts_arrival,\n       'name', v_old.name, 'description', v_old.description,\n       'color', v_old.color, 'icon', v_old.icon,\n       'is_initial', v_old.is_initial, 'is_final', v_old.is_final,\n       'allowed_roles', v_old.allowed_roles, 'sort_order', v_old.sort_order,\n       'is_active', v_old.is_active,\n       'is_logistics_phase', v_old.is_logistics_phase,\n       'stale_after_days', v_old.stale_after_days,\n       'is_public_listing', v_old.is_public_listing,\n       'is_client_visible', v_old.is_client_visible,\n       'client_label', v_old.client_label,\n       'client_description', v_old.client_description),\n     jsonb_build_object(\n       'counts_as_parts_arrival', v_counts_as_parts_arrival,\n       'name', v_name, 'description', v_description,\n       'color', v_color, 'icon', v_icon,\n       'is_initial', v_is_initial, 'is_final', v_is_final,\n       'allowed_roles', v_allowed_roles, 'sort_order', v_sort_order,\n       'is_active', v_is_active,\n       'is_logistics_phase', v_is_logistics_phase,\n       'stale_after_days', v_stale_after_days,\n       'is_public_listing', v_is_public_listing,\n       'is_client_visible', v_is_client_visible,\n       'client_label', v_client_label,\n       'client_description', v_client_description));\nend;\n",
       "args": "p_id uuid, p_patch jsonb, p_expected_updated_at timestamp with time zone",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -1265,6 +1272,14 @@
       "command": "SELECT",
       "withCheck": null,
       "permissive": "RESTRICTIVE"
+    },
+    "vehicle_transport: leer desde repuestos": {
+      "roles": ["authenticated"],
+      "table": "vehicle_transport",
+      "using": "(( SELECT has_permission('parts.project.read'::text) AS has_permission) AND (EXISTS ( SELECT 1\n   FROM part_projects p\n  WHERE (p.vehicle_id = vehicle_transport.vehicle_id))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
     },
     "vehicle_transport: vehículo fuera de la papelera": {
       "roles": ["public"],
@@ -3132,6 +3147,12 @@
       "webRelations": [],
       "securityDefiner": false,
       "mentionsDeletedAt": false
+    },
+    "public.part_projects_vehicle_status": {
+      "tables": ["vehicle_state_history", "vehicle_transport", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
     },
     "public.process_ended_auctions": {
       "tables": ["vehicle_state_history", "vehicles"],
@@ -5598,7 +5619,7 @@
           "sqlstate": "23514"
         }
       },
-      "catalogRows": 14,
+      "catalogRows": 15,
       "auditSequence": [
         ["state_created", "part_states"],
         ["state_updated", "part_states"],
@@ -6393,7 +6414,8 @@
       ["item.departed_at", "Fecha de salida"],
       ["item.eta", "Llegada estimada"],
       ["item.workshop_arrived_at", "Llegada a taller"],
-      ["item.price", "Precio al cliente"]
+      ["item.price", "Precio al cliente"],
+      ["project.vehicle_arrived", "Llegó el vehículo"]
     ],
     "effects": {
       "failure": {
@@ -6757,6 +6779,350 @@
     "deleteWithDeletedNote": {
       "message": "No se puede borrar el repuesto «Sonda B4b con nota borrada»: ya tiene historial (0 movimiento(s) de fase, 1 nota(s)). Movelo a una fase final para sacarlo del camino.",
       "sqlstate": "23514"
+    }
+  },
+  "partVehicleArrivalProbe": {
+    "mark": {
+      "first": {
+        "message": null,
+        "sqlstate": null
+      },
+      "stale": {
+        "marked": ["Sonda B5 B"],
+        "outcome": {
+          "message": "La fase «Sonda B5 C» cambió en otra pestaña o por otra persona mientras la editabas. Recargá para ver el valor actual.",
+          "sqlstate": "PT409"
+        }
+      },
+      "repeat": {
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        },
+        "auditRowsOfSecond": 1
+      },
+      "second": {
+        "message": null,
+        "sqlstate": null
+      },
+      "unmark": {
+        "marked": [],
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "otherKeys": {
+        "color": {
+          "message": null,
+          "sqlstate": null
+        },
+        "auditKeys": [
+          "allowed_roles",
+          "client_description",
+          "client_label",
+          "color",
+          "counts_as_parts_arrival",
+          "description",
+          "icon",
+          "is_active",
+          "is_client_visible",
+          "is_final",
+          "is_initial",
+          "is_logistics_phase",
+          "is_public_listing",
+          "name",
+          "sort_order",
+          "stale_after_days"
+        ],
+        "blankName": {
+          "message": "El nombre de la fase no puede estar vacío.",
+          "sqlstate": "23514"
+        },
+        "colorAudit": [
+          {
+            "new": false,
+            "old": false,
+            "actor": true,
+            "sameKeys": true
+          }
+        ],
+        "unknownKey": {
+          "message": "Campos no editables en la fase: bogus.",
+          "sqlstate": "22023"
+        }
+      },
+      "afterFirst": ["Sonda B5 A"],
+      "seedMarked": 0,
+      "afterSecond": ["Sonda B5 B"],
+      "noPermission": {
+        "marked": ["Sonda B5 B"],
+        "outcome": {
+          "message": "No tenés permiso para configurar los estados de vehículo.",
+          "sqlstate": "42501"
+        }
+      },
+      "indexBackstop": {
+        "message": "duplicate key value violates unique constraint \"vehicle_states_parts_arrival_uq\"",
+        "sqlstate": "23505"
+      },
+      "auditFirstPhase": [
+        {
+          "new": true,
+          "old": false,
+          "actor": true,
+          "sameKeys": true
+        },
+        {
+          "new": false,
+          "old": true,
+          "actor": true,
+          "sameKeys": true
+        }
+      ],
+      "auditSecondPhase": [
+        {
+          "new": true,
+          "old": false,
+          "actor": true,
+          "sameKeys": true
+        }
+      ]
+    },
+    "move": {
+      "after": "arrived",
+      "before": "pending",
+      "outcome": {
+        "message": null,
+        "sqlstate": null
+      },
+      "arrivedOnIsBoliviaToday": true
+    },
+    "bounds": {
+      "subset": ["Sonda B5 externo con fecha", "Sonda B5 H"],
+      "nullArray": 0,
+      "unknownId": 0,
+      "emptyArray": 0,
+      "withoutKey": 0
+    },
+    "status": {
+      "Sonda B5 H": {
+        "eta": null,
+        "basis": "history",
+        "phase": "Sonda B5 B",
+        "status": "arrived",
+        "arrivedOn": "2026-03-09"
+      },
+      "Sonda B5 mover": {
+        "eta": null,
+        "basis": "history",
+        "phase": "Sonda B5 B",
+        "status": "pending",
+        "arrivedOn": null
+      },
+      "Sonda B5 pasó": {
+        "eta": null,
+        "basis": "history",
+        "phase": "Sonda B5 B",
+        "status": "passed",
+        "arrivedOn": null
+      },
+      "Sonda B5 pendiente": {
+        "eta": "2026-05-20",
+        "basis": "history",
+        "phase": "Sonda B5 B",
+        "status": "pending",
+        "arrivedOn": null
+      },
+      "Sonda B5 externo con fecha": {
+        "eta": null,
+        "basis": "manual",
+        "phase": "Sonda B5 B",
+        "status": "arrived",
+        "arrivedOn": "2026-02-01"
+      },
+      "Sonda B5 externo sin fecha": {
+        "eta": null,
+        "basis": "manual",
+        "phase": "Sonda B5 B",
+        "status": "pending",
+        "arrivedOn": null
+      },
+      "Sonda B5 papelera con fecha": {
+        "eta": null,
+        "basis": "manual",
+        "phase": "Sonda B5 B",
+        "status": "arrived",
+        "arrivedOn": "2026-02-02"
+      },
+      "Sonda B5 papelera sin fecha": {
+        "eta": null,
+        "basis": "manual",
+        "phase": "Sonda B5 B",
+        "status": "pending",
+        "arrivedOn": null
+      }
+    },
+    "reorder": {
+      "before": {
+        "eta": null,
+        "basis": "history",
+        "phase": "Sonda B5 B",
+        "status": "arrived",
+        "arrivedOn": "2026-03-09"
+      },
+      "afterMovedToEnd": {
+        "eta": null,
+        "basis": "history",
+        "phase": "Sonda B5 B",
+        "status": "arrived",
+        "arrivedOn": "2026-03-09"
+      },
+      "passedAfterMovedToEnd": "pending"
+    },
+    "structure": {
+      "column": {
+        "type": "boolean",
+        "default": "false",
+        "nullable": false
+      },
+      "invoker": true,
+      "indexDef": "CREATE UNIQUE INDEX vehicle_states_parts_arrival_uq ON public.vehicle_states USING btree ((true)) WHERE counts_as_parts_arrival",
+      "anonExecute": false,
+      "authenticatedExecute": true,
+      "evaluatorAuthenticatedExecute": false
+    },
+    "transport": {
+      "policy": {
+        "cmd": "SELECT",
+        "roles": ["authenticated"],
+        "permissive": true
+      },
+      "writes": {
+        "insert": {
+          "message": "new row violates row-level security policy for table \"vehicle_transport\"",
+          "sqlstate": "42501"
+        },
+        "updateRows": 0
+      },
+      "premise": {
+        "owner": 1,
+        "advRead": 0
+      },
+      "withProject": {
+        "advRead": 1,
+        "advNoKey": 0
+      },
+      "withoutProject": {
+        "owner": 1,
+        "advRead": 0
+      },
+      "trashedWithProject": {
+        "owner": 0,
+        "advRead": 0
+      }
+    },
+    "requirement": {
+      "afterMove": {
+        "message": null,
+        "sqlstate": null
+      },
+      "byProject": {
+        "Sonda B5 H": {
+          "message": null,
+          "sqlstate": null
+        },
+        "Sonda B5 mover": {
+          "message": "Faltan datos obligatorios para \"Sonda B5 pide llegada\": Llegó el vehículo",
+          "sqlstate": "P0001"
+        },
+        "Sonda B5 pasó": {
+          "message": null,
+          "sqlstate": null
+        },
+        "Sonda B5 pendiente": {
+          "message": "Faltan datos obligatorios para \"Sonda B5 pide llegada\": Llegó el vehículo",
+          "sqlstate": "P0001"
+        },
+        "Sonda B5 externo con fecha": {
+          "message": null,
+          "sqlstate": null
+        },
+        "Sonda B5 externo sin fecha": {
+          "message": "Faltan datos obligatorios para \"Sonda B5 pide llegada\": Llegó el vehículo",
+          "sqlstate": "P0001"
+        },
+        "Sonda B5 papelera con fecha": {
+          "message": null,
+          "sqlstate": null
+        },
+        "Sonda B5 papelera sin fecha": {
+          "message": "Faltan datos obligatorios para \"Sonda B5 pide llegada\": Llegó el vehículo",
+          "sqlstate": "P0001"
+        }
+      },
+      "unconfigured": {
+        "message": "Faltan datos obligatorios para \"Sonda B5 pide llegada\": Llegó el vehículo",
+        "sqlstate": "P0001"
+      }
+    },
+    "unconfigured": {
+      "Sonda B5 H": {
+        "eta": null,
+        "basis": "history",
+        "phase": null,
+        "status": "unconfigured",
+        "arrivedOn": null
+      },
+      "Sonda B5 mover": {
+        "eta": null,
+        "basis": "history",
+        "phase": null,
+        "status": "unconfigured",
+        "arrivedOn": null
+      },
+      "Sonda B5 pasó": {
+        "eta": null,
+        "basis": "history",
+        "phase": null,
+        "status": "unconfigured",
+        "arrivedOn": null
+      },
+      "Sonda B5 pendiente": {
+        "eta": "2026-05-20",
+        "basis": "history",
+        "phase": null,
+        "status": "unconfigured",
+        "arrivedOn": null
+      },
+      "Sonda B5 externo con fecha": {
+        "eta": null,
+        "basis": "manual",
+        "phase": null,
+        "status": "arrived",
+        "arrivedOn": "2026-02-01"
+      },
+      "Sonda B5 externo sin fecha": {
+        "eta": null,
+        "basis": "manual",
+        "phase": null,
+        "status": "pending",
+        "arrivedOn": null
+      },
+      "Sonda B5 papelera con fecha": {
+        "eta": null,
+        "basis": "manual",
+        "phase": null,
+        "status": "arrived",
+        "arrivedOn": "2026-02-02"
+      },
+      "Sonda B5 papelera sin fecha": {
+        "eta": null,
+        "basis": "manual",
+        "phase": null,
+        "status": "pending",
+        "arrivedOn": null
+      }
     }
   },
   "storageColumns": [

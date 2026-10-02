@@ -32,14 +32,14 @@ export const FLOW_FIELDS: FlowField[] = [
 ]
 
 /**
- * Datos evaluables del flujo de repuestos: las 14 claves `item.*` de §2.3, cada
- * una con su rama en `_part_item_field_is_set()`. Nació vacío en B2a, a
- * propósito (docs/DECISIONES.md, B2a: con la función de catálogo vacía el
- * trigger de la base rechaza todo requisito de dato, así que nadie podía cargar
- * uno que nada evaluara) y se llenó en B3b, en la misma migración que el
- * evaluador. `project.vehicle_arrived` entra con B5 y `project.client_paid` con
- * B7 (docs/DECISIONES.md, B3b): una clave que depende de algo que todavía no
- * existe no se ofrece.
+ * Datos evaluables del flujo de repuestos: las 14 claves `item.*` de §2.3 y
+ * `project.vehicle_arrived` (B5), cada una con su rama en
+ * `_part_item_field_is_set()`. Nació vacío en B2a, a propósito
+ * (docs/DECISIONES.md, B2a: con la función de catálogo vacía el trigger de la
+ * base rechaza todo requisito de dato, así que nadie podía cargar uno que nada
+ * evaluara) y se llenó en B3b, en la misma migración que el evaluador.
+ * `project.client_paid` entra con B7: una clave que depende de algo que todavía
+ * no existe no se ofrece.
  */
 export const PART_FLOW_FIELDS: FlowField[] = [
   { fieldKey: 'item.supplier', label: 'Proveedor' },
@@ -56,6 +56,7 @@ export const PART_FLOW_FIELDS: FlowField[] = [
   { fieldKey: 'item.eta', label: 'Llegada estimada' },
   { fieldKey: 'item.workshop_arrived_at', label: 'Llegada a taller' },
   { fieldKey: 'item.price', label: 'Precio al cliente' },
+  { fieldKey: 'project.vehicle_arrived', label: 'Llegó el vehículo' },
 ]
 
 const LABEL_BY_FIELD_KEY = new Map(

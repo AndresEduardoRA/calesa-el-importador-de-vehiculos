@@ -2525,3 +2525,122 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F14 · B5: la política aditiva de vehicle_transport no abre más de lo que dice ═══
+-- 20261002270000 (docs/repuestos-y-flujos.md §8, B5): quien tiene parts.project.read
+-- lee la fila de transporte de un vehículo SÓLO si un proyecto de repuestos lo vincula
+-- (la llegada estimada de la tarjeta del proyecto). El riesgo es que esa política sea el
+-- atajo a TODO el transporte (naviera, puertos, contenedor, booking) de la flota.
+--   1. anon sin EXECUTE sobre `part_projects_vehicle_status`; authenticated la ejecuta;
+--   2. un asesor SIN parts.project.read no lee el transporte de un vehículo que SÍ tiene
+--      proyecto (la clave es la mitad de la regla);
+--   3. el mismo asesor, CON la clave, lee el de ese vehículo y NO el de uno sin proyecto
+--      (el vínculo es la otra mitad);
+--   4. con la clave no escribe transporte (la política es sólo de lectura);
+--   5. sin la clave, la regla de la llegada no le devuelve ningún proyecto.
+do $$
+declare
+  v_owner   constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_diego   constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_bad     text;
+  v_state   uuid;
+  v_with    uuid;
+  v_without uuid;
+  v_proj    uuid;
+  v_role    uuid;
+  v_n       integer;
+  v_upd     integer;
+begin
+  reset role;
+
+  -- 1. EXECUTE.
+  if has_function_privilege('anon', 'public.part_projects_vehicle_status(uuid[])', 'EXECUTE') then
+    raise notice 'LEAK|FAIL|F14|anon puede ejecutar part_projects_vehicle_status';
+  else
+    raise notice 'LEAK|PASS|F14|anon no tiene EXECUTE sobre part_projects_vehicle_status';
+  end if;
+  if has_function_privilege('authenticated', 'public.part_projects_vehicle_status(uuid[])', 'EXECUTE') then
+    raise notice 'LEAK|PASS|F14|authenticated ejecuta part_projects_vehicle_status (es INVOKER: la RLS de quien llama manda)';
+  else
+    raise notice 'LEAK|FAIL|F14|authenticated no puede ejecutar part_projects_vehicle_status';
+  end if;
+
+  -- Las secciones anteriores le dieron a Diego roles aditivos de prueba (F13 le dio
+  -- parts.project.read) y todo vive en una sola transacción: se los quita para medir
+  -- el caso «sin la clave» de verdad.
+  delete from public.user_roles
+   where user_id = v_diego
+     and role_id in (select id from public.roles where key like 'leak_probe_%');
+
+  -- Fixture como postgres: dos vehículos del dueño con transporte, un proyecto que
+  -- vincula sólo al primero, y un rol aditivo (sólo leer repuestos) para Diego.
+  select id into v_state from public.vehicle_states where is_initial limit 1;
+  insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+  values ('LEAKF14A', 'LEAK-PROBE F14 con proyecto', 'X', 'Y', v_owner, v_owner, v_state) returning id into v_with;
+  insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+  values ('LEAKF14B', 'LEAK-PROBE F14 sin proyecto', 'X', 'Y', v_owner, v_owner, v_state) returning id into v_without;
+  insert into public.vehicle_transport (vehicle_id, container_number, updated_by)
+  values (v_with, 'LEAK-F14-A', v_owner), (v_without, 'LEAK-F14-B', v_owner);
+  insert into public.part_projects (vehicle_id, vehicle_label, client_name, created_by)
+  values (v_with, 'LEAK-PROBE F14', 'x', v_owner) returning id into v_proj;
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f14', 'LEAK-PROBE F14', false, 991) returning id into v_role;
+  insert into public.role_permissions (role_id, permission_key) values (v_role, 'parts.project.read');
+
+  -- 2 y 5. Diego, SIN la clave.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.vehicle_transport where vehicle_id in (v_with, v_without);
+  reset role;
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F14|un asesor sin parts.project.read no lee el transporte de un vehículo con proyecto';
+  else
+    raise notice 'LEAK|FAIL|F14|un asesor sin parts.project.read leyó % fila(s) de vehicle_transport', v_n;
+  end if;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_projects_vehicle_status(array[v_proj]);
+  reset role;
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F14|sin parts.project.read la regla de la llegada no devuelve ningún proyecto';
+  else
+    raise notice 'LEAK|FAIL|F14|un asesor sin parts.project.read recibió % proyecto(s) de part_projects_vehicle_status', v_n;
+  end if;
+
+  -- 3 y 4. Diego, ahora CON la clave.
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_role, false);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.vehicle_transport where vehicle_id = v_with;
+  reset role;
+  if v_n = 1 then
+    raise notice 'LEAK|PASS|F14|control positivo: con parts.project.read lee el transporte del vehículo que un proyecto vincula';
+  else
+    raise notice 'LEAK|FAIL|F14|control positivo roto: leyó % fila(s) del vehículo con proyecto, se esperaba 1', v_n;
+  end if;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.vehicle_transport where vehicle_id = v_without;
+  reset role;
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F14|con parts.project.read NO lee el transporte de un vehículo que ningún proyecto vincula';
+  else
+    raise notice 'LEAK|FAIL|F14|con parts.project.read leyó % fila(s) de un vehículo sin proyecto', v_n;
+  end if;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  with u as (update public.vehicle_transport set container_number = 'LEAK-F14-HACK' where vehicle_id = v_with returning 1)
+  select count(*) into v_upd from u;
+  reset role;
+  if v_upd = 0 then
+    raise notice 'LEAK|PASS|F14|con parts.project.read no edita el transporte (la política es sólo de lectura)';
+  else
+    raise notice 'LEAK|FAIL|F14|con parts.project.read editó % fila(s) de vehicle_transport', v_upd;
+  end if;
+end;
+$$;
+
+reset role;

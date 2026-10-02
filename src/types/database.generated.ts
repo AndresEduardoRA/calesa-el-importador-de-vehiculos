@@ -6700,6 +6700,7 @@ export type Database = {
           client_description: string | null
           client_label: string | null
           color: string
+          counts_as_parts_arrival: boolean
           created_at: string
           created_by: string
           description: string | null
@@ -6722,6 +6723,7 @@ export type Database = {
           client_description?: string | null
           client_label?: string | null
           color?: string
+          counts_as_parts_arrival?: boolean
           created_at?: string
           created_by: string
           description?: string | null
@@ -6744,6 +6746,7 @@ export type Database = {
           client_description?: string | null
           client_label?: string | null
           color?: string
+          counts_as_parts_arrival?: boolean
           created_at?: string
           created_by?: string
           description?: string | null
@@ -8847,6 +8850,17 @@ export type Database = {
           history_count: number
           item_count: number
           state_id: string
+        }[]
+      }
+      part_projects_vehicle_status: {
+        Args: { p_project_ids: string[] }
+        Returns: {
+          arrived_on: string
+          basis: string
+          eta: string
+          phase_name: string
+          project_id: string
+          status: string
         }[]
       }
       parts_contact_names: {

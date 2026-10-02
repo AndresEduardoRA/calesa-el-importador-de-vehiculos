@@ -43,6 +43,8 @@ export const PEDIDOS_FILTER_PARAMS = {
   etaHasta: 'llegada_hasta',
   tallerDesde: 'taller_desde',
   tallerHasta: 'taller_hasta',
+  /** `1` = mostrar también los proyectos cerrados (por defecto se ocultan). */
+  cerrados: 'cerrados',
 } as const
 
 /** Todos los params que gobierna la pantalla (para «quitar filtros»). */
@@ -72,6 +74,12 @@ export interface PedidosFilters {
   salida: DateRange
   eta: DateRange
   llegadaTaller: DateRange
+  /**
+   * Los proyectos **cerrados** (archivados, `closed_at`) se ocultan por defecto:
+   * son trabajo que ya se dejó de llevar. Con `?cerrados=1` vuelven a la hoja.
+   * Es un filtro del proyecto, no del repuesto: no cuenta como `hasItemFilters`.
+   */
+  incluirCerrados: boolean
 }
 
 const UUID_RE =
@@ -123,6 +131,7 @@ export function parsePedidosFilters(sp: FilterSearchParams): PedidosFilters {
     salida: parseRange(sp[P.salidaDesde], sp[P.salidaHasta]),
     eta: parseRange(sp[P.etaDesde], sp[P.etaHasta]),
     llegadaTaller: parseRange(sp[P.tallerDesde], sp[P.tallerHasta]),
+    incluirCerrados: sp[P.cerrados] === '1',
   }
 }
 
@@ -238,6 +247,18 @@ export function buildPedidosFilterGroups(
           label: 'VIN',
           param: P.vin,
           placeholder: 'VIN o parte…',
+        },
+      ],
+    },
+    {
+      id: 'proyectos',
+      label: 'Proyectos cerrados',
+      fields: [
+        {
+          kind: 'single',
+          label: 'Proyectos cerrados',
+          param: P.cerrados,
+          options: [{ value: '1', label: 'Incluir cerrados' }],
         },
       ],
     },

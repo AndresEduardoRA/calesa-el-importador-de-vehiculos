@@ -42,6 +42,7 @@ function makeState(
     allowed_roles: [],
     client_label: null,
     client_description: null,
+    counts_as_parts_arrival: false,
     icon: null,
     is_client_visible: false,
     is_logistics_phase: true,

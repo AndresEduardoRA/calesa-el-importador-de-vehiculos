@@ -213,6 +213,11 @@ export const MANIFEST_FUNCTIONS = [
   // quien la escribió (SECURITY INVOKER: usa la identidad de quien llama).
   'delete_part_item',
   'enforce_part_item_note_author',
+
+  // repuestos/lib/part-vehicle-arrival.sql-parity.test.ts: B5 de
+  // docs/repuestos-y-flujos.md §8, §12. La regla de la llegada del vehículo
+  // (SECURITY INVOKER; la llama también el evaluador de datos de B3b).
+  'part_projects_vehicle_status',
 ] as const
 
 /**
@@ -328,6 +333,11 @@ export const MANIFEST_POLICIES = [
   'part_item_notes: leer',
   'part_item_notes: insertar',
   'part_item_notes: editar',
+
+  // repuestos/lib/part-vehicle-arrival.sql-parity.test.ts (B5, §8): la política
+  // ADITIVA con la que quien tiene parts.project.read lee la fila de transporte
+  // de un vehículo que un proyecto vincula (la llegada estimada).
+  'vehicle_transport: leer desde repuestos',
 ] as const
 
 /**

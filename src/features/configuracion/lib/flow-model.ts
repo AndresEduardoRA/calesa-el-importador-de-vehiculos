@@ -93,8 +93,6 @@ export const FLOW_CAPABILITIES: Record<FlowKind, FlowCapabilities> = {
     clientPortal: false,
     arrivalMarker: false,
     roleRule: 'phase',
-    // Nace vacío hasta B3 (docs/DECISIONES.md, B2a): sin datos que evaluar,
-    // «Qué pide para entrar» ofrece sólo documento.
     requirementFields: PART_FLOW_FIELDS,
     documentCatalog: 'page',
     noun: { one: 'repuesto', many: 'repuestos' },

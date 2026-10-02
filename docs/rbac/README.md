@@ -3015,6 +3015,33 @@ conteos antes/después idénticos (cero residuo), 3449 líneas de CSV. Y
 `bash scripts/rbac-smoke.sh --check` inmediatamente después: `baseline.csv` y
 `baseline-policies.sql` idénticos.
 
+### 2026-10-02 · `20261002270000` — la llegada del vehículo (B5 de `docs/repuestos-y-flujos.md`)
+
+**1 línea nueva en `anon_rpc` y 1 modificada (una cifra), 0 eliminadas.
+`baseline-policies.sql`: 9 líneas nuevas (la política aditiva), ninguna modificada ni
+eliminada. Las secciones `state_transition` y `state_catalog` no cambiaron ni una
+línea** — la prueba de que el cambio a `update_vehicle_state` (una clave nueva en el
+patch de una RPC en producción) no toca el flujo de vehículos. B5 no suma claves de
+permiso ni tablas: una columna y un índice único parcial en `vehicle_states`, una
+función `SECURITY INVOKER` y una política `SELECT` permisiva sobre `vehicle_transport`.
+
+| Línea                                        | Antes → después       | Por qué                                                                                                                                                                                           |
+| -------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `meta,policies_public`                       | 297 → 298             | `vehicle_transport: leer desde repuestos`: `parts.project.read` **y** un proyecto que vincule el vehículo; permisiva, sólo `SELECT` (la RESTRICTIVE de la papelera sigue combinándose con `AND`). |
+| `anon_rpc,anon,part_projects_vehicle_status` | — → 1 fila `no_grant` | La regla de la llegada (`SECURITY INVOKER`), con su `REVOKE … FROM anon` explícito, medido (sonda nueva 89 de `rbac-smoke.sql`). `no_grant`, no `denied`.                                         |
+
+`rbac-smoke` no recorre lo que la política abre a _usuarios con una clave de repuestos_:
+la medición de «con un proyecto sí, sin proyecto no, sin la clave no» y de que nunca
+escribe ni lee la papelera es de la sonda de `sql-parity`
+(`part-vehicle-arrival-probe.ts`) y de la sección F14 de `pnpm verify:leaks`.
+
+Se regeneró sobre un `supabase db reset` limpio con la CLI instalada (2.109.1, árbol
+principal), **antes** de cualquier corrida de e2e. Stdout de
+`bash scripts/rbac-smoke.sh`: `FAIL=0 · ROLE_GATE MISMATCH=0`, 117 tablas con RLS,
+conteos antes/después idénticos (cero residuo), 3450 líneas de CSV. Y
+`bash scripts/rbac-smoke.sh --check` inmediatamente después: `baseline.csv` y
+`baseline-policies.sql` idénticos.
+
 ## Asserts que hoy fallan (y por qué siguen ahí)
 
 > **Actualización 2026-10-01**: `perspective_matrix_rpc_matches_role_gate` y

@@ -2,13 +2,18 @@
 
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
-import { Phone, User } from 'lucide-react'
+import { Phone, Truck, User } from 'lucide-react'
+import { describeArrival } from '../../lib/vehicle-arrival'
 import type { PedidoGroup } from '../../types'
 
 /**
  * La fila separadora de un vehículo, como en el Excel: el vehículo (con su lote y
  * su VIN), el cliente y cuántos repuestos trae. Es lo único que muestra el
  * vehículo: el proyecto no repite esos datos en cada fila.
+ *
+ * **La llegada del vehículo** (B5, §8) también va acá: «Llegó 12/09/2026», «Pasó,
+ * sin fecha registrada» o «Aún no llegó» con la estimada. La regla es de la base
+ * (`part_projects_vehicle_status`); esto sólo la dice.
  *
  * El nombre del vehículo abre el detalle del proyecto. El contenido va en un bloque `sticky left-0`: al desplazar la hoja de lado, el
  * encabezado del vehículo se queda a la vista en vez de irse con las columnas.
@@ -35,6 +40,7 @@ export function PedidoGroupHeader({
   onToggle: (checked: boolean) => void
 }) {
   const { vehicle } = group
+  const arrival = group.arrival ? describeArrival(group.arrival) : null
   const total = group.items.length
   const all = total > 0 && selectedCount === total
   const some = selectedCount > 0 && !all
@@ -84,7 +90,7 @@ export function PedidoGroupHeader({
           {group.closed && (
             <span
               className="badge"
-              title="El proyecto está archivado: sigue en la hoja"
+              title="El proyecto está archivado: se ve porque pediste incluir cerrados"
             >
               Cerrado
             </span>
@@ -106,6 +112,30 @@ export function PedidoGroupHeader({
             <span className="tabular flex items-center gap-1 text-[12px] text-(--color-ink-faint)">
               <Phone size={12} aria-hidden className="shrink-0" />
               {group.clientPhone}
+            </span>
+          )}
+
+          {arrival && (
+            <span
+              data-arrival={group.arrival?.status}
+              className="tabular flex items-center gap-1 text-[12px] text-(--color-ink-soft)"
+              title="Llegada del vehículo"
+            >
+              <Truck size={12} aria-hidden className="shrink-0" />
+              <span
+                className={
+                  arrival.tone === 'done'
+                    ? 'font-medium text-(--color-pine-ink)'
+                    : undefined
+                }
+              >
+                {arrival.label}
+              </span>
+              {arrival.etaLabel && (
+                <span className="text-(--color-ink-faint)">
+                  · {arrival.etaLabel}
+                </span>
+              )}
             </span>
           )}
 

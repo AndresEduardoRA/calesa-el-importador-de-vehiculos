@@ -730,7 +730,12 @@ begin
       -- La única puerta para borrar un repuesto (B4b, docs/repuestos-y-flujos.md
       -- §6.2): sólo sin historial, con parts.project.write. Mismo motivo: sin
       -- sonda nadie notaría si naciera sin su REVOKE a anon.
-      (88,'delete_part_item',                 format('select public.delete_part_item(%L::uuid)::text', v_state),                              'expect_no_grant')
+      (88,'delete_part_item',                 format('select public.delete_part_item(%L::uuid)::text', v_state),                              'expect_no_grant'),
+      -- La regla de la llegada del vehículo de un proyecto (B5,
+      -- docs/repuestos-y-flujos.md §8). SECURITY INVOKER (la RLS de quien llama
+      -- manda), pero `anon` no tiene por qué ejecutarla: sin sonda nadie notaría
+      -- si naciera sin su REVOKE.
+      (89,'part_projects_vehicle_status',     format('select count(*) from public.part_projects_vehicle_status(array[%L::uuid])', v_state),    'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;

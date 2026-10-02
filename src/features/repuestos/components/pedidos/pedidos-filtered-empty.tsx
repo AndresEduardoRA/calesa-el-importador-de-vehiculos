@@ -14,7 +14,12 @@ import { PEDIDOS_MANAGED_PARAMS } from '../../lib/pedidos-filters'
  * query haría que `useFilterMemory` restaure la última selección, y el filtro
  * que se quería quitar volvería.
  */
-export function PedidosFilteredEmpty() {
+export function PedidosFilteredEmpty({
+  closedHidden = false,
+}: {
+  /** Los proyectos cerrados están ocultos (no se pidió `?cerrados=1`): puede ser la causa. */
+  closedHidden?: boolean
+}) {
   const [, setParams] = useQueryStates(
     Object.fromEntries(
       PEDIDOS_MANAGED_PARAMS.map((p) => [p, parseAsString] as const),
@@ -26,7 +31,11 @@ export function PedidosFilteredEmpty() {
     <EmptyState
       icon={<SearchX size={32} />}
       title="Ningún repuesto coincide con estos filtros"
-      description="Hay repuestos cargados, pero ninguno cumple lo que filtraste. Quitá los filtros para volver a verlos todos."
+      description={`Hay repuestos cargados, pero ninguno cumple lo que filtraste.${
+        closedHidden
+          ? ' Los proyectos cerrados no se muestran: marcá «Incluir cerrados» para verlos.'
+          : ''
+      } Quitá los filtros para volver a verlos todos.`}
       action={
         <button
           type="button"

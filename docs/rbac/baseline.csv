@@ -1,5 +1,5 @@
 section,actor,object,op,outcome,value,total,sqlstate,note
-meta,-,policies_public,count,ok,297,-,-,-
+meta,-,policies_public,count,ok,298,-,-,-
 meta,-,policies_storage,count,ok,42,-,-,-
 meta,-,policies_other_schemas,count,ok,2,-,-,-
 meta,-,rls_tables_public,count,ok,107,-,-,-
@@ -2502,6 +2502,7 @@ anon_rpc,anon,change_part_item_state,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,change_part_items_state,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,_part_item_field_is_set,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,delete_part_item,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,part_projects_vehicle_status,call,no_grant,-,-,42501,expect_no_grant
 internal_rpc,authenticated,_part_item_field_is_set,execute_priv,revoked,-,-,-,evaluador de datos de repuestos; sólo lo llaman las RPC de cambio de fase
 internal_rpc,authenticated,_part_state_requirement_fields,execute_priv,revoked,-,-,-,catalogo de campos del flujo de repuestos; sólo lo llaman el trigger de forma y las RPC
 internal_rpc,authenticated,_parts_catalog_meta,execute_priv,revoked,-,-,-,ayudante de las RPC de catalogos de repuestos

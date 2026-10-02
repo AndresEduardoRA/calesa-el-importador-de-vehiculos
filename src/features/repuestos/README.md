@@ -7,8 +7,9 @@ cada vehículo (hoy un Excel). Diseño completo en
 [`docs/repuestos-y-flujos.md`](../../../docs/repuestos-y-flujos.md); este
 README describe **lo que existe** y se va completando paso a paso (§12, bloque B).
 
-**Estado: B1 + B2 + B3 + B4 completos** (B4a: la hoja de pedidos y el alta de proyecto;
-B4b: el detalle de un proyecto con su hoja editable, el drawer y la línea de tiempo).
+**Estado: B1 + B2 + B3 + B4 + B5 completos** (B4a: la hoja de pedidos y el alta de proyecto;
+B4b: el detalle de un proyecto con su hoja editable, el drawer y la línea de tiempo;
+B5: la llegada del vehículo).
 Existen la sección (`(repuestos)`, con layout, sidebar y nav móvil), los **cinco
 catálogos propios** y su pantalla (`/repuestos/catalogos`), las claves de permiso
 (`parts.project.read`, `parts.project.write`, `parts.item.advance`,
@@ -19,8 +20,8 @@ dos RPC de contactos y `delete_part_project`, ver «Proyectos e ítems»), **el 
 de fase de un ítem** (`change_part_item_state(s)`, ver «Mover un repuesto de
 fase»), **`/repuestos`: la hoja de pedidos** con sus filtros, el movimiento por
 lote y el **alta de proyecto** (ver «Pedidos») y, desde B4b, **`/repuestos/proyectos/[id]`**
-(ver «Detalle de un proyecto»). **Todavía no hay** la llegada del vehículo (B5),
-los documentos de los repuestos (B6), las compras y los pagos (B7), contenedores y
+(ver «Detalle de un proyecto») y, desde B5, **la llegada del vehículo** (ver «La llegada del
+vehículo (B5)»). **Todavía no hay** los documentos de los repuestos (B6), las compras y los pagos (B7), contenedores y
 stock (B8) ni el cotizador (B9, B10): las secciones llegan con sus pasos, sin
 marcadores vacíos.
 
@@ -55,7 +56,7 @@ repuestos/
 │   ├── item-edit-actions.ts        # updatePartItemField (una celda), createPartItem (fase inicial), deletePartItem → delete_part_item (B4b)
 │   ├── note-actions.ts             # addPartItemNote (con fecha propia) y deletePartItemNote (borrado suave, sólo el autor) (B4b)
 │   ├── project-actions.ts          # createPartProject: inventario o externo, cliente propio, lead opcional (B4a)
-│   └── project-detail-actions.ts   # setPartProjectClosed y refreshPartProjectVehicle (B4b)
+│   └── project-detail-actions.ts   # setPartProjectClosed, refreshPartProjectVehicle (B4b) y setPartProjectArrivalDate (B5)
 ├── queries/
 │   ├── parts-permissions.ts        # getPartsPermissions (botones) + los deny* de las actions
 │   ├── parts-catalogs.ts           # getPartsCatalogs: los 5 catálogos + referencias por valor (server-only)
@@ -63,7 +64,8 @@ repuestos/
 │   ├── pedidos.ts                  # getPedidosData: una página de vehículos con todos sus repuestos (B4a)
 │   ├── pedidos-filter-options.ts   # fases, empresas por propósito (parts_contact_options) y vías
 │   ├── project-detail.ts           # getProjectDetail: proyecto, vehículo, lead visible, repuestos crudos, fases y opciones (B4b)
-│   └── item-timeline.ts            # getItemTimeline: transiciones + notas + alta de un repuesto, con autores (B4b)
+│   ├── item-timeline.ts            # getItemTimeline: transiciones + notas + alta de un repuesto, con autores (B4b)
+│   └── vehicle-arrival.ts          # getVehicleArrivals: part_projects_vehicle_status acotada a los ids de la página (B5)
 ├── lib/
 │   ├── pedidos-filters.ts          # params de la URL, esquema del panel y condiciones de la query (puro)
 │   ├── pedidos-columns.ts          # PEDIDOS_COLUMNS: las columnas del Excel, en su orden real; `field` apunta al campo editable
@@ -74,6 +76,8 @@ repuestos/
 │   ├── project-status.ts           # estado derivado del proyecto: conteo por fase, más atrasada, completo, cerrado (§6.8)
 │   ├── item-timeline.ts            # buildTimeline: transiciones y notas por fecha, lo más nuevo arriba (puro)
 │   ├── vehicle-display.ts          # vivo vs. foto vs. externo (puro)
+│   ├── vehicle-arrival.ts          # la fila de part_projects_vehicle_status → VehicleArrival, y cómo se dice (puro, B5)
+│   ├── part-vehicle-arrival.sql-parity.test.ts  # B5: marca, regla de la fecha, requisito y política de transporte, por sonda
 │   ├── batch-move.ts               # el resultado del lote ítem por ítem y el PT409 (puro)
 │   ├── sheet-keys.ts               # teclado de la hoja de pedidos (puro)
 │   ├── parts-catalogs.ts           # PARTS_CATALOGS: clave, tabla, título y descripción de cada catálogo
@@ -90,7 +94,8 @@ repuestos/
     └── proyecto/                   # B4b: ProjectHeader (server) · ProjectStatusPanel (server) · ProjectActionsBar ·
                                     # ProjectWorkspace (dueño del estado y de ?item=) → ItemsSheet → ItemFieldCell
                                     # (TextFieldCell · NumberFieldCell · SelectFieldCell) · StateCell · AddItemRow;
-                                    # ItemDrawer → ItemMoveForm · ItemFieldsPanel · AddNoteForm · ItemTimelineList
+                                    # ItemDrawer → ItemMoveForm · ItemFieldsPanel · AddNoteForm · ItemTimelineList;
+                                    # B5: VehicleArrivalCard (la tarjeta «Llegada del vehículo», con la fecha manual de un externo)
 ```
 
 Rutas (en `src/app/(repuestos)/`): `layout.tsx` (el gate), `repuestos/page.tsx`
@@ -183,9 +188,9 @@ Lo que existe hoy:
   y B3b lo llenó** junto con su evaluador (`_part_item_field_is_set`): las 14
   claves `item.*` de §2.3 (proveedor, transportista, naviera, taller, bodega EEUU,
   tracking, contenedor, vía, puertos, salida, llegada estimada, llegada a taller y
-  precio). La pantalla ya ofrece «Dato». **`project.vehicle_arrived` entra con B5
-  y `project.client_paid` con B7**: una clave que depende de algo que todavía no
-  existe no se ofrece (`docs/DECISIONES.md`, B3b).
+  precio). La pantalla ya ofrece «Dato». **`project.vehicle_arrived` entró con B5** (la llegada
+  del vehículo, ver «La llegada del vehículo (B5)») y **`project.client_paid` entra con B7**:
+  una clave que depende de algo que todavía no existe no se ofrece (`docs/DECISIONES.md`, B3b).
 - **La pantalla** es la pestaña **Repuestos** de `/configuracion/flujos`
   (`?flujo=repuestos`), de la feature `configuracion`: la misma pantalla que
   vehículos, con la tabla de capacidades por flujo (`FLOW_CAPABILITIES`). Sin
@@ -320,8 +325,9 @@ Excel. Lo que tiene que reconocer quien hoy trabaja en la hoja de cálculo.
   confirmó quien la trabaja, B4b): Repuesto, Precio, Tracking, Estado, Fecha pedido,
   Taller destino, Bodega EEUU, Proveedor, Vía de transporte, N° contenedor, Fecha salida,
   Llegada estimada, Llegada a taller, Vencimiento AP, Orden de origen, Observaciones. El
-  cliente, el celular, el vehículo y el VIN van en la fila separadora (y, en B5, la
-  llegada del vehículo). **El tipo de pieza, la condición, la cantidad, el transportista,
+  cliente, el celular, el vehículo y el VIN van en la fila separadora, **con la llegada del
+  vehículo** (B5: «Llegó 12/09/2026», «Pasó, sin fecha registrada» o «Aún no llegó» con la
+  estimada). **El tipo de pieza, la condición, la cantidad, el transportista,
   la naviera, los puertos y el país de origen no son columnas**: viven en el drawer del
   repuesto (donde se editan). B4a había inferido otro orden —con esas columnas— de §6.2
   porque el Excel no está en el repo; B4b lo reemplazó. El orden se cambia **sólo** en
@@ -348,8 +354,10 @@ Excel. Lo que tiene que reconocer quien hoy trabaja en la hoja de cálculo.
   del proyecto —con cientos de clientes y de VIN una lista de checkboxes no se
   recorre—), **fase**, **taller**, **proveedor**, **transportista**, **vía**,
   **contenedor** y cuatro rangos de **fechas** (pedido, salida, llegada estimada,
-  llegada al taller), más el buscador (descripción, tracking, orden de origen). Todo
-  valor de la URL se **valida** antes de tocar una query (`lib/pedidos-filters.ts`):
+  llegada al taller), más el buscador (descripción, tracking, orden de origen) y, desde
+  B5, **«Incluir cerrados»** (`?cerrados=1`): **los proyectos cerrados se ocultan por
+  defecto** (`closed_at is null`) y vuelven con ese filtro; es un filtro del proyecto, no
+  del repuesto (no cuenta como `hasItemFilters`). Todo valor de la URL se **valida** antes de tocar una query (`lib/pedidos-filters.ts`):
   las listas sólo conservan uuids, las fechas tienen que existir en el calendario, los
   textos se acotan y sus comodines `% _ * \` se toman literales. Para esto el panel
   compartido ganó un tipo de campo **`text`** (`ui/filters`, aditivo): se confirma al
@@ -357,7 +365,8 @@ Excel. Lo que tiene que reconocer quien hoy trabaja en la hoja de cálculo.
 - **Un filtro que no devuelve nada** muestra «Ningún repuesto coincide con estos
   filtros» y **Quitar filtros** (`PedidosFilteredEmpty`, que borra los params por
   nuqs; **no** es un `<Link href="/repuestos">`: sin query, `useFilterMemory`
-  restauraría el filtro que se quería quitar). Tres vacíos distintos: **nada
+  restauraría el filtro que se quería quitar; con los cerrados ocultos lo dice, porque puede
+  ser la causa). Tres vacíos distintos: **nada
   cargado** (la guía de arranque), **el filtro no dejó nada** (quitar filtros) y un
   **proyecto sin repuestos** (su bloque se dibuja). Una página más allá del final
   vuelve a la primera.
@@ -433,9 +442,9 @@ fase que sí tiene es peor que no mostrar el número.
 ## Detalle de un proyecto (`/repuestos/proyectos/[id]`, B4b)
 
 El vehículo-proyecto: su cabecera, su estado, **la hoja de sus repuestos editable como el
-Excel** y el drawer de cada repuesto. Sin marcadores vacíos: las secciones de llegada del
-vehículo (B5), cotizaciones, compras y pagos (B7, B10) y documentos (B6) llegan en sus
-pasos.
+Excel** y el drawer de cada repuesto. Sin marcadores vacíos: las secciones de cotizaciones,
+compras y pagos (B7, B10) y documentos (B6) llegan en sus pasos. La llegada del vehículo (B5)
+es la tarjeta de abajo de la cabecera.
 
 - **Cabecera** (`ProjectHeader`, Server Component). El **vehículo vinculado** con sus datos
   de hoy mientras se pueda leer (por la RLS de quien mira, y sin los de la papelera) y un
@@ -451,7 +460,8 @@ pasos.
   hay en cada fase, la **fase más atrasada** (la primera del flujo con un repuesto que no
   está en una fase final), **«Completo»** (hay repuestos y todos están en una fase final) y
   **«Cerrado»** (`closed_at`). Cerrar archiva —pide confirmación— y se puede reabrir; el
-  proyecto cerrado sigue en `/repuestos`, con su marca. Cerrar no es lo mismo que completo.
+  proyecto cerrado **se oculta de `/repuestos` por defecto** (B5) y vuelve, con su marca,
+  con el filtro «Incluir cerrados» (`?cerrados=1`). Cerrar no es lo mismo que completo.
 - **La hoja** (`ItemsSheet`) tiene **las mismas columnas y en el mismo orden que la de
   `/repuestos`** (`PEDIDOS_COLUMNS`, una sola lista) y se edita **celda por celda**:
   Enter, F2 o un clic abren una celda; teclear un carácter también (texto, fecha y número);
@@ -528,6 +538,43 @@ pasos.
   el drawer lo dice. Son claves independientes (quien sólo avanza mueve sin editar).
 - **A 390 px la tabla se desplaza dentro de su contenedor, nunca la página**, y el drawer
   ocupa la pantalla (lo mide el e2e).
+
+## La llegada del vehículo (B5)
+
+§8 de `docs/repuestos-y-flujos.md`. Una fase del **flujo de vehículos** se marca como
+«cuenta como llegada del vehículo para repuestos» (`vehicle_states.counts_as_parts_arrival`,
+la casilla del inspector de `/configuracion/flujos`; a lo sumo **una**: marcar otra desmarca la
+anterior en la misma transacción y se audita). De ahí sale la llegada de cada proyecto.
+
+- **La regla es una sola y vive en la base**: `part_projects_vehicle_status(p_project_ids)`,
+  `SECURITY INVOKER`, acotada a los ids de la página (`queries/vehicle-arrival.ts`). La
+  hoja (`/repuestos`, fila separadora), la tarjeta del proyecto y el requisito
+  `project.vehicle_arrived` la usan igual.
+  - **Vehículo vinculado y legible** (existe y no está en la papelera): la fecha es la
+    **primera entrada del historial a esa fase exacta** (`vehicle_state_history.to_state_id`),
+    en el día de Bolivia. Nunca «esa o una posterior por `sort_order`»: reordenar fases no
+    mueve la fecha. Sin esa entrada pero con el vehículo ya en la fase o más adelante
+    (`sort_order` mayor, lo único que puede ser): **«pasó, sin fecha registrada»**.
+  - **La estimada** es `vehicle_transport.eta`, la fila que quien trabaja repuestos lee por la
+    política aditiva `vehicle_transport: leer desde repuestos` (con `parts.project.read` **y** un
+    proyecto que vincule ese vehículo; nunca escribe, nunca la papelera).
+  - **Externo, purgado o ilegible (papelera)**: la fecha manual `part_projects.vehicle_arrived_on`,
+    que se carga desde la tarjeta con `parts.project.write` (`setPartProjectArrivalDate`, que
+    rechaza guardarla para un vehículo legible: nada la leería). La del historial se ignora.
+  - **Sin fase marcada**: «Sin fase de llegada marcada», con la estimada si hay.
+- **El requisito `project.vehicle_arrived`** («Llegó el vehículo») está en el catálogo de datos
+  del flujo de repuestos: una fase puede pedirlo y bloquea hasta la llegada. Se cumple con fecha
+  del historial, con «pasó, sin fecha» y con la fecha manual; **no** con el historial de un
+  vehículo en la papelera. El evaluador corre como `postgres` dentro de `change_part_item_state`,
+  por eso el filtro de la papelera está **escrito en el cuerpo** de la función y no se delega en
+  la RLS.
+- **Dónde se ve**: la fila separadora de `/repuestos` y la tarjeta «Llegada del vehículo» del
+  proyecto (`VehicleArrivalCard`). La hoja del proyecto **no lleva una columna** «Llegada»: es un
+  dato del proyecto, no de cada repuesto, y `PEDIDOS_COLUMNS` es la lista literal del Excel.
+- **Tests**: `lib/vehicle-arrival.test.ts` (el espejo TS), `lib/part-vehicle-arrival.sql-parity.test.ts`
+  con su sonda `test/sql-parity/part-vehicle-arrival-probe.ts` (marcar/desmarcar, la regla en cada
+  caso, el requisito, la política de transporte), `configuracion/lib/vehicle-state-arrival.test.ts`
+  (el resto de `update_vehicle_state` no cambió) y `e2e/repuestos-llegada.spec.ts`.
 
 ## Dependencias
 
@@ -644,8 +691,8 @@ pasos.
   es un selector, su `source`) y su lectura en `queries/project-detail.ts` (`readOptions` si
   trae opciones nuevas); si va en la hoja, una fila en `PEDIDOS_COLUMNS` con su `field`; si
   no, entra sola al drawer (`ITEM_FIELD_GROUPS` tiene que listarlo: el test avisa).
-- **Una sección nueva del detalle de un proyecto** (llegada del vehículo B5, documentos B6,
-  compras y pagos B7, cotizaciones B10): un componente en `components/proyecto/` compuesto en
+- **Una sección nueva del detalle de un proyecto** (documentos B6, compras y pagos B7,
+  cotizaciones B10; la llegada del vehículo, B5, ya es la primera): un componente en `components/proyecto/` compuesto en
   `proyectos/[id]/page.tsx`, con su gate por clave; no se agregan marcadores hasta que existan.
 - **Más rutas de la sección** (B3 en adelante): una página en
   `src/app/(repuestos)/` hereda el gate del layout; el ítem de nav va en

@@ -35,6 +35,7 @@ function makeState(overrides: Partial<VehicleState> = {}): VehicleState {
     is_client_visible: false,
     client_label: null,
     client_description: null,
+    counts_as_parts_arrival: false,
     created_at: '2026-01-01T00:00:00Z',
     created_by: 'user-1',
     updated_at: '2026-01-01T00:00:00Z',

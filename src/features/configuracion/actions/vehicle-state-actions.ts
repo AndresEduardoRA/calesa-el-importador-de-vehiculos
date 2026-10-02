@@ -121,6 +121,8 @@ export async function updateState(
     is_client_visible?: boolean
     client_label?: string | null
     client_description?: string | null
+    /** Marcarla desmarca la que lo estaba, en la misma transacción (B5). */
+    counts_as_parts_arrival?: boolean
   },
   /**
    * `updated_at` que el cliente tenía cuando dibujó el formulario. Si en la

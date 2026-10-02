@@ -287,8 +287,8 @@ llevan prefijo de origen para que se lean solas en la auditoría.
 | `vehicle.current_lead`        | Cliente vinculado | `vehicles.current_lead_id`              |
 
 **Flujo de repuestos** (`_part_item_field_is_set`). Las 14 filas `item.*` entraron
-en **B3b**; `project.vehicle_arrived` entra con **B5** (la regla es una sola, §8,
-y depende del historial de logística) y `project.client_paid` con **B7** (depende
+en **B3b**; `project.vehicle_arrived` entró con **B5** (la regla es una sola, §8,
+y depende del historial de logística) y `project.client_paid` entra con **B7** (depende
 de `part_project_payments`):
 
 | Clave                                                                                 | Etiqueta                                               | Fuente                                   |
@@ -1154,6 +1154,14 @@ y sin `parts.item.advance` no se mueve.
 **B5 · Llegada del vehículo.** Marca en `vehicle_states` + inspector,
 `part_projects_vehicle_status`, política aditiva de lectura de
 `vehicle_transport`, tarjeta en el proyecto, dato `project.vehicle_arrived`.
+_Estado_: **hecho** — la migración `20261002270000` (la marca con su índice único parcial,
+`update_vehicle_state` con **sólo inserciones** sobre el cuerpo vigente y un test que fija el
+resto, la regla `part_projects_vehicle_status`, la clave en el catálogo y su rama del evaluador, y
+la política aditiva), la casilla del inspector, la llegada en la fila separadora de `/repuestos` y
+la tarjeta «Llegada del vehículo» del proyecto (no una columna: ver `docs/DECISIONES.md`, B5), y
+de paso **`/repuestos` oculta los proyectos cerrados por defecto**, con «Incluir cerrados»
+(`?cerrados=1`). El filtro de la papelera de la regla está **escrito en el cuerpo** porque el
+evaluador corre como `postgres`; ver DECISIONES.
 _Terminado_: marcar una segunda fase desmarca la primera; mover un vehículo a la
 fase marcada muestra la fecha en su proyecto; reordenar fases no cambia la
 fecha; un externo usa la fecha manual; un requisito

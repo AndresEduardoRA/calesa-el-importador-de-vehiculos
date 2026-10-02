@@ -12,6 +12,7 @@ import {
   Lock,
   MousePointerClick,
   Package,
+  PackageCheck,
   Plus,
   Trash2,
   X,
@@ -150,6 +151,12 @@ export function FlowInspector({
   const CountIcon = kind === 'parts' ? Package : Car
   const deleteBlockers = stateDeletionBlockers(vm, kind)
   const cascade = stateCascade(vm)
+  // La otra fase que hoy cuenta como llegada (B5): al marcar ésta se desmarca.
+  const markedElsewhere = caps.arrivalMarker
+    ? ([...model.byId.values()].find(
+        (v) => v.state.counts_as_parts_arrival && v.state.id !== state.id,
+      )?.state ?? null)
+    : null
   const taken = new Set(vm.outgoing.map((o) => o.state.id))
   taken.add(state.id)
   const candidates = [...model.chain, ...model.exits].filter(
@@ -731,6 +738,59 @@ export function FlowInspector({
               Hay <strong>{vm.vehicles}</strong>{' '}
               {vm.vehicles === 1 ? 'vehículo' : 'vehículos'} acá ahora: los que
               estén publicados se ven en el sitio.
+            </p>
+          )}
+        </section>
+      )}
+
+      {caps.arrivalMarker && (
+        <section className="border-t border-(--color-line) px-4 py-3.5">
+          <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+            <PackageCheck size={11} /> Llegada para repuestos
+          </h3>
+          <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+            El módulo de repuestos da por llegado el vehículo cuando entra a
+            esta fase: de ahí sale la fecha que ve cada proyecto. Sólo una fase
+            puede contar.
+          </p>
+          {canWrite ? (
+            <label className="flex items-center gap-2 text-[13px] text-(--color-ink)">
+              <input
+                type="checkbox"
+                checked={state.counts_as_parts_arrival}
+                disabled={busy}
+                onChange={(e) =>
+                  onUpdate(state.id, {
+                    counts_as_parts_arrival: e.target.checked,
+                  })
+                }
+              />
+              Cuenta como llegada del vehículo para repuestos
+            </label>
+          ) : (
+            <p className="m-0 text-[13px] text-(--color-ink)">
+              {state.counts_as_parts_arrival
+                ? 'Cuenta como llegada del vehículo para repuestos'
+                : 'No cuenta como llegada del vehículo para repuestos'}
+            </p>
+          )}
+          {!state.counts_as_parts_arrival && markedElsewhere && (
+            <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+              Hoy cuenta «{markedElsewhere.name}»: al marcar ésta, esa deja de
+              contar.
+            </p>
+          )}
+          {state.counts_as_parts_arrival && (
+            <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+              La fecha es la primera vez que un vehículo entra a <em>esta</em>{' '}
+              fase: reordenar las fases no la cambia. Un vehículo que ya la pasó
+              sin pisarla se muestra como «pasó, sin fecha registrada».
+            </p>
+          )}
+          {state.counts_as_parts_arrival && !state.is_active && (
+            <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
+              Esta fase está jubilada: ningún vehículo puede entrar a ella, así
+              que los proyectos nuevos nunca tendrán fecha de llegada.
             </p>
           )}
         </section>

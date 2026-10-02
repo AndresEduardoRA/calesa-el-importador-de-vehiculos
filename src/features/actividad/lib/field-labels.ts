@@ -32,6 +32,7 @@ const FIELD_LABEL: Record<string, string> = {
   is_logistics_phase: 'Fase de logística',
   stale_after_days: 'Días antes de alertar',
   is_public_listing: 'Vitrina pública',
+  counts_as_parts_arrival: 'Cuenta como llegada para repuestos',
   is_client_visible: 'Visible para el cliente',
   client_label: 'Nombre para el cliente',
   client_description: 'Descripción para el cliente',

@@ -16,8 +16,8 @@ import {
  *  · **Actualizar datos del vehículo**: vuelve a copiar al proyecto la foto del
  *    vehículo vinculado. Sin un vehículo legible (en la papelera o purgado) no hay
  *    de dónde copiar y el botón se deshabilita diciéndolo.
- *  · **Cerrar / Reabrir**: archiva el proyecto (`closed_at`). No lo borra ni lo
- *    esconde de la hoja.
+ *  · **Cerrar / Reabrir**: archiva el proyecto (`closed_at`). No lo borra: la hoja
+ *    de pedidos lo oculta por defecto y lo muestra con «Incluir cerrados».
  */
 export function ProjectActionsBar({
   projectId,
@@ -58,7 +58,7 @@ export function ProjectActionsBar({
   async function toggleClosed() {
     if (!closed) {
       const ok = await confirm(
-        'Cerrar el proyecto lo archiva: sigue en la hoja de pedidos, marcado como cerrado, y se puede reabrir cuando haga falta.',
+        'Cerrar el proyecto lo archiva: deja de verse en la hoja de pedidos (vuelve con «Incluir cerrados») y se puede reabrir cuando haga falta.',
         { title: 'Cerrar proyecto', confirmLabel: 'Sí, cerrar' },
       )
       if (!ok) {

@@ -30,6 +30,7 @@ function state(id: string, sortOrder: number): VehicleState {
     is_client_visible: false,
     client_label: null,
     client_description: null,
+    counts_as_parts_arrival: false,
   } as VehicleState
 }
 

@@ -7,6 +7,7 @@ import type {
   ItemOptionsSource,
 } from './lib/item-fields'
 import type { TimelineEntry } from './lib/item-timeline'
+import type { VehicleArrival } from './lib/vehicle-arrival'
 
 /** Resultado de una server action de esta feature (mismo contrato que
  *  `ActionResult` de logística: `error` legible o `ok`). */
@@ -79,11 +80,13 @@ export interface PedidoItemRow {
 /** El bloque de un vehículo: su fila separadora y sus repuestos. */
 export interface PedidoGroup {
   projectId: string
-  /** El proyecto está cerrado (archivado): la hoja lo sigue mostrando, con la marca. */
+  /** El proyecto está cerrado (archivado): sólo llega a la hoja con «Incluir cerrados», y con la marca. */
   closed: boolean
   vehicle: VehicleDisplay
   clientName: string
   clientPhone: string | null
+  /** La llegada del vehículo (B5, §8): la regla es de la base. */
+  arrival: VehicleArrival | null
   items: PedidoItemRow[]
 }
 
@@ -170,6 +173,8 @@ export interface ProjectDetail {
   lead: { id: string; name: string } | null
   /** El proyecto tiene un lead vinculado, lo vea quien mira o no. */
   hasLinkedLead: boolean
+  /** La llegada del vehículo (B5, §8): la regla es de la base. `null` si no volvió fila. */
+  arrival: VehicleArrival | null
   items: ProjectItem[]
   states: PedidoState[]
   transitions: PartTransition[]

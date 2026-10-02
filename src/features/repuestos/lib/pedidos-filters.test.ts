@@ -30,6 +30,17 @@ describe('parsePedidosFilters', () => {
     expect(f.vin).toBeNull()
   })
 
+  it('los proyectos cerrados se ocultan por defecto y `?cerrados=1` los incluye', () => {
+    expect(parsePedidosFilters({}).incluirCerrados).toBe(false)
+    expect(parsePedidosFilters({ cerrados: '1' }).incluirCerrados).toBe(true)
+    // Sólo `1` cuenta: ni `true` ni basura abren la puerta.
+    expect(parsePedidosFilters({ cerrados: 'true' }).incluirCerrados).toBe(
+      false,
+    )
+    // Es un filtro del proyecto: no hace que un proyecto sin repuestos desaparezca.
+    expect(hasItemFilters(parsePedidosFilters({ cerrados: '1' }))).toBe(false)
+  })
+
   it('acota el largo del texto', () => {
     const f = parsePedidosFilters({ cliente: 'x'.repeat(500) })
     expect(f.cliente).toHaveLength(100)

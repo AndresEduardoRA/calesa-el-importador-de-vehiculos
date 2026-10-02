@@ -7852,3 +7852,137 @@ a `delete_part_item` y a la guarda de notas); `gen:sql-snapshot` idéntico tras 
 test` 2777 tests en verde; `typecheck`, `lint` y `build` en 0 errores y 0 warnings; y la suite e2e
 completa —57 tests— **dos veces seguidas** sobre el código final (4,8 min cada una), cada una con
 su propio servidor en el 3210. El rbac-smoke se midió **antes** de cualquier e2e sobre esa base.
+
+## 2026-10-02 — B5 de repuestos-y-flujos: la llegada del vehículo (la marca en `vehicle_states`, `part_projects_vehicle_status`, el dato `project.vehicle_arrived` y la política aditiva de `vehicle_transport`)
+
+B5 de `docs/repuestos-y-flujos.md` §12 (la regla en §8, el catálogo de datos en §2.3, la papelera
+en §7). Una migración (`20261002270000`), la capa de datos, la casilla del inspector, la llegada en
+la fila separadora de `/repuestos` y la tarjeta del proyecto, y de paso el filtro «Incluir
+cerrados». El README de `repuestos` («La llegada del vehículo (B5)») describe lo que existe.
+
+**`update_vehicle_state` está en producción: se tocó con inserciones y nada más.** La migración lo
+reemplaza (`CREATE OR REPLACE`, misma firma, su `REVOKE` repetido) desde el cuerpo vigente, el de
+`20261002220000` con su `PT409`, y **no se quitó ni se cambió una sola línea**: se sumaron la clave
+en la allowlist, su variable, su lectura del patch, su término en la comparación de «sin cambios»,
+su columna en el `UPDATE`, la desmarca de la fase anterior y la clave en los dos conjuntos de
+auditoría. Lo fija `configuracion/lib/vehicle-state-arrival.test.ts`, que compara los dos
+archivos línea por línea (las líneas vigentes sobreviven enteras y en orden; lo agregado es una
+lista literal) y comprueba que ninguna migración posterior la redefine y que el catálogo trae el
+cuerpo de este archivo. La conducta nueva la mide una sonda (`part-vehicle-arrival-probe.ts`) con
+actores reales: marcar, marcar otra (la primera se desmarca), repetir (no escribe ni audita), sin
+`logistics.state_config.write` (`42501`), con una versión vieja (`PT409`), el índice único como
+respaldo (`23505`) y que el resto del patch —otro campo, clave desconocida `22023`, nombre vacío
+`23514`— sigue igual.
+
+**Marcar otra fase desmarca la anterior, y esa también se audita.** Un índice único parcial
+(`vehicle_states_parts_arrival_uq`, sobre `(true) WHERE counts_as_parts_arrival`) no se puede
+diferir, así que la RPC desmarca antes de marcar, en la misma transacción. La fase desmarcada
+cambia (y su `updated_at`), así que recibe su propia fila `state_updated` con el juego completo de
+claves en `old_data` y `new_data`: sin ella el «Historial de cambios» diría que una fase dejó de
+contar sin que nadie lo hiciera. Costo asumido: quien edita esa otra fase en otra pestaña recibe un
+`PT409` la próxima vez que guarda (su `updated_at` cambió de verdad).
+
+**La fecha es la primera entrada del historial a esa fase exacta, en el día de Bolivia.**
+`part_projects_vehicle_status` toma el `min(changed_at)` de las entradas con `to_state_id = la
+marcada` y lo lleva a `America/La_Paz`: una entrada a las 02:00 UTC es del día anterior en Bolivia
+(la sonda lo fija con una marca escrita a mano). Nunca «esa o una posterior por `sort_order`»:
+reordenar las fases no mueve ninguna fecha (la sonda lo prueba moviendo la fase al final del
+orden). **El orden sólo decide el «pasó»**: un vehículo sin entrada a la fase pero en ella o más
+adelante se muestra «pasó, sin fecha registrada». Esa es la única lectura posible de «más
+adelante», y tiene un costo que se deja escrito: una fase final que no es una entrega (Subasta
+perdida, Cancelado) tiene `sort_order` mayor que la de llegada, así que un vehículo que terminó ahí
+sin pasar por la fase marcada también se lee «pasó». Es la regla del diseño; no se inventa una
+fecha, que es lo que importa. La sonda deja constancia de que mover la fase marcada al final
+vuelve «pendiente» a un vehículo que antes «pasó» —lo único que depende del orden—.
+
+**Una sola regla, y el filtro de la papelera está en el cuerpo, no en la RLS.** La regla corre en
+dos contextos: como quien mira (la hoja y la tarjeta; la función es `SECURITY INVOKER`, así que no
+entra en `trash-readers.ts`) y **dentro de `change_part_item_state`, que es `SECURITY DEFINER` y
+corre como `postgres`**: ahí la RLS de `vehicles` no se aplica y un vehículo en la papelera se
+vería. Para que los dos contextos den lo mismo, `v.deleted_at IS NULL` está escrito en el cuerpo
+(la Red 2 lo ve: la función lee `vehicles` y la sonda de requisito prueba el caso). Un vehículo en
+la papelera usa la fecha **manual** y **ignora su historial**, aunque tenga la entrada a la fase:
+es la regla de §8 («externo o ilegible: la manual»), y la sonda tiene el caso con historial.
+
+**La política aditiva de `vehicle_transport`.** `vehicle_transport: leer desde repuestos`
+(PERMISIVA, `SELECT`, `authenticated`): `parts.project.read` **y** un proyecto que vincule ese
+vehículo. Los tres casos del pedido están medidos con actores reales, más dos que se agregaron
+porque son la manera en que una política así se pasa de lista: con un proyecto sí, sin proyecto no,
+sin la clave no; **nunca escribe** (`UPDATE` toca 0 filas, `INSERT` da `42501`) y **nunca la
+papelera** (la RESTRICTIVE sigue combinándose con `AND`: ni el dueño lee el transporte de un
+vehículo en la papelera). También entró como F14 de `pnpm verify:leaks`, con la premisa medida
+(antes de que exista el proyecto, quien sólo tiene la clave no lo ve). El primer intento de F14
+dio dos FAIL **que no eran de la política**: las secciones anteriores de ese script le dan a
+Diego roles aditivos de prueba y todo vive en una sola transacción, así que F13 le había dejado
+`parts.project.read`; F14 le quita los roles `leak_probe_*` antes de medir «sin la clave». Se
+probó que era eso (el mismo FAIL desaparece al quitárselos y el control positivo no cambia), no se
+declaró previo.
+
+**`project.vehicle_arrived` se cumple con «pasó».** El requisito pide que el vehículo haya
+llegado, no que se sepa cuándo: `arrived` (fecha del historial o manual) y `passed` lo cumplen;
+`pending` y `unconfigured` (ninguna fase marcada) no. La etiqueta «Llegó el vehículo» sale del
+catálogo y el mensaje es el de siempre (`Faltan datos obligatorios para "X": Llegó el vehículo`).
+La clave entró al catálogo de la base (`_part_state_requirement_fields`, 15 filas), a su espejo TS
+(`PART_FLOW_FIELDS`, comparado por pares) y a la rama del evaluador. La sonda de B3b mide las
+ramas `item.*` contra un ítem completo y uno vacío; `project.vehicle_arrived` no depende de la fila
+del ítem sino de la llegada, así que la mide la sonda de B5 (se restringió la de B3b a `item.%`).
+
+**La fecha manual no se guarda para un vehículo legible.** `setPartProjectArrivalDate` rechaza
+guardarla si el proyecto tiene un vehículo que se puede leer: nada la leería, y un dato guardado
+que no cuenta es una trampa para el día que ese vehículo vaya a la papelera y reaparezca. La
+tarjeta sólo ofrece el formulario para un externo o un vehículo ilegible, a quien tiene
+`parts.project.write`.
+
+**«La hoja del proyecto» es la tarjeta, no una columna.** El pedido llamó «columna» a la llegada
+en la hoja del proyecto, y B4b había dicho que iba «en la fila separadora». Se resolvió así: en
+`/repuestos` va en la fila separadora (como el Excel), y en el proyecto va como la tarjeta
+«Llegada del vehículo» arriba de la hoja. **No es una columna de `PEDIDOS_COLUMNS`**: la llegada
+es un dato del proyecto y no de cada repuesto (se repetiría idéntica en cada fila), y esa lista es
+exactamente la del Excel, fijada por un e2e y recorrida por el teclado de la hoja. Si se quiere
+una columna igual, es agregarla ahí y a la grilla, y se decide aparte.
+
+**Los proyectos cerrados se ocultan por defecto de `/repuestos`** (revierte lo que B4b dejó
+dicho: «cerrar no lo esconde»). `?cerrados=1` («Incluir cerrados» en el panel) los trae, con su
+marca. Es un filtro **del proyecto**, no del repuesto: no cuenta como `hasItemFilters`, y un
+proyecto sin repuestos sigue apareciendo. Si sólo hay cerrados la hoja no queda en «nada
+cargado» (la guía de arranque): queda en el vacío del filtro, que ahora dice que los cerrados no se
+muestran. El e2e de B4b que decía «en la hoja de pedidos sigue, con su marca» **se corrigió a
+propósito** (por defecto no está; con `?cerrados=1` está), no se ajustó a ciegas; el texto de la
+confirmación de «Cerrar proyecto» también cambió.
+
+**`rbac-smoke`: una sonda nueva (89) y una línea de baseline.** La función nueva es `INVOKER` y
+`anon` no tiene por qué ejecutarla; sin sonda nadie notaría si naciera sin su `REVOKE`. Contra
+`HEAD` la baseline cambia en dos cosas: `policies_public` 297 → 298 (la política aditiva) y la
+fila `anon_rpc,anon,part_projects_vehicle_status` (`no_grant`); `baseline-policies.sql` suma esa
+política. La sección `state_transition` no cambió ni una línea (`git diff` sin una sola línea
+que la mencione).
+
+**Lo que no se hizo, a propósito.** Avisar al equipo de repuestos cuando el vehículo llega
+(extender `notify_vehicle_state_change`) sigue fuera de alcance (§13). `project.client_paid`
+espera a B7. No hay filtro por llegada en `/repuestos` ni orden por ella: no se pidió, y la regla
+ya existe para hacerlo cuando se pida. El e2e usa fases y un vehículo propios (nada del seed se
+marca ni se toca) y no deja ninguna fase marcada al terminar.
+
+**Un e2e de B4b que flakeaba, y por qué no era de B5.** La primera corrida completa dio 3
+fallos: dos eran de B5 (un `check()` sobre una casilla que se confirma contra el servidor, y mi
+tarjeta repetía el texto «Vehículo externo» que un e2e de B4b busca con `getByText`: se
+reescribió la tarjeta, no el e2e viejo) y el tercero era «desde el drawer: con nota…», de B4b.
+Ese **no se declaró previo sin probarlo**: sobre `HEAD` limpio con `supabase db reset`, el mismo
+par de tests falló 1 de 2 veces. Causa: el test actuaba 60 ms después de abrir el drawer; los
+`router.refresh()` de la celda y del movimiento salían antes de que terminara la navegación a
+`?item=` y refrescaban la URL vieja, sin el `?item=`, así que el drawer se quedaba en «Cargando la
+línea de tiempo…» (el movimiento sí se hacía: historial 1 y fase destino en la base). Ahora el test
+espera la línea de tiempo (la señal de que la navegación terminó) antes de actuar: 6 de 6, contra 2
+de 6 antes. No es un hueco que se vea a mano (nadie opera a 60 ms), y no se tocó el código de la
+pantalla.
+
+**Verificación.** Sobre `supabase db reset` limpio con la CLI instalada (2.109.1, árbol
+principal; el contenedor de Kong se reinició después del reset porque quedó con la IP vieja de
+auth): `bash scripts/rbac-smoke.sh` con `FAIL=0 · ROLE_GATE MISMATCH=0` (117 tablas con RLS, cero
+residuo, 3450 líneas de CSV) y `--check` con `baseline.csv` y `baseline-policies.sql` idénticos —
+medido **antes** de cualquier e2e sobre esa base—; `pnpm verify:leaks` en `143 OK · 0 FAIL` (F14
+nueva, 7 chequeos); `gen:sql-snapshot` idéntico tras el reset (`snapshot-freshness` verde contra la
+base viva); `pnpm test` 2836 tests en verde; `typecheck`, `lint` y `build` en 0 errores y 0
+warnings; y la suite e2e completa —61 tests— **dos veces seguidas** sobre el código final (4,9 y
+5,0 min), cada una con su propio servidor en el 3210, sin dejar ninguna fase marcada ni fixture
+en la base.

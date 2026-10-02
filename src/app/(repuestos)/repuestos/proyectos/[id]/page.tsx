@@ -4,6 +4,7 @@ import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
 import { ProjectHeader } from '@/features/repuestos/components/proyecto/project-header'
 import { ProjectStatusPanel } from '@/features/repuestos/components/proyecto/project-status-panel'
 import { ProjectWorkspace } from '@/features/repuestos/components/proyecto/project-workspace'
+import { VehicleArrivalCard } from '@/features/repuestos/components/proyecto/vehicle-arrival-card'
 import { deriveProjectStatus } from '@/features/repuestos/lib/project-status'
 import { getItemTimeline } from '@/features/repuestos/queries/item-timeline'
 import { getPartsPermissions } from '@/features/repuestos/queries/parts-permissions'
@@ -68,6 +69,15 @@ export default async function ProyectoPage({
       <ProjectHeader detail={detail} canEdit={permissions.canWriteProject} />
 
       <ProjectStatusPanel status={status} />
+
+      {detail.arrival && (
+        <VehicleArrivalCard
+          projectId={detail.id}
+          arrival={detail.arrival}
+          vehicleMode={detail.vehicle.mode}
+          canEdit={permissions.canWriteProject}
+        />
+      )}
 
       {detail.itemsTruncated && (
         <p

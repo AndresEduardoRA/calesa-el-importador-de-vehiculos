@@ -31,6 +31,7 @@ function state(id: string, over: Partial<VehicleState> = {}): VehicleState {
     allowed_roles: [],
     client_label: null,
     client_description: null,
+    counts_as_parts_arrival: false,
     icon: null,
     is_client_visible: false,
     is_logistics_phase: false,
@@ -104,12 +105,16 @@ describe('FLOW_CAPABILITIES', () => {
     })
   })
 
-  it('el catálogo de datos de repuestos es el suyo (las claves item.*), no el de vehículos', () => {
+  it('el catálogo de datos de repuestos es el suyo (item.* y project.vehicle_arrived), no el de vehículos', () => {
     expect(FLOW_CAPABILITIES.parts.requirementFields).toBe(PART_FLOW_FIELDS)
-    expect(PART_FLOW_FIELDS).toHaveLength(14)
-    expect(PART_FLOW_FIELDS.every((f) => f.fieldKey.startsWith('item.'))).toBe(
-      true,
-    )
+    expect(PART_FLOW_FIELDS).toHaveLength(15)
+    expect(
+      PART_FLOW_FIELDS.every(
+        (f) =>
+          f.fieldKey.startsWith('item.') ||
+          f.fieldKey === 'project.vehicle_arrived',
+      ),
+    ).toBe(true)
   })
 
   it('cada flujo se nombra en femenino-masculino correcto: un vehículo, un repuesto', () => {

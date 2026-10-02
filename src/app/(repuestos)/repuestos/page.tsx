@@ -7,7 +7,10 @@ import { PedidosEmptyState } from '@/features/repuestos/components/pedidos/pedid
 import { PedidosFilteredEmpty } from '@/features/repuestos/components/pedidos/pedidos-filtered-empty'
 import { PedidosScreen } from '@/features/repuestos/components/pedidos/pedidos-screen'
 import { countLoadedCatalogs } from '@/features/repuestos/lib/catalog-entries'
-import { buildPedidosFilterGroups } from '@/features/repuestos/lib/pedidos-filters'
+import {
+  buildPedidosFilterGroups,
+  parsePedidosFilters,
+} from '@/features/repuestos/lib/pedidos-filters'
 import { getPartsCatalogs } from '@/features/repuestos/queries/parts-catalogs'
 import { getPartsPermissions } from '@/features/repuestos/queries/parts-permissions'
 import { getPedidosData } from '@/features/repuestos/queries/pedidos'
@@ -96,7 +99,9 @@ export default async function RepuestosPage({
         groups={buildPedidosFilterGroups(options)}
       >
         {data.groups.length === 0 ? (
-          <PedidosFilteredEmpty />
+          <PedidosFilteredEmpty
+            closedHidden={!parsePedidosFilters(sp).incluirCerrados}
+          />
         ) : (
           <>
             {data.itemsTruncated && (

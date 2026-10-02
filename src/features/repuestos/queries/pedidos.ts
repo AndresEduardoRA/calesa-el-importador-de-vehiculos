@@ -13,6 +13,7 @@ import {
 } from '../lib/pedidos-filters'
 import { resolveVehicleDisplay, type LiveVehicle } from '../lib/vehicle-display'
 import { getPartStates } from './part-states'
+import { getVehicleArrivals } from './vehicle-arrival'
 import type { PedidoGroup, PedidoItemRow, PedidosData } from '../types'
 
 /** Techo de filas que devuelve la API en una sola respuesta (`max_rows`). */
@@ -102,7 +103,10 @@ export async function getPedidosData(
   const projectIds = projects.map((p) => p.id)
   const items = await readItems(supabase, filters, projectIds)
 
-  const names = await resolveNames(supabase, items, projects)
+  const [names, arrivals] = await Promise.all([
+    resolveNames(supabase, items, projects),
+    getVehicleArrivals(supabase, projectIds),
+  ])
   const stateById = new Map(states.map((s) => [s.id, s]))
 
   const itemsByProject = new Map<string, PedidoItemRow[]>()
@@ -147,6 +151,7 @@ export async function getPedidosData(
     ),
     clientName: p.client_name,
     clientPhone: p.client_phone,
+    arrival: arrivals.get(p.id) ?? null,
     items: itemsByProject.get(p.id) ?? [],
   }))
 
@@ -215,6 +220,10 @@ async function readProjectsPage(
   }
   if (f.vin) {
     query = query.ilike('vin', containsPattern(f.vin))
+  }
+  // Los cerrados se ocultan salvo que se pidan (`?cerrados=1`).
+  if (!f.incluirCerrados) {
+    query = query.is('closed_at', null)
   }
   // Las condiciones de ítem van sobre el join: un proyecto entra sólo si algún
   // repuesto las cumple todas a la vez.

@@ -69,6 +69,7 @@ export type UpdateStatePatch = {
   is_client_visible?: boolean
   client_label?: string | null
   client_description?: string | null
+  counts_as_parts_arrival?: boolean
 }
 
 type View = 'camino' | 'lista' | 'historial'

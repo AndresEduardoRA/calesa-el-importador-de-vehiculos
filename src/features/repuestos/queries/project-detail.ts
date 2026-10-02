@@ -9,6 +9,7 @@ import {
 } from '../lib/item-fields'
 import { resolveVehicleDisplay } from '../lib/vehicle-display'
 import { getPartStates } from './part-states'
+import { getVehicleArrivals } from './vehicle-arrival'
 import type {
   ItemOptions,
   PartTransition,
@@ -103,26 +104,28 @@ export async function getProjectDetail(
     return null
   }
 
-  const [items, states, transitions, vehicle, lead] = await Promise.all([
-    readItems(supabase, id),
-    getPartStates(),
-    readTransitions(supabase),
-    project.vehicle_id
-      ? supabase
-          .from('vehicles')
-          .select('id, name, lot, vin')
-          .eq('id', project.vehicle_id)
-          .is('deleted_at', null)
-          .maybeSingle()
-      : null,
-    project.lead_id
-      ? supabase
-          .from('leads_safe')
-          .select('id, full_name')
-          .eq('id', project.lead_id)
-          .maybeSingle()
-      : null,
-  ])
+  const [items, states, transitions, vehicle, lead, arrivals] =
+    await Promise.all([
+      readItems(supabase, id),
+      getPartStates(),
+      readTransitions(supabase),
+      project.vehicle_id
+        ? supabase
+            .from('vehicles')
+            .select('id, name, lot, vin')
+            .eq('id', project.vehicle_id)
+            .is('deleted_at', null)
+            .maybeSingle()
+        : null,
+      project.lead_id
+        ? supabase
+            .from('leads_safe')
+            .select('id, full_name')
+            .eq('id', project.lead_id)
+            .maybeSingle()
+        : null,
+      getVehicleArrivals(supabase, [id]),
+    ])
 
   const options = await readOptions(supabase, items)
 
@@ -154,6 +157,7 @@ export async function getProjectDetail(
         ? { id: leadRow.id, name: leadRow.full_name }
         : null,
     hasLinkedLead: project.lead_id != null,
+    arrival: arrivals.get(id) ?? null,
     items: items.map(toProjectItem),
     states,
     transitions,

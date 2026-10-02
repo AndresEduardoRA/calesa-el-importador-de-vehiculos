@@ -1324,3 +1324,186 @@ export function deleteLeadsByPrefix(prefix: string): void {
 export function deletePartItemBehindTheApp(itemId: string): void {
   psql(`delete from part_items where id = '${itemId}'`)
 }
+
+// ── B5: la llegada del vehículo ──────────────────────────────────────────────
+
+export interface LlegadaFixture {
+  ownerId: string
+  /** Dos fases de vehículos de prueba (A < B) y su transición desde la inicial real. */
+  phases: { a: string; b: string }
+  phaseNames: { a: string; b: string }
+  /** Un vehículo parado en la fase inicial real, con una llegada estimada. */
+  vehicle: string
+  /** Fase de repuestos que pide `project.vehicle_arrived`, y la inicial. */
+  partStates: { init: string; dest: string }
+  partNames: { init: string; dest: string }
+  projects: { linked: string; external: string; closed: string }
+  labels: { linked: string; external: string; closed: string }
+  clients: { linked: string; external: string; closed: string }
+  items: { linked: string }
+}
+
+/** La llegada estimada del vehículo de la fixture, tal como la dibuja la hoja. */
+export const LLEGADA_ETA_ISO = '2031-12-31'
+export const LLEGADA_ETA_TEXT = '31/12/2031'
+
+/** Todo lo que un run anterior pudo dejar con el prefijo de B5, por si se cortó. */
+export function cleanupLlegadaByPrefix(): void {
+  psql(`
+    delete from audit_logs where action in ('part_item_state_changed', 'state_updated')
+      and (target_id in (select id from vehicle_states where name like 'E2E B5%')
+        or target_id in
+          (select i.id from part_items i join part_projects p on p.id = i.project_id
+            where p.client_name like 'E2E B5%'));
+    delete from part_items where project_id in
+      (select id from part_projects where client_name like 'E2E B5%');
+    delete from part_projects where client_name like 'E2E B5%';
+    delete from part_states where name like 'E2E B5%';
+    delete from vehicles where lot like 'E2E-B5-%';
+    delete from vehicle_states where name like 'E2E B5%';
+  `)
+}
+
+/**
+ * Dos fases de vehículos propias (con una transición desde la inicial real a la
+ * primera), un vehículo en la inicial con su llegada estimada, y tres proyectos
+ * —uno vinculado a ese vehículo, uno externo y uno cerrado— más una fase de
+ * repuestos que pide `project.vehicle_arrived`. Nada del seed se toca. NINGUNA
+ * fase queda marcada: cada test marca la suya (por la UI o por `markArrivalPhase`).
+ */
+export function createLlegadaFixture(): LlegadaFixture {
+  cleanupLlegadaByPrefix()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const initial = psql(`select id from vehicle_states where is_initial limit 1`)
+  const fromSort = Number(
+    psql(`select sort_order from vehicle_states where id = '${initial}'`),
+  )
+  const phaseNames = { a: `E2E B5 fase A ${ts}`, b: `E2E B5 fase B ${ts}` }
+  const a = psql(`
+    insert into vehicle_states
+      (name, sort_order, is_active, is_final, is_logistics_phase, allowed_roles, created_by)
+    values ('${phaseNames.a}', ${fromSort + 1}, true, false, true, array['owner','admin']::user_role[], '${ownerId}')
+    returning id`)
+  const b = psql(`
+    insert into vehicle_states
+      (name, sort_order, is_active, is_final, is_logistics_phase, allowed_roles, created_by)
+    values ('${phaseNames.b}', ${fromSort + 2}, true, false, true, array['owner','admin']::user_role[], '${ownerId}')
+    returning id`)
+  psql(`
+    insert into vehicle_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${initial}', '${a}', '${ownerId}')`)
+
+  const vehicle = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('E2E-B5-V-${ts}', 'E2E B5 Vehículo ${ts}', '${initial}', '${ownerId}')
+    returning id`)
+  psql(`
+    insert into vehicle_transport (vehicle_id, eta, updated_by)
+    values ('${vehicle}', '${LLEGADA_ETA_ISO}', '${ownerId}')`)
+
+  const partNames = {
+    init: `E2E B5 inicial ${ts}`,
+    dest: `E2E B5 pide llegada ${ts}`,
+  }
+  const init = psql(`
+    insert into part_states (name, sort_order, is_initial, created_by)
+    values ('${partNames.init}', 9930, true, '${ownerId}') returning id`)
+  const dest = psql(`
+    insert into part_states (name, sort_order, created_by)
+    values ('${partNames.dest}', 9931, '${ownerId}') returning id`)
+  psql(`
+    insert into part_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${init}', '${dest}', '${ownerId}');
+    insert into part_state_requirements (state_id, kind, field_key, is_blocking, created_by)
+    values ('${dest}', 'field', 'project.vehicle_arrived', true, '${ownerId}')`)
+
+  const clients = {
+    linked: 'E2E B5 Cliente Vinculado',
+    external: 'E2E B5 Cliente Externo',
+    closed: 'E2E B5 Cliente Cerrado',
+  }
+  const labels = {
+    linked: `E2E B5 foto del vinculado ${ts}`,
+    external: `E2E B5 Externo ${ts}`,
+    closed: `E2E B5 Cerrado ${ts}`,
+  }
+  const linked = psql(`
+    insert into part_projects (vehicle_id, vehicle_label, client_name, created_by)
+    values ('${vehicle}', '${labels.linked}', '${clients.linked}', '${ownerId}') returning id`)
+  const external = psql(`
+    insert into part_projects (vehicle_label, client_name, created_by)
+    values ('${labels.external}', '${clients.external}', '${ownerId}') returning id`)
+  const closed = psql(`
+    insert into part_projects (vehicle_label, client_name, closed_at, created_by)
+    values ('${labels.closed}', '${clients.closed}', now(), '${ownerId}') returning id`)
+  const item = psql(`
+    insert into part_items (project_id, description, current_state_id, created_by)
+    values ('${linked}', 'E2E B5 Repuesto', '${init}', '${ownerId}') returning id`)
+
+  return {
+    ownerId,
+    phases: { a, b },
+    phaseNames,
+    vehicle,
+    partStates: { init, dest },
+    partNames,
+    projects: { linked, external, closed },
+    labels,
+    clients,
+    items: { linked: item },
+  }
+}
+
+/** Las fases de vehículos que hoy cuentan como llegada, por nombre. */
+export function markedArrivalPhases(): string[] {
+  const out = psql(`
+    select name from vehicle_states where counts_as_parts_arrival order by name`)
+  return out ? out.split('\n') : []
+}
+
+/** Marca una fase como llegada por la RPC real (que desmarca la anterior). */
+export function markArrivalPhase(ownerId: string, phaseId: string): void {
+  psql(`
+    begin;
+    ${asUser(
+      ownerId,
+      `select public.update_vehicle_state('${phaseId}'::uuid, '{"counts_as_parts_arrival": true}'::jsonb);`,
+    )}
+    commit;
+  `)
+}
+
+/** Cuántas filas `state_updated` tiene una fase cuyo cambio dejó la marca en `flag`. */
+export function arrivalAuditCount(phaseId: string, flag: boolean): number {
+  return Number(
+    psql(`
+      select count(*) from audit_logs
+       where action = 'state_updated' and target_id = '${phaseId}'
+         and (new_data ->> 'counts_as_parts_arrival')::boolean = ${flag}
+         and (old_data ->> 'counts_as_parts_arrival')::boolean = ${!flag}`),
+  )
+}
+
+/** La fecha de llegada manual de un proyecto (`YYYY-MM-DD`), o `null`. */
+export function projectArrivedOn(projectId: string): string | null {
+  const out = psql(
+    `select coalesce(vehicle_arrived_on::text, '') from part_projects where id = '${projectId}'`,
+  )
+  return out === '' ? null : out
+}
+
+/** Cambia el `sort_order` de una fase (reordenarla, para probar que la fecha no se mueve). */
+export function setVehicleStateSort(phaseId: string, sortOrder: number): void {
+  psql(
+    `update vehicle_states set sort_order = ${sortOrder} where id = '${phaseId}'`,
+  )
+}
+
+export function vehicleStateSort(phaseId: string): number {
+  return Number(
+    psql(`select sort_order from vehicle_states where id = '${phaseId}'`),
+  )
+}

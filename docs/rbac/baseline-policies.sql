@@ -2206,6 +2206,15 @@ CREATE POLICY "vehicle_transport: leer"
   TO authenticated
   USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id)));
 
+CREATE POLICY "vehicle_transport: leer desde repuestos"
+  ON public.vehicle_transport
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((( SELECT has_permission('parts.project.read'::text) AS has_permission) AND (EXISTS ( SELECT 1
+   FROM part_projects p
+  WHERE (p.vehicle_id = vehicle_transport.vehicle_id)))));
+
 CREATE POLICY "vehicle_transport: vehículo fuera de la papelera"
   ON public.vehicle_transport
   AS RESTRICTIVE

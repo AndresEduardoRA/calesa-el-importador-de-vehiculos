@@ -76,6 +76,10 @@ import {
   parsePartItemStateProbe,
   partItemStateProbeSql,
 } from './part-item-state-probe'
+import {
+  parsePartVehicleArrivalProbe,
+  partVehicleArrivalProbeSql,
+} from './part-vehicle-arrival-probe'
 
 const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
 
@@ -518,6 +522,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // B4b (docs/repuestos-y-flujos.md §6.2, §6.3): borrar un repuesto sólo si no
     // dejó historial, y una nota sólo la modifica quien la escribió.
     partItemCrudProbe: parsePartItemCrudProbe(psql(partItemCrudProbeSql())),
+    // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
+    // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y
+    // la política aditiva de lectura de vehicle_transport.
+    partVehicleArrivalProbe: parsePartVehicleArrivalProbe(
+      psql(partVehicleArrivalProbeSql()),
+    ),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

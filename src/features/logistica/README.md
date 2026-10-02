@@ -1928,6 +1928,13 @@ requisito, pero no hay nada que abrir.
   proyectar en pantallas nuevas. Backfillada una vez desde el embarque activo
   de cada vehículo; después de esa migración la verdad es esta tabla, no
   `shipments`.
+  **Una segunda puerta de lectura, aditiva (B5, `docs/repuestos-y-flujos.md` §8):** la
+  política `vehicle_transport: leer desde repuestos` deja leer la fila a quien tiene
+  `parts.project.read` **si un proyecto de repuestos vincula ese vehículo** (la llegada
+  estimada de la tarjeta del proyecto). Sólo lectura, y la RESTRICTIVE de la papelera sigue
+  mandando. Quien trabaja repuestos **no** pasa a ver el transporte de la flota: un test de
+  comportamiento (con un proyecto sí, sin proyecto no, sin la clave no) y la sección F14 de
+  `pnpm verify:leaks` lo fijan.
 - **Tarjeta «Transporte» (A4, §3.1/§10.3)**: `VehicleTransportCard`/
   `VehicleTransportCardBody` (`components/vehicle-transport-card.tsx`) +
   `VehicleTransportFormModal`, en `/logistica/vehiculo/[id]` (tarjeta

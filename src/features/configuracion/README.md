@@ -259,6 +259,14 @@ sin explicación. Llama `getFlujosData()` (o `getPartFlowData()`) +
 `getFlujosAudit(flujo)` y monta `FlujosScreen`, que arma el modelo con
 `lib/flow-model.ts` (puro, testeado).
 
+**«Llegada para repuestos» (B5, §8).** El inspector del flujo de **vehículos** (capacidad
+`arrivalMarker`) tiene la casilla «Cuenta como llegada del vehículo para repuestos»
+(`vehicle_states.counts_as_parts_arrival`, vía `update_vehicle_state`): a lo sumo una fase la
+tiene, y marcar otra desmarca la anterior en la misma transacción (el inspector avisa cuál deja
+de contar). De ella sale la fecha de llegada que ve cada proyecto de repuestos: la primera
+entrada del historial a **esa fase exacta**, así que reordenar fases no la mueve. En repuestos la
+sección no existe.
+
 **Un motor, dos flujos: `FLOW_CAPABILITIES` (B2b, §1.3).** La tabla de
 `flow-model.ts` decide qué secciones tiene el inspector y cómo se llama lo que
 recorre el flujo; ni el inspector ni la pantalla comparan `kind === 'parts'`,
@@ -399,7 +407,8 @@ mismo archivo lo espeja. Cada clave necesita su evaluador,
 empezó vacío (el trigger de la base rechazaba todo requisito de dato de
 repuestos con `23514`, así que nadie podía cargar uno que nada evaluara) y B3b
 lo llenó **en la misma migración que el evaluador**, con las 14 claves `item.*`
-de §2.3. `project.vehicle_arrived` entra con B5 y `project.client_paid` con B7.
+de §2.3, y B5 sumó `project.vehicle_arrived` («Llegó el vehículo», derivada de la llegada del
+vehículo: ver el README de `repuestos`); `project.client_paid` entra con B7.
 Los prefijos de los dos flujos no se pisan (`transport.*`/`vehicle.*` frente a
 `item.*`/`project.*`), así que `flowFieldLabel` resuelve los dos con un solo
 lookup. Ver DECISIONES, B2a y B3b.
