@@ -249,10 +249,43 @@ describe('los bordes de los tramos', () => {
     expect(filled.total).toBe(7500 * 1.15 + 650 + 150)
   })
 
-  it('un costo 0 (o negativo) no cae en ningún tramo: se pide el monto', () => {
-    expect(suggestLogistics(s, 0)).toBeNull()
+  it('el tramo más bajo incluye su límite inferior: un costo 0 paga el primer tramo', () => {
+    expect(suggestLogistics(s, 0)).toBe(30)
+  })
+
+  it('sólo el tramo más bajo incluye su límite inferior: el 100 sigue siendo del primero, no del segundo', () => {
+    expect(suggestLogistics(s, 100)).toBe(30)
+    expect(suggestLogistics(s, 300)).toBe(40)
+  })
+
+  it('un costo negativo o que no es un número sigue sin tramo: se pide el monto', () => {
+    expect(suggestLogistics(s, -0.01)).toBeNull()
     expect(suggestLogistics(s, -5)).toBeNull()
     expect(suggestLogistics(s, Number.NaN)).toBeNull()
+  })
+
+  it('un costo 0 por debajo del límite inferior de un primer tramo que no arranca en 0 no tiene tramo', () => {
+    const shifted = {
+      ...s,
+      brackets: [{ minCost: 50, maxCost: 100, amount: 30 }],
+    }
+    expect(suggestLogistics(shifted, 0)).toBeNull()
+    expect(suggestLogistics(shifted, 50)).toBe(30)
+    expect(suggestLogistics(shifted, 49.99)).toBeNull()
+  })
+
+  it('un costo 0 («Prov. Cliente») paga logística y caja: costo 0, logística 30, caja 20 → 50', () => {
+    const line = resolveLine(s, {
+      block: 'import',
+      partTypeId: PARACHOQUE,
+      cost: 0,
+      logisticsOverride: null,
+      boxOverride: 20,
+    })
+    expect(line.logisticsSuggested).toBe(30)
+    expect(line.logisticsModified).toBe(false)
+    expect(line.missing).toEqual([])
+    expect(line.total).toBe(50)
   })
 
   it('sin tramos cargados nunca hay sugerencia', () => {

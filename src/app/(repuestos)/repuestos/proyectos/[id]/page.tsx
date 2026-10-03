@@ -2,6 +2,8 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
+import { ProjectQuotesFallback } from '@/features/repuestos/components/cotizador/project-quotes-fallback'
+import { ProjectQuotesLoader } from '@/features/repuestos/components/cotizador/project-quotes-loader'
 import { ProjectCostsFallback } from '@/features/repuestos/components/costos/project-costs-fallback'
 import { ProjectCostsLoader } from '@/features/repuestos/components/costos/project-costs-loader'
 import { ProjectHeader } from '@/features/repuestos/components/proyecto/project-header'
@@ -14,6 +16,9 @@ import { getPartsPermissions } from '@/features/repuestos/queries/parts-permissi
 import { getProjectDetail } from '@/features/repuestos/queries/project-detail'
 
 export const dynamic = 'force-dynamic'
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function first(value: string | string[] | undefined): string | null {
   return typeof value === 'string' ? value : null
@@ -48,6 +53,11 @@ export default async function ProyectoPage({
   }
 
   const returnTo = sanitizeReturnTo(first(sp[RETURN_TO_PARAM]))
+  // `?resaltar=id,id`: los repuestos que acaba de crear aceptar una cotización.
+  const highlightIds = (first(sp['resaltar']) ?? '')
+    .split(',')
+    .filter((id) => UUID_RE.test(id))
+    .filter((id) => detail.items.some((i) => i.id === id))
   const itemParam = first(sp['item'])
   const openItem = itemParam
     ? detail.items.find((i) => i.id === itemParam)
@@ -97,6 +107,26 @@ export default async function ProyectoPage({
         </p>
       )}
 
+      {highlightIds.length > 0 && (
+        <p
+          role="status"
+          data-testid="highlight-note"
+          className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-(--color-copper)/40 bg-(--color-copper)/10 px-3 py-2 text-[13px] text-(--color-ink)"
+        >
+          <span>
+            {highlightIds.length === 1
+              ? 'Se creó 1 repuesto desde la cotización: está resaltado en la hoja.'
+              : `Se crearon ${highlightIds.length} repuestos desde la cotización: están resaltados en la hoja.`}
+          </span>
+          <Link
+            href={`/repuestos/proyectos/${detail.id}`}
+            className="font-medium text-(--color-copper-ink) hover:underline"
+          >
+            Quitar el resaltado
+          </Link>
+        </p>
+      )}
+
       <ProjectWorkspace
         projectId={detail.id}
         items={detail.items}
@@ -111,7 +141,21 @@ export default async function ProyectoPage({
         canWriteDocuments={permissions.canWriteDocuments}
         timeline={timeline}
         returnHref={returnTo}
+        highlightIds={highlightIds}
       />
+
+      {/* Las cotizaciones (B10) llevan costos: la sección sólo se monta con quien las
+          puede leer (`parts.quote.write` o `parts.cost.read`); el límite real es la RLS de
+          las dos tablas, no esto. Llegan por streaming, como los costos. */}
+      {(permissions.canQuote || permissions.canReadCosts) && (
+        <Suspense fallback={<ProjectQuotesFallback />}>
+          <ProjectQuotesLoader
+            projectId={detail.id}
+            canQuote={permissions.canQuote}
+            projectClosed={detail.closedAt != null}
+          />
+        </Suspense>
+      )}
 
       {/* Los costos (B7) llegan por streaming: la hoja no espera a las compras, los pagos
           y el margen. Sin `parts.cost.read` la sección ni se monta ni se piden sus datos; el

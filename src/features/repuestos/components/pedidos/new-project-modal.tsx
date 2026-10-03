@@ -46,18 +46,30 @@ const SOURCE_OPTIONS = [
 export function NewProjectModal({
   open,
   onClose,
+  onCreated,
 }: {
   open: boolean
   onClose: () => void
+  /**
+   * Con esto, quien abrió el modal decide adónde sigue (el cotizador sigue con el proyecto
+   * recién creado). Sin esto, la hoja de pedidos se refresca, como siempre.
+   */
+  onCreated?: (projectId: string) => void
 }) {
   return (
     <Modal open={open} onClose={onClose} title="Nuevo proyecto de repuestos">
-      <NewProjectForm onClose={onClose} />
+      <NewProjectForm onClose={onClose} onCreated={onCreated} />
     </Modal>
   )
 }
 
-function NewProjectForm({ onClose }: { onClose: () => void }) {
+function NewProjectForm({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void
+  onCreated: ((projectId: string) => void) | undefined
+}) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [source, setSource] = useState<VehicleSource>('inventory')
@@ -101,7 +113,11 @@ function NewProjectForm({ onClose }: { onClose: () => void }) {
       }
       toast.success('Proyecto creado.')
       onClose()
-      router.refresh()
+      if (onCreated && res.id) {
+        onCreated(res.id)
+      } else {
+        router.refresh()
+      }
     })
   }
 

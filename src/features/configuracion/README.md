@@ -615,6 +615,9 @@ directo (`setImporterProfile`) y hacen `revalidatePath('/configuracion/equipo')`
 - **El límite superior pertenece al tramo**: `numrange(min, max, '(]')`. 100 cae en
   el primer tramo y 100,01 en el siguiente, así que el «Más de» que se guarda es el
   «Hasta» del anterior (no el 100,01 del Excel). La fila de alta propone ese valor.
+  **El tramo más bajo incluye además su límite inferior** (B10b): el «0 – 100» de la planilla
+  incluye el 0, así que un costo 0 —una pieza que trae el cliente, «Prov. Cliente»— paga ese
+  primer tramo. Lo aplica el motor del cotizador (`suggestLogistics`); la tabla no cambia.
 - **Un solape se rechaza diciendo con cuál choca**: un trigger `BEFORE` responde
   «El tramo de 99 a 200 USD se solapa con el tramo activo de 0 a 100 USD
   (logística 30)…» (`23P01`, `HINT tramo_solapado`) y la pantalla lo muestra tal

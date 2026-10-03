@@ -33,11 +33,30 @@ export interface SheetGrid {
 export function useSheetGrid({
   rowCount,
   colCount,
+  focusSelector = 'button',
 }: {
   rowCount: number
   colCount: number
+  /**
+   * Qué se enfoca dentro de una celda. Las hojas de siempre tienen un `button` por celda;
+   * la del cotizador mezcla botones (`XCell`), selectores y campos de texto, y pasa
+   * `'button, select, input'`.
+   */
+  focusSelector?: string
 }): SheetGrid {
   const containerRef = useRef<HTMLDivElement>(null)
+
+  /**
+   * El selector de lo que se enfoca en la celda (fila, columna). `focusSelector` puede
+   * ser una lista (`'button, select, input'`): cada alternativa se acota a la celda, o la
+   * coma dejaría pasar cualquier `select` o `input` de la hoja.
+   */
+  function focusableIn(row: number, col: number): string {
+    return focusSelector
+      .split(',')
+      .map((part) => `${cellSelector(row, col)} ${part.trim()}`)
+      .join(', ')
+  }
 
   /**
    * Mueve el foco **ahora** si el destino ya existe (otra celda, que está en
@@ -74,7 +93,7 @@ export function useSheetGrid({
       if (e.key === 'ArrowUp' && rowCount > 0) {
         e.preventDefault()
         const last = rowCount - 1
-        focusCell((r) => r.querySelector(`${cellSelector(last, 0)} button`))
+        focusCell((r) => r.querySelector(focusableIn(last, 0)))
       }
       return
     }
@@ -108,14 +127,11 @@ export function useSheetGrid({
       e.shiftKey,
       rowCount,
       colCount,
-      (row, col) =>
-        root.querySelector(`${cellSelector(row, col)} button`) != null,
+      (row, col) => root.querySelector(focusableIn(row, col)) != null,
     )
 
     if (move.kind === 'cell') {
-      focusCell((r) =>
-        r.querySelector(`${cellSelector(move.row, move.col)} button`),
-      )
+      focusCell((r) => r.querySelector(focusableIn(move.row, move.col)))
     } else if (move.kind === 'add') {
       focusCell((r) => r.querySelector('[data-add-input]'))
     } else if (move.kind === 'open') {
@@ -123,9 +139,7 @@ export function useSheetGrid({
     } else if (editing) {
       // Sin adónde ir (la primera celda con Shift+Tab): la celda se confirma y el
       // foco vuelve a su botón.
-      focusCell((r) =>
-        r.querySelector(`${cellSelector(pos.row, pos.col)} button`),
-      )
+      focusCell((r) => r.querySelector(focusableIn(pos.row, pos.col)))
     }
   }
 

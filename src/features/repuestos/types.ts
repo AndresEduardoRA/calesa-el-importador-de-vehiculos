@@ -20,6 +20,9 @@ import type {
   PartsExchangeRate,
 } from './lib/money'
 import type { PaymentFieldKey, PurchaseFieldKey } from './lib/cost-fields'
+import type { QuoteSnapshot } from './quote/lib/quote-snapshot'
+import type { DraftLine } from './quote/lib/quote-lines'
+import type { QuoteVehicleHeader } from './quote/lib/quote-vehicle'
 
 /** Resultado de una server action de esta feature (mismo contrato que
  *  `ActionResult` de logística: `error` legible o `ok`). */
@@ -63,6 +66,8 @@ export interface PartsPermissions {
   canReadCosts: boolean
   /** `parts.cost.write`: registrar, editar y borrar compras y pagos (B7). */
   canWriteCosts: boolean
+  /** `parts.quote.write`: armar y aceptar cotizaciones de repuestos (B10). Sin ella no hay «Cotizar repuestos». */
+  canQuote: boolean
 }
 
 // ── Pedidos (`/repuestos`, B4a) ─────────────────────────────────────────────
@@ -408,4 +413,81 @@ export interface ConfirmArrivalResult {
   outcomes?: MoveOutcome[]
   /** Los repuestos que quedaron donde estaban y su nota: ok o el motivo. */
   noteResults?: { itemId: string; ok: boolean; error?: string }[]
+}
+
+// ── Cotizaciones (`/cotizaciones-repuestos`, B10b) ──────────────────────────
+// Llevan COSTOS (costo, logística, caja): se leen con `parts.quote.write` o
+// `parts.cost.read`, con ninguna otra clave (RLS de las dos tablas).
+
+export type QuoteStatus = 'draft' | 'accepted' | 'cancelled'
+
+/** El proyecto de una cotización, con el encabezado de la planilla. */
+export interface QuoteProjectContext {
+  id: string
+  kind: ProjectKind
+  closed: boolean
+  /** El vehículo tal como lo muestran las demás pantallas (vivo, foto o externo). */
+  vehicle: VehicleDisplay
+  /** Año, marca, modelo y versión; vacíos si el vehículo no se puede leer. */
+  header: QuoteVehicleHeader
+  clientName: string
+}
+
+/** Una cotización guardada, con su foto y sus líneas. */
+export interface PartQuoteView {
+  id: string
+  projectId: string
+  currency: PartCurrency
+  status: QuoteStatus
+  createdAt: string
+  acceptedAt: string | null
+  /** La foto de la configuración: lo único con lo que se calcula. */
+  snapshot: QuoteSnapshot
+  lines: DraftLine[]
+  /** Los repuestos que creó al aceptarse (en el orden de las líneas); vacío en un borrador. */
+  itemIds: string[]
+}
+
+/** Una cotización en la lista del proyecto: estado y total por bloque. */
+export interface QuoteSummary {
+  id: string
+  status: QuoteStatus
+  currency: PartCurrency
+  createdAt: string
+  createdByName: string | null
+  importLines: number
+  localLines: number
+  importTotal: number
+  localTotal: number
+  /** Líneas sin total todavía (les falta un monto). */
+  incomplete: number
+}
+
+export interface ProjectQuotes {
+  quotes: QuoteSummary[]
+  /** La API devolvió tantas líneas como su tope: algún total puede estar incompleto. */
+  truncated: boolean
+}
+
+/** La configuración vigente para armar una cotización nueva, una foto por moneda. */
+export interface QuoteConfigForNew {
+  /** ¿Hay una versión de factores y recargo? Sin ella: «Falta configurar el cotizador de repuestos». */
+  configured: boolean
+  /** Una moneda sin foto no tiene nada cargado: «Falta configurar en BOB». */
+  snapshots: Partial<Record<PartCurrency, QuoteSnapshot>>
+}
+
+/** Resultado de las actions de cotizaciones. */
+export interface QuoteActionResult {
+  ok?: boolean
+  error?: string
+  /** `PT409`: la cotización ya fue aceptada (se reconoce por el código, no por el texto). */
+  conflict?: boolean
+  /** La cotización creada. */
+  id?: string
+  /** Al guardar las líneas de un borrador: el id de cada línea, en el orden en que se mandaron. */
+  lineIds?: string[]
+  /** Al aceptar: el proyecto y los repuestos que nacieron. */
+  projectId?: string
+  itemIds?: string[]
 }

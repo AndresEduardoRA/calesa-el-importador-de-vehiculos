@@ -100,10 +100,17 @@ export function formatBound(n: number): string {
   return NUMBER.format(n)
 }
 
-/** «Más de 100 hasta 200»: el límite superior pertenece al tramo. */
+/**
+ * «Más de 100 hasta 200»: el límite superior pertenece al tramo. El tramo más
+ * bajo (`lowest`) incluye además su límite inferior: «Desde 0 hasta 100».
+ */
 export function describeBracket(
   b: Pick<LogisticsBracket, 'minCost' | 'maxCost'>,
+  opts: { lowest?: boolean } = {},
 ): string {
+  if (opts.lowest) {
+    return `Desde ${formatBound(b.minCost)} hasta ${formatBound(b.maxCost)}`
+  }
   return `Más de ${formatBound(b.minCost)} hasta ${formatBound(b.maxCost)}`
 }
 

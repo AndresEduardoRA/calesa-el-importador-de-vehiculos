@@ -74,6 +74,17 @@ export interface XCellProps {
   empty?: boolean
   onClear?: () => void
   /**
+   * Con `empty`, lo que se dibuja en vez de `—` (por ejemplo «pide el monto»): dice qué
+   * falta en lugar de sólo que no hay nada. Se ve en la letra de las notas, no en la de un monto.
+   */
+  emptyLabel?: string
+  /**
+   * El texto del botón de revertir (tooltip y nombre accesible). Por defecto «Revertir a
+   * los valores por defecto»; una celda cuyo «por defecto» es un valor sugerido lo llama
+   * por lo que es («Volver al sugerido»).
+   */
+  revertTitle?: string
+  /**
    * Cómo se escribe el valor principal en vista (por ejemplo, con separador de
    * miles de la región o sin símbolo de moneda). Sustituye a `format`/`decimals`
    * sólo en el texto mostrado; la edición sigue siendo un `type=number`.
@@ -127,6 +138,8 @@ export function XCell({
   compact = false,
   empty = false,
   onClear,
+  emptyLabel,
+  revertTitle,
   formatDisplay,
   typeToEdit = false,
 }: XCellProps) {
@@ -294,10 +307,11 @@ export function XCell({
                 'font-mono font-semibold tabular-nums',
                 compact ? 'text-[13px]' : 'text-base',
                 empty && 'font-normal text-(--color-ink-faint)',
+                empty && emptyLabel != null && 'font-sans text-xs',
               )}
             >
               {empty
-                ? '—'
+                ? (emptyLabel ?? '—')
                 : formatDisplay
                   ? formatDisplay(value)
                   : formatValue(value, format, live, decimals)}
@@ -351,7 +365,8 @@ export function XCell({
         <button
           type="button"
           onClick={() => (onRevert ? onRevert() : onChange(defaultValue!))}
-          title="Revertir a los valores por defecto"
+          title={revertTitle ?? 'Revertir a los valores por defecto'}
+          aria-label={revertTitle}
           className="mr-1.5 shrink-0 rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-(--color-rust)/10 hover:text-(--color-rust)"
         >
           <RotateCcw size={11} />

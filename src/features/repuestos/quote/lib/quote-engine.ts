@@ -17,8 +17,10 @@
  * así que cada línea guarda lo **sugerido** y lo **usado**.
  *
  * Lo que NO tiene valor sugerido queda vacío y se pide: la logística de un costo por
- * encima del último tramo (o un costo 0, que no cae en ningún tramo `(min, max]`), y la
- * caja de un tipo sin monto. Mientras falte algo el total es `null`: nada se inventa.
+ * encima del último tramo, y la caja de un tipo sin monto. Mientras falte algo el total
+ * es `null`: nada se inventa. Un costo 0 SÍ tiene logística: el «0 – 100» de la planilla
+ * incluye el 0, y una pieza que trae el cliente («Prov. Cliente») cuesta 0 y paga
+ * logística y caja igual.
  *
  * La cuenta es en CENTAVOS ENTEROS (y el factor en diezmilésimas, como lo guarda la
  * base: `numeric(8,4)`): ni 1,15 ni 0,04 ni 28,75 viajan por coma flotante, y un total
@@ -48,21 +50,27 @@ function toRate(ratio: number): number {
 
 /**
  * La logística que da la tabla para un costo: el tramo `(min, max]` que lo contiene
- * (el límite superior es del tramo: 100 → el primero; 100,01 → el siguiente). `null`
- * si no hay tramo: por encima del último, antes del primero, o un costo que no es
- * positivo.
+ * (el límite superior es del tramo: 100 → el primero; 100,01 → el siguiente). **El tramo
+ * más bajo, además, incluye su límite inferior** (el «0 – 100» de la planilla incluye el
+ * 0: un costo 0 paga el primer tramo). `null` si no hay tramo: por encima del último,
+ * por debajo del primero, o un costo que no es un número no negativo.
  */
 export function suggestLogistics(
   snapshot: QuoteSnapshot,
   cost: number,
 ): number | null {
   const cents = toCents(cost)
-  if (!Number.isFinite(cost) || cents <= 0) {
+  if (!Number.isFinite(cost) || cents < 0) {
     return null
   }
-  const bracket = snapshot.brackets.find(
-    (b) => toCents(b.minCost) < cents && cents <= toCents(b.maxCost),
-  )
+  const lowest = Math.min(...snapshot.brackets.map((b) => toCents(b.minCost)))
+  const bracket = snapshot.brackets.find((b) => {
+    const min = toCents(b.minCost)
+    return (
+      (min < cents || (min === lowest && min === cents)) &&
+      cents <= toCents(b.maxCost)
+    )
+  })
   return bracket ? bracket.amount : null
 }
 
@@ -119,6 +127,30 @@ export function computeTotal(
   return snapshot.settings.localRounding === 'integer'
     ? Math.round(cents / 100)
     : fromCents(cents)
+}
+
+/**
+ * «Costo × factor» de la planilla (la columna de los importados): el costo por el factor,
+ * con centavos. Es el primer sumando del total de un importado.
+ */
+export function costWithFactor(snapshot: QuoteSnapshot, cost: number): number {
+  return fromCents(
+    Math.round(
+      (toCents(cost) * toRate(snapshot.settings.importFactor)) / 10000,
+    ),
+  )
+}
+
+/**
+ * «Total» de un local en la planilla: costo + logística + caja, ANTES del recargo (la
+ * columna siguiente, «Total + recargo», es la que `computeTotal` devuelve).
+ */
+export function sumAmounts(
+  cost: number,
+  logistics: number,
+  box: number,
+): number {
+  return fromCents(toCents(cost) + toCents(logistics) + toCents(box))
 }
 
 export type MissingAmount = 'logistics' | 'box'

@@ -23,6 +23,16 @@ import { BracketRow } from './bracket-row'
 const TH =
   'px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)'
 
+/** ¿Es el tramo más bajo de los activos de su moneda? Ése incluye su límite inferior. */
+function isLowest(
+  b: LogisticsBracket,
+  all: readonly LogisticsBracket[],
+): boolean {
+  return all
+    .filter((x) => x.isActive && x.currency === b.currency)
+    .every((x) => x.minCost >= b.minCost)
+}
+
 /**
  * La logística por tramo de costo (`part_logistics_brackets`, §9.1). Cada tramo es
  * «más de X y hasta Y» → un monto: el límite superior PERTENECE al tramo (100 → el
@@ -55,7 +65,7 @@ export function BracketsTable({
 
   async function remove(b: LogisticsBracket) {
     const ok = await confirm(
-      `¿Borrar el tramo «${describeBracket(b)}» (${formatAmount(b.amount, b.currency)})? Las cotizaciones ya guardadas conservan el valor que usaron.`,
+      `¿Borrar el tramo «${describeBracket(b, { lowest: isLowest(b, brackets) })}» (${formatAmount(b.amount, b.currency)})? Las cotizaciones ya guardadas conservan el valor que usaron.`,
       { title: 'Borrar tramo', confirmLabel: 'Borrar' },
     )
     if (ok) {
@@ -71,9 +81,10 @@ export function BracketsTable({
           Se suma según el <strong>costo</strong> de la línea. El límite
           superior pertenece al tramo: con «Hasta 100», un costo de 100 va al
           primer tramo y 100,01 al siguiente. Los tramos van uno a continuación
-          del otro: el «Más de» de cada uno es el «Hasta» del anterior. Cada
-          monto lleva su moneda. Por encima del último tramo no hay valor por
-          defecto.
+          del otro: el «Más de» de cada uno es el «Hasta» del anterior. El tramo
+          más bajo incluye además su límite inferior: con «Más de 0», un costo
+          de 0 (una pieza que trae el cliente) paga ese primer tramo. Cada monto
+          lleva su moneda. Por encima del último tramo no hay valor por defecto.
         </p>
 
         <div className="overflow-x-auto">

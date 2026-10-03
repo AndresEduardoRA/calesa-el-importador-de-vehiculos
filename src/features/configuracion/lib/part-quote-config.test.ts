@@ -72,6 +72,12 @@ describe('describeBracket: el límite superior es del tramo', () => {
     )
   })
 
+  it('el tramo más bajo incluye su límite inferior: «Desde 0 hasta 100»', () => {
+    expect(
+      describeBracket({ minCost: 0, maxCost: 100 }, { lowest: true }),
+    ).toBe('Desde 0 hasta 100')
+  })
+
   it('decimales con coma, sin ceros de más', () => {
     expect(describeBracket({ minCost: 100.5, maxCost: 200 })).toBe(
       'Más de 100,5 hasta 200',

@@ -26,7 +26,7 @@ vehículo (B5)») y, desde B6, **los documentos de un repuesto** (ver «Document
 (B6)») y, desde B7, **las compras, los pagos del cliente y el margen** (ver «Compras y pagos (B7)») y,
 desde B8, **`/repuestos/contenedores`** (la hoja de llegada marítima) y **`/repuestos/stock`** (los
 sobrantes y sus dos salidas; ver «Contenedores (B8)» y «Stock y ventas sueltas (B8)»).
-Del cotizador (B9, B10) hay hoy la configuración (B9), **la base de las cotizaciones y su motor** (B10: ver «Cotizaciones (B10, la base)») y todavía no su pantalla (B10b): las secciones llegan con sus pasos, sin marcadores vacíos.
+Del cotizador (B9, B10) hay hoy la configuración (B9), **la base de las cotizaciones y su motor** (B10, ver «Cotizaciones (B10, la base)») y **su pantalla** (B10b: `/cotizaciones-repuestos/nuevo` y `/[id]`, ver «El cotizador (B10b, la pantalla)»): las secciones llegan con sus pasos, sin marcadores vacíos.
 
 ## Acceso: por clave, no por rol
 
@@ -114,8 +114,12 @@ repuestos/
 │   └── lib/                        # B10: el motor del cotizador, PURO (sin I/O ni React) y sin tocar la configuración viva
 │       ├── quote-engine.ts         #   resolveLine / computeTotal / suggestLogistics / suggestBox: importado y local, en centavos enteros
 │       ├── quote-snapshot.ts       #   parseQuoteSnapshot: lee y valida el config_snapshot que arma create_part_quote
-│       ├── quote-engine.test.ts    #   las filas reales de las planillas como números, los bordes de los tramos, el redondeo
-│       ├── quote-snapshot.test.ts
+│       ├── quote-lines.ts          #   B10b: DraftLine → LineView (las columnas de la planilla), totales por bloque, validación y lo que se guarda (resolveForSave)
+│       ├── quote-config-snapshot.ts  # B10b: la foto «viva» por moneda para armar una cotización nueva (la misma regla que create_part_quote)
+│       ├── quote-reference.ts      #   B10b: la referencia lateral (tramos, tamaños, cajas por tipo) desde la foto
+│       ├── quote-vehicle.ts        #   B10b: año, marca, modelo y versión del encabezado (la versión es lo que sobra del nombre)
+│       ├── quote-fixtures.ts       #   las filas de la planilla como foto, para los tests (no es un test)
+│       ├── *.test.ts               #   las filas reales de las planillas como números, los bordes de los tramos, el redondeo
 │       └── part-quotes.sql-parity.test.ts  # B10: la foto no se mueve, aceptar sin duplicar, lo que no se escribe directo, quién lee — por sonda
 ├── types.ts                        # ActionResult, PartsCatalogEntry/Data, PartsPermissions, PedidoItemRow, ProjectDetail, ProjectItem…
 └── components/
@@ -134,7 +138,10 @@ repuestos/
     │                               # AddPurchaseRow · PaymentsPanel → PaymentsSheet → AddPaymentForm · MoneyTotals
     └── compras/                    # B7: ComprasScreen (server): un bloque por vehículo con su PurchasesPanel y su total por moneda
     └── stock/                      # B8: StockScreen (dueña del modal) → MoveStockModal (reasignar | vender suelto) → PartProjectCombobox
-    └── cotizador/                  # B9: PartQuoteConfigGate (deja pasar con configuración, si no muestra) → PartQuoteNotConfigured («Falta configurar el cotizador de repuestos»); la ruta del cotizador es de B10b
+    └── cotizador/                  # B9: PartQuoteConfigGate (deja pasar con configuración, si no muestra) → PartQuoteNotConfigured («Falta configurar el cotizador de repuestos»).
+    │                               # B10b: QuoteScreen (dueña del estado) → QuoteHeaderCard · QuoteBlockSheet (uno por bloque, con useSheetGrid) → QuoteLineRow → QuoteTextCell · QuoteNumberCell (XCell) ·
+    │                               # QuoteTypeSelect · QuoteSizeSelect · QuoteAddRow; QuoteReferenceAside → QuoteReferenceTables; QuoteAcceptDialog · QuoteCurrencyNotConfigured · QuoteProjectStep ·
+    │                               # ProjectQuotesLoader (server, en un <Suspense>) → ProjectQuotesSection · CotizarRepuestosButton · QuoteStatusBadge
     └── contenedores/               # B8: ContainersScreen (dueña del resultado) → ContainerCard (+ el panel de llegada) · ContainersFilteredEmpty
     └── proyecto/documentos/        # B6: ItemDocumentsPanel (dueño del estado de la subida) → DocumentRequirementRow ·
                                     # DocumentFileRow · DocumentUploadForm; DocumentIndicator (el clip de la hoja)
@@ -486,8 +493,8 @@ fase que sí tiene es peor que no mostrar el número.
 ## Detalle de un proyecto (`/repuestos/proyectos/[id]`, B4b)
 
 El vehículo-proyecto: su cabecera, su estado, **la hoja de sus repuestos editable como el
-Excel** y el drawer de cada repuesto. Sin marcadores vacíos: las secciones de cotizaciones,
-cotizaciones (B10) llegan en su paso. La llegada del vehículo (B5) es la tarjeta de
+Excel** y el drawer de cada repuesto. La sección «Cotizaciones» (B10b) va debajo de la hoja,
+con `parts.quote.write` o `parts.cost.read`. La llegada del vehículo (B5) es la tarjeta de
 abajo de la cabecera, y los documentos (B6) van en el drawer de cada repuesto, con un indicador
 en la hoja.
 
@@ -845,8 +852,8 @@ el bloqueo cambia el proveedor en la hoja de compras (`parts.cost.write`, hoy el
 ## Cotizaciones (B10, la base)
 
 `docs/repuestos-y-flujos.md` §9.2 y §9.3; las decisiones (la moneda, la foto, aceptar, los costos) en
-`docs/DECISIONES.md`, «B10 (base)». **Hoy hay la base de datos y el motor; la pantalla
-(`/cotizaciones-repuestos/nuevo` y `/[id]`) es B10b.**
+`docs/DECISIONES.md`, «B10 (base)». Esta sección es la base de datos y el motor; la pantalla
+(`/cotizaciones-repuestos/nuevo` y `/[id]`, B10b) está abajo, en «El cotizador (B10b, la pantalla)».
 
 | Pieza                                       | Qué es                                                                                                                                                                                                                                          |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -866,12 +873,52 @@ el bloqueo cambia el proveedor en la hoja de compras (`parts.cost.write`, hoy el
   `integer` sólo toca a los locales. Un valor pisado a mano se pasa como `logisticsOverride`/`boxOverride`.
 - **Costos.** Las dos tablas llevan costos: se leen con `parts.quote.write` **o** `parts.cost.read`, con
   ninguna otra clave (F19 de `pnpm verify:leaks`). Quien cotiza ve lo que cotiza; no gana ninguna compra, pago ni margen.
-- **Qué falta para B10b** (la pantalla): las queries y actions de cotizaciones (crear → `create_part_quote`;
-  guardar una línea = el motor + un `UPDATE` de esa línea; aceptar → `accept_part_quote` con `conflictFlag`
-  para el `PT409`), `/cotizaciones-repuestos/nuevo?proyecto=…` y `/[id]` con `XCell` y `returnTo`, y la tarjeta
-  de cotizaciones del detalle del proyecto.
 - **Tests**: `quote-engine.test.ts`, `quote-snapshot.test.ts`, `part-quotes.sql-parity.test.ts` (con la sonda
   `test/sql-parity/part-quotes-probe.ts`) y F19 de `scripts/leak-guardrails-smoke.sql`.
+
+## El cotizador (B10b, la pantalla)
+
+`docs/repuestos-y-flujos.md` §9.2 y §10.2; las decisiones en `docs/DECISIONES.md`, «B10b». Tiene que verse y
+usarse como la planilla `REPUESTO <vehículo>.xlsx`, para que nadie tenga que volver a aprender.
+
+- **Rutas** (grupo `(repuestos)`, con su layout): `/cotizaciones-repuestos/nuevo?proyecto=…&returnTo=…` y
+  `/cotizaciones-repuestos/[id]`. **Sin `parts.quote.write`, `/nuevo` es un 404** y no se ve «Cotizar repuestos»;
+  `/[id]` se abre con `parts.quote.write` **o** `parts.cost.read` (las dos claves que abren los costos), y quien
+  no tiene ninguna ve un 404 —**ni siquiera los totales**: la base no devuelve la cotización—. Quien sólo tiene
+  `parts.cost.read` la ve de sólo lectura. El ítem «Cotizar repuestos» del menú (`PARTS_NAV`) pide `parts.quote.write`.
+- **La hoja** (`QuoteBlockSheet`, uno por bloque). Encabezado (`QuoteHeaderCard`): año, marca, modelo, versión, VIN y
+  origen (Bodega EEUU). **Importado**: Repuesto · Costo · Costo × factor · Logística · Tamaño de caja · Total.
+  **Local** («En Arica o puesto en Santa Cruz»): Repuesto · Costo · Logística · Tamaño de caja · Total · Total +
+  recargo. El total del bloque va abajo. Costo, logística y caja son `XCell`; logística y caja muestran lo
+  **sugerido** y se pisan (queda «modificado · sugerido N» y el botón «Volver al sugerido»); por encima del último
+  tramo la logística queda vacía y dice «pide el monto». **El tipo de pieza vive en la celda de la caja**: elegirlo
+  sugiere su caja; si el tipo no tiene caja, aparece el selector de tamaños estándar.
+- **Teclado como en el Excel**: la grilla es la de `useSheetGrid` (`focusSelector: 'button, select, input'`): Tab avanza
+  descripción → costo → logística → tipo → caja (→ tamaño estándar, sólo si el tipo no tiene caja) y al terminar baja a
+  la fila siguiente; Enter baja por la columna; Esc cancela. **Una fila de «agregar» cierra cada bloque**: nombre y
+  Tab o Enter crean la línea y el foco cae en su costo (`flushSync`: la primera cifra no puede llegar antes que el foco).
+- **La referencia lateral** (`QuoteReferenceAside`): los tramos, los tamaños y las cajas por tipo, de sólo lectura y
+  **de la foto de la cotización**, en su moneda. En escritorio al costado; por debajo de `lg`, abajo y plegada (dos
+  copias del contenido y CSS decide cuál se ve). A 390 px cada bloque scrollea dentro de su contenedor.
+- **Qué se guarda**: la pantalla manda lo **tecleado** (descripción, tipo, costo y, si se pisan, logística y caja), nunca un
+  total. `actions/part-quote-actions.ts` crea con `create_part_quote` (la foto la arma la base), **lee esa foto y calcula
+  cada línea con el motor** (`resolveForSave`); el total de la pantalla es una vista previa. Una nueva se arma contra la
+  configuración vigente de cada moneda (`queries/quote-config.ts`); un borrador, contra su foto. Guardar vuelve a
+  `returnTo` (o al proyecto). Sin configuración, la tarjeta de B9; con una moneda sin nada cargado, «Falta configurar en
+  BOB» (por moneda, sin salir de la pantalla).
+- **Aceptar** (`QuoteAcceptDialog`): primero muestra qué repuestos se van a crear (descripción, precio, moneda) y en qué
+  fase; después llama a `accept_part_quote` y lleva a `/repuestos/proyectos/[id]?resaltar=id,id` con los nuevos
+  resaltados. Aceptar dos veces da el mensaje legible del **PT409** en el propio diálogo (`conflictFlag`) y la pantalla pasa
+  a sólo lectura. Con más de una fase inicial activa pide cuál. **Una aceptada queda en sólo lectura** y no se borra.
+- **Desde el proyecto**: la sección «Cotizaciones» (`ProjectQuotesLoader`, en un `<Suspense>`) lista las del proyecto con
+  su estado y el total por bloque (los **guardados**), y «Cotizar repuestos» abre `/nuevo` con el proyecto y `returnTo`.
+  Sin proyecto, el primer paso es elegirlo o crearlo (`QuoteProjectStep`).
+- **Lo que no hace**: no expone cantidad ni condición en la hoja (la línea guarda cantidad 1; se corrigen en el repuesto
+  una vez aceptada); no tiene «descartar» (una cotización `cancelled` no tiene quién la cree); guardar un borrador no es
+  atómico (insert, update y delete en ese orden; gana la última) porque son escrituras por la RLS, sin RPC.
+- **Tests**: `quote-lines.test.ts`, `quote-reference.test.ts`, `quote-config-snapshot.test.ts`, `quote-vehicle.test.ts`,
+  `quote-add-row.test.tsx`, `quote-number-cell.test.tsx` y `e2e/repuestos-cotizador.spec.ts` (el RAV4 de la planilla con
+  sólo el teclado, guardar, aceptar, el PT409, el cambio de un tramo, los permisos, el teléfono).
 
 ## Dependencias
 
@@ -1031,7 +1078,7 @@ el bloqueo cambia el proveedor en la hoja de compras (`parts.cost.write`, hoy el
   es un selector, su `source`) y su lectura en `queries/project-detail.ts` (`readOptions` si
   trae opciones nuevas); si va en la hoja, una fila en `PEDIDOS_COLUMNS` con su `field`; si
   no, entra sola al drawer (`ITEM_FIELD_GROUPS` tiene que listarlo: el test avisa).
-- **Una sección nueva del detalle de un proyecto** (cotizaciones B10; la llegada del vehículo, B5,
+- **Una sección nueva del detalle de un proyecto** (las cotizaciones, B10b; la llegada del vehículo, B5,
   los documentos, B6, y las compras y pagos, B7, ya están): un componente en `components/proyecto/` compuesto en
   `proyectos/[id]/page.tsx`, con su gate por clave; no se agregan marcadores hasta que existan.
 - **Una columna nueva de la hoja de compras o de pagos**: la columna (con su `GRANT UPDATE`, que el

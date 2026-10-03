@@ -90,6 +90,8 @@ export interface PartQuotesProbeSnapshot {
       hasPartType: boolean
     }[]
     linesLinkedToItems: number
+    /** Los repuestos, ordenados como los ordena la hoja (created_at, id), salen en el orden de las líneas. */
+    itemsInLineOrder: boolean
     status: string
     auditRows: number
     auditItems: number
@@ -456,6 +458,11 @@ begin
       select count(*) from public.part_quote_lines l
        where l.quote_id = v_q_usd
          and l.part_item_id in (select id from public.part_items where project_id = v_project)),
+    'itemsInLineOrder', (
+      select (select array_agg(i.description order by i.created_at, i.id)
+                from public.part_items i where i.project_id = v_project)
+           = (select array_agg(l.description order by l.position, l.created_at, l.id)
+                from public.part_quote_lines l where l.quote_id = v_q_usd)),
     'status', (select status from public.part_quotes where id = v_q_usd));
 
   select count(*) as n,

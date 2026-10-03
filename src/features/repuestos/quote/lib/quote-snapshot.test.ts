@@ -54,6 +54,29 @@ describe('parseQuoteSnapshot', () => {
     ).toBe(114)
   })
 
+  it('un costo 0 cae en el tramo más bajo de la foto (el «0 – 100» incluye el 0), venga como venga ordenada', () => {
+    const s = parseQuoteSnapshot(raw()) // los tramos de raw() llegan desordenados
+    const zero = resolveLine(s, {
+      block: 'import',
+      partTypeId: 'tipo-a',
+      cost: 0,
+      logisticsOverride: null,
+      boxOverride: null,
+    })
+    expect(zero.logisticsSuggested).toBe(30)
+    expect(zero.total).toBe(30 + 150)
+    // Sólo el más bajo incluye su límite inferior: el 100 sigue siendo del primero.
+    expect(
+      resolveLine(s, {
+        block: 'import',
+        partTypeId: 'tipo-a',
+        cost: 100,
+        logisticsOverride: null,
+        boxOverride: null,
+      }).logisticsSuggested,
+    ).toBe(30)
+  })
+
   it('cambiar el objeto de configuración de donde salió no altera la foto ya leída', () => {
     const source = raw()
     const s = parseQuoteSnapshot(source)

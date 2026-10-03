@@ -8860,3 +8860,112 @@ esperado. No hubo ningún otro rojo, de modo que no hizo falta ninguna bisecció
 **La suite e2e completa**, dos veces seguidas: **92 de 92 y 92 de 92** (8,3 y 8,4 min; 3 tests nuevos: los dos de
 `repuestos-drawer-carrera.spec.ts`, del commit anterior, y el de los tamaños de caja de `repuestos-cotizador-config.spec.ts`, que además carga
 los diez tramos reales y el redondeo). La base queda sin cotizaciones, tramos, cajas, tamaños ni versiones de factores.
+
+## 2026-10-03 — B10b de repuestos-y-flujos: la pantalla del cotizador (`/cotizaciones-repuestos/nuevo` y `/[id]`)
+
+B10b de `docs/repuestos-y-flujos.md` §12 (diseño en §9.2, §9.3 y §10.2), sobre el motor y las RPC de la base de B10. Una migración
+chica, `20261002370000` (abajo). La pantalla tiene que verse y usarse como la planilla «REPUESTO &lt;vehículo&gt;.xlsx», para que nadie
+tenga que volver a aprender: ver `src/features/repuestos/README.md`, «El cotizador (B10b, la pantalla)».
+
+### Lo que dijo el dueño, anotado
+
+- **Quien cotiza (`parts.quote.write`) ve los costos de sus cotizaciones; las compras y el margen siguen siendo sólo de
+  `parts.cost.read`** (§14 #2, «Precisada… B10»). Es exactamente lo que la base de B10 ya hacía: «Cómo se leyó "los costos de la
+  cotización respetan `parts.cost.read`"» (arriba, B10 base) dejó escrita la lectura estricta como un diseño aparte que no se hizo sin
+  preguntar; la respuesta es que **no** hace falta. Las dos tablas se leen con una de las dos claves (F19), ninguna da una compra, un pago ni
+  el margen (F16).
+- **El costo 0 cae en el primer tramo.** El «0 – 100» de la planilla incluye el 0, y una pieza que trae el cliente («Prov. Cliente») cuesta
+  0 y paga logística y caja: costo 0 → 30. **Reemplaza el punto 5 de la tabla de monedas de B10 («un costo exactamente 0… se pide el monto»)
+  y la frase de §14 #4.** Regla: _el tramo más bajo de la foto incluye su límite inferior_ (`suggestLogistics`: `min < costo ≤ max`, o
+  `costo = min` si ese `min` es el menor de todos los tramos). Sólo el más bajo: el 100 sigue siendo del primero y el 300 del segundo; un costo
+  negativo o que no es un número sigue sin tramo (se pide el monto); si el primer tramo no arrancara en 0, un costo por debajo de su límite
+  inferior tampoco tiene tramo. Se aplica **en el motor** (el único que calcula) y se prueba también **sobre la foto leída**
+  (`quote-snapshot.test.ts`: tramos desordenados) y **sobre la foto que guarda la base** (`part-quotes.sql-parity.test.ts`). La tabla de
+  tramos no cambia: el «Más de» que se guarda sigue siendo el «Hasta» del anterior y el primero sigue en 0. En `configuracion`, el texto
+  del tramo más bajo («Desde 0 hasta 100», con `describeBracket(…, { lowest })`) y la ayuda de la tabla dicen lo mismo.
+  **Los dos `COMMENT` de columnas** (`part_quote_lines.cost` y `logistics_suggested`) decían lo contrario: se corrigen en la migración.
+
+### Sin ninguna de las dos claves, una cotización abierta por enlace no muestra nada (decisión)
+
+El encargo pedía decidir si «ve sólo los totales o nada». **Nada: 404.** Razones: (1) la base ya no devuelve ni la cotización ni sus líneas
+a quien no tiene `parts.quote.write` ni `parts.cost.read` (RLS de las dos tablas), así que «sólo los totales» exigiría una función
+`SECURITY DEFINER` nueva que los exponga —otra superficie con costos detrás, para un caso que no existe en el uso real—; (2) los totales
+son los precios al cliente, y esos ya están a la vista de quien lee repuestos **una vez aceptada** (`part_items.price`); antes de aceptar
+es un borrador de trabajo de quien cotiza; (3) es el mismo criterio que `/repuestos/compras` (sin la clave, la ruta no existe). La
+pantalla de `/[id]` se abre con una de las dos claves; `/nuevo`, sólo con `parts.quote.write`. Probado por e2e (404 sin las dos; sólo
+lectura con `parts.cost.read`; sin `parts.project.write` se arma y se guarda, pero no se acepta).
+
+### Cómo está hecha
+
+1. **La pantalla manda lo tecleado; la acción calcula lo que se guarda.** Cada línea viaja como descripción, tipo, costo y —sólo si se
+   pisan— logística y caja (`LineSaveInput`), nunca un total. `createPartQuoteWithLines` llama a `create_part_quote` (la única puerta de
+   alta: la foto la arma la base), **lee esa foto y calcula cada línea con el motor sobre ella** (`resolveForSave`). El total que se ve en
+   pantalla es una vista previa del mismo motor; si la configuración cambiara entre abrir y guardar, lo guardado es coherente con la foto
+   de la cotización, no con lo que se veía. Si las líneas no entran, la cotización recién creada se borra (es un borrador).
+2. **Una cotización nueva no existe hasta guardar.** No se crea un borrador al abrir `/nuevo` (quedarían huérfanos): se arma en el estado
+   de la pantalla contra la configuración vigente de cada moneda (`queries/quote-config.ts`, `buildLiveSnapshot`: la misma regla que
+   `create_part_quote`, activos de la moneda; «sin configuración en esa moneda» = ni tramo, ni caja, ni tamaño). Cambiar la moneda no
+   convierte nada: se descartan los montos pisados (con un aviso) y se recalcula con la foto de la otra moneda.
+3. **Las cuatro paradas de la grilla de teclado y la quinta.** Tab recorre descripción → costo → logística → tipo → caja, y —sólo si el tipo
+   no tiene caja— el tamaño estándar. **El tipo de pieza vive en la celda «Tamaño de caja»** (el encargo fija las columnas de la planilla y
+   ahí no hay una de tipo): elegirlo sugiere su caja y suelta una caja pisada para el tipo anterior. Es `useSheetGrid` con un parámetro
+   nuevo, `focusSelector` (`'button, select, input'`; cada alternativa se acota a la celda: una coma sin acotar habría dejado pasar
+   cualquier `select` de la hoja). **La fila de «agregar»** crea la línea con Enter o Tab y deja el foco en su costo (`flushSync`: un
+   `setTimeout` dejaba la primera cifra llegar antes que el foco y la perdía, visto en el e2e).
+4. **`XCell`, dos props nuevas en el núcleo** (`emptyLabel`: «pide el monto» en vez de `—`; `revertTitle`: «Volver al sugerido» en vez de
+   «Revertir a los valores por defecto»); los demás usos no cambian. Borrar el número de una celda con sugerencia vuelve a lo sugerido;
+   escribir el mismo valor que sugiere la tabla no cuenta como «modificado».
+5. **La referencia lateral sale de la foto**, no de la configuración viva: lo que se ve es exactamente lo que usa cada celda. Dos copias del
+   contenido (al costado en `lg`+, abajo y plegada en el teléfono) y CSS decide cuál se ve; sin JavaScript y sin parpadeo al hidratar.
+6. **Aceptar muestra antes qué se va a crear** (descripción, precio, moneda, fase) y después lleva a
+   `/repuestos/proyectos/[id]?resaltar=id,id` con los repuestos nuevos resaltados (la hoja los trae a la vista). Con cambios sin guardar,
+   «Aceptar» guarda primero (`savePartQuoteLines` devuelve el id de cada línea nueva, para que guardar de nuevo no la duplique). Aceptar
+   dos veces da el **PT409** legible dentro del diálogo y deja la pantalla en sólo lectura. Con más de una fase inicial activa pide cuál.
+7. **El encabezado.** Año, marca y modelo salen de las columnas del vehículo; **la versión no tiene columna** y sale del nombre quitándole
+   lo anterior (`deriveVersion`: «2022 TOYOTA RAV4 XLE» → «XLE»). Un vehículo que no se puede leer (externo, en la papelera) muestra su
+   nombre tal cual, sin inventar las partes. **El origen es «Bodega EEUU»**, fijo: el proyecto no guarda dónde está la pieza y el bloque
+   importado de la planilla es el de la bodega.
+8. **Desde el proyecto y desde el menú.** «Cotizar repuestos» (sólo con `parts.quote.write`) abre `/nuevo` con el proyecto y `returnTo` (la
+   URL de la pantalla); la sección «Cotizaciones» del proyecto (en un `<Suspense>`, sólo con una de las dos claves) lista las suyas con
+   estado y el total **guardado** de cada bloque. Sin proyecto, el primer paso es elegirlo (`PartProjectCombobox`, sólo proyectos de un
+   vehículo) o crearlo (`NewProjectModal` con `onCreated`). Un proyecto cerrado no se cotiza (el botón lo dice; la base lo rechaza).
+   El ítem «Cotizar repuestos» entra a `PARTS_NAV` con `parts.quote.write`, y `'parts.quote.write'` a `PermissionKey`.
+
+### La migración `20261002370000_part_quote_accept_order`
+
+`accept_part_quote` insertaba todos los repuestos con el mismo `created_at` (`now()` es el instante de la transacción) y la hoja del
+proyecto ordena por `created_at, id`: **los tres repuestos de una cotización salían en el orden de un uuid al azar** (lo mostró el e2e:
+retrovisor antes que parachoque). Ahora cada `INSERT` lleva `created_at = clock_timestamp()` y nacen en el orden de las líneas. El resto
+del cuerpo es idéntico; `CREATE OR REPLACE` repite el `REVOKE … FROM anon` con firma completa (regla de `anon-grants`). Además corrige los
+dos `COMMENT` del costo 0. Sin datos. La sonda `part-quotes-probe` suma `itemsInLineOrder` (con dos líneas sólo atrapa la mitad de las
+veces; el e2e, con tres, casi siempre).
+
+### Qué no hace
+
+- **No muestra cantidad ni condición** en la hoja: la planilla no las tiene. La línea guarda cantidad 1 y sin condición; se corrigen en el
+  repuesto una vez aceptada. (La columna y el CHECK existen: agregarlas es una celda más, no un cambio de base.)
+- **No hay «descartar»**: una cotización `cancelled` no la crea nadie hoy (no hay RPC ni `GRANT` de `status`). Se borra el borrador.
+- **Guardar un borrador no es atómico** ni detecta una edición concurrente: son escrituras por la RLS (insertar, actualizar, borrar, en
+  ese orden); gana la última. Si hiciera falta un `p_expected_updated_at`, es una RPC (con `PT409`, nunca `40001`) y otra migración.
+- **No hay proyectos de «venta suelta» en el selector** del primer paso: se cotizan repuestos de un vehículo.
+
+### Verificación (B10b)
+
+Con la CLI instalada (2.109.1), en el árbol principal. **`supabase db reset` limpio, antes de cualquier e2e:** `bash scripts/rbac-smoke.sh` →
+`3658 líneas de CSV · asserts en FAIL=0 · ROLE_GATE MISMATCH=0` (la única línea del stdout con «FAIL» o «MISMATCH» es ese resumen), baseline sin
+cambios (la migración sólo reemplaza el cuerpo de una función y dos `COMMENT`), y `--check` enseguida: `baseline.csv` y `baseline-policies.sql`
+idénticos, mismo resumen. `pnpm verify:leaks` → **`208 OK · 0 FAIL`**. `pnpm gen:types` sin cambios en `database.generated.ts`;
+`pnpm gen:sql-snapshot` regenerado sobre esa base (la migración nueva, el cuerpo de `accept_part_quote` y la sonda `itemsInLineOrder`).
+`pnpm test` **3327 pasan, 1 salteado** (la regeneración intencional del golden de la tarjeta de cotización, como en B10); `typecheck`, `lint`
+(0 warnings), `prettier --check` y `build` (con las dos rutas nuevas) en verde. Ningún sql-parity se puso rojo, así que no hizo falta ninguna
+bisección. **La suite e2e completa, dos veces seguidas: 108 de 108 y 108 de 108** (9,3 y 9,4 min; 17 tests nuevos en
+`e2e/repuestos-cotizador.spec.ts`).
+
+El e2e cubre lo pedido: el RAV4 armado **sólo con el teclado** (importado 600 Parachoque → 920 y 240 Fender con la logística pisada a 80 → 456,
+total del bloque 1.376,00; local 200 + 40 + 30 → 270 y 281), guardar y volver al proyecto de origen, aceptar y ver los tres repuestos con su
+precio (920, 456, 281, en el orden de las líneas) y el PT409 de la segunda aceptación, y cambiar un tramo en la configuración sin que la
+cotización guardada cambie (una nueva ya toma el cambio); además el costo 0 → 30, lo pisado y «Volver al sugerido», el tipo sin caja con los
+tamaños estándar, «Falta configurar…» (general y por moneda), los permisos (404 sin las dos claves, sólo lectura con `parts.cost.read`, sin
+aceptar sin `parts.project.write`), la referencia lateral, y 390 px (la página no se desplaza; cada bloque, sí, dentro de su contenedor; la
+referencia, abajo y plegada). **Honestidad sobre un flaco:** dos corridas del primer borrador del spec fallaron una vez cada una por la carrera
+del foco de la fila de «agregar» (punto 3 de arriba); con `flushSync` pasó 3 veces seguidas el archivo entero y las dos pasadas completas.

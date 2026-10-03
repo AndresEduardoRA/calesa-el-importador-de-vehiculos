@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { PanelRightOpen } from 'lucide-react'
 import type { ItemDocumentSummary } from '../../lib/item-documents'
 import { itemField, type ItemFieldValue } from '../../lib/item-fields'
@@ -20,6 +20,10 @@ import { cellSelector, useSheetGrid } from './use-sheet-grid'
 
 /** Fondo de una celda fija: opaco, para que lo que se desplaza no se vea debajo. */
 const STICKY_BG = 'bg-(--color-surface) group-hover:bg-(--color-surface-2)'
+
+/** Lo mismo en una fila resaltada: opaco, pero con el tinte de la fila. */
+const HIGHLIGHT_STICKY_BG =
+  'bg-[color-mix(in_srgb,var(--color-copper)_14%,var(--color-surface))]'
 
 const HEAD_CELL =
   'px-2.5 py-2 text-left text-[10.5px] font-medium tracking-[0.08em] whitespace-nowrap uppercase'
@@ -62,6 +66,7 @@ export function ItemsSheet({
   canAdvance,
   movingIds,
   documentSummaries,
+  highlightIds,
   onOpenItem,
   onSaveField,
   onInvalid,
@@ -78,6 +83,8 @@ export function ItemsSheet({
   movingIds: ReadonlySet<string>
   /** El indicador de documentos de cada repuesto (`itemId` → resumen). */
   documentSummaries: ReadonlyMap<string, ItemDocumentSummary>
+  /** Repuestos resaltados (los que creó una cotización aceptada): fondo de color y a la vista. */
+  highlightIds: readonly string[]
   onOpenItem: (itemId: string) => void
   onSaveField: (itemId: string, key: string, value: ItemFieldValue) => void
   onInvalid: (message: string) => void
@@ -107,12 +114,22 @@ export function ItemsSheet({
   }, [transitions, stateById])
 
   const columnCount = PEDIDOS_COLUMNS.length + 1
+  const highlighted = useMemo(() => new Set(highlightIds), [highlightIds])
 
   // El teclado de la hoja es el de `useSheetGrid` (lo comparten las hojas de B7).
   const { containerRef, focusCell, handleKeyDown } = useSheetGrid({
     rowCount: items.length,
     colCount: PEDIDOS_COLUMNS.length,
   })
+
+  // Los repuestos recién creados por una cotización quedan a la vista.
+  useEffect(() => {
+    if (highlightIds.length > 0) {
+      containerRef.current
+        ?.querySelector('[data-highlighted="true"]')
+        ?.scrollIntoView({ block: 'center' })
+    }
+  }, [highlightIds, containerRef])
 
   return (
     <div
@@ -156,18 +173,24 @@ export function ItemsSheet({
               const state = stateById.get(item.stateId)
               const moving = movingIds.has(item.id)
               const docSummary = documentSummaries.get(item.id)
+              const stickyBg = highlighted.has(item.id)
+                ? HIGHLIGHT_STICKY_BG
+                : STICKY_BG
               return (
                 <tr
                   key={item.id}
                   data-item-row
                   data-item-id={item.id}
                   data-surplus={item.surplusAt != null ? 'true' : undefined}
+                  data-highlighted={
+                    highlighted.has(item.id) ? 'true' : undefined
+                  }
                   className={`group border-b border-(--color-line)/60 hover:bg-(--color-surface-2) ${
                     moving ? 'opacity-60' : ''
-                  }`}
+                  } ${highlighted.has(item.id) ? 'bg-(--color-copper)/10' : ''}`}
                 >
                   <td
-                    className={`sticky left-0 z-[1] w-24 min-w-24 px-1 py-1 align-top ${STICKY_BG}`}
+                    className={`sticky left-0 z-[1] w-24 min-w-24 px-1 py-1 align-top ${stickyBg}`}
                   >
                     <div className="flex items-start">
                       <button
@@ -212,7 +235,7 @@ export function ItemsSheet({
                         key={col.key}
                         className={`px-1 py-1 align-top ${col.width} ${
                           col.kind === 'money' ? 'text-right' : ''
-                        } ${col.sticky ? `sticky left-24 z-[1] ${STICKY_BG}` : ''}`}
+                        } ${col.sticky ? `sticky left-24 z-[1] ${stickyBg}` : ''}`}
                       >
                         {col.kind === 'state' ? (
                           <div

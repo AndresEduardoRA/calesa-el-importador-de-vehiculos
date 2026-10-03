@@ -186,6 +186,18 @@ describe('la foto de la configuración (config_snapshot)', () => {
     expect(fresh.logisticsSuggested).toBe(99)
   })
 
+  it('un costo 0 cae en el tramo 0–100 de la foto que guarda la base: logística 30', () => {
+    const zero = resolveLine(parseQuoteSnapshot(probe.snapshots.usd), {
+      block: 'import',
+      partTypeId: 'tipo-a',
+      cost: 0,
+      logisticsOverride: null,
+      boxOverride: null,
+    })
+    expect(zero.logisticsSuggested).toBe(30)
+    expect(zero.total).toBe(30 + 150)
+  })
+
   it('lo que sigue sin poder armarse a mano: sin permiso, sin proyecto abierto, moneda válida', () => {
     for (const outcome of [
       probe.createWithoutKey,
@@ -222,6 +234,10 @@ describe('aceptar: un ítem por línea, una sola vez', () => {
       },
     ])
     expect(a.bobCurrencies).toEqual(['BOB'])
+  })
+
+  it('los repuestos nacen en el orden de las líneas (la hoja ordena por created_at, id)', () => {
+    expect(a.itemsInLineOrder).toBe(true)
   })
 
   it('cada línea guarda el ítem que creó, y la cotización queda aceptada con una fila de auditoría', () => {

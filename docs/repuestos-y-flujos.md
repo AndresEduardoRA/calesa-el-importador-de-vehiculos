@@ -876,6 +876,16 @@ default false`, con índice único parcial (a lo sumo una fase marcada). Se
 - `/cotizaciones-repuestos/nuevo?proyecto=…` respeta `returnTo` (CLAUDE.md
   «Volver al contexto anterior»); sin proyecto, el primer paso es elegirlo o
   crearlo.
+- **La pantalla (B10b) es la planilla.** Encabezado (año, marca, modelo, versión, VIN, origen
+  bodega EEUU); bloque importado (Repuesto · Costo · Costo × factor · Logística · Tamaño de caja ·
+  Total) y bloque local (Repuesto · Costo · Logística · Tamaño de caja · Total · Total + recargo),
+  cada uno con su total abajo y una fila nueva al final; al costado, de sólo lectura, los tramos,
+  los tamaños de caja y las cajas por tipo de la foto de la cotización. Teclado de Excel (Tab y
+  Enter avanzan, Esc cancela). Quien cotiza ve los costos de sus cotizaciones; las compras y el
+  margen siguen siendo sólo de `parts.cost.read` (§14 #2). Sin `parts.quote.write`, `/nuevo` es 404;
+  `/[id]` se abre con `parts.quote.write` o `parts.cost.read`, y **sin ninguna de las dos es 404:
+  ni los totales** (la base no devuelve la cotización, y los precios que le conciernen están en los
+  repuestos una vez aceptada).
 
 ### 9.3 Cálculo (confirmado con las planillas reales)
 
@@ -891,9 +901,10 @@ logística(tramo) + caja(tipo)) × (1 + recargo)`, **redondeado a entero** segú
   reales del Excel escritas como números (sin datos de clientes).
 - Cada valor calculado se puede pisar a mano en su celda (logística, caja); la
   celda muestra «modificado» y permite volver al valor por defecto. **Cada línea guarda lo
-  sugerido y lo usado.** Por encima del último tramo (y para un costo 0, que no cae en
-  ningún tramo) no hay valor por defecto: la celda pide el monto, y el total queda vacío
-  hasta que se escriba.
+  sugerido y lo usado.** Por encima del último tramo no hay valor por defecto: la celda pide
+  el monto, y el total queda vacío hasta que se escriba. **Un costo 0 sí tiene logística**: el
+  tramo más bajo incluye su límite inferior (el «0 – 100» de la planilla incluye el 0; una pieza
+  que trae el cliente, «Prov. Cliente», cuesta 0 y paga logística y caja): costo 0 → 30.
 
 ### 9.4 XCell: se extrae, no se adapta
 
@@ -1261,15 +1272,15 @@ trae valores.
 **B10 · Cotizador.** `part_quotes` (con `config_snapshot`), `part_quote_lines`,
 motor puro, `/cotizaciones-repuestos/nuevo` y `/[id]` con XCell, `returnTo`,
 aceptar → ítems.
-_Estado_: **base hecha, pantalla pendiente (B10b)** — las migraciones `20261002340000`
-(`part_quote_accepted`), `20261002350000` (B9: `local_rounding` y `part_box_sizes`) y
-`20261002360000` (las dos tablas con la foto de la configuración, la clave
-`parts.quote.write` para owner y admin, la lectura de la configuración para quien cotiza,
-`create_part_quote` y `accept_part_quote`, idempotente con `PT409`), el motor puro en
-`repuestos/quote/lib/` con las filas reales de las planillas escritas como números, y la
-sección de tamaños de caja y de redondeo en `/configuracion/cotizacion`; ver
-`docs/DECISIONES.md`, B10. Falta B10b: `/cotizaciones-repuestos/nuevo` y `/[id]` con `XCell` y
-`returnTo`.
+_Estado_: **hecho** — la base (las migraciones `20261002340000` —`part_quote_accepted`—, `20261002350000`
+—B9: `local_rounding` y `part_box_sizes`— y `20261002360000` —las dos tablas con la foto de la configuración,
+la clave `parts.quote.write` para owner y admin, la lectura de la configuración para quien cotiza,
+`create_part_quote` y `accept_part_quote`, idempotente con `PT409`—), el motor puro en `repuestos/quote/lib/`
+con las filas reales de las planillas escritas como números, y la **pantalla (B10b)**: `/cotizaciones-repuestos/nuevo`
+y `/[id]` como la planilla «REPUESTO <vehículo>.xlsx» (bloques importado y local con `XCell`, teclado de Excel,
+referencia lateral de sólo lectura, `returnTo`, aceptar con vista previa y los repuestos resaltados en el
+proyecto) y la sección «Cotizaciones» del proyecto. Con la migración `20261002370000` (aceptar crea los
+repuestos en el orden de las líneas); ver `docs/DECISIONES.md`, B10 y B10b.
 _Terminado_: el motor reproduce tres filas reales del Excel (importado y local)
 escritas como números; cambiar tramos o cajas después no altera una cotización
 guardada; aceptar crea un ítem por línea en la fase inicial con su precio; al
@@ -1344,6 +1355,12 @@ Sólo lo que el código no deja decidir. Cada una dice qué paso de §12 bloquea
    Además, **«Entregado» lo pueden marcar dueño y admin**, como ya permite la
    base desde A7a (la transición «En proceso de entrega → Entregado» es
    `{owner,admin}`); no hay nada que cambiar.
+   **Precisada para las cotizaciones (dueño, 2026-10-03, B10): quien cotiza
+   (`parts.quote.write`) ve los costos de sus cotizaciones** —costo, logística y
+   caja de cada línea—; **las compras y el margen siguen siendo sólo de
+   `parts.cost.read`**. Es lo que ya hace la base (las dos tablas de cotizaciones se
+   leen con una de las dos claves, F19 de `pnpm verify:leaks`; ninguna da una compra,
+   un pago ni el margen), así que no hay nada que cambiar: queda dicho.
 3. **Alcance de la importación del Excel.** ¿Todo el historial (también
    ENTREGADO CLIENTE y PERDIDO) o sólo lo abierto? ¿Con los ~280 comentarios
    como bitácora? Si van los comentarios, hace falta una dependencia que lea
@@ -1363,8 +1380,10 @@ Sólo lo que el código no deja decidir. Cada una dice qué paso de §12 bloquea
    último tramo (5.000–6.000).** Hasta que se decida, §9.3 manda: no hay valor
    por defecto y la celda pide el monto.
    **Cerrada para la cotización en B10 (2026-10-03, instrucción del dueño):** por encima
-   del último tramo la logística queda vacía y se pide el monto; un costo 0 tampoco tiene
-   sugerencia. Los tramos reales de la planilla (0–100 → 30 … 5001–6000 → 600) están en §9.1.
+   del último tramo la logística queda vacía y se pide el monto. Los tramos reales de la planilla
+   (0–100 → 30 … 5001–6000 → 600) están en §9.1.
+   **Corregido en B10b (2026-10-03):** un costo 0 **sí** tiene sugerencia: el tramo más bajo
+   incluye su límite inferior, porque el «0 – 100» de la planilla incluye el 0 (costo 0 → 30).
 5. **`vehicles.port_id` en producción.** Ninguna pantalla lo escribe hoy. Si en
    producción tiene datos, ¿es puerto de origen o de destino? ¿El filtro
    «Puerto» de `/vehiculos` pasa a usar el destino de `vehicle_transport`?

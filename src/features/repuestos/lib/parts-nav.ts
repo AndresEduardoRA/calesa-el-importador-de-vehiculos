@@ -2,6 +2,7 @@ import {
   Book,
   Calculator,
   Container,
+  FileSpreadsheet,
   ListChecks,
   Package,
   Receipt,
@@ -59,6 +60,15 @@ export const PARTS_NAV: PartsNavGroup[] = [
         icon: Container,
       },
       { href: '/repuestos/stock', label: 'Stock', icon: Package },
+      // B10: el cotizador (la planilla «REPUESTO <vehículo>»). Lleva costos y arma
+      // repuestos al aceptar: sólo con `parts.quote.write`. Sin proyecto, su primer paso
+      // es elegirlo o crearlo.
+      {
+        href: '/cotizaciones-repuestos/nuevo',
+        label: 'Cotizar repuestos',
+        icon: FileSpreadsheet,
+        permission: 'parts.quote.write',
+      },
       // B7: los costos no los ve cualquiera con `parts.project.read`.
       {
         href: '/repuestos/compras',
@@ -113,6 +123,13 @@ export function visiblePartsNav(
 export function isPartsNavActive(href: string, pathname: string): boolean {
   if (href === '/repuestos') {
     return pathname === '/repuestos'
+  }
+  // El cotizador son dos rutas (`/nuevo` y `/[id]`): el item se enciende en las dos.
+  if (href.startsWith('/cotizaciones-repuestos')) {
+    return (
+      pathname === '/cotizaciones-repuestos' ||
+      pathname.startsWith('/cotizaciones-repuestos/')
+    )
   }
   return pathname === href || pathname.startsWith(`${href}/`)
 }

@@ -2200,3 +2200,229 @@ export function quoteBracketAmountFor(cost: number): number | null {
   `)
   return out === '' ? null : Number(out)
 }
+
+// ── B10b: el cotizador de repuestos (`/cotizaciones-repuestos`) ──────────────
+
+/** Los tipos de pieza van con el sufijo, para que escribir «Parachoque» en un selector salte a ellos. */
+const COTIZADOR_SUFFIX = 'E2E B10b'
+
+export interface CotizadorFixture {
+  ownerId: string
+  /** El proyecto del RAV4, vinculado a un vehículo del inventario. */
+  projectId: string
+  vehicleId: string
+  clientName: string
+  /** El nombre de cada fase inicial: la única (nada más en la base) en la que entran los repuestos. */
+  stateName: string
+  types: {
+    parachoque: string
+    fender: string
+    retrovisor: string
+    sinCaja: string
+  }
+}
+
+/** Los tramos de la planilla: [más de, hasta, logística]. */
+export const COTIZADOR_TRAMOS: readonly (readonly [number, number, number])[] =
+  [
+    [0, 100, 30],
+    [100, 300, 40],
+    [300, 500, 70],
+    [500, 700, 80],
+    [700, 1000, 100],
+    [1000, 2000, 200],
+    [2000, 3000, 300],
+    [3000, 4000, 400],
+    [4000, 5000, 500],
+    [5000, 6000, 600],
+  ]
+
+/** Todo lo que un run anterior pudo dejar del cotizador (por si se cortó). */
+export function cleanupCotizadorFixture(): void {
+  psql(`
+    delete from audit_logs where target_table = 'part_quotes'
+      and target_id in (select q.id from part_quotes q
+        join part_projects p on p.id = q.project_id where p.client_name like 'E2E B10b%');
+    delete from part_quote_lines;
+    delete from part_quotes;
+    delete from part_type_box_rates;
+    delete from part_box_sizes;
+    delete from part_logistics_brackets;
+    delete from part_quote_settings;
+    delete from audit_logs where action = 'part_item_deleted'
+      and old_data->>'description' like 'E2E B10b%';
+    delete from part_items where project_id in
+      (select id from part_projects where client_name like 'E2E B10b%');
+    delete from part_projects where client_name like 'E2E B10b%';
+    delete from part_states where name like 'E2E B10b%';
+    delete from vehicles where lot like 'E2E-B10B-%';
+    delete from part_types where name like '% ${COTIZADOR_SUFFIX}';
+  `)
+}
+
+/**
+ * El RAV4 de la planilla: un vehículo 2022 TOYOTA RAV4 XLE del inventario con su proyecto
+ * y su cliente, UNA fase inicial propia (la base de pruebas no tiene ninguna), y la
+ * configuración del cotizador de la planilla: factor ×1,15, recargo 4 % con redondeo al
+ * entero, los diez tramos, cajas de 150 (Parachoque), 100 (Fender) y 30 (Retrovisor), un
+ * tipo sin caja y los tamaños 20, 40, 50, 60, 100, 150, 200. `configured: false` deja el
+ * cotizador sin ninguna versión de factores.
+ */
+export function createCotizadorFixture(
+  options: { configured?: boolean } = {},
+): CotizadorFixture {
+  cleanupCotizadorFixture()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const stateName = `E2E B10b inicial ${ts}`
+  psql(`
+    insert into part_states (name, sort_order, is_initial, color, created_by)
+    values ('${stateName}', 9950, true, '#2563eb', '${ownerId}')`)
+
+  const vehicleState = psql(
+    `select id from vehicle_states where is_initial limit 1`,
+  )
+  const vehicleId = psql(`
+    insert into vehicles (lot, name, vin, year, brand, model, current_state_id, created_by)
+    values ('E2E-B10B-${ts}', '2022 TOYOTA RAV4 XLE', 'E2EB10BVIN0000001', 2022, 'TOYOTA', 'RAV4',
+            '${vehicleState}', '${ownerId}')
+    returning id`)
+  const clientName = 'E2E B10b Cliente RAV4'
+  const projectId = psql(`
+    insert into part_projects (vehicle_id, vehicle_label, vin, client_name, created_by)
+    values ('${vehicleId}', '2022 TOYOTA RAV4 XLE · E2E-B10B-${ts}', 'E2EB10BVIN0000001',
+            '${clientName}', '${ownerId}')
+    returning id`)
+
+  const types = {
+    parachoque: `Parachoque ${COTIZADOR_SUFFIX}`,
+    fender: `Fender ${COTIZADOR_SUFFIX}`,
+    retrovisor: `Retrovisor ${COTIZADOR_SUFFIX}`,
+    sinCaja: `Sin caja ${COTIZADOR_SUFFIX}`,
+  }
+  psql(`
+    insert into part_types (name, sort_order) values
+      ('${types.parachoque}', 9910), ('${types.fender}', 9911),
+      ('${types.retrovisor}', 9912), ('${types.sinCaja}', 9913)`)
+
+  if (options.configured !== false) {
+    psql(`
+      insert into part_quote_settings (import_factor, local_surcharge, local_rounding)
+      values (1.15, 0.04, 'integer');
+      insert into part_logistics_brackets (min_cost, max_cost, amount) values ${COTIZADOR_TRAMOS.map(
+        ([min, max, amount]) => `(${min}, ${max}, ${amount})`,
+      ).join(', ')};
+      insert into part_type_box_rates (part_type_id, amount)
+        select id, 150 from part_types where name = '${types.parachoque}'
+        union all select id, 100 from part_types where name = '${types.fender}'
+        union all select id, 30 from part_types where name = '${types.retrovisor}';
+      insert into part_box_sizes (amount) values (20), (40), (50), (60), (100), (150), (200)`)
+  }
+  return { ownerId, projectId, vehicleId, clientName, stateName, types }
+}
+
+export interface QuoteLineFacts {
+  block: string
+  description: string
+  cost: number
+  logisticsSuggested: number | null
+  logisticsUsed: number | null
+  boxUsed: number | null
+  total: number | null
+  hasItem: boolean
+}
+
+export interface QuoteFacts {
+  id: string
+  status: string
+  currency: string
+  /** El factor de importados que quedó en la foto de la cotización. */
+  snapshotFactor: number
+  /** La logística del tramo «hasta 700» que quedó en la foto. */
+  snapshotBracket700: number | null
+  lines: QuoteLineFacts[]
+}
+
+/** Las cotizaciones de un proyecto con sus líneas, tal como están en la base. */
+export function quotesOfProject(projectId: string): QuoteFacts[] {
+  return JSON.parse(
+    psql(`
+      select coalesce(json_agg(json_build_object(
+        'id', q.id, 'status', q.status, 'currency', q.currency,
+        'snapshotFactor', (q.config_snapshot->'settings'->>'import_factor')::numeric,
+        'snapshotBracket700', (select (b->>'amount')::numeric
+            from jsonb_array_elements(q.config_snapshot->'brackets') b
+            where (b->>'max_cost')::numeric = 700),
+        'lines', (select coalesce(json_agg(json_build_object(
+            'block', l.block, 'description', l.description, 'cost', l.cost,
+            'logisticsSuggested', l.logistics_suggested, 'logisticsUsed', l.logistics_used,
+            'boxUsed', l.box_used, 'total', l.total, 'hasItem', l.part_item_id is not null)
+            order by l.position), '[]'::json)
+          from part_quote_lines l where l.quote_id = q.id)
+      ) order by q.created_at), '[]'::json)
+      from part_quotes q where q.project_id = '${projectId}'`),
+  ) as QuoteFacts[]
+}
+
+/** Cambia el monto de logística del tramo «hasta N» de USD (lo que haría quien configura). */
+export function setBracketAmount(maxCost: number, amount: number): void {
+  psql(`
+    update part_logistics_brackets set amount = ${amount}
+     where currency = 'USD' and max_cost = ${maxCost}`)
+}
+
+/** Vacía la configuración del cotizador (queda «Falta configurar…»). */
+export function clearQuoteSettings(): void {
+  psql('delete from part_quote_settings')
+}
+
+/** Deja la configuración sólo en USD: borra todo lo de BOB (nada en BOB → «Falta configurar en BOB»). */
+export function clearBobConfig(): void {
+  psql(`
+    delete from part_logistics_brackets where currency = 'BOB';
+    delete from part_type_box_rates where currency = 'BOB';
+    delete from part_box_sizes where currency = 'BOB'`)
+}
+
+/**
+ * Una cotización de la planilla ya guardada como borrador, armada con las RPC y las tablas
+ * reales **como el dueño** (create_part_quote + las líneas con los montos del motor): importado
+ * 600 Parachoque → 920 y 240 Fender con la logística pisada a 80 → 456; local 200 Retrovisor
+ * (+ 40 + 30) → 281. Devuelve su id. Es lo que arma la pantalla, sin pasar por ella, para los
+ * specs que no son sobre cargarla.
+ */
+export function seedRavQuote(fx: CotizadorFixture): string {
+  const line = (
+    position: number,
+    block: string,
+    description: string,
+    typeName: string,
+    cost: number,
+    logisticsSuggested: number,
+    logisticsUsed: number,
+    box: number,
+    total: number,
+  ) => `
+    insert into part_quote_lines
+      (quote_id, position, block, description, part_type_id, cost,
+       logistics_suggested, logistics_used, box_suggested, box_used, total)
+    values (:'qid', ${position}, '${block}', '${description}',
+            (select id from part_types where name = '${typeName}'), ${cost},
+            ${logisticsSuggested}, ${logisticsUsed}, ${box}, ${box}, ${total});`
+  const out = psql(`
+    begin;
+    ${asUser(
+      fx.ownerId,
+      `select public.create_part_quote('${fx.projectId}', 'USD', null) as qid \\gset
+    ${line(0, 'import', 'E2E B10b Parachoque', fx.types.parachoque, 600, 80, 80, 150, 920)}
+    ${line(1, 'import', 'E2E B10b Fender', fx.types.fender, 240, 40, 80, 100, 456)}
+    ${line(2, 'local', 'E2E B10b Retrovisor', fx.types.retrovisor, 200, 40, 40, 30, 281)}`,
+    )}
+    commit;
+    select id from part_quotes where project_id = '${fx.projectId}' order by created_at desc limit 1;
+  `)
+  // Las sentencias de la sesión (set_config…) también imprimen una fila: el id es la última.
+  return out.split('\n').pop() ?? ''
+}

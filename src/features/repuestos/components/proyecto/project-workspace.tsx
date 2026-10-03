@@ -87,6 +87,7 @@ export function ProjectWorkspace({
   canWriteDocuments,
   timeline,
   returnHref,
+  highlightIds,
 }: {
   projectId: string
   items: ProjectItem[]
@@ -101,6 +102,8 @@ export function ProjectWorkspace({
   canWriteDocuments: boolean
   timeline: ItemTimeline | null
   returnHref: string | null
+  /** Repuestos a resaltar (los que acaba de crear aceptar una cotización). */
+  highlightIds: readonly string[]
 }) {
   const router = useRouter()
   // La navegación a/desde `?item=` va dentro de una transición para saber cuándo sigue en
@@ -368,6 +371,7 @@ export function ProjectWorkspace({
         canAdvance={canAdvance}
         movingIds={movingIds}
         documentSummaries={documentSummaries}
+        highlightIds={highlightIds}
         onOpenItem={(id) => void setItemParam(id, { history: 'push' })}
         onSaveField={saveField}
         onInvalid={(message) => toast.error(message)}

@@ -175,6 +175,29 @@ describe('XCell (núcleo)', () => {
       expect(container.querySelector('input')).toBeNull()
     })
 
+    it('emptyLabel dice qué falta en vez del guion', () => {
+      expect(
+        render({ value: 0, empty: true, emptyLabel: 'pide el monto' }),
+      ).toBe('pide el monto')
+    })
+
+    it('revertTitle nombra el botón de revertir (por defecto, el de siempre)', () => {
+      render({ value: 5, defaultValue: 3, formatDisplay: (n) => String(n) })
+      expect(
+        container.querySelector('button[title]')?.getAttribute('title'),
+      ).toBe('Revertir a los valores por defecto')
+      render({
+        value: 5,
+        defaultValue: 3,
+        revertTitle: 'Volver al sugerido',
+        formatDisplay: (n) => String(n),
+      })
+      const revert = container.querySelector(
+        'button[aria-label="Volver al sugerido"]',
+      )
+      expect(revert?.getAttribute('title')).toBe('Volver al sugerido')
+    })
+
     it('compact baja la altura de la celda', () => {
       render({ compact: true })
       expect(container.firstElementChild?.className).toContain('h-8')

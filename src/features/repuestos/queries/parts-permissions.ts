@@ -26,6 +26,7 @@ export async function getPartsPermissions(): Promise<PartsPermissions> {
     canWriteDocuments: can.has('parts.document.write'),
     canReadCosts: can.has('parts.cost.read'),
     canWriteCosts: can.has('parts.cost.write'),
+    canQuote: can.has('parts.quote.write'),
   }
 }
 
@@ -80,4 +81,31 @@ export async function denyUnlessCanWriteCosts(): Promise<string | null> {
 export async function canReadPartCosts(): Promise<boolean> {
   const can = await getEffectivePermissions()
   return can.has('parts.cost.read')
+}
+
+/** Candado de afuera de crear, editar y borrar cotizaciones de repuestos: falla rápido y
+ *  en castellano. El de adentro es la RLS (`parts.quote.write`) y `create_part_quote`. */
+export async function denyUnlessCanQuoteParts(): Promise<string | null> {
+  const can = await getEffectivePermissions()
+  return can.has('parts.quote.write')
+    ? null
+    : 'No tenés permiso para cotizar repuestos.'
+}
+
+/** Candado de afuera de aceptar: la RPC pide `parts.quote.write` y `parts.project.write`. */
+export async function denyUnlessCanAcceptPartQuote(): Promise<string | null> {
+  const can = await getEffectivePermissions()
+  return can.has('parts.quote.write') && can.has('parts.project.write')
+    ? null
+    : 'Aceptar una cotización pide poder cotizar y poder editar repuestos.'
+}
+
+/**
+ * ¿Puede abrir una cotización? Con una de las dos claves que abren sus costos
+ * (`parts.quote.write` o `parts.cost.read`); con ninguna, la ruta es un 404: la RLS no
+ * devolvería ni la cotización ni sus líneas, y ni siquiera un total.
+ */
+export async function canReadPartQuotes(): Promise<boolean> {
+  const can = await getEffectivePermissions()
+  return can.has('parts.quote.write') || can.has('parts.cost.read')
 }
