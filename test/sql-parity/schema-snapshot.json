@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:eeb4d3fe440024923c192e350f611f80d3e20f611cb0650059f0c0bfe1e66aba",
+  "migrationsDigest": "sha256:89747ddc2cdbea5d731ab03b55c33ee89dcc43f4800d4d2845c2494f5cfc9e8d",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -99,7 +99,8 @@
     "20261002250000_part_item_deleted_log_action.sql",
     "20261002260000_part_item_delete_note_author.sql",
     "20261002270000_part_vehicle_arrival.sql",
-    "20261002280000_part_vehicle_arrival_ended.sql"
+    "20261002280000_part_vehicle_arrival_ended.sql",
+    "20261002290000_part_item_documents.sql"
   ],
   "functions": {
     "_part_item_field_is_set": {
@@ -199,7 +200,7 @@
       "securityDefiner": false
     },
     "change_part_item_state": {
-      "src": "\ndeclare\n  v_item           public.part_items;\n  v_dest           public.part_states;\n  v_from_name      text;\n  v_note           text := nullif(btrim(coalesce(p_note, '')), '');\n  v_missing_docs   text;\n  v_missing_fields text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.item.advance') then\n    raise exception 'No tenés permiso para mover repuestos de fase.'\n      using errcode = '42501';\n  end if;\n\n  -- El candado de fila va ANTES de mirar la fase: dos movimientos del mismo ítem\n  -- se serializan acá, y el segundo relee el ítem ya movido.\n  select * into v_item from public.part_items where id = p_item_id for update;\n  if not found then\n    raise exception 'Repuesto no encontrado';\n  end if;\n\n  -- PT409 (HTTP 409): otro movimiento (u otra pestaña) ganó. NO es 40001:\n  -- PostgREST reintenta toda transacción que termina en 40001 y un\n  -- p_expected_state_id viejo no se resuelve solo (la petición quedaba colgada\n  -- 60 s). Ver la cabecera de esta migración.\n  if p_expected_state_id is not null\n     and v_item.current_state_id is distinct from p_expected_state_id then\n    raise exception\n      'El repuesto cambió en otra pestaña o por otra persona mientras lo movías: ya no está en la fase que veías. Recargá para ver su fase actual.'\n      using errcode = 'PT409';\n  end if;\n\n  select * into v_dest from public.part_states where id = p_to_state_id;\n  if not found then\n    raise exception 'Estado destino no encontrado';\n  end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if not exists (\n    select 1\n      from public.part_state_transitions t\n     where t.from_state_id = v_item.current_state_id\n       and t.to_state_id = p_to_state_id\n  ) then\n    raise exception 'Transición no permitida entre esos estados';\n  end if;\n\n  -- Roles de la fase destino (§4.3). Sin filas = cualquiera con la clave; con\n  -- filas = además uno de esos roles, SIN exención por dueño ni admin.\n  if exists (select 1 from public.part_state_allowed_roles g where g.state_id = p_to_state_id)\n     and not exists (\n       select 1\n         from public.part_state_allowed_roles g\n         join public.user_roles ur on ur.role_id = g.role_id\n        where g.state_id = p_to_state_id\n          and ur.user_id = auth.uid()\n     ) then\n    raise exception 'Tu rol no tiene permiso para mover repuestos hasta \"%\"', v_dest.name\n      using errcode = '42501';\n  end if;\n\n  -- Requisitos bloqueantes del destino (§2.2): sólo al ENTRAR a la fase.\n  --\n  -- DOCUMENTOS — part_item_documents nace en B6, así que todavía no hay dónde\n  -- contar archivos: un requisito bloqueante de documento FALTA SIEMPRE, con la\n  -- cuenta a la vista («0 de m»). B6 reemplaza ESTA consulta por la cuenta real\n  -- de archivos aprobados, vivos y de formato admitido (como change_vehicle_state).\n  select string_agg(dt.name || format(' (0 de %s)', req.min_files), ', ' order by dt.name)\n    into v_missing_docs\n    from public.part_state_requirements req\n    join public.part_document_types dt on dt.id = req.document_type_id\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'document';\n\n  -- DATOS — el catálogo pone la etiqueta; una clave que ya no está en él no\n  -- bloquea (no hay etiqueta ni rama que la evalúe).\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.part_state_requirements req\n    join public._part_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._part_item_field_is_set(p_item_id, req.field_key);\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  select name into v_from_name from public.part_states where id = v_item.current_state_id;\n\n  update public.part_items\n     set current_state_id = p_to_state_id, updated_by = auth.uid()\n   where id = p_item_id;\n\n  insert into public.part_item_state_history\n    (item_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_item_id, v_item.current_state_id, p_to_state_id, auth.uid(), v_note);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'part_item_state_changed', auth.uid(), 'part_items', p_item_id,\n    jsonb_build_object('state_id', v_item.current_state_id, 'state_name', v_from_name),\n    jsonb_build_object('state_id', p_to_state_id, 'state_name', v_dest.name,\n                       'note', v_note, 'project_id', v_item.project_id)\n  );\nend;\n",
+      "src": "\ndeclare\n  v_item           public.part_items;\n  v_dest           public.part_states;\n  v_from_name      text;\n  v_note           text := nullif(btrim(coalesce(p_note, '')), '');\n  v_missing_docs   text;\n  v_missing_fields text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.item.advance') then\n    raise exception 'No tenés permiso para mover repuestos de fase.'\n      using errcode = '42501';\n  end if;\n\n  -- El candado de fila va ANTES de mirar la fase: dos movimientos del mismo ítem\n  -- se serializan acá, y el segundo relee el ítem ya movido.\n  select * into v_item from public.part_items where id = p_item_id for update;\n  if not found then\n    raise exception 'Repuesto no encontrado';\n  end if;\n\n  -- PT409 (HTTP 409): otro movimiento (u otra pestaña) ganó. NO es 40001:\n  -- PostgREST reintenta toda transacción que termina en 40001 y un\n  -- p_expected_state_id viejo no se resuelve solo (la petición quedaba colgada\n  -- 60 s). Ver la cabecera de esta migración.\n  if p_expected_state_id is not null\n     and v_item.current_state_id is distinct from p_expected_state_id then\n    raise exception\n      'El repuesto cambió en otra pestaña o por otra persona mientras lo movías: ya no está en la fase que veías. Recargá para ver su fase actual.'\n      using errcode = 'PT409';\n  end if;\n\n  select * into v_dest from public.part_states where id = p_to_state_id;\n  if not found then\n    raise exception 'Estado destino no encontrado';\n  end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if not exists (\n    select 1\n      from public.part_state_transitions t\n     where t.from_state_id = v_item.current_state_id\n       and t.to_state_id = p_to_state_id\n  ) then\n    raise exception 'Transición no permitida entre esos estados';\n  end if;\n\n  -- Roles de la fase destino (§4.3). Sin filas = cualquiera con la clave; con\n  -- filas = además uno de esos roles, SIN exención por dueño ni admin.\n  if exists (select 1 from public.part_state_allowed_roles g where g.state_id = p_to_state_id)\n     and not exists (\n       select 1\n         from public.part_state_allowed_roles g\n         join public.user_roles ur on ur.role_id = g.role_id\n        where g.state_id = p_to_state_id\n          and ur.user_id = auth.uid()\n     ) then\n    raise exception 'Tu rol no tiene permiso para mover repuestos hasta \"%\"', v_dest.name\n      using errcode = '42501';\n  end if;\n\n  -- Requisitos bloqueantes del destino (§2.2): sólo al ENTRAR a la fase.\n  --\n  -- DOCUMENTOS (B6) — la cuenta real, con las MISMAS reglas que\n  -- change_vehicle_state (A5b): un requisito se cumple si la cantidad de\n  -- archivos APROBADOS, VIVOS, del tipo pedido y de un formato admitido está entre\n  -- min_files y max_files. Subido-sin-aprobar no cuenta; pasarse del tope también\n  -- deja el requisito sin cumplir. Un archivo con mime_type NULL cuenta para\n  -- CUALQUIER lista de formatos: no se lo excluye por falta de dato, sólo si su\n  -- mime_type está presente Y no está en la lista.\n  with doc_reqs as (\n    select req.id, req.min_files, req.max_files, req.allowed_mime_types,\n           dt.name as doc_name,\n           count(pd.id) filter (\n             where pd.status = 'approved' and pd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or pd.mime_type is null\n                    or pd.mime_type = any(req.allowed_mime_types))\n           ) as n_matching\n      from public.part_state_requirements req\n      join public.part_document_types dt on dt.id = req.document_type_id\n      left join public.part_item_documents pd\n             on pd.item_id = p_item_id\n            and pd.document_type_id = req.document_type_id\n     where req.state_id = p_to_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n  )\n  select string_agg(\n           doc_name || case\n             -- Misma prioridad que en vehículos cuando varias faltas aplican a la\n             -- vez: tope excedido, después formato, después cantidad.\n             when max_files is not null and n_matching > max_files\n               then format(' (hay %s, máx. %s)', n_matching, max_files)\n             when allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(allowed_mime_types, '/'))\n             when min_files > 1\n               then format(' (%s de %s)', n_matching, min_files)\n             else ''\n           end,\n           ', ' order by doc_name\n         )\n    into v_missing_docs\n    from doc_reqs\n   where n_matching < min_files or (max_files is not null and n_matching > max_files);\n\n  -- DATOS — el catálogo pone la etiqueta; una clave que ya no está en él no\n  -- bloquea (no hay etiqueta ni rama que la evalúe).\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.part_state_requirements req\n    join public._part_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._part_item_field_is_set(p_item_id, req.field_key);\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  select name into v_from_name from public.part_states where id = v_item.current_state_id;\n\n  update public.part_items\n     set current_state_id = p_to_state_id, updated_by = auth.uid()\n   where id = p_item_id;\n\n  insert into public.part_item_state_history\n    (item_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_item_id, v_item.current_state_id, p_to_state_id, auth.uid(), v_note);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'part_item_state_changed', auth.uid(), 'part_items', p_item_id,\n    jsonb_build_object('state_id', v_item.current_state_id, 'state_name', v_from_name),\n    jsonb_build_object('state_id', p_to_state_id, 'state_name', v_dest.name,\n                       'note', v_note, 'project_id', v_item.project_id)\n  );\nend;\n",
       "args": "p_item_id uuid, p_to_state_id uuid, p_note text, p_expected_state_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -273,6 +274,12 @@
     "delete_part_item": {
       "src": "\ndeclare\n  v_old      record;\n  v_moves    integer;\n  v_notes    integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.write') then\n    raise exception 'No tenés permiso para editar repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de contar (serializa con change_part_item_state).\n  select * into v_old from public.part_items where id = p_id for update;\n  if not found then\n    raise exception 'El repuesto % no existe: puede que ya lo hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  select count(*) into v_moves\n    from public.part_item_state_history where item_id = p_id;\n  -- Todas las notas, también las borradas: retirar una nota es un hecho.\n  select count(*) into v_notes\n    from public.part_item_notes where item_id = p_id;\n\n  if v_moves > 0 or v_notes > 0 then\n    raise exception 'No se puede borrar el repuesto «%»: ya tiene historial (% movimiento(s) de fase, % nota(s)). Movelo a una fase final para sacarlo del camino.',\n      v_old.description, v_moves, v_notes using errcode = '23514';\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('part_item_deleted', auth.uid(), 'part_items', p_id,\n     jsonb_build_object(\n       'description', v_old.description,\n       'project_id', v_old.project_id,\n       'current_state_id', v_old.current_state_id,\n       'quantity', v_old.quantity,\n       'price', v_old.price,\n       'created_by', v_old.created_by));\n\n  begin\n    delete from public.part_items where id = p_id;\n  exception when foreign_key_violation then\n    -- Documentos, compras o cotizaciones (B6, B7, B10): las FK de esos hijos lo\n    -- frenan sin que esta función los conozca.\n    raise exception 'No se puede borrar el repuesto «%»: todavía tiene datos que dependen de él.',\n      v_old.description using errcode = '23514';\n  end;\nend;\n",
       "args": "p_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "delete_part_item_document": {
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.document.write') then\n    raise exception 'No tenés permiso para gestionar documentos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  update public.part_item_documents\n     set deleted_at = now(), deleted_by = auth.uid()\n   where id = p_document_id and deleted_at is null;\n\n  if not found then\n    raise exception 'El documento % no existe: puede que ya lo hayan borrado.', p_document_id\n      using errcode = '23503';\n  end if;\nend;\n",
+      "args": "p_document_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -576,8 +583,14 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "stamp_part_item_document": {
+      "src": "\nbegin\n  if tg_op = 'INSERT' then\n    new.uploaded_by := auth.uid();\n    if new.status in ('approved', 'rejected') then\n      new.reviewed_by := auth.uid();\n      new.reviewed_at := now();\n    end if;\n    return new;\n  end if;\n\n  if new.status is distinct from old.status then\n    if new.status in ('approved', 'rejected') then\n      new.reviewed_by := auth.uid();\n      new.reviewed_at := now();\n    else\n      new.reviewed_by := null;\n      new.reviewed_at := null;\n    end if;\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "storage_object_refcount": {
-      "src": "\ndeclare\n  v_n integer;\nbegin\n  if p_path is null or p_path = '' then\n    raise exception 'storage_object_refcount: hace falta un path.';\n  end if;\n\n  case p_bucket\n    when 'catalog' then\n      select count(*) into v_n from public.catalog_vehicle_images\n       where public.storage_path_from_public_url('catalog', url) = p_path;\n    when 'office' then\n      select count(*) into v_n from public.office_vehicle_images\n       where public.storage_path_from_public_url('office', url) = p_path;\n    when 'catalog-files' then\n      select count(*) into v_n from public.catalog_vehicle_files\n       where storage_path = p_path;\n    when 'vehicle-files' then\n      select (select count(*) from public.vehicle_documents where storage_path = p_path)\n           + (select count(*) from public.vehicle_expenses  where receipt_storage_path = p_path)\n        into v_n;\n    when 'quote-files' then\n      select (select count(*) from public.quote_attachments where storage_path = p_path)\n           + (select count(*) from public.quote_invoices   where storage_path = p_path)\n        into v_n;\n    else\n      raise exception 'storage_object_refcount: el bucket % no está en el mapa de referencias (docs/papelera-vehiculos.md §4.2). Decidí quién lo referencia antes de barrerlo.', p_bucket;\n  end case;\n\n  return v_n;\nend;\n",
+      "src": "\ndeclare\n  v_n integer;\nbegin\n  if p_path is null or p_path = '' then\n    raise exception 'storage_object_refcount: hace falta un path.';\n  end if;\n\n  case p_bucket\n    when 'catalog' then\n      select count(*) into v_n from public.catalog_vehicle_images\n       where public.storage_path_from_public_url('catalog', url) = p_path;\n    when 'office' then\n      select count(*) into v_n from public.office_vehicle_images\n       where public.storage_path_from_public_url('office', url) = p_path;\n    when 'catalog-files' then\n      select count(*) into v_n from public.catalog_vehicle_files\n       where storage_path = p_path;\n    when 'vehicle-files' then\n      select (select count(*) from public.vehicle_documents where storage_path = p_path)\n           + (select count(*) from public.vehicle_expenses  where receipt_storage_path = p_path)\n           + (select count(*) from public.part_item_documents where storage_path = p_path)\n        into v_n;\n    when 'quote-files' then\n      select (select count(*) from public.quote_attachments where storage_path = p_path)\n           + (select count(*) from public.quote_invoices   where storage_path = p_path)\n        into v_n;\n    else\n      raise exception 'storage_object_refcount: el bucket % no está en el mapa de referencias (docs/papelera-vehiculos.md §4.2). Decidí quién lo referencia antes de barrerlo.', p_bucket;\n  end case;\n\n  return v_n;\nend;\n",
       "args": "p_bucket text, p_path text",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -862,6 +875,30 @@
       "roles": ["authenticated"],
       "table": "part_document_types",
       "using": "( SELECT has_permission('parts.project.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_item_documents: editar": {
+      "roles": ["authenticated"],
+      "table": "part_item_documents",
+      "using": "( SELECT has_permission('parts.document.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('parts.document.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_item_documents: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_item_documents",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('parts.document.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_item_documents: leer": {
+      "roles": ["authenticated"],
+      "table": "part_item_documents",
+      "using": "((deleted_at IS NULL) AND ( SELECT has_permission('parts.project.read'::text) AS has_permission))",
       "command": "SELECT",
       "withCheck": null,
       "permissive": "PERMISSIVE"
@@ -1311,6 +1348,7 @@
     "chat_conversation_members": ["last_read_at"],
     "chat_conversations": ["is_everyone", "name"],
     "chat_messages": ["body"],
+    "part_item_documents": ["notes", "status"],
     "part_items": [
       "ap_expires_at",
       "carrier_company_id",
@@ -1376,6 +1414,13 @@
       "timing": "AFTER",
       "enabled": true,
       "execFunction": "notify_web_content_revalidate"
+    },
+    "trg_part_item_documents_stamp": {
+      "table": "part_item_documents",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "stamp_part_item_document"
     },
     "trg_part_item_notes_author": {
       "table": "part_item_notes",
@@ -1506,6 +1551,18 @@
     "contact_categories_purpose_key_chk": {
       "table": "contact_categories",
       "definition": "CHECK (purpose_key IS NULL OR (purpose_key = ANY (ARRAY['naviera'::text, 'taller'::text, 'proveedor_repuestos'::text, 'bodega_eeuu'::text, 'courier'::text])))"
+    },
+    "part_item_documents_file_chk": {
+      "table": "part_item_documents",
+      "definition": "CHECK (status = 'pending'::text OR storage_path IS NOT NULL)"
+    },
+    "part_item_documents_status_chk": {
+      "table": "part_item_documents",
+      "definition": "CHECK (status = ANY (ARRAY['pending'::text, 'uploaded'::text, 'approved'::text, 'rejected'::text]))"
+    },
+    "part_item_documents_storage_path_chk": {
+      "table": "part_item_documents",
+      "definition": "CHECK (storage_path IS NULL OR starts_with(storage_path, 'parts/'::text) AND split_part(storage_path, '/'::text, 3) = item_id::text)"
     },
     "part_state_requirements_allowed_mime_types_check": {
       "table": "part_state_requirements",
@@ -2746,6 +2803,23 @@
       },
       {
         "name": "office_vehicle_images: leer autenticado",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "part_item_documents": [
+      {
+        "name": "part_item_documents: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_item_documents: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_item_documents: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
       }
@@ -5736,7 +5810,7 @@
       {
         "key": "parts.project.read",
         "module": "parts",
-        "enforcedAt": "rls:part_conditions(select), rls:part_transport_modes(select), rls:part_types(select), rls:part_origin_countries(select), rls:part_document_types(select), rls:part_projects(select), rls:part_items(select), rls:part_item_state_history(select), rls:part_item_notes(select), fn:parts_contact_options, fn:parts_contact_names"
+        "enforcedAt": "rls:part_conditions(select), rls:part_transport_modes(select), rls:part_types(select), rls:part_origin_countries(select), rls:part_document_types(select), rls:part_projects(select), rls:part_items(select), rls:part_item_state_history(select), rls:part_item_notes(select), rls:part_item_documents(select), fn:parts_contact_options, fn:parts_contact_names"
       },
       {
         "key": "parts.project.write",
@@ -6370,6 +6444,16 @@
           "sqlstate": "P0001"
         }
       },
+      "requirementDocument": {
+        "parts": {
+          "message": "Faltan documentos obligatorios para \"Sonda B3b pide documento\": Sonda B3b Factura",
+          "sqlstate": "P0001"
+        },
+        "vehicles": {
+          "message": "Faltan documentos obligatorios para \"Sonda B3b pide documento\": Sonda B3b Factura",
+          "sqlstate": "P0001"
+        }
+      },
       "requirementsOnlyWarn": {
         "parts": {
           "message": null,
@@ -6387,6 +6471,16 @@
         },
         "vehicles": {
           "message": "El estado \"Sonda B3b inactiva sin transición\" está inactivo y ya no puede usarse como destino",
+          "sqlstate": "P0001"
+        }
+      },
+      "requirementDocumentAndField": {
+        "parts": {
+          "message": "Faltan documentos obligatorios para \"Sonda B3b pide ambos\": Sonda B3b Factura. Faltan datos obligatorios: Naviera",
+          "sqlstate": "P0001"
+        },
+        "vehicles": {
+          "message": "Faltan documentos obligatorios para \"Sonda B3b pide ambos\": Sonda B3b Factura. Faltan datos obligatorios: Naviera",
           "sqlstate": "P0001"
         }
       },
@@ -6523,31 +6617,11 @@
           "message": "Vehículo no encontrado",
           "sqlstate": "P0001"
         }
-      },
-      "requirementDocument": {
-        "parts": {
-          "message": "Faltan documentos obligatorios para \"Sonda B3b pide documento\": Sonda B3b Factura (0 de 1)",
-          "sqlstate": "P0001"
-        },
-        "vehicles": {
-          "message": "Faltan documentos obligatorios para \"Sonda B3b pide documento\": Sonda B3b Factura",
-          "sqlstate": "P0001"
-        }
-      },
-      "requirementDocumentAndField": {
-        "parts": {
-          "message": "Faltan documentos obligatorios para \"Sonda B3b pide ambos\": Sonda B3b Factura (0 de 1). Faltan datos obligatorios: Naviera",
-          "sqlstate": "P0001"
-        },
-        "vehicles": {
-          "message": "Faltan documentos obligatorios para \"Sonda B3b pide ambos\": Sonda B3b Factura. Faltan datos obligatorios: Naviera",
-          "sqlstate": "P0001"
-        }
       }
     },
     "requirements": {
       "both": {
-        "message": "Faltan documentos obligatorios para \"Sonda B3b pide ambos\": Sonda B3b Factura (0 de 1). Faltan datos obligatorios: Naviera",
+        "message": "Faltan documentos obligatorios para \"Sonda B3b pide ambos\": Sonda B3b Factura. Faltan datos obligatorios: Naviera",
         "sqlstate": "P0001"
       },
       "field": {
@@ -6566,7 +6640,7 @@
       },
       "document": {
         "blocking": {
-          "message": "Faltan documentos obligatorios para \"Sonda B3b pide documento\": Sonda B3b Factura (0 de 1)",
+          "message": "Faltan documentos obligatorios para \"Sonda B3b pide documento\": Sonda B3b Factura",
           "sqlstate": "P0001"
         },
         "nonBlocking": {
@@ -6574,7 +6648,7 @@
           "sqlstate": null
         },
         "twoFilesAndOrder": {
-          "message": "Faltan documentos obligatorios para \"Sonda B3b pide dos documentos\": Sonda B3b Factura (0 de 1), Sonda B3b Fotos (0 de 2)",
+          "message": "Faltan documentos obligatorios para \"Sonda B3b pide dos documentos\": Sonda B3b Factura, Sonda B3b Fotos (0 de 2)",
           "sqlstate": "P0001"
         }
       },
@@ -7208,11 +7282,1392 @@
       }
     }
   },
+  "partItemDocumentsProbe": {
+    "key": {
+      "row": {
+        "action": "write",
+        "module": "parts",
+        "resource": "document"
+      },
+      "holders": {
+        "admin": true,
+        "owner": true
+      },
+      "enforcedAt": "rls:part_item_documents(insert,update), fn:delete_part_item_document, storage:vehicle-files(parts/: insert,update,delete)"
+    },
+    "table": {
+      "read": {
+        "docs": 1,
+        "none": 0,
+        "read": 1
+      },
+      "delete": {
+        "docs": {
+          "message": null,
+          "sqlstate": null
+        },
+        "twice": {
+          "message": "El documento <uuid> no existe: puede que ya lo hayan borrado.",
+          "sqlstate": "23503"
+        },
+        "direct": {
+          "message": "permission denied for table part_item_documents",
+          "sqlstate": "42501"
+        },
+        "readOnly": {
+          "message": "No tenés permiso para gestionar documentos de repuestos.",
+          "sqlstate": "42501"
+        },
+        "visibleAfter": 0,
+        "rowsAfterAsOwner": 1
+      },
+      "insert": {
+        "docs": {
+          "message": null,
+          "sqlstate": null
+        },
+        "none": {
+          "message": "new row violates row-level security policy for table \"part_item_documents\"",
+          "sqlstate": "42501"
+        },
+        "read": {
+          "message": "new row violates row-level security policy for table \"part_item_documents\"",
+          "sqlstate": "42501"
+        },
+        "stamped": {
+          "status": "uploaded",
+          "uploadedByIsActor": true
+        },
+        "outsideParts": {
+          "message": "new row for relation \"part_item_documents\" violates check constraint \"part_item_documents_storage_path_chk\"",
+          "sqlstate": "23514"
+        },
+        "otherItemFolder": {
+          "message": "new row for relation \"part_item_documents\" violates check constraint \"part_item_documents_storage_path_chk\"",
+          "sqlstate": "23514"
+        },
+        "spoofUploadedBy": {
+          "message": "permission denied for table part_item_documents",
+          "sqlstate": "42501"
+        },
+        "pendingWithoutFile": {
+          "message": null,
+          "sqlstate": null
+        },
+        "approvedWithoutFile": {
+          "message": "new row for relation \"part_item_documents\" violates check constraint \"part_item_documents_file_chk\"",
+          "sqlstate": "23514"
+        }
+      },
+      "review": {
+        "revert": {
+          "message": null,
+          "sqlstate": null
+        },
+        "approve": {
+          "message": null,
+          "sqlstate": null
+        },
+        "approved": {
+          "reviewedAtSet": true,
+          "reviewedByIsActor": true
+        },
+        "reverted": {
+          "reviewedAt": false,
+          "reviewedBy": false
+        },
+        "readOnlyRows": 0,
+        "spoofDeletedAt": {
+          "message": "permission denied for table part_item_documents",
+          "sqlstate": "42501"
+        },
+        "spoofReviewedBy": {
+          "message": "permission denied for table part_item_documents",
+          "sqlstate": "42501"
+        }
+      },
+      "structure": {
+        "rls": true,
+        "anon": {
+          "delete": false,
+          "insert": false,
+          "select": false,
+          "update": false
+        },
+        "indexes": [
+          "part_item_documents_approved_idx",
+          "part_item_documents_item_alive_idx",
+          "part_item_documents_pkey",
+          "part_item_documents_type_idx"
+        ],
+        "triggers": [
+          "trg_part_item_documents_stamp",
+          "trg_part_item_documents_upd"
+        ],
+        "foreignKeys": {
+          "item_id": "r",
+          "deleted_by": "n",
+          "reviewed_by": "n",
+          "uploaded_by": "n",
+          "document_type_id": "r"
+        },
+        "columnInsert": [
+          "document_type_id",
+          "filename",
+          "item_id",
+          "mime_type",
+          "notes",
+          "size_bytes",
+          "status",
+          "storage_path"
+        ],
+        "columnUpdate": ["notes", "status"],
+        "authenticatedTable": {
+          "delete": false,
+          "insert": false,
+          "select": true,
+          "update": false
+        }
+      }
+    },
+    "refcount": {
+      "one": 1,
+      "shared": 2,
+      "unknown": 0,
+      "softDeleted": 1,
+      "unknownBucket": {
+        "message": "storage_object_refcount: el bucket bucket-que-no-existe no está en el mapa de referencias (docs/papelera-vehiculos.md §4.2). Decidí quién lo referencia antes de barrerlo.",
+        "sqlstate": "P0001"
+      }
+    },
+    "evaluator": {
+      "batch": [
+        {
+          "ok": true,
+          "code": null,
+          "item": "Sonda B6 i1",
+          "reason": null
+        },
+        {
+          "ok": false,
+          "code": "P0001",
+          "item": "Sonda B6 i2",
+          "reason": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno"
+        }
+      ],
+      "cases": {
+        "tope justo": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "vehicle": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "uno aprobado": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "vehicle": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "tope excedido": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno (hay 3, máx. 2)",
+            "sqlstate": "P0001"
+          },
+          "vehicle": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno (hay 3, máx. 2)",
+            "sqlstate": "P0001"
+          }
+        },
+        "sin documentos": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "vehicle": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno",
+            "sqlstate": "P0001"
+          }
+        },
+        "mínimo 2 con 1": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno (1 de 2)",
+            "sqlstate": "P0001"
+          },
+          "vehicle": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno (1 de 2)",
+            "sqlstate": "P0001"
+          }
+        },
+        "mínimo 2 con 2": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "vehicle": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "rechazado no cuenta": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "vehicle": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno",
+            "sqlstate": "P0001"
+          }
+        },
+        "sólo PDF con un PDF": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "vehicle": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "dos tipos y falta uno": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo dos",
+            "sqlstate": "P0001"
+          },
+          "vehicle": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo dos",
+            "sqlstate": "P0001"
+          }
+        },
+        "no bloqueante no frena": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "vehicle": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "sólo PDF con una imagen": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno (sólo application/pdf)",
+            "sqlstate": "P0001"
+          },
+          "vehicle": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno (sólo application/pdf)",
+            "sqlstate": "P0001"
+          }
+        },
+        "dos tipos y faltan los dos": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo dos (sólo application/pdf), Sonda B6 tipo uno (1 de 2)",
+            "sqlstate": "P0001"
+          },
+          "vehicle": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo dos (sólo application/pdf), Sonda B6 tipo uno (1 de 2)",
+            "sqlstate": "P0001"
+          }
+        },
+        "subido sin aprobar no cuenta": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "vehicle": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno",
+            "sqlstate": "P0001"
+          }
+        },
+        "aprobado pero borrado no cuenta": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "vehicle": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno",
+            "sqlstate": "P0001"
+          }
+        },
+        "pendiente sin archivo no cuenta": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "vehicle": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno",
+            "sqlstate": "P0001"
+          }
+        },
+        "un documento de otro tipo no cuenta": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "vehicle": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno",
+            "sqlstate": "P0001"
+          }
+        },
+        "un documento de otro sujeto no cuenta": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "vehicle": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno",
+            "sqlstate": "P0001"
+          }
+        },
+        "dos imágenes de una lista de imágenes": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "vehicle": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "los sin aprobar no cuentan para el tope": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "vehicle": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "una imagen y un nulo con mínimo 2 en PDF": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno (sólo application/pdf)",
+            "sqlstate": "P0001"
+          },
+          "vehicle": {
+            "message": "Faltan documentos obligatorios para \"Sonda B6 destino\": Sonda B6 tipo uno (sólo application/pdf)",
+            "sqlstate": "P0001"
+          }
+        },
+        "un mime_type nulo cuenta para cualquier lista": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "vehicle": {
+            "message": null,
+            "sqlstate": null
+          }
+        }
+      }
+    },
+    "references": {
+      "deleteItem": {
+        "message": "No se puede borrar el repuesto «Sonda B6 i3»: todavía tiene datos que dependen de él.",
+        "sqlstate": "23514"
+      },
+      "deleteType": {
+        "message": "No se puede borrar «Sonda B6 tipo uno»: está en uso (1 referencia(s)). Podés desactivarlo en su lugar: deja de ofrecerse y no toca lo que ya lo usa.",
+        "sqlstate": "23514"
+      },
+      "deleteItemWithoutDocs": {
+        "message": null,
+        "sqlstate": null
+      }
+    }
+  },
+  "partStorageProbe": {
+    "matrix": {
+      "7 anon": {
+        "veh": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "nulo": {
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "Parts": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "partsx": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "anidado": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts-guion": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        }
+      },
+      "1 owner": {
+        "veh": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "nulo": {
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "Parts": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "partsx": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "anidado": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts-guion": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        }
+      },
+      "2 admin": {
+        "veh": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "nulo": {
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "Parts": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "partsx": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "anidado": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts-guion": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        }
+      },
+      "6 ambas": {
+        "veh": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "nulo": {
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "Parts": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "partsx": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "anidado": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts-guion": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        }
+      },
+      "3 sin claves": {
+        "veh": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "nulo": {
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "Parts": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "partsx": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "anidado": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts-guion": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        }
+      },
+      "5 sólo repuestos": {
+        "veh": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "nulo": {
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "Parts": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "partsx": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "anidado": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts-guion": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        }
+      },
+      "4 sólo logística": {
+        "veh": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "nulo": {
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "Parts": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "partsx": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "anidado": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-in": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "parts-guion": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        }
+      }
+    },
+    "policies": {
+      "vehicle_files_select_auth": {
+        "cmd": "SELECT",
+        "roles": ["authenticated"],
+        "using": "(bucket_id = 'vehicle-files'::text)",
+        "withCheck": null,
+        "permissive": true
+      },
+      "vehicle_files_delete_parts": {
+        "cmd": "DELETE",
+        "roles": ["authenticated"],
+        "using": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'parts/'::text) AND ( SELECT has_permission('parts.document.write'::text) AS has_permission))",
+        "withCheck": null,
+        "permissive": true
+      },
+      "vehicle_files_insert_parts": {
+        "cmd": "INSERT",
+        "roles": ["authenticated"],
+        "using": null,
+        "withCheck": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'parts/'::text) AND ( SELECT has_permission('parts.document.write'::text) AS has_permission))",
+        "permissive": true
+      },
+      "vehicle_files_update_parts": {
+        "cmd": "UPDATE",
+        "roles": ["authenticated"],
+        "using": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'parts/'::text) AND ( SELECT has_permission('parts.document.write'::text) AS has_permission))",
+        "withCheck": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'parts/'::text) AND ( SELECT has_permission('parts.document.write'::text) AS has_permission))",
+        "permissive": true
+      },
+      "vehicle_files_delete_logistics": {
+        "cmd": "DELETE",
+        "roles": ["authenticated"],
+        "using": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
+        "withCheck": null,
+        "permissive": true
+      },
+      "vehicle_files_insert_logistics": {
+        "cmd": "INSERT",
+        "roles": ["authenticated"],
+        "using": null,
+        "withCheck": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
+        "permissive": true
+      },
+      "vehicle_files_update_logistics": {
+        "cmd": "UPDATE",
+        "roles": ["authenticated"],
+        "using": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
+        "withCheck": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
+        "permissive": true
+      }
+    }
+  },
   "storageColumns": [
     "catalog_vehicle_files.storage_path",
     "catalog_vehicle_images.url",
     "help_links.url",
     "office_vehicle_images.url",
+    "part_item_documents.storage_path",
     "profiles.avatar_url",
     "quote_attachments.storage_path",
     "quote_attachments.url",

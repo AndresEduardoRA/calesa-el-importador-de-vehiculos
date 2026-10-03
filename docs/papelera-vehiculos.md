@@ -675,6 +675,7 @@ returns integer language sql stable security definer set search_path = public as
     when 'catalog-files' then (select count(*) from catalog_vehicle_files  where storage_path = p_path)
     when 'vehicle-files' then (select count(*) from vehicle_documents     where storage_path = p_path)
                             + (select count(*) from vehicle_expenses      where receipt_storage_path = p_path)
+                            + (select count(*) from part_item_documents   where storage_path = p_path) -- B6: parts/…
     when 'quote-files'   then (select count(*) from quote_attachments     where storage_path = p_path)
                             + (select count(*) from quote_invoices        where storage_path = p_path)
   end::int

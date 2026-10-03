@@ -66,6 +66,7 @@ export type PermissionKey =
   | 'parts.project.read'
   | 'parts.project.write'
   | 'parts.item.advance'
+  | 'parts.document.write'
   | 'parts.catalog.write'
   | 'flows.parts.write'
 
@@ -198,6 +199,7 @@ export type PartStateAllowedRole = Tables<'part_state_allowed_roles'>
 export type PartDocumentType = Tables<'part_document_types'>
 export type PartProject = Tables<'part_projects'>
 export type PartItem = Tables<'part_items'>
+export type PartItemDocument = Tables<'part_item_documents'>
 export type PartItemStateHistory = Tables<'part_item_state_history'>
 export type PartItemNote = Tables<'part_item_notes'>
 export type PartStateRequirementKind = 'document' | 'field'

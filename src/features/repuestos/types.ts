@@ -7,6 +7,11 @@ import type {
   ItemOptionsSource,
 } from './lib/item-fields'
 import type { TimelineEntry } from './lib/item-timeline'
+import type {
+  DocumentRequirement,
+  DocumentTypeOption,
+  PartDocument,
+} from './lib/item-documents'
 import type { VehicleArrival } from './lib/vehicle-arrival'
 
 /** Resultado de una server action de esta feature (mismo contrato que
@@ -45,6 +50,8 @@ export interface PartsPermissions {
   canAdvanceItems: boolean
   /** Puede abrir `/configuracion/flujos` para armar las fases. */
   canConfigureFlow: boolean
+  /** `parts.document.write`: subir, aprobar, rechazar y borrar los archivos de un repuesto (B6). */
+  canWriteDocuments: boolean
 }
 
 // ── Pedidos (`/repuestos`, B4a) ─────────────────────────────────────────────
@@ -179,6 +186,12 @@ export interface ProjectDetail {
   states: PedidoState[]
   transitions: PartTransition[]
   options: ItemOptions
+  /** Los archivos vivos de **los repuestos de este proyecto** (B6, acotados por el proyecto). */
+  documents: PartDocument[]
+  /** Los requisitos de documento de todas las fases (la configuración es chica y abierta). */
+  documentRequirements: DocumentRequirement[]
+  /** Los tipos de documento activos, para elegir al subir. */
+  documentTypes: DocumentTypeOption[]
   /** La API devolvió tantos repuestos como su tope: puede faltar alguno. */
   itemsTruncated: boolean
 }

@@ -4,6 +4,11 @@ import Link from 'next/link'
 import { Trash2 } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
 import { useConfirm } from '@/components/ui/use-confirm'
+import type {
+  DocumentRequirement,
+  DocumentTypeOption,
+  PartDocument,
+} from '../../lib/item-documents'
 import type { ItemFieldValue } from '../../lib/item-fields'
 import type {
   ItemActionResult,
@@ -14,6 +19,7 @@ import type {
   ProjectItem,
 } from '../../types'
 import { AddNoteForm } from './add-note-form'
+import { ItemDocumentsPanel } from './documentos'
 import { ItemFieldsPanel } from './item-fields-panel'
 import { ItemMoveForm } from './item-move-form'
 import { ItemTimelineList } from './item-timeline-list'
@@ -26,11 +32,14 @@ import { ItemTimelineList } from './item-timeline-list'
  *
  * Se dibuja con los datos de la hoja (`item`, que ya incluye lo editado), así que
  * abre al instante; la línea de tiempo llega del servidor y mientras tanto se
- * dice que está cargando. `returnHref` sólo viene cuando el drawer **era la
+ * dice que está cargando. **Documentos (B6)**: entre la fase y los campos, porque
+ * son lo que destraba la fase siguiente: lo que pide la próxima fase y los
+ * archivos del repuesto (`ItemDocumentsPanel`). `returnHref` sólo viene cuando el drawer **era la
  * entrada** (se llegó con `?item=` desde la hoja de pedidos): ofrece volver ahí
  * con los filtros intactos (`returnTo`).
  */
 export function ItemDrawer({
+  projectId,
   item,
   open,
   onClose,
@@ -40,6 +49,11 @@ export function ItemDrawer({
   transitions,
   canEdit,
   canAdvance,
+  documents,
+  documentRequirements,
+  documentTypes,
+  canWriteDocuments,
+  onDocumentsChanged,
   timeline,
   onSaveField,
   onInvalid,
@@ -48,6 +62,7 @@ export function ItemDrawer({
   onAddNote,
   onDeleteNote,
 }: {
+  projectId: string
   item: ProjectItem | null
   open: boolean
   onClose: () => void
@@ -57,6 +72,13 @@ export function ItemDrawer({
   transitions: readonly PartTransition[]
   canEdit: boolean
   canAdvance: boolean
+  /** Los archivos de ESTE repuesto. */
+  documents: readonly PartDocument[]
+  documentRequirements: readonly DocumentRequirement[]
+  documentTypes: readonly DocumentTypeOption[]
+  /** `parts.document.write`: subir, aprobar, rechazar y borrar. */
+  canWriteDocuments: boolean
+  onDocumentsChanged: () => void
   timeline: ItemTimeline | null
   onSaveField: (itemId: string, key: string, value: ItemFieldValue) => void
   onInvalid: (message: string) => void
@@ -133,6 +155,19 @@ export function ItemDrawer({
                 onMove={(to, note) => onMove(item.id, to, note)}
               />
             </section>
+
+            <ItemDocumentsPanel
+              key={`documentos-${item.id}`}
+              projectId={projectId}
+              item={item}
+              states={states}
+              transitions={transitions}
+              requirements={documentRequirements}
+              documentTypes={documentTypes}
+              documents={documents}
+              canWrite={canWriteDocuments}
+              onChanged={onDocumentsChanged}
+            />
 
             <ItemFieldsPanel
               key={item.id}

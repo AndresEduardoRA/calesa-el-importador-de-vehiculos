@@ -24,7 +24,10 @@ const ADVANCE_KEY = 'parts.item.advance'
  * `null` que esconda un error):
  *  · `autoAssignCounts`: no hay autoclasificación de fases en repuestos.
  *  · Duraciones y umbral de demora: fuera de alcance (§13).
- *  · Documentos cargados por tipo: `part_item_documents` nace en B6.
+ *  · Documentos cargados por tipo: el catálogo de tipos de documento de repuestos es una
+ *    página aparte (`/repuestos/catalogos`, `documentCatalog: 'page'`), que cuenta las
+ *    referencias por valor (`get_parts_catalog_reference_counts`, ya incluye
+ *    `part_item_documents` desde B6): esta pestaña no los necesita.
  *
  * **Conteos por fase (B4a)**: `vehicleCounts` (repuestos parados en la fase) e
  * `historyCounts` (repuestos que la tienen en su historial, de cualquiera de los

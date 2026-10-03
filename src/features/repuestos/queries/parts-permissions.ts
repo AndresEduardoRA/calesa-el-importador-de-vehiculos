@@ -23,6 +23,7 @@ export async function getPartsPermissions(): Promise<PartsPermissions> {
     canWriteProject: can.has('parts.project.write'),
     canAdvanceItems: can.has('parts.item.advance'),
     canConfigureFlow: can.has('flows.parts.write'),
+    canWriteDocuments: can.has('parts.document.write'),
   }
 }
 

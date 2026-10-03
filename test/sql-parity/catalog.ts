@@ -15,6 +15,8 @@ import type { PartItemStateProbeSnapshot } from './part-item-state-probe'
 import type { PartVehicleArrivalProbeSnapshot } from './part-vehicle-arrival-probe'
 import type { PartLeadLinkProbeSnapshot } from './part-lead-link-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
+import type { PartItemDocumentsProbeSnapshot } from './part-item-documents-probe'
+import type { PartStorageProbeSnapshot } from './part-storage-probe'
 
 /**
  * El lector de `sql-parity` — la fuente única de los tests que fijan un
@@ -202,6 +204,10 @@ export interface SchemaSnapshot {
   partVehicleArrivalProbe: PartVehicleArrivalProbeSnapshot
   /** B4b: borrar un repuesto sin historial y la autoría de las notas. */
   partItemCrudProbe: PartItemCrudProbeSnapshot
+  /** B6: documentos de repuestos — tabla, borrado suave, refcount y evaluador. */
+  partItemDocumentsProbe: PartItemDocumentsProbeSnapshot
+  /** B6: políticas de storage.objects de vehicle-files por prefijo. */
+  partStorageProbe: PartStorageProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
   storageColumns: string[]
   /** Por bucket de `MANIFEST_STORAGE_BUCKETS`, sus formatos/tope admitidos. */
@@ -428,6 +434,16 @@ export function partLeadLinkProbe(): PartLeadLinkProbeSnapshot {
 /** B5: la llegada del vehículo, por comportamiento. */
 export function partVehicleArrivalProbe(): PartVehicleArrivalProbeSnapshot {
   return loadSnapshot().partVehicleArrivalProbe
+}
+
+/** B6: documentos de repuestos, por comportamiento. */
+export function partItemDocumentsProbe(): PartItemDocumentsProbeSnapshot {
+  return loadSnapshot().partItemDocumentsProbe
+}
+
+/** B6: las políticas de storage del bucket vehicle-files por prefijo, por comportamiento. */
+export function partStorageProbe(): PartStorageProbeSnapshot {
+  return loadSnapshot().partStorageProbe
 }
 
 /** B4b: borrar un repuesto y la autoría de las notas, por comportamiento. */

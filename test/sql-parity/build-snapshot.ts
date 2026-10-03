@@ -80,6 +80,14 @@ import {
   parsePartVehicleArrivalProbe,
   partVehicleArrivalProbeSql,
 } from './part-vehicle-arrival-probe'
+import {
+  parsePartItemDocumentsProbe,
+  partItemDocumentsProbeSql,
+} from './part-item-documents-probe'
+import {
+  parsePartStorageProbe,
+  partStorageProbeSql,
+} from './part-storage-probe'
 
 const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
 
@@ -528,6 +536,13 @@ export function buildSnapshot(): SchemaSnapshot {
     partVehicleArrivalProbe: parsePartVehicleArrivalProbe(
       psql(partVehicleArrivalProbeSql()),
     ),
+    // B6 (docs/repuestos-y-flujos.md §6.4): los documentos de un repuesto — la
+    // tabla, el borrado suave, el refcount y el evaluador de documentos con los
+    // mismos casos que el de vehículos — y las políticas de storage por prefijo.
+    partItemDocumentsProbe: parsePartItemDocumentsProbe(
+      psql(partItemDocumentsProbeSql()),
+    ),
+    partStorageProbe: parsePartStorageProbe(psql(partStorageProbeSql())),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

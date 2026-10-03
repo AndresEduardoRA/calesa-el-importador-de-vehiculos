@@ -315,6 +315,10 @@ Todo upload va **desde el browser** (`bodySizeLimit` de server actions es 2 MB).
 Hay cinco buckets (`supabase/migrations/20260824040744_storage_buckets.sql`):
 `avatars`, `catalog` y `office` son **públicos**; `quote-files` y
 `vehicle-files` son **privados** y se sirven con `createSignedUrl()`.
+`vehicle-files` lo comparten logística y repuestos: los objetos de repuestos viven
+bajo `parts/` y las políticas de `storage.objects` separan los dos por prefijo
+(`logistics.document.write` no toca `parts/`, `parts.document.write` no toca el resto;
+`repuestos` README, «Documentos de un repuesto (B6)»).
 
 Las **políticas** de `storage.objects` viajan en el dump del schema, pero las
 **filas** de `storage.buckets` no (el dump es solo del schema `public`): por eso

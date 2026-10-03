@@ -31,9 +31,10 @@
  * `change_vehicle_state` y `change_part_item_state`, con fases de el mismo
  * nombre en los dos flujos, para que la comparación sea del texto entero. `twins`
  * son los que tienen que dar IGUAL (destino inexistente, inactivo, transición
- * inexistente, requisito de dato, y el orden en que se evalúan); `divergences`,
- * los que difieren A PROPÓSITO (el requisito de documento dice «(0 de m)» porque
- * no hay dónde subir archivos hasta B6; el ítem se llama repuesto).
+ * inexistente, requisito de documento y de dato, y el orden en que se evalúan);
+ * `divergences`, los que difieren A PROPÓSITO (el ítem se llama repuesto). Hasta
+ * B5 el requisito de documento era una divergencia («(0 de m)»: no había dónde
+ * subir archivos); B6 creó part_item_documents y pasó a ser una gemela más.
  */
 
 export interface Outcome {
@@ -590,13 +591,15 @@ begin
   perform pg_temp.pair('plainMove', false, v_owner,
     format('select public.change_vehicle_state(%L::uuid, %L::uuid, null)', v_veh, v_vs_ok),
     format('select public.change_part_item_state(%L::uuid, %L::uuid, null)', v_item, v_ps_ok));
-  -- Lo que difiere A PROPÓSITO.
-  perform pg_temp.pair('requirementDocument', true, v_owner,
+  -- B6: el requisito de documento dejó de ser una divergencia; sin documentos en
+  -- ninguno de los dos lados dicen lo mismo, byte a byte.
+  perform pg_temp.pair('requirementDocument', false, v_owner,
     format('select public.change_vehicle_state(%L::uuid, %L::uuid, null)', v_veh, v_vs_doc),
     format('select public.change_part_item_state(%L::uuid, %L::uuid, null)', v_item, v_ps_doc));
-  perform pg_temp.pair('requirementDocumentAndField', true, v_owner,
+  perform pg_temp.pair('requirementDocumentAndField', false, v_owner,
     format('select public.change_vehicle_state(%L::uuid, %L::uuid, null)', v_veh, v_vs_both),
     format('select public.change_part_item_state(%L::uuid, %L::uuid, null)', v_item, v_ps_both));
+  -- Lo que difiere A PROPÓSITO.
   perform pg_temp.pair('entityNotFound', true, v_owner,
     format('select public.change_vehicle_state(%L::uuid, %L::uuid, null)', v_nil, v_vs_ok),
     format('select public.change_part_item_state(%L::uuid, %L::uuid, null)', v_nil, v_ps_ok));

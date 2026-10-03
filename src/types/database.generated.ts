@@ -2746,6 +2746,99 @@ export type Database = {
           },
         ]
       }
+      part_item_documents: {
+        Row: {
+          created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
+          document_type_id: string
+          filename: string | null
+          id: string
+          item_id: string
+          mime_type: string | null
+          notes: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          size_bytes: number | null
+          status: string
+          storage_path: string | null
+          updated_at: string
+          uploaded_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          document_type_id: string
+          filename?: string | null
+          id?: string
+          item_id: string
+          mime_type?: string | null
+          notes?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          size_bytes?: number | null
+          status?: string
+          storage_path?: string | null
+          updated_at?: string
+          uploaded_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          document_type_id?: string
+          filename?: string | null
+          id?: string
+          item_id?: string
+          mime_type?: string | null
+          notes?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          size_bytes?: number | null
+          status?: string
+          storage_path?: string | null
+          updated_at?: string
+          uploaded_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_item_documents_deleted_by_fkey'
+            columns: ['deleted_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_item_documents_document_type_id_fkey'
+            columns: ['document_type_id']
+            isOneToOne: false
+            referencedRelation: 'part_document_types'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_item_documents_item_id_fkey'
+            columns: ['item_id']
+            isOneToOne: false
+            referencedRelation: 'part_items'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_item_documents_reviewed_by_fkey'
+            columns: ['reviewed_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_item_documents_uploaded_by_fkey'
+            columns: ['uploaded_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       part_item_notes: {
         Row: {
           body: string
@@ -8506,6 +8599,10 @@ export type Database = {
       delete_document_type: { Args: { p_id: string }; Returns: undefined }
       delete_event: { Args: { p_event_id: string }; Returns: undefined }
       delete_part_item: { Args: { p_id: string }; Returns: undefined }
+      delete_part_item_document: {
+        Args: { p_document_id: string }
+        Returns: undefined
+      }
       delete_part_project: { Args: { p_id: string }; Returns: undefined }
       delete_part_state: { Args: { p_id: string }; Returns: undefined }
       delete_parts_catalog_entry: {

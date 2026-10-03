@@ -8043,3 +8043,132 @@ después terminó era `arrived` y avanzaba (correcto). Con la función nueva los
 llegar» son `ended` y su ítem da `Faltan datos obligatorios … Llegó el vehículo`; el tercero sigue
 `arrived`. El espejo TS
 (`describeArrival`) y la tarjeta tienen su caso.
+
+## 2026-10-02 — B6 de repuestos-y-flujos: los documentos de un repuesto (`part_item_documents`, las políticas de `storage.objects` por prefijo, el refcount y la cuenta real de documentos)
+
+B6 de `docs/repuestos-y-flujos.md` §12 (diseño en §6.4, la cuenta en §2.2). La migración es
+`20261002290000`; el README de `repuestos` («Documentos de un repuesto (B6)») describe lo que existe.
+
+**Lo que más pesó: las políticas de logística están en producción.** `logistics.document.write`
+sube y borra en `vehicle-files` todos los días, y B6 las acota a «no `parts/`». Tres decisiones
+para no romper nada:
+
+- **Se alteran, no se reemplazan** (`ALTER POLICY`): una sola sentencia por política, sin un
+  instante sin política y sin que cambie un nombre.
+- **El nulo cuenta.** `storage.objects.name` es nullable; con `NOT starts_with(NULL, …)` = NULL la
+  política habría dejado de dejar pasar algo que hoy deja pasar. Se escribe
+  `NOT COALESCE(starts_with(name, 'parts/'), false)`. Nadie sube un objeto sin nombre, pero «cada
+  cosa que hoy se puede, se puede» no admite excepciones por inverosímiles, y la sonda lo mide.
+- **El encabezado de la migración trae la consulta de solo lectura** que cuenta los objetos de
+  `vehicle-files` cuyo nombre empieza con `parts/` (`starts_with(name, 'parts/')`, el mismo
+  predicado de las políticas). Tiene que dar 0 en producción antes del deploy: lo único que
+  logística pierde es ese prefijo, así que si hoy hubiera un objeto ahí lo perdería sin aviso. Los
+  nombres de logística empiezan con un uuid o con `shipments/`, así que 0 es lo esperado. Un test
+  fija que la consulta siga en el encabezado.
+
+**«Todo lo de hoy se sigue pudiendo», medido y no leído.** La sonda `part-storage-probe.ts` ejerce
+cada operación (leer, subir, modificar, borrar, y mover un objeto hacia o desde `parts/`) con cada
+actor real (dueño, admin, un asesor sin claves, tres asesores con un rol aditivo temporal —sólo
+logística, sólo repuestos, ambas— y `anon`) sobre siete nombres de objeto (cuatro «de afuera» que
+se parecen al prefijo sin serlo: `parts-sonda/…`, `partsx.pdf`, `Parts/…` y uno anidado; uno nulo; y
+el de repuestos). **Se corrió sobre las políticas VIEJAS antes de escribir la migración y otra vez
+sobre las nuevas: las 105 celdas de «fuera de `parts/`» son idénticas.** Lo que cambió es sólo lo que
+tenía que cambiar: logística sin repuestos ya no sube, modifica ni borra en `parts/` (ni mueve hacia
+o desde ahí) y repuestos sin logística sólo toca `parts/`. Los valores de «hoy» del test
+(`part-storage.sql-parity.test.ts`, tabla `TODAY`) son los de la medición vieja, no los del SQL nuevo.
+El prefijo es exacto (`parts/`, con barra y en minúsculas); lo que sólo se le parece sigue siendo de
+logística.
+
+**La lectura no cambia.** `vehicle_files_select_auth` sigue abierta por bucket (los archivos se sirven
+con URL firmada, que necesita ese SELECT). Pero la pantalla no firma en el navegador: pide la URL por
+**id de documento** a `/api/repuestos/documento-url` (el patrón de `/api/logistica/file-url`), la RLS de
+`part_item_documents` decide quién la recibe y la ruta del objeto no viaja al HTML. Sin eso, quien
+conociera una ruta firmaría cualquier objeto del bucket.
+
+**La tabla.** `part_item_documents` es el formato de `vehicle_documents` (estado, borrado suave,
+revisión) con `part_document_types`, **sin** `url`, `issued_at`, `received_at` ni `is_client_visible`
+(son de la logística aduanera y del portal del cliente; ningún lector de repuestos los usaría). Tres
+cosas distintas a `vehicle_documents`, a propósito:
+
+- **El cliente no escribe quién hizo qué.** GRANT por columna (el patrón de `part_items`): inserta
+  item/tipo/estado/archivo/notas y modifica sólo estado y notas. `uploaded_by`, `reviewed_by` y
+  `reviewed_at` los sella un trigger con `auth.uid()`; el borrado suave es la RPC. En
+  `vehicle_documents` el cliente manda su propio `uploaded_by`/`reviewed_by`.
+- **Sin DELETE.** Ni GRANT ni política; borrar es `delete_part_item_document` (suave, DEFINER, gate
+  `parts.document.write`). Las FK hacia el repuesto y hacia el tipo son `RESTRICT`: un repuesto o un
+  tipo con documentos no se borra, y `delete_part_item` y `delete_parts_catalog_entry` ya traducían
+  ese caso (la segunda cuenta la referencia sola, sale de `pg_constraint`).
+- **La ruta se verifica.** Un `CHECK` exige `parts/` y que el tercer segmento sea el id del propio
+  ítem: un documento no puede apuntar al archivo de otro ítem ni a uno de logística.
+
+**Las cuatro capas contra huérfanos.** (1) Commit diferido: los `File` viven en el estado del panel
+y se suben al apretar «Subir». (2) Rollback si la fila falla. (3) **Refcount, y acá hay una decisión:**
+el rollback no borra a ciegas, le pregunta a la base (`storage_object_refcount`) antes; si la fila SÍ
+se escribió y lo que se perdió fue la respuesta, borrar el objeto dejaba un documento roto. Ante un
+error al contar o una cuenta que no es un número, el objeto se queda (desconocido no es cero; es el
+patrón de `cleanupOrphanOfficeObjects`). (4) La cascada no existe, porque el registro no se puede
+borrar y borrar un documento no toca Storage —como `vehicle_documents`: un archivo aprobado que
+habilitó una fase es evidencia—. Esto último **deja una tarea de mantenimiento pendiente igual que
+la de logística** (limpiar objetos de filas borradas), que sigue sin existir. No se comprimen
+documentos.
+
+**El evaluador.** La rama de documentos que B3b dejó como «nunca se cumple» (`(0 de m)`) se
+reemplaza por la cuenta real, **con el mismo bloque que `change_vehicle_state`** (A5b): aprobados,
+vivos, del tipo, de un formato admitido, entre `min_files` y `max_files`; un `mime_type` NULL cuenta.
+Tres redes la fijan: (a) **comportamiento**: los mismos 21 casos pasan por los dos flujos —con el
+mismo nombre de fase y de tipo— y devuelven **el mismo código y el mismo mensaje, byte a byte**
+(0 diferencias); (b) **texto**: el bloque de repuestos, una vez traducidos los nombres de tablas,
+alias y parámetros, es igual al de vehículos; (c) **el resto de `change_part_item_state` no cambió**:
+sacado el bloque de documentos, las demás líneas son idénticas a las de `20261002220000`, línea por
+línea. El espejo TS (`lib/item-documents.ts`, para dibujar «PDF · 2 a 4» y el indicador) recibe los
+mismos 21 casos y tiene que dar el mismo veredicto. Consecuencia en tests viejos: los seis de B3b que
+fijaban la rama provisoria («0 de m», «B6 la reemplaza») se actualizaron —no porque fallaran por
+accidente sino porque eran el único registro de que esa rama era temporal—, y el requisito de
+documento pasó de `divergences` a `twins` en la sonda gemela: con la cuenta real, repuestos y
+vehículos dicen lo mismo.
+
+**Pantalla.** El panel de documentos va en el drawer entre la fase y los campos (son lo que destraba
+la siguiente): muestra lo que pide **cada fase a la que el repuesto puede ir** —no sólo «la» próxima:
+con un flujo lineal es una, y con bifurcaciones cada destino con requisitos es un grupo—, con
+«PDF · 2 a 4» y «1 de 2 aprobados · 1 por revisar», los archivos de cada tipo y «Otros documentos».
+**El tipo se fija antes de elegir el archivo** (desde su requisito o eligiéndolo primero; es el
+criterio de `TypedUploadButton`: elegir archivo y para qué sirve en el mismo gesto es cómo un título de
+propiedad termina clasificado como factura). En la hoja, un clip por repuesto con «1/2» (verde si están
+todos, cobre si falta alguno): **no es una columna** (`PEDIDOS_COLUMNS` sigue siendo la lista del Excel).
+La columna fija pasó de 36 a 64 px para alojarlo. El mensaje de la base conserva su detalle de vehículos
+(`… (sólo application/pdf)`), que no es lo más amable pero es lo que ya dice el flujo de vehículos en
+producción; la pantalla muestra el formato en claro.
+
+**Lo que los tests encontraron (y no estaba en el pedido).** (1) Un `key={item.id}` repetido entre
+hermanos del drawer —mi panel y el de campos— que React avisaba en la consola del servidor de e2e: el
+spec lo mostró, los tests de unidad no. (2) El panel descartaba en silencio un archivo inválido al
+subir los demás; ahora queda a la vista con su motivo. (3) `safeObjectName` tomaba el punto de `../`
+como extensión. Los tres están arreglados con su test. Un cuarto, de forma: «Otros documentos» anidaba un `<div>` dentro de un `<ul>`.
+
+**`ALTER POLICY` sobre `storage.objects` en producción.** Pide ser dueño de la tabla, lo mismo que
+`CREATE POLICY`, que las migraciones `20260911180000` y `20260911190000` ya usan sobre esa tabla: si
+una anda en producción, la otra también. Es la única suposición que el local no puede probar.
+
+**Orden de despliegue.** La base va primero y es compatible con la UI de antes (que no conoce los
+documentos): `change_part_item_state` cuenta archivos, no hay ninguno, y un requisito de documento
+sigue bloqueando como antes; logística no se entera. La consulta del encabezado, antes.
+
+**Lo que no se hizo, a propósito.** No hay auditoría de subir/aprobar/borrar documentos (los valores de
+`log_action` van en su propia migración; vehicle_documents tampoco la tiene y el pedido no la incluye);
+ningún estado `pending` se crea hoy (queda en el CHECK por fidelidad al formato); no hay «reemplazar»
+un documento ni borrar objetos de Storage (sería la limpieza de huérfanos que logística también debe);
+`delete_part_item` no cuenta documentos en su mensaje (lo frena la FK, con el texto genérico que B4b
+previó); y la lista del proyecto se lee hasta el tope de la API (1000 archivos), sin paginar ni realtime
+—se relee con `router.refresh()`—. B7 (compras y pagos) es lo que sigue; no se empezó.
+
+**Verificación.** Sobre `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal):
+`bash scripts/rbac-smoke.sh` con `FAIL=0 · ROLE_GATE MISMATCH=0` (118 tablas con RLS, cero residuo,
+3473 líneas de CSV) y `--check` con `baseline.csv` y `baseline-policies.sql` idénticos y ninguna línea
+con `FAIL` ni `MISMATCH` aparte del resumen —medido **antes** de cualquier e2e sobre esa base—;
+`pnpm verify:leaks` en `156 OK · 0 FAIL` (F15 nueva, 13 chequeos; **probada contra una mutación**:
+con las dos políticas de insertar revertidas a su forma vieja, F15 marca exactamente los dos cruces
+de prefijo); `gen:sql-snapshot` idéntico en dos corridas seguidas y `snapshot-freshness` verde contra
+la base viva; `pnpm test` 2983 tests en verde (los de purga y papelera incluidos); `typecheck`,
+`lint` y `build` en 0 errores y 0 warnings; y la suite e2e completa —66 tests, cinco nuevos—
+**dos veces seguidas** sobre el código final (5,3 y 5,4 min), cada una con su propio servidor en el
+3210, sin dejar ni un documento, ni un objeto en `parts/`, ni una fase o tipo de prueba en la base.

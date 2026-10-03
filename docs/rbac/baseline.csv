@@ -1,9 +1,9 @@
 section,actor,object,op,outcome,value,total,sqlstate,note
-meta,-,policies_public,count,ok,298,-,-,-
-meta,-,policies_storage,count,ok,42,-,-,-
+meta,-,policies_public,count,ok,301,-,-,-
+meta,-,policies_storage,count,ok,45,-,-,-
 meta,-,policies_other_schemas,count,ok,2,-,-,-
-meta,-,rls_tables_public,count,ok,107,-,-,-
-meta,-,rls_tables_swept,count,ok,109,-,-,-
+meta,-,rls_tables_public,count,ok,108,-,-,-
+meta,-,rls_tables_swept,count,ok,110,-,-,-
 actors,owner,00000000-0000-0000-0000-000000000001,resolve,ok,00000000-0000-0000-0000-000000000001,-,-,authenticated
 actors,admin,00000000-0000-0000-0000-000000000002,resolve,ok,00000000-0000-0000-0000-000000000002,-,-,authenticated
 actors,advisor,00000000-0000-0000-0000-000000000003,resolve,ok,00000000-0000-0000-0000-000000000003,-,-,authenticated
@@ -829,6 +829,26 @@ rls_sweep,anon,public.part_document_types,select,no_grant,-,0,42501,rls=not_reac
 rls_sweep,anon,public.part_document_types,insert,no_grant,-,0,42501,rls=not_reached
 rls_sweep,anon,public.part_document_types,update,no_grant,-,0,42501,rls=not_reached
 rls_sweep,anon,public.part_document_types,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.part_item_documents,select,ok,0,0,-,rls=allow
+rls_sweep,owner,public.part_item_documents,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.part_item_documents,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.part_item_documents,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.part_item_documents,select,ok,0,0,-,rls=allow
+rls_sweep,admin,public.part_item_documents,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.part_item_documents,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.part_item_documents,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.part_item_documents,select,ok,0,0,-,rls=allow
+rls_sweep,advisor,public.part_item_documents,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.part_item_documents,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.part_item_documents,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.part_item_documents,select,ok,0,0,-,rls=allow
+rls_sweep,advisor_blocked,public.part_item_documents,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.part_item_documents,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.part_item_documents,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.part_item_documents,select,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.part_item_documents,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.part_item_documents,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.part_item_documents,delete,no_grant,-,0,42501,rls=not_reached
 rls_sweep,owner,public.part_item_notes,select,ok,0,0,-,rls=allow
 rls_sweep,owner,public.part_item_notes,insert,blocked_other,-,0,23502,rls=allow
 rls_sweep,owner,public.part_item_notes,update,ok,0,0,-,rls=undetermined_empty_table
@@ -1049,26 +1069,26 @@ rls_sweep,anon,public.part_types,select,no_grant,-,0,42501,rls=not_reached
 rls_sweep,anon,public.part_types,insert,no_grant,-,0,42501,rls=not_reached
 rls_sweep,anon,public.part_types,update,no_grant,-,0,42501,rls=not_reached
 rls_sweep,anon,public.part_types,delete,no_grant,-,0,42501,rls=not_reached
-rls_sweep,owner,public.permissions,select,ok,17,17,-,rls=allow
-rls_sweep,owner,public.permissions,insert,no_grant,-,17,42501,rls=not_reached
-rls_sweep,owner,public.permissions,update,no_grant,-,17,42501,rls=not_reached
-rls_sweep,owner,public.permissions,delete,no_grant,-,17,42501,rls=not_reached
-rls_sweep,admin,public.permissions,select,ok,17,17,-,rls=allow
-rls_sweep,admin,public.permissions,insert,no_grant,-,17,42501,rls=not_reached
-rls_sweep,admin,public.permissions,update,no_grant,-,17,42501,rls=not_reached
-rls_sweep,admin,public.permissions,delete,no_grant,-,17,42501,rls=not_reached
-rls_sweep,advisor,public.permissions,select,ok,17,17,-,rls=allow
-rls_sweep,advisor,public.permissions,insert,no_grant,-,17,42501,rls=not_reached
-rls_sweep,advisor,public.permissions,update,no_grant,-,17,42501,rls=not_reached
-rls_sweep,advisor,public.permissions,delete,no_grant,-,17,42501,rls=not_reached
-rls_sweep,advisor_blocked,public.permissions,select,ok,17,17,-,rls=allow
-rls_sweep,advisor_blocked,public.permissions,insert,no_grant,-,17,42501,rls=not_reached
-rls_sweep,advisor_blocked,public.permissions,update,no_grant,-,17,42501,rls=not_reached
-rls_sweep,advisor_blocked,public.permissions,delete,no_grant,-,17,42501,rls=not_reached
-rls_sweep,anon,public.permissions,select,no_grant,-,17,42501,rls=not_reached
-rls_sweep,anon,public.permissions,insert,no_grant,-,17,42501,rls=not_reached
-rls_sweep,anon,public.permissions,update,no_grant,-,17,42501,rls=not_reached
-rls_sweep,anon,public.permissions,delete,no_grant,-,17,42501,rls=not_reached
+rls_sweep,owner,public.permissions,select,ok,18,18,-,rls=allow
+rls_sweep,owner,public.permissions,insert,no_grant,-,18,42501,rls=not_reached
+rls_sweep,owner,public.permissions,update,no_grant,-,18,42501,rls=not_reached
+rls_sweep,owner,public.permissions,delete,no_grant,-,18,42501,rls=not_reached
+rls_sweep,admin,public.permissions,select,ok,18,18,-,rls=allow
+rls_sweep,admin,public.permissions,insert,no_grant,-,18,42501,rls=not_reached
+rls_sweep,admin,public.permissions,update,no_grant,-,18,42501,rls=not_reached
+rls_sweep,admin,public.permissions,delete,no_grant,-,18,42501,rls=not_reached
+rls_sweep,advisor,public.permissions,select,ok,18,18,-,rls=allow
+rls_sweep,advisor,public.permissions,insert,no_grant,-,18,42501,rls=not_reached
+rls_sweep,advisor,public.permissions,update,no_grant,-,18,42501,rls=not_reached
+rls_sweep,advisor,public.permissions,delete,no_grant,-,18,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.permissions,select,ok,18,18,-,rls=allow
+rls_sweep,advisor_blocked,public.permissions,insert,no_grant,-,18,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.permissions,update,no_grant,-,18,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.permissions,delete,no_grant,-,18,42501,rls=not_reached
+rls_sweep,anon,public.permissions,select,no_grant,-,18,42501,rls=not_reached
+rls_sweep,anon,public.permissions,insert,no_grant,-,18,42501,rls=not_reached
+rls_sweep,anon,public.permissions,update,no_grant,-,18,42501,rls=not_reached
+rls_sweep,anon,public.permissions,delete,no_grant,-,18,42501,rls=not_reached
 rls_sweep,owner,public.pipeline_stages,select,ok,45,45,-,rls=allow
 rls_sweep,owner,public.pipeline_stages,insert,rls_deny,-,45,42501,rls=deny
 rls_sweep,owner,public.pipeline_stages,update,ok,5,45,-,rls=allow
@@ -1389,26 +1409,26 @@ rls_sweep,anon,public.quotes,select,no_grant,-,53,42501,rls=not_reached
 rls_sweep,anon,public.quotes,insert,no_grant,-,53,42501,rls=not_reached
 rls_sweep,anon,public.quotes,update,no_grant,-,53,42501,rls=not_reached
 rls_sweep,anon,public.quotes,delete,no_grant,-,53,42501,rls=not_reached
-rls_sweep,owner,public.role_permissions,select,ok,32,32,-,rls=allow
-rls_sweep,owner,public.role_permissions,insert,no_grant,-,32,42501,rls=not_reached
-rls_sweep,owner,public.role_permissions,update,no_grant,-,32,42501,rls=not_reached
-rls_sweep,owner,public.role_permissions,delete,no_grant,-,32,42501,rls=not_reached
-rls_sweep,admin,public.role_permissions,select,ok,32,32,-,rls=allow
-rls_sweep,admin,public.role_permissions,insert,no_grant,-,32,42501,rls=not_reached
-rls_sweep,admin,public.role_permissions,update,no_grant,-,32,42501,rls=not_reached
-rls_sweep,admin,public.role_permissions,delete,no_grant,-,32,42501,rls=not_reached
-rls_sweep,advisor,public.role_permissions,select,ok,32,32,-,rls=allow
-rls_sweep,advisor,public.role_permissions,insert,no_grant,-,32,42501,rls=not_reached
-rls_sweep,advisor,public.role_permissions,update,no_grant,-,32,42501,rls=not_reached
-rls_sweep,advisor,public.role_permissions,delete,no_grant,-,32,42501,rls=not_reached
-rls_sweep,advisor_blocked,public.role_permissions,select,ok,32,32,-,rls=allow
-rls_sweep,advisor_blocked,public.role_permissions,insert,no_grant,-,32,42501,rls=not_reached
-rls_sweep,advisor_blocked,public.role_permissions,update,no_grant,-,32,42501,rls=not_reached
-rls_sweep,advisor_blocked,public.role_permissions,delete,no_grant,-,32,42501,rls=not_reached
-rls_sweep,anon,public.role_permissions,select,no_grant,-,32,42501,rls=not_reached
-rls_sweep,anon,public.role_permissions,insert,no_grant,-,32,42501,rls=not_reached
-rls_sweep,anon,public.role_permissions,update,no_grant,-,32,42501,rls=not_reached
-rls_sweep,anon,public.role_permissions,delete,no_grant,-,32,42501,rls=not_reached
+rls_sweep,owner,public.role_permissions,select,ok,34,34,-,rls=allow
+rls_sweep,owner,public.role_permissions,insert,no_grant,-,34,42501,rls=not_reached
+rls_sweep,owner,public.role_permissions,update,no_grant,-,34,42501,rls=not_reached
+rls_sweep,owner,public.role_permissions,delete,no_grant,-,34,42501,rls=not_reached
+rls_sweep,admin,public.role_permissions,select,ok,34,34,-,rls=allow
+rls_sweep,admin,public.role_permissions,insert,no_grant,-,34,42501,rls=not_reached
+rls_sweep,admin,public.role_permissions,update,no_grant,-,34,42501,rls=not_reached
+rls_sweep,admin,public.role_permissions,delete,no_grant,-,34,42501,rls=not_reached
+rls_sweep,advisor,public.role_permissions,select,ok,34,34,-,rls=allow
+rls_sweep,advisor,public.role_permissions,insert,no_grant,-,34,42501,rls=not_reached
+rls_sweep,advisor,public.role_permissions,update,no_grant,-,34,42501,rls=not_reached
+rls_sweep,advisor,public.role_permissions,delete,no_grant,-,34,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.role_permissions,select,ok,34,34,-,rls=allow
+rls_sweep,advisor_blocked,public.role_permissions,insert,no_grant,-,34,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.role_permissions,update,no_grant,-,34,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.role_permissions,delete,no_grant,-,34,42501,rls=not_reached
+rls_sweep,anon,public.role_permissions,select,no_grant,-,34,42501,rls=not_reached
+rls_sweep,anon,public.role_permissions,insert,no_grant,-,34,42501,rls=not_reached
+rls_sweep,anon,public.role_permissions,update,no_grant,-,34,42501,rls=not_reached
+rls_sweep,anon,public.role_permissions,delete,no_grant,-,34,42501,rls=not_reached
 rls_sweep,owner,public.roles,select,ok,3,3,-,rls=allow
 rls_sweep,owner,public.roles,insert,no_grant,-,3,42501,rls=not_reached
 rls_sweep,owner,public.roles,update,no_grant,-,3,42501,rls=not_reached
@@ -2503,6 +2523,7 @@ anon_rpc,anon,change_part_items_state,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,_part_item_field_is_set,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,delete_part_item,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,part_projects_vehicle_status,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,delete_part_item_document,call,no_grant,-,-,42501,expect_no_grant
 internal_rpc,authenticated,_part_item_field_is_set,execute_priv,revoked,-,-,-,evaluador de datos de repuestos; sólo lo llaman las RPC de cambio de fase
 internal_rpc,authenticated,_part_state_requirement_fields,execute_priv,revoked,-,-,-,catalogo de campos del flujo de repuestos; sólo lo llaman el trigger de forma y las RPC
 internal_rpc,authenticated,_parts_catalog_meta,execute_priv,revoked,-,-,-,ayudante de las RPC de catalogos de repuestos
@@ -3317,6 +3338,7 @@ coverage,-,public.china_commission_rates,partial,empty_table,0,0,-,sin filas: up
 coverage,-,public.lead_strikethroughs,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.part_conditions,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.part_document_types,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
+coverage,-,public.part_item_documents,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.part_item_notes,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.part_item_state_history,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.part_items,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
@@ -3379,6 +3401,7 @@ residue,-,public.opportunities,rowcount_after_probes,ok,60,-,-,-
 residue,-,public.opportunity_state_history,rowcount_after_probes,ok,102,-,-,-
 residue,-,public.part_conditions,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.part_document_types,rowcount_after_probes,ok,0,-,-,-
+residue,-,public.part_item_documents,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.part_item_notes,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.part_item_state_history,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.part_items,rowcount_after_probes,ok,0,-,-,-
@@ -3390,7 +3413,7 @@ residue,-,public.part_state_transitions,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.part_states,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.part_transport_modes,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.part_types,rowcount_after_probes,ok,0,-,-,-
-residue,-,public.permissions,rowcount_after_probes,ok,17,-,-,-
+residue,-,public.permissions,rowcount_after_probes,ok,18,-,-,-
 residue,-,public.pipeline_stages,rowcount_after_probes,ok,45,-,-,-
 residue,-,public.pipeline_transitions,rowcount_after_probes,ok,117,-,-,-
 residue,-,public.pipelines,rowcount_after_probes,ok,9,-,-,-
@@ -3407,7 +3430,7 @@ residue,-,public.quote_invoices,rowcount_after_probes,ok,9,-,-,-
 residue,-,public.quote_reports,rowcount_after_probes,ok,2,-,-,-
 residue,-,public.quote_revisions,rowcount_after_probes,ok,8,-,-,-
 residue,-,public.quotes,rowcount_after_probes,ok,53,-,-,-
-residue,-,public.role_permissions,rowcount_after_probes,ok,32,-,-,-
+residue,-,public.role_permissions,rowcount_after_probes,ok,34,-,-,-
 residue,-,public.roles,rowcount_after_probes,ok,3,-,-,-
 residue,-,public.sales,rowcount_after_probes,ok,25,-,-,-
 residue,-,public.share_templates,rowcount_after_probes,ok,0,-,-,-
@@ -3447,4 +3470,4 @@ residue,-,public.web_settings,rowcount_after_probes,ok,1,-,-,-
 residue,-,public.web_testimonials,rowcount_after_probes,ok,0,-,-,-
 residue,-,storage.buckets,rowcount_after_probes,ok,8,-,-,-
 residue,-,storage.objects,rowcount_after_probes,ok,0,-,-,-
-residue,-,ALL_RLS_TABLES,rowcount_sum,ok,3390,-,-,comparar contra la corrida anterior; debe ser identico
+residue,-,ALL_RLS_TABLES,rowcount_sum,ok,3393,-,-,comparar contra la corrida anterior; debe ser identico

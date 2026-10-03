@@ -1,6 +1,6 @@
 'use client'
 
-import { useOptimistic, useState, useTransition } from 'react'
+import { useMemo, useOptimistic, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { parseAsString, useQueryState } from 'nuqs'
 import { X } from 'lucide-react'
@@ -12,6 +12,13 @@ import {
   updatePartItemField,
 } from '../../actions/item-edit-actions'
 import { addPartItemNote, deletePartItemNote } from '../../actions/note-actions'
+import {
+  requirementsForNextPhases,
+  summarizeItemDocuments,
+  type DocumentRequirement,
+  type DocumentTypeOption,
+  type PartDocument,
+} from '../../lib/item-documents'
 import type { ItemFieldKey, ItemFieldValue } from '../../lib/item-fields'
 import type {
   ItemActionResult,
@@ -61,8 +68,12 @@ export function ProjectWorkspace({
   states,
   transitions,
   options,
+  documents,
+  documentRequirements,
+  documentTypes,
   canEdit,
   canAdvance,
+  canWriteDocuments,
   timeline,
   returnHref,
 }: {
@@ -71,8 +82,12 @@ export function ProjectWorkspace({
   states: PedidoState[]
   transitions: PartTransition[]
   options: ItemOptions
+  documents: PartDocument[]
+  documentRequirements: DocumentRequirement[]
+  documentTypes: DocumentTypeOption[]
   canEdit: boolean
   canAdvance: boolean
+  canWriteDocuments: boolean
   timeline: ItemTimeline | null
   returnHref: string | null
 }) {
@@ -103,6 +118,35 @@ export function ProjectWorkspace({
     ? optimisticItems.find((i) => i.id === itemParam)
     : undefined
   const stateName = (id: string) => states.find((s) => s.id === id)?.name ?? '—'
+
+  const documentsByItem = useMemo(() => {
+    const map = new Map<string, PartDocument[]>()
+    for (const d of documents) {
+      const list = map.get(d.itemId) ?? []
+      list.push(d)
+      map.set(d.itemId, list)
+    }
+    return map
+  }, [documents])
+  // El indicador de cada repuesto: cuántos requisitos de la próxima fase cumple.
+  const documentSummaries = useMemo(
+    () =>
+      new Map(
+        items.map((item) => [
+          item.id,
+          summarizeItemDocuments(
+            documentsByItem.get(item.id) ?? [],
+            requirementsForNextPhases(
+              item.stateId,
+              states,
+              transitions,
+              documentRequirements,
+            ),
+          ),
+        ]),
+      ),
+    [items, documentsByItem, states, transitions, documentRequirements],
+  )
 
   function saveField(itemId: string, key: string, value: ItemFieldValue) {
     startTransition(async () => {
@@ -236,6 +280,7 @@ export function ProjectWorkspace({
         canEdit={canEdit}
         canAdvance={canAdvance}
         movingIds={movingIds}
+        documentSummaries={documentSummaries}
         onOpenItem={(id) => void setItemParam(id, { history: 'push' })}
         onSaveField={saveField}
         onInvalid={(message) => toast.error(message)}
@@ -244,6 +289,7 @@ export function ProjectWorkspace({
       />
 
       <ItemDrawer
+        projectId={projectId}
         item={openItem ?? null}
         open={itemParam != null}
         onClose={() => void setItemParam(null, { history: 'replace' })}
@@ -253,6 +299,11 @@ export function ProjectWorkspace({
         transitions={transitions}
         canEdit={canEdit}
         canAdvance={canAdvance}
+        documents={openItem ? (documentsByItem.get(openItem.id) ?? []) : []}
+        documentRequirements={documentRequirements}
+        documentTypes={documentTypes}
+        canWriteDocuments={canWriteDocuments}
+        onDocumentsChanged={() => router.refresh()}
         timeline={timeline}
         onSaveField={saveField}
         onInvalid={(message) => toast.error(message)}

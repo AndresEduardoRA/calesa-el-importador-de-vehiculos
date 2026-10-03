@@ -1507,3 +1507,169 @@ export function vehicleStateSort(phaseId: string): number {
     psql(`select sort_order from vehicle_states where id = '${phaseId}'`),
   )
 }
+
+// ── B6: los documentos de un repuesto ────────────────────────────────────────
+
+export interface DocumentosFixture {
+  ownerId: string
+  projectId: string
+  /** El repuesto que se prueba, parado en la fase inicial. */
+  itemId: string
+  /** Otro repuesto del mismo proyecto (para ver que no se mezclan). */
+  itemOtherId: string
+  states: { init: string; dest: string }
+  names: {
+    init: string
+    dest: string
+    docType: string
+    item: string
+    itemOther: string
+  }
+  documentTypeId: string
+}
+
+/**
+ * Dos fases propias (inicial → destino), un tipo de documento, un requisito
+ * bloqueante del destino (**un PDF, mínimo 1**), un proyecto externo y dos
+ * repuestos parados en la fase inicial. Aislado del seed: nada de lo que ya existe
+ * se toca. Empieza por limpiar lo que dejó un run cortado.
+ */
+export function createDocumentosFixture(): DocumentosFixture {
+  psqlCleanupDocumentosRows()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const names = {
+    init: `E2E B6 inicial ${ts}`,
+    dest: `E2E B6 destino ${ts}`,
+    docType: `E2E B6 Factura ${ts}`,
+    item: `E2E B6 repuesto ${ts}`,
+    itemOther: `E2E B6 otro repuesto ${ts}`,
+  }
+  const init = psql(`
+    insert into part_states (name, sort_order, is_initial, color, created_by)
+    values ('${names.init}', 9930, true, '#2563eb', '${ownerId}') returning id`)
+  const dest = psql(`
+    insert into part_states (name, sort_order, color, created_by)
+    values ('${names.dest}', 9931, '#d97706', '${ownerId}') returning id`)
+  psql(`
+    insert into part_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${init}', '${dest}', '${ownerId}')`)
+  const documentTypeId = psql(`
+    insert into part_document_types (name, created_by)
+    values ('${names.docType}', '${ownerId}') returning id`)
+  psql(`
+    insert into part_state_requirements
+      (state_id, kind, document_type_id, is_blocking, min_files, allowed_mime_types, created_by)
+    values ('${dest}', 'document', '${documentTypeId}', true, 1, array['application/pdf'], '${ownerId}')`)
+  const projectId = psql(`
+    insert into part_projects (vehicle_label, client_name, created_by)
+    values ('E2E B6 proyecto ${ts}', 'Cliente E2E B6', '${ownerId}') returning id`)
+  const itemId = psql(`
+    insert into part_items (project_id, description, current_state_id, created_by)
+    values ('${projectId}', '${names.item}', '${init}', '${ownerId}') returning id`)
+  const itemOtherId = psql(`
+    insert into part_items (project_id, description, current_state_id, created_by)
+    values ('${projectId}', '${names.itemOther}', '${init}', '${ownerId}') returning id`)
+  return {
+    ownerId,
+    projectId,
+    itemId,
+    itemOtherId,
+    states: { init, dest },
+    names,
+    documentTypeId,
+  }
+}
+
+/** Un documento ya cargado (sin objeto en Storage: sólo la fila), para armar el estado de la hoja. */
+export function seedPartDocument(
+  fixture: DocumentosFixture,
+  itemId: string,
+  status: 'uploaded' | 'approved' | 'rejected',
+  filename = 'sembrado.pdf',
+): string {
+  return psql(`
+    insert into part_item_documents
+      (item_id, document_type_id, status, storage_path, filename, mime_type, size_bytes)
+    values ('${itemId}', '${fixture.documentTypeId}', '${status}',
+            'parts/${fixture.projectId}/${itemId}/sembrado-${Date.now()}-${Math.floor(Math.random() * 1e6)}.pdf',
+            '${filename}', 'application/pdf', 1234)
+    returning id`)
+}
+
+export interface PartDocumentFacts {
+  filename: string | null
+  status: string
+  mimeType: string | null
+  storagePath: string
+  /** El email de quien lo subió / revisó (lo sella la base). */
+  uploadedBy: string | null
+  reviewedBy: string | null
+  deleted: boolean
+  /** Hay un objeto en Storage con ese nombre. */
+  objectExists: boolean
+}
+
+export function partDocumentsOf(itemId: string): PartDocumentFacts[] {
+  const out = psql(`
+    select coalesce(json_agg(json_build_object(
+      'filename', d.filename, 'status', d.status, 'mimeType', d.mime_type,
+      'storagePath', d.storage_path,
+      'uploadedBy', (select email from profiles where id = d.uploaded_by),
+      'reviewedBy', (select email from profiles where id = d.reviewed_by),
+      'deleted', d.deleted_at is not null,
+      'objectExists', exists (select 1 from storage.objects o where o.bucket_id = 'vehicle-files' and o.name = d.storage_path)
+    ) order by d.created_at), '[]'::json)
+    from part_item_documents d where d.item_id = '${itemId}'`)
+  return JSON.parse(out) as PartDocumentFacts[]
+}
+
+/** Los objetos de Storage bajo `parts/{proyecto}/` (para borrarlos por la API, que limpia el archivo). */
+export function partsObjectPaths(projectId: string): string[] {
+  const out = psql(`
+    select coalesce(json_agg(name order by name), '[]'::json)
+      from storage.objects
+     where bucket_id = 'vehicle-files' and name like 'parts/${projectId}/%'`)
+  return JSON.parse(out) as string[]
+}
+
+/** Los proyectos de esta fixture (todos llevan el prefijo), por si un run se cortó. */
+export function documentosProjectIds(): string[] {
+  const out = psql(`
+    select coalesce(json_agg(id), '[]'::json) from part_projects where vehicle_label like 'E2E B6 %'`)
+  return JSON.parse(out) as string[]
+}
+
+/**
+ * En orden de FK: los documentos (RESTRICT sobre el repuesto y el tipo), el
+ * historial y la auditoría del movimiento, los repuestos, el proyecto, las fases
+ * (transiciones y requisitos cascadean) y DESPUÉS el tipo (el requisito lo
+ * referencia con RESTRICT). Los OBJETOS de Storage los
+ * borra el spec por la API (así se va también el archivo del disco): acá sólo, por
+ * si quedó alguno, se saca su fila.
+ */
+function psqlCleanupDocumentosRows(): void {
+  psql(`
+    delete from part_item_documents where item_id in (
+      select i.id from part_items i join part_projects p on p.id = i.project_id
+       where p.vehicle_label like 'E2E B6 %');
+    delete from audit_logs where action = 'part_item_state_changed' and target_id in (
+      select i.id from part_items i join part_projects p on p.id = i.project_id
+       where p.vehicle_label like 'E2E B6 %');
+    delete from part_items where project_id in (select id from part_projects where vehicle_label like 'E2E B6 %');
+    delete from part_projects where vehicle_label like 'E2E B6 %';
+    delete from part_states where name like 'E2E B6 %';
+    delete from part_document_types where name like 'E2E B6 %';
+    begin;
+    select set_config('storage.allow_delete_query', 'true', true);
+    delete from storage.objects where bucket_id = 'vehicle-files' and name like 'parts/%'
+      and not exists (select 1 from part_item_documents d where d.storage_path = storage.objects.name);
+    commit;
+  `)
+}
+
+export function cleanupDocumentosByPrefix(): void {
+  psqlCleanupDocumentosRows()
+}

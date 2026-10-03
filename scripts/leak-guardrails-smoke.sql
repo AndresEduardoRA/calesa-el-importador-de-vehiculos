@@ -2644,3 +2644,248 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F15 · B6: los documentos de un repuesto no se leen sin la clave ni se escriben cruzando prefijos ═══
+-- 20261002290000 (docs/repuestos-y-flujos.md §6.4, B6): los archivos de un repuesto viven en
+-- `vehicle-files` bajo `parts/`. El riesgo es doble: que la lectura de la tabla se abra más allá
+-- de parts.project.read (un DUI es evidencia), y que las políticas por prefijo dejen cruzar una
+-- clave a la zona de la otra (logistics.document.write escribiendo en parts/, o al revés).
+--   1. anon sin privilegios sobre la tabla ni EXECUTE sobre `delete_part_item_document`;
+--   2. un asesor SIN parts.project.read no lee ningún documento (ni vivo ni por id);
+--   3. con SÓLO parts.project.read lee el vivo y no el borrado suave, y no inserta, no
+--      modifica y no borra (42501 / 0 filas);
+--   4. con SÓLO logistics.document.write no se sube a `parts/` (storage) y sí a su zona;
+--   5. con SÓLO parts.document.write no se sube fuera de `parts/` y sí adentro;
+--   6. control positivo: con parts.document.write inserta un documento.
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_diego  constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_ps     uuid;
+  v_proj   uuid;
+  v_item   uuid;
+  v_type   uuid;
+  v_live   uuid;
+  v_gone   uuid;
+  v_r_read uuid;
+  v_r_log  uuid;
+  v_r_docs uuid;
+  v_n      integer;
+  v_ok     boolean;
+  v_state  text;
+begin
+  reset role;
+
+  -- 1. anon.
+  if has_table_privilege('anon', 'public.part_item_documents', 'select')
+     or has_any_column_privilege('anon', 'public.part_item_documents', 'select')
+     or has_any_column_privilege('anon', 'public.part_item_documents', 'insert')
+     or has_any_column_privilege('anon', 'public.part_item_documents', 'update')
+     or has_table_privilege('anon', 'public.part_item_documents', 'delete') then
+    raise notice 'LEAK|FAIL|F15|anon tiene algún privilegio sobre part_item_documents';
+  else
+    raise notice 'LEAK|PASS|F15|anon no tiene ningún privilegio sobre part_item_documents';
+  end if;
+  if has_function_privilege('anon', 'public.delete_part_item_document(uuid)', 'EXECUTE') then
+    raise notice 'LEAK|FAIL|F15|anon puede ejecutar delete_part_item_document';
+  else
+    raise notice 'LEAK|PASS|F15|anon no tiene EXECUTE sobre delete_part_item_document';
+  end if;
+
+  -- Las secciones anteriores le dieron a Diego roles aditivos de prueba: se los quita para
+  -- medir el caso «sin ninguna clave» de verdad (todo vive en una sola transacción).
+  delete from public.user_roles
+   where user_id = v_diego
+     and role_id in (select id from public.roles where key like 'leak_probe_%');
+
+  -- Fixture como postgres: un repuesto con un documento vivo y uno borrado suave.
+  insert into public.part_states (name, created_by, sort_order, is_initial)
+  values ('LEAK-PROBE F15', v_owner, 9890, true) returning id into v_ps;
+  insert into public.part_projects (vehicle_label, client_name, created_by)
+  values ('LEAK-PROBE F15', 'x', v_owner) returning id into v_proj;
+  insert into public.part_items (project_id, description, current_state_id, created_by)
+  values (v_proj, 'LEAK-PROBE F15', v_ps, v_owner) returning id into v_item;
+  insert into public.part_document_types (name, created_by) values ('LEAK-PROBE F15', v_owner) returning id into v_type;
+  insert into public.part_item_documents (item_id, document_type_id, status, storage_path, filename)
+  values (v_item, v_type, 'approved', format('parts/%s/%s/vivo.pdf', v_proj, v_item), 'vivo.pdf') returning id into v_live;
+  insert into public.part_item_documents (item_id, document_type_id, status, storage_path, filename, deleted_at)
+  values (v_item, v_type, 'approved', format('parts/%s/%s/borrado.pdf', v_proj, v_item), 'borrado.pdf', now()) returning id into v_gone;
+
+  insert into public.roles (key, name, is_system, sort_order) values ('leak_probe_f15_read', 'LEAK-PROBE F15 leer', false, 992) returning id into v_r_read;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_read, 'parts.project.read');
+  insert into public.roles (key, name, is_system, sort_order) values ('leak_probe_f15_log', 'LEAK-PROBE F15 logística', false, 993) returning id into v_r_log;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_log, 'logistics.document.write');
+  insert into public.roles (key, name, is_system, sort_order) values ('leak_probe_f15_docs', 'LEAK-PROBE F15 documentos', false, 994) returning id into v_r_docs;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_docs, 'parts.document.write');
+
+  -- 2. Diego, SIN ninguna clave.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_item_documents where item_id = v_item or id in (v_live, v_gone);
+  reset role;
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F15|un asesor sin parts.project.read no lee ningún documento de repuestos';
+  else
+    raise notice 'LEAK|FAIL|F15|un asesor sin parts.project.read leyó % documento(s) de repuestos', v_n;
+  end if;
+
+  -- 3. Diego, con SÓLO parts.project.read.
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_r_read, false);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_item_documents where id = v_live;
+  reset role;
+  if v_n = 1 then
+    raise notice 'LEAK|PASS|F15|control positivo: con parts.project.read lee el documento vivo';
+  else
+    raise notice 'LEAK|FAIL|F15|control positivo roto: leyó % fila(s) del documento vivo, se esperaba 1', v_n;
+  end if;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_item_documents where id = v_gone;
+  reset role;
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F15|un documento borrado suave no se lee, ni con parts.project.read';
+  else
+    raise notice 'LEAK|FAIL|F15|con parts.project.read leyó un documento borrado suave';
+  end if;
+
+  v_ok := false;
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+    execute 'set local role authenticated';
+    insert into public.part_item_documents (item_id, document_type_id, status, storage_path)
+    values (v_item, v_type, 'uploaded', format('parts/%s/%s/hack.pdf', v_proj, v_item));
+    v_ok := true;
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  if v_ok then
+    raise notice 'LEAK|FAIL|F15|con sólo parts.project.read insertó un documento';
+  else
+    raise notice 'LEAK|PASS|F15|con sólo parts.project.read no inserta documentos (%)', v_state;
+  end if;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  with u as (update public.part_item_documents set status = 'rejected' where id = v_live returning 1)
+  select count(*) into v_n from u;
+  reset role;
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F15|con sólo parts.project.read no modifica documentos';
+  else
+    raise notice 'LEAK|FAIL|F15|con sólo parts.project.read modificó % documento(s)', v_n;
+  end if;
+
+  v_ok := false;
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+    execute 'set local role authenticated';
+    perform public.delete_part_item_document(v_live);
+    v_ok := true;
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  if v_ok then
+    raise notice 'LEAK|FAIL|F15|con sólo parts.project.read borró un documento';
+  else
+    raise notice 'LEAK|PASS|F15|con sólo parts.project.read no borra documentos (%)', v_state;
+  end if;
+
+  -- 4. Diego, con SÓLO logistics.document.write: su zona sí, parts/ no.
+  delete from public.user_roles where user_id = v_diego and role_id = v_r_read;
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_r_log, false);
+
+  v_ok := false;
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+    execute 'set local role authenticated';
+    insert into storage.objects (bucket_id, name, owner_id) values ('vehicle-files', 'parts/leak-f15/hack.pdf', 'leak');
+    v_ok := true;
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  if v_ok then
+    raise notice 'LEAK|FAIL|F15|con sólo logistics.document.write se subió un objeto a parts/';
+  else
+    raise notice 'LEAK|PASS|F15|con sólo logistics.document.write no se sube a parts/ (%)', v_state;
+  end if;
+
+  v_ok := false;
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+    execute 'set local role authenticated';
+    insert into storage.objects (bucket_id, name, owner_id) values ('vehicle-files', 'leak-f15-veh/doc.pdf', 'leak');
+    v_ok := true;
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  if v_ok then
+    raise notice 'LEAK|PASS|F15|control positivo: con logistics.document.write se sube fuera de parts/';
+  else
+    raise notice 'LEAK|FAIL|F15|control positivo roto: logistics.document.write no pudo subir fuera de parts/ (%)', v_state;
+  end if;
+
+  -- 5. Diego, con SÓLO parts.document.write: parts/ sí, el resto no.
+  delete from public.user_roles where user_id = v_diego and role_id = v_r_log;
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_r_docs, false);
+
+  v_ok := false;
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+    execute 'set local role authenticated';
+    insert into storage.objects (bucket_id, name, owner_id) values ('vehicle-files', 'leak-f15-veh/doc2.pdf', 'leak');
+    v_ok := true;
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  if v_ok then
+    raise notice 'LEAK|FAIL|F15|con sólo parts.document.write se subió un objeto fuera de parts/';
+  else
+    raise notice 'LEAK|PASS|F15|con sólo parts.document.write no se sube fuera de parts/ (%)', v_state;
+  end if;
+
+  v_ok := false;
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+    execute 'set local role authenticated';
+    insert into storage.objects (bucket_id, name, owner_id) values ('vehicle-files', 'parts/leak-f15/ok.pdf', 'leak');
+    v_ok := true;
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  if v_ok then
+    raise notice 'LEAK|PASS|F15|control positivo: con parts.document.write se sube a parts/';
+  else
+    raise notice 'LEAK|FAIL|F15|control positivo roto: parts.document.write no pudo subir a parts/ (%)', v_state;
+  end if;
+
+  -- 6. Control positivo de la tabla: con parts.document.write inserta un documento (y la base
+  -- le pone quién lo subió).
+  v_ok := false;
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+    execute 'set local role authenticated';
+    insert into public.part_item_documents (item_id, document_type_id, status, storage_path)
+    values (v_item, v_type, 'uploaded', format('parts/%s/%s/ok.pdf', v_proj, v_item));
+    v_ok := true;
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  if v_ok and exists (select 1 from public.part_item_documents where storage_path = format('parts/%s/%s/ok.pdf', v_proj, v_item) and uploaded_by = v_diego) then
+    raise notice 'LEAK|PASS|F15|control positivo: con parts.document.write inserta un documento y queda como quien lo subió';
+  else
+    raise notice 'LEAK|FAIL|F15|control positivo roto: parts.document.write no pudo insertar un documento (%)', v_state;
+  end if;
+end;
+$$;
+
+reset role;

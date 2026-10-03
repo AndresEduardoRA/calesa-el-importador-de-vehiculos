@@ -7,9 +7,9 @@ cada vehículo (hoy un Excel). Diseño completo en
 [`docs/repuestos-y-flujos.md`](../../../docs/repuestos-y-flujos.md); este
 README describe **lo que existe** y se va completando paso a paso (§12, bloque B).
 
-**Estado: B1 + B2 + B3 + B4 + B5 completos** (B4a: la hoja de pedidos y el alta de proyecto;
+**Estado: B1 + B2 + B3 + B4 + B5 + B6 completos** (B4a: la hoja de pedidos y el alta de proyecto;
 B4b: el detalle de un proyecto con su hoja editable, el drawer y la línea de tiempo;
-B5: la llegada del vehículo).
+B5: la llegada del vehículo; B6: los documentos de un repuesto).
 Existen la sección (`(repuestos)`, con layout, sidebar y nav móvil), los **cinco
 catálogos propios** y su pantalla (`/repuestos/catalogos`), las claves de permiso
 (`parts.project.read`, `parts.project.write`, `parts.item.advance`,
@@ -21,7 +21,8 @@ de fase de un ítem** (`change_part_item_state(s)`, ver «Mover un repuesto de
 fase»), **`/repuestos`: la hoja de pedidos** con sus filtros, el movimiento por
 lote y el **alta de proyecto** (ver «Pedidos») y, desde B4b, **`/repuestos/proyectos/[id]`**
 (ver «Detalle de un proyecto») y, desde B5, **la llegada del vehículo** (ver «La llegada del
-vehículo (B5)»). **Todavía no hay** los documentos de los repuestos (B6), las compras y los pagos (B7), contenedores y
+vehículo (B5)») y, desde B6, **los documentos de un repuesto** (ver «Documentos de un repuesto
+(B6)»). **Todavía no hay** las compras y los pagos (B7), contenedores y
 stock (B8) ni el cotizador (B9, B10): las secciones llegan con sus pasos, sin
 marcadores vacíos.
 
@@ -32,13 +33,14 @@ A diferencia de `(logistica)` (que exige admin/owner), **la sección entra por
 asesor que tenga esa clave entra; owner y admin entran porque la migración
 `20261002130000` se la concede (por `roles.key`), no por serlo.
 
-| Clave                 | Qué hace hoy                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `parts.project.read`  | Entrar a la sección (`notFound()` en el layout si falta), mostrar el ítem «Repuestos» de la nav principal y leer los catálogos y, desde B3a, los proyectos, ítems, historial y notas (**incluido el celular del cliente**).                                                                                                                                                                                                                                                   |
-| `parts.project.write` | Crear y editar proyectos, repuestos y notas (RLS), borrar un proyecto sin repuestos (`delete_part_project`) y un repuesto sin historial (`delete_part_item`). **B4a:** el botón «Nuevo proyecto» de `/repuestos`. **B4b:** todo lo editable del detalle de un proyecto —las celdas, la fila de agregar, las notas, cerrar y reabrir, «Actualizar datos del vehículo»—; sin la clave, todo es de sólo lectura.                                                                 |
-| `parts.item.advance`  | Mover un repuesto de fase, solo o por lote (`change_part_item_state(s)`, 42501 sin la clave). Es la única puerta: nadie mueve por la API de otra forma. Si la fase destino restringe roles, hace falta además uno de ellos, **sin exención por dueño ni admin**. **B4a:** la selección y la barra de «Mover» de la hoja (sin la clave no hay checkboxes). **B4b:** la fase de la hoja del proyecto y el formulario de mover del drawer (sin la clave, la fase es sólo texto). |
-| `parts.catalog.write` | Crear, renombrar, ordenar, desactivar y borrar valores de los catálogos. Sin ella, `/repuestos/catalogos` es de solo lectura.                                                                                                                                                                                                                                                                                                                                                 |
-| `flows.parts.write`   | Configurar el flujo de repuestos (módulo «Flujos» de la matriz): entrar y editar la pestaña Repuestos de `/configuracion/flujos`, y ver su enlace en la sidebar.                                                                                                                                                                                                                                                                                                              |
+| Clave                  | Qué hace hoy                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `parts.project.read`   | Entrar a la sección (`notFound()` en el layout si falta), mostrar el ítem «Repuestos» de la nav principal y leer los catálogos y, desde B3a, los proyectos, ítems, historial y notas (**incluido el celular del cliente**).                                                                                                                                                                                                                                                   |
+| `parts.project.write`  | Crear y editar proyectos, repuestos y notas (RLS), borrar un proyecto sin repuestos (`delete_part_project`) y un repuesto sin historial (`delete_part_item`). **B4a:** el botón «Nuevo proyecto» de `/repuestos`. **B4b:** todo lo editable del detalle de un proyecto —las celdas, la fila de agregar, las notas, cerrar y reabrir, «Actualizar datos del vehículo»—; sin la clave, todo es de sólo lectura.                                                                 |
+| `parts.item.advance`   | Mover un repuesto de fase, solo o por lote (`change_part_item_state(s)`, 42501 sin la clave). Es la única puerta: nadie mueve por la API de otra forma. Si la fase destino restringe roles, hace falta además uno de ellos, **sin exención por dueño ni admin**. **B4a:** la selección y la barra de «Mover» de la hoja (sin la clave no hay checkboxes). **B4b:** la fase de la hoja del proyecto y el formulario de mover del drawer (sin la clave, la fase es sólo texto). |
+| `parts.document.write` | **B6:** subir, aprobar, rechazar y borrar los archivos de un repuesto (RLS de `part_item_documents` y la RPC `delete_part_item_document`) **y** escribir en `parts/` del bucket `vehicle-files` (políticas de `storage.objects` por prefijo). No toca nada fuera de `parts/`, y `logistics.document.write` no toca nada dentro. Sin ella los documentos se ven y no se tocan.                                                                                                 |
+| `parts.catalog.write`  | Crear, renombrar, ordenar, desactivar y borrar valores de los catálogos. Sin ella, `/repuestos/catalogos` es de solo lectura.                                                                                                                                                                                                                                                                                                                                                 |
+| `flows.parts.write`    | Configurar el flujo de repuestos (módulo «Flujos» de la matriz): entrar y editar la pestaña Repuestos de `/configuracion/flujos`, y ver su enlace en la sidebar.                                                                                                                                                                                                                                                                                                              |
 
 Sin `parts.project.read`: `notFound()` en **todas** las rutas del group (el
 layout lo hace una vez) y el ítem de la nav principal no aparece (`NAV` lo
@@ -65,7 +67,9 @@ repuestos/
 │   ├── pedidos-filter-options.ts   # fases, empresas por propósito (parts_contact_options) y vías
 │   ├── project-detail.ts           # getProjectDetail: proyecto, vehículo, lead visible, repuestos crudos, fases y opciones (B4b)
 │   ├── item-timeline.ts            # getItemTimeline: transiciones + notas + alta de un repuesto, con autores (B4b)
-│   └── vehicle-arrival.ts          # getVehicleArrivals: part_projects_vehicle_status acotada a los ids de la página (B5)
+│   ├── vehicle-arrival.ts          # getVehicleArrivals: part_projects_vehicle_status acotada a los ids de la página (B5)
+│   ├── item-documents.ts           # getProjectDocuments (acotada por el PROYECTO, no por ids), getDocumentRequirements/Types y la URL firmada por id (B6)
+│   └── item-documents.client.ts    # desde el navegador: subir (rollback + refcount), revisar, borrar suave, pedir la URL (B6)
 ├── lib/
 │   ├── pedidos-filters.ts          # params de la URL, esquema del panel y condiciones de la query (puro)
 │   ├── pedidos-columns.ts          # PEDIDOS_COLUMNS: las columnas del Excel, en su orden real; `field` apunta al campo editable
@@ -78,6 +82,9 @@ repuestos/
 │   ├── vehicle-display.ts          # vivo vs. foto vs. externo (puro)
 │   ├── vehicle-arrival.ts          # la fila de part_projects_vehicle_status → VehicleArrival, y cómo se dice (puro, B5)
 │   ├── part-vehicle-arrival.sql-parity.test.ts  # B5: marca, regla de la fecha, requisito y política de transporte, por sonda
+│   ├── item-documents.ts           # B6: la regla de documentos (espejo de la base), «PDF · 2 a 4», validar un archivo, el nombre del objeto (puro)
+│   ├── part-item-documents.sql-parity.test.ts  # B6: la paridad con vehículos, la tabla, el refcount y la clave, por sonda
+│   ├── part-storage.sql-parity.test.ts         # B6: la matriz de storage por prefijo, por sonda
 │   ├── batch-move.ts               # el resultado del lote ítem por ítem y el PT409 (puro)
 │   ├── sheet-keys.ts               # teclado de la hoja de pedidos (puro)
 │   ├── parts-catalogs.ts           # PARTS_CATALOGS: clave, tabla, título y descripción de cada catálogo
@@ -96,11 +103,14 @@ repuestos/
                                     # (TextFieldCell · NumberFieldCell · SelectFieldCell) · StateCell · AddItemRow;
                                     # ItemDrawer → ItemMoveForm · ItemFieldsPanel · AddNoteForm · ItemTimelineList;
                                     # B5: VehicleArrivalCard (la tarjeta «Llegada del vehículo», con la fecha manual de un externo)
+    └── proyecto/documentos/        # B6: ItemDocumentsPanel (dueño del estado de la subida) → DocumentRequirementRow ·
+                                    # DocumentFileRow · DocumentUploadForm; DocumentIndicator (el clip de la hoja)
 ```
 
 Rutas (en `src/app/(repuestos)/`): `layout.tsx` (el gate), `repuestos/page.tsx`
 (la hoja de pedidos), `repuestos/proyectos/[id]/page.tsx` (el detalle de un proyecto,
-B4b) y `repuestos/catalogos/page.tsx`.
+B4b) y `repuestos/catalogos/page.tsx`. Y, fuera del group, `api/repuestos/documento-url`
+(B6: la URL firmada de un documento, por id).
 
 ## Flujo de datos
 
@@ -304,10 +314,9 @@ verbo `part_item_state_changed` va en `20261002200000`):
   «Conflictos de edición concurrente».
 - **Requisitos**: un requisito de **dato** bloquea hasta que `_part_item_field_is_set`
   lo ve cargado (no nulo; un texto en blanco no cuenta; un precio en 0 sí). Un
-  requisito de **documento** **no se cumple nunca todavía**: `part_item_documents`
-  nace en B6, y el mensaje lo dice con la cuenta —`Faltan documentos obligatorios
-para "X": Factura (0 de 1)`—. **B6 reemplaza esa rama** por la cuenta real de
-  archivos aprobados, vivos y de formato admitido.
+  requisito de **documento** se cumple con la cuenta de archivos aprobados, vivos y de
+  formato admitido entre `min_files` y `max_files` (desde B6; antes de B6 esta rama
+  «no se cumplía nunca» y decía `Factura (0 de 1)`). Ver «Documentos de un repuesto (B6)».
 - **La papelera no interviene**: ninguna de las tres funciones lee vehículos, así
   que un vehículo en la papelera no esconde el proyecto ni impide mover sus ítems
   (lo mide la sonda con las RPC reales de la papelera).
@@ -443,8 +452,9 @@ fase que sí tiene es peor que no mostrar el número.
 
 El vehículo-proyecto: su cabecera, su estado, **la hoja de sus repuestos editable como el
 Excel** y el drawer de cada repuesto. Sin marcadores vacíos: las secciones de cotizaciones,
-compras y pagos (B7, B10) y documentos (B6) llegan en sus pasos. La llegada del vehículo (B5)
-es la tarjeta de abajo de la cabecera.
+compras y pagos (B7, B10) llegan en sus pasos. La llegada del vehículo (B5) es la tarjeta de
+abajo de la cabecera, y los documentos (B6) van en el drawer de cada repuesto, con un indicador
+en la hoja.
 
 - **Cabecera** (`ProjectHeader`, Server Component). El **vehículo vinculado** con sus datos
   de hoy mientras se pueda leer (por la RLS de quien mira, y sin los de la papelera) y un
@@ -584,10 +594,82 @@ anterior en la misma transacción y se audita). De ahí sale la llegada de cada 
   caso, el requisito, la política de transporte), `configuracion/lib/vehicle-state-arrival.test.ts`
   (el resto de `update_vehicle_state` no cambió) y `e2e/repuestos-llegada.spec.ts`.
 
+## Documentos de un repuesto (B6)
+
+Un repuesto puede tener archivos (un DUI, una factura, fotos de la pieza) y una fase puede
+pedirlos como requisito bloqueante. Hasta B5 el requisito de documento de repuestos «no se
+cumplía nunca» (no había dónde contar archivos); desde B6 se cuenta de verdad, **con las mismas
+reglas que `change_vehicle_state`** (A5b).
+
+- **La tabla `part_item_documents`**: mismo formato que `vehicle_documents` (estado
+  `pending`/`uploaded`/`approved`/`rejected`, borrado suave, revisión), con `part_document_types`
+  como catálogo. Sin `url`, `issued_at`, `received_at` ni `is_client_visible` (son de la
+  logística aduanera y del portal del cliente). **Lee** `parts.project.read` (las borradas no se
+  leen); **escribe** `parts.document.write`. El cliente sólo inserta lo del archivo y sólo
+  modifica estado y notas (GRANT por columna): `uploaded_by`, `reviewed_by`/`reviewed_at` los
+  sella un trigger con `auth.uid()`, y el borrado suave es la RPC `delete_part_item_document`.
+  Sin `DELETE` directo.
+- **El objeto vive en el bucket `vehicle-files`, bajo `parts/{proyecto}/{ítem}/{uuid}-{archivo}`.**
+  No hay un bucket propio (sería una fila de datos en `storage.buckets`). Un `CHECK` exige el
+  prefijo y que el tercer segmento sea el id del propio ítem. El nombre original se guarda en
+  `filename`; el del objeto se limpia (`safeObjectName`) y lleva un uuid, así dos subidas del mismo
+  archivo no comparten objeto.
+- **Las políticas de `storage.objects` son por prefijo.** Tres nuevas (`vehicle_files_*_parts`:
+  subir, modificar y borrar `parts/…` con `parts.document.write`) y las tres de logística —que ya
+  existían— **acotadas a «no `parts/`»** con `ALTER POLICY` (no hay un instante sin política). La
+  lectura sigue abierta por bucket. Resultado, medido por la sonda `part-storage-probe.ts` con
+  cada actor y cada operación: con sólo `logistics.document.write` no se sube, no se modifica ni se
+  borra en `parts/` (ni se mueve un objeto hacia o desde ahí); con sólo `parts.document.write` no
+  se toca nada fuera; y **todo lo que logística podía hacer fuera de `parts/` se sigue pudiendo**
+  (105 celdas idénticas antes y después). El encabezado de la migración trae la consulta de solo
+  lectura que tiene que dar 0 en producción antes de desplegar (objetos de `vehicle-files` cuyo
+  nombre empieza con `parts/`).
+- **El evaluador** (`change_part_item_state`, y por lo tanto el lote): un requisito de documento
+  se cumple si los archivos **aprobados, vivos, del tipo pedido y de un formato admitido** están
+  entre `min_files` y `max_files`. Subido-sin-aprobar no cuenta; pasarse del tope tampoco; un
+  `mime_type` nulo cuenta para cualquier lista. El bloque es el de vehículos con los nombres
+  cambiados (un test de texto lo exige) y los mismos 21 casos dan **el mismo código y el mismo
+  mensaje, byte a byte,** en los dos flujos (sonda). Los mensajes: `Faltan documentos obligatorios
+para "X": Factura (1 de 2), Fotos (sólo application/pdf), DUI (hay 3, máx. 2)`.
+- **`storage_object_refcount`** suma `part_item_documents.storage_path` a la rama de
+  `vehicle-files` (cuenta también las filas borradas suave: conservador a propósito), y la
+  columna está en `STORAGE_REFERENCE_COLUMNS` como `en-el-mapa`.
+- **La subida y las cuatro capas contra huérfanos** (`queries/item-documents.client.ts`):
+  (1) _commit diferido_: los `File` viven en el estado de `ItemDocumentsPanel` y se suben al
+  apretar «Subir»; cancelar no deja nada. (2) _Rollback_: si la fila falla tras subir, se borra el
+  objeto. (3) _Refcount_: antes de ese borrado se pregunta a la base (`storage_object_refcount`);
+  si cuenta una referencia —la fila sí se escribió y se perdió la respuesta— o no se pudo contar,
+  **el objeto se queda**. (4) _Cascada_: no existe, porque un repuesto con documentos no se puede
+  borrar (FK `RESTRICT`; `delete_part_item` traduce el 23503) y borrar un documento es suave y no
+  toca Storage —la fila y el objeto quedan: un archivo aprobado que habilitó una fase es
+  evidencia—. **No se comprimen documentos**, sólo fotos.
+- **Ver un archivo** pide una URL firmada **por id de documento** a `/api/repuestos/documento-url`
+  (el patrón de `/api/logistica/file-url`): la política de lectura del bucket no discrimina por
+  repuesto, así que el recorte lo hace la RLS de la fila y la ruta del objeto nunca llega al HTML.
+- **En el drawer** (`ItemDocumentsPanel`, entre la fase y los campos): los requisitos de
+  documento de **cada fase a la que el repuesto puede ir** (`requirementsForNextPhases`), cada
+  uno con lo que pide —**«PDF · 2 a 4»**, «Imágenes · 1 o más»— y cuánto hay aprobado («1 de 2
+  aprobados · 1 por revisar»); los archivos de cada tipo con su estado; y «Otros documentos» para
+  los de un tipo que ninguna fase pide. El **tipo se fija antes de elegir el archivo** (desde su
+  requisito, o eligiéndolo primero): elegir el archivo y para qué sirve en el mismo gesto es cómo
+  un título de propiedad termina clasificado como factura. Los archivos elegidos se validan antes
+  de subir (formato del bucket, 20 MB, el formato que pide el requisito) y la pantalla avisa si se
+  pasarían del tope. Sin `parts.document.write` se ve todo y no se toca nada.
+- **En la hoja** (`DocumentIndicator`): un clip junto al botón de abrir con cuántos requisitos
+  bloqueantes de la próxima fase ya se cumplen («1/2»; verde si están todos, cobre si falta
+  alguno, sin número si la próxima fase no pide archivos). No es una columna: `PEDIDOS_COLUMNS`
+  sigue siendo la lista del Excel.
+- **El espejo TS** (`lib/item-documents.ts`) no decide nada —la base manda—, pero dibuja lo que
+  la base va a exigir; por eso `part-item-documents.sql-parity.test.ts` le pasa **los mismos
+  casos que la sonda** y exige el mismo veredicto.
+
 ## Dependencias
 
 - **De otras features**: `auth` (`requireProfile`, `getEffectivePermissions`,
-  `ProfileProvider`), `configuracion` solo por enlace (`/configuracion/flujos`), y —el
+  `ProfileProvider`), `configuracion` por enlace (`/configuracion/flujos`) y, desde B6, por
+  **una utilidad de `lib/` sin estado**: `configuracion/lib/document-mime-groups` (los grupos «PDF» /
+  «Imágenes» y el `accept` de un selector de archivos, fijados contra el bucket; la misma que usan
+  `vehiculos` y `logistica`), y —el
   alta de proyecto, **composición de UI**, no una dependencia de datos— `leads`
   (`components/lead-combobox`, que llama a `searchLeads`) y `vehiculos`
   (`components/subs/vehicle-combobox`, que llama a `searchVehicles`). Ninguna
@@ -647,6 +729,10 @@ anterior en la misma transacción y se audita). De ahí sale la llegada de cada 
   enfoca), `lib/project-status.test.ts` (el estado derivado), `lib/item-timeline.test.ts`,
   `components/proyecto/text-field-cell.test.tsx` y `state-cell.test.tsx` (se guarda una sola
   vez, Esc descarta, lo inválido avisa) y las props nuevas de `ui/x-cell.test.tsx`.
+- B6 (ver «Documentos de un repuesto»): `lib/part-item-documents.sql-parity.test.ts` y
+  `lib/part-storage.sql-parity.test.ts` (sondas `part-item-documents-probe.ts` y
+  `part-storage-probe.ts`), `lib/item-documents.test.ts`, `queries/item-documents.client.test.ts` y
+  `components/proyecto/documentos/item-documents-panel.test.tsx`; E2E `e2e/repuestos-documentos.spec.ts`.
 - E2E (`e2e/repuestos-seccion.spec.ts`): owner, asesor sin la clave y asesor con
   un rol aditivo que solo tiene `parts.project.read`; el cajón móvil a 390 px.
 - E2E (`e2e/repuestos-movimiento.spec.ts`, B3b): **dos conexiones reales** — dos
@@ -699,8 +785,8 @@ anterior en la misma transacción y se audita). De ahí sale la llegada de cada 
   es un selector, su `source`) y su lectura en `queries/project-detail.ts` (`readOptions` si
   trae opciones nuevas); si va en la hoja, una fila en `PEDIDOS_COLUMNS` con su `field`; si
   no, entra sola al drawer (`ITEM_FIELD_GROUPS` tiene que listarlo: el test avisa).
-- **Una sección nueva del detalle de un proyecto** (documentos B6, compras y pagos B7,
-  cotizaciones B10; la llegada del vehículo, B5, ya es la primera): un componente en `components/proyecto/` compuesto en
+- **Una sección nueva del detalle de un proyecto** (compras y pagos B7,
+  cotizaciones B10; la llegada del vehículo, B5, y los documentos, B6, ya están): un componente en `components/proyecto/` compuesto en
   `proyectos/[id]/page.tsx`, con su gate por clave; no se agregan marcadores hasta que existan.
 - **Más rutas de la sección** (B3 en adelante): una página en
   `src/app/(repuestos)/` hereda el gate del layout; el ítem de nav va en

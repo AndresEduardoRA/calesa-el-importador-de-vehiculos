@@ -218,6 +218,13 @@ export const MANIFEST_FUNCTIONS = [
   // docs/repuestos-y-flujos.md §8, §12. La regla de la llegada del vehículo
   // (SECURITY INVOKER; la llama también el evaluador de datos de B3b).
   'part_projects_vehicle_status',
+
+  // repuestos/lib/part-item-documents.sql-parity.test.ts: B6 de
+  // docs/repuestos-y-flujos.md §6.4, §12. La única puerta del borrado suave de un
+  // documento de repuesto y el trigger que sella quién lo subió y lo revisó.
+  // change_part_item_state, storage_object_refcount y las demás ya están arriba.
+  'delete_part_item_document',
+  'stamp_part_item_document',
 ] as const
 
 /**
@@ -338,6 +345,12 @@ export const MANIFEST_POLICIES = [
   // ADITIVA con la que quien tiene parts.project.read lee la fila de transporte
   // de un vehículo que un proyecto vincula (la llegada estimada).
   'vehicle_transport: leer desde repuestos',
+
+  // repuestos/lib/part-item-documents.sql-parity.test.ts (B6, §6.4, §6.7): leer
+  // con parts.project.read, escribir con parts.document.write; sin DELETE.
+  'part_item_documents: leer',
+  'part_item_documents: insertar',
+  'part_item_documents: editar',
 ] as const
 
 /**
@@ -367,6 +380,9 @@ export const MANIFEST_TABLE_POLICIES = [
   'part_items',
   'part_item_state_history',
   'part_item_notes',
+  // B6 (repuestos/lib/part-item-documents.sql-parity.test.ts): sin política de
+  // DELETE — borrar un documento es la RPC suave — y las tres de siempre.
+  'part_item_documents',
 ] as const
 
 /**
@@ -641,6 +657,9 @@ export const MANIFEST_COLUMN_UPDATE_GRANTS = [
   // project_id NO están en la lista — mover de fase es sólo de la RPC de B3b,
   // que es lo que hace que parts.item.advance gobierne algo.
   'part_items',
+  // B6: el cliente no escribe uploaded_by, reviewed_*, deleted_* ni el id; sólo
+  // estado y notas (más el alta de los campos del archivo).
+  'part_item_documents',
 ] as const
 
 /** Triggers de `public`, por nombre. */
@@ -683,6 +702,9 @@ export const MANIFEST_TRIGGERS = [
   // repuestos/lib/part-item-crud.sql-parity.test.ts (B4b): una nota la modifica
   // o la borra sólo quien la escribió.
   'trg_part_item_notes_author',
+  // repuestos/lib/part-item-documents.sql-parity.test.ts (B6): quién subió y quién
+  // revisó lo pone la base, no el cliente.
+  'trg_part_item_documents_stamp',
 ] as const
 
 /**
@@ -735,6 +757,12 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'part_state_requirements_max_files_check',
   'part_state_requirements_allowed_mime_types_check',
   'part_state_transitions_no_self_loop',
+  // repuestos/lib/part-item-documents.sql-parity.test.ts (B6): la ruta de un
+  // documento está bajo parts/ y en la carpeta de su propio ítem; un archivo
+  // aprobado/subido tiene archivo; los estados son los de vehicle_documents.
+  'part_item_documents_storage_path_chk',
+  'part_item_documents_file_chk',
+  'part_item_documents_status_chk',
 ] as const
 
 /**
@@ -823,6 +851,11 @@ export const STORAGE_REFERENCE_COLUMNS: Record<string, StorageColumnDecision> =
       bucket: 'catalog-files',
     },
     'vehicle_documents.storage_path': {
+      kind: 'en-el-mapa',
+      bucket: 'vehicle-files',
+    },
+    // B6: los archivos de un repuesto viven en vehicle-files bajo parts/.
+    'part_item_documents.storage_path': {
       kind: 'en-el-mapa',
       bucket: 'vehicle-files',
     },

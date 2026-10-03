@@ -44,6 +44,7 @@ ALTER TABLE public.opportunities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.opportunity_state_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_conditions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_document_types ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_item_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_item_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_item_state_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_items ENABLE ROW LEVEL SECURITY;
@@ -994,6 +995,28 @@ CREATE POLICY "part_document_types: leer"
   FOR SELECT
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_item_documents: editar"
+  ON public.part_item_documents
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('parts.document.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('parts.document.write'::text) AS has_permission));
+
+CREATE POLICY "part_item_documents: insertar"
+  ON public.part_item_documents
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('parts.document.write'::text) AS has_permission));
+
+CREATE POLICY "part_item_documents: leer"
+  ON public.part_item_documents
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((deleted_at IS NULL) AND ( SELECT has_permission('parts.project.read'::text) AS has_permission)));
 
 CREATE POLICY "part_item_notes: editar"
   ON public.part_item_notes
@@ -2614,14 +2637,28 @@ CREATE POLICY vehicle_files_delete_logistics
   AS PERMISSIVE
   FOR DELETE
   TO authenticated
-  USING (((bucket_id = 'vehicle-files'::text) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
+  USING (((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
+
+CREATE POLICY vehicle_files_delete_parts
+  ON storage.objects
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'parts/'::text) AND ( SELECT has_permission('parts.document.write'::text) AS has_permission)));
 
 CREATE POLICY vehicle_files_insert_logistics
   ON storage.objects
   AS PERMISSIVE
   FOR INSERT
   TO authenticated
-  WITH CHECK (((bucket_id = 'vehicle-files'::text) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
+  WITH CHECK (((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
+
+CREATE POLICY vehicle_files_insert_parts
+  ON storage.objects
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'parts/'::text) AND ( SELECT has_permission('parts.document.write'::text) AS has_permission)));
 
 CREATE POLICY vehicle_files_select_auth
   ON storage.objects
@@ -2635,8 +2672,16 @@ CREATE POLICY vehicle_files_update_logistics
   AS PERMISSIVE
   FOR UPDATE
   TO authenticated
-  USING (((bucket_id = 'vehicle-files'::text) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)))
-  WITH CHECK (((bucket_id = 'vehicle-files'::text) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
+  USING (((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)))
+  WITH CHECK (((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
+
+CREATE POLICY vehicle_files_update_parts
+  ON storage.objects
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'parts/'::text) AND ( SELECT has_permission('parts.document.write'::text) AS has_permission)))
+  WITH CHECK (((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'parts/'::text) AND ( SELECT has_permission('parts.document.write'::text) AS has_permission)));
 
 CREATE POLICY web_articles_delete_admin_owner
   ON storage.objects

@@ -95,8 +95,12 @@ export default async function ProyectoPage({
         states={detail.states}
         transitions={detail.transitions}
         options={detail.options}
+        documents={detail.documents}
+        documentRequirements={detail.documentRequirements}
+        documentTypes={detail.documentTypes}
         canEdit={permissions.canWriteProject}
         canAdvance={permissions.canAdvanceItems}
+        canWriteDocuments={permissions.canWriteDocuments}
         timeline={timeline}
         returnHref={returnTo}
       />

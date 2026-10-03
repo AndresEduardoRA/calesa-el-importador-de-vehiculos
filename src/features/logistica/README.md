@@ -1091,9 +1091,19 @@ Sube el archivo **una vez** (mismos límites de tipo/tamaño que
 `vehicle-documents.client.ts`, duplicados a propósito — ver Dependencias) y
 crea una fila de `vehicle_documents` por vehículo activo, todas con el mismo
 `storage_path`. Ruta propia `shipments/{id}/...` en vez de `{vehicleId}/...`:
-la RLS de `storage.objects` para `vehicle-files` no depende de la carpeta
-(solo de `bucket_id` + `has_permission('logistics.document.write')`), así
-que no hace falta fingir que el archivo es de un vehículo en particular.
+la RLS de `storage.objects` para `vehicle-files` no depende de la carpeta de un
+vehículo (solo de `bucket_id` + `has_permission('logistics.document.write')` y,
+desde B6 de repuestos, de que el nombre **no** empiece con `parts/`), así que no
+hace falta fingir que el archivo es de un vehículo en particular.
+
+> **`parts/` ya no es de logística (B6 de repuestos, `20261002290000`).** El bucket
+> `vehicle-files` lo comparten los documentos de logística y los de repuestos; los
+> objetos de repuestos viven bajo `parts/` y las tres políticas de logística
+> (`vehicle_files_{insert,update,delete}_logistics`) quedaron acotadas a «no
+> `parts/`». Todo lo que logística hacía fuera de ese prefijo se sigue haciendo con
+> los mismos roles (medido: 105 celdas de la matriz de `part-storage-probe`
+> idénticas antes y después). Una ruta de logística nunca empieza con `parts/`: son
+> `{vehicleId}/…` o `shipments/{id}/…`.
 
 **✅ RESUELTO en `20260801120001`** (era el riesgo de referencias compartidas
 que esta sección reportaba sin arreglar). El borrado de documentos pasó a ser

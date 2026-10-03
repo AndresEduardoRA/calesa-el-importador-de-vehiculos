@@ -151,19 +151,19 @@ describe('los roles de la fase destino (§4.3): sin exención por dueño ni admi
 describe('los requisitos bloqueantes del destino', () => {
   const r = probe.requirements
 
-  it('un requisito de DOCUMENTO bloquea, y dice que no hay ninguno («0 de m»): part_item_documents nace en B6', () => {
+  it('un requisito de DOCUMENTO bloquea mientras no haya un archivo aprobado (B6: la cuenta es real)', () => {
     expect(r.document.blocking).toEqual({
       sqlstate: 'P0001',
       message:
-        'Faltan documentos obligatorios para "Sonda B3b pide documento": Sonda B3b Factura (0 de 1)',
+        'Faltan documentos obligatorios para "Sonda B3b pide documento": Sonda B3b Factura',
     })
   })
 
-  it('con varios, los lista por nombre y cada uno con su cantidad', () => {
+  it('con varios, los lista por nombre, y la cantidad sólo cuando se piden más de uno', () => {
     expect(r.document.twoFilesAndOrder).toEqual({
       sqlstate: 'P0001',
       message:
-        'Faltan documentos obligatorios para "Sonda B3b pide dos documentos": Sonda B3b Factura (0 de 1), Sonda B3b Fotos (0 de 2)',
+        'Faltan documentos obligatorios para "Sonda B3b pide dos documentos": Sonda B3b Factura, Sonda B3b Fotos (0 de 2)',
     })
   })
 
@@ -179,7 +179,7 @@ describe('los requisitos bloqueantes del destino', () => {
     expect(r.both).toEqual({
       sqlstate: 'P0001',
       message:
-        'Faltan documentos obligatorios para "Sonda B3b pide ambos": Sonda B3b Factura (0 de 1). Faltan datos obligatorios: Naviera',
+        'Faltan documentos obligatorios para "Sonda B3b pide ambos": Sonda B3b Factura. Faltan datos obligatorios: Naviera',
     })
   })
 
@@ -197,13 +197,12 @@ describe('los requisitos bloqueantes del destino', () => {
     expect(r.field.softOnly).toEqual(OK)
   })
 
-  it('la rama de documentos es PROVISORIA y lo dice: B6 la reemplaza por la cuenta real de part_item_documents', () => {
+  it('la rama de documentos cuenta archivos de part_item_documents (B6): ya no es provisoria', () => {
     const { src } = sqlFunction('change_part_item_state')
-    expect(src).toMatch(/B6 reemplaza/)
-    expect(src).toContain("format(' (0 de %s)', req.min_files)")
-    // Hoy no hay tabla de documentos de repuestos que consultar (el comentario
-    // que explica por qué la nombra; el código, no).
-    expect(src.replace(/--.*$/gm, '')).not.toMatch(/part_item_documents/)
+    const code = src.replace(/--.*$/gm, '')
+    expect(code).toMatch(/part_item_documents/)
+    expect(code).not.toContain("format(' (0 de %s)', req.min_files)")
+    expect(src).not.toMatch(/B6 reemplaza/)
   })
 })
 

@@ -2,6 +2,7 @@
 
 import { useMemo, useRef } from 'react'
 import { PanelRightOpen } from 'lucide-react'
+import type { ItemDocumentSummary } from '../../lib/item-documents'
 import { itemField, type ItemFieldValue } from '../../lib/item-fields'
 import { PEDIDOS_COLUMNS } from '../../lib/pedidos-columns'
 import { isGridKey, moveFrom } from '../../lib/sheet-grid'
@@ -12,6 +13,7 @@ import type {
   ProjectItem,
 } from '../../types'
 import { AddItemRow } from './add-item-row'
+import { DocumentIndicator } from './documentos'
 import { ItemFieldCell } from './item-field-cell'
 import { StateCell } from './state-cell'
 
@@ -43,6 +45,10 @@ function cellSelector(row: number, col: number): string {
  *  · **Una fila nueva al final** agrega un repuesto (`AddItemRow`).
  *  · Sin `parts.project.write` todo es de sólo lectura; sin `parts.item.advance`
  *    la fase no se mueve.
+ *  · **Documentos (B6)**: junto al botón de abrir, un clip con cuántos requisitos
+ *    de documento de la próxima fase ya se cumplen («1/2»). No es una columna de
+ *    datos —`PEDIDOS_COLUMNS` sigue siendo la lista del Excel—: es un indicador
+ *    por repuesto que abre el drawer, donde se sube.
  *
  * **A 390 px la tabla se desplaza dentro de su contenedor**, nunca la página
  * (`overflow-x-auto`, y `min-w-0` hasta la raíz del layout). El botón de abrir y
@@ -59,6 +65,7 @@ export function ItemsSheet({
   canEdit,
   canAdvance,
   movingIds,
+  documentSummaries,
   onOpenItem,
   onSaveField,
   onInvalid,
@@ -73,6 +80,8 @@ export function ItemsSheet({
   canAdvance: boolean
   /** Repuestos con un cambio de fase en vuelo. */
   movingIds: ReadonlySet<string>
+  /** El indicador de documentos de cada repuesto (`itemId` → resumen). */
+  documentSummaries: ReadonlyMap<string, ItemDocumentSummary>
   onOpenItem: (itemId: string) => void
   onSaveField: (itemId: string, key: string, value: ItemFieldValue) => void
   onInvalid: (message: string) => void
@@ -209,7 +218,7 @@ export function ItemsSheet({
             <tr className="border-b border-(--color-line) bg-(--color-paper-soft) text-(--color-ink-faint)">
               <th
                 scope="col"
-                className="sticky left-0 z-[1] w-9 min-w-9 bg-(--color-paper-soft) px-1 py-2"
+                className="sticky left-0 z-[1] w-16 min-w-16 bg-(--color-paper-soft) px-1 py-2"
               >
                 <span className="sr-only">Abrir</span>
               </th>
@@ -223,7 +232,7 @@ export function ItemsSheet({
                       : ''
                   } ${
                     col.sticky
-                      ? 'sticky left-9 z-[1] bg-(--color-paper-soft)'
+                      ? 'sticky left-16 z-[1] bg-(--color-paper-soft)'
                       : ''
                   }`}
                 >
@@ -236,6 +245,7 @@ export function ItemsSheet({
             {items.map((item, row) => {
               const state = stateById.get(item.stateId)
               const moving = movingIds.has(item.id)
+              const docSummary = documentSummaries.get(item.id)
               return (
                 <tr
                   key={item.id}
@@ -246,26 +256,35 @@ export function ItemsSheet({
                   }`}
                 >
                   <td
-                    className={`sticky left-0 z-[1] w-9 min-w-9 px-1 py-1 align-top ${STICKY_BG}`}
+                    className={`sticky left-0 z-[1] w-16 min-w-16 px-1 py-1 align-top ${STICKY_BG}`}
                   >
-                    <button
-                      type="button"
-                      data-open-row={row}
-                      aria-label={`Abrir ${String(item.values.description)}`}
-                      title="Abrir el repuesto"
-                      onClick={() => onOpenItem(item.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'ArrowRight') {
-                          e.preventDefault()
-                          focusCell((r) =>
-                            r.querySelector(`${cellSelector(row, 0)} button`),
-                          )
-                        }
-                      }}
-                      className="flex h-8 w-7 items-center justify-center rounded-md text-(--color-ink-faint) outline-none hover:bg-(--color-paper-soft) hover:text-(--color-copper) focus-visible:ring-2 focus-visible:ring-(--color-copper)"
-                    >
-                      <PanelRightOpen size={14} aria-hidden />
-                    </button>
+                    <div className="flex items-start">
+                      <button
+                        type="button"
+                        data-open-row={row}
+                        aria-label={`Abrir ${String(item.values.description)}`}
+                        title="Abrir el repuesto"
+                        onClick={() => onOpenItem(item.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'ArrowRight') {
+                            e.preventDefault()
+                            focusCell((r) =>
+                              r.querySelector(`${cellSelector(row, 0)} button`),
+                            )
+                          }
+                        }}
+                        className="flex h-8 w-7 items-center justify-center rounded-md text-(--color-ink-faint) outline-none hover:bg-(--color-paper-soft) hover:text-(--color-copper) focus-visible:ring-2 focus-visible:ring-(--color-copper)"
+                      >
+                        <PanelRightOpen size={14} aria-hidden />
+                      </button>
+                      {docSummary && (
+                        <DocumentIndicator
+                          summary={docSummary}
+                          itemName={String(item.values.description)}
+                          onOpen={() => onOpenItem(item.id)}
+                        />
+                      )}
+                    </div>
                   </td>
 
                   {PEDIDOS_COLUMNS.map((col, c) => {
@@ -275,7 +294,7 @@ export function ItemsSheet({
                         key={col.key}
                         className={`px-1 py-1 align-top ${col.width} ${
                           col.kind === 'money' ? 'text-right' : ''
-                        } ${col.sticky ? `sticky left-9 z-[1] ${STICKY_BG}` : ''}`}
+                        } ${col.sticky ? `sticky left-16 z-[1] ${STICKY_BG}` : ''}`}
                       >
                         {col.kind === 'state' ? (
                           <div

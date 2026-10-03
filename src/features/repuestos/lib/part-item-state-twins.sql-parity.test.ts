@@ -51,6 +51,8 @@ describe('por comportamiento: los mismos casos dan el mismo código y el mismo m
       'inactiveBeforeTransition',
       'noTransition',
       'plainMove',
+      'requirementDocument',
+      'requirementDocumentAndField',
       'requirementField',
       'requirementsOnlyWarn',
       'transitionBeforeRequirements',
@@ -81,6 +83,17 @@ describe('por comportamiento: los mismos casos dan el mismo código y el mismo m
       sqlstate: 'P0001',
       message: 'Faltan datos obligatorios para "Sonda B3b pide dato": Naviera',
     })
+    // B6: el requisito de documento también, con el mismo detalle.
+    expect(twins['requirementDocument']?.parts).toEqual({
+      sqlstate: 'P0001',
+      message:
+        'Faltan documentos obligatorios para "Sonda B3b pide documento": Sonda B3b Factura',
+    })
+    expect(twins['requirementDocumentAndField']?.parts).toEqual({
+      sqlstate: 'P0001',
+      message:
+        'Faltan documentos obligatorios para "Sonda B3b pide ambos": Sonda B3b Factura. Faltan datos obligatorios: Naviera',
+    })
     // …y los que NO fallan, fallan en los dos lados por igual (control positivo).
     expect(twins['plainMove']?.parts).toEqual({ sqlstate: null, message: null })
     expect(twins['requirementsOnlyWarn']?.parts).toEqual({
@@ -103,11 +116,9 @@ describe('lo que difiere A PROPÓSITO, fijado entero', () => {
   const div = probe.divergences
 
   it('son exactamente éstas', () => {
-    expect(Object.keys(div).sort()).toEqual([
-      'entityNotFound',
-      'requirementDocument',
-      'requirementDocumentAndField',
-    ])
+    // B6 sacó de acá los dos del requisito de documento: eran divergencias sólo
+    // porque no había dónde subir archivos.
+    expect(Object.keys(div).sort()).toEqual(['entityNotFound'])
   })
 
   it('el ítem se llama repuesto y no vehículo, con el mismo código', () => {
@@ -115,41 +126,6 @@ describe('lo que difiere A PROPÓSITO, fijado entero', () => {
       vehicles: { sqlstate: 'P0001', message: 'Vehículo no encontrado' },
       parts: { sqlstate: 'P0001', message: 'Repuesto no encontrado' },
     })
-  })
-
-  it('el requisito de documento agrega «(0 de m)»: no hay dónde subir archivos hasta B6 (vehículos sólo lo agrega cuando m > 1)', () => {
-    expect(div['requirementDocument']).toEqual({
-      vehicles: {
-        sqlstate: 'P0001',
-        message:
-          'Faltan documentos obligatorios para "Sonda B3b pide documento": Sonda B3b Factura',
-      },
-      parts: {
-        sqlstate: 'P0001',
-        message:
-          'Faltan documentos obligatorios para "Sonda B3b pide documento": Sonda B3b Factura (0 de 1)',
-      },
-    })
-  })
-
-  it('documento + dato: la misma oración, y sólo difiere el «(0 de m)» del documento', () => {
-    expect(div['requirementDocumentAndField']).toEqual({
-      vehicles: {
-        sqlstate: 'P0001',
-        message:
-          'Faltan documentos obligatorios para "Sonda B3b pide ambos": Sonda B3b Factura. Faltan datos obligatorios: Naviera',
-      },
-      parts: {
-        sqlstate: 'P0001',
-        message:
-          'Faltan documentos obligatorios para "Sonda B3b pide ambos": Sonda B3b Factura (0 de 1). Faltan datos obligatorios: Naviera',
-      },
-    })
-    // Quitado el «(0 de 1)», es el mismo mensaje.
-    const strip = (m: string | null) => m?.replace(' (0 de 1)', '')
-    expect(
-      strip(div['requirementDocumentAndField']?.parts.message ?? null),
-    ).toBe(div['requirementDocumentAndField']?.vehicles.message)
   })
 })
 

@@ -735,7 +735,11 @@ begin
       -- docs/repuestos-y-flujos.md §8). SECURITY INVOKER (la RLS de quien llama
       -- manda), pero `anon` no tiene por qué ejecutarla: sin sonda nadie notaría
       -- si naciera sin su REVOKE.
-      (89,'part_projects_vehicle_status',     format('select count(*) from public.part_projects_vehicle_status(array[%L::uuid])', v_state),    'expect_no_grant')
+      (89,'part_projects_vehicle_status',     format('select count(*) from public.part_projects_vehicle_status(array[%L::uuid])', v_state),    'expect_no_grant'),
+      -- La única puerta del borrado suave de un documento de repuesto (B6,
+      -- docs/repuestos-y-flujos.md §6.4). SECURITY DEFINER: sin sonda nadie notaría
+      -- si naciera sin su REVOKE a anon.
+      (90,'delete_part_item_document',        format('select public.delete_part_item_document(%L::uuid)::text', v_state),                      'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;

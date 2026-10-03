@@ -1129,7 +1129,7 @@ las claves `parts.project.write` y `parts.item.advance`, las RPC de contactos,
 catálogo de campos con las claves `item.*`, y `parts.item.advance` con
 `enforced_at` real); ver `docs/DECISIONES.md`, 2026-10-02. B3b dejó dos cosas
 para después, a propósito: el requisito de **documento** de repuestos no se
-cumple nunca hasta que B6 cree `part_item_documents` (B6 reemplaza esa rama), y
+cumplía nunca hasta que B6 creó `part_item_documents` (B6 reemplazó esa rama), y
 `project.vehicle_arrived` (B5) y `project.client_paid` (B7) no entran al catálogo
 todavía. `deletePort` y la ficha de una empresa ya cuentan `part_items` en su
 mensaje de impacto.
@@ -1175,6 +1175,15 @@ fecha; un externo usa la fecha manual; un requisito
 **B6 · Documentos de ítems.** `part_item_documents`, políticas de storage por
 prefijo (y las de logística acotadas), refcount, `STORAGE_REFERENCE_COLUMNS`,
 clave `parts.document.write`, subida con las cuatro capas.
+_Estado_: **hecho** — la migración `20261002290000` (la tabla con sus GRANT por columna y el
+trigger que sella quién subió y revisó, `delete_part_item_document`, la clave, las seis
+políticas de `storage.objects`, el refcount y la cuenta real de documentos en
+`change_part_item_state`, que reemplaza la rama «nunca se cumple» de B3b), el panel de documentos
+del drawer con lo que pide la próxima fase («PDF · 2 a 4»), el indicador de la hoja, la subida
+desde el navegador con las cuatro capas y la ruta `/api/repuestos/documento-url`; ver
+`docs/DECISIONES.md`, B6. La tabla no lleva `url`, `issued_at`, `received_at` ni
+`is_client_visible` (son de la logística aduanera y del portal), y el encabezado de la migración
+trae la consulta de solo lectura que tiene que dar 0 en producción antes del deploy.
 _Terminado_: con sólo `logistics.document.write` no se sube ni se borra en
 `parts/`, y con sólo `parts.document.write` no se toca nada fuera de `parts/`;
 `storage_object_refcount` cuenta los objetos de `parts/`; tests de purga verdes.

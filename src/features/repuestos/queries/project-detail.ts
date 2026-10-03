@@ -8,6 +8,11 @@ import {
   type ItemOptionsSource,
 } from '../lib/item-fields'
 import { resolveVehicleDisplay } from '../lib/vehicle-display'
+import {
+  getDocumentRequirements,
+  getDocumentTypes,
+  getProjectDocuments,
+} from './item-documents'
 import { getPartStates } from './part-states'
 import { getVehicleArrivals } from './vehicle-arrival'
 import type {
@@ -104,28 +109,40 @@ export async function getProjectDetail(
     return null
   }
 
-  const [items, states, transitions, vehicle, lead, arrivals] =
-    await Promise.all([
-      readItems(supabase, id),
-      getPartStates(),
-      readTransitions(supabase),
-      project.vehicle_id
-        ? supabase
-            .from('vehicles')
-            .select('id, name, lot, vin')
-            .eq('id', project.vehicle_id)
-            .is('deleted_at', null)
-            .maybeSingle()
-        : null,
-      project.lead_id
-        ? supabase
-            .from('leads_safe')
-            .select('id, full_name')
-            .eq('id', project.lead_id)
-            .maybeSingle()
-        : null,
-      getVehicleArrivals(supabase, [id]),
-    ])
+  const [
+    items,
+    states,
+    transitions,
+    vehicle,
+    lead,
+    arrivals,
+    documents,
+    documentRequirements,
+    documentTypes,
+  ] = await Promise.all([
+    readItems(supabase, id),
+    getPartStates(),
+    readTransitions(supabase),
+    project.vehicle_id
+      ? supabase
+          .from('vehicles')
+          .select('id, name, lot, vin')
+          .eq('id', project.vehicle_id)
+          .is('deleted_at', null)
+          .maybeSingle()
+      : null,
+    project.lead_id
+      ? supabase
+          .from('leads_safe')
+          .select('id, full_name')
+          .eq('id', project.lead_id)
+          .maybeSingle()
+      : null,
+    getVehicleArrivals(supabase, [id]),
+    getProjectDocuments(supabase, id),
+    getDocumentRequirements(supabase),
+    getDocumentTypes(supabase),
+  ])
 
   const options = await readOptions(supabase, items)
 
@@ -162,6 +179,9 @@ export async function getProjectDetail(
     states,
     transitions,
     options,
+    documents,
+    documentRequirements,
+    documentTypes,
     itemsTruncated: items.length >= API_MAX_ROWS,
   }
 }
