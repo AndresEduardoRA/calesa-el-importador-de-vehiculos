@@ -53,6 +53,8 @@
 --   esconde — es el caso que pide el diseño.
 -- =============================================================================
 
+BEGIN;
+
 SET search_path = '';
 
 -- ── 1. Tabla ──────────────────────────────────────────────────────────────
@@ -176,3 +178,5 @@ JOIN "public"."shipments" "s" ON "s"."id" = "sv"."shipment_id"
 WHERE "sv"."removed_at" IS NULL
 ORDER BY "sv"."vehicle_id", "sv"."added_at" DESC
 ON CONFLICT ("vehicle_id") DO NOTHING;
+
+COMMIT;

@@ -50,6 +50,8 @@
 -- errcode. Reversible volviendo a poner '40001' (con la advertencia de arriba).
 -- =============================================================================
 
+BEGIN;
+
 CREATE OR REPLACE FUNCTION "public"."update_vehicle_state"(
   "p_id" "uuid",
   "p_patch" "jsonb",
@@ -775,3 +777,5 @@ COMMENT ON FUNCTION "public"."update_part_state"("p_id" "uuid", "p_patch" "jsonb
 COMMENT ON FUNCTION "public"."reorder_part_states"("p_ids" "uuid"[], "p_expected_updated_at" timestamp with time zone) IS 'Reordena fases de repuestos en UNA transacción y UNA fila de auditoría (state_order_updated, sin target_id). Permuta los sort_order que esos ids ya ocupan en vez de renumerar. Lista incompleta = caso normal; ids repetidos 23514; id inexistente 23503; p_expected_updated_at es el MÁXIMO updated_at de las filas reordenadas (PT409 si cambió), con FOR UPDATE ORDER BY id. Menos de dos ids: no-op. Gemela de reorder_vehicle_states. Gate: flows.parts.write.';
 
 COMMENT ON FUNCTION "public"."change_part_item_state"("p_item_id" "uuid", "p_to_state_id" "uuid", "p_note" "text", "p_expected_state_id" "uuid") IS 'Mueve UN repuesto a otra fase del flujo de repuestos. Secuencia de §2.2 con los códigos de change_vehicle_state (destino inexistente, inactivo, transición inexistente y requisitos: los mismos mensajes, P0001): sesión y bloqueo; parts.item.advance (42501); el ítem FOR UPDATE; p_expected_state_id distinto de la fase actual (PT409, sin escribir nada); destino activo; transición actual → destino; roles de la fase destino SIN exención por dueño/admin (42501); requisitos bloqueantes del destino (documentos: hoy nunca se cumplen, B6 los reemplaza; datos: _part_item_field_is_set). Después, en la misma transacción: UPDATE de current_state_id, part_item_state_history con la nota y auditoría part_item_state_changed. Sin notificación (§13). Es la única puerta: authenticated no tiene GRANT UPDATE sobre current_state_id ni escritura en el historial. Gate: parts.item.advance. docs/repuestos-y-flujos.md §2.2, §4.3, §6.8.';
+
+COMMIT;

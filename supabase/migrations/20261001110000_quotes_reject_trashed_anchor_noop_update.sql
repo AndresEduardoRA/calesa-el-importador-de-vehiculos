@@ -61,6 +61,8 @@
 -- Sin REVOKE nuevo: la función ya existía, CREATE OR REPLACE no toca ACLs.
 -- =============================================================================
 
+BEGIN;
+
 CREATE OR REPLACE FUNCTION public.quotes_reject_trashed_anchor()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -99,3 +101,5 @@ $$;
 
 ALTER FUNCTION "public"."quotes_reject_trashed_anchor"() OWNER TO "postgres";
 COMMENT ON FUNCTION "public"."quotes_reject_trashed_anchor"() IS 'Rechaza crear o RE-ANCLAR de verdad una cotización a un vehículo/modelo/unidad que está en la papelera (docs/papelera-vehiculos.md §11 etapa 5, hallazgo de la 3a: un link viejo ?catalog_vehicle_id=/?office_vehicle_id= seguía pudiendo crear una cotización nueva). NO rechaza un UPDATE que incluye la columna en el SET pero no cambia su valor (20261001110000: el BEFORE UPDATE OF dispara por presencia de la columna, no por cambio de valor — sin este guard, cualquier UPDATE que toque vehicle_id/catalog_vehicle_id/office_vehicle_id sin cambiarlo, como el que arma updateQuote() incluyendo siempre vehicle_id, fallaba igual que un re-anclaje real). SECURITY DEFINER: sin eso la RESTRICTIVE de SELECT de la raíz le escondería la fila y nunca podría rechazarla. auth.uid() IS NULL (seed, migraciones, la futura adopción del legado) pasa sin chequeo: es historia, no una acción nueva.';
+
+COMMIT;

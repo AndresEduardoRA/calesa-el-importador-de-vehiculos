@@ -56,6 +56,8 @@
 -- =============================================================================
 
 -- ── part_conditions ─────────────────────────────────────────────────────────────────
+BEGIN;
+
 CREATE TABLE "public"."part_conditions" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "name" "text" NOT NULL,
@@ -761,3 +763,5 @@ JOIN "public"."roles" "r" ON "r"."key" = "m"."role_key"
 ON CONFLICT ("role_id", "permission_key") DO NOTHING;
 
 ALTER TABLE "public"."role_permissions" ENABLE TRIGGER "rbac_guard_permission_admin_role_permissions";
+
+COMMIT;

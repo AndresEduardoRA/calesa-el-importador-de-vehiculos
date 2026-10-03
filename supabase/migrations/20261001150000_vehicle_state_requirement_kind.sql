@@ -287,10 +287,6 @@ REVOKE ALL ON FUNCTION "public"."remove_state_requirement"("p_id" "uuid") FROM P
 GRANT ALL ON FUNCTION "public"."remove_state_requirement"("p_id" "uuid") TO authenticated;
 GRANT ALL ON FUNCTION "public"."remove_state_requirement"("p_id" "uuid") TO service_role;
 
-COMMIT;
-
-BEGIN;
-
 -- -----------------------------------------------------------------------------
 -- 5. logistics_chain_summary y logistics_document_coverage: sus CTE `reqs` y
 --    `blocked` contaban toda fila de vehicle_state_requirements como un

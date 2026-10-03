@@ -48,6 +48,8 @@
 -- `events_agenda`, es security_invoker y anon no puede leerla.
 -- =============================================================================
 
+BEGIN;
+
 REVOKE ALL ON FUNCTION "public"."add_vehicle_state_transition"(uuid, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "public"."add_vehicle_state_transition"(uuid, uuid) FROM "anon";
 GRANT ALL ON FUNCTION "public"."add_vehicle_state_transition"(uuid, uuid) TO "authenticated";
@@ -227,3 +229,5 @@ REVOKE ALL ON FUNCTION "public"."web_contact_confirm_on_follow_up"() FROM PUBLIC
 REVOKE ALL ON FUNCTION "public"."web_contact_confirm_on_follow_up"() FROM "anon";
 GRANT ALL ON FUNCTION "public"."web_contact_confirm_on_follow_up"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."web_contact_confirm_on_follow_up"() TO "service_role";
+
+COMMIT;

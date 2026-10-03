@@ -300,8 +300,8 @@ el sitio público no llama ninguna de las 63 funciones que se cierran a `anon`).
 
 > **Con las migraciones aplicadas en el orden de su nombre, ninguna rompe al código de `origin/main`.** Lo **degradan** una etiqueta en la
 > matriz de roles (filas 1 y 2 de 3.3) y los datos de transporte, que se desfasan si se edita un embarque durante la ventana (fila 3); y hay
-> **bloqueos breves** mientras se aplican tres archivos (filas 4 y 5). Hay dos **riesgos de aplicación** (archivos con varios `BEGIN … COMMIT`
-> o sin transacción, 3.4) y varias **dependencias de orden** que sólo rompen si se aplican salteadas (filas 6 a 10). En el sentido
+> **bloqueos breves** mientras se aplican tres archivos (filas 4 y 5). Los dos **riesgos de aplicación** que tenía la tanda (archivos con varios `BEGIN … COMMIT`
+> o sin transacción) quedaron cerrados en las migraciones mismas (3.4), y hay varias **dependencias de orden** que sólo rompen si se aplican salteadas (filas 6 a 10). En el sentido
 > inverso —la aplicación nueva antes que las migraciones— **sí rompe, y en silencio** (3.5).
 
 ### 3.2 Qué toca esta tanda de lo que ya existía
@@ -371,17 +371,35 @@ Cada fila dice **qué falla**, **con qué código de `origin/main`**, **durante 
   `audit-detail-drawer.tsx:43,54,58`), y el filtro por acción no ofrece el valor.
 - **Borrado de un vehículo, una empresa, un puerto, un lead, un perfil, un tipo de documento o una fase** por el código viejo: ver 3.6.
 
-### 3.4 Dos riesgos de aplicación
+### 3.4 Cada migración se aplica entera o no se aplica
 
-- **`20261001150000` (2 bloques) y `20261001160000` (3 bloques) traen varios `BEGIN; … COMMIT;` en el mismo archivo.** Si falla un bloque
-  tardío, los anteriores **ya quedaron confirmados** y la migración **no** queda registrada como aplicada: volver a correr `db push` falla con «column … already
-  exists» (`ADD COLUMN` sin `IF NOT EXISTS`, `CREATE TRIGGER` sin `OR REPLACE`). Es la única diferencia con las otras 38, que son un solo bloque
-  (o ninguno). Qué hacer si pasa: sección 7.
-- **Archivos sin transacción que deshabilitan el guardián de roles.** `20261001130000` y `20261002130000` no traen `BEGIN`/`COMMIT` y hacen
-  `ALTER TABLE role_permissions DISABLE TRIGGER rbac_guard_permission_admin_role_permissions` y luego `ENABLE`. Si el archivo se ejecuta **sentencia por
-  sentencia** y falla entre los dos, el guardián que impide dejar a nadie sin permisos de administrar roles **queda deshabilitado**. Con la CLI el
-  archivo viaja entero; si se pegara en el editor SQL, hay que pegarlo **entero y de una vez**. Comprobación después (tiene que dar `O`):
-  `select tgenabled from pg_trigger where tgrelid = 'public.role_permissions'::regclass and tgname = 'rbac_guard_permission_admin_role_permissions';`
+Antes del 2026-10-03 había dos riesgos de aplicación; se cerraron **reescribiendo las migraciones** (ninguna posterior a `015e6cab` había llegado a
+producción, así que no se violó la regla de no editar las aplicadas). Lo que queda, y cómo se vigila:
+
+- **Cada archivo es un solo bloque `BEGIN; … COMMIT;`**, de la primera a la última sentencia. Antes, `20261001150000` (2 bloques) y `20261001160000`
+  (3 bloques) traían varios: la CLI confirma en cada `COMMIT`, así que si fallaba un bloque tardío los anteriores quedaban aplicados y la migración
+  sin registrar (medido contra una base real: queda el primer bloque, y volver a empujar da «column … already exists»). Ahora un fallo deja la base como
+  estaba.
+- **El guardián de roles se deshabilita y se rehabilita dentro de la misma transacción.** `20261001130000` y `20261002130000` no traían
+  `BEGIN`/`COMMIT`; ahora sí. Si algo falla entre el `DISABLE TRIGGER` y el `ENABLE TRIGGER`, la transacción se deshace y el guardián **no puede quedar
+  deshabilitado**, ya se aplique con la CLI o se pegue el archivo en `psql`. (Los otros seis archivos que tocan ese guardián — `20261002140000`,
+  `20261002190000`, `20261002290000`, `20261002300000`, `20261002330000`, `20261002360000` — ya eran un solo bloque.) La comprobación de 4.3 (tiene que dar
+  `O`) se mantiene como confirmación.
+- **También se envolvieron** los otros siete archivos que no tenían bloque y no son idempotentes (`20261001100000`, `…110000`, `…120000`, `…140000`,
+  `20261002160000`, `…170000`, `…220000`): bajo la CLI ya eran atómicos (el lote es una transacción implícita), pero pegados sentencia por sentencia
+  no lo eran.
+- **Lo que no va en una transacción explícita: los 7 archivos `ALTER TYPE "public"."log_action" ADD VALUE`** (`20261002100000`, `…120000`, `…180000`,
+  `…200000`, `…250000`, `…310000`, `…340000`). Un valor de enum agregado no se puede _usar_ en la misma transacción (por eso van cada uno solo en su
+  archivo, y ninguno lo usa), y quitarlo exige recrear el tipo. Cómo quedan protegidos: todas las sentencias son `ADD VALUE IF NOT EXISTS`, así que
+  repetirlas es inocuo; bajo la CLI el archivo es un lote atómico; y si fallara a la mitad basta volver a empujar. Ninguno trae otra
+  sentencia.
+- **Una excepción menuda.** Con la CLI, el registro de la migración en `supabase_migrations.schema_migrations` se escribe **después** del `COMMIT`
+  de un archivo con bloque. Si la conexión se cortara justo en ese instante, la migración quedaría aplicada y sin registrar (la CLI volvería a
+  intentarla y fallaría con «already exists»): se resuelve con `supabase migration repair --status applied <versión>` (7.1, punto 3). Es la
+  situación de 26 de las 70 migraciones de `origin/main`, que ya eran un bloque explícito. (Medido con un disparador que hace fallar el registro: un
+  archivo sin bloque se deshace entero; uno con bloque deja lo aplicado y sin registrar.)
+- **Red:** `test/sql-parity/migration-atomicity.test.ts` falla si una migración desde `20261001100000` tiene más de un `BEGIN`/`COMMIT`, no empieza con
+  `BEGIN;`, no termina con `COMMIT;`, o no es sólo `ADD VALUE IF NOT EXISTS`.
 
 ### 3.5 Código nuevo contra esquema viejo: por qué las migraciones van primero
 
@@ -476,9 +494,8 @@ supabase db push
 supabase migration list     # las 40 con su par «Remote»
 ```
 
-Las migraciones se aplican de a una, en orden. **Dos de ellas traen varios `BEGIN; … COMMIT;` en el mismo archivo** (`20261001150000`: 2
-bloques; `20261001160000`: 3): si falla un bloque tardío, los anteriores **ya quedaron confirmados** y la migración **no** queda
-registrada como aplicada, así que volver a correr `db push` a ciegas falla con «column … already exists». Ver la sección 7.
+Las migraciones se aplican de a una, en orden, y **cada una entera o ninguna** (3.4): si una falla, la base queda como estaba antes de ella y se
+puede corregir y volver a empujar. Ver la sección 7.
 
 **4.3 Comprobar, de sólo lectura**
 
@@ -624,14 +641,13 @@ aplicación nueva ya haya cargado.** Ante la duda, volvé primero la aplicación
 
 1. **No sigas empujando ni desplegues la aplicación.** El error dice qué migración fue (`supabase migration list` muestra cuál fue la última
    aplicada). Las anteriores quedan aplicadas y la aplicación vieja sigue andando con ellas (3.3).
-2. **Casi todas son un solo bloque** (una transacción): la que falló se deshizo entera y se puede corregir y volver a empujar.
-3. **`20261001150000` y `20261001160000` son la excepción** (varios `BEGIN … COMMIT`, 3.4): si falló un bloque tardío, los anteriores **están
-   confirmados y la migración no está registrada**. Volver a correr `db push` falla con «column … already exists». No la edites ni la
-   re-ejecutes entera: mirá en el SQL editor qué quedó (por ejemplo `select column_name from information_schema.columns where table_schema = 'public' and table_name = 'vehicle_state_requirements'`) y aplicá a mano **sólo los
-   bloques que faltan**, desde el editor SQL, en orden; después registrá la migración (`supabase migration repair --status applied <versión>`) y
-   seguí con `db push`. Si no estás seguro, parar y pedir ayuda: no hay apuro, la aplicación vieja anda con lo aplicado.
+2. **Cada migración es una sola transacción** (3.4): la que falló se deshizo entera y se puede corregir y volver a empujar.
+3. **Sólo queda un caso a medias:** que la conexión se corte entre el `COMMIT` de una migración y el registro de su versión (3.4). `db push` volvería a
+   intentarla y fallaría con «already exists»; comprobá en el editor SQL que lo que crea la migración existe y registrala sin re-ejecutarla:
+   `supabase migration repair --status applied <versión>`; después seguí con `db push`. Si no estás seguro, parar y pedir ayuda: no hay apuro, la
+   aplicación vieja anda con lo aplicado.
 4. **Nunca se edita una migración ya aplicada**: si hay que corregir algo, se escribe otra migración posterior.
-5. Si falló una que deshabilita el guardián de roles (`20261001130000`, `20261002130000`…), comprobá que quedó habilitado (la consulta de 4.3 da `O`).
+5. Aun así, si falló una que deshabilita el guardián de roles (`20261001130000`, `20261002130000`…), comprobá que quedó habilitado (la consulta de 4.3 da `O`).
 
 ### 7.2 Si la aplicación nueva falla en producción
 

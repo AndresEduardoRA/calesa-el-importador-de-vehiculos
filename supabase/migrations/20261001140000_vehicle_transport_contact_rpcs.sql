@@ -40,6 +40,8 @@
 -- así que la tarjeta lee `ports` directo, sin RPC.
 -- =============================================================================
 
+BEGIN;
+
 SET search_path = '';
 
 CREATE OR REPLACE FUNCTION "public"."vehicle_transport_contact_name"("p_vehicle_id" "uuid")
@@ -133,3 +135,5 @@ REVOKE ALL ON FUNCTION "public"."vehicle_transport_contact_options"("text") FROM
 REVOKE ALL ON FUNCTION "public"."vehicle_transport_contact_options"("text") FROM "anon";
 GRANT ALL ON FUNCTION "public"."vehicle_transport_contact_options"("text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."vehicle_transport_contact_options"("text") TO "service_role";
+
+COMMIT;

@@ -74,6 +74,8 @@
 
 
 -- ── 1. Metadatos de la clave: module + name + description ──────────────────
+BEGIN;
+
 UPDATE public.permissions
    SET module      = 'flows',
        name        = 'Configurar el flujo de vehículos',
@@ -271,3 +273,5 @@ begin
                              'added', to_jsonb(v_added), 'removed', to_jsonb(v_removed)));
 end;
 $$;
+
+COMMIT;

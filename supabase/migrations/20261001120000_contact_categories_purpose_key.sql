@@ -30,6 +30,8 @@
 -- Sin REVOKE nuevo: no se crea ninguna función.
 -- =============================================================================
 
+BEGIN;
+
 ALTER TABLE "public"."contact_categories"
   ADD COLUMN "purpose_key" "text";
 
@@ -53,3 +55,5 @@ ALTER TABLE "public"."contact_categories"
   ADD CONSTRAINT "contact_categories_purpose_key_key" UNIQUE ("purpose_key");
 
 COMMENT ON COLUMN "public"."contact_categories"."purpose_key" IS 'Qué selector se alimenta de esta categoría: naviera | taller | proveedor_repuestos | bodega_eeuu | courier, o NULL si no se usa como fuente de ningún selector (docs/repuestos-y-flujos.md §3.3). Cableado de código: agregar un valor nuevo es migración + CHECK + el array de contactos/lib/contact-category-purpose.ts, no una fila de catálogo. UNIQUE entre valores no-NULL: dos categorías no pueden declararse "la" fuente del mismo propósito a la vez.';
+
+COMMIT;

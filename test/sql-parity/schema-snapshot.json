@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:a60d69ea3d6a7aad139e232b8cbd95413a89c94888e8db22672aa01be9df8781",
+  "migrationsDigest": "sha256:ed08a19c29696afc36f489534ef5822a7c16c64159febc9bf00605d5c11e9e50",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",

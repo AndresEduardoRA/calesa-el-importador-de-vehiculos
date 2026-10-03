@@ -332,10 +332,6 @@ REVOKE ALL ON FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p
 GRANT ALL ON FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO authenticated;
 GRANT ALL ON FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO service_role;
 
-COMMIT;
-
-BEGIN;
-
 -- -----------------------------------------------------------------------------
 -- 4. logistics_chain_summary(): blocked_count también cuenta datos faltantes
 -- -----------------------------------------------------------------------------
@@ -515,10 +511,6 @@ A5a (docs/repuestos-y-flujos.md §2, §12): reqs filtra document_type_id is not 
 REVOKE ALL ON FUNCTION public.logistics_chain_summary(boolean, text, integer, text, text, text[], boolean, uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.logistics_chain_summary(boolean, text, integer, text, text, text[], boolean, uuid[]) TO authenticated;
 GRANT ALL ON FUNCTION public.logistics_chain_summary(boolean, text, integer, text, text, text[], boolean, uuid[]) TO service_role;
-
-COMMIT;
-
-BEGIN;
 
 -- -----------------------------------------------------------------------------
 -- 5. logistics_inbox_facts(): is_blocked también cuenta datos faltantes

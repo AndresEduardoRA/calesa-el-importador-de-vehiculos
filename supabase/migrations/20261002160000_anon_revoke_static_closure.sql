@@ -36,6 +36,8 @@
 -- `CREATE OR REPLACE` repite su REVOKE, y no hay `DO` dinámico para revocar.
 -- =============================================================================
 
+BEGIN;
+
 REVOKE ALL ON FUNCTION "public"."_vehicle_field_is_set"(uuid, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "public"."_vehicle_field_is_set"(uuid, text) FROM "anon";
 REVOKE ALL ON FUNCTION "public"."_vehicle_state_requirement_fields"() FROM PUBLIC;
@@ -90,3 +92,5 @@ REVOKE ALL ON FUNCTION "public"."update_part_state"(uuid, jsonb, timestamp with 
 REVOKE ALL ON FUNCTION "public"."update_part_state"(uuid, jsonb, timestamp with time zone) FROM "anon";
 REVOKE ALL ON FUNCTION "public"."update_parts_catalog_entry"(text, uuid, text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "public"."update_parts_catalog_entry"(text, uuid, text, text) FROM "anon";
+
+COMMIT;
