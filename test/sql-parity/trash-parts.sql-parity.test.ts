@@ -358,3 +358,97 @@ describe('B11 — el borrado por lotes', () => {
     expect(probe.parts.candidates).toEqual(['cand_final', 'cand_free'])
   })
 })
+
+describe('la vista previa del asesor trae el bloqueo de su rol (20261003110000)', () => {
+  const { advisorPreview, advisor } = probe.parts
+
+  it.each(['five', 'one', 'two', 'both', 'closed'])(
+    '%s: repuestos en curso llega como BLOQUEO, con el mensaje con que lo rechaza el escritor',
+    (key) => {
+      const row = advisorPreview[key]
+      expect(row?.allowed).toBe(false)
+      expect(row?.blockers.map((b) => b.code)).toEqual(['solo_admin'])
+      // El mismo texto que levanta trash_vehicles: si los dos se separan, esto se pone rojo.
+      expect(row?.blockers[0]?.message).toBe(advisor[key]?.message)
+      expect(row?.blockers[0]?.message).toContain('repuesto(s) en curso')
+    },
+  )
+
+  it('la advertencia sigue ahí: el bloqueo se suma, no la reemplaza', () => {
+    expect(advisorPreview['five']?.warnings.map((w) => w['code'])).toContain(
+      'repuestos_en_curso',
+    )
+  })
+
+  it.each(['pay_only', 'w_final'])(
+    '%s: cualquier otra advertencia también bloquea al asesor, con el mensaje genérico del escritor',
+    (key) => {
+      const row = advisorPreview[key]
+      expect(row?.allowed).toBe(false)
+      expect(row?.blockers.map((b) => b.code)).toEqual(['solo_admin'])
+      expect(row?.blockers[0]?.message).toBe(
+        'Este vehículo tiene pagos, una cotización final, una reserva confirmada, un cliente vinculado, actividad logística o cotizaciones de otro asesor: solo admin/owner puede mandarlo a la papelera.',
+      )
+      expect(row?.blockers[0]?.message).toBe(
+        probe.unchanged.advisor[key]?.message,
+      )
+    },
+  )
+
+  it.each(['clean', 'final_only', 'stock_only'])(
+    '%s: sin advertencias no hay bloqueo (el asesor puede, como antes)',
+    (key) => {
+      expect(advisorPreview[key]?.allowed).toBe(true)
+      expect(advisorPreview[key]?.blockers).toEqual([])
+    },
+  )
+
+  it('un bloqueo duro de siempre no se duplica', () => {
+    const row = advisorPreview['w_invoice']
+    expect(row?.allowed).toBe(false)
+    expect(row?.blockers.map((b) => b.code)).toEqual(['comprobante_emitido'])
+  })
+
+  it('una raíz que no es de USA bloquea al asesor y no al owner', () => {
+    expect(advisorPreview['oficina']?.allowed).toBe(false)
+    expect(advisorPreview['oficina']?.blockers).toEqual([
+      {
+        code: 'solo_usa',
+        message: 'Un asesor solo puede mandar a la papelera vehículos de USA',
+      },
+    ])
+    expect(advisorPreview['oficinaOwner']?.allowed).toBe(true)
+    expect(advisorPreview['oficinaOwner']?.blockers).toEqual([])
+  })
+
+  it('la vista previa de admin es idéntica a la del owner: sólo se tocó al asesor', () => {
+    expect(probe.parts.adminSameAsOwner).toEqual({
+      clean: true,
+      five: true,
+      pay_only: true,
+      w_invoice: true,
+      w_pay: true,
+    })
+  })
+
+  it('el envoltorio no lee tablas de la papelera y conserva sus privilegios', () => {
+    const sql = readFileSync(
+      path.resolve(
+        import.meta.dirname,
+        '../../supabase/migrations/20261003110000_trash_preview_advisor_blockers.sql',
+      ),
+      'utf8',
+    )
+    const code = sql
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n')
+    expect(code).not.toMatch(
+      /\b(from|join)\s+(public\.)?(vehicles|catalog_vehicles|office_vehicles|quotes)\b/i,
+    )
+    expect(code).toContain(
+      'REVOKE ALL ON FUNCTION "public"."trash_preview"("jsonb") FROM "anon"',
+    )
+    expect(code).not.toMatch(/\bINSERT\s+INTO\b/i)
+  })
+})

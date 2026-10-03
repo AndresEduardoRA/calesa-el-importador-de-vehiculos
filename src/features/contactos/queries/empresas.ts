@@ -102,6 +102,13 @@ export interface ContactCompanyUsage {
    * borra empresas (admin/owner) puede no tener `parts.cost.read`.
    */
   partPurchases: number
+  /**
+   * Cotizaciones de repuestos que la tienen de bodega de origen. La FK es SET NULL (como
+   * la de `part_items`): borrar la empresa deja esas cotizaciones con la bodega sin
+   * elegir, y se avisa antes. Lo cuenta la RLS de `part_quotes` (parts.quote.write o
+   * parts.cost.read): quien no la tenga ve 0; el borrado no se frena.
+   */
+  partQuotes: number
   contactPeople: number
 }
 
@@ -120,6 +127,7 @@ export async function getContactCompanyUsage(
     vehicleTransport,
     partItems,
     partPurchases,
+    partQuotes,
     contactPeople,
   ] = await Promise.all([
     supabase
@@ -152,6 +160,10 @@ export async function getContactCompanyUsage(
     // `part_purchases` pide parts.cost.read y el admin no la tiene.
     supabase.rpc('part_company_purchase_count', { p_company_id: companyId }),
     supabase
+      .from('part_quotes')
+      .select('id', { count: 'exact', head: true })
+      .eq('warehouse_company_id', companyId),
+    supabase
       .from('contact_people')
       .select('id', { count: 'exact', head: true })
       .eq('company_id', companyId),
@@ -163,6 +175,7 @@ export async function getContactCompanyUsage(
     partItems: partItems.count ?? 0,
     partPurchases:
       typeof partPurchases.data === 'number' ? partPurchases.data : 0,
+    partQuotes: partQuotes.count ?? 0,
     contactPeople: contactPeople.count ?? 0,
   }
 }

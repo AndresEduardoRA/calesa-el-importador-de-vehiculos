@@ -120,7 +120,11 @@ NULL`); `Dónde aparece` muestra gastos, transporte y repuestos porque embarques
 y declaraciones están ocultos de toda la UI. El conteo de repuestos lo hace la
 RLS de `part_items`: quien no tenga `parts.project.read` ve 0 (el borrado nunca
 se frena, sólo se avisa) — el mismo límite que `vehicle_transport` con
-`logistics.read.all`.
+`logistics.read.all`. Suma también `partQuotes`: las **cotizaciones de
+repuestos** que la tienen de bodega de origen (`part_quotes.warehouse_company_id`,
+`ON DELETE SET NULL`; lo cuenta la RLS de `part_quotes`, con `parts.quote.write` o
+`parts.cost.read`). `Dónde aparece` las muestra y el aviso de borrado las nombra:
+borrar la empresa deja esas cotizaciones con la bodega sin elegir.
 
 **Una empresa que es proveedor de compras de repuestos NO se borra (B8).** A
 diferencia de todo lo anterior (`SET NULL` + aviso), la FK

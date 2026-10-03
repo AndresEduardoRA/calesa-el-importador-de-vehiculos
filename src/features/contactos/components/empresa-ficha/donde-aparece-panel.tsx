@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import {
+  Calculator,
   ChevronRight,
   Loader2,
   Receipt,
@@ -22,7 +23,12 @@ import type { ContactCompanyUsage } from '@/features/contactos/queries/empresas'
  * de fila — el dato real es el número.
  */
 const ROWS: {
-  key: 'vehicleExpenses' | 'vehicleTransport' | 'partItems' | 'partPurchases'
+  key:
+    | 'vehicleExpenses'
+    | 'vehicleTransport'
+    | 'partItems'
+    | 'partPurchases'
+    | 'partQuotes'
   label: string
   icon: typeof Receipt
 }[] = [
@@ -30,6 +36,7 @@ const ROWS: {
   { key: 'vehicleTransport', label: 'Transporte de vehículos', icon: Ship },
   { key: 'partItems', label: 'Repuestos', icon: Wrench },
   { key: 'partPurchases', label: 'Compras de repuestos', icon: ShoppingCart },
+  { key: 'partQuotes', label: 'Cotizaciones de repuestos', icon: Calculator },
 ]
 
 export function DondeAparecePanel({

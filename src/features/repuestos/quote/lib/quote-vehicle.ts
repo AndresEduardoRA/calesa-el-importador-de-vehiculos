@@ -58,5 +58,11 @@ export function vehicleHeader(facts: VehicleFacts): QuoteVehicleHeader {
   }
 }
 
-/** De dónde vienen las piezas del bloque importado en la planilla. */
-export const QUOTE_ORIGIN_LABEL = 'Bodega EEUU'
+/**
+ * De dónde vienen las piezas del bloque importado, como lo escribe la planilla: el nombre
+ * de la bodega elegida en mayúsculas («MIAMI»). Sin bodega, lo dice en vez de inventar una.
+ */
+export function quoteOriginLabel(warehouseName: string | null): string {
+  const name = warehouseName?.trim()
+  return name ? name.toLocaleUpperCase('es') : 'Sin bodega elegida'
+}

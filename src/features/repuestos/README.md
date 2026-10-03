@@ -895,7 +895,15 @@ usarse como la planilla `REPUESTO <vehículo>.xlsx`, para que nadie tenga que vo
   no tiene ninguna ve un 404 —**ni siquiera los totales**: la base no devuelve la cotización—. Quien sólo tiene
   `parts.cost.read` la ve de sólo lectura. El ítem «Cotizar repuestos» del menú (`PARTS_NAV`) pide `parts.quote.write`.
 - **La hoja** (`QuoteBlockSheet`, uno por bloque). Encabezado (`QuoteHeaderCard`): año, marca, modelo, versión, VIN y
-  origen (Bodega EEUU). **Importado**: Repuesto · Costo · Costo × factor · Logística · Tamaño de caja · Total.
+  origen. **El origen es la bodega elegida** (`part_quotes.warehouse_company_id`, una empresa de Contactos con
+  propósito `bodega_eeuu`) y se muestra como la planilla, en mayúsculas («MIAMI»): un selector mientras la cotización
+  se edita (con una sola bodega posible, ya viene elegida), texto cuando es de sólo lectura. Es **opcional**: sin elegir
+  dice «Sin bodega elegida» en vez de inventar una. Las opciones salen de `parts_contact_options('bodega_eeuu')`
+  (`queries/quote-warehouse.ts`); sin categoría marcada caen todas las compartidas y la pantalla avisa «Marcá qué
+  categoría son las bodegas de EEUU en Contactos». Una bodega elegida que después pasó a privada o cambió de categoría
+  se sigue nombrando (`parts_contact_names` tiene una rama para quien puede leer cotizaciones) y se sigue guardando
+  (el trigger `enforce_part_quote_warehouse` sólo mira cuando la columna cambia, y exige una empresa compartida);
+  si la empresa se borra, la FK `ON DELETE SET NULL` la deja sin elegir. **Importado**: Repuesto · Costo · Costo × factor · Logística · Tamaño de caja · Total.
   **Local** («En Arica o puesto en Santa Cruz»): Repuesto · Costo · Logística · Tamaño de caja · Total · Total +
   recargo. El total del bloque va abajo. Costo, logística y caja son `XCell`; logística y caja muestran lo
   **sugerido** y se pisan (queda «modificado · sugerido N» y el botón «Volver al sugerido»); por encima del último
@@ -909,7 +917,8 @@ usarse como la planilla `REPUESTO <vehículo>.xlsx`, para que nadie tenga que vo
   **de la foto de la cotización**, en su moneda. En escritorio al costado; por debajo de `lg`, abajo y plegada (dos
   copias del contenido y CSS decide cuál se ve). A 390 px cada bloque scrollea dentro de su contenedor.
 - **Qué se guarda**: la pantalla manda lo **tecleado** (descripción, tipo, costo y, si se pisan, logística y caja), nunca un
-  total. `actions/part-quote-actions.ts` crea con `create_part_quote` (la foto la arma la base), **lee esa foto y calcula
+  total. `actions/part-quote-actions.ts` crea con `create_part_quote` (la foto la arma la base; la bodega se guarda justo
+  después, porque `create_part_quote` no cambia de firma), **lee esa foto y calcula
   cada línea con el motor** (`resolveForSave`); el total de la pantalla es una vista previa. Una nueva se arma contra la
   configuración vigente de cada moneda (`queries/quote-config.ts`); un borrador, contra su foto. Guardar vuelve a
   `returnTo` (o al proyecto). Sin configuración, la tarjeta de B9; con una moneda sin nada cargado, «Falta configurar en

@@ -28,6 +28,13 @@
  *     parts.cost.read lee las cotizaciones (llevan costos) pero no la configuración;
  *     quien sólo lee repuestos no lee ni una fila.
  *   · BORRAR UN PROYECTO con cotizaciones lo rechaza delete_part_project.
+ *   · LA BODEGA DE ORIGEN (20261003100000). Se edita en un borrador; una empresa
+ *     compartida entra, una privada o inexistente se rechaza (23514) y quitarla (NULL)
+ *     siempre se puede; en una aceptada o sin parts.quote.write no cambia nada. Quien
+ *     cotiza ve su nombre por parts_contact_names (aunque la empresa pase a privada
+ *     después); quien sólo lee repuestos, no. Una cotización cuya bodega pasó a privada se
+ *     sigue guardando (el trigger sólo mira cuando la columna cambia), y borrar la empresa
+ *     deja la bodega en NULL.
  */
 
 export interface QuotesOutcome {
@@ -131,6 +138,22 @@ export interface PartQuotesProbeSnapshot {
     writePartItemId: QuotesOutcome
     deleteDraftCascades: { quotes: number; lines: number }
     deleteProjectWithQuotes: QuotesOutcome
+  }
+  warehouse: {
+    setShared: QuotesOutcome
+    setPrivate: QuotesOutcome
+    setGhost: QuotesOutcome
+    setNull: QuotesOutcome
+    /** Filas que cambió el UPDATE de la bodega (0 = la RLS las esconde). */
+    updateAccepted: number
+    updateWithoutQuoteWrite: number
+    /** Cuántas empresas devuelve parts_contact_names para la bodega de una cotización. */
+    namedFor: { quoteOnly: number; readerOnly: number }
+    /** Lo mismo después de que la empresa pasó a privada. */
+    namedForAfterPrivate: { quoteOnly: number; readerOnly: number }
+    updateNotesAfterPrivate: QuotesOutcome
+    /** La bodega que queda al borrar la empresa. */
+    afterCompanyDelete: string | null
   }
   actors: Record<QuotesActor, QuotesActorOutcome>
   /** Quién puede crear y escribir líneas. */
@@ -282,6 +305,9 @@ declare
   v_project_bob uuid;
   v_project_closed uuid;
   v_project_empty uuid;
+  v_wh_shared uuid;
+  v_wh_private uuid;
+  v_warehouse jsonb := '{}'::jsonb;
   v_type_a   uuid;
   v_type_b   uuid;
   v_cond     uuid;
@@ -581,6 +607,54 @@ begin
     'writePartItemId', pg_temp.as_user(v_owner, format(
       'update public.part_quote_lines set part_item_id = %L where id = %L',
       (select id from public.part_items where project_id = v_project limit 1), '00000000-0000-0000-0000-0000000b1001')));
+
+  -- ── LA BODEGA DE ORIGEN ─────────────────────────────────────────────────────
+  insert into public.contact_companies (name, visibility, owner_id)
+  values ('Sonda B10 bodega compartida ' || v_tag, 'shared', v_owner) returning id into v_wh_shared;
+  insert into public.contact_companies (name, visibility, owner_id)
+  values ('Sonda B10 bodega privada ' || v_tag, 'private', v_owner) returning id into v_wh_private;
+
+  v_warehouse := jsonb_build_object(
+    'setShared', pg_temp.as_user(v_owner, format(
+      'update public.part_quotes set warehouse_company_id = %L where id = %L', v_wh_shared, v_q_draft)),
+    'setPrivate', pg_temp.as_user(v_owner, format(
+      'update public.part_quotes set warehouse_company_id = %L where id = %L', v_wh_private, v_q_draft)),
+    'setGhost', pg_temp.as_user(v_owner, format(
+      'update public.part_quotes set warehouse_company_id = %L where id = %L', v_ghost, v_q_draft)),
+    'setNull', pg_temp.as_user(v_owner, format(
+      'update public.part_quotes set warehouse_company_id = null where id = %L', v_q_draft)),
+    'updateAccepted', pg_temp.n_as(v_owner, format(
+      'with u as (update public.part_quotes set warehouse_company_id = %L where id = %L returning 1) select count(*) from u',
+      v_wh_shared, v_q_usd)),
+    'updateWithoutQuoteWrite', pg_temp.n_as(v_read_u, format(
+      'with u as (update public.part_quotes set warehouse_company_id = %L where id = %L returning 1) select count(*) from u',
+      v_wh_shared, v_q_draft)));
+
+  -- La bodega queda puesta (como la dejaría la pantalla) para medir quién la nombra.
+  update public.part_quotes set warehouse_company_id = v_wh_shared where id = v_q_draft;
+  v_warehouse := v_warehouse || jsonb_build_object(
+    'namedFor', jsonb_build_object(
+      'quoteOnly', pg_temp.n_as(v_quote_u, format(
+        'select count(*) from public.parts_contact_names(array[%L]::uuid[])', v_wh_shared)),
+      'readerOnly', pg_temp.n_as(v_read_u, format(
+        'select count(*) from public.parts_contact_names(array[%L]::uuid[])', v_wh_shared))));
+
+  -- La empresa pasa a privada: la cotización conserva su nombre y se sigue guardando.
+  update public.contact_companies set visibility = 'private' where id = v_wh_shared;
+  v_warehouse := v_warehouse || jsonb_build_object(
+    'namedForAfterPrivate', jsonb_build_object(
+      'quoteOnly', pg_temp.n_as(v_quote_u, format(
+        'select count(*) from public.parts_contact_names(array[%L]::uuid[])', v_wh_shared)),
+      'readerOnly', pg_temp.n_as(v_read_u, format(
+        'select count(*) from public.parts_contact_names(array[%L]::uuid[])', v_wh_shared))),
+    'updateNotesAfterPrivate', pg_temp.as_user(v_owner, format(
+      'update public.part_quotes set notes = %L where id = %L', 'otra nota', v_q_draft)));
+
+  -- Borrar la empresa no se frena: la bodega de la cotización queda sin elegir.
+  delete from public.contact_companies where id = v_wh_shared;
+  v_warehouse := v_warehouse || jsonb_build_object(
+    'afterCompanyDelete', (select warehouse_company_id::text from public.part_quotes where id = v_q_draft));
+  v_out := v_out || jsonb_build_object('warehouse', v_warehouse);
 
   -- Borrar un borrador se lleva sus líneas.
   perform pg_temp.n_as(v_owner, format(

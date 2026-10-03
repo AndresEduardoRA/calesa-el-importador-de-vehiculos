@@ -259,6 +259,9 @@ export const MANIFEST_FUNCTIONS = [
   // ítems, una sola vez).
   'create_part_quote',
   'accept_part_quote',
+  // La bodega de origen de la cotización: la empresa elegida existe y es compartida
+  // (trigger DEFINER). parts_contact_names, que además la nombra, ya está arriba.
+  'enforce_part_quote_warehouse',
 ] as const
 
 /**
@@ -835,6 +838,7 @@ export const MANIFEST_TRIGGERS = [
   'trg_part_box_sizes_stamp',
   'trg_part_quotes_stamp',
   'trg_part_quote_lines_stamp',
+  'trg_part_quotes_warehouse',
 ] as const
 
 /**

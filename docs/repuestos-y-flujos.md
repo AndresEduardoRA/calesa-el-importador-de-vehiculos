@@ -877,11 +877,15 @@ default false`, con índice único parcial (a lo sumo una fase marcada). Se
 - **Aceptar** (`accept_part_quote`) crea un `part_items` por línea en la fase inicial, con
   precio = total de la línea y la moneda de la cotización. Pide `parts.quote.write` y
   `parts.project.write`. Es idempotente: una segunda aceptación da `PT409` y no duplica.
+- **La bodega de origen** (`part_quotes.warehouse_company_id`, migración `20261003100000`): una
+  empresa de Contactos con propósito `bodega_eeuu` (§3.3, `parts_contact_options`), opcional,
+  `ON DELETE SET NULL`. El encabezado la muestra como la planilla, en mayúsculas («MIAMI»), y no
+  como una etiqueta fija «Bodega EEUU». Sin backfill: lo que ya existe queda «Sin bodega elegida».
 - `/cotizaciones-repuestos/nuevo?proyecto=…` respeta `returnTo` (CLAUDE.md
   «Volver al contexto anterior»); sin proyecto, el primer paso es elegirlo o
   crearlo.
-- **La pantalla (B10b) es la planilla.** Encabezado (año, marca, modelo, versión, VIN, origen
-  bodega EEUU); bloque importado (Repuesto · Costo · Costo × factor · Logística · Tamaño de caja ·
+- **La pantalla (B10b) es la planilla.** Encabezado (año, marca, modelo, versión, VIN, origen:
+  la bodega de EEUU elegida); bloque importado (Repuesto · Costo · Costo × factor · Logística · Tamaño de caja ·
   Total) y bloque local (Repuesto · Costo · Logística · Tamaño de caja · Total · Total + recargo),
   cada uno con su total abajo y una fila nueva al final; al costado, de sólo lectura, los tramos,
   los tamaños de caja y las cajas por tipo de la foto de la cotización. Teclado de Excel (Tab y

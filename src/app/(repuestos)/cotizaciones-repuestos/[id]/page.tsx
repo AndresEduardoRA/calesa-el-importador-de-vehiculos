@@ -9,6 +9,7 @@ import {
 } from '@/features/repuestos/queries/parts-permissions'
 import { getQuotePartTypeOptions } from '@/features/repuestos/queries/quote-config'
 import { getQuoteProjectContext } from '@/features/repuestos/queries/quote-project'
+import { getQuoteWarehouseOptions } from '@/features/repuestos/queries/quote-warehouse'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 
 export const dynamic = 'force-dynamic'
@@ -53,9 +54,12 @@ export default async function CotizacionPage({
   if (!project) {
     notFound()
   }
-  const typeOptions = await getQuotePartTypeOptions(
-    quote.lines.flatMap((l) => (l.partTypeId ? [l.partTypeId] : [])),
-  )
+  const [typeOptions, warehouses] = await Promise.all([
+    getQuotePartTypeOptions(
+      quote.lines.flatMap((l) => (l.partTypeId ? [l.partTypeId] : [])),
+    ),
+    getQuoteWarehouseOptions(quote.warehouseId),
+  ])
 
   return (
     <QuoteScreen
@@ -63,6 +67,7 @@ export default async function CotizacionPage({
       project={project}
       quote={quote}
       typeOptions={typeOptions}
+      warehouses={warehouses}
       returnTo={sanitizeReturnTo(first(sp[RETURN_TO_PARAM]))}
       canWrite={permissions.canQuote}
       canAccept={permissions.canQuote && can.has('parts.project.write')}

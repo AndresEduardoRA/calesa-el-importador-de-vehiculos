@@ -38,6 +38,7 @@ const MIGRATIONS = [
   '20261002340000_part_quote_log_actions.sql',
   '20261002350000_part_quote_config_rounding_sizes.sql',
   '20261002360000_part_quotes.sql',
+  '20261003100000_part_quote_warehouse.sql',
 ] as const
 
 function code(file: string): string {
@@ -455,8 +456,12 @@ describe('el catálogo: políticas, grants, triggers y funciones', () => {
     }
   })
 
-  it('GRANT UPDATE por columna: de una cotización sólo la nota; de una línea, no el quote_id ni el ítem', () => {
-    expect(columnUpdateGrants('part_quotes')).toEqual(['notes'])
+  it('GRANT UPDATE por columna: de una cotización sólo la nota y la bodega; de una línea, no el quote_id ni el ítem', () => {
+    // La nota y la bodega de origen (20261003100000); nada más.
+    expect(columnUpdateGrants('part_quotes')).toEqual([
+      'notes',
+      'warehouse_company_id',
+    ])
     const lines = columnUpdateGrants('part_quote_lines')
     for (const forbidden of [
       'id',
@@ -516,5 +521,72 @@ describe('el catálogo: políticas, grants, triggers y funciones', () => {
       /none.*integer|integer.*none/,
     )
     expect(check('part_quote_lines_block_chk')).toMatch(/import.*local/)
+  })
+})
+
+describe('la bodega de origen de la cotización (20261003100000)', () => {
+  const WAREHOUSE = '20261003100000_part_quote_warehouse.sql'
+
+  it('la migración no trae datos ni políticas nuevas y repite el REVOKE de la función nueva', () => {
+    const text = code(WAREHOUSE)
+    expect(text).not.toMatch(/\bINSERT\s+INTO\b/i)
+    expect(text).not.toMatch(/\bUPDATE\s+"?public"?\./i)
+    expect(text).not.toMatch(/\bCREATE\s+POLICY\b/i)
+    expect(text).toContain(
+      'REVOKE ALL ("warehouse_company_id") ON TABLE "public"."part_quotes" FROM "anon"',
+    )
+    expect(text).toContain(
+      'REVOKE ALL ON FUNCTION "public"."enforce_part_quote_warehouse"() FROM "anon"',
+    )
+    expect(text).toContain(
+      'REVOKE ALL ON FUNCTION "public"."parts_contact_names"("uuid"[]) FROM "anon"',
+    )
+  })
+
+  it('una empresa compartida entra; una privada o inexistente se rechaza; quitarla siempre se puede', () => {
+    expect(probe.warehouse.setShared).toEqual(OK)
+    expect(probe.warehouse.setNull).toEqual(OK)
+    for (const outcome of [
+      probe.warehouse.setPrivate,
+      probe.warehouse.setGhost,
+    ]) {
+      expect(outcome.sqlstate).toBe('23514')
+      expect(outcome.message).toMatch(
+        /no existe o no es una empresa compartida/,
+      )
+    }
+  })
+
+  it('el trigger es DEFINER con search_path fijo, sin EXECUTE para nadie, y sólo mira cuando la columna cambia', () => {
+    const fn = sqlFunction('enforce_part_quote_warehouse')
+    expect(fn.securityDefiner).toBe(true)
+    expect(fn.config).toContain('search_path=public')
+    expect(fn.src).toContain('is distinct from old.warehouse_company_id')
+    expect(sqlTrigger('trg_part_quotes_warehouse').execFunction).toContain(
+      'enforce_part_quote_warehouse',
+    )
+  })
+
+  it('en una aceptada, o sin parts.quote.write, la bodega no cambia', () => {
+    expect(probe.warehouse.updateAccepted).toBe(0)
+    expect(probe.warehouse.updateWithoutQuoteWrite).toBe(0)
+  })
+
+  it('quien cotiza ve el nombre de la bodega (aunque pase a privada); quien sólo lee repuestos, no', () => {
+    expect(probe.warehouse.namedFor).toEqual({ quoteOnly: 1, readerOnly: 0 })
+    expect(probe.warehouse.namedForAfterPrivate).toEqual({
+      quoteOnly: 1,
+      readerOnly: 0,
+    })
+    const names = sqlFunction('parts_contact_names').src
+    expect(names).toMatch(
+      /has_permission\('parts\.quote\.write'\)\s+or\s+public\.has_permission\('parts\.cost\.read'\)/,
+    )
+    expect(names).toContain('part_quotes')
+  })
+
+  it('una cotización cuya bodega pasó a privada se sigue guardando; borrar la empresa deja la bodega sin elegir', () => {
+    expect(probe.warehouse.updateNotesAfterPrivate).toEqual(OK)
+    expect(probe.warehouse.afterCompanyDelete).toBeNull()
   })
 })

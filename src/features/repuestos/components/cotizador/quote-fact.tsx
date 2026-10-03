@@ -3,10 +3,12 @@ export function QuoteFact({
   label,
   value,
   mono = false,
+  testId,
 }: {
   label: string
   value: string | null
   mono?: boolean
+  testId?: string
 }) {
   return (
     <div className="min-w-0">
@@ -14,6 +16,7 @@ export function QuoteFact({
         {label}
       </dt>
       <dd
+        data-testid={testId}
         className={`m-0 mt-0.5 break-words text-[13px] text-(--color-ink) ${mono ? 'font-mono text-[12px]' : ''}`}
       >
         {value ?? <span className="text-(--color-ink-faint)">—</span>}

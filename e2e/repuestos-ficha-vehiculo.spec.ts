@@ -37,23 +37,23 @@ async function gotoFicha(page: Page, route: string) {
 }
 
 /**
- * Que la tarjeta quepa en el viewport. En logística, además, que la página no scrollee
- * de lado. En `/vehiculos/usa/[id]` NO se afirma lo segundo: la tira de pestañas
- * «Resumen / Cotizaciones / Seguimientos» ya desborda a 390 px sin esta tarjeta
- * (hallazgo previo, ajeno a B12).
+ * Que la tarjeta quepa en el viewport **y que la página no scrollee de lado**, en las dos
+ * fichas. En `/vehiculos/usa/[id]` la tira de pestañas «Resumen / Cotizaciones /
+ * Seguimientos / Vitrina» mide más que el teléfono (471 px de contenido en un contenedor de
+ * 318): tiene que scrollear DENTRO de su contenedor (`overflow-x-auto`) sin empujar la
+ * página. Se mide la página entera, no el borde de la última pestaña (esa medida da 117 px
+ * a 390 aunque la página no se mueva).
  */
-async function cardFits(page: Page, wholePage: boolean) {
+async function cardFits(page: Page) {
   const box = await page.locator('[data-parts-card]').boundingBox()
   expect(box).not.toBeNull()
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390)
-  if (wholePage) {
-    const overflow = await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
-  }
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
 }
 
 test.describe('como owner', () => {
@@ -132,14 +132,14 @@ test.describe('como owner', () => {
         'href',
         new RegExp(`/repuestos/proyectos/${fx.closed.projectId}\\?returnTo=`),
       )
-      await cardFits(page, route.startsWith('/logistica'))
+      await cardFits(page)
     }
     // El botón de alta también cabe en teléfono.
     await gotoFicha(page, `/logistica/vehiculo/${fx.bare.id}`)
     await expect(
       page.getByRole('button', { name: 'Crear proyecto de repuestos' }),
     ).toBeVisible()
-    await cardFits(page, true)
+    await cardFits(page)
   })
 })
 

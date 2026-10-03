@@ -441,6 +441,8 @@ export interface PartQuoteView {
   status: QuoteStatus
   createdAt: string
   acceptedAt: string | null
+  /** La bodega de EEUU de origen (una empresa de Contactos); `null` = sin elegir. */
+  warehouseId: string | null
   /** La foto de la configuración: lo único con lo que se calcula. */
   snapshot: QuoteSnapshot
   lines: DraftLine[]
@@ -475,6 +477,13 @@ export interface QuoteConfigForNew {
   configured: boolean
   /** Una moneda sin foto no tiene nada cargado: «Falta configurar en BOB». */
   snapshots: Partial<Record<PartCurrency, QuoteSnapshot>>
+}
+
+/** Las bodegas que se pueden elegir como origen de una cotización. */
+export interface QuoteWarehouseOptions {
+  options: SelectOption[]
+  /** `false` = ninguna categoría activa es «Bodega EEUU»: caen todas las compartidas y se avisa. */
+  hasMarkedCategory: boolean
 }
 
 /** Resultado de las actions de cotizaciones. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveVersion, vehicleHeader } from './quote-vehicle'
+import { deriveVersion, quoteOriginLabel, vehicleHeader } from './quote-vehicle'
 
 describe('el encabezado de la planilla', () => {
   it('la versión es lo que sobra del nombre', () => {
@@ -50,5 +50,21 @@ describe('el encabezado de la planilla', () => {
         name: '2022 TOYOTA RAV4 XLE',
       }),
     ).toEqual({ year: '2022', brand: 'TOYOTA', model: 'RAV4', version: 'XLE' })
+  })
+})
+
+describe('quoteOriginLabel', () => {
+  it('la bodega elegida, en mayúsculas como en la planilla', () => {
+    expect(quoteOriginLabel('Miami')).toBe('MIAMI')
+    expect(quoteOriginLabel('  Houston Norte ')).toBe('HOUSTON NORTE')
+  })
+
+  it('respeta las tildes y la ñ al subirlas a mayúsculas', () => {
+    expect(quoteOriginLabel('Cañón Ávila')).toBe('CAÑÓN ÁVILA')
+  })
+
+  it('sin bodega, o con un nombre en blanco, lo dice en vez de inventar una', () => {
+    expect(quoteOriginLabel(null)).toBe('Sin bodega elegida')
+    expect(quoteOriginLabel('   ')).toBe('Sin bodega elegida')
   })
 })

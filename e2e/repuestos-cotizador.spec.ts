@@ -1,14 +1,18 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  changeWarehouseCompany,
   cleanupCotizadorFixture,
   cleanupPartsKeysRoleFixture,
   clearBobConfig,
   clearQuoteSettings,
   createCotizadorFixture,
   createPartsKeysRoleFixture,
+  markQuoteAccepted,
   partItemsOfProject,
   quotesOfProject,
+  quoteWarehouseOf,
   seedRavQuote,
+  setQuoteWarehouse,
   type CotizadorFixture,
 } from './fixtures/db'
 import { loginAs } from './fixtures/login'
@@ -133,7 +137,9 @@ test.describe('armar la cotización del RAV4 como en la planilla', () => {
     await expect(header).toContainText('RAV4')
     await expect(header).toContainText('XLE')
     await expect(header).toContainText('E2EB10BVIN0000001')
-    await expect(header).toContainText('Bodega EEUU')
+    // El origen ya no es una etiqueta fija «Bodega EEUU»: es la bodega elegida (abajo).
+    await expect(header).not.toContainText('Bodega EEUU')
+    await expect(page.getByTestId('quote-origin')).toBeVisible()
 
     // Las columnas de cada bloque, en el orden de la planilla.
     await expect(block(page, 'import').locator('thead th')).toHaveText([
@@ -744,5 +750,145 @@ test.describe('la referencia lateral', () => {
     ).toContainText(fx.types.parachoque)
     // Sólo de lectura: ni un campo en la referencia.
     await expect(side.locator('input, select, button')).toHaveCount(0)
+  })
+})
+
+test.describe('la bodega de origen (como la planilla: «MIAMI»)', () => {
+  /** Las opciones del selector de origen, tal como las ve quien cotiza. */
+  async function originOptions(page: Page) {
+    return page.getByTestId('quote-origin').locator('option').allTextContents()
+  }
+
+  test('el selector ofrece las bodegas compartidas de la categoría, sin la privada; elegir una la guarda y el encabezado la muestra en mayúsculas', async ({
+    page,
+  }) => {
+    await openNewQuote(page)
+    const origin = page.getByTestId('quote-origin')
+    await expect(origin).toHaveValue('')
+    expect(await originOptions(page)).toEqual([
+      'Sin elegir',
+      'E2E B10C HOUSTON',
+      'E2E B10C MIAMI',
+    ])
+    // La categoría está marcada: no hay aviso.
+    await expect(page.getByTestId('quote-origin-notice')).toHaveCount(0)
+
+    await origin.selectOption({ label: 'E2E B10C MIAMI' })
+    await addInput(page, 'import').focus()
+    await typeLine(page, 'import', {
+      name: 'E2E B10b Parachoque',
+      cost: '600',
+      type: fx.types.parachoque,
+    })
+    await page.getByTestId('quote-save').click()
+    await expect(page).toHaveURL(
+      new RegExp(`/repuestos/proyectos/${fx.projectId}`),
+    )
+
+    const [saved] = quotesOfProject(fx.projectId)
+    expect(saved?.warehouse).toBe(fx.warehouses.miami.name)
+
+    // Abierta de nuevo (un borrador): el selector trae la elegida, y se puede cambiar.
+    await page.goto(`/cotizaciones-repuestos/${saved?.id}`)
+    await expect(page.getByTestId('quote-origin')).toHaveValue(
+      fx.warehouses.miami.id,
+    )
+    await page
+      .getByTestId('quote-origin')
+      .selectOption({ label: 'E2E B10C HOUSTON' })
+    await page.getByTestId('quote-save').click()
+    await expect(page).toHaveURL(
+      new RegExp(`/repuestos/proyectos/${fx.projectId}`),
+    )
+    expect(quoteWarehouseOf(saved?.id ?? '').name).toBe(
+      fx.warehouses.houston.name,
+    )
+  })
+
+  test('sin elegir bodega se guarda igual, y la pantalla de sólo lectura lo dice en vez de inventar una', async ({
+    page,
+  }) => {
+    const quoteId = seedRavQuote(fx)
+    markQuoteAccepted(quoteId)
+    await page.goto(`/cotizaciones-repuestos/${quoteId}`)
+    // De sólo lectura no hay selector: el origen es texto.
+    await expect(page.getByTestId('quote-origin')).toHaveText(
+      'Sin bodega elegida',
+    )
+    await expect(
+      page.locator('select[data-testid="quote-origin"]'),
+    ).toHaveCount(0)
+    expect(quoteWarehouseOf(quoteId).name).toBeNull()
+  })
+
+  test('una aceptada muestra la bodega en mayúsculas, aunque la empresa haya pasado a privada; si se borró, queda sin elegir', async ({
+    page,
+  }) => {
+    const quoteId = seedRavQuote(fx)
+    setQuoteWarehouse(quoteId, fx.warehouses.miami.id)
+    markQuoteAccepted(quoteId)
+
+    await page.goto(`/cotizaciones-repuestos/${quoteId}`)
+    await expect(page.getByTestId('quote-origin')).toHaveText('E2E B10C MIAMI')
+
+    // Pasa a privada: la cotización sigue nombrándola (no deja un uuid ni «Sin elegir»).
+    changeWarehouseCompany(fx.warehouses.miami.id, 'private')
+    await page.reload()
+    await expect(page.getByTestId('quote-origin')).toHaveText('E2E B10C MIAMI')
+
+    // Se borra: la FK la deja en NULL y la pantalla lo dice.
+    changeWarehouseCompany(fx.warehouses.miami.id, 'delete')
+    await page.reload()
+    await expect(page.getByTestId('quote-origin')).toHaveText(
+      'Sin bodega elegida',
+    )
+    expect(quoteWarehouseOf(quoteId).id).toBeNull()
+  })
+
+  test('el borrador cuya bodega pasó a privada se sigue guardando sin tocarla', async ({
+    page,
+  }) => {
+    const quoteId = seedRavQuote(fx)
+    setQuoteWarehouse(quoteId, fx.warehouses.miami.id)
+    changeWarehouseCompany(fx.warehouses.miami.id, 'private')
+
+    await page.goto(`/cotizaciones-repuestos/${quoteId}`)
+    // Ya no figura entre las opciones del selector, pero sigue elegida y con su nombre.
+    await expect(page.getByTestId('quote-origin')).toHaveValue(
+      fx.warehouses.miami.id,
+    )
+    expect(await originOptions(page)).toContain('E2E B10C MIAMI')
+    await addInput(page, 'local').focus()
+    await page.keyboard.type('E2E B10b Otro')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('10')
+    await page.getByTestId('quote-save').click()
+    await expect(page).toHaveURL(
+      new RegExp(`/repuestos/proyectos/${fx.projectId}`),
+    )
+    expect(quoteWarehouseOf(quoteId).name).toBe(fx.warehouses.miami.name)
+  })
+})
+
+test.describe('la bodega de origen sin categoría «Bodega EEUU» marcada', () => {
+  test.beforeEach(() => {
+    fx = createCotizadorFixture({ warehouseCategory: false })
+  })
+
+  test('avisa qué marcar en Contactos y ofrece todas las empresas compartidas', async ({
+    page,
+  }) => {
+    await openNewQuote(page)
+    await expect(page.getByTestId('quote-origin-notice')).toContainText(
+      'Marcá qué categoría son las bodegas de EEUU en Contactos',
+    )
+    const options = await page
+      .getByTestId('quote-origin')
+      .locator('option')
+      .allTextContents()
+    // Caen todas las compartidas (las del seed y las dos de la fixture), nunca la privada.
+    expect(options).toContain('E2E B10C MIAMI')
+    expect(options).toContain('E2E B10C HOUSTON')
+    expect(options).not.toContain('E2E B10C PRIVADA')
   })
 })

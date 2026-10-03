@@ -3753,6 +3753,7 @@ export type Database = {
           status: string
           updated_at: string
           updated_by: string | null
+          warehouse_company_id: string | null
         }
         Insert: {
           accepted_at?: string | null
@@ -3767,6 +3768,7 @@ export type Database = {
           status?: string
           updated_at?: string
           updated_by?: string | null
+          warehouse_company_id?: string | null
         }
         Update: {
           accepted_at?: string | null
@@ -3781,6 +3783,7 @@ export type Database = {
           status?: string
           updated_at?: string
           updated_by?: string | null
+          warehouse_company_id?: string | null
         }
         Relationships: [
           {
@@ -3809,6 +3812,13 @@ export type Database = {
             columns: ['updated_by']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_quotes_warehouse_company_id_fkey'
+            columns: ['warehouse_company_id']
+            isOneToOne: false
+            referencedRelation: 'contact_companies'
             referencedColumns: ['id']
           },
         ]

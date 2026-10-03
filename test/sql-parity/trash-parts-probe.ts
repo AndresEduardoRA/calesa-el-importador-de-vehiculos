@@ -81,6 +81,14 @@ export interface TrashPartsProbeSnapshot {
     flip: { step: string; count: number | null; summary: string | null }[]
     /** El asesor, vehículo por vehículo. */
     advisor: Record<string, TrashOutcome>
+    /**
+     * La vista previa del ASESOR (20261003110000), por vehículo de la sonda: el bloqueo de su
+     * rol llega en `blockers`, con el mismo mensaje con que `trash_vehicles` lo rechaza.
+     * `oficina` es una raíz que no es de USA; `oficinaOwner`, la misma vista del owner.
+     */
+    advisorPreview: Record<string, PreviewRow>
+    /** La vista previa de admin es idéntica a la del owner (el cambio sólo toca al asesor). */
+    adminSameAsOwner: Record<string, boolean>
     /** Owner/admin: el aviso se confirma y el proyecto sigue donde estaba. */
     admin: {
       unconfirmed: TrashOutcome
@@ -253,6 +261,8 @@ declare
   v_warn      jsonb := '{}'::jsonb;
   v_flip      jsonb := '[]'::jsonb;
   v_padv      jsonb := '{}'::jsonb;
+  v_adv_pv    jsonb := '{}'::jsonb;
+  v_adm_same  jsonb := '{}'::jsonb;
   v_pbulk     jsonb := '{}'::jsonb;
   v_after     jsonb := '{}'::jsonb;
   v_res       jsonb;
@@ -445,6 +455,26 @@ begin
     -- Aunque confirme: confirmar no es cosa del asesor.
     'five_confirmed', pg_temp.tv_as(v_adv, array['five'], 'single', true, null));
 
+  -- ═══ LA VISTA PREVIA DEL ASESOR (20261003110000) ══════════════════════════
+  -- Antes de que 'five' vaya a la papelera: el bloqueo de su rol llega en la propia vista
+  -- previa. Y la de admin es igual a la del owner (sólo se tocó al asesor).
+  foreach v_key in array array[
+    'clean', 'five', 'one', 'two', 'both', 'closed', 'final_only', 'stock_only', 'pay_only', 'w_final', 'w_invoice', 'foreign'
+  ] loop
+    v_adv_pv := v_adv_pv || jsonb_build_object(v_key, pg_temp.pv_row(v_adv, v_key));
+  end loop;
+  foreach v_key in array array['five', 'pay_only', 'w_pay', 'w_invoice', 'clean'] loop
+    v_adm_same := v_adm_same || jsonb_build_object(v_key,
+      pg_temp.pv_row(v_admin, v_key) = pg_temp.pv_row(v_owner, v_key));
+  end loop;
+  insert into public.office_vehicles (brand, title, model, created_by, is_active, status)
+  values ('Sonda B11', 'Sonda B11 oficina', 'Y', v_owner, true, 'available') returning id into v_id;
+  v_adv_pv := v_adv_pv || jsonb_build_object(
+    'oficina', (select (r -> 'roots' -> 0) - 'id' from (select pg_temp.pv_as(v_adv,
+        jsonb_build_array(jsonb_build_object('origin', 'oficina', 'id', v_id))) r) t),
+    'oficinaOwner', (select (r -> 'roots' -> 0) - 'id' from (select pg_temp.pv_as(v_owner,
+        jsonb_build_array(jsonb_build_object('origin', 'oficina', 'id', v_id))) r) t));
+
   v_un_adv := jsonb_build_object(
     'clean', pg_temp.tv_as(v_adv, array['clean'], 'single', false, null),
     'pay_only', pg_temp.tv_as(v_adv, array['pay_only'], 'single', false, null),
@@ -558,6 +588,8 @@ begin
       'warning', v_warn,
       'flip', v_flip,
       'advisor', v_padv,
+      'advisorPreview', v_adv_pv,
+      'adminSameAsOwner', v_adm_same,
       'admin', jsonb_build_object(
         'unconfirmed', v_unconf,
         'confirmed', v_conf,

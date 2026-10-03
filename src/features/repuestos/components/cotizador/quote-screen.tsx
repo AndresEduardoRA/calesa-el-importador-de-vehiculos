@@ -29,6 +29,7 @@ import type {
   PartQuoteView,
   PedidoState,
   QuoteProjectContext,
+  QuoteWarehouseOptions,
   SelectOption,
 } from '../../types'
 import { QuoteAcceptDialog } from './quote-accept-dialog'
@@ -40,9 +41,13 @@ import { QuoteStatusBadge } from './quote-status-badge'
 
 const BLOCKS: readonly QuoteBlock[] = ['import', 'local']
 
-/** Las líneas tal como se guardarían, para saber si hay algo sin guardar. */
-function fingerprint(lines: readonly DraftLine[], currency: PartCurrency) {
-  return JSON.stringify([currency, lines.map(toSaveInput)])
+/** Lo que se guardaría (líneas, moneda y bodega), para saber si hay algo sin guardar. */
+function fingerprint(
+  lines: readonly DraftLine[],
+  currency: PartCurrency,
+  warehouseId: string | null,
+) {
+  return JSON.stringify([currency, warehouseId, lines.map(toSaveInput)])
 }
 
 /**
@@ -67,6 +72,7 @@ export function QuoteScreen({
   quote,
   snapshots,
   typeOptions,
+  warehouses,
   returnTo,
   canWrite,
   canAccept,
@@ -79,6 +85,8 @@ export function QuoteScreen({
   /** Sólo nueva: la configuración vigente de cada moneda (una moneda sin foto no tiene nada cargado). */
   snapshots?: Partial<Record<PartCurrency, QuoteSnapshot>>
   typeOptions: readonly SelectOption[]
+  /** Las bodegas de EEUU que se pueden elegir como origen (y si la categoría está marcada). */
+  warehouses: QuoteWarehouseOptions
   returnTo: string | null
   canWrite: boolean
   canAccept: boolean
@@ -96,9 +104,19 @@ export function QuoteScreen({
   const [currency, setCurrency] = useState<PartCurrency>(
     quote?.currency ?? 'USD',
   )
+  // Una cotización nueva con una sola bodega posible la trae elegida; con varias, se elige.
+  const [warehouseId, setWarehouseId] = useState<string | null>(
+    quote
+      ? quote.warehouseId
+      : warehouses.options.length === 1
+        ? (warehouses.options[0]?.value ?? null)
+        : null,
+  )
   const [lines, setLines] = useState<DraftLine[]>(quote?.lines ?? [])
   const [savedPrint, setSavedPrint] = useState(() =>
-    isNew ? fingerprint([], 'USD') : fingerprint(quote.lines, quote.currency),
+    isNew
+      ? fingerprint([], 'USD', warehouseId)
+      : fingerprint(quote.lines, quote.currency, quote.warehouseId),
   )
   const [busy, setBusy] = useState<'save' | 'delete' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -119,7 +137,7 @@ export function QuoteScreen({
     return map
   }, [lines, snapshot])
 
-  const dirty = fingerprint(lines, currency) !== savedPrint
+  const dirty = fingerprint(lines, currency, warehouseId) !== savedPrint
 
   // Salir con cambios sin guardar: que el navegador avise.
   useEffect(() => {
@@ -190,12 +208,14 @@ export function QuoteScreen({
       const result = await createPartQuoteWithLines({
         projectId: project.id,
         currency,
+        warehouseId,
         lines: inputs,
       })
       return result.error ?? null
     }
     const result = await savePartQuoteLines({
       quoteId: quote.id,
+      warehouseId,
       lines: inputs,
     })
     if (result.error) {
@@ -205,7 +225,7 @@ export function QuoteScreen({
     const ids = result.lineIds ?? []
     const saved = lines.map((l, i) => ({ ...l, id: l.id ?? ids[i] ?? null }))
     setLines(saved)
-    setSavedPrint(fingerprint(saved, currency))
+    setSavedPrint(fingerprint(saved, currency, warehouseId))
     return null
   }
 
@@ -219,7 +239,7 @@ export function QuoteScreen({
       toast.error(failure)
       return
     }
-    setSavedPrint(fingerprint(lines, currency))
+    setSavedPrint(fingerprint(lines, currency, warehouseId))
     toast.success('Cotización guardada.')
     router.push(backHref)
   }
@@ -270,7 +290,7 @@ export function QuoteScreen({
       { title: 'Salir sin guardar', confirmLabel: 'Salir sin guardar' },
     )
     if (ok) {
-      setSavedPrint(fingerprint(lines, currency))
+      setSavedPrint(fingerprint(lines, currency, warehouseId))
       router.push(backHref)
     }
   }
@@ -293,7 +313,7 @@ export function QuoteScreen({
       toast.error(result.error)
       return
     }
-    setSavedPrint(fingerprint(lines, currency))
+    setSavedPrint(fingerprint(lines, currency, warehouseId))
     toast.success('Cotización borrada.')
     router.push(backHref)
   }
@@ -447,7 +467,14 @@ export function QuoteScreen({
         </p>
       )}
 
-      <QuoteHeaderCard project={project} />
+      <QuoteHeaderCard
+        project={project}
+        warehouse={{
+          ...warehouses,
+          value: warehouseId,
+          onChange: readOnly ? null : setWarehouseId,
+        }}
+      />
 
       {snapshot == null ? (
         <QuoteCurrencyNotConfigured

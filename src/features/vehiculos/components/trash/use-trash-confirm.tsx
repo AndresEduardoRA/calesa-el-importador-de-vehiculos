@@ -12,7 +12,9 @@ import type { TrashPreview, TrashRootRef } from '@/features/vehiculos/lib/trash'
 /**
  * «Eliminar» de los tres orígenes (docs/papelera-vehiculos.md §11 etapa 5):
  * pide `trash_preview`, muestra bloqueos/advertencias reales — no una
- * suposición de la UI — y sólo entonces llama `trash_vehicles`. Mismo patrón
+ * suposición de la UI — y sólo entonces llama `trash_vehicles`. Un bloqueo de la
+ * vista previa —incluido el de rol que `trash_preview` le suma al asesor— se
+ * muestra como bloqueo y **no ofrece confirmar**: no hay botón ni casilla. Mismo patrón
  * que `useConfirm` (promesa que resuelve `true`/`false`), pero con contenido
  * rico (la UI NO puede reemplazar esto por un `confirm()` de texto: los
  * bloqueos y advertencias son el resultado de una RPC, no algo que se sepa de
@@ -95,6 +97,8 @@ export function useTrashConfirm() {
               {r.blockers.map((b) => (
                 <p
                   key={b.code}
+                  role="alert"
+                  data-testid="trash-blocker"
                   className="rounded-md border border-rust/30 bg-rust/5 p-3 text-rust-ink"
                 >
                   {b.message}
@@ -137,7 +141,7 @@ export function useTrashConfirm() {
               className="btn btn-ghost btn-sm"
               onClick={() => close(false)}
             >
-              Cancelar
+              {anyBlocked ? 'Entendido' : 'Cancelar'}
             </button>
             {!anyBlocked && (
               <button

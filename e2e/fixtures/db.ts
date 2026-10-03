@@ -2220,6 +2220,15 @@ export interface CotizadorFixture {
     retrovisor: string
     sinCaja: string
   }
+  /**
+   * Las bodegas de EEUU de Contactos: dos compartidas (`miami`, `houston`) y una privada que
+   * nunca se ofrece, las tres en la categoría «Bodega EEUU» (propósito `bodega_eeuu`).
+   */
+  warehouses: {
+    miami: { id: string; name: string }
+    houston: { id: string; name: string }
+    privada: { id: string; name: string }
+  }
 }
 
 /** Los tramos de la planilla: [más de, hasta, logística]. */
@@ -2257,6 +2266,8 @@ export function cleanupCotizadorFixture(): void {
     delete from part_states where name like 'E2E B10b%';
     delete from vehicles where lot like 'E2E-B10B-%';
     delete from part_types where name like '% ${COTIZADOR_SUFFIX}';
+    delete from contact_companies where name like 'E2E B10c %';
+    delete from contact_categories where name like 'E2E B10c %';
   `)
 }
 
@@ -2269,7 +2280,7 @@ export function cleanupCotizadorFixture(): void {
  * cotizador sin ninguna versión de factores.
  */
 export function createCotizadorFixture(
-  options: { configured?: boolean } = {},
+  options: { configured?: boolean; warehouseCategory?: boolean } = {},
 ): CotizadorFixture {
   cleanupCotizadorFixture()
   const ts = Date.now()
@@ -2320,7 +2331,75 @@ export function createCotizadorFixture(
         union all select id, 30 from part_types where name = '${types.retrovisor}';
       insert into part_box_sizes (amount) values (20), (40), (50), (60), (100), (150), (200)`)
   }
-  return { ownerId, projectId, vehicleId, clientName, stateName, types }
+
+  // Las bodegas de Contactos. `warehouseCategory: false` las deja sin categoría marcada: el
+  // selector cae a todas las empresas compartidas y avisa.
+  const warehouses = {
+    miami: { id: '', name: 'E2E B10c Miami' },
+    houston: { id: '', name: 'E2E B10c Houston' },
+    privada: { id: '', name: 'E2E B10c Privada' },
+  }
+  psql(`
+    insert into contact_categories (name, sort_order, created_by, purpose_key)
+    values ('E2E B10c Bodegas', 9990, '${ownerId}',
+            ${options.warehouseCategory === false ? 'null' : "'bodega_eeuu'"});
+    insert into contact_companies (name, visibility, owner_id) values
+      ('${warehouses.miami.name}', 'shared', '${ownerId}'),
+      ('${warehouses.houston.name}', 'shared', '${ownerId}'),
+      ('${warehouses.privada.name}', 'private', '${ownerId}');
+    insert into contact_company_categories (company_id, category_id)
+      select c.id, (select id from contact_categories where name = 'E2E B10c Bodegas')
+        from contact_companies c where c.name like 'E2E B10c %'`)
+  for (const w of Object.values(warehouses)) {
+    w.id = psql(`select id from contact_companies where name = '${w.name}'`)
+  }
+  return {
+    ownerId,
+    projectId,
+    vehicleId,
+    clientName,
+    stateName,
+    types,
+    warehouses,
+  }
+}
+
+/** La bodega que una cotización guarda, tal como está en la base (`null` = sin elegir). */
+export function quoteWarehouseOf(quoteId: string): {
+  id: string | null
+  name: string | null
+} {
+  const row = psql(`
+    select coalesce(q.warehouse_company_id::text, ''), coalesce(c.name, '')
+      from part_quotes q left join contact_companies c on c.id = q.warehouse_company_id
+     where q.id = '${quoteId}'`).split('|')
+  return { id: row[0] || null, name: row[1] || null }
+}
+
+/** Fija la bodega de una cotización sin pasar por la pantalla (como la dejaría el cotizador). */
+export function setQuoteWarehouse(quoteId: string, companyId: string): void {
+  psql(
+    `update part_quotes set warehouse_company_id = '${companyId}' where id = '${quoteId}'`,
+  )
+}
+
+/** Deja la cotización como si ya se hubiera aceptado (para mirar la pantalla de sólo lectura). */
+export function markQuoteAccepted(quoteId: string): void {
+  psql(
+    `update part_quotes set status = 'accepted', accepted_at = now() where id = '${quoteId}'`,
+  )
+}
+
+/** La empresa pasa a privada o se borra después de haber sido elegida como bodega. */
+export function changeWarehouseCompany(
+  companyId: string,
+  change: 'private' | 'delete',
+): void {
+  psql(
+    change === 'private'
+      ? `update contact_companies set visibility = 'private' where id = '${companyId}'`
+      : `delete from contact_companies where id = '${companyId}'`,
+  )
 }
 
 export interface QuoteLineFacts {
@@ -2342,6 +2421,8 @@ export interface QuoteFacts {
   snapshotFactor: number
   /** La logística del tramo «hasta 700» que quedó en la foto. */
   snapshotBracket700: number | null
+  /** La bodega de origen: el nombre de la empresa de Contactos (`null` = sin elegir). */
+  warehouse: string | null
   lines: QuoteLineFacts[]
 }
 
@@ -2351,6 +2432,7 @@ export function quotesOfProject(projectId: string): QuoteFacts[] {
     psql(`
       select coalesce(json_agg(json_build_object(
         'id', q.id, 'status', q.status, 'currency', q.currency,
+        'warehouse', (select c.name from contact_companies c where c.id = q.warehouse_company_id),
         'snapshotFactor', (q.config_snapshot->'settings'->>'import_factor')::numeric,
         'snapshotBracket700', (select (b->>'amount')::numeric
             from jsonb_array_elements(q.config_snapshot->'brackets') b

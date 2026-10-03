@@ -10,6 +10,7 @@ import {
   getQuotePartTypeOptions,
 } from '@/features/repuestos/queries/quote-config'
 import { getQuoteProjectContext } from '@/features/repuestos/queries/quote-project'
+import { getQuoteWarehouseOptions } from '@/features/repuestos/queries/quote-warehouse'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import Link from 'next/link'
 
@@ -80,9 +81,10 @@ export default async function NuevaCotizacionPage({
     )
   }
 
-  const [typeOptions, states] = await Promise.all([
+  const [typeOptions, states, warehouses] = await Promise.all([
     getQuotePartTypeOptions(),
     getPartStates(),
+    getQuoteWarehouseOptions(null),
   ])
 
   return (
@@ -95,6 +97,7 @@ export default async function NuevaCotizacionPage({
         project={project}
         snapshots={config.snapshots}
         typeOptions={typeOptions}
+        warehouses={warehouses}
         returnTo={returnTo}
         canWrite
         canAccept={false}

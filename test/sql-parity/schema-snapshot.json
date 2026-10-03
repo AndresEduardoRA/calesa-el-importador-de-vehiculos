@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:3a4e123875b684cab07f73ea9082c6d424c9c227c4753b7f5748016ced3bc597",
+  "migrationsDigest": "sha256:a60d69ea3d6a7aad139e232b8cbd95413a89c94888e8db22672aa01be9df8781",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -109,7 +109,9 @@
     "20261002350000_part_quote_config_rounding_sizes.sql",
     "20261002360000_part_quotes.sql",
     "20261002370000_part_quote_accept_order.sql",
-    "20261002380000_papelera_repuestos_en_curso.sql"
+    "20261002380000_papelera_repuestos_en_curso.sql",
+    "20261003100000_part_quote_warehouse.sql",
+    "20261003110000_trash_preview_advisor_blockers.sql"
   ],
   "functions": {
     "_part_item_field_is_set": {
@@ -376,6 +378,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "enforce_part_quote_warehouse": {
+      "src": "\nbegin\n  -- Sólo cuando la columna cambia: la bodega de una cotización vieja puede haber pasado\n  -- a privada o salido de la categoría y la cotización se sigue guardando.\n  if new.warehouse_company_id is not null\n     and (tg_op = 'INSERT' or new.warehouse_company_id is distinct from old.warehouse_company_id) then\n    if not exists (\n      select 1 from public.contact_companies c\n       where c.id = new.warehouse_company_id and c.visibility = 'shared'\n    ) then\n      raise exception 'La bodega elegida no existe o no es una empresa compartida de Contactos.'\n        using errcode = '23514';\n    end if;\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "enforce_part_state_requirement_shape": {
       "src": "\nDECLARE\n  v_bucket_mimes text[];\nBEGIN\n  IF NEW.kind = 'field' AND NOT EXISTS (\n    SELECT 1 FROM public._part_state_requirement_fields() f\n     WHERE f.field_key = NEW.field_key\n  ) THEN\n    RAISE EXCEPTION 'El campo \"%\" no existe en el catálogo de requisitos del flujo de repuestos.', NEW.field_key\n      USING ERRCODE = '23514';\n  END IF;\n\n  IF NEW.allowed_mime_types IS NOT NULL THEN\n    SELECT b.allowed_mime_types INTO v_bucket_mimes\n      FROM storage.buckets b WHERE b.id = 'vehicle-files';\n\n    -- Bucket sin lista (o fila no encontrada) = acepta cualquier formato: no\n    -- hay contra qué comparar, no se rechaza.\n    IF v_bucket_mimes IS NOT NULL AND NOT (NEW.allowed_mime_types <@ v_bucket_mimes) THEN\n      RAISE EXCEPTION 'Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.'\n        USING ERRCODE = '23514';\n    END IF;\n  END IF;\n\n  RETURN NEW;\nEND;\n",
       "args": "",
@@ -509,7 +517,7 @@
       "securityDefiner": false
     },
     "parts_contact_names": {
-      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Sólo empresas que algún repuesto referencia Y que vienen en p_ids: no es una\n  -- forma de volcar el directorio. Sigue nombrando una empresa que pasó a\n  -- privada después de usarse (§3.4). Las que sólo referencia una compra (B7) se\n  -- nombran únicamente con parts.cost.read.\n  return query\n    select c.id, c.name\n      from public.contact_companies c\n     where c.id = any (coalesce(p_ids, '{}'::uuid[]))\n       and (\n         exists (\n           select 1\n             from public.part_items i\n            where i.supplier_company_id = c.id\n               or i.us_warehouse_company_id = c.id\n               or i.courier_company_id = c.id\n               or i.carrier_company_id = c.id\n               or i.workshop_company_id = c.id\n         )\n         or (\n           public.has_permission('parts.cost.read')\n           and exists (\n             select 1\n               from public.part_purchases pu\n              where pu.supplier_company_id = c.id\n           )\n         )\n       )\n     order by c.name;\nend;\n",
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Sólo empresas que algún repuesto referencia Y que vienen en p_ids: no es una\n  -- forma de volcar el directorio. Sigue nombrando una empresa que pasó a\n  -- privada después de usarse (§3.4). Las que sólo referencia una compra (B7) se\n  -- nombran únicamente con parts.cost.read, y las que sólo referencia una\n  -- cotización (la bodega de origen), con parts.quote.write o parts.cost.read.\n  return query\n    select c.id, c.name\n      from public.contact_companies c\n     where c.id = any (coalesce(p_ids, '{}'::uuid[]))\n       and (\n         exists (\n           select 1\n             from public.part_items i\n            where i.supplier_company_id = c.id\n               or i.us_warehouse_company_id = c.id\n               or i.courier_company_id = c.id\n               or i.carrier_company_id = c.id\n               or i.workshop_company_id = c.id\n         )\n         or (\n           public.has_permission('parts.cost.read')\n           and exists (\n             select 1\n               from public.part_purchases pu\n              where pu.supplier_company_id = c.id\n           )\n         )\n         or (\n           (public.has_permission('parts.quote.write') or public.has_permission('parts.cost.read'))\n           and exists (\n             select 1\n               from public.part_quotes q\n              where q.warehouse_company_id = c.id\n           )\n         )\n       )\n     order by c.name;\nend;\n",
       "args": "p_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -1729,7 +1737,7 @@
       "quantity",
       "total"
     ],
-    "part_quotes": ["notes"],
+    "part_quotes": ["notes", "warehouse_company_id"],
     "part_type_box_rates": ["amount", "currency"],
     "tasks": ["description", "due_at", "status", "title"]
   },
@@ -1866,6 +1874,13 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "stamp_part_quote_config_row"
+    },
+    "trg_part_quotes_warehouse": {
+      "table": "part_quotes",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_part_quote_warehouse"
     },
     "trg_part_state_requirements_shape_guard": {
       "table": "part_state_requirements",
@@ -10883,6 +10898,44 @@
         ]
       }
     },
+    "warehouse": {
+      "setNull": {
+        "hint": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "namedFor": {
+        "quoteOnly": 1,
+        "readerOnly": 0
+      },
+      "setGhost": {
+        "hint": "",
+        "message": "La bodega elegida no existe o no es una empresa compartida de Contactos.",
+        "sqlstate": "23514"
+      },
+      "setShared": {
+        "hint": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "setPrivate": {
+        "hint": "",
+        "message": "La bodega elegida no existe o no es una empresa compartida de Contactos.",
+        "sqlstate": "23514"
+      },
+      "updateAccepted": 0,
+      "afterCompanyDelete": null,
+      "namedForAfterPrivate": {
+        "quoteOnly": 1,
+        "readerOnly": 0
+      },
+      "updateNotesAfterPrivate": {
+        "hint": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "updateWithoutQuoteWrite": 0
+    },
     "keyHolders": ["admin", "owner"],
     "noSettings": {
       "hint": "cotizador_sin_configurar",
@@ -11136,12 +11189,252 @@
         "stock_only": null
       },
       "candidates": ["cand_final", "cand_free"],
+      "advisorPreview": {
+        "one": {
+          "links": [],
+          "exists": true,
+          "quotes": [],
+          "allowed": false,
+          "blockers": [
+            {
+              "code": "solo_admin",
+              "message": "Este vehículo tiene 1 repuesto(s) en curso: Tapa de baúl (Sonda B11 En tránsito). Un asesor no puede mandarlo a la papelera: pedile a un administrador o al dueño que lo haga."
+            }
+          ],
+          "warnings": [
+            {
+              "code": "repuestos_en_curso",
+              "count": 1,
+              "message": "Este vehículo tiene 1 repuesto(s) en curso: Tapa de baúl (Sonda B11 En tránsito). Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+              "summary": "Tapa de baúl (Sonda B11 En tránsito)"
+            }
+          ]
+        },
+        "two": {
+          "links": [],
+          "exists": true,
+          "quotes": [],
+          "allowed": false,
+          "blockers": [
+            {
+              "code": "solo_admin",
+              "message": "Este vehículo tiene 2 repuesto(s) en curso: Luneta (Sonda B11 Pedido) y Guardabarros (Sonda B11 En tránsito). Un asesor no puede mandarlo a la papelera: pedile a un administrador o al dueño que lo haga."
+            }
+          ],
+          "warnings": [
+            {
+              "code": "repuestos_en_curso",
+              "count": 2,
+              "message": "Este vehículo tiene 2 repuesto(s) en curso: Luneta (Sonda B11 Pedido) y Guardabarros (Sonda B11 En tránsito). Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+              "summary": "Luneta (Sonda B11 Pedido) y Guardabarros (Sonda B11 En tránsito)"
+            }
+          ]
+        },
+        "both": {
+          "links": [],
+          "exists": true,
+          "quotes": [],
+          "allowed": false,
+          "blockers": [
+            {
+              "code": "solo_admin",
+              "message": "Este vehículo tiene 1 repuesto(s) en curso: Una descripción larguísima que supera los sesenta caracteres… (Sonda B11 En tránsito). Un asesor no puede mandarlo a la papelera: pedile a un administrador o al dueño que lo haga."
+            }
+          ],
+          "warnings": [
+            {
+              "code": "pagos_vivos",
+              "count": 1,
+              "message": "Este vehículo tiene 1 pago(s) registrado(s). Salen de /finanzas durante 30 días."
+            },
+            {
+              "code": "repuestos_en_curso",
+              "count": 1,
+              "message": "Este vehículo tiene 1 repuesto(s) en curso: Una descripción larguísima que supera los sesenta caracteres… (Sonda B11 En tránsito). Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+              "summary": "Una descripción larguísima que supera los sesenta caracteres… (Sonda B11 En tránsito)"
+            }
+          ]
+        },
+        "five": {
+          "links": [],
+          "exists": true,
+          "quotes": [],
+          "allowed": false,
+          "blockers": [
+            {
+              "code": "solo_admin",
+              "message": "Este vehículo tiene 5 repuesto(s) en curso: Parachoque delantero (Sonda B11 En tránsito), Faro izquierdo (Sonda B11 En tránsito), Capó (Sonda B11 Pedido) y 2 más. Un asesor no puede mandarlo a la papelera: pedile a un administrador o al dueño que lo haga."
+            }
+          ],
+          "warnings": [
+            {
+              "code": "repuestos_en_curso",
+              "count": 5,
+              "message": "Este vehículo tiene 5 repuesto(s) en curso: Parachoque delantero (Sonda B11 En tránsito), Faro izquierdo (Sonda B11 En tránsito), Capó (Sonda B11 Pedido) y 2 más. Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+              "summary": "Parachoque delantero (Sonda B11 En tránsito), Faro izquierdo (Sonda B11 En tránsito), Capó (Sonda B11 Pedido) y 2 más"
+            }
+          ]
+        },
+        "clean": {
+          "links": [],
+          "exists": true,
+          "quotes": [],
+          "allowed": true,
+          "blockers": [],
+          "warnings": []
+        },
+        "closed": {
+          "links": [],
+          "exists": true,
+          "quotes": [],
+          "allowed": false,
+          "blockers": [
+            {
+              "code": "solo_admin",
+              "message": "Este vehículo tiene 1 repuesto(s) en curso: Faro de un proyecto cerrado (Sonda B11 Pedido). Un asesor no puede mandarlo a la papelera: pedile a un administrador o al dueño que lo haga."
+            }
+          ],
+          "warnings": [
+            {
+              "code": "repuestos_en_curso",
+              "count": 1,
+              "message": "Este vehículo tiene 1 repuesto(s) en curso: Faro de un proyecto cerrado (Sonda B11 Pedido). Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+              "summary": "Faro de un proyecto cerrado (Sonda B11 Pedido)"
+            }
+          ]
+        },
+        "foreign": {
+          "links": [],
+          "exists": true,
+          "quotes": [],
+          "allowed": true,
+          "blockers": [],
+          "warnings": []
+        },
+        "oficina": {
+          "links": [],
+          "exists": true,
+          "origin": "oficina",
+          "quotes": [],
+          "allowed": false,
+          "blockers": [
+            {
+              "code": "solo_usa",
+              "message": "Un asesor solo puede mandar a la papelera vehículos de USA"
+            }
+          ],
+          "warnings": []
+        },
+        "w_final": {
+          "links": [],
+          "exists": true,
+          "quotes": [
+            {
+              "kind": "final",
+              "status": "active",
+              "has_invoice": false
+            }
+          ],
+          "allowed": false,
+          "blockers": [
+            {
+              "code": "solo_admin",
+              "message": "Este vehículo tiene pagos, una cotización final, una reserva confirmada, un cliente vinculado, actividad logística o cotizaciones de otro asesor: solo admin/owner puede mandarlo a la papelera."
+            }
+          ],
+          "warnings": [
+            {
+              "code": "final_activa",
+              "count": 1,
+              "message": "Este vehículo tiene 1 venta(s) registrada(s) (cotización final) para 0 cliente(s) distinto(s). Durante 30 días sale de Finanzas y de la ficha del cliente; después se borra definitivamente.",
+              "distinct_leads": 0
+            }
+          ]
+        },
+        "pay_only": {
+          "links": [],
+          "exists": true,
+          "quotes": [],
+          "allowed": false,
+          "blockers": [
+            {
+              "code": "solo_admin",
+              "message": "Este vehículo tiene pagos, una cotización final, una reserva confirmada, un cliente vinculado, actividad logística o cotizaciones de otro asesor: solo admin/owner puede mandarlo a la papelera."
+            }
+          ],
+          "warnings": [
+            {
+              "code": "pagos_vivos",
+              "count": 1,
+              "message": "Este vehículo tiene 1 pago(s) registrado(s). Salen de /finanzas durante 30 días."
+            }
+          ]
+        },
+        "w_invoice": {
+          "links": [],
+          "exists": true,
+          "quotes": [
+            {
+              "kind": "final",
+              "status": "active",
+              "has_invoice": true
+            }
+          ],
+          "allowed": false,
+          "blockers": [
+            {
+              "code": "comprobante_emitido",
+              "message": "Una cotización de este vehículo ya tiene un comprobante emitido. No se puede mandar a la papelera."
+            }
+          ],
+          "warnings": [
+            {
+              "code": "final_activa",
+              "count": 1,
+              "message": "Este vehículo tiene 1 venta(s) registrada(s) (cotización final) para 0 cliente(s) distinto(s). Durante 30 días sale de Finanzas y de la ficha del cliente; después se borra definitivamente.",
+              "distinct_leads": 0
+            }
+          ]
+        },
+        "final_only": {
+          "links": [],
+          "exists": true,
+          "quotes": [],
+          "allowed": true,
+          "blockers": [],
+          "warnings": []
+        },
+        "stock_only": {
+          "links": [],
+          "exists": true,
+          "quotes": [],
+          "allowed": true,
+          "blockers": [],
+          "warnings": []
+        },
+        "oficinaOwner": {
+          "links": [],
+          "exists": true,
+          "origin": "oficina",
+          "quotes": [],
+          "allowed": true,
+          "blockers": [],
+          "warnings": []
+        }
+      },
       "afterMixedBulk": {
         "one": true,
         "two": true,
         "clean": false,
         "final_only": false,
         "stock_only": false
+      },
+      "adminSameAsOwner": {
+        "five": true,
+        "clean": true,
+        "w_pay": true,
+        "pay_only": true,
+        "w_invoice": true
       }
     },
     "preview": {

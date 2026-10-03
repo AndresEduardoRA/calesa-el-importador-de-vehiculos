@@ -514,8 +514,11 @@ papelera/page.tsx`) lista los lotes — qué contiene cada uno, quién y cuándo
 - **Repuestos en curso (B11)**: un vehículo de USA con un proyecto de repuestos
   que tiene un ítem en una fase no final y fuera de stock lleva la advertencia
   `repuestos_en_curso` (`TrashWarning.summary` nombra hasta tres repuestos y «y N
-  más»). El asesor no puede mandarlo —su error nombra los repuestos—, owner y
-  admin sí, confirmando. Un lote lo excluye y `TrashVehiclesResult.excluded` lo
+  más»). El asesor no puede mandarlo —**la propia vista previa se lo dice como
+  bloqueo**: `trash_preview` le suma a `blockers` `solo_admin` (cualquier
+  advertencia) o `solo_usa` (una raíz que no es de USA) con el mismo mensaje con que
+  `trash_vehicles` lo rechazaría, y el modal (`use-trash-confirm`) no ofrece
+  confirmar—, owner y admin sí, confirmando. Un lote lo excluye y `TrashVehiclesResult.excluded` lo
   dice (la UI de lotes lo muestra tras confirmar). Por rol, no por clave:
   `docs/papelera-vehiculos.md` §7, «Repuestos en curso».
 

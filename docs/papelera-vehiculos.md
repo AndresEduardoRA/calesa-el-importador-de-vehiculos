@@ -948,7 +948,7 @@ las dos condiciones.
 | Fila en `sales` (USA)                                                                           | Advertencia, ídem. La venta no viaja (§2.3), pero sus pagos sí: la cobranza sube durante la papelera y el texto lo avisa                                                                                                                                                                                             |
 | Pagos vivos, reserva confirmada, embarque o DUI activos                                         | Advertencia, admin/owner. La política los manda a la papelera; la advertencia existe porque son evidencia de operación real                                                                                                                                                                                          |
 | Final **invalidada** o **reportada**                                                            | Informativo: ya no es venta (`getSoldVehicleInfo` exige `status = 'active'`)                                                                                                                                                                                                                                         |
-| **Repuestos en curso** (USA, B11): un ítem de su proyecto en una fase no final y fuera de stock | Advertencia, admin/owner. El asesor **no puede**, y su mensaje nombra los repuestos. Ver «Repuestos en curso» abajo                                                                                                                                                                                                  |
+| **Repuestos en curso** (USA, B11): un ítem de su proyecto en una fase no final y fuera de stock | Advertencia, admin/owner. El asesor **no puede**: su vista previa trae un **bloqueo** que nombra los repuestos. Ver «Repuestos en curso» abajo                                                                                                                                                                       |
 | Cualquiera de las advertencias, en **borrado por lotes**                                        | **Excluido del lote**, sin opción (§9)                                                                                                                                                                                                                                                                               |
 
 La fuente es una sola: `trash_preview(p_roots)` en SQL devuelve
@@ -988,6 +988,20 @@ Decisión #8 de `docs/repuestos-y-flujos.md` §14, respondida por el dueño el
   mandarlo a la papelera: pedile a un administrador o al dueño que lo haga»). El
   resto de los motivos del asesor conserva su mensaje exacto. **Owner y admin**
   pueden, confirmando el aviso (§10, como con cualquier advertencia).
+  **La vista previa del asesor ya lo dice como bloqueo** (migración
+  `20261003110000`): hasta entonces la vista previa era igual para todos los roles
+  y el asesor veía una advertencia, la tildaba y recibía el rechazo de la base como
+  un toast. Ahora el envoltorio público `trash_preview` le suma a `blockers`
+  `solo_admin` (cualquier advertencia, con el mensaje de repuestos de arriba o el
+  genérico «… solo admin/owner puede mandarlo a la papelera») o `solo_usa` (una raíz
+  que no es de USA), la raíz pasa a `allowed = false` y el modal no ofrece confirmar
+  (no hay botón ni casilla; queda «Entendido»). Las advertencias se conservan y la
+  huella no cambia. Owner y admin reciben la vista previa tal cual. **Límite
+  conocido:** el envoltorio no lee tablas, así que lo que sólo se decide mirándolas
+  —que el vehículo sea del asesor (`created_by`) y que no tenga cotizaciones de otro
+  asesor— lo sigue rechazando `trash_vehicles` al confirmar, con su mensaje. El
+  escritor no se debilita: recalcula y rechaza por su cuenta; los dos mensajes están
+  duplicados a propósito y una prueba los compara.
 - **Por rol y no por clave.** Decidido así por lo que la papelera ya hace: todo
   su §10 se expresa con `get_my_role()` —mandar, confirmar, lotes, restaurar,
   extender— y se justificó entonces con que las escrituras de vehículos todavía no

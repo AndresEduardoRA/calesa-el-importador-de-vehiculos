@@ -13,7 +13,8 @@ import { loginAs } from './fixtures/login'
  * `docs/papelera-vehiculos.md` §7): el aviso «repuestos en curso» al mandar un
  * vehículo a la papelera. Por la UI y con las RPC reales:
  *
- *   · el asesor, bloqueado, con un mensaje que NOMBRA los repuestos;
+ *   · el asesor, bloqueado en la propia vista previa —el modal lo muestra como bloqueo y no
+ *     ofrece confirmar—, con un mensaje que NOMBRA los repuestos;
  *   · el owner, con el aviso en la vista previa, y confirmándolo: el vehículo va a la
  *     papelera y su proyecto de repuestos no se mueve;
  *   · con todos los repuestos entregados no hay aviso (y el asesor puede);
@@ -100,32 +101,37 @@ test.describe('como owner', () => {
 test.describe('como asesor', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
-  test('no puede mandar su propio vehículo con repuestos en curso, y el mensaje los nombra', async ({
+  test('no puede mandar su propio vehículo con repuestos en curso: el modal lo muestra como bloqueo, sin confirmar, y nombra los repuestos', async ({
     page,
   }) => {
     const v = fx.advisorBlocked
     await loginAs(page, 'asesor1@importadora.bo')
     await abrirEliminar(page, v.id, v.name)
 
-    // La vista previa avisa; el asesor intenta confirmar y la base lo rechaza.
-    await expect(
-      page.getByText(/2 repuesto\(s\) en curso/).first(),
-    ).toBeVisible()
-    await page.getByLabel(/Entiendo lo que se va a esconder/).check()
-    await page.getByRole('button', { name: 'Mandar a la papelera' }).click()
-
-    // El mensaje (toast) nombra los repuestos, no sólo «tiene repuestos».
-    const toast = page.locator('[data-sonner-toast]').filter({
-      hasText: 'Un asesor no puede mandarlo a la papelera',
-    })
-    await expect(toast).toBeVisible()
-    await expect(toast).toContainText('2 repuesto(s) en curso')
+    // La vista previa ya trae el bloqueo de su rol: un bloqueo, no una advertencia que se
+    // confirma para que la base la rechace después.
+    const blocker = page.getByTestId('trash-blocker')
+    await expect(blocker).toBeVisible()
+    await expect(blocker).toContainText('2 repuesto(s) en curso')
     for (const item of v.items) {
-      await expect(toast).toContainText(item)
+      await expect(blocker).toContainText(item)
     }
-    await expect(toast).toContainText(
+    await expect(blocker).toContainText(
+      'Un asesor no puede mandarlo a la papelera',
+    )
+    await expect(blocker).toContainText(
       'pedile a un administrador o al dueño que lo haga',
     )
+
+    // Sin botón de confirmar ni casilla: lo único que queda es «Entendido».
+    await expect(
+      page.getByRole('button', { name: 'Mandar a la papelera' }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByLabel(/Entiendo lo que se va a esconder/),
+    ).toHaveCount(0)
+    await page.getByRole('button', { name: 'Entendido' }).click()
+    await expect(blocker).toHaveCount(0)
 
     // No se movió nada.
     expect(b11Facts(v.id)).toEqual({

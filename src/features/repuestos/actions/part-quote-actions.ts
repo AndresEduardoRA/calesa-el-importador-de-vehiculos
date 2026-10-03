@@ -60,13 +60,19 @@ function lineRow(
 export async function createPartQuoteWithLines(input: {
   projectId: string
   currency: string
+  /** La bodega de EEUU de origen (una empresa de Contactos); `null` = sin elegir. */
+  warehouseId: string | null
   lines: LineSaveInput[]
 }): Promise<QuoteActionResult> {
   const denied = await denyUnlessCanQuoteParts()
   if (denied) {
     return { error: denied }
   }
-  if (!UUID_RE.test(input.projectId) || !isPartCurrency(input.currency)) {
+  if (
+    !UUID_RE.test(input.projectId) ||
+    !isPartCurrency(input.currency) ||
+    (input.warehouseId != null && !UUID_RE.test(input.warehouseId))
+  ) {
     return { error: 'La cotización no es válida. Recargá la página.' }
   }
   if (input.lines.length === 0) {
@@ -101,6 +107,18 @@ export async function createPartQuoteWithLines(input: {
   }
   const snapshot = parseQuoteSnapshot(quote.config_snapshot)
 
+  // La bodega no entra por create_part_quote (no cambia de firma): se guarda justo
+  // después, y un trigger de la base rechaza una empresa que no es compartida.
+  if (input.warehouseId != null) {
+    const { error: warehouseError } = await supabase
+      .from('part_quotes')
+      .update({ warehouse_company_id: input.warehouseId })
+      .eq('id', id)
+    if (warehouseError) {
+      return rolledBack(warehouseError.message)
+    }
+  }
+
   const { error: insertError } = await supabase.from('part_quote_lines').insert(
     input.lines.map((line, position) => ({
       quote_id: id,
@@ -127,13 +145,18 @@ export async function createPartQuoteWithLines(input: {
  */
 export async function savePartQuoteLines(input: {
   quoteId: string
+  /** La bodega de EEUU de origen (una empresa de Contactos); `null` = sin elegir. */
+  warehouseId: string | null
   lines: LineSaveInput[]
 }): Promise<QuoteActionResult> {
   const denied = await denyUnlessCanQuoteParts()
   if (denied) {
     return { error: denied }
   }
-  if (!UUID_RE.test(input.quoteId)) {
+  if (
+    !UUID_RE.test(input.quoteId) ||
+    (input.warehouseId != null && !UUID_RE.test(input.warehouseId))
+  ) {
     return { error: 'La cotización no es válida. Recargá la página.' }
   }
   if (input.lines.length === 0) {
@@ -147,7 +170,7 @@ export async function savePartQuoteLines(input: {
   const supabase = await createClient()
   const { data: quote } = await supabase
     .from('part_quotes')
-    .select('project_id, status, config_snapshot')
+    .select('project_id, status, warehouse_company_id, config_snapshot')
     .eq('id', input.quoteId)
     .maybeSingle()
   if (!quote) {
@@ -163,6 +186,18 @@ export async function savePartQuoteLines(input: {
     }
   }
   const snapshot = parseQuoteSnapshot(quote.config_snapshot)
+
+  // La bodega primero: si la base la rechaza (empresa que no es compartida), no se
+  // escribe ninguna línea. Sin cambio no se toca la fila.
+  if (input.warehouseId !== quote.warehouse_company_id) {
+    const { error: warehouseError } = await supabase
+      .from('part_quotes')
+      .update({ warehouse_company_id: input.warehouseId })
+      .eq('id', input.quoteId)
+    if (warehouseError) {
+      return { error: warehouseError.message }
+    }
+  }
 
   const { data: existing } = await supabase
     .from('part_quote_lines')

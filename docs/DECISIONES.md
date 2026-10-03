@@ -9067,3 +9067,90 @@ veces seguidas: 118 de 118 y 118 de 118** (9,8 min cada una, 0 reintentos; 5 tes
 asesor bloqueado con el mensaje que nombra los repuestos, el owner con el aviso y confirmándolo —el proyecto sigue vinculado, con
 sus 4 ítems—, el owner sin aviso con todo entregado, el asesor que sí puede con todo entregado, y un lote en el que un vehículo gana un
 repuesto entre que se armó la lista y se confirmó: el lote manda al otro y el toast dice cuál quedó afuera y por qué).
+
+## 2026-10-03 — Cierre de repuestos: la bodega de origen de la cotización, el bloqueo de rol en la vista previa de la papelera y el desborde de la ficha de USA
+
+Tres ajustes de pantalla que quedaban al cerrar B1–B13 (`docs/PLAN.md`). Dos migraciones, `20261003100000` y `20261003110000`, sin
+datos y sin backfill.
+
+### La cotización guarda la bodega (`20261003100000`)
+
+- **Antes** el encabezado decía «Origen: Bodega EEUU» como una constante del código (`QUOTE_ORIGIN_LABEL`); la planilla dice de dónde
+  vienen las piezas («MIAMI»). **Ahora** `part_quotes.warehouse_company_id` guarda una empresa de Contactos con propósito
+  `bodega_eeuu` (§3.3), y el encabezado la muestra **en mayúsculas, como la planilla**: un selector mientras se edita, texto cuando
+  es de sólo lectura. La función pura es `quoteOriginLabel` (`quote/lib/quote-vehicle.ts`).
+- **Opcional.** Una cotización se arma sin saber todavía de qué bodega sale, y las que ya existían no tienen ninguna: el encabezado
+  dice «Sin bodega elegida» en vez de inventar una. Con **una sola** bodega posible una cotización nueva ya la trae elegida; con varias
+  se elige. Sin categoría marcada caen todas las empresas compartidas y la pantalla avisa qué marcar en Contactos (la misma regla de §3.3
+  que el resto de los selectores).
+- **`ON DELETE SET NULL`**, como las cinco columnas de empresa de `part_items`. Borrar la empresa no se frena, pero **se avisa**:
+  `getContactCompanyUsage` suma `partQuotes` («Dónde aparece» y el mensaje de borrado). La alternativa, `RESTRICT` como en las compras, se
+  descartó: una cotización guarda la bodega como dato de la planilla, no plata gastada.
+- **No cambia la firma de `create_part_quote`.** La acción guarda la bodega con un `UPDATE` justo después de crear (y la cotización se
+  borra si falla, como ya hacía con las líneas): evita un `DROP + CREATE` de una función `SECURITY DEFINER` para un dato opcional. La
+  columna se puede editar en un borrador (`GRANT UPDATE` por columna; la política «part_quotes: editar» ya exige `parts.quote.write` y
+  `status = 'draft'`); en una aceptada la RLS esconde la fila.
+- **El trigger `enforce_part_quote_warehouse`** (`SECURITY DEFINER`, sin `EXECUTE` para nadie salvo `service_role`) exige que la empresa
+  exista y sea **compartida** (23514). Sin él, quien cotiza podía apuntar la columna a cualquier uuid que conociera —una empresa privada
+  de otra persona— y leer su nombre. **Sólo mira cuando la columna cambia**: una bodega que pasó a privada después no impide guardar la
+  cotización.
+- **`parts_contact_names` gana una rama** (cuerpo de `20261002300000` más una rama, `CREATE OR REPLACE` con el `REVOKE` repetido): nombra a
+  la bodega de una cotización **sólo para quien puede leer cotizaciones** (`parts.quote.write` o `parts.cost.read`; la función es
+  `DEFINER` y no pasa por la RLS de `part_quotes`, así que el gate está escrito en el cuerpo). Es lo que permite mostrar el nombre de una
+  bodega que ya no figura entre las opciones sin dejar un uuid en pantalla.
+- **La red.** `enforce_part_quote_warehouse` y `trg_part_quotes_warehouse` entran a `MANIFEST_FUNCTIONS` y `MANIFEST_TRIGGERS`;
+  `columnUpdateGrants('part_quotes')` pasa de `['notes']` a `['notes', 'warehouse_company_id']`; la sonda de cotizaciones mide el
+  comportamiento (compartida entra, privada y fantasma se rechazan con 23514, `NULL` siempre se puede, una aceptada y quien no cotiza no
+  cambian nada, el nombre llega a quien cotiza —también después de pasar a privada— y no a quien sólo lee repuestos, borrar la empresa
+  deja `NULL`). e2e: el selector sin la privada, elegir y guardar, cambiar en el borrador, la aceptada en sólo lectura, la empresa que pasa
+  a privada o se borra, y el aviso sin categoría marcada.
+
+### El modal de la papelera muestra el bloqueo del rol (`20261003110000`)
+
+- **Lo que había.** B11 dejó dicho: «el modal de confirmación sigue invitando al asesor a confirmar una advertencia que la base le va a
+  rechazar». La vista previa era igual para todos los roles; el asesor veía una advertencia, tildaba «Entiendo…», apretaba «Mandar a la
+  papelera» y recibía el rechazo como un toast. **El modal ya mostraba un bloqueo sin botón cuando la vista previa lo traía** —el hueco
+  estaba en que para el asesor la vista previa no lo traía—, así que el arreglo está en la vista previa y no en el modal.
+- **Dónde.** `trash_preview` (el envoltorio público que llama la UI) aplica al asesor lo que `trash_vehicles` le rechazaría **y se puede
+  decidir mirando la propia vista previa**: una raíz que no es de USA (`solo_usa`) y cualquier advertencia, incluida «repuestos en curso»
+  (`solo_admin`, con el mismo mensaje que el escritor, el que nombra los repuestos). La raíz pasa a `allowed = false`, las advertencias se
+  conservan y la huella no cambia. Owner y admin: la vista previa **tal cual** (una prueba lo compara). El modal sólo cambia en el botón
+  («Entendido» en vez de «Cancelar» cuando hay bloqueo) y en dos `data-testid`.
+- **Por qué no en la UI.** El modal no conoce el rol, y duplicar la regla en TypeScript sería una réplica que se desfasa; la regla vive
+  en SQL (CLAUDE.md: la UI nunca es la fuente de verdad de los permisos). El escritor sigue recalculando y rechazando por su cuenta: el
+  bloqueo de la vista previa es información, no el control.
+- **Límite que se deja dicho.** El envoltorio no lee tablas (no entra en la red `trash-readers`), así que no ve que el vehículo sea del
+  asesor (`created_by`) ni que tenga cotizaciones de otro asesor: eso lo sigue rechazando `trash_vehicles` al confirmar, con su mensaje.
+  Leerlo desde el envoltorio lo haría un lector de vehículos y de cotizaciones, y su clasificación sería otra decisión.
+- **Los dos mensajes están duplicados a propósito** (cada función escribe los suyos) y `trash-parts.sql-parity.test.ts` compara el de la
+  vista previa con el que levanta el escritor: si se separan, se pone rojo.
+
+### El desborde de `/vehiculos/usa/[id]` a 390 px: no se reproduce, y ya estaba cerrado
+
+- Se pidió que la tira «Resumen / Cotizaciones / Seguimientos» scrolleara dentro de su contenedor porque la página desbordaba 117 px a
+  390 px. **No se pudo reproducir:** con 8 vehículos del seed y los 3 de la fixture de B12, en todas las pestañas, `scrollWidth −
+clientWidth` de la página da **0**; la tira ya es `overflow-x-auto` y mide 471 px de contenido dentro de un contenedor de 318.
+- **El 117 coincide con otra medida:** el borde derecho de la última pestaña («Vitrina» termina en 507 px) menos los 390 del teléfono,
+  que es lo que scrollea **dentro** de la tira y no mueve la página. Lo que protege a la página es el `min-w-0` de la columna principal
+  que B12 agregó (lo que su entrada llamó «corregido en lo mínimo»): esa entrada decía que el desborde de página de esa ficha seguía sin
+  tocar, y **con ese cambio puesto no es cierto**. **Prueba de que la aserción muerde:** sacando sólo ese `min-w-0`, el e2e de teléfono
+  falla (la grilla se ensancha y la tarjeta termina en 449 px); con él puesto, pasa.
+- **Qué cambió entonces:** sólo el e2e de B12. `cardFits` ya no exceptúa `/vehiculos/usa/[id]`: exige que la página entera no scrollee de
+  lado en las dos fichas. **El componente no se tocó** (`DetailTabs` ya hacía lo pedido; agregarle clases sin un desborde que corregir
+  habría sido ruido en un componente de 14 pantallas).
+
+### Verificación (cierre)
+
+Con la CLI instalada (2.109.1), en el árbol principal, en este orden y sobre **una** base recién reseteada (`supabase db reset`, antes de cualquier
+e2e; las 40 migraciones nuevas y el seed aplican limpios): `bash scripts/rbac-smoke.sh` → `3658 líneas de CSV · asserts en FAIL=0 · ROLE_GATE
+MISMATCH=0` (la única línea del stdout con «FAIL» o «MISMATCH» es ese resumen; 126 tablas con RLS, cero residuo), `baseline.csv` y
+`baseline-policies.sql` **sin cambios en `git`** (las dos migraciones no tocan políticas ni el catálogo de claves) y `--check` enseguida:
+ambos idénticos. `pnpm verify:leaks` → **`208 OK · 0 FAIL`**. `pnpm gen:types` sin más diferencia que las dos columnas de `part_quotes`;
+`pnpm gen:sql-snapshot` regenerado dos veces, **byte a byte igual** entre sí y contra el generado antes del reset. `pnpm test` **3385
+pasan, 1 salteado** (3360 antes; los 25 nuevos: `quoteOriginLabel`, el conteo de cotizaciones por empresa, la sonda de la bodega y la de la
+vista previa del asesor) con `anon-grants`, `trash-policies`, `trash-readers` y los de purga **sin modificar**; `typecheck`, `lint` (0 warnings),
+`prettier --check` y `build` (0 warnings) en verde. Ningún `sql-parity` se puso rojo, así que no hizo falta ninguna bisección. **La suite e2e
+completa, dos veces seguidas: 123 de 123 y 123 de 123** (10,8 min cada una, 0 reintentos; cinco tests nuevos en
+`e2e/repuestos-cotizador.spec.ts` —el selector sin la privada, la aceptada en sólo lectura, la empresa que pasa a privada o se borra, el borrador
+que sigue guardándose y el aviso sin categoría marcada—, el del asesor de `e2e/repuestos-papelera.spec.ts` reescrito para que sea un bloqueo, y
+`e2e/repuestos-ficha-vehiculo.spec.ts` exigiendo que la página no scrollee de lado en las dos fichas).

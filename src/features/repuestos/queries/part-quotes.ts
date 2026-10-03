@@ -46,7 +46,7 @@ export async function getPartQuote(id: string): Promise<PartQuoteView | null> {
   const { data: quote, error } = await supabase
     .from('part_quotes')
     .select(
-      'id, project_id, currency, status, config_snapshot, created_at, accepted_at',
+      'id, project_id, currency, status, warehouse_company_id, config_snapshot, created_at, accepted_at',
     )
     .eq('id', id)
     .maybeSingle()
@@ -92,6 +92,7 @@ export async function getPartQuote(id: string): Promise<PartQuoteView | null> {
     status: statusOf(quote.status),
     createdAt: quote.created_at,
     acceptedAt: quote.accepted_at,
+    warehouseId: quote.warehouse_company_id,
     snapshot: parseQuoteSnapshot(quote.config_snapshot),
     lines,
     itemIds: (rows ?? []).flatMap((r) =>

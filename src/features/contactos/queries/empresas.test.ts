@@ -73,7 +73,14 @@ describe('getContactCompanyUsage', () => {
     ])
   })
 
-  it('devuelve los cinco conteos, con 0 donde no hay nada', async () => {
+  it('cuenta las cotizaciones de repuestos que la tienen de bodega de origen', async () => {
+    const fake = fakeSupabase({ part_quotes: 2 })
+    vi.mocked(createClient).mockResolvedValue(fake.client as never)
+
+    expect((await getContactCompanyUsage('c1')).partQuotes).toBe(2)
+  })
+
+  it('devuelve los seis conteos, con 0 donde no hay nada', async () => {
     const fake = fakeSupabase({
       vehicle_expenses: 2,
       vehicle_transport: 1,
@@ -86,6 +93,7 @@ describe('getContactCompanyUsage', () => {
       vehicleTransport: 1,
       partItems: 0,
       partPurchases: 0,
+      partQuotes: 0,
       contactPeople: 5,
     })
   })
