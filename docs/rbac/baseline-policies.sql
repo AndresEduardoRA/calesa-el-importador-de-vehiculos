@@ -49,7 +49,9 @@ ALTER TABLE public.part_item_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_item_state_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_origin_countries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_project_payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_purchases ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_state_allowed_roles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_state_requirements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_state_transitions ENABLE ROW LEVEL SECURITY;
@@ -1100,6 +1102,35 @@ CREATE POLICY "part_origin_countries: leer"
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
 
+CREATE POLICY "part_project_payments: borrar"
+  ON public.part_project_payments
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('parts.cost.write'::text) AS has_permission));
+
+CREATE POLICY "part_project_payments: editar"
+  ON public.part_project_payments
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('parts.cost.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('parts.cost.write'::text) AS has_permission));
+
+CREATE POLICY "part_project_payments: insertar"
+  ON public.part_project_payments
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('parts.cost.write'::text) AS has_permission));
+
+CREATE POLICY "part_project_payments: leer"
+  ON public.part_project_payments
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('parts.cost.read'::text) AS has_permission));
+
 CREATE POLICY "part_projects: editar"
   ON public.part_projects
   AS PERMISSIVE
@@ -1121,6 +1152,35 @@ CREATE POLICY "part_projects: leer"
   FOR SELECT
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_purchases: borrar"
+  ON public.part_purchases
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('parts.cost.write'::text) AS has_permission));
+
+CREATE POLICY "part_purchases: editar"
+  ON public.part_purchases
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('parts.cost.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('parts.cost.write'::text) AS has_permission));
+
+CREATE POLICY "part_purchases: insertar"
+  ON public.part_purchases
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('parts.cost.write'::text) AS has_permission));
+
+CREATE POLICY "part_purchases: leer"
+  ON public.part_purchases
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('parts.cost.read'::text) AS has_permission));
 
 CREATE POLICY "part_state_allowed_roles: leer"
   ON public.part_state_allowed_roles

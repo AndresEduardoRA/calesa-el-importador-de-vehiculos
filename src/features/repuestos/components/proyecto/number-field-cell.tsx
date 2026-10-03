@@ -53,7 +53,7 @@ export function NumberFieldCell({
         empty={current == null}
         format={isMoney ? 'usd' : 'raw'}
         {...(isMoney ? { formatDisplay: formatMoney } : {})}
-        {...(isMoney
+        {...(isMoney && !def.required
           ? {
               onClear: () => {
                 if (current != null) {

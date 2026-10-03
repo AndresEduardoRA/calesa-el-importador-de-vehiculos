@@ -34,6 +34,19 @@ describe('ITEM_FIELDS', () => {
     }
   })
 
+  it('el precio lleva su moneda (B7): un campo propio, requerido, junto al precio en el drawer', () => {
+    const currency = itemField('priceCurrency')
+    expect(currency).toMatchObject({
+      column: 'price_currency',
+      kind: 'currency',
+      required: true,
+    })
+    const group = ITEM_FIELD_GROUPS.find((g) => g.keys.includes('price'))
+    expect(group?.keys.indexOf('priceCurrency')).toBe(
+      (group?.keys.indexOf('price') ?? -2) + 1,
+    )
+  })
+
   it('el drawer muestra todos los campos, cada uno una vez', () => {
     const grouped = ITEM_FIELD_GROUPS.flatMap((g) => g.keys)
     expect([...grouped].sort()).toEqual(ITEM_FIELDS.map((f) => f.key).sort())
@@ -77,6 +90,48 @@ describe('coerceItemFieldValue', () => {
     expect(coerce('eta', '')).toEqual({ ok: true, value: null })
     expect(coerce('eta', '2026-02-30')).toMatchObject({ ok: false })
     expect(coerce('eta', '05/10/2026')).toMatchObject({ ok: false })
+  })
+
+  it('moneda (B7): USD o BOB, sin distinguir mayúsculas; cualquier otra o vacía se rechaza', () => {
+    expect(coerce('priceCurrency', 'USD')).toEqual({ ok: true, value: 'USD' })
+    expect(coerce('priceCurrency', ' bob ')).toEqual({ ok: true, value: 'BOB' })
+    for (const bad of ['EUR', '', null, 5]) {
+      expect(coerce('priceCurrency', bad).ok, String(bad)).toBe(false)
+    }
+  })
+
+  it('un monto requerido no se puede vaciar y uno positivo no admite 0 (el pago de un cliente)', () => {
+    const amount = {
+      key: 'amount',
+      column: 'amount',
+      label: 'Monto',
+      kind: 'money',
+      required: true,
+      positive: true,
+    } as const
+    expect(coerceItemFieldValue(amount, null).ok).toBe(false)
+    expect(coerceItemFieldValue(amount, 0).ok).toBe(false)
+    expect(coerceItemFieldValue(amount, -3).ok).toBe(false)
+    expect(coerceItemFieldValue(amount, 0.004).ok).toBe(false)
+    expect(coerceItemFieldValue(amount, '12.345')).toEqual({
+      ok: true,
+      value: 12.35,
+    })
+  })
+
+  it('una fecha requerida no se puede vaciar', () => {
+    const date = {
+      key: 'paidOn',
+      column: 'paid_on',
+      label: 'Fecha de pago',
+      kind: 'date',
+      required: true,
+    } as const
+    expect(coerceItemFieldValue(date, '').ok).toBe(false)
+    expect(coerceItemFieldValue(date, '2026-10-02')).toEqual({
+      ok: true,
+      value: '2026-10-02',
+    })
   })
 
   it('selector: uuid o vacío', () => {

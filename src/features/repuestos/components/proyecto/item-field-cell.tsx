@@ -1,6 +1,7 @@
 'use client'
 
 import { formatFieldValue } from '../../lib/item-format'
+import { CURRENCY_OPTIONS } from '../../lib/money'
 import type { FieldCellProps } from './cell-props'
 import { EMPTY_MARK, READ_ONLY, type CellVariant } from './cell-styles'
 import { NumberFieldCell } from './number-field-cell'
@@ -38,7 +39,9 @@ function ReadOnlyValue({
  * es lo que el contenedor de la tabla lee para mover el foco.
  */
 export function ItemFieldCell({ editable, nav, ...cell }: ItemFieldCellProps) {
-  const { def, value, options, variant } = cell
+  const { def, value, variant } = cell
+  // La moneda tiene dos opciones fijas, no un catálogo: el selector las trae.
+  const options = def.kind === 'currency' ? CURRENCY_OPTIONS : cell.options
 
   if (!editable) {
     return (
@@ -52,8 +55,8 @@ export function ItemFieldCell({ editable, nav, ...cell }: ItemFieldCellProps) {
   const inner =
     def.kind === 'money' || def.kind === 'integer' ? (
       <NumberFieldCell {...cell} />
-    ) : def.kind === 'select' ? (
-      <SelectFieldCell {...cell} />
+    ) : def.kind === 'select' || def.kind === 'currency' ? (
+      <SelectFieldCell {...cell} options={options} />
     ) : (
       <TextFieldCell {...cell} />
     )

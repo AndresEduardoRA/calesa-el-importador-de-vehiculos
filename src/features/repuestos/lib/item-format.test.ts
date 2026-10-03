@@ -27,6 +27,11 @@ describe('formatFieldValue', () => {
     expect(formatFieldValue(itemField('price')!, 0, [])).toBe(formatMoney(0))
   })
 
+  it('la moneda del precio se escribe tal cual (USD o BOB), en su propia celda', () => {
+    expect(formatFieldValue(itemField('priceCurrency')!, 'BOB', [])).toBe('BOB')
+    expect(formatFieldValue(itemField('priceCurrency')!, 'USD', [])).toBe('USD')
+  })
+
   it('una fecha ISO se escribe como día, mes y año, sin correrse un día', () => {
     expect(formatFieldValue(itemField('eta')!, '2026-10-05', [])).toMatch(
       /^05 oct\.? 2026$/,

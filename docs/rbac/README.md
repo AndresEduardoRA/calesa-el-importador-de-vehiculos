@@ -265,6 +265,7 @@ el baseline que no esté explicado en esta tabla es una regresión.**
 | 2026-10-02 | [`20261002210000`](../../supabase/migrations/20261002210000_part_item_state_change.sql) (B3b de `docs/repuestos-y-flujos.md`)                                              |      4 | **3 funciones, 0 tablas, 0 claves nuevas; `state_transition` y `state_catalog` idénticas.** 4 líneas nuevas, 0 modificadas, 0 eliminadas. Detalle abajo.                                                                |
 | 2026-10-02 | [`20261002260000`](../../supabase/migrations/20261002260000_part_item_delete_note_author.sql) (B4b de `docs/repuestos-y-flujos.md`)                                        |      1 | **1 RPC + 1 trigger, 0 tablas, 0 claves nuevas; `state_transition` y `state_catalog` idénticas.** 1 línea nueva, 0 modificadas, 0 eliminadas. Detalle abajo.                                                            |
 | 2026-10-02 | [`20261002290000`](../../supabase/migrations/20261002290000_part_item_documents.sql) (B6 de `docs/repuestos-y-flujos.md`)                                                  |     70 | **1 tabla + 1 clave + 1 RPC + 3 políticas de storage nuevas y 3 de logística acotadas a «no `parts/`»; `state_transition` y `state_catalog` idénticas.** 23 líneas nuevas, 47 modificadas, 0 eliminadas. Detalle abajo. |
+| 2026-10-02 | [`20261002300000`](../../supabase/migrations/20261002300000_part_costs.sql) (B7 de `docs/repuestos-y-flujos.md`) + sonda 91 de `rbac-smoke.sql`                            |     91 | **2 tablas + 2 claves (sólo owner) + 1 RPC; `state_transition` y `state_catalog` idénticas.** 45 líneas nuevas, 46 modificadas, 0 eliminadas. Detalle abajo.                                                            |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -3075,6 +3076,37 @@ Se regeneró sobre un `supabase db reset` limpio con la CLI instalada (2.109.1, 
 principal), **antes** de cualquier corrida de e2e de esa base. Stdout de
 `bash scripts/rbac-smoke.sh`: `FAIL=0 · ROLE_GATE MISMATCH=0`, 118 tablas con RLS,
 conteos antes/después idénticos (cero residuo), 3473 líneas de CSV. Y
+`bash scripts/rbac-smoke.sh --check` inmediatamente después: `baseline.csv` y
+`baseline-policies.sql` idénticos, ninguna línea con `FAIL` ni `MISMATCH` aparte del resumen.
+
+### 2026-10-02 · `20261002300000` — compras, pagos del cliente y las claves de costos (B7 de `docs/repuestos-y-flujos.md`)
+
+**45 líneas nuevas, 46 modificadas, 0 eliminadas en `baseline.csv`** (3473 → 3518 líneas).
+`baseline-policies.sql`: 60 líneas nuevas (las ocho políticas), ninguna modificada ni eliminada.
+**Las secciones `state_transition` y `state_catalog` no cambiaron ni una línea**: B7 no toca el
+flujo de vehículos, y el único cuerpo que reemplaza del de repuestos (`_part_item_field_is_set`,
+`_part_state_requirement_fields`) suma una rama.
+
+| Línea                                                 | Antes → después                | Por qué                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `meta,policies_public`                                | 301 → 309                      | Ocho políticas: `part_purchases` y `part_project_payments`, cada una con leer (`parts.cost.read`) e insertar/editar/borrar (`parts.cost.write`). Todas `TO authenticated`.                                                                                                                                                                                                         |
+| `meta,rls_tables_public` / `rls_tables_swept`         | 108 → 110 / 110 → 112          | Las dos tablas nuevas.                                                                                                                                                                                                                                                                                                                                                             |
+| `rls_sweep,*,public.part_purchases,*` y `…payments,*` | — → 40 filas                   | Las dos tablas por los 5 actores × 4 operaciones. Con las tablas vacías, el `DELETE` de un actor sale `undetermined_empty_table` y el `INSERT`/`UPDATE` `no_grant` (no hay `INSERT` de tabla entera, sólo por columna: el cliente no escribe `created_by`/`updated_by` ni mueve una compra de proyecto). La conducta real la mide la sonda de `sql-parity` (`part-cost-probe.ts`). |
+| `coverage` / `residue` de las dos tablas              | — → 2 + 2                      | Tablas vacías: `update`/`delete` devuelven 0.                                                                                                                                                                                                                                                                                                                                      |
+| `rls_sweep,*,public.permissions` / `role_permissions` | 18 → 20 / 34 → 36 filas leídas | Las dos claves `parts.cost.read` y `parts.cost.write` (2) y su concesión **sólo a owner** (2). Son los mismos 5 actores × 4 operaciones: sólo cambia la cuenta (por eso las 40 líneas «modificadas»).                                                                                                                                                                              |
+| `residue,ALL_RLS_TABLES,rowcount_sum`                 | 3393 → 3397                    | Las 4 filas de arriba (2 permisos + 2 concesiones, **ninguna al admin**).                                                                                                                                                                                                                                                                                                          |
+| `anon_rpc,anon,part_projects_margin`                  | — → 1 fila `no_grant`          | La RPC del margen, con su `REVOKE … FROM anon` explícito, medida (sonda nueva 91 de `rbac-smoke.sql`).                                                                                                                                                                                                                                                                             |
+
+Lo que `rbac-smoke` **no** recorre es lo importante de B7: que sin `parts.cost.read` ninguna
+lectura devuelva un costo, por ninguna puerta (tablas, vistas, funciones, joins). Eso lo mide
+el barrido del catálogo de `sql-parity` (`part-cost-probe.ts` + `part-costs.sql-parity.test.ts`) y
+la sección F16 de `pnpm verify:leaks`, que prueba que **el admin** —sin las claves, porque la
+migración las siembra sólo en `owner`— no lee ningún costo por la API.
+
+Se regeneró sobre un `supabase db reset` limpio con la CLI instalada (2.109.1, árbol
+principal), **antes** de cualquier corrida de e2e de esa base. Stdout de
+`bash scripts/rbac-smoke.sh`: `FAIL=0 · ROLE_GATE MISMATCH=0`, 120 tablas con RLS,
+conteos antes/después idénticos (cero residuo), 3518 líneas de CSV. Y
 `bash scripts/rbac-smoke.sh --check` inmediatamente después: `baseline.csv` y
 `baseline-policies.sql` idénticos, ninguna línea con `FAIL` ni `MISMATCH` aparte del resumen.
 

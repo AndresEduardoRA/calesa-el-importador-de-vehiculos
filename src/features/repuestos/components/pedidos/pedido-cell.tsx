@@ -43,6 +43,8 @@ export function PedidoCell({
   switch (column.kind) {
     case 'money':
       return <span className="tabular">{formatMoney(Number(value))}</span>
+    case 'currency':
+      return <span>{String(value)}</span>
     case 'number':
       return <span className="tabular">{String(value)}</span>
     case 'date':

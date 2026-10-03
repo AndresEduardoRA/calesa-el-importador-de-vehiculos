@@ -67,14 +67,14 @@ const VEHICLE_RPC = [
   'set_vehicle_state_allowed_roles',
 ] as const
 
-describe('el catálogo de campos del flujo de repuestos (las claves item.* desde B3b, project.vehicle_arrived desde B5)', () => {
+describe('el catálogo de campos del flujo de repuestos (las claves item.* desde B3b, project.vehicle_arrived desde B5, project.client_paid desde B7)', () => {
   it('_part_state_requirement_fields() y PART_FLOW_FIELDS son la MISMA lista, par por par y en el mismo orden', () => {
     const { src } = sqlFunction('_part_state_requirement_fields')
     const pairs = [...src.matchAll(/'([a-z_.]+)'\s*,\s*'([^']*)'/g)].map(
       (m) => [m[1], m[2]],
     )
     expect(pairs).toEqual(PART_FLOW_FIELDS.map((f) => [f.fieldKey, f.label]))
-    expect(PART_FLOW_FIELDS).toHaveLength(15)
+    expect(PART_FLOW_FIELDS).toHaveLength(16)
     // …y por comportamiento: la función devuelve esas filas.
     expect(partFlowConfigProbe().partsOnly.catalogRows).toBe(
       PART_FLOW_FIELDS.length,

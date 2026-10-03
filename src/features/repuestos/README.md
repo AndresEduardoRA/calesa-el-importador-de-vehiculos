@@ -7,9 +7,10 @@ cada vehículo (hoy un Excel). Diseño completo en
 [`docs/repuestos-y-flujos.md`](../../../docs/repuestos-y-flujos.md); este
 README describe **lo que existe** y se va completando paso a paso (§12, bloque B).
 
-**Estado: B1 + B2 + B3 + B4 + B5 + B6 completos** (B4a: la hoja de pedidos y el alta de proyecto;
+**Estado: B1 + B2 + B3 + B4 + B5 + B6 + B7 completos** (B4a: la hoja de pedidos y el alta de proyecto;
 B4b: el detalle de un proyecto con su hoja editable, el drawer y la línea de tiempo;
-B5: la llegada del vehículo; B6: los documentos de un repuesto).
+B5: la llegada del vehículo; B6: los documentos de un repuesto; B7: las compras, los pagos del
+cliente y el margen).
 Existen la sección (`(repuestos)`, con layout, sidebar y nav móvil), los **cinco
 catálogos propios** y su pantalla (`/repuestos/catalogos`), las claves de permiso
 (`parts.project.read`, `parts.project.write`, `parts.item.advance`,
@@ -22,9 +23,9 @@ fase»), **`/repuestos`: la hoja de pedidos** con sus filtros, el movimiento por
 lote y el **alta de proyecto** (ver «Pedidos») y, desde B4b, **`/repuestos/proyectos/[id]`**
 (ver «Detalle de un proyecto») y, desde B5, **la llegada del vehículo** (ver «La llegada del
 vehículo (B5)») y, desde B6, **los documentos de un repuesto** (ver «Documentos de un repuesto
-(B6)»). **Todavía no hay** las compras y los pagos (B7), contenedores y
-stock (B8) ni el cotizador (B9, B10): las secciones llegan con sus pasos, sin
-marcadores vacíos.
+(B6)») y, desde B7, **las compras, los pagos del cliente y el margen** (ver «Compras y pagos (B7)»).
+**Todavía no hay** contenedores y stock (B8) ni el cotizador (B9, B10): las secciones llegan
+con sus pasos, sin marcadores vacíos.
 
 ## Acceso: por clave, no por rol
 
@@ -39,6 +40,8 @@ asesor que tenga esa clave entra; owner y admin entran porque la migración
 | `parts.project.write`  | Crear y editar proyectos, repuestos y notas (RLS), borrar un proyecto sin repuestos (`delete_part_project`) y un repuesto sin historial (`delete_part_item`). **B4a:** el botón «Nuevo proyecto» de `/repuestos`. **B4b:** todo lo editable del detalle de un proyecto —las celdas, la fila de agregar, las notas, cerrar y reabrir, «Actualizar datos del vehículo»—; sin la clave, todo es de sólo lectura.                                                                 |
 | `parts.item.advance`   | Mover un repuesto de fase, solo o por lote (`change_part_item_state(s)`, 42501 sin la clave). Es la única puerta: nadie mueve por la API de otra forma. Si la fase destino restringe roles, hace falta además uno de ellos, **sin exención por dueño ni admin**. **B4a:** la selección y la barra de «Mover» de la hoja (sin la clave no hay checkboxes). **B4b:** la fase de la hoja del proyecto y el formulario de mover del drawer (sin la clave, la fase es sólo texto). |
 | `parts.document.write` | **B6:** subir, aprobar, rechazar y borrar los archivos de un repuesto (RLS de `part_item_documents` y la RPC `delete_part_item_document`) **y** escribir en `parts/` del bucket `vehicle-files` (políticas de `storage.objects` por prefijo). No toca nada fuera de `parts/`, y `logistics.document.write` no toca nada dentro. Sin ella los documentos se ven y no se tocan.                                                                                                 |
+| `parts.cost.read`      | **B7:** ver las compras, los pagos del cliente y el margen (RLS de `part_purchases` y `part_project_payments`, y la RPC `part_projects_margin`): `/repuestos/compras`, la sección «Compras y pagos» del proyecto y el ítem «Compras» de la sidebar. **Sin ella ninguna llamada a la API devuelve un costo.** Se siembra **sólo en `owner`** (decisión #2): el admin no la recibe por migración.                                                                               |
+| `parts.cost.write`     | **B7:** registrar, editar y borrar compras y pagos (RLS). Sólo `owner` por migración. Escribir sin poder leer no sirve de mucho a propósito: la RLS de lectura manda sobre el `WHERE`, así que quien sólo la tiene inserta y no ve, edita ni borra nada; las actions piden **las dos** claves.                                                                                                                                                                                |
 | `parts.catalog.write`  | Crear, renombrar, ordenar, desactivar y borrar valores de los catálogos. Sin ella, `/repuestos/catalogos` es de solo lectura.                                                                                                                                                                                                                                                                                                                                                 |
 | `flows.parts.write`    | Configurar el flujo de repuestos (módulo «Flujos» de la matriz): entrar y editar la pestaña Repuestos de `/configuracion/flujos`, y ver su enlace en la sidebar.                                                                                                                                                                                                                                                                                                              |
 
@@ -57,6 +60,7 @@ repuestos/
 │   ├── item-actions.ts             # moveItemsToState (lote) y movePartItem (uno, con nota) → change_part_item_state(s)
 │   ├── item-edit-actions.ts        # updatePartItemField (una celda), createPartItem (fase inicial), deletePartItem → delete_part_item (B4b)
 │   ├── note-actions.ts             # addPartItemNote (con fecha propia) y deletePartItemNote (borrado suave, sólo el autor) (B4b)
+│   ├── cost-actions.ts             # create/update(campos)/delete de compras y de pagos del cliente, con `denyUnlessCanWriteCosts` (B7)
 │   ├── project-actions.ts          # createPartProject: inventario o externo, cliente propio, lead opcional (B4a)
 │   └── project-detail-actions.ts   # setPartProjectClosed, refreshPartProjectVehicle (B4b) y setPartProjectArrivalDate (B5)
 ├── queries/
@@ -68,9 +72,16 @@ repuestos/
 │   ├── project-detail.ts           # getProjectDetail: proyecto, vehículo, lead visible, repuestos crudos, fases y opciones (B4b)
 │   ├── item-timeline.ts            # getItemTimeline: transiciones + notas + alta de un repuesto, con autores (B4b)
 │   ├── vehicle-arrival.ts          # getVehicleArrivals: part_projects_vehicle_status acotada a los ids de la página (B5)
+│   ├── project-costs.ts            # getProjectCosts: compras, pagos y margen (RPC) de UN proyecto — sólo con parts.cost.read (B7)
+│   ├── compras.ts                  # getComprasData: una página de vehículos con sus compras, todo acotado a los ids de la página (B7)
+│   ├── supplier-options.ts         # los proveedores elegibles de una compra (parts_contact_options/names) (B7)
+│   ├── exchange-rate.ts            # getPartsExchangeRate: el tipo de cambio paralelo de app_settings, o null (B7)
 │   ├── item-documents.ts           # getProjectDocuments (acotada por el PROYECTO, no por ids), getDocumentRequirements/Types y la URL firmada por id (B6)
 │   └── item-documents.client.ts    # desde el navegador: subir (rollback + refcount), revisar, borrar suave, pedir la URL (B6)
 ├── lib/
+│   ├── money.ts                    # la plata: USD | BOB, totales y margen POR MONEDA, total convertido aproximado (puro, B7)
+│   ├── cost-fields.ts              # PURCHASE_FIELDS/PAYMENT_FIELDS (las columnas editables) y el total que sigue a cantidad × costo (puro, B7)
+│   ├── part-costs.sql-parity.test.ts  # B7: sin parts.cost.read nada devuelve un costo (barrido), el margen y client_paid, por sonda
 │   ├── pedidos-filters.ts          # params de la URL, esquema del panel y condiciones de la query (puro)
 │   ├── pedidos-columns.ts          # PEDIDOS_COLUMNS: las columnas del Excel, en su orden real; `field` apunta al campo editable
 │   ├── item-fields.ts              # ITEM_FIELDS: columna, tipo y opciones de cada campo editable + coerceItemFieldValue (cliente y servidor)
@@ -103,13 +114,16 @@ repuestos/
                                     # (TextFieldCell · NumberFieldCell · SelectFieldCell) · StateCell · AddItemRow;
                                     # ItemDrawer → ItemMoveForm · ItemFieldsPanel · AddNoteForm · ItemTimelineList;
                                     # B5: VehicleArrivalCard (la tarjeta «Llegada del vehículo», con la fecha manual de un externo)
+    └── costos/                     # B7: ProjectCostsLoader (server, async, en un <Suspense> con ProjectCostsFallback) → ProjectCostsSection → MarginPanel · PurchasesPanel (dueño del estado) → PurchasesSheet →
+    │                               # AddPurchaseRow · PaymentsPanel → PaymentsSheet → AddPaymentForm · MoneyTotals
+    └── compras/                    # B7: ComprasScreen (server): un bloque por vehículo con su PurchasesPanel y su total por moneda
     └── proyecto/documentos/        # B6: ItemDocumentsPanel (dueño del estado de la subida) → DocumentRequirementRow ·
                                     # DocumentFileRow · DocumentUploadForm; DocumentIndicator (el clip de la hoja)
 ```
 
 Rutas (en `src/app/(repuestos)/`): `layout.tsx` (el gate), `repuestos/page.tsx`
 (la hoja de pedidos), `repuestos/proyectos/[id]/page.tsx` (el detalle de un proyecto,
-B4b) y `repuestos/catalogos/page.tsx`. Y, fuera del group, `api/repuestos/documento-url`
+B4b), `repuestos/compras/page.tsx` (B7, sólo con `parts.cost.read`) y `repuestos/catalogos/page.tsx`. Y, fuera del group, `api/repuestos/documento-url`
 (B6: la URL firmada de un documento, por id).
 
 ## Flujo de datos
@@ -199,8 +213,9 @@ Lo que existe hoy:
   claves `item.*` de §2.3 (proveedor, transportista, naviera, taller, bodega EEUU,
   tracking, contenedor, vía, puertos, salida, llegada estimada, llegada a taller y
   precio). La pantalla ya ofrece «Dato». **`project.vehicle_arrived` entró con B5** (la llegada
-  del vehículo, ver «La llegada del vehículo (B5)») y **`project.client_paid` entra con B7**:
-  una clave que depende de algo que todavía no existe no se ofrece (`docs/DECISIONES.md`, B3b).
+  del vehículo, ver «La llegada del vehículo (B5)») y **`project.client_paid` entró con B7**
+  («El cliente pagó»: existe al menos un pago, ver «Compras y pagos (B7)»): una clave que
+  depende de algo que todavía no existe no se ofrece (`docs/DECISIONES.md`, B3b).
 - **La pantalla** es la pestaña **Repuestos** de `/configuracion/flujos`
   (`?flujo=repuestos`), de la feature `configuracion`: la misma pantalla que
   vehículos, con la tabla de capacidades por flujo (`FLOW_CAPABILITIES`). Sin
@@ -232,8 +247,9 @@ ni pantallas (B4).
   de `leads` no se aplica a este dato. El lead vinculado se muestra **por la RLS
   de leads**: quien no lo ve, ve los datos propios; ninguna función de repuestos
   lee `leads` (lo mide la sonda).
-- **Ningún costo en `part_items`** (§6.2): `price` es el precio **al cliente**.
-  Los costos son B7, con su propia política.
+- **Ningún costo en `part_items`** (§6.2): `price` es el precio **al cliente** (el total de la
+  línea, con su `price_currency` desde B7). Los costos viven en `part_purchases` y
+  `part_project_payments` (B7, «Compras y pagos»), con su propia política.
 - **`parts.item.advance` no es decorativa**: `current_state_id`, `project_id` y
   `created_by` **no se pueden actualizar directo** (UPDATE por columna, el patrón
   de `tasks`), el alta sólo entra a una fase **inicial y activa** (política de
@@ -452,7 +468,7 @@ fase que sí tiene es peor que no mostrar el número.
 
 El vehículo-proyecto: su cabecera, su estado, **la hoja de sus repuestos editable como el
 Excel** y el drawer de cada repuesto. Sin marcadores vacíos: las secciones de cotizaciones,
-compras y pagos (B7, B10) llegan en sus pasos. La llegada del vehículo (B5) es la tarjeta de
+cotizaciones (B10) llegan en su paso. La llegada del vehículo (B5) es la tarjeta de
 abajo de la cabecera, y los documentos (B6) van en el drawer de cada repuesto, con un indicador
 en la hoja.
 
@@ -663,10 +679,70 @@ para "X": Factura (1 de 2), Fotos (sólo application/pdf), DUI (hay 3, máx. 2)`
   la base va a exigir; por eso `part-item-documents.sql-parity.test.ts` le pasa **los mismos
   casos que la sonda** y exige el mismo veredicto.
 
+## Compras y pagos (B7)
+
+Lo que se **pagó** por los repuestos y lo que **pagó el cliente**: la hoja «compras realizadas» del
+Excel, el margen de cada proyecto y el dato `project.client_paid`. Migración `20261002300000`; las
+decisiones, en `docs/DECISIONES.md` (B7). Es la parte **sensible** de la sección: todo lo que sigue se
+puede leer **sólo con `parts.cost.read`**, y `parts.cost.read`/`parts.cost.write` se siembran **sólo en
+`owner`** (decisión #2): el admin no recibe nada por migración, se le dan desde la matriz de
+`/configuracion/roles`.
+
+- **Dos tablas propias**, no columnas de `part_items` (la RLS no esconde una columna, F6):
+  `part_purchases` (proyecto, repuesto **opcional** con `ON DELETE SET NULL`, proveedor, fecha,
+  cantidad, costo unitario, **total**, moneda, notas) y `part_project_payments` (proyecto, fecha,
+  monto > 0, moneda, notas). Leer: `parts.cost.read`; alta, edición y baja: `parts.cost.write`. Sin
+  política de lectura con otra clave, y **ninguna** vista ni función las nombra salvo tres
+  clasificadas (`test/sql-parity/cost-readers.ts`). Quién registró (`created_by`/`updated_by`) lo
+  sella un trigger: el cliente no puede escribirlo ni mover una compra de proyecto (GRANT por
+  columna). Un trigger exige que el repuesto ligado sea **del mismo proyecto**.
+- **Cada monto lleva su moneda** (decisión #9): `USD` o `BOB`, `CHECK` en `part_items.price_currency`,
+  `part_purchases.currency` y `part_project_payments.currency`, con `USD` por defecto en la base **y** en
+  la UI. `part_items.price_currency` nació con `DEFAULT 'USD'` constante (sin `UPDATE`, sin backfill:
+  las tablas de producción están vacías). La hoja de repuestos tiene una columna **«Moneda»** junto a
+  «Precio».
+- **`price` es el total de la línea**, no el unitario (§9.2): lo que cuenta de una compra es su **`total`**
+  (lo pagado, con envío e impuestos); el costo unitario es informativo. Editar la cantidad o el costo
+  unitario arrastra el total **mientras fuera el derivado**; un total escrito a mano no se pisa nunca
+  (`totalAfterEdit`).
+- **El margen es POR MONEDA**: `part_projects_margin(p_project_ids)` devuelve una fila por
+  (proyecto, moneda) con `sales` (Σ precios), `purchases` (Σ totales), `payments` (Σ pagos) y
+  `margin = sales − purchases`. **Nunca resta monedas distintas**, y un precio o un total sin cargar
+  no suma (no cuenta como cero). Es `SECURITY INVOKER` con su gate escrito en el cuerpo: sin
+  `parts.cost.read` **y** `parts.project.read` levanta `42501` (un margen de «precios menos cero» es
+  peor que ninguno). Cuenta **todos** los repuestos del proyecto: no hay una fase «perdido» que se
+  pueda distinguir, así que el precio de un repuesto perdido hay que vaciarlo a mano.
+- **El total convertido** (`lib/money.ts`, `queries/exchange-rate.ts`) es **aparte, aproximado y con la
+  tasa a la vista**: sólo existe si la app tiene un tipo de cambio configurado (usa el **paralelo** de
+  `app_settings`, con el nombre que el dueño le puso: es la tasa que la app usa en todos los modos salvo
+  «oficial») y sólo cuando hay **las dos monedas**. Sin tipo de cambio no se convierte nada y no se
+  inventa una tasa. La base no convierte.
+- **`project.client_paid`** («El cliente pagó») se cumple con **al menos un pago registrado**, de
+  cualquier monto y moneda (`_part_item_field_is_set`, rama nueva). El evaluador corre como `DEFINER`
+  (`change_part_item_state`), así que lee los pagos **aunque quien mueve el repuesto no tenga
+  `parts.cost.read`**; y **su mensaje no filtra montos**: `Faltan datos obligatorios para "X": El
+cliente pagó` —la etiqueta del catálogo y nada más—.
+- **Dónde se ve y se edita**: la sección **«Compras y pagos»** del proyecto (margen por moneda, hoja
+  de compras y lista de pagos; llega **por streaming**, en un `<Suspense>`, para que la hoja de
+  repuestos no espere a sus cinco lecturas) y **`/repuestos/compras`** (la hoja agrupada por vehículo, con el
+  total por moneda en cada bloque y el total de la página; una página de 20 vehículos con compras).
+  **Sin `parts.cost.read` la sección no se dibuja (ni se piden sus datos) y la ruta es `notFound()`**;
+  el ítem «Compras» de la sidebar tampoco. Se editan **como la hoja de repuestos**: celda por celda,
+  con el mismo teclado (`useSheetGrid`) y las mismas celdas (`ItemFieldCell`: los números son `XCell`);
+  cada edición es optimista y avisa si falla. **Borrar** pide confirmar. Sin `parts.cost.write` todo es
+  de sólo lectura.
+- **Lo que no hay**: auditoría por fila de las altas/ediciones/bajas (quedan `created_by`/`updated_by` y
+  las fechas; un `log_action` por verbo sería otro paso); el conteo de compras en el mensaje de impacto
+  de borrar una empresa (la FK es `SET NULL` y contarlas exigiría `parts.cost.read`); una vista
+  consolidada de márgenes (§13, fuera de alcance); y los pagos en `/repuestos/compras` (viven en la
+  sección del proyecto).
+
 ## Dependencias
 
 - **De otras features**: `auth` (`requireProfile`, `getEffectivePermissions`,
-  `ProfileProvider`), `configuracion` por enlace (`/configuracion/flujos`) y, desde B6, por
+  `ProfileProvider`), `configuracion` por enlace (`/configuracion/flujos`), desde B7 por **una
+  lectura puntual de `queries/`** (`exchange-rates#getExchangeRates`: el tipo de cambio para el total
+  convertido de compras, la misma lectura que hace el layout del panel para todo rol) y, desde B6, por
   **una utilidad de `lib/` sin estado**: `configuracion/lib/document-mime-groups` (los grupos «PDF» /
   «Imágenes» y el `accept` de un selector de archivos, fijados contra el bucket; la misma que usan
   `vehiculos` y `logistica`), y —el
@@ -684,6 +760,15 @@ para "X": Factura (1 de 2), Fotos (sólo application/pdf), DUI (hay 3, máx. 2)`
   no por código.
 
 ## Tests
+
+- `lib/part-costs.sql-parity.test.ts` (B7), apoyado en la sonda `test/sql-parity/part-cost-probe.ts`:
+  **sin `parts.cost.read` ninguna llamada devuelve un costo** —un **barrido de todo el catálogo**
+  (cada tabla y vista de `public` y `web`, leída como admin, un escritor y alguien sin claves, buscando
+  valores centinela), cada función que nombra las tablas de costos (clasificada en `cost-readers.ts`),
+  `part_projects_vehicle_status`, `parts_contact_names` y los joins—; el margen cuadra con compras y
+  precios y **no resta monedas**; `project.client_paid` bloquea hasta registrar un pago, sin filtrar
+  montos; y las claves son sólo de owner. Más `lib/money.test.ts` y `lib/cost-fields.test.ts`.
+- `pnpm verify:leaks`, sección **F16**: el admin no lee ningún costo por la API.
 
 - `lib/parts-catalogs.sql-parity.test.ts`: la lista de catálogos de la base es
   la de TypeScript; cada RPC pide candados de sesión y luego
@@ -785,9 +870,14 @@ para "X": Factura (1 de 2), Fotos (sólo application/pdf), DUI (hay 3, máx. 2)`
   es un selector, su `source`) y su lectura en `queries/project-detail.ts` (`readOptions` si
   trae opciones nuevas); si va en la hoja, una fila en `PEDIDOS_COLUMNS` con su `field`; si
   no, entra sola al drawer (`ITEM_FIELD_GROUPS` tiene que listarlo: el test avisa).
-- **Una sección nueva del detalle de un proyecto** (compras y pagos B7,
-  cotizaciones B10; la llegada del vehículo, B5, y los documentos, B6, ya están): un componente en `components/proyecto/` compuesto en
+- **Una sección nueva del detalle de un proyecto** (cotizaciones B10; la llegada del vehículo, B5,
+  los documentos, B6, y las compras y pagos, B7, ya están): un componente en `components/proyecto/` compuesto en
   `proyectos/[id]/page.tsx`, con su gate por clave; no se agregan marcadores hasta que existan.
+- **Una columna nueva de la hoja de compras o de pagos**: la columna (con su `GRANT UPDATE`, que el
+  test de `part-costs` fija contra `PURCHASE_FIELDS`/`PAYMENT_FIELDS`) y una entrada en
+  `lib/cost-fields.ts`. **Una función o vista nueva que lea `part_purchases` o `part_project_payments`**
+  tiene que clasificarse en `test/sql-parity/cost-readers.ts` (el test falla hasta decidir cómo se cierra
+  sin `parts.cost.read`); una vista o una política ajena que las nombre no tiene categoría y falla.
 - **Más rutas de la sección** (B3 en adelante): una página en
   `src/app/(repuestos)/` hereda el gate del layout; el ítem de nav va en
   `PARTS_NAV` (con `permission` si lleva clave propia). El enlace a

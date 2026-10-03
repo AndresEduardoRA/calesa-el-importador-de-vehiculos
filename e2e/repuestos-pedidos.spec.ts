@@ -76,6 +76,7 @@ test.describe('la hoja (owner)', () => {
       [
         'Repuesto',
         'Precio',
+        'Moneda',
         'Tracking',
         'Estado',
         'Fecha pedido',

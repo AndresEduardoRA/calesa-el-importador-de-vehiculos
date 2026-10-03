@@ -21,12 +21,14 @@ import {
   MANIFEST_TABLE_POLICIES,
   MANIFEST_TRIGGERS,
   MANIFEST_VIEW_COLUMN_USAGE,
+  COST_TABLES,
   TRASH_ROOTS,
   TRASH_TABLES_REGEX,
 } from './manifest'
 import {
   migrationFiles,
   migrationsDigest,
+  type CostReadersSnapshot,
   type SchemaSnapshot,
   type SqlCheckConstraintSnapshot,
   type SqlFunctionSnapshot,
@@ -84,6 +86,7 @@ import {
   parsePartItemDocumentsProbe,
   partItemDocumentsProbeSql,
 } from './part-item-documents-probe'
+import { parsePartCostProbe, partCostProbeSql } from './part-cost-probe'
 import {
   parsePartStorageProbe,
   partStorageProbeSql,
@@ -99,6 +102,8 @@ const LINE_COMMENT_REGEX = String.raw`--[^\n]*`
 const DELETED_AT_REGEX = String.raw`\mdeleted_at\M`
 /** Una relación del schema `web` nombrada en el cuerpo: `web.vehiculos`. */
 const WEB_RELATION_REGEX = String.raw`\mweb\.(\w+)`
+/** Las tablas de costos de repuestos (B7) nombradas como palabra. */
+const COST_TABLES_REGEX = String.raw`\m(${COST_TABLES.join('|')})\M`
 
 /**
  * `-v ON_ERROR_STOP=1`: un script de varias sentencias (la sonda de la
@@ -150,6 +155,7 @@ interface RawSnapshot {
   tablePolicies: Record<string, SqlTablePolicy[]>
   trashReaders: Record<string, TrashReaderSnapshot>
   duplicateTrashReaders: string[]
+  costReaders: CostReadersSnapshot
   trashForeignKeys: Record<string, TrashForeignKeySnapshot>
   duplicateTrashForeignKeys: string[]
   storageColumns: string[]
@@ -290,6 +296,39 @@ trash_readers as (
    where n.nspname in ('public', 'web')
      and p.prosrc ~ ${sqlLiteral(TRASH_TABLES_REGEX)}
 ),
+-- B7: todo lo que NOMBRA una tabla de costos de repuestos (COST_TABLES), del
+-- catálogo y no de un manifiesto: una función, una vista o una política nueva
+-- que las lea entra sola y el test exige clasificarla (cost-readers.ts).
+cost_fns as (
+  select n.nspname || '.' || p.proname as name,
+         jsonb_build_object(
+           'securityDefiner', p.prosecdef,
+           'returns', pg_get_function_result(p.oid),
+           'authenticatedExecute', has_function_privilege('authenticated', p.oid, 'EXECUTE'),
+           'anonExecute', has_function_privilege('anon', p.oid, 'EXECUTE'),
+           'gatedByCostRead',
+             regexp_replace(p.prosrc, ${sqlLiteral(LINE_COMMENT_REGEX)}, '', 'g') ~ 'parts\.cost\.read'
+         ) as obj
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname in ('public', 'web')
+     and p.prosrc ~ ${sqlLiteral(COST_TABLES_REGEX)}
+),
+cost_views as (
+  select n.nspname || '.' || c.relname as name
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname in ('public', 'web')
+     and c.relkind in ('v', 'm')
+     and pg_get_viewdef(c.oid) ~ ${sqlLiteral(COST_TABLES_REGEX)}
+),
+cost_policies as (
+  select schemaname || '.' || tablename || ': ' || policyname as name
+    from pg_policies
+   where schemaname in ('public', 'web')
+     and tablename::text <> all(${sqlTextArray(COST_TABLES)})
+     and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~ ${sqlLiteral(COST_TABLES_REGEX)}
+),
 -- Red 3 de la papelera: toda FK de public hacia una raíz, del catálogo y no
 -- de un manifiesto — una tabla nueva con FK a vehicles entra sola y el test
 -- exige decidir si se esconde con su padre (TRASH_FOREIGN_KEYS).
@@ -360,6 +399,10 @@ select jsonb_build_object(
   'trashReaders',       (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from trash_readers),
   'duplicateTrashReaders', (select coalesce(jsonb_agg(name order by name), '[]'::jsonb)
                            from (select name from trash_readers group by name having count(*) > 1) d),
+  'costReaders',        jsonb_build_object(
+                          'functions', (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from cost_fns),
+                          'views',     (select coalesce(jsonb_agg(name order by name), '[]'::jsonb) from cost_views),
+                          'policies',  (select coalesce(jsonb_agg(name order by name), '[]'::jsonb) from cost_policies)),
   'trashForeignKeys',   (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from trash_fks),
   'duplicateTrashForeignKeys', (select coalesce(jsonb_agg(name order by name), '[]'::jsonb)
                            from (select name from trash_fks group by name having count(*) > 1) d),
@@ -487,6 +530,11 @@ export function buildSnapshot(): SchemaSnapshot {
     viewColumnUsage: sortKeys(raw.viewColumnUsage),
     tablePolicies: sortKeys(raw.tablePolicies),
     trashReaders: sortKeys(raw.trashReaders),
+    costReaders: {
+      functions: sortKeys(raw.costReaders.functions),
+      views: raw.costReaders.views,
+      policies: raw.costReaders.policies,
+    },
     trashForeignKeys: sortKeys(raw.trashForeignKeys),
     // Red 1 de la papelera: corre contra la base viva, dentro de un
     // BEGIN … ROLLBACK (ver trash-probe.ts).
@@ -543,6 +591,10 @@ export function buildSnapshot(): SchemaSnapshot {
       psql(partItemDocumentsProbeSql()),
     ),
     partStorageProbe: parsePartStorageProbe(psql(partStorageProbeSql())),
+    // B7 (docs/repuestos-y-flujos.md §6.5, §6.7): los costos de repuestos — sin
+    // parts.cost.read ninguna lectura devuelve un costo (barrido del catálogo,
+    // funciones, joins), el margen por moneda y el requisito project.client_paid.
+    partCostProbe: parsePartCostProbe(psql(partCostProbeSql())),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

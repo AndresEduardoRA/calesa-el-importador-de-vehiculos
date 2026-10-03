@@ -4,7 +4,7 @@
  */
 
 import { fmtDate } from '@/lib/dates'
-import type { ItemFieldDef, ItemFieldValue } from './item-fields'
+import type { FieldDef, ItemFieldValue } from './item-fields'
 import type { SelectOption } from '../types'
 
 const MONEY = new Intl.NumberFormat('es-BO', {
@@ -12,7 +12,11 @@ const MONEY = new Intl.NumberFormat('es-BO', {
   maximumFractionDigits: 2,
 })
 
-/** Un monto con dos decimales y sin símbolo: `price` no dice en qué moneda está (B9/B10). */
+/**
+ * Un monto con dos decimales y sin símbolo: la moneda va en su propia celda (la
+ * columna «Moneda» junto a `price`, desde B7). Con la moneda pegada, `formatAmount`
+ * de `money.ts`.
+ */
 export function formatMoney(n: number): string {
   return MONEY.format(n)
 }
@@ -30,7 +34,7 @@ export function optionLabel(
 
 /** El texto a dibujar para un valor; `null` cuando no hay nada cargado. */
 export function formatFieldValue(
-  def: ItemFieldDef,
+  def: FieldDef,
   value: ItemFieldValue,
   options: readonly SelectOption[],
 ): string | null {
@@ -44,6 +48,7 @@ export function formatFieldValue(
       return fmtDate(String(value))
     case 'select':
       return optionLabel(options, value)
+    case 'currency':
     case 'integer':
     case 'text':
       return String(value)

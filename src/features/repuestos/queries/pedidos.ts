@@ -11,6 +11,7 @@ import {
   parsePedidosFilters,
   type PedidosFilters,
 } from '../lib/pedidos-filters'
+import { DEFAULT_CURRENCY, isPartCurrency } from '../lib/money'
 import { resolveVehicleDisplay, type LiveVehicle } from '../lib/vehicle-display'
 import { getPartStates } from './part-states'
 import { getVehicleArrivals } from './vehicle-arrival'
@@ -27,6 +28,7 @@ const ITEM_COLUMNS = [
   'project_id',
   'description',
   'price',
+  'price_currency',
   'current_state_id',
   'ordered_at',
   'supplier_company_id',
@@ -116,6 +118,9 @@ export async function getPedidosData(
       id: raw.id,
       description: raw.description,
       price: raw.price == null ? null : Number(raw.price),
+      priceCurrency: isPartCurrency(raw.price_currency)
+        ? raw.price_currency
+        : DEFAULT_CURRENCY,
       tracking: raw.tracking_number,
       stateId: raw.current_state_id,
       stateName: state?.name ?? '—',
@@ -181,6 +186,7 @@ interface ItemRow {
   project_id: string
   description: string
   price: number | string | null
+  price_currency: string
   current_state_id: string
   ordered_at: string | null
   supplier_company_id: string | null

@@ -232,6 +232,7 @@ test.describe('la hoja editable', () => {
       [
         'Repuesto',
         'Precio',
+        'Moneda',
         'Tracking',
         'Estado',
         'Fecha pedido',
@@ -305,10 +306,12 @@ test.describe('la hoja editable', () => {
     // Pasada la última fila, el foco llega a la fila de agregar.
     await expect(add).toBeFocused()
 
-    // Tracking del primero: Tab, Tab (Precio → Tracking), texto y Tab.
+    // Tracking del primero: Tab, Tab, Tab (Repuesto → Precio → Moneda → Tracking; la
+    // moneda de cada monto es su propia celda desde B7), texto y Tab.
     await page.keyboard.press('ArrowUp')
     await page.keyboard.press('ArrowUp')
     await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     await expect(cellButton(row(page, 'Teclado uno'), 'tracking')).toBeFocused()
@@ -485,6 +488,15 @@ test.describe('la hoja editable', () => {
     expect(partItemsOfProject(fx.projects.main)[0]?.quantity).toBe(1)
     await page.keyboard.press('Escape')
     await expect(drawer).toBeHidden()
+    // Abrir y cerrar el drawer son navegaciones (`?item=`, nuqs con `shallow: false`): el
+    // servidor vuelve a renderizar la página y el router las encola una detrás de la otra.
+    // Si la última sigue en vuelo cuando «otra persona» borra el repuesto, su lectura ya
+    // no lo trae y la fila se va sola (con razón) antes de que se vea qué hizo la celda.
+    // Se espera a que terminen. Era una carrera que la página ganaba por poco: la sección
+    // «Compras y pagos» de B7 (sólo con parts.cost.read, o sea el dueño que corre este
+    // test) alarga ese renderizado unos 50 ms y la dejó a la vista (medido: 10 de 10 verde
+    // sin B7; 6-9 de 20 rojo con B7; 20 de 20 verde con B7 y esta espera).
+    await page.waitForLoadState('networkidle')
 
     // Otra persona borra el repuesto mientras se edita su fila: la action falla,
     // avisa, y la celda vuelve a lo que decía (el valor optimista se retira).

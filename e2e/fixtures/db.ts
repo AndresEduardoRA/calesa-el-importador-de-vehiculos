@@ -1673,3 +1673,138 @@ function psqlCleanupDocumentosRows(): void {
 export function cleanupDocumentosByPrefix(): void {
   psqlCleanupDocumentosRows()
 }
+
+// ── B7: compras y pagos ─────────────────────────────────────────────────────
+
+export interface CostosFixture {
+  ownerId: string
+  projectId: string
+  /** Un repuesto con precio en USD y otro con precio en BOB, parados en la fase inicial. */
+  items: { usd: string; bob: string }
+  states: { init: string; dest: string }
+  names: {
+    init: string
+    dest: string
+    project: string
+    itemUsd: string
+    itemBob: string
+  }
+}
+
+/**
+ * Dos fases propias (inicial → destino) con un requisito bloqueante del destino
+ * (`project.client_paid`: «el cliente pagó»), un proyecto externo y dos repuestos,
+ * uno con precio en USD (100) y otro en BOB (700). **Ninguna compra ni pago**: los
+ * registra el test por la UI. Aislado del seed; empieza limpiando lo que dejó un run
+ * cortado.
+ */
+export function createCostosFixture(): CostosFixture {
+  psqlCleanupCostosRows()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const names = {
+    init: `E2E B7 inicial ${ts}`,
+    dest: `E2E B7 destino ${ts}`,
+    project: `E2E B7 proyecto ${ts}`,
+    itemUsd: `E2E B7 repuesto USD ${ts}`,
+    itemBob: `E2E B7 repuesto BOB ${ts}`,
+  }
+  const init = psql(`
+    insert into part_states (name, sort_order, is_initial, color, created_by)
+    values ('${names.init}', 9940, true, '#2563eb', '${ownerId}') returning id`)
+  const dest = psql(`
+    insert into part_states (name, sort_order, color, created_by)
+    values ('${names.dest}', 9941, '#d97706', '${ownerId}') returning id`)
+  psql(`
+    insert into part_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${init}', '${dest}', '${ownerId}')`)
+  psql(`
+    insert into part_state_requirements (state_id, kind, field_key, is_blocking, created_by)
+    values ('${dest}', 'field', 'project.client_paid', true, '${ownerId}')`)
+  const projectId = psql(`
+    insert into part_projects (vehicle_label, client_name, created_by)
+    values ('${names.project}', 'Cliente E2E B7', '${ownerId}') returning id`)
+  const usd = psql(`
+    insert into part_items (project_id, description, current_state_id, price, price_currency, created_by)
+    values ('${projectId}', '${names.itemUsd}', '${init}', 100, 'USD', '${ownerId}') returning id`)
+  const bob = psql(`
+    insert into part_items (project_id, description, current_state_id, price, price_currency, created_by)
+    values ('${projectId}', '${names.itemBob}', '${init}', 700, 'BOB', '${ownerId}') returning id`)
+  return {
+    ownerId,
+    projectId,
+    items: { usd, bob },
+    states: { init, dest },
+    names,
+  }
+}
+
+export interface PartPurchaseFacts {
+  description: string
+  quantity: number
+  unitCost: number | null
+  total: number | null
+  currency: string
+  /** El email de quien la registró (lo sella la base). */
+  createdBy: string | null
+}
+
+export function partPurchasesOf(projectId: string): PartPurchaseFacts[] {
+  const out = psql(`
+    select coalesce(json_agg(json_build_object(
+      'description', p.description, 'quantity', p.quantity,
+      'unitCost', p.unit_cost, 'total', p.total, 'currency', p.currency,
+      'createdBy', (select email from profiles where id = p.created_by)
+    ) order by p.created_at, p.id), '[]'::json)
+    from part_purchases p where p.project_id = '${projectId}'`)
+  return JSON.parse(out) as PartPurchaseFacts[]
+}
+
+export interface PartPaymentFacts {
+  amount: number
+  currency: string
+  createdBy: string | null
+}
+
+export function partPaymentsOf(projectId: string): PartPaymentFacts[] {
+  const out = psql(`
+    select coalesce(json_agg(json_build_object(
+      'amount', p.amount, 'currency', p.currency,
+      'createdBy', (select email from profiles where id = p.created_by)
+    ) order by p.created_at, p.id), '[]'::json)
+    from part_project_payments p where p.project_id = '${projectId}'`)
+  return JSON.parse(out) as PartPaymentFacts[]
+}
+
+/** La tasa «paralelo» configurada (la que usa el total convertido de repuestos), o null. */
+export function configuredBlueRate(): number | null {
+  const out = psql(
+    `select coalesce(quote_blue_dollar::text, '') from app_settings where id = 1`,
+  )
+  const n = Number(out)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
+/**
+ * En orden de FK: las compras y los pagos (RESTRICT sobre el proyecto), el historial
+ * y la auditoría del movimiento, los repuestos, el proyecto y las fases (las
+ * transiciones y los requisitos cascadean).
+ */
+function psqlCleanupCostosRows(): void {
+  psql(`
+    delete from part_purchases where project_id in (select id from part_projects where vehicle_label like 'E2E B7 %');
+    delete from part_project_payments where project_id in (select id from part_projects where vehicle_label like 'E2E B7 %');
+    delete from audit_logs where action = 'part_item_state_changed' and target_id in (
+      select i.id from part_items i join part_projects p on p.id = i.project_id
+       where p.vehicle_label like 'E2E B7 %');
+    delete from part_items where project_id in (select id from part_projects where vehicle_label like 'E2E B7 %');
+    delete from part_projects where vehicle_label like 'E2E B7 %';
+    delete from part_states where name like 'E2E B7 %';
+  `)
+}
+
+export function cleanupCostosByPrefix(): void {
+  psqlCleanupCostosRows()
+}

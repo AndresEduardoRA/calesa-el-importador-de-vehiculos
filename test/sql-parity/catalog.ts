@@ -15,6 +15,7 @@ import type { PartItemStateProbeSnapshot } from './part-item-state-probe'
 import type { PartVehicleArrivalProbeSnapshot } from './part-vehicle-arrival-probe'
 import type { PartLeadLinkProbeSnapshot } from './part-lead-link-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
+import type { PartCostProbeSnapshot } from './part-cost-probe'
 import type { PartItemDocumentsProbeSnapshot } from './part-item-documents-probe'
 import type { PartStorageProbeSnapshot } from './part-storage-probe'
 
@@ -139,6 +140,29 @@ export interface TrashReaderSnapshot {
 }
 
 /**
+ * Una función de `public`/`web` cuyo cuerpo nombra una tabla de costos de
+ * repuestos (B7). Son hechos derivados del catálogo; la clasificación humana vive
+ * en `cost-readers.ts`.
+ */
+export interface CostReaderFunctionSnapshot {
+  securityDefiner: boolean
+  /** Lo que devuelve (`pg_get_function_result`). */
+  returns: string
+  authenticatedExecute: boolean
+  anonExecute: boolean
+  /** Nombra `parts.cost.read` fuera de un comentario de línea. Cable trampa, no prueba. */
+  gatedByCostRead: boolean
+}
+
+/** Todo lo que nombra una tabla de costos de repuestos: funciones, vistas y políticas de otras tablas. */
+export interface CostReadersSnapshot {
+  functions: Record<string, CostReaderFunctionSnapshot>
+  views: string[]
+  /** `esquema.tabla: política`, de tablas que NO son las de costos. */
+  policies: string[]
+}
+
+/**
  * Una FK de `public` hacia una raíz de la papelera (Red 3, etapa 3b). Qué hace
  * la papelera con ella lo decide `TRASH_FOREIGN_KEYS` en `manifest.ts`.
  */
@@ -178,6 +202,8 @@ export interface SchemaSnapshot {
   tablePolicies: Record<string, SqlTablePolicy[]>
   /** Red 2 de la papelera: por `schema.función`, lo que su cuerpo lee. */
   trashReaders: Record<string, TrashReaderSnapshot>
+  /** B7: todo lo que nombra las tablas de costos de repuestos. */
+  costReaders: CostReadersSnapshot
   /** Red 3 de la papelera: por `tabla.columna`, toda FK hacia una raíz. */
   trashForeignKeys: Record<string, TrashForeignKeySnapshot>
   /** Red 1 de la papelera: el resultado de la sonda de comportamiento. */
@@ -208,6 +234,8 @@ export interface SchemaSnapshot {
   partItemDocumentsProbe: PartItemDocumentsProbeSnapshot
   /** B6: políticas de storage.objects de vehicle-files por prefijo. */
   partStorageProbe: PartStorageProbeSnapshot
+  /** B7: costos de repuestos — sin parts.cost.read nada devuelve un costo, margen por moneda. */
+  partCostProbe: PartCostProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
   storageColumns: string[]
   /** Por bucket de `MANIFEST_STORAGE_BUCKETS`, sus formatos/tope admitidos. */
@@ -376,6 +404,11 @@ export function trashReaders(): Record<string, TrashReaderSnapshot> {
   return loadSnapshot().trashReaders
 }
 
+/** B7: las funciones, vistas y políticas ajenas que nombran las tablas de costos. */
+export function costReaders(): CostReadersSnapshot {
+  return loadSnapshot().costReaders
+}
+
 /** Red 1: el resultado de la sonda de la papelera. */
 export function trashProbe(): TrashProbeSnapshot {
   return loadSnapshot().trashProbe
@@ -439,6 +472,11 @@ export function partVehicleArrivalProbe(): PartVehicleArrivalProbeSnapshot {
 /** B6: documentos de repuestos, por comportamiento. */
 export function partItemDocumentsProbe(): PartItemDocumentsProbeSnapshot {
   return loadSnapshot().partItemDocumentsProbe
+}
+
+/** B7: los costos de repuestos (compras, pagos, margen), por comportamiento. */
+export function partCostProbe(): PartCostProbeSnapshot {
+  return loadSnapshot().partCostProbe
 }
 
 /** B6: las políticas de storage del bucket vehicle-files por prefijo, por comportamiento. */

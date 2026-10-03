@@ -1,4 +1,10 @@
-import { Book, ListChecks, Workflow, type LucideIcon } from 'lucide-react'
+import {
+  Book,
+  ListChecks,
+  Receipt,
+  Workflow,
+  type LucideIcon,
+} from 'lucide-react'
 import type { PermissionKey } from '@/types/database'
 
 export interface PartsNavItem {
@@ -20,7 +26,8 @@ export interface PartsNavGroup {
  * La navegación de `(repuestos)`: «Trabajo» y «Configuración», como los
  * grupos de `LOGISTICS_NAV` (docs/repuestos-y-flujos.md §10.1).
  *
- * «Catálogos» lo ve todo el que entra a la sección: sin `parts.catalog.write`
+ * «Compras» (B7) sólo la ve quien tiene `parts.cost.read`: los costos no son para
+ * todo el que entra a la sección. «Catálogos» lo ve todo el que entra a la sección: sin `parts.catalog.write`
  * se abre en solo lectura. «Flujo de fases» lleva a la pestaña Repuestos de
  * `/configuracion/flujos` (B2b) y sólo lo ve quien tiene `flows.parts.write`:
  * es el enlace por el que llega alguien cuyo rol aditivo no ve el hub de
@@ -35,7 +42,16 @@ export interface PartsNavGroup {
 export const PARTS_NAV: PartsNavGroup[] = [
   {
     label: 'Trabajo',
-    items: [{ href: '/repuestos', label: 'Pedidos', icon: ListChecks }],
+    items: [
+      { href: '/repuestos', label: 'Pedidos', icon: ListChecks },
+      // B7: los costos no los ve cualquiera con `parts.project.read`.
+      {
+        href: '/repuestos/compras',
+        label: 'Compras',
+        icon: Receipt,
+        permission: 'parts.cost.read',
+      },
+    ],
   },
   {
     label: 'Configuración',

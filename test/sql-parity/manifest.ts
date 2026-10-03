@@ -225,6 +225,15 @@ export const MANIFEST_FUNCTIONS = [
   // change_part_item_state, storage_object_refcount y las demás ya están arriba.
   'delete_part_item_document',
   'stamp_part_item_document',
+
+  // repuestos/lib/part-costs.sql-parity.test.ts: B7 de
+  // docs/repuestos-y-flujos.md §6.5, §6.7, §12. El margen por moneda (INVOKER, con
+  // su gate escrito en el cuerpo: sin parts.cost.read levanta 42501) y los dos
+  // triggers de las tablas de costos (quién registró; el ítem de una compra es del
+  // mismo proyecto). parts_contact_names y _part_item_field_is_set ya están arriba.
+  'part_projects_margin',
+  'stamp_part_cost_row',
+  'enforce_part_purchase_item_project',
 ] as const
 
 /**
@@ -351,6 +360,18 @@ export const MANIFEST_POLICIES = [
   'part_item_documents: leer',
   'part_item_documents: insertar',
   'part_item_documents: editar',
+
+  // repuestos/lib/part-costs.sql-parity.test.ts (B7, §6.5, §6.7): leer con
+  // parts.cost.read, escribir con parts.cost.write. Es lo ÚNICO que abre las dos
+  // tablas de costos.
+  'part_purchases: leer',
+  'part_purchases: insertar',
+  'part_purchases: editar',
+  'part_purchases: borrar',
+  'part_project_payments: leer',
+  'part_project_payments: insertar',
+  'part_project_payments: editar',
+  'part_project_payments: borrar',
 ] as const
 
 /**
@@ -383,6 +404,12 @@ export const MANIFEST_TABLE_POLICIES = [
   // B6 (repuestos/lib/part-item-documents.sql-parity.test.ts): sin política de
   // DELETE — borrar un documento es la RPC suave — y las tres de siempre.
   'part_item_documents',
+  // B7 (repuestos/lib/part-costs.sql-parity.test.ts): las dos tablas de costos
+  // tienen EXACTAMENTE cuatro políticas (leer, insertar, editar, borrar), todas TO
+  // authenticated y por parts.cost.*. Una `FOR ALL` o una de lectura con otra clave
+  // y otro nombre abriría los costos sin que ninguna prueba por nombre lo viera.
+  'part_purchases',
+  'part_project_payments',
 ] as const
 
 /**
@@ -660,6 +687,9 @@ export const MANIFEST_COLUMN_UPDATE_GRANTS = [
   // B6: el cliente no escribe uploaded_by, reviewed_*, deleted_* ni el id; sólo
   // estado y notas (más el alta de los campos del archivo).
   'part_item_documents',
+  // B7: ni created_by/updated_by (los sella un trigger) ni, al editar, project_id.
+  'part_purchases',
+  'part_project_payments',
 ] as const
 
 /** Triggers de `public`, por nombre. */
@@ -705,6 +735,11 @@ export const MANIFEST_TRIGGERS = [
   // repuestos/lib/part-item-documents.sql-parity.test.ts (B6): quién subió y quién
   // revisó lo pone la base, no el cliente.
   'trg_part_item_documents_stamp',
+  // repuestos/lib/part-costs.sql-parity.test.ts (B7): quién registró una compra o
+  // un pago lo pone la base; el repuesto de una compra es del mismo proyecto.
+  'trg_part_purchases_stamp',
+  'trg_part_purchases_item_project',
+  'trg_part_project_payments_stamp',
 ] as const
 
 /**
@@ -763,6 +798,11 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'part_item_documents_storage_path_chk',
   'part_item_documents_file_chk',
   'part_item_documents_status_chk',
+  // repuestos/lib/part-costs.sql-parity.test.ts (B7): la moneda es USD o BOB en
+  // las tres tablas que llevan un monto (decisión #9, §14).
+  'part_items_price_currency_chk',
+  'part_purchases_currency_chk',
+  'part_project_payments_currency_chk',
 ] as const
 
 /**
@@ -948,3 +988,12 @@ export const STORAGE_REFERENCE_COLUMNS: Record<string, StorageColumnDecision> =
       why: 'Ídem web_settings.facebook_url.',
     },
   }
+
+/**
+ * Las dos tablas de costos de repuestos (B7). Todo lo que las NOMBRA —funciones,
+ * vistas, políticas de otras tablas— es un punto de lectura de un costo y el
+ * snapshot lo guarda (`costReaders`); `part-costs.sql-parity.test.ts` exige que
+ * cada función esté clasificada en `cost-readers.ts` y que no haya ninguna vista
+ * ni política ajena. El regex con bordes de palabra sale de esta lista.
+ */
+export const COST_TABLES = ['part_purchases', 'part_project_payments'] as const

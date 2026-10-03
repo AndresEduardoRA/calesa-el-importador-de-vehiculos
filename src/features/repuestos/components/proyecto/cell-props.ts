@@ -1,10 +1,13 @@
-import type { ItemFieldDef, ItemFieldValue } from '../../lib/item-fields'
+import type { FieldDef, ItemFieldValue } from '../../lib/item-fields'
 import type { SelectOption } from '../../types'
 import type { CellVariant } from './cell-styles'
 
-/** Lo que comparten las celdas editables de un repuesto (texto, número, selector). */
+/**
+ * Lo que comparten las celdas editables (texto, número, selector, moneda): las
+ * de un repuesto y, desde B7, las de una compra o un pago.
+ */
 export interface FieldCellProps {
-  def: ItemFieldDef
+  def: FieldDef
   value: ItemFieldValue
   options: readonly SelectOption[]
   variant: CellVariant

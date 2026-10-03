@@ -1,6 +1,9 @@
+import { Suspense } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
+import { ProjectCostsFallback } from '@/features/repuestos/components/costos/project-costs-fallback'
+import { ProjectCostsLoader } from '@/features/repuestos/components/costos/project-costs-loader'
 import { ProjectHeader } from '@/features/repuestos/components/proyecto/project-header'
 import { ProjectStatusPanel } from '@/features/repuestos/components/proyecto/project-status-panel'
 import { ProjectWorkspace } from '@/features/repuestos/components/proyecto/project-workspace'
@@ -104,6 +107,22 @@ export default async function ProyectoPage({
         timeline={timeline}
         returnHref={returnTo}
       />
+
+      {/* Los costos (B7) llegan por streaming: la hoja no espera a las compras, los pagos
+          y el margen. Sin `parts.cost.read` la sección ni se monta ni se piden sus datos; el
+          límite real es la base (RLS de las dos tablas y `part_projects_margin`), no esto. */}
+      {permissions.canReadCosts && (
+        <Suspense fallback={<ProjectCostsFallback />}>
+          <ProjectCostsLoader
+            projectId={detail.id}
+            itemOptions={detail.items.map((item) => ({
+              value: item.id,
+              label: String(item.values.description),
+            }))}
+            canWrite={permissions.canWriteCosts}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

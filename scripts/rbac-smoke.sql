@@ -739,7 +739,12 @@ begin
       -- La única puerta del borrado suave de un documento de repuesto (B6,
       -- docs/repuestos-y-flujos.md §6.4). SECURITY DEFINER: sin sonda nadie notaría
       -- si naciera sin su REVOKE a anon.
-      (90,'delete_part_item_document',        format('select public.delete_part_item_document(%L::uuid)::text', v_state),                      'expect_no_grant')
+      (90,'delete_part_item_document',        format('select public.delete_part_item_document(%L::uuid)::text', v_state),                      'expect_no_grant'),
+      -- El margen de un proyecto de repuestos por moneda (B7,
+      -- docs/repuestos-y-flujos.md §6.5): cruza precios con compras y pagos, así que
+      -- es la RPC que más daño haría a anon. SECURITY INVOKER con su propio gate
+      -- (parts.cost.read): sin sonda nadie notaría si naciera sin su REVOKE a anon.
+      (91,'part_projects_margin',             format('select count(*) from public.part_projects_margin(array[%L::uuid])', v_state),        'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;

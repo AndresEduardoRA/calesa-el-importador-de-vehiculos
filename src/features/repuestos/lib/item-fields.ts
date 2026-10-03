@@ -7,12 +7,19 @@
  * Quedan afuera a propósito: la fase (`current_state_id`: sólo la mueve
  * `change_part_item_state`), `project_id` y `created_by` (sin `GRANT UPDATE`),
  * y los sobrantes (`surplus_*`, B8). Ningún costo: `price` es el precio al
- * cliente (§6.2).
+ * cliente (§6.2), con su moneda en `priceCurrency` (B7).
+ *
+ * **`FieldDef` es la forma que entienden las celdas** (`ItemFieldCell` y las
+ * tres de abajo): las compras y los pagos de B7 (`lib/cost-fields.ts`) definen
+ * sus propios campos con la misma forma y se editan con las mismas celdas.
  *
  * Puro y sin React.
  */
 
-export type ItemFieldKind = 'text' | 'integer' | 'money' | 'date' | 'select'
+import { PART_CURRENCIES } from './money'
+
+export type ItemFieldKind =
+  'text' | 'integer' | 'money' | 'date' | 'select' | 'currency'
 
 /** De dónde salen las opciones de un campo `select`. */
 export type ItemOptionsSource =
@@ -33,6 +40,7 @@ export type ItemFieldKey =
   | 'condition'
   | 'quantity'
   | 'price'
+  | 'priceCurrency'
   | 'orderedAt'
   | 'supplier'
   | 'usWarehouse'
@@ -55,15 +63,29 @@ export type ItemFieldKey =
 /** El valor de un campo: texto, número, fecha ISO (`YYYY-MM-DD`) o el id de la opción. */
 export type ItemFieldValue = string | number | null
 
-export interface ItemFieldDef {
-  key: ItemFieldKey
-  /** Columna de `part_items`. */
+/**
+ * Un campo editable, de la tabla que sea: lo que una celda necesita saber. No
+ * conoce de qué tabla es: sólo su columna, su tipo y sus reglas.
+ */
+export interface FieldDef {
+  key: string
+  /** La columna de la tabla. */
   column: string
   label: string
   kind: ItemFieldKind
-  source?: ItemOptionsSource
+  /** De dónde salen las opciones de un `select`. */
+  source?: string
   required?: boolean
   maxLength?: number
+  /** Sólo `money`: tiene que ser mayor que cero (el monto de un pago). */
+  positive?: boolean
+}
+
+export interface ItemFieldDef extends FieldDef {
+  key: ItemFieldKey
+  /** Columna de `part_items`. */
+  column: string
+  source?: ItemOptionsSource
 }
 
 export const ITEM_FIELDS: readonly ItemFieldDef[] = [
@@ -97,6 +119,13 @@ export const ITEM_FIELDS: readonly ItemFieldDef[] = [
     required: true,
   },
   { key: 'price', column: 'price', label: 'Precio', kind: 'money' },
+  {
+    key: 'priceCurrency',
+    column: 'price_currency',
+    label: 'Moneda',
+    kind: 'currency',
+    required: true,
+  },
   {
     key: 'orderedAt',
     column: 'ordered_at',
@@ -228,7 +257,14 @@ export const ITEM_FIELD_GROUPS: readonly {
 }[] = [
   {
     title: 'El repuesto',
-    keys: ['description', 'type', 'condition', 'quantity', 'price'],
+    keys: [
+      'description',
+      'type',
+      'condition',
+      'quantity',
+      'price',
+      'priceCurrency',
+    ],
   },
   {
     title: 'Pedido',
@@ -285,7 +321,7 @@ export function isRealIsoDate(value: string): boolean {
  * legible.
  */
 export function coerceItemFieldValue(
-  def: ItemFieldDef,
+  def: FieldDef,
   raw: ItemFieldValue | undefined,
 ): CoerceResult {
   const empty = raw == null || (typeof raw === 'string' && raw.trim() === '')
@@ -318,7 +354,9 @@ export function coerceItemFieldValue(
     }
     case 'money': {
       if (empty) {
-        return { ok: true, value: null }
+        return def.required
+          ? { ok: false, error: `${def.label}: no puede quedar vacío.` }
+          : { ok: true, value: null }
       }
       const n = Number(raw)
       if (!Number.isFinite(n) || n < 0 || n > MAX_PRICE) {
@@ -327,11 +365,30 @@ export function coerceItemFieldValue(
           error: `${def.label}: tiene que ser un monto de 0 en adelante.`,
         }
       }
-      return { ok: true, value: Math.round(n * 100) / 100 }
+      const rounded = Math.round(n * 100) / 100
+      if (def.positive && rounded <= 0) {
+        return {
+          ok: false,
+          error: `${def.label}: tiene que ser mayor que 0.`,
+        }
+      }
+      return { ok: true, value: rounded }
+    }
+    case 'currency': {
+      const code = typeof raw === 'string' ? raw.trim().toUpperCase() : ''
+      if (!(PART_CURRENCIES as readonly string[]).includes(code)) {
+        return {
+          ok: false,
+          error: `${def.label}: elegí USD o BOB.`,
+        }
+      }
+      return { ok: true, value: code }
     }
     case 'date': {
       if (empty) {
-        return { ok: true, value: null }
+        return def.required
+          ? { ok: false, error: `${def.label}: no puede quedar vacía.` }
+          : { ok: true, value: null }
       }
       const text = String(raw).trim()
       if (!isRealIsoDate(text)) {

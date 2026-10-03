@@ -59,7 +59,20 @@ describe('visiblePartsNav', () => {
       items: g.items.filter((i) => !i.permission),
     })).filter((g) => g.items.length > 0)
     expect(visiblePartsNav([])).toEqual(withoutKey)
-    expect(visiblePartsNav(['flows.parts.write'])).toEqual(PARTS_NAV)
+    expect(visiblePartsNav(['flows.parts.write', 'parts.cost.read'])).toEqual(
+      PARTS_NAV,
+    )
+  })
+
+  it('«Compras» (B7) sólo la ve quien tiene parts.cost.read', () => {
+    const hrefs = (permissions: string[]) =>
+      visiblePartsNav(permissions).flatMap((g) => g.items.map((i) => i.href))
+    expect(hrefs([])).not.toContain('/repuestos/compras')
+    // Ni siquiera con todo lo demás: ver repuestos no es ver costos.
+    expect(hrefs(['parts.project.read', 'flows.parts.write'])).not.toContain(
+      '/repuestos/compras',
+    )
+    expect(hrefs(['parts.cost.read'])).toContain('/repuestos/compras')
   })
 
   it('filtra por clave y descarta el grupo que queda vacío', () => {

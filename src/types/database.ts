@@ -67,6 +67,8 @@ export type PermissionKey =
   | 'parts.project.write'
   | 'parts.item.advance'
   | 'parts.document.write'
+  | 'parts.cost.read'
+  | 'parts.cost.write'
   | 'parts.catalog.write'
   | 'flows.parts.write'
 
@@ -202,6 +204,12 @@ export type PartItem = Tables<'part_items'>
 export type PartItemDocument = Tables<'part_item_documents'>
 export type PartItemStateHistory = Tables<'part_item_state_history'>
 export type PartItemNote = Tables<'part_item_notes'>
+// B7: lo que se pagó y lo que cobró el cliente. Son COSTOS: se leen sólo con
+// `parts.cost.read` (docs/repuestos-y-flujos.md §6.5, §6.7).
+export type PartPurchase = Tables<'part_purchases'>
+export type PartProjectPayment = Tables<'part_project_payments'>
+/** La moneda de un monto de repuestos (decisión #9, §14): cada monto lleva la suya. */
+export type PartCurrency = 'USD' | 'BOB'
 export type PartStateRequirementKind = 'document' | 'field'
 
 // Quote: constants_snapshot y china_snapshot se usan como Record en el código

@@ -2988,6 +2988,7 @@ export type Database = {
           origin_port_id: string | null
           part_type_id: string | null
           price: number | null
+          price_currency: string
           project_id: string
           quantity: number
           supplier_company_id: string | null
@@ -3022,6 +3023,7 @@ export type Database = {
           origin_port_id?: string | null
           part_type_id?: string | null
           price?: number | null
+          price_currency?: string
           project_id: string
           quantity?: number
           supplier_company_id?: string | null
@@ -3056,6 +3058,7 @@ export type Database = {
           origin_port_id?: string | null
           part_type_id?: string | null
           price?: number | null
+          price_currency?: string
           project_id?: string
           quantity?: number
           supplier_company_id?: string | null
@@ -3228,6 +3231,67 @@ export type Database = {
           },
         ]
       }
+      part_project_payments: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          currency: string
+          id: string
+          notes: string | null
+          paid_on: string
+          project_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          id?: string
+          notes?: string | null
+          paid_on?: string
+          project_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          id?: string
+          notes?: string | null
+          paid_on?: string
+          project_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_project_payments_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_project_payments_project_id_fkey'
+            columns: ['project_id']
+            isOneToOne: false
+            referencedRelation: 'part_projects'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_project_payments_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       part_projects: {
         Row: {
           client_name: string
@@ -3332,6 +3396,96 @@ export type Database = {
             columns: ['vehicle_id']
             isOneToOne: false
             referencedRelation: 'vehicles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      part_purchases: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          currency: string
+          description: string
+          id: string
+          item_id: string | null
+          notes: string | null
+          project_id: string
+          purchased_on: string
+          quantity: number
+          supplier_company_id: string | null
+          total: number | null
+          unit_cost: number | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          description: string
+          id?: string
+          item_id?: string | null
+          notes?: string | null
+          project_id: string
+          purchased_on?: string
+          quantity?: number
+          supplier_company_id?: string | null
+          total?: number | null
+          unit_cost?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          description?: string
+          id?: string
+          item_id?: string | null
+          notes?: string | null
+          project_id?: string
+          purchased_on?: string
+          quantity?: number
+          supplier_company_id?: string | null
+          total?: number | null
+          unit_cost?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_purchases_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_purchases_item_id_fkey'
+            columns: ['item_id']
+            isOneToOne: false
+            referencedRelation: 'part_items'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_purchases_project_id_fkey'
+            columns: ['project_id']
+            isOneToOne: false
+            referencedRelation: 'part_projects'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_purchases_supplier_company_id_fkey'
+            columns: ['supplier_company_id']
+            isOneToOne: false
+            referencedRelation: 'contact_companies'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_purchases_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
             referencedColumns: ['id']
           },
         ]
@@ -8947,6 +9101,17 @@ export type Database = {
           history_count: number
           item_count: number
           state_id: string
+        }[]
+      }
+      part_projects_margin: {
+        Args: { p_project_ids: string[] }
+        Returns: {
+          currency: string
+          margin: number
+          payments: number
+          project_id: string
+          purchases: number
+          sales: number
         }[]
       }
       part_projects_vehicle_status: {

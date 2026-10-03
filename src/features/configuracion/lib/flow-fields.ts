@@ -9,7 +9,7 @@
  *
  * Las claves llevan prefijo de origen (§2.3) y los dos vocabularios no se
  * pisan: `transport.*` y `vehicle.*` son de vehículos; `item.*` es de repuestos
- * (y `project.*` lo será desde B5/B7). Por eso `flowFieldLabel` puede resolver las de los dos
+ * (y `project.*` desde B5/B7). Por eso `flowFieldLabel` puede resolver las de los dos
  * flujos con un solo lookup, y el test de paridad exige que no se solapen.
  *
  * docs/repuestos-y-flujos.md §2.3.
@@ -33,13 +33,14 @@ export const FLOW_FIELDS: FlowField[] = [
 
 /**
  * Datos evaluables del flujo de repuestos: las 14 claves `item.*` de §2.3 y
- * `project.vehicle_arrived` (B5), cada una con su rama en
+ * `project.vehicle_arrived` (B5) y `project.client_paid` (B7), cada una con su rama en
  * `_part_item_field_is_set()`. Nació vacío en B2a, a propósito
  * (docs/DECISIONES.md, B2a: con la función de catálogo vacía el trigger de la
  * base rechaza todo requisito de dato, así que nadie podía cargar uno que nada
  * evaluara) y se llenó en B3b, en la misma migración que el evaluador.
- * `project.client_paid` entra con B7: una clave que depende de algo que todavía
- * no existe no se ofrece.
+ * `project.client_paid` entró con B7, junto con `part_project_payments`: una clave que
+ * depende de algo que todavía no existe no se ofrece. Su etiqueta es lo único que llega al
+ * mensaje de un movimiento rechazado: nunca un monto.
  */
 export const PART_FLOW_FIELDS: FlowField[] = [
   { fieldKey: 'item.supplier', label: 'Proveedor' },
@@ -57,6 +58,7 @@ export const PART_FLOW_FIELDS: FlowField[] = [
   { fieldKey: 'item.workshop_arrived_at', label: 'Llegada a taller' },
   { fieldKey: 'item.price', label: 'Precio al cliente' },
   { fieldKey: 'project.vehicle_arrived', label: 'Llegó el vehículo' },
+  { fieldKey: 'project.client_paid', label: 'El cliente pagó' },
 ]
 
 const LABEL_BY_FIELD_KEY = new Map(

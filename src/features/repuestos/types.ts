@@ -13,6 +13,8 @@ import type {
   PartDocument,
 } from './lib/item-documents'
 import type { VehicleArrival } from './lib/vehicle-arrival'
+import type { MarginRow, PartCurrency, PartsExchangeRate } from './lib/money'
+import type { PaymentFieldKey, PurchaseFieldKey } from './lib/cost-fields'
 
 /** Resultado de una server action de esta feature (mismo contrato que
  *  `ActionResult` de logística: `error` legible o `ok`). */
@@ -52,6 +54,10 @@ export interface PartsPermissions {
   canConfigureFlow: boolean
   /** `parts.document.write`: subir, aprobar, rechazar y borrar los archivos de un repuesto (B6). */
   canWriteDocuments: boolean
+  /** `parts.cost.read`: ver compras, pagos y márgenes (B7). Sin ella no hay sección ni ruta, y la API no devuelve un costo. */
+  canReadCosts: boolean
+  /** `parts.cost.write`: registrar, editar y borrar compras y pagos (B7). */
+  canWriteCosts: boolean
 }
 
 // ── Pedidos (`/repuestos`, B4a) ─────────────────────────────────────────────
@@ -66,6 +72,8 @@ export interface PedidoItemRow {
   id: string
   description: string
   price: number | null
+  /** La moneda del precio (USD | BOB): cada monto lleva la suya. */
+  priceCurrency: PartCurrency
   tracking: string | null
   stateId: string
   stateName: string
@@ -213,4 +221,63 @@ export interface ItemActionResult {
   conflict?: boolean
   /** El id del repuesto creado (`createPartItem`). */
   id?: string
+}
+
+// ── Compras y pagos (B7) ────────────────────────────────────────────────────
+// Son COSTOS: nada de esto se lee sin `parts.cost.read` (RLS de las dos tablas y
+// de `part_projects_margin`). Las queries que lo traen ni siquiera se llaman sin
+// la clave, y las páginas hacen `notFound()`.
+
+/**
+ * Una compra, con el valor **crudo** de cada campo (el id de la opción en los
+ * selectores): es lo que se edita. Lo que se dibuja sale de `options`.
+ */
+export interface PurchaseRow {
+  id: string
+  projectId: string
+  values: Record<PurchaseFieldKey, ItemFieldValue>
+}
+
+/** Un pago del cliente, con el valor crudo de cada campo. */
+export interface PaymentRow {
+  id: string
+  projectId: string
+  values: Record<PaymentFieldKey, ItemFieldValue>
+}
+
+/** Lo que la sección «Compras y pagos» de un proyecto necesita. */
+export interface ProjectCosts {
+  purchases: PurchaseRow[]
+  payments: PaymentRow[]
+  /** El margen del proyecto, **una fila por moneda** (`part_projects_margin`). */
+  margin: MarginRow[]
+  /** Las empresas que se pueden elegir como proveedor (más las que una compra ya usa). */
+  supplierOptions: SelectOption[]
+  /** El tipo de cambio de la app, o `null` si no hay: sin él no se convierte nada. */
+  exchangeRate: PartsExchangeRate | null
+  /** La API devolvió tantas filas como su tope: puede faltar alguna. */
+  truncated: boolean
+}
+
+/** El bloque de un vehículo en `/repuestos/compras`: sus compras y sus opciones. */
+export interface CompraGroup {
+  projectId: string
+  closed: boolean
+  vehicle: VehicleDisplay
+  clientName: string
+  purchases: PurchaseRow[]
+  /** Los repuestos del proyecto, para ligar una compra a uno. */
+  itemOptions: SelectOption[]
+}
+
+export interface ComprasData {
+  groups: CompraGroup[]
+  /** Vehículos con al menos una compra: el total de la paginación. */
+  total: number
+  page: number
+  pageSize: number
+  supplierOptions: SelectOption[]
+  exchangeRate: PartsExchangeRate | null
+  /** La página trajo tantas compras como el tope de filas de la API: puede faltar alguna. */
+  truncated: boolean
 }

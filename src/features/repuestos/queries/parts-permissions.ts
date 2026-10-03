@@ -24,6 +24,8 @@ export async function getPartsPermissions(): Promise<PartsPermissions> {
     canAdvanceItems: can.has('parts.item.advance'),
     canConfigureFlow: can.has('flows.parts.write'),
     canWriteDocuments: can.has('parts.document.write'),
+    canReadCosts: can.has('parts.cost.read'),
+    canWriteCosts: can.has('parts.cost.write'),
   }
 }
 
@@ -62,4 +64,20 @@ export async function denyUnlessCanEditParts(): Promise<string | null> {
   return can.has('parts.project.write')
     ? null
     : 'No tenés permiso para editar repuestos.'
+}
+
+/** Candado de afuera de registrar, editar y borrar compras y pagos: falla rápido
+ *  y en castellano. El de adentro es la RLS (`parts.cost.write`). */
+export async function denyUnlessCanWriteCosts(): Promise<string | null> {
+  const can = await getEffectivePermissions()
+  return can.has('parts.cost.write') && can.has('parts.cost.read')
+    ? null
+    : 'No tenés permiso para registrar compras ni pagos de repuestos.'
+}
+
+/** ¿Puede ver los costos? Las páginas de costos hacen `notFound()` si no, y las
+ *  queries de costos ni siquiera preguntan: la RLS no devolvería nada igual. */
+export async function canReadPartCosts(): Promise<boolean> {
+  const can = await getEffectivePermissions()
+  return can.has('parts.cost.read')
 }

@@ -288,7 +288,7 @@ llevan prefijo de origen para que se lean solas en la auditoría.
 
 **Flujo de repuestos** (`_part_item_field_is_set`). Las 14 filas `item.*` entraron
 en **B3b**; `project.vehicle_arrived` entró con **B5** (la regla es una sola, §8,
-y depende del historial de logística) y `project.client_paid` entra con **B7** (depende
+y depende del historial de logística) y `project.client_paid` entró con **B7** (depende
 de `part_project_payments`):
 
 | Clave                                                                                 | Etiqueta                                               | Fuente                                   |
@@ -1191,6 +1191,13 @@ _Terminado_: con sólo `logistics.document.write` no se sube ni se borra en
 **B7 · Compras y pagos.** `part_purchases`, `part_project_payments`, claves
 `parts.cost.*`, `/repuestos/compras`, sección en el proyecto, dato
 `project.client_paid`.
+_Estado_: **hecho** — la migración `20261002300000` (las dos tablas con su moneda, la columna
+`part_items.price_currency`, la RPC `part_projects_margin`, las claves `parts.cost.read` y
+`parts.cost.write` sembradas **sólo en owner**, y la rama `project.client_paid` del evaluador), la
+hoja «compras realizadas» editable celda por celda, la sección «Compras y pagos» del proyecto,
+`/repuestos/compras` agrupada por vehículo y la columna «Moneda» de la hoja de repuestos; ver
+`docs/DECISIONES.md`, B7. El margen es **por moneda** y nunca resta monedas distintas; el total
+convertido, aparte y marcado como aproximado, usa el tipo de cambio paralelo de la app.
 _Terminado_: sin `parts.cost.read`, ninguna llamada a la API devuelve un costo
 (test de RLS); con ella, el margen del proyecto cuadra con compras y precios; el
 requisito «el cliente pagó» bloquea hasta registrar un pago.
@@ -1297,6 +1304,13 @@ Sólo lo que el código no deja decidir. Cada una dice qué paso de §12 bloquea
    en dólares, o se muestra también en bolivianos? ¿Qué pasa por encima del
    último tramo (5.000–6.000)?
    _Bloquea B9 y B10._
+   **Respondida en parte (dueño, 2026-10-02): la fórmula de §9.3 queda
+   confirmada tal como está.** El ×1,15 va **sólo sobre el costo**; el tramo de
+   logística se busca **por costo**; el +4 % del bloque local va sobre
+   **costo + logística + caja**. Y la moneda: ver la decisión de monedas más
+   abajo (cada monto lleva la suya). **Sigue abierto: qué pasa por encima del
+   último tramo (5.000–6.000).** Hasta que se decida, §9.3 manda: no hay valor
+   por defecto y la celda pide el monto.
 5. **`vehicles.port_id` en producción.** Ninguna pantalla lo escribe hoy. Si en
    producción tiene datos, ¿es puerto de origen o de destino? ¿El filtro
    «Puerto» de `/vehiculos` pasa a usar el destino de `vehicle_transport`?
@@ -1304,9 +1318,22 @@ Sólo lo que el código no deja decidir. Cada una dice qué paso de §12 bloquea
 6. **Stock.** Un sobrante que se vende, ¿se reasigna al proyecto de otro
    vehículo o es una venta suelta (con su propio cliente y precio)?
    _Bloquea B8._
+   **Respondida (dueño, 2026-10-02): las dos.** Un sobrante se **reasigna** al
+   proyecto de otro vehículo **o** se **vende suelto** (con su propio cliente y
+   precio). B8 modela las dos salidas del stock.
 7. **«Vencimiento AP».** ¿Qué es, y tiene que avisar antes de vencer?
    _No bloquea: la columna existe igual; define si se agrega una alerta._
 8. **Asesor y papelera.** ¿Está bien que un asesor no pueda mandar a la papelera
    un vehículo propio que tiene repuestos en curso, y que el borrado por lotes
    lo excluya?
    _Bloquea B11._
+9. **Moneda de los montos de repuestos.** ¿En qué moneda están los precios, las
+   compras y los pagos?
+   _Bloquea B7._
+   **Respondida (dueño, 2026-10-02): cada monto lleva su moneda, USD o BOB.**
+   `part_items.price`, `part_purchases` (costo unitario y total) y
+   `part_project_payments` guardan `currency` (`USD` | `BOB`). La UI ofrece USD
+   por defecto. El **margen se calcula por moneda** (precios USD menos compras
+   USD; precios BOB menos compras BOB): nunca se restan monedas distintas. Un
+   total convertido aparte, si la app tiene un tipo de cambio configurado, va
+   marcado como aproximado y con la tasa usada.

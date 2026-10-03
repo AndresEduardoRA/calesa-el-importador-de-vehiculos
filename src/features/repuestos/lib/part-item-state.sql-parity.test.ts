@@ -470,18 +470,21 @@ describe('mandar el vehículo a la papelera no esconde el proyecto ni impide mov
 })
 
 describe('el catálogo de campos y su evaluador', () => {
-  it('el catálogo son las 14 claves item.* de §2.3 y project.vehicle_arrived (B5), iguales a PART_FLOW_FIELDS', () => {
+  it('el catálogo son las 14 claves item.*, project.vehicle_arrived (B5) y project.client_paid (B7), iguales a PART_FLOW_FIELDS', () => {
     expect(probe.catalog).toEqual(
       PART_FLOW_FIELDS.map((f) => [f.fieldKey, f.label]),
     )
-    expect(probe.catalog).toHaveLength(15)
+    expect(probe.catalog).toHaveLength(16)
     expect(
       probe.catalog.filter(([key]) => key?.startsWith('item.')),
     ).toHaveLength(14)
-    // project.client_paid entra con B7 (depende de los pagos).
+    // project.client_paid entró con B7 (depende de los pagos).
     expect(
       probe.catalog.filter(([key]) => key?.startsWith('project.')),
-    ).toEqual([['project.vehicle_arrived', 'Llegó el vehículo']])
+    ).toEqual([
+      ['project.vehicle_arrived', 'Llegó el vehículo'],
+      ['project.client_paid', 'El cliente pagó'],
+    ])
   })
 
   it('cada clave del catálogo tiene su rama en el evaluador (el texto), y la rama anda (la sonda)', () => {
@@ -493,7 +496,8 @@ describe('el catálogo de campos y su evaluador', () => {
     const branches = [...src.matchAll(/WHEN '([a-z_.]+)'/g)].map((m) => m[1])
     expect(branches).toEqual(PART_FLOW_FIELDS.map((f) => f.fieldKey))
     // Un ítem completo da true en todas y uno vacío da false en todas (las
-    // item.*; project.vehicle_arrived la mide la sonda de B5).
+    // item.*; project.vehicle_arrived la mide la sonda de B5 y project.client_paid
+    // la de B7).
     expect(probe.fieldBranches).toEqual(
       PART_FLOW_FIELDS.filter((f) => f.fieldKey.startsWith('item.')).map(
         (f) => ({

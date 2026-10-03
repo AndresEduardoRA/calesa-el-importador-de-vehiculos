@@ -1,11 +1,10 @@
 'use client'
 
-import { useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { PanelRightOpen } from 'lucide-react'
 import type { ItemDocumentSummary } from '../../lib/item-documents'
 import { itemField, type ItemFieldValue } from '../../lib/item-fields'
 import { PEDIDOS_COLUMNS } from '../../lib/pedidos-columns'
-import { isGridKey, moveFrom } from '../../lib/sheet-grid'
 import type {
   ItemOptions,
   PartTransition,
@@ -16,17 +15,13 @@ import { AddItemRow } from './add-item-row'
 import { DocumentIndicator } from './documentos'
 import { ItemFieldCell } from './item-field-cell'
 import { StateCell } from './state-cell'
+import { cellSelector, useSheetGrid } from './use-sheet-grid'
 
 /** Fondo de una celda fija: opaco, para que lo que se desplaza no se vea debajo. */
 const STICKY_BG = 'bg-(--color-surface) group-hover:bg-(--color-surface-2)'
 
 const HEAD_CELL =
   'px-2.5 py-2 text-left text-[10.5px] font-medium tracking-[0.08em] whitespace-nowrap uppercase'
-
-/** Un selector de DOM para la celda (fila, columna) de la grilla. */
-function cellSelector(row: number, col: number): string {
-  return `[data-cell][data-row="${row}"][data-col="${col}"]`
-}
 
 /**
  * La hoja de los repuestos de **un** proyecto: las mismas columnas y en el mismo
@@ -88,8 +83,6 @@ export function ItemsSheet({
   onMove: (itemId: string, toStateId: string) => void
   onAdd: (description: string, stateId: string | null) => Promise<boolean>
 }) {
-  const containerRef = useRef<HTMLDivElement>(null)
-
   const stateById = useMemo(
     () => new Map(states.map((s) => [s.id, s])),
     [states],
@@ -114,95 +107,11 @@ export function ItemsSheet({
 
   const columnCount = PEDIDOS_COLUMNS.length + 1
 
-  /**
-   * Mueve el foco **ahora** si el destino ya existe (otra celda, que está en
-   * vista: no hace falta esperar a que ésta se cierre, y un Tab o una flecha
-   * repetidos tienen que encontrar el foco donde lo dejó el anterior) y, si no
-   * existe todavía (la propia celda, que sigue abierta hasta que se confirme),
-   * después de que React la cierre.
-   */
-  function focusCell(find: (root: HTMLElement) => HTMLElement | null) {
-    const root = containerRef.current
-    if (!root) {
-      return
-    }
-    const now = find(root)
-    if (now) {
-      now.focus()
-      return
-    }
-    setTimeout(() => {
-      const later = containerRef.current ? find(containerRef.current) : null
-      later?.focus()
-    }, 0)
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
-    const root = containerRef.current
-    const target = e.target as HTMLElement
-    if (!root || e.ctrlKey || e.metaKey || e.altKey) {
-      return
-    }
-
-    // Desde la fila de «agregar», ↑ sube a la primera celda del último repuesto.
-    if (target.matches('[data-add-input]')) {
-      if (e.key === 'ArrowUp' && items.length > 0) {
-        e.preventDefault()
-        const last = items.length - 1
-        focusCell((r) => r.querySelector(`${cellSelector(last, 0)} button`))
-      }
-      return
-    }
-
-    const cell = target.closest<HTMLElement>('[data-cell][data-row]')
-    if (!cell || !isGridKey(e.key)) {
-      return
-    }
-    const editing = target.matches('input, select, textarea')
-    const onButton = target.matches('button')
-    if (!editing && !onButton) {
-      return
-    }
-    // Editando, sólo Tab y Enter navegan: las flechas son del campo (cursor,
-    // opciones). En un botón, Enter lo abre (comportamiento nativo).
-    if (editing && e.key !== 'Tab' && e.key !== 'Enter') {
-      return
-    }
-    if (onButton && e.key === 'Enter') {
-      return
-    }
-
-    e.preventDefault()
-    const pos = {
-      row: Number(cell.dataset['row']),
-      col: Number(cell.dataset['col']),
-    }
-    const move = moveFrom(
-      pos,
-      e.key,
-      e.shiftKey,
-      items.length,
-      PEDIDOS_COLUMNS.length,
-      (row, col) =>
-        root.querySelector(`${cellSelector(row, col)} button`) != null,
-    )
-
-    if (move.kind === 'cell') {
-      focusCell((r) =>
-        r.querySelector(`${cellSelector(move.row, move.col)} button`),
-      )
-    } else if (move.kind === 'add') {
-      focusCell((r) => r.querySelector('[data-add-input]'))
-    } else if (move.kind === 'open') {
-      focusCell((r) => r.querySelector(`[data-open-row="${move.row}"]`))
-    } else if (editing) {
-      // Sin adónde ir (la primera celda con Shift+Tab): la celda se confirma y el
-      // foco vuelve a su botón.
-      focusCell((r) =>
-        r.querySelector(`${cellSelector(pos.row, pos.col)} button`),
-      )
-    }
-  }
+  // El teclado de la hoja es el de `useSheetGrid` (lo comparten las hojas de B7).
+  const { containerRef, focusCell, handleKeyDown } = useSheetGrid({
+    rowCount: items.length,
+    colCount: PEDIDOS_COLUMNS.length,
+  })
 
   return (
     <div

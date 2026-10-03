@@ -8172,3 +8172,151 @@ la base viva; `pnpm test` 2983 tests en verde (los de purga y papelera incluidos
 `lint` y `build` en 0 errores y 0 warnings; y la suite e2e completa —66 tests, cinco nuevos—
 **dos veces seguidas** sobre el código final (5,3 y 5,4 min), cada una con su propio servidor en el
 3210, sin dejar ni un documento, ni un objeto en `parts/`, ni una fase o tipo de prueba en la base.
+
+## 2026-10-03 — B7 de repuestos-y-flujos: compras, pagos del cliente y el margen por moneda (`part_purchases`, `part_project_payments`, `parts.cost.*` y el dato `project.client_paid`)
+
+B7 de `docs/repuestos-y-flujos.md` §12 (diseño en §6.5 y §6.7; decisiones #2 y #9 de §14, respondidas por
+el dueño el 2026-10-02 y anotadas en el doc antes de empezar). La migración es `20261002300000`; el README
+de `repuestos` («Compras y pagos (B7)») describe lo que existe.
+
+**La regla que no se puede romper: sin `parts.cost.read` ninguna llamada a la API devuelve un costo.**
+No se confió en que «las dos tablas tienen RLS»: se la probó por **todas las puertas de lectura**, de tres
+maneras que se refuerzan.
+
+- **Un barrido del catálogo** (`part-cost-probe.ts`): para cada tabla, vista y vista materializada de
+  `public` **y `web`** (128 relaciones, no sólo las de repuestos), y con las columnas que ese actor puede
+  leer, se cuentan las filas cuyo JSON contiene un valor **centinela** (montos y una descripción
+  sembrados que nada más del sistema contiene). Corre como el admin, un escritor (`parts.cost.write` sin
+  leer) y un asesor sin claves: cero aciertos, cero relaciones que fallen al leerse. **Control positivo**:
+  como el dueño y como un lector aditivo, el mismo barrido encuentra **exactamente** `part_purchases` y
+  `part_project_payments`. Sin el control, un barrido ciego pasaría por verde.
+- **Cada función que nombra las tablas de costos**, del catálogo y no de un manifiesto
+  (`cost_fns` en `build-snapshot.ts`): hoy son tres y están clasificadas a mano en
+  `test/sql-parity/cost-readers.ts` (`part_projects_margin`: gate en el cuerpo; `parts_contact_names`: la
+  rama del proveedor de una compra pregunta por la clave; `_part_item_field_is_set`: sólo un booleano y sin
+  `EXECUTE` para authenticated). Una función nueva que las lea **falla el test hasta que alguien decide
+  cómo se cierra** (el criterio de `trash-readers.ts`). Una **vista** o una política de **otra tabla** que
+  las nombre no tiene categoría: hoy son cero y el test exige que sigan siéndolo.
+- **Las funciones, una por una**, por comportamiento: el margen (`42501` para el admin, el escritor, un
+  asesor sin claves **y quien tiene `parts.cost.read` pero no ve repuestos**), `part_projects_vehicle_status`
+  (ninguna columna ni valor de costo), `parts_contact_names` (el proveedor que sólo referencia una compra no
+  se nombra sin la clave; el de un repuesto sí, como siempre) y el join que haría un
+  `select=*,part_purchases(*)`.
+
+La sección **F16 de `pnpm verify:leaks`** repite lo esencial contra el admin del seed (Laura) con el mismo
+barrido, y `rbac-smoke` ganó la sonda `anon_rpc` 91 (el margen) y la baseline de las dos tablas.
+
+**Las claves, sólo owner.** `parts.cost.read` y `parts.cost.write` se siembran por `roles.key`, idempotente
+(`ON CONFLICT DO NOTHING`), **sólo en `owner`**; el admin no recibe nada por migración. Un test lee el texto
+de la migración y exige que la concesión no nombre a `admin` ni a `advisor`. Se registran con el
+`enforced_at` real (las dos tablas y el margen), no un «pendiente»: el punto de `part_quotes` que §5.1 también
+lista entra con B10.
+
+**La moneda (decisión #9).** Cada monto lleva la suya: `part_items.price_currency`, `part_purchases.currency`
+y `part_project_payments.currency` (`USD`|`BOB`, `CHECK`, `USD` por defecto en la base y en la UI). En
+`part_items` la columna nace con `DEFAULT 'USD'` **constante**: no reescribe la tabla ni necesita `UPDATE`
+(las tablas de producción están vacías; el encabezado de la migración trae la consulta de solo lectura que lo
+confirma antes de desplegar: si diera más de 0, esos precios quedarían rotulados USD sin que nadie lo dijera).
+**El margen se calcula por moneda**, en la base (`part_projects_margin`), una fila por (proyecto, moneda); no
+hay forma de restar monedas distintas porque cada fila es de una sola. El espejo TS (`marginByCurrency`) hace
+la misma cuenta y un test lo compara con la sonda.
+
+- **`price` es el total de la línea.** El diseño lo dice en §9.2 («aceptar crea un ítem con precio = total de
+  la línea»), pero la columna nunca lo había declarado, y el margen depende de eso: `Σ price − Σ
+part_purchases.total`. Quedó escrito en su `COMMENT`. Una compra guarda **costo unitario y total**; el que
+  cuenta es el **total** (lo pagado, con envío e impuestos) y el unitario es informativo. Editar la cantidad o
+  el unitario arrastra el total **sólo mientras fuera el derivado** (vacío, o igual al producto de antes): un
+  total escrito a mano no se pisa nunca.
+- **El margen cuenta todos los repuestos del proyecto**, también los de una fase final como «perdido»: el
+  esquema no distingue una final que cobra de una que no (la misma limitación que B5 resolvió «del lado
+  seguro» para la llegada, que acá no tiene lado seguro). Se documenta; el precio de un repuesto perdido se
+  vacía a mano.
+- **El total convertido.** **La app sí tiene un tipo de cambio configurado** (`app_settings`: oficial y
+  paralelo, en bolivianos por dólar). Se usa **el paralelo** —es la base que la app ya usa en todos los modos
+  salvo «oficial» (`EXCHANGE_MODE_BASIS`), y repuestos no tiene un modo propio—, con el nombre que el dueño le
+  puso y la fecha de actualización disponible. Va **aparte**, **marcado «aprox.»** y **con la tasa usada**
+  («≈ USD 103,10 en total (aprox., a Bs 6,96 por USD (Paralelo))»), sólo cuando hay **las dos monedas** (con una
+  sola no hay nada que convertir) y nunca reemplaza a las filas por moneda. Sin tipo de cambio utilizable no se
+  convierte y no se inventa una tasa. **Si el dueño prefiere el oficial, o uno propio de repuestos, es una
+  constante en `queries/exchange-rate.ts`.** La base no convierte nada.
+
+**El requisito `project.client_paid`.** Se cumple con **al menos un pago registrado** (de cualquier monto y
+moneda): una rama más en `_part_item_field_is_set` y una fila más en el catálogo, con los cuerpos de B5 y una
+línea cada uno. El evaluador corre como `DEFINER` dentro de `change_part_item_state`, así que lee los pagos
+aunque quien mueve el repuesto no tenga `parts.cost.read` (medido: el admin, que lee 0 pagos, mueve el
+repuesto de un proyecto con pagos y no el de uno sin ellos). **Su mensaje no filtra montos**: es el formato de
+siempre con la etiqueta del catálogo, `Faltan datos obligatorios para "X": El cliente pagó`; la sonda y el e2e
+comprueban que el mensaje no contiene ni un decimal ni una moneda. Un pago de **otro** proyecto no lo cumple.
+Cuándo: sólo al **entrar** a la fase (igual que todos): borrar el pago después no hace retroceder a nadie.
+
+**Escribir sin poder leer.** `parts.cost.write` sin `parts.cost.read` **inserta y no ve nada**: la RLS de
+lectura manda también sobre el `WHERE` de un `UPDATE`/`DELETE`, así que esa persona no edita ni borra. No se
+hizo que una implique la otra: las políticas son las de §6.7 tal cual. La UI y las actions piden **las dos**
+(`denyUnlessCanWriteCosts`). La RPC del margen pide `parts.cost.read` **y** `parts.project.read`: quien ve
+costos pero no repuestos vería ventas en cero y un margen negativo falso.
+
+**`parts_contact_names` se reemplazó** (`CREATE OR REPLACE`, el cuerpo de B3a más una rama): el proveedor de
+una compra es un `contact_companies` como el de un repuesto (§6.6), y la función es `DEFINER` (no pasa por la
+RLS de `part_purchases`), así que la rama lleva el gate **escrito en el cuerpo** (`has_permission('parts.cost.read')`).
+
+**La UI.** La sección «Compras y pagos» del proyecto y `/repuestos/compras` comparten **el mismo
+`PurchasesPanel`**: una sola hoja editable por vehículo. Para no copiar 100 líneas de teclado se extrajo
+`useSheetGrid` de `ItemsSheet` (el movimiento del foco con Tab/Enter/flechas, idéntico; los e2e de la hoja de
+repuestos siguen verdes), y las celdas (`ItemFieldCell` y las tres de abajo) pasaron a recibir un `FieldDef`
+estructural en vez de un `ItemFieldDef` cerrado: las compras y los pagos las reutilizan, `XCell` incluido. Dos
+consecuencias visibles: la hoja de repuestos tiene una columna **«Moneda»** junto a «Precio» (la moneda de
+cada monto es su propia celda, y entra en el recorrido con Tab), y el campo `priceCurrency` en el drawer. Sin
+`parts.cost.read` la sección **no se dibuja ni se piden sus datos** y `/repuestos/compras` es `notFound()`; el
+ítem de la sidebar tampoco.
+
+**Lo que B7 no hace, a propósito.**
+
+- **Sin auditoría por fila.** Las altas, ediciones y bajas de compras y pagos son escrituras directas por RLS,
+  como las celdas de `part_items` (que tampoco se auditan fila a fila): quedan `created_by`/`updated_by` y las
+  fechas. Un `log_action` por verbo implicaría valores nuevos de enum, etiquetas en `/actividad` y sus
+  tonos; es un paso aparte si el dueño lo pide.
+- **El mensaje de borrar una empresa no cuenta compras.** La FK `supplier_company_id` es `SET NULL` (no frena
+  nada) y contarlas exigiría `parts.cost.read` en un flujo de contactos. Si hace falta, es una RPC.
+- **`/repuestos/compras` es sólo de compras**, una página de 20 vehículos con su total por moneda y el de la
+  página. §10.2 dice «compras realizadas **y pagos de clientes**»; los pagos viven en la sección del proyecto
+  (donde también se ve el margen). Una vista consolidada de márgenes sigue fuera de alcance (§13).
+- **Abierto de §14 #4:** qué pasa por encima del último tramo del cotizador (5.000–6.000). La fórmula quedó
+  confirmada; B9/B10 siguen pendientes de ese único punto.
+
+**Un test existente que B7 dejó a la vista, y la bisección.** `repuestos-proyecto.spec.ts` «si guardar
+falla, avisa y la celda vuelve a lo que había» falló en la segunda corrida completa de la suite. No se
+declaró previo: se midió. **Sin B7 (árbol limpio, base reseteada con sus migraciones): 10 de 10 verde. Con
+B7: 3 de 10 y 8 de 20 rojo. Con B7 y las dos claves de costos revocadas al dueño (la sección no se
+dibuja): 20 de 20 verde. Con B7 y una espera a que terminen las navegaciones antes del borrado: 20 de 20
+verde.** El mecanismo: abrir y cerrar el drawer son navegaciones (`?item=`, `shallow: false`) que el
+servidor renderiza entera y el router encola; si la última sigue en vuelo cuando el test borra el repuesto
+«desde afuera», su lectura ya no lo trae y la fila desaparece (con razón) antes de la aserción. La página
+ganaba esa carrera por poco; la sección «Compras y pagos» (sólo con `parts.cost.read`, o sea el dueño que
+corre el test) agrega cinco lecturas a cada render (~50 ms medidos, 340 → 400 ms en dev) y la perdió.
+Se hizo lo que estaba en nuestra mano: las lecturas de costos van **en paralelo** entre sí y la sección
+llega **por streaming** (`<Suspense>`), sin retrasar las del detalle. Eso no alcanzó, porque el router
+espera la respuesta entera antes de pasar a la navegación siguiente; la causa real es del test, que daba por
+hecho que la navegación anterior ya había terminado. Ahora la espera (`waitForLoadState('networkidle')`) con
+un comentario que cuenta esto. **El comportamiento del producto es el correcto**: quien recibe el render
+tardío ve que el repuesto ya no está.
+
+**Verificación.** Sobre `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal):
+`bash scripts/rbac-smoke.sh --check` con `FAIL=0 · ROLE_GATE MISMATCH=0` (120 tablas con RLS, cero residuo, 3518
+líneas de CSV), `baseline.csv` y `baseline-policies.sql` idénticos y ninguna línea con `FAIL` ni `MISMATCH` aparte
+del resumen —medido **antes** de cualquier e2e sobre esa base—; `pnpm verify:leaks` en `177 OK · 0 FAIL` (F16
+nueva, 21 chequeos; **probada contra tres mutaciones**: con la política de lectura de `part_purchases` abierta
+(`USING (true)`) F16 marca la lectura directa, el join y el barrido, para el admin y para un asesor con
+`parts.project.read`; con una **vista** `SELECT * FROM part_purchases` sólo la ve el barrido —es el caso que
+ninguna prueba por nombre vería—; y con un margen `SECURITY DEFINER` sin gate marca el margen del admin y el
+control positivo del dueño); `gen:sql-snapshot` idéntico en dos corridas seguidas y `snapshot-freshness` verde
+contra la base viva; `pnpm test` 3076 tests en verde (60 de `part-costs.sql-parity.test.ts`, más `money`,
+`cost-fields` y las ampliaciones de `item-fields`/`item-format`/`parts-nav`; el de anon-grants incluido);
+`typecheck`, `lint` y `build` en 0 errores y 0 warnings; y la suite e2e completa —70 tests, cuatro nuevos en
+`repuestos-costos.spec.ts`— **dos veces seguidas** sobre el código final (6,4 y 6,4 min), cada una con su propio
+servidor en el 3210, sin dejar ni una compra, ni un pago, ni un proyecto o fase de prueba en la base. Los cuatro
+nuevos: el dueño registra una compra en USD y otra en BOB y ve **dos márgenes** (USD 100 − 60 = 40 y BOB 700 − 300
+= 400, sin mezclar), con el total convertido aparte y marcado «aprox.»; el total sigue a cantidad × costo hasta
+que se escribe a mano; **el admin no ve la sección ni la ruta** (404) **y la API no le devuelve un costo** (tablas
+vacías, embebidos vacíos, el margen `42501`; con el mismo código el dueño sí los ve); y **«el cliente pagó»
+bloquea hasta registrar un pago**, con un mensaje sin montos, y el admin —que no lee pagos— mueve el repuesto
+cuando ya hay uno.

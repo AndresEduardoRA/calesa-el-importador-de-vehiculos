@@ -69,7 +69,7 @@ configuracion/
 │   ├── part-flow-data.ts           # B2b: las filas de part_* adaptadas a la forma de vehicle_* que consume la pantalla — puro
 │   ├── part-role-rules.ts          # B2b: la regla de roles de repuestos (§4.3, sólo por fase, sin exención) y el aviso «nadie puede mover hasta acá» — puro
 │   ├── flow-role-rules.ts          # la regla de roles de cada entrada a una fase (A7b): lista propia o de la fase, asesor, roles adicionales, avisos de «sólo dueño y admin», impacto de volver a la regla de la fase y las frases del historial — puro, con tests
-│   ├── flow-fields.ts              # catálogos field_key → label de los dos flujos: FLOW_FIELDS (vehículos, A5a) y PART_FLOW_FIELDS (repuestos, las 14 claves item.* desde B3b), espejos de las funciones _*_state_requirement_fields()
+│   ├── flow-fields.ts              # catálogos field_key → label de los dos flujos: FLOW_FIELDS (vehículos, A5a) y PART_FLOW_FIELDS (repuestos, las 14 claves item.* desde B3b, más project.vehicle_arrived de B5 y project.client_paid de B7), espejos de las funciones _*_state_requirement_fields()
 │   ├── part-flow-config.sql-parity.test.ts   # B2a: la base del flujo de repuestos contra el catálogo congelado (gates, políticas, trigger, CHECK, guardián)
 │   ├── flow-config-twins.sql-parity.test.ts  # B2a: cada RPC de repuestos contra su gemela de vehículos — misma firma, mismo SQLSTATE por comportamiento, divergencias nombradas
 │   ├── document-mime-groups.ts     # MIME_GROUPS («PDF»/«Imágenes», A6) que ofrece el requisito documental, fijado por sql-parity contra storage.buckets('vehicle-files')
@@ -408,7 +408,8 @@ empezó vacío (el trigger de la base rechazaba todo requisito de dato de
 repuestos con `23514`, así que nadie podía cargar uno que nada evaluara) y B3b
 lo llenó **en la misma migración que el evaluador**, con las 14 claves `item.*`
 de §2.3, y B5 sumó `project.vehicle_arrived` («Llegó el vehículo», derivada de la llegada del
-vehículo: ver el README de `repuestos`); `project.client_paid` entra con B7.
+vehículo: ver el README de `repuestos`) y B7 `project.client_paid` («El cliente pagó»: existe al
+menos un pago registrado; su mensaje sólo trae la etiqueta, nunca un monto).
 Los prefijos de los dos flujos no se pisan (`transport.*`/`vehicle.*` frente a
 `item.*`/`project.*`), así que `flowFieldLabel` resuelve los dos con un solo
 lookup. Ver DECISIONES, B2a y B3b.

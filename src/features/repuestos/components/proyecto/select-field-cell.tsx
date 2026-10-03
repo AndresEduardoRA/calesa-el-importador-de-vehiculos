@@ -15,6 +15,8 @@ import { EDIT_CONTROL, EMPTY_MARK, VIEW_BUTTON } from './cell-styles'
  * de la celda confirman (una sola vez); Esc cancela. Elegir una opción **no
  * guarda por sí solo**: con las flechas se pasaría por tres valores y cada uno
  * sería un guardado.
+ *
+ * Un campo **requerido** (la moneda) no ofrece «Sin valor»: no se puede vaciar.
  */
 export function SelectFieldCell({
   def,
@@ -93,7 +95,7 @@ export function SelectFieldCell({
         }
       }}
     >
-      <option value="">— Sin valor —</option>
+      {!def.required && <option value="">— Sin valor —</option>}
       {options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}

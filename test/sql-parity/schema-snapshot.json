@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:89747ddc2cdbea5d731ab03b55c33ee89dcc43f4800d4d2845c2494f5cfc9e8d",
+  "migrationsDigest": "sha256:3da7d0f5354dcd476953d2113ef86ca875a68987475c40f00c9fc765e14dfeee",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -100,17 +100,18 @@
     "20261002260000_part_item_delete_note_author.sql",
     "20261002270000_part_vehicle_arrival.sql",
     "20261002280000_part_vehicle_arrival_ended.sql",
-    "20261002290000_part_item_documents.sql"
+    "20261002290000_part_item_documents.sql",
+    "20261002300000_part_costs.sql"
   ],
   "functions": {
     "_part_item_field_is_set": {
-      "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'item.supplier'            THEN i.supplier_company_id IS NOT NULL\n      WHEN 'item.courier'             THEN i.courier_company_id IS NOT NULL\n      WHEN 'item.carrier'             THEN i.carrier_company_id IS NOT NULL\n      WHEN 'item.workshop'            THEN i.workshop_company_id IS NOT NULL\n      WHEN 'item.us_warehouse'        THEN i.us_warehouse_company_id IS NOT NULL\n      WHEN 'item.tracking_number'     THEN NULLIF(BTRIM(i.tracking_number), '') IS NOT NULL\n      WHEN 'item.container_number'    THEN NULLIF(BTRIM(i.container_number), '') IS NOT NULL\n      WHEN 'item.transport_mode'      THEN i.transport_mode_id IS NOT NULL\n      WHEN 'item.origin_port'         THEN i.origin_port_id IS NOT NULL\n      WHEN 'item.destination_port'    THEN i.destination_port_id IS NOT NULL\n      WHEN 'item.departed_at'         THEN i.departed_at IS NOT NULL\n      WHEN 'item.eta'                 THEN i.eta IS NOT NULL\n      WHEN 'item.workshop_arrived_at' THEN i.workshop_arrived_at IS NOT NULL\n      WHEN 'item.price'               THEN i.price IS NOT NULL\n      WHEN 'project.vehicle_arrived'  THEN EXISTS (\n        SELECT 1\n          FROM public.part_projects_vehicle_status(ARRAY[i.project_id]) s\n         WHERE s.status IN ('arrived', 'passed'))\n      ELSE false\n    END\n    FROM public.part_items i\n    WHERE i.id = p_item_id\n  ), false)\n",
+      "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'item.supplier'            THEN i.supplier_company_id IS NOT NULL\n      WHEN 'item.courier'             THEN i.courier_company_id IS NOT NULL\n      WHEN 'item.carrier'             THEN i.carrier_company_id IS NOT NULL\n      WHEN 'item.workshop'            THEN i.workshop_company_id IS NOT NULL\n      WHEN 'item.us_warehouse'        THEN i.us_warehouse_company_id IS NOT NULL\n      WHEN 'item.tracking_number'     THEN NULLIF(BTRIM(i.tracking_number), '') IS NOT NULL\n      WHEN 'item.container_number'    THEN NULLIF(BTRIM(i.container_number), '') IS NOT NULL\n      WHEN 'item.transport_mode'      THEN i.transport_mode_id IS NOT NULL\n      WHEN 'item.origin_port'         THEN i.origin_port_id IS NOT NULL\n      WHEN 'item.destination_port'    THEN i.destination_port_id IS NOT NULL\n      WHEN 'item.departed_at'         THEN i.departed_at IS NOT NULL\n      WHEN 'item.eta'                 THEN i.eta IS NOT NULL\n      WHEN 'item.workshop_arrived_at' THEN i.workshop_arrived_at IS NOT NULL\n      WHEN 'item.price'               THEN i.price IS NOT NULL\n      WHEN 'project.vehicle_arrived'  THEN EXISTS (\n        SELECT 1\n          FROM public.part_projects_vehicle_status(ARRAY[i.project_id]) s\n         WHERE s.status IN ('arrived', 'passed'))\n      WHEN 'project.client_paid'      THEN EXISTS (\n        SELECT 1 FROM public.part_project_payments pp WHERE pp.project_id = i.project_id)\n      ELSE false\n    END\n    FROM public.part_items i\n    WHERE i.id = p_item_id\n  ), false)\n",
       "args": "p_item_id uuid, p_field_key text",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
     "_part_state_requirement_fields": {
-      "src": "\n  VALUES\n    ('item.supplier',             'Proveedor'),\n    ('item.courier',              'Transportista'),\n    ('item.carrier',              'Naviera'),\n    ('item.workshop',             'Taller'),\n    ('item.us_warehouse',         'Bodega EEUU'),\n    ('item.tracking_number',      'Tracking'),\n    ('item.container_number',     'Contenedor'),\n    ('item.transport_mode',       'Vía'),\n    ('item.origin_port',          'Puerto de origen'),\n    ('item.destination_port',     'Puerto de destino'),\n    ('item.departed_at',          'Fecha de salida'),\n    ('item.eta',                  'Llegada estimada'),\n    ('item.workshop_arrived_at',  'Llegada a taller'),\n    ('item.price',                'Precio al cliente'),\n    ('project.vehicle_arrived',   'Llegó el vehículo')\n",
+      "src": "\n  VALUES\n    ('item.supplier',             'Proveedor'),\n    ('item.courier',              'Transportista'),\n    ('item.carrier',              'Naviera'),\n    ('item.workshop',             'Taller'),\n    ('item.us_warehouse',         'Bodega EEUU'),\n    ('item.tracking_number',      'Tracking'),\n    ('item.container_number',     'Contenedor'),\n    ('item.transport_mode',       'Vía'),\n    ('item.origin_port',          'Puerto de origen'),\n    ('item.destination_port',     'Puerto de destino'),\n    ('item.departed_at',          'Fecha de salida'),\n    ('item.eta',                  'Llegada estimada'),\n    ('item.workshop_arrived_at',  'Llegada a taller'),\n    ('item.price',                'Precio al cliente'),\n    ('project.vehicle_arrived',   'Llegó el vehículo'),\n    ('project.client_paid',       'El cliente pagó')\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -331,6 +332,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "enforce_part_purchase_item_project": {
+      "src": "\nbegin\n  if new.item_id is not null\n     and not exists (\n       select 1 from public.part_items i\n        where i.id = new.item_id and i.project_id = new.project_id\n     ) then\n    raise exception 'El repuesto elegido no es de este proyecto. Una compra sólo puede ligarse a un repuesto del mismo vehículo.'\n      using errcode = '23514';\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "enforce_part_state_requirement_shape": {
       "src": "\nDECLARE\n  v_bucket_mimes text[];\nBEGIN\n  IF NEW.kind = 'field' AND NOT EXISTS (\n    SELECT 1 FROM public._part_state_requirement_fields() f\n     WHERE f.field_key = NEW.field_key\n  ) THEN\n    RAISE EXCEPTION 'El campo \"%\" no existe en el catálogo de requisitos del flujo de repuestos.', NEW.field_key\n      USING ERRCODE = '23514';\n  END IF;\n\n  IF NEW.allowed_mime_types IS NOT NULL THEN\n    SELECT b.allowed_mime_types INTO v_bucket_mimes\n      FROM storage.buckets b WHERE b.id = 'vehicle-files';\n\n    -- Bucket sin lista (o fila no encontrada) = acepta cualquier formato: no\n    -- hay contra qué comparar, no se rechaza.\n    IF v_bucket_mimes IS NOT NULL AND NOT (NEW.allowed_mime_types <@ v_bucket_mimes) THEN\n      RAISE EXCEPTION 'Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.'\n        USING ERRCODE = '23514';\n    END IF;\n  END IF;\n\n  RETURN NEW;\nEND;\n",
       "args": "",
@@ -427,6 +434,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "part_projects_margin": {
+      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n\n  if not (public.has_permission('parts.cost.read') and public.has_permission('parts.project.read')) then\n    raise exception 'No tenés permiso para ver los costos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  return query\n  with ids as (\n    select distinct unnest(coalesce(p_project_ids, array[]::uuid[])) as pid\n  ),\n  s as (\n    select i.project_id as pid, i.price_currency as cur, sum(i.price) as amt\n      from public.part_items i\n      join ids on ids.pid = i.project_id\n     where i.price is not null\n     group by i.project_id, i.price_currency\n  ),\n  c as (\n    select pu.project_id as pid, pu.currency as cur, sum(pu.total) as amt\n      from public.part_purchases pu\n      join ids on ids.pid = pu.project_id\n     where pu.total is not null\n     group by pu.project_id, pu.currency\n  ),\n  p as (\n    select pp.project_id as pid, pp.currency as cur, sum(pp.amount) as amt\n      from public.part_project_payments pp\n      join ids on ids.pid = pp.project_id\n     group by pp.project_id, pp.currency\n  ),\n  keys as (\n    select pid, cur from s\n    union\n    select pid, cur from c\n    union\n    select pid, cur from p\n  )\n  select k.pid,\n         k.cur,\n         coalesce(s.amt, 0),\n         coalesce(c.amt, 0),\n         coalesce(p.amt, 0),\n         coalesce(s.amt, 0) - coalesce(c.amt, 0)\n    from keys k\n    left join s on s.pid = k.pid and s.cur = k.cur\n    left join c on c.pid = k.pid and c.cur = k.cur\n    left join p on p.pid = k.pid and p.cur = k.cur\n   order by k.pid, k.cur;\nend;\n",
+      "args": "p_project_ids uuid[]",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "part_projects_vehicle_status": {
       "src": "\n  WITH mark AS (\n    SELECT s.id, s.name, s.sort_order\n      FROM public.vehicle_states s\n     WHERE s.counts_as_parts_arrival\n  ),\n  base AS (\n    SELECT p.id AS project_id,\n           p.vehicle_arrived_on,\n           v.id AS vehicle_id,\n           v.current_state_id\n      FROM public.part_projects p\n      LEFT JOIN public.vehicles v\n             ON v.id = p.vehicle_id AND v.deleted_at IS NULL\n     WHERE p.id = ANY (COALESCE(p_project_ids, ARRAY[]::uuid[]))\n  ),\n  calc AS (\n    SELECT b.project_id,\n           b.vehicle_id,\n           b.vehicle_arrived_on,\n           m.name AS phase_name,\n           h.first_at,\n           cs.name AS current_name,\n           CASE\n             WHEN b.vehicle_id IS NULL THEN\n               CASE WHEN b.vehicle_arrived_on IS NOT NULL THEN 'arrived' ELSE 'pending' END\n             WHEN m.id IS NULL THEN 'unconfigured'\n             WHEN h.first_at IS NOT NULL THEN 'arrived'\n             WHEN b.current_state_id = m.id THEN 'passed'\n             -- Terminó en una fase final sin haber pisado la de llegada: no llegó.\n             -- Va ANTES del orden, que sólo decide el «pasó» de las no finales.\n             WHEN COALESCE(cs.is_final, false) THEN 'ended'\n             WHEN cs.sort_order > m.sort_order THEN 'passed'\n             ELSE 'pending'\n           END AS status\n      FROM base b\n      LEFT JOIN mark m ON true\n      LEFT JOIN public.vehicle_states cs ON cs.id = b.current_state_id\n      LEFT JOIN LATERAL (\n        SELECT min(hh.changed_at) AS first_at\n          FROM public.vehicle_state_history hh\n         WHERE hh.vehicle_id = b.vehicle_id AND hh.to_state_id = m.id\n      ) h ON true\n  )\n  SELECT c.project_id,\n         c.status,\n         CASE WHEN c.vehicle_id IS NULL THEN 'manual' ELSE 'history' END,\n         CASE\n           WHEN c.vehicle_id IS NULL THEN c.vehicle_arrived_on\n           ELSE (c.first_at AT TIME ZONE 'America/La_Paz')::date\n         END,\n         t.eta,\n         c.phase_name,\n         CASE WHEN c.status = 'ended' THEN c.current_name END\n    FROM calc c\n    LEFT JOIN public.vehicle_transport t ON t.vehicle_id = c.vehicle_id\n",
       "args": "p_project_ids uuid[]",
@@ -434,7 +447,7 @@
       "securityDefiner": false
     },
     "parts_contact_names": {
-      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Sólo empresas que algún repuesto referencia Y que vienen en p_ids: no es una\n  -- forma de volcar el directorio. Sigue nombrando una empresa que pasó a\n  -- privada después de usarse (§3.4).\n  return query\n    select c.id, c.name\n      from public.contact_companies c\n     where c.id = any (coalesce(p_ids, '{}'::uuid[]))\n       and exists (\n         select 1\n           from public.part_items i\n          where i.supplier_company_id = c.id\n             or i.us_warehouse_company_id = c.id\n             or i.courier_company_id = c.id\n             or i.carrier_company_id = c.id\n             or i.workshop_company_id = c.id\n       )\n     order by c.name;\nend;\n",
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Sólo empresas que algún repuesto referencia Y que vienen en p_ids: no es una\n  -- forma de volcar el directorio. Sigue nombrando una empresa que pasó a\n  -- privada después de usarse (§3.4). Las que sólo referencia una compra (B7) se\n  -- nombran únicamente con parts.cost.read.\n  return query\n    select c.id, c.name\n      from public.contact_companies c\n     where c.id = any (coalesce(p_ids, '{}'::uuid[]))\n       and (\n         exists (\n           select 1\n             from public.part_items i\n            where i.supplier_company_id = c.id\n               or i.us_warehouse_company_id = c.id\n               or i.courier_company_id = c.id\n               or i.carrier_company_id = c.id\n               or i.workshop_company_id = c.id\n         )\n         or (\n           public.has_permission('parts.cost.read')\n           and exists (\n             select 1\n               from public.part_purchases pu\n              where pu.supplier_company_id = c.id\n           )\n         )\n       )\n     order by c.name;\nend;\n",
       "args": "p_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -582,6 +595,12 @@
       "args": "p_lead_id uuid, p_advisor_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
+    },
+    "stamp_part_cost_row": {
+      "src": "\nbegin\n  if tg_op = 'INSERT' then\n    new.created_by := coalesce(auth.uid(), new.created_by);\n    new.updated_by := coalesce(auth.uid(), new.updated_by);\n    return new;\n  end if;\n\n  new.created_by := old.created_by;\n  new.updated_by := coalesce(auth.uid(), new.updated_by);\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
     },
     "stamp_part_item_document": {
       "src": "\nbegin\n  if tg_op = 'INSERT' then\n    new.uploaded_by := auth.uid();\n    if new.status in ('approved', 'rejected') then\n      new.reviewed_by := auth.uid();\n      new.reviewed_at := now();\n    end if;\n    return new;\n  end if;\n\n  if new.status is distinct from old.status then\n    if new.status in ('approved', 'rejected') then\n      new.reviewed_by := auth.uid();\n      new.reviewed_at := now();\n    else\n      new.reviewed_by := null;\n      new.reviewed_at := null;\n    end if;\n  end if;\n  return new;\nend;\n",
@@ -991,6 +1010,38 @@
       "withCheck": null,
       "permissive": "PERMISSIVE"
     },
+    "part_project_payments: borrar": {
+      "roles": ["authenticated"],
+      "table": "part_project_payments",
+      "using": "( SELECT has_permission('parts.cost.write'::text) AS has_permission)",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_project_payments: editar": {
+      "roles": ["authenticated"],
+      "table": "part_project_payments",
+      "using": "( SELECT has_permission('parts.cost.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('parts.cost.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_project_payments: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_project_payments",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('parts.cost.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_project_payments: leer": {
+      "roles": ["authenticated"],
+      "table": "part_project_payments",
+      "using": "( SELECT has_permission('parts.cost.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
     "part_projects: editar": {
       "roles": ["authenticated"],
       "table": "part_projects",
@@ -1011,6 +1062,38 @@
       "roles": ["authenticated"],
       "table": "part_projects",
       "using": "( SELECT has_permission('parts.project.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_purchases: borrar": {
+      "roles": ["authenticated"],
+      "table": "part_purchases",
+      "using": "( SELECT has_permission('parts.cost.write'::text) AS has_permission)",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_purchases: editar": {
+      "roles": ["authenticated"],
+      "table": "part_purchases",
+      "using": "( SELECT has_permission('parts.cost.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('parts.cost.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_purchases: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_purchases",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('parts.cost.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_purchases: leer": {
+      "roles": ["authenticated"],
+      "table": "part_purchases",
+      "using": "( SELECT has_permission('parts.cost.read'::text) AS has_permission)",
       "command": "SELECT",
       "withCheck": null,
       "permissive": "PERMISSIVE"
@@ -1366,6 +1449,7 @@
       "origin_port_id",
       "part_type_id",
       "price",
+      "price_currency",
       "quantity",
       "supplier_company_id",
       "surplus_at",
@@ -1376,6 +1460,18 @@
       "us_warehouse_company_id",
       "workshop_arrived_at",
       "workshop_company_id"
+    ],
+    "part_project_payments": ["amount", "currency", "notes", "paid_on"],
+    "part_purchases": [
+      "currency",
+      "description",
+      "item_id",
+      "notes",
+      "purchased_on",
+      "quantity",
+      "supplier_company_id",
+      "total",
+      "unit_cost"
     ],
     "tasks": ["description", "due_at", "status", "title"]
   },
@@ -1429,6 +1525,13 @@
       "enabled": true,
       "execFunction": "enforce_part_item_note_author"
     },
+    "trg_part_project_payments_stamp": {
+      "table": "part_project_payments",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "stamp_part_cost_row"
+    },
     "trg_part_projects_lead_visible": {
       "table": "part_projects",
       "events": ["INSERT", "UPDATE"],
@@ -1442,6 +1545,20 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "enforce_part_project_vehicle_unique"
+    },
+    "trg_part_purchases_item_project": {
+      "table": "part_purchases",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_part_purchase_item_project"
+    },
+    "trg_part_purchases_stamp": {
+      "table": "part_purchases",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "stamp_part_cost_row"
     },
     "trg_part_state_requirements_shape_guard": {
       "table": "part_state_requirements",
@@ -1563,6 +1680,18 @@
     "part_item_documents_storage_path_chk": {
       "table": "part_item_documents",
       "definition": "CHECK (storage_path IS NULL OR starts_with(storage_path, 'parts/'::text) AND split_part(storage_path, '/'::text, 3) = item_id::text)"
+    },
+    "part_items_price_currency_chk": {
+      "table": "part_items",
+      "definition": "CHECK (price_currency = ANY (ARRAY['USD'::text, 'BOB'::text]))"
+    },
+    "part_project_payments_currency_chk": {
+      "table": "part_project_payments",
+      "definition": "CHECK (currency = ANY (ARRAY['USD'::text, 'BOB'::text]))"
+    },
+    "part_purchases_currency_chk": {
+      "table": "part_purchases",
+      "definition": "CHECK (currency = ANY (ARRAY['USD'::text, 'BOB'::text]))"
     },
     "part_state_requirements_allowed_mime_types_check": {
       "table": "part_state_requirements",
@@ -2865,6 +2994,28 @@
         "permissive": "PERMISSIVE"
       }
     ],
+    "part_project_payments": [
+      {
+        "name": "part_project_payments: borrar",
+        "command": "DELETE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_project_payments: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_project_payments: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_project_payments: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
     "part_projects": [
       {
         "name": "part_projects: editar",
@@ -2878,6 +3029,28 @@
       },
       {
         "name": "part_projects: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "part_purchases": [
+      {
+        "name": "part_purchases: borrar",
+        "command": "DELETE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_purchases: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_purchases: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_purchases: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
       }
@@ -3415,6 +3588,33 @@
       "securityDefiner": true,
       "mentionsDeletedAt": false
     }
+  },
+  "costReaders": {
+    "functions": {
+      "public._part_item_field_is_set": {
+        "returns": "boolean",
+        "anonExecute": false,
+        "gatedByCostRead": false,
+        "securityDefiner": false,
+        "authenticatedExecute": false
+      },
+      "public.part_projects_margin": {
+        "returns": "TABLE(project_id uuid, currency text, sales numeric, purchases numeric, payments numeric, margin numeric)",
+        "anonExecute": false,
+        "gatedByCostRead": true,
+        "securityDefiner": false,
+        "authenticatedExecute": true
+      },
+      "public.parts_contact_names": {
+        "returns": "TABLE(id uuid, name text)",
+        "anonExecute": false,
+        "gatedByCostRead": true,
+        "securityDefiner": true,
+        "authenticatedExecute": true
+      }
+    },
+    "views": [],
+    "policies": []
   },
   "trashForeignKeys": {
     "catalog_vehicle_files.catalog_vehicle_id": {
@@ -5694,7 +5894,7 @@
           "sqlstate": "23514"
         }
       },
-      "catalogRows": 15,
+      "catalogRows": 16,
       "auditSequence": [
         ["state_created", "part_states"],
         ["state_updated", "part_states"],
@@ -6087,6 +6287,7 @@
       "origin_port_id",
       "part_type_id",
       "price",
+      "price_currency",
       "project_id",
       "quantity",
       "supplier_company_id",
@@ -6510,7 +6711,8 @@
       ["item.eta", "Llegada estimada"],
       ["item.workshop_arrived_at", "Llegada a taller"],
       ["item.price", "Precio al cliente"],
-      ["project.vehicle_arrived", "Llegó el vehículo"]
+      ["project.vehicle_arrived", "Llegó el vehículo"],
+      ["project.client_paid", "El cliente pagó"]
     ],
     "effects": {
       "failure": {
@@ -8659,6 +8861,475 @@
         "using": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
         "withCheck": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
         "permissive": true
+      }
+    }
+  },
+  "partCostProbe": {
+    "key": {
+      "parts.cost.read": {
+        "row": {
+          "action": "read",
+          "module": "parts",
+          "resource": "cost"
+        },
+        "holders": ["owner"],
+        "enforcedAt": "rls:part_purchases(select), rls:part_project_payments(select), fn:part_projects_margin"
+      },
+      "parts.cost.write": {
+        "row": {
+          "action": "write",
+          "module": "parts",
+          "resource": "cost"
+        },
+        "holders": ["owner"],
+        "enforcedAt": "rls:part_purchases(insert,update,delete), rls:part_project_payments(insert,update,delete)"
+      }
+    },
+    "embed": {
+      "none": 0,
+      "admin": 0,
+      "owner": 5,
+      "reader": 5,
+      "writer": 0
+    },
+    "reads": {
+      "none": {
+        "payments": 0,
+        "purchases": 0,
+        "purchaseById": 0
+      },
+      "admin": {
+        "payments": 0,
+        "purchases": 0,
+        "purchaseById": 0
+      },
+      "owner": {
+        "payments": 2,
+        "purchases": 5,
+        "purchaseById": 1
+      },
+      "reader": {
+        "payments": 2,
+        "purchases": 5,
+        "purchaseById": 1
+      },
+      "writer": {
+        "payments": 0,
+        "purchases": 0,
+        "purchaseById": 0
+      },
+      "costonly": {
+        "payments": 2,
+        "purchases": 5,
+        "purchaseById": 1
+      }
+    },
+    "sweep": {
+      "none": {
+        "hits": [],
+        "errors": [],
+        "checked": 128,
+        "skipped": 1
+      },
+      "admin": {
+        "hits": [],
+        "errors": [],
+        "checked": 128,
+        "skipped": 1
+      },
+      "owner": {
+        "hits": ["public.part_project_payments", "public.part_purchases"],
+        "errors": [],
+        "checked": 128,
+        "skipped": 1
+      },
+      "reader": {
+        "hits": ["public.part_project_payments", "public.part_purchases"],
+        "errors": [],
+        "checked": 128,
+        "skipped": 1
+      },
+      "writer": {
+        "hits": [],
+        "errors": [],
+        "checked": 128,
+        "skipped": 1
+      }
+    },
+    "table": {
+      "checks": {
+        "paymentOk": {
+          "message": null,
+          "sqlstate": null
+        },
+        "badCurrency": {
+          "message": "new row for relation \"part_purchases\" violates check constraint \"part_purchases_currency_chk\"",
+          "sqlstate": "23514"
+        },
+        "paymentZero": {
+          "message": "new row for relation \"part_project_payments\" violates check constraint \"part_project_payments_amount_check\"",
+          "sqlstate": "23514"
+        },
+        "zeroQuantity": {
+          "message": "new row for relation \"part_purchases\" violates check constraint \"part_purchases_quantity_check\"",
+          "sqlstate": "23514"
+        },
+        "negativeTotal": {
+          "message": "new row for relation \"part_purchases\" violates check constraint \"part_purchases_total_check\"",
+          "sqlstate": "23514"
+        },
+        "paymentNegative": {
+          "message": "new row for relation \"part_project_payments\" violates check constraint \"part_project_payments_amount_check\"",
+          "sqlstate": "23514"
+        },
+        "blankDescription": {
+          "message": "new row for relation \"part_purchases\" violates check constraint \"part_purchases_description_not_empty\"",
+          "sqlstate": "23514"
+        },
+        "negativeUnitCost": {
+          "message": "new row for relation \"part_purchases\" violates check constraint \"part_purchases_unit_cost_check\"",
+          "sqlstate": "23514"
+        },
+        "itemOfSameProject": {
+          "message": null,
+          "sqlstate": null
+        },
+        "paymentBadCurrency": {
+          "message": "new row for relation \"part_project_payments\" violates check constraint \"part_project_payments_currency_chk\"",
+          "sqlstate": "23514"
+        },
+        "itemOfAnotherProject": {
+          "message": "El repuesto elegido no es de este proyecto. Una compra sólo puede ligarse a un repuesto del mismo vehículo.",
+          "sqlstate": "23514"
+        }
+      },
+      "writes": {
+        "delete": {
+          "admin": 0,
+          "owner": 1,
+          "reader": 0,
+          "writer": 0
+        },
+        "insert": {
+          "none": {
+            "message": "new row violates row-level security policy for table \"part_purchases\"",
+            "sqlstate": "42501"
+          },
+          "admin": {
+            "message": "new row violates row-level security policy for table \"part_purchases\"",
+            "sqlstate": "42501"
+          },
+          "owner": {
+            "message": null,
+            "sqlstate": null
+          },
+          "reader": {
+            "message": "new row violates row-level security policy for table \"part_purchases\"",
+            "sqlstate": "42501"
+          },
+          "writer": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "update": {
+          "admin": 0,
+          "owner": 1,
+          "reader": 0,
+          "writer": 0
+        },
+        "stamped": {
+          "createdByIsActor": true,
+          "updatedByIsActor": true
+        },
+        "spoofCreatedBy": {
+          "message": "permission denied for table part_purchases",
+          "sqlstate": "42501"
+        },
+        "writerReadsBack": 0,
+        "moveToOtherProject": {
+          "message": "permission denied for table part_purchases",
+          "sqlstate": "42501"
+        }
+      },
+      "structure": {
+        "part_purchases": {
+          "rls": true,
+          "anon": {
+            "delete": false,
+            "insert": false,
+            "select": false,
+            "update": false
+          },
+          "indexes": [
+            "part_purchases_item_id_idx",
+            "part_purchases_pkey",
+            "part_purchases_project_id_idx",
+            "part_purchases_supplier_company_id_idx"
+          ],
+          "triggers": [
+            "trg_part_purchases_item_project",
+            "trg_part_purchases_stamp",
+            "trg_part_purchases_upd"
+          ],
+          "foreignKeys": {
+            "item_id": "n",
+            "created_by": "n",
+            "project_id": "r",
+            "updated_by": "n",
+            "supplier_company_id": "n"
+          },
+          "columnInsert": [
+            "currency",
+            "description",
+            "item_id",
+            "notes",
+            "project_id",
+            "purchased_on",
+            "quantity",
+            "supplier_company_id",
+            "total",
+            "unit_cost"
+          ],
+          "columnUpdate": [
+            "currency",
+            "description",
+            "item_id",
+            "notes",
+            "purchased_on",
+            "quantity",
+            "supplier_company_id",
+            "total",
+            "unit_cost"
+          ],
+          "authenticatedTable": {
+            "delete": true,
+            "insert": false,
+            "select": true,
+            "update": false
+          }
+        },
+        "part_project_payments": {
+          "rls": true,
+          "anon": {
+            "delete": false,
+            "insert": false,
+            "select": false,
+            "update": false
+          },
+          "indexes": [
+            "part_project_payments_pkey",
+            "part_project_payments_project_id_idx"
+          ],
+          "triggers": [
+            "trg_part_project_payments_stamp",
+            "trg_part_project_payments_upd"
+          ],
+          "foreignKeys": {
+            "created_by": "n",
+            "project_id": "r",
+            "updated_by": "n"
+          },
+          "columnInsert": [
+            "amount",
+            "currency",
+            "notes",
+            "paid_on",
+            "project_id"
+          ],
+          "columnUpdate": ["amount", "currency", "notes", "paid_on"],
+          "authenticatedTable": {
+            "delete": true,
+            "insert": false,
+            "select": true,
+            "update": false
+          }
+        }
+      },
+      "priceCurrency": {
+        "invalid": {
+          "message": "new row for relation \"part_items\" violates check constraint \"part_items_price_currency_chk\"",
+          "sqlstate": "23514"
+        },
+        "columnUpdate": true,
+        "defaultValue": "'USD'::text",
+        "insertedDefault": "USD"
+      }
+    },
+    "sentinel": "(91234\\.56|45617\\.28|83456\\.78|SENTINELA)",
+    "evaluator": {
+      "batch": [
+        {
+          "ok": true,
+          "code": null,
+          "reason": null
+        },
+        {
+          "ok": false,
+          "code": "P0001",
+          "reason": "Faltan datos obligatorios para \"Sonda B7 pide pago\": El cliente pagó"
+        }
+      ],
+      "paidMoveAsAdmin": {
+        "message": null,
+        "sqlstate": null
+      },
+      "blockedNoPayment": {
+        "message": "Faltan datos obligatorios para \"Sonda B7 pide pago\": El cliente pagó",
+        "sqlstate": "P0001"
+      },
+      "messageLeaksAmount": false,
+      "otherProjectPayment": {
+        "message": "Faltan datos obligatorios para \"Sonda B7 pide pago\": El cliente pagó",
+        "sqlstate": "P0001"
+      },
+      "blockedThenWriterPays": {
+        "after": {
+          "message": null,
+          "sqlstate": null
+        },
+        "before": {
+          "message": "Faltan datos obligatorios para \"Sonda B7 pide pago\": El cliente pagó",
+          "sqlstate": "P0001"
+        },
+        "payment": {
+          "message": null,
+          "sqlstate": null
+        }
+      }
+    },
+    "functions": {
+      "margin": {
+        "none": {
+          "error": "42501",
+          "message": "No tenés permiso para ver los costos de repuestos."
+        },
+        "admin": {
+          "error": "42501",
+          "message": "No tenés permiso para ver los costos de repuestos."
+        },
+        "owner": {
+          "Sonda B7 P1|BOB": {
+            "sales": 700,
+            "margin": 400,
+            "payments": 0,
+            "purchases": 300
+          },
+          "Sonda B7 P1|USD": {
+            "sales": 100,
+            "margin": 40,
+            "payments": 50,
+            "purchases": 60
+          },
+          "Sonda B7 P2|BOB": {
+            "sales": 0,
+            "margin": 0,
+            "payments": 83456.78,
+            "purchases": 0
+          },
+          "Sonda B7 P2|USD": {
+            "sales": 0,
+            "margin": -91234.56,
+            "payments": 0,
+            "purchases": 91234.56
+          }
+        },
+        "reader": {
+          "Sonda B7 P1|BOB": {
+            "sales": 700,
+            "margin": 400,
+            "payments": 0,
+            "purchases": 300
+          },
+          "Sonda B7 P1|USD": {
+            "sales": 100,
+            "margin": 40,
+            "payments": 50,
+            "purchases": 60
+          },
+          "Sonda B7 P2|BOB": {
+            "sales": 0,
+            "margin": 0,
+            "payments": 83456.78,
+            "purchases": 0
+          },
+          "Sonda B7 P2|USD": {
+            "sales": 0,
+            "margin": -91234.56,
+            "payments": 0,
+            "purchases": 91234.56
+          }
+        },
+        "writer": {
+          "error": "42501",
+          "message": "No tenés permiso para ver los costos de repuestos."
+        },
+        "costonly": {
+          "error": "42501",
+          "message": "No tenés permiso para ver los costos de repuestos."
+        }
+      },
+      "contactNames": {
+        "admin": ["Sonda B7 proveedor de repuesto"],
+        "owner": [
+          "Sonda B7 proveedor de compra",
+          "Sonda B7 proveedor de repuesto"
+        ],
+        "reader": [
+          "Sonda B7 proveedor de compra",
+          "Sonda B7 proveedor de repuesto"
+        ],
+        "writer": ["Sonda B7 proveedor de repuesto"],
+        "costonly": {
+          "error": "42501",
+          "message": "No tenés permiso para ver los repuestos."
+        }
+      },
+      "marginColumns": [
+        "currency",
+        "margin",
+        "payments",
+        "project_id",
+        "purchases",
+        "sales"
+      ],
+      "vehicleStatus": {
+        "rows": 4,
+        "columns": [
+          "arrived_on",
+          "basis",
+          "ended_in",
+          "eta",
+          "phase_name",
+          "project_id",
+          "status"
+        ],
+        "leaksSentinel": false
+      }
+    },
+    "references": {
+      "directDeleteProject": {
+        "message": "update or delete on table \"part_projects\" violates foreign key constraint \"part_purchases_project_id_fkey\" on table \"part_purchases\"",
+        "sqlstate": "23503"
+      },
+      "supplierDeletedKept": {
+        "delete": {
+          "message": null,
+          "sqlstate": null
+        },
+        "supplierIsNull": true
+      },
+      "purchaseSurvivedDelete": true,
+      "itemDeletedPurchaseKept": {
+        "deleteItem": {
+          "message": null,
+          "sqlstate": null
+        },
+        "purchaseItemIsNull": true
+      },
+      "deleteProjectWithPurchase": {
+        "message": "No se puede borrar el proyecto «Sonda B7 P4»: todavía tiene datos que dependen de él. Cerralo para archivarlo.",
+        "sqlstate": "23514"
       }
     }
   },

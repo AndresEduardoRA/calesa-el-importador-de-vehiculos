@@ -2,7 +2,8 @@
  * Las columnas de la hoja de pedidos, **en el orden de la hoja de Excel**.
  *
  * Es el orden real de la hoja, tal como lo confirmó quien la trabaja (B4b;
- * reemplaza al que B4a había inferido de §6.2): Repuesto, Precio, Tracking,
+ * reemplaza al que B4a había inferido de §6.2): Repuesto, Precio (con su
+ * Moneda al lado desde B7: cada monto lleva la suya), Tracking,
  * Estado, Fecha pedido, Taller destino, Bodega EEUU, Proveedor, Vía de
  * transporte, N° contenedor, Fecha salida, Llegada estimada, Llegada a taller,
  * Vencimiento AP, Orden de origen, Observaciones. El cliente, el celular, el
@@ -25,7 +26,8 @@
 import type { PedidoItemRow } from '../types'
 import type { ItemFieldKey } from './item-fields'
 
-export type PedidoColumnKind = 'text' | 'number' | 'money' | 'date' | 'state'
+export type PedidoColumnKind =
+  'text' | 'number' | 'money' | 'currency' | 'date' | 'state'
 
 export interface PedidoColumn {
   key: keyof PedidoItemRow
@@ -54,6 +56,13 @@ export const PEDIDOS_COLUMNS: readonly PedidoColumn[] = [
     label: 'Precio',
     kind: 'money',
     width: 'min-w-28',
+  },
+  {
+    key: 'priceCurrency',
+    field: 'priceCurrency',
+    label: 'Moneda',
+    kind: 'currency',
+    width: 'min-w-20',
   },
   {
     key: 'tracking',

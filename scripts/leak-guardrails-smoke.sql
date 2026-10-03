@@ -2889,3 +2889,284 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F16 · B7: el admin (sin parts.cost.read) no lee NINGÚN costo de repuestos por la API ═══
+-- 20261002300000 (docs/repuestos-y-flujos.md §5.1, §6.5, §6.7, §14 #2): compras y pagos del cliente
+-- viven en dos tablas propias y la clave de lectura (parts.cost.read) se siembra SÓLO en `owner`:
+-- el admin no recibe nada por migración. La regla es que sin la clave ninguna llamada a la API
+-- devuelve un costo — ni por las tablas, ni por una vista, ni por la RPC del margen, ni por un
+-- join, ni por el nombre de un proveedor que sólo una compra referencia. El riesgo es el de F6–F11
+-- (una tabla o función nueva con privilegios de más) más uno propio de los costos: que otra puerta
+-- de lectura —una vista, una función DEFINER— los devuelva sin pasar por la RLS. Siete cosas:
+--   1. anon no tiene privilegio alguno sobre las dos tablas ni EXECUTE sobre el margen;
+--   2. authenticated no tiene INSERT/UPDATE de tabla entera (sólo por columna: el cliente no escribe
+--      created_by/updated_by ni mueve una compra de proyecto);
+--   3. el admin y un asesor sin la clave leen 0 filas de cada tabla, 0 por id y 0 por un join;
+--   4. la RPC del margen les da 42501, no un margen de «precios menos cero»;
+--   5. el nombre de un proveedor que sólo referencia una compra no se revela sin la clave;
+--   6. BARRIDO: ninguna tabla ni vista de public y web, leída como admin, contiene un valor sembrado
+--      de costos (incluidas todas las que no son de repuestos);
+--   7. controles positivos: el dueño sí las lee, el margen cuadra, y el admin NO tiene las claves.
+do $$
+declare
+  v_owner    constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin    constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_diego    constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_pattern  constant text := '(91234\.56|45617\.28|83456\.78|SENTINELA-F16)';
+  v_ps       uuid;
+  v_proj     uuid;
+  v_item     uuid;
+  v_item2    uuid;
+  v_co       uuid;
+  v_role     uuid;
+  v_n        bigint;
+  v_bad      text;
+  v_ok       boolean;
+  v_state    text;
+  v_margin   jsonb;
+  r          record;
+  v_cols     text;
+  v_hits     text[] := '{}';
+  v_errors   text[] := '{}';
+  v_checked  integer := 0;
+  v_actor    text;
+  v_uid      uuid;
+begin
+  reset role;
+
+  -- 1. anon: ningún privilegio, ni de tabla ni de columna, y la RPC cerrada.
+  select string_agg(t || ':' || p, ', ' order by t, p) into v_bad
+    from unnest(array['part_purchases', 'part_project_payments']) t
+   cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) p
+   where has_table_privilege('anon', 'public.' || t, p)
+      or (p in ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES') and has_any_column_privilege('anon', 'public.' || t, p));
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F16|anon no tiene ningún privilegio sobre las tablas de costos de repuestos';
+  else
+    raise notice 'LEAK|FAIL|F16|anon tiene privilegios sobre costos de repuestos: %', v_bad;
+  end if;
+  v_ok := false;
+  begin
+    execute 'set local role anon';
+    perform count(*) from public.part_purchases;
+    v_ok := true;
+  exception when insufficient_privilege then
+    v_ok := false;
+  end;
+  reset role;
+  if v_ok then
+    raise notice 'LEAK|FAIL|F16|anon pudo leer part_purchases';
+  else
+    raise notice 'LEAK|PASS|F16|un SELECT como anon sobre part_purchases falla con 42501';
+  end if;
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('part_projects_margin', 'stamp_part_cost_row', 'enforce_part_purchase_item_project')
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F16|anon no tiene EXECUTE sobre el margen ni sobre las guardas de costos';
+  else
+    raise notice 'LEAK|FAIL|F16|anon tiene EXECUTE sobre: %', v_bad;
+  end if;
+
+  -- 2. authenticated: nada de tabla entera para escribir, nada de TRUNCATE.
+  select string_agg(t || ':' || p, ', ' order by t, p) into v_bad
+    from unnest(array['part_purchases', 'part_project_payments']) t
+   cross join unnest(array['INSERT', 'UPDATE', 'TRUNCATE']) p
+   where has_table_privilege('authenticated', 'public.' || t, p);
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F16|authenticated no tiene INSERT/UPDATE/TRUNCATE de tabla entera sobre los costos (sólo por columna)';
+  else
+    raise notice 'LEAK|FAIL|F16|authenticated puede escribir de tabla entera: %', v_bad;
+  end if;
+  select string_agg(t || '.' || c, ', ' order by t, c) into v_bad
+    from unnest(array['part_purchases', 'part_project_payments']) t
+   cross join unnest(array['created_by', 'updated_by', 'created_at', 'id']) c
+   where has_column_privilege('authenticated', 'public.' || t, c, 'INSERT')
+      or has_column_privilege('authenticated', 'public.' || t, c, 'UPDATE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F16|el cliente no escribe created_by/updated_by/created_at/id de compras ni pagos';
+  else
+    raise notice 'LEAK|FAIL|F16|el cliente puede escribir columnas selladas: %', v_bad;
+  end if;
+
+  -- Las secciones anteriores le dieron a Diego roles aditivos de prueba: se los quita para medir el
+  -- caso «sin ninguna clave» de verdad (todo vive en una sola transacción).
+  delete from public.user_roles
+   where user_id = v_diego
+     and role_id in (select id from public.roles where key like 'leak_probe_%');
+
+  -- Fixture como postgres. Dos monedas, y valores que NADA más del sistema contiene.
+  insert into public.part_states (name, created_by, sort_order, is_initial)
+  values ('LEAK-PROBE F16', v_owner, 9895, true) returning id into v_ps;
+  insert into public.part_projects (vehicle_label, client_name, created_by)
+  values ('LEAK-PROBE F16', 'x', v_owner) returning id into v_proj;
+  insert into public.part_items (project_id, description, current_state_id, price, price_currency, created_by)
+  values (v_proj, 'LEAK-PROBE F16 i1', v_ps, 100.00, 'USD', v_owner) returning id into v_item;
+  insert into public.part_items (project_id, description, current_state_id, price, price_currency, created_by)
+  values (v_proj, 'LEAK-PROBE F16 i2', v_ps, 700.00, 'BOB', v_owner) returning id into v_item2;
+  insert into public.contact_companies (name, visibility, owner_id)
+  values ('LEAK-PROBE F16 proveedor', 'shared', v_owner) returning id into v_co;
+  insert into public.part_purchases (project_id, item_id, supplier_company_id, description, quantity, unit_cost, total, currency, created_by)
+  values (v_proj, v_item, v_co, 'SENTINELA-F16 compra USD', 2, 45617.28, 91234.56, 'USD', v_owner);
+  insert into public.part_purchases (project_id, description, quantity, total, currency, created_by)
+  values (v_proj, 'LEAK-PROBE F16 compra BOB', 1, 300.00, 'BOB', v_owner);
+  insert into public.part_project_payments (project_id, amount, currency, created_by)
+  values (v_proj, 83456.78, 'BOB', v_owner);
+
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f16_read', 'LEAK-PROBE F16 ver repuestos', false, 995) returning id into v_role;
+  insert into public.role_permissions (role_id, permission_key) values (v_role, 'parts.project.read');
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_role, false);
+
+  -- 3-5. El admin (Laura: sin parts.cost.read) y Diego (con parts.project.read y SIN costos).
+  foreach v_actor in array array['admin', 'asesor con parts.project.read'] loop
+    v_uid := case when v_actor = 'admin' then v_admin else v_diego end;
+
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_uid), true);
+    execute 'set local role authenticated';
+    select count(*) into v_n from public.part_purchases;
+    reset role;
+    if v_n = 0 then
+      raise notice 'LEAK|PASS|F16|% lee 0 compras aunque existen', v_actor;
+    else
+      raise notice 'LEAK|FAIL|F16|% leyó % compra(s) sin parts.cost.read', v_actor, v_n;
+    end if;
+
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_uid), true);
+    execute 'set local role authenticated';
+    select count(*) into v_n from public.part_project_payments;
+    reset role;
+    if v_n = 0 then
+      raise notice 'LEAK|PASS|F16|% lee 0 pagos del cliente aunque existen', v_actor;
+    else
+      raise notice 'LEAK|FAIL|F16|% leyó % pago(s) sin parts.cost.read', v_actor, v_n;
+    end if;
+
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_uid), true);
+    execute 'set local role authenticated';
+    select count(*) into v_n
+      from public.part_projects p
+      join public.part_purchases pu on pu.project_id = p.id
+      left join public.part_items i on i.id = pu.item_id
+     where p.id = v_proj;
+    reset role;
+    if v_n = 0 then
+      raise notice 'LEAK|PASS|F16|% no trae compras por un join desde el proyecto ni desde el repuesto', v_actor;
+    else
+      raise notice 'LEAK|FAIL|F16|% trajo % fila(s) de compras por un join', v_actor, v_n;
+    end if;
+
+    -- 4. La RPC del margen se NIEGA.
+    v_ok := false;
+    begin
+      perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_uid), true);
+      execute 'set local role authenticated';
+      select to_jsonb(m) into v_margin from public.part_projects_margin(array[v_proj]) m limit 1;
+      v_ok := true;
+    exception when others then
+      v_state := sqlstate;
+    end;
+    reset role;
+    if v_ok then
+      raise notice 'LEAK|FAIL|F16|% obtuvo un margen sin parts.cost.read: %', v_actor, v_margin;
+    elsif v_state = '42501' then
+      raise notice 'LEAK|PASS|F16|% no obtiene el margen: 42501', v_actor;
+    else
+      raise notice 'LEAK|FAIL|F16|el margen para % falló con % en vez de 42501', v_actor, v_state;
+    end if;
+
+    -- 5. El proveedor que sólo referencia una compra no se nombra.
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_uid), true);
+    execute 'set local role authenticated';
+    select count(*) into v_n from public.parts_contact_names(array[v_co]);
+    reset role;
+    if v_n = 0 then
+      raise notice 'LEAK|PASS|F16|% no obtiene el nombre del proveedor de una compra', v_actor;
+    else
+      raise notice 'LEAK|FAIL|F16|% obtuvo el nombre del proveedor de una compra', v_actor;
+    end if;
+
+    -- 6. BARRIDO: toda tabla y vista de public y web, con las columnas legibles para ese actor.
+    v_hits := '{}'; v_errors := '{}'; v_checked := 0;
+    for r in
+      select n.nspname as sch, c.relname as rel, c.oid as oid
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname in ('public', 'web') and c.relkind in ('r', 'v', 'm', 'p')
+       order by n.nspname, c.relname
+    loop
+      begin
+        perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_uid), true);
+        execute 'set local role authenticated';
+        select string_agg(quote_ident(a.attname), ', ' order by a.attnum) into v_cols
+          from pg_attribute a
+         where a.attrelid = r.oid and a.attnum > 0 and not a.attisdropped
+           and has_column_privilege(r.oid, a.attnum, 'SELECT');
+        if v_cols is not null then
+          execute format('select count(*) from (select %s from %I.%I) t where to_jsonb(t)::text ~ %L',
+                         v_cols, r.sch, r.rel, v_pattern) into v_n;
+          v_checked := v_checked + 1;
+          if v_n > 0 then
+            v_hits := v_hits || (r.sch || '.' || r.rel);
+          end if;
+        end if;
+      exception when others then
+        v_errors := v_errors || (r.sch || '.' || r.rel || ':' || sqlstate);
+      end;
+      reset role;
+    end loop;
+    if cardinality(v_errors) = 0 and v_checked > 100 and cardinality(v_hits) = 0 then
+      raise notice 'LEAK|PASS|F16|barrido como %: % tablas y vistas de public y web, ninguna contiene un valor de costos', v_actor, v_checked;
+    else
+      raise notice 'LEAK|FAIL|F16|barrido como %: % revisadas, aciertos [%], errores [%]', v_actor, v_checked, array_to_string(v_hits, ', '), array_to_string(v_errors, ', ');
+    end if;
+  end loop;
+
+  -- 7. Controles positivos. El dueño lee las tablas y el margen cuadra POR MONEDA.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_purchases where project_id = v_proj;
+  select coalesce(jsonb_object_agg(m.currency, jsonb_build_object('sales', m.sales, 'purchases', m.purchases, 'margin', m.margin)), '{}'::jsonb)
+    into v_margin from public.part_projects_margin(array[v_proj]) m;
+  reset role;
+  if v_n = 2 then
+    raise notice 'LEAK|PASS|F16|control positivo: el dueño lee las 2 compras del proyecto';
+  else
+    raise notice 'LEAK|FAIL|F16|control positivo roto: el dueño leyó % compra(s), se esperaban 2', v_n;
+  end if;
+  if (v_margin -> 'USD' ->> 'margin')::numeric = 100.00 - 91234.56
+     and (v_margin -> 'BOB' ->> 'margin')::numeric = 700.00 - 300.00 then
+    raise notice 'LEAK|PASS|F16|control positivo: el margen del dueño cuadra por moneda (USD 100 − 91234,56; BOB 700 − 300), sin restar monedas distintas';
+  else
+    raise notice 'LEAK|FAIL|F16|control positivo roto: margen del dueño = %', v_margin;
+  end if;
+
+  -- El admin NO tiene las claves de costos (decisión #2: sólo owner, por migración).
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_admin), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n
+    from unnest(array['parts.cost.read', 'parts.cost.write']) k
+   where public.has_permission(k);
+  reset role;
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F16|el admin no tiene parts.cost.read ni parts.cost.write (la migración las siembra sólo en owner)';
+  else
+    raise notice 'LEAK|FAIL|F16|el admin tiene % clave(s) de costos', v_n;
+  end if;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n
+    from unnest(array['parts.cost.read', 'parts.cost.write']) k
+   where public.has_permission(k);
+  reset role;
+  if v_n = 2 then
+    raise notice 'LEAK|PASS|F16|control positivo: el dueño tiene las dos claves de costos';
+  else
+    raise notice 'LEAK|FAIL|F16|control positivo roto: el dueño tiene % de 2 claves de costos', v_n;
+  end if;
+end;
+$$;
+
+reset role;
