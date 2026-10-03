@@ -8523,7 +8523,7 @@ Este commit lo arregla de fondo y no toca lo que ve el usuario.
 **Qué usan los specs.** `e2e/fixtures/drawer.ts`: `openItemDrawer(page, opener)`, `gotoItemDrawer(page, url)` y
 `waitForItemDrawer(page)` esperan a `open` (más drawer visible y `?item=` en la URL); `closeItemDrawer(page, 'escape' |
 'button')` espera drawer oculto, URL sin `?item=` y `closed`; `waitForItemDrawerClosed(page)` es lo mismo sin mirar la URL,
-para cuando lo cierra la propia pantalla. **`openItemDrawer` espera además a que no haya `data-saving`.** Los usan todos los
+para cuando lo cierra la propia pantalla. (`openItemDrawer` esperaba además a `data-saving`; ver la entrada de abajo, que lo quitó.) Los usan todos los
 specs que abren el drawer: `repuestos-proyecto` (9 sitios), `repuestos-documentos` (3) y `repuestos-contenedores-stock` (2). Se
 quitó el `waitForLoadState('networkidle')` de «si guardar falla…» (con su comentario de 8 líneas explicando la carrera) y la
 espera a mano de la línea de tiempo en «desde el drawer: con nota…». No había ningún `waitForTimeout`.
@@ -8711,3 +8711,24 @@ factores agrega una versión y deja la anterior en el historial; **un solape (ed
 tramo en conflicto nombrado, sin el texto crudo de Postgres, y no se guarda**; el mismo rango en BOB convive con el de USD;
 **con sólo `parts.quote_config.write` entra, ve sólo Repuestos (ninguna sección de vehículos) y puede ponerle caja a los tipos**;
 sin la clave y sin ser admin no entra; el admin y el dueño ven lo de siempre más Repuestos.
+
+## 2026-10-03 — Drawer de un repuesto: abrirlo entre la action de una celda y su refresh, y borrar el repuesto abierto
+
+Los dos defectos que el helper e2e del drawer destapó (entrada anterior, «Lo que el helper destapó») y que se esquivaban en el
+spec en vez de arreglarse. `e2e/repuestos-drawer-carrera.spec.ts` los reproduce (fallaba antes del arreglo) y pasa.
+
+**1. «Cargando la línea de tiempo…» para siempre.** La causa no era sólo el `router.refresh()` de `saveField`: la propia
+respuesta de la **server action** (que revalida con `revalidatePath`) hace que Next pida la página con la URL que había cuando
+salió la action —sin `?item=`—. Medido con el registro de peticiones: POST de la action → GET `?item=` (la navegación del
+clic) → GET sin `?item=` (la respuesta de la action) → la navegación termina, pero su árbol quedó pisado: `itemParam` (nuqs)
+dice «abierto» y el servidor no mandó la línea de tiempo. Arreglo en `ProjectWorkspace`: la navegación de nuqs va en una
+transición (`startTransition` de las opciones de nuqs) para saber cuándo sigue en vuelo; el `refresh()` de la pantalla espera a que
+termine; y si al terminar el drawer sigue sin la línea de tiempo de SU repuesto, la vuelve a pedir (hasta 2 veces por
+repuesto abierto, en el mismo efecto que el refresh en espera para no pedir la página dos veces). El spec retrasa la
+navegación 400 ms para que la carrera ocurra siempre; 10 secuencias por test, `--repeat-each=5`: 50 de 50.
+
+**2. Borrar el repuesto abierto dejaba su `?item=`.** `deleteItem` cerraba el drawer y **después** llamaba a `router.refresh()`,
+que salía con la URL de antes y la devolvía a `?item=<repuesto borrado>`. El cierre ya es una navegación que vuelve a leer la
+hoja, así que el refresh sobraba y se quitó. `waitForItemDrawerClosed` ahora también exige la URL sin `?item=`.
+
+El atributo `data-saving` y la espera de `openItemDrawer` sobre él se quitaron: ya no hace falta esquivar nada.

@@ -42,16 +42,14 @@ export async function waitForItemDrawer(page: Page): Promise<Locator> {
 /**
  * Abre el drawer con `opener` (el botón «Abrir …» de una fila) y espera a que esté listo.
  *
- * Antes espera a que no haya una edición de celda en vuelo (`data-saving`): su action
- * termina y **después** viene un `router.refresh()`. Abrir el drawer en esa ventana deja
- * la URL con `?item=` y la respuesta del refresh viejo, sin la línea de tiempo. Que la
- * base ya tenga el valor no alcanza para saberlo.
+ * No espera a que una edición de celda en vuelo termine: abrirlo entre la action y su
+ * `router.refresh()` es una secuencia válida (la pantalla la resuelve, ver
+ * `repuestos-drawer-carrera.spec.ts`).
  */
 export async function openItemDrawer(
   page: Page,
   opener: Locator,
 ): Promise<Locator> {
-  await expect(workspace(page)).not.toHaveAttribute('data-saving', /.*/)
   await opener.click()
   return waitForItemDrawer(page)
 }
@@ -82,15 +80,15 @@ export async function closeItemDrawer(
       .click()
   }
   await waitForItemDrawerClosed(page)
-  await expect(page).not.toHaveURL(/[?&]item=/)
 }
 
 /**
- * Espera a que no haya drawer **y** a que el servidor ya haya renderizado sin él. Para
- * cuando lo cierra la propia pantalla (borrar el repuesto abierto) y no el spec. No mira
- * la URL: al borrar, el `?item=` del repuesto muerto se queda en ella (no abre nada).
+ * Espera a que no haya drawer, a que el servidor ya haya renderizado sin él y a que la
+ * URL no conserve el `?item=`. Para cuando lo cierra la propia pantalla (borrar el
+ * repuesto abierto) y no el spec.
  */
 export async function waitForItemDrawerClosed(page: Page): Promise<void> {
   await expect(itemDrawer(page)).toBeHidden()
   await expect(workspace(page)).toHaveAttribute('data-item-state', 'closed')
+  await expect(page).not.toHaveURL(/[?&]item=/)
 }

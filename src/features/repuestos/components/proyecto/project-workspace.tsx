@@ -1,6 +1,13 @@
 'use client'
 
-import { useMemo, useOptimistic, useState, useTransition } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+} from 'react'
 import { useRouter } from 'next/navigation'
 import { parseAsString, useQueryState } from 'nuqs'
 import { X } from 'lucide-react'
@@ -31,6 +38,9 @@ import type {
 } from '../../types'
 import { ItemDrawer } from './item-drawer'
 import { ItemsSheet } from './items-sheet'
+
+/** Cuántas veces se vuelve a pedir la línea de tiempo de un drawer que la perdió. */
+const MAX_HEALS = 2
 
 interface FieldPatch {
   itemId: string
@@ -93,9 +103,16 @@ export function ProjectWorkspace({
   returnHref: string | null
 }) {
   const router = useRouter()
+  // La navegación a/desde `?item=` va dentro de una transición para saber cuándo sigue en
+  // vuelo (`isNavigating`): un `router.refresh()` que sale mientras tanto trae la página
+  // con la URL de ANTES y pisa la respuesta de la navegación (ver `refresh`).
+  const [isNavigating, startNavigation] = useTransition()
   const [itemParam, setItemParam] = useQueryState(
     'item',
-    parseAsString.withOptions({ shallow: false }),
+    parseAsString.withOptions({
+      shallow: false,
+      startTransition: startNavigation,
+    }),
   )
   // ¿El drawer era la entrada? Se mira una sola vez, al montar.
   const [openedOnArrival] = useState(() => itemParam != null)
@@ -118,6 +135,48 @@ export function ProjectWorkspace({
   const openItem = itemParam
     ? optimisticItems.find((i) => i.id === itemParam)
     : undefined
+  const timelineReady = openItem != null && timeline?.itemId === openItem.id
+
+  // La respuesta de una action que revalida (`revalidatePath`) trae la página con la URL
+  // que había cuando salió la action. Una edición de celda abre una ventana entre su
+  // action y su refresh: si el drawer se abre ahí, esa respuesta llega después de la
+  // navegación a `?item=` y la pisa, y el drawer se queda en «Cargando la línea de
+  // tiempo…» para siempre. Dos defensas, en un solo efecto para no pedir la página dos
+  // veces:
+  //  · `refresh()` espera a que la navegación termine antes de pedirla de nuevo;
+  //  · si al terminar el drawer sigue sin la línea de tiempo de SU repuesto, la pide
+  //    otra vez (hasta `MAX_HEALS` veces por repuesto abierto).
+  const navigatingRef = useRef(false)
+  const refreshQueuedRef = useRef(false)
+  const healsRef = useRef(0)
+  useEffect(() => {
+    navigatingRef.current = isNavigating
+    if (isNavigating) {
+      return
+    }
+    if (openItem == null || timelineReady) {
+      healsRef.current = 0
+    }
+    const needsHeal =
+      openItem != null &&
+      !timelineReady &&
+      !isSaving &&
+      healsRef.current < MAX_HEALS
+    if (needsHeal) {
+      healsRef.current += 1
+    }
+    if (refreshQueuedRef.current || needsHeal) {
+      refreshQueuedRef.current = false
+      router.refresh()
+    }
+  }, [isNavigating, isSaving, openItem, timelineReady, router])
+  function refresh() {
+    if (navigatingRef.current) {
+      refreshQueuedRef.current = true
+    } else {
+      router.refresh()
+    }
+  }
   const stateName = (id: string) => states.find((s) => s.id === id)?.name ?? '—'
 
   const documentsByItem = useMemo(() => {
@@ -157,7 +216,7 @@ export function ProjectWorkspace({
         toast.error(result.error)
         return
       }
-      router.refresh()
+      refresh()
     })
   }
 
@@ -185,7 +244,7 @@ export function ProjectWorkspace({
     })
     if (!result.error) {
       toast.success(`Movido a ${stateName(toStateId)}.`)
-      router.refresh()
+      refresh()
     }
     return result
   }
@@ -210,7 +269,7 @@ export function ProjectWorkspace({
       toast.error(result.error)
       return false
     }
-    router.refresh()
+    refresh()
     return true
   }
 
@@ -221,8 +280,10 @@ export function ProjectWorkspace({
       return result
     }
     toast.success('Repuesto borrado.')
+    // Cerrar el drawer es una navegación a la URL sin `?item=`: el servidor vuelve a leer
+    // la hoja (sin el repuesto muerto) y la URL queda limpia. Un `refresh()` aparte, con la
+    // URL de antes, la devolvía a `?item=<repuesto borrado>`.
     await setItemParam(null, { history: 'replace' })
-    router.refresh()
     return result
   }
 
@@ -235,7 +296,7 @@ export function ProjectWorkspace({
       return result
     }
     toast.success('Repuesto pasado a stock.')
-    router.refresh()
+    refresh()
     return result
   }
 
@@ -250,7 +311,7 @@ export function ProjectWorkspace({
       return false
     }
     toast.success('Nota agregada.')
-    router.refresh()
+    refresh()
     return true
   }
 
@@ -261,14 +322,12 @@ export function ProjectWorkspace({
       return
     }
     toast.success('Nota borrada.')
-    router.refresh()
+    refresh()
   }
 
   // Dónde está el drawer, para quien tenga que esperarlo (los specs e2e): se abrió
   // (`open`: el servidor ya mandó la línea de tiempo de ESE repuesto), está en camino
   // (`opening`/`closing`: la navegación a `?item=` aún no terminó) o no hay (`closed`).
-  // `data-saving`: hay una edición de celda en vuelo (la action y el `router.refresh()`
-  // que le sigue). Un `?item=` abierto en esa ventana recibe la respuesta del refresh viejo.
   // No cambia nada de lo que ve el usuario.
   const itemState = openItem
     ? timeline?.itemId === openItem.id
@@ -279,11 +338,7 @@ export function ProjectWorkspace({
       : 'closed'
 
   return (
-    <div
-      className="min-w-0 space-y-3"
-      data-item-state={itemState}
-      data-saving={isSaving ? '' : undefined}
-    >
+    <div className="min-w-0 space-y-3" data-item-state={itemState}>
       {moveAlert && (
         <div
           role="alert"
@@ -335,7 +390,7 @@ export function ProjectWorkspace({
         documentRequirements={documentRequirements}
         documentTypes={documentTypes}
         canWriteDocuments={canWriteDocuments}
-        onDocumentsChanged={() => router.refresh()}
+        onDocumentsChanged={() => refresh()}
         timeline={timeline}
         onSaveField={saveField}
         onInvalid={(message) => toast.error(message)}
