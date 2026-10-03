@@ -22,6 +22,7 @@ export function OfficeQuickDrawer({
   tabParam,
   quoteReady,
   canManage,
+  canPublish,
   onSaved,
   onEdit,
   onDelete,
@@ -36,6 +37,8 @@ export function OfficeQuickDrawer({
   tabParam?: string | undefined
   quoteReady?: boolean | undefined
   canManage?: boolean | undefined
+  /** `vehicles.showcase.write`: habilita el tab Vitrina (ver el cuerpo). */
+  canPublish?: boolean | undefined
   onSaved?: (() => void) | undefined
   onEdit?: (() => void) | undefined
   onDelete?: (() => void) | undefined
@@ -154,6 +157,7 @@ export function OfficeQuickDrawer({
             vehicle={vehicle}
             {...(tabParam ? { tabParam } : {})}
             canManage={canManage}
+            canPublish={canPublish}
             onDirtyChange={setDirty}
             onSaved={onSaved}
             onEdit={onEdit}

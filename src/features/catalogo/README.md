@@ -32,7 +32,7 @@ la publicación, o queda NULL si se compró en plaza.
 features/catalogo/
 ├── actions/
 │   ├── office-actions.ts              # 'use server' — CRUD + syncOfficeImages + refcount
-│   └── publish-actions.ts             # 'use server' — vitrina web (is_public/destacado/override)
+│   └── publish-actions.ts             # 'use server' — vitrina web (is_public/destacado/override) por la RPC set_vehicle_showcase
 ├── queries/
 │   ├── office-vehicles.ts             # 'server-only' — listado paginado y fichas
 │   ├── catalog-categories.ts          # 'server-only' — categorías para el tab China
@@ -101,9 +101,28 @@ Publicar una ficha en `elimportadordevehiculos.com` es un **tab propio**
 («Vitrina», `PublishToWebPanel` de `@/components/ui/publish-to-web`), no un
 campo del editor: el editor guarda ~30 campos de una vez, así que con
 `is_public` adentro corregir un kilometraje mandaría el vehículo a internet de
-rebote. Escribe `actions/publish-actions.ts` — actions angostas con
-`.select()` + comprobación de fila, porque un `UPDATE` rechazado por la RLS
-vuelve sin error y sin filas.
+rebote.
+
+**Quién publica: la clave `vehicles.showcase.write`, no `canManage`.** Las
+tablas `catalog_vehicles` y `office_vehicles` son `FOR ALL` de admin/owner y esa
+RLS **no se tocó**; `actions/publish-actions.ts` escribe por la RPC
+`set_vehicle_showcase`, que valida la clave real y toca sólo las columnas de
+vitrina (`is_public`, `public_highlight` y, en China, `public_price_usd` /
+`public_price_note`). Por eso tiene su **propio flag**, `canPublish`, que viaja
+aparte de `canManage` por `ChinaCatalogClient`/`OfficeCatalogClient` →
+`*QuickDrawer` → `*QuickDrawerBody` y por `*VehicleTabs`: `canManage` sigue
+habilitando editar la ficha, la compra China, el FOB y la ficha técnica;
+`canPublish` sólo la pestaña Vitrina. Quien no lo pasa —el cotizador, que monta
+`OfficeQuickDrawerBody` y el drawer de China— no la muestra. Lo calculan las
+páginas con `getEffectivePermissions()` (perspectiva aplicada), así que el
+drawer del listado y la ficha completa se comportan igual. Un asesor puede
+publicar y no editar: la RPC es la única puerta.
+
+La RPC rechaza un vehículo en la papelera con un mensaje que dice restaurarlo
+(el `UPDATE` ya no devuelve cero filas mudas), y el recálculo del precio público
+(`recalculate{China,Office}VehiclePublicPrice`) cae a `apply_vehicle_public_price`
+cuando la RLS no deja escribir con el cliente del usuario, en vez de dejar el
+precio viejo. No cambian `web_settings.show_*` ni la marca «vitrina» de las fases.
 
 `lib/web-visibility.ts` espeja el `WHERE` de las dos vistas y es lo que
 contesta «si publico esto, ¿se va a ver?»:
@@ -291,6 +310,8 @@ lectura es un `ChinaQuickDrawer` propio (ver más abajo), no `CatalogDetailBody`
   compresión y subida content-addressed (los usa también el catálogo China).
 - `@/features/auth/lib/auth` — `requireProfile`, `checkAdminOrOwner`.
 - `@/lib/layout/perspective` — `getPerspective()` para `canManage`.
+- `@/features/auth/lib/permissions` — `getEffectivePermissions()` para `canPublish`
+  (`vehicles.showcase.write`, perspectiva aplicada).
 - `@/features/cotizaciones/china` — fetcher y editor del catálogo China.
 - `@/features/vehiculos/lib/trash`, `@/features/vehiculos/actions/
 trash-actions` y `@/features/vehiculos/components/trash/use-trash-confirm` —

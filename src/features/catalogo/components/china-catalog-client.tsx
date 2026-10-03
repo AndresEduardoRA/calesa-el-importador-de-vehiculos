@@ -58,6 +58,7 @@ export function ChinaCatalogClient({
   bodyStyles,
   condition,
   canManage,
+  canPublish,
   quoteReady,
   showChina,
 }: {
@@ -74,6 +75,8 @@ export function ChinaCatalogClient({
   bodyStyles: CatalogBodyStyle[]
   condition: string | null
   canManage: boolean
+  /** `vehicles.showcase.write`: el tab Vitrina del drawer. */
+  canPublish: boolean
   quoteReady?: boolean | undefined
   /**
    * `web_settings.show_china`. Sin él no se puede decir si publicar un
@@ -302,6 +305,7 @@ export function ChinaCatalogClient({
         tabParam="ctab"
         quoteReady={quoteReady}
         canManage={canManage}
+        canPublish={canPublish}
         onSaved={() => {
           setRefreshToken((t) => t + 1)
           router.refresh()

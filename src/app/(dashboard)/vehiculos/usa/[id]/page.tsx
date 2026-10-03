@@ -16,6 +16,7 @@ import {
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { getRoleSubjects } from '@/features/auth/lib/role-subjects'
+import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
 import { BackLink } from '@/components/ui/back-link'
@@ -89,6 +90,10 @@ export default async function VehicleDetailPage({
   ])
   const isOwner = role === 'owner'
   const isAdminOrOwner = role === 'admin' || role === 'owner'
+  // La pestaña Vitrina y su badge van por clave, no por rol (perspectiva ya aplicada).
+  const canPublish = (await getEffectivePermissions()).has(
+    'vehicles.showcase.write',
+  )
 
   const data = await getVehicleDetailData(id, role, roleSubjects)
   if (!data) {
@@ -234,7 +239,7 @@ export default async function VehicleDetailPage({
       icon: <MessageSquare size={15} />,
       content: <SeguimientosTab vehicleId={vehicle.id} />,
     },
-    ...(isAdminOrOwner && webVisibility
+    ...(canPublish && webVisibility
       ? [
           {
             key: 'vitrina',
@@ -244,7 +249,7 @@ export default async function VehicleDetailPage({
               <VehicleWebShowcase
                 vehicleId={vehicle.id}
                 visibility={webVisibility}
-                canManage={isAdminOrOwner}
+                canManage={canPublish}
                 highlight={vehicle.public_highlight}
                 priceOverride={{
                   usd: vehicle.public_price_usd,
@@ -269,7 +274,7 @@ export default async function VehicleDetailPage({
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
               <OriginTag source="usa" />
               <span className="badge">Lote {vehicle.lot}</span>
-              {isAdminOrOwner && <PublishedBadge visibility={webVisibility} />}
+              {canPublish && <PublishedBadge visibility={webVisibility} />}
             </div>
             <h1 className="truncate text-2xl font-bold leading-tight sm:text-3xl">
               {vehicle.name}

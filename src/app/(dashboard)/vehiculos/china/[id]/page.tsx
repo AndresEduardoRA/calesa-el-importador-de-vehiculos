@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { FileText, Info, Tag } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
+import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import { BackLink } from '@/components/ui/back-link'
 import { MarkVisited } from '@/components/ui/mark-visited'
 import { OriginTag } from '@/components/ui/origin-tag'
@@ -34,6 +35,11 @@ export default async function ChinaVehicleDetailPage({
   await requireProfile()
   const { role } = await getPerspective()
   const canManage = role === 'admin' || role === 'owner'
+  // Aparte de `canManage`: publicar en el sitio es su propia clave (perspectiva
+  // ya aplicada) y no habilita editar compra China, FOB ni ficha técnica.
+  const canPublish = (await getEffectivePermissions()).has(
+    'vehicles.showcase.write',
+  )
 
   const [vehicle, categories, showcase, quoteReady] = await Promise.all([
     getCatalogVehicle(id),
@@ -112,6 +118,7 @@ export default async function ChinaVehicleDetailPage({
           <ChinaVehicleTabs
             vehicle={vehicle}
             canManage={canManage}
+            canPublish={canPublish}
             extraTabs={extraTabs}
             webVisibility={webVisibility}
           />

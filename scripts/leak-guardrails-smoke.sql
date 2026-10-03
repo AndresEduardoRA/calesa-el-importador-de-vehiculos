@@ -3788,4 +3788,183 @@ begin
 end;
 $$;
 
+-- ═══ F20 · La vitrina de un vehículo se publica con una clave, y sólo sus cuatro columnas ═══
+-- 20261003120000: vehicles.showcase.write (owner, admin y advisor) abre set_vehicle_showcase y
+-- apply_vehicle_public_price — dos RPC DEFINER con una lista cerrada de columnas. La RLS de vehicles,
+-- catalog_vehicles y office_vehicles NO se tocó. Seis cosas:
+--   1. anon no ejecuta ninguna de las dos RPC;
+--   2. un asesor que NO creó el vehículo sigue sin poder hacer UPDATE directo (0 filas) en las tres tablas:
+--      la clave no abrió la fila entera;
+--   3. sin la clave, las dos RPC dan 42501 y no escriben nada;
+--   4. con la clave, ese mismo asesor publica un USA y un China y el precio derivado se materializa
+--      (control positivo: sin esto 2 y 3 pasarían con las RPC rotas);
+--   5. un campo que no es de vitrina se rechaza (22023) y la fila no cambia;
+--   6. un vehículo en la papelera no se publica ni se le recalcula el precio (HINT en_papelera).
+do $$
+declare
+  v_adv      constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_owner    constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_key      constant text := 'vehicles.showcase.write';
+  v_usa      uuid;
+  v_china    uuid;
+  v_office   uuid;
+  v_batch    uuid;
+  v_role_adv uuid;
+  v_n        integer;
+  v_bad      text;
+  v_state    text;
+  v_hint     text;
+  v_ok       boolean;
+  v_pub      boolean;
+  v_hl       boolean;
+  v_price    numeric;
+  v_from     numeric;
+begin
+  reset role;
+  select id into v_role_adv from public.roles where key = 'advisor';
+
+  select id into v_usa from public.vehicles where created_by <> v_adv and deleted_at is null order by id limit 1;
+  select id into v_china from public.catalog_vehicles where created_by <> v_adv and deleted_at is null order by id limit 1;
+  select id into v_office from public.office_vehicles where created_by <> v_adv and deleted_at is null order by id limit 1;
+
+  -- 1. anon.
+  select string_agg(f, ', ') into v_bad
+    from unnest(array[
+      'public.set_vehicle_showcase(text, uuid, jsonb)',
+      'public.apply_vehicle_public_price(text, uuid, numeric, numeric, uuid, numeric, numeric)']) f
+   where has_function_privilege('anon', f, 'execute') or has_function_privilege('public', f, 'execute');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F20|anon no ejecuta set_vehicle_showcase ni apply_vehicle_public_price';
+  else
+    raise notice 'LEAK|FAIL|F20|anon ejecuta: %', v_bad;
+  end if;
+
+  -- 2. El UPDATE directo sigue cerrado para quien no creó la ficha, aunque tenga la clave.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  v_bad := '';
+  update public.vehicles set is_public = not is_public where id = v_usa;
+  get diagnostics v_n = row_count;
+  if v_n <> 0 then v_bad := v_bad || ' vehicles'; end if;
+  update public.catalog_vehicles set is_public = not is_public where id = v_china;
+  get diagnostics v_n = row_count;
+  if v_n <> 0 then v_bad := v_bad || ' catalog_vehicles'; end if;
+  update public.office_vehicles set is_public = not is_public where id = v_office;
+  get diagnostics v_n = row_count;
+  if v_n <> 0 then v_bad := v_bad || ' office_vehicles'; end if;
+  reset role;
+  if v_bad = '' then
+    raise notice 'LEAK|PASS|F20|un asesor que no creó el vehículo sigue sin poder hacer UPDATE directo en las tres tablas (la clave no abrió la fila entera)';
+  else
+    raise notice 'LEAK|FAIL|F20|un asesor con la clave pudo hacer UPDATE directo en:%', v_bad;
+  end if;
+
+  -- 3. Sin la clave: 42501, y no se escribe nada.
+  delete from public.role_permissions where role_id = v_role_adv and permission_key = v_key;
+  select is_public into v_pub from public.vehicles where id = v_usa;
+  v_bad := '';
+  declare
+    v_stmt text;
+  begin
+    foreach v_stmt in array array[
+      format($q$select public.set_vehicle_showcase('usa', %L, '{"is_public":%s}'::jsonb)$q$, v_usa, (not v_pub)::text),
+      format($q$select public.apply_vehicle_public_price('usa', %L, 1, 2, null, 10, 7)$q$, v_usa)]
+    loop
+      v_state := null;
+      begin
+        perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+        execute 'set local role authenticated';
+        execute v_stmt;
+      exception when others then
+        v_state := sqlstate;
+      end;
+      reset role;
+      if v_state is distinct from '42501' then
+        v_bad := v_bad || ' ' || left(v_stmt, 40) || '=' || coalesce(v_state, 'ok');
+      end if;
+    end loop;
+  end;
+  if v_bad = '' and (select is_public from public.vehicles where id = v_usa) = v_pub then
+    raise notice 'LEAK|PASS|F20|sin vehicles.showcase.write las dos RPC dan 42501 y no escriben nada';
+  else
+    raise notice 'LEAK|FAIL|F20|sin la clave:%', v_bad;
+  end if;
+  insert into public.role_permissions (role_id, permission_key) values (v_role_adv, v_key);
+
+  -- 4. Con la clave: publica un USA y un China, y el precio derivado se materializa.
+  v_ok := false;
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+    execute 'set local role authenticated';
+    perform public.set_vehicle_showcase('usa', v_usa, '{"is_public":false,"public_highlight":true,"public_price_usd":45000}'::jsonb);
+    perform public.apply_vehicle_public_price('usa', v_usa, 40000, 50000, null, 10, 7);
+    perform public.set_vehicle_showcase('china', v_china, '{"is_public":true,"public_highlight":true,"public_price_usd":55000}'::jsonb);
+    perform public.apply_vehicle_public_price('china', v_china, 50000, 60000, null, 10, 7);
+    v_ok := true;
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  select is_public, public_highlight, public_price_usd, public_price_from_usd into v_pub, v_hl, v_price, v_from
+    from public.vehicles where id = v_usa;
+  if v_ok and v_pub = false and v_hl and v_price = 45000 and v_from = 40000
+     and (select is_public and public_highlight and public_price_usd = 55000 and public_price_to_usd = 60000
+            from public.catalog_vehicles where id = v_china) then
+    raise notice 'LEAK|PASS|F20|control positivo: un asesor que no creó el vehículo publica un USA y un China y el precio público se materializa';
+  else
+    raise notice 'LEAK|FAIL|F20|control positivo roto: ok=% (%), usa=% %/% %', v_ok, v_state, v_pub, v_hl, v_price, v_from;
+  end if;
+
+  -- 5. Un campo que no es de vitrina: 22023, la fila no cambia.
+  select buy_now_price into v_price from public.vehicles where id = v_usa;
+  v_state := null;
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+    execute 'set local role authenticated';
+    perform public.set_vehicle_showcase('usa', v_usa, '{"is_public":true,"buy_now_price":1}'::jsonb);
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  if v_state = '22023' and (select is_public from public.vehicles where id = v_usa) = false
+     and (select buy_now_price from public.vehicles where id = v_usa) is not distinct from v_price then
+    raise notice 'LEAK|PASS|F20|un campo que no es de vitrina se rechaza (22023) y no se escribe ni la parte válida del parche';
+  else
+    raise notice 'LEAK|FAIL|F20|un campo ajeno terminó con % (is_public=%)', v_state, (select is_public from public.vehicles where id = v_usa);
+  end if;
+
+  -- 6. La papelera: ni se publica ni se le recalcula el precio.
+  insert into public.trash_batches (kind, created_by, purge_after)
+  values ('single', v_owner, now() + interval '30 days') returning id into v_batch;
+  update public.vehicles set deleted_at = now(), deleted_by = v_owner, trash_batch_id = v_batch where id = v_usa;
+  v_bad := '';
+  declare
+    v_stmt text;
+  begin
+    foreach v_stmt in array array[
+      format($q$select public.set_vehicle_showcase('usa', %L, '{"is_public":true}'::jsonb)$q$, v_usa),
+      format($q$select public.apply_vehicle_public_price('usa', %L, 1, 2, null, 10, 7)$q$, v_usa)]
+    loop
+      v_hint := null;
+      begin
+        perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+        execute 'set local role authenticated';
+        execute v_stmt;
+      exception when others then
+        get stacked diagnostics v_hint = pg_exception_hint;
+      end;
+      reset role;
+      if v_hint is distinct from 'en_papelera' then
+        v_bad := v_bad || ' ' || left(v_stmt, 40);
+      end if;
+    end loop;
+  end;
+  if v_bad = '' then
+    raise notice 'LEAK|PASS|F20|un vehículo en la papelera no se publica ni se le recalcula el precio (HINT en_papelera)';
+  else
+    raise notice 'LEAK|FAIL|F20|la papelera no frenó:%', v_bad;
+  end if;
+end;
+$$;
+
 reset role;

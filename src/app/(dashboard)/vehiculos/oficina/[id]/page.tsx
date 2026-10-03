@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
+import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import { getLiveMode } from '@/lib/layout/live'
 import { BackLink } from '@/components/ui/back-link'
 import { MarkVisited } from '@/components/ui/mark-visited'
@@ -59,6 +60,11 @@ export default async function OfficeVehicleDetailPage({
   await requireProfile()
   const { role } = await getPerspective()
   const canManage = role === 'admin' || role === 'owner'
+  // Aparte de `canManage`: publicar en el sitio es su propia clave (perspectiva
+  // ya aplicada) y no habilita editar la ficha ni el precio.
+  const canPublish = (await getEffectivePermissions()).has(
+    'vehicles.showcase.write',
+  )
   const live = await getLiveMode()
 
   const [vehicle, { byOfficeVehicle }, quoteReady, showcase] =
@@ -157,6 +163,7 @@ export default async function OfficeVehicleDetailPage({
           <OfficeVehicleTabs
             vehicle={vehicle}
             canManage={canManage}
+            canPublish={canPublish}
             extraTabs={extraTabs}
             webVisibility={webVisibility}
           />

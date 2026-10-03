@@ -32,6 +32,7 @@ export function OfficeQuickDrawerBody({
   vehicle,
   tabParam,
   canManage,
+  canPublish,
   onDirtyChange,
   onSaved,
   onEdit,
@@ -46,6 +47,14 @@ export function OfficeQuickDrawerBody({
   /** Param de la URL donde guardar el tab activo; sin él, estado local. */
   tabParam?: string | undefined
   canManage?: boolean | undefined
+  /**
+   * Permiso `vehicles.showcase.write`, aparte de `canManage`: publicar no
+   * habilita editar la compra, el FOB ni la ficha técnica, y editar no
+   * habilita publicar. Sin él —o sin `webVisibility`— el tab Vitrina no se
+   * monta. Quien llama lo resuelve en el servidor con la perspectiva ya
+   * aplicada; los contextos que no lo pasan (el cotizador) no muestran la tab.
+   */
+  canPublish?: boolean | undefined
   onDirtyChange?: ((dirty: boolean) => void) | undefined
   onSaved?: (() => void) | undefined
   onEdit?: (() => void) | undefined
@@ -58,7 +67,7 @@ export function OfficeQuickDrawerBody({
   extraTabs?: DetailTabItem[] | undefined
   /**
    * Estado de vitrina ya resuelto por `officeWebVisibility()`. Sin él —o sin
-   * `canManage`— el tab Vitrina no se monta.
+   * `canPublish`— el tab Vitrina no se monta.
    */
   webVisibility?: WebVisibility | undefined
 }) {
@@ -154,7 +163,7 @@ export function OfficeQuickDrawerBody({
       icon: <Images size={14} />,
       content: <FotosTab vehicle={vehicle} />,
     },
-    ...(canManage && webVisibility
+    ...(canPublish && webVisibility
       ? [
           {
             key: 'vitrina',

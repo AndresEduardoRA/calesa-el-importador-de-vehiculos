@@ -262,6 +262,12 @@ export const MANIFEST_FUNCTIONS = [
   // La bodega de origen de la cotización: la empresa elegida existe y es compartida
   // (trigger DEFINER). parts_contact_names, que además la nombra, ya está arriba.
   'enforce_part_quote_warehouse',
+
+  // vehiculos/lib/vehicle-showcase.sql-parity.test.ts: la vitrina de un vehículo
+  // (`vehicles.showcase.write`). Las dos RPC DEFINER que escriben SÓLO las columnas
+  // de vitrina y el precio público derivado, sin abrir UPDATE sobre la fila entera.
+  'set_vehicle_showcase',
+  'apply_vehicle_public_price',
 ] as const
 
 /**

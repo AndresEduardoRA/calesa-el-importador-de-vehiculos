@@ -9155,3 +9155,75 @@ completa, dos veces seguidas: 123 de 123 y 123 de 123** (10,8 min cada una, 0 re
 `e2e/repuestos-cotizador.spec.ts` —el selector sin la privada, la aceptada en sólo lectura, la empresa que pasa a privada o se borra, el borrador
 que sigue guardándose y el aviso sin categoría marcada—, el del asesor de `e2e/repuestos-papelera.spec.ts` reescrito para que sea un bloqueo, y
 `e2e/repuestos-ficha-vehiculo.spec.ts` exigiendo que la página no scrollee de lado en las dos fichas).
+
+## 2026-10-03 — La vitrina de un vehículo se publica con una clave (`vehicles.showcase.write`), no con un rol
+
+Cualquier asesor ve y edita la pestaña «Vitrina» (`?vtab=vitrina`) de `/vehiculos/usa|china|oficina/[id]`: publicar/despublicar,
+destacado, precio público y nota. Migración `20261003120000`. Antes la cerraban tres capas que miraban el rol —la pantalla
+(`isAdminOrOwner` en USA, `canManage` en China/Oficina), las actions (`checkAdminOrOwner()`) y la RLS (`"vehicles: editar"` sólo deja al
+asesor que creó el vehículo; `catalog_vehicles` y `office_vehicles` son `FOR ALL` de admin/owner)— y un asesor recibía cero filas.
+
+### Qué quedó
+
+- **La clave `vehicles.showcase.write`** (módulo nuevo `vehicles`, «Vehículos» en la matriz de `/configuracion/roles`), sembrada por
+  `roles.key` en `owner`, `admin` **y** `advisor`, `ON CONFLICT DO NOTHING`, con el guardián de `role_permissions` apagado alrededor del
+  `INSERT` (como B1/B9/B10). Nace con su punto de enforcement: las dos RPC de abajo.
+- **`set_vehicle_showcase(p_origin, p_id, p_patch jsonb)`** — `SECURITY DEFINER`, escribe **sólo** `is_public`, `public_highlight`,
+  `public_price_usd` y `public_price_note` (Oficina: las dos primeras; no tiene override ni nota: su precio público es `price_usd`) de
+  `vehicles` / `catalog_vehicles` / `office_vehicles`. Valida sesión, cuenta no bloqueada, la **clave real** (la perspectiva no entra: es
+  simulación de UI), la lista cerrada de claves del parche con su tipo, el precio no negativo y que la fila **no esté en la papelera**.
+  Una clave presente con `null` es una escritura (borrar el override); una ausente no toca la columna.
+- **`apply_vehicle_public_price(…)`** — la otra mitad (abajo, «El recálculo»). Escribe sólo las seis columnas `public_price_*` derivadas.
+- **Ni una política ni un `GRANT` de tabla cambió.** «El asesor gana sólo las columnas de vitrina»: una política de `UPDATE` no acota
+  columnas, así que abrirla para quien tenga la clave habría dejado a cualquier asesor con sesión escribir la fila entera (estado, precios de
+  compra, creador) llamando a la API. Una función con lista cerrada sí. Lo mide la sonda (`directRows`: el `UPDATE` directo de un asesor que no
+  creó la ficha sigue en 0 filas en los tres orígenes) y la F20 de `verify:leaks`.
+- **Pantalla**: `canPublish` (= `getEffectivePermissions().has('vehicles.showcase.write')`, perspectiva ya aplicada) aparte de `canManage`.
+  USA: la pestaña y el `PublishedBadge` van por `canPublish`. China/Oficina: viaja por `ChinaCatalogClient`/`OfficeCatalogClient` →
+  `*QuickDrawer` → `*QuickDrawerBody` y por `*VehicleTabs`; **no se reutilizó `canManage`**, que sigue habilitando editar la ficha, la compra
+  China, el FOB y la ficha técnica (un asesor publica y no edita; el e2e lo mide con el botón «Editar precio»). Los contextos que no pasan el
+  flag (el cotizador monta `OfficeQuickDrawerBody` y el drawer de China) no muestran la pestaña. Con la perspectiva «asesor» el dueño ve lo
+  mismo que un asesor real, también cuando la clave se le quita al rol.
+- **Actions**: `setVehiclePublishing`, `setCatalogVehiclePublishing` y `setOfficeVehiclePublishing` llaman a la RPC. Dejaron de hacer
+  `checkAdminOrOwner()` y de adivinar el motivo de las cero filas: el único punto de enforcement es la RPC y su mensaje llega tal cual
+  («No tenés permiso…», «El vehículo está en la papelera: restauralo para poder publicarlo en el sitio.», «la ficha ya no existe»). Se
+  descartó un pre-chequeo de la clave en TypeScript: duplicaría la regla y costaría un viaje más.
+
+### El recálculo del precio público
+
+`recalculate{Usa,China,Office}VehiclePublicPrice` escribían `public_price_*` con el cliente del usuario: con un asesor que no creó la ficha la
+RLS devuelve **cero filas, sin error**, y el precio quedaba viejo. Ahora (`writePublicPrice` en `public-price-actions.ts`) el `UPDATE`
+directo lleva `.select('id')`; si encuentra la fila (admin/owner, o el asesor que creó el vehículo USA) todo sigue como estaba —y sin depender de
+que conserven la clave—; si no, cae a `apply_vehicle_public_price`. **Sólo las funciones de una fila**: `recalculateAll*` (publicar una
+fórmula, mover un tipo de cambio) las corre admin/owner y no cambian. Los cinco valores de la RPC tienen `DEFAULT NULL`, así que «sin precio»
+es llamarla sólo con el origen y el id (el cliente tipado no deja pasar un `null`). Probado: con el respaldo apagado, el e2e falla con
+`public_price_from_usd = null`.
+
+**Lo que `apply_vehicle_public_price` no puede hacer es recalcular**: el motor vive en TypeScript, así que la RPC confía en los números que
+recibe (con los `CHECK` de par y de orden de la tabla y «no negativo»). No es una capacidad nueva —quien tiene la clave ya fija el override de la
+BASE, y de él sale el rango—, pero queda dicho: la clave permite acotar el rango público de un vehículo, no sólo publicarlo.
+
+### Lo que no cambia
+
+`web_settings.show_*` (los interruptores del sitio por origen) y la marca «vitrina» de las fases (`vehicle_states.is_public_listing`) siguen
+siendo de configuración; ninguna de las dos RPC los toca. Tampoco `/configuracion/flujos` ni nada de logística. El drawer rápido de USA sigue sin
+panel de publicación (lo monta también el cotizador); los `PublishedBadge` de China/Oficina ya se mostraban a todos y no se tocaron.
+
+### Verificación
+
+- `supabase db reset` con la CLI instalada (2.109.1, árbol principal), `pnpm gen:types` (alias `vehicles.showcase.write` en `PermissionKey`) y
+  `pnpm gen:sql-snapshot` regenerado (sonda nueva `vehicleShowcaseProbe`: asesor que no creó el vehículo publica los tres orígenes, ninguna otra
+  columna se mueve, lista cerrada, sin clave y bloqueado → 42501, papelera → `en_papelera`, precio derivado, ACL; las dos RPC clasificadas
+  `filtra` en `trash-readers.ts`).
+- `src/features/vehiculos/lib/vehicle-showcase.sql-parity.test.ts` (42 asserts). `pnpm verify:leaks`: **214 OK · 0 FAIL** (F20 nueva, 6
+  chequeos, **probada contra una mutación**: una política de `UPDATE` abierta sobre `vehicles` da FAIL; revertida, 0).
+- `./scripts/rbac-smoke.sh` sobre `db reset` limpio: `FAIL=0 · ROLE_GATE MISMATCH=0`, 126 tablas con RLS, cero residuo; baseline regenerada
+  (sólo los contadores de `permissions` y `role_permissions`: 43 líneas modificadas, 0 nuevas; `baseline-policies.sql` idéntico) y `--check`
+  inmediatamente después idéntico (`docs/rbac/README.md`).
+- `e2e/vitrina-asesor.spec.ts` (9 tests): **`asesor1`, que no creó los vehículos, publica uno USA y uno China desde la pestaña y el precio
+  público se recalcula** (se mide en la base: el piso del rango sigue al override y cambia cuando el override cambia; `updated_by` es el
+  asesor); Oficina publica y destaca; el asesor no ve «Editar» ni el editor de precios; sin la clave no ve la pestaña en ninguno de los tres
+  orígenes; el dueño en perspectiva «asesor» ve lo mismo que un asesor, con y sin la clave; un vehículo en la papelera abierto en otra pestaña
+  se rechaza con el mensaje claro y no se escribe.
+- `pnpm test` (3435 tests), `typecheck`, `lint` y `build` en 0 errores y 0 warnings. **La suite e2e completa, una vez: 131 de 131** (11,7 min,
+  con los 9 tests nuevos); no se repitió una segunda vez seguida.

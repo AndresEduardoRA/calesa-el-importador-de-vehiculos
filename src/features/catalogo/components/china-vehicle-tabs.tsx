@@ -15,11 +15,14 @@ import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 export function ChinaVehicleTabs({
   vehicle,
   canManage,
+  canPublish,
   extraTabs,
   webVisibility,
 }: {
   vehicle: CatalogVehicleCard
   canManage: boolean
+  /** `vehicles.showcase.write`, resuelto en el servidor (page.tsx). */
+  canPublish: boolean
   extraTabs: DetailTabItem[]
   /** Resuelto en el servidor (page.tsx), que es donde viven la categoría y
    *  los interruptores de `web_settings`. */
@@ -32,6 +35,7 @@ export function ChinaVehicleTabs({
       vehicle={vehicle}
       tabParam="vtab"
       canManage={canManage}
+      canPublish={canPublish}
       onSaved={() => router.refresh()}
       extraTabs={extraTabs}
       {...(webVisibility ? { webVisibility } : {})}

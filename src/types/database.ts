@@ -73,6 +73,7 @@ export type PermissionKey =
   | 'parts.quote_config.write'
   | 'parts.catalog.write'
   | 'flows.parts.write'
+  | 'vehicles.showcase.write'
 
 // ── Tablas ────────────────────────────────────────────────────────────────────
 export type Profile = Tables<'profiles'>

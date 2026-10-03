@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { Car, Trash2 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
+import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
@@ -60,6 +61,10 @@ export default async function VehiculosPage({
   const profile = await requireProfile()
   const { role } = await getPerspective()
   const canManage = role === 'admin' || role === 'owner'
+  // El tab Vitrina del drawer: su propia clave, no `canManage`.
+  const canPublish = (await getEffectivePermissions()).has(
+    'vehicles.showcase.write',
+  )
   // Global, no por origen: hoy el cotizador entero se cae si falta la
   // configuración de CUALQUIERA de los tres orígenes (ver isQuotingReady).
   const quoteReady = await isQuotingReady()
@@ -102,6 +107,7 @@ export default async function VehiculosPage({
             q={q}
             {...filters}
             canManage={canManage}
+            canPublish={canPublish}
             quoteReady={quoteReady}
             showChina={showcase.showChina}
           />
@@ -144,6 +150,7 @@ export default async function VehiculosPage({
           <OfficeCatalogClient
             rows={rows}
             canManage={canManage}
+            canPublish={canPublish}
             quoteReady={quoteReady}
             showOffice={showcase.showOffice}
           />

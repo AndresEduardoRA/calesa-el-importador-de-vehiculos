@@ -23,6 +23,7 @@ export function ChinaQuickDrawer({
   tabParam,
   quoteReady,
   canManage,
+  canPublish,
   onSaved,
   onEdit,
   webVisibility,
@@ -33,6 +34,8 @@ export function ChinaQuickDrawer({
   tabParam?: string | undefined
   quoteReady?: boolean | undefined
   canManage?: boolean | undefined
+  /** `vehicles.showcase.write`: habilita el tab Vitrina (ver el cuerpo). */
+  canPublish?: boolean | undefined
   onSaved?: (() => void) | undefined
   onEdit?: (() => void) | undefined
   /** Ya resuelto por el listado, que es quien tiene las categorías y el
@@ -157,6 +160,7 @@ export function ChinaQuickDrawer({
             vehicle={vehicle}
             {...(tabParam ? { tabParam } : {})}
             canManage={canManage}
+            canPublish={canPublish}
             onDirtyChange={setDirty}
             onSaved={onSaved}
             onEdit={onEdit}

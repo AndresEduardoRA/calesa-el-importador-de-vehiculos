@@ -74,6 +74,84 @@ function pricedColumns(
   }
 }
 
+type PublicPriceOrigin = 'usa' | 'china' | 'office'
+
+/**
+ * Las seis columnas del precio público en los argumentos de
+ * `apply_vehicle_public_price`. «Sin precio» no manda ninguno (la RPC los
+ * tiene con `DEFAULT NULL`): el cliente tipado no deja pasar un `null`.
+ */
+function applyPriceArgs(cols: PublicPriceColumns) {
+  return {
+    ...(cols.public_price_from_usd != null
+      ? { p_from: cols.public_price_from_usd }
+      : {}),
+    ...(cols.public_price_to_usd != null
+      ? { p_to: cols.public_price_to_usd }
+      : {}),
+    ...(cols.public_price_version_id != null
+      ? { p_version_id: cols.public_price_version_id }
+      : {}),
+    ...(cols.public_price_blue != null
+      ? { p_blue: cols.public_price_blue }
+      : {}),
+    ...(cols.public_price_official != null
+      ? { p_official: cols.public_price_official }
+      : {}),
+  }
+}
+
+/**
+ * Cuando el `UPDATE` directo con el cliente del usuario no encuentra la fila
+ * (la RLS devuelve **cero filas, no un error**: un asesor que no creó el
+ * vehículo USA, o cualquiera que no sea admin/owner en China/Oficina), el
+ * precio se materializa por `apply_vehicle_public_price`, que exige la clave
+ * `vehicles.showcase.write`. Sin esta salida el recálculo de quien publica con
+ * la clave pero sin ser dueño de la ficha dejaba el precio público viejo, sin
+ * ningún error. Quien ya podía escribir por RLS (admin/owner, o el asesor que
+ * creó el vehículo USA) sigue por el camino directo, sin cambios — y sin
+ * depender de que conserve la clave.
+ *
+ * Nunca lanza, igual que las funciones que la llaman.
+ */
+async function writePublicPrice(
+  supabase: ServerClient,
+  origin: PublicPriceOrigin,
+  id: string,
+  cols: PublicPriceColumns,
+  tag: string,
+): Promise<void> {
+  const direct =
+    origin === 'usa'
+      ? await supabase.from('vehicles').update(cols).eq('id', id).select('id')
+      : origin === 'china'
+        ? await supabase
+            .from('catalog_vehicles')
+            .update(cols)
+            .eq('id', id)
+            .select('id')
+        : await supabase
+            .from('office_vehicles')
+            .update(cols)
+            .eq('id', id)
+            .select('id')
+  if (direct.error) {
+    console.error(`${tag}:`, direct.error.message)
+    return
+  }
+  if ((direct.data ?? []).length > 0) {
+    return
+  }
+  const { error } = await supabase.rpc('apply_vehicle_public_price', {
+    p_origin: origin,
+    p_id: id,
+    ...applyPriceArgs(cols),
+  })
+  if (error) {
+    console.error(`${tag}:`, error.message)
+  }
+}
+
 /** Los dos TC vigentes, en la forma que piden los motores. `null` si la fila
  * singleton de `app_settings` no se pudo leer — ahí no hay con qué calcular
  * nada, y el caller cae a «sin precio». */
@@ -192,13 +270,13 @@ export async function recalculateUsaVehiclePublicPrice(
   if (!row) {
     return
   }
-  const { error } = await supabase
-    .from('vehicles')
-    .update(usaWrite(row, version, rates, slack?.usa ?? null))
-    .eq('id', id)
-  if (error) {
-    console.error('recalculateUsaVehiclePublicPrice:', error.message)
-  }
+  await writePublicPrice(
+    supabase,
+    'usa',
+    id,
+    usaWrite(row, version, rates, slack?.usa ?? null),
+    'recalculateUsaVehiclePublicPrice',
+  )
 }
 
 export async function recalculateAllUsaPublicPrices(): Promise<void> {
@@ -302,13 +380,13 @@ export async function recalculateChinaVehiclePublicPrice(
   if (!row) {
     return
   }
-  const { error } = await supabase
-    .from('catalog_vehicles')
-    .update(chinaWrite(row, version, rates, slack?.china ?? null))
-    .eq('id', id)
-  if (error) {
-    console.error('recalculateChinaVehiclePublicPrice:', error.message)
-  }
+  await writePublicPrice(
+    supabase,
+    'china',
+    id,
+    chinaWrite(row, version, rates, slack?.china ?? null),
+    'recalculateChinaVehiclePublicPrice',
+  )
 }
 
 export async function recalculateAllChinaPublicPrices(): Promise<void> {
@@ -388,13 +466,13 @@ export async function recalculateOfficeVehiclePublicPrice(
   if (!row) {
     return
   }
-  const { error } = await supabase
-    .from('office_vehicles')
-    .update(officeWrite(row, rates, slack?.office ?? null))
-    .eq('id', id)
-  if (error) {
-    console.error('recalculateOfficeVehiclePublicPrice:', error.message)
-  }
+  await writePublicPrice(
+    supabase,
+    'office',
+    id,
+    officeWrite(row, rates, slack?.office ?? null),
+    'recalculateOfficeVehiclePublicPrice',
+  )
 }
 
 // ── Disparadores por momento (doc §5.2) ─────────────────────────────────────

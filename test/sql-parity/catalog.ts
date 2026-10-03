@@ -15,6 +15,7 @@ import type { PartItemStateProbeSnapshot } from './part-item-state-probe'
 import type { PartVehicleArrivalProbeSnapshot } from './part-vehicle-arrival-probe'
 import type { PartLeadLinkProbeSnapshot } from './part-lead-link-probe'
 import type { PartQuoteConfigProbeSnapshot } from './part-quote-config-probe'
+import type { VehicleShowcaseProbeSnapshot } from './vehicle-showcase-probe'
 import type { PartQuotesProbeSnapshot } from './part-quotes-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
@@ -244,6 +245,8 @@ export interface SchemaSnapshot {
   partStockProbe: PartStockProbeSnapshot
   /** B9: la configuración del cotizador de repuestos — tramos, cajas, factor, quién escribe. */
   partQuoteConfigProbe: PartQuoteConfigProbeSnapshot
+  /** La vitrina de un vehículo: quién publica, qué columnas, papelera, bloqueo y precio derivado. */
+  vehicleShowcaseProbe: VehicleShowcaseProbeSnapshot
   partQuotesProbe: PartQuotesProbeSnapshot
   /** B11: el aviso «repuestos en curso» en la papelera — la vista previa, el asesor, el lote y lo que no cambió. */
   trashPartsProbe: TrashPartsProbeSnapshot
@@ -498,6 +501,10 @@ export function partStockProbe(): PartStockProbeSnapshot {
 /** B6: las políticas de storage del bucket vehicle-files por prefijo, por comportamiento. */
 export function partQuoteConfigProbe(): PartQuoteConfigProbeSnapshot {
   return loadSnapshot().partQuoteConfigProbe
+}
+
+export function vehicleShowcaseProbe(): VehicleShowcaseProbeSnapshot {
+  return loadSnapshot().vehicleShowcaseProbe
 }
 
 /** B11: los repuestos en curso en la papelera (vista previa, asesor, lote, candidatos), por comportamiento. */

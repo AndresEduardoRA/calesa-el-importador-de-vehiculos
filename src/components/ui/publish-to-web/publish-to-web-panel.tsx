@@ -243,8 +243,8 @@ export function PublishToWebPanel({
         </div>
       ) : (
         <p className="m-0 flex items-center gap-1.5 text-[12.5px] text-(--color-ink-faint)">
-          <Lock size={12} /> Publicar y despublicar queda en los roles admin y
-          dueño.
+          <Lock size={12} /> Publicar y despublicar requiere el permiso
+          «Publicar en la vitrina del sitio».
         </p>
       )}
 

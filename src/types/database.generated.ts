@@ -8959,6 +8959,18 @@ export type Database = {
         Args: { p_from_state_id: string; p_to_state_id: string }
         Returns: string
       }
+      apply_vehicle_public_price: {
+        Args: {
+          p_blue?: number
+          p_from?: number
+          p_id: string
+          p_official?: number
+          p_origin: string
+          p_to?: number
+          p_version_id?: string
+        }
+        Returns: undefined
+      }
       assert_authenticated: { Args: never; Returns: undefined }
       assert_not_blocked: { Args: never; Returns: undefined }
       can_access_contact_company: {
@@ -9919,6 +9931,10 @@ export type Database = {
       }
       set_user_blocked: {
         Args: { p_blocked: boolean; p_reason?: string; p_user_id: string }
+        Returns: undefined
+      }
+      set_vehicle_showcase: {
+        Args: { p_id: string; p_origin: string; p_patch: Json }
         Returns: undefined
       }
       set_vehicle_state_allowed_roles: {

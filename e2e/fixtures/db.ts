@@ -2785,3 +2785,118 @@ export function b11Facts(vehicleId: string): B11Facts {
     items: Number(items),
   }
 }
+
+export interface ShowcaseFixture {
+  advisorEmail: string
+  usaId: string
+  chinaId: string
+  officeId: string
+}
+
+export type ShowcaseTable = 'vehicles' | 'catalog_vehicles' | 'office_vehicles'
+
+/**
+ * La vitrina por clave (`vehicles.showcase.write`): un vehículo de cada origen
+ * CREADO POR EL DUEÑO, para que `asesor1` —que no los creó— los publique. Los
+ * tres nacen fuera del sitio (`is_public = false`) y sin precio público
+ * calculado, así que cualquier `public_price_*` que aparezca después lo escribió
+ * el recálculo de la action. Aislados del seed: nada de lo que ya existe se toca.
+ */
+export function createShowcaseFixture(): ShowcaseFixture {
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const stateId = psql(`select id from vehicle_states where is_initial limit 1`)
+  const categoryId = psql(
+    `select id from catalog_categories order by id limit 1`,
+  )
+
+  const usaId = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by, is_public)
+    values ('E2E-VIT-${ts}', 'Vehículo de prueba vitrina USA', '${stateId}', '${ownerId}', false)
+    returning id
+  `)
+  const chinaId = psql(`
+    insert into catalog_vehicles (category_id, description, created_by, is_public)
+    values ('${categoryId}', 'Vehículo de prueba vitrina China ${ts}', '${ownerId}', false)
+    returning id
+  `)
+  const officeId = psql(`
+    insert into office_vehicles (brand, title, created_by, is_public)
+    values ('E2E', 'Vehículo de prueba vitrina Oficina ${ts}', '${ownerId}', false)
+    returning id
+  `)
+  return { advisorEmail: 'asesor1@importadora.bo', usaId, chinaId, officeId }
+}
+
+export function cleanupShowcaseFixture(fixture: ShowcaseFixture): void {
+  psql(`delete from vehicles where id = '${fixture.usaId}'`)
+  psql(`delete from catalog_vehicles where id = '${fixture.chinaId}'`)
+  psql(`delete from office_vehicles where id = '${fixture.officeId}'`)
+}
+
+export interface ShowcaseRow {
+  is_public: boolean
+  public_highlight: boolean
+  public_price_usd: number | null
+  public_price_note: string | null
+  public_price_from_usd: number | null
+  public_price_to_usd: number | null
+  public_price_blue: number | null
+  created_by: string | null
+  updated_by: string | null
+}
+
+/** Las columnas de vitrina y el precio público derivado, leídas como postgres. */
+export function showcaseRow(table: ShowcaseTable, id: string): ShowcaseRow {
+  // Oficina no tiene override ni nota de precio: su precio público es `price_usd`.
+  const override =
+    table === 'office_vehicles'
+      ? 'null::numeric as public_price_usd, null::text as public_price_note'
+      : 'public_price_usd, public_price_note'
+  return JSON.parse(
+    psql(`
+      select row_to_json(t) from (
+        select is_public, public_highlight, ${override},
+               public_price_from_usd, public_price_to_usd, public_price_blue,
+               created_by, updated_by
+          from ${table} where id = '${id}'
+      ) t
+    `),
+  ) as ShowcaseRow
+}
+
+/** Quita o devuelve `vehicles.showcase.write` al rol de sistema `advisor`. */
+export function setAdvisorShowcaseKey(granted: boolean): void {
+  if (granted) {
+    psql(`
+      insert into role_permissions (role_id, permission_key)
+      select id, 'vehicles.showcase.write' from roles where key = 'advisor'
+      on conflict do nothing
+    `)
+    return
+  }
+  psql(`
+    delete from role_permissions
+     where permission_key = 'vehicles.showcase.write'
+       and role_id = (select id from roles where key = 'advisor')
+  `)
+}
+
+/** Manda el vehículo a la papelera como lo marca la base (el CHECK de par pide la tanda). */
+export function trashShowcaseVehicle(table: ShowcaseTable, id: string): void {
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const batchId = psql(`
+    insert into trash_batches (kind, created_by, purge_after)
+    values ('single', '${ownerId}', now() + interval '30 days')
+    returning id
+  `)
+  psql(`
+    update ${table}
+       set deleted_at = now(), deleted_by = '${ownerId}', trash_batch_id = '${batchId}'
+     where id = '${id}'
+  `)
+}

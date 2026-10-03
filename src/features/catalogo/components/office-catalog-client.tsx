@@ -31,11 +31,14 @@ import { OfficeVehicleModal } from './office-vehicle-modal'
 export function OfficeCatalogClient({
   rows,
   canManage,
+  canPublish,
   quoteReady,
   showOffice,
 }: {
   rows: Card[]
   canManage: boolean
+  /** `vehicles.showcase.write`: el tab Vitrina del drawer. */
+  canPublish: boolean
   quoteReady?: boolean | undefined
   /**
    * `web_settings.show_office`. La vitrina de Oficina lo exige junto con
@@ -195,6 +198,7 @@ export function OfficeCatalogClient({
         tabParam="otab"
         quoteReady={quoteReady}
         canManage={canManage}
+        canPublish={canPublish}
         onSaved={() => router.refresh()}
         onEdit={detail ? () => void openEdit(detail.id) : undefined}
         onDelete={detail ? () => void remove(detail) : undefined}

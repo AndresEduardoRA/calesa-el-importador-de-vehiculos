@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:ed08a19c29696afc36f489534ef5822a7c16c64159febc9bf00605d5c11e9e50",
+  "migrationsDigest": "sha256:856be087229ca0db23691b404f1740039ae03f43cc08211b34b9c30a8e35195a",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -111,7 +111,8 @@
     "20261002370000_part_quote_accept_order.sql",
     "20261002380000_papelera_repuestos_en_curso.sql",
     "20261003100000_part_quote_warehouse.sql",
-    "20261003110000_trash_preview_advisor_blockers.sql"
+    "20261003110000_trash_preview_advisor_blockers.sql",
+    "20261003120000_vehicle_showcase_permission.sql"
   ],
   "functions": {
     "_part_item_field_is_set": {
@@ -183,6 +184,12 @@
     "add_vehicle_state_transition": {
       "src": "\ndeclare\n  v_from_name text;\n  v_to_name   text;\n  v_id        uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los estados de vehículo.'\n      using errcode = '42501';\n  end if;\n\n  select name into v_from_name from public.vehicle_states where id = p_from_state_id;\n  if not found then\n    raise exception 'El estado de origen % no existe.', p_from_state_id\n      using errcode = '23503';\n  end if;\n\n  select name into v_to_name from public.vehicle_states where id = p_to_state_id;\n  if not found then\n    raise exception 'El estado de destino % no existe.', p_to_state_id\n      using errcode = '23503';\n  end if;\n\n  insert into public.vehicle_state_transitions (from_state_id, to_state_id, created_by)\n  values (p_from_state_id, p_to_state_id, auth.uid())\n  returning id into v_id;\n\n  -- from_name/to_name van en el jsonb porque /actividad no hace joins: sin\n  -- ellos la fila serian dos uuids ilegibles. `name` ademas es la clave que\n  -- summarize() busca para resumir la fila en el listado.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('transition_created', auth.uid(), 'vehicle_state_transitions', v_id,\n     jsonb_build_object(\n       'name', v_from_name || ' → ' || v_to_name,\n       'from_state_id', p_from_state_id,\n       'to_state_id', p_to_state_id,\n       'from_name', v_from_name,\n       'to_name', v_to_name));\n\n  return v_id;\nend;\n",
       "args": "p_from_state_id uuid, p_to_state_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "apply_vehicle_public_price": {
+      "src": "\ndeclare\n  v_priced boolean := \"p_from\" is not null;\n  v_at timestamptz;\n  v_exists boolean;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('vehicles.showcase.write') then\n    raise exception 'No tenés permiso para publicar vehículos en el sitio.'\n      using errcode = '42501';\n  end if;\n\n  if \"p_origin\" is null or \"p_origin\" not in ('usa', 'china', 'office') then\n    raise exception 'Origen inválido: %.', coalesce(\"p_origin\", 'null')\n      using errcode = '22023';\n  end if;\n\n  if (\"p_from\" is null) <> (\"p_to\" is null) then\n    raise exception 'El precio público lleva el desde y el hasta, o ninguno.' using errcode = '22023';\n  end if;\n  if v_priced and (\"p_from\" < 0 or \"p_to\" < \"p_from\") then\n    raise exception 'El rango del precio público es inválido.' using errcode = '22023';\n  end if;\n  if v_priced and (\"p_blue\" is null or \"p_official\" is null or \"p_blue\" <= 0 or \"p_official\" <= 0) then\n    raise exception 'Un precio público calculado lleva los dos tipos de cambio con que se calculó.' using errcode = '22023';\n  end if;\n\n  v_at := case when v_priced then now() else null end;\n\n  if \"p_origin\" = 'usa' then\n    update \"public\".\"vehicles\" set\n      \"public_price_from_usd\" = \"p_from\",\n      \"public_price_to_usd\" = \"p_to\",\n      \"public_price_version_id\" = case when v_priced then \"p_version_id\" else null end,\n      \"public_price_blue\" = case when v_priced then \"p_blue\" else null end,\n      \"public_price_official\" = case when v_priced then \"p_official\" else null end,\n      \"public_price_at\" = v_at\n    where \"id\" = \"p_id\" and \"deleted_at\" is null;\n  elsif \"p_origin\" = 'china' then\n    update \"public\".\"catalog_vehicles\" set\n      \"public_price_from_usd\" = \"p_from\",\n      \"public_price_to_usd\" = \"p_to\",\n      \"public_price_version_id\" = case when v_priced then \"p_version_id\" else null end,\n      \"public_price_blue\" = case when v_priced then \"p_blue\" else null end,\n      \"public_price_official\" = case when v_priced then \"p_official\" else null end,\n      \"public_price_at\" = v_at\n    where \"id\" = \"p_id\" and \"deleted_at\" is null;\n  else\n    update \"public\".\"office_vehicles\" set\n      \"public_price_from_usd\" = \"p_from\",\n      \"public_price_to_usd\" = \"p_to\",\n      \"public_price_version_id\" = case when v_priced then \"p_version_id\" else null end,\n      \"public_price_blue\" = case when v_priced then \"p_blue\" else null end,\n      \"public_price_official\" = case when v_priced then \"p_official\" else null end,\n      \"public_price_at\" = v_at\n    where \"id\" = \"p_id\" and \"deleted_at\" is null;\n  end if;\n\n  if found then\n    return;\n  end if;\n\n  if \"p_origin\" = 'usa' then\n    select exists (select 1 from \"public\".\"vehicles\" where \"id\" = \"p_id\") into v_exists;\n  elsif \"p_origin\" = 'china' then\n    select exists (select 1 from \"public\".\"catalog_vehicles\" where \"id\" = \"p_id\") into v_exists;\n  else\n    select exists (select 1 from \"public\".\"office_vehicles\" where \"id\" = \"p_id\") into v_exists;\n  end if;\n\n  if v_exists then\n    raise exception 'El vehículo está en la papelera: no se recalcula su precio público.'\n      using errcode = 'P0001', hint = 'en_papelera';\n  end if;\n  raise exception 'No se pudo guardar: la ficha ya no existe.'\n    using errcode = 'P0002', hint = 'no_existe';\nend;\n",
+      "args": "p_origin text, p_id uuid, p_from numeric, p_to numeric, p_version_id uuid, p_blue numeric, p_official numeric",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -645,6 +652,12 @@
     "set_state_requirement_shape": {
       "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\n  v_min_files  integer := coalesce(p_min_files, 1);\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.vehicle_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.kind <> 'document' then\n    raise exception 'Este requisito pide un dato, no un documento: no tiene cantidad ni formato para editar.'\n      using errcode = '22023';\n  end if;\n\n  if v_min_files < 1 then\n    raise exception 'El mínimo tiene que ser 1 o más.' using errcode = '23514';\n  end if;\n  if p_max_files is not null and p_max_files < v_min_files then\n    raise exception 'El máximo no puede ser menor que el mínimo.' using errcode = '23514';\n  end if;\n  if p_allowed_mime_types is not null and cardinality(p_allowed_mime_types) = 0 then\n    raise exception 'Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.'\n      using errcode = '23514';\n  end if;\n\n  if v_old.min_files = v_min_files\n     and v_old.max_files is not distinct from p_max_files\n     and v_old.allowed_mime_types is not distinct from p_allowed_mime_types then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.vehicle_states where id = v_old.state_id;\n  select name into v_doc_name   from public.document_types where id = v_old.document_type_id;\n\n  update public.vehicle_state_requirements\n     set min_files = v_min_files,\n         max_files = p_max_files,\n         allowed_mime_types = p_allowed_mime_types\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'vehicle_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'min_files', v_old.min_files, 'max_files', v_old.max_files,\n       'allowed_mime_types', v_old.allowed_mime_types),\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'min_files', v_min_files, 'max_files', p_max_files,\n       'allowed_mime_types', p_allowed_mime_types));\nend;\n",
       "args": "p_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "set_vehicle_showcase": {
+      "src": "\ndeclare\n  v_uid uuid := \"auth\".\"uid\"();\n  v_key text;\n  v_allowed text[];\n  v_has_price boolean;\n  v_price numeric;\n  v_exists boolean;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('vehicles.showcase.write') then\n    raise exception 'No tenés permiso para publicar vehículos en el sitio.'\n      using errcode = '42501';\n  end if;\n\n  if \"p_origin\" is null or \"p_origin\" not in ('usa', 'china', 'office') then\n    raise exception 'Origen inválido: %.', coalesce(\"p_origin\", 'null')\n      using errcode = '22023';\n  end if;\n\n  if \"p_patch\" is null or jsonb_typeof(\"p_patch\") <> 'object' or \"p_patch\" = '{}'::jsonb then\n    raise exception 'No hay nada para guardar.' using errcode = '22023';\n  end if;\n\n  -- Lista cerrada de claves. Oficina no tiene override ni nota de precio.\n  v_allowed := case \"p_origin\"\n    when 'office' then array['is_public', 'public_highlight']\n    else array['is_public', 'public_highlight', 'public_price_usd', 'public_price_note']\n  end;\n\n  for v_key in select jsonb_object_keys(\"p_patch\") loop\n    if not (v_key = any (v_allowed)) then\n      raise exception 'El campo % no se edita desde la vitrina.', v_key\n        using errcode = '22023';\n    end if;\n  end loop;\n\n  if \"p_patch\" ? 'is_public' and jsonb_typeof(\"p_patch\" -> 'is_public') <> 'boolean' then\n    raise exception 'is_public tiene que ser verdadero o falso.' using errcode = '22023';\n  end if;\n  if \"p_patch\" ? 'public_highlight' and jsonb_typeof(\"p_patch\" -> 'public_highlight') <> 'boolean' then\n    raise exception 'public_highlight tiene que ser verdadero o falso.' using errcode = '22023';\n  end if;\n\n  v_has_price := \"p_patch\" ? 'public_price_usd';\n  if v_has_price then\n    if jsonb_typeof(\"p_patch\" -> 'public_price_usd') not in ('number', 'null') then\n      raise exception 'El precio público tiene que ser un número.' using errcode = '22023';\n    end if;\n    v_price := nullif(\"p_patch\" ->> 'public_price_usd', '')::numeric;\n    if v_price is not null and v_price < 0 then\n      raise exception 'El precio público tiene que ser un número no negativo.' using errcode = '22023';\n    end if;\n  end if;\n  if \"p_patch\" ? 'public_price_note' and jsonb_typeof(\"p_patch\" -> 'public_price_note') not in ('string', 'null') then\n    raise exception 'La nota del precio tiene que ser un texto.' using errcode = '22023';\n  end if;\n\n  if \"p_origin\" = 'usa' then\n    update \"public\".\"vehicles\" set\n      \"is_public\" = case when \"p_patch\" ? 'is_public' then (\"p_patch\" ->> 'is_public')::boolean else \"is_public\" end,\n      \"public_highlight\" = case when \"p_patch\" ? 'public_highlight' then (\"p_patch\" ->> 'public_highlight')::boolean else \"public_highlight\" end,\n      \"public_price_usd\" = case when v_has_price then v_price else \"public_price_usd\" end,\n      \"public_price_note\" = case when \"p_patch\" ? 'public_price_note' then \"p_patch\" ->> 'public_price_note' else \"public_price_note\" end,\n      \"updated_by\" = v_uid,\n      \"updated_at\" = now()\n    where \"id\" = \"p_id\" and \"deleted_at\" is null;\n  elsif \"p_origin\" = 'china' then\n    update \"public\".\"catalog_vehicles\" set\n      \"is_public\" = case when \"p_patch\" ? 'is_public' then (\"p_patch\" ->> 'is_public')::boolean else \"is_public\" end,\n      \"public_highlight\" = case when \"p_patch\" ? 'public_highlight' then (\"p_patch\" ->> 'public_highlight')::boolean else \"public_highlight\" end,\n      \"public_price_usd\" = case when v_has_price then v_price else \"public_price_usd\" end,\n      \"public_price_note\" = case when \"p_patch\" ? 'public_price_note' then \"p_patch\" ->> 'public_price_note' else \"public_price_note\" end,\n      \"updated_by\" = v_uid,\n      \"updated_at\" = now()\n    where \"id\" = \"p_id\" and \"deleted_at\" is null;\n  else\n    update \"public\".\"office_vehicles\" set\n      \"is_public\" = case when \"p_patch\" ? 'is_public' then (\"p_patch\" ->> 'is_public')::boolean else \"is_public\" end,\n      \"public_highlight\" = case when \"p_patch\" ? 'public_highlight' then (\"p_patch\" ->> 'public_highlight')::boolean else \"public_highlight\" end,\n      \"updated_by\" = v_uid,\n      \"updated_at\" = now()\n    where \"id\" = \"p_id\" and \"deleted_at\" is null;\n  end if;\n\n  if found then\n    return;\n  end if;\n\n  -- Cero filas: o no existe, o está en la papelera. Se distinguen para decirle\n  -- a la persona qué hacer.\n  if \"p_origin\" = 'usa' then\n    select exists (select 1 from \"public\".\"vehicles\" where \"id\" = \"p_id\") into v_exists;\n  elsif \"p_origin\" = 'china' then\n    select exists (select 1 from \"public\".\"catalog_vehicles\" where \"id\" = \"p_id\") into v_exists;\n  else\n    select exists (select 1 from \"public\".\"office_vehicles\" where \"id\" = \"p_id\") into v_exists;\n  end if;\n\n  if v_exists then\n    raise exception 'El vehículo está en la papelera: restauralo para poder publicarlo en el sitio.'\n      using errcode = 'P0001', hint = 'en_papelera';\n  end if;\n  raise exception 'No se pudo guardar: la ficha ya no existe.'\n    using errcode = 'P0002', hint = 'no_existe';\nend;\n",
+      "args": "p_origin text, p_id uuid, p_patch jsonb",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -3642,6 +3655,12 @@
       "securityDefiner": false,
       "mentionsDeletedAt": true
     },
+    "public.apply_vehicle_public_price": {
+      "tables": ["catalog_vehicles", "office_vehicles", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
     "public.can_access_vehicle_logistics": {
       "tables": ["vehicles"],
       "webRelations": [],
@@ -3952,6 +3971,12 @@
     },
     "public.set_quote_status": {
       "tables": ["quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.set_vehicle_showcase": {
+      "tables": ["catalog_vehicles", "office_vehicles", "vehicles"],
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true
@@ -10519,6 +10544,295 @@
       "hint": "",
       "message": "new row for relation \"part_quote_settings\" violates check constraint \"part_quote_settings_local_surcharge_check\"",
       "sqlstate": "23514"
+    }
+  },
+  "vehicleShowcaseProbe": {
+    "acl": {
+      "anonExecute": false,
+      "authenticatedExecute": true
+    },
+    "noKey": {
+      "hint": "",
+      "read": null,
+      "message": "No tenés permiso para publicar vehículos en el sitio.",
+      "sqlstate": "42501"
+    },
+    "price": {
+      "usa": {
+        "hint": null,
+        "read": {
+          "to": 12000,
+          "blue": 10.5,
+          "from": 10000,
+          "hasAt": true,
+          "version": null,
+          "official": 7
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "china": {
+        "hint": null,
+        "read": {
+          "to": 22000,
+          "blue": 10.5,
+          "from": 20000,
+          "hasAt": true,
+          "version": null,
+          "official": 7
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "office": {
+        "hint": null,
+        "read": {
+          "to": 32000,
+          "blue": 10.5,
+          "from": 30000,
+          "hasAt": true,
+          "version": null,
+          "official": 7
+        },
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "blocked": {
+      "hint": "",
+      "read": null,
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "missing": {
+      "hint": "no_existe",
+      "read": null,
+      "message": "No se pudo guardar: la ficha ya no existe.",
+      "sqlstate": "P0002"
+    },
+    "publish": {
+      "usa": {
+        "hint": null,
+        "read": {
+          "is_public": false,
+          "public_highlight": true,
+          "public_price_usd": 23456.5,
+          "updatedByIsActor": true,
+          "public_price_note": "nota"
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "china": {
+        "hint": null,
+        "read": {
+          "is_public": true,
+          "public_highlight": true,
+          "public_price_usd": 34567,
+          "updatedByIsActor": true,
+          "public_price_note": "nota"
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "office": {
+        "hint": null,
+        "read": {
+          "is_public": true,
+          "public_highlight": true,
+          "updatedByIsActor": true
+        },
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "trashed": {
+      "usa": {
+        "hint": "en_papelera",
+        "read": null,
+        "message": "El vehículo está en la papelera: restauralo para poder publicarlo en el sitio.",
+        "sqlstate": "P0001"
+      },
+      "china": {
+        "hint": "en_papelera",
+        "read": null,
+        "message": "El vehículo está en la papelera: restauralo para poder publicarlo en el sitio.",
+        "sqlstate": "P0001"
+      },
+      "office": {
+        "hint": "en_papelera",
+        "read": null,
+        "message": "El vehículo está en la papelera: restauralo para poder publicarlo en el sitio.",
+        "sqlstate": "P0001"
+      }
+    },
+    "rejected": {
+      "badNote": {
+        "hint": "",
+        "read": null,
+        "message": "La nota del precio tiene que ser un texto.",
+        "sqlstate": "22023"
+      },
+      "badOrigin": {
+        "hint": "",
+        "read": null,
+        "message": "Origen inválido: oficina.",
+        "sqlstate": "22023"
+      },
+      "notObject": {
+        "hint": "",
+        "read": null,
+        "message": "No hay nada para guardar.",
+        "sqlstate": "22023"
+      },
+      "badBoolean": {
+        "hint": "",
+        "read": null,
+        "message": "is_public tiene que ser verdadero o falso.",
+        "sqlstate": "22023"
+      },
+      "emptyPatch": {
+        "hint": "",
+        "read": null,
+        "message": "No hay nada para guardar.",
+        "sqlstate": "22023"
+      },
+      "nullOrigin": {
+        "hint": "",
+        "read": null,
+        "message": "Origen inválido: null.",
+        "sqlstate": "22023"
+      },
+      "officeNote": {
+        "hint": "",
+        "read": null,
+        "message": "El campo public_price_note no se edita desde la vitrina.",
+        "sqlstate": "22023"
+      },
+      "otherField": {
+        "hint": "",
+        "read": null,
+        "message": "El campo buy_now_price no se edita desde la vitrina.",
+        "sqlstate": "22023"
+      },
+      "mixedFields": {
+        "hint": "",
+        "read": null,
+        "message": "El campo purchase_price_china no se edita desde la vitrina.",
+        "sqlstate": "22023"
+      },
+      "officePrice": {
+        "hint": "",
+        "read": null,
+        "message": "El campo public_price_usd no se edita desde la vitrina.",
+        "sqlstate": "22023"
+      },
+      "stringPrice": {
+        "hint": "",
+        "read": null,
+        "message": "El precio público tiene que ser un número.",
+        "sqlstate": "22023"
+      },
+      "negativePrice": {
+        "hint": "",
+        "read": null,
+        "message": "El precio público tiene que ser un número no negativo.",
+        "sqlstate": "22023"
+      }
+    },
+    "priceNone": {
+      "hint": null,
+      "read": {
+        "at": null,
+        "to": null,
+        "blue": null,
+        "from": null,
+        "version": null,
+        "official": null
+      },
+      "message": null,
+      "sqlstate": null
+    },
+    "directRows": {
+      "usa": 0,
+      "china": 0,
+      "office": 0
+    },
+    "keyHolders": ["admin", "advisor", "owner"],
+    "priceNoKey": {
+      "hint": "",
+      "read": null,
+      "message": "No tenés permiso para publicar vehículos en el sitio.",
+      "sqlstate": "42501"
+    },
+    "priceTrashed": {
+      "hint": "en_papelera",
+      "read": null,
+      "message": "El vehículo está en la papelera: no se recalcula su precio público.",
+      "sqlstate": "P0001"
+    },
+    "clearOverride": {
+      "usa": {
+        "hint": null,
+        "read": {
+          "public_price_usd": null,
+          "public_price_note": null
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "china": {
+        "hint": null,
+        "read": {
+          "public_price_usd": null,
+          "public_price_note": null
+        },
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "priceRejected": {
+      "missing": {
+        "hint": "no_existe",
+        "read": null,
+        "message": "No se pudo guardar: la ficha ya no existe.",
+        "sqlstate": "P0002"
+      },
+      "noRates": {
+        "hint": "",
+        "read": null,
+        "message": "Un precio público calculado lleva los dos tipos de cambio con que se calculó.",
+        "sqlstate": "22023"
+      },
+      "halfPair": {
+        "hint": "",
+        "read": null,
+        "message": "El precio público lleva el desde y el hasta, o ninguno.",
+        "sqlstate": "22023"
+      },
+      "inverted": {
+        "hint": "",
+        "read": null,
+        "message": "El rango del precio público es inválido.",
+        "sqlstate": "22023"
+      },
+      "negative": {
+        "hint": "",
+        "read": null,
+        "message": "El rango del precio público es inválido.",
+        "sqlstate": "22023"
+      },
+      "badOrigin": {
+        "hint": "",
+        "read": null,
+        "message": "Origen inválido: x.",
+        "sqlstate": "22023"
+      }
+    },
+    "otherColumnsUntouched": {
+      "usa": true,
+      "china": true,
+      "office": true
     }
   },
   "partQuotesProbe": {

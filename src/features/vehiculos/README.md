@@ -24,7 +24,7 @@ vehiculos/
 │   ├── search.ts                    #   searchVehicles (para VehicleCombobox)
 │   ├── actions-copart.ts            #   scrapeVehicle (Copart+IAAI vía apibara.tech); re-exporta CopartScrapedData
 │   ├── logistics-actions.ts         #   add/update/deleteVehicleExpense (gastos reales; soft delete)
-│   └── publish-actions.ts           #   setVehiclePublishing (vehicles.is_public → vitrina del sitio público)
+│   └── publish-actions.ts           #   setVehiclePublishing (RPC set_vehicle_showcase; clave vehicles.showcase.write)
 ├── queries/                         # lecturas server-only, salvo los *.client.ts (fetch on-demand desde el browser)
 │   ├── vehicles-list.ts             #   getVehiclesListData (paginado + filtros; previews tope 3 por vehículo para la card)
 │   ├── vehicle-filter-options.ts    #   getVehicleFilterOptions (estados, puertos y distintos acotados para el panel de filtros)
@@ -443,11 +443,23 @@ WHERE v.is_public AND v.deleted_at IS NULL
   AND (SELECT show_usa FROM web_settings WHERE id = 1)
 ```
 
-- `vehicles.is_public` → ficha del vehículo, sidebar «Vitrina web»
-  (`VehicleWebShowcase` → `setVehiclePublishing`). Sólo admin/owner: la policy
-  `"vehicles: editar"` también deja escribir al asesor que creó el vehículo,
-  lo cual está bien para el resto de la ficha y **no** para mandar algo a
-  internet, así que el gate real para esta columna vive en la action.
+- `vehicles.is_public` → ficha del vehículo, pestaña «Vitrina» (`?vtab=vitrina`:
+  `VehicleWebShowcase` → `setVehiclePublishing`). **Se abre con la clave
+  `vehicles.showcase.write`, no con el rol** (owner, admin y advisor la traen
+  de la migración `20261003120000`; se quita o se da en `/configuracion/roles`).
+  La página resuelve `canPublish` con `getEffectivePermissions()` —la
+  perspectiva ya aplicada: el dueño simulando «asesor» ve lo mismo que un
+  asesor real— y con él monta la pestaña y el `PublishedBadge` de la cabecera.
+  La escritura va por la RPC `set_vehicle_showcase`, que valida la clave real y
+  escribe **sólo** `is_public`, `public_highlight`, `public_price_usd` y
+  `public_price_note`: la policy `"vehicles: editar"` (sólo el asesor que creó el
+  vehículo, o admin/owner) **no se abrió**, así que quien publica un vehículo
+  ajeno no gana editar nada más. Un vehículo en la papelera se rechaza con un
+  mensaje que dice restaurarlo. Tras escribir, `recalculateUsaVehiclePublicPrice`
+  recalcula el precio público; si el `UPDATE` directo no encuentra la fila (la RLS
+  devuelve cero filas, no un error) lo materializa por `apply_vehicle_public_price`
+  —la misma clave— en vez de dejar el precio viejo. Ni `web_settings.show_usa` ni
+  la marca de vitrina de las fases se tocan desde acá.
 - `vehicle_states.is_public_listing` → `/configuracion/flujos`, inspector de
   fase (es `features/configuracion`, no esta feature).
 
@@ -464,9 +476,8 @@ mobile), y un control de publicación ahí aparecería en medio de armar una
 cotización. Desde la grilla se lee el badge; para cambiarlo se entra a la
 ficha, que además es donde se cambia la fase.
 
-`public_highlight` y `public_price_usd` existen en `vehicles` y en la vista
-pero todavía no tienen pantalla en USA (sí en China) — ver
-`docs/precio-publico.md`.
+`public_highlight`, `public_price_usd` y `public_price_note` se editan en el mismo
+panel (override de la BASE del precio, ver `docs/precio-publico.md`).
 
 ## Papelera (`docs/papelera-vehiculos.md`)
 

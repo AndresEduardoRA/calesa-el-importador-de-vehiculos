@@ -269,6 +269,7 @@ el baseline que no esté explicado en esta tabla es una regresión.**
 | 2026-10-03 | [`20261002320000`](../../supabase/migrations/20261002320000_part_stock.sql) (B8 de `docs/repuestos-y-flujos.md`) + sondas 92–95 de `rbac-smoke.sql`                                                                                                                        |     95 | **4 RPC + 2 guardas; sin tablas ni claves nuevas; `state_transition` y `state_catalog` idénticas.** 6 líneas nuevas, 0 modificadas, 0 eliminadas; 1 línea modificada en `baseline-policies.sql`. Detalle abajo.                                                                                                                                                                                  |
 | 2026-10-03 | [`20261002330000`](../../supabase/migrations/20261002330000_part_quote_config.sql) (B9 de `docs/repuestos-y-flujos.md`) + sección F18 de `leak-guardrails-smoke.sql`                                                                                                       |     95 | **3 tablas + 1 clave + 2 guardas de trigger; 1 política modificada (`part_types: leer`); `state_transition` y `state_catalog` idénticas.** 68 líneas nuevas, 46 modificadas (contadores), 0 eliminadas; 66 líneas nuevas y 1 modificada en `baseline-policies.sql`. Detalle abajo.                                                                                                               |
 | 2026-10-03 | [`20261002350000`](../../supabase/migrations/20261002350000_part_quote_config_rounding_sizes.sql) + [`20261002360000`](../../supabase/migrations/20261002360000_part_quotes.sql) (B10, base, de `docs/repuestos-y-flujos.md`) + sección F19 de `leak-guardrails-smoke.sql` |     66 | **3 tablas + 1 clave + 2 RPC; 5 políticas de lectura modificadas (`part_quote_settings`, `part_logistics_brackets`, `part_type_box_rates`, `part_box_sizes` —nueva—, `part_types`); `state_transition` y `state_catalog` idénticas.** 66 líneas nuevas, 46 modificadas (contadores), 0 eliminadas en `baseline.csv`; 91 líneas nuevas y 4 modificadas en `baseline-policies.sql`. Detalle abajo. |
+| 2026-10-03 | [`20261003120000`](../../supabase/migrations/20261003120000_vehicle_showcase_permission.sql) (la vitrina de un vehículo, por clave) + sección F20 de `leak-guardrails-smoke.sql`                                                                                           |     95 | **2 RPC + 1 clave (owner, admin y advisor); sin tablas ni políticas nuevas; `state_transition` y `state_catalog` idénticas.** 0 líneas nuevas, 43 modificadas (contadores), 0 eliminadas en `baseline.csv`; `baseline-policies.sql` idéntico. Detalle abajo.                                                                                                                                     |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -3444,3 +3445,25 @@ Se regeneró sobre un `supabase db reset` limpio con la CLI instalada (2.109.1, 
 base. Stdout de `bash scripts/rbac-smoke.sh`: `FAIL=0 · ROLE_GATE MISMATCH=0`, 126 tablas con RLS, conteos antes/después idénticos (cero residuo),
 3658 líneas de CSV. Y `bash scripts/rbac-smoke.sh --check` inmediatamente después: `baseline.csv` y `baseline-policies.sql` idénticos, ninguna línea con
 `FAIL` ni `MISMATCH` aparte del resumen.
+
+### 2026-10-03 · `20261003120000` — la vitrina de un vehículo se publica con una clave (`vehicles.showcase.write`)
+
+**0 líneas nuevas, 43 modificadas, 0 eliminadas en `baseline.csv`** (3658 → 3658 líneas): `rls_sweep` de `public.permissions`
+(22 → 23 filas visibles, 20 líneas) y de `public.role_permissions` (40 → 43, 20 líneas) y tres líneas de `residue`. **`baseline-policies.sql`
+idéntico, y `state_transition` y `state_catalog` no cambiaron ni una línea**: la migración no crea, cambia ni borra ninguna política (la RLS de
+`vehicles`, `catalog_vehicles` y `office_vehicles` es la de antes: un asesor que no creó la ficha sigue sin poder hacer UPDATE directo), ni agrega
+tablas. No hay filas nuevas porque las dos RPC (`set_vehicle_showcase`, `apply_vehicle_public_price`) no entran al barrido de `rls_sweep`.
+
+| Línea                                                                       | Antes → después         | Por qué                                                                                             |
+| --------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------- |
+| `rls_sweep` / `residue` de `public.permissions` y `public.role_permissions` | 22 → 23 · 40 → 43 filas | La clave `vehicles.showcase.write` y su concesión a `owner`, `admin` y `advisor` (por `roles.key`). |
+| `residue,-,ALL_RLS_TABLES,rowcount_sum`                                     | 3403 → 3407             | Esa fila de `permissions` y esas tres de `role_permissions`.                                        |
+
+Lo que `rbac-smoke` **no** recorre es lo importante, y lo miden `vehicle-showcase-probe.ts` + `vehicle-showcase.sql-parity.test.ts` (un asesor
+que no creó el vehículo publica los tres orígenes y no gana ninguna otra columna; el UPDATE directo sigue en 0 filas; la lista cerrada; sin la
+clave y bloqueado, 42501; la papelera, `en_papelera`; el precio público derivado) y la sección **F20** de `pnpm verify:leaks` (seis chequeos,
+**probada contra una mutación**: una política de UPDATE abierta sobre `vehicles` da FAIL en «el UPDATE directo sigue cerrado»; revertida, 0).
+
+Se regeneró sobre un `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal), **antes** de cualquier corrida de e2e de esa
+base. Stdout de `./scripts/rbac-smoke.sh`: `FAIL=0 · ROLE_GATE MISMATCH=0`, 126 tablas con RLS, conteos antes/después idénticos (cero residuo), 3658
+líneas de CSV. Y `./scripts/rbac-smoke.sh --check` inmediatamente después: `baseline.csv` y `baseline-policies.sql` idénticos.

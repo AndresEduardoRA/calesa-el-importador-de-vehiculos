@@ -212,6 +212,18 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     why: 'Sin llamador hoy: un vehículo en la papelera devuelve el resumen vacío.',
   },
 
+  // ── Vitrina: publicar y materializar el precio público ────────────────────
+  'public.set_vehicle_showcase': {
+    kind: 'filtra',
+    tables: ['catalog_vehicles', 'office_vehicles', 'vehicles'],
+    why: 'Escribe las columnas de vitrina de las tres raíces con `deleted_at is null` y, si no encuentra fila, distingue «en la papelera» (HINT en_papelera, mensaje que dice restaurar) de «ya no existe»: un vehículo borrado no se publica aunque la ficha siga abierta en otra pestaña.',
+  },
+  'public.apply_vehicle_public_price': {
+    kind: 'filtra',
+    tables: ['catalog_vehicles', 'office_vehicles', 'vehicles'],
+    why: 'Materializa el precio público con `deleted_at is null` y rechaza con HINT en_papelera: la papelera no recalcula precios de lo que el sitio no muestra.',
+  },
+
   // ── USA: ya filtraban deleted_at desde antes de la papelera ───────────────
   'public.can_see_vehicle_directly': {
     kind: 'filtra',

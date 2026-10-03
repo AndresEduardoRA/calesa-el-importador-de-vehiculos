@@ -70,6 +70,10 @@ import {
   parsePartQuoteConfigProbe,
   partQuoteConfigProbeSql,
 } from './part-quote-config-probe'
+import {
+  parseVehicleShowcaseProbe,
+  vehicleShowcaseProbeSql,
+} from './vehicle-showcase-probe'
 import { parsePartQuotesProbe, partQuotesProbeSql } from './part-quotes-probe'
 import {
   parsePartLeadLinkProbe,
@@ -611,6 +615,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // del EXCLUDE, sólo-se-agrega y quién lee y escribe.
     partQuoteConfigProbe: parsePartQuoteConfigProbe(
       psql(partQuoteConfigProbeSql()),
+    ),
+    // La vitrina de un vehículo (`vehicles.showcase.write`): un asesor que no creó el
+    // vehículo publica los tres orígenes por la RPC y no gana nada más, la lista
+    // cerrada de columnas, la papelera, el bloqueo y el precio público derivado.
+    vehicleShowcaseProbe: parseVehicleShowcaseProbe(
+      psql(vehicleShowcaseProbeSql()),
     ),
     // B10 (docs/repuestos-y-flujos.md §9.2): las cotizaciones — la foto de la
     // configuración y que no se mueve, aceptar sin duplicar, lo que no se escribe

@@ -15,11 +15,14 @@ import type { OfficeVehicleCard } from '@/features/catalogo/types'
 export function OfficeVehicleTabs({
   vehicle,
   canManage,
+  canPublish,
   extraTabs,
   webVisibility,
 }: {
   vehicle: OfficeVehicleCard
   canManage: boolean
+  /** `vehicles.showcase.write`, resuelto en el servidor (page.tsx). */
+  canPublish: boolean
   extraTabs: DetailTabItem[]
   /** Resuelto en el servidor (page.tsx): ahí vive `web_settings.show_office`. */
   webVisibility?: WebVisibility | undefined
@@ -31,6 +34,7 @@ export function OfficeVehicleTabs({
       vehicle={vehicle}
       tabParam="vtab"
       canManage={canManage}
+      canPublish={canPublish}
       onSaved={() => router.refresh()}
       extraTabs={extraTabs}
       {...(webVisibility ? { webVisibility } : {})}
