@@ -88,7 +88,7 @@ export function TopbarApp({
 
   return (
     <>
-      <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-3 border-b border-(--color-line) bg-(--color-surface) px-4 backdrop-blur sm:px-6">
+      <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-2 border-b sm:gap-3 border-(--color-line) bg-(--color-surface) px-4 backdrop-blur sm:px-6">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <button
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-(--color-ink-soft) transition-colors hover:bg-(--color-surface-2) hover:text-foreground lg:hidden"

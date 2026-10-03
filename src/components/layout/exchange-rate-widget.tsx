@@ -103,20 +103,22 @@ export function ExchangeRateWidget({
       ? 'Uni'
       : 'Par'
 
+  // En celular los dos valores van apilados (uno sobre otro) para que el
+  // botón quepa en el topbar; desde `sm` vuelven a una fila con «·».
   const values = (
-    <>
+    <span className="flex flex-col text-xs leading-tight sm:flex-row sm:items-center sm:gap-1.5 sm:text-sm sm:leading-normal">
       <span className="tabular">
         <span className="hidden text-(--color-ink-faint) sm:inline">Of </span>
         {RATE.format(rates.official)}
       </span>
-      <span className="text-(--color-ink-faint)">·</span>
+      <span className="hidden text-(--color-ink-faint) sm:inline">·</span>
       <span className="tabular">
         <span className="hidden text-(--color-ink-faint) sm:inline">
           {blueAbbrev}{' '}
         </span>
         {RATE.format(rates.blue)}
       </span>
-    </>
+    </span>
   )
 
   const shared = 'flex items-center gap-1.5 text-sm font-medium'
@@ -137,7 +139,7 @@ export function ExchangeRateWidget({
           type="button"
           onClick={() => setOpen(true)}
           title={canEdit ? 'Editar tipo de cambio' : 'Compartir tipo de cambio'}
-          className={`${shared} btn btn-secondary rounded-lg px-2 py-1 transition-colors hover:bg-(--color-surface-2)`}
+          className={`${shared} btn btn-secondary min-h-11 rounded-lg px-2 py-1 transition-colors hover:bg-(--color-surface-2) sm:min-h-0`}
         >
           {values}
         </button>
