@@ -1,0 +1,49 @@
+# Config de la base de ENSAYO del despliegue (docs/despliegue-repuestos.md §2A).
+#
+# No es la del proyecto (`supabase/config.toml`, project_id "ip", puertos 543xx)
+# ni la de coramo: nombre y puertos propios (+1000 sobre los de `ip`), así que
+# los tres stacks conviven en la misma máquina sin pisarse. Los contenedores se
+# llaman `supabase_*_ip-ensayo`; la base es `supabase_db_ip-ensayo`.
+#
+# Se usa como `supabase/config.toml` de un directorio de trabajo FUERA del
+# repositorio, sin migraciones ni semillas: la base arranca vacía y se llena con
+# el volcado de producción.
+project_id = "ip-ensayo"
+
+[api]
+port = 55341
+# Sin `web`: ese esquema todavía no existe en la base vacía (lo crea el volcado) y
+# PostgREST no arranca si falta alguno de la lista. El ensayo no usa la API.
+schemas = ["public", "graphql_public"]
+
+[db]
+port = 55342
+shadow_port = 55340
+# Tiene que ser la versión mayor de Postgres de producción
+# (`select version()` en el SQL Editor de producción).
+major_version = 17
+
+[db.pooler]
+enabled = false
+port = 55349
+
+[db.seed]
+enabled = false
+
+[studio]
+enabled = false
+port = 55343
+
+[local_smtp]
+enabled = false
+port = 55344
+smtp_port = 55345
+pop3_port = 55346
+
+[analytics]
+enabled = false
+port = 55347
+
+[edge_runtime]
+enabled = false
+inspector_port = 8193

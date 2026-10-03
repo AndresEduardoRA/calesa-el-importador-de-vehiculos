@@ -51,3 +51,7 @@ test-results/
 e2e/.auth/
 # capturas antes/después de A8 (XCell) — pesan, no se commitean
 e2e/.screenshots/
+
+# ensayo de despliegue (docs/despliegue-repuestos.md §2A): volcados de producción, con datos de clientes
+/ensayo-ip/
+/volcado/

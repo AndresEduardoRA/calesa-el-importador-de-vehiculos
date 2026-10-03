@@ -15,6 +15,7 @@
 
 1. [Antes de tocar nada](#1-antes-de-tocar-nada) — traer lo último y ver el diff real.
 2. [Consultas de sólo lectura en producción](#2-consultas-de-sólo-lectura-en-producción) — en orden, con su resultado esperado.
+   - [2A. Ensayo con datos reales](#2a-ensayo-con-datos-reales-en-tu-máquina-antes-de-tocar-producción) — un volcado de producción, restaurado en una base local aparte, con las 40 migraciones encima.
 3. [Las ventanas que rompen](#3-las-ventanas-que-rompen-y-el-orden) — qué falla, cuánto dura y el orden que sale de ahí.
 4. [Aplicar](#4-aplicar)
 5. [Después: lo que se carga desde la pantalla](#5-después-lo-que-se-carga-desde-la-pantalla)
@@ -282,6 +283,220 @@ repuestos entre una tanda y otra.
 
 ---
 
+## 2A. Ensayo con datos reales (en tu máquina, antes de tocar producción)
+
+**Para qué.** Las secciones 3 y 4 se escribieron contra el esquema que _debería_ tener producción. Este ensayo lo prueba contra **sus datos de
+verdad**: se baja un volcado, se restaura en una base local aparte, se aplican encima las 40 migraciones y un script de sólo lectura
+([`scripts/ensayo-despliegue.sql`](../scripts/ensayo-despliegue.sql)) comprueba que quedó bien. Lo que falle acá habría fallado en producción, y acá
+se repite las veces que haga falta. Son unos 20–30 minutos. **No toca ni producción ni la base del proyecto ni la de `coramo`.**
+
+**Qué necesitás**
+
+- Docker andando y la CLI instalada (`supabase --version`; nunca `pnpm dlx supabase`), con el proyecto vinculado (1.3).
+- La contraseña de la base de producción (panel › Settings › Database); la CLI la pide al volcar, o la toma de `SUPABASE_DB_PASSWORD`.
+- La versión mayor de Postgres de producción (`select version();` en el SQL Editor). La config del ensayo asume **17**; si es otra, cambiá `major_version`
+  en [`scripts/ensayo-despliegue/config.toml`](../scripts/ensayo-despliegue/config.toml) antes de copiarla (2A.2).
+- Unos 2 GB libres, y estar parado, en la raíz del repositorio, en el **commit exacto que vas a desplegar** (el paso 2A.4 copia sus migraciones).
+
+**Aislamiento.** La base de ensayo es un stack de Supabase con **nombre y puertos propios**: proyecto `ip-ensayo`, contenedor
+`supabase_db_ip-ensayo`, base en el puerto **55342** (API 55341). El de `ip` usa 543xx y el de `coramo` otros; no se pisan. Todo lo del ensayo vive en
+una carpeta **fuera del repositorio**:
+
+```bash
+export ENSAYO=$HOME/ensayo-ip
+mkdir -p $ENSAYO/volcado $ENSAYO/trabajo/supabase
+```
+
+> **Los comandos de `psql` y de `db push` de abajo van siempre con `--workdir "$ENSAYO/trabajo"` y/o `docker exec supabase_db_ip-ensayo`.** Un
+> `supabase db push` suelto, en la raíz del repositorio, con el proyecto vinculado, apunta a **producción**. Nunca lo escribas sin `--workdir` y `--db-url`.
+
+### 2A.1 Bajar el volcado de producción
+
+Desde la raíz del repositorio, con el proyecto vinculado. Son seis comandos: la CLI no vuelca en una pasada todo lo que hace falta.
+
+```bash
+supabase db dump --linked -f $ENSAYO/volcado/esquema.sql                                   # public y web
+supabase db dump --linked -s storage -f $ENSAYO/volcado/storage.sql                        # (sólo para sacar las políticas, abajo)
+awk '/^CREATE POLICY/{p=1} p{print} p&&/;$/{p=0}' $ENSAYO/volcado/storage.sql > $ENSAYO/volcado/politicas-storage.sql
+supabase db dump --linked --data-only --use-copy -f $ENSAYO/volcado/datos.sql             # filas de public, auth y storage
+supabase db dump --linked -s supabase_migrations -f $ENSAYO/volcado/historial-esquema.sql  # el historial de migraciones
+supabase db dump --linked --data-only --use-copy -s supabase_migrations -f $ENSAYO/volcado/historial-datos.sql
+```
+
+Por qué así, y no con un solo `db dump`:
+
+- **El volcado de esquema no trae las políticas de `storage.objects`** (viven en el esquema `storage`, que la CLI deja afuera). Sin ellas la migración
+  `20261002290000` (que hace `ALTER POLICY` sobre tres de ellas) falla con `policy "vehicle_files_insert_logistics" … does not exist`: se probó. El `awk` saca
+  sólo las sentencias `CREATE POLICY` del volcado de `storage`; restaurar ese volcado entero choca con lo que el stack ya trae (`type "buckettype" already exists`).
+- **El historial de migraciones** (`supabase_migrations`) tampoco viaja en el volcado normal; sin él, `db push` creería que no hay nada aplicado.
+- Los avisos `pg_dump: warning: there are circular foreign-key constraints …` del volcado de datos son esperables y inocuos: el archivo abre con
+  `SET session_replication_role = replica` y la restauración no dispara FK ni triggers.
+
+Comprobá:
+
+```bash
+ls -la $ENSAYO/volcado                                          # seis archivos, ninguno vacío
+grep -c '^CREATE POLICY' $ENSAYO/volcado/politicas-storage.sql  # más de 0
+grep -c 'vehicle_files_insert_logistics' $ENSAYO/volcado/politicas-storage.sql   # 1
+```
+
+### 2A.2 Levantar la base de ensayo (vacía)
+
+```bash
+cp scripts/ensayo-despliegue/config.toml $ENSAYO/trabajo/supabase/config.toml
+supabase start --workdir $ENSAYO/trabajo
+docker ps --format '{{.Names}} {{.Ports}}' | grep ip-ensayo     # supabase_db_ip-ensayo … 0.0.0.0:55342->5432/tcp
+```
+
+La carpeta de trabajo **no tiene migraciones ni semilla**: la base arranca vacía (con los esquemas `auth`, `storage`, `realtime`… que pone la plataforma) y se llena con
+el volcado.
+
+### 2A.3 Restaurar
+
+```bash
+SQL_POSTGRES="docker exec -i supabase_db_ip-ensayo psql -U postgres -d postgres -v ON_ERROR_STOP=1 -1 -q"
+SQL_ADMIN="docker exec -i supabase_db_ip-ensayo psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -1 -q"
+
+for f in historial-esquema esquema politicas-storage; do $SQL_POSTGRES < $ENSAYO/volcado/$f.sql || break; echo "restaurado: $f"; done
+for f in datos historial-datos; do $SQL_ADMIN < $ENSAYO/volcado/$f.sql || break; echo "restaurado: $f"; done
+```
+
+Cada archivo va en **una transacción** (`-1`) y se corta en el primer error (`ON_ERROR_STOP`). Los cinco tienen que decir «restaurado». **Con qué rol, importa**
+(las dos cosas se midieron):
+
+- **El esquema, como `postgres`**: las funciones nacen con el dueño y los privilegios por defecto que tienen en producción. Restaurado como `supabase_admin`,
+  heredan los del _otro_ rol (que le da `EXECUTE` a `anon` a todo) y la comprobación de `anon` del script da un FALLA que en producción no existe.
+- **Los datos, como `supabase_admin`**: `postgres` no puede escribir las tablas internas de `storage` (`permission denied for table buckets_vectors`).
+
+Si algo falla y hay que repetir: `supabase stop --no-backup --workdir $ENSAYO/trabajo`, `supabase start --workdir $ENSAYO/trabajo` y otra vez 2A.3 (el
+`--no-backup` borra los volúmenes: vuelve vacía). Si dice `extension "…" does not exist`, creala (`create extension if not exists <x> with schema extensions;`
+como `supabase_admin`) y repetí; no se encontró en la prueba local, así que esta línea es una previsión, no algo medido.
+
+Contá las filas **antes** de aplicar nada:
+
+```bash
+docker exec -i supabase_db_ip-ensayo psql -U postgres -At -F'|' < scripts/ensayo-despliegue/conteos.sql > $ENSAYO/conteos-antes.txt
+wc -l $ENSAYO/conteos-antes.txt          # una línea por tabla de public
+```
+
+Para saber que la restauración fue fiel, comparalas con las de producción (la misma consulta en el SQL Editor, en una sola pasada, o al menos `vehicles`, `quotes` y
+`shipments`): tienen que coincidir salvo lo que se haya escrito entre el volcado y ahora.
+
+### 2A.4 Aplicar las 40 migraciones encima
+
+Se copian las migraciones del repositorio **a la carpeta de trabajo** (recién ahora: con ellas ahí, un `supabase start` o un `db reset` las aplicaría antes del
+volcado) y se empuja a la base de ensayo, indicando carpeta y base:
+
+```bash
+mkdir -p $ENSAYO/trabajo/supabase/migrations
+cp supabase/migrations/*.sql $ENSAYO/trabajo/supabase/migrations/
+URL='postgresql://postgres:postgres@127.0.0.1:55342/postgres'
+
+supabase db push --workdir $ENSAYO/trabajo --db-url "$URL" --dry-run     # lista las pendientes
+supabase db push --workdir $ENSAYO/trabajo --db-url "$URL"
+```
+
+- El `--dry-run` tiene que listar **exactamente las 40** (`20261001100000` … `20261003110000`), en orden, y ninguna más. Es la comprobación de 4.2, hecha contra un
+  historial que viene de producción.
+- El `--workdir` del ensayo es lo que hace que la CLI trate la base como local (su `config.toml` declara el puerto 55342). Desde la raíz del repositorio y sólo con
+  `--db-url`, la CLI intenta TLS y falla (`server refused TLS connection`).
+- Tiene que terminar en `Finished supabase db push.` Si una migración falla, el error dice cuál; cada una se aplica entera o no se aplica (3.4), así que se corrige y
+  se repite desde 2A.3. **Ése es el hallazgo del ensayo: anotalo y no despliegues hasta resolverlo.**
+
+### 2A.5 Comprobar con `scripts/ensayo-despliegue.sql`
+
+```bash
+docker exec -i supabase_db_ip-ensayo psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/ensayo-despliegue.sql
+echo "salida: $?"         # 0 = ningún FALLA
+```
+
+Es de **sólo lectura** (corre en `begin read only … rollback`). Imprime una línea por comprobación, `ENSAYO|OK|…`, `ENSAYO|AVISO|…` o `ENSAYO|FALLA|…`, y al final el resumen.
+**Esperado: `0 FALLA`** y el código de salida 0. Con un FALLA, el script termina con error (código 3).
+
+| Clave       | Qué comprueba                                                                                                                                                                                                   | Si da FALLA                                                                                                                                                    |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E01         | Las 40 migraciones registradas, la última es `20261003110000` y no hay ninguna posterior                                                                                                                        | Se aplicó otra cosa, o faltó una: repetí 2A.4                                                                                                                  |
+| E02         | El guardián de roles está en `O` (habilitado) y **ningún** trigger de `public` está deshabilitado                                                                                                               | Parar: es la comprobación de 4.3, pero para todos los triggers                                                                                                 |
+| E03–E07     | Las consultas que piden las cabeceras (A5a, A5b, B6, B7, B8), en su versión «después»                                                                                                                           | Parar y mirar qué filas son                                                                                                                                    |
+| E08         | `vehicle_transport` tiene una fila por vehículo con embarque activo, con la naviera, los puertos y la reserva de ese embarque; y los roles de `logistics.shipment.write` recibieron `logistics.transport.write` | El backfill no cuadra con la medición 2.2: parar                                                                                                               |
+| E09 (AVISO) | Cuántos pares (transición × rol) cambian de visibilidad                                                                                                                                                         | Es informativo: tiene que dar **el mismo número** que la consulta 2.5 corrida en producción                                                                    |
+| E10         | `anon` no ejecuta ninguna `SECURITY DEFINER` de `public` fuera de `get_registration_open`, y no alcanza ninguna tabla o vista de `public` sin freno (sin RLS, vista sin `security_invoker`, política abierta)   | Cruzalo con la auditoría 2.1: si el objeto ya salía ahí con urgencia 0–2, es lo que `20261002170000` debía cerrar y **no cerró** en tus datos: no se despliega |
+| E11 (AVISO) | Tablas de `public` sin RLS                                                                                                                                                                                      | Informativo                                                                                                                                                    |
+
+Luego, que **ninguna tabla que ya existía** cambió de número de filas, salvo lo que la tanda toca a propósito:
+
+```bash
+docker exec -i supabase_db_ip-ensayo psql -U postgres -At -F'|' < scripts/ensayo-despliegue/conteos.sql > $ENSAYO/conteos-despues.txt
+
+# tablas que existían y cambiaron
+awk -F'|' 'NR==FNR{a[$1]=$2;next} ($1 in a)&&a[$1]!=$2{print $1": "a[$1]" -> "$2}' $ENSAYO/conteos-antes.txt $ENSAYO/conteos-despues.txt
+# tablas nuevas con filas
+awk -F'|' 'NR==FNR{a[$1]=1;next} !($1 in a)&&$2>0{print "nueva: "$1"="$2}' $ENSAYO/conteos-antes.txt $ENSAYO/conteos-despues.txt
+```
+
+**Esperado:** de las que existían sólo cambian `permissions` (suma las **11** claves nuevas) y `role_permissions` (se concede cada clave nueva a los roles que
+corresponden); y la única tabla nueva con filas es `vehicle_transport`, con tantas como la medición 2.2 #1. Cualquier otra tabla que cambie de número: parar.
+
+### 2A.6 Al terminar: el volcado se borra
+
+El volcado y la base de ensayo tienen **datos de clientes** (nombres, teléfonos, documentos, y los hashes de contraseña de `auth.users`). No se commitean (`/ensayo-ip/` y
+`/volcado/` están en `.gitignore`, por si la carpeta cae dentro del repositorio), no se suben a ningún chat, Drive ni correo, y se borran en cuanto el ensayo cerró:
+
+```bash
+supabase stop --no-backup --workdir $ENSAYO/trabajo     # baja los contenedores y borra sus volúmenes
+rm -rf "${ENSAYO:?}"                                     # borra el volcado y los conteos
+docker volume ls | grep ip-ensayo                        # no tiene que devolver nada
+ls $HOME/ensayo-ip 2>&1                                  # «No existe el archivo o directorio»
+```
+
+Si vas a repetirlo otro día, volcá de nuevo: un volcado viejo ya no es producción.
+
+### 2A.7 Lo que el ensayo no cubre
+
+No prueba carga ni concurrencia (nadie escribe mientras se aplica), ni la aplicación nueva (sólo la base), ni los **archivos** de Storage (se restauran las filas de
+`storage.objects`, no los objetos), ni nada que viva fuera de `public`, `web`, `auth` y `storage` (extensiones, `pg_cron`, la configuración de Auth, las edge functions).
+
+### 2A.8 Constancia de la prueba local (2026-10-03)
+
+Se corrió de punta a punta con una **«producción» local**: el esquema de `origin/main` (70 migraciones) más la semilla de ese commit, en un stack aparte
+(`ip-ensayo`, 553xx), de donde se bajó el volcado con los comandos de 2A.1 cambiando `--linked` por `--db-url`. Los comandos exactos:
+
+```bash
+# «producción» local (stack aparte, puertos 553xx); el directorio es un temporal fuera del repositorio
+git archive origin/main supabase/migrations supabase/seed supabase/config.toml | tar -x -C "$TMP/ensayo"
+#   (a su config.toml: project_id = "ip-ensayo", y +1000 a cada puerto)
+supabase start --workdir "$TMP/ensayo" -x analytics,edge-runtime,imgproxy,inbucket,studio,vector      # 70 migraciones + semilla
+
+# volcado: los seis comandos de 2A.1 con  --db-url postgresql://postgres:postgres@127.0.0.1:55342/postgres  en lugar de  --linked
+# se baja esa «producción» y se levanta la base de ensayo en los mismos puertos (de a una)
+supabase stop --no-backup --workdir "$TMP/ensayo"
+export ENSAYO="$TMP/ensayo-ip"; mkdir -p $ENSAYO/trabajo/supabase
+cp scripts/ensayo-despliegue/config.toml $ENSAYO/trabajo/supabase/config.toml
+supabase start --workdir $ENSAYO/trabajo
+# 2A.3 (restaurar), 2A.4 (aplicar) y 2A.5 (comprobar), tal cual
+```
+
+Resultado:
+
+| Paso                                                | Resultado                                                                                                                                                                                                                                                                                                                                                                                |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Volcado                                             | `esquema.sql` 1,0 MB, `datos.sql` 1,3 MB, `historial-datos.sql` 1,7 MB, 42 políticas de `storage.objects`; 2 s cada comando                                                                                                                                                                                                                                                              |
+| Restauración                                        | Los cinco archivos sin error. Conteos de las **91** tablas de `public` idénticos a los de la «producción»                                                                                                                                                                                                                                                                                |
+| `db push --dry-run`                                 | 40 migraciones, de `20261001100000` a `20261003110000`                                                                                                                                                                                                                                                                                                                                   |
+| `db push`                                           | 40 aplicadas, `Finished supabase db push.`, 1,8 s (volumen de la semilla: 70 vehículos; en producción habrá más). Historial: 110 versiones, la última `20261003110000`                                                                                                                                                                                                                   |
+| `scripts/ensayo-despliegue.sql`                     | **16 OK · 1 AVISO · 0 FALLA**, salida 0. E08: 27 filas = 27 vehículos con embarque activo. E09: 14 pares (igual que la consulta 2.5 contra el seed)                                                                                                                                                                                                                                      |
+| Conteos antes / después                             | Sólo cambian `permissions` (11 → 22) y `role_permissions` (20 → 40); 25 tablas nuevas, y la única con filas es `vehicle_transport` (27)                                                                                                                                                                                                                                                  |
+| El script detecta lo que debe (pruebas en negativo) | Con el guardián deshabilitado: 2 FALLA en E02. Con `EXECUTE` de `anon` sobre `assert_authenticated()`: FALLA en E10. Con una tabla sin RLS y `SELECT` para `anon`: FALLA en E10. Con una fila menos en `vehicle_transport`: FALLA en E08. Una escritura dentro de `begin read only`: `cannot execute CREATE TABLE in a read-only transaction`. Cada una se revirtió en la base de ensayo |
+
+Cuatro cosas que la prueba encontró y que cambiaron el procedimiento (están ya incorporadas arriba): (1) las políticas de `storage.objects` no vienen en el volcado
+de esquema y `20261002290000` falla sin ellas; (2) restaurar el esquema como `supabase_admin` produce un FALLA falso de `anon` en E10; (3) los datos sólo se
+restauran como `supabase_admin`; (4) `db push` desde la raíz del repositorio pide TLS y hay que usar el `--workdir` del ensayo.
+
+Esto se hizo con una «producción» local, no con la de verdad: el primer ensayo real con el volcado de producción puede encontrar lo que ésta no tenía (extensiones, datos
+raros, un privilegio de `anon` heredado). Para eso es.
+
+---
+
 ## 3. Las ventanas que rompen, y el orden
 
 **La pregunta.** Las migraciones se aplican a mano en producción y la aplicación nueva se despliega aparte. Entre una cosa y la otra hay
@@ -452,7 +667,7 @@ desde `20261002320000`, con un trigger que da un mensaje legible). Comprobado co
 
 ### Lo que no se comprobó
 
-- **Producción.** Ni el volumen de `shipment_vehicles`, `vehicles`, `profiles` o `contact_companies`, ni los roles adicionales, ni los `pg_default_acl`, ni la versión de PostgreSQL
+- **Producción.** El ensayo 2A prueba las migraciones contra un volcado de sus datos, pero no la carga ni lo que vive fuera de `public`, `web`, `auth` y `storage` (2A.7). Ni el volumen de `shipment_vehicles`, `vehicles`, `profiles` o `contact_companies`, ni los roles adicionales, ni los `pg_default_acl`, ni la versión de PostgreSQL
   (se asume ≥ 11: un `ADD COLUMN` con `DEFAULT` constante no reescribe la tabla). Lo que se dice del esquema vigente es la suma de las migraciones de `origin/main`; si producción tiene
   algo aplicado a mano fuera del repositorio, no se vio. Las consultas de la sección 2 y el paso 1.3 son la forma de verlo.
 - **Que el código desplegado sea `origin/main`** (paso 1.3), y que `origin/main` local sea el de GitHub (paso 1.1: el `fetch` no se pudo hacer).
@@ -472,6 +687,7 @@ Con el orden de la sección 3 (migraciones primero, la aplicación enseguida) y 
 
 **4.1 Antes de apretar nada**
 
+- El ensayo de 2A corrido de punta a punta con un volcado **reciente** de producción: `0 FALLA` en `scripts/ensayo-despliegue.sql`, las 40 aplicadas, y el volcado ya borrado.
 - `pnpm build`, `pnpm typecheck` y `pnpm test` en verde sobre el commit exacto que vas a desplegar (los tres tienen que dar 0 errores).
   La suite e2e es contra la base local y **no** se corre contra producción.
 - Avisá al equipo que durante unos minutos no se editen **embarques** (las rutas ocultas `/logistica/embarques`): lo que se edite entre
