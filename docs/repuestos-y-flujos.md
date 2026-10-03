@@ -796,7 +796,12 @@ default false`, con índice único parcial (a lo sumo una fase marcada). Se
 - **La fecha**: la primera entrada del historial (`vehicle_state_history`) a
   **esa fase exacta**. No se usa «esa o cualquier posterior por `sort_order`»
   porque reordenar fases movería fechas pasadas. Si el vehículo ya está más
-  adelante sin haber pasado por ella, se muestra «pasó, sin fecha registrada».
+  adelante, en una fase que no es final, sin haber pasado por ella, se muestra
+  «pasó, sin fecha registrada». **Si terminó en una fase final** (Subasta
+  perdida, Cancelado) **sin haber pasado por ella, no llegó**: «no llegó
+  (terminó en X)», y no cumple `project.vehicle_arrived`. Corrección posterior a
+  B5; el esquema no distingue una final que es entrega (Entregado) de una que
+  no, y el caso se resuelve del lado seguro (ver `docs/DECISIONES.md`).
 - **La estimada**: `vehicle_transport.eta`.
 - **Cómo se lee**: `part_projects_vehicle_status(p_project_ids uuid[])`,
   `SECURITY INVOKER`, acotada a los ids de la página. Lee `vehicles` (abierta a
@@ -808,8 +813,8 @@ default false`, con índice único parcial (a lo sumo una fase marcada). Se
   `trash-readers.ts`.
 - **Vehículo externo**: la fecha es `part_projects.vehicle_arrived_on`, manual.
 - **Como requisito**: `project.vehicle_arrived` usa la misma regla (vinculado:
-  historial; vehículo ilegible o externo: la fecha manual; sin nada: no se
-  cumple).
+  historial o «pasó, sin fecha»; terminó sin llegar: no se cumple; vehículo
+  ilegible o externo: la fecha manual; sin nada: no se cumple).
 - Avisar al equipo de repuestos cuando el vehículo llega (extender
   `notify_vehicle_state_change`) queda fuera de alcance (§13).
 

@@ -7891,7 +7891,8 @@ orden). **El orden sólo decide el «pasó»**: un vehículo sin entrada a la fa
 adelante se muestra «pasó, sin fecha registrada». Esa es la única lectura posible de «más
 adelante», y tiene un costo que se deja escrito: una fase final que no es una entrega (Subasta
 perdida, Cancelado) tiene `sort_order` mayor que la de llegada, así que un vehículo que terminó ahí
-sin pasar por la fase marcada también se lee «pasó». Es la regla del diseño; no se inventa una
+sin pasar por la fase marcada también se lee «pasó». **(Esto resultó ser un bug, no un costo
+asumible: ver «B5, corrección» más abajo.)** Es la regla del diseño; no se inventa una
 fecha, que es lo que importa. La sonda deja constancia de que mover la fase marcada al final
 vuelve «pendiente» a un vehículo que antes «pasó» —lo único que depende del orden—.
 
@@ -7986,3 +7987,59 @@ base viva); `pnpm test` 2836 tests en verde; `typecheck`, `lint` y `build` en 0 
 warnings; y la suite e2e completa —61 tests— **dos veces seguidas** sobre el código final (4,9 y
 5,0 min), cada una con su propio servidor en el 3210, sin dejar ninguna fase marcada ni fixture
 en la base.
+
+## 2026-10-02 — B5, corrección: un vehículo que terminó sin pasar por la fase de llegada no llegó (`status = 'ended'`)
+
+**El bug.** `part_projects_vehicle_status` (B5) leía «pasó, sin fecha registrada» cuando el
+vehículo estaba en una fase con `sort_order` mayor que la marcada como llegada y no tenía entrada
+del historial a ella. «Más adelante por `sort_order`» incluye a las finales que no son una entrega:
+**Subasta perdida (35) y Cancelado (999)**. Y el evaluador de `project.vehicle_arrived` cumple con
+`arrived` **o** `passed`. Resultado: los repuestos de un vehículo cancelado, que nunca llegó,
+avanzaban de fase. La entrada de B5 había dejado esto escrito como «costo asumido» de la regla del
+diseño; fue un error de juicio: el costo no era de lectura (una etiqueta equivocada) sino de
+**comportamiento** (un requisito que se da por cumplido sin estarlo). Lo señaló el dueño al revisar
+B5, no una red.
+
+**La corrección** (`20261002280000`): un status más, `ended`, que se decide **por `is_final` y antes
+del orden**:
+
+| Situación                                                   | status                 |
+| ----------------------------------------------------------- | ---------------------- |
+| hay entrada del historial a la fase marcada                 | `arrived` (con fecha)  |
+| está en la fase marcada, sin historial                      | `passed`               |
+| está en una fase **final** y nunca pisó la marcada          | **`ended`** (no llegó) |
+| está más adelante por `sort_order` en una fase **no** final | `passed`               |
+| si no                                                       | `pending`              |
+
+- **No cumple el requisito.** El evaluador no cambió: su lista es `arrived`/`passed`, y `ended` no
+  está en ella. Un test fija que el cuerpo del evaluador no nombra `'ended'`.
+- **Si llegó y después terminó en la final, llegó.** Un vehículo con entrada a la fase marcada y
+  hoy en Cancelado es `arrived` con su fecha: la fecha manda sobre el estado actual.
+- **No depende del orden.** Una final que queda _antes_ de la marcada por `sort_order` tampoco es
+  «pendiente» (decía «Aún no llegó» de un vehículo en Subasta perdida): terminó. La sonda mueve la
+  fase marcada al final del orden y las dos finales siguen `ended`.
+- **Se dice, con el nombre de la fase**: `No llegó (terminó en Cancelado)` en la fila separadora
+  de `/repuestos` (rojo) y en la tarjeta del proyecto (`badge-rust`, con una explicación y sin
+  formulario de fecha). Para eso la función gana una columna de salida, `ended_in`; `CREATE OR
+REPLACE` no puede cambiar las columnas de un `RETURNS TABLE`, así que es `DROP` + `CREATE`, con
+  su `REVOKE … FROM anon` estático y los `GRANT` de antes en el mismo archivo. Nada dependía de la
+  función en `pg_depend` (el evaluador es `LANGUAGE sql` con cuerpo de texto).
+
+**Lo que sigue siendo un costo, y esta vez es de otro tipo.** `vehicle_states` no tiene una marca
+que distinga una final que es entrega (**Entregado**, 130) de una que no. Un vehículo **entregado**
+que llegó allí saltándose la fase de llegada (una transición lo permite, o se cargó directo en
+Entregado) también se lee `ended`. Falla hacia el lado **seguro** —no deja avanzar repuestos— y se
+ve, con el nombre de la fase, en la hoja y en la tarjeta; pero es un falso «no llegó» sobre un
+vehículo que sí llegó. Si se da en la práctica, la salida es una marca en `vehicle_states` («esta
+final no es una entrega»), no volver al orden. No se agregó ahora: es una pantalla y una columna
+que nadie pidió, y el caso exige una transición que se salta la fase de llegada.
+
+**Pruebas.** La sonda de B5 gana dos fases finales (una después de la marcada, una antes) y tres
+vehículos: terminó sin llegar (después), llegó y después terminó, terminó sin llegar (antes). **Medido** corriendo la
+sonda nueva contra el cuerpo viejo de la función (en una transacción que se deshace): el que
+terminó en la final _posterior_ era `passed` y **su ítem avanzaba** (el bug); el de la final
+_anterior_ era `pending` («Aún no llegó»: bloqueaba, pero decía otra cosa); el que llegó y
+después terminó era `arrived` y avanzaba (correcto). Con la función nueva los dos «terminó sin
+llegar» son `ended` y su ítem da `Faltan datos obligatorios … Llegó el vehículo`; el tercero sigue
+`arrived`. El espejo TS
+(`describeArrival`) y la tarjeta tienen su caso.

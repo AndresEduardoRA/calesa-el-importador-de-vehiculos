@@ -126,7 +126,9 @@ export function PedidoGroupHeader({
                 className={
                   arrival.tone === 'done'
                     ? 'font-medium text-(--color-pine-ink)'
-                    : undefined
+                    : arrival.tone === 'ended'
+                      ? 'font-medium text-(--color-rust-ink)'
+                      : undefined
                 }
               >
                 {arrival.label}

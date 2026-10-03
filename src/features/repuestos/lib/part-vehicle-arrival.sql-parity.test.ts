@@ -141,6 +141,7 @@ describe('la fecha de llegada (§8)', () => {
       arrivedOn: '2026-03-09',
       eta: null,
       phase: 'Sonda B5 B',
+      endedIn: null,
     })
   })
 
@@ -148,6 +149,43 @@ describe('la fecha de llegada (§8)', () => {
     expect(s['Sonda B5 pasó']).toMatchObject({
       status: 'passed',
       arrivedOn: null,
+    })
+  })
+
+  it('terminó en una fase FINAL sin pasar por la de llegada: «ended», no «pasó» — esté la final después o antes en el orden', () => {
+    // «Sonda B5 E» (Subasta perdida / Cancelado) tiene sort_order MAYOR que la
+    // marcada: antes de la corrección se leía «pasó» sólo por eso.
+    expect(s['Sonda B5 terminó sin llegar']).toEqual({
+      status: 'ended',
+      basis: 'history',
+      arrivedOn: null,
+      eta: null,
+      phase: 'Sonda B5 B',
+      endedIn: 'Sonda B5 E',
+    })
+    // «Sonda B5 F» queda ANTES de la marcada: tampoco es «pendiente», terminó.
+    expect(s['Sonda B5 final anterior']).toMatchObject({
+      status: 'ended',
+      endedIn: 'Sonda B5 F',
+    })
+  })
+
+  it('si pasó por la fase de llegada y DESPUÉS terminó en una final, llegó: la fecha manda', () => {
+    expect(s['Sonda B5 llegó y terminó']).toEqual({
+      status: 'arrived',
+      basis: 'history',
+      arrivedOn: '2026-03-09',
+      eta: null,
+      phase: 'Sonda B5 B',
+      endedIn: null,
+    })
+  })
+
+  it('«pasó, sin fecha» sigue siendo para quien está más adelante en una fase que NO es final', () => {
+    // «Sonda B5 pasó» está en D (no final, sort_order mayor) sin entrada a B.
+    expect(s['Sonda B5 pasó']).toMatchObject({
+      status: 'passed',
+      endedIn: null,
     })
   })
 
@@ -201,6 +239,13 @@ describe('la fecha de llegada (§8)', () => {
     // Con la fase marcada al final del orden, el vehículo de «pasó» ya no está
     // más adelante que ella. La fecha, en cambio, nunca sale del orden.
     expect(probe.reorder.passedAfterMovedToEnd).toBe('pending')
+  })
+
+  it('«terminó sin llegar» NO depende del orden: la final de después y la de antes siguen «ended»', () => {
+    expect(probe.reorder.endedAfterMovedToEnd).toEqual({
+      after: 'ended',
+      before: 'ended',
+    })
   })
 
   it('mover un vehículo a la fase marcada (change_vehicle_state) le da la fecha de hoy en Bolivia', () => {
@@ -265,6 +310,15 @@ describe('el requisito project.vehicle_arrived (change_part_item_state)', () => 
     expect(r['Sonda B5 externo con fecha']).toEqual(OK)
   })
 
+  it('un vehículo que terminó en una fase final sin llegar NO cumple el requisito (antes avanzaban sus repuestos)', () => {
+    expect(r['Sonda B5 terminó sin llegar']).toEqual(BLOCKED)
+    expect(r['Sonda B5 final anterior']).toEqual(BLOCKED)
+  })
+
+  it('…pero uno que llegó y después terminó en esa final sí lo cumple', () => {
+    expect(r['Sonda B5 llegó y terminó']).toEqual(OK)
+  })
+
   it('al llegar el vehículo, el mismo ítem que estaba bloqueado se mueve', () => {
     expect(probe.requirement.afterMove).toEqual(OK)
   })
@@ -284,6 +338,8 @@ describe('el requisito project.vehicle_arrived (change_part_item_state)', () => 
     expect(src).toContain("WHEN 'project.vehicle_arrived'")
     expect(src).toContain('part_projects_vehicle_status')
     expect(src).toMatch(/s\.status IN \('arrived', 'passed'\)/)
+    // 'ended' no está en la lista de lo que cumple.
+    expect(src).not.toMatch(/'ended'/)
   })
 })
 
@@ -336,6 +392,15 @@ describe('la función de la regla', () => {
     })
   })
 
+  it('«ended» se decide por is_final y ANTES del orden; el orden sólo decide el «pasó» de las no finales', () => {
+    const { src } = sqlFunction('part_projects_vehicle_status')
+    const ended = src.indexOf("THEN 'ended'")
+    const later = src.indexOf('cs.sort_order > m.sort_order')
+    expect(ended).toBeGreaterThan(-1)
+    expect(src).toMatch(/COALESCE\(cs\.is_final, false\) THEN 'ended'/)
+    expect(later).toBeGreaterThan(ended)
+  })
+
   it('el filtro de la papelera está ESCRITO en el cuerpo (no se delega en la RLS), y la fecha sale de la fase exacta', () => {
     const { src } = sqlFunction('part_projects_vehicle_status')
     expect(src).toMatch(/v\.deleted_at IS NULL/)
@@ -372,11 +437,17 @@ describe('el espejo TS dice lo mismo que la base', () => {
           arrived_on: row.arrivedOn,
           eta: row.eta,
           phase_name: row.phase,
+          ended_in: row.endedIn,
         }),
       )
     }
     expect(labelOf('Sonda B5 H').label).toBe('Llegó 09/03/2026')
     expect(labelOf('Sonda B5 pasó').label).toBe('Pasó, sin fecha registrada')
+    expect(labelOf('Sonda B5 terminó sin llegar')).toMatchObject({
+      label: 'No llegó (terminó en Sonda B5 E)',
+      tone: 'ended',
+      arrived: false,
+    })
     expect(labelOf('Sonda B5 pendiente')).toMatchObject({
       label: 'Aún no llegó',
       etaLabel: 'Estimada 20/05/2026',

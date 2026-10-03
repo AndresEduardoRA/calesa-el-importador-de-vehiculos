@@ -27,6 +27,7 @@ const HISTORY: VehicleArrival = {
   arrivedOn: '2026-03-09',
   eta: null,
   phaseName: 'En patio',
+  endedIn: null,
 }
 const MANUAL: VehicleArrival = {
   status: 'pending',
@@ -34,6 +35,7 @@ const MANUAL: VehicleArrival = {
   arrivedOn: null,
   eta: null,
   phaseName: 'En patio',
+  endedIn: null,
 }
 
 describe('VehicleArrivalCard', () => {
@@ -165,10 +167,29 @@ describe('VehicleArrivalCard', () => {
         arrivedOn: null,
         eta: null,
         phaseName: null,
+        endedIn: null,
       },
       'live',
     )
     expect(container.textContent).toContain('Sin fase de llegada marcada')
     expect(container.textContent).toContain('Configuración → Flujos')
+  })
+
+  it('un vehículo que terminó en una final sin llegar dice «No llegó (terminó en X)» y no tiene formulario', () => {
+    render(
+      {
+        status: 'ended',
+        basis: 'history',
+        arrivedOn: null,
+        eta: null,
+        phaseName: 'En patio',
+        endedIn: 'Cancelado',
+      },
+      'live',
+    )
+    expect(container.textContent).toContain('No llegó (terminó en Cancelado)')
+    expect(container.textContent).toContain('no cumple el requisito')
+    expect(container.querySelector('[data-arrival="ended"]')).not.toBeNull()
+    expect(container.querySelector('form')).toBeNull()
   })
 })

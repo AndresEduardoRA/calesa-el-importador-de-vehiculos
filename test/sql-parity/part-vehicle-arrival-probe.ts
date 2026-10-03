@@ -53,6 +53,8 @@ export interface ArrivalStatusRow {
   arrivedOn: string | null
   eta: string | null
   phase: string | null
+  /** La fase final donde terminó, sólo con `status = 'ended'`. */
+  endedIn: string | null
 }
 
 export interface MarkAudit {
@@ -103,6 +105,8 @@ export interface PartVehicleArrivalProbeSnapshot {
     afterMovedToEnd: ArrivalStatusRow
     /** El único que cambia: «ya está más adelante» sí depende del orden. */
     passedAfterMovedToEnd: string
+    /** «Terminó sin llegar» NO depende del orden: la final de antes y la de después siguen igual. */
+    endedAfterMovedToEnd: { after: string; before: string }
   }
   move: {
     before: string
@@ -216,7 +220,7 @@ create function pg_temp.status_as(p_uid uuid, p_ids uuid[]) returns jsonb
 language plpgsql as $f$
 begin
   return pg_temp.json_as(p_uid, format(
-    'select coalesce(jsonb_object_agg(p.vehicle_label, jsonb_build_object(''status'', s.status, ''basis'', s.basis, ''arrivedOn'', s.arrived_on, ''eta'', s.eta, ''phase'', s.phase_name)), ''{}''::jsonb) from public.part_projects_vehicle_status(%L::uuid[]) s join public.part_projects p on p.id = s.project_id',
+    'select coalesce(jsonb_object_agg(p.vehicle_label, jsonb_build_object(''status'', s.status, ''basis'', s.basis, ''arrivedOn'', s.arrived_on, ''eta'', s.eta, ''phase'', s.phase_name, ''endedIn'', s.ended_in)), ''{}''::jsonb) from public.part_projects_vehicle_status(%L::uuid[]) s join public.part_projects p on p.id = s.project_id',
     p_ids));
 end
 $f$;
@@ -265,15 +269,15 @@ declare
   v_mark      bigint;
   v_seed      int;
   -- Fases de vehículos
-  v_a uuid; v_b uuid; v_c uuid; v_d uuid;
+  v_a uuid; v_b uuid; v_c uuid; v_d uuid; v_e uuid; v_f uuid;
   -- Vehículos
-  v_v1 uuid; v_v2 uuid; v_v3 uuid; v_v4 uuid; v_v5 uuid; v_v6 uuid; v_v7 uuid;
+  v_v1 uuid; v_v2 uuid; v_v3 uuid; v_v4 uuid; v_v5 uuid; v_v6 uuid; v_v7 uuid; v_v8 uuid; v_v9 uuid; v_v10 uuid;
   -- Proyectos
-  v_p1 uuid; v_p2 uuid; v_p3 uuid; v_p4 uuid; v_p5 uuid; v_p6 uuid; v_pe1 uuid; v_pe2 uuid;
+  v_p1 uuid; v_p2 uuid; v_p3 uuid; v_p4 uuid; v_p5 uuid; v_p6 uuid; v_p7 uuid; v_p8 uuid; v_p9 uuid; v_pe1 uuid; v_pe2 uuid;
   v_all uuid[];
   -- Repuestos
   v_ps_init uuid; v_ps_dest uuid;
-  v_i1 uuid; v_i2 uuid; v_i3 uuid; v_i4 uuid; v_i5 uuid; v_i6 uuid; v_ie1 uuid; v_ie2 uuid;
+  v_i1 uuid; v_i2 uuid; v_i3 uuid; v_i4 uuid; v_i5 uuid; v_i6 uuid; v_i7 uuid; v_i8 uuid; v_i9 uuid; v_ie1 uuid; v_ie2 uuid;
   v_mk jsonb := '{}'::jsonb;
   v_st jsonb;
   v_ro jsonb;
@@ -315,6 +319,12 @@ begin
   values ('Sonda B5 C', '{owner,admin}', v_owner, 9902) returning id into v_c;
   insert into public.vehicle_states (name, allowed_roles, created_by, sort_order)
   values ('Sonda B5 D', '{owner,admin}', v_owner, 9903) returning id into v_d;
+  -- Dos fases FINALES que no son una entrega (Subasta perdida, Cancelado): E
+  -- queda DESPUÉS de la marcada por sort_order y F ANTES de ella.
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order, is_final)
+  values ('Sonda B5 E', '{owner,admin}', v_owner, 9904, true) returning id into v_e;
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order, is_final)
+  values ('Sonda B5 F', '{owner,admin}', v_owner, 9899, true) returning id into v_f;
   insert into public.vehicle_state_transitions (from_state_id, to_state_id, allowed_roles, created_by)
   values (v_a, v_b, null, v_owner);
 
@@ -403,6 +413,15 @@ begin
   values ('SONDAB5F' || v_tag, 'Sonda B5 V6', 'X', 'Y', v_owner, v_owner, v_c) returning id into v_v6;
   insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
   values ('SONDAB5G' || v_tag, 'Sonda B5 V7', 'X', 'Y', v_owner, v_owner, v_a) returning id into v_v7;
+  -- V8: terminó en una final DESPUÉS de la marcada sin pasar por ella (la rama que
+  -- se leía «pasó»). V9: pasó por la marcada y después terminó en esa misma final
+  -- (llegó). V10: terminó en una final ANTES de la marcada.
+  insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+  values ('SONDAB5H' || v_tag, 'Sonda B5 V8', 'X', 'Y', v_owner, v_owner, v_e) returning id into v_v8;
+  insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+  values ('SONDAB5I' || v_tag, 'Sonda B5 V9', 'X', 'Y', v_owner, v_owner, v_e) returning id into v_v9;
+  insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+  values ('SONDAB5J' || v_tag, 'Sonda B5 V10', 'X', 'Y', v_owner, v_owner, v_f) returning id into v_v10;
 
   -- Historial: a mano, con marcas fijas. V1 entra a B dos veces (cuenta la primera:
   -- 2026-03-10 02:00 UTC es el 9 de marzo a las 22:00 en Bolivia).
@@ -418,7 +437,14 @@ begin
     (v_v5, null, v_a, v_owner, '2026-03-08 12:00:00+00'),
     (v_v5, v_a,  v_b, v_owner, '2026-03-10 02:00:00+00'),
     (v_v6, null, v_a, v_owner, '2026-03-08 12:00:00+00'),
-    (v_v6, v_a,  v_b, v_owner, '2026-03-10 02:00:00+00');
+    (v_v6, v_a,  v_b, v_owner, '2026-03-10 02:00:00+00'),
+    (v_v8, null, v_a, v_owner, '2026-03-08 12:00:00+00'),
+    (v_v8, v_a,  v_e, v_owner, '2026-03-09 12:00:00+00'),
+    (v_v9, null, v_a, v_owner, '2026-03-08 12:00:00+00'),
+    (v_v9, v_a,  v_b, v_owner, '2026-03-10 02:00:00+00'),
+    (v_v9, v_b,  v_e, v_owner, '2026-03-15 12:00:00+00'),
+    (v_v10, null, v_a, v_owner, '2026-03-08 12:00:00+00'),
+    (v_v10, v_a,  v_f, v_owner, '2026-03-09 12:00:00+00');
 
   -- Transporte: V3 (con proyecto), V5 (a la papelera, con proyecto) y V7 (SIN
   -- proyecto). Ninguno lo lee un asesor sin logistics.read.all por otro camino.
@@ -443,11 +469,17 @@ begin
   values (v_v5, 'Sonda B5 papelera con fecha', 'Cliente B5', '2026-02-02', v_owner) returning id into v_p5;
   insert into public.part_projects (vehicle_id, vehicle_label, client_name, created_by)
   values (v_v6, 'Sonda B5 papelera sin fecha', 'Cliente B5', v_owner) returning id into v_p6;
+  insert into public.part_projects (vehicle_id, vehicle_label, client_name, created_by)
+  values (v_v8, 'Sonda B5 terminó sin llegar', 'Cliente B5', v_owner) returning id into v_p7;
+  insert into public.part_projects (vehicle_id, vehicle_label, client_name, created_by)
+  values (v_v9, 'Sonda B5 llegó y terminó', 'Cliente B5', v_owner) returning id into v_p8;
+  insert into public.part_projects (vehicle_id, vehicle_label, client_name, created_by)
+  values (v_v10, 'Sonda B5 final anterior', 'Cliente B5', v_owner) returning id into v_p9;
   insert into public.part_projects (vehicle_label, client_name, vehicle_arrived_on, created_by)
   values ('Sonda B5 externo con fecha', 'Cliente B5', '2026-02-01', v_owner) returning id into v_pe1;
   insert into public.part_projects (vehicle_label, client_name, created_by)
   values ('Sonda B5 externo sin fecha', 'Cliente B5', v_owner) returning id into v_pe2;
-  v_all := array[v_p1, v_p2, v_p3, v_p4, v_p5, v_p6, v_pe1, v_pe2];
+  v_all := array[v_p1, v_p2, v_p3, v_p4, v_p5, v_p6, v_p7, v_p8, v_p9, v_pe1, v_pe2];
 
   -- V5 y V6 a la papelera, como la UI (trash_vehicles, como admin).
   perform set_config('request.jwt.claims',
@@ -486,7 +518,10 @@ begin
   v_out := v_out || jsonb_build_object('reorder', jsonb_build_object(
     'before', v_before,
     'afterMovedToEnd', v_ro -> 'Sonda B5 H',
-    'passedAfterMovedToEnd', v_ro -> 'Sonda B5 pasó' ->> 'status'));
+    'passedAfterMovedToEnd', v_ro -> 'Sonda B5 pasó' ->> 'status',
+    'endedAfterMovedToEnd', jsonb_build_object(
+      'after',  v_ro -> 'Sonda B5 terminó sin llegar' ->> 'status',
+      'before', v_ro -> 'Sonda B5 final anterior' ->> 'status')));
 
   -- ═══════════════════════════════════════════════════════════════════
   -- EL REQUISITO project.vehicle_arrived (change_part_item_state, DEFINER)
@@ -506,6 +541,9 @@ begin
   insert into public.part_items (project_id, description, current_state_id, created_by) values (v_p4,  'Sonda B5 i4',  v_ps_init, v_owner) returning id into v_i4;
   insert into public.part_items (project_id, description, current_state_id, created_by) values (v_p5,  'Sonda B5 i5',  v_ps_init, v_owner) returning id into v_i5;
   insert into public.part_items (project_id, description, current_state_id, created_by) values (v_p6,  'Sonda B5 i6',  v_ps_init, v_owner) returning id into v_i6;
+  insert into public.part_items (project_id, description, current_state_id, created_by) values (v_p7,  'Sonda B5 i7',  v_ps_init, v_owner) returning id into v_i7;
+  insert into public.part_items (project_id, description, current_state_id, created_by) values (v_p8,  'Sonda B5 i8',  v_ps_init, v_owner) returning id into v_i8;
+  insert into public.part_items (project_id, description, current_state_id, created_by) values (v_p9,  'Sonda B5 i9',  v_ps_init, v_owner) returning id into v_i9;
   insert into public.part_items (project_id, description, current_state_id, created_by) values (v_pe1, 'Sonda B5 ie1', v_ps_init, v_owner) returning id into v_ie1;
   insert into public.part_items (project_id, description, current_state_id, created_by) values (v_pe2, 'Sonda B5 ie2', v_ps_init, v_owner) returning id into v_ie2;
 
@@ -516,6 +554,9 @@ begin
     'Sonda B5 mover',             pg_temp.as_user(v_owner, format('select public.change_part_item_state(%L::uuid, %L::uuid)', v_i4,  v_ps_dest), false),
     'Sonda B5 papelera con fecha', pg_temp.as_user(v_owner, format('select public.change_part_item_state(%L::uuid, %L::uuid)', v_i5,  v_ps_dest), false),
     'Sonda B5 papelera sin fecha', pg_temp.as_user(v_owner, format('select public.change_part_item_state(%L::uuid, %L::uuid)', v_i6,  v_ps_dest), false),
+    'Sonda B5 terminó sin llegar', pg_temp.as_user(v_owner, format('select public.change_part_item_state(%L::uuid, %L::uuid)', v_i7,  v_ps_dest), false),
+    'Sonda B5 llegó y terminó',   pg_temp.as_user(v_owner, format('select public.change_part_item_state(%L::uuid, %L::uuid)', v_i8,  v_ps_dest), false),
+    'Sonda B5 final anterior',    pg_temp.as_user(v_owner, format('select public.change_part_item_state(%L::uuid, %L::uuid)', v_i9,  v_ps_dest), false),
     'Sonda B5 externo con fecha', pg_temp.as_user(v_owner, format('select public.change_part_item_state(%L::uuid, %L::uuid)', v_ie1, v_ps_dest), false),
     'Sonda B5 externo sin fecha', pg_temp.as_user(v_owner, format('select public.change_part_item_state(%L::uuid, %L::uuid)', v_ie2, v_ps_dest), false));
 

@@ -6,8 +6,11 @@
  *
  * `status`:
  *  · `arrived` — hay fecha (`arrivedOn`).
- *  · `passed` — el vehículo ya está en la fase marcada o más adelante sin
- *    haberla pisado: llegó, pero no hay fecha registrada.
+ *  · `passed` — el vehículo está en la fase marcada, o más adelante en una fase
+ *    que no es final, sin haberla pisado: llegó, pero no hay fecha registrada.
+ *  · `ended` — terminó en una fase **final** (Subasta perdida, Cancelado) sin
+ *    haber pisado nunca la de llegada: **no llegó** (`endedIn` dice dónde). No
+ *    cumple el requisito `project.vehicle_arrived`.
  *  · `pending` — todavía no llegó (o, con `basis: 'manual'`, no se cargó fecha).
  *  · `unconfigured` — vehículo legible pero ninguna fase está marcada como
  *    llegada en `/configuracion/flujos`.
@@ -19,7 +22,8 @@
 
 import { formatDateInput } from './date-input'
 
-export type ArrivalStatus = 'arrived' | 'passed' | 'pending' | 'unconfigured'
+export type ArrivalStatus =
+  'arrived' | 'passed' | 'ended' | 'pending' | 'unconfigured'
 export type ArrivalBasis = 'history' | 'manual'
 
 export interface VehicleArrival {
@@ -31,6 +35,8 @@ export interface VehicleArrival {
   eta: string | null
   /** El nombre de la fase marcada, si hay una. */
   phaseName: string | null
+  /** La fase final donde terminó, sólo con `status: 'ended'`. */
+  endedIn: string | null
 }
 
 /** Una fila de `part_projects_vehicle_status`, tal como la devuelve la API. */
@@ -41,11 +47,13 @@ export interface VehicleArrivalRow {
   arrived_on: string | null
   eta: string | null
   phase_name: string | null
+  ended_in: string | null
 }
 
 const STATUSES: readonly ArrivalStatus[] = [
   'arrived',
   'passed',
+  'ended',
   'pending',
   'unconfigured',
 ]
@@ -59,10 +67,11 @@ export function toVehicleArrival(row: VehicleArrivalRow): VehicleArrival {
     arrivedOn: row.arrived_on,
     eta: row.eta,
     phaseName: row.phase_name,
+    endedIn: row.status === 'ended' ? row.ended_in : null,
   }
 }
 
-export type ArrivalTone = 'done' | 'waiting' | 'muted'
+export type ArrivalTone = 'done' | 'ended' | 'waiting' | 'muted'
 
 export interface ArrivalDescription {
   /** Lo corto, para la fila separadora: «Llegó 12/09/2026», «Aún no llegó». */
@@ -70,7 +79,7 @@ export interface ArrivalDescription {
   /** La llegada estimada, mientras no llegó. */
   etaLabel: string | null
   tone: ArrivalTone
-  /** `true` cuando el vehículo ya llegó (con o sin fecha). */
+  /** `true` cuando el vehículo ya llegó (con o sin fecha); `ended` no llegó. */
   arrived: boolean
 }
 
@@ -90,6 +99,15 @@ export function describeArrival(a: VehicleArrival): ArrivalDescription {
         etaLabel: null,
         tone: 'done',
         arrived: true,
+      }
+    case 'ended':
+      return {
+        label: a.endedIn
+          ? `No llegó (terminó en ${a.endedIn})`
+          : 'No llegó (terminó sin pasar por la fase de llegada)',
+        etaLabel: null,
+        tone: 'ended',
+        arrived: false,
       }
     case 'pending':
       return {

@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:b7ff11ecf6ea5d745e5a1bd8fc83eb0fafba24001e21ae922497bfc9b0cbe982",
+  "migrationsDigest": "sha256:eeb4d3fe440024923c192e350f611f80d3e20f611cb0650059f0c0bfe1e66aba",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -98,7 +98,8 @@
     "20261002240000_part_flow_counts.sql",
     "20261002250000_part_item_deleted_log_action.sql",
     "20261002260000_part_item_delete_note_author.sql",
-    "20261002270000_part_vehicle_arrival.sql"
+    "20261002270000_part_vehicle_arrival.sql",
+    "20261002280000_part_vehicle_arrival_ended.sql"
   ],
   "functions": {
     "_part_item_field_is_set": {
@@ -420,7 +421,7 @@
       "securityDefiner": true
     },
     "part_projects_vehicle_status": {
-      "src": "\n  WITH mark AS (\n    SELECT s.id, s.name, s.sort_order\n      FROM public.vehicle_states s\n     WHERE s.counts_as_parts_arrival\n  ),\n  base AS (\n    SELECT p.id AS project_id,\n           p.vehicle_arrived_on,\n           v.id AS vehicle_id,\n           v.current_state_id\n      FROM public.part_projects p\n      LEFT JOIN public.vehicles v\n             ON v.id = p.vehicle_id AND v.deleted_at IS NULL\n     WHERE p.id = ANY (COALESCE(p_project_ids, ARRAY[]::uuid[]))\n  )\n  SELECT b.project_id,\n         CASE\n           WHEN b.vehicle_id IS NULL THEN\n             CASE WHEN b.vehicle_arrived_on IS NOT NULL THEN 'arrived' ELSE 'pending' END\n           WHEN m.id IS NULL THEN 'unconfigured'\n           WHEN h.first_at IS NOT NULL THEN 'arrived'\n           WHEN b.current_state_id = m.id OR cs.sort_order > m.sort_order THEN 'passed'\n           ELSE 'pending'\n         END,\n         CASE WHEN b.vehicle_id IS NULL THEN 'manual' ELSE 'history' END,\n         CASE\n           WHEN b.vehicle_id IS NULL THEN b.vehicle_arrived_on\n           ELSE (h.first_at AT TIME ZONE 'America/La_Paz')::date\n         END,\n         t.eta,\n         m.name\n    FROM base b\n    LEFT JOIN mark m ON true\n    LEFT JOIN public.vehicle_states cs ON cs.id = b.current_state_id\n    LEFT JOIN LATERAL (\n      SELECT min(hh.changed_at) AS first_at\n        FROM public.vehicle_state_history hh\n       WHERE hh.vehicle_id = b.vehicle_id AND hh.to_state_id = m.id\n    ) h ON true\n    LEFT JOIN public.vehicle_transport t ON t.vehicle_id = b.vehicle_id\n",
+      "src": "\n  WITH mark AS (\n    SELECT s.id, s.name, s.sort_order\n      FROM public.vehicle_states s\n     WHERE s.counts_as_parts_arrival\n  ),\n  base AS (\n    SELECT p.id AS project_id,\n           p.vehicle_arrived_on,\n           v.id AS vehicle_id,\n           v.current_state_id\n      FROM public.part_projects p\n      LEFT JOIN public.vehicles v\n             ON v.id = p.vehicle_id AND v.deleted_at IS NULL\n     WHERE p.id = ANY (COALESCE(p_project_ids, ARRAY[]::uuid[]))\n  ),\n  calc AS (\n    SELECT b.project_id,\n           b.vehicle_id,\n           b.vehicle_arrived_on,\n           m.name AS phase_name,\n           h.first_at,\n           cs.name AS current_name,\n           CASE\n             WHEN b.vehicle_id IS NULL THEN\n               CASE WHEN b.vehicle_arrived_on IS NOT NULL THEN 'arrived' ELSE 'pending' END\n             WHEN m.id IS NULL THEN 'unconfigured'\n             WHEN h.first_at IS NOT NULL THEN 'arrived'\n             WHEN b.current_state_id = m.id THEN 'passed'\n             -- Terminó en una fase final sin haber pisado la de llegada: no llegó.\n             -- Va ANTES del orden, que sólo decide el «pasó» de las no finales.\n             WHEN COALESCE(cs.is_final, false) THEN 'ended'\n             WHEN cs.sort_order > m.sort_order THEN 'passed'\n             ELSE 'pending'\n           END AS status\n      FROM base b\n      LEFT JOIN mark m ON true\n      LEFT JOIN public.vehicle_states cs ON cs.id = b.current_state_id\n      LEFT JOIN LATERAL (\n        SELECT min(hh.changed_at) AS first_at\n          FROM public.vehicle_state_history hh\n         WHERE hh.vehicle_id = b.vehicle_id AND hh.to_state_id = m.id\n      ) h ON true\n  )\n  SELECT c.project_id,\n         c.status,\n         CASE WHEN c.vehicle_id IS NULL THEN 'manual' ELSE 'history' END,\n         CASE\n           WHEN c.vehicle_id IS NULL THEN c.vehicle_arrived_on\n           ELSE (c.first_at AT TIME ZONE 'America/La_Paz')::date\n         END,\n         t.eta,\n         c.phase_name,\n         CASE WHEN c.status = 'ended' THEN c.current_name END\n    FROM calc c\n    LEFT JOIN public.vehicle_transport t ON t.vehicle_id = c.vehicle_id\n",
       "args": "p_project_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -6911,6 +6912,7 @@
         "basis": "history",
         "phase": "Sonda B5 B",
         "status": "arrived",
+        "endedIn": null,
         "arrivedOn": "2026-03-09"
       },
       "Sonda B5 mover": {
@@ -6918,6 +6920,7 @@
         "basis": "history",
         "phase": "Sonda B5 B",
         "status": "pending",
+        "endedIn": null,
         "arrivedOn": null
       },
       "Sonda B5 pasó": {
@@ -6925,6 +6928,7 @@
         "basis": "history",
         "phase": "Sonda B5 B",
         "status": "passed",
+        "endedIn": null,
         "arrivedOn": null
       },
       "Sonda B5 pendiente": {
@@ -6932,6 +6936,15 @@
         "basis": "history",
         "phase": "Sonda B5 B",
         "status": "pending",
+        "endedIn": null,
+        "arrivedOn": null
+      },
+      "Sonda B5 final anterior": {
+        "eta": null,
+        "basis": "history",
+        "phase": "Sonda B5 B",
+        "status": "ended",
+        "endedIn": "Sonda B5 F",
         "arrivedOn": null
       },
       "Sonda B5 externo con fecha": {
@@ -6939,6 +6952,7 @@
         "basis": "manual",
         "phase": "Sonda B5 B",
         "status": "arrived",
+        "endedIn": null,
         "arrivedOn": "2026-02-01"
       },
       "Sonda B5 externo sin fecha": {
@@ -6946,13 +6960,23 @@
         "basis": "manual",
         "phase": "Sonda B5 B",
         "status": "pending",
+        "endedIn": null,
         "arrivedOn": null
+      },
+      "Sonda B5 llegó y terminó": {
+        "eta": null,
+        "basis": "history",
+        "phase": "Sonda B5 B",
+        "status": "arrived",
+        "endedIn": null,
+        "arrivedOn": "2026-03-09"
       },
       "Sonda B5 papelera con fecha": {
         "eta": null,
         "basis": "manual",
         "phase": "Sonda B5 B",
         "status": "arrived",
+        "endedIn": null,
         "arrivedOn": "2026-02-02"
       },
       "Sonda B5 papelera sin fecha": {
@@ -6960,6 +6984,15 @@
         "basis": "manual",
         "phase": "Sonda B5 B",
         "status": "pending",
+        "endedIn": null,
+        "arrivedOn": null
+      },
+      "Sonda B5 terminó sin llegar": {
+        "eta": null,
+        "basis": "history",
+        "phase": "Sonda B5 B",
+        "status": "ended",
+        "endedIn": "Sonda B5 E",
         "arrivedOn": null
       }
     },
@@ -6969,6 +7002,7 @@
         "basis": "history",
         "phase": "Sonda B5 B",
         "status": "arrived",
+        "endedIn": null,
         "arrivedOn": "2026-03-09"
       },
       "afterMovedToEnd": {
@@ -6976,7 +7010,12 @@
         "basis": "history",
         "phase": "Sonda B5 B",
         "status": "arrived",
+        "endedIn": null,
         "arrivedOn": "2026-03-09"
+      },
+      "endedAfterMovedToEnd": {
+        "after": "ended",
+        "before": "ended"
       },
       "passedAfterMovedToEnd": "pending"
     },
@@ -7044,6 +7083,10 @@
           "message": "Faltan datos obligatorios para \"Sonda B5 pide llegada\": Llegó el vehículo",
           "sqlstate": "P0001"
         },
+        "Sonda B5 final anterior": {
+          "message": "Faltan datos obligatorios para \"Sonda B5 pide llegada\": Llegó el vehículo",
+          "sqlstate": "P0001"
+        },
         "Sonda B5 externo con fecha": {
           "message": null,
           "sqlstate": null
@@ -7052,11 +7095,19 @@
           "message": "Faltan datos obligatorios para \"Sonda B5 pide llegada\": Llegó el vehículo",
           "sqlstate": "P0001"
         },
+        "Sonda B5 llegó y terminó": {
+          "message": null,
+          "sqlstate": null
+        },
         "Sonda B5 papelera con fecha": {
           "message": null,
           "sqlstate": null
         },
         "Sonda B5 papelera sin fecha": {
+          "message": "Faltan datos obligatorios para \"Sonda B5 pide llegada\": Llegó el vehículo",
+          "sqlstate": "P0001"
+        },
+        "Sonda B5 terminó sin llegar": {
           "message": "Faltan datos obligatorios para \"Sonda B5 pide llegada\": Llegó el vehículo",
           "sqlstate": "P0001"
         }
@@ -7072,6 +7123,7 @@
         "basis": "history",
         "phase": null,
         "status": "unconfigured",
+        "endedIn": null,
         "arrivedOn": null
       },
       "Sonda B5 mover": {
@@ -7079,6 +7131,7 @@
         "basis": "history",
         "phase": null,
         "status": "unconfigured",
+        "endedIn": null,
         "arrivedOn": null
       },
       "Sonda B5 pasó": {
@@ -7086,6 +7139,7 @@
         "basis": "history",
         "phase": null,
         "status": "unconfigured",
+        "endedIn": null,
         "arrivedOn": null
       },
       "Sonda B5 pendiente": {
@@ -7093,6 +7147,15 @@
         "basis": "history",
         "phase": null,
         "status": "unconfigured",
+        "endedIn": null,
+        "arrivedOn": null
+      },
+      "Sonda B5 final anterior": {
+        "eta": null,
+        "basis": "history",
+        "phase": null,
+        "status": "unconfigured",
+        "endedIn": null,
         "arrivedOn": null
       },
       "Sonda B5 externo con fecha": {
@@ -7100,6 +7163,7 @@
         "basis": "manual",
         "phase": null,
         "status": "arrived",
+        "endedIn": null,
         "arrivedOn": "2026-02-01"
       },
       "Sonda B5 externo sin fecha": {
@@ -7107,6 +7171,15 @@
         "basis": "manual",
         "phase": null,
         "status": "pending",
+        "endedIn": null,
+        "arrivedOn": null
+      },
+      "Sonda B5 llegó y terminó": {
+        "eta": null,
+        "basis": "history",
+        "phase": null,
+        "status": "unconfigured",
+        "endedIn": null,
         "arrivedOn": null
       },
       "Sonda B5 papelera con fecha": {
@@ -7114,6 +7187,7 @@
         "basis": "manual",
         "phase": null,
         "status": "arrived",
+        "endedIn": null,
         "arrivedOn": "2026-02-02"
       },
       "Sonda B5 papelera sin fecha": {
@@ -7121,6 +7195,15 @@
         "basis": "manual",
         "phase": null,
         "status": "pending",
+        "endedIn": null,
+        "arrivedOn": null
+      },
+      "Sonda B5 terminó sin llegar": {
+        "eta": null,
+        "basis": "history",
+        "phase": null,
+        "status": "unconfigured",
+        "endedIn": null,
         "arrivedOn": null
       }
     }

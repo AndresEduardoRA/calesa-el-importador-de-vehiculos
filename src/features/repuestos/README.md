@@ -553,8 +553,15 @@ anterior en la misma transacción y se audita). De ahí sale la llegada de cada 
   - **Vehículo vinculado y legible** (existe y no está en la papelera): la fecha es la
     **primera entrada del historial a esa fase exacta** (`vehicle_state_history.to_state_id`),
     en el día de Bolivia. Nunca «esa o una posterior por `sort_order`»: reordenar fases no
-    mueve la fecha. Sin esa entrada pero con el vehículo ya en la fase o más adelante
-    (`sort_order` mayor, lo único que puede ser): **«pasó, sin fecha registrada»**.
+    mueve la fecha. Sin esa entrada pero con el vehículo ya en la fase, o más adelante
+    (`sort_order` mayor) **en una fase que no es final**: **«pasó, sin fecha registrada»**.
+  - **Terminó sin llegar**: en una fase **final** (Subasta perdida, Cancelado) sin haber pisado
+    nunca la de llegada, el estado es `ended` y se lee **«No llegó (terminó en X)»**; no cumple
+    el requisito. Se decide por `is_final` y **antes** del orden (no importa si la final queda
+    antes o después de la de llegada). Si pasó por la fase de llegada y después terminó en una
+    final, llegó: manda la fecha. El esquema no distingue una final que es entrega (Entregado)
+    de una que no: un vehículo entregado que se saltó la fase de llegada también se lee «no
+    llegó» (falla del lado seguro; ver `docs/DECISIONES.md`, corrección de B5).
   - **La estimada** es `vehicle_transport.eta`, la fila que quien trabaja repuestos lee por la
     política aditiva `vehicle_transport: leer desde repuestos` (con `parts.project.read` **y** un
     proyecto que vincule ese vehículo; nunca escribe, nunca la papelera).
@@ -564,7 +571,8 @@ anterior en la misma transacción y se audita). De ahí sale la llegada de cada 
   - **Sin fase marcada**: «Sin fase de llegada marcada», con la estimada si hay.
 - **El requisito `project.vehicle_arrived`** («Llegó el vehículo») está en el catálogo de datos
   del flujo de repuestos: una fase puede pedirlo y bloquea hasta la llegada. Se cumple con fecha
-  del historial, con «pasó, sin fecha» y con la fecha manual; **no** con el historial de un
+  del historial, con «pasó, sin fecha» y con la fecha manual; **no** con «no llegó (terminó en
+  X)», ni con el historial de un
   vehículo en la papelera. El evaluador corre como `postgres` dentro de `change_part_item_state`,
   por eso el filtro de la papelera está **escrito en el cuerpo** de la función y no se delega en
   la RLS.

@@ -25,6 +25,8 @@ function explain(
       return `Es la primera vez que el vehículo entró a ${phase ?? 'la fase de llegada'} en logística.`
     case 'passed':
       return `El vehículo ya está en ${phase ?? 'la fase de llegada'} o más adelante, pero nunca pasó por ella: no hay fecha registrada.`
+    case 'ended':
+      return `El vehículo terminó en una fase final sin haber pasado nunca por ${phase ?? 'la fase de llegada'}: se toma como que no llegó y no cumple el requisito «Llegó el vehículo».`
     case 'pending':
       return `Se registra cuando el vehículo entra a ${phase ?? 'la fase de llegada'} en logística.`
     case 'unconfigured':
@@ -97,9 +99,11 @@ export function VehicleArrivalCard({
           className={
             description.tone === 'done'
               ? 'badge badge-pine'
-              : description.tone === 'muted'
-                ? 'badge'
-                : 'font-semibold text-(--color-ink)'
+              : description.tone === 'ended'
+                ? 'badge badge-rust'
+                : description.tone === 'muted'
+                  ? 'badge'
+                  : 'font-semibold text-(--color-ink)'
           }
         >
           {description.label}

@@ -8857,6 +8857,7 @@ export type Database = {
         Returns: {
           arrived_on: string
           basis: string
+          ended_in: string
           eta: string
           phase_name: string
           project_id: string
