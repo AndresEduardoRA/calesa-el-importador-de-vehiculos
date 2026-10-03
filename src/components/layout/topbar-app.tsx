@@ -7,6 +7,7 @@ import {
   Menu,
   LogOut,
   Plus,
+  RotateCw,
   PanelLeftClose,
   PanelLeftOpen,
   HelpCircle,
@@ -95,6 +96,18 @@ export function TopbarApp({
             aria-label="Menú"
           >
             <Menu size={18} />
+          </button>
+
+          {/* En la PWA no hay botón de recargar del navegador. Los filtros, la
+              pestaña y el drawer viven en la URL: recargar vuelve a la misma pantalla. */}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            aria-label="Recargar página"
+            title="Recargar página"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-(--color-ink-soft) transition-colors hover:bg-(--color-surface-2) hover:text-foreground lg:h-9 lg:w-9"
+          >
+            <RotateCw size={18} />
           </button>
 
           <button
