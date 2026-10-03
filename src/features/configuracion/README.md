@@ -318,8 +318,8 @@ nada.
 repite y la auditoría guarda `transitions_removed` / `requirements_removed`.
 `stateCascade(vm)` (puro) es la fuente de los tres. Sólo se rechaza la fase
 inicial y, desde B3a, una fase con repuestos parados en ella o en su historial
-(23514, mensaje legible; la pantalla todavía no cuenta ítems por fase: lo hará B4
-cuando los ítems puedan crearse).
+(23514, mensaje legible). Los conteos por fase de la pestaña Repuestos salen de
+una RPC de agregados (`part_flow_counts`, B4a), no de un `count` por la RLS.
 
 **El historial se acota por `target_table`.** Las RPC de repuestos reutilizan los
 verbos de las de vehículos y sólo las distingue `audit_logs.target_table`;

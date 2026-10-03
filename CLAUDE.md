@@ -452,25 +452,25 @@ propia URL en `?returnTo=` y quien guarda la respeta.
 Cada feature tiene su `README.md` con propósito, estructura, flujo de datos,
 componentes principales, dependencias y puntos de extensión.
 
-| Feature                                                   | Qué resuelve                                                                                                     |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| [`cotizaciones`](src/features/cotizaciones/README.md)     | Cotizador con 3 orígenes: importación USA/China + venta en plaza (Oficina)                                       |
-| [`leads`](src/features/leads/README.md)                   | CRM de clientes potenciales                                                                                      |
-| [`vehiculos`](src/features/vehiculos/README.md)           | Inventario + scraper Copart + combobox/shims públicos                                                            |
-| [`catalogo`](src/features/catalogo/README.md)             | Orígenes china/oficina de `/vehiculos`: catálogo Oficina (venta en plaza) + tab China                            |
-| [`logistica`](src/features/logistica/README.md)           | La cadena (vehículos agrupados por fase) + gestión de embarques y declaraciones aduaneras                        |
-| [`repuestos`](src/features/repuestos/README.md)           | Sección Repuestos, por clave `parts.project.read`: catálogos propios hoy; pedidos y flujo en camino              |
-| [`oportunidades`](src/features/oportunidades/README.md)   | Embudo kanban de oportunidades                                                                                   |
-| [`share`](src/features/share/README.md)                   | Compartir cotización/vehículo (texto IA, imagen, editor Konva)                                                   |
-| [`configuracion`](src/features/configuracion/README.md)   | Ajustes del cotizador, estados, fiscal, transporte, puertos, equipo (roles/bloqueo)                              |
-| [`contactos`](src/features/contactos/README.md)           | Directorio de empresas/personas de logística (navieras, despachantes, talleres...)                               |
-| [`dashboard`](src/features/dashboard/README.md)           | Inicio por rol (asesor/admin/dueño)                                                                              |
-| [`finanzas`](src/features/finanzas/README.md)             | `/finanzas`: resultado, costos y cobranza del mes — **la única ruta exclusiva del dueño**                        |
-| [`notificaciones`](src/features/notificaciones/README.md) | Campanita + listado + realtime + push                                                                            |
-| [`chat`](src/features/chat/README.md)                     | Chat interno: conversaciones directas/grupales, mensajes en vivo por realtime y fichas de evento/tarea embebidas |
-| [`agenda`](src/features/agenda/README.md)                 | Eventos/recordatorios                                                                                            |
-| [`actividad`](src/features/actividad/README.md)           | Bitácora de auditoría (owner/admin)                                                                              |
-| [`perfil`](src/features/perfil/README.md)                 | Perfil propio + etiquetas                                                                                        |
-| [`live`](src/features/live/README.md)                     | Infraestructura de "modo presentación" (transversal)                                                             |
-| [`auth`](src/features/auth/README.md)                     | Gate de autenticación/roles (base de todo)                                                                       |
-| [`buscador`](src/features/buscador/README.md)             | Buscador global del header (Cmd/Ctrl+K), acotado a lo que cada rol ve                                            |
+| Feature                                                   | Qué resuelve                                                                                                         |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| [`cotizaciones`](src/features/cotizaciones/README.md)     | Cotizador con 3 orígenes: importación USA/China + venta en plaza (Oficina)                                           |
+| [`leads`](src/features/leads/README.md)                   | CRM de clientes potenciales                                                                                          |
+| [`vehiculos`](src/features/vehiculos/README.md)           | Inventario + scraper Copart + combobox/shims públicos                                                                |
+| [`catalogo`](src/features/catalogo/README.md)             | Orígenes china/oficina de `/vehiculos`: catálogo Oficina (venta en plaza) + tab China                                |
+| [`logistica`](src/features/logistica/README.md)           | La cadena (vehículos agrupados por fase) + gestión de embarques y declaraciones aduaneras                            |
+| [`repuestos`](src/features/repuestos/README.md)           | Sección Repuestos, por clave `parts.project.read`: catálogos, flujo, pedidos, documentos, compras, stock y cotizador |
+| [`oportunidades`](src/features/oportunidades/README.md)   | Embudo kanban de oportunidades                                                                                       |
+| [`share`](src/features/share/README.md)                   | Compartir cotización/vehículo (texto IA, imagen, editor Konva)                                                       |
+| [`configuracion`](src/features/configuracion/README.md)   | Ajustes del cotizador, estados, fiscal, transporte, puertos, equipo (roles/bloqueo)                                  |
+| [`contactos`](src/features/contactos/README.md)           | Directorio de empresas/personas de logística (navieras, despachantes, talleres...)                                   |
+| [`dashboard`](src/features/dashboard/README.md)           | Inicio por rol (asesor/admin/dueño)                                                                                  |
+| [`finanzas`](src/features/finanzas/README.md)             | `/finanzas`: resultado, costos y cobranza del mes — **la única ruta exclusiva del dueño**                            |
+| [`notificaciones`](src/features/notificaciones/README.md) | Campanita + listado + realtime + push                                                                                |
+| [`chat`](src/features/chat/README.md)                     | Chat interno: conversaciones directas/grupales, mensajes en vivo por realtime y fichas de evento/tarea embebidas     |
+| [`agenda`](src/features/agenda/README.md)                 | Eventos/recordatorios                                                                                                |
+| [`actividad`](src/features/actividad/README.md)           | Bitácora de auditoría (owner/admin)                                                                                  |
+| [`perfil`](src/features/perfil/README.md)                 | Perfil propio + etiquetas                                                                                            |
+| [`live`](src/features/live/README.md)                     | Infraestructura de "modo presentación" (transversal)                                                                 |
+| [`auth`](src/features/auth/README.md)                     | Gate de autenticación/roles (base de todo)                                                                           |
+| [`buscador`](src/features/buscador/README.md)             | Buscador global del header (Cmd/Ctrl+K), acotado a lo que cada rol ve                                                |

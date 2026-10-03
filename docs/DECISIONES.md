@@ -9048,10 +9048,11 @@ owner, el mensaje del asesor y el lote) y pasa en los dos de «sin aviso».
 
 - **El modal de confirmación sigue invitando al asesor a confirmar** una advertencia que la base le va a rechazar (hoy vale para
   cualquier advertencia, no sólo repuestos): ve el aviso, tilda, confirma y recibe el error con los repuestos nombrados. La UI no
-  conoce el rol; cambiarlo es otro paso.
+  conoce el rol; cambiarlo es otro paso. **Resuelto el 2026-10-03** (migración `20261003110000`, entrada «Cierre de repuestos»): la
+  vista previa del asesor trae el bloqueo y el modal no ofrece confirmar.
 - **«¿Por qué no me propone éste?»** (§9): un vehículo excluido de la lista de candidatos por repuestos en curso no se explica en la
   pantalla de lotes; sólo el texto de los márgenes menciona «repuestos en curso». Informarlo es tocar `trash_bulk_candidates`.
-- **`docs/PLAN.md`** sigue diciendo «A1–A2 hechos, A3–A8/B1–B13 pendientes» (viejo desde mucho antes de B11); no es de este paso.
+- **`docs/PLAN.md`** tenía todavía la cabecera vieja de «hechos y pendientes» de repuestos (de mucho antes de B11); no es de este paso. **Resuelto el 2026-10-03:** dice «terminado», con una tabla de pasos y una sección de deuda.
 
 ### Verificación (B11)
 

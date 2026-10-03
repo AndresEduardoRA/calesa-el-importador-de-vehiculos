@@ -7,10 +7,12 @@ cada vehículo (hoy un Excel). Diseño completo en
 [`docs/repuestos-y-flujos.md`](../../../docs/repuestos-y-flujos.md); este
 README describe **lo que existe** y se va completando paso a paso (§12, bloque B).
 
-**Estado: B1 + B2 + B3 + B4 + B5 + B6 + B7 + B8 completos** (B4a: la hoja de pedidos y el alta de proyecto;
+**Estado: B1–B12 completos; el plan de §12 está terminado** (B13, el importador del Excel, lo descartó el dueño; lo que
+queda es deuda, en `docs/PLAN.md`, y desplegarlo, en `docs/despliegue-repuestos.md`). B4a: la hoja de pedidos y el alta de proyecto;
 B4b: el detalle de un proyecto con su hoja editable, el drawer y la línea de tiempo;
 B5: la llegada del vehículo; B6: los documentos de un repuesto; B7: las compras, los pagos del
-cliente y el margen; B8: los contenedores y el stock).
+cliente y el margen; B8: los contenedores y el stock; B9–B10b: el cotizador; B11: el aviso «repuestos en curso» de la
+papelera; B12: la tarjeta «Repuestos» de la ficha del vehículo).
 Existen la sección (`(repuestos)`, con layout, sidebar y nav móvil), los **cinco
 catálogos propios** y su pantalla (`/repuestos/catalogos`), las claves de permiso
 (`parts.project.read`, `parts.project.write`, `parts.item.advance`,
@@ -26,7 +28,7 @@ vehículo (B5)») y, desde B6, **los documentos de un repuesto** (ver «Document
 (B6)») y, desde B7, **las compras, los pagos del cliente y el margen** (ver «Compras y pagos (B7)») y,
 desde B8, **`/repuestos/contenedores`** (la hoja de llegada marítima) y **`/repuestos/stock`** (los
 sobrantes y sus dos salidas; ver «Contenedores (B8)» y «Stock y ventas sueltas (B8)»).
-Del cotizador (B9, B10) hay hoy la configuración (B9), **la base de las cotizaciones y su motor** (B10, ver «Cotizaciones (B10, la base)») y **su pantalla** (B10b: `/cotizaciones-repuestos/nuevo` y `/[id]`, ver «El cotizador (B10b, la pantalla)»): las secciones llegan con sus pasos, sin marcadores vacíos.
+Del cotizador hay la configuración (B9), **la base de las cotizaciones y su motor** (B10, ver «Cotizaciones (B10, la base)») y **su pantalla** (B10b: `/cotizaciones-repuestos/nuevo` y `/[id]`, ver «El cotizador (B10b, la pantalla)»), con la bodega de origen elegida en cada cotización.
 
 ## Acceso: por clave, no por rol
 
