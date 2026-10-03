@@ -55,6 +55,19 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     trace: 'retain-on-failure',
+    // Sin GPU ni rasterizador de respaldo. En una máquina donde el de Chromium headless se
+    // cuelga, `requestAnimationFrame` no dispara nunca (ni en una página en blanco), y la
+    // comprobación de «estable» de Playwright —que espera un frame— deja cada `click()`
+    // esperando hasta el timeout. Medido: sólo con `--disable-software-rasterizer` vuelve;
+    // `--disable-gpu-compositing` solo no alcanza. La suite no mira píxeles, y en CI no
+    // cambia nada.
+    launchOptions: {
+      args: [
+        '--disable-gpu',
+        '--disable-gpu-compositing',
+        '--disable-software-rasterizer',
+      ],
+    },
   },
   webServer: {
     command: process.env['CI']

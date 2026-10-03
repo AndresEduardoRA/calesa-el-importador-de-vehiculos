@@ -22,6 +22,12 @@ import {
   tryDeleteNoteAs,
   type ProyectoFixture,
 } from './fixtures/db'
+import {
+  closeItemDrawer,
+  openItemDrawer,
+  waitForItemDrawer,
+  waitForItemDrawerClosed,
+} from './fixtures/drawer'
 import { loginAs } from './fixtures/login'
 
 /**
@@ -471,10 +477,10 @@ test.describe('la hoja editable', () => {
     const faro = row(page, 'Faro delantero')
 
     // Una cantidad que no es un entero ≥ 1 se rechaza antes de guardar.
-    await row(page, 'Faro delantero')
-      .getByRole('button', { name: /^Abrir / })
-      .click()
-    const drawer = page.getByRole('dialog')
+    const drawer = await openItemDrawer(
+      page,
+      row(page, 'Faro delantero').getByRole('button', { name: /^Abrir / }),
+    )
     await drawer
       .getByRole('group', { name: 'Cantidad' })
       .getByRole('button')
@@ -486,17 +492,10 @@ test.describe('la hoja editable', () => {
       page.getByText(/Cantidad: tiene que ser un entero/),
     ).toBeVisible()
     expect(partItemsOfProject(fx.projects.main)[0]?.quantity).toBe(1)
-    await page.keyboard.press('Escape')
-    await expect(drawer).toBeHidden()
-    // Abrir y cerrar el drawer son navegaciones (`?item=`, nuqs con `shallow: false`): el
-    // servidor vuelve a renderizar la página y el router las encola una detrás de la otra.
-    // Si la última sigue en vuelo cuando «otra persona» borra el repuesto, su lectura ya
-    // no lo trae y la fila se va sola (con razón) antes de que se vea qué hizo la celda.
-    // Se espera a que terminen. Era una carrera que la página ganaba por poco: la sección
-    // «Compras y pagos» de B7 (sólo con parts.cost.read, o sea el dueño que corre este
-    // test) alarga ese renderizado unos 50 ms y la dejó a la vista (medido: 10 de 10 verde
-    // sin B7; 6-9 de 20 rojo con B7; 20 de 20 verde con B7 y esta espera).
-    await page.waitForLoadState('networkidle')
+    // Cerrar el drawer es una navegación (`?item=`): `closeItemDrawer` espera a que termine
+    // antes de que «otra persona» borre el repuesto. Si la última sigue en vuelo, su lectura
+    // ya no lo trae y la fila se va sola (con razón) antes de que se vea qué hizo la celda.
+    await closeItemDrawer(page)
 
     // Otra persona borra el repuesto mientras se edita su fila: la action falla,
     // avisa, y la celda vuelve a lo que decía (el valor optimista se retira).
@@ -586,22 +585,10 @@ test.describe('mover de fase', () => {
     page,
   }) => {
     await page.goto(projectUrl(fx.projects.main))
-    await row(page, 'Parachoques')
-      .getByRole('button', { name: /^Abrir / })
-      .click()
-    const drawer = page.getByRole('dialog')
-    await expect(drawer).toBeVisible()
-    await expect(page).toHaveURL(/[?&]item=/)
-    // Esperar a que la línea de tiempo llegue del servidor: es la señal de que la
-    // navegación a `?item=` terminó. Un `router.refresh()` que sale antes (la
-    // celda y el movimiento de abajo lo hacen) refresca la URL vieja, sin el
-    // `?item=`, y el drawer se queda en «Cargando la línea de tiempo…».
-    await expect(
-      drawer
-        .getByRole('list', { name: 'Línea de tiempo' })
-        .locator('[data-timeline-kind="created"]'),
-    ).toContainText('Repuesto cargado')
-
+    const drawer = await openItemDrawer(
+      page,
+      row(page, 'Parachoques').getByRole('button', { name: /^Abrir / }),
+    )
     await drawer.getByLabel('Mover a').selectOption({ label: fx.names.dest })
     await drawer.getByLabel('Nota del movimiento').fill('salió el vuelo')
     await drawer.getByRole('button', { name: 'Mover', exact: true }).click()
@@ -660,10 +647,10 @@ test.describe('el drawer y la línea de tiempo', () => {
     page,
   }) => {
     await page.goto(projectUrl(fx.projects.main))
-    await row(page, 'Faro delantero')
-      .getByRole('button', { name: /^Abrir / })
-      .click()
-    const drawer = page.getByRole('dialog')
+    const drawer = await openItemDrawer(
+      page,
+      row(page, 'Faro delantero').getByRole('button', { name: /^Abrir / }),
+    )
     await expect(drawer.getByLabel('Repuesto', { exact: true })).toBeVisible()
 
     // Todos los campos del repuesto están, también los que la hoja no muestra.
@@ -753,20 +740,23 @@ test.describe('el drawer y la línea de tiempo', () => {
     await page.goto(projectUrl(fx.projects.main))
 
     // El faro no tiene historial: se borra.
-    await row(page, 'Faro delantero')
-      .getByRole('button', { name: /^Abrir / })
-      .click()
-    const drawer = page.getByRole('dialog')
+    const drawer = await openItemDrawer(
+      page,
+      row(page, 'Faro delantero').getByRole('button', { name: /^Abrir / }),
+    )
     await drawer.getByRole('button', { name: 'Borrar repuesto' }).click()
     await page.getByRole('button', { name: 'Borrar', exact: true }).click()
     await expect(page.getByText('Repuesto borrado.')).toBeVisible()
     await expect(row(page, 'Faro delantero')).toHaveCount(0)
     expect(partItemExists(fx.items.faro)).toBe(false)
+    // Borrar cierra el drawer: la navegación de vuelta termina antes de abrir otro.
+    await waitForItemDrawerClosed(page)
 
     // Una nota ya es historial: el espejo no se borra.
-    await row(page, 'Espejo')
-      .getByRole('button', { name: /^Abrir / })
-      .click()
+    await openItemDrawer(
+      page,
+      row(page, 'Espejo').getByRole('button', { name: /^Abrir / }),
+    )
     await drawer.getByLabel('Nota', { exact: true }).fill('Una nota')
     await drawer.getByRole('button', { name: 'Agregar nota' }).click()
     await expect(drawer.locator('[data-timeline-kind="note"]')).toContainText(
@@ -786,10 +776,10 @@ test.describe('el drawer y la línea de tiempo', () => {
     page,
   }) => {
     await page.goto(projectUrl(fx.projects.main))
-    await row(page, 'Faro delantero')
-      .getByRole('button', { name: /^Abrir / })
-      .click()
-    const drawer = page.getByRole('dialog')
+    const drawer = await openItemDrawer(
+      page,
+      row(page, 'Faro delantero').getByRole('button', { name: /^Abrir / }),
+    )
     await drawer
       .getByRole('group', { name: 'Tracking' })
       .getByRole('button')
@@ -813,9 +803,7 @@ test.describe('el drawer y la línea de tiempo', () => {
     await expect(quantity).toHaveText('1')
     expect(partItemsOfProject(fx.projects.main)[0]?.quantity).toBe(1)
     // Un segundo Esc, ya sin celda abierta, sí cierra el drawer.
-    await page.keyboard.press('Escape')
-    await expect(drawer).toBeHidden()
-    await expect(page).not.toHaveURL(/[?&]item=/)
+    await closeItemDrawer(page)
   })
 })
 
@@ -868,8 +856,7 @@ test.describe('volver (returnTo)', () => {
     expect(url.searchParams.get('item')).toBe(fx.items.parachoques)
     expect(url.searchParams.get('returnTo')).toBe('/repuestos?cliente=Alfa')
 
-    const drawer = page.getByRole('dialog')
-    await expect(drawer).toBeVisible()
+    const drawer = await waitForItemDrawer(page)
     await drawer.getByRole('link', { name: /Volver/ }).click()
     await page.waitForURL('**/repuestos?cliente=Alfa')
     await expect(page.getByLabel('Cliente', { exact: true })).toHaveValue(
@@ -881,13 +868,12 @@ test.describe('volver (returnTo)', () => {
     await page.goto(
       projectUrl(fx.projects.main, '?returnTo=%2Frepuestos%3Fcliente%3DAlfa'),
     )
-    await row(page, 'Faro delantero')
-      .getByRole('button', { name: /^Abrir / })
-      .click()
-    await expect(drawer).toBeVisible()
+    await openItemDrawer(
+      page,
+      row(page, 'Faro delantero').getByRole('button', { name: /^Abrir / }),
+    )
     await expect(drawer.getByRole('link', { name: /Volver/ })).toHaveCount(0)
-    await page.keyboard.press('Escape')
-    await expect(drawer).toBeHidden()
+    await closeItemDrawer(page)
     expect(new URL(page.url()).searchParams.get('returnTo')).toBe(
       '/repuestos?cliente=Alfa',
     )
@@ -928,11 +914,10 @@ test.describe('un teléfono (390 px)', () => {
     expect(widths.pageScroll).toBeLessThanOrEqual(widths.pageClient)
     expect(widths.sheetScroll).toBeGreaterThan(widths.sheetClient)
 
-    await row(page, 'Faro delantero')
-      .getByRole('button', { name: /^Abrir / })
-      .click()
-    const drawer = page.getByRole('dialog')
-    await expect(drawer).toBeVisible()
+    const drawer = await openItemDrawer(
+      page,
+      row(page, 'Faro delantero').getByRole('button', { name: /^Abrir / }),
+    )
     // Espera el fin de la animación de entrada.
     await expect
       .poll(async () => (await drawer.boundingBox())?.x ?? 999)
@@ -998,11 +983,10 @@ test.describe('permisos', () => {
         await expect(row(page, 'Faro delantero')).toContainText('TRK-B4B-1')
 
         // El drawer abre, sin edición: ni nota, ni borrar, ni mover.
-        await row(page, 'Faro delantero')
-          .getByRole('button', { name: /^Abrir / })
-          .click()
-        const drawer = page.getByRole('dialog')
-        await expect(drawer).toBeVisible()
+        const drawer = await openItemDrawer(
+          page,
+          row(page, 'Faro delantero').getByRole('button', { name: /^Abrir / }),
+        )
         await expect(drawer.getByText('TRK-B4B-1')).toBeVisible()
         await expect(
           drawer.getByRole('button', { name: 'Tracking' }),
@@ -1044,8 +1028,10 @@ test.describe('permisos', () => {
         await expect(
           faro.locator('[data-field="state"]').getByRole('button'),
         ).toHaveCount(0)
-        await faro.getByRole('button', { name: /^Abrir / }).click()
-        const drawer = page.getByRole('dialog')
+        const drawer = await openItemDrawer(
+          page,
+          faro.getByRole('button', { name: /^Abrir / }),
+        )
         await expect(
           drawer.getByText('No tenés permiso para mover repuestos de fase.'),
         ).toBeVisible()

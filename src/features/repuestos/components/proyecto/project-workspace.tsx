@@ -100,7 +100,7 @@ export function ProjectWorkspace({
   // ¿El drawer era la entrada? Se mira una sola vez, al montar.
   const [openedOnArrival] = useState(() => itemParam != null)
 
-  const [, startTransition] = useTransition()
+  const [isSaving, startTransition] = useTransition()
   const [optimisticItems, patchItem] = useOptimistic(
     items,
     (current, patch: FieldPatch) =>
@@ -264,8 +264,26 @@ export function ProjectWorkspace({
     router.refresh()
   }
 
+  // Dónde está el drawer, para quien tenga que esperarlo (los specs e2e): se abrió
+  // (`open`: el servidor ya mandó la línea de tiempo de ESE repuesto), está en camino
+  // (`opening`/`closing`: la navegación a `?item=` aún no terminó) o no hay (`closed`).
+  // `data-saving`: hay una edición de celda en vuelo (la action y el `router.refresh()`
+  // que le sigue). Un `?item=` abierto en esa ventana recibe la respuesta del refresh viejo.
+  // No cambia nada de lo que ve el usuario.
+  const itemState = openItem
+    ? timeline?.itemId === openItem.id
+      ? 'open'
+      : 'opening'
+    : timeline != null
+      ? 'closing'
+      : 'closed'
+
   return (
-    <div className="min-w-0 space-y-3">
+    <div
+      className="min-w-0 space-y-3"
+      data-item-state={itemState}
+      data-saving={isSaving ? '' : undefined}
+    >
       {moveAlert && (
         <div
           role="alert"

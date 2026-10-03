@@ -16,6 +16,7 @@ import {
   stockFacts,
   type StockFixture,
 } from './fixtures/db'
+import { gotoItemDrawer } from './fixtures/drawer'
 import { loginAs } from './fixtures/login'
 
 /**
@@ -281,7 +282,7 @@ test.describe('stock', () => {
     )
     await expect(pedidoRow(page, fx.names.stockA)).toBeVisible()
 
-    await page.goto(projectUrl(fx.projects.a, fx.items.stockA))
+    await gotoItemDrawer(page, projectUrl(fx.projects.a, fx.items.stockA))
     await page.getByRole('button', { name: 'Pasar a stock' }).click()
 
     // La nota es obligatoria: sin ella no se confirma.
@@ -598,7 +599,7 @@ test.describe('stock', () => {
         await expect(page.getByRole('button', { name })).toHaveCount(0)
       }
       // Y en el drawer del proyecto no se ofrece «Pasar a stock».
-      await page.goto(projectUrl(fx.projects.a, fx.items.plainA))
+      await gotoItemDrawer(page, projectUrl(fx.projects.a, fx.items.plainA))
       await expect(
         page.getByRole('button', { name: 'Pasar a stock' }),
       ).toHaveCount(0)

@@ -13,6 +13,7 @@ import {
   seedPartDocument,
   type DocumentosFixture,
 } from './fixtures/db'
+import { gotoItemDrawer, waitForItemDrawer } from './fixtures/drawer'
 import { loginAs } from './fixtures/login'
 
 /**
@@ -82,7 +83,10 @@ function row(page: Page, text: string) {
 }
 
 async function openItem(page: Page, itemId: string) {
-  await page.goto(`/repuestos/proyectos/${fx.projectId}?item=${itemId}`)
+  await gotoItemDrawer(
+    page,
+    `/repuestos/proyectos/${fx.projectId}?item=${itemId}`,
+  )
   await expect(documents(page)).toBeVisible()
 }
 
@@ -194,6 +198,7 @@ test('el indicador de la hoja cuenta, por repuesto, los requisitos de la próxim
 
   // El indicador abre el drawer, donde se sube.
   await without.click()
+  await waitForItemDrawer(page)
   await expect(page).toHaveURL(new RegExp(`item=${fx.itemOtherId}`))
   await expect(documents(page)).toBeVisible()
 })
@@ -261,7 +266,10 @@ test.describe('quien sólo puede leer repuestos', () => {
     seedPartDocument(fx, fx.itemId, 'uploaded', 'solo-lectura.pdf')
     keys.create(['parts.project.read'])
     await loginAs(page, 'asesor1@importadora.bo')
-    await page.goto(`/repuestos/proyectos/${fx.projectId}?item=${fx.itemId}`)
+    await gotoItemDrawer(
+      page,
+      `/repuestos/proyectos/${fx.projectId}?item=${fx.itemId}`,
+    )
 
     const docs = documents(page)
     await expect(docs.getByText('solo-lectura.pdf')).toBeVisible()

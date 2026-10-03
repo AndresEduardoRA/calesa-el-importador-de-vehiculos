@@ -8503,3 +8503,56 @@ tests en verde (el único salteado es la regeneración intencional del golden de
   = 30 USD; la venta suelta: 70 − 30 = 40 USD); reasignar a un proyecto existente (B: 140 − 40 = 100); devolver a su proyecto;
   **el admin reasigna sin ver un solo costo**; sin `parts.project.write` la hoja es de sólo lectura; borrar un proveedor de
   compras; y 390 px.
+
+## 2026-10-03 — e2e: abrir y cerrar el drawer de un repuesto se espera por un estado observable, no por `networkidle`
+
+La suite e2e falló tres veces (B4b, B7, B8) por el mismo patrón: un spec actúa sobre el drawer de un repuesto antes de que
+termine la navegación a `?item=` o la carga de su línea de tiempo. Abrir y cerrar el drawer son navegaciones (`nuqs` con
+`shallow: false`): el servidor renderiza la página entera y el router las encola una detrás de la otra. Cada vez se arregló
+un spec (un `networkidle` aquí, una espera de la línea de tiempo allá) y el patrón siguió siendo posible en los demás.
+Este commit lo arregla de fondo y no toca lo que ve el usuario.
+
+**Qué expone la pantalla.** La raíz de `ProjectWorkspace` lleva dos atributos de datos, sin efecto visual:
+
+- `data-item-state`: `open` (el servidor ya mandó la línea de tiempo **del repuesto abierto**), `opening` / `closing` (la
+  navegación va en camino) o `closed` (no hay drawer y el servidor ya renderizó sin `?item=`). Sale de los mismos props que
+  ya usaba el drawer (`itemParam`, el repuesto abierto, `timeline`): no hay estado nuevo.
+- `data-saving`: hay una edición de celda en vuelo (el `isPending` de la transición de `saveField`, que cubre la action **y**
+  el `router.refresh()` que le sigue).
+
+**Qué usan los specs.** `e2e/fixtures/drawer.ts`: `openItemDrawer(page, opener)`, `gotoItemDrawer(page, url)` y
+`waitForItemDrawer(page)` esperan a `open` (más drawer visible y `?item=` en la URL); `closeItemDrawer(page, 'escape' |
+'button')` espera drawer oculto, URL sin `?item=` y `closed`; `waitForItemDrawerClosed(page)` es lo mismo sin mirar la URL,
+para cuando lo cierra la propia pantalla. **`openItemDrawer` espera además a que no haya `data-saving`.** Los usan todos los
+specs que abren el drawer: `repuestos-proyecto` (9 sitios), `repuestos-documentos` (3) y `repuestos-contenedores-stock` (2). Se
+quitó el `waitForLoadState('networkidle')` de «si guardar falla…» (con su comentario de 8 líneas explicando la carrera) y la
+espera a mano de la línea de tiempo en «desde el drawer: con nota…». No había ningún `waitForTimeout`.
+
+**Los `networkidle` que quedan no son por esto** y se dejaron: `flujos-requisitos` (4), `flujos-roles-ui` (2),
+`roles-adicionales` (3) y `repuestos-llegada` (1) esperan páginas de vehículo (`/vehiculos/usa/…`,
+`/logistica/vehiculo/…`) y la confirmación del cambio de estado; es otro patrón, de otros specs, sin fallos registrados.
+
+**Lo que el helper destapó** (no se corrigió: el encargo era no cambiar lo que ve el usuario). La primera versión del helper no
+esperaba `data-saving` y dos tests dieron rojo **10 de 10**:
+
+1. **Abrir el drawer justo después de editar una celda lo deja en «Cargando la línea de tiempo…» para siempre.** `saveField`
+   hace la action y **después** `router.refresh()`; el spec esperaba a que la base tuviera el valor, no al refresh. Si el
+   `?item=` se abre en esa ventana, la URL ya lo tiene pero la respuesta del refresh es la vieja, sin línea de tiempo (el
+   estado quedaba en `opening` indefinidamente). Es el mismo síntoma que el rojo de B8, y es **un defecto de producto real**
+   con una ventana corta (lo que tarda ese refresh). Arreglo posible, aparte: que `ProjectWorkspace` pida un `router.refresh()`
+   cuando hay `?item=` y la línea de tiempo no es la suya pasado un segundo, o que `saveField` espere el refresh antes de
+   soltar la transición.
+2. **Borrar el repuesto abierto deja su `?item=` muerto en la URL** (el drawer se cierra y no abre nada, pero la URL conserva
+   el parámetro). Inofensivo; por eso `waitForItemDrawerClosed` no mira la URL y `closeItemDrawer` (Esc, ×) sí.
+
+**El entorno.** En esta máquina Chromium headless **no dispara `requestAnimationFrame`**, ni siquiera en `about:blank`: el
+`click()` de Playwright espera un frame para dar la celda por «estable» y se colgaba 60 s en cada login. No es del repo (la
+sonda lo reproduce fuera de la suite). Medido: sólo `--disable-software-rasterizer` lo arregla; `--disable-gpu-compositing`
+solo no alcanza. Quedó en `use.launchOptions` de `playwright.config.ts` (global, no sólo del proyecto `chromium`, porque el
+login de `setup` también lo necesita): `--disable-gpu --disable-gpu-compositing --disable-software-rasterizer`. La suite no
+mira píxeles. Y un `timeout` del shell sobre `pnpm test:e2e` mata a Playwright pero **deja vivo su `next dev`** en el 3210:
+el siguiente arranque aborta con «already used». Se baja por PID.
+
+**Verificación.** `repuestos-proyecto.spec.ts` con `--repeat-each=10`: **281 de 281** (28 tests × 10 + el setup, 21,6 min),
+ningún fallo, con los cuatro rojos reproducibles de la versión anterior del helper explicados arriba. `typecheck` y `lint` en
+0 errores y 0 warnings.
