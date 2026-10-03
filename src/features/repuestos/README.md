@@ -26,7 +26,7 @@ vehículo (B5)») y, desde B6, **los documentos de un repuesto** (ver «Document
 (B6)») y, desde B7, **las compras, los pagos del cliente y el margen** (ver «Compras y pagos (B7)») y,
 desde B8, **`/repuestos/contenedores`** (la hoja de llegada marítima) y **`/repuestos/stock`** (los
 sobrantes y sus dos salidas; ver «Contenedores (B8)» y «Stock y ventas sueltas (B8)»).
-**Todavía no hay** el cotizador (B9, B10): las secciones llegan con sus pasos, sin marcadores vacíos.
+Del cotizador (B9, B10) hay hoy la configuración (B9), **la base de las cotizaciones y su motor** (B10: ver «Cotizaciones (B10, la base)») y todavía no su pantalla (B10b): las secciones llegan con sus pasos, sin marcadores vacíos.
 
 ## Acceso: por clave, no por rol
 
@@ -110,6 +110,13 @@ repuestos/
 │   ├── parts-catalogs.sql-parity.test.ts  # lista TS = lista cerrada de la base; gates de RPC y RLS
 │   ├── catalog-entries.ts          # splitEntries / swapNeighborId / countLoadedCatalogs (puros, con tests)
 │   └── parts-nav.ts                # PARTS_NAV ('Trabajo', 'Configuración'), isPartsNavActive, visiblePartsNav
+├── quote/
+│   └── lib/                        # B10: el motor del cotizador, PURO (sin I/O ni React) y sin tocar la configuración viva
+│       ├── quote-engine.ts         #   resolveLine / computeTotal / suggestLogistics / suggestBox: importado y local, en centavos enteros
+│       ├── quote-snapshot.ts       #   parseQuoteSnapshot: lee y valida el config_snapshot que arma create_part_quote
+│       ├── quote-engine.test.ts    #   las filas reales de las planillas como números, los bordes de los tramos, el redondeo
+│       ├── quote-snapshot.test.ts
+│       └── part-quotes.sql-parity.test.ts  # B10: la foto no se mueve, aceptar sin duplicar, lo que no se escribe directo, quién lee — por sonda
 ├── types.ts                        # ActionResult, PartsCatalogEntry/Data, PartsPermissions, PedidoItemRow, ProjectDetail, ProjectItem…
 └── components/
     ├── nav/                        # PartsSidebar (escritorio) · PartsMobileNav (cajón < lg) · PartsNavList
@@ -127,7 +134,7 @@ repuestos/
     │                               # AddPurchaseRow · PaymentsPanel → PaymentsSheet → AddPaymentForm · MoneyTotals
     └── compras/                    # B7: ComprasScreen (server): un bloque por vehículo con su PurchasesPanel y su total por moneda
     └── stock/                      # B8: StockScreen (dueña del modal) → MoveStockModal (reasignar | vender suelto) → PartProjectCombobox
-    └── cotizador/                  # B9: PartQuoteConfigGate (deja pasar con configuración, si no muestra) → PartQuoteNotConfigured («Falta configurar el cotizador de repuestos»); la ruta del cotizador es de B10
+    └── cotizador/                  # B9: PartQuoteConfigGate (deja pasar con configuración, si no muestra) → PartQuoteNotConfigured («Falta configurar el cotizador de repuestos»); la ruta del cotizador es de B10b
     └── contenedores/               # B8: ContainersScreen (dueña del resultado) → ContainerCard (+ el panel de llegada) · ContainersFilteredEmpty
     └── proyecto/documentos/        # B6: ItemDocumentsPanel (dueño del estado de la subida) → DocumentRequirementRow ·
                                     # DocumentFileRow · DocumentUploadForm; DocumentIndicator (el clip de la hoja)
@@ -834,6 +841,37 @@ compras antes…»— en vez del 23503 crudo, y el mensaje de impacto de `/confi
 confirmar** (`getContactCompanyUsage.partPurchases`, por `part_company_purchase_count`: una RPC `DEFINER` que devuelve sólo un
 entero, con el gate de la empresa, porque quien borra empresas —admin/owner— puede no tener `parts.cost.read`). Quien resuelve
 el bloqueo cambia el proveedor en la hoja de compras (`parts.cost.write`, hoy el dueño).
+
+## Cotizaciones (B10, la base)
+
+`docs/repuestos-y-flujos.md` §9.2 y §9.3; las decisiones (la moneda, la foto, aceptar, los costos) en
+`docs/DECISIONES.md`, «B10 (base)». **Hoy hay la base de datos y el motor; la pantalla
+(`/cotizaciones-repuestos/nuevo` y `/[id]`) es B10b.**
+
+| Pieza                                       | Qué es                                                                                                                                                                                                                                          |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `part_quotes`                               | Una cotización de un proyecto: **una moneda** (USD por defecto), estado `draft` \| `accepted` \| `cancelled`, notas y `config_snapshot` (la foto de TODO lo que usa el cálculo). Sin INSERT directo: `create_part_quote`.                       |
+| `part_quote_lines`                          | Bloque (`import` \| `local`), descripción, tipo, condición, cantidad, costo, **logística y caja (sugerida y usada)**, total y el ítem que creó al aceptarse.                                                                                    |
+| `create_part_quote(proyecto, moneda, nota)` | Arma el `config_snapshot` con la configuración vigente de esa moneda. Sin configuración: «Falta configurar el cotizador de repuestos»; sin nada en la moneda: «Falta configurar en BOB» (`55000`, el `HINT` los distingue).                     |
+| `accept_part_quote(cotización, fase?)`      | Un `part_items` por línea en la fase inicial (precio = total, moneda de la cotización), guarda el ítem en la línea, audita `part_quote_accepted`. **Idempotente**: la segunda vez da `PT409`. Pide `parts.quote.write` y `parts.project.write`. |
+| `quote/lib/`                                | El motor puro (abajo).                                                                                                                                                                                                                          |
+
+- **La foto manda.** El motor calcula sobre el `config_snapshot` de la cotización
+  (`parseQuoteSnapshot`), nunca sobre las tablas de configuración: cambiar los tramos, las cajas o los
+  factores después no altera una cotización guardada. Una query o una action nueva de cotizaciones
+  **no puede** leer `part_logistics_brackets` para recalcular una cotización existente.
+- **El motor** (`quote-engine.ts`): `resolveLine(foto, línea)` devuelve lo sugerido, lo usado, si se pisó
+  («modificado»), qué monto falta y el total (`null` mientras falte uno: la logística por encima del último
+  tramo o con un costo 0, la caja de un tipo sin monto). Cuenta en **centavos enteros**; el redondeo
+  `integer` sólo toca a los locales. Un valor pisado a mano se pasa como `logisticsOverride`/`boxOverride`.
+- **Costos.** Las dos tablas llevan costos: se leen con `parts.quote.write` **o** `parts.cost.read`, con
+  ninguna otra clave (F19 de `pnpm verify:leaks`). Quien cotiza ve lo que cotiza; no gana ninguna compra, pago ni margen.
+- **Qué falta para B10b** (la pantalla): las queries y actions de cotizaciones (crear → `create_part_quote`;
+  guardar una línea = el motor + un `UPDATE` de esa línea; aceptar → `accept_part_quote` con `conflictFlag`
+  para el `PT409`), `/cotizaciones-repuestos/nuevo?proyecto=…` y `/[id]` con `XCell` y `returnTo`, y la tarjeta
+  de cotizaciones del detalle del proyecto.
+- **Tests**: `quote-engine.test.ts`, `quote-snapshot.test.ts`, `part-quotes.sql-parity.test.ts` (con la sonda
+  `test/sql-parity/part-quotes-probe.ts`) y F19 de `scripts/leak-guardrails-smoke.sql`.
 
 ## Dependencias
 

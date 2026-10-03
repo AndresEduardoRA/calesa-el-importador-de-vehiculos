@@ -8732,3 +8732,131 @@ que salía con la URL de antes y la devolvía a `?item=<repuesto borrado>`. El c
 hoja, así que el refresh sobraba y se quitó. `waitForItemDrawerClosed` ahora también exige la URL sin `?item=`.
 
 El atributo `data-saving` y la espera de `openItemDrawer` sobre él se quitaron: ya no hace falta esquivar nada.
+
+## 2026-10-03 — B10 (base) de repuestos-y-flujos: las cotizaciones de repuestos (`part_quotes`, `part_quote_lines`, el motor puro y `accept_part_quote`)
+
+B10 de `docs/repuestos-y-flujos.md` §12, **sin pantalla** (`/cotizaciones-repuestos/nuevo` y `/[id]` son B10b). Diseño en §9.2 y §9.3;
+las planillas reales corrigieron cuatro cosas que el diseño no tenía (abajo). Migraciones `20261002340000` (el valor de `log_action`
+`part_quote_accepted`, solo en su archivo por el `ADD VALUE`), `20261002350000` (ampliación de B9: el redondeo y los tamaños de caja)
+y `20261002360000` (las tablas, la clave y las dos RPC). **Ninguna trae un valor**: se cargan desde la pantalla de configuración.
+
+### Lo que dicen las planillas y el diseño no tenía
+
+1. **Los tramos reales** (el spec de B9 los usa en lugar de los de prueba): 0–100 → 30, 101–300 → 40, 301–500 → 70, 501–700 → 80,
+   701–1000 → 100, 1001–2000 → 200, 2001–3000 → 300, 3001–4000 → 400, 4001–5000 → 500, 5001–6000 → 600. Se guardan con el «más de» igual
+   al «hasta» del anterior (el 101 de la planilla es el `100` de la base; el límite superior es del tramo).
+2. **La caja sale de `part_type_box_rates` si el tipo tiene monto en la moneda de la cotización; si no, de una lista de tamaños estándar**
+   (`part_box_sizes`, nueva: en la planilla 20, 40, 50, 60, 100, 150, 200). Cada tamaño lleva su moneda (decisión #9), uno por
+   (monto, moneda), activo/inactivo, y se carga desde la sección «Repuestos» de `/configuracion/cotizacion` con la misma clave
+   (`parts.quote_config.write`): la migración no siembra ninguno. Un tipo sin monto **no tiene caja sugerida**: se elige un tamaño o se
+   escribe el monto.
+3. **Logística y caja se pisan a mano a menudo** (un Fender de 240 lleva logística 80 aunque la tabla da 40). Cada línea guarda lo
+   **sugerido** y lo **usado** (`logistics_suggested/used`, `box_suggested/used`); el motor marca «modificado» cuando difieren.
+4. **El local se redondea a entero** (`(50 + 30 + 30) × 1,04 = 114,4 → 114`; `(200 + 40 + 30) × 1,04 = 280,8 → 281`) y el importado conserva sus
+   centavos (`25 × 1,15 + 30 + 20 = 78,75`). El redondeo es **configurable**: `part_quote_settings.local_rounding` (`none` | `integer`),
+   versionado con el factor y el recargo (esa tabla sólo se agrega). `DEFAULT 'none'` y `NOT NULL`: una versión que alguien ya hubiera
+   cargado sigue calculando exactamente igual; elegir `integer` es una decisión de quien configura. El redondeo sólo toca a los locales y
+   la mitad va hacia arriba.
+5. **Por encima del último tramo no hay valor sugerido**: la logística queda vacía y pide el monto (cierra, para la cotización, lo que el
+   punto 7 de B9 dejó abierto en §14 #4). El total de la línea es `NULL` mientras falte un monto, y **una cotización con una línea sin total
+   no se acepta**.
+
+### La moneda (los siete puntos que B9 dejó escritos), resueltos con una regla
+
+> Una cotización tiene **una sola moneda** (USD por defecto). Usa sólo los tramos, cajas y tamaños **de esa moneda**. Si no hay
+> configuración en esa moneda: «Falta configurar en BOB».
+
+| # (B9) | Pregunta                                  | Resolución                                                                                                                                                                                                                                                         |
+| ------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1      | Qué tramo aplica a una línea en BOB       | El de **su cotización**: el `config_snapshot` sólo trae los tramos de esa moneda. Opción (a) de B9 (misma moneda); nunca se convierte. Sin tramo que cubra el costo, la logística se pide.                                                                         |
+| 2      | Sumar exige la misma moneda               | Por construcción: costo, logística, caja y total son de la moneda de la cotización. **El motor no convierte y no recibe una tasa**.                                                                                                                                |
+| 3      | El snapshot guarda la moneda de cada fila | Guarda la moneda **una vez** (`currency`) porque toda la foto es de una moneda; las filas ya no la repiten. Sin conversión no hay tasa que guardar.                                                                                                                |
+| 4      | Moneda del total / mezclar monedas        | La del total es la de la cotización (`part_items.price_currency` al aceptar). **Una cotización no mezcla monedas**; para cotizar en BOB y en USD se hacen dos.                                                                                                     |
+| 5      | Un costo exactamente 0                    | No cae en ningún tramo `(min, max]`: **no tiene logística sugerida y se pide el monto**. Es lo que menos inventa (ni «sin logística» ni «el primer tramo»).                                                                                                        |
+| 6      | La lectura                                | `parts.quote.write` se suma a las políticas de lectura de `part_quote_settings`, `part_logistics_brackets`, `part_type_box_rates`, `part_box_sizes` y `part_types`, **en la misma migración que crea la clave**. Escribir sigue siendo `parts.quote_config.write`. |
+| 7      | Por encima del último tramo               | Sin sugerencia; la celda pide el monto (punto 5 de arriba).                                                                                                                                                                                                        |
+
+**«Falta configurar»** se distingue por el `HINT` de un `55000`, no por el texto: `cotizador_sin_configurar` (no hay ninguna versión del
+factor y el recargo: «Falta configurar el cotizador de repuestos») y `moneda_sin_configurar` («Falta configurar en BOB…»). Sin configuración
+**en esa moneda** quiere decir: ni un tramo activo, ni una caja por tipo, ni un tamaño activo en ella. Si hay alguno, se cotiza, y lo que falte
+se pide como monto (como por encima del último tramo).
+
+### `config_snapshot`: la foto de lo que usa el cálculo
+
+La arma `create_part_quote` (SECURITY DEFINER) leyendo la configuración **vigente en ese momento**; el cliente no la escribe (`part_quotes`
+no tiene política ni `GRANT` de INSERT) ni la cambia después (el `GRANT UPDATE` de `part_quotes` es sólo `notes`). Copia: la versión vigente de
+`part_quote_settings` (`id`, factor, recargo, redondeo), los tramos **activos** de la moneda, **todas** las cajas por tipo de la moneda (con el
+nombre del tipo) y los tamaños **activos** de la moneda. Cambiar el factor, un monto, borrar un tramo o una caja, desactivar un tamaño: la
+cotización guardada conserva exactamente su foto. **Lo prueba la sonda** (`frozen`: la foto se relee igual después de cambiar el factor y el
+redondeo, el monto de un tramo, de borrar un tramo y la caja del tipo, de desactivar un tamaño y agregar otro, y una cotización nueva ya toma lo
+nuevo) y el contrato con el motor (`part-quotes.sql-parity.test.ts`: la foto que guarda la base se lee con `parseQuoteSnapshot` y `resolveLine`
+da el mismo resultado antes y después del cambio, y otro con la foto nueva).
+
+### El motor (`src/features/repuestos/quote/lib/`)
+
+`quote-engine.ts` (puro: sin I/O, sin React, sin tocar la configuración viva) y `quote-snapshot.ts` (lee y valida la foto; falla diciendo qué
+campo si no es la que arma la base). **La cuenta es en centavos enteros** y el factor en diezmilésimas (la precisión de `numeric(8,4)`): ni 1,15
+ni 0,04 viajan por coma flotante, y un total que cae justo en la mitad de un centavo (`10,10 × 1,15 = 11,615`) sale siempre `11,62`. Tests con las
+filas reales como números (sin clientes): importado `600/80/150 → 920`, `420/70/150 → 703`, `25/30/20 → 78,75`; con la logística pisada `240`
+(sugerida 40, usada 80) y caja 100 → `456`; local con 4 % y entero `(50+30+30) → 114`, `(200+40+30) → 281`, y los mismos sin redondeo (`114,4`,
+`280,8`); los bordes `100 → 30`, `100,01 → 40`, `6000 → 600`, `6000,01 → sin sugerencia`, costo `0` sin sugerencia.
+
+### Aceptar (`accept_part_quote`)
+
+Crea un `part_items` por línea **en la fase inicial**, con `price = total` de la línea, `price_currency` = la de la cotización y la cantidad, el
+tipo y la condición de la línea; guarda en cada línea el ítem que creó (`part_item_id`); marca la cotización `accepted`; audita
+`part_quote_accepted` (cuántos ítems y el total al cliente, **no los costos**). Todo en una transacción. Pide `parts.quote.write` **y**
+`parts.project.write` (42501 con una sola). Con más de una fase inicial activa pide cuál (`p_state_id`, 22023), como `createPartItem`.
+
+**Es idempotente.** El `FOR UPDATE` de la cotización serializa dos aceptaciones; la segunda ve `accepted` y levanta **`PT409`** («La cotización
+ya fue aceptada: sus repuestos ya están en el proyecto») sin crear nada (PT409 y no 40001: PostgREST reintenta el 40001 y la petición colgaba
+60 s). La sonda lo mide (`second`, `itemsAfterSecond`, `auditRowsAfterSecond`) y F19 de `verify:leaks` también, desde la API.
+Rechaza (23514): sin líneas, una línea sin total (nombra una), descartada, o un proyecto cerrado. Lo aceptado no se edita ni se borra, ni se le
+agregan líneas (la RLS pide `status = 'draft'`).
+
+La `quantity` de la línea es **informativa**: el costo, la logística, la caja y el total son los de la línea entera, y al aceptar pasan tal cual
+(`price` del ítem es el total de la línea, como dice el encargo; no se multiplica por la cantidad).
+
+### La clave, la lectura y los costos
+
+`parts.quote.write` se siembra por `roles.key` en `owner` **y** `admin` (decisión #2 de §14: las claves que no son de costos van a los dos),
+`ON CONFLICT DO NOTHING`, con el guardián apagado alrededor del `INSERT`. `part_quotes` y `part_quote_lines` **llevan costos** (costo,
+logística, caja) y se leen con **`parts.quote.write` O `parts.cost.read`** (§5.1 y §6.7, tal como estaba diseñado); nunca con sólo
+`parts.project.read` ni `parts.project.write`. Se escriben con `parts.quote.write` y sólo mientras la cotización es un borrador.
+
+**Cómo se leyó «los costos de la cotización respetan `parts.cost.read`».** Se tomó como: los costos de una cotización se abren con una de dos
+claves (la de quien cotiza o la de los costos) y con **ninguna otra**, y `verify:leaks` lo mide (F19). Quien cotiza tiene que ver el costo de lo
+que cotiza (lo escribe, y el cotizador lo recalcula con él): si `parts.quote.write` no pudiera leerlo, el admin —que no tiene `parts.cost.*`—
+no podría usar el cotizador. Lo que el admin **no** gana es ninguna compra ni pago ni el margen del proyecto (F16 sigue en verde: ese barrido
+busca los valores de las compras). **Si la intención era más estricta** (que sólo `parts.cost.read` vea los montos de costo, y que quien
+cotiza vea el precio y no el desglose), es otro diseño: las columnas de costo pasarían a una tabla aparte con la política de `parts.cost.read`
+y las líneas mostrarían sólo el total. No se hizo sin preguntar porque rompe el cotizador de §9.3 para quien no es dueño.
+
+### Qué no hace
+
+- Ninguna pantalla, ninguna action ni query de cotizaciones (B10b): la base y el motor están probados por tests, la sonda y `verify:leaks`.
+- No convierte monedas, no versiona los tramos ni las cajas (la foto de cada cotización es lo que los congela) y no audita la creación ni la edición
+  de una cotización o sus líneas (sólo aceptar), como las celdas de `part_items`.
+- `part_quote_lines.total` lo escribe el cliente (la acción de B10b lo calcula con el motor y la foto); la base no lo recalcula. Quien puede
+  escribir una línea ya puede fijar un precio, así que no hay escalada de privilegio; lo que la base garantiza es que sea ≥ 0, que no haya
+  `NULL` al aceptar y que la cotización aceptada no se toque.
+
+### Verificación (B10, base)
+
+Sobre `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal, nunca un worktree), **antes** de cualquier e2e sobre esa base:
+`bash scripts/rbac-smoke.sh` con `FAIL=0 · ROLE_GATE MISMATCH=0` (126 tablas con RLS, cero residuo, 3658 líneas de CSV; baseline regenerada: 66
+líneas nuevas, 46 modificadas —contadores—, 0 eliminadas; fila y sección nuevas en `docs/rbac/README.md`) y `--check` inmediatamente después
+con `baseline.csv` y `baseline-policies.sql` idénticos y ninguna línea con `FAIL` ni `MISMATCH` aparte del resumen. `pnpm verify:leaks` en
+**`208 OK · 0 FAIL`** (F19 nueva, 15 chequeos, **probada contra tres mutaciones**: una política de lectura abierta a `parts.project.read` sobre
+las líneas dio 2 FAIL, un `GRANT UPDATE (status)` sobre `part_quotes` dio 1, y un `EXECUTE` de `anon` sobre `accept_part_quote` dio 2 —F10 y F19—;
+revertidas, 0; F18 ahora cubre también `part_box_sizes`). `gen:sql-snapshot` regenerado sobre esa base (sonda nueva `partQuotesProbe`);
+`pnpm test` en verde (3272 tests, 1 salteado: la regeneración intencional del golden de la tarjeta de cotización); `typecheck`, `lint` y
+`build` en 0 errores y 0 warnings.
+
+**Un solo test se puso rojo y era por este cambio, no previo:** `part-costs.sql-parity.test.ts` fijaba el `enforced_at` de `parts.cost.read`
+con las dos tablas de B7; B10 declara además `part_quotes` y `part_quote_lines` (ahora las abre también), así que se actualizó el texto
+esperado. No hubo ningún otro rojo, de modo que no hizo falta ninguna bisección.
+
+**La suite e2e completa**, dos veces seguidas: **92 de 92 y 92 de 92** (8,3 y 8,4 min; 3 tests nuevos: los dos de
+`repuestos-drawer-carrera.spec.ts`, del commit anterior, y el de los tamaños de caja de `repuestos-cotizador-config.spec.ts`, que además carga
+los diez tramos reales y el redondeo). La base queda sin cotizaciones, tramos, cajas, tamaños ni versiones de factores.

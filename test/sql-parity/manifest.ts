@@ -253,6 +253,12 @@ export const MANIFEST_FUNCTIONS = [
   // con el tramo en conflicto).
   'stamp_part_quote_config_row',
   'enforce_part_logistics_bracket_overlap',
+
+  // repuestos/lib/part-quotes.sql-parity.test.ts: B10 de docs/repuestos-y-flujos.md
+  // §9.2, §12. Crear una cotización (arma su config_snapshot) y aceptarla (crea los
+  // ítems, una sola vez).
+  'create_part_quote',
+  'accept_part_quote',
 ] as const
 
 /**
@@ -406,6 +412,23 @@ export const MANIFEST_POLICIES = [
   'part_type_box_rates: insertar',
   'part_type_box_rates: editar',
   'part_type_box_rates: borrar',
+  // B9 (ampliación): los tamaños de caja estándar, con la misma clave.
+  'part_box_sizes: leer',
+  'part_box_sizes: insertar',
+  'part_box_sizes: editar',
+  'part_box_sizes: borrar',
+
+  // repuestos/lib/part-quotes.sql-parity.test.ts (B10, §5.1, §6.7): las cotizaciones y
+  // sus líneas llevan costos, así que se leen con parts.quote.write o parts.cost.read;
+  // se escriben con parts.quote.write y sólo mientras son un borrador. Una cotización
+  // no tiene política de INSERT: se crea con create_part_quote.
+  'part_quotes: leer',
+  'part_quotes: editar',
+  'part_quotes: borrar',
+  'part_quote_lines: leer',
+  'part_quote_lines: insertar',
+  'part_quote_lines: editar',
+  'part_quote_lines: borrar',
 ] as const
 
 /**
@@ -450,6 +473,12 @@ export const MANIFEST_TABLE_POLICIES = [
   'part_quote_settings',
   'part_logistics_brackets',
   'part_type_box_rates',
+  'part_box_sizes',
+  // B10 (repuestos/lib/part-quotes.sql-parity.test.ts): part_quotes NO tiene política
+  // de INSERT (create_part_quote) y las líneas tienen las cuatro. Una `FOR ALL` nueva
+  // con otro nombre las abriría.
+  'part_quotes',
+  'part_quote_lines',
 ] as const
 
 /**
@@ -735,6 +764,11 @@ export const MANIFEST_COLUMN_UPDATE_GRANTS = [
   // sonda, `settingsUpdate`.)
   'part_logistics_brackets',
   'part_type_box_rates',
+  // B9 (ampliación): los tamaños de caja. B10: de una cotización sólo se edita la nota
+  // y una línea no cambia de cotización ni escribe su ítem.
+  'part_box_sizes',
+  'part_quotes',
+  'part_quote_lines',
 ] as const
 
 /** Triggers de `public`, por nombre. */
@@ -796,6 +830,11 @@ export const MANIFEST_TRIGGERS = [
   'trg_part_logistics_brackets_stamp',
   'trg_part_logistics_brackets_overlap',
   'trg_part_type_box_rates_stamp',
+  // repuestos/lib/part-quotes.sql-parity.test.ts (B10) y B9 (ampliación): quién
+  // registró lo pone la base.
+  'trg_part_box_sizes_stamp',
+  'trg_part_quotes_stamp',
+  'trg_part_quote_lines_stamp',
 ] as const
 
 /**
@@ -869,6 +908,15 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'part_logistics_brackets_currency_chk',
   'part_logistics_brackets_range_check',
   'part_type_box_rates_currency_chk',
+  // B9 (ampliación) y B10: el redondeo de los locales es none o integer; la moneda de
+  // un tamaño y de una cotización es USD o BOB; el estado y el bloque de una línea
+  // son de una lista; «aceptada» y su fecha van juntas.
+  'part_quote_settings_local_rounding_check',
+  'part_box_sizes_currency_chk',
+  'part_quotes_currency_chk',
+  'part_quotes_status_chk',
+  'part_quotes_accepted_chk',
+  'part_quote_lines_block_chk',
 ] as const
 
 /**

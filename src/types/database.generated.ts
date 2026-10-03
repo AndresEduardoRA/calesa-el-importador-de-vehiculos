@@ -2644,6 +2644,54 @@ export type Database = {
           },
         ]
       }
+      part_box_sizes: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          currency: string
+          id: string
+          is_active: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          id?: string
+          is_active?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          id?: string
+          is_active?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_box_sizes_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_box_sizes_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       part_conditions: {
         Row: {
           created_at: string
@@ -3547,12 +3595,122 @@ export type Database = {
           },
         ]
       }
+      part_quote_lines: {
+        Row: {
+          block: string
+          box_suggested: number | null
+          box_used: number | null
+          condition_id: string | null
+          cost: number
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          logistics_suggested: number | null
+          logistics_used: number | null
+          part_item_id: string | null
+          part_type_id: string | null
+          position: number
+          quantity: number
+          quote_id: string
+          total: number | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          block: string
+          box_suggested?: number | null
+          box_used?: number | null
+          condition_id?: string | null
+          cost: number
+          created_at?: string
+          created_by?: string | null
+          description: string
+          id?: string
+          logistics_suggested?: number | null
+          logistics_used?: number | null
+          part_item_id?: string | null
+          part_type_id?: string | null
+          position?: number
+          quantity?: number
+          quote_id: string
+          total?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          block?: string
+          box_suggested?: number | null
+          box_used?: number | null
+          condition_id?: string | null
+          cost?: number
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          logistics_suggested?: number | null
+          logistics_used?: number | null
+          part_item_id?: string | null
+          part_type_id?: string | null
+          position?: number
+          quantity?: number
+          quote_id?: string
+          total?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_quote_lines_condition_id_fkey'
+            columns: ['condition_id']
+            isOneToOne: false
+            referencedRelation: 'part_conditions'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_quote_lines_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_quote_lines_part_item_id_fkey'
+            columns: ['part_item_id']
+            isOneToOne: false
+            referencedRelation: 'part_items'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_quote_lines_part_type_id_fkey'
+            columns: ['part_type_id']
+            isOneToOne: false
+            referencedRelation: 'part_types'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_quote_lines_quote_id_fkey'
+            columns: ['quote_id']
+            isOneToOne: false
+            referencedRelation: 'part_quotes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_quote_lines_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       part_quote_settings: {
         Row: {
           created_at: string
           created_by: string | null
           id: number
           import_factor: number
+          local_rounding: string
           local_surcharge: number
         }
         Insert: {
@@ -3560,6 +3718,7 @@ export type Database = {
           created_by?: string | null
           id?: never
           import_factor: number
+          local_rounding?: string
           local_surcharge: number
         }
         Update: {
@@ -3567,12 +3726,87 @@ export type Database = {
           created_by?: string | null
           id?: never
           import_factor?: number
+          local_rounding?: string
           local_surcharge?: number
         }
         Relationships: [
           {
             foreignKeyName: 'part_quote_settings_created_by_fkey'
             columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      part_quotes: {
+        Row: {
+          accepted_at: string | null
+          accepted_by: string | null
+          config_snapshot: Json
+          created_at: string
+          created_by: string | null
+          currency: string
+          id: string
+          notes: string | null
+          project_id: string
+          status: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          config_snapshot: Json
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          id?: string
+          notes?: string | null
+          project_id: string
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          config_snapshot?: Json
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          id?: string
+          notes?: string | null
+          project_id?: string
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_quotes_accepted_by_fkey'
+            columns: ['accepted_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_quotes_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_quotes_project_id_fkey'
+            columns: ['project_id']
+            isOneToOne: false
+            referencedRelation: 'part_projects'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_quotes_updated_by_fkey'
+            columns: ['updated_by']
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']
@@ -8674,6 +8908,10 @@ export type Database = {
           label: string
         }[]
       }
+      accept_part_quote: {
+        Args: { p_quote_id: string; p_state_id?: string }
+        Returns: Json
+      }
       acquire_inactive_lead: { Args: { p_lead_id: string }; Returns: undefined }
       add_part_state_requirement: {
         Args: {
@@ -8850,6 +9088,10 @@ export type Database = {
           p_title?: string
           p_vehicle_id?: string
         }
+        Returns: string
+      }
+      create_part_quote: {
+        Args: { p_currency?: string; p_notes?: string; p_project_id: string }
         Returns: string
       }
       create_part_state: {
@@ -9916,6 +10158,7 @@ export type Database = {
         | 'part_item_deleted'
         | 'part_item_surplus_marked'
         | 'part_item_project_moved'
+        | 'part_quote_accepted'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -10186,6 +10429,7 @@ export const Constants = {
         'part_item_deleted',
         'part_item_surplus_marked',
         'part_item_project_moved',
+        'part_quote_accepted',
       ],
       notification_type: [
         'auction_ended',

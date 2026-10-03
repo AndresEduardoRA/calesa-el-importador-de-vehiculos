@@ -547,8 +547,8 @@ or exists (select 1 from user_roles ur
 | `parts.document.write`                  | parts     | Gestionar documentos de repuestos    | `rls:part_item_documents(insert,update,delete)`, `storage:vehicle-files (prefijo parts/)`                                                                                                                                                                                                                                                   | subir, aprobar, rechazar                                                  |
 | `parts.cost.read`                       | parts     | Ver costos de repuestos              | `rls:part_purchases(select)`, `rls:part_project_payments(select)`, `rls:part_quotes(select)`, `rls:part_quote_lines(select)`                                                                                                                                                                                                                | `/repuestos/compras`, columnas de costo                                   |
 | `parts.cost.write`                      | parts     | Registrar compras y pagos            | `rls:part_purchases(insert,update,delete)`, `rls:part_project_payments(insert,update,delete)`                                                                                                                                                                                                                                               | formularios de compra y pago                                              |
-| `parts.quote.write`                     | parts     | Cotizar repuestos                    | `rls:part_quotes(all)`, `rls:part_quote_lines(all)`; aceptar además pide `parts.project.write`                                                                                                                                                                                                                                              | `/cotizaciones-repuestos/*`                                               |
-| `parts.quote_config.write`              | parts     | Configurar el cotizador de repuestos | `rls:part_quote_settings(select,insert)`, `rls:part_logistics_brackets(select,insert,update,delete)`, `rls:part_type_box_rates(select,insert,update,delete)`, `rls:part_types(select)`                                                                                                                                                      | sección «Repuestos» de `/configuracion/cotizacion`                        |
+| `parts.quote.write`                     | parts     | Cotizar repuestos                    | `rls:part_quotes(select,update,delete)`, `rls:part_quote_lines(all)`, la lectura de la configuración, `fn:create_part_quote`, `fn:accept_part_quote`; aceptar además pide `parts.project.write`                                                                                                                                             | `/cotizaciones-repuestos/*`                                               |
+| `parts.quote_config.write`              | parts     | Configurar el cotizador de repuestos | `rls:part_quote_settings(select,insert)`, `rls:part_logistics_brackets(select,insert,update,delete)`, `rls:part_type_box_rates(select,insert,update,delete)`, `rls:part_box_sizes(select,insert,update,delete)`, `rls:part_types(select)`                                                                                                   | sección «Repuestos» de `/configuracion/cotizacion`                        |
 | `parts.catalog.write`                   | parts     | Editar catálogos de repuestos        | `rls:part_conditions(…)`, `rls:part_transport_modes(…)`, `rls:part_types(…)`, `rls:part_origin_countries(…)`, `rls:part_document_types(…)` + sus RPC, `fn:create_parts_contact`                                                                                                                                                             | `/repuestos/catalogos`                                                    |
 
 **Dos correcciones de B2a a la fila de `flows.parts.write`.**
@@ -717,16 +717,16 @@ Los catálogos propios tienen la forma de siempre (`id`, `name` único no vacío
 
 ### 6.7 Resumen de RLS
 
-| Tabla                                                | Leer                                    | Escribir                             |
-| ---------------------------------------------------- | --------------------------------------- | ------------------------------------ |
-| `part_projects`, `part_items`, `part_item_notes`     | `parts.project.read`                    | `parts.project.write`                |
-| `part_item_state_history`                            | `parts.project.read`                    | nadie directo (`false`); sólo la RPC |
-| `part_item_documents`                                | `parts.project.read`                    | `parts.document.write`               |
-| `part_purchases`, `part_project_payments`            | `parts.cost.read`                       | `parts.cost.write`                   |
-| `part_quotes`, `part_quote_lines`                    | `parts.quote.write` o `parts.cost.read` | `parts.quote.write`                  |
-| catálogos `part_*`                                   | `parts.project.read`                    | `parts.catalog.write`                |
-| `part_states`, transiciones, requisitos, concesiones | `authenticated`                         | `flows.parts.write`                  |
-| `part_quote_settings`, tramos, cajas                 | `parts.project.read`                    | `parts.quote_config.write`           |
+| Tabla                                                | Leer                                             | Escribir                             |
+| ---------------------------------------------------- | ------------------------------------------------ | ------------------------------------ |
+| `part_projects`, `part_items`, `part_item_notes`     | `parts.project.read`                             | `parts.project.write`                |
+| `part_item_state_history`                            | `parts.project.read`                             | nadie directo (`false`); sólo la RPC |
+| `part_item_documents`                                | `parts.project.read`                             | `parts.document.write`               |
+| `part_purchases`, `part_project_payments`            | `parts.cost.read`                                | `parts.cost.write`                   |
+| `part_quotes`, `part_quote_lines`                    | `parts.quote.write` o `parts.cost.read`          | `parts.quote.write`                  |
+| catálogos `part_*`                                   | `parts.project.read`                             | `parts.catalog.write`                |
+| `part_states`, transiciones, requisitos, concesiones | `authenticated`                                  | `flows.parts.write`                  |
+| `part_quote_settings`, tramos, cajas, tamaños        | `parts.quote_config.write` o `parts.quote.write` | `parts.quote_config.write`           |
 
 Las políticas usan `(SELECT has_permission('…'))`, como el resto del repo.
 
@@ -830,8 +830,9 @@ default false`, con índice único parcial (a lo sumo una fase marcada). Se
 ### 9.1 Configuración (`/configuracion/cotizacion`, sección «Repuestos»)
 
 - `part_quote_settings`: **sólo se agrega**; la vigente es la última fila.
-  Guarda el factor de importados (el ×1,15 del Excel) y el recargo de locales
-  (el +4 %). Así no hay que sembrar una fila singleton y queda la historia de
+  Guarda el factor de importados (el ×1,15 del Excel), el recargo de locales
+  (el +4 %) y el **redondeo de los locales** (`local_rounding`: `none` | `integer`;
+  la planilla redondea a entero: 114,4 → 114; 280,8 → 281). Así no hay que sembrar una fila singleton y queda la historia de
   quién cambió qué. Sin ninguna fila, el cotizador muestra «Falta configurar el
   cotizador de repuestos», como hace hoy el de vehículos sin fórmula publicada.
 - `part_logistics_brackets`: `min_cost`, `max_cost`, `amount`, `currency`, `is_active`, con
@@ -844,8 +845,14 @@ default false`, con índice único parcial (a lo sumo una fase marcada). Se
   y un trigger `BEFORE` dice el solape en castellano nombrando el tramo en conflicto.
 - `part_type_box_rates`: `part_type_id` → monto de la caja, con su `currency`; una por
   (tipo, moneda).
-- Gate `parts.quote_config.write`. Los valores (tabla 0–100 → 30 … 5001–6000 →
-  600, cajas por tipo, factores) **se cargan desde la UI**, no por migración.
+- `part_box_sizes` (planillas reales): la lista configurable de **tamaños de caja
+  estándar** (en la planilla 20, 40, 50, 60, 100, 150, 200), cada uno con su moneda. La
+  caja de una línea sale de `part_type_box_rates` si el tipo tiene monto en la moneda de la
+  cotización; si no, se elige un tamaño de esta lista (o se escribe).
+- Gate `parts.quote_config.write`. Los valores (tabla 0–100 → 30, 101–300 → 40, 301–500 →
+  70, 501–700 → 80, 701–1000 → 100, 1001–2000 → 200, 2001–3000 → 300, 3001–4000 → 400,
+  4001–5000 → 500, 5001–6000 → 600; cajas por tipo, tamaños, factores y redondeo)
+  **se cargan desde la UI**, no por migración.
 - **No** se usa `app_settings`: su `UPDATE` es sólo del owner por rol
   (`remote_schema.sql:14562`) y `update_quote_constants` está fijado por tests
   a `QUOTE_SETTING_TYPES`; ya se rompió tres veces por copiar un cuerpo viejo
@@ -853,30 +860,40 @@ default false`, con índice único parcial (a lo sumo una fase marcada). Se
 
 ### 9.2 Cotizaciones
 
-- `part_quotes`: proyecto (FK `RESTRICT`), estado, notas y **`config_snapshot
-jsonb`** con el factor, el recargo, los tramos y las cajas usados. Cambiar la
-  configuración después no altera una cotización guardada (mismo principio que
-  `quotes.constants_snapshot`).
+- `part_quotes`: proyecto (FK `RESTRICT`), **una moneda** (USD por defecto), estado
+  (`draft` | `accepted` | `cancelled`), notas y **`config_snapshot jsonb`** con TODO lo que el
+  cálculo usa: factor, recargo, redondeo, y los tramos, cajas por tipo y tamaños **de esa
+  moneda**. Lo arma `create_part_quote` (la única puerta de alta). Cambiar la configuración
+  después no altera una cotización guardada (mismo principio que
+  `quotes.constants_snapshot`). Sin configuración en la moneda: «Falta configurar en BOB».
 - `part_quote_lines`: bloque (`import` | `local`, CHECK de código: cada bloque
-  tiene su fórmula), descripción, tipo, condición, cantidad, costo, logística,
-  caja, total, orden, y el ítem que creó al aceptarse.
-- **Aceptar** crea un `part_items` por línea en la fase inicial, con precio =
-  total de la línea. Pide `parts.quote.write` y `parts.project.write`.
+  tiene su fórmula), descripción, tipo, condición, cantidad (informativa), costo,
+  logística y caja **(cada una con el valor sugerido y el usado)**, total, orden, y el ítem
+  que creó al aceptarse.
+- **Aceptar** (`accept_part_quote`) crea un `part_items` por línea en la fase inicial, con
+  precio = total de la línea y la moneda de la cotización. Pide `parts.quote.write` y
+  `parts.project.write`. Es idempotente: una segunda aceptación da `PT409` y no duplica.
 - `/cotizaciones-repuestos/nuevo?proyecto=…` respeta `returnTo` (CLAUDE.md
   «Volver al contexto anterior»); sin proyecto, el primer paso es elegirlo o
   crearlo.
 
-### 9.3 Cálculo (lectura del Excel, a confirmar en la decisión abierta #4)
+### 9.3 Cálculo (confirmado con las planillas reales)
 
 - **Importado**: `total = costo × factor + logística(tramo del costo) +
-caja(tipo de pieza)`.
+caja(tipo de pieza)`. Conserva los centavos: `25 × 1,15 + 30 + 20 = 78,75`.
 - **Local** («en Arica o puesto en Santa Cruz»): `total = (costo +
-logística(tramo) + caja(tipo)) × (1 + recargo)`.
+logística(tramo) + caja(tipo)) × (1 + recargo)`, **redondeado a entero** según
+  `part_quote_settings.local_rounding` (la planilla: 110 → 114; 270 → 281).
+- **La caja** sale del monto del tipo (en la moneda de la cotización) y, si no lo tiene, de
+  un tamaño estándar (`part_box_sizes`).
+- **Una moneda por cotización**: nada se convierte (`docs/DECISIONES.md`, B10).
 - Motor puro en `repuestos/quote/lib/`, sin I/O, con tests que reproducen filas
   reales del Excel escritas como números (sin datos de clientes).
 - Cada valor calculado se puede pisar a mano en su celda (logística, caja); la
-  celda muestra «modificado» y permite volver al valor por defecto. Por encima
-  del último tramo no hay valor por defecto: la celda pide el monto.
+  celda muestra «modificado» y permite volver al valor por defecto. **Cada línea guarda lo
+  sugerido y lo usado.** Por encima del último tramo (y para un costo 0, que no cae en
+  ningún tramo) no hay valor por defecto: la celda pide el monto, y el total queda vacío
+  hasta que se escriba.
 
 ### 9.4 XCell: se extrae, no se adapta
 
@@ -1244,6 +1261,15 @@ trae valores.
 **B10 · Cotizador.** `part_quotes` (con `config_snapshot`), `part_quote_lines`,
 motor puro, `/cotizaciones-repuestos/nuevo` y `/[id]` con XCell, `returnTo`,
 aceptar → ítems.
+_Estado_: **base hecha, pantalla pendiente (B10b)** — las migraciones `20261002340000`
+(`part_quote_accepted`), `20261002350000` (B9: `local_rounding` y `part_box_sizes`) y
+`20261002360000` (las dos tablas con la foto de la configuración, la clave
+`parts.quote.write` para owner y admin, la lectura de la configuración para quien cotiza,
+`create_part_quote` y `accept_part_quote`, idempotente con `PT409`), el motor puro en
+`repuestos/quote/lib/` con las filas reales de las planillas escritas como números, y la
+sección de tamaños de caja y de redondeo en `/configuracion/cotizacion`; ver
+`docs/DECISIONES.md`, B10. Falta B10b: `/cotizaciones-repuestos/nuevo` y `/[id]` con `XCell` y
+`returnTo`.
 _Terminado_: el motor reproduce tres filas reales del Excel (importado y local)
 escritas como números; cambiar tramos o cajas después no altera una cotización
 guardada; aceptar crea un ítem por línea en la fase inicial con su precio; al
@@ -1336,6 +1362,9 @@ Sólo lo que el código no deja decidir. Cada una dice qué paso de §12 bloquea
    abajo (cada monto lleva la suya). **Sigue abierto: qué pasa por encima del
    último tramo (5.000–6.000).** Hasta que se decida, §9.3 manda: no hay valor
    por defecto y la celda pide el monto.
+   **Cerrada para la cotización en B10 (2026-10-03, instrucción del dueño):** por encima
+   del último tramo la logística queda vacía y se pide el monto; un costo 0 tampoco tiene
+   sugerencia. Los tramos reales de la planilla (0–100 → 30 … 5001–6000 → 600) están en §9.1.
 5. **`vehicles.port_id` en producción.** Ninguna pantalla lo escribe hoy. Si en
    producción tiene datos, ¿es puerto de origen o de destino? ¿El filtro
    «Puerto» de `/vehiculos` pasa a usar el destino de `vehicle_transport`?

@@ -15,9 +15,13 @@ import {
   formatAmount,
   isPartCurrency,
 } from '@/features/repuestos/lib/money'
+import {
+  isLocalRounding,
+  type LocalRounding,
+} from '@/features/repuestos/quote/lib/quote-snapshot'
 
 export { DEFAULT_CURRENCY, isPartCurrency }
-export type { PartCurrency }
+export type { LocalRounding, PartCurrency }
 
 /** Una versión de la configuración (`part_quote_settings`: sólo se agregan filas). */
 export interface QuoteSettingsVersion {
@@ -26,6 +30,8 @@ export interface QuoteSettingsVersion {
   importFactor: number
   /** El recargo sobre (costo + logística + caja) de un local: +4 % se guarda como 0.04. */
   localSurcharge: number
+  /** Cómo se redondea el total de una línea local (la planilla: al entero). */
+  localRounding: LocalRounding
   createdAt: string
   /** Quién la cargó (`null` si esa persona ya no existe). */
   createdByName: string | null
@@ -50,6 +56,14 @@ export interface BoxRate {
   currency: PartCurrency
 }
 
+/** Un tamaño de caja estándar (`part_box_sizes`): la lista de donde sale la caja de un tipo sin monto. */
+export interface BoxSize {
+  id: string
+  amount: number
+  currency: PartCurrency
+  isActive: boolean
+}
+
 /** Un tipo de pieza que se puede elegir para una caja. */
 export interface BoxPartType {
   id: string
@@ -65,6 +79,7 @@ export interface PartQuoteConfig {
   history: QuoteSettingsVersion[]
   brackets: LogisticsBracket[]
   boxRates: BoxRate[]
+  boxSizes: BoxSize[]
   partTypes: BoxPartType[]
 }
 
@@ -178,6 +193,39 @@ export function validateBoxRate(input: BoxRateInput): string | null {
 export interface QuoteSettingsInput {
   importFactor: number
   localSurcharge: number
+  localRounding: LocalRounding
+}
+
+/** Las opciones del redondeo de los locales, tal como se ofrecen en la pantalla. */
+export const LOCAL_ROUNDING_OPTIONS: readonly {
+  value: LocalRounding
+  label: string
+}[] = [
+  { value: 'none', label: 'Sin redondeo (con centavos)' },
+  { value: 'integer', label: 'Al entero más cercano' },
+]
+
+export function describeRounding(rounding: LocalRounding): string {
+  return (
+    LOCAL_ROUNDING_OPTIONS.find((o) => o.value === rounding)?.label ?? rounding
+  )
+}
+
+export interface BoxSizeInput {
+  amount: number
+  currency: PartCurrency
+  isActive: boolean
+}
+
+/** Los CHECK de `part_box_sizes`. `null` = válido. */
+export function validateBoxSize(input: BoxSizeInput): string | null {
+  if (!Number.isFinite(input.amount) || input.amount < 0) {
+    return 'El tamaño de caja tiene que ser un número, y no puede ser negativo.'
+  }
+  if (!isPartCurrency(input.currency)) {
+    return 'La moneda tiene que ser USD o BOB.'
+  }
+  return null
 }
 
 /** Los CHECK de `part_quote_settings`. `null` = válido. */
@@ -189,6 +237,9 @@ export function validateQuoteSettings(
   }
   if (!Number.isFinite(input.localSurcharge) || input.localSurcharge < 0) {
     return 'El recargo de los locales no puede ser negativo (4 % se carga como 4).'
+  }
+  if (!isLocalRounding(input.localRounding)) {
+    return 'El redondeo de los locales no es válido.'
   }
   return null
 }

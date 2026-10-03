@@ -15,6 +15,7 @@ import type { PartItemStateProbeSnapshot } from './part-item-state-probe'
 import type { PartVehicleArrivalProbeSnapshot } from './part-vehicle-arrival-probe'
 import type { PartLeadLinkProbeSnapshot } from './part-lead-link-probe'
 import type { PartQuoteConfigProbeSnapshot } from './part-quote-config-probe'
+import type { PartQuotesProbeSnapshot } from './part-quotes-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
 import type { PartStockProbeSnapshot } from './part-stock-probe'
@@ -242,6 +243,7 @@ export interface SchemaSnapshot {
   partStockProbe: PartStockProbeSnapshot
   /** B9: la configuración del cotizador de repuestos — tramos, cajas, factor, quién escribe. */
   partQuoteConfigProbe: PartQuoteConfigProbeSnapshot
+  partQuotesProbe: PartQuotesProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
   storageColumns: string[]
   /** Por bucket de `MANIFEST_STORAGE_BUCKETS`, sus formatos/tope admitidos. */
@@ -493,6 +495,10 @@ export function partStockProbe(): PartStockProbeSnapshot {
 /** B6: las políticas de storage del bucket vehicle-files por prefijo, por comportamiento. */
 export function partQuoteConfigProbe(): PartQuoteConfigProbeSnapshot {
   return loadSnapshot().partQuoteConfigProbe
+}
+
+export function partQuotesProbe(): PartQuotesProbeSnapshot {
+  return loadSnapshot().partQuotesProbe
 }
 
 export function partStorageProbe(): PartStorageProbeSnapshot {

@@ -6,6 +6,7 @@ import {
   createQuoteConfigFixture,
   quoteBracketsInDb,
   quoteBoxesInDb,
+  quoteBoxSizesInDb,
   quoteBracketAmountFor,
   quoteSettingsInDb,
   seedQuoteBrackets,
@@ -32,22 +33,27 @@ import { loginAs } from './fixtures/login'
  */
 
 /**
- * La tabla de logística. Los EXTREMOS (0–100 → 30 y 5001–6000 → 600) son los del Excel
- * (`docs/repuestos-y-flujos.md` §9.1); los de en medio son datos de prueba con la misma
- * forma —tramos consecutivos y un monto que crece—, no los del negocio. El «más de» de
- * cada tramo es el «hasta» del anterior (el límite superior es del tramo): el 5001 del
- * Excel se guarda como 5000.
+ * La tabla de logística de la planilla (`docs/repuestos-y-flujos.md` §9.1): 0–100 → 30,
+ * 101–300 → 40, 301–500 → 70, 501–700 → 80, 701–1000 → 100, 1001–2000 → 200, 2001–3000 →
+ * 300, 3001–4000 → 400, 4001–5000 → 500, 5001–6000 → 600. El «más de» de cada tramo es el
+ * «hasta» del anterior (el límite superior es del tramo): el 101 de la planilla se guarda
+ * como 100, el 5001 como 5000.
  */
 const TRAMOS: readonly (readonly [number, number, number])[] = [
   [0, 100, 30],
-  [100, 200, 45],
-  [200, 500, 75],
-  [500, 1000, 120],
+  [100, 300, 40],
+  [300, 500, 70],
+  [500, 700, 80],
+  [700, 1000, 100],
   [1000, 2000, 200],
   [2000, 3000, 300],
-  [3000, 5000, 450],
+  [3000, 4000, 400],
+  [4000, 5000, 500],
   [5000, 6000, 600],
 ]
+
+/** Los tamaños de caja estándar de la planilla. */
+const TAMANOS = [20, 40, 50, 60, 100, 150, 200] as const
 
 let fx: QuoteConfigFixture
 
@@ -75,6 +81,10 @@ function bracketsRegion(page: Page) {
 
 function boxesRegion(page: Page) {
   return page.getByRole('region', { name: 'Caja por tipo de pieza' })
+}
+
+function sizesRegion(page: Page) {
+  return page.getByRole('region', { name: 'Tamaños de caja estándar' })
 }
 
 /** El botón de una celda `XCell` (la celda está en vista, no editando) dentro de `scope`. */
@@ -107,12 +117,18 @@ test.describe('cargar la configuración desde la UI', () => {
     // ── Factores ───────────────────────────────────────────────────────────
     await typeInto(page, cell(settings(page), 'Factor de importados'), '1.15')
     await typeInto(page, cell(settings(page), 'Recargo de locales'), '4')
+    // El redondeo de los locales (la planilla los redondea al entero) se elige y se versiona.
+    await settings(page)
+      .getByLabel('Redondeo de locales')
+      .selectOption({ label: 'Al entero más cercano' })
     await settings(page)
       .getByRole('button', { name: 'Guardar configuración' })
       .click()
-    await expect(settings(page).getByText(/Vigente: ×1,15 y 4 %/)).toBeVisible()
+    await expect(
+      settings(page).getByText(/Vigente: ×1,15 y 4 % · Al entero más cercano/),
+    ).toBeVisible()
     expect(quoteSettingsInDb()).toEqual([
-      { importFactor: 1.15, localSurcharge: 0.04 },
+      { importFactor: 1.15, localSurcharge: 0.04, localRounding: 'integer' },
     ])
 
     // ── Tramos ─────────────────────────────────────────────────────────────
@@ -145,9 +161,9 @@ test.describe('cargar la configuración desde la UI', () => {
         isActive: true,
       })),
     )
-    // El límite superior pertenece al tramo: 100 → 30; 100,01 → el siguiente (45).
+    // El límite superior pertenece al tramo: 100 → 30; 100,01 → el siguiente (40).
     expect(quoteBracketAmountFor(100)).toBe(30)
-    expect(quoteBracketAmountFor(100.01)).toBe(45)
+    expect(quoteBracketAmountFor(100.01)).toBe(40)
     expect(quoteBracketAmountFor(6000)).toBe(600)
     // Por encima del último tramo no hay valor por defecto.
     expect(quoteBracketAmountFor(6000.01)).toBeNull()
@@ -197,12 +213,16 @@ test.describe('cargar la configuración desde la UI', () => {
 
     await typeInto(page, cell(settings(page), 'Factor de importados'), '1.2')
     await settings(page)
+      .getByLabel('Redondeo de locales')
+      .selectOption({ label: 'Al entero más cercano' })
+    await settings(page)
       .getByRole('button', { name: 'Guardar nueva versión' })
       .click()
     await expect(settings(page).getByText(/Vigente: ×1,2 y 4 %/)).toBeVisible()
+    // El redondeo se versiona con el factor: la primera versión no lo tenía.
     expect(quoteSettingsInDb()).toEqual([
-      { importFactor: 1.15, localSurcharge: 0.04 },
-      { importFactor: 1.2, localSurcharge: 0.04 },
+      { importFactor: 1.15, localSurcharge: 0.04, localRounding: 'none' },
+      { importFactor: 1.2, localSurcharge: 0.04, localRounding: 'integer' },
     ])
     await settings(page)
       .getByText(/Versiones anteriores \(1\)/)
@@ -210,6 +230,57 @@ test.describe('cargar la configuración desde la UI', () => {
     await expect(
       settings(page).getByRole('list', { name: 'Versiones anteriores' }),
     ).toContainText('×1,15')
+  })
+})
+
+test.describe('los tamaños de caja estándar', () => {
+  test('se cargan los de la planilla con su moneda; un repetido se rechaza y uno de BOB convive', async ({
+    page,
+  }) => {
+    await page.goto('/configuracion/cotizacion')
+    const sizes = sizesRegion(page)
+    await expect(
+      sizes.getByText(/Todavía no hay tamaños de caja/),
+    ).toBeVisible()
+
+    const addRow = sizes.locator('tr[data-add-size-row]')
+    for (const [index, amount] of TAMANOS.entries()) {
+      await typeInto(page, cell(addRow, 'Nuevo: tamaño'), String(amount))
+      await addRow.getByRole('button', { name: 'Agregar tamaño' }).click()
+      await expect(sizes.locator('tr[data-size-row]')).toHaveCount(index + 1)
+    }
+    expect(quoteBoxSizesInDb()).toEqual(
+      TAMANOS.map((amount) => ({ amount, currency: 'USD', isActive: true })),
+    )
+
+    // El mismo monto en la misma moneda ya está.
+    await typeInto(page, cell(addRow, 'Nuevo: tamaño'), '20')
+    await addRow.getByRole('button', { name: 'Agregar tamaño' }).click()
+    await expect(
+      page.getByText('Ese tamaño de caja ya está en la lista, en esa moneda.'),
+    ).toBeVisible()
+    expect(quoteBoxSizesInDb()).toHaveLength(TAMANOS.length)
+
+    // El mismo monto en BOB es otro tamaño.
+    await addRow.getByLabel('Nuevo: moneda').selectOption('BOB')
+    await typeInto(page, cell(addRow, 'Nuevo: tamaño'), '20')
+    await addRow.getByRole('button', { name: 'Agregar tamaño' }).click()
+    await expect(sizes.locator('tr[data-size-row]')).toHaveCount(
+      TAMANOS.length + 1,
+    )
+    expect(quoteBoxSizesInDb().filter((z) => z.currency === 'BOB')).toEqual([
+      { amount: 20, currency: 'BOB', isActive: true },
+    ])
+
+    // Desactivar uno no lo borra.
+    await sizes
+      .locator('tr[data-size-row]')
+      .first()
+      .getByLabel('Activo')
+      .click()
+    await expect
+      .poll(() => quoteBoxSizesInDb().filter((z) => !z.isActive).length)
+      .toBe(1)
   })
 })
 

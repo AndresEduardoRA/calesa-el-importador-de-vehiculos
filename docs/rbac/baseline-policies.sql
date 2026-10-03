@@ -42,6 +42,7 @@ ALTER TABLE public.office_vehicle_images ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.office_vehicles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.opportunities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.opportunity_state_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_box_sizes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_conditions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_document_types ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_item_documents ENABLE ROW LEVEL SECURITY;
@@ -53,7 +54,9 @@ ALTER TABLE public.part_origin_countries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_project_payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_projects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_purchases ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_quote_lines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_quote_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_quotes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_state_allowed_roles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_state_requirements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_state_transitions ENABLE ROW LEVEL SECURITY;
@@ -943,6 +946,35 @@ CREATE POLICY "osh: no insert directo"
   TO authenticated
   WITH CHECK (false);
 
+CREATE POLICY "part_box_sizes: borrar"
+  ON public.part_box_sizes
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+
+CREATE POLICY "part_box_sizes: editar"
+  ON public.part_box_sizes
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+
+CREATE POLICY "part_box_sizes: insertar"
+  ON public.part_box_sizes
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+
+CREATE POLICY "part_box_sizes: leer"
+  ON public.part_box_sizes
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission)));
+
 CREATE POLICY "part_conditions: editar"
   ON public.part_conditions
   AS PERMISSIVE
@@ -1103,7 +1135,7 @@ CREATE POLICY "part_logistics_brackets: leer"
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
-  USING (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+  USING ((( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission)));
 
 CREATE POLICY "part_origin_countries: editar"
   ON public.part_origin_countries
@@ -1214,6 +1246,43 @@ CREATE POLICY "part_purchases: leer"
   TO authenticated
   USING (( SELECT has_permission('parts.cost.read'::text) AS has_permission));
 
+CREATE POLICY "part_quote_lines: borrar"
+  ON public.part_quote_lines
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((( SELECT has_permission('parts.quote.write'::text) AS has_permission) AND (EXISTS ( SELECT 1
+   FROM part_quotes q
+  WHERE ((q.id = part_quote_lines.quote_id) AND (q.status = 'draft'::text))))));
+
+CREATE POLICY "part_quote_lines: editar"
+  ON public.part_quote_lines
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING ((( SELECT has_permission('parts.quote.write'::text) AS has_permission) AND (EXISTS ( SELECT 1
+   FROM part_quotes q
+  WHERE ((q.id = part_quote_lines.quote_id) AND (q.status = 'draft'::text))))))
+  WITH CHECK ((( SELECT has_permission('parts.quote.write'::text) AS has_permission) AND (EXISTS ( SELECT 1
+   FROM part_quotes q
+  WHERE ((q.id = part_quote_lines.quote_id) AND (q.status = 'draft'::text))))));
+
+CREATE POLICY "part_quote_lines: insertar"
+  ON public.part_quote_lines
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK ((( SELECT has_permission('parts.quote.write'::text) AS has_permission) AND (EXISTS ( SELECT 1
+   FROM part_quotes q
+  WHERE ((q.id = part_quote_lines.quote_id) AND (q.status = 'draft'::text))))));
+
+CREATE POLICY "part_quote_lines: leer"
+  ON public.part_quote_lines
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((( SELECT has_permission('parts.quote.write'::text) AS has_permission) OR ( SELECT has_permission('parts.cost.read'::text) AS has_permission)));
+
 CREATE POLICY "part_quote_settings: insertar"
   ON public.part_quote_settings
   AS PERMISSIVE
@@ -1226,7 +1295,29 @@ CREATE POLICY "part_quote_settings: leer"
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
-  USING (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+  USING ((( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission)));
+
+CREATE POLICY "part_quotes: borrar"
+  ON public.part_quotes
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((( SELECT has_permission('parts.quote.write'::text) AS has_permission) AND (status = 'draft'::text)));
+
+CREATE POLICY "part_quotes: editar"
+  ON public.part_quotes
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING ((( SELECT has_permission('parts.quote.write'::text) AS has_permission) AND (status = 'draft'::text)))
+  WITH CHECK ((( SELECT has_permission('parts.quote.write'::text) AS has_permission) AND (status = 'draft'::text)));
+
+CREATE POLICY "part_quotes: leer"
+  ON public.part_quotes
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((( SELECT has_permission('parts.quote.write'::text) AS has_permission) OR ( SELECT has_permission('parts.cost.read'::text) AS has_permission)));
 
 CREATE POLICY "part_state_allowed_roles: leer"
   ON public.part_state_allowed_roles
@@ -1370,7 +1461,7 @@ CREATE POLICY "part_type_box_rates: leer"
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
-  USING (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+  USING ((( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission)));
 
 CREATE POLICY "part_types: editar"
   ON public.part_types
@@ -1399,7 +1490,7 @@ CREATE POLICY "part_types: leer"
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
-  USING ((( SELECT has_permission('parts.project.read'::text) AS has_permission) OR ( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)));
+  USING ((( SELECT has_permission('parts.project.read'::text) AS has_permission) OR ( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission)));
 
 CREATE POLICY "permissions: leer"
   ON public.permissions

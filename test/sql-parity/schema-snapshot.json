@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:4d205a75901d549141e6e7a2ab80072d8f8412cb40342e1ab526018ff83baa6f",
+  "migrationsDigest": "sha256:2e5b3859637fbc02d365ec567009378a342683accc3526beb62e14b6c076f13c",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -104,7 +104,10 @@
     "20261002300000_part_costs.sql",
     "20261002310000_part_stock_log_actions.sql",
     "20261002320000_part_stock.sql",
-    "20261002330000_part_quote_config.sql"
+    "20261002330000_part_quote_config.sql",
+    "20261002340000_part_quote_log_actions.sql",
+    "20261002350000_part_quote_config_rounding_sizes.sql",
+    "20261002360000_part_quotes.sql"
   ],
   "functions": {
     "_part_item_field_is_set": {
@@ -148,6 +151,12 @@
       "args": "",
       "config": [],
       "securityDefiner": false
+    },
+    "accept_part_quote": {
+      "src": "\ndeclare\n  v_quote     public.part_quotes;\n  v_project   public.part_projects;\n  v_line      record;\n  v_item_id   uuid;\n  v_item_ids  uuid[] := '{}';\n  v_initials  uuid[];\n  v_state     uuid;\n  v_n         integer;\n  v_missing   integer;\n  v_first_gap text;\n  v_total     numeric := 0;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not (public.has_permission('parts.quote.write') and public.has_permission('parts.project.write')) then\n    raise exception 'Aceptar una cotización pide poder cotizar y poder editar repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- El candado de la cotización serializa dos aceptaciones: la segunda espera, ve\n  -- «aceptada» y se rechaza sin crear nada.\n  select * into v_quote from public.part_quotes where id = p_quote_id for update;\n  if not found then\n    raise exception 'La cotización no existe: puede que ya la hayan borrado.'\n      using errcode = '23503';\n  end if;\n\n  -- PT409 (no 40001): aceptar otra vez no se resuelve reintentando.\n  if v_quote.status = 'accepted' then\n    raise exception 'La cotización ya fue aceptada: sus repuestos ya están en el proyecto.'\n      using errcode = 'PT409';\n  end if;\n  if v_quote.status <> 'draft' then\n    raise exception 'La cotización está descartada: no se puede aceptar.'\n      using errcode = '23514';\n  end if;\n\n  select * into v_project from public.part_projects where id = v_quote.project_id for update;\n  if v_project.closed_at is not null then\n    raise exception 'El proyecto «%» está cerrado: reabrilo antes de aceptar la cotización.', v_project.vehicle_label\n      using errcode = '23514';\n  end if;\n\n  select count(*) into v_n from public.part_quote_lines where quote_id = p_quote_id;\n  if v_n = 0 then\n    raise exception 'La cotización no tiene líneas.'\n      using errcode = '23514';\n  end if;\n\n  select count(*), min(description) into v_missing, v_first_gap\n    from public.part_quote_lines where quote_id = p_quote_id and total is null;\n  if v_missing > 0 then\n    raise exception 'Falta el monto de % línea(s), por ejemplo «%»: completá la logística o la caja antes de aceptar.', v_missing, v_first_gap\n      using errcode = '23514';\n  end if;\n\n  -- La fase inicial: con una sola activa no hay nada que elegir; con varias se pide cuál.\n  select coalesce(array_agg(s.id order by s.sort_order, s.name), '{}')\n    into v_initials\n    from public.part_states s where s.is_initial and s.is_active;\n  if coalesce(array_length(v_initials, 1), 0) = 0 then\n    raise exception 'El flujo de repuestos no tiene una fase inicial activa: configurala en Flujo de fases antes de aceptar.'\n      using errcode = '23514';\n  elsif array_length(v_initials, 1) = 1 then\n    v_state := v_initials[1];\n  elsif p_state_id is not null and p_state_id = any (v_initials) then\n    v_state := p_state_id;\n  else\n    raise exception 'Elegí la fase en la que entran los repuestos.'\n      using errcode = '22023';\n  end if;\n\n  for v_line in\n    select * from public.part_quote_lines where quote_id = p_quote_id order by position, created_at, id\n  loop\n    insert into public.part_items\n      (project_id, description, part_type_id, condition_id, quantity, price, price_currency,\n       current_state_id, created_by, updated_by)\n    values\n      (v_quote.project_id, v_line.description, v_line.part_type_id, v_line.condition_id,\n       v_line.quantity, v_line.total, v_quote.currency, v_state, auth.uid(), auth.uid())\n    returning id into v_item_id;\n\n    update public.part_quote_lines set part_item_id = v_item_id where id = v_line.id;\n    v_item_ids := v_item_ids || v_item_id;\n    v_total := v_total + v_line.total;\n  end loop;\n\n  update public.part_quotes\n     set status = 'accepted', accepted_at = now(), accepted_by = auth.uid(), updated_by = auth.uid()\n   where id = p_quote_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'part_quote_accepted', auth.uid(), 'part_quotes', p_quote_id,\n    jsonb_build_object('status', 'draft'),\n    jsonb_build_object('status', 'accepted',\n                       'project_id', v_quote.project_id,\n                       'currency', v_quote.currency,\n                       'items', v_n,\n                       'total', v_total));\n\n  return jsonb_build_object(\n    'quote_id', p_quote_id,\n    'project_id', v_quote.project_id,\n    'item_ids', to_jsonb(v_item_ids));\nend;\n",
+      "args": "p_quote_id uuid, p_state_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     },
     "add_part_state_requirement": {
       "src": "\ndeclare\n  v_state_name text;\n  v_doc_name   text;  -- nombre de documento O etiqueta de dato, según kind\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_doc_id     uuid;\n  v_field_key  text;\n  v_min_files  integer := coalesce(p_min_files, 1);\n  v_max_files  integer := p_max_files;\n  v_mimes      text[]  := p_allowed_mime_types;\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  if p_kind not in ('document', 'field') then\n    raise exception 'El tipo de requisito tiene que ser \"document\" o \"field\".'\n      using errcode = '22023';\n  end if;\n\n  select name into v_state_name from public.part_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  if p_kind = 'document' then\n    v_doc_id    := p_document_type_id;\n    v_field_key := null;\n\n    if v_doc_id is null then\n      raise exception 'Elegí qué documento pide este requisito.'\n        using errcode = '23502';\n    end if;\n\n    select name into v_doc_name from public.part_document_types where id = v_doc_id;\n    if not found then\n      raise exception 'El tipo de documento % no existe.', v_doc_id\n        using errcode = '23503';\n    end if;\n\n    if v_min_files < 1 then\n      raise exception 'El mínimo tiene que ser 1 o más.' using errcode = '23514';\n    end if;\n    if v_max_files is not null and v_max_files < v_min_files then\n      raise exception 'El máximo no puede ser menor que el mínimo.'\n        using errcode = '23514';\n    end if;\n    if v_mimes is not null and cardinality(v_mimes) = 0 then\n      raise exception 'Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.'\n        using errcode = '23514';\n    end if;\n\n    -- Un mismo tipo dos veces en la misma fase rompería el medidor\n    -- aprobados/esperados.\n    if exists (select 1 from public.part_state_requirements\n                where state_id = p_state_id and document_type_id = v_doc_id) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n  else\n    v_doc_id    := null;\n    v_field_key := p_field_key;\n\n    if v_field_key is null then\n      raise exception 'Elegí qué dato pide este requisito.' using errcode = '23502';\n    end if;\n\n    select label into v_doc_name from public._part_state_requirement_fields()\n     where field_key = v_field_key;\n    if not found then\n      raise exception 'El campo \"%\" no existe en el catálogo de requisitos del flujo de repuestos.', v_field_key\n        using errcode = '23514';\n    end if;\n\n    if exists (select 1 from public.part_state_requirements\n                where state_id = p_state_id and field_key = v_field_key) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n\n    -- Un dato no tiene cantidad ni formato: siempre la forma de siempre.\n    v_min_files := 1;\n    v_max_files := null;\n    v_mimes     := null;\n  end if;\n\n  insert into public.part_state_requirements\n    (state_id, kind, document_type_id, field_key, is_blocking, notes,\n     min_files, max_files, allowed_mime_types, created_by)\n  values\n    (p_state_id, p_kind, v_doc_id, v_field_key, coalesce(p_is_blocking, false), v_notes,\n     v_min_files, v_max_files, v_mimes, auth.uid())\n  returning id into v_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'part_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_doc_name || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', p_kind,\n       'document_type_id', v_doc_id,\n       'document_type_name', case when p_kind = 'document' then v_doc_name end,\n       'field_key', v_field_key,\n       'field_label', case when p_kind = 'field' then v_doc_name end,\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes,\n       'min_files', v_min_files, 'max_files', v_max_files,\n       'allowed_mime_types', v_mimes));\n\n  return v_id;\nend;\n",
@@ -248,6 +257,12 @@
     "create_opportunity": {
       "src": "\ndeclare\n  v_caller   uuid := auth.uid();\n  v_pipeline uuid;\n  v_stage    uuid;\n  v_id       uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if v_caller is null then raise exception 'No autenticado'; end if;\n  if not public.can_write_lead(p_lead_id) then raise exception 'Sin acceso a este lead'; end if;\n\n  if p_pipeline_id is not null then\n    if not exists (select 1 from public.pipelines\n                   where id = p_pipeline_id and owner_id = v_caller) then\n      raise exception 'El embudo no te pertenece';\n    end if;\n    v_pipeline := p_pipeline_id;\n  else\n    select id into v_pipeline from public.pipelines\n     where owner_id = v_caller and is_default limit 1;\n    if v_pipeline is null then\n      v_pipeline := public.seed_default_pipeline(v_caller);\n    end if;\n  end if;\n\n  select id into v_stage from public.pipeline_stages\n   where pipeline_id = v_pipeline and is_initial limit 1;\n  if v_stage is null then\n    select id into v_stage from public.pipeline_stages\n     where pipeline_id = v_pipeline order by sort_order limit 1;\n  end if;\n\n  insert into public.opportunities\n    (lead_id, vehicle_id, advisor_id, pipeline_id, stage_id, status, title, notes, created_by, last_activity_at)\n  values\n    (p_lead_id, p_vehicle_id, v_caller, v_pipeline, v_stage, 'open', p_title, p_notes, v_caller, now())\n  returning id into v_id;\n\n  if v_stage is not null then\n    insert into public.opportunity_state_history (opportunity_id, to_state_id, changed_by, note)\n    values (v_id, v_stage, v_caller, 'Oportunidad creada');\n  end if;\n  return v_id;\nend; ",
       "args": "p_lead_id uuid, p_vehicle_id uuid, p_title text, p_notes text, p_pipeline_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "create_part_quote": {
+      "src": "\ndeclare\n  v_currency text := coalesce(nullif(btrim(coalesce(p_currency, '')), ''), 'USD');\n  v_notes    text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_project  public.part_projects;\n  v_settings public.part_quote_settings;\n  v_brackets jsonb;\n  v_boxes    jsonb;\n  v_sizes    jsonb;\n  v_id       uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not (public.has_permission('parts.quote.write') and public.has_permission('parts.project.read')) then\n    raise exception 'No tenés permiso para cotizar repuestos.'\n      using errcode = '42501';\n  end if;\n  if v_currency not in ('USD', 'BOB') then\n    raise exception 'La moneda tiene que ser USD o BOB.'\n      using errcode = '22023';\n  end if;\n  if v_notes is not null and char_length(v_notes) > 2000 then\n    raise exception 'La nota es demasiado larga (máximo 2000 caracteres).'\n      using errcode = '22023';\n  end if;\n\n  select * into v_project from public.part_projects where id = p_project_id;\n  if not found then\n    raise exception 'El proyecto no existe: puede que ya lo hayan borrado.'\n      using errcode = '23503';\n  end if;\n  if v_project.closed_at is not null then\n    raise exception 'El proyecto «%» está cerrado: reabrilo antes de cotizar.', v_project.vehicle_label\n      using errcode = '23514';\n  end if;\n\n  select * into v_settings from public.part_quote_settings order by id desc limit 1;\n  if not found then\n    raise exception 'Falta configurar el cotizador de repuestos: cargá el factor de los importados y el recargo de los locales.'\n      using errcode = '55000', hint = 'cotizador_sin_configurar';\n  end if;\n\n  select coalesce(jsonb_agg(jsonb_build_object(\n           'min_cost', b.min_cost, 'max_cost', b.max_cost, 'amount', b.amount)\n           order by b.min_cost), '[]'::jsonb)\n    into v_brackets\n    from public.part_logistics_brackets b\n   where b.is_active and b.currency = v_currency;\n\n  select coalesce(jsonb_agg(jsonb_build_object(\n           'part_type_id', r.part_type_id, 'part_type_name', t.name, 'amount', r.amount)\n           order by t.name, r.part_type_id), '[]'::jsonb)\n    into v_boxes\n    from public.part_type_box_rates r\n    join public.part_types t on t.id = r.part_type_id\n   where r.currency = v_currency;\n\n  select coalesce(jsonb_agg(jsonb_build_object('amount', s.amount) order by s.amount), '[]'::jsonb)\n    into v_sizes\n    from public.part_box_sizes s\n   where s.is_active and s.currency = v_currency;\n\n  -- «Sin configuración en esa moneda»: ni un tramo, ni una caja por tipo, ni un tamaño.\n  -- Si hay alguno, se cotiza: lo que falte se pide como monto (como por encima del\n  -- último tramo).\n  if jsonb_array_length(v_brackets) = 0 and jsonb_array_length(v_boxes) = 0 and jsonb_array_length(v_sizes) = 0 then\n    raise exception 'Falta configurar en %. No hay tramos de logística, cajas ni tamaños de caja en esa moneda: cargalos en Configuración › Cotización › Repuestos.', v_currency\n      using errcode = '55000', hint = 'moneda_sin_configurar';\n  end if;\n\n  insert into public.part_quotes\n    (project_id, currency, notes, config_snapshot, created_by, updated_by)\n  values (\n    p_project_id, v_currency, v_notes,\n    jsonb_build_object(\n      'version', 1,\n      'currency', v_currency,\n      'settings', jsonb_build_object(\n        'id', v_settings.id,\n        'import_factor', v_settings.import_factor,\n        'local_surcharge', v_settings.local_surcharge,\n        'local_rounding', v_settings.local_rounding),\n      'brackets', v_brackets,\n      'box_rates', v_boxes,\n      'box_sizes', v_sizes),\n    auth.uid(), auth.uid())\n  returning id into v_id;\n\n  return v_id;\nend;\n",
+      "args": "p_project_id uuid, p_currency text, p_notes text",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -885,6 +900,38 @@
       "withCheck": "((advisor_id = auth.uid()) AND can_write_lead(lead_id))",
       "permissive": "PERMISSIVE"
     },
+    "part_box_sizes: borrar": {
+      "roles": ["authenticated"],
+      "table": "part_box_sizes",
+      "using": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_box_sizes: editar": {
+      "roles": ["authenticated"],
+      "table": "part_box_sizes",
+      "using": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_box_sizes: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_box_sizes",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_box_sizes: leer": {
+      "roles": ["authenticated"],
+      "table": "part_box_sizes",
+      "using": "(( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
     "part_conditions: editar": {
       "roles": ["authenticated"],
       "table": "part_conditions",
@@ -1056,7 +1103,7 @@
     "part_logistics_brackets: leer": {
       "roles": ["authenticated"],
       "table": "part_logistics_brackets",
-      "using": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "using": "(( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission))",
       "command": "SELECT",
       "withCheck": null,
       "permissive": "PERMISSIVE"
@@ -1181,6 +1228,38 @@
       "withCheck": null,
       "permissive": "PERMISSIVE"
     },
+    "part_quote_lines: borrar": {
+      "roles": ["authenticated"],
+      "table": "part_quote_lines",
+      "using": "(( SELECT has_permission('parts.quote.write'::text) AS has_permission) AND (EXISTS ( SELECT 1\n   FROM part_quotes q\n  WHERE ((q.id = part_quote_lines.quote_id) AND (q.status = 'draft'::text)))))",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_quote_lines: editar": {
+      "roles": ["authenticated"],
+      "table": "part_quote_lines",
+      "using": "(( SELECT has_permission('parts.quote.write'::text) AS has_permission) AND (EXISTS ( SELECT 1\n   FROM part_quotes q\n  WHERE ((q.id = part_quote_lines.quote_id) AND (q.status = 'draft'::text)))))",
+      "command": "UPDATE",
+      "withCheck": "(( SELECT has_permission('parts.quote.write'::text) AS has_permission) AND (EXISTS ( SELECT 1\n   FROM part_quotes q\n  WHERE ((q.id = part_quote_lines.quote_id) AND (q.status = 'draft'::text)))))",
+      "permissive": "PERMISSIVE"
+    },
+    "part_quote_lines: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_quote_lines",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "(( SELECT has_permission('parts.quote.write'::text) AS has_permission) AND (EXISTS ( SELECT 1\n   FROM part_quotes q\n  WHERE ((q.id = part_quote_lines.quote_id) AND (q.status = 'draft'::text)))))",
+      "permissive": "PERMISSIVE"
+    },
+    "part_quote_lines: leer": {
+      "roles": ["authenticated"],
+      "table": "part_quote_lines",
+      "using": "(( SELECT has_permission('parts.quote.write'::text) AS has_permission) OR ( SELECT has_permission('parts.cost.read'::text) AS has_permission))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
     "part_quote_settings: insertar": {
       "roles": ["authenticated"],
       "table": "part_quote_settings",
@@ -1192,7 +1271,31 @@
     "part_quote_settings: leer": {
       "roles": ["authenticated"],
       "table": "part_quote_settings",
-      "using": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "using": "(( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_quotes: borrar": {
+      "roles": ["authenticated"],
+      "table": "part_quotes",
+      "using": "(( SELECT has_permission('parts.quote.write'::text) AS has_permission) AND (status = 'draft'::text))",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_quotes: editar": {
+      "roles": ["authenticated"],
+      "table": "part_quotes",
+      "using": "(( SELECT has_permission('parts.quote.write'::text) AS has_permission) AND (status = 'draft'::text))",
+      "command": "UPDATE",
+      "withCheck": "(( SELECT has_permission('parts.quote.write'::text) AS has_permission) AND (status = 'draft'::text))",
+      "permissive": "PERMISSIVE"
+    },
+    "part_quotes: leer": {
+      "roles": ["authenticated"],
+      "table": "part_quotes",
+      "using": "(( SELECT has_permission('parts.quote.write'::text) AS has_permission) OR ( SELECT has_permission('parts.cost.read'::text) AS has_permission))",
       "command": "SELECT",
       "withCheck": null,
       "permissive": "PERMISSIVE"
@@ -1352,7 +1455,7 @@
     "part_type_box_rates: leer": {
       "roles": ["authenticated"],
       "table": "part_type_box_rates",
-      "using": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "using": "(( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission))",
       "command": "SELECT",
       "withCheck": null,
       "permissive": "PERMISSIVE"
@@ -1384,7 +1487,7 @@
     "part_types: leer": {
       "roles": ["authenticated"],
       "table": "part_types",
-      "using": "(( SELECT has_permission('parts.project.read'::text) AS has_permission) OR ( SELECT has_permission('parts.quote_config.write'::text) AS has_permission))",
+      "using": "(( SELECT has_permission('parts.project.read'::text) AS has_permission) OR ( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission))",
       "command": "SELECT",
       "withCheck": null,
       "permissive": "PERMISSIVE"
@@ -1562,6 +1665,7 @@
     "chat_conversation_members": ["last_read_at"],
     "chat_conversations": ["is_everyone", "name"],
     "chat_messages": ["body"],
+    "part_box_sizes": ["amount", "currency", "is_active"],
     "part_item_documents": ["notes", "status"],
     "part_items": [
       "ap_expires_at",
@@ -1609,6 +1713,21 @@
       "total",
       "unit_cost"
     ],
+    "part_quote_lines": [
+      "block",
+      "box_suggested",
+      "box_used",
+      "condition_id",
+      "cost",
+      "description",
+      "logistics_suggested",
+      "logistics_used",
+      "part_type_id",
+      "position",
+      "quantity",
+      "total"
+    ],
+    "part_quotes": ["notes"],
     "part_type_box_rates": ["amount", "currency"],
     "tasks": ["description", "due_at", "status", "title"]
   },
@@ -1654,6 +1773,13 @@
       "timing": "AFTER",
       "enabled": true,
       "execFunction": "notify_web_content_revalidate"
+    },
+    "trg_part_box_sizes_stamp": {
+      "table": "part_box_sizes",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "stamp_part_quote_config_row"
     },
     "trg_part_item_documents_stamp": {
       "table": "part_item_documents",
@@ -1724,6 +1850,20 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "stamp_part_cost_row"
+    },
+    "trg_part_quote_lines_stamp": {
+      "table": "part_quote_lines",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "stamp_part_quote_config_row"
+    },
+    "trg_part_quotes_stamp": {
+      "table": "part_quotes",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "stamp_part_quote_config_row"
     },
     "trg_part_state_requirements_shape_guard": {
       "table": "part_state_requirements",
@@ -1841,6 +1981,10 @@
       "table": "contact_categories",
       "definition": "CHECK (purpose_key IS NULL OR (purpose_key = ANY (ARRAY['naviera'::text, 'taller'::text, 'proveedor_repuestos'::text, 'bodega_eeuu'::text, 'courier'::text])))"
     },
+    "part_box_sizes_currency_chk": {
+      "table": "part_box_sizes",
+      "definition": "CHECK (currency = ANY (ARRAY['USD'::text, 'BOB'::text]))"
+    },
     "part_item_documents_file_chk": {
       "table": "part_item_documents",
       "definition": "CHECK (status = 'pending'::text OR storage_path IS NOT NULL)"
@@ -1884,6 +2028,26 @@
     "part_purchases_currency_chk": {
       "table": "part_purchases",
       "definition": "CHECK (currency = ANY (ARRAY['USD'::text, 'BOB'::text]))"
+    },
+    "part_quote_lines_block_chk": {
+      "table": "part_quote_lines",
+      "definition": "CHECK (block = ANY (ARRAY['import'::text, 'local'::text]))"
+    },
+    "part_quote_settings_local_rounding_check": {
+      "table": "part_quote_settings",
+      "definition": "CHECK (local_rounding = ANY (ARRAY['none'::text, 'integer'::text]))"
+    },
+    "part_quotes_accepted_chk": {
+      "table": "part_quotes",
+      "definition": "CHECK (status = 'accepted'::text AND accepted_at IS NOT NULL OR status <> 'accepted'::text AND accepted_at IS NULL)"
+    },
+    "part_quotes_currency_chk": {
+      "table": "part_quotes",
+      "definition": "CHECK (currency = ANY (ARRAY['USD'::text, 'BOB'::text]))"
+    },
+    "part_quotes_status_chk": {
+      "table": "part_quotes",
+      "definition": "CHECK (status = ANY (ARRAY['draft'::text, 'accepted'::text, 'cancelled'::text]))"
     },
     "part_state_requirements_allowed_mime_types_check": {
       "table": "part_state_requirements",
@@ -3132,6 +3296,28 @@
         "permissive": "PERMISSIVE"
       }
     ],
+    "part_box_sizes": [
+      {
+        "name": "part_box_sizes: borrar",
+        "command": "DELETE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_box_sizes: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_box_sizes: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_box_sizes: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
     "part_item_documents": [
       {
         "name": "part_item_documents: editar",
@@ -3273,6 +3459,28 @@
         "permissive": "PERMISSIVE"
       }
     ],
+    "part_quote_lines": [
+      {
+        "name": "part_quote_lines: borrar",
+        "command": "DELETE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_quote_lines: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_quote_lines: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_quote_lines: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
     "part_quote_settings": [
       {
         "name": "part_quote_settings: insertar",
@@ -3281,6 +3489,23 @@
       },
       {
         "name": "part_quote_settings: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "part_quotes": [
+      {
+        "name": "part_quotes: borrar",
+        "command": "DELETE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_quotes: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_quotes: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
       }
@@ -9146,7 +9371,7 @@
           "resource": "cost"
         },
         "holders": ["owner"],
-        "enforcedAt": "rls:part_purchases(select), rls:part_project_payments(select), fn:part_projects_margin"
+        "enforcedAt": "rls:part_purchases(select), rls:part_project_payments(select), fn:part_projects_margin, rls:part_quotes(select), rls:part_quote_lines(select)"
       },
       "parts.cost.write": {
         "row": {
@@ -9201,31 +9426,31 @@
       "none": {
         "hits": [],
         "errors": [],
-        "checked": 131,
+        "checked": 134,
         "skipped": 1
       },
       "admin": {
         "hits": [],
         "errors": [],
-        "checked": 131,
+        "checked": 134,
         "skipped": 1
       },
       "owner": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 131,
+        "checked": 134,
         "skipped": 1
       },
       "reader": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 131,
+        "checked": 134,
         "skipped": 1
       },
       "writer": {
         "hits": [],
         "errors": [],
-        "checked": 131,
+        "checked": 134,
         "skipped": 1
       }
     },
@@ -10277,6 +10502,419 @@
       "hint": "",
       "message": "new row for relation \"part_quote_settings\" violates check constraint \"part_quote_settings_local_surcharge_check\"",
       "sqlstate": "23514"
+    }
+  },
+  "partQuotesProbe": {
+    "accept": {
+      "ghost": {
+        "hint": "",
+        "message": "La cotización no existe: puede que ya la hayan borrado.",
+        "sqlstate": "23503"
+      },
+      "items": [
+        {
+          "price": 114,
+          "currency": "USD",
+          "quantity": 1,
+          "description": "Sonda B10 local",
+          "hasPartType": false,
+          "inInitialState": true
+        },
+        {
+          "price": 920,
+          "currency": "USD",
+          "quantity": 2,
+          "description": "Sonda B10 parachoque",
+          "hasPartType": true,
+          "inInitialState": true
+        }
+      ],
+      "second": {
+        "hint": "",
+        "message": "La cotización ya fue aceptada: sus repuestos ya están en el proyecto.",
+        "sqlstate": "PT409"
+      },
+      "status": "accepted",
+      "noLines": {
+        "hint": "",
+        "message": "La cotización no tiene líneas.",
+        "sqlstate": "23514"
+      },
+      "auditRows": 1,
+      "cancelled": {
+        "hint": "",
+        "message": "La cotización está descartada: no se puede aceptar.",
+        "sqlstate": "23514"
+      },
+      "auditItems": 2,
+      "auditTotal": 1034,
+      "bobCurrencies": ["BOB"],
+      "closedProject": {
+        "hint": "",
+        "message": "El proyecto «Sonda B10 proyecto vacío» está cerrado: reabrilo antes de aceptar la cotización.",
+        "sqlstate": "23514"
+      },
+      "itemsReturned": 2,
+      "itemsAfterSecond": 2,
+      "lineWithoutTotal": {
+        "hint": "",
+        "message": "Falta el monto de 1 línea(s), por ejemplo «Sonda B10 sin total»: completá la logística o la caja antes de aceptar.",
+        "sqlstate": "23514"
+      },
+      "twoInitialStates": {
+        "hint": "",
+        "message": "Elegí la fase en la que entran los repuestos.",
+        "sqlstate": "22023"
+      },
+      "withoutQuoteWrite": {
+        "hint": "",
+        "message": "Aceptar una cotización pide poder cotizar y poder editar repuestos.",
+        "sqlstate": "42501"
+      },
+      "linesLinkedToItems": 2,
+      "withoutProjectWrite": {
+        "hint": "",
+        "message": "Aceptar una cotización pide poder cotizar y poder editar repuestos.",
+        "sqlstate": "42501"
+      },
+      "auditRowsAfterSecond": 1,
+      "twoInitialStatesChosen": {
+        "hint": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "twoInitialStatesWrongState": {
+        "hint": "",
+        "message": "Elegí la fase en la que entran los repuestos.",
+        "sqlstate": "22023"
+      }
+    },
+    "actors": {
+      "admin": {
+        "readBoxes": 1,
+        "readLines": 6,
+        "readSizes": 5,
+        "readQuotes": 8,
+        "readBrackets": 3,
+        "readSettings": 2,
+        "readPartTypes": 2
+      },
+      "owner": {
+        "readBoxes": 1,
+        "readLines": 6,
+        "readSizes": 5,
+        "readQuotes": 8,
+        "readBrackets": 3,
+        "readSettings": 2,
+        "readPartTypes": 2
+      },
+      "costOnly": {
+        "readBoxes": 0,
+        "readLines": 6,
+        "readSizes": 0,
+        "readQuotes": 8,
+        "readBrackets": 0,
+        "readSettings": 0,
+        "readPartTypes": 0
+      },
+      "quoteOnly": {
+        "readBoxes": 1,
+        "readLines": 6,
+        "readSizes": 5,
+        "readQuotes": 8,
+        "readBrackets": 3,
+        "readSettings": 2,
+        "readPartTypes": 2
+      },
+      "readerOnly": {
+        "readBoxes": 0,
+        "readLines": 0,
+        "readSizes": 0,
+        "readQuotes": 0,
+        "readBrackets": 0,
+        "readSettings": 0,
+        "readPartTypes": 2
+      },
+      "projectWriteOnly": {
+        "readBoxes": 0,
+        "readLines": 0,
+        "readSizes": 0,
+        "readQuotes": 0,
+        "readBrackets": 0,
+        "readSettings": 0,
+        "readPartTypes": 2
+      }
+    },
+    "direct": {
+      "moveLine": {
+        "hint": "Grant the required privileges to the current role with: GRANT UPDATE ON public.part_quote_lines TO authenticated;",
+        "message": "permission denied for table part_quote_lines",
+        "sqlstate": "42501"
+      },
+      "insertQuote": {
+        "hint": "Grant the required privileges to the current role with: GRANT INSERT ON public.part_quotes TO authenticated;",
+        "message": "permission denied for table part_quotes",
+        "sqlstate": "42501"
+      },
+      "updateStatus": {
+        "hint": "Grant the required privileges to the current role with: GRANT UPDATE ON public.part_quotes TO authenticated;",
+        "message": "permission denied for table part_quotes",
+        "sqlstate": "42501"
+      },
+      "updateProject": {
+        "hint": "Grant the required privileges to the current role with: GRANT UPDATE ON public.part_quotes TO authenticated;",
+        "message": "permission denied for table part_quotes",
+        "sqlstate": "42501"
+      },
+      "deleteAccepted": 0,
+      "updateCurrency": {
+        "hint": "Grant the required privileges to the current role with: GRANT UPDATE ON public.part_quotes TO authenticated;",
+        "message": "permission denied for table part_quotes",
+        "sqlstate": "42501"
+      },
+      "updateSnapshot": {
+        "hint": "Grant the required privileges to the current role with: GRANT UPDATE ON public.part_quotes TO authenticated;",
+        "message": "permission denied for table part_quotes",
+        "sqlstate": "42501"
+      },
+      "insertLineDraft": {
+        "hint": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "writePartItemId": {
+        "hint": "Grant the required privileges to the current role with: GRANT UPDATE ON public.part_quote_lines TO authenticated;",
+        "message": "permission denied for table part_quote_lines",
+        "sqlstate": "42501"
+      },
+      "updateNotesDraft": {
+        "hint": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "deleteLineAccepted": 0,
+      "insertLineAccepted": {
+        "hint": "",
+        "message": "new row violates row-level security policy for table \"part_quote_lines\"",
+        "sqlstate": "42501"
+      },
+      "updateLineAccepted": 0,
+      "deleteDraftCascades": {
+        "lines": 0,
+        "quotes": 0
+      },
+      "updateNotesAccepted": 0,
+      "deleteProjectWithQuotes": {
+        "hint": "",
+        "message": "No se puede borrar el proyecto «Sonda B10 proyecto cerrado»: todavía tiene datos que dependen de él. Cerralo para archivarlo.",
+        "sqlstate": "23514"
+      }
+    },
+    "frozen": true,
+    "writers": {
+      "costOnly": {
+        "insertLine": {
+          "hint": "",
+          "message": "new row violates row-level security policy for table \"part_quote_lines\"",
+          "sqlstate": "42501"
+        },
+        "createQuote": {
+          "hint": "",
+          "message": "No tenés permiso para cotizar repuestos.",
+          "sqlstate": "42501"
+        }
+      },
+      "quoteOnly": {
+        "insertLine": {
+          "hint": null,
+          "message": null,
+          "sqlstate": null
+        },
+        "createQuote": {
+          "hint": null,
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "readerOnly": {
+        "insertLine": {
+          "hint": "",
+          "message": "new row violates row-level security policy for table \"part_quote_lines\"",
+          "sqlstate": "42501"
+        },
+        "createQuote": {
+          "hint": "",
+          "message": "No tenés permiso para cotizar repuestos.",
+          "sqlstate": "42501"
+        }
+      }
+    },
+    "snapshots": {
+      "bob": {
+        "version": 1,
+        "brackets": [
+          {
+            "amount": 210,
+            "max_cost": 100,
+            "min_cost": 0
+          }
+        ],
+        "currency": "BOB",
+        "settings": {
+          "id": 0,
+          "import_factor": 1.15,
+          "local_rounding": "integer",
+          "local_surcharge": 0.04
+        },
+        "box_rates": [
+          {
+            "amount": 840,
+            "part_type_id": "tipo-a",
+            "part_type_name": "Sonda B10 tipo A"
+          }
+        ],
+        "box_sizes": [
+          {
+            "amount": 160
+          }
+        ]
+      },
+      "usd": {
+        "version": 1,
+        "brackets": [
+          {
+            "amount": 30,
+            "max_cost": 100,
+            "min_cost": 0
+          },
+          {
+            "amount": 40,
+            "max_cost": 300,
+            "min_cost": 100
+          }
+        ],
+        "currency": "USD",
+        "settings": {
+          "id": 0,
+          "import_factor": 1.15,
+          "local_rounding": "integer",
+          "local_surcharge": 0.04
+        },
+        "box_rates": [
+          {
+            "amount": 150,
+            "part_type_id": "tipo-a",
+            "part_type_name": "Sonda B10 tipo A"
+          }
+        ],
+        "box_sizes": [
+          {
+            "amount": 20
+          },
+          {
+            "amount": 40
+          }
+        ]
+      },
+      "fresh": {
+        "version": 1,
+        "brackets": [
+          {
+            "amount": 99,
+            "max_cost": 100,
+            "min_cost": 0
+          }
+        ],
+        "currency": "USD",
+        "settings": {
+          "id": 0,
+          "import_factor": 2,
+          "local_rounding": "none",
+          "local_surcharge": 0.1
+        },
+        "box_rates": [],
+        "box_sizes": [
+          {
+            "amount": 40
+          },
+          {
+            "amount": 777
+          }
+        ]
+      },
+      "usdAfterChange": {
+        "version": 1,
+        "brackets": [
+          {
+            "amount": 30,
+            "max_cost": 100,
+            "min_cost": 0
+          },
+          {
+            "amount": 40,
+            "max_cost": 300,
+            "min_cost": 100
+          }
+        ],
+        "currency": "USD",
+        "settings": {
+          "id": 0,
+          "import_factor": 1.15,
+          "local_rounding": "integer",
+          "local_surcharge": 0.04
+        },
+        "box_rates": [
+          {
+            "amount": 150,
+            "part_type_id": "tipo-a",
+            "part_type_name": "Sonda B10 tipo A"
+          }
+        ],
+        "box_sizes": [
+          {
+            "amount": 20
+          },
+          {
+            "amount": 40
+          }
+        ]
+      }
+    },
+    "keyHolders": ["admin", "owner"],
+    "noSettings": {
+      "hint": "cotizador_sin_configurar",
+      "message": "Falta configurar el cotizador de repuestos: cargá el factor de los importados y el recargo de los locales.",
+      "sqlstate": "55000"
+    },
+    "seedCounts": {
+      "lines": 0,
+      "sizes": 0,
+      "quotes": 0
+    },
+    "noBobConfig": {
+      "hint": "moneda_sin_configurar",
+      "message": "Falta configurar en BOB. No hay tramos de logística, cajas ni tamaños de caja en esa moneda: cargalos en Configuración › Cotización › Repuestos.",
+      "sqlstate": "55000"
+    },
+    "createWithoutKey": {
+      "hint": "",
+      "message": "No tenés permiso para cotizar repuestos.",
+      "sqlstate": "42501"
+    },
+    "createBadCurrency": {
+      "hint": "",
+      "message": "La moneda tiene que ser USD o BOB.",
+      "sqlstate": "22023"
+    },
+    "createClosedProject": {
+      "hint": "",
+      "message": "El proyecto «Sonda B10 proyecto cerrado» está cerrado: reabrilo antes de cotizar.",
+      "sqlstate": "23514"
+    },
+    "createWithoutProjectRead": {
+      "hint": "",
+      "message": "No tenés permiso para cotizar repuestos.",
+      "sqlstate": "42501"
     }
   },
   "storageColumns": [

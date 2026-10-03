@@ -209,6 +209,11 @@ export type PartItemNote = Tables<'part_item_notes'>
 // `parts.cost.read` (docs/repuestos-y-flujos.md §6.5, §6.7).
 export type PartPurchase = Tables<'part_purchases'>
 export type PartProjectPayment = Tables<'part_project_payments'>
+// B10: las cotizaciones de repuestos y los tamaños de caja de su configuración. Las cotizaciones
+// LLEVAN costos: se leen con `parts.quote.write` o `parts.cost.read` (§5.1, §6.7).
+export type PartQuote = Tables<'part_quotes'>
+export type PartQuoteLine = Tables<'part_quote_lines'>
+export type PartBoxSize = Tables<'part_box_sizes'>
 /** La moneda de un monto de repuestos (decisión #9, §14): cada monto lleva la suya. */
 export type PartCurrency = 'USD' | 'BOB'
 export type PartStateRequirementKind = 'document' | 'field'

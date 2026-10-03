@@ -7,6 +7,7 @@ import {
   isQuoteConfigured,
   suggestedMinCost,
   validateBoxRate,
+  validateBoxSize,
   validateBracket,
   validateQuoteSettings,
   type LogisticsBracket,
@@ -37,6 +38,7 @@ describe('isQuoteConfigured', () => {
           id: 1,
           importFactor: 1.15,
           localSurcharge: 0.04,
+          localRounding: 'integer',
           createdAt: '2026-10-03T00:00:00Z',
           createdByName: null,
         },
@@ -132,17 +134,58 @@ describe('validateBoxRate', () => {
 describe('validateQuoteSettings', () => {
   it('el factor es > 0 y el recargo >= 0', () => {
     expect(
-      validateQuoteSettings({ importFactor: 1.15, localSurcharge: 0.04 }),
+      validateQuoteSettings({
+        importFactor: 1.15,
+        localSurcharge: 0.04,
+        localRounding: 'integer',
+      }),
     ).toBeNull()
     expect(
-      validateQuoteSettings({ importFactor: 1, localSurcharge: 0 }),
+      validateQuoteSettings({
+        importFactor: 1,
+        localSurcharge: 0,
+        localRounding: 'none',
+      }),
     ).toBeNull()
     expect(
-      validateQuoteSettings({ importFactor: 0, localSurcharge: 0.04 }),
+      validateQuoteSettings({
+        importFactor: 0,
+        localSurcharge: 0.04,
+        localRounding: 'none',
+      }),
     ).toMatch(/mayor que 0/)
     expect(
-      validateQuoteSettings({ importFactor: 1.15, localSurcharge: -0.01 }),
+      validateQuoteSettings({
+        importFactor: 1.15,
+        localSurcharge: -0.01,
+        localRounding: 'none',
+      }),
     ).toMatch(/negativo/)
+    expect(
+      validateQuoteSettings({
+        importFactor: 1.15,
+        localSurcharge: 0.04,
+        // @ts-expect-error — un redondeo que la base no admite
+        localRounding: 'ceil',
+      }),
+    ).toMatch(/redondeo/)
+  })
+})
+
+describe('validateBoxSize', () => {
+  it('un tamaño es un número no negativo con moneda USD o BOB', () => {
+    expect(
+      validateBoxSize({ amount: 20, currency: 'USD', isActive: true }),
+    ).toBeNull()
+    expect(
+      validateBoxSize({ amount: 0, currency: 'BOB', isActive: false }),
+    ).toBeNull()
+    expect(
+      validateBoxSize({ amount: -1, currency: 'USD', isActive: true }),
+    ).toMatch(/negativo/)
+    expect(
+      validateBoxSize({ amount: Number.NaN, currency: 'USD', isActive: true }),
+    ).toMatch(/número/)
   })
 })
 

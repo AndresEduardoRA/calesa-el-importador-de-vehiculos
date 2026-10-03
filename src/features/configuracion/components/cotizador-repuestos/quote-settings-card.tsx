@@ -7,8 +7,11 @@ import { toast } from 'sonner'
 import { Card } from '@/components/ui/ui'
 import { savePartQuoteSettings } from '@/features/configuracion/actions/part-quote-config-actions'
 import {
+  describeRounding,
   formatFactor,
   formatSurcharge,
+  LOCAL_ROUNDING_OPTIONS,
+  type LocalRounding,
   type QuoteSettingsVersion,
 } from '@/features/configuracion/lib/part-quote-config'
 import { fmtDate } from '@/lib/dates'
@@ -37,6 +40,9 @@ export function QuoteSettingsCard({
   const [surchargePercent, setSurchargePercent] = useState<number | null>(
     current ? Math.round(current.localSurcharge * 10000) / 100 : null,
   )
+  const [rounding, setRounding] = useState<LocalRounding>(
+    current?.localRounding ?? 'none',
+  )
   const [saving, setSaving] = useState(false)
 
   const currentPercent = current
@@ -46,7 +52,8 @@ export function QuoteSettingsCard({
   const changed =
     current == null ||
     factor !== current.importFactor ||
-    surchargePercent !== currentPercent
+    surchargePercent !== currentPercent ||
+    rounding !== current.localRounding
 
   async function save() {
     if (factor == null || surchargePercent == null) {
@@ -56,6 +63,7 @@ export function QuoteSettingsCard({
     const result = await savePartQuoteSettings({
       importFactor: factor,
       localSurchargePercent: surchargePercent,
+      localRounding: rounding,
     })
     setSaving(false)
     if (result.error) {
@@ -73,8 +81,9 @@ export function QuoteSettingsCard({
         <p className="mb-4 text-xs text-(--color-ink-faint)">
           El factor multiplica el <strong>costo</strong> de una línea importada;
           el recargo se suma sobre <strong>costo + logística + caja</strong> de
-          una línea local. Cada guardado agrega una versión: la vigente es la
-          última y las anteriores quedan abajo.
+          una línea local, y el redondeo sólo toca a los locales (la planilla
+          los redondea al entero). Cada guardado agrega una versión: la vigente
+          es la última y las anteriores quedan abajo.
         </p>
 
         {current == null && (
@@ -88,7 +97,7 @@ export function QuoteSettingsCard({
           </p>
         )}
 
-        <div className="grid max-w-md gap-4 sm:grid-cols-2">
+        <div className="grid max-w-xl gap-4 sm:grid-cols-3">
           <div className="space-y-1">
             <span className="text-xs font-medium text-(--color-ink-soft)">
               Factor de importados (×)
@@ -113,12 +122,34 @@ export function QuoteSettingsCard({
               onCommit={setSurchargePercent}
             />
           </div>
+          <div className="space-y-1">
+            <label
+              htmlFor="local-rounding"
+              className="text-xs font-medium text-(--color-ink-soft)"
+            >
+              Redondeo de locales
+            </label>
+            <select
+              id="local-rounding"
+              value={rounding}
+              onChange={(e) =>
+                setRounding(e.target.value === 'integer' ? 'integer' : 'none')
+              }
+              className="h-9 w-full rounded-md border border-(--color-line) bg-(--color-surface) px-2 text-[13px] outline-none focus:border-(--color-copper)"
+            >
+              {LOCAL_ROUNDING_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="mt-4 flex items-center justify-between gap-3">
           <p className="m-0 text-xs text-(--color-ink-faint)">
             {current
-              ? `Vigente: ${formatFactor(current.importFactor)} y ${formatSurcharge(current.localSurcharge)}, desde ${fmtDate(current.createdAt)}${current.createdByName ? ` · ${current.createdByName}` : ''}.`
+              ? `Vigente: ${formatFactor(current.importFactor)} y ${formatSurcharge(current.localSurcharge)} · ${describeRounding(current.localRounding)}, desde ${fmtDate(current.createdAt)}${current.createdByName ? ` · ${current.createdByName}` : ''}.`
               : 'Sin versión vigente.'}
           </p>
           <button
@@ -141,7 +172,8 @@ export function QuoteSettingsCard({
               {history.slice(1).map((v) => (
                 <li key={v.id}>
                   {formatFactor(v.importFactor)} ·{' '}
-                  {formatSurcharge(v.localSurcharge)} — {fmtDate(v.createdAt)}
+                  {formatSurcharge(v.localSurcharge)} ·{' '}
+                  {describeRounding(v.localRounding)} — {fmtDate(v.createdAt)}
                   {v.createdByName ? ` · ${v.createdByName}` : ''}
                 </li>
               ))}

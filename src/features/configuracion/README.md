@@ -121,7 +121,7 @@ configuracion/
 │   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen, updateVisitedTtl, updateCompanyInfo, updatePortsDefaultCountry
 │   ├── vehicle-state-actions.ts    # CRUD completo de vehicle_states/vehicle_state_transitions + reorderStates (arrastre) + setTransitionRoles/setStateRoleRule (A7b); un patch auditado cubre todos los campos de negocio
 │   ├── part-state-actions.ts       # B2b: las gemelas de las dos de arriba para repuestos (mismas firmas, once RPC *_part_state*), gate flows.parts.write — sin roles por transición ni catálogo de documentos
-│   ├── part-quote-config-actions.ts # B9: savePartQuoteSettings (AGREGA una versión), create/update/deletePartBracket y create/update/deletePartBoxRate — escrituras directas por RLS, sin RPC; el solape lo dice la base y su mensaje llega tal cual
+│   ├── part-quote-config-actions.ts # B9: savePartQuoteSettings (AGREGA una versión, con el redondeo), create/update/deletePartBracket, create/update/deletePartBoxRate y create/update/deletePartBoxSize — escrituras directas por RLS, sin RPC; el solape lo dice la base y su mensaje llega tal cual
 │   ├── state-requirement-actions.ts # requisitos por fase (documento o dato, A6) + su forma (set_state_requirement_shape) + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
 │   ├── formula-actions.ts          # saveFormulaDraft/publishFormulaDraft/revertFormulaVersion — escriben quote_formula_versions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
@@ -171,7 +171,8 @@ configuracion/
     │   └── new-state-form.tsx       #   alta de fase, en Modal
     ├── cotizador-repuestos/         # B9: la sección «Repuestos» de /configuracion/cotizacion
     │   ├── part-quote-config-section.tsx #  PartQuoteConfigSection: compone las tres tarjetas (la dibuja la página sólo con parts.quote_config.write)
-    │   ├── quote-settings-card.tsx  #   factor de importados + recargo de locales: edita un borrador y «Guardar nueva versión» AGREGA una fila; historial colapsable
+    │   ├── box-sizes-table.tsx      #   los tamaños de caja estándar (B9, planillas): BoxSizeRow · AddBoxSizeRow
+│   ├── quote-settings-card.tsx  #   factor de importados + recargo de locales + redondeo de locales: edita un borrador y «Guardar nueva versión» AGREGA una fila; historial colapsable
     │   ├── brackets-table.tsx       #   logística por tramo: dueña de las escrituras (run → toast con el texto de la base → router.refresh)
     │   ├── bracket-row.tsx          #   un tramo, celda por celda (XCell para más de / hasta / logística, selector de moneda, activo, borrar)
     │   ├── add-bracket-row.tsx      #   alta de un tramo: «Más de» sigue al último tramo activo de la moneda
@@ -581,14 +582,15 @@ directo (`setImporterProfile`) y hacen `revalidatePath('/configuracion/equipo')`
 
 ## Cotizador de repuestos (B9, sección «Repuestos» de `/configuracion/cotizacion`)
 
-`docs/repuestos-y-flujos.md` §9.1. Lo que el cotizador de repuestos (B10) va a
-leer, y que **ninguna migración trae**: se carga acá, a mano, como el Excel.
+`docs/repuestos-y-flujos.md` §9.1. Lo que el cotizador de repuestos (B10) lee, y que
+**ninguna migración trae**: se carga acá, a mano, como el Excel.
 
-| Tabla                     | Qué                                                                                                                        |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `part_quote_settings`     | El factor de importados (×1,15) y el recargo de locales (+4 %). **Sólo se agregan filas**; la vigente es la de id más alto |
-| `part_logistics_brackets` | Tramos de costo → logística, con su moneda; un `EXCLUDE` por moneda sobre los rangos activos                               |
-| `part_type_box_rates`     | La caja de cada tipo de pieza, con su moneda; una por (tipo, moneda)                                                       |
+| Tabla                     | Qué                                                                                                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `part_quote_settings`     | El factor de importados (×1,15), el recargo de locales (+4 %) y **el redondeo de los locales** (sin redondeo \| al entero; la planilla redondea). **Sólo se agregan filas**; la vigente es la de id más alto |
+| `part_logistics_brackets` | Tramos de costo → logística, con su moneda; un `EXCLUDE` por moneda sobre los rangos activos                                                                                                                 |
+| `part_type_box_rates`     | La caja de cada tipo de pieza, con su moneda; una por (tipo, moneda)                                                                                                                                         |
+| `part_box_sizes`          | Los **tamaños de caja estándar** (20, 40, 50, 60, 100, 150, 200 en la planilla), con su moneda: de ahí sale la caja de un tipo que no tiene monto                                                            |
 
 - **El gate** (`app/(dashboard)/configuracion/cotizacion/page.tsx`, §5.3): entra
   `admin`/`owner` **o** quien tiene `parts.quote_config.write`. La clave decide qué
@@ -600,11 +602,12 @@ leer, y que **ninguna migración trae**: se carga acá, a mano, como el Excel.
   lee está protegido por esa misma clave en la base, y le llegarían tablas vacías
   que dirían «falta configurar» sin ser verdad. La perspectiva simulada se respeta
   (la clave sale de `getEffectivePermissions()`).
-- **Leer y escribir son la misma clave.** El factor es el margen del negocio: no
-  se abre a todo el que lee repuestos. B10 le suma a la lectura `parts.quote.write`
-  (la clave de quien cotiza) en la migración que crea esa clave. Lo único que
-  se abrió de más es `part_types` (para ponerle caja a un tipo hay que verlo):
-  «part_types: leer» acepta `parts.project.read` **o** `parts.quote_config.write`.
+- **Escribir es `parts.quote_config.write`; leer, esa o `parts.quote.write`.** El factor es
+  el margen del negocio: no se abre a todo el que lee repuestos. Con B10 (migración
+  `20261002360000`, la que crea `parts.quote.write`) quien cotiza también **lee** esta
+  configuración, que es lo que usa el cotizador; no la escribe. Lo único que se abrió de más
+  es `part_types` (para ponerle caja a un tipo hay que verlo): «part_types: leer» acepta
+  `parts.project.read`, `parts.quote_config.write` **o** `parts.quote.write`.
 - **Cada monto lleva su moneda, una por fila** (decisión #9 de §14; por qué y qué
   le toca a B10, en `docs/DECISIONES.md`, «B9 — la moneda de los tramos y de las
   cajas»). Los dos límites de un tramo y su monto están en la misma moneda; los
@@ -624,10 +627,14 @@ leer, y que **ninguna migración trae**: se carga acá, a mano, como el Excel.
   mostrando lo guardado. Los factores son la excepción deliberada: se editan en un
   borrador y «Guardar nueva versión» agrega **una** fila con los dos (si no, cambiar
   el factor y el recargo dejaría dos versiones a medias).
-- **Qué NO hace**: no hay valor por defecto por encima del último tramo (decisión
-  #4 de §14, abierta: la celda de B10 pedirá el monto), no se convierte entre
-  monedas (la base nunca convierte) y no se versionan los tramos ni las cajas (el
-  `config_snapshot` de cada cotización, B10, es lo que los congela).
+- **El redondeo y los tamaños de caja** (planillas reales, migración `20261002350000`): el
+  select «Redondeo de locales» viaja con el factor y el recargo en la misma versión; la tabla
+  «Tamaños de caja estándar» se edita celda por celda como las otras, con su moneda y un
+  «Activo». Una cotización en BOB sólo ofrece los tamaños de BOB.
+- **Qué NO hace**: no hay valor por defecto por encima del último tramo (la celda del
+  cotizador pide el monto), no se convierte entre monedas (la base nunca convierte) y no se
+  versionan los tramos ni las cajas (el `config_snapshot` de cada cotización, B10, es lo que
+  los congela).
 - **Sin configuración**: mientras `part_quote_settings` no tenga ninguna fila, el
   cotizador muestra «Falta configurar el cotizador de repuestos»
   (`repuestos/components/cotizador/part-quote-config-gate.tsx`, con su test). Los
@@ -635,8 +642,9 @@ leer, y que **ninguna migración trae**: se carga acá, a mano, como el Excel.
   tipo sin caja, pide el monto a mano.
 - **Tests**: `part-quote-config.test.ts` (puro), `part-quote-config.sql-parity.test.ts`
   (más la sonda `test/sql-parity/part-quote-config-probe.ts`) y
-  `e2e/repuestos-cotizador-config.spec.ts` (carga desde la UI los tramos del Excel
-  y tres cajas; el solape; el usuario con sólo la clave).
+  `e2e/repuestos-cotizador-config.spec.ts` (carga desde la UI los diez tramos reales de la
+  planilla, tres cajas, los siete tamaños de caja y el redondeo; el solape; el usuario con sólo
+  la clave).
 
 ## Equipo: quién puede qué, y con qué criterio
 

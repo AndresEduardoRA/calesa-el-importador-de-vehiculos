@@ -7,10 +7,13 @@ import {
   BRACKET_OVERLAP_FALLBACK,
   BRACKET_OVERLAP_HINT,
   validateBoxRate,
+  validateBoxSize,
   validateBracket,
   validateQuoteSettings,
   type BoxRateInput,
+  type BoxSizeInput,
   type BracketInput,
+  type LocalRounding,
   type PartCurrency,
   type QuoteSettingsInput,
 } from '@/features/configuracion/lib/part-quote-config'
@@ -56,7 +59,9 @@ function describeDbError(error: DbError): string {
       : BRACKET_OVERLAP_FALLBACK
   }
   if (error.code === '23505') {
-    return 'Ese tipo de pieza ya tiene una caja en esa moneda: editá la que está.'
+    return error.message.includes('part_box_sizes')
+      ? 'Ese tamaño de caja ya está en la lista, en esa moneda.'
+      : 'Ese tipo de pieza ya tiene una caja en esa moneda: editá la que está.'
   }
   if (error.code === '42501') {
     return 'No tenés permiso para configurar el cotizador de repuestos.'
@@ -68,11 +73,13 @@ function describeDbError(error: DbError): string {
  * Una versión nueva de la configuración: se AGREGA una fila (nunca se edita la
  * anterior), así queda la historia de quién cambió qué. La vigente es la última.
  * `importFactor` es el multiplicador (1,15); `localSurchargePercent` viene en
- * porcentaje, como se escribe (4), y se guarda como razón (0,04).
+ * porcentaje, como se escribe (4), y se guarda como razón (0,04); `localRounding`
+ * es cómo se redondea el total de un local (`none` | `integer`).
  */
 export async function savePartQuoteSettings(input: {
   importFactor: number
   localSurchargePercent: number
+  localRounding: LocalRounding
 }): Promise<PartQuoteConfigResult> {
   const denied = await denyUnlessCanConfigPartQuote()
   if (denied) {
@@ -81,6 +88,7 @@ export async function savePartQuoteSettings(input: {
   const settings: QuoteSettingsInput = {
     importFactor: input.importFactor,
     localSurcharge: Math.round(input.localSurchargePercent * 100) / 10000,
+    localRounding: input.localRounding,
   }
   const invalid = validateQuoteSettings(settings)
   if (invalid) {
@@ -91,6 +99,7 @@ export async function savePartQuoteSettings(input: {
   const { error } = await supabase.from('part_quote_settings').insert({
     import_factor: settings.importFactor,
     local_surcharge: settings.localSurcharge,
+    local_rounding: settings.localRounding,
   })
   if (error) {
     return { error: describeDbError(error) }
@@ -279,6 +288,85 @@ export async function deletePartBoxRate(
     .from('part_type_box_rates')
     .delete()
     .eq('id', id)
+  if (error) {
+    return { error: describeDbError(error) }
+  }
+  revalidateCotizacion()
+  return { ok: true }
+}
+
+export async function createPartBoxSize(
+  input: BoxSizeInput,
+): Promise<PartQuoteConfigResult> {
+  const denied = await denyUnlessCanConfigPartQuote()
+  if (denied) {
+    return { error: denied }
+  }
+  const invalid = validateBoxSize(input)
+  if (invalid) {
+    return { error: invalid }
+  }
+  const supabase = await createClient()
+  const { error } = await supabase.from('part_box_sizes').insert({
+    amount: input.amount,
+    currency: input.currency,
+    is_active: input.isActive,
+  })
+  if (error) {
+    return { error: describeDbError(error) }
+  }
+  revalidateCotizacion()
+  return { ok: true }
+}
+
+export interface BoxSizePatch {
+  amount?: number
+  currency?: PartCurrency
+  isActive?: boolean
+}
+
+export async function updatePartBoxSize(
+  id: string,
+  patch: BoxSizePatch,
+): Promise<PartQuoteConfigResult> {
+  const denied = await denyUnlessCanConfigPartQuote()
+  if (denied) {
+    return { error: denied }
+  }
+  if (
+    patch.amount !== undefined &&
+    (!Number.isFinite(patch.amount) || patch.amount < 0)
+  ) {
+    return {
+      error:
+        'El tamaño de caja tiene que ser un número, y no puede ser negativo.',
+    }
+  }
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('part_box_sizes')
+    .update({
+      ...(patch.amount !== undefined ? { amount: patch.amount } : {}),
+      ...(patch.currency !== undefined ? { currency: patch.currency } : {}),
+      ...(patch.isActive !== undefined ? { is_active: patch.isActive } : {}),
+    })
+    .eq('id', id)
+  if (error) {
+    return { error: describeDbError(error) }
+  }
+  revalidateCotizacion()
+  return { ok: true }
+}
+
+export async function deletePartBoxSize(
+  id: string,
+): Promise<PartQuoteConfigResult> {
+  const denied = await denyUnlessCanConfigPartQuote()
+  if (denied) {
+    return { error: denied }
+  }
+  const supabase = await createClient()
+  const { error } = await supabase.from('part_box_sizes').delete().eq('id', id)
   if (error) {
     return { error: describeDbError(error) }
   }

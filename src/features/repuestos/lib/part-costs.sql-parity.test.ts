@@ -647,9 +647,11 @@ describe('las claves parts.cost.read y parts.cost.write (decisión #2): SÓLO el
     },
   )
 
-  it('el enforcement declarado es el real: las dos tablas y el margen', () => {
+  it('el enforcement declarado es el real: las dos tablas, el margen y (B10) las cotizaciones', () => {
+    // B10 (20261002360000) le suma las cotizaciones y sus líneas: llevan costos y se leen
+    // con parts.quote.write O parts.cost.read.
     expect(probe.key['parts.cost.read'].enforcedAt).toBe(
-      'rls:part_purchases(select), rls:part_project_payments(select), fn:part_projects_margin',
+      'rls:part_purchases(select), rls:part_project_payments(select), fn:part_projects_margin, rls:part_quotes(select), rls:part_quote_lines(select)',
     )
     expect(probe.key['parts.cost.write'].enforcedAt).toBe(
       'rls:part_purchases(insert,update,delete), rls:part_project_payments(insert,update,delete)',

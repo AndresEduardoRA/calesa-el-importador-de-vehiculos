@@ -1,12 +1,14 @@
 import type { PartQuoteConfig } from '@/features/configuracion/lib/part-quote-config'
 import { BoxRatesTable } from './box-rates-table'
+import { BoxSizesTable } from './box-sizes-table'
 import { BracketsTable } from './brackets-table'
 import { QuoteSettingsCard } from './quote-settings-card'
 
 /**
  * La sección **Repuestos** de `/configuracion/cotizacion` (B9 de
  * docs/repuestos-y-flujos.md §9.1): el factor de los importados y el recargo de
- * los locales, la logística por tramo de costo y la caja por tipo de pieza. La
+ * los locales, la logística por tramo de costo, la caja por tipo de pieza y los tamaños de
+ * caja estándar. La
  * dibuja la página sólo a quien tiene `parts.quote_config.write`. Los valores se
  * cargan acá, a mano, igual que el Excel: ninguna migración los trae.
  */
@@ -33,6 +35,7 @@ export function PartQuoteConfigSection({
       <QuoteSettingsCard current={config.current} history={config.history} />
       <BracketsTable brackets={config.brackets} />
       <BoxRatesTable boxRates={config.boxRates} partTypes={config.partTypes} />
+      <BoxSizesTable boxSizes={config.boxSizes} />
     </section>
   )
 }

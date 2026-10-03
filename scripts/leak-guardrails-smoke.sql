@@ -3302,11 +3302,12 @@ end;
 $$;
 
 -- ═══ F18 · B9: la configuración del cotizador de repuestos no se lee ni se escribe sin su clave, y sólo se agrega ═══
--- 20261002330000 (docs/repuestos-y-flujos.md §9.1, §5.1): part_quote_settings, part_logistics_brackets y
--- part_type_box_rates se leen y se escriben con parts.quote_config.write. El factor de los importados es el
+-- 20261002330000 y 20261002350000 (docs/repuestos-y-flujos.md §9.1, §5.1): part_quote_settings,
+-- part_logistics_brackets, part_type_box_rates y part_box_sizes se leen y se escriben con
+-- parts.quote_config.write (la lectura la abre además parts.quote.write, F19). El factor de los importados es el
 -- margen del negocio: no es para todo el que lee repuestos. Cinco cosas:
---   1. anon no tiene ningún privilegio sobre las tres tablas ni EXECUTE sobre sus dos funciones;
---   2. un asesor SIN la clave no lee ni una fila de las tres (aunque haya) y no puede insertar en ninguna;
+--   1. anon no tiene ningún privilegio sobre las cuatro tablas ni EXECUTE sobre sus dos funciones;
+--   2. un asesor SIN la clave no lee ni una fila de las cuatro (aunque haya) y no puede insertar en ninguna;
 --   3. part_quote_settings sólo se agrega: ni el dueño la actualiza ni la borra;
 --   4. la clave la tienen owner y admin, y nadie más;
 --   5. control positivo: el dueño y el admin sí leen y sí insertan (sin esto 1–3 pasarían con las tablas rotas).
@@ -3315,7 +3316,7 @@ declare
   v_owner    constant uuid := '00000000-0000-0000-0000-000000000001';
   v_admin    constant uuid := '00000000-0000-0000-0000-000000000002';
   v_adv      constant uuid := '00000000-0000-0000-0000-000000000004';
-  v_tables   constant text[] := array['part_quote_settings', 'part_logistics_brackets', 'part_type_box_rates'];
+  v_tables   constant text[] := array['part_quote_settings', 'part_logistics_brackets', 'part_type_box_rates', 'part_box_sizes'];
   v_type     uuid;
   v_bad      text;
   v_n        bigint;
@@ -3354,6 +3355,7 @@ begin
   insert into public.part_quote_settings (import_factor, local_surcharge) values (1.15, 0.04);
   insert into public.part_logistics_brackets (min_cost, max_cost, amount) values (0, 100, 30);
   insert into public.part_type_box_rates (part_type_id, amount) values (v_type, 12);
+  insert into public.part_box_sizes (amount) values (20);
 
   -- 2. Un asesor sin la clave: ni una fila, ni un insert.
   perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
@@ -3364,7 +3366,7 @@ begin
   end loop;
   reset role;
   if v_total = 0 then
-    raise notice 'LEAK|PASS|F18|un asesor sin parts.quote_config.write no lee ni una fila de las tres tablas de la configuración';
+    raise notice 'LEAK|PASS|F18|un asesor sin parts.quote_config.write no lee ni una fila de las cuatro tablas de la configuración';
   else
     raise notice 'LEAK|FAIL|F18|un asesor sin la clave leyó % fila(s) de la configuración del cotizador', v_total;
   end if;
@@ -3374,7 +3376,8 @@ begin
     select * from (values
       ('part_quote_settings',    'insert into public.part_quote_settings (import_factor, local_surcharge) values (2, 0.1)'),
       ('part_logistics_brackets','insert into public.part_logistics_brackets (min_cost, max_cost, amount) values (500, 600, 1)'),
-      ('part_type_box_rates',    format('insert into public.part_type_box_rates (part_type_id, amount, currency) values (%L, 1, ''BOB'')', v_type))
+      ('part_type_box_rates',    format('insert into public.part_type_box_rates (part_type_id, amount, currency) values (%L, 1, ''BOB'')', v_type)),
+      ('part_box_sizes',         'insert into public.part_box_sizes (amount) values (60)')
     ) x(t, q)
   loop
     v_ok := false;
@@ -3391,7 +3394,7 @@ begin
     end if;
   end loop;
   if v_bad = '' then
-    raise notice 'LEAK|PASS|F18|un asesor sin la clave no puede insertar en ninguna de las tres tablas (42501)';
+    raise notice 'LEAK|PASS|F18|un asesor sin la clave no puede insertar en ninguna de las cuatro tablas (42501)';
   else
     raise notice 'LEAK|FAIL|F18|un asesor sin la clave insertó en: %', v_bad;
   end if;
@@ -3450,9 +3453,337 @@ begin
     reset role;
   end loop;
   if v_bad = '' then
-    raise notice 'LEAK|PASS|F18|control positivo: el dueño y el admin leen las tres tablas e insertan un tramo';
+    raise notice 'LEAK|PASS|F18|control positivo: el dueño y el admin leen las cuatro tablas e insertan un tramo';
   else
     raise notice 'LEAK|FAIL|F18|control positivo roto: %', v_bad;
+  end if;
+end;
+$$;
+
+reset role;
+
+-- ═══ F19 · B10: las cotizaciones de repuestos llevan costos y se abren sólo con su clave; la foto no se escribe ═══
+-- 20261002360000 (docs/repuestos-y-flujos.md §5.1, §6.7, §9.2): part_quotes y part_quote_lines llevan el costo,
+-- la logística y la caja de cada línea. Se LEEN con parts.quote.write O parts.cost.read (quien cotiza ve lo que
+-- cotiza; el dueño ve los costos) y con NINGUNA otra clave: ni con parts.project.read ni con parts.project.write.
+-- Lo que se escribe pasa por create_part_quote / accept_part_quote, no por la API directa. Siete cosas:
+--   1. anon no tiene privilegio alguno sobre las dos tablas ni EXECUTE sobre las dos funciones;
+--   2. authenticated no inserta de tabla entera ni toca la foto, el estado, el proyecto ni la moneda de una
+--      cotización, ni el quote_id ni el ítem de una línea (grants por columna);
+--   3. quien lee y escribe repuestos pero no tiene ninguna de las dos claves lee 0 filas, por la tabla y por un
+--      join, y no crea cotizaciones ni líneas (42501); parts.cost.read lee pero no escribe;
+--   4. BARRIDO: ninguna tabla ni vista de public y web, leída por ese actor, contiene un valor sembrado de la
+--      cotización (el costo, la descripción); y leída por quien sólo tiene parts.cost.read, sólo lo contiene
+--      part_quote_lines — ninguna vista, ninguna otra tabla, ningún registro de auditoría;
+--   5. accept_part_quote pide las DOS claves (sólo quote.write: 42501; sólo project.write: 42501) y no
+--      devuelve costos;
+--   6. la clave la tienen owner y admin, y nadie más;
+--   7. controles positivos: quien cotiza y quien tiene parts.cost.read leen el valor sembrado; el dueño crea,
+--      acepta (un ítem por línea, con el precio y la moneda) y la segunda aceptación da PT409 sin duplicar.
+do $$
+declare
+  v_owner    constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_quote_u  constant uuid := '00000000-0000-0000-0000-000000000003';
+  v_cost_u   constant uuid := '00000000-0000-0000-0000-000000000004';
+  v_none_u   constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_pw_u     constant uuid := '00000000-0000-0000-0000-000000000008';
+  v_pattern  constant text := '(66666\.66|SENTINELA-F19)';
+  v_ps       uuid;
+  v_proj     uuid;
+  v_quote    uuid;
+  v_role     uuid;
+  v_n        bigint;
+  v_bad      text;
+  v_ok       boolean;
+  v_state    text;
+  v_stmt     text;
+  v_res      jsonb;
+  v_holders  text;
+  v_actor    text;
+  v_uid      uuid;
+  v_hits     text[];
+  v_errors   text[];
+  v_checked  integer;
+  v_cols     text;
+  v_items    integer;
+  r          record;
+begin
+  reset role;
+
+  -- 1. anon: ningún privilegio, ni de tabla ni de columna, y las funciones cerradas.
+  select string_agg(t || ':' || p, ', ' order by t, p) into v_bad
+    from unnest(array['part_quotes', 'part_quote_lines']) t
+   cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) p
+   where has_table_privilege('anon', 'public.' || t, p)
+      or (p in ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES') and has_any_column_privilege('anon', 'public.' || t, p));
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F19|anon no tiene ningún privilegio sobre las tablas de cotizaciones de repuestos';
+  else
+    raise notice 'LEAK|FAIL|F19|anon tiene privilegios sobre cotizaciones de repuestos: %', v_bad;
+  end if;
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('create_part_quote', 'accept_part_quote')
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F19|anon no tiene EXECUTE sobre create_part_quote ni accept_part_quote';
+  else
+    raise notice 'LEAK|FAIL|F19|anon tiene EXECUTE sobre: %', v_bad;
+  end if;
+
+  -- 2. Lo que authenticated NO escribe directo.
+  select string_agg(x, ', ' order by x) into v_bad
+    from (
+      select 'part_quotes:INSERT' as x
+       where has_table_privilege('authenticated', 'public.part_quotes', 'INSERT')
+          or has_any_column_privilege('authenticated', 'public.part_quotes', 'INSERT')
+      union all select 'part_quotes:UPDATE(tabla)'
+       where has_table_privilege('authenticated', 'public.part_quotes', 'UPDATE')
+      union all select 'part_quote_lines:INSERT(tabla)'
+       where has_table_privilege('authenticated', 'public.part_quote_lines', 'INSERT')
+      union all select 'part_quote_lines:UPDATE(tabla)'
+       where has_table_privilege('authenticated', 'public.part_quote_lines', 'UPDATE')
+      union all select 'TRUNCATE ' || t from unnest(array['part_quotes', 'part_quote_lines']) t
+       where has_table_privilege('authenticated', 'public.' || t, 'TRUNCATE')
+      union all select 'part_quotes.' || c || ':UPDATE'
+        from unnest(array['project_id', 'currency', 'status', 'config_snapshot', 'accepted_at', 'accepted_by', 'created_by', 'updated_by', 'id']) c
+       where has_column_privilege('authenticated', 'public.part_quotes', c, 'UPDATE')
+      union all select 'part_quote_lines.' || c || ':' || p
+        from unnest(array['quote_id', 'part_item_id', 'created_by', 'updated_by', 'created_at', 'id']) c
+       cross join unnest(array['UPDATE', 'INSERT']) p
+       where has_column_privilege('authenticated', 'public.part_quote_lines', c, p)
+         and not (c = 'quote_id' and p = 'INSERT')
+    ) q;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F19|authenticated no inserta cotizaciones y no toca su foto, estado, proyecto ni moneda; una línea no cambia de cotización ni escribe su ítem';
+  else
+    raise notice 'LEAK|FAIL|F19|authenticated puede escribir directo: %', v_bad;
+  end if;
+
+  -- Los actores: se les quitan los roles de prueba de las secciones anteriores y se les arma uno con SÓLO sus
+  -- claves (todo vive en una sola transacción).
+  delete from public.user_roles
+   where user_id in (v_quote_u, v_cost_u, v_none_u, v_pw_u)
+     and role_id in (select id from public.roles where key like 'leak_probe_%');
+
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f19_quote', 'LEAK-PROBE F19 cotizar', false, 996) returning id into v_role;
+  insert into public.role_permissions (role_id, permission_key) values (v_role, 'parts.quote.write'), (v_role, 'parts.project.read');
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_quote_u, v_role, false);
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f19_cost', 'LEAK-PROBE F19 costos', false, 997) returning id into v_role;
+  insert into public.role_permissions (role_id, permission_key) values (v_role, 'parts.cost.read');
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_cost_u, v_role, false);
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f19_rw', 'LEAK-PROBE F19 leer y escribir repuestos', false, 998) returning id into v_role;
+  insert into public.role_permissions (role_id, permission_key)
+  values (v_role, 'parts.project.read'), (v_role, 'parts.project.write'), (v_role, 'parts.item.advance');
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_none_u, v_role, false);
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f19_pw', 'LEAK-PROBE F19 sólo escribir repuestos', false, 999) returning id into v_role;
+  insert into public.role_permissions (role_id, permission_key) values (v_role, 'parts.project.write'), (v_role, 'parts.project.read');
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_pw_u, v_role, false);
+
+  -- Fixture (como postgres): configuración mínima en USD, una fase inicial, un proyecto, y UNA cotización creada
+  -- por create_part_quote como el dueño con una línea de valores que nada más del sistema contiene.
+  -- (F18 dejó sus propias filas en esta transacción: se empieza de cero.)
+  delete from public.part_logistics_brackets;
+  insert into public.part_quote_settings (import_factor, local_surcharge) values (1.15, 0.04);
+  insert into public.part_logistics_brackets (min_cost, max_cost, amount) values (0, 100000, 30);
+  insert into public.part_states (name, created_by, sort_order, is_initial)
+  values ('LEAK-PROBE F19', v_owner, 9896, true) returning id into v_ps;
+  insert into public.part_projects (vehicle_label, client_name, created_by)
+  values ('LEAK-PROBE F19', 'x', v_owner) returning id into v_proj;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  select public.create_part_quote(v_proj) into v_quote;
+  reset role;
+  insert into public.part_quote_lines (quote_id, block, description, quantity, cost, logistics_suggested, logistics_used, box_used, total)
+  values (v_quote, 'import', 'SENTINELA-F19 línea', 3, 66666.66, 30, 30, 20, 99999.99);
+
+  -- 3. Quien lee y escribe repuestos, sin ninguna de las dos claves.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_none_u), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_quotes;
+  v_n := v_n + (select count(*) from public.part_quote_lines);
+  v_n := v_n + (
+    select count(*) from public.part_projects p
+      join public.part_quotes q on q.project_id = p.id
+      left join public.part_quote_lines l on l.quote_id = q.id
+     where p.id = v_proj);
+  reset role;
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F19|quien lee y escribe repuestos sin parts.quote.write ni parts.cost.read lee 0 cotizaciones y 0 líneas, también por un join';
+  else
+    raise notice 'LEAK|FAIL|F19|sin las claves se leyeron % fila(s) de cotizaciones', v_n;
+  end if;
+  foreach v_stmt in array array[
+    format('select public.create_part_quote(%L)', v_proj),
+    format('insert into public.part_quote_lines (quote_id, block, description, cost) values (%L, ''import'', ''x'', 1)', v_quote)
+  ] loop
+    v_ok := false;
+    begin
+      perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_none_u), true);
+      execute 'set local role authenticated';
+      execute v_stmt;
+      v_ok := true;
+    exception when others then
+      v_ok := false;
+    end;
+    reset role;
+    if v_ok then
+      raise notice 'LEAK|FAIL|F19|quien no tiene parts.quote.write pudo: %', left(v_stmt, 60);
+    else
+      raise notice 'LEAK|PASS|F19|sin parts.quote.write no se puede: %', left(v_stmt, 60);
+    end if;
+  end loop;
+  -- parts.cost.read sólo LEE: tampoco escribe.
+  v_ok := false;
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_cost_u), true);
+    execute 'set local role authenticated';
+    insert into public.part_quote_lines (quote_id, block, description, cost) values (v_quote, 'import', 'x', 1);
+    v_ok := true;
+  exception when others then
+    v_ok := false;
+  end;
+  reset role;
+  if v_ok then
+    raise notice 'LEAK|FAIL|F19|con sólo parts.cost.read se insertó una línea de cotización';
+  else
+    raise notice 'LEAK|PASS|F19|parts.cost.read lee las cotizaciones pero no las escribe';
+  end if;
+
+  -- 4. BARRIDO. Primero quien no tiene ninguna de las dos claves: el valor sembrado no está en NINGÚN lado.
+  -- Después quien sólo tiene parts.cost.read: está en part_quote_lines y en ningún otro lado.
+  foreach v_actor in array array['sin claves', 'parts.cost.read'] loop
+    v_uid := case when v_actor = 'sin claves' then v_none_u else v_cost_u end;
+    v_hits := '{}'; v_errors := '{}'; v_checked := 0;
+    for r in
+      select n.nspname as sch, c.relname as rel, c.oid as oid
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname in ('public', 'web') and c.relkind in ('r', 'v', 'm', 'p')
+       order by n.nspname, c.relname
+    loop
+      begin
+        perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_uid), true);
+        execute 'set local role authenticated';
+        select string_agg(quote_ident(a.attname), ', ' order by a.attnum) into v_cols
+          from pg_attribute a
+         where a.attrelid = r.oid and a.attnum > 0 and not a.attisdropped
+           and has_column_privilege(r.oid, a.attnum, 'SELECT');
+        if v_cols is not null then
+          execute format('select count(*) from (select %s from %I.%I) t where to_jsonb(t)::text ~ %L',
+                         v_cols, r.sch, r.rel, v_pattern) into v_n;
+          v_checked := v_checked + 1;
+          if v_n > 0 then
+            v_hits := v_hits || (r.sch || '.' || r.rel);
+          end if;
+        end if;
+      exception when others then
+        v_errors := v_errors || (r.sch || '.' || r.rel || ':' || sqlstate);
+      end;
+      reset role;
+    end loop;
+    if cardinality(v_errors) = 0 and v_checked > 100
+       and ((v_actor = 'sin claves' and cardinality(v_hits) = 0)
+         or (v_actor = 'parts.cost.read' and v_hits = array['public.part_quote_lines'])) then
+      raise notice 'LEAK|PASS|F19|barrido como %: % tablas y vistas de public y web; el valor sembrado aparece donde debe (%)', v_actor, v_checked, coalesce(nullif(array_to_string(v_hits, ', '), ''), 'en ninguna');
+    else
+      raise notice 'LEAK|FAIL|F19|barrido como %: % revisadas, aciertos [%], errores [%]', v_actor, v_checked, array_to_string(v_hits, ', '), array_to_string(v_errors, ', ');
+    end if;
+  end loop;
+
+  -- 5. Aceptar pide las DOS claves.
+  foreach v_uid in array array[v_quote_u, v_pw_u] loop
+    v_ok := false;
+    v_state := null;
+    begin
+      perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_uid), true);
+      execute 'set local role authenticated';
+      perform public.accept_part_quote(v_quote, v_ps);
+      v_ok := true;
+    exception when others then
+      v_state := sqlstate;
+    end;
+    reset role;
+    if v_ok then
+      raise notice 'LEAK|FAIL|F19|% aceptó una cotización con una sola de las dos claves', v_uid;
+    elsif v_state = '42501' then
+      raise notice 'LEAK|PASS|F19|aceptar con una sola de las dos claves (%): 42501', case when v_uid = v_quote_u then 'sólo parts.quote.write' else 'sólo parts.project.write' end;
+    else
+      raise notice 'LEAK|FAIL|F19|aceptar sin las dos claves falló con % en vez de 42501', v_state;
+    end if;
+  end loop;
+
+  -- 6. Quién tiene la clave.
+  select string_agg(r2.key, ',' order by r2.key) into v_holders
+    from public.role_permissions rp join public.roles r2 on r2.id = rp.role_id
+   where rp.permission_key = 'parts.quote.write' and not r2.key like 'leak_probe_%';
+  if v_holders = 'admin,owner' then
+    raise notice 'LEAK|PASS|F19|parts.quote.write la tienen owner y admin, y ningún otro rol';
+  else
+    raise notice 'LEAK|FAIL|F19|parts.quote.write la tienen: %', coalesce(v_holders, '(nadie)');
+  end if;
+
+  -- 7. Controles positivos.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_quote_u), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_quote_lines where description like 'SENTINELA-F19%';
+  reset role;
+  if v_n = 1 then
+    raise notice 'LEAK|PASS|F19|control positivo: quien cotiza lee la línea sembrada';
+  else
+    raise notice 'LEAK|FAIL|F19|control positivo roto: quien cotiza leyó % línea(s), se esperaba 1', v_n;
+  end if;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_cost_u), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_quote_lines where cost = 66666.66;
+  reset role;
+  if v_n = 1 then
+    raise notice 'LEAK|PASS|F19|control positivo: con parts.cost.read se lee el costo de la línea sembrada';
+  else
+    raise notice 'LEAK|FAIL|F19|control positivo roto: con parts.cost.read se leyeron % línea(s), se esperaba 1', v_n;
+  end if;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  select public.accept_part_quote(v_quote, v_ps) into v_res;
+  reset role;
+  select count(*) into v_items from public.part_items
+   where project_id = v_proj and price = 99999.99 and price_currency = 'USD' and current_state_id = v_ps;
+  if jsonb_array_length(v_res -> 'item_ids') = 1 and v_items = 1 and not (v_res::text ~ v_pattern) then
+    raise notice 'LEAK|PASS|F19|control positivo: el dueño acepta, nace un ítem con el precio y la moneda, y la respuesta no trae costos';
+  else
+    raise notice 'LEAK|FAIL|F19|control positivo roto: aceptar devolvió % y dejó % ítem(s) esperados', v_res, v_items;
+  end if;
+  v_ok := false;
+  v_state := null;
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+    execute 'set local role authenticated';
+    perform public.accept_part_quote(v_quote, v_ps);
+    v_ok := true;
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  select count(*) into v_items from public.part_items where project_id = v_proj;
+  if not v_ok and v_state = 'PT409' and v_items = 1 then
+    raise notice 'LEAK|PASS|F19|aceptar por segunda vez da PT409 y no duplica los repuestos';
+  else
+    raise notice 'LEAK|FAIL|F19|la segunda aceptación terminó ok=% (%), con % ítem(s)', v_ok, v_state, v_items;
+  end if;
+  -- La auditoría de aceptar no guarda costos (sólo cuántos ítems y el total al cliente).
+  select count(*) into v_n from public.audit_logs
+   where action = 'part_quote_accepted' and (old_data::text ~ v_pattern or new_data::text ~ '66666\.66|SENTINELA-F19');
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F19|la fila de auditoría de aceptar no guarda el costo de las líneas';
+  else
+    raise notice 'LEAK|FAIL|F19|la auditoría de aceptar guarda el costo de las líneas';
   end if;
 end;
 $$;

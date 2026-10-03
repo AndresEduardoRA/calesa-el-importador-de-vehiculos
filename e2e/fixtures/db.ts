@@ -2098,7 +2098,10 @@ export function createQuoteConfigFixture(): QuoteConfigFixture {
 
 export function cleanupQuoteConfigFixture(): void {
   psql(`
+    delete from part_quote_lines;
+    delete from part_quotes;
     delete from part_type_box_rates;
+    delete from part_box_sizes;
     delete from part_logistics_brackets;
     delete from part_quote_settings;
     delete from part_types where name like '${QUOTE_CONFIG_TYPE_PREFIX}%';
@@ -2119,16 +2122,34 @@ export function seedQuoteBrackets(
 export function quoteSettingsInDb(): {
   importFactor: number
   localSurcharge: number
+  localRounding: string
 }[] {
   const rows = JSON.parse(
     psql(`
       select coalesce(json_agg(json_build_object(
-               'importFactor', import_factor, 'localSurcharge', local_surcharge)
+               'importFactor', import_factor, 'localSurcharge', local_surcharge,
+               'localRounding', local_rounding)
              order by id), '[]')
         from part_quote_settings
     `),
-  ) as { importFactor: number; localSurcharge: number }[]
+  ) as { importFactor: number; localSurcharge: number; localRounding: string }[]
   return rows
+}
+
+/** Los tamaños de caja estándar, por moneda y monto. */
+export function quoteBoxSizesInDb(): {
+  amount: number
+  currency: string
+  isActive: boolean
+}[] {
+  return JSON.parse(
+    psql(`
+      select coalesce(json_agg(json_build_object(
+               'amount', amount, 'currency', currency, 'isActive', is_active)
+             order by currency, amount), '[]')
+        from part_box_sizes
+    `),
+  ) as { amount: number; currency: string; isActive: boolean }[]
 }
 
 export interface QuoteBracketFacts {

@@ -70,6 +70,7 @@ import {
   parsePartQuoteConfigProbe,
   partQuoteConfigProbeSql,
 } from './part-quote-config-probe'
+import { parsePartQuotesProbe, partQuotesProbeSql } from './part-quotes-probe'
 import {
   parsePartLeadLinkProbe,
   partLeadLinkProbeSql,
@@ -610,6 +611,10 @@ export function buildSnapshot(): SchemaSnapshot {
     partQuoteConfigProbe: parsePartQuoteConfigProbe(
       psql(partQuoteConfigProbeSql()),
     ),
+    // B10 (docs/repuestos-y-flujos.md §9.2): las cotizaciones — la foto de la
+    // configuración y que no se mueve, aceptar sin duplicar, lo que no se escribe
+    // directo y quién lee.
+    partQuotesProbe: parsePartQuotesProbe(psql(partQuotesProbeSql())),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

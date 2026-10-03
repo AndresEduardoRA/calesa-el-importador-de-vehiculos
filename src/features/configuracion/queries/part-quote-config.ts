@@ -1,9 +1,11 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
+import { isLocalRounding } from '@/features/repuestos/quote/lib/quote-snapshot'
 import {
   isPartCurrency,
   type BoxRate,
+  type BoxSize,
   type LogisticsBracket,
   type PartQuoteConfig,
   type QuoteSettingsVersion,
@@ -38,7 +40,8 @@ export async function denyUnlessCanConfigPartQuote(): Promise<string | null> {
 /**
  * Todo lo que dibuja la sección «Repuestos» de `/configuracion/cotizacion`: la
  * versión vigente de los factores (la última fila de `part_quote_settings`) y las
- * anteriores, los tramos, las cajas y los tipos de pieza para elegir.
+ * anteriores, los tramos, las cajas, los tamaños de caja estándar y los tipos
+ * de pieza para elegir.
  *
  * Los tramos salen por moneda y límite, las cajas por tipo y moneda. Son tablas
  * chicas (una decena de tramos, un puñado de tipos): se leen enteras.
@@ -50,11 +53,14 @@ export async function getPartQuoteConfig(): Promise<PartQuoteConfig> {
     { data: settings },
     { data: brackets },
     { data: boxes },
+    { data: sizes },
     { data: types },
   ] = await Promise.all([
     supabase
       .from('part_quote_settings')
-      .select('id, import_factor, local_surcharge, created_at, created_by')
+      .select(
+        'id, import_factor, local_surcharge, local_rounding, created_at, created_by',
+      )
       .order('id', { ascending: false })
       .limit(HISTORY_LIMIT),
     supabase
@@ -67,6 +73,12 @@ export async function getPartQuoteConfig(): Promise<PartQuoteConfig> {
       .from('part_type_box_rates')
       .select('id, part_type_id, amount, currency')
       .order('currency')
+      .order('id'),
+    supabase
+      .from('part_box_sizes')
+      .select('id, amount, currency, is_active')
+      .order('currency')
+      .order('amount')
       .order('id'),
     supabase
       .from('part_types')
@@ -93,6 +105,9 @@ export async function getPartQuoteConfig(): Promise<PartQuoteConfig> {
     id: s.id,
     importFactor: Number(s.import_factor),
     localSurcharge: Number(s.local_surcharge),
+    localRounding: isLocalRounding(s.local_rounding)
+      ? s.local_rounding
+      : 'none',
     createdAt: s.created_at,
     createdByName: s.created_by ? (names.get(s.created_by) ?? null) : null,
   }))
@@ -139,11 +154,25 @@ export async function getPartQuoteConfig(): Promise<PartQuoteConfig> {
         a.currency.localeCompare(b.currency),
     )
 
+  const sizeRows: BoxSize[] = (sizes ?? []).flatMap((z) =>
+    isPartCurrency(z.currency)
+      ? [
+          {
+            id: z.id,
+            amount: Number(z.amount),
+            currency: z.currency,
+            isActive: z.is_active,
+          },
+        ]
+      : [],
+  )
+
   return {
     current: history[0] ?? null,
     history,
     brackets: bracketRows,
     boxRates: boxRows,
+    boxSizes: sizeRows,
     partTypes,
   }
 }
