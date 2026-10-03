@@ -303,8 +303,8 @@ ni pantallas (B4).
   repuesto usa, y sigue nombrando una empresa que pasó a privada.
 - Lo que **no** está: `create_parts_contact`; ningún DELETE directo de ítems, notas o
   historial. Desde B4b un ítem **sin historial** se borra por `delete_part_item` (la única
-  puerta); las notas se borran suavemente y el historial no se borra (B13 decidirá lo que
-  haga falta para el importador).
+  puerta); las notas se borran suavemente y el historial no se borra (el importador de B13 se descartó:
+  los proyectos se cargan a mano, `docs/repuestos-y-flujos.md` §14 #3).
 - **`deletePort` y la ficha de una empresa cuentan `part_items`** (desde B3b): las
   FK a puertos y empresas son `SET NULL`, como las de `vehicle_transport`, así
   que borrar sin avisar deja repuestos sin su puerto o su proveedor. Lo cuenta la

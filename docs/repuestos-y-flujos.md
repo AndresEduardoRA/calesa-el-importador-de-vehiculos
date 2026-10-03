@@ -664,8 +664,9 @@ quien tiene `parts.project.read` la leería directo por la API (es la fuga F6 de
   `to_state_id`, `changed_by`, `note`, `changed_at`. Lo escribe sólo la RPC de
   cambio de fase.
 - `part_item_notes`: `item_id`, `body`, `happened_on date`, autor, borrado
-  suave. Es donde aterrizan los ~280 comentarios de celda del Excel, que hoy
-  funcionan como bitácora del estado.
+  suave. Es la bitácora del ítem: en el Excel, los ~280 comentarios de celda hacían
+  de bitácora del estado; no se importan (decisión #3 de §14, B13 descartado), así
+  que arranca vacía y la llena el equipo.
 - El drawer del ítem muestra una sola línea de tiempo: transiciones (con su
   nota) y notas sueltas, por fecha. Una nota sólo la modifica o la borra su autor
   (`trg_part_item_notes_author`, B4b) y un repuesto sólo se borra si no tiene
@@ -775,7 +776,7 @@ p_to_state_id, p_note, p_expected_state_id)` y una versión por lote
   - el borrado **por lotes** lo excluye en silencio, igual que con las demás
     advertencias.
 
-  Si esto es aceptable es la decisión abierta #8.
+  Era la decisión abierta #8; **respondida por el dueño el 2026-10-03: sí** (§14).
 
 - `vehicle_transport` es hijo **restrictiva**: FK `ON DELETE CASCADE`, política
   `"vehicle_transport: vehículo fuera de la papelera"` con el `EXISTS … vehicles
@@ -951,7 +952,7 @@ a `/configuracion/cotizacion` para quien tenga esas claves.
 | `/repuestos/stock`                       | Sobrantes (`surplus_at`).                                                                                                                                                                                                                                               | `parts.project.read`                    |
 | `/repuestos/compras`                     | Compras realizadas y pagos de clientes.                                                                                                                                                                                                                                 | `parts.cost.read`                       |
 | `/repuestos/catalogos`                   | Condiciones, vías, tipos de pieza, países, tipos de documento.                                                                                                                                                                                                          | `parts.catalog.write`                   |
-| `/repuestos/importar`                    | Importación del Excel (§12 B13).                                                                                                                                                                                                                                        | `parts.project.write`                   |
+| ~~`/repuestos/importar`~~                | ~~Importación del Excel (§12 B13).~~ **Descartada** (decisión #3 de §14): los proyectos se cargan a mano.                                                                                                                                                               | —                                       |
 | `/cotizaciones-repuestos/nuevo`, `/[id]` | Cotizador (§9). Vive en el grupo `(repuestos)`, con su layout.                                                                                                                                                                                                          | `parts.quote.write`                     |
 
 El alta de proyecto es un modal desde `/repuestos`: vehículo del inventario
@@ -1298,13 +1299,21 @@ en las dos fichas (escritorio y teléfono); ver `docs/DECISIONES.md`, B12 y el R
 _Terminado_: visible sólo con `parts.project.read`; enlaza al proyecto; sin
 proyecto, ofrece crearlo a quien tiene `parts.project.write`.
 
-**B13 · Importador del Excel** (alcance según la decisión abierta #3). Lectura
-del archivo en el navegador (los archivos nunca pasan por el repo ni por el
-servidor como archivo), RPC por lotes con `source_ref` único (hoja + fila) en
+**B13 · Importador del Excel** — **DESCARTADO** (dueño, 2026-10-03, decisión
+abierta #3: no se importa nada del Excel; los proyectos se cargan a mano). No se
+construye: ni la lectura del archivo, ni la RPC por lotes con `source_ref`, ni
+`/repuestos/importar`, ni la dependencia que leía `.xlsx`. Lo que el plan original
+le pedía queda sin dueño a propósito: no hay historial ni comentarios de celda que
+aterrizar en `part_item_notes` (§6.3), y los ítems siempre nacen en una fase
+inicial por la política de alta (§6.8). _Se conserva el texto original abajo sólo
+como registro de lo que se descartó._
+
+~~Lectura del archivo en el navegador (los archivos nunca pasan por el repo ni por
+el servidor como archivo), RPC por lotes con `source_ref` único (hoja + fila) en
 `part_items`, vínculo por VIN contra los vehículos visibles, fases por nombre.
 _Terminado_: importar dos veces el mismo archivo no duplica; las filas con fase
 desconocida se informan y no se importan; ningún archivo de clientes queda en el
-repo ni en un bucket.
+repo ni en un bucket.~~
 
 ---
 
@@ -1368,6 +1377,11 @@ Sólo lo que el código no deja decidir. Cada una dice qué paso de §12 bloquea
    como bitácora? Si van los comentarios, hace falta una dependencia que lea
    `.xlsx` en el navegador (un CSV pierde los comentarios de celda).
    _Bloquea B13._
+   **Respondida (dueño, 2026-10-03): no se importa nada del Excel; los proyectos
+   se cargan a mano.** B13 sale del plan (§12, «descartado»): no hay importador,
+   ni `/repuestos/importar`, ni dependencia que lea `.xlsx`, ni carga del
+   historial ni de los comentarios de celda. Las pantallas de B4 (alta de
+   proyecto, de repuestos y notas) son la única puerta de entrada de datos.
 4. **La fórmula del cotizador.** Confirmar la lectura de §9.3: ¿el ×1,15 va
    sólo sobre el costo? ¿El tramo de logística se busca por costo unitario o por
    total de la línea cuando hay cantidad? ¿El +4 % local va sobre la suma? ¿Todo
@@ -1406,6 +1420,11 @@ Sólo lo que el código no deja decidir. Cada una dice qué paso de §12 bloquea
    un vehículo propio que tiene repuestos en curso, y que el borrado por lotes
    lo excluya?
    _Bloquea B11._
+   **Respondida (dueño, 2026-10-03): sí.** Un asesor no puede mandar a la
+   papelera un vehículo con repuestos en curso, y el borrado por lotes lo
+   excluye. «En curso» = el vehículo tiene un proyecto con al menos un ítem en
+   una fase no final y fuera de stock (`surplus_at` nulo); si todos los ítems
+   están en fases finales o en stock, no hay aviso ni bloqueo. Lo implementa B11.
 9. **Moneda de los montos de repuestos.** ¿En qué moneda están los precios, las
    compras y los pagos?
    _Bloquea B7._
