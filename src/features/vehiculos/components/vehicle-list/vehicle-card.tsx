@@ -90,6 +90,10 @@ export function VehicleCard({
       tabIndex={0}
       onClick={onOpenDetail}
       onKeyDown={(e) => {
+        // Sólo si el foco está en la card: los keydown de un modal o botón interno suben hasta acá.
+        if (e.target !== e.currentTarget) {
+          return
+        }
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
           onOpenDetail()
