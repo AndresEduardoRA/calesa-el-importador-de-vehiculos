@@ -246,6 +246,13 @@ export const MANIFEST_FUNCTIONS = [
   'part_company_purchase_count',
   'enforce_part_project_kind_immutable',
   'enforce_contact_company_no_part_purchases',
+
+  // configuracion/lib/part-quote-config.sql-parity.test.ts: B9 de
+  // docs/repuestos-y-flujos.md §9.1, §12. Los dos triggers de la configuración del
+  // cotizador de repuestos (quién registró; el solape de tramos dicho en castellano
+  // con el tramo en conflicto).
+  'stamp_part_quote_config_row',
+  'enforce_part_logistics_bracket_overlap',
 ] as const
 
 /**
@@ -384,6 +391,21 @@ export const MANIFEST_POLICIES = [
   'part_project_payments: insertar',
   'part_project_payments: editar',
   'part_project_payments: borrar',
+
+  // configuracion/lib/part-quote-config.sql-parity.test.ts (B9, §9.1, §5.1): leer y
+  // escribir con parts.quote_config.write; part_quote_settings no se edita ni se
+  // borra (sin política de UPDATE ni de DELETE). «part_types: leer» (arriba) suma
+  // esa clave para que quien sólo configura el cotizador vea los tipos de pieza.
+  'part_quote_settings: leer',
+  'part_quote_settings: insertar',
+  'part_logistics_brackets: leer',
+  'part_logistics_brackets: insertar',
+  'part_logistics_brackets: editar',
+  'part_logistics_brackets: borrar',
+  'part_type_box_rates: leer',
+  'part_type_box_rates: insertar',
+  'part_type_box_rates: editar',
+  'part_type_box_rates: borrar',
 ] as const
 
 /**
@@ -422,6 +444,12 @@ export const MANIFEST_TABLE_POLICIES = [
   // y otro nombre abriría los costos sin que ninguna prueba por nombre lo viera.
   'part_purchases',
   'part_project_payments',
+  // B9 (configuracion/lib/part-quote-config.sql-parity.test.ts): la configuración
+  // del cotizador. part_quote_settings tiene EXACTAMENTE dos políticas (leer e
+  // insertar): una de UPDATE o de DELETE con otro nombre rompería «sólo se agrega».
+  'part_quote_settings',
+  'part_logistics_brackets',
+  'part_type_box_rates',
 ] as const
 
 /**
@@ -702,6 +730,11 @@ export const MANIFEST_COLUMN_UPDATE_GRANTS = [
   // B7: ni created_by/updated_by (los sella un trigger) ni, al editar, project_id.
   'part_purchases',
   'part_project_payments',
+  // B9: las cajas no cambian de tipo; los tramos no escriben created_by/updated_by.
+  // (part_quote_settings no figura: no tiene NINGÚN GRANT UPDATE, y eso lo fija la
+  // sonda, `settingsUpdate`.)
+  'part_logistics_brackets',
+  'part_type_box_rates',
 ] as const
 
 /** Triggers de `public`, por nombre. */
@@ -757,6 +790,12 @@ export const MANIFEST_TRIGGERS = [
   // no se borra (mensaje legible con la cuenta, no el 23503 crudo).
   'trg_part_projects_kind_immutable',
   'trg_contact_companies_no_part_purchases',
+  // configuracion/lib/part-quote-config.sql-parity.test.ts (B9): quién cargó un
+  // tramo o una caja lo pone la base; un tramo que se solapa se rechaza diciendo
+  // con cuál.
+  'trg_part_logistics_brackets_stamp',
+  'trg_part_logistics_brackets_overlap',
+  'trg_part_type_box_rates_stamp',
 ] as const
 
 /**
@@ -825,6 +864,11 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'part_projects_kind_chk',
   'part_projects_loose_sale_no_vehicle_chk',
   'part_items_surplus_note_chk',
+  // configuracion/lib/part-quote-config.sql-parity.test.ts (B9): la moneda de un
+  // tramo y de una caja es USD o BOB (decisión #9, §14), y un tramo tiene rango.
+  'part_logistics_brackets_currency_chk',
+  'part_logistics_brackets_range_check',
+  'part_type_box_rates_currency_chk',
 ] as const
 
 /**

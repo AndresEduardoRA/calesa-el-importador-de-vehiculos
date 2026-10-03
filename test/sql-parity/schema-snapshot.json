@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:79f1010c78636275b133e8ed38d611042fbfd0413621351b806baee5e6554f27",
+  "migrationsDigest": "sha256:4d205a75901d549141e6e7a2ab80072d8f8412cb40342e1ab526018ff83baa6f",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -103,7 +103,8 @@
     "20261002290000_part_item_documents.sql",
     "20261002300000_part_costs.sql",
     "20261002310000_part_stock_log_actions.sql",
-    "20261002320000_part_stock.sql"
+    "20261002320000_part_stock.sql",
+    "20261002330000_part_quote_config.sql"
   ],
   "functions": {
     "_part_item_field_is_set": {
@@ -324,6 +325,12 @@
     },
     "enforce_part_item_note_author": {
       "src": "\nbegin\n  if auth.uid() is not null\n     and old.created_by is distinct from auth.uid()\n     and (new.body is distinct from old.body\n          or new.happened_on is distinct from old.happened_on\n          or new.deleted_at is distinct from old.deleted_at) then\n    raise exception 'Una nota sólo la modifica o la borra quien la escribió.'\n      using errcode = '42501';\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "enforce_part_logistics_bracket_overlap": {
+      "src": "\ndeclare\n  v_other record;\nbegin\n  if not new.is_active then\n    return new;\n  end if;\n\n  select b.min_cost, b.max_cost, b.amount into v_other\n    from public.part_logistics_brackets b\n   where b.is_active\n     and b.currency = new.currency\n     and b.id <> new.id\n     and numrange(b.min_cost, b.max_cost, '(]') && numrange(new.min_cost, new.max_cost, '(]')\n   order by b.min_cost\n   limit 1;\n\n  if found then\n    raise exception 'El tramo de % a % % se solapa con el tramo activo de % a % % (logística %). Un tramo incluye su límite superior y empieza después del límite superior del anterior: ajustá un límite o desactivá uno de los dos.',\n      replace(rtrim(rtrim(to_char(new.min_cost, 'FM999999990.00'), '0'), '.'), '.', ','),\n      replace(rtrim(rtrim(to_char(new.max_cost, 'FM999999990.00'), '0'), '.'), '.', ','),\n      new.currency,\n      replace(rtrim(rtrim(to_char(v_other.min_cost, 'FM999999990.00'), '0'), '.'), '.', ','),\n      replace(rtrim(rtrim(to_char(v_other.max_cost, 'FM999999990.00'), '0'), '.'), '.', ','),\n      new.currency,\n      replace(rtrim(rtrim(to_char(v_other.amount, 'FM999999990.00'), '0'), '.'), '.', ',')\n      using errcode = '23P01', hint = 'tramo_solapado';\n  end if;\n\n  return new;\nend;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -642,6 +649,12 @@
     },
     "stamp_part_item_document": {
       "src": "\nbegin\n  if tg_op = 'INSERT' then\n    new.uploaded_by := auth.uid();\n    if new.status in ('approved', 'rejected') then\n      new.reviewed_by := auth.uid();\n      new.reviewed_at := now();\n    end if;\n    return new;\n  end if;\n\n  if new.status is distinct from old.status then\n    if new.status in ('approved', 'rejected') then\n      new.reviewed_by := auth.uid();\n      new.reviewed_at := now();\n    else\n      new.reviewed_by := null;\n      new.reviewed_at := null;\n    end if;\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "stamp_part_quote_config_row": {
+      "src": "\nbegin\n  if tg_op = 'INSERT' then\n    new.created_by := coalesce(auth.uid(), new.created_by);\n    new.updated_by := coalesce(auth.uid(), new.updated_by);\n    return new;\n  end if;\n\n  new.created_by := old.created_by;\n  new.updated_by := coalesce(auth.uid(), new.updated_by);\n  return new;\nend;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -1016,6 +1029,38 @@
       "withCheck": null,
       "permissive": "PERMISSIVE"
     },
+    "part_logistics_brackets: borrar": {
+      "roles": ["authenticated"],
+      "table": "part_logistics_brackets",
+      "using": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_logistics_brackets: editar": {
+      "roles": ["authenticated"],
+      "table": "part_logistics_brackets",
+      "using": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_logistics_brackets: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_logistics_brackets",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_logistics_brackets: leer": {
+      "roles": ["authenticated"],
+      "table": "part_logistics_brackets",
+      "using": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
     "part_origin_countries: editar": {
       "roles": ["authenticated"],
       "table": "part_origin_countries",
@@ -1132,6 +1177,22 @@
       "roles": ["authenticated"],
       "table": "part_purchases",
       "using": "( SELECT has_permission('parts.cost.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_quote_settings: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_quote_settings",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_quote_settings: leer": {
+      "roles": ["authenticated"],
+      "table": "part_quote_settings",
+      "using": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
       "command": "SELECT",
       "withCheck": null,
       "permissive": "PERMISSIVE"
@@ -1264,6 +1325,38 @@
       "withCheck": null,
       "permissive": "PERMISSIVE"
     },
+    "part_type_box_rates: borrar": {
+      "roles": ["authenticated"],
+      "table": "part_type_box_rates",
+      "using": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "part_type_box_rates: editar": {
+      "roles": ["authenticated"],
+      "table": "part_type_box_rates",
+      "using": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_type_box_rates: insertar": {
+      "roles": ["authenticated"],
+      "table": "part_type_box_rates",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "part_type_box_rates: leer": {
+      "roles": ["authenticated"],
+      "table": "part_type_box_rates",
+      "using": "( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
     "part_types: editar": {
       "roles": ["authenticated"],
       "table": "part_types",
@@ -1291,7 +1384,7 @@
     "part_types: leer": {
       "roles": ["authenticated"],
       "table": "part_types",
-      "using": "( SELECT has_permission('parts.project.read'::text) AS has_permission)",
+      "using": "(( SELECT has_permission('parts.project.read'::text) AS has_permission) OR ( SELECT has_permission('parts.quote_config.write'::text) AS has_permission))",
       "command": "SELECT",
       "withCheck": null,
       "permissive": "PERMISSIVE"
@@ -1497,6 +1590,13 @@
       "workshop_arrived_at",
       "workshop_company_id"
     ],
+    "part_logistics_brackets": [
+      "amount",
+      "currency",
+      "is_active",
+      "max_cost",
+      "min_cost"
+    ],
     "part_project_payments": ["amount", "currency", "notes", "paid_on"],
     "part_purchases": [
       "currency",
@@ -1509,6 +1609,7 @@
       "total",
       "unit_cost"
     ],
+    "part_type_box_rates": ["amount", "currency"],
     "tasks": ["description", "due_at", "status", "title"]
   },
   "triggers": {
@@ -1568,6 +1669,20 @@
       "enabled": true,
       "execFunction": "enforce_part_item_note_author"
     },
+    "trg_part_logistics_brackets_overlap": {
+      "table": "part_logistics_brackets",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_part_logistics_bracket_overlap"
+    },
+    "trg_part_logistics_brackets_stamp": {
+      "table": "part_logistics_brackets",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "stamp_part_quote_config_row"
+    },
     "trg_part_project_payments_stamp": {
       "table": "part_project_payments",
       "events": ["INSERT", "UPDATE"],
@@ -1616,6 +1731,13 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "enforce_part_state_requirement_shape"
+    },
+    "trg_part_type_box_rates_stamp": {
+      "table": "part_type_box_rates",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "stamp_part_quote_config_row"
     },
     "trg_quote_revisions": {
       "table": "quotes",
@@ -1739,6 +1861,14 @@
       "table": "part_items",
       "definition": "CHECK (surplus_at IS NULL OR btrim(COALESCE(surplus_note, ''::text)) <> ''::text)"
     },
+    "part_logistics_brackets_currency_chk": {
+      "table": "part_logistics_brackets",
+      "definition": "CHECK (currency = ANY (ARRAY['USD'::text, 'BOB'::text]))"
+    },
+    "part_logistics_brackets_range_check": {
+      "table": "part_logistics_brackets",
+      "definition": "CHECK (max_cost > min_cost)"
+    },
     "part_project_payments_currency_chk": {
       "table": "part_project_payments",
       "definition": "CHECK (currency = ANY (ARRAY['USD'::text, 'BOB'::text]))"
@@ -1782,6 +1912,10 @@
     "part_state_transitions_no_self_loop": {
       "table": "part_state_transitions",
       "definition": "CHECK (from_state_id <> to_state_id)"
+    },
+    "part_type_box_rates_currency_chk": {
+      "table": "part_type_box_rates",
+      "definition": "CHECK (currency = ANY (ARRAY['USD'::text, 'BOB'::text]))"
     },
     "quotes_exchange_mode_chk": {
       "table": "quotes",
@@ -3056,6 +3190,28 @@
         "permissive": "PERMISSIVE"
       }
     ],
+    "part_logistics_brackets": [
+      {
+        "name": "part_logistics_brackets: borrar",
+        "command": "DELETE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_logistics_brackets: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_logistics_brackets: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_logistics_brackets: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
     "part_project_payments": [
       {
         "name": "part_project_payments: borrar",
@@ -3117,6 +3273,18 @@
         "permissive": "PERMISSIVE"
       }
     ],
+    "part_quote_settings": [
+      {
+        "name": "part_quote_settings: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_quote_settings: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
     "part_state_allowed_roles": [
       {
         "name": "part_state_allowed_roles: leer",
@@ -3137,6 +3305,28 @@
       },
       {
         "name": "part_state_transitions: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "part_type_box_rates": [
+      {
+        "name": "part_type_box_rates: borrar",
+        "command": "DELETE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_type_box_rates: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_type_box_rates: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_type_box_rates: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
       }
@@ -9011,31 +9201,31 @@
       "none": {
         "hits": [],
         "errors": [],
-        "checked": 128,
+        "checked": 131,
         "skipped": 1
       },
       "admin": {
         "hits": [],
         "errors": [],
-        "checked": 128,
+        "checked": 131,
         "skipped": 1
       },
       "owner": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 128,
+        "checked": 131,
         "skipped": 1
       },
       "reader": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 128,
+        "checked": 131,
         "skipped": 1
       },
       "writer": {
         "hits": [],
         "errors": [],
-        "checked": 128,
+        "checked": 131,
         "skipped": 1
       }
     },
@@ -9854,6 +10044,240 @@
         "purchases": 15
       }
     ]
+  },
+  "partQuoteConfigProbe": {
+    "actors": {
+      "admin": {
+        "insertBox": {
+          "hint": null,
+          "message": null,
+          "sqlstate": null
+        },
+        "readBoxes": 1,
+        "readBrackets": 1,
+        "readSettings": 2,
+        "insertBracket": {
+          "hint": null,
+          "message": null,
+          "sqlstate": null
+        },
+        "readPartTypes": 2,
+        "insertSettings": {
+          "hint": null,
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "owner": {
+        "insertBox": {
+          "hint": null,
+          "message": null,
+          "sqlstate": null
+        },
+        "readBoxes": 1,
+        "readBrackets": 1,
+        "readSettings": 2,
+        "insertBracket": {
+          "hint": null,
+          "message": null,
+          "sqlstate": null
+        },
+        "readPartTypes": 2,
+        "insertSettings": {
+          "hint": null,
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "keyOnly": {
+        "insertBox": {
+          "hint": null,
+          "message": null,
+          "sqlstate": null
+        },
+        "readBoxes": 1,
+        "readBrackets": 1,
+        "readSettings": 2,
+        "insertBracket": {
+          "hint": null,
+          "message": null,
+          "sqlstate": null
+        },
+        "readPartTypes": 2,
+        "insertSettings": {
+          "hint": null,
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "readerOnly": {
+        "insertBox": {
+          "hint": "",
+          "message": "new row violates row-level security policy for table \"part_type_box_rates\"",
+          "sqlstate": "42501"
+        },
+        "readBoxes": 0,
+        "readBrackets": 0,
+        "readSettings": 0,
+        "insertBracket": {
+          "hint": "",
+          "message": "new row violates row-level security policy for table \"part_logistics_brackets\"",
+          "sqlstate": "42501"
+        },
+        "readPartTypes": 2,
+        "insertSettings": {
+          "hint": "",
+          "message": "new row violates row-level security policy for table \"part_quote_settings\"",
+          "sqlstate": "42501"
+        }
+      },
+      "advisorNone": {
+        "insertBox": {
+          "hint": "",
+          "message": "new row violates row-level security policy for table \"part_type_box_rates\"",
+          "sqlstate": "42501"
+        },
+        "readBoxes": 0,
+        "readBrackets": 0,
+        "readSettings": 0,
+        "insertBracket": {
+          "hint": "",
+          "message": "new row violates row-level security policy for table \"part_logistics_brackets\"",
+          "sqlstate": "42501"
+        },
+        "readPartTypes": 0,
+        "insertSettings": {
+          "hint": "",
+          "message": "new row violates row-level security policy for table \"part_quote_settings\"",
+          "sqlstate": "42501"
+        }
+      }
+    },
+    "stamped": {
+      "createdByIsActor": true,
+      "latestIsLastInserted": true
+    },
+    "adjacent": {
+      "hint": null,
+      "message": null,
+      "sqlstate": null
+    },
+    "inactive": {
+      "hint": null,
+      "message": null,
+      "sqlstate": null
+    },
+    "badFactor": {
+      "hint": "",
+      "message": "new row for relation \"part_quote_settings\" violates check constraint \"part_quote_settings_import_factor_check\"",
+      "sqlstate": "23514"
+    },
+    "emptyRange": {
+      "hint": "",
+      "message": "new row for relation \"part_logistics_brackets\" violates check constraint \"part_logistics_brackets_range_check\"",
+      "sqlstate": "23514"
+    },
+    "keyHolders": ["admin", "owner"],
+    "reactivate": {
+      "hint": "tramo_solapado",
+      "message": "El tramo de 0 a 100 USD se solapa con el tramo activo de 50 a 150 USD (logística 40). Un tramo incluye su límite superior y empieza después del límite superior del anterior: ajustá un límite o desactivá uno de los dos.",
+      "sqlstate": "23P01"
+    },
+    "seedCounts": {
+      "boxes": 0,
+      "brackets": 0,
+      "settings": 0
+    },
+    "backstopBob": {
+      "hint": "",
+      "message": "conflicting key value violates exclusion constraint \"part_logistics_brackets_no_overlap_bob\"",
+      "sqlstate": "23P01"
+    },
+    "backstopUsd": {
+      "hint": "",
+      "message": "conflicting key value violates exclusion constraint \"part_logistics_brackets_no_overlap_usd\"",
+      "sqlstate": "23P01"
+    },
+    "badCurrency": {
+      "hint": "",
+      "message": "new row for relation \"part_logistics_brackets\" violates check constraint \"part_logistics_brackets_currency_chk\"",
+      "sqlstate": "23514"
+    },
+    "boxNegative": {
+      "hint": "",
+      "message": "new row for relation \"part_type_box_rates\" violates check constraint \"part_type_box_rates_amount_check\"",
+      "sqlstate": "23514"
+    },
+    "negativeMin": {
+      "hint": "",
+      "message": "new row for relation \"part_logistics_brackets\" violates check constraint \"part_logistics_brackets_min_cost_check\"",
+      "sqlstate": "23514"
+    },
+    "boxDuplicate": {
+      "hint": "",
+      "message": "duplicate key value violates unique constraint \"part_type_box_rates_type_currency_key\"",
+      "sqlstate": "23505"
+    },
+    "stampColumns": {
+      "hint": "Grant the required privileges to the current role with: GRANT INSERT ON public.part_quote_settings TO authenticated;",
+      "message": "permission denied for table part_quote_settings",
+      "sqlstate": "42501"
+    },
+    "boxTypeChange": {
+      "hint": "Grant the required privileges to the current role with: GRANT UPDATE ON public.part_type_box_rates TO authenticated;",
+      "message": "permission denied for table part_type_box_rates",
+      "sqlstate": "42501"
+    },
+    "boxTypeDelete": {
+      "hint": "",
+      "message": "update or delete on table \"part_types\" violates foreign key constraint \"part_type_box_rates_part_type_id_fkey\" on table \"part_type_box_rates\"",
+      "sqlstate": "23503"
+    },
+    "otherCurrency": {
+      "hint": null,
+      "message": null,
+      "sqlstate": null
+    },
+    "overlapInsert": {
+      "hint": "tramo_solapado",
+      "message": "El tramo de 99 a 200 USD se solapa con el tramo activo de 0 a 100 USD (logística 30). Un tramo incluye su límite superior y empieza después del límite superior del anterior: ajustá un límite o desactivá uno de los dos.",
+      "sqlstate": "23P01"
+    },
+    "overlapUpdate": {
+      "hint": "tramo_solapado",
+      "message": "El tramo de 0 a 150 USD se solapa con el tramo activo de 100 a 200 USD (logística 45). Un tramo incluye su límite superior y empieza después del límite superior del anterior: ajustá un límite o desactivá uno de los dos.",
+      "sqlstate": "23P01"
+    },
+    "negativeAmount": {
+      "hint": "",
+      "message": "new row for relation \"part_logistics_brackets\" violates check constraint \"part_logistics_brackets_amount_check\"",
+      "sqlstate": "23514"
+    },
+    "settingsDelete": {
+      "hint": "Grant the required privileges to the current role with: GRANT DELETE ON public.part_quote_settings TO authenticated;",
+      "message": "permission denied for table part_quote_settings",
+      "sqlstate": "42501"
+    },
+    "settingsUpdate": {
+      "hint": "Grant the required privileges to the current role with: GRANT UPDATE ON public.part_quote_settings TO authenticated;",
+      "message": "permission denied for table part_quote_settings",
+      "sqlstate": "42501"
+    },
+    "boxOtherCurrency": {
+      "hint": null,
+      "message": null,
+      "sqlstate": null
+    },
+    "overlapContained": {
+      "hint": "tramo_solapado",
+      "message": "El tramo de 120,5 a 150 USD se solapa con el tramo activo de 100 a 200 USD (logística 45). Un tramo incluye su límite superior y empieza después del límite superior del anterior: ajustá un límite o desactivá uno de los dos.",
+      "sqlstate": "23P01"
+    },
+    "negativeSurcharge": {
+      "hint": "",
+      "message": "new row for relation \"part_quote_settings\" violates check constraint \"part_quote_settings_local_surcharge_check\"",
+      "sqlstate": "23514"
+    }
   },
   "storageColumns": [
     "catalog_vehicle_files.storage_path",

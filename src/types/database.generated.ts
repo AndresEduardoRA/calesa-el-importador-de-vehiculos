@@ -3180,6 +3180,60 @@ export type Database = {
           },
         ]
       }
+      part_logistics_brackets: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          currency: string
+          id: string
+          is_active: boolean
+          max_cost: number
+          min_cost: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          id?: string
+          is_active?: boolean
+          max_cost: number
+          min_cost: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          id?: string
+          is_active?: boolean
+          max_cost?: number
+          min_cost?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_logistics_brackets_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_logistics_brackets_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       part_origin_countries: {
         Row: {
           created_at: string
@@ -3493,6 +3547,38 @@ export type Database = {
           },
         ]
       }
+      part_quote_settings: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: number
+          import_factor: number
+          local_surcharge: number
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: never
+          import_factor: number
+          local_surcharge: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: never
+          import_factor?: number
+          local_surcharge?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_quote_settings_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       part_state_allowed_roles: {
         Row: {
           created_at: string
@@ -3756,6 +3842,61 @@ export type Database = {
           },
           {
             foreignKeyName: 'part_transport_modes_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      part_type_box_rates: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          currency: string
+          id: string
+          part_type_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          id?: string
+          part_type_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          id?: string
+          part_type_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_type_box_rates_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_type_box_rates_part_type_id_fkey'
+            columns: ['part_type_id']
+            isOneToOne: false
+            referencedRelation: 'part_types'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_type_box_rates_updated_by_fkey'
             columns: ['updated_by']
             isOneToOne: false
             referencedRelation: 'profiles'

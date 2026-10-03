@@ -2070,3 +2070,112 @@ export function purchaseSupplierIds(projectId: string): (string | null)[] {
       from part_purchases p where p.project_id = '${projectId}' and p.description like 'E2E B8 compra al proveedor %'`)
   return JSON.parse(out) as (string | null)[]
 }
+
+// ── B9: la configuración del cotizador de repuestos ───────────────────────────
+
+/** Los tipos de pieza propios del spec (el prefijo los limpia, nunca se toca uno del catálogo real). */
+const QUOTE_CONFIG_TYPE_PREFIX = 'E2E B9 tipo'
+
+export interface QuoteConfigFixture {
+  typeNames: string[]
+}
+
+/**
+ * La migración de B9 no trae valores, así que el spec arranca con las tres tablas
+ * VACÍAS: esta fixture las vacía antes y después (es la base local de pruebas) y crea
+ * tres tipos de pieza propios para ponerles caja.
+ */
+export function createQuoteConfigFixture(): QuoteConfigFixture {
+  cleanupQuoteConfigFixture()
+  const typeNames = [1, 2, 3].map((n) => `${QUOTE_CONFIG_TYPE_PREFIX} ${n}`)
+  psql(
+    `insert into part_types (name, sort_order) values ${typeNames
+      .map((name, i) => `('${name}', ${900 + i})`)
+      .join(', ')}`,
+  )
+  return { typeNames }
+}
+
+export function cleanupQuoteConfigFixture(): void {
+  psql(`
+    delete from part_type_box_rates;
+    delete from part_logistics_brackets;
+    delete from part_quote_settings;
+    delete from part_types where name like '${QUOTE_CONFIG_TYPE_PREFIX}%';
+  `)
+}
+
+/** Tramos USD ya cargados: [más de, hasta, logística]. */
+export function seedQuoteBrackets(
+  rows: readonly (readonly [number, number, number])[],
+): void {
+  psql(
+    `insert into part_logistics_brackets (min_cost, max_cost, amount) values ${rows
+      .map(([min, max, amount]) => `(${min}, ${max}, ${amount})`)
+      .join(', ')}`,
+  )
+}
+
+export function quoteSettingsInDb(): {
+  importFactor: number
+  localSurcharge: number
+}[] {
+  const rows = JSON.parse(
+    psql(`
+      select coalesce(json_agg(json_build_object(
+               'importFactor', import_factor, 'localSurcharge', local_surcharge)
+             order by id), '[]')
+        from part_quote_settings
+    `),
+  ) as { importFactor: number; localSurcharge: number }[]
+  return rows
+}
+
+export interface QuoteBracketFacts {
+  minCost: number
+  maxCost: number
+  amount: number
+  currency: string
+  isActive: boolean
+}
+
+export function quoteBracketsInDb(): QuoteBracketFacts[] {
+  return JSON.parse(
+    psql(`
+      select coalesce(json_agg(json_build_object(
+               'minCost', min_cost, 'maxCost', max_cost, 'amount', amount,
+               'currency', currency, 'isActive', is_active)
+             order by currency, min_cost), '[]')
+        from part_logistics_brackets
+    `),
+  ) as QuoteBracketFacts[]
+}
+
+export function quoteBoxesInDb(): {
+  typeName: string
+  amount: number
+  currency: string
+}[] {
+  return JSON.parse(
+    psql(`
+      select coalesce(json_agg(json_build_object(
+               'typeName', t.name, 'amount', b.amount, 'currency', b.currency)
+             order by t.sort_order, b.currency), '[]')
+        from part_type_box_rates b
+        join part_types t on t.id = b.part_type_id
+    `),
+  ) as { typeName: string; amount: number; currency: string }[]
+}
+
+/**
+ * La logística que le toca a un costo en USD: el tramo activo que lo contiene, con el
+ * límite superior DENTRO del tramo (`min < costo <= max`). `null` si ninguno.
+ */
+export function quoteBracketAmountFor(cost: number): number | null {
+  const out = psql(`
+    select amount from part_logistics_brackets
+     where is_active and currency = 'USD'
+       and ${cost} > min_cost and ${cost} <= max_cost
+  `)
+  return out === '' ? null : Number(out)
+}

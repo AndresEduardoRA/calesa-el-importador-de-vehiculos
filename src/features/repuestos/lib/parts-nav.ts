@@ -1,5 +1,6 @@
 import {
   Book,
+  Calculator,
   Container,
   ListChecks,
   Package,
@@ -36,8 +37,9 @@ export interface PartsNavGroup {
  * se abre en solo lectura. «Flujo de fases» lleva a la pestaña Repuestos de
  * `/configuracion/flujos` (B2b) y sólo lo ve quien tiene `flows.parts.write`:
  * es el enlace por el que llega alguien cuyo rol aditivo no ve el hub de
- * Configuración. El de `/configuracion/cotizacion` se suma con
- * `parts.quote_config.write` en B9. Ninguno de los dos es una ruta de esta
+ * Configuración. «Cotizador» (B9) lleva a `/configuracion/cotizacion`, donde esa
+ * persona ve sólo la sección de repuestos, y sólo lo ve quien tiene
+ * `parts.quote_config.write`. Ninguno de los dos es una ruta de esta
  * sección, así que **no se enciende nunca** (`isPartsNavActive` compara la ruta
  * propia).
  *
@@ -75,6 +77,12 @@ export const PARTS_NAV: PartsNavGroup[] = [
         label: 'Flujo de fases',
         icon: Workflow,
         permission: 'flows.parts.write',
+      },
+      {
+        href: '/configuracion/cotizacion',
+        label: 'Cotizador',
+        icon: Calculator,
+        permission: 'parts.quote_config.write',
       },
     ],
   },

@@ -67,6 +67,10 @@ import {
   partProjectsProbeSql,
 } from './part-projects-probe'
 import {
+  parsePartQuoteConfigProbe,
+  partQuoteConfigProbeSql,
+} from './part-quote-config-probe'
+import {
   parsePartLeadLinkProbe,
   partLeadLinkProbeSql,
 } from './part-lead-link-probe'
@@ -600,6 +604,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // dos salidas (reasignar o vender suelto) con el margen antes y después, los
     // contenedores y el borrado de un proveedor de compras.
     partStockProbe: parsePartStockProbe(psql(partStockProbeSql())),
+    // B9 (docs/repuestos-y-flujos.md §9.1): la configuración del cotizador — los
+    // bordes del tramo, el solape dicho en castellano, la moneda por fila, la red
+    // del EXCLUDE, sólo-se-agrega y quién lee y escribe.
+    partQuoteConfigProbe: parsePartQuoteConfigProbe(
+      psql(partQuoteConfigProbeSql()),
+    ),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

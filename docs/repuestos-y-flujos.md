@@ -548,7 +548,7 @@ or exists (select 1 from user_roles ur
 | `parts.cost.read`                       | parts     | Ver costos de repuestos              | `rls:part_purchases(select)`, `rls:part_project_payments(select)`, `rls:part_quotes(select)`, `rls:part_quote_lines(select)`                                                                                                                                                                                                                | `/repuestos/compras`, columnas de costo                                   |
 | `parts.cost.write`                      | parts     | Registrar compras y pagos            | `rls:part_purchases(insert,update,delete)`, `rls:part_project_payments(insert,update,delete)`                                                                                                                                                                                                                                               | formularios de compra y pago                                              |
 | `parts.quote.write`                     | parts     | Cotizar repuestos                    | `rls:part_quotes(all)`, `rls:part_quote_lines(all)`; aceptar además pide `parts.project.write`                                                                                                                                                                                                                                              | `/cotizaciones-repuestos/*`                                               |
-| `parts.quote_config.write`              | parts     | Configurar el cotizador de repuestos | `rls:part_quote_settings(insert)`, `rls:part_logistics_brackets(insert,update,delete)`, `rls:part_type_box_rates(insert,update,delete)`                                                                                                                                                                                                     | sección «Repuestos» de `/configuracion/cotizacion`                        |
+| `parts.quote_config.write`              | parts     | Configurar el cotizador de repuestos | `rls:part_quote_settings(select,insert)`, `rls:part_logistics_brackets(select,insert,update,delete)`, `rls:part_type_box_rates(select,insert,update,delete)`, `rls:part_types(select)`                                                                                                                                                      | sección «Repuestos» de `/configuracion/cotizacion`                        |
 | `parts.catalog.write`                   | parts     | Editar catálogos de repuestos        | `rls:part_conditions(…)`, `rls:part_transport_modes(…)`, `rls:part_types(…)`, `rls:part_origin_countries(…)`, `rls:part_document_types(…)` + sus RPC, `fn:create_parts_contact`                                                                                                                                                             | `/repuestos/catalogos`                                                    |
 
 **Dos correcciones de B2a a la fila de `flows.parts.write`.**
@@ -834,12 +834,16 @@ default false`, con índice único parcial (a lo sumo una fase marcada). Se
   (el +4 %). Así no hay que sembrar una fila singleton y queda la historia de
   quién cambió qué. Sin ninguna fila, el cotizador muestra «Falta configurar el
   cotizador de repuestos», como hace hoy el de vehículos sin fórmula publicada.
-- `part_logistics_brackets`: `min_cost`, `max_cost`, `amount`, `is_active`, con
+- `part_logistics_brackets`: `min_cost`, `max_cost`, `amount`, `currency`, `is_active`, con
   `EXCLUDE USING gist (numrange(min_cost, max_cost, '(]') WITH &&) WHERE
 (is_active)`. Un `EXCLUDE` sobre un solo rango no necesita `btree_gist` (que
   no está instalado). El límite superior pertenece al tramo, como en el Excel
-  (100 → 30; 100,01 → siguiente tramo).
-- `part_type_box_rates`: `part_type_id` → monto de la caja.
+  (100 → 30; 100,01 → siguiente tramo). **Implementado con la moneda por fila**
+  (decisión #9): como mezclar `currency WITH =` con el rango sí pediría `btree_gist`, hay
+  **un `EXCLUDE` por moneda** (`WHERE is_active AND currency = 'USD'`, y otro para `'BOB'`),
+  y un trigger `BEFORE` dice el solape en castellano nombrando el tramo en conflicto.
+- `part_type_box_rates`: `part_type_id` → monto de la caja, con su `currency`; una por
+  (tipo, moneda).
 - Gate `parts.quote_config.write`. Los valores (tabla 0–100 → 30 … 5001–6000 →
   600, cajas por tipo, factores) **se cargan desde la UI**, no por migración.
 - **No** se usa `app_settings`: su `UPDATE` es sólo del owner por rol
@@ -1224,6 +1228,14 @@ sale del listado principal por defecto.
 `part_logistics_brackets`, `part_type_box_rates`, clave
 `parts.quote_config.write`, sección en `/configuracion/cotizacion` con gate por
 clave.
+_Estado_: **hecho** — la migración `20261002330000` (las tres tablas, **sin ningún valor**; la
+moneda **por fila**, USD por defecto; un `EXCLUDE` de rangos activos por moneda más un trigger que
+rechaza el solape nombrando el tramo en conflicto; la clave concedida a owner y admin por
+`roles.key`; y `part_types` legible también con la clave nueva), la sección «Repuestos» de
+`/configuracion/cotizacion` con las tablas de tramos y de cajas editadas celda por celda con
+`XCell`, el gate por clave de la página y la tarjeta «Falta configurar el cotizador de repuestos»
+(el componente y su test; la ruta del cotizador llega en B10); ver `docs/DECISIONES.md`, B9. Lo que
+le toca resolver a B10 al combinar esto con líneas en BOB está escrito ahí.
 _Terminado_: un tramo que se solapa se rechaza; sin configuración el cotizador
 muestra la tarjeta «falta configurar»; un usuario con sólo la clave entra a
 `/configuracion/cotizacion` y ve sólo la sección de repuestos; la migración no
@@ -1354,3 +1366,8 @@ Sólo lo que el código no deja decidir. Cada una dice qué paso de §12 bloquea
    USD; precios BOB menos compras BOB): nunca se restan monedas distintas. Un
    total convertido aparte, si la app tiene un tipo de cambio configurado, va
    marcado como aproximado y con la tasa usada.
+   **Extendida a la configuración del cotizador en B9 (2026-10-03):** los tramos
+   de logística y las cajas se guardan con su moneda (USD por defecto), **una por
+   fila** y no una por configuración; el factor y el recargo son razones y no
+   llevan moneda. Qué tiene que resolver B10 con las líneas en BOB, en
+   `docs/DECISIONES.md`, «B9 — la moneda de los tramos y de las cajas».

@@ -48,15 +48,18 @@ ALTER TABLE public.part_item_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_item_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_item_state_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_logistics_brackets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_origin_countries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_project_payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_projects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_purchases ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_quote_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_state_allowed_roles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_state_requirements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_state_transitions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_states ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_transport_modes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.part_type_box_rates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.part_types ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.permissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pipeline_stages ENABLE ROW LEVEL SECURITY;
@@ -1073,6 +1076,35 @@ CREATE POLICY "part_items: leer"
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
 
+CREATE POLICY "part_logistics_brackets: borrar"
+  ON public.part_logistics_brackets
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+
+CREATE POLICY "part_logistics_brackets: editar"
+  ON public.part_logistics_brackets
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+
+CREATE POLICY "part_logistics_brackets: insertar"
+  ON public.part_logistics_brackets
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+
+CREATE POLICY "part_logistics_brackets: leer"
+  ON public.part_logistics_brackets
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+
 CREATE POLICY "part_origin_countries: editar"
   ON public.part_origin_countries
   AS PERMISSIVE
@@ -1181,6 +1213,20 @@ CREATE POLICY "part_purchases: leer"
   FOR SELECT
   TO authenticated
   USING (( SELECT has_permission('parts.cost.read'::text) AS has_permission));
+
+CREATE POLICY "part_quote_settings: insertar"
+  ON public.part_quote_settings
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+
+CREATE POLICY "part_quote_settings: leer"
+  ON public.part_quote_settings
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
 
 CREATE POLICY "part_state_allowed_roles: leer"
   ON public.part_state_allowed_roles
@@ -1297,6 +1343,35 @@ CREATE POLICY "part_transport_modes: leer"
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
 
+CREATE POLICY "part_type_box_rates: borrar"
+  ON public.part_type_box_rates
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+
+CREATE POLICY "part_type_box_rates: editar"
+  ON public.part_type_box_rates
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+
+CREATE POLICY "part_type_box_rates: insertar"
+  ON public.part_type_box_rates
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+
+CREATE POLICY "part_type_box_rates: leer"
+  ON public.part_type_box_rates
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('parts.quote_config.write'::text) AS has_permission));
+
 CREATE POLICY "part_types: editar"
   ON public.part_types
   AS PERMISSIVE
@@ -1324,7 +1399,7 @@ CREATE POLICY "part_types: leer"
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
-  USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+  USING ((( SELECT has_permission('parts.project.read'::text) AS has_permission) OR ( SELECT has_permission('parts.quote_config.write'::text) AS has_permission)));
 
 CREATE POLICY "permissions: leer"
   ON public.permissions

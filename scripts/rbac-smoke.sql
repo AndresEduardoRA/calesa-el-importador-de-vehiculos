@@ -883,7 +883,11 @@ begin
       -- B8 (docs/repuestos-y-flujos.md §6.1, §6.5): el tipo de un proyecto no cambia,
       -- y una empresa que es proveedor de compras no se borra. Dos triggers.
       ('enforce_part_project_kind_immutable', 'guarda de part_projects (el tipo no cambia); no es una RPC'),
-      ('enforce_contact_company_no_part_purchases', 'guarda de contact_companies (proveedor de compras); no es una RPC')
+      ('enforce_contact_company_no_part_purchases', 'guarda de contact_companies (proveedor de compras); no es una RPC'),
+      -- B9 (docs/repuestos-y-flujos.md §9.1): quién cargó un tramo o una caja, y el
+      -- solape de tramos dicho en castellano. Dos triggers INVOKER; no son RPC.
+      ('stamp_part_quote_config_row', 'trigger de part_logistics_brackets y part_type_box_rates (created_by/updated_by); no es una RPC'),
+      ('enforce_part_logistics_bracket_overlap', 'trigger de part_logistics_brackets (el solape de tramos con el tramo nombrado); no es una RPC')
     ) v(fn, note) order by v.fn
   loop
     raise notice 'RBAC|internal_rpc,authenticated,%,execute_priv,%,-,-,-,%',

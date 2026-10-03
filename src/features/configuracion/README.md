@@ -6,14 +6,14 @@ Ajustes globales del sistema. Ya no es un panel único apilado: `/configuracion`
 es un **hub** (`ConfigHub`) con datos del negocio, controles rápidos y una
 grilla de tarjetas — cada sección grande vive en su propia ruta:
 
-| Ruta                        | Qué                                                                                     | Gate                                           |
-| --------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `/configuracion`            | Hub: datos del negocio, acceso, caducidad del "visto", y la grilla de tarjetas de abajo | `requireRole('admin', 'owner')`                |
-| `/configuracion/cotizacion` | Defaults de presentación; fórmula e historial completos sólo para dueño efectivo        | `requireRole('admin', 'owner')`                |
-| `/configuracion/flujos`     | El camino del vehículo **y** del repuesto (`?flujo=`): fases, transiciones y requisitos | por clave, cada pestaña la suya (ver abajo)    |
-| `/configuracion/roles`      | CRUD de roles + matriz rol × permiso del RBAC                                           | `getEffectivePermissions()` → `rbac.role.read` |
-| `/configuracion/equipo`     | Listado del equipo, roles asignados, bloqueo, reasignación de asesores                  | `requireRole('admin', 'owner')`                |
-| `/configuracion/puertos`    | Mapa político por país, buscador, más cercano, país predeterminado y CRUD de puertos    | `requireRole('admin', 'owner')`                |
+| Ruta                        | Qué                                                                                                            | Gate                                                                                      |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `/configuracion`            | Hub: datos del negocio, acceso, caducidad del "visto", y la grilla de tarjetas de abajo                        | `requireRole('admin', 'owner')`                                                           |
+| `/configuracion/cotizacion` | Defaults de presentación; fórmula e historial completos sólo para dueño efectivo; **sección «Repuestos» (B9)** | `admin`/`owner` para vehículos; **`parts.quote_config.write`** para Repuestos (ver abajo) |
+| `/configuracion/flujos`     | El camino del vehículo **y** del repuesto (`?flujo=`): fases, transiciones y requisitos                        | por clave, cada pestaña la suya (ver abajo)                                               |
+| `/configuracion/roles`      | CRUD de roles + matriz rol × permiso del RBAC                                                                  | `getEffectivePermissions()` → `rbac.role.read`                                            |
+| `/configuracion/equipo`     | Listado del equipo, roles asignados, bloqueo, reasignación de asesores                                         | `requireRole('admin', 'owner')`                                                           |
+| `/configuracion/puertos`    | Mapa político por país, buscador, más cercano, país predeterminado y CRUD de puertos                           | `requireRole('admin', 'owner')`                                                           |
 
 Las cinco últimas necesitan URL y gate propios por el mismo motivo que roles
 siempre lo tuvo: son editores con estado propio (grafo interactivo, matriz
@@ -70,6 +70,8 @@ configuracion/
 │   ├── part-role-rules.ts          # B2b: la regla de roles de repuestos (§4.3, sólo por fase, sin exención) y el aviso «nadie puede mover hasta acá» — puro
 │   ├── flow-role-rules.ts          # la regla de roles de cada entrada a una fase (A7b): lista propia o de la fase, asesor, roles adicionales, avisos de «sólo dueño y admin», impacto de volver a la regla de la fase y las frases del historial — puro, con tests
 │   ├── flow-fields.ts              # catálogos field_key → label de los dos flujos: FLOW_FIELDS (vehículos, A5a) y PART_FLOW_FIELDS (repuestos, las 14 claves item.* desde B3b, más project.vehicle_arrived de B5 y project.client_paid de B7), espejos de las funciones _*_state_requirement_fields()
+│   ├── part-quote-config.ts        # B9: el modelo de la sección «Repuestos» de /configuracion/cotizacion (versión de factores, tramo, caja, PartQuoteConfig), los CHECK de forma repetidos para avisar antes de ir a la base, isQuoteConfigured y el HINT del solape — puro, con tests
+│   ├── part-quote-config.sql-parity.test.ts  # B9: la configuración del cotizador contra el catálogo congelado y la sonda (bordes del tramo, solape con el tramo nombrado, moneda por fila, EXCLUDE de red, sólo-se-agrega, quién lee y escribe, la migración sin valores)
 │   ├── part-flow-config.sql-parity.test.ts   # B2a: la base del flujo de repuestos contra el catálogo congelado (gates, políticas, trigger, CHECK, guardián)
 │   ├── flow-config-twins.sql-parity.test.ts  # B2a: cada RPC de repuestos contra su gemela de vehículos — misma firma, mismo SQLSTATE por comportamiento, divergencias nombradas
 │   ├── document-mime-groups.ts     # MIME_GROUPS («PDF»/«Imágenes», A6) que ofrece el requisito documental, fijado por sql-parity contra storage.buckets('vehicle-files')
@@ -104,6 +106,7 @@ configuracion/
 │   ├── flujos-repuestos.ts         # getPartFlowData (B2b): lo mismo para repuestos, con la forma de FlujosData; los roles ofrecidos son todos y trae quién tiene parts.item.advance
 │   ├── flujos-roles.ts             # getFlowRoleGrants: las dos tablas puente + los roles no-sistema con su dominancia y el motivo cuando no se dominan (A7b)
 │   ├── flujos-audit.ts             # getFlujosAudit(flujo): las acciones de configuración del flujo, desde audit_logs, acotadas por target_table (B2b)
+│   ├── part-quote-config.ts        # B9: getPartQuoteConfig (versión vigente + últimas 10, tramos, cajas, tipos de pieza), canConfigPartQuote y denyUnlessCanConfigPartQuote — la clave parts.quote_config.write
 │   ├── state-config-permissions.ts # canConfigStates + el gate de las server actions (vehículos: logistics.state_config.write; repuestos: flows.parts.write)
 │   ├── exchange-rates.ts           # getExchangeRates (cache): el tipo de cambio para el topbar
 │   ├── web-showcase.ts             # getWebShowcaseSwitches: show_usa/show_china/show_office — los leen /vehiculos y las 3 fichas
@@ -118,6 +121,7 @@ configuracion/
 │   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen, updateVisitedTtl, updateCompanyInfo, updatePortsDefaultCountry
 │   ├── vehicle-state-actions.ts    # CRUD completo de vehicle_states/vehicle_state_transitions + reorderStates (arrastre) + setTransitionRoles/setStateRoleRule (A7b); un patch auditado cubre todos los campos de negocio
 │   ├── part-state-actions.ts       # B2b: las gemelas de las dos de arriba para repuestos (mismas firmas, once RPC *_part_state*), gate flows.parts.write — sin roles por transición ni catálogo de documentos
+│   ├── part-quote-config-actions.ts # B9: savePartQuoteSettings (AGREGA una versión), create/update/deletePartBracket y create/update/deletePartBoxRate — escrituras directas por RLS, sin RPC; el solape lo dice la base y su mensaje llega tal cual
 │   ├── state-requirement-actions.ts # requisitos por fase (documento o dato, A6) + su forma (set_state_requirement_shape) + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
 │   ├── formula-actions.ts          # saveFormulaDraft/publishFormulaDraft/revertFormulaVersion — escriben quote_formula_versions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
@@ -165,6 +169,17 @@ configuracion/
     │   ├── rule-summary.tsx         #   la regla efectiva leída: «Siempre pueden: Dueño y admin» + asesores + roles adicionales
     │   ├── state-requirements-section.tsx  #   «Qué pide para entrar»: documento (formatos+cantidad) o dato (A6) + renombre del tipo de documento
     │   └── new-state-form.tsx       #   alta de fase, en Modal
+    ├── cotizador-repuestos/         # B9: la sección «Repuestos» de /configuracion/cotizacion
+    │   ├── part-quote-config-section.tsx #  PartQuoteConfigSection: compone las tres tarjetas (la dibuja la página sólo con parts.quote_config.write)
+    │   ├── quote-settings-card.tsx  #   factor de importados + recargo de locales: edita un borrador y «Guardar nueva versión» AGREGA una fila; historial colapsable
+    │   ├── brackets-table.tsx       #   logística por tramo: dueña de las escrituras (run → toast con el texto de la base → router.refresh)
+    │   ├── bracket-row.tsx          #   un tramo, celda por celda (XCell para más de / hasta / logística, selector de moneda, activo, borrar)
+    │   ├── add-bracket-row.tsx      #   alta de un tramo: «Más de» sigue al último tramo activo de la moneda
+    │   ├── box-rates-table.tsx      #   caja por tipo de pieza: dueña de las escrituras
+    │   ├── box-rate-row.tsx         #   una caja (XCell + moneda + borrar)
+    │   ├── add-box-rate-row.tsx     #   alta: sólo ofrece los tipos activos sin caja en la moneda elegida
+    │   ├── config-number-cell.tsx   #   el núcleo de XCell en modo tabla; sólo llama a onCommit si el número cambió
+    │   └── currency-select.tsx      #   selector USD | BOB
     ├── roles/                       # pantalla de roles y permisos (ruta propia /configuracion/roles)
     │   ├── index.ts                 #   barrel
     │   ├── roles-admin.tsx          #   RolesAdmin: dueño del estado (selección + cambios pendientes)
@@ -564,6 +579,65 @@ directo (`setImporterProfile`) y hacen `revalidatePath('/configuracion/equipo')`
 `setUserBlocked` además revalida `/configuracion` porque el hub cuenta
 `profiles.is_blocked` para el badge de la tarjeta "Equipo".
 
+## Cotizador de repuestos (B9, sección «Repuestos» de `/configuracion/cotizacion`)
+
+`docs/repuestos-y-flujos.md` §9.1. Lo que el cotizador de repuestos (B10) va a
+leer, y que **ninguna migración trae**: se carga acá, a mano, como el Excel.
+
+| Tabla                     | Qué                                                                                                                        |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `part_quote_settings`     | El factor de importados (×1,15) y el recargo de locales (+4 %). **Sólo se agregan filas**; la vigente es la de id más alto |
+| `part_logistics_brackets` | Tramos de costo → logística, con su moneda; un `EXCLUDE` por moneda sobre los rangos activos                               |
+| `part_type_box_rates`     | La caja de cada tipo de pieza, con su moneda; una por (tipo, moneda)                                                       |
+
+- **El gate** (`app/(dashboard)/configuracion/cotizacion/page.tsx`, §5.3): entra
+  `admin`/`owner` **o** quien tiene `parts.quote_config.write`. La clave decide qué
+  se ve: las secciones de vehículos (`FormulasAdmin`, defaults de presentación,
+  nombres de dólar, «Plantillas», «Ir al cotizador») siguen siendo sólo de
+  `admin`/`owner`, y la de Repuestos sólo de quien tiene la clave. Quien tiene
+  **sólo** la clave ve **sólo** Repuestos, con su propio encabezado. Un
+  `admin`/`owner` sin la clave (se la sacaron en la matriz) no ve la sección: lo que
+  lee está protegido por esa misma clave en la base, y le llegarían tablas vacías
+  que dirían «falta configurar» sin ser verdad. La perspectiva simulada se respeta
+  (la clave sale de `getEffectivePermissions()`).
+- **Leer y escribir son la misma clave.** El factor es el margen del negocio: no
+  se abre a todo el que lee repuestos. B10 le suma a la lectura `parts.quote.write`
+  (la clave de quien cotiza) en la migración que crea esa clave. Lo único que
+  se abrió de más es `part_types` (para ponerle caja a un tipo hay que verlo):
+  «part_types: leer» acepta `parts.project.read` **o** `parts.quote_config.write`.
+- **Cada monto lleva su moneda, una por fila** (decisión #9 de §14; por qué y qué
+  le toca a B10, en `docs/DECISIONES.md`, «B9 — la moneda de los tramos y de las
+  cajas»). Los dos límites de un tramo y su monto están en la misma moneda; los
+  tramos de USD y los de BOB no se comparan entre sí.
+- **El límite superior pertenece al tramo**: `numrange(min, max, '(]')`. 100 cae en
+  el primer tramo y 100,01 en el siguiente, así que el «Más de» que se guarda es el
+  «Hasta» del anterior (no el 100,01 del Excel). La fila de alta propone ese valor.
+- **Un solape se rechaza diciendo con cuál choca**: un trigger `BEFORE` responde
+  «El tramo de 99 a 200 USD se solapa con el tramo activo de 0 a 100 USD
+  (logística 30)…» (`23P01`, `HINT tramo_solapado`) y la pantalla lo muestra tal
+  cual. El `EXCLUDE` queda de red para dos altas simultáneas; si es ése el que
+  salta, `describeDbError` lo reemplaza por un aviso de «recargá» (el texto crudo
+  de Postgres no se muestra). Un tramo inactivo no cuenta.
+- **Edición celda por celda**: cada número es un `XCell` (el núcleo de
+  `src/components/ui/x-cell.tsx`, el mismo de los cotizadores y de la hoja de
+  repuestos) y cada cambio es UNA escritura. Si la base la rechaza, la celda sigue
+  mostrando lo guardado. Los factores son la excepción deliberada: se editan en un
+  borrador y «Guardar nueva versión» agrega **una** fila con los dos (si no, cambiar
+  el factor y el recargo dejaría dos versiones a medias).
+- **Qué NO hace**: no hay valor por defecto por encima del último tramo (decisión
+  #4 de §14, abierta: la celda de B10 pedirá el monto), no se convierte entre
+  monedas (la base nunca convierte) y no se versionan los tramos ni las cajas (el
+  `config_snapshot` de cada cotización, B10, es lo que los congela).
+- **Sin configuración**: mientras `part_quote_settings` no tenga ninguna fila, el
+  cotizador muestra «Falta configurar el cotizador de repuestos»
+  (`repuestos/components/cotizador/part-quote-config-gate.tsx`, con su test). Los
+  tramos y las cajas pueden faltar: una línea por encima del último tramo, o de un
+  tipo sin caja, pide el monto a mano.
+- **Tests**: `part-quote-config.test.ts` (puro), `part-quote-config.sql-parity.test.ts`
+  (más la sonda `test/sql-parity/part-quote-config-probe.ts`) y
+  `e2e/repuestos-cotizador-config.spec.ts` (carga desde la UI los tramos del Excel
+  y tres cajas; el solape; el usuario con sólo la clave).
+
 ## Equipo: quién puede qué, y con qué criterio
 
 - **Asignar/quitar roles** → clave de permiso `rbac.user_role.write`, resuelta
@@ -854,6 +928,12 @@ que da el mensaje específico de HEIC.
   feature y en `port-actions.ts`; `checkAdminOrOwner` (variante que devuelve
   `{error}` en vez de redirigir) en las actions llamadas desde el cliente,
   `updateDollarRates` incluida.
+- **`repuestos`, sólo una lib pura** (B9): la sección «Repuestos» de
+  `/configuracion/cotizacion` importa `repuestos/lib/money` (`PartCurrency`,
+  `CURRENCY_OPTIONS`, `formatAmount`: las monedas y su formato, definidos una vez
+  del lado que los expone a propósito). Nada más cruza: ni el barrel raíz ni
+  componentes ni queries. La tarjeta «Falta configurar el cotizador de
+  repuestos» es de `repuestos` (`components/cotizador/`) y recibe un booleano.
 - **`repuestos`, sólo por URL** (B2b): la pestaña Repuestos de
   `/configuracion/flujos` envía a `/repuestos/catalogos` para los tipos de
   documento (si la persona tiene `parts.project.read`), y la sidebar de

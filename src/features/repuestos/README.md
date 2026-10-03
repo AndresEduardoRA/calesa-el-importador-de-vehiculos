@@ -127,6 +127,7 @@ repuestos/
     │                               # AddPurchaseRow · PaymentsPanel → PaymentsSheet → AddPaymentForm · MoneyTotals
     └── compras/                    # B7: ComprasScreen (server): un bloque por vehículo con su PurchasesPanel y su total por moneda
     └── stock/                      # B8: StockScreen (dueña del modal) → MoveStockModal (reasignar | vender suelto) → PartProjectCombobox
+    └── cotizador/                  # B9: PartQuoteConfigGate (deja pasar con configuración, si no muestra) → PartQuoteNotConfigured («Falta configurar el cotizador de repuestos»); la ruta del cotizador es de B10
     └── contenedores/               # B8: ContainersScreen (dueña del resultado) → ContainerCard (+ el panel de llegada) · ContainersFilteredEmpty
     └── proyecto/documentos/        # B6: ItemDocumentsPanel (dueño del estado de la subida) → DocumentRequirementRow ·
                                     # DocumentFileRow · DocumentUploadForm; DocumentIndicator (el clip de la hoja)
@@ -853,6 +854,13 @@ el bloqueo cambia el proveedor en la hoja de compras (`parts.cost.write`, hoy el
   `PaginationBar`, `SegmentedControl`, `navLinkClass`, `ThemeToggle`, `lib/db-conflict`,
   `lib/search-pattern`, `lib/layout/nav.ts` (el ítem «Repuestos» con
   `permission: 'parts.project.read'`).
+- **B9**: la sección «Repuestos» de `/configuracion/cotizacion` es de `configuracion`
+  (ver su README, «Cotizador de repuestos»): las tablas `part_quote_settings`,
+  `part_logistics_brackets` y `part_type_box_rates` y la clave `parts.quote_config.write` son
+  de repuestos en la base, pero su pantalla vive junto a las demás de configuración, como la
+  de `/configuracion/flujos`. `configuracion` importa de acá una lib pura (`lib/money`); acá
+  sólo vive la tarjeta «Falta configurar el cotizador de repuestos» (`components/cotizador/`),
+  que recibe un booleano y no importa nada de `configuracion`.
 - `configuracion` depende de `repuestos` por la **base de datos** (`part_flow_counts`),
   no por código. Y, desde B8, `contactos` también (`part_company_purchase_count`: la cuenta de compras
   de un proveedor para su mensaje de impacto), y por el mismo camino: una RPC, no un import.
@@ -1002,7 +1010,7 @@ el bloqueo cambia el proveedor en la hoja de compras (`parts.cost.write`, hoy el
   `src/app/(repuestos)/` hereda el gate del layout; el ítem de nav va en
   `PARTS_NAV` (con `permission` si lleva clave propia). El enlace a
   `/configuracion/flujos?flujo=repuestos` ya está (con `flows.parts.write`, B2b);
-  el de `/configuracion/cotizacion` se suma con `parts.quote_config.write` (B9).
+  el de `/configuracion/cotizacion` ya está (B9, «Cotizador», con `parts.quote_config.write`).
 - **`getPartsPermissions().canConfigureFlow`** es la clave `flows.parts.write`
   (desde B2b), la misma que gatea la pestaña Repuestos de
   `/configuracion/flujos`.

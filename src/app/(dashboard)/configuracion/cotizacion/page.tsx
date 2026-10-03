@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { requireRole } from '@/features/auth/lib/auth'
+import { redirect } from 'next/navigation'
+import { requireProfile } from '@/features/auth/lib/auth'
 import { BackLink } from '@/components/ui/back-link'
 import { PageHeader, Card } from '@/components/ui/ui'
 import { FormulasAdmin } from '@/features/cotizaciones/components/formulas'
@@ -15,6 +16,11 @@ import { quoteRates } from '@/features/configuracion/lib/quote-formula'
 import { quoteExchangeLabels } from '@/features/configuracion/lib/quote-settings'
 import { getCotizacionConfigData } from '@/features/configuracion/queries/cotizacion-config'
 import { canSeeQuoteFormulas } from '@/features/configuracion/queries/quote-formula-visibility'
+import {
+  canConfigPartQuote,
+  getPartQuoteConfig,
+} from '@/features/configuracion/queries/part-quote-config'
+import { PartQuoteConfigSection } from '@/features/configuracion/components/cotizador-repuestos/part-quote-config-section'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,7 +39,31 @@ export const dynamic = 'force-dynamic'
  * cotización" con celdas amarillas y no encontrar ninguna.
  */
 export default async function CotizacionConfigPage() {
-  await requireRole('admin', 'owner')
+  // El gate (docs/repuestos-y-flujos.md §5.3): entra admin/owner (vehículos, como
+  // siempre) **o** quien tiene `parts.quote_config.write` (la sección de repuestos).
+  // Quien sólo tiene la clave no ve nada de vehículos; quien no tiene ninguna de las
+  // dos vuelve al panel, como antes con `requireRole`.
+  const profile = await requireProfile()
+  const isAdminOrOwner = profile.role === 'admin' || profile.role === 'owner'
+  const canConfigParts = await canConfigPartQuote()
+  if (!isAdminOrOwner && !canConfigParts) {
+    redirect('/dashboard')
+  }
+
+  return (
+    <div className="section space-y-8">
+      <BackLink
+        href={isAdminOrOwner ? '/configuracion' : '/dashboard'}
+        label={isAdminOrOwner ? 'Configuración' : 'Inicio'}
+      />
+      {isAdminOrOwner && <VehicleQuoteConfig />}
+      {canConfigParts && <PartsQuoteConfig withHeader={!isAdminOrOwner} />}
+    </div>
+  )
+}
+
+/** Las secciones de vehículos de siempre: no cambian con B9. */
+async function VehicleQuoteConfig() {
   const canSeeFormulas = await canSeeQuoteFormulas()
 
   const { settings, usaHistory, chinaHistory, officeHistory } =
@@ -42,9 +72,7 @@ export default async function CotizacionConfigPage() {
   const rates = canSeeFormulas && settings ? quoteRates(settings) : null
 
   return (
-    <div className="section space-y-8">
-      <BackLink href="/configuracion" label="Configuración" />
-
+    <>
       {canSeeFormulas ? (
         <PageHeader
           title="Fórmula de cotización"
@@ -125,6 +153,26 @@ export default async function CotizacionConfigPage() {
           Ir al cotizador
         </Link>
       </Card>
-    </div>
+    </>
+  )
+}
+
+/**
+ * La sección **Repuestos** (B9). Quien llega sólo con la clave ve ADEMÁS su propio
+ * encabezado (no hay nada de vehículos que lo encabece); para admin/owner va debajo
+ * de las de vehículos, y el ⚙ del cotizador de repuestos enlaza a `#repuestos`.
+ */
+async function PartsQuoteConfig({ withHeader }: { withHeader: boolean }) {
+  const config = await getPartQuoteConfig()
+  return (
+    <>
+      {withHeader && (
+        <PageHeader
+          title="Cotizador de repuestos"
+          subtitle="El factor de los importados, el recargo de los locales, la logística por tramo de costo y la caja por tipo de pieza."
+        />
+      )}
+      <PartQuoteConfigSection config={config} />
+    </>
   )
 }

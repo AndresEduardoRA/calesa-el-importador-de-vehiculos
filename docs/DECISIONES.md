@@ -8556,3 +8556,158 @@ el siguiente arranque aborta con «already used». Se baja por PID.
 **Verificación.** `repuestos-proyecto.spec.ts` con `--repeat-each=10`: **281 de 281** (28 tests × 10 + el setup, 21,6 min),
 ningún fallo, con los cuatro rojos reproducibles de la versión anterior del helper explicados arriba. `typecheck` y `lint` en
 0 errores y 0 warnings.
+
+## 2026-10-03 — B9 de repuestos-y-flujos: la configuración del cotizador (`part_quote_settings`, `part_logistics_brackets`, `part_type_box_rates` y `parts.quote_config.write`)
+
+B9 de `docs/repuestos-y-flujos.md` §12 (diseño en §9.1; gate en §5.3; monedas, decisión #9 de §14). Migración
+`20261002330000`. Lo que el cotizador de repuestos (B10) va a leer: el factor de los importados (el ×1,15 del Excel), el
+recargo de los locales (el +4 %), la logística por tramo de costo (0–100 → 30 … 5001–6000 → 600) y la caja por tipo de
+pieza. **La migración no trae ningún valor**: se cargan desde la sección «Repuestos» de `/configuracion/cotizacion`, y la
+base nace con las tres tablas vacías (lo fija un test sobre el texto de la migración y la sonda lo mide).
+
+### La moneda: una por fila, no una por configuración
+
+El dueño decidió que cada monto lleve su moneda. Había dos formas de cumplirlo para los tramos y las cajas:
+
+- **Una moneda por configuración** (una columna `currency` en `part_quote_settings`, que todos los tramos y cajas
+  heredarían). Es lo más corto de escribir y deja un solo `EXCLUDE`.
+- **Una moneda por fila** (`currency` en cada tramo y en cada caja, `DEFAULT 'USD'`). **Es la que quedó**, por tres razones;
+  la tercera es la que decide:
+  1. Es lo que ya hacen `part_items.price_currency`, `part_purchases.currency` y `part_project_payments.currency` (B7): el
+     monto y su moneda en la misma fila. Una tabla de repuestos que guarda plata sin su moneda al lado sería la excepción.
+  2. Una moneda «de la configuración» vive en OTRA tabla que las filas que califica. Cambiarla re-rotularía de golpe todos
+     los tramos y cajas ya cargados sin que nadie toque ninguno de ellos: es el mismo riesgo que B7 evitó con el `DEFAULT`
+     constante (que un precio quede rotulado USD sin que nadie lo haya dicho), pero en el sentido contrario y sin la consulta
+     de verificación. Con la moneda en la propia fila, nada cambia de significado sin una edición de esa fila.
+  3. B10 copia filas al `config_snapshot` de cada cotización. Una fila que ya dice «USD» o «BOB» se explica sola; con la
+     moneda en la configuración, el snapshot tendría que guardar además cuál estaba vigente, y la relectura de una
+     cotización vieja dependería de dos fuentes.
+
+El precio de tenerla por fila: **el `EXCLUDE` no puede ser uno solo**. Mezclar `currency WITH =` con el rango en un mismo
+`EXCLUDE` pide `btree_gist`, que no está instalado (y no se instala por esto). Hay **un `EXCLUDE` por moneda**
+(`part_logistics_brackets_no_overlap_usd` y `_bob`, cada uno con `WHERE is_active AND currency = '…'`), y el `CHECK` de
+moneda admite exactamente USD y BOB. Una moneda nueva exige las dos cosas —su valor en el `CHECK` y su `EXCLUDE`— y
+`part-quote-config.sql-parity.test.ts` falla si una de las dos falta (lee los códigos del `CHECK` del catálogo y los de los
+`EXCLUDE` del texto de la migración y exige que sean los mismos). Los dos límites de un tramo y su monto están en **la
+misma** moneda: «0–100 USD → 30 USD»; un tramo de USD y uno de BOB no se comparan ni se solapan entre sí (lo prueba la
+sonda: el mismo rango en las dos monedas convive). El factor y el recargo son razones, no plata: **no llevan moneda**.
+Las cajas son una por (tipo, moneda): un tipo puede tener su caja en USD y en BOB.
+
+### Qué le toca resolver a B10 al combinar esto con líneas en BOB
+
+Nada de esto lo decide B9 (la fórmula de §9.3 no habla de monedas) y no hay que adivinarlo en el motor: son decisiones del
+dueño, y cada una tiene que quedar escrita antes de que el cotizador acepte una línea en BOB.
+
+1. **Qué tramo aplica a una línea en BOB.** El tramo se busca por el costo de la línea, en la moneda del tramo. Con la
+   moneda por fila hay dos caminos: (a) buscar entre los tramos **de la misma moneda que la línea** (y si no hay ninguno en
+   esa moneda, tratarlo como «por encima del último tramo»: la celda pide el monto), o (b) convertir el costo a la moneda
+   del tramo con el tipo de cambio de la app (lo que B7 hace para el total aproximado) y buscar ahí. Recomendación: (a); (b)
+   mete un tipo de cambio dentro de un precio que se le va a decir al cliente.
+2. **Sumar exige la misma moneda.** `costo × factor + logística + caja` (importado) y `(costo + logística + caja) × (1 +
+recargo)` (local) suman tres montos. Si el tramo o la caja del tipo no están en la moneda de la línea, o se convierte
+   (aproximado, con la tasa a la vista) o la celda pide el monto. **La base nunca convierte** (decisión #9), así que la
+   conversión, si se elige, es del motor puro y de una tasa que viaje en el snapshot.
+3. **El `config_snapshot` tiene que guardar la moneda de cada fila** que copia, y por línea cuál fila usó. Si hubo
+   conversión, también la tasa.
+4. **La moneda del total de la línea** es la de la línea: al aceptar la cotización, `part_items.price_currency` (B7) recibe
+   esa moneda. Una cotización con líneas en monedas distintas es válida (el margen de B7 ya es por moneda); hay que decidir
+   si el cotizador deja mezclarlas o fija una por cotización.
+5. **Un costo exactamente 0 no cae en ningún tramo.** Los tramos son `(min, max]`: el primero, `(0, 100]`, no incluye el 0.
+   B10 decide si 0 es «sin logística» o cae en el primer tramo.
+6. **La lectura.** Las cuatro tablas y `part_types` se leen hoy con `parts.quote_config.write`. B10 le suma a esas
+   políticas `parts.quote.write` (la clave de quien cotiza) en la migración que crea esa clave —una clave nace con su punto
+   de enforcement—; si no, el cotizador vería «Falta configurar…» para quien cotiza aunque esté todo cargado.
+7. **Sigue abierto de §14 #4:** qué pasa por encima del último tramo (5.000–6.000). Hasta que se decida no hay valor por
+   defecto y la celda pide el monto.
+
+### El tramo: el límite superior es del tramo
+
+`numrange(min_cost, max_cost, '(]')`: «más de `min_cost` y hasta `max_cost` inclusive». 100 cae en el primer tramo, 100,01 en
+el siguiente. Consecuencia que importa al cargar: **el `min_cost` que se guarda es el `max_cost` del tramo anterior** (100), no
+el 100,01 del Excel; si se guardara 100,01 quedaría un hueco en (100; 100,01]. La fila de alta de la pantalla propone ese valor
+(el límite superior más alto de los tramos activos de la moneda) y se puede cambiar. La sonda lo mide con tres tramos
+consecutivos que conviven y el e2e mide el dato guardado (`100 → 30`, `100,01 → 45`, `6000,01 → ninguno`).
+
+### El solape se rechaza diciendo con cuál choca
+
+El `EXCLUDE` solo responde `conflicting key value violates exclusion constraint "part_logistics_brackets_no_overlap_usd"`, que
+no le sirve a nadie. Un trigger `BEFORE INSERT OR UPDATE OF min_cost, max_cost, currency, is_active`
+(`enforce_part_logistics_bracket_overlap`, INVOKER) corre antes de los chequeos de restricciones y responde, con `23P01` y
+`HINT 'tramo_solapado'`: «El tramo de 99 a 200 USD se solapa con el tramo activo de 0 a 100 USD (logística 30). Un tramo
+incluye su límite superior y empieza después del límite superior del anterior: ajustá un límite o desactivá uno de los dos.»
+Cubre el alta, editar un límite (subir el «hasta» de un tramo hasta pisar al siguiente) y **reactivar** uno desactivado que
+ahora estorba. El `EXCLUDE` queda de red para dos altas simultáneas, que el trigger no ve; la action
+(`describeDbError`) reconoce ese caso por el `HINT` (el del trigger lo trae, el crudo no) y lo reemplaza por un aviso de
+«recargá la tabla». La sonda apaga el trigger dentro de su transacción y comprueba que cada `EXCLUDE` rechaza igual, así que la
+garantía no depende de que el trigger exista.
+
+### `part_quote_settings` sólo se agrega
+
+Sin `GRANT UPDATE` ni `GRANT DELETE`, sin política para ellos, y `created_by` con `DEFAULT auth.uid()` y sin `GRANT` de
+`INSERT` (lo pone la base): la vigente es la fila de id más alto (`identity`, que ordena sin empates, a diferencia de un
+`timestamp`). Es la historia de quién cambió qué sin sembrar una fila singleton. La pantalla edita un **borrador** de los dos
+valores y «Guardar nueva versión» agrega **una** fila: si cada celda guardara por separado, cambiar el factor y el recargo
+dejaría dos versiones, la primera con un par que nadie quiso. Sin ninguna fila, el cotizador dice «Falta configurar el
+cotizador de repuestos» (`PartQuoteConfigGate`, con su test; la ruta llega en B10).
+
+No se usa `app_settings`: su `UPDATE` es sólo del owner por rol y `update_quote_constants` está fijado por tests a
+`QUOTE_SETTING_TYPES` (ver 2026-09-20).
+
+### Quién entra, quién lee, quién escribe
+
+- **`parts.quote_config.write`**, sembrada por `roles.key` en `owner` **y** `admin` (decisión #2 de §14: las claves que no
+  son de costos van a los dos), `ON CONFLICT DO NOTHING`, con el guardián de `role_permissions` apagado alrededor del
+  `INSERT` como en `20260912110000`.
+- **Leer y escribir son la misma clave** en las tres tablas: el factor es el margen del negocio y no se abre a todo el que
+  lee repuestos. Toda política es `TO authenticated`; `part_quote_settings` tiene exactamente dos (leer e insertar) y las otras
+  dos, cuatro (el test fija el conteo, así que una `FOR ALL` con otro nombre no pasa).
+- **`part_types: leer` suma la clave** (`ALTER POLICY`: `parts.project.read` **o** `parts.quote_config.write`). Una caja es «este
+  tipo → este monto»; quien sólo configura el cotizador y no lee repuestos no vería a quién ponerle caja. Es lo único que se
+  abrió fuera de las tres tablas, y el test lo fija (conserva la de leer repuestos).
+- **`part_type_box_rates.part_type_id` es `RESTRICT`**: un tipo con cajas no se borra. `delete_parts_catalog_entry` cuenta las FK
+  hacia el catálogo por `pg_constraint`, así que esta ya cuenta como «en uso» y el mensaje sale solo, sin tocar esa RPC.
+- **`/configuracion/cotizacion`** (§5.3): `requireRole('admin','owner')` pasa a «admin/owner **o** `parts.quote_config.write`».
+  Quien tiene sólo la clave ve **sólo** la sección de repuestos, con su propio encabezado («Cotizador de repuestos») y su
+  enlace de vuelta; no se le calcula nada de vehículos (ni siquiera `getCotizacionConfigData`). Para admin/owner las secciones de
+  vehículos siguen **idénticas**. La sección de repuestos se dibuja sólo a quien tiene la clave: un admin/owner sin ella (se la
+  sacaron en la matriz) no la ve, porque lo que leería son tablas vacías que dirían «falta configurar» sin ser verdad.
+- **El sidebar de `(repuestos)`** gana «Cotizador» (con la clave), como el «Flujo de fases» de B2b.
+
+### Edición celda por celda
+
+La tabla de tramos y la de cajas usan el núcleo de `XCell` (`src/components/ui/x-cell.tsx`): cada número es una celda y cada
+cambio es UNA escritura (`updatePartBracket` / `updatePartBoxRate`, un parche de esa celda). No hay un «Guardar» de tabla. Si la
+base lo rechaza, la pantalla avisa con el texto de la base y la celda sigue mostrando lo guardado (no hay valor optimista que
+retirar). Las escrituras son directas por RLS —no hay RPC—: el candado de afuera es `denyUnlessCanConfigPartQuote()` y el de
+adentro son las políticas; los CHECK de forma se repiten en `lib/part-quote-config.ts` sólo para avisar antes de ir a la base.
+
+### Lo que B9 no hace, a propósito
+
+- **No hay motor de cálculo ni ruta de cotizador** (B10), ni valor por defecto por encima del último tramo (§14 #4).
+- **No se versionan los tramos ni las cajas** (se editan en el lugar; lo que congela una cotización es su `config_snapshot`, B10).
+- **No hay auditoría por fila** de la configuración (como las celdas de `part_items` y las compras de B7): quedan
+  `created_by/updated_by/created_at/updated_at`, y en los factores, la historia completa.
+- **No se toca `rbac_guard_permission_admin_exists`**: la clave no entra al arreglo de claves protegidas (nadie lo pidió; la
+  extensión de §5.4 sigue preparada).
+
+### Verificación
+
+Sobre `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal, nunca un worktree), **antes** de cualquier e2e
+sobre esa base: `bash scripts/rbac-smoke.sh` con `FAIL=0 · ROLE_GATE MISMATCH=0` (123 tablas con RLS, cero residuo, 3592
+líneas de CSV; baseline regenerada: 68 líneas nuevas, 46 modificadas —contadores—, 0 eliminadas; fila y sección nuevas en
+`docs/rbac/README.md`) y `--check` inmediatamente después con `baseline.csv` y `baseline-policies.sql` idénticos y ninguna línea
+con `FAIL` ni `MISMATCH` aparte del resumen. `pnpm verify:leaks` en **`191 OK · 0 FAIL`** (F18 nueva, 7 chequeos, **probada contra
+dos mutaciones**: un `GRANT UPDATE` sobre `part_quote_settings` y una política de lectura abierta sobre los tramos dieron 2 FAIL;
+revertidas, 0). `gen:sql-snapshot` regenerado sobre esa base (sonda nueva `partQuoteConfigProbe`); `pnpm test` en verde (3208
+tests; el único salteado es la regeneración intencional del golden de la tarjeta de cotización); `typecheck`, `lint` y `build`
+en 0 errores y 0 warnings.
+
+**La suite e2e completa**, dos veces seguidas: **89 de 89 y 89 de 89** (7,5 min cada una; 8 tests nuevos en
+`repuestos-cotizador-config.spec.ts`). Al terminar, la base queda sin tramos, cajas, versiones de factores, tipos, roles ni
+proyectos de prueba. Los ocho: **cargar desde la UI los tramos del Excel** (el extremo 0–100 → 30 y el 5001–6000 → 600, con ocho
+tramos consecutivos y en medio datos de prueba de la misma forma, no los del negocio, que el diseño no lista), **tres cajas** y
+los factores, y que lo guardado sea exactamente lo escrito (`100 → 30`, `100,01 → 45`, `6000,01 → ninguno`); cambiar los
+factores agrega una versión y deja la anterior en el historial; **un solape (editando un límite o dando de alta) se rechaza con el
+tramo en conflicto nombrado, sin el texto crudo de Postgres, y no se guarda**; el mismo rango en BOB convive con el de USD;
+**con sólo `parts.quote_config.write` entra, ve sólo Repuestos (ninguna sección de vehículos) y puede ponerle caja a los tipos**;
+sin la clave y sin ser admin no entra; el admin y el dueño ven lo de siempre más Repuestos.

@@ -3301,4 +3301,160 @@ begin
 end;
 $$;
 
+-- ═══ F18 · B9: la configuración del cotizador de repuestos no se lee ni se escribe sin su clave, y sólo se agrega ═══
+-- 20261002330000 (docs/repuestos-y-flujos.md §9.1, §5.1): part_quote_settings, part_logistics_brackets y
+-- part_type_box_rates se leen y se escriben con parts.quote_config.write. El factor de los importados es el
+-- margen del negocio: no es para todo el que lee repuestos. Cinco cosas:
+--   1. anon no tiene ningún privilegio sobre las tres tablas ni EXECUTE sobre sus dos funciones;
+--   2. un asesor SIN la clave no lee ni una fila de las tres (aunque haya) y no puede insertar en ninguna;
+--   3. part_quote_settings sólo se agrega: ni el dueño la actualiza ni la borra;
+--   4. la clave la tienen owner y admin, y nadie más;
+--   5. control positivo: el dueño y el admin sí leen y sí insertan (sin esto 1–3 pasarían con las tablas rotas).
+do $$
+declare
+  v_owner    constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin    constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_adv      constant uuid := '00000000-0000-0000-0000-000000000004';
+  v_tables   constant text[] := array['part_quote_settings', 'part_logistics_brackets', 'part_type_box_rates'];
+  v_type     uuid;
+  v_bad      text;
+  v_n        bigint;
+  v_total    bigint := 0;
+  v_ok       boolean;
+  v_holders  text;
+  v_actor    uuid;
+  r          record;
+begin
+  reset role;
+
+  -- 1. anon.
+  select string_agg(t || ':' || p, ', ' order by t, p) into v_bad
+    from unnest(v_tables) t
+   cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) p
+   where has_table_privilege('anon', 'public.' || t, p)
+      or (p in ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES') and has_any_column_privilege('anon', 'public.' || t, p));
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F18|anon no tiene ningún privilegio sobre las tablas de la configuración del cotizador de repuestos';
+  else
+    raise notice 'LEAK|FAIL|F18|anon tiene privilegios sobre la configuración del cotizador: %', v_bad;
+  end if;
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('stamp_part_quote_config_row', 'enforce_part_logistics_bracket_overlap')
+     and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE'));
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F18|ni anon ni authenticated ejecutan las dos guardas de la configuración del cotizador';
+  else
+    raise notice 'LEAK|FAIL|F18|se pueden ejecutar desde la API: %', v_bad;
+  end if;
+
+  -- Fixture (como postgres): una fila en cada tabla, que alguien SIN la clave no tiene que ver.
+  insert into public.part_types (name) values ('F18 tipo') returning id into v_type;
+  insert into public.part_quote_settings (import_factor, local_surcharge) values (1.15, 0.04);
+  insert into public.part_logistics_brackets (min_cost, max_cost, amount) values (0, 100, 30);
+  insert into public.part_type_box_rates (part_type_id, amount) values (v_type, 12);
+
+  -- 2. Un asesor sin la clave: ni una fila, ni un insert.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  for r in select t from unnest(v_tables) t loop
+    execute format('select count(*) from public.%I', r.t) into v_n;
+    v_total := v_total + v_n;
+  end loop;
+  reset role;
+  if v_total = 0 then
+    raise notice 'LEAK|PASS|F18|un asesor sin parts.quote_config.write no lee ni una fila de las tres tablas de la configuración';
+  else
+    raise notice 'LEAK|FAIL|F18|un asesor sin la clave leyó % fila(s) de la configuración del cotizador', v_total;
+  end if;
+  v_bad := '';
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  for r in
+    select * from (values
+      ('part_quote_settings',    'insert into public.part_quote_settings (import_factor, local_surcharge) values (2, 0.1)'),
+      ('part_logistics_brackets','insert into public.part_logistics_brackets (min_cost, max_cost, amount) values (500, 600, 1)'),
+      ('part_type_box_rates',    format('insert into public.part_type_box_rates (part_type_id, amount, currency) values (%L, 1, ''BOB'')', v_type))
+    ) x(t, q)
+  loop
+    v_ok := false;
+    begin
+      execute 'set local role authenticated';
+      execute r.q;
+      v_ok := true;
+    exception when insufficient_privilege then
+      v_ok := false;
+    end;
+    reset role;
+    if v_ok then
+      v_bad := v_bad || r.t || ' ';
+    end if;
+  end loop;
+  if v_bad = '' then
+    raise notice 'LEAK|PASS|F18|un asesor sin la clave no puede insertar en ninguna de las tres tablas (42501)';
+  else
+    raise notice 'LEAK|FAIL|F18|un asesor sin la clave insertó en: %', v_bad;
+  end if;
+
+  -- 3. part_quote_settings sólo se agrega: ni el dueño actualiza ni borra.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  v_bad := '';
+  foreach v_holders in array array['update public.part_quote_settings set import_factor = 9', 'delete from public.part_quote_settings'] loop
+    v_ok := false;
+    begin
+      execute 'set local role authenticated';
+      execute v_holders;
+      v_ok := true;
+    exception when insufficient_privilege then
+      v_ok := false;
+    end;
+    reset role;
+    if v_ok then
+      v_bad := v_bad || v_holders || '; ';
+    end if;
+  end loop;
+  if v_bad = '' then
+    raise notice 'LEAK|PASS|F18|ni el dueño actualiza ni borra part_quote_settings: sólo se agrega';
+  else
+    raise notice 'LEAK|FAIL|F18|part_quote_settings se pudo modificar: %', v_bad;
+  end if;
+
+  -- 4. Quién tiene la clave.
+  select string_agg(r2.key, ',' order by r2.key) into v_holders
+    from public.role_permissions rp join public.roles r2 on r2.id = rp.role_id
+   where rp.permission_key = 'parts.quote_config.write';
+  if v_holders = 'admin,owner' then
+    raise notice 'LEAK|PASS|F18|parts.quote_config.write la tienen owner y admin, y ningún otro rol';
+  else
+    raise notice 'LEAK|FAIL|F18|parts.quote_config.write la tienen: %', coalesce(v_holders, '(nadie)');
+  end if;
+
+  -- 5. Control positivo: el dueño y el admin leen las tres tablas e insertan.
+  v_bad := '';
+  foreach v_actor in array array[v_owner, v_admin] loop
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_actor), true);
+    execute 'set local role authenticated';
+    v_total := 0;
+    for r in select t from unnest(v_tables) t loop
+      execute format('select count(*) from public.%I', r.t) into v_n;
+      if v_n = 0 then
+        v_bad := v_bad || v_actor || ':' || r.t || ' ';
+      end if;
+    end loop;
+    begin
+      insert into public.part_logistics_brackets (min_cost, max_cost, amount) values (1000, 1100, 90);
+      delete from public.part_logistics_brackets where min_cost = 1000;
+    exception when others then
+      v_bad := v_bad || v_actor || ':insert(' || sqlstate || ') ';
+    end;
+    reset role;
+  end loop;
+  if v_bad = '' then
+    raise notice 'LEAK|PASS|F18|control positivo: el dueño y el admin leen las tres tablas e insertan un tramo';
+  else
+    raise notice 'LEAK|FAIL|F18|control positivo roto: %', v_bad;
+  end if;
+end;
+$$;
+
 reset role;

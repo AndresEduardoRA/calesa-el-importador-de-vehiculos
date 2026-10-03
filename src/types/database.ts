@@ -69,6 +69,7 @@ export type PermissionKey =
   | 'parts.document.write'
   | 'parts.cost.read'
   | 'parts.cost.write'
+  | 'parts.quote_config.write'
   | 'parts.catalog.write'
   | 'flows.parts.write'
 

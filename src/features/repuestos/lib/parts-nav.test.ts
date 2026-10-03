@@ -59,9 +59,25 @@ describe('visiblePartsNav', () => {
       items: g.items.filter((i) => !i.permission),
     })).filter((g) => g.items.length > 0)
     expect(visiblePartsNav([])).toEqual(withoutKey)
-    expect(visiblePartsNav(['flows.parts.write', 'parts.cost.read'])).toEqual(
-      PARTS_NAV,
+    expect(
+      visiblePartsNav([
+        'flows.parts.write',
+        'parts.cost.read',
+        'parts.quote_config.write',
+      ]),
+    ).toEqual(PARTS_NAV)
+  })
+
+  it('«Cotizador» (B9) lleva a la configuración del cotizador y sólo lo ve quien tiene parts.quote_config.write', () => {
+    const cotizador = PARTS_NAV.flatMap((g) => g.items).find(
+      (i) => i.label === 'Cotizador',
     )
+    expect(cotizador?.href).toBe('/configuracion/cotizacion')
+    expect(cotizador?.permission).toBe('parts.quote_config.write')
+    const labels = (permissions: string[]) =>
+      visiblePartsNav(permissions).flatMap((g) => g.items.map((i) => i.label))
+    expect(labels(['flows.parts.write'])).not.toContain('Cotizador')
+    expect(labels(['parts.quote_config.write'])).toContain('Cotizador')
   })
 
   it('«Contenedores» y «Stock» (B8) los ve todo el que entra a la sección, sin clave propia', () => {
