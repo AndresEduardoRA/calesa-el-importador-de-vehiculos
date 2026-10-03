@@ -2426,3 +2426,90 @@ export function seedRavQuote(fx: CotizadorFixture): string {
   // Las sentencias de la sesión (set_config…) también imprimen una fila: el id es la última.
   return out.split('\n').pop() ?? ''
 }
+
+// ── B12: la tarjeta «Repuestos» en la ficha del vehículo ─────────────────────
+
+export interface B12Fixture {
+  /** Un vehículo sin proyecto de repuestos (el test de alta le crea uno). */
+  empty: { id: string; name: string; lot: string }
+  /** Otro, que ningún test llena: para los que sólo miran el «Sin repuestos». */
+  bare: { id: string; name: string; lot: string }
+  /** Un vehículo con un proyecto CERRADO: 2 repuestos en la fase inicial y 1 en la final. */
+  closed: { id: string; name: string; lot: string; projectId: string }
+  phases: { init: string; final: string }
+}
+
+export function cleanupB12ByPrefix(): void {
+  psql(`
+    delete from audit_logs where target_id in
+      (select id from part_projects where client_name like 'E2E B12%'
+         or vehicle_id in (select id from vehicles where lot like 'E2E-B12-%'));
+    delete from part_items where project_id in
+      (select id from part_projects where client_name like 'E2E B12%'
+         or vehicle_id in (select id from vehicles where lot like 'E2E-B12-%'));
+    delete from part_projects where client_name like 'E2E B12%'
+      or vehicle_id in (select id from vehicles where lot like 'E2E-B12-%');
+    delete from part_states where name like 'E2E B12%';
+    delete from vehicles where lot like 'E2E-B12-%';
+  `)
+}
+
+export function createB12Fixture(): B12Fixture {
+  cleanupB12ByPrefix()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const phases = {
+    init: `E2E B12 inicial ${ts}`,
+    final: `E2E B12 final ${ts}`,
+  }
+  const init = psql(`
+    insert into part_states (name, sort_order, is_initial, color, created_by)
+    values ('${phases.init}', 9950, true, '#2563eb', '${ownerId}') returning id`)
+  const final = psql(`
+    insert into part_states (name, sort_order, is_final, color, created_by)
+    values ('${phases.final}', 9951, true, '#16a34a', '${ownerId}') returning id`)
+  const stateForVehicle = psql(
+    `select id from vehicle_states where is_initial limit 1`,
+  )
+  const vehicle = (kind: string) => {
+    const name = `E2E B12 Vehículo ${kind} ${ts}`
+    const lot = `E2E-B12-${kind}-${ts}`
+    const id = psql(`
+      insert into vehicles (lot, name, current_state_id, created_by)
+      values ('${lot}', '${name}', '${stateForVehicle}', '${ownerId}') returning id`)
+    return { id, name, lot }
+  }
+  const empty = vehicle('V')
+  const bare = vehicle('B')
+  const closed = vehicle('C')
+  const projectId = psql(`
+    insert into part_projects (vehicle_id, vehicle_label, client_name, closed_at, created_by)
+    values ('${closed.id}', '${closed.name} · ${closed.lot}', 'E2E B12 Cliente cerrado', now(), '${ownerId}')
+    returning id`)
+  for (const [description, state] of [
+    ['E2E B12 Faro', init],
+    ['E2E B12 Espejo', init],
+    ['E2E B12 Capó', final],
+  ] as const) {
+    psql(`
+      insert into part_items (project_id, description, current_state_id, created_by)
+      values ('${projectId}', '${description}', '${state}', '${ownerId}')`)
+  }
+  return {
+    empty,
+    bare,
+    closed: { ...closed, projectId },
+    phases: { ...phases },
+  }
+}
+
+/** Cuántos proyectos de repuestos tiene un vehículo (el alta lo limita a uno). */
+export function partProjectCountOfVehicle(vehicleId: string): number {
+  return Number(
+    psql(
+      `select count(*) from part_projects where vehicle_id = '${vehicleId}'`,
+    ),
+  )
+}

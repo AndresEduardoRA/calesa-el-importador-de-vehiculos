@@ -14,6 +14,8 @@ import {
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import { getLogisticsDrawerContext } from '@/features/logistica/queries/logistics-drawer-context'
 import { getAvgDaysByPhase } from '@/features/logistica/queries/logistics-metrics'
+import { VehiclePartsCard } from '@/features/repuestos/components/vehiculo/vehicle-parts-card'
+import { getVehiclePartsCard } from '@/features/repuestos/queries/vehicle-parts-card'
 import { getVehicleTransportCard } from '@/features/logistica/queries/vehicle-transport'
 import { upsertVehicleTransport } from '@/features/logistica/actions/vehicle-transport-actions'
 import { daysSince } from '@/features/logistica/lib/days-in-state'
@@ -105,9 +107,11 @@ export default async function VehicleLogisticsPage({
   // opciones de naviera (su propia RPC, gateada igual) cuando `canWriteTransport`
   // es verdad — ninguna de las dos le agrega una llamada de red a un asesor
   // de sólo lectura.
-  const [margin, transportCard] = await Promise.all([
+  const [margin, transportCard, partsCard] = await Promise.all([
     getVehicleMargin(id, permissions.canReadMargin),
     getVehicleTransportCard(id, permissions.canWriteTransport),
+    // `null` sin `parts.project.read` (ya con la perspectiva): no se monta nada.
+    getVehiclePartsCard(id),
   ])
 
   const subtitle = [
@@ -190,6 +194,14 @@ export default async function VehicleLogisticsPage({
         carrierOptions={transportCard.carrierOptions}
         canWriteTransport={permissions.canWriteTransport}
         onSaveTransport={upsertVehicleTransport.bind(null, id)}
+        partsCard={
+          partsCard ? (
+            <VehiclePartsCard
+              data={partsCard}
+              vehicle={{ id: vehicle.id, name: vehicle.name, lot: vehicle.lot }}
+            />
+          ) : null
+        }
       />
     </section>
   )

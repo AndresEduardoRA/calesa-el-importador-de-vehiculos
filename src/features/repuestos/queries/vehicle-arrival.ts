@@ -1,6 +1,7 @@
 import 'server-only'
 
 import type { createClient } from '@/lib/supabase/server'
+import { readWithRetry } from '@/lib/supabase/read-retry'
 import {
   toVehicleArrival,
   type VehicleArrival,
@@ -23,11 +24,11 @@ export async function getVehicleArrivals(
   if (projectIds.length === 0) {
     return new Map()
   }
-  const { data, error } = await supabase
-    .rpc('part_projects_vehicle_status', { p_project_ids: projectIds })
-    .returns<VehicleArrivalRow[]>()
-  if (error) {
-    throw new Error(`No se pudo leer la llegada del vehículo: ${error.message}`)
-  }
+  // Un fallo no es «sin llegada»: se registra, se reintenta una vez y, si sigue, lanza.
+  const data = await readWithRetry('part_projects_vehicle_status', () =>
+    supabase
+      .rpc('part_projects_vehicle_status', { p_project_ids: projectIds })
+      .returns<VehicleArrivalRow[]>(),
+  )
   return new Map((data ?? []).map((r) => [r.project_id, toVehicleArrival(r)]))
 }

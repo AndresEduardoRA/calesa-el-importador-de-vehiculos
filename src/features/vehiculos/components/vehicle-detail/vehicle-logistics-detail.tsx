@@ -158,6 +158,7 @@ export function VehicleLogisticsDetail({
   carrierOptions,
   canWriteTransport,
   onSaveTransport,
+  partsCard,
 }: {
   vehicleId: string
   hasAccess: boolean
@@ -209,6 +210,8 @@ export function VehicleLogisticsDetail({
   carrierOptions: VehicleTransportCarrierOptions | null
   canWriteTransport: boolean
   onSaveTransport: (fd: FormData) => Promise<ActionResult>
+  /** La tarjeta «Repuestos» (B12), ya montada por la página; `null` sin `parts.project.read`. */
+  partsCard: React.ReactNode
 }) {
   if (!hasAccess) {
     return (
@@ -370,6 +373,8 @@ export function VehicleLogisticsDetail({
         canWrite={canWriteTransport}
         onSave={onSaveTransport}
       />
+
+      {partsCard}
 
       <VehicleQuickLinks
         vehicleId={vehicleId}

@@ -47,9 +47,12 @@ export function NewProjectModal({
   open,
   onClose,
   onCreated,
+  initialVehicle = null,
 }: {
   open: boolean
   onClose: () => void
+  /** Un vehículo del inventario ya elegido (la tarjeta de la ficha lo pasa). */
+  initialVehicle?: VehiclePick
   /**
    * Con esto, quien abrió el modal decide adónde sigue (el cotizador sigue con el proyecto
    * recién creado). Sin esto, la hoja de pedidos se refresca, como siempre.
@@ -58,7 +61,11 @@ export function NewProjectModal({
 }) {
   return (
     <Modal open={open} onClose={onClose} title="Nuevo proyecto de repuestos">
-      <NewProjectForm onClose={onClose} onCreated={onCreated} />
+      <NewProjectForm
+        onClose={onClose}
+        onCreated={onCreated}
+        initialVehicle={initialVehicle}
+      />
     </Modal>
   )
 }
@@ -66,14 +73,16 @@ export function NewProjectModal({
 function NewProjectForm({
   onClose,
   onCreated,
+  initialVehicle,
 }: {
   onClose: () => void
   onCreated: ((projectId: string) => void) | undefined
+  initialVehicle: VehiclePick
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [source, setSource] = useState<VehicleSource>('inventory')
-  const [vehicle, setVehicle] = useState<VehiclePick>(null)
+  const [vehicle, setVehicle] = useState<VehiclePick>(initialVehicle)
   const [externalLabel, setExternalLabel] = useState('')
   const [externalVin, setExternalVin] = useState('')
   const [clientName, setClientName] = useState('')

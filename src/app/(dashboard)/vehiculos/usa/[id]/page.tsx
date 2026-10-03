@@ -10,6 +10,7 @@ import {
   Settings2,
   Truck,
   Ship,
+  Wrench,
   Globe,
 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
@@ -61,6 +62,8 @@ import { getVehicleTransportCard } from '@/features/logistica/queries/vehicle-tr
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import { upsertVehicleTransport } from '@/features/logistica/actions/vehicle-transport-actions'
 import { VehicleTransportCardBody } from '@/features/logistica/components'
+import { VehiclePartsCardBody } from '@/features/repuestos/components/vehiculo/vehicle-parts-card'
+import { getVehiclePartsCard } from '@/features/repuestos/queries/vehicle-parts-card'
 import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-showcase'
 import { usaWebVisibility } from '@/features/vehiculos/lib/web-visibility'
 import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
@@ -124,6 +127,8 @@ export default async function VehicleDetailPage({
     id,
     permissions.canWriteTransport,
   )
+  // `null` sin `parts.project.read` (ya con la perspectiva): no se monta nada.
+  const partsCard = await getVehiclePartsCard(id)
 
   // Espeja el `WHERE` de `web.vehiculos_usa`: publicar el vehículo y marcar su
   // fase como vitrina son DOS cosas, y se hacen en dos pantallas distintas.
@@ -285,7 +290,7 @@ export default async function VehicleDetailPage({
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Columna principal: contenido voluminoso en tabs */}
-        <div className="lg:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <DetailTabs
             tabs={tabs}
             ariaLabel="Detalle del vehículo"
@@ -338,6 +343,22 @@ export default async function VehicleDetailPage({
               onSave={upsertVehicleTransport.bind(null, id)}
             />
           </AccordionSection>
+
+          {partsCard && (
+            <AccordionSection
+              title="Repuestos"
+              icon={<Wrench size={16} className="text-(--color-copper)" />}
+            >
+              <VehiclePartsCardBody
+                data={partsCard}
+                vehicle={{
+                  id: vehicle.id,
+                  name: vehicle.name,
+                  lot: vehicle.lot,
+                }}
+              />
+            </AccordionSection>
+          )}
 
           {isAdminOrOwner && (
             <AccordionSection

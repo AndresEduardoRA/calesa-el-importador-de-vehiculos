@@ -8969,3 +8969,23 @@ tamaños estándar, «Falta configurar…» (general y por moneda), los permisos
 aceptar sin `parts.project.write`), la referencia lateral, y 390 px (la página no se desplaza; cada bloque, sí, dentro de su contenedor; la
 referencia, abajo y plegada). **Honestidad sobre un flaco:** dos corridas del primer borrador del spec fallaron una vez cada una por la carrera
 del foco de la fila de «agregar» (punto 3 de arriba); con `flushSync` pasó 3 veces seguidas el archivo entero y las dos pasadas completas.
+
+## 2026-10-03 — B12: la tarjeta «Repuestos» en la ficha del vehículo
+
+Paso B12 de `docs/repuestos-y-flujos.md` §12, **sin migración**. Detalle en el README de `repuestos`.
+
+- **Sin la clave no hay tarjeta, y no hay nada en su lugar.** `getVehiclePartsCard` devuelve `null` sin
+  `parts.project.read` (efectiva, con la perspectiva); la página no monta ni acordeón vacío ni aviso.
+- **Nunca un costo.** La tarjeta sólo lee `part_projects`, `part_items` (fase y stock), `part_states` y la llegada
+  (B5). Ni `parts.cost.read` la hace mostrar costos: viven en el proyecto.
+- **Un fallo de lectura no se convierte en «sin repuestos».** Regla de `f264a38b` aplicada a la tarjeta, y a
+  `getPartStates` y `getVehicleArrivals`, que hacían `data ?? []`: ahora registran, reintentan una vez y lanzan al
+  `error.tsx`. Consecuencia buscada: un 502 sostenido en `part_states` deja de mostrar proyectos «sin fases» y muestra el
+  error con su botón de reintentar.
+- **Slot en vez de import.** `VehicleLogisticsDetail` recibe `partsCard: ReactNode`; así `vehiculos` no depende de
+  `repuestos`.
+- **Plegada en USA**, como «Transporte»: es referencia, no el trabajo de esa pantalla.
+- **Hallazgo colateral, corregido en lo mínimo:** la columna principal de `/vehiculos/usa/[id]` sin `min-w-0` ensanchaba
+  la grilla en teléfono y cortaba las tarjetas laterales. Queda **sin tocar** el desborde de página a 390 px de esa ficha
+  (la tira de pestañas «Resumen / Cotizaciones / Seguimientos», previa a B12): el e2e de teléfono afirma que la
+  tarjeta cabe, y el scroll de página sólo en logística.

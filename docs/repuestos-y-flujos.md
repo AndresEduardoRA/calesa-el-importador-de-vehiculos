@@ -1293,6 +1293,8 @@ asesor recibe un mensaje que nombra los repuestos; el lote lo excluye; tests de
 papelera verdes.
 
 **B12 · Tarjeta «Repuestos» en la ficha del vehículo.**
+_Estado_: **hecho** — sin migración; `queries/vehicle-parts-card.ts` y `components/vehiculo/vehicle-parts-card.tsx`
+en las dos fichas (escritorio y teléfono); ver `docs/DECISIONES.md`, B12 y el README de `repuestos`.
 _Terminado_: visible sólo con `parts.project.read`; enlaza al proyecto; sin
 proyecto, ofrece crearlo a quien tiene `parts.project.write`.
 

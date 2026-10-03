@@ -2,6 +2,7 @@ import 'server-only'
 
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
+import { readWithRetry } from '@/lib/supabase/read-retry'
 import type { PedidoState } from '../types'
 
 /**
@@ -12,12 +13,15 @@ import type { PedidoState } from '../types'
  */
 export const getPartStates = cache(async (): Promise<PedidoState[]> => {
   const supabase = await createClient()
-  const { data } = await supabase
-    .from('part_states')
-    .select('id, name, color, is_active, is_final, is_initial')
-    .order('sort_order')
-    .order('name')
-    .order('id')
+  // Un fallo no es «sin fases»: se registra, se reintenta una vez y, si sigue, lanza.
+  const data = await readWithRetry('part_states', () =>
+    supabase
+      .from('part_states')
+      .select('id, name, color, is_active, is_final, is_initial')
+      .order('sort_order')
+      .order('name')
+      .order('id'),
+  )
   return (data ?? []).map((s) => ({
     id: s.id,
     name: s.name,

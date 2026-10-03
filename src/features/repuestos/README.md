@@ -75,6 +75,7 @@ repuestos/
 │   ├── project-detail.ts           # getProjectDetail: proyecto, vehículo, lead visible, repuestos crudos, fases y opciones (B4b)
 │   ├── item-timeline.ts            # getItemTimeline: transiciones + notas + alta de un repuesto, con autores (B4b)
 │   ├── vehicle-arrival.ts          # getVehicleArrivals: part_projects_vehicle_status acotada a los ids de la página (B5)
+│   ├── vehicle-parts-card.ts       # getVehiclePartsCard: lo que necesita la tarjeta «Repuestos» de la ficha del vehículo (B12)
 │   ├── project-costs.ts            # getProjectCosts: compras, pagos y margen (RPC) de UN proyecto — sólo con parts.cost.read (B7)
 │   ├── compras.ts                  # getComprasData: una página de vehículos con sus compras, todo acotado a los ids de la página (B7)
 │   ├── supplier-options.ts         # los proveedores elegibles de una compra (parts_contact_options/names) (B7)
@@ -920,6 +921,37 @@ usarse como la planilla `REPUESTO <vehículo>.xlsx`, para que nadie tenga que vo
   `quote-add-row.test.tsx`, `quote-number-cell.test.tsx` y `e2e/repuestos-cotizador.spec.ts` (el RAV4 de la planilla con
   sólo el teclado, guardar, aceptar, el PT409, el cambio de un tramo, los permisos, el teléfono).
 
+## La tarjeta «Repuestos» en la ficha del vehículo (B12)
+
+`docs/repuestos-y-flujos.md` §12. Una tarjeta en las **mismas fichas** donde A4 puso «Transporte»:
+`/vehiculos/usa/[id]` (un `AccordionSection` plegado, como sus vecinos) y `/logistica/vehiculo/[id]`
+(una `card`, que `VehicleLogisticsDetail` recibe como el slot `partsCard`, ya montada por la página:
+`vehiculos` no importa nada de `repuestos`). Código: `queries/vehicle-parts-card.ts` y
+`components/vehiculo/vehicle-parts-card.tsx` (`VehiclePartsCardBody` y `VehiclePartsCard`, igual
+que el par de «Transporte»).
+
+- **Qué muestra**: el estado **derivado** del proyecto (§6.8, `deriveProjectStatus`, con el mismo
+  criterio que su página: un repuesto en stock no cuenta y se dice aparte), el conteo por fase, la fase más
+  atrasada, «Completo», la llegada del vehículo (B5, `describeArrival`) y **«Cerrado»** si tiene
+  `closed_at`: un proyecto cerrado se muestra, no se esconde. **Ningún costo**, ni con `parts.cost.read`:
+  los costos viven en el proyecto. «Ver proyecto» enlaza con `returnTo` a la ficha (`useCurrentReturnTo`).
+- **Quién la ve**: sólo con `parts.project.read`, por `getEffectivePermissions()` (ya intersectada con la
+  perspectiva, así que un owner que simula «asesor» la ve como la vería un asesor). `getVehiclePartsCard`
+  devuelve `null` sin la clave y la página no monta **nada**: ni marcador vacío ni aviso.
+- **Sin proyecto**: con `parts.project.write`, «Crear proyecto de repuestos» abre el `NewProjectModal` de B4a
+  con el vehículo ya elegido (`initialVehicle`; el cliente sigue siendo obligatorio) y al crear la página se
+  refresca; sin la clave, el texto «Sin repuestos».
+- **Un fallo de lectura no es «sin repuestos»** (la regla de `f264a38b`): las lecturas de la tarjeta pasan por
+  `readWithRetry` (registra con `[supabase-read]`, reintenta una vez ante 502/503/504 o error de red, lanza si
+  sigue) y lo atrapa el `error.tsx` de la ruta. Sólo un `maybeSingle` que de verdad no devuelve fila es «sin
+  proyecto». Para eso `getPartStates` y `getVehicleArrivals` —que antes hacían `data ?? []` y tragaban el
+  error— pasaron también a `readWithRetry` (lo ganan todas las pantallas que ya los usaban).
+- **Acotada**: los repuestos se piden por `project_id` (uno por vehículo) con un tope de la API + 1; si lo
+  rebasa, la tarjeta avisa que los números son parciales en vez de truncar en silencio.
+- **Teléfono**: la columna principal de `/vehiculos/usa/[id]` no tenía `min-w-0` y la tira de pestañas ensanchaba
+  la grilla de una sola columna, así que la tarjeta (y «Transporte») se cortaban a la derecha; se le agregó.
+  El desborde de página a 390 px de esa ficha sigue siendo previo (la tira de pestañas), ajeno a la tarjeta.
+
 ## Dependencias
 
 - **De otras features**: `auth` (`requireProfile`, `getEffectivePermissions`,
@@ -932,7 +964,8 @@ usarse como la planilla `REPUESTO <vehículo>.xlsx`, para que nadie tenga que vo
   alta de proyecto, **composición de UI**, no una dependencia de datos— `leads`
   (`components/lead-combobox`, que llama a `searchLeads`) y `vehiculos`
   (`components/subs/vehicle-combobox`, que llama a `searchVehicles`). Ninguna
-  importación contra el barrel de otra feature.
+  importación contra el barrel de otra feature. Desde B12 las fichas del vehículo (`app/`) componen la
+  tarjeta de `components/vehiculo/`; `vehiculos` sólo recibe un `ReactNode` y no importa de acá.
 - **Compartido** (`src/components`, `src/lib`): `XCell` (el núcleo de `ui/x-cell.tsx`, B4b),
   `StatePill`, `hooks/use-return-to` y `lib/return-to` (B4b), `Drawer`, `Modal`/`useConfirm`,
   `Field`/`PageHeader`/`EmptyState`, `FilterShell` (con el tipo de campo `text`),
@@ -1061,6 +1094,13 @@ usarse como la planilla `REPUESTO <vehículo>.xlsx`, para que nadie tenga que vo
   transiciones se van; un rol aditivo que solo tiene `flows.parts.write` entra,
   ve sólo la pestaña Repuestos y edita (390 px, sin scroll de lado); un asesor
   sin ninguna de las dos claves recibe 404.
+
+### La tarjeta de la ficha (B12)
+
+`e2e/repuestos-ficha-vehiculo.spec.ts`: como owner, crear el proyecto desde la ficha (el modal llega con el vehículo
+elegido) y volver con el `returnTo`; un proyecto cerrado se ve cerrado, con sus fases y sin costos, en las dos fichas;
+390 px; el asesor sin la clave no ve nada (ni «Sin repuestos»); el asesor con un rol aditivo sólo con
+`parts.project.read` ve la tarjeta sin el botón de crear.
 
 ## Puntos de extensión
 
