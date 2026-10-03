@@ -1,0 +1,685 @@
+# Despliegue de repuestos y flujos — guía para el dueño
+
+> Escrita para quien la ejecuta **a mano**: el dueño. Cada paso dice qué correr, qué resultado se espera y qué hacer si da otra
+> cosa. **Si un resultado no es el esperado, no sigas:** la migración que viene después supone que ése lo era.
+>
+> Qué se despliega: todo lo que hay en `main` desde el commit `015e6cab` (`origin/main` al 2026-09-23): el plan de
+> [`repuestos-y-flujos.md`](repuestos-y-flujos.md) completo (A1–A8, B1–B12) más el cierre del 2026-10-03, con **40 migraciones
+> nuevas** y la aplicación. Qué es cada cosa: [`PLAN.md`](PLAN.md) y [`DECISIONES.md`](DECISIONES.md).
+>
+> Lo que **no** se comprobó al escribirla: producción. Todo lo que dice del código viejo se comprobó contra el código de
+> `origin/main` (con `git grep origin/main -- src`, cada afirmación cita archivo y línea); lo que dice del esquema de producción
+> parte de que tiene exactamente las migraciones de `origin/main` — el paso 1.3 lo verifica.
+
+## Índice
+
+1. [Antes de tocar nada](#1-antes-de-tocar-nada) — traer lo último y ver el diff real.
+2. [Consultas de sólo lectura en producción](#2-consultas-de-sólo-lectura-en-producción) — en orden, con su resultado esperado.
+3. [Las ventanas que rompen](#3-las-ventanas-que-rompen-y-el-orden) — qué falla, cuánto dura y el orden que sale de ahí.
+4. [Aplicar](#4-aplicar)
+5. [Después: lo que se carga desde la pantalla](#5-después-lo-que-se-carga-desde-la-pantalla)
+6. [Prueba de humo](#6-prueba-de-humo-15-minutos)
+7. [Si algo sale mal](#7-si-algo-sale-mal)
+
+---
+
+## 1. Antes de tocar nada
+
+### 1.1 Traer lo último, con credenciales
+
+El repositorio es `https://github.com/AndresAlpiri/cli-ip.git` (HTTPS): `git fetch` pide usuario y **token** de acceso personal
+(no la contraseña de la cuenta). Hacelo en una terminal tuya, donde estén guardadas tus credenciales:
+
+```bash
+cd /home/andres-alpiri/Andres/business-without-name/proyectos/elimportadordevehiculos/ip
+git fetch origin
+git status -sb
+```
+
+Este documento se escribió **sin poder hacer el `fetch`** (la sesión no tenía credenciales), así que su `origin/main` es el último
+que había bajado: `015e6cab` (2026-09-23, «ocultar embarques y declaraciones de la interfaz»). Si el `fetch` trae algo más, **lo que
+sigue puede estar desactualizado**:
+
+```bash
+git log --oneline HEAD..origin/main        # tiene que salir VACÍO
+```
+
+Si no sale vacío, alguien subió algo a `origin/main` que este documento no vio: hay que rehacer el diff (1.2) antes de seguir.
+
+### 1.2 El diff real contra `origin/main`, commit por commit
+
+```bash
+git log --reverse --format='%h %ad %s' --date=short origin/main..HEAD
+git diff --stat origin/main..HEAD | tail -1
+git diff --name-status origin/main..HEAD -- supabase/migrations
+```
+
+Tienen que ser **49 commits** y **40 migraciones nuevas**: los 48 de la tabla (46 del trabajo de repuestos y flujos y 2 del cierre) más el que
+agrega este documento. Si salen otros, parar y rehacer el análisis de la sección 3.
+
+| Commit     | Fecha | Asunto                                                                                                                                                 | Migraciones que trae                           |
+| ---------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| `f7f0cbcf` | 01-10 | chore(vscode): color de barra de estado inactiva                                                                                                       | —                                              |
+| `a2db9939` | 01-10 | docs(repuestos): diseño de repuestos y flujos configurables                                                                                            | —                                              |
+| `c652e5ce` | 01-10 | feat(configuracion): módulo Flujos en la matriz de roles (A1 repuestos)                                                                                | 20261001100000                                 |
+| `a39afc36` | 01-10 | fix(cotizaciones): quotes_reject_trashed_anchor no rechaza un touch sin cambio                                                                         | 20261001110000                                 |
+| `5f76c28c` | 01-10 | chore(supabase): dejar de versionar el estado local del CLI                                                                                            | —                                              |
+| `f8bebb60` | 01-10 | feat(contactos): «Se usa como» en categorías + helper de selector por propósito                                                                        | 20261001120000                                 |
+| `92b73192` | 01-10 | feat(logistica): A3 de repuestos-y-flujos — tabla vehicle_transport                                                                                    | 20261001130000                                 |
+| `265e05e6` | 01-10 | feat(logistica): A4 de repuestos-y-flujos — tarjeta «Transporte»                                                                                       | 20261001140000                                 |
+| `b3b6086d` | 01-10 | feat(logistica): A5a de repuestos-y-flujos — vehicle_state_requirements admite requisitos de dato                                                      | 20261001150000                                 |
+| `8f64a93b` | 01-10 | feat(logistica): A5b de repuestos-y-flujos — change_vehicle_state evalúa cantidad, formato y dato                                                      | 20261001160000                                 |
+| `177850dd` | 01-10 | fix(logistica): cierra el oráculo de _vehicle_field_is_set y el hueco de anon en pg_default_acl                                                        | 20261001170000                                 |
+| `0d4bbfda` | 01-10 | fix(hooks): bloquea git clean y git reset --hard, deja AGENTS.md al día para Codex                                                                     | —                                              |
+| `e16184dd` | 01-10 | fix(rbac): rbac-smoke.sql tenía el ROLE_GATE de canConfigStates viejo — admin ya administra flujos desde 20260912110000                                | —                                              |
+| `5c53ec0b` | 02-10 | feat(configuracion,vehiculos): A6 de repuestos-y-flujos — UI de requisitos de documento y de dato                                                      | 20261001180000                                 |
+| `2ccefdf9` | 02-10 | fix(docs): corrige la entrada de A6 — el FAIL de WEB en verify:leaks no reproduce                                                                      | —                                              |
+| `c74e0ef8` | 02-10 | feat(vehiculos,rbac): A7 de repuestos-y-flujos — roles adicionales en el flujo de vehículos (base y espejo)                                            | 20261002100000, 20261002110000                 |
+| `a79acd3b` | 02-10 | feat(configuracion): A7b de repuestos-y-flujos — el inspector muestra y edita la regla de roles por transición                                         | —                                              |
+| `872733e1` | 02-10 | refactor(cotizaciones): A8 de repuestos-y-flujos — XCell pasa a un núcleo en ui/ y cotizaciones conserva su envoltorio                                 | —                                              |
+| `4767ef80` | 02-10 | feat(repuestos): B1 de repuestos-y-flujos — sección por clave, cinco catálogos propios y /repuestos con su guía                                        | 20261002120000, 20261002130000                 |
+| `5c6c205d` | 02-10 | fix(entorno): causa probada del FAIL de WEB y del ruido de rbac-smoke — la CLI que hace el db reset; guarda de entorno                                 | —                                              |
+| `c1ae5b5b` | 02-10 | feat(repuestos,rbac): B2a de repuestos-y-flujos — base del flujo de repuestos: cuatro tablas, once RPC gemelas y flows.parts.write                     | 20261002140000                                 |
+| `02fe1312` | 02-10 | feat(repuestos,configuracion): B2b de repuestos-y-flujos — pestaña Repuestos en /configuracion/flujos (selector, gate por clave, capacidades) y cas…   | 20261002150000                                 |
+| `d6603fd1` | 02-10 | feat(db): anon cerrado — red estática sobre migraciones, cierre de 27 RPC y auditoría de producción                                                    | 20261002160000                                 |
+| `b6002a0e` | 02-10 | fix(db): cerrar a anon las 36 funciones SECURITY DEFINER de public que ejecutaba por PUBLIC                                                            | 20261002170000                                 |
+| `f0ea864e` | 02-10 | test(e2e): repuestos-flujo mide la diferencia en audit_logs, no el total                                                                               | —                                              |
+| `f264a38b` | 02-10 | fix(auth): un fallo de la RPC de permisos o roles ya no se lee como «sin permisos»                                                                     | —                                              |
+| `4b020506` | 02-10 | feat(repuestos): B3a — proyectos, ítems, historial y notas (la parte de datos de B3)                                                                   | 20261002180000, 20261002190000                 |
+| `6f9198f9` | 02-10 | feat(repuestos): B3b — cambio de fase de ítems (change_part_item_state(s)), evaluador de datos y catálogo de campos                                    | 20261002200000, 20261002210000                 |
+| `4ec46715` | 02-10 | fix(db): el conflicto de edición concurrente sale por PT409, no 40001                                                                                  | 20261002220000                                 |
+| `7dc06c41` | 02-10 | test(e2e): la suite levanta su propio next dev en un puerto propio                                                                                     | —                                              |
+| `6afcbe0f` | 02-10 | docs(claude): el e2e levanta su propio servidor, no reaprovecha el del 3000                                                                            | —                                              |
+| `36920ad7` | 02-10 | feat(repuestos): B4a — hoja de pedidos, alta de proyecto, lead visible y conteos por fase                                                              | 20261002230000, 20261002240000                 |
+| `6339a71e` | 02-10 | feat(repuestos): B4b — detalle de proyecto, hoja editable, drawer con línea de tiempo y borrar repuesto                                                | 20261002250000, 20261002260000                 |
+| `680baf72` | 02-10 | feat(repuestos): B5 — llegada del vehículo (marca en vehicle_states, regla de la fecha, dato project.vehicle_arrived y política aditiva de vehicle_…   | 20261002270000                                 |
+| `5a936175` | 02-10 | fix(repuestos): un vehículo que terminó en una final sin pasar por la fase de llegada no llegó (B5)                                                    | 20261002280000                                 |
+| `4fe48baa` | 02-10 | feat(repuestos): B6 — documentos de los repuestos (part_item_documents, storage por prefijo parts/, refcount y la cuenta real de documentos)           | 20261002290000                                 |
+| `953fb774` | 03-10 | feat(repuestos): B7 — compras, pagos del cliente y margen por moneda (part_purchases, part_project_payments, parts.cost.* sólo owner, project.clien…   | 20261002300000                                 |
+| `86bc6292` | 03-10 | feat(repuestos): B8 — contenedores y stock (part_projects.kind, mark_part_item_surplus, move_part_item_to_project, part_container_groups, proveedor…   | 20261002310000, 20261002320000                 |
+| `2b64fd6f` | 03-10 | test(e2e): abrir y cerrar el drawer de un repuesto se espera por un estado observable (helpers + data-item-state / data-saving)                        | —                                              |
+| `00dc96e5` | 03-10 | feat(repuestos): B9 — configuración del cotizador (part_quote_settings, part_logistics_brackets, part_type_box_rates, parts.quote_config.write, sec…   | 20261002330000                                 |
+| `1b3efe51` | 03-10 | fix(repuestos): el drawer de un repuesto no se pierde al abrirse entre la action de una celda y su refresh; borrar el repuesto abierto quita su ?item= | —                                              |
+| `cc4c1aca` | 03-10 | feat(repuestos): B10 (base) — part_quotes, part_quote_lines, motor puro del cotizador y accept_part_quote (parts.quote.write, config_snapshot, redo…   | 20261002340000, 20261002350000, 20261002360000 |
+| `356dcedc` | 03-10 | feat(repuestos): B10b — pantalla del cotizador (/cotizaciones-repuestos/nuevo y /[id]) como la planilla, aceptar con vista previa, sección «Cotizac…   | 20261002370000                                 |
+| `30b4b51e` | 03-10 | feat(repuestos): B12 — tarjeta «Repuestos» en la ficha del vehículo (USA y logística), con estado derivado, llegada, cerrado y alta con el vehículo…   | —                                              |
+| `5a1aab3e` | 03-10 | docs(repuestos): respuestas del dueño a #3 y #8 de §14; B13 descartado (los proyectos se cargan a mano)                                                | —                                              |
+| `fda77f71` | 03-10 | feat(repuestos): B11 — aviso «repuestos en curso» en la papelera: el asesor no puede y el mensaje nombra los repuestos, owner/admin confirman, el l…   | 20261002380000                                 |
+| `d64c3f62` | 03-10 | feat(repuestos): cierre del plan — bodega de origen en la cotización, bloqueo de rol en la vista previa de la papelera y e2e del desborde de la ficha  | 20261003100000, 20261003110000                 |
+| `43cb602d` | 03-10 | docs(plan): el plan de repuestos y flujos, terminado — pasos con su entrada de DECISIONES y la deuda que dejó                                          | —                                              |
+
+### 1.3 ¿Qué tiene producción hoy?
+
+Dos comprobaciones, las dos de lectura:
+
+1. **La aplicación.** En Vercel (proyecto del panel, `cli-el-importador-de-vehiculos`), el deployment de Production debe venir del
+   commit `015e6cab`. Si viene de otro, todo el análisis de la sección 3 hay que rehacerlo contra ese commit.
+2. **La base.** Con la CLI instalada (`supabase`, nunca `pnpm dlx supabase`) y el proyecto vinculado:
+
+   ```bash
+   supabase link --project-ref baursalbatwztsaevlef
+   supabase migration list
+   ```
+
+   (El `project-ref` es el que tenía `supabase/.temp/project-ref` en `origin/main`; confirmalo en el panel de Supabase, Settings ›
+   General.) La **última** migración aplicada tiene que ser `20260922120000_document_type_reference_counts`, y la columna «Local»
+   tiene que mostrar las 40 nuevas sin su par «Remote». Si producción tiene una migración que el repositorio no tiene, o le
+   falta una de las anteriores a `20260922120000`: **parar**.
+
+---
+
+## 2. Consultas de sólo lectura en producción
+
+**Dónde:** panel de Supabase del proyecto de producción › SQL Editor. Son todas `SELECT`: no escriben nada, no hace falta
+transacción. **Cuándo:** todas **antes** de aplicar ninguna migración. **En este orden** (el de las migraciones, con la auditoría de
+`anon` primero porque es la única que deja de servir una vez aplicada `20261002160000`).
+
+Las consultas 2.1 a 2.6 se corrieron contra la base local (con las migraciones de `origin/main` más las nuevas): parsean y dan lo que
+dice cada una (A3: 27 filas de backfill, 0 vehículos con dos embarques, 0 sin naviera ni puertos, roles `admin` y `owner`; A5a: 0; A5b: 0 y 0; A7a: 14
+filas; B6: 0; la auditoría de `anon` devuelve filas de urgencia 2, 4, 5, 6, 7 y 8). Las dos de 2.7 no se pueden correr: ver ahí.
+
+### 2.1 Auditoría de `anon` — `scripts/auditoria-anon-produccion.sql`
+
+Abrí el archivo, copiá **todo** su contenido (una sola sentencia `SELECT`) y corrélo. Devuelve una fila por hallazgo con las
+columnas `urgencia, seccion, objeto, detalle`, de 0 (lo peor) a 8.
+
+- **Por qué antes de aplicar:** las filas de urgencia **0** son las 36 funciones `SECURITY DEFINER` que la migración `20261002170000`
+  cierra. Hoy, en un proyecto alojado, `anon` las recibe por `ALTER DEFAULT PRIVILEGES`; después de aplicar salen «cerradas» y
+  ya no se sabe si estuvieron abiertas. Guardá el resultado.
+- **Esperado:** filas de urgencia 0 (con `via` = `anon`, `public` o `anon+public` si estaban abiertas), las cuatro «PEDIDA 20261001150000»
+  (abiertas o cerradas), y —según el propio script— filas informativas de urgencia 3, 4, 5, 6 y 7 (privilegios de `anon` frenados por RLS,
+  funciones invoker y de trigger ejecutables por `anon` —unas 11 y 5, es la deuda 8 de [`PLAN.md`](PLAN.md)—, políticas `TO public`, `pg_default_acl`).
+  `get_registration_open` es la única función `SECURITY DEFINER` legítima de `anon` (el login la llama): puede salir como urgencia 2.
+  **Una fila «no existe en esta base»** para una de las 36 de urgencia 0 es una señal de parar: la `20261002170000` fallaría con 42883 porque
+  a producción le falta una migración de `origin/main`.
+- **Si da otra cosa:** una fila de **urgencia 1** (tabla o vista donde `anon` tiene privilegio y nada se lo frena) o una función
+  `SECURITY DEFINER` de urgencia 2 que no sea `get_registration_open` es un **hallazgo de seguridad previo a esta tanda**, no algo que
+  la tanda cause ni arregle del todo. No es motivo para frenar el despliegue por sí solo, pero hay que corregirlo (un `REVOKE ALL ON <objeto> FROM anon`)
+  y decidirlo con quien mantiene el código.
+
+### 2.2 Medición de A3 (`vehicle_transport`) — `scripts/medicion-a3-vehicle-transport.sql`
+
+Copiá el archivo entero (cuatro `SELECT`; el editor puede mostrar sólo el resultado de la última, así que **corrélos de a uno**).
+Es la medición de la migración `20261001130000`, que crea `vehicle_transport` y le hace un backfill desde los embarques activos.
+
+| #   | Qué mide                                                         | Esperado                                                                                                                                      | Si da otra cosa                                                                                                                                    |
+| --- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `backfill_filas_esperadas`: cuántas filas va a crear el backfill | Un número. **Anotalo:** después de aplicar, `select count(*) from vehicle_transport` tiene que dar **ese mismo número**                       | —                                                                                                                                                  |
+| 2   | Vehículos con más de un embarque activo a la vez                 | **0 filas** (un índice único parcial lo garantiza)                                                                                            | Si salen filas, el backfill se queda con el embarque **más reciente** de cada uno y descarta el otro: revisá esos vehículos a mano antes de seguir |
+| 3   | Embarques activos sin naviera ni puertos                         | Informativo                                                                                                                                   | Esas filas nacen casi vacías (sólo reserva/fechas si las hay); no bloquea nada                                                                     |
+| 4   | Roles que reciben `logistics.transport.write`                    | Los roles que **hoy** tienen `logistics.shipment.write` (en el seed, `admin` y `owner`; en producción pueden estar también roles adicionales) | Es exactamente lo que va a conceder la migración: si falta o sobra un rol, ajustalo después en `/configuracion/roles`; no bloquea                  |
+
+### 2.3 A5a — requisitos con `document_type_id` nulo
+
+```sql
+select count(*) from public.vehicle_state_requirements
+ where document_type_id is null;
+```
+
+- **Esperado: `0`.** Hoy `document_type_id` es `NOT NULL`, así que ninguna fila puede ser nula. La migración `20261001150000` le quita
+  el `NOT NULL` y agrega un CHECK `(kind = 'document') = (document_type_id is not null)`: con `0` filas nulas, todas las existentes
+  quedan `kind = 'document'` y lo cumplen.
+- **Si da más de 0:** **parar.** Hay filas que el CHECK nuevo rechazaría y esa migración fallaría (el bloque se deshace solo, pero las
+  anteriores de la tanda ya estarían aplicadas); no se aplica hasta entender qué son.
+
+### 2.4 A5b — documentos aprobados sin `mime_type` (dimensiona una decisión, no bloquea)
+
+```sql
+select
+  count(*) filter (where mime_type is null)    as aprobados_sin_mime_type,
+  count(*) filter (where storage_path is null) as aprobados_sin_archivo
+from vehicle_documents
+where status = 'approved' and deleted_at is null;
+```
+
+- **Esperado:** cualquier número. La migración `20261001160000` decide que un documento aprobado **sin** `mime_type` cuenta como válido
+  para cualquier requisito de formato (para que un vehículo que hoy avanza no quede frenado por documentos viejos), y esta consulta
+  dice a cuántos alcanza esa decisión. `aprobados_sin_archivo` no participa en el conteo, ni antes ni ahora.
+- **Si da otra cosa:** no hay «otra cosa»; sirve para saber cuántos avances dependen de esa decisión. Si el número es grande y no te
+  gusta que cuenten, hay que decidirlo antes de crear un requisito de formato (A6), no antes de desplegar.
+- **La otra consulta de esa cabecera** (`select count(*) from vehicle_state_requirements where allowed_mime_types = '{}'`, tiene que
+  dar 0) **no se puede correr antes**: la columna `allowed_mime_types` nace en `20261001150000`. Es 0 por construcción mientras las
+  dos se apliquen en orden (`20261001160000` es la primera en poder cargarla distinta de `NULL`).
+
+### 2.5 A7a — qué pares (transición × rol) cambian de visibilidad en «Cambiar estado»
+
+La cabecera de `20261002110000` (A7a). La base **no cambia lo que decide**: cambia el espejo de TypeScript de la pantalla, que
+pasa a la regla real. Esta consulta lista qué pares cambian, y corre igual antes o después de aplicar:
+
+```sql
+with sistema(rol) as (
+  select unnest(array['owner', 'admin', 'advisor']::user_role[])
+),
+aristas as (
+  select fs.name as origen, ts.name as destino, ts.is_active,
+         ts.allowed_roles                           as lista_fase,
+         coalesce(t.allowed_roles, ts.allowed_roles) as lista_efectiva
+    from vehicle_state_transitions t
+    join vehicle_states fs on fs.id = t.from_state_id
+    join vehicle_states ts on ts.id = t.to_state_id
+  union all
+  select '(inicial)', s.name, s.is_active, s.allowed_roles, s.allowed_roles
+    from vehicle_states s
+   where s.is_initial
+)
+select a.origen, a.destino, r.rol,
+       case when x.ui_nueva then 'empieza a verlo' else 'deja de verlo' end as cambio,
+       a.lista_fase, a.lista_efectiva
+  from aristas a
+ cross join sistema r
+ cross join lateral (
+   select a.is_active and (cardinality(a.lista_fase) = 0 or r.rol = any(a.lista_fase))
+            as ui_vieja,
+          a.is_active and (r.rol in ('owner', 'admin') or r.rol = any(a.lista_efectiva))
+            as ui_nueva
+ ) x
+ where x.ui_vieja <> x.ui_nueva
+ order by r.rol, a.origen, a.destino;
+```
+
+- **Esperado:** filas `deja de verlo` de `advisor` (destinos que el asesor **ya no ve** porque la base ya se los rechazaba:
+  fase destino con `allowed_roles = '{}'`, o una transición con su propia lista `{owner,admin}`) y, a lo sumo, filas
+  `empieza a verlo` de `admin` (destinos que la base ya le aceptaba por ser owner/admin exentos). Contra el seed local da **14**:
+  13 de `advisor` y 1 de `admin` («En proceso de entrega → Entregado»).
+- **Si da otra cosa:** cualquier número es válido, porque depende de cómo estén cargadas las fases en producción. Lo que tenés que
+  mirar es **si alguna fila `deja de verlo` es algo que un asesor hace hoy de verdad**: la base ya se lo rechazaba, así que hoy
+  le aparece el botón y falla al apretarlo; con el código nuevo ya no le aparece. Si un asesor _debería_ poder, no es un problema
+  de esta tanda: se arregla cargando el rol en la transición (A7b, en `/configuracion/flujos`).
+
+### 2.6 B6 — objetos de `vehicle-files` con prefijo `parts/` (tiene que dar 0)
+
+La cabecera de `20261002290000`. Esa migración le quita a `logistics.document.write` el prefijo `parts/` del bucket `vehicle-files`
+(para dárselo a `parts.document.write`); si hoy hubiera un objeto con ese prefijo, logística dejaría de poder tocarlo.
+
+```sql
+select count(*) as objetos_con_prefijo_parts
+  from storage.objects
+ where bucket_id = 'vehicle-files'
+   and starts_with(name, 'parts/');
+```
+
+- **Esperado: `0`.** Los nombres de `vehicle-files` salen de `${vehicleId}/${Date.now()}-${archivo}` y empiezan con un uuid.
+- **Si da más de 0:** **NO se despliega.** Hay que mirar qué son esos objetos antes de decidir nada.
+
+### 2.7 B7 y B8 — dos consultas que sus cabeceras piden y que **no se pueden correr antes**
+
+Las cabeceras de `20261002300000` (B7) y `20261002320000` (B8) piden, «antes de desplegar», que estas dos den `0`:
+
+```sql
+select count(*) as precios_ya_cargados from public.part_items where price is not null;
+
+select count(*) as sobrantes_sin_nota
+  from public.part_items
+ where surplus_at is not null
+   and btrim(coalesce(surplus_note, '')) = '';
+```
+
+**Las dos leen `part_items`, y esa tabla la crea `20261002190000` (B3a), que es de esta misma tanda:** en producción, antes de
+aplicar nada, da `relation "public.part_items" does not exist`. No hay nada que medir: la tabla nace vacía y las dos cuentas son
+`0` por construcción. Sólo tienen sentido si el despliegue se hiciera **por tandas** (la sección 3 explica por qué no se propone):
+en ese caso se correrían después de aplicar `20261002190000` y antes de `20261002300000` y `20261002320000`, y darían `0` mientras nadie cargue
+repuestos entre una tanda y otra.
+
+---
+
+## 3. Las ventanas que rompen, y el orden
+
+**La pregunta.** Las migraciones se aplican a mano en producción y la aplicación nueva se despliega aparte. Entre una cosa y la otra hay
+una **ventana** en la que corre una combinación que nadie probó junta: o el código _viejo_ (`origin/main`) contra el esquema _nuevo_, o el
+código _nuevo_ contra el esquema _viejo_. Esta sección dice qué falla en cada una, cuánto dura y cómo se evita, y de ahí sale el orden.
+
+**Cómo se contestó.** Se leyeron las 40 migraciones enteras (cuerpos de funciones incluidos). Para cada objeto que ya existía en
+`origin/main` se comparó el cuerpo viejo con el nuevo (`diff`), y todo lo que se afirma del código viejo se buscó **en `origin/main`**, no
+en el árbol de trabajo (`git grep -n <patrón> origin/main -- src`; abajo, cada afirmación cita archivo y línea de `origin/main`). Tres
+auditorías en paralelo, una por grupo de migraciones; después se volvieron a comprobar a mano las afirmaciones que sostienen las
+conclusiones (el `add_state_requirement`, las políticas de `storage`, el borrado de empresas, el login, el etiquetado de `/actividad`, que
+el sitio público no llama ninguna de las 63 funciones que se cierran a `anon`). Lo que **no** se pudo comprobar está al final, en
+«Lo que no se comprobó».
+
+### 3.1 El resultado
+
+> **Con las migraciones aplicadas en el orden de su nombre, ninguna rompe al código de `origin/main`.** Lo **degradan** una etiqueta en la
+> matriz de roles (filas 1 y 2 de 3.3) y los datos de transporte, que se desfasan si se edita un embarque durante la ventana (fila 3); y hay
+> **bloqueos breves** mientras se aplican tres archivos (filas 4 y 5). Hay dos **riesgos de aplicación** (archivos con varios `BEGIN … COMMIT`
+> o sin transacción, 3.4) y varias **dependencias de orden** que sólo rompen si se aplican salteadas (filas 6 a 10). En el sentido
+> inverso —la aplicación nueva antes que las migraciones— **sí rompe, y en silencio** (3.5).
+
+### 3.2 Qué toca esta tanda de lo que ya existía
+
+Todo lo demás son tablas, funciones y claves **nuevas** que el código viejo no conoce (`git grep` de `part_`, `vehicle_transport`,
+`logistics.transport.write`, `purpose_key` en `origin/main -- src` no devuelve nada).
+
+| Objeto que ya existía en `origin/main`                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Qué le hace la tanda                                                                                                                                                                                                                                                                                                                                                          | Migración(es)                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **16 funciones** de `public`, `CREATE OR REPLACE` con la misma firma: `change_vehicle_state`, `logistics_chain_summary`, `logistics_document_coverage`, `logistics_inbox_facts`, `quotes_reject_trashed_anchor`, `rbac_delete_role`, `rbac_guard_permission_admin_exists`, `rbac_set_role_permissions`, `remove_state_requirement`, `set_state_requirement_blocking`, `reorder_vehicle_states`, `update_vehicle_state`, `storage_object_refcount`, `_trash_preview`, `trash_preview`, `trash_vehicles` | Se comparó cada cuerpo con el de `origin/main`: mismas firmas, mismos mensajes y SQLSTATE donde el código viejo los usa; lo nuevo sólo entra con filas que el código viejo no crea (requisitos de dato, concesiones de rol, ítems de repuestos)                                                                                                                               | `20261001100000`, `20261001110000`, `20261001150000`, `20261001160000` (A1–A5b); `20261002110000`, `20261002140000`, `20261002220000`, `20261002270000`, `20261002290000`, `20261002380000`; `20261003110000` |
+| **`add_state_requirement`**, `DROP FUNCTION` + `CREATE` con otra firma                                                                                                                                                                                                                                                                                                                                                                                                                                 | La firma nueva tiene 9 parámetros y **sólo `p_state_id` es obligatorio**; el código viejo llama con `p_state_id`, `p_document_type_id`, `p_is_blocking` (`origin/main:src/features/configuracion/actions/state-requirement-actions.ts:68-72`), así que la llamada por nombre **resuelve** (los demás parámetros caen en su `DEFAULT`, `p_kind = 'document'`)                  | 20261001180000                                                                                                                                                                                                |
+| Tabla `vehicle_state_requirements`                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 5 columnas nuevas con `DEFAULT`, `document_type_id` pierde el `NOT NULL`, 5 CHECK, un `UNIQUE`, un trigger. Las filas de hoy los cumplen (consulta 2.3); el código viejo sólo crea filas de documento                                                                                                                                                                         | `20261001150000`, `20261001160000`                                                                                                                                                                            |
+| Tabla `contact_categories`                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Columna `purpose_key` (nula) con CHECK y `UNIQUE`; el código viejo la lee con `select('*')` (`origin/main:src/features/contactos/queries/categorias.ts:23`) y escribe sin ella                                                                                                                                                                                                | `20261001120000`                                                                                                                                                                                              |
+| Tabla `vehicle_states`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Columna `counts_as_parts_arrival boolean DEFAULT false` (sin reescritura de la tabla) e índice único parcial. `create_vehicle_state` inserta con lista explícita de columnas                                                                                                                                                                                                  | `20261002270000`                                                                                                                                                                                              |
+| Tabla `contact_companies`                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Trigger `BEFORE DELETE` que impide borrar una empresa proveedor de compras; hoy no hay compras. El único borrado de empresas del código viejo es `deleteEmpresa` (`origin/main:src/features/contactos/actions/empresa-actions.ts:223-233`), que devuelve `error.message`                                                                                                      | `20261002320000`                                                                                                                                                                                              |
+| Tablas `permissions` y `role_permissions`                                                                                                                                                                                                                                                                                                                                                                                                                                                              | 11 claves nuevas (`logistics.transport.write`, `flows.parts.write`, 9 `parts.*`) y sus concesiones (owner/admin por `roles.key`; `parts.cost.*` sólo owner; `logistics.transport.write` a quien tiene `logistics.shipment.write`); un `UPDATE` de metadatos de `logistics.state_config.write`. 8 archivos hacen `DISABLE`/`ENABLE TRIGGER` del guardián de `role_permissions` | `20261001130000` y `20261002130000`, `20261002140000`, `20261002190000`, `20261002290000`, `20261002300000`, `20261002330000`, `20261002360000`                                                               |
+| Políticas de **`storage.objects`** del bucket `vehicle-files`                                                                                                                                                                                                                                                                                                                                                                                                                                          | 3 `ALTER POLICY` de logística (`vehicle_files_{insert,update,delete}_logistics`, `origin/main:supabase/migrations/20260907123007_remote_schema.sql:18589-18622`) que suman `AND NOT COALESCE(starts_with(name,'parts/'), false)`, y 3 `CREATE POLICY` nuevas para `parts/`. La lectura (`vehicle_files_select_auth`) no se toca                                               | `20261002290000`                                                                                                                                                                                              |
+| Enum **`log_action`**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | 10 valores nuevos (`ADD VALUE`, en 7 archivos propios)                                                                                                                                                                                                                                                                                                                        | `20261002100000`, `20261002120000`, `20261002180000`, `20261002200000`, `20261002250000`, `20261002310000`, `20261002340000`                                                                                  |
+| **Ejecución de `anon`** sobre 63 funciones de `public` (27 + 36)                                                                                                                                                                                                                                                                                                                                                                                                                                       | `REVOKE … FROM PUBLIC` y `FROM anon`                                                                                                                                                                                                                                                                                                                                          | `20261002160000`, `20261002170000`                                                                                                                                                                            |
+| FK de tablas nuevas hacia `vehicles`, `leads`, `profiles`, `contact_companies` y `ports`                                                                                                                                                                                                                                                                                                                                                                                                               | Todas `ON DELETE SET NULL` salvo una (`part_purchases.supplier_company_id` pasa a `RESTRICT`); ningún borrado del código viejo se frena (3.6)                                                                                                                                                                                                                                 | `20261002190000`, `20261002290000`, `20261002300000`, `20261002320000`, `20261002330000`, `20261002350000`, `20261002360000`; `20261003100000`                                                                |
+
+### 3.3 Código viejo contra esquema nuevo: lo que degrada o rompe
+
+Cada fila dice **qué falla**, **con qué código de `origin/main`**, **durante cuánto** y **cómo evitarlo**.
+
+| #   | Migración                                                                                                                    | Qué falla                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Código de `origin/main`                                                                                                                                                                                                               | Durante                                                                                         | Cómo evitarlo                                                                                                                                                                                                                 |
+| --- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `20261001100000`                                                                                                             | **Degrada, cosmético.** En `/configuracion/roles` la clave `logistics.state_config.write` sale del grupo «Logística» y aparece en un grupo titulado «flows» (el valor crudo), ordenado antes de «logistics»; su descripción nombra `flows.parts.write`, que todavía no existe. La lógica no cambia: el gate sigue siendo la misma clave                                                                                                                                 | `src/features/configuracion/lib/roles-ui.ts:8-14` (`MODULE_LABEL` sólo conoce `logistics` y `rbac`; `moduleLabel` cae al valor crudo); agrupa `permission-matrix.tsx:47,63,73`                                                        | Hasta desplegar la app nueva (su `roles-ui.ts` ya traduce `flows` y `parts`)                    | Desplegar la app enseguida                                                                                                                                                                                                    |
+| 2   | `20261002130000`, `20261002140000`, `20261002190000`, `20261002290000`, `20261002300000`, `20261002330000`, `20261002360000` | **Degrada, cosmético**, igual que 1: los módulos `parts` y `flows` salen con su nombre crudo en la matriz de roles y las claves nuevas aparecen sin traducir. `getEffectivePermissions` ignora las claves que no conoce (`new Set(data)`)                                                                                                                                                                                                                               | `src/features/auth/lib/permissions.ts:61-65`; `roles-ui.ts:8-15`                                                                                                                                                                      | Hasta desplegar la app nueva                                                                    | Ídem                                                                                                                                                                                                                          |
+| 3   | `20261001130000`                                                                                                             | **Degrada, datos.** Se crea `vehicle_transport` y se la llena **una vez** desde los embarques activos. El código viejo sigue pudiendo editar embarques (las rutas están ocultas pero accesibles por URL) y esos cambios **no llegan** a `vehicle_transport`; un vehículo agregado a un embarque después del backfill queda sin fila. Re-correr el `INSERT … ON CONFLICT DO NOTHING` cubre vehículos sin fila, **no** las ediciones de filas ya copiadas                 | `src/features/logistica/actions/shipments-actions.ts:91,116,206,258,386` (alta, edición, agregar y quitar vehículo, marcar arribo); `src/features/logistica/README.md:18-33,188-191` («mantenimiento directo; sin enlaces entrantes») | Desde el backfill hasta desplegar la app nueva (en la app nueva el embarque ya no es la fuente) | **Ventana corta** y avisar que no se editen embarques; la medición 2.2 #1 da el número que `vehicle_transport` debe tener                                                                                                     |
+| 4   | `20261001130000`                                                                                                             | **Locks de escritura breves** sobre `vehicles`, `profiles`, `contact_companies`, `ports` y `role_permissions` mientras corre el archivo (las 5 FK toman `SHARE ROW EXCLUSIVE` sobre la tabla referenciada; el `DISABLE TRIGGER` sobre `role_permissions`). _Según la documentación de PostgreSQL; no se midió._                                                                                                                                                         | —                                                                                                                                                                                                                                     | Sólo mientras se aplica el archivo                                                              | Horario tranquilo                                                                                                                                                                                                             |
+| 5   | `20261001150000`, `20261001160000`                                                                                           | **Bloqueo de las lecturas** de `vehicle_state_requirements` (que casi toda la logística lee) si hay una transacción larga abierta sobre ella: los `ALTER TABLE` piden `ACCESS EXCLUSIVE` y las lecturas nuevas esperan detrás. La tabla es chica (`origin/main:src/features/logistica/queries/logistics-vehicles-list.ts:280-281`: «es un catálogo chico (no escala con la cantidad de vehículos, se trae completo)»), así que sin nadie sosteniéndola son milisegundos | —                                                                                                                                                                                                                                     | Sólo mientras se aplica                                                                         | Horario tranquilo                                                                                                                                                                                                             |
+| 6   | **Orden:** `20261002110000`                                                                                                  | **Rompe** `change_vehicle_state` —el cambio de estado de **todos** los usuarios, con la app vieja o la nueva— si se aplica antes que `20261001150000` y `20261001160000`: la función se crea (plpgsql no valida al crear) y falla al llamarla («column / function does not exist»)                                                                                                                                                                                      | `src/features/logistica/actions/actions.ts:33`, `customs-actions.ts:590`, `shipments-actions.ts:454`, `src/features/vehiculos/actions/actions.ts:71`                                                                                  | Hasta aplicar esas dos                                                                          | `supabase db push` aplica en orden de nombre. Si se aplicara a mano: respetar el orden. Comprobación: `select proname from pg_proc where proname in ('_vehicle_state_requirement_fields','_vehicle_field_is_set')` da 2 filas |
+| 7   | **Orden:** `20261002140000`                                                                                                  | **Rompe** `rbac_delete_role` (borrar un rol, `origin/main:src/features/configuracion/actions/role-actions.ts:113`) si se aplica sin `20261002110000` (lee sus tablas puente)                                                                                                                                                                                                                                                                                            | ídem                                                                                                                                                                                                                                  | Hasta aplicar `20261002110000`                                                                  | Orden                                                                                                                                                                                                                         |
+| 8   | **Orden:** `20261002380000`                                                                                                  | **Rompe** `trash_preview`, `trash_vehicles` y `trash_bulk_candidates` para vehículos de USA (42P01) si se aplica sin `20261002140000` y `20261002190000` (el aviso «repuestos en curso» lee `part_projects`, `part_items` y `part_states`)                                                                                                                                                                                                                              | `src/features/vehiculos/actions/trash-actions.ts:59,78`; `20260918170000_papelera_bulk_candidates.sql` (`_trash_preview` desde `trash_bulk_candidates`)                                                                               | Hasta aplicar esas                                                                              | Orden                                                                                                                                                                                                                         |
+| 9   | **Orden:** `20261002270000`                                                                                                  | Falla toda la transacción (`CREATE POLICY` sobre `vehicle_transport`) si falta `20261001130000`                                                                                                                                                                                                                                                                                                                                                                         | —                                                                                                                                                                                                                                     | —                                                                                               | Orden                                                                                                                                                                                                                         |
+| 10  | **Orden:** `20261002160000`                                                                                                  | Falla (42883) si falta alguna de las funciones que revoca (las de `20261002130000`, `20261002140000`, `20261001150000` y `20261001160000`); sin `BEGIN … COMMIT`, lo anterior queda aplicado                                                                                                                                                                                                                                                                            | —                                                                                                                                                                                                                                     | —                                                                                               | Orden                                                                                                                                                                                                                         |
+| 11  | `20261002290000`                                                                                                             | **Rompe sólo si** la consulta 2.6 da más de 0: logística dejaría de poder modificar o borrar un objeto `parts/…`. Los nombres de objeto que el código viejo sube a `vehicle-files` empiezan con un uuid (`vehiculos/queries/vehicle-documents.client.ts:49`), `customs/` (`logistica/queries/customs-documents.client.ts:27,53`) o `shipments/` (`logistica/queries/shipment-documents.client.ts:26`); `git grep` de `parts/` en `origin/main -- src` no da resultados  | las del paréntesis                                                                                                                                                                                                                    | Permanente si la consulta da > 0                                                                | **No desplegar** si la consulta 2.6 da > 0                                                                                                                                                                                    |
+
+**Lo que se comprobó y _no_ rompe** (cada una con su cita), porque es lo que más se temía:
+
+- **`add_state_requirement`** (el `DROP` + `CREATE` con otra firma): la llamada vieja resuelve, ver 3.2. (Razonado por la semántica de los
+  parámetros con `DEFAULT` de PostgREST; no se ejecutó contra PostgREST.)
+- **El cierre de `anon`** (63 funciones, `20261002160000` y `20261002170000`): **ninguna la llama el código viejo como `anon`**. `get_registration_open`
+  —que el login llama sin sesión, `origin/main:src/app/(auth)/auth/login/page.tsx:40`— **no está en la lista** y sigue abierta. El código viejo
+  llama las que sí están (`change_vehicle_state`, `delete_event`, `reassign_task`, `create_vehicle_state`…) **con sesión**, como `authenticated`,
+  que conserva su `GRANT` explícito (verificado en las migraciones de `origin/main`). El sitio público (`elimportador-web`) usa el esquema `web` (vistas
+  y `registrar_evento`, `solicitar_asesor`) con la anon key y los `portal_*` con service role; **ningún archivo de su `src` ni de su `supabase/`
+  nombra una de las 63 funciones**. Las edge functions de `origin/main` (`avatar-gc`, `trash-storage-gc`) y el webhook de push usan service role.
+  Las 11 funciones de trigger que se cierran no necesitan `EXECUTE` para dispararse (PostgreSQL lo exige a quien crea el trigger, no a quien
+  escribe); además la suite e2e y `rbac-smoke` corren con las dos migraciones aplicadas y esos triggers disparan. Un detalle: una llamada a una
+  de las 14 mutadoras **sin sesión** cambia de «No autenticado.» a «permission denied for function …» (ambos 42501); nada de `origin/main` compara
+  ese texto. Si **sí** hubiera un llamador `anon` fuera de los dos repos (jobs, integraciones), el síntoma es que ese llamador recibe 42501.
+- **`trash_vehicles` y `trash_preview`** (`20261002380000` y `20261003110000`): los cuerpos nuevos son los de `origin/main` más líneas agregadas; con 0 repuestos
+  el resultado es **byte a byte** el de hoy, salvo la clave `excluded` en el de `trash_vehicles`. El modal viejo dibuja una advertencia o un
+  bloqueo desconocido con su mensaje (`use-trash-confirm.tsx:95-130`, `key={w.code}`) y oculta «Mandar a la papelera» si hay un bloqueo; ignora `excluded`
+  y `summary`.
+- **El cambio de SQLSTATE `40001` → `PT409`** (`20261002220000`, `update_vehicle_state` y `reorder_vehicle_states`): el código viejo no mira ni `40001` ni
+  `PT409` ni el 409; devuelve `error.message`, y la pantalla detecta el conflicto por el texto («cambió en otra pestaña»,
+  `src/features/configuracion/components/flujos/flujos-screen.tsx:242,263,474`), que no cambia. Para el código viejo es una mejora: el conflicto
+  responde al instante en vez de colgarse 60 s.
+- **Escrituras viejas contra los constraints nuevos**: `add_state_requirement` viejo, `createCategoria` y el alta de vehículos/estados llenan
+  los `DEFAULT` y pasan los CHECK; el trigger de `20261001150000`/160000 no actúa sobre `kind = 'document'`.
+- **Valores nuevos de `log_action`**: durante la ventana nadie los escribe (los escriben RPC nuevas que el código viejo no llama). Si se
+  hiciera un **rollback de la app con filas ya escritas**, `/actividad` dibuja una **píldora vacía** para esas filas, sin excepción
+  (`ACTION_LABEL`/`ACTION_TONE` son `Record<LogAction,…>` indexados con `[row.action]`: `src/features/actividad/components/actividad/audit-row.tsx:25,36,40`,
+  `audit-detail-drawer.tsx:43,54,58`), y el filtro por acción no ofrece el valor.
+- **Borrado de un vehículo, una empresa, un puerto, un lead, un perfil, un tipo de documento o una fase** por el código viejo: ver 3.6.
+
+### 3.4 Dos riesgos de aplicación
+
+- **`20261001150000` (2 bloques) y `20261001160000` (3 bloques) traen varios `BEGIN; … COMMIT;` en el mismo archivo.** Si falla un bloque
+  tardío, los anteriores **ya quedaron confirmados** y la migración **no** queda registrada como aplicada: volver a correr `db push` falla con «column … already
+  exists» (`ADD COLUMN` sin `IF NOT EXISTS`, `CREATE TRIGGER` sin `OR REPLACE`). Es la única diferencia con las otras 38, que son un solo bloque
+  (o ninguno). Qué hacer si pasa: sección 7.
+- **Archivos sin transacción que deshabilitan el guardián de roles.** `20261001130000` y `20261002130000` no traen `BEGIN`/`COMMIT` y hacen
+  `ALTER TABLE role_permissions DISABLE TRIGGER rbac_guard_permission_admin_role_permissions` y luego `ENABLE`. Si el archivo se ejecuta **sentencia por
+  sentencia** y falla entre los dos, el guardián que impide dejar a nadie sin permisos de administrar roles **queda deshabilitado**. Con la CLI el
+  archivo viaja entero; si se pegara en el editor SQL, hay que pegarlo **entero y de una vez**. Comprobación después (tiene que dar `O`):
+  `select tgenabled from pg_trigger where tgrelid = 'public.role_permissions'::regclass and tgname = 'rbac_guard_permission_admin_role_permissions';`
+
+### 3.5 Código nuevo contra esquema viejo: por qué las migraciones van primero
+
+Si la aplicación nueva se desplegara **antes** que las migraciones, esto es lo que pasa (todo comprobado en el código de `HEAD`; la mayoría **sin ningún error visible**):
+
+| Falta aplicar    | Qué se rompe en la app nueva                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261001150000` | Los requisitos de documento **desaparecen en silencio** de siete pantallas (tablero de logística, ficha del vehículo, dashboard de admin, modal de lote, explicador del flujo…): sus lectores filtran por `.eq('kind', …)` y destructuran `{ data }` sin mirar el error, así que la lista queda **vacía**. Mientras tanto `change_vehicle_state` viejo **sigue exigiendo** los documentos: la pantalla ofrece «Avanzar» habilitado y el servidor lo rechaza |
+| `20261001130000` | La tarjeta «Transporte» sale vacía y de sólo lectura (nadie tiene `logistics.transport.write`); `deletePort` y «Dónde aparece» cuentan 0 en silencio                                                                                                                                                                                                                                                                                                        |
+| `20261001180000` | **No se puede agregar ningún requisito** (ni de documento) desde `/configuracion/flujos`: la app nueva manda siempre `p_kind` y `p_min_files`, que la firma vieja no tiene (PGRST202)                                                                                                                                                                                                                                                                       |
+| `20261001120000` | Guardar «Se usa como» en una categoría falla (columna inexistente)                                                                                                                                                                                                                                                                                                                                                                                          |
+| `20261002100000` | El historial de flujos (vehículos y repuestos) sale **vacío** sin error: `getFlujosAudit` pide un valor de enum que no existe y devuelve `[]`                                                                                                                                                                                                                                                                                                               |
+| `20261002110000` | Guardar roles por fase o por transición da PGRST202                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `20261002130000` | `/repuestos` da 404 para todos (`notFound()` del layout sin `parts.project.read`); la ficha del vehículo simplemente omite la tarjeta                                                                                                                                                                                                                                                                                                                       |
+| `20261002140000` | La pestaña Repuestos de `/configuracion/flujos` queda vacía y sus acciones fallan                                                                                                                                                                                                                                                                                                                                                                           |
+| `20261002190000` | Con la clave ya concedida (`20261002130000`) y sin la tabla, las fichas de vehículo (USA y logística) **fallan con el error boundary** para owner y admin                                                                                                                                                                                                                                                                                                   |
+| `20261002220000` | Los conflictos de edición de fases de vehículos no muestran «Recargar» y reaparece el cuelgue de 60 s                                                                                                                                                                                                                                                                                                                                                       |
+| `20261002270000` | El inspector de fases da 22023 al guardar `counts_as_parts_arrival`; la llegada del vehículo falla                                                                                                                                                                                                                                                                                                                                                          |
+| `20261002290000` | Las políticas de `storage` viejas sólo dejan subir a `parts/…` con `logistics.document.write`                                                                                                                                                                                                                                                                                                                                                               |
+| `20261003100000` | El encabezado del cotizador no puede guardar la bodega; «Dónde aparece» cuenta 0 en silencio                                                                                                                                                                                                                                                                                                                                                                |
+
+### 3.6 Borrados: ninguno del código viejo se frena
+
+Las FK de tablas nuevas hacia tablas que ya existían son todas `ON DELETE SET NULL` salvo `part_purchases.supplier_company_id` (`RESTRICT`
+desde `20261002320000`, con un trigger que da un mensaje legible). Comprobado contra `origin/main`:
+
+| Borrado del código viejo | Qué pasa                                                                                                                                                                                                                                  |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vehículo                 | El único borrado duro es la purga de la papelera (`delete from public.vehicles where trash_batch_id = …`, `20260918160000_papelera_purga.sql:482-485`); `part_projects.vehicle_id` es `SET NULL` y no la frena. El resto es borrado suave |
+| Empresa de Contactos     | `deleteEmpresa` (`empresa-actions.ts:223-233`): no se frena **salvo** que sea proveedor de una compra de repuestos (23503 con mensaje legible, que el código viejo muestra tal cual). En la ventana no hay compras                        |
+| Puerto                   | `deletePort` no se frena: `part_items.origin_port_id`/`destination_port_id` son `SET NULL`                                                                                                                                                |
+| Lead, perfil             | `origin/main` no los borra (`git grep` de `.delete()` / `auth.admin` sin resultados)                                                                                                                                                      |
+| Fase, tipo de documento  | Las FK nuevas son hacia tablas nuevas, no hacia `vehicle_states` ni `document_types`                                                                                                                                                      |
+
+### 3.7 El orden que sale de esto
+
+**Una sola ventana, corta: primero las migraciones y enseguida la aplicación.**
+
+1. **Migraciones primero**, porque el código **viejo tolera** el esquema nuevo (3.3: ninguna rompe en orden) y el código **nuevo no tolera** el
+   esquema viejo, y la mayoría de las veces **sin avisar** (3.5). Desplegar la aplicación antes es, por mucho, el peor orden.
+2. **La aplicación inmediatamente después**, porque lo único que el código viejo sufre durante la ventana —la etiqueta cruda en la matriz de roles
+   y el desfase de `vehicle_transport` si alguien edita un embarque— dura sólo hasta ese momento. Por eso el paso 4.1 pide avisar que no se editen
+   embarques.
+3. **No en dos tandas.** Una tanda intermedia obligaría a desplegar la aplicación a medio camino: no hay un commit intermedio que se haya desplegado ni
+   probado contra producción (cada paso se probó en su momento, en la base local), y cada tanda repetiría la ventana con sus dos riesgos. Las
+   migraciones no se dividen por riesgo sino por dependencia, y esa dependencia (3.3, filas 6 a 10) la resuelve aplicarlas todas en orden. Dato de
+   magnitud, **local y sin carga**: `supabase db reset` completo (70 migraciones previas, las 40 nuevas y el seed, más reiniciar los contenedores) tarda
+   30 s; en producción no se midió.
+4. **Se separa en dos tandas sólo si una consulta previa da otra cosa** (2.3 o 2.6 distinto de 0): en ese caso no se aplica nada hasta entenderlo.
+
+### Lo que no se comprobó
+
+- **Producción.** Ni el volumen de `shipment_vehicles`, `vehicles`, `profiles` o `contact_companies`, ni los roles adicionales, ni los `pg_default_acl`, ni la versión de PostgreSQL
+  (se asume ≥ 11: un `ADD COLUMN` con `DEFAULT` constante no reescribe la tabla). Lo que se dice del esquema vigente es la suma de las migraciones de `origin/main`; si producción tiene
+  algo aplicado a mano fuera del repositorio, no se vio. Las consultas de la sección 2 y el paso 1.3 son la forma de verlo.
+- **Que el código desplegado sea `origin/main`** (paso 1.3), y que `origin/main` local sea el de GitHub (paso 1.1: el `fetch` no se pudo hacer).
+- **PostgREST.** Los códigos exactos de error del sentido inverso (PGRST202, 22P02…) y la recarga de su caché de esquema tras el DDL (en Supabase alojado
+  la dispara el propio DDL; si una RPC nueva diera 404 un instante, recargar el esquema desde Settings › API).
+- **Los permisos con que se aplican las migraciones a mano** sobre `storage.objects` (`ALTER POLICY`, `CREATE POLICY`): hay precedente en `origin/main`
+  (`20260911190000_web_testimonios_alcance_y_bucket.sql` crea políticas sobre esa tabla), pero un `ALTER POLICY` sobre las existentes no se probó fuera de la base local.
+- **Llamadores `anon` fuera de los dos repositorios** (jobs de `pg_cron`, integraciones, edge functions desplegadas a mano): se ve en los logs de la API de
+  Supabase (llamadas `anon` a `/rest/v1/rpc/<nombre>` de las 63 funciones).
+- **El costo de ejecución** de `change_vehicle_state` y `logistics_chain_summary` nuevos (sumaron joins y un conteo por requisito).
+
+---
+
+## 4. Aplicar
+
+Con el orden de la sección 3 (migraciones primero, la aplicación enseguida) y habiendo pasado las consultas de la sección 2:
+
+**4.1 Antes de apretar nada**
+
+- `pnpm build`, `pnpm typecheck` y `pnpm test` en verde sobre el commit exacto que vas a desplegar (los tres tienen que dar 0 errores).
+  La suite e2e es contra la base local y **no** se corre contra producción.
+- Avisá al equipo que durante unos minutos no se editen **embarques** (las rutas ocultas `/logistica/embarques`): lo que se edite entre
+  el paso 4.2 y el 4.4 no llega a `vehicle_transport` (sección 3.3, fila 3).
+- Elegí un momento tranquilo (poca escritura sobre `vehicles`, `profiles`, `contact_companies` y `ports`): `20261001130000` toma locks
+  breves de escritura sobre esas tablas.
+
+**4.2 Las migraciones**
+
+```bash
+supabase link --project-ref baursalbatwztsaevlef   # si no está vinculado
+supabase db push --dry-run                          # lista lo que va a aplicar
+```
+
+El `--dry-run` tiene que listar **exactamente las 40 migraciones nuevas, en orden, y ninguna más** (`20261001100000` … `20261003110000`).
+Si lista otra, o le falta una: parar. Después:
+
+```bash
+supabase db push
+supabase migration list     # las 40 con su par «Remote»
+```
+
+Las migraciones se aplican de a una, en orden. **Dos de ellas traen varios `BEGIN; … COMMIT;` en el mismo archivo** (`20261001150000`: 2
+bloques; `20261001160000`: 3): si falla un bloque tardío, los anteriores **ya quedaron confirmados** y la migración **no** queda
+registrada como aplicada, así que volver a correr `db push` a ciegas falla con «column … already exists». Ver la sección 7.
+
+**4.3 Comprobar, de sólo lectura**
+
+```sql
+-- el backfill de A3 cuadra con la medición 2.2 #1
+select count(*) from public.vehicle_transport;
+
+-- el guardián de roles quedó habilitado (tiene que dar 'O')
+select tgenabled from pg_trigger
+ where tgrelid = 'public.role_permissions'::regclass
+   and tgname = 'rbac_guard_permission_admin_role_permissions';
+
+-- el cierre de anon: volvé a correr scripts/auditoria-anon-produccion.sql
+--   · las filas de urgencia 0 salen ahora con urgencia 8 («cerrada»), igual que las cuatro PEDIDA
+--   · get_registration_open sigue abierta (urgencia 2)
+--   · en la base local, que no concede nada a anon por defecto, el resultado es: 1 fila de urgencia 2
+--     (get_registration_open), 21 de 4, 5 de 5, 15 de 6, 31 de 7 y 40 de 8 (las 36 + las 4 PEDIDA)
+```
+
+**4.4 La aplicación**
+
+Recién ahora. Cómo se despliega depende de cómo tengas conectado Vercel: si `main` dispara el deploy (lo habitual), basta subir los commits;
+si no, un deployment manual del commit elegido desde Vercel.
+
+```bash
+git push origin main     # pide las mismas credenciales que el fetch
+```
+
+Esperá a que el deployment de Production diga **Ready** y hacé la prueba de humo
+(sección 6) enseguida: es el momento de menor margen.
+
+---
+
+## 5. Después: lo que se carga desde la pantalla
+
+Las migraciones **no traen ningún valor de negocio** (ninguna inserta catálogos, fases, tramos ni propósitos): todo esto se carga
+desde la pantalla, con el usuario dueño, y recién entonces las secciones nuevas sirven. En este orden:
+
+Entrá como dueño. Cada punto dice dónde y qué.
+
+1. **Propósito de las categorías de Contactos** — `/configuracion/contactos` › pestaña **Categorías** › columna **Se usa como**.
+   Marcá qué categoría es cada cosa: **Naviera**, **Taller**, **Proveedor de repuestos**, **Bodega EEUU** y **Courier**. Una
+   categoría por propósito (no se puede repetir; el mensaje lo dice). Después, que las empresas estén en esas categorías y sean
+   **Compartidas** (las **Privadas** no aparecen en ningún selector). Sin esto los selectores siguen funcionando, pero caen a _todas_ las
+   empresas compartidas y avisan «Marcá qué categoría son las navieras en Contactos».
+
+2. **Catálogos de repuestos** — `/repuestos/catalogos` (pide `parts.catalog.write`, que tienen dueño y admin). Son cinco y nacen
+   **vacíos**: _Condiciones del repuesto_, _Vías de transporte_ (aéreo, marítimo, compra en Arica…), _Tipos de pieza_ (los del tamaño de
+   caja), _Países de origen_ y _Tipos de documento de repuestos_. Los tipos de pieza hacen falta antes de configurar las cajas del cotizador (punto 6).
+
+3. **Las 12 fases del flujo de repuestos** — `/configuracion/flujos?flujo=repuestos` (pide `flows.parts.write`). Nace **sin ninguna fase**:
+   hasta que cargues al menos una **inicial** no se puede crear un repuesto. La suite e2e arma estas doce, con los nombres y el orden del
+   desplegable «Estado» del Excel; si las tuyas difieren, mandan las tuyas:
+   `COMPRANDO` (inicial) → `EN TRANSITO` → `RUTA MARITIMA` → `BODEGA DON JUAN` → `RUTA AEREA` → `PUERTO ARICA` → `SANTA CRUZ` →
+   `RUTA TALLER` → `RUTA CAMIONERO` → `ENTREGADO TALLER` → `ENTREGADO CLIENTE` (final), y `PERDIDO` (final, alcanzable desde
+   cualquier fase anterior a la entrega). Son 20 transiciones: 10 del camino y 10 de salida a `PERDIDO`. Marcá como **final** `ENTREGADO CLIENTE` y
+   `PERDIDO`. Los requisitos (documento o dato) por fase se cargan en el mismo inspector.
+
+4. **La fase de llegada del vehículo** — `/configuracion/flujos` (flujo de **vehículos**) › elegí la fase › casilla
+   **«Cuenta como llegada del vehículo para repuestos»**. Se marca **una sola** (marcar otra desmarca la anterior). **Tiene que ser una fase por la que
+   pasen todos los vehículos que llegan:** la fecha de llegada es la primera vez que el vehículo **entró a esa fase exacta** (no «esa o
+   cualquiera posterior»). Si un vehículo la salteó y está más adelante, la pantalla dice «pasó, sin fecha registrada»; si terminó en una
+   fase final (Subasta perdida, Cancelado) sin pasar por ella, dice «no llegó» y no cumple el requisito `project.vehicle_arrived`. Sin
+   ninguna fase marcada, el proyecto dice «Sin fase de llegada marcada» y dónde se marca. (Las fases con `allowed_roles = '{}'` o con una
+   lista propia en la transición: ver 2.5.)
+
+5. **Las claves de los roles** — `/configuracion/roles`. Por migración:
+
+   | Clave                          | Qué da                                                                       | La reciben                                                            |
+   | ------------------------------ | ---------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+   | `logistics.state_config.write` | Configurar el flujo de **vehículos** (ahora bajo el módulo «Flujos»)         | admin, owner (como antes)                                             |
+   | `flows.parts.write`            | Configurar el flujo de **repuestos**                                         | admin, owner                                                          |
+   | `logistics.transport.write`    | Editar el transporte del vehículo (naviera, puertos, contenedor)             | los roles que hoy tienen `logistics.shipment.write` (consulta 2.2 #4) |
+   | `parts.project.read`           | Ver la sección Repuestos                                                     | admin, owner                                                          |
+   | `parts.project.write`          | Crear y editar proyectos y repuestos                                         | admin, owner                                                          |
+   | `parts.item.advance`           | Mover repuestos de fase                                                      | admin, owner                                                          |
+   | `parts.document.write`         | Documentos de repuestos                                                      | admin, owner                                                          |
+   | `parts.catalog.write`          | Editar los catálogos                                                         | admin, owner                                                          |
+   | `parts.quote.write`            | Cotizar y aceptar cotizaciones (quien cotiza ve los costos de lo que cotiza) | admin, owner                                                          |
+   | `parts.quote_config.write`     | Configurar el cotizador                                                      | admin, owner                                                          |
+   | `parts.cost.read`              | Ver compras, pagos del cliente y margen                                      | **sólo owner**                                                        |
+   | `parts.cost.write`             | Registrar compras y pagos                                                    | **sólo owner**                                                        |
+
+   **El asesor no recibe ninguna.** Para que alguien que no es admin trabaje en repuestos, creá un rol adicional (p. ej. «Encargado de
+   repuestos») con las claves que necesite y asignáselo a la persona. Si el admin tiene que ver costos, dale `parts.cost.read` /
+   `parts.cost.write` desde acá: **no se le dan solos** (decisión del dueño, 2026-10-02). Para aceptar una cotización hacen falta **las dos**:
+   `parts.quote.write` y `parts.project.write`.
+
+6. **El cotizador** — `/configuracion/cotizacion` › sección **Repuestos** (pide `parts.quote_config.write`). Nace **sin nada**: hasta
+   que haya una versión de factores, el cotizador dice «Falta configurar el cotizador de repuestos». Cargá, **en USD**:
+   - el **factor de importados** (×1,15), el **recargo de locales** (+4 %) y el **redondeo de locales** (entero; la planilla redondea 280,8 → 281);
+   - los **tramos de logística** por costo: 0–100 → 30 · 101–300 → 40 · 301–500 → 70 · 501–700 → 80 · 701–1000 → 100 · 1001–2000 → 200 ·
+     2001–3000 → 300 · 3001–4000 → 400 · 4001–5000 → 500 · 5001–6000 → 600 (el límite superior pertenece al tramo; por encima del
+     último tramo la logística queda vacía y el cotizador **pide el monto**);
+   - las **cajas por tipo de pieza** (monto por tipo; los tipos salen del catálogo del punto 2) y los **tamaños de caja estándar**
+     (en la planilla: 20, 40, 50, 60, 100, 150, 200).
+
+   **BOB, sólo si lo usás.** Una cotización tiene **una** moneda y usa los tramos, cajas y tamaños **de esa moneda** (nunca convierte). El
+   factor y el recargo son los mismos para las dos. Si cargás nada en BOB y alguien elige BOB, el cotizador dice «Falta configurar en
+   BOB» y no deja cotizar; si no vas a cotizar en bolivianos, no hace falta cargar nada.
+
+7. **(Opcional) Requisitos de dato o de documento en las fases de vehículos** — `/configuracion/flujos` (flujo de vehículos) ›
+   la fase › Requisitos. Ahora una fase puede pedir, además de un documento, un **dato** del vehículo (naviera, puerto, contenedor…).
+   Nada de lo que ya existe cambia hasta que cargues uno.
+
+---
+
+## 6. Prueba de humo (15 minutos)
+
+Después de aplicar **y** de desplegar la aplicación. Con un vehículo y un cliente **de prueba** (nada de datos reales). Cada paso dice qué
+tiene que verse; si algo no se ve así, es lo primero que hay que mirar de la sección 7.
+
+1. **Entrá como dueño.** En la barra aparece **Repuestos**; `/repuestos` abre (la hoja de pedidos, vacía, con su guía).
+2. **Las pantallas de configuración abren sin error:** `/repuestos/catalogos`, `/configuracion/flujos?flujo=repuestos`,
+   `/configuracion/cotizacion` (sección **Repuestos**), `/configuracion/roles` (los módulos **Flujos** y **Repuestos** aparecen en la
+   matriz) y `/configuracion/contactos` › **Categorías** (columna **Se usa como**). Si todavía no hiciste la sección 5, se ven vacías o
+   con su aviso «Falta configurar…»: es lo esperado.
+3. **Lo que ya existía sigue igual.** Abrí un vehículo de USA (`/vehiculos/usa/<id>`): las tarjetas **Logística**, **Transporte** y
+   **Repuestos** están, y **Cambiar estado** ofrece destinos. Hacé **un** cambio de estado de ese vehículo de prueba (y, si el flujo
+   lo permite, devolvelo). Es la prueba de que `change_vehicle_state` —que dos migraciones redefinen— sigue andando.
+4. **Un proyecto de repuestos de prueba** (sólo si ya cargaste la fase inicial, sección 5.3): **Pedidos › Nuevo proyecto**, cliente
+   «PRUEBA — borrar», con el vehículo de prueba. Dentro, agregá un repuesto «PRUEBA». **No lo muevas de fase:** un repuesto con
+   historial no se puede borrar. Borrá el repuesto. **Cotizar repuestos** → una línea importada (costo 100, con un tipo de pieza) →
+   Guardar (volvés al proyecto) → abrí la cotización → elegí la bodega de origen → **no la aceptes** → borrá el borrador. Por último
+   **Cerrar proyecto** (no hay botón de borrar un proyecto: queda archivado y la hoja lo oculta por defecto).
+5. **Un asesor.** Entrá como asesor (o simulá la perspectiva): no ve **Repuestos** en la barra y `/repuestos` da 404. Abrí un
+   vehículo suyo con **Eliminar**: si no tiene nada en curso, el modal ofrece **Mandar a la papelera** (cancelalo); un vehículo con
+   repuestos en curso muestra un **bloqueo** que nombra los repuestos y **no** ofrece confirmar.
+6. **`/actividad` abre.** Las filas nuevas (cambios de fase de repuestos, cotizaciones aceptadas…) tienen su etiqueta.
+7. **El sitio público y el login** (no son de esta tanda, pero comparten la base y esta tanda cierra permisos de `anon`):
+   `/auth/login` carga y muestra el acceso (y la opción de registrarse sólo si el registro está abierto: lo decide
+   `get_registration_open`, y si esa función quedara cerrada a `anon` por error el registro aparecería **siempre cerrado, sin ningún
+   mensaje de error**), y el sitio público (`elimportador-web`) muestra su catálogo. **No** envíes el formulario de contacto real.
+
+---
+
+## 7. Si algo sale mal
+
+La regla general: **la aplicación se puede revertir siempre y sin riesgo; las migraciones, no todas, y revertirlas pierde lo que la
+aplicación nueva ya haya cargado.** Ante la duda, volvé primero la aplicación y dejá el esquema como está: el código viejo lo tolera (3.3).
+
+### 7.1 Si `supabase db push` falla
+
+1. **No sigas empujando ni desplegues la aplicación.** El error dice qué migración fue (`supabase migration list` muestra cuál fue la última
+   aplicada). Las anteriores quedan aplicadas y la aplicación vieja sigue andando con ellas (3.3).
+2. **Casi todas son un solo bloque** (una transacción): la que falló se deshizo entera y se puede corregir y volver a empujar.
+3. **`20261001150000` y `20261001160000` son la excepción** (varios `BEGIN … COMMIT`, 3.4): si falló un bloque tardío, los anteriores **están
+   confirmados y la migración no está registrada**. Volver a correr `db push` falla con «column … already exists». No la edites ni la
+   re-ejecutes entera: mirá en el SQL editor qué quedó (por ejemplo `select column_name from information_schema.columns where table_schema = 'public' and table_name = 'vehicle_state_requirements'`) y aplicá a mano **sólo los
+   bloques que faltan**, desde el editor SQL, en orden; después registrá la migración (`supabase migration repair --status applied <versión>`) y
+   seguí con `db push`. Si no estás seguro, parar y pedir ayuda: no hay apuro, la aplicación vieja anda con lo aplicado.
+4. **Nunca se edita una migración ya aplicada**: si hay que corregir algo, se escribe otra migración posterior.
+5. Si falló una que deshabilita el guardián de roles (`20261001130000`, `20261002130000`…), comprobá que quedó habilitado (la consulta de 4.3 da `O`).
+
+### 7.2 Si la aplicación nueva falla en producción
+
+Volvé al deployment anterior desde Vercel (el de `015e6cab`: Deployments › ese deployment › promoverlo a Production / Instant Rollback). Es seguro con
+**todas** las migraciones aplicadas: el código viejo las tolera (3.3). Lo que se ve distinto con el código viejo sobre el esquema nuevo:
+la matriz de roles con nombres crudos de módulo, y —si ya se cargaron cosas con la app nueva— una **píldora vacía** en `/actividad` para las acciones nuevas y
+un mensaje de error legible al borrar una empresa que es proveedor de una compra. El desfase de `vehicle_transport` (3.3, fila 3) no se arregla volviendo atrás.
+
+### 7.3 Qué migraciones se pueden revertir y cuáles no
+
+| Tipo                                                                                                                                                                   | Migraciones                                                                                                                                                                                                                                                                                    | ¿Se revierte?                                                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`ALTER TYPE log_action ADD VALUE`** (10 valores)                                                                                                                     | `20261002100000`, `20261002120000`, `20261002180000`, `20261002200000`, `20261002250000`, `20261002310000`, `20261002340000`                                                                                                                                                                   | **No.** Un valor de enum no se quita sin recrear el tipo. Dejarlos es inocuo (si no se usan, no hacen nada)                                                                                                                                                                                                    |
+| **Sólo crean** tablas, funciones o claves **nuevas** (las de repuestos, más `20261001140000`; varias redefinen además una función o una política: ver las otras filas) | `20261001140000`, `20261002130000`, `20261002140000`, `20261002190000`, `20261002210000`, `20261002230000`, `20261002240000`, `20261002260000`, `20261002280000`, `20261002290000`, `20261002300000`, `20261002320000`, `20261002330000`, `20261002350000`, `20261002360000`, `20261002370000` | **Sí, con `DROP`** (y `DELETE` de las claves), en **orden inverso** al de aplicación. **Se pierde todo lo que la app nueva haya cargado** en esas tablas (proyectos, repuestos, compras y pagos, cotizaciones, configuración del cotizador…). Las compras y los pagos son datos financieros: exportarlos antes |
+| **Redefinen funciones** que existían                                                                                                                                   | las 17 de la tabla de abajo                                                                                                                                                                                                                                                                    | **Sí:** se vuelve a aplicar el cuerpo anterior (de `origin/main`)                                                                                                                                                                                                                                              |
+| **Cambian columnas o constraints** de tablas existentes                                                                                                                | `20261001120000` (`purpose_key`), `20261001150000`/`20261001160000` (`vehicle_state_requirements`), `20261002270000` (`vehicle_states.counts_as_parts_arrival`)                                                                                                                                | **Parcial.** Se puede `DROP` de columnas y constraints, pero pierde lo cargado desde la UI nueva (propósitos marcados, requisitos de dato, la fase de llegada). **`SET NOT NULL` de `document_type_id` falla si hay requisitos de dato**: borrarlos antes                                                      |
+| **Backfill**                                                                                                                                                           | `20261001130000` (`vehicle_transport`)                                                                                                                                                                                                                                                         | `DROP TABLE` y borrar la clave `logistics.transport.write`; pierde lo que la tarjeta «Transporte» haya guardado (no está en `shipments`). Volver a llenar desde `shipments` recupera sólo el estado previo                                                                                                     |
+| **Políticas de `storage.objects`**                                                                                                                                     | `20261002290000`                                                                                                                                                                                                                                                                               | Las 3 de logística vuelven con `ALTER POLICY` a su expresión anterior (`origin/main:supabase/migrations/20260907123007_remote_schema.sql:18589-18622`) y las 3 de `parts/` se borran. `DROP TABLE part_item_documents` deja los objetos `parts/…` **huérfanos** en el bucket                                   |
+| **Cierre de `anon`**                                                                                                                                                   | `20261002160000`, `20261002170000`                                                                                                                                                                                                                                                             | Técnicamente sí (`GRANT`), **no hay motivo**: reabriría 63 funciones. Si un llamador `anon` legítimo se rompiera, se le da `EXECUTE` a **esa** función, no a todas                                                                                                                                             |
+| **Triggers nuevos sobre tablas existentes**                                                                                                                            | `20261002320000` (`contact_companies`), `20261003100000` (`part_quotes`)                                                                                                                                                                                                                       | Sí (`DROP TRIGGER` + `DROP FUNCTION`); pierden la protección (un proveedor de compras vuelve a borrarse en silencio / se acepta una bodega privada)                                                                                                                                                            |
+
+**Órdenes que importan al revertir** (si se invierten, falla una función o un tramo del código viejo):
+
+- `20261002270000` (llegada del vehículo): restaurar el cuerpo de `update_vehicle_state` de `20261002220000` **antes** de `DROP COLUMN counts_as_parts_arrival`; si no,
+  «editar fase» falla con 42703 también para el código viejo. Y borrar antes los requisitos que pidan `project.vehicle_arrived`.
+- `20261002290000` (documentos): restaurar `storage_object_refcount` (cuerpo de `20260918160000`) **antes** de `DROP TABLE part_item_documents`; si no, la rama `vehicle-files`
+  del refcount da 42P01 y el barrido de la papelera reintenta sin borrar.
+- `20261002110000` (roles por fase): restaurar `change_vehicle_state` y `rbac_delete_role` **antes** de borrar las dos tablas puente.
+- `20261002140000` (flujo de repuestos): restaurar el guardián de roles, **luego** borrar las concesiones de `flows.parts.write`, **luego** la fila de `permissions`
+  (con el guardián nuevo, borrar la última concesión de esa clave da 23514).
+- `20261002140000` ↔ `20261002130000`: `part_state_requirements` apunta a `part_document_types`: revertir 140000 antes que 130000.
+
+**Funciones que las migraciones nuevas reemplazan** (existían en `origin/main`). Revertir una es volver a aplicar su cuerpo anterior, que
+está en la migración de `origin/main` de la columna derecha (`git show origin/main:supabase/migrations/<archivo>`); `CREATE OR REPLACE`
+conserva las ACL, pero **repetí el `REVOKE … FROM anon`** si la función no es de las 36 que cerró `20261002170000`:
+
+| Función                                                                             | Cuerpo anterior en                                                      |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `add_state_requirement` (firma distinta: `DROP` de la nueva + `CREATE` de la vieja) | `20260907150000_config_state_requirement_rpcs.sql`                      |
+| `change_vehicle_state`                                                              | `20260907123007_remote_schema.sql`                                      |
+| `logistics_chain_summary`, `logistics_document_coverage`                            | `20260907170000_chain_summary.sql`                                      |
+| `logistics_inbox_facts`                                                             | `20260908120000_inbox_customs_paid.sql`                                 |
+| `quotes_reject_trashed_anchor`                                                      | `20260918140000_papelera_escritores.sql`                                |
+| `rbac_delete_role`                                                                  | `20260907123007_remote_schema.sql`                                      |
+| `rbac_guard_permission_admin_exists`                                                | `20260912120000_fix_state_config_guard_order.sql`                       |
+| `rbac_set_role_permissions`                                                         | `20260912110000_admin_vehicle_state_config_write.sql`                   |
+| `remove_state_requirement`, `set_state_requirement_blocking`                        | `20260907150000_config_state_requirement_rpcs.sql`                      |
+| `reorder_vehicle_states`                                                            | `20260915140000_reorder_vehicle_states.sql`                             |
+| `update_vehicle_state`                                                              | `20260922110000_customize_vehicle_states_and_delete_document_types.sql` |
+| `storage_object_refcount`                                                           | `20260918160000_papelera_purga.sql`                                     |
+| `_trash_preview`, `trash_preview`, `trash_vehicles`                                 | `20260918140000_papelera_escritores.sql`                                |
