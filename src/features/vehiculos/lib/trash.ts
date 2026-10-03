@@ -24,6 +24,8 @@ export interface TrashWarning {
   message: string
   count?: number
   distinct_leads?: number
+  /** `repuestos_en_curso`: hasta tres repuestos con su fase, y «y N más». */
+  summary?: string
 }
 
 export interface TrashPreviewQuote {
@@ -55,12 +57,30 @@ export interface TrashPreview {
   fingerprint: string
 }
 
+/**
+ * Un vehículo que un lote dejó afuera, y por qué. Hoy sólo se informa el caso de
+ * los repuestos en curso (docs/papelera-vehiculos.md §7); el resto de las
+ * exclusiones de un lote siguen en silencio (§9).
+ */
+export interface TrashExcludedRoot {
+  origin: TrashOrigin
+  id: string
+  code: 'repuestos_en_curso'
+  label: string | null
+  message: string
+}
+
 export interface TrashVehiclesResult {
   batch_id: string
   kind: 'single' | 'bulk'
   purge_after: string
   roots: TrashPreviewRoot[]
   quote_ids: string[]
+  /**
+   * Vacío fuera de un lote. Ausente contra una base que todavía no tiene la
+   * migración 20261002380000 (B11): quien lo lea tolera ambas.
+   */
+  excluded?: TrashExcludedRoot[]
 }
 
 export interface TrashRestoreConflict {

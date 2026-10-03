@@ -21,6 +21,7 @@ import type { PartCostProbeSnapshot } from './part-cost-probe'
 import type { PartStockProbeSnapshot } from './part-stock-probe'
 import type { PartItemDocumentsProbeSnapshot } from './part-item-documents-probe'
 import type { PartStorageProbeSnapshot } from './part-storage-probe'
+import type { TrashPartsProbeSnapshot } from './trash-parts-probe'
 
 /**
  * El lector de `sql-parity` — la fuente única de los tests que fijan un
@@ -244,6 +245,8 @@ export interface SchemaSnapshot {
   /** B9: la configuración del cotizador de repuestos — tramos, cajas, factor, quién escribe. */
   partQuoteConfigProbe: PartQuoteConfigProbeSnapshot
   partQuotesProbe: PartQuotesProbeSnapshot
+  /** B11: el aviso «repuestos en curso» en la papelera — la vista previa, el asesor, el lote y lo que no cambió. */
+  trashPartsProbe: TrashPartsProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
   storageColumns: string[]
   /** Por bucket de `MANIFEST_STORAGE_BUCKETS`, sus formatos/tope admitidos. */
@@ -495,6 +498,11 @@ export function partStockProbe(): PartStockProbeSnapshot {
 /** B6: las políticas de storage del bucket vehicle-files por prefijo, por comportamiento. */
 export function partQuoteConfigProbe(): PartQuoteConfigProbeSnapshot {
   return loadSnapshot().partQuoteConfigProbe
+}
+
+/** B11: los repuestos en curso en la papelera (vista previa, asesor, lote, candidatos), por comportamiento. */
+export function trashPartsProbe(): TrashPartsProbeSnapshot {
+  return loadSnapshot().trashPartsProbe
 }
 
 export function partQuotesProbe(): PartQuotesProbeSnapshot {

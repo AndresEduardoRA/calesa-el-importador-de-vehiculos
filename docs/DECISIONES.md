@@ -8989,3 +8989,81 @@ Paso B12 de `docs/repuestos-y-flujos.md` §12, **sin migración**. Detalle en el
   la grilla en teléfono y cortaba las tarjetas laterales. Queda **sin tocar** el desborde de página a 390 px de esa ficha
   (la tira de pestañas «Resumen / Cotizaciones / Seguimientos», previa a B12): el e2e de teléfono afirma que la
   tarjeta cabe, y el scroll de página sólo en logística.
+
+## 2026-10-03 — B11 de repuestos-y-flujos: el aviso «repuestos en curso» en la papelera (`_trash_preview`, `trash_vehicles` y un golden de lo que no cambió)
+
+Paso B11 de `docs/repuestos-y-flujos.md` §12, con las respuestas del dueño a #8 y #3 de su §14 (B13, el importador del
+Excel, **se descartó**: los proyectos se cargan a mano). La regla completa está en `docs/papelera-vehiculos.md` §7,
+«Repuestos en curso». Migración `20261002380000`, sin tablas, claves ni datos.
+
+- **Dos funciones en producción, reemplazadas desde su cuerpo vigente.** `_trash_preview` y `trash_vehicles` se reescriben con
+  `CREATE OR REPLACE` partiendo del cuerpo de `20260918140000`, que antes de escribir nada se comprobó **byte a byte** contra
+  `pg_get_functiondef` de la base local (nadie lo había redefinido). El diff contra el cuerpo anterior es **sólo aditivo** (una
+  línea cambia: el `return` de `trash_vehicles`), y la migración repite el `REVOKE … FROM anon` con firma completa.
+- **«En curso» es derivado, sin bandera.** Un proyecto del vehículo con un ítem en una fase no final (`part_states.is_final`) y
+  fuera de stock (`surplus_at` nulo). **No mira `closed_at`**: la definición del dueño no lo pide, y cerrar archiva sin exigir
+  terminar. Un proyecto cerrado con un ítem en una fase no final sigue contando; la sonda lo fija para que un cambio de criterio
+  sea una decisión y no un accidente.
+- **Por rol, no por clave.** Es lo que ya hace toda la papelera (§10: mandar, confirmar, lotes, restaurar y extender salen de
+  `get_my_role()`, justificado con «sembrar claves sólo para esto dejaría dos escrituras vecinas bajo dos mecanismos»). Una clave
+  para esta única regla rompería esa uniformidad, y un rol aditivo con `parts.project.read` no debería cambiar quién borra un
+  vehículo. Migra con las demás si la papelera pasa a claves (Fase 4 del RBAC).
+- **El asesor ya estaba bloqueado por cualquier advertencia; B11 le cambia el texto, no la regla.** El mensaje nombra hasta tres
+  repuestos con su fase y «y N más». Los demás motivos del asesor conservan su mensaje exacto (pagos, final, reserva, cliente,
+  logística, cotizaciones ajenas). Owner y admin pueden, confirmando.
+- **El lote lo excluye para todos los roles que pueden hacer lotes** —owner y admin; el asesor no puede (`Un asesor no puede
+hacer borrado por lotes`)—, porque un lote no tiene confirmación por vehículo, que es lo que una advertencia pide. **Se informa**:
+  `trash_vehicles` devuelve `excluded` = `[{origin, id, code, label, message}]` ordenado por nombre, y si el lote se queda sin
+  raíces el error nombra a los excluidos. **Sólo los repuestos se informan**; las demás exclusiones (bloqueos, el resto de las
+  advertencias) siguen en silencio como en §9 — ampliarlo es tocar el mismo `continue`. `trash_vehicles` devuelve ahora **siempre**
+  la clave `excluded` (vacía fuera de un lote): es la única diferencia de forma. `trash_bulk_candidates` **no se tocó**: ya filtra
+  con `_trash_preview`, así que no propone un vehículo con repuestos en curso; la exclusión de `trash_vehicles` cubre la carrera
+  (alguien carga un repuesto entre que se armó la lista y se confirmó), y el e2e la reproduce.
+- **Los nombres salen por encima de `parts.project.read`.** Las dos funciones son `SECURITY DEFINER` y el asesor no tiene esa clave
+  por defecto: su mensaje trae la descripción y la fase de los repuestos de un vehículo que él mismo cargó, y nada más (ni cliente,
+  ni precio, ni costo). Es lo que pidió el dueño («el mensaje nombra los repuestos»); queda dicho para que no se descubra después.
+  `verify:leaks` no lo marca: no hay una fuga de columnas, sino un mensaje acotado a lo que el asesor ya conoce de su vehículo.
+
+### Por qué hay un golden de lo que NO cambió
+
+Hasta B11 **ninguna prueba miraba las advertencias de `_trash_preview`** (pagos, reserva, embarque, DUI, venta, final activa,
+comprobante, vínculos) ni los mensajes de `trash_vehicles`: la red de la papelera medía las vistas de `web`, los hijos, la purga y los
+candidatos, no el cálculo que ahora se reescribió. Con dos funciones en producción reemplazadas enteras, «los tests siguen en verde»
+no decía nada. Entonces:
+
+1. se escribió la sonda (`test/sql-parity/trash-parts-probe.ts`) cubriendo **cada advertencia vieja** con su texto exacto, el
+   mensaje del asesor para los otros motivos, el del admin sin confirmar, la huella, el lote que excluye en silencio y el «ningún
+   vehículo cumplía»;
+2. se **corrió contra los cuerpos viejos, antes de aplicar la migración**, y esa salida es `test/sql-parity/trash-parts.pre-b11.json`
+   (un golden, como `state-transition-matrix.pre-a7.json`: no se regenera);
+3. con la migración aplicada, `trash-parts.sql-parity.test.ts` exige que la vista previa de cada vehículo, **sin la advertencia
+   nueva**, sea la de antes, y que todo lo demás sea igual salvo la clave `hasExcludedKey`.
+
+`trash-policies`, `trash-readers`, los de purga y las otras sondas de la papelera **no se modificaron**, y el snapshot que regeneran
+con la migración puesta es **byte a byte** el anterior en todo menos `trashPartsProbe` (nueva), `migrationFiles` y `migrationsDigest`.
+**La prueba muerde:** con los cuerpos viejos puestos de nuevo, el e2e falla en exactamente sus tres tests de lo nuevo (el aviso del
+owner, el mensaje del asesor y el lote) y pasa en los dos de «sin aviso».
+
+### Cosas que quedan, dichas
+
+- **El modal de confirmación sigue invitando al asesor a confirmar** una advertencia que la base le va a rechazar (hoy vale para
+  cualquier advertencia, no sólo repuestos): ve el aviso, tilda, confirma y recibe el error con los repuestos nombrados. La UI no
+  conoce el rol; cambiarlo es otro paso.
+- **«¿Por qué no me propone éste?»** (§9): un vehículo excluido de la lista de candidatos por repuestos en curso no se explica en la
+  pantalla de lotes; sólo el texto de los márgenes menciona «repuestos en curso». Informarlo es tocar `trash_bulk_candidates`.
+- **`docs/PLAN.md`** sigue diciendo «A1–A2 hechos, A3–A8/B1–B13 pendientes» (viejo desde mucho antes de B11); no es de este paso.
+
+### Verificación (B11)
+
+Con la CLI instalada (2.109.1), en el árbol principal, en este orden y sobre **una** base recién reseteada (`supabase db reset`, antes de
+cualquier e2e): `bash scripts/rbac-smoke.sh` → `3658 líneas de CSV · asserts en FAIL=0 · ROLE_GATE MISMATCH=0` (la única línea del stdout
+con «FAIL» o «MISMATCH» es ese resumen), baseline sin cambios en `git` (la migración no toca políticas ni catálogo) y `--check`
+enseguida: `baseline.csv` y `baseline-policies.sql` idénticos, cero residuo (126 tablas con RLS). `pnpm verify:leaks` →
+**`208 OK · 0 FAIL`**. `pnpm gen:types` sin cambios; `pnpm gen:sql-snapshot` regenerado dos veces con el mismo resultado (la segunda,
+byte a byte). `pnpm test` **3360 pasan, 1 salteado** (3327 antes; los 33 nuevos son `trash-parts.sql-parity.test.ts`), con
+`anon-grants`, `trash-policies`, `trash-readers` y los tests de purga **sin modificar**; `typecheck`, `lint` (0 warnings), `prettier
+--check` y `build` en verde. Ningún sql-parity se puso rojo, así que no hizo falta ninguna bisección. **La suite e2e completa, dos
+veces seguidas: 118 de 118 y 118 de 118** (9,8 min cada una, 0 reintentos; 5 tests nuevos en `e2e/repuestos-papelera.spec.ts`: el
+asesor bloqueado con el mensaje que nombra los repuestos, el owner con el aviso y confirmándolo —el proyecto sigue vinculado, con
+sus 4 ítems—, el owner sin aviso con todo entregado, el asesor que sí puede con todo entregado, y un lote en el que un vehículo gana un
+repuesto entre que se armó la lista y se confirmó: el lote manda al otro y el toast dice cuál quedó afuera y por qué).

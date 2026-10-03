@@ -93,6 +93,7 @@ import {
 } from './part-item-documents-probe'
 import { parsePartCostProbe, partCostProbeSql } from './part-cost-probe'
 import { parsePartStockProbe, partStockProbeSql } from './part-stock-probe'
+import { parseTrashPartsProbe, trashPartsProbeSql } from './trash-parts-probe'
 import {
   parsePartStorageProbe,
   partStorageProbeSql,
@@ -615,6 +616,10 @@ export function buildSnapshot(): SchemaSnapshot {
     // configuración y que no se mueve, aceptar sin duplicar, lo que no se escribe
     // directo y quién lee.
     partQuotesProbe: parsePartQuotesProbe(psql(partQuotesProbeSql())),
+    // B11 (docs/repuestos-y-flujos.md §7, docs/papelera-vehiculos.md §7): el aviso
+    // «repuestos en curso» — cuándo hay, qué nombra, a quién bloquea, qué dice el lote
+    // — y todo lo que _trash_preview y trash_vehicles hacían antes y no tiene que cambiar.
+    trashPartsProbe: parseTrashPartsProbe(psql(trashPartsProbeSql())),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

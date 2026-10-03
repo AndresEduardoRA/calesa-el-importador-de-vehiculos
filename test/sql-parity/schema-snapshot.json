@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:df26fc815cc726acc761a71f96d5d4562ecf893f0b7e8b624e478d45811a544e",
+  "migrationsDigest": "sha256:3a4e123875b684cab07f73ea9082c6d424c9c227c4753b7f5748016ced3bc597",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -108,7 +108,8 @@
     "20261002340000_part_quote_log_actions.sql",
     "20261002350000_part_quote_config_rounding_sizes.sql",
     "20261002360000_part_quotes.sql",
-    "20261002370000_part_quote_accept_order.sql"
+    "20261002370000_part_quote_accept_order.sql",
+    "20261002380000_papelera_repuestos_en_curso.sql"
   ],
   "functions": {
     "_part_item_field_is_set": {
@@ -10917,6 +10918,695 @@
       "hint": "",
       "message": "No tenés permiso para cotizar repuestos.",
       "sqlstate": "42501"
+    }
+  },
+  "trashPartsProbe": {
+    "parts": {
+      "bulk": {
+        "mixed": {
+          "kind": "bulk",
+          "roots": ["clean", "final_only", "stock_only"],
+          "message": null,
+          "excluded": [
+            {
+              "code": "repuestos_en_curso",
+              "label": "Sonda B11 one",
+              "message": "Excluido del lote: tiene 1 repuesto(s) en curso: Tapa de baúl (Sonda B11 En tránsito). Un lote no confirma advertencias: mandalo a la papelera por separado, desde su ficha."
+            },
+            {
+              "code": "repuestos_en_curso",
+              "label": "Sonda B11 two",
+              "message": "Excluido del lote: tiene 2 repuesto(s) en curso: Luneta (Sonda B11 Pedido) y Guardabarros (Sonda B11 En tránsito). Un lote no confirma advertencias: mandalo a la papelera por separado, desde su ficha."
+            }
+          ],
+          "sqlstate": null,
+          "hasExcludedKey": true
+        },
+        "allExcluded": {
+          "kind": null,
+          "roots": [],
+          "message": "Ningún vehículo cumplía las condiciones para ir a la papelera. Sonda B11 one — Excluido del lote: tiene 1 repuesto(s) en curso: Tapa de baúl (Sonda B11 En tránsito). Un lote no confirma advertencias: mandalo a la papelera por separado, desde su ficha. Sonda B11 two — Excluido del lote: tiene 2 repuesto(s) en curso: Luneta (Sonda B11 Pedido) y Guardabarros (Sonda B11 En tránsito). Un lote no confirma advertencias: mandalo a la papelera por separado, desde su ficha.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "singleHasKey": {
+          "kind": "single",
+          "roots": ["clean"],
+          "message": null,
+          "excluded": [],
+          "sqlstate": null,
+          "hasExcludedKey": true
+        },
+        "confirmFlagIgnored": {
+          "kind": "bulk",
+          "roots": ["clean"],
+          "message": null,
+          "excluded": [
+            {
+              "code": "repuestos_en_curso",
+              "label": "Sonda B11 one",
+              "message": "Excluido del lote: tiene 1 repuesto(s) en curso: Tapa de baúl (Sonda B11 En tránsito). Un lote no confirma advertencias: mandalo a la papelera por separado, desde su ficha."
+            }
+          ],
+          "sqlstate": null,
+          "hasExcludedKey": true
+        },
+        "oneExcludedByParts": {
+          "kind": null,
+          "roots": [],
+          "message": "Ningún vehículo cumplía las condiciones para ir a la papelera. Sonda B11 closed — Excluido del lote: tiene 1 repuesto(s) en curso: Faro de un proyecto cerrado (Sonda B11 Pedido). Un lote no confirma advertencias: mandalo a la papelera por separado, desde su ficha.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        }
+      },
+      "flip": [
+        {
+          "step": "dos en curso",
+          "count": 2,
+          "summary": "Espejo A (Sonda B11 En tránsito) y Espejo B (Sonda B11 En tránsito)"
+        },
+        {
+          "step": "A a la fase final",
+          "count": 1,
+          "summary": "Espejo B (Sonda B11 En tránsito)"
+        },
+        {
+          "step": "B a stock",
+          "count": null,
+          "summary": null
+        },
+        {
+          "step": "B sale del stock",
+          "count": 1,
+          "summary": "Espejo B (Sonda B11 En tránsito)"
+        },
+        {
+          "step": "A vuelve a una fase no final",
+          "count": 2,
+          "summary": "Espejo A (Sonda B11 En tránsito) y Espejo B (Sonda B11 En tránsito)"
+        }
+      ],
+      "admin": {
+        "confirmed": {
+          "kind": "single",
+          "roots": ["five"],
+          "message": null,
+          "excluded": [],
+          "sqlstate": null,
+          "hasExcludedKey": true
+        },
+        "projectKept": {
+          "itemsKept": 7,
+          "vehicleStillLinked": true
+        },
+        "unconfirmed": {
+          "kind": null,
+          "roots": [],
+          "message": "Este vehículo tiene actividad real que se va a esconder por 30 días (Este vehículo tiene 5 repuesto(s) en curso: Parachoque delantero (Sonda B11 En tránsito), Faro izquierdo (Sonda B11 En tránsito), Capó (Sonda B11 Pedido) y 2 más. Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.). Confirmá para mandarlo a la papelera igual.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        }
+      },
+      "advisor": {
+        "one": {
+          "kind": null,
+          "roots": [],
+          "message": "Este vehículo tiene 1 repuesto(s) en curso: Tapa de baúl (Sonda B11 En tránsito). Un asesor no puede mandarlo a la papelera: pedile a un administrador o al dueño que lo haga.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "two": {
+          "kind": null,
+          "roots": [],
+          "message": "Este vehículo tiene 2 repuesto(s) en curso: Luneta (Sonda B11 Pedido) y Guardabarros (Sonda B11 En tránsito). Un asesor no puede mandarlo a la papelera: pedile a un administrador o al dueño que lo haga.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "both": {
+          "kind": null,
+          "roots": [],
+          "message": "Este vehículo tiene 1 repuesto(s) en curso: Una descripción larguísima que supera los sesenta caracteres… (Sonda B11 En tránsito). Un asesor no puede mandarlo a la papelera: pedile a un administrador o al dueño que lo haga.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "five": {
+          "kind": null,
+          "roots": [],
+          "message": "Este vehículo tiene 5 repuesto(s) en curso: Parachoque delantero (Sonda B11 En tránsito), Faro izquierdo (Sonda B11 En tránsito), Capó (Sonda B11 Pedido) y 2 más. Un asesor no puede mandarlo a la papelera: pedile a un administrador o al dueño que lo haga.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "flip": {
+          "kind": null,
+          "roots": [],
+          "message": "Este vehículo tiene 1 repuesto(s) en curso: Espejo B (Sonda B11 En tránsito). Un asesor no puede mandarlo a la papelera: pedile a un administrador o al dueño que lo haga.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "closed": {
+          "kind": null,
+          "roots": [],
+          "message": "Este vehículo tiene 1 repuesto(s) en curso: Faro de un proyecto cerrado (Sonda B11 Pedido). Un asesor no puede mandarlo a la papelera: pedile a un administrador o al dueño que lo haga.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "final_only": {
+          "kind": "single",
+          "roots": ["final_only"],
+          "message": null,
+          "excluded": [],
+          "sqlstate": null,
+          "hasExcludedKey": true
+        },
+        "stock_only": {
+          "kind": "single",
+          "roots": ["stock_only"],
+          "message": null,
+          "excluded": [],
+          "sqlstate": null,
+          "hasExcludedKey": true
+        },
+        "five_confirmed": {
+          "kind": null,
+          "roots": [],
+          "message": "Este vehículo tiene 5 repuesto(s) en curso: Parachoque delantero (Sonda B11 En tránsito), Faro izquierdo (Sonda B11 En tránsito), Capó (Sonda B11 Pedido) y 2 más. Un asesor no puede mandarlo a la papelera: pedile a un administrador o al dueño que lo haga.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        }
+      },
+      "warning": {
+        "one": {
+          "count": 1,
+          "message": "Este vehículo tiene 1 repuesto(s) en curso: Tapa de baúl (Sonda B11 En tránsito). Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+          "summary": "Tapa de baúl (Sonda B11 En tránsito)"
+        },
+        "two": {
+          "count": 2,
+          "message": "Este vehículo tiene 2 repuesto(s) en curso: Luneta (Sonda B11 Pedido) y Guardabarros (Sonda B11 En tránsito). Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+          "summary": "Luneta (Sonda B11 Pedido) y Guardabarros (Sonda B11 En tránsito)"
+        },
+        "both": {
+          "count": 1,
+          "message": "Este vehículo tiene 1 repuesto(s) en curso: Una descripción larguísima que supera los sesenta caracteres… (Sonda B11 En tránsito). Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+          "summary": "Una descripción larguísima que supera los sesenta caracteres… (Sonda B11 En tránsito)"
+        },
+        "five": {
+          "count": 5,
+          "message": "Este vehículo tiene 5 repuesto(s) en curso: Parachoque delantero (Sonda B11 En tránsito), Faro izquierdo (Sonda B11 En tránsito), Capó (Sonda B11 Pedido) y 2 más. Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+          "summary": "Parachoque delantero (Sonda B11 En tránsito), Faro izquierdo (Sonda B11 En tránsito), Capó (Sonda B11 Pedido) y 2 más"
+        },
+        "clean": null,
+        "closed": {
+          "count": 1,
+          "message": "Este vehículo tiene 1 repuesto(s) en curso: Faro de un proyecto cerrado (Sonda B11 Pedido). Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+          "summary": "Faro de un proyecto cerrado (Sonda B11 Pedido)"
+        },
+        "pay_only": null,
+        "final_only": null,
+        "stock_only": null
+      },
+      "candidates": ["cand_final", "cand_free"],
+      "afterMixedBulk": {
+        "one": true,
+        "two": true,
+        "clean": false,
+        "final_only": false,
+        "stock_only": false
+      }
+    },
+    "preview": {
+      "one": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": [
+          {
+            "code": "repuestos_en_curso",
+            "count": 1,
+            "message": "Este vehículo tiene 1 repuesto(s) en curso: Tapa de baúl (Sonda B11 En tránsito). Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+            "summary": "Tapa de baúl (Sonda B11 En tránsito)"
+          }
+        ]
+      },
+      "two": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": [
+          {
+            "code": "repuestos_en_curso",
+            "count": 2,
+            "message": "Este vehículo tiene 2 repuesto(s) en curso: Luneta (Sonda B11 Pedido) y Guardabarros (Sonda B11 En tránsito). Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+            "summary": "Luneta (Sonda B11 Pedido) y Guardabarros (Sonda B11 En tránsito)"
+          }
+        ]
+      },
+      "both": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": [
+          {
+            "code": "pagos_vivos",
+            "count": 1,
+            "message": "Este vehículo tiene 1 pago(s) registrado(s). Salen de /finanzas durante 30 días."
+          },
+          {
+            "code": "repuestos_en_curso",
+            "count": 1,
+            "message": "Este vehículo tiene 1 repuesto(s) en curso: Una descripción larguísima que supera los sesenta caracteres… (Sonda B11 En tránsito). Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+            "summary": "Una descripción larguísima que supera los sesenta caracteres… (Sonda B11 En tránsito)"
+          }
+        ]
+      },
+      "five": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": [
+          {
+            "code": "repuestos_en_curso",
+            "count": 5,
+            "message": "Este vehículo tiene 5 repuesto(s) en curso: Parachoque delantero (Sonda B11 En tránsito), Faro izquierdo (Sonda B11 En tránsito), Capó (Sonda B11 Pedido) y 2 más. Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+            "summary": "Parachoque delantero (Sonda B11 En tránsito), Faro izquierdo (Sonda B11 En tránsito), Capó (Sonda B11 Pedido) y 2 más"
+          }
+        ]
+      },
+      "flip": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": [
+          {
+            "code": "repuestos_en_curso",
+            "count": 2,
+            "message": "Este vehículo tiene 2 repuesto(s) en curso: Espejo A (Sonda B11 En tránsito) y Espejo B (Sonda B11 En tránsito). Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+            "summary": "Espejo A (Sonda B11 En tránsito) y Espejo B (Sonda B11 En tránsito)"
+          }
+        ]
+      },
+      "clean": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": []
+      },
+      "w_dui": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": [
+          {
+            "code": "dui_activa",
+            "message": "Este vehículo está amparado por una DUI activa."
+          }
+        ]
+      },
+      "w_pay": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": [
+          {
+            "code": "pagos_vivos",
+            "count": 2,
+            "message": "Este vehículo tiene 2 pago(s) registrado(s). Salen de /finanzas durante 30 días."
+          }
+        ]
+      },
+      "w_res": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": [
+          {
+            "code": "reserva_confirmada",
+            "message": "Este vehículo tiene una reserva confirmada."
+          }
+        ]
+      },
+      "closed": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": [
+          {
+            "code": "repuestos_en_curso",
+            "count": 1,
+            "message": "Este vehículo tiene 1 repuesto(s) en curso: Faro de un proyecto cerrado (Sonda B11 Pedido). Su proyecto de repuestos no se esconde: mientras el vehículo esté en la papelera se ve como «Vehículo no disponible», y si se purga queda como vehículo externo.",
+            "summary": "Faro de un proyecto cerrado (Sonda B11 Pedido)"
+          }
+        ]
+      },
+      "w_link": {
+        "links": ["vehicle_leads"],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": []
+      },
+      "w_sale": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": [
+          {
+            "code": "venta_registrada",
+            "message": "Este vehículo tiene una venta registrada (tabla de ventas). La cobranza pendiente puede subir mientras esté en la papelera."
+          }
+        ]
+      },
+      "w_ship": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": [
+          {
+            "code": "embarque_activo",
+            "message": "Este vehículo está en un embarque activo."
+          }
+        ]
+      },
+      "foreign": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": []
+      },
+      "w_final": {
+        "links": [],
+        "exists": true,
+        "quotes": [
+          {
+            "kind": "final",
+            "status": "active",
+            "has_invoice": false
+          }
+        ],
+        "allowed": true,
+        "blockers": [],
+        "warnings": [
+          {
+            "code": "final_activa",
+            "count": 1,
+            "message": "Este vehículo tiene 1 venta(s) registrada(s) (cotización final) para 0 cliente(s) distinto(s). Durante 30 días sale de Finanzas y de la ficha del cliente; después se borra definitivamente.",
+            "distinct_leads": 0
+          }
+        ]
+      },
+      "pay_only": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": [
+          {
+            "code": "pagos_vivos",
+            "count": 1,
+            "message": "Este vehículo tiene 1 pago(s) registrado(s). Salen de /finanzas durante 30 días."
+          }
+        ]
+      },
+      "w_invoice": {
+        "links": [],
+        "exists": true,
+        "quotes": [
+          {
+            "kind": "final",
+            "status": "active",
+            "has_invoice": true
+          }
+        ],
+        "allowed": false,
+        "blockers": [
+          {
+            "code": "comprobante_emitido",
+            "message": "Una cotización de este vehículo ya tiene un comprobante emitido. No se puede mandar a la papelera."
+          }
+        ],
+        "warnings": [
+          {
+            "code": "final_activa",
+            "count": 1,
+            "message": "Este vehículo tiene 1 venta(s) registrada(s) (cotización final) para 0 cliente(s) distinto(s). Durante 30 días sale de Finanzas y de la ficha del cliente; después se borra definitivamente.",
+            "distinct_leads": 0
+          }
+        ]
+      },
+      "final_only": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": []
+      },
+      "stock_only": {
+        "links": [],
+        "exists": true,
+        "quotes": [],
+        "allowed": true,
+        "blockers": [],
+        "warnings": []
+      }
+    },
+    "structure": {
+      "trashVolatility": "v",
+      "trashAnonExecute": false,
+      "previewVolatility": "s",
+      "previewAnonExecute": false,
+      "trashSecurityDefiner": true,
+      "previewSecurityDefiner": true,
+      "trashAuthenticatedExecute": true,
+      "previewAuthenticatedExecute": true
+    },
+    "unchanged": {
+      "bulk": {
+        "silent": {
+          "kind": "bulk",
+          "roots": ["clean", "foreign", "w_link"],
+          "message": null,
+          "excluded": [],
+          "sqlstate": null,
+          "hasExcludedKey": true
+        },
+        "allSilent": {
+          "kind": null,
+          "roots": [],
+          "message": "Ningún vehículo cumplía las condiciones para ir a la papelera",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        }
+      },
+      "admin": {
+        "none": {
+          "kind": null,
+          "roots": [],
+          "message": "Nada para mandar a la papelera",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "clean": {
+          "kind": "single",
+          "roots": ["clean"],
+          "message": null,
+          "excluded": [],
+          "sqlstate": null,
+          "hasExcludedKey": true
+        },
+        "two_roots_single": {
+          "kind": null,
+          "roots": [],
+          "message": "kind=single admite exactamente una raíz",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "w_link_confirmed": {
+          "kind": "single",
+          "roots": ["w_link"],
+          "message": null,
+          "excluded": [],
+          "sqlstate": null,
+          "hasExcludedKey": true
+        },
+        "w_invoice_blocked": {
+          "kind": null,
+          "roots": [],
+          "message": "Una cotización de este vehículo ya tiene un comprobante emitido. No se puede mandar a la papelera.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "w_pay_unconfirmed": {
+          "kind": null,
+          "roots": [],
+          "message": "Este vehículo tiene actividad real que se va a esconder por 30 días (Este vehículo tiene 2 pago(s) registrado(s). Salen de /finanzas durante 30 días.). Confirmá para mandarlo a la papelera igual.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "pay_only_confirmed": {
+          "kind": "single",
+          "roots": ["pay_only"],
+          "message": null,
+          "excluded": [],
+          "sqlstate": null,
+          "hasExcludedKey": true
+        },
+        "pay_only_unconfirmed": {
+          "kind": null,
+          "roots": [],
+          "message": "Este vehículo tiene actividad real que se va a esconder por 30 días (Este vehículo tiene 1 pago(s) registrado(s). Salen de /finanzas durante 30 días.). Confirmá para mandarlo a la papelera igual.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        }
+      },
+      "roots": {
+        "unknown_usa": {
+          "links": [],
+          "exists": false,
+          "origin": "usa",
+          "quotes": [],
+          "allowed": false,
+          "blockers": [
+            {
+              "code": "no_encontrado",
+              "message": "No se encontró ese vehículo."
+            }
+          ],
+          "warnings": []
+        },
+        "unknown_china": {
+          "links": [],
+          "exists": false,
+          "origin": "china",
+          "quotes": [],
+          "allowed": false,
+          "blockers": [
+            {
+              "code": "no_encontrado",
+              "message": "No se encontró ese vehículo."
+            }
+          ],
+          "warnings": []
+        },
+        "already_trashed": {
+          "links": [],
+          "exists": true,
+          "origin": "usa",
+          "quotes": [],
+          "allowed": false,
+          "blockers": [
+            {
+              "code": "ya_en_papelera",
+              "message": "Ya está en la papelera."
+            }
+          ],
+          "warnings": []
+        }
+      },
+      "advisor": {
+        "bulk": {
+          "kind": null,
+          "roots": [],
+          "message": "Un asesor no puede hacer borrado por lotes",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "clean": {
+          "kind": "single",
+          "roots": ["clean"],
+          "message": null,
+          "excluded": [],
+          "sqlstate": null,
+          "hasExcludedKey": true
+        },
+        "foreign": {
+          "kind": null,
+          "roots": [],
+          "message": "Solo podés mandar a la papelera vehículos que cargaste vos",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "w_final": {
+          "kind": null,
+          "roots": [],
+          "message": "Este vehículo tiene pagos, una cotización final, una reserva confirmada, un cliente vinculado, actividad logística o cotizaciones de otro asesor: solo admin/owner puede mandarlo a la papelera.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "pay_only": {
+          "kind": null,
+          "roots": [],
+          "message": "Este vehículo tiene pagos, una cotización final, una reserva confirmada, un cliente vinculado, actividad logística o cotizaciones de otro asesor: solo admin/owner puede mandarlo a la papelera.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        }
+      },
+      "fingerprint": {
+        "stale": {
+          "kind": null,
+          "roots": [],
+          "message": "Cambió algo desde que abriste la confirmación. Volvé a revisar antes de mandar a la papelera.",
+          "excluded": [],
+          "sqlstate": "P0001",
+          "hasExcludedKey": false
+        },
+        "matching": {
+          "kind": "single",
+          "roots": ["clean"],
+          "message": null,
+          "excluded": [],
+          "sqlstate": null,
+          "hasExcludedKey": true
+        }
+      }
     }
   },
   "storageColumns": [

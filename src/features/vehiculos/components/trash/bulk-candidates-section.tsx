@@ -39,7 +39,7 @@ function marginsText(margins: TrashBulkCandidates['margins']): string {
   const parts = Object.entries(margins)
     .filter(([key]) => key !== 'max_roots')
     .map(([key, days]) => `${MARGIN_LABEL[key] ?? key} ${days} días`)
-  return `${parts.join(' · ')} · sin cliente, pagos, finales ni actividad logística viva (§7 excluye el resto, sin opción de forzarlo) · tope ${margins.max_roots} por lote.`
+  return `${parts.join(' · ')} · sin cliente, pagos, finales, repuestos en curso ni actividad logística viva (§7 excluye el resto, sin opción de forzarlo) · tope ${margins.max_roots} por lote.`
 }
 
 /**
@@ -50,7 +50,10 @@ function marginsText(margins: TrashBulkCandidates['margins']): string {
  * (`sendToTrash(roots, { kind: 'bulk' })`, la misma RPC de la etapa 5).
  *
  * `trash_bulk_candidates` ya excluyó todo lo que tiene un bloqueo o
- * advertencia de §7: no hay opción de "forzar" nada acá, sólo destildar.
+ * advertencia de §7 (los repuestos en curso incluidos): no hay opción de
+ * "forzar" nada acá, sólo destildar. Si entre que se armó la lista y se
+ * confirmó un vehículo ganó repuestos en curso, `trash_vehicles` lo deja afuera
+ * y lo dice en `excluded`: se muestra, no se traga.
  */
 export function BulkCandidatesSection() {
   const router = useRouter()
@@ -120,6 +123,17 @@ export function BulkCandidatesSection() {
     toast.success(
       `${res.data.roots.length} vehículo(s) mandados a la papelera en un lote`,
     )
+    const excluded = res.data.excluded ?? []
+    if (excluded.length > 0) {
+      // Quedaron afuera con repuestos en curso: no se pueden confirmar dentro de
+      // un lote. Que el aviso no desaparezca solo mientras se lee la lista.
+      toast.warning(
+        `${excluded.length} quedaron afuera: ${excluded
+          .map((e) => `${e.label ?? e.id} — ${e.message}`)
+          .join(' ')}`,
+        { duration: 20_000 },
+      )
+    }
     setOpen(false)
     setData(null)
     router.refresh()

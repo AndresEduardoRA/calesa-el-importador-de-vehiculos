@@ -1,0 +1,399 @@
+{
+  "_": "Capturado corriendo test/sql-parity/trash-parts-probe.ts contra los cuerpos de _trash_preview y trash_vehicles de 20260918140000, ANTES de aplicar la migración de B11 (20261002380000). No se regenera: es lo que hacían antes. Ver trash-parts.sql-parity.test.ts.",
+  "preview": {
+    "both": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": [
+        {
+          "code": "pagos_vivos",
+          "count": 1,
+          "message": "Este vehículo tiene 1 pago(s) registrado(s). Salen de /finanzas durante 30 días."
+        }
+      ]
+    },
+    "clean": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": []
+    },
+    "closed": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": []
+    },
+    "final_only": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": []
+    },
+    "five": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": []
+    },
+    "flip": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": []
+    },
+    "foreign": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": []
+    },
+    "one": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": []
+    },
+    "pay_only": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": [
+        {
+          "code": "pagos_vivos",
+          "count": 1,
+          "message": "Este vehículo tiene 1 pago(s) registrado(s). Salen de /finanzas durante 30 días."
+        }
+      ]
+    },
+    "stock_only": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": []
+    },
+    "two": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": []
+    },
+    "w_dui": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": [
+        {
+          "code": "dui_activa",
+          "message": "Este vehículo está amparado por una DUI activa."
+        }
+      ]
+    },
+    "w_final": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [
+        {
+          "has_invoice": false,
+          "kind": "final",
+          "status": "active"
+        }
+      ],
+      "warnings": [
+        {
+          "code": "final_activa",
+          "count": 1,
+          "distinct_leads": 0,
+          "message": "Este vehículo tiene 1 venta(s) registrada(s) (cotización final) para 0 cliente(s) distinto(s). Durante 30 días sale de Finanzas y de la ficha del cliente; después se borra definitivamente."
+        }
+      ]
+    },
+    "w_invoice": {
+      "allowed": false,
+      "blockers": [
+        {
+          "code": "comprobante_emitido",
+          "message": "Una cotización de este vehículo ya tiene un comprobante emitido. No se puede mandar a la papelera."
+        }
+      ],
+      "exists": true,
+      "links": [],
+      "quotes": [
+        {
+          "has_invoice": true,
+          "kind": "final",
+          "status": "active"
+        }
+      ],
+      "warnings": [
+        {
+          "code": "final_activa",
+          "count": 1,
+          "distinct_leads": 0,
+          "message": "Este vehículo tiene 1 venta(s) registrada(s) (cotización final) para 0 cliente(s) distinto(s). Durante 30 días sale de Finanzas y de la ficha del cliente; después se borra definitivamente."
+        }
+      ]
+    },
+    "w_link": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": ["vehicle_leads"],
+      "quotes": [],
+      "warnings": []
+    },
+    "w_pay": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": [
+        {
+          "code": "pagos_vivos",
+          "count": 2,
+          "message": "Este vehículo tiene 2 pago(s) registrado(s). Salen de /finanzas durante 30 días."
+        }
+      ]
+    },
+    "w_res": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": [
+        {
+          "code": "reserva_confirmada",
+          "message": "Este vehículo tiene una reserva confirmada."
+        }
+      ]
+    },
+    "w_sale": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": [
+        {
+          "code": "venta_registrada",
+          "message": "Este vehículo tiene una venta registrada (tabla de ventas). La cobranza pendiente puede subir mientras esté en la papelera."
+        }
+      ]
+    },
+    "w_ship": {
+      "allowed": true,
+      "blockers": [],
+      "exists": true,
+      "links": [],
+      "quotes": [],
+      "warnings": [
+        {
+          "code": "embarque_activo",
+          "message": "Este vehículo está en un embarque activo."
+        }
+      ]
+    }
+  },
+  "unchanged": {
+    "admin": {
+      "clean": {
+        "excluded": [],
+        "kind": "single",
+        "message": null,
+        "roots": ["clean"],
+        "sqlstate": null
+      },
+      "none": {
+        "excluded": [],
+        "kind": null,
+        "message": "Nada para mandar a la papelera",
+        "roots": [],
+        "sqlstate": "P0001"
+      },
+      "pay_only_confirmed": {
+        "excluded": [],
+        "kind": "single",
+        "message": null,
+        "roots": ["pay_only"],
+        "sqlstate": null
+      },
+      "pay_only_unconfirmed": {
+        "excluded": [],
+        "kind": null,
+        "message": "Este vehículo tiene actividad real que se va a esconder por 30 días (Este vehículo tiene 1 pago(s) registrado(s). Salen de /finanzas durante 30 días.). Confirmá para mandarlo a la papelera igual.",
+        "roots": [],
+        "sqlstate": "P0001"
+      },
+      "two_roots_single": {
+        "excluded": [],
+        "kind": null,
+        "message": "kind=single admite exactamente una raíz",
+        "roots": [],
+        "sqlstate": "P0001"
+      },
+      "w_invoice_blocked": {
+        "excluded": [],
+        "kind": null,
+        "message": "Una cotización de este vehículo ya tiene un comprobante emitido. No se puede mandar a la papelera.",
+        "roots": [],
+        "sqlstate": "P0001"
+      },
+      "w_link_confirmed": {
+        "excluded": [],
+        "kind": "single",
+        "message": null,
+        "roots": ["w_link"],
+        "sqlstate": null
+      },
+      "w_pay_unconfirmed": {
+        "excluded": [],
+        "kind": null,
+        "message": "Este vehículo tiene actividad real que se va a esconder por 30 días (Este vehículo tiene 2 pago(s) registrado(s). Salen de /finanzas durante 30 días.). Confirmá para mandarlo a la papelera igual.",
+        "roots": [],
+        "sqlstate": "P0001"
+      }
+    },
+    "advisor": {
+      "bulk": {
+        "excluded": [],
+        "kind": null,
+        "message": "Un asesor no puede hacer borrado por lotes",
+        "roots": [],
+        "sqlstate": "P0001"
+      },
+      "clean": {
+        "excluded": [],
+        "kind": "single",
+        "message": null,
+        "roots": ["clean"],
+        "sqlstate": null
+      },
+      "foreign": {
+        "excluded": [],
+        "kind": null,
+        "message": "Solo podés mandar a la papelera vehículos que cargaste vos",
+        "roots": [],
+        "sqlstate": "P0001"
+      },
+      "pay_only": {
+        "excluded": [],
+        "kind": null,
+        "message": "Este vehículo tiene pagos, una cotización final, una reserva confirmada, un cliente vinculado, actividad logística o cotizaciones de otro asesor: solo admin/owner puede mandarlo a la papelera.",
+        "roots": [],
+        "sqlstate": "P0001"
+      },
+      "w_final": {
+        "excluded": [],
+        "kind": null,
+        "message": "Este vehículo tiene pagos, una cotización final, una reserva confirmada, un cliente vinculado, actividad logística o cotizaciones de otro asesor: solo admin/owner puede mandarlo a la papelera.",
+        "roots": [],
+        "sqlstate": "P0001"
+      }
+    },
+    "bulk": {
+      "allSilent": {
+        "excluded": [],
+        "kind": null,
+        "message": "Ningún vehículo cumplía las condiciones para ir a la papelera",
+        "roots": [],
+        "sqlstate": "P0001"
+      },
+      "silent": {
+        "excluded": [],
+        "kind": "bulk",
+        "message": null,
+        "roots": ["clean", "foreign", "w_link"],
+        "sqlstate": null
+      }
+    },
+    "fingerprint": {
+      "matching": {
+        "excluded": [],
+        "kind": "single",
+        "message": null,
+        "roots": ["clean"],
+        "sqlstate": null
+      },
+      "stale": {
+        "excluded": [],
+        "kind": null,
+        "message": "Cambió algo desde que abriste la confirmación. Volvé a revisar antes de mandar a la papelera.",
+        "roots": [],
+        "sqlstate": "P0001"
+      }
+    },
+    "roots": {
+      "already_trashed": {
+        "allowed": false,
+        "blockers": [
+          {
+            "code": "ya_en_papelera",
+            "message": "Ya está en la papelera."
+          }
+        ],
+        "exists": true,
+        "links": [],
+        "origin": "usa",
+        "quotes": [],
+        "warnings": []
+      },
+      "unknown_china": {
+        "allowed": false,
+        "blockers": [
+          {
+            "code": "no_encontrado",
+            "message": "No se encontró ese vehículo."
+          }
+        ],
+        "exists": false,
+        "links": [],
+        "origin": "china",
+        "quotes": [],
+        "warnings": []
+      },
+      "unknown_usa": {
+        "allowed": false,
+        "blockers": [
+          {
+            "code": "no_encontrado",
+            "message": "No se encontró ese vehículo."
+          }
+        ],
+        "exists": false,
+        "links": [],
+        "origin": "usa",
+        "quotes": [],
+        "warnings": []
+      }
+    }
+  }
+}

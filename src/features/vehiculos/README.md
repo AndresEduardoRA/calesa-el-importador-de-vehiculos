@@ -511,6 +511,13 @@ papelera/page.tsx`) lista los lotes — qué contiene cada uno, quién y cuándo
   logística activa son **advertencia con confirmación explícita**
   (admin/owner), no bloqueo — el único bloqueo duro que queda es un
   comprobante (`quote_invoices`) emitido.
+- **Repuestos en curso (B11)**: un vehículo de USA con un proyecto de repuestos
+  que tiene un ítem en una fase no final y fuera de stock lleva la advertencia
+  `repuestos_en_curso` (`TrashWarning.summary` nombra hasta tres repuestos y «y N
+  más»). El asesor no puede mandarlo —su error nombra los repuestos—, owner y
+  admin sí, confirmando. Un lote lo excluye y `TrashVehiclesResult.excluded` lo
+  dice (la UI de lotes lo muestra tras confirmar). Por rol, no por clave:
+  `docs/papelera-vehiculos.md` §7, «Repuestos en curso».
 
 ### La purga (etapa 7) — construida, y APAGADA
 

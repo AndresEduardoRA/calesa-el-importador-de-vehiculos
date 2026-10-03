@@ -296,6 +296,13 @@ ni pantallas (B4).
   proyecto**, que conserva la foto (`vehicle_label`, `vin`); restaurar no toca
   nada y al purgarlo `vehicle_id` pasa a `NULL`. `trash-readers.ts` no cambió:
   ninguna función nueva nombra una tabla de la papelera.
+  **Aviso (B11)**: mandar a la papelera un vehículo con repuestos «en curso» (un ítem
+  en una fase no final y fuera de stock; derivado, sin bandera) levanta la advertencia
+  `repuestos_en_curso` en `_trash_preview`. El asesor no puede mandarlo (su mensaje
+  nombra los repuestos), owner y admin sí, confirmando, y el borrado por lotes lo
+  excluye y lo dice. Por rol y no por clave; no se mira `closed_at`. Las dos funciones
+  son `DEFINER`: el mensaje del asesor trae descripción y fase de los repuestos sin que
+  tenga `parts.project.read`. Detalle en `docs/papelera-vehiculos.md` §7.
 - **RPC de contactos (§3.4)**: `parts_contact_options(p_purpose)` y
   `parts_contact_names(p_ids)`, gate `parts.project.read` (sin ella, 42501).
   Devuelven **sólo `id` y nombre** de empresas compartidas (nunca teléfono, email

@@ -2513,3 +2513,193 @@ export function partProjectCountOfVehicle(vehicleId: string): number {
     ),
   )
 }
+
+// ── B11: repuestos en curso en la papelera ───────────────────────────────────
+
+export interface B11Vehicle {
+  id: string
+  name: string
+  lot: string
+}
+
+export interface B11Fixture {
+  phases: { init: string; final: string }
+  /** USA del asesor 1 con dos repuestos en curso: el asesor no puede mandarlo. */
+  advisorBlocked: B11Vehicle & { items: string[] }
+  /** USA del asesor 1 cuyo único repuesto ya está en la fase final: sí puede. */
+  advisorFree: B11Vehicle
+  /** USA del owner con cuatro repuestos en curso (se nombran tres y «y 1 más»). */
+  ownerWarned: B11Vehicle & { items: string[] }
+  /** USA del owner con todos sus repuestos en la fase final: sin aviso. */
+  ownerFree: B11Vehicle
+  /** Tres candidatos del lote automático (cumplen U1..U8 de la papelera §9.1). */
+  bulk: { free: B11Vehicle; late: B11Vehicle; parts: B11Vehicle }
+}
+
+/** Todo lo que un run anterior pudo dejar con el prefijo de B11, por si se cortó. */
+export function cleanupB11ByPrefix(): void {
+  psql(`
+    delete from audit_logs where target_id in
+      (select id from part_projects where client_name like 'E2E B11%')
+      or target_id in (select id from vehicles where lot like 'E2E-B11-%');
+    delete from part_items where project_id in
+      (select id from part_projects where client_name like 'E2E B11%');
+    delete from part_projects where client_name like 'E2E B11%';
+    delete from part_states where name like 'E2E B11%';
+    delete from vehicles where lot like 'E2E-B11-%';
+    delete from trash_batches where summary::text like '%E2E B11%';
+  `)
+}
+
+/**
+ * Dos fases de repuestos propias (la inicial, que no es final, y una final) y siete
+ * vehículos de USA con sus proyectos. Aislado del seed: nada de lo que ya existe se
+ * toca. Los repuestos llevan su `created_at` a mano: el aviso nombra los primeros por
+ * (`created_at`, id) y un `now()` de la transacción los empataría.
+ */
+export function createB11Fixture(): B11Fixture {
+  cleanupB11ByPrefix()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const advisorId = psql(
+    `select id from profiles where email = 'asesor1@importadora.bo'`,
+  )
+  const phases = {
+    init: `E2E B11 inicial ${ts}`,
+    final: `E2E B11 final ${ts}`,
+  }
+  const init = psql(`
+    insert into part_states (name, sort_order, is_initial, color, created_by)
+    values ('${phases.init}', 9970, true, '#2563eb', '${ownerId}') returning id`)
+  const final = psql(`
+    insert into part_states (name, sort_order, is_final, color, created_by)
+    values ('${phases.final}', 9971, true, '#16a34a', '${ownerId}') returning id`)
+  const stateForVehicle = psql(
+    `select id from vehicle_states where is_initial limit 1`,
+  )
+  // La fase anterior a la primera de logística: U3 del lote automático.
+  const preLogistics = psql(
+    `select id from vehicle_states where not is_logistics_phase order by sort_order asc limit 1`,
+  )
+
+  const vehicle = (
+    kind: string,
+    createdBy: string,
+    abandoned = false,
+  ): B11Vehicle => {
+    const name = `E2E B11 Vehículo ${kind} ${ts}`
+    const lot = `E2E-B11-${kind}-${ts}`
+    const id = abandoned
+      ? psql(`
+          insert into vehicles
+            (lot, name, brand, model, current_state_id, created_by, updated_by,
+             auction_end_at, created_at, last_scraped_at)
+          values
+            ('${lot}', '${name}', 'E2E', 'B11', '${preLogistics}', '${createdBy}', '${createdBy}',
+             now() - interval '60 days', now() - interval '90 days', now() - interval '40 days')
+          returning id`)
+      : psql(`
+          insert into vehicles (lot, name, current_state_id, created_by)
+          values ('${lot}', '${name}', '${stateForVehicle}', '${createdBy}')
+          returning id`)
+    return { id, name, lot }
+  }
+  const project = (v: B11Vehicle, items: [string, string][]): void => {
+    const projectId = psql(`
+      insert into part_projects (vehicle_id, vehicle_label, client_name, created_by)
+      values ('${v.id}', '${v.name}', 'E2E B11 Cliente ${v.lot}', '${ownerId}')
+      returning id`)
+    items.forEach(([description, state], i) => {
+      psql(`
+        insert into part_items (project_id, description, current_state_id, created_by, created_at)
+        values ('${projectId}', '${description}', '${state}', '${ownerId}',
+                now() - interval '10 days' + make_interval(mins => ${i}))`)
+    })
+  }
+
+  const advisorBlocked = vehicle('A-bloqueado', advisorId)
+  const advisorItems = ['E2E B11 Faro', 'E2E B11 Espejo']
+  project(
+    advisorBlocked,
+    advisorItems.map((d) => [d, init] as [string, string]),
+  )
+
+  const advisorFree = vehicle('A-libre', advisorId)
+  project(advisorFree, [['E2E B11 Parabrisas entregado', final]])
+
+  const ownerWarned = vehicle('O-aviso', ownerId)
+  const ownerItems = [
+    'E2E B11 Parachoque',
+    'E2E B11 Capó',
+    'E2E B11 Tapa',
+    'E2E B11 Radiador',
+  ]
+  project(
+    ownerWarned,
+    ownerItems.map((d) => [d, init] as [string, string]),
+  )
+
+  const ownerFree = vehicle('O-libre', ownerId)
+  project(ownerFree, [
+    ['E2E B11 Alternador entregado', final],
+    ['E2E B11 Batería entregada', final],
+  ])
+
+  const bulk = {
+    free: vehicle('L-libre', ownerId, true),
+    late: vehicle('L-tarde', ownerId, true),
+    parts: vehicle('L-repuestos', ownerId, true),
+  }
+  project(bulk.parts, [['E2E B11 Faro del lote', init]])
+
+  return {
+    phases,
+    advisorBlocked: { ...advisorBlocked, items: advisorItems },
+    advisorFree,
+    ownerWarned: { ...ownerWarned, items: ownerItems },
+    ownerFree,
+    bulk,
+  }
+}
+
+/** Le agrega a un vehículo, por debajo de la app, un repuesto en la fase inicial. */
+export function addB11InProgressPart(
+  vehicleId: string,
+  vehicleName: string,
+  description: string,
+): void {
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  psql(`
+    with p as (
+      insert into part_projects (vehicle_id, vehicle_label, client_name, created_by)
+      values ('${vehicleId}', '${vehicleName}', 'E2E B11 Cliente tarde', '${ownerId}')
+      returning id)
+    insert into part_items (project_id, description, current_state_id, created_by)
+    select p.id, '${description}', (select id from part_states where name like 'E2E B11 inicial%' limit 1), '${ownerId}'
+      from p`)
+}
+
+export interface B11Facts {
+  trashed: boolean
+  projectStillLinked: boolean
+  items: number
+}
+
+/** Lo que quedó de un vehículo y de su proyecto de repuestos. */
+export function b11Facts(vehicleId: string): B11Facts {
+  const row = psql(`
+    select (select deleted_at is not null from vehicles where id = '${vehicleId}')::text
+        || ',' || (select count(*) > 0 from part_projects where vehicle_id = '${vehicleId}')::text
+        || ',' || (select count(*) from part_items i join part_projects p on p.id = i.project_id
+                    where p.vehicle_id = '${vehicleId}')::text`)
+  const [trashed, linked, items] = row.split(',')
+  return {
+    trashed: trashed === 'true',
+    projectStillLinked: linked === 'true',
+    items: Number(items),
+  }
+}

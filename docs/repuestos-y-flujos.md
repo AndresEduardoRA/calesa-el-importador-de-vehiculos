@@ -777,6 +777,9 @@ p_to_state_id, p_note, p_expected_state_id)` y una versión por lote
     advertencias.
 
   Era la decisión abierta #8; **respondida por el dueño el 2026-10-03: sí** (§14).
+  **Hecho en B11**: por rol y no por clave, el lote lo excluye para todos los roles
+  que pueden hacerlo y el resultado lo dice (`excluded`), y el mensaje del asesor nombra
+  los repuestos; el detalle está en `docs/papelera-vehiculos.md` §7, «Repuestos en curso».
 
 - `vehicle_transport` es hijo **restrictiva**: FK `ON DELETE CASCADE`, política
   `"vehicle_transport: vehículo fuera de la papelera"` con el `EXISTS … vehicles
@@ -1289,6 +1292,9 @@ guardar se vuelve al proyecto de origen.
 
 **B11 · Aviso en la papelera.** `repuestos_en_curso` en `_trash_preview`,
 mensaje del asesor, `docs/papelera-vehiculos.md` §7.
+_Estado_: **hecho** — la migración `20261002380000` reemplaza `_trash_preview` y `trash_vehicles` (en
+producción) desde su cuerpo vigente, sólo agregando; sonda `trash-parts-probe.ts`, que también fija lo que
+no cambió contra un golden pre-B11; e2e `repuestos-papelera.spec.ts`. Ver `docs/DECISIONES.md`, B11.
 _Terminado_: sonda: con ítems no finales hay aviso, con todos finales no; el
 asesor recibe un mensaje que nombra los repuestos; el lote lo excluye; tests de
 papelera verdes.
@@ -1424,7 +1430,10 @@ Sólo lo que el código no deja decidir. Cada una dice qué paso de §12 bloquea
    papelera un vehículo con repuestos en curso, y el borrado por lotes lo
    excluye. «En curso» = el vehículo tiene un proyecto con al menos un ítem en
    una fase no final y fuera de stock (`surplus_at` nulo); si todos los ítems
-   están en fases finales o en stock, no hay aviso ni bloqueo. Lo implementa B11.
+   están en fases finales o en stock, no hay aviso ni bloqueo. **Implementada en B11
+   (2026-10-03)**: la regla sale del rol y no de una clave (como todo §10 de la papelera),
+   y el lote excluye al vehículo para todos los roles que pueden hacer lotes (owner y admin);
+   `docs/papelera-vehiculos.md` §7 y `docs/DECISIONES.md`.
 9. **Moneda de los montos de repuestos.** ¿En qué moneda están los precios, las
    compras y los pagos?
    _Bloquea B7._

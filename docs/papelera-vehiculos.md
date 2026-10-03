@@ -941,14 +941,15 @@ Pero una advertencia que un asesor descarta con un clic sacaría una venta de
 `/finanzas` sin que nadie con responsabilidad sobre la plata se entere. De ahí
 las dos condiciones.
 
-| Situación                                                                    | Resultado                                                                                                                                                                                                                                                                                                            |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Alguna cotización que viajaría tiene **`quote_invoices`** (incluso anulados) | **Bloqueo duro.** Un comprobante es un documento con número entregado (`delete_quote` ya se niega por lo mismo) y su FK `RESTRICT` haría que el lote nunca pudiera purgarse. La papelera no acepta lo que no puede cumplir                                                                                           |
-| Cotización **final activa** (venta)                                          | **Advertencia**, confirmación explícita, sólo admin/owner. Texto: «Este vehículo tiene N venta(s) registrada(s) (cotización final #…). Durante 30 días sale de Finanzas y de la ficha del cliente; después se borra definitivamente.» En un modelo de China, N puede ser diez clientes distintos, y el texto lo dice |
-| Fila en `sales` (USA)                                                        | Advertencia, ídem. La venta no viaja (§2.3), pero sus pagos sí: la cobranza sube durante la papelera y el texto lo avisa                                                                                                                                                                                             |
-| Pagos vivos, reserva confirmada, embarque o DUI activos                      | Advertencia, admin/owner. La política los manda a la papelera; la advertencia existe porque son evidencia de operación real                                                                                                                                                                                          |
-| Final **invalidada** o **reportada**                                         | Informativo: ya no es venta (`getSoldVehicleInfo` exige `status = 'active'`)                                                                                                                                                                                                                                         |
-| Cualquiera de las advertencias, en **borrado por lotes**                     | **Excluido del lote**, sin opción (§9)                                                                                                                                                                                                                                                                               |
+| Situación                                                                                       | Resultado                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Alguna cotización que viajaría tiene **`quote_invoices`** (incluso anulados)                    | **Bloqueo duro.** Un comprobante es un documento con número entregado (`delete_quote` ya se niega por lo mismo) y su FK `RESTRICT` haría que el lote nunca pudiera purgarse. La papelera no acepta lo que no puede cumplir                                                                                           |
+| Cotización **final activa** (venta)                                                             | **Advertencia**, confirmación explícita, sólo admin/owner. Texto: «Este vehículo tiene N venta(s) registrada(s) (cotización final #…). Durante 30 días sale de Finanzas y de la ficha del cliente; después se borra definitivamente.» En un modelo de China, N puede ser diez clientes distintos, y el texto lo dice |
+| Fila en `sales` (USA)                                                                           | Advertencia, ídem. La venta no viaja (§2.3), pero sus pagos sí: la cobranza sube durante la papelera y el texto lo avisa                                                                                                                                                                                             |
+| Pagos vivos, reserva confirmada, embarque o DUI activos                                         | Advertencia, admin/owner. La política los manda a la papelera; la advertencia existe porque son evidencia de operación real                                                                                                                                                                                          |
+| Final **invalidada** o **reportada**                                                            | Informativo: ya no es venta (`getSoldVehicleInfo` exige `status = 'active'`)                                                                                                                                                                                                                                         |
+| **Repuestos en curso** (USA, B11): un ítem de su proyecto en una fase no final y fuera de stock | Advertencia, admin/owner. El asesor **no puede**, y su mensaje nombra los repuestos. Ver «Repuestos en curso» abajo                                                                                                                                                                                                  |
+| Cualquiera de las advertencias, en **borrado por lotes**                                        | **Excluido del lote**, sin opción (§9)                                                                                                                                                                                                                                                                               |
 
 La fuente es una sola: `trash_preview(p_roots)` en SQL devuelve
 `{ blockers, warnings, quotes, links, allowed }` por raíz, y la RPC de papelera
@@ -956,6 +957,68 @@ lo recalcula adentro antes de escribir. `office-delete-gate.ts`,
 `china-catalog-delete-gate.ts`, sus tests y sus tres lectores se borran; el
 test que los reemplaza es de comportamiento contra la RPC (sonda del snapshot,
 igual que la Red 1).
+
+### Repuestos en curso (B11, 2026-10-03)
+
+La sección Repuestos (`docs/repuestos-y-flujos.md`) cuelga proyectos de un
+vehículo de USA (`part_projects.vehicle_id`, `queda` en `TRASH_FOREIGN_KEYS`).
+Mandar ese vehículo a la papelera esconde su ficha pero **no** el proyecto, que
+sigue en `/repuestos` como «Vehículo no disponible» con su foto; y si el vehículo
+se purga, el proyecto queda como vehículo externo. Con piezas en camino y plata
+pagada eso merece el mismo trato que un pago o un embarque: una advertencia.
+Decisión #8 de `docs/repuestos-y-flujos.md` §14, respondida por el dueño el
+2026-10-03.
+
+- **Qué cuenta como «en curso».** El vehículo tiene un proyecto con al menos un
+  ítem en una fase **no final** (`part_states.is_final`) y **fuera de stock**
+  (`part_items.surplus_at` nulo). Es **derivado en cada llamada**, sin bandera
+  guardada: cuando el último ítem llega a una fase final, o pasa a stock, el
+  aviso desaparece solo. Con todos los ítems en fases finales o en stock no hay
+  aviso ni bloqueo. **No mira `closed_at`**: cerrar un proyecto lo archiva y no
+  exige terminar, así que un proyecto cerrado con un ítem en una fase no final
+  sigue contando (lo fija la sonda).
+- **Qué dice.** `_trash_preview` agrega la advertencia `repuestos_en_curso`
+  `{code, count, summary, message}`. `summary` nombra hasta **tres** repuestos, en
+  el orden en que se cargaron, cada uno con su fase («Parachoque (En tránsito)»), y
+  cierra con «y N más»; la descripción se corta a 60 caracteres. Sólo se calcula
+  en la rama de USA: China y Oficina no tienen proyectos.
+- **Quién puede.** `trash_vehicles` ya rechazaba al **asesor** ante _cualquier_
+  advertencia; B11 no agrega esa regla, le cambia el texto: el mensaje nombra los
+  repuestos («Este vehículo tiene 2 repuesto(s) en curso: A y B. Un asesor no puede
+  mandarlo a la papelera: pedile a un administrador o al dueño que lo haga»). El
+  resto de los motivos del asesor conserva su mensaje exacto. **Owner y admin**
+  pueden, confirmando el aviso (§10, como con cualquier advertencia).
+- **Por rol y no por clave.** Decidido así por lo que la papelera ya hace: todo
+  su §10 se expresa con `get_my_role()` —mandar, confirmar, lotes, restaurar,
+  extender— y se justificó entonces con que las escrituras de vehículos todavía no
+  pasaron a RBAC y sembrar claves sólo para esto dejaría dos escrituras vecinas bajo
+  dos mecanismos. Una clave para esta única regla rompería esa uniformidad (y un
+  rol aditivo con `parts.project.read` no cambia quién puede borrar un vehículo).
+  Si la papelera migra a claves (Fase 4 del RBAC), esta regla migra con las demás.
+- **Borrado por lotes: excluido para todos los roles que pueden hacer lotes**
+  (owner y admin; el asesor no puede hacerlos, §10). Como toda advertencia (§9):
+  un lote no tiene confirmación por vehículo, que es justo lo que la advertencia
+  pide. Dos capas: `trash_bulk_candidates` ya no lo propone (filtra con
+  `_trash_preview`), y si entre que se armó la lista y se confirmó un vehículo
+  ganó repuestos en curso, `trash_vehicles(…, 'bulk')` lo deja afuera y **lo dice**:
+  el resultado trae `excluded` = `[{origin, id, code, label, message}]`, la UI lo
+  muestra tras confirmar, y si el lote se queda sin ninguna raíz el error nombra a
+  los excluidos. Las otras exclusiones (bloqueos, el resto de las advertencias)
+  **siguen en silencio**; si se quiere ampliar `excluded` a todas es el mismo
+  `continue` de `trash_vehicles`. `trash_vehicles` devuelve ahora siempre la clave
+  `excluded` (vacía fuera de un lote): es la única diferencia de forma.
+- **Los nombres salen por encima de `parts.project.read`.** `_trash_preview` y
+  `trash_vehicles` son `SECURITY DEFINER` y el asesor no tiene esa clave por
+  defecto: su mensaje le muestra la descripción y la fase de los repuestos de un
+  vehículo que él mismo cargó, y nada más del proyecto (ni cliente, ni precio, ni
+  costo). Es lo que pidió el dueño; queda escrito para que no se descubra después.
+- **Cómo se fija.** `test/sql-parity/trash-parts-probe.ts` +
+  `trash-parts.sql-parity.test.ts` miden lo nuevo con los actores reales, y lo que
+  **no** cambió contra `trash-parts.pre-b11.json`, el comportamiento de los cuerpos
+  de `20260918140000` capturado con la misma sonda _antes_ de la migración (hasta
+  B11 ninguna prueba miraba las advertencias viejas). `e2e/repuestos-papelera.spec.ts`
+  lo recorre por la UI. La migración (`20261002380000`) reemplaza los dos cuerpos
+  con `CREATE OR REPLACE` desde el vigente, aditiva, y repite el `REVOKE … FROM anon`.
 
 ---
 
@@ -1036,8 +1099,8 @@ está en la pantalla.
 
 Regla general a los tres: **un dato faltante nunca habilita**. Cada criterio es
 "hay evidencia de abandono", no "no hay evidencia de vida"; un `NULL` deja al
-vehículo afuera. Y todo vehículo con algún bloqueo o advertencia de §7 queda
-excluido, más todo lo restaurado en los últimos 90 días (del `summary` de los
+vehículo afuera. Y todo vehículo con algún bloqueo o advertencia de §7 (los repuestos en curso, B11,
+incluidos) queda excluido, más todo lo restaurado en los últimos 90 días (del `summary` de los
 lotes): si alguien lo rescató, no se lo vuelve a proponer.
 
 ### 9.1 USA
@@ -1102,15 +1165,15 @@ escrituras vecinas bajo dos mecanismos (el mismo razonamiento que dejó a las
 fórmulas sin clave nueva, DECISIONES 2026-08-27). Migran juntas si llega la
 Fase 4.
 
-| Acción                                      | owner                                | admin  | asesor                                                                                                                                                                                                                                                                              |
-| ------------------------------------------- | ------------------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ver la papelera                             | Todo                                 | Todo   | Sólo sus lotes                                                                                                                                                                                                                                                                      |
-| Mandar a la papelera (uno)                  | Sí                                   | Sí     | Sólo un USA propio (`created_by`) **cuyo lote no contenga nada que el asesor no pudiera editar él mismo**: sin pagos (tabla sólo owner), sin finales (edición sólo admin), sin cotizaciones de otros, sin cliente vinculado (vincular es sólo admin). China y Oficina: no, como hoy |
-| Confirmar advertencias de §7                | Sí                                   | Sí     | No                                                                                                                                                                                                                                                                                  |
-| Borrado por lotes                           | Sí                                   | Sí     | No                                                                                                                                                                                                                                                                                  |
-| Restaurar                                   | Todo                                 | Todo   | Sus lotes (por construcción, nunca contienen vínculos ni finales)                                                                                                                                                                                                                   |
-| Extender la retención de un lote (+30 días) | Sí                                   | Sí     | No                                                                                                                                                                                                                                                                                  |
-| **Purgar antes de tiempo**                  | Sí                                   | **No** | No                                                                                                                                                                                                                                                                                  |
+| Acción                                      | owner                                | admin  | asesor                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------- | ------------------------------------ | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ver la papelera                             | Todo                                 | Todo   | Sólo sus lotes                                                                                                                                                                                                                                                                                                                                                              |
+| Mandar a la papelera (uno)                  | Sí                                   | Sí     | Sólo un USA propio (`created_by`) **cuyo lote no contenga nada que el asesor no pudiera editar él mismo**: sin pagos (tabla sólo owner), sin finales (edición sólo admin), sin cotizaciones de otros, sin cliente vinculado (vincular es sólo admin), sin repuestos en curso (§7, B11: es una advertencia, y confirmarlas es de admin/owner). China y Oficina: no, como hoy |
+| Confirmar advertencias de §7                | Sí                                   | Sí     | No                                                                                                                                                                                                                                                                                                                                                                          |
+| Borrado por lotes                           | Sí                                   | Sí     | No                                                                                                                                                                                                                                                                                                                                                                          |
+| Restaurar                                   | Todo                                 | Todo   | Sus lotes (por construcción, nunca contienen vínculos ni finales)                                                                                                                                                                                                                                                                                                           |
+| Extender la retención de un lote (+30 días) | Sí                                   | Sí     | No                                                                                                                                                                                                                                                                                                                                                                          |
+| **Purgar antes de tiempo**                  | Sí                                   | **No** | No                                                                                                                                                                                                                                                                                                                                                                          |
 | Purga automática a los 30 días              | El job (`service_role`), sin usuario |
 
 Por qué el admin puede mandar doscientos vehículos a la papelera y no puede
