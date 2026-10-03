@@ -234,6 +234,18 @@ export const MANIFEST_FUNCTIONS = [
   'part_projects_margin',
   'stamp_part_cost_row',
   'enforce_part_purchase_item_project',
+
+  // repuestos/lib/part-stock.sql-parity.test.ts: B8 de docs/repuestos-y-flujos.md
+  // §6.2, §10.2, §12 (decisión #6 de §14). Pasar a stock, las dos salidas del stock
+  // (mover a otro proyecto), los contenedores de la hoja de llegada marítima, la
+  // cuenta de compras de un proveedor y los dos triggers (el tipo de un proyecto no
+  // cambia; una empresa con compras no se borra).
+  'mark_part_item_surplus',
+  'move_part_item_to_project',
+  'part_container_groups',
+  'part_company_purchase_count',
+  'enforce_part_project_kind_immutable',
+  'enforce_contact_company_no_part_purchases',
 ] as const
 
 /**
@@ -740,6 +752,11 @@ export const MANIFEST_TRIGGERS = [
   'trg_part_purchases_stamp',
   'trg_part_purchases_item_project',
   'trg_part_project_payments_stamp',
+  // repuestos/lib/part-stock.sql-parity.test.ts (B8): el tipo de un proyecto
+  // (vehículo | venta suelta) no cambia; una empresa que es proveedor de compras
+  // no se borra (mensaje legible con la cuenta, no el 23503 crudo).
+  'trg_part_projects_kind_immutable',
+  'trg_contact_companies_no_part_purchases',
 ] as const
 
 /**
@@ -803,6 +820,11 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'part_items_price_currency_chk',
   'part_purchases_currency_chk',
   'part_project_payments_currency_chk',
+  // repuestos/lib/part-stock.sql-parity.test.ts (B8): el tipo de un proyecto, una
+  // venta suelta no tiene vehículo, y un sobrante siempre tiene su nota.
+  'part_projects_kind_chk',
+  'part_projects_loose_sale_no_vehicle_chk',
+  'part_items_surplus_note_chk',
 ] as const
 
 /**

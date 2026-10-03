@@ -176,6 +176,7 @@ export interface PartCostProbeSnapshot {
     deleteProjectWithPurchase: Outcome
     directDeleteProject: Outcome
     purchaseSurvivedDelete: boolean
+    /** B8: borrar el proveedor de una compra se frena (la FK es RESTRICT); la compra conserva su proveedor. */
     supplierDeletedKept: { delete: Outcome; supplierIsNull: boolean }
   }
   key: Record<

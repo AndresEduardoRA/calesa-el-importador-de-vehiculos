@@ -22,6 +22,7 @@ import { AddNoteForm } from './add-note-form'
 import { ItemDocumentsPanel } from './documentos'
 import { ItemFieldsPanel } from './item-fields-panel'
 import { ItemMoveForm } from './item-move-form'
+import { ItemStockSection } from './item-stock-section'
 import { ItemTimelineList } from './item-timeline-list'
 
 /**
@@ -59,6 +60,7 @@ export function ItemDrawer({
   onInvalid,
   onMove,
   onDelete,
+  onMarkSurplus,
   onAddNote,
   onDeleteNote,
 }: {
@@ -88,6 +90,7 @@ export function ItemDrawer({
     note: string | null,
   ) => Promise<ItemActionResult>
   onDelete: (itemId: string) => Promise<ItemActionResult>
+  onMarkSurplus: (itemId: string, note: string) => Promise<ItemActionResult>
   onAddNote: (
     itemId: string,
     body: string,
@@ -155,6 +158,13 @@ export function ItemDrawer({
                 onMove={(to, note) => onMove(item.id, to, note)}
               />
             </section>
+
+            <ItemStockSection
+              key={`stock-${item.id}-${item.surplusAt ?? ''}`}
+              item={item}
+              canEdit={canEdit}
+              onMark={onMarkSurplus}
+            />
 
             <ItemDocumentsPanel
               key={`documentos-${item.id}`}

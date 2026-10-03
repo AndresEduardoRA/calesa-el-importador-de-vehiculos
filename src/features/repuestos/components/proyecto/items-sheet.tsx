@@ -15,6 +15,7 @@ import { AddItemRow } from './add-item-row'
 import { DocumentIndicator } from './documentos'
 import { ItemFieldCell } from './item-field-cell'
 import { StateCell } from './state-cell'
+import { StockIndicator } from './stock-indicator'
 import { cellSelector, useSheetGrid } from './use-sheet-grid'
 
 /** Fondo de una celda fija: opaco, para que lo que se desplaza no se vea debajo. */
@@ -127,7 +128,7 @@ export function ItemsSheet({
             <tr className="border-b border-(--color-line) bg-(--color-paper-soft) text-(--color-ink-faint)">
               <th
                 scope="col"
-                className="sticky left-0 z-[1] w-16 min-w-16 bg-(--color-paper-soft) px-1 py-2"
+                className="sticky left-0 z-[1] w-24 min-w-24 bg-(--color-paper-soft) px-1 py-2"
               >
                 <span className="sr-only">Abrir</span>
               </th>
@@ -141,7 +142,7 @@ export function ItemsSheet({
                       : ''
                   } ${
                     col.sticky
-                      ? 'sticky left-16 z-[1] bg-(--color-paper-soft)'
+                      ? 'sticky left-24 z-[1] bg-(--color-paper-soft)'
                       : ''
                   }`}
                 >
@@ -160,12 +161,13 @@ export function ItemsSheet({
                   key={item.id}
                   data-item-row
                   data-item-id={item.id}
+                  data-surplus={item.surplusAt != null ? 'true' : undefined}
                   className={`group border-b border-(--color-line)/60 hover:bg-(--color-surface-2) ${
                     moving ? 'opacity-60' : ''
                   }`}
                 >
                   <td
-                    className={`sticky left-0 z-[1] w-16 min-w-16 px-1 py-1 align-top ${STICKY_BG}`}
+                    className={`sticky left-0 z-[1] w-24 min-w-24 px-1 py-1 align-top ${STICKY_BG}`}
                   >
                     <div className="flex items-start">
                       <button
@@ -186,6 +188,13 @@ export function ItemsSheet({
                       >
                         <PanelRightOpen size={14} aria-hidden />
                       </button>
+                      {item.surplusAt != null && (
+                        <StockIndicator
+                          itemName={String(item.values.description)}
+                          note={item.surplusNote}
+                          onOpen={() => onOpenItem(item.id)}
+                        />
+                      )}
                       {docSummary && (
                         <DocumentIndicator
                           summary={docSummary}
@@ -203,7 +212,7 @@ export function ItemsSheet({
                         key={col.key}
                         className={`px-1 py-1 align-top ${col.width} ${
                           col.kind === 'money' ? 'text-right' : ''
-                        } ${col.sticky ? `sticky left-16 z-[1] ${STICKY_BG}` : ''}`}
+                        } ${col.sticky ? `sticky left-24 z-[1] ${STICKY_BG}` : ''}`}
                       >
                         {col.kind === 'state' ? (
                           <div

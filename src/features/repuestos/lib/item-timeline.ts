@@ -48,6 +48,16 @@ export interface TimelineCreated {
 
 export type TimelineEntry = TimelineMove | TimelineNote | TimelineCreated
 
+/**
+ * ¿Es un movimiento de stock (B8) y no un cambio de fase? «Pasó a stock» y «Salió
+ * del stock» se guardan como una fila del historial con la misma fase de origen y
+ * de destino (el historial no se borra nunca, a diferencia de una nota): no hay
+ * flecha que dibujar.
+ */
+export function isStockEvent(entry: TimelineMove): boolean {
+  return entry.fromName != null && entry.fromName === entry.toName
+}
+
 export interface RawMove {
   id: string
   changedAt: string

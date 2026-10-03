@@ -87,6 +87,7 @@ import {
   partItemDocumentsProbeSql,
 } from './part-item-documents-probe'
 import { parsePartCostProbe, partCostProbeSql } from './part-cost-probe'
+import { parsePartStockProbe, partStockProbeSql } from './part-stock-probe'
 import {
   parsePartStorageProbe,
   partStorageProbeSql,
@@ -595,6 +596,10 @@ export function buildSnapshot(): SchemaSnapshot {
     // parts.cost.read ninguna lectura devuelve un costo (barrido del catálogo,
     // funciones, joins), el margen por moneda y el requisito project.client_paid.
     partCostProbe: parsePartCostProbe(psql(partCostProbeSql())),
+    // B8 (docs/repuestos-y-flujos.md §6.2, §10.2, decisión #6 de §14): el stock, las
+    // dos salidas (reasignar o vender suelto) con el margen antes y después, los
+    // contenedores y el borrado de un proveedor de compras.
+    partStockProbe: parsePartStockProbe(psql(partStockProbeSql())),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

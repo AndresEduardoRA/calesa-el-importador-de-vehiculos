@@ -1,6 +1,8 @@
 import {
   Book,
+  Container,
   ListChecks,
+  Package,
   Receipt,
   Workflow,
   type LucideIcon,
@@ -26,6 +28,9 @@ export interface PartsNavGroup {
  * La navegación de `(repuestos)`: «Trabajo» y «Configuración», como los
  * grupos de `LOGISTICS_NAV` (docs/repuestos-y-flujos.md §10.1).
  *
+ * «Contenedores» y «Stock» (B8) los ve todo el que entra a la sección: la lectura
+ * es de `parts.project.read`; marcar «llegó» pide `parts.item.advance` y las salidas
+ * del stock `parts.project.write`, y sin ellas la pantalla es de sólo lectura.
  * «Compras» (B7) sólo la ve quien tiene `parts.cost.read`: los costos no son para
  * todo el que entra a la sección. «Catálogos» lo ve todo el que entra a la sección: sin `parts.catalog.write`
  * se abre en solo lectura. «Flujo de fases» lleva a la pestaña Repuestos de
@@ -44,6 +49,14 @@ export const PARTS_NAV: PartsNavGroup[] = [
     label: 'Trabajo',
     items: [
       { href: '/repuestos', label: 'Pedidos', icon: ListChecks },
+      // B8: la hoja de llegada marítima y los sobrantes. Los dos se leen con
+      // `parts.project.read` (el de entrar a la sección); mover pide sus claves.
+      {
+        href: '/repuestos/contenedores',
+        label: 'Contenedores',
+        icon: Container,
+      },
+      { href: '/repuestos/stock', label: 'Stock', icon: Package },
       // B7: los costos no los ve cualquiera con `parts.project.read`.
       {
         href: '/repuestos/compras',

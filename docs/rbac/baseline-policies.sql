@@ -1062,7 +1062,7 @@ CREATE POLICY "part_items: insertar"
   AS PERMISSIVE
   FOR INSERT
   TO authenticated
-  WITH CHECK ((( SELECT has_permission('parts.project.write'::text) AS has_permission) AND (EXISTS ( SELECT 1
+  WITH CHECK ((( SELECT has_permission('parts.project.write'::text) AS has_permission) AND (surplus_at IS NULL) AND (EXISTS ( SELECT 1
    FROM part_states s
   WHERE ((s.id = part_items.current_state_id) AND s.is_initial AND s.is_active)))));
 

@@ -15,8 +15,12 @@ import { getContactCompanyUsage } from './empresas'
  * falso mínimo alcanza: lo que importa es qué filtro arma y cómo suma.
  */
 
-function fakeSupabase(counts: Record<string, number>) {
+function fakeSupabase(
+  counts: Record<string, number>,
+  rpc: Record<string, number> = {},
+) {
   const or: Record<string, string> = {}
+  const rpcCalls: { fn: string; args: unknown }[] = []
   const from = vi.fn((table: string) => ({
     select: vi.fn(() => {
       const builder = {
@@ -33,7 +37,11 @@ function fakeSupabase(counts: Record<string, number>) {
       return builder
     }),
   }))
-  return { client: { from }, or }
+  const rpcFn = vi.fn((fn: string, args: unknown) => {
+    rpcCalls.push({ fn, args })
+    return Promise.resolve({ data: rpc[fn] ?? 0, error: null })
+  })
+  return { client: { from, rpc: rpcFn }, or, rpcCalls }
 }
 
 describe('getContactCompanyUsage', () => {
@@ -53,7 +61,19 @@ describe('getContactCompanyUsage', () => {
     ])
   })
 
-  it('devuelve los cuatro conteos, con 0 donde no hay nada', async () => {
+  it('cuenta las compras de repuestos que la tienen de proveedor por la RPC (sólo una cuenta, B8)', async () => {
+    const fake = fakeSupabase({}, { part_company_purchase_count: 3 })
+    vi.mocked(createClient).mockResolvedValue(fake.client as never)
+
+    const usage = await getContactCompanyUsage('c1')
+
+    expect(usage.partPurchases).toBe(3)
+    expect(fake.rpcCalls).toEqual([
+      { fn: 'part_company_purchase_count', args: { p_company_id: 'c1' } },
+    ])
+  })
+
+  it('devuelve los cinco conteos, con 0 donde no hay nada', async () => {
     const fake = fakeSupabase({
       vehicle_expenses: 2,
       vehicle_transport: 1,
@@ -65,6 +85,7 @@ describe('getContactCompanyUsage', () => {
       vehicleExpenses: 2,
       vehicleTransport: 1,
       partItems: 0,
+      partPurchases: 0,
       contactPeople: 5,
     })
   })

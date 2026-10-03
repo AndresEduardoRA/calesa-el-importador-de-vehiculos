@@ -2565,10 +2565,16 @@ anon_rpc,anon,delete_part_item,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,part_projects_vehicle_status,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,delete_part_item_document,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,part_projects_margin,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,mark_part_item_surplus,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,move_part_item_to_project,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,part_container_groups,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,part_company_purchase_count,call,no_grant,-,-,42501,expect_no_grant
 internal_rpc,authenticated,_part_item_field_is_set,execute_priv,revoked,-,-,-,evaluador de datos de repuestos; sólo lo llaman las RPC de cambio de fase
 internal_rpc,authenticated,_part_state_requirement_fields,execute_priv,revoked,-,-,-,catalogo de campos del flujo de repuestos; sólo lo llaman el trigger de forma y las RPC
 internal_rpc,authenticated,_parts_catalog_meta,execute_priv,revoked,-,-,-,ayudante de las RPC de catalogos de repuestos
 internal_rpc,authenticated,_parts_catalog_reference_sql,execute_priv,revoked,-,-,-,ayudante de las RPC de catalogos de repuestos
+internal_rpc,authenticated,enforce_contact_company_no_part_purchases,execute_priv,revoked,-,-,-,guarda de contact_companies (proveedor de compras); no es una RPC
+internal_rpc,authenticated,enforce_part_project_kind_immutable,execute_priv,revoked,-,-,-,guarda de part_projects (el tipo no cambia); no es una RPC
 internal_rpc,authenticated,enforce_part_project_vehicle_unique,execute_priv,revoked,-,-,-,guarda de part_projects (un proyecto por vehículo); no es una RPC
 internal_rpc,authenticated,enforce_part_state_requirement_shape,execute_priv,revoked,-,-,-,trigger de forma de part_state_requirements; no es una RPC
 internal_rpc,authenticated,get_owner_id,execute_priv,revoked,-,-,-,ayudante de fan-out de notificaciones

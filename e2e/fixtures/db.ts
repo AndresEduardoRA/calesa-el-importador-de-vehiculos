@@ -1808,3 +1808,265 @@ function psqlCleanupCostosRows(): void {
 export function cleanupCostosByPrefix(): void {
   psqlCleanupCostosRows()
 }
+
+// ───────────────────────────── B8: contenedores y stock ─────────────────────────────
+
+export interface StockFixture {
+  ownerId: string
+  states: { init: string; transit: string; arrived: string }
+  projects: { a: string; b: string }
+  /** Un contenedor con cuatro repuestos, y los repuestos del stock y del margen. */
+  items: {
+    /** Llegan: en el contenedor, en tránsito. */
+    arrive1: string
+    arrive2: string
+    /** No llega («no venía»): en el contenedor, en tránsito, de OTRO proyecto. */
+    absent: string
+    /** En el contenedor pero en una fase sin transición al destino: el lote lo rechaza. */
+    blocked: string
+    /** Un sobrante en potencia de A: precio USD 100 y una compra ligada de USD 30. */
+    stockA: string
+    /** Otro repuesto de A: precio USD 50 y una compra SUELTA (sin repuesto) de USD 20. */
+    plainA: string
+    /** El repuesto de B: precio USD 40 y una compra ligada de USD 10. */
+    b1: string
+  }
+  container: string
+  names: {
+    init: string
+    transit: string
+    arrived: string
+    projectA: string
+    projectB: string
+    arrive1: string
+    arrive2: string
+    absent: string
+    blocked: string
+    stockA: string
+    plainA: string
+    b1: string
+  }
+}
+
+/** Los proyectos que dejan los tests de B8 (incluidas las ventas sueltas que crea la app). */
+const B8_PROJECTS = `select id from part_projects where vehicle_label like 'E2E B8 %' or client_name like 'E2E B8 %'`
+
+/**
+ * En orden de FK: las compras y los pagos (RESTRICT sobre el proyecto), la
+ * auditoría de los movimientos, los repuestos (cascadean historial y notas), los
+ * proyectos —también las ventas sueltas que creó la app, que se reconocen por el
+ * cliente— y las fases.
+ */
+function psqlCleanupStockRows(): void {
+  psql(`
+    delete from part_purchases where project_id in (${B8_PROJECTS});
+    delete from part_project_payments where project_id in (${B8_PROJECTS});
+    delete from audit_logs
+     where action in ('part_item_state_changed', 'part_item_surplus_marked', 'part_item_project_moved')
+       and target_id in (select i.id from part_items i where i.project_id in (${B8_PROJECTS}));
+    delete from part_items where project_id in (${B8_PROJECTS});
+    delete from part_projects where id in (${B8_PROJECTS});
+    delete from part_states where name like 'E2E B8 %';
+    delete from contact_companies where name like 'E2E B8 %';
+  `)
+}
+
+export function cleanupStockByPrefix(): void {
+  psqlCleanupStockRows()
+}
+
+/**
+ * Tres fases propias (inicial → en tránsito → llegó) y dos proyectos externos con
+ * lo que B8 necesita: un contenedor con cuatro repuestos (dos que llegan, uno que
+ * «no venía» y uno parado en la fase inicial, sin transición al destino) y, para
+ * el stock, un repuesto de A con una compra ligada, otro de A con una compra suelta
+ * y uno de B con la suya. Ningún sobrante: los marca el test por la UI. Aislado del
+ * seed; empieza limpiando lo que dejó un run cortado.
+ */
+export function createStockFixture(): StockFixture {
+  psqlCleanupStockRows()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const container = `E2B8-${ts}`
+  const names = {
+    init: `E2E B8 inicial ${ts}`,
+    transit: `E2E B8 en tránsito ${ts}`,
+    arrived: `E2E B8 llegó ${ts}`,
+    projectA: `E2E B8 vehículo A ${ts}`,
+    projectB: `E2E B8 vehículo B ${ts}`,
+    arrive1: `E2E B8 filtro ${ts}`,
+    arrive2: `E2E B8 pastillas ${ts}`,
+    absent: `E2E B8 espejo ${ts}`,
+    blocked: `E2E B8 bomba ${ts}`,
+    stockA: `E2E B8 sobrante ${ts}`,
+    plainA: `E2E B8 radiador ${ts}`,
+    b1: `E2E B8 faro ${ts}`,
+  }
+  const init = psql(`
+    insert into part_states (name, sort_order, is_initial, color, created_by)
+    values ('${names.init}', 9950, true, '#2563eb', '${ownerId}') returning id`)
+  const transit = psql(`
+    insert into part_states (name, sort_order, color, created_by)
+    values ('${names.transit}', 9951, '#d97706', '${ownerId}') returning id`)
+  const arrived = psql(`
+    insert into part_states (name, sort_order, color, created_by)
+    values ('${names.arrived}', 9952, '#16a34a', '${ownerId}') returning id`)
+  psql(`
+    insert into part_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${init}', '${transit}', '${ownerId}'), ('${transit}', '${arrived}', '${ownerId}')`)
+
+  const a = psql(`
+    insert into part_projects (vehicle_label, client_name, created_by)
+    values ('${names.projectA}', 'Cliente E2E B8 A', '${ownerId}') returning id`)
+  const b = psql(`
+    insert into part_projects (vehicle_label, client_name, created_by)
+    values ('${names.projectB}', 'Cliente E2E B8 B', '${ownerId}') returning id`)
+
+  const item = (
+    project: string,
+    description: string,
+    state: string,
+    extra: string,
+  ) =>
+    psql(`
+      insert into part_items (project_id, description, current_state_id, created_by,
+                              container_number, departed_at, eta, price, price_currency)
+      values ('${project}', '${description}', '${state}', '${ownerId}', ${extra})
+      returning id`)
+  const inContainer = `'${container}', '2031-11-01', '2031-12-20', null, 'USD'`
+  const arrive1 = item(a, names.arrive1, transit, inContainer)
+  const arrive2 = item(a, names.arrive2, transit, inContainer)
+  const absent = item(b, names.absent, transit, inContainer)
+  const blocked = item(a, names.blocked, init, inContainer)
+  const stockA = item(a, names.stockA, init, `null, null, null, 100, 'USD'`)
+  const plainA = item(a, names.plainA, init, `null, null, null, 50, 'USD'`)
+  const b1 = item(b, names.b1, init, `null, null, null, 40, 'USD'`)
+
+  psql(`
+    insert into part_purchases (project_id, item_id, description, total, currency)
+    values ('${a}', '${stockA}', 'E2E B8 compra del sobrante', 30, 'USD'),
+           ('${a}', null, 'E2E B8 compra suelta de A', 20, 'USD'),
+           ('${b}', '${b1}', 'E2E B8 compra del faro', 10, 'USD')`)
+
+  return {
+    ownerId,
+    states: { init, transit, arrived },
+    projects: { a, b },
+    items: { arrive1, arrive2, absent, blocked, stockA, plainA, b1 },
+    container,
+    names,
+  }
+}
+
+/** Los textos del historial de fases de un repuesto, del más viejo al más nuevo. */
+export function partItemHistoryNotes(itemId: string): (string | null)[] {
+  const out = psql(`
+    select coalesce(json_agg(h.note order by h.changed_at, h.id), '[]'::json)
+      from part_item_state_history h where h.item_id = '${itemId}'`)
+  return JSON.parse(out) as (string | null)[]
+}
+
+export interface StockFacts {
+  projectId: string
+  stateName: string
+  surplusAt: string | null
+  surplusNote: string | null
+  price: number | null
+  currency: string
+}
+
+export function stockFacts(itemId: string): StockFacts {
+  const out = psql(`
+    select json_build_object(
+      'projectId', i.project_id, 'stateName', s.name,
+      'surplusAt', i.surplus_at, 'surplusNote', i.surplus_note,
+      'price', i.price, 'currency', i.price_currency)
+      from part_items i join part_states s on s.id = i.current_state_id
+     where i.id = '${itemId}'`)
+  return JSON.parse(out) as StockFacts
+}
+
+/** El proyecto en el que está cada compra ligada a un repuesto, por descripción. */
+export function purchaseProjectsOfItem(
+  itemId: string,
+): { description: string; projectId: string }[] {
+  const out = psql(`
+    select coalesce(json_agg(json_build_object(
+      'description', p.description, 'projectId', p.project_id) order by p.description), '[]'::json)
+      from part_purchases p where p.item_id = '${itemId}'`)
+  return JSON.parse(out) as { description: string; projectId: string }[]
+}
+
+export interface LooseSaleFacts {
+  id: string
+  kind: string
+  label: string
+  client: string
+  phone: string | null
+  vehicleIdNull: boolean
+}
+
+/** Las ventas sueltas de un cliente (las crea la app al vender un sobrante). */
+export function looseSalesOf(clientName: string): LooseSaleFacts[] {
+  const out = psql(`
+    select coalesce(json_agg(json_build_object(
+      'id', p.id, 'kind', p.kind, 'label', p.vehicle_label, 'client', p.client_name,
+      'phone', p.client_phone, 'vehicleIdNull', p.vehicle_id is null) order by p.created_at), '[]'::json)
+      from part_projects p where p.kind = 'loose_sale' and p.client_name = '${clientName}'`)
+  return JSON.parse(out) as LooseSaleFacts[]
+}
+
+/**
+ * Pasa un repuesto a stock con la RPC real y la sesión del dueño (la misma ruta que
+ * la action), para los tests que no son sobre «pasar a stock».
+ */
+export function markSurplusAsOwner(
+  fixture: { ownerId: string },
+  itemId: string,
+  note: string,
+): void {
+  psql(`
+    begin;
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${fixture.ownerId}', 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select public.mark_part_item_surplus('${itemId}'::uuid, '${note.replace(/'/g, "''")}');
+    commit;
+  `)
+}
+
+export interface SupplierFixture {
+  companyId: string
+  name: string
+}
+
+/** Una empresa compartida que es proveedor de dos compras de un proyecto de la fixture. */
+export function createSupplierWithPurchases(
+  fixture: StockFixture,
+): SupplierFixture {
+  const name = `E2E B8 proveedor ${Date.now()}`
+  const companyId = psql(`
+    insert into contact_companies (name, visibility, owner_id)
+    values ('${name}', 'shared', '${fixture.ownerId}') returning id`)
+  psql(`
+    insert into part_purchases (project_id, description, total, currency, supplier_company_id)
+    values ('${fixture.projects.a}', 'E2E B8 compra al proveedor 1', 11, 'USD', '${companyId}'),
+           ('${fixture.projects.a}', 'E2E B8 compra al proveedor 2', 22, 'BOB', '${companyId}')`)
+  return { companyId, name }
+}
+
+export function companyExists(companyId: string): boolean {
+  return (
+    psql(`select count(*) from contact_companies where id = '${companyId}'`) ===
+    '1'
+  )
+}
+
+export function purchaseSupplierIds(projectId: string): (string | null)[] {
+  const out = psql(`
+    select coalesce(json_agg(p.supplier_company_id order by p.description), '[]'::json)
+      from part_purchases p where p.project_id = '${projectId}' and p.description like 'E2E B8 compra al proveedor %'`)
+  return JSON.parse(out) as (string | null)[]
+}

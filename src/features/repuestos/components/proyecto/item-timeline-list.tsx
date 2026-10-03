@@ -2,11 +2,13 @@
 
 import { ArrowRight, CirclePlus, StickyNote, Trash2 } from 'lucide-react'
 import { fmtDate } from '@/lib/dates'
-import type { TimelineEntry } from '../../lib/item-timeline'
+import { isStockEvent, type TimelineEntry } from '../../lib/item-timeline'
 
 /**
  * La línea de tiempo de un repuesto (§6.3): **una sola**, con los cambios de fase
- * (con su nota), las notas sueltas y el alta, por fecha y lo más nuevo arriba. El
+ * (con su nota), las notas sueltas y el alta, por fecha y lo más nuevo arriba. Un
+ * movimiento de stock (B8: «Pasó a stock», «Salió del stock») es una fila de
+ * historial **sin cambio de fase** y se dice así. El
  * orden ya viene resuelto (`buildTimeline`). Una nota la puede borrar quien la
  * escribió (la base lo vuelve a exigir).
  */
@@ -49,8 +51,9 @@ export function ItemTimelineList({
               </span>
               {entry.kind === 'move' && (
                 <span className="font-medium">
-                  {entry.fromName ? `${entry.fromName} → ` : 'Entró a '}
-                  {entry.toName}
+                  {isStockEvent(entry)
+                    ? `En ${entry.toName} · sin cambio de fase`
+                    : `${entry.fromName ? `${entry.fromName} → ` : 'Entró a '}${entry.toName}`}
                 </span>
               )}
               {entry.kind === 'created' && (

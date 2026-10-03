@@ -6,13 +6,18 @@ import {
   PEDIDOS_PAGE_SIZE,
   buildItemConditions,
   buildItemSearchOr,
+  buildStockCondition,
   containsPattern,
   hasItemFilters,
   parsePedidosFilters,
   type PedidosFilters,
 } from '../lib/pedidos-filters'
 import { DEFAULT_CURRENCY, isPartCurrency } from '../lib/money'
-import { resolveVehicleDisplay, type LiveVehicle } from '../lib/vehicle-display'
+import {
+  projectKindOf,
+  resolveVehicleDisplay,
+  type LiveVehicle,
+} from '../lib/vehicle-display'
 import { getPartStates } from './part-states'
 import { getVehicleArrivals } from './vehicle-arrival'
 import type { PedidoGroup, PedidoItemRow, PedidosData } from '../types'
@@ -21,7 +26,7 @@ import type { PedidoGroup, PedidoItemRow, PedidosData } from '../types'
 const API_MAX_ROWS = 1000
 
 const PROJECT_COLUMNS =
-  'id, vehicle_id, vehicle_label, vin, client_name, client_phone, closed_at, created_at'
+  'id, kind, vehicle_id, vehicle_label, vin, client_name, client_phone, closed_at, created_at'
 
 const ITEM_COLUMNS = [
   'id',
@@ -43,6 +48,7 @@ const ITEM_COLUMNS = [
   'ap_expires_at',
   'origin_order',
   'notes',
+  'surplus_at',
   'created_at',
 ].join(', ')
 
@@ -63,6 +69,12 @@ type Supabase = Awaited<ReturnType<typeof createClient>>
  *     proyecto recién creado, sin repuestos todavía, también aparece.
  *  2. Los repuestos de **esos** proyectos (`.in('project_id', ids)`) con las
  *     mismas condiciones, para que cada bloque muestre sólo lo que filtró.
+ *
+ * **El stock (B8)** —los repuestos con `surplus_at`— sale de la hoja por defecto
+ * (`?stock=1` lo incluye). Esconderlo NO es un filtro que decida qué proyectos
+ * entran: un proyecto cuyos repuestos están todos en stock sigue apareciendo, con
+ * la cuenta de lo que se esconde (`stockCount`, una tercera lectura acotada a los
+ * mismos ids y sólo cuando el stock está oculto).
  *
  * Después se resuelven nombres con consultas acotadas a la página: empresas
  * (`parts_contact_names`, sólo id y nombre), la vía de transporte y los
@@ -103,11 +115,20 @@ export async function getPedidosData(
   }
 
   const projectIds = projects.map((p) => p.id)
-  const items = await readItems(supabase, filters, projectIds)
+  // Una venta suelta no tiene vehículo: no hay llegada que consultar (B8).
+  const arrivalIds = projects
+    .filter((p) => projectKindOf(p.kind) === 'vehicle')
+    .map((p) => p.id)
+  const [items, stockCounts] = await Promise.all([
+    readItems(supabase, filters, projectIds),
+    filters.incluirStock
+      ? Promise.resolve(new Map<string, number>())
+      : readStockCounts(supabase, projectIds),
+  ])
 
   const [names, arrivals] = await Promise.all([
     resolveNames(supabase, items, projects),
-    getVehicleArrivals(supabase, projectIds),
+    getVehicleArrivals(supabase, arrivalIds),
   ])
   const stateById = new Map(states.map((s) => [s.id, s]))
 
@@ -137,6 +158,7 @@ export async function getPedidosData(
       apExpiresAt: raw.ap_expires_at,
       originOrder: raw.origin_order,
       notes: raw.notes,
+      surplus: raw.surplus_at != null,
     }
     const list = itemsByProject.get(raw.project_id) ?? []
     list.push(row)
@@ -145,9 +167,12 @@ export async function getPedidosData(
 
   const groups: PedidoGroup[] = projects.map((p) => ({
     projectId: p.id,
+    kind: projectKindOf(p.kind),
+    stockCount: stockCounts.get(p.id) ?? 0,
     closed: p.closed_at != null,
     vehicle: resolveVehicleDisplay(
       {
+        kind: projectKindOf(p.kind),
         vehicleId: p.vehicle_id,
         vehicleLabel: p.vehicle_label,
         vin: p.vin,
@@ -173,6 +198,7 @@ export async function getPedidosData(
 
 interface ProjectRow {
   id: string
+  kind: string
   vehicle_id: string | null
   vehicle_label: string
   vin: string | null
@@ -201,6 +227,7 @@ interface ItemRow {
   ap_expires_at: string | null
   origin_order: string | null
   notes: string | null
+  surplus_at: string | null
 }
 
 async function readProjectsPage(
@@ -239,6 +266,13 @@ async function readProjectsPage(
   const searchOr = buildItemSearchOr(f)
   if (searchOr) {
     query = query.or(searchOr, { referencedTable: 'part_items' })
+  }
+  // Con filtros de ítem el join es interno: el stock oculto tampoco cuenta para
+  // que un proyecto entre (un filtro que sólo encuentra sobrantes no muestra nada).
+  if (inner) {
+    for (const c of buildStockCondition(f)) {
+      query = query.filter(`part_items.${c.column}`, c.operator, c.value)
+    }
   }
 
   const { data, count, error } = await query
@@ -287,7 +321,7 @@ async function readItems(
     .order('created_at')
     .order('id')
 
-  for (const c of buildItemConditions(f)) {
+  for (const c of [...buildItemConditions(f), ...buildStockCondition(f)]) {
     query = query.filter(c.column, c.operator, c.value)
   }
   const searchOr = buildItemSearchOr(f)
@@ -300,6 +334,30 @@ async function readItems(
     throw new Error(`No se pudieron leer los repuestos: ${error.message}`)
   }
   return data ?? []
+}
+
+/**
+ * Cuántos repuestos en stock tiene cada proyecto de la página (los que la hoja
+ * esconde). Acotada a los ids de la página (`.in('project_id', ids)`); sólo ids.
+ */
+async function readStockCounts(
+  supabase: Supabase,
+  projectIds: string[],
+): Promise<Map<string, number>> {
+  const { data, error } = await supabase
+    .from('part_items')
+    .select('project_id')
+    .in('project_id', projectIds)
+    .not('surplus_at', 'is', null)
+    .limit(API_MAX_ROWS)
+  if (error) {
+    throw new Error(`No se pudo contar el stock: ${error.message}`)
+  }
+  const counts = new Map<string, number>()
+  for (const row of data ?? []) {
+    counts.set(row.project_id, (counts.get(row.project_id) ?? 0) + 1)
+  }
+  return counts
 }
 
 interface Names {

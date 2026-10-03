@@ -33,12 +33,18 @@
  *                   persona la puede llamar por la API (sin EXECUTE para
  *                   authenticated ni anon): la llama otra función `DEFINER`.
  *   trigger       — una función de trigger (no se llama por la API).
+ *   count-only    — (B8) una función `DEFINER` que se llama por la API y sólo
+ *                   devuelve una CUENTA entera («¿cuántas compras tiene este
+ *                   proveedor?»), nunca un monto, un proveedor ni una fecha. Su
+ *                   gate no es de costos sino el de su objeto (la empresa que quien
+ *                   llama puede gestionar).
  */
 export type CostReaderDecision =
   | { kind: 'gated-rpc'; why: string }
   | { kind: 'gated-branch'; why: string }
   | { kind: 'boolean-only'; why: string }
   | { kind: 'trigger'; why: string }
+  | { kind: 'count-only'; why: string }
 
 export const COST_READERS: Record<string, CostReaderDecision> = {
   'public.part_projects_margin': {
@@ -52,5 +58,17 @@ export const COST_READERS: Record<string, CostReaderDecision> = {
   'public._part_item_field_is_set': {
     kind: 'boolean-only',
     why: 'El evaluador de project.client_paid: devuelve true/false («¿hay un pago?»), nunca un monto. Sin EXECUTE para authenticated: sólo la llama change_part_item_state (DEFINER), que por eso puede leer los pagos sin que quien mueve el repuesto tenga parts.cost.read.',
+  },
+  'public.move_part_item_to_project': {
+    kind: 'gated-branch',
+    why: 'B8: mueve las compras ligadas a un repuesto junto con él (UPDATE de part_purchases.project_id, como DEFINER: quien lo mueve puede no tener parts.cost.*) y sólo CUENTA cuántas movió en su respuesta si el cuerpo pregunta por parts.cost.read; sin la clave devuelve NULL. No devuelve nunca un monto.',
+  },
+  'public.part_company_purchase_count': {
+    kind: 'count-only',
+    why: 'B8: el número del mensaje de impacto al borrar una empresa: cuántas compras la tienen de proveedor. DEFINER porque quien borra empresas (admin/owner) puede no tener parts.cost.read; devuelve sólo un entero y se niega (42501) a quien no puede gestionar esa empresa.',
+  },
+  'public.enforce_contact_company_no_part_purchases': {
+    kind: 'trigger',
+    why: 'B8: BEFORE DELETE de contact_companies. Cuenta las compras que tienen a la empresa de proveedor y frena el borrado con un mensaje legible (23503); sólo la cuenta, ningún monto.',
   },
 }

@@ -16,6 +16,7 @@ import type { PartVehicleArrivalProbeSnapshot } from './part-vehicle-arrival-pro
 import type { PartLeadLinkProbeSnapshot } from './part-lead-link-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
+import type { PartStockProbeSnapshot } from './part-stock-probe'
 import type { PartItemDocumentsProbeSnapshot } from './part-item-documents-probe'
 import type { PartStorageProbeSnapshot } from './part-storage-probe'
 
@@ -236,6 +237,8 @@ export interface SchemaSnapshot {
   partStorageProbe: PartStorageProbeSnapshot
   /** B7: costos de repuestos — sin parts.cost.read nada devuelve un costo, margen por moneda. */
   partCostProbe: PartCostProbeSnapshot
+  /** B8: el stock y los contenedores de repuestos — pasar a stock, las dos salidas, el margen antes y después. */
+  partStockProbe: PartStockProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
   storageColumns: string[]
   /** Por bucket de `MANIFEST_STORAGE_BUCKETS`, sus formatos/tope admitidos. */
@@ -477,6 +480,11 @@ export function partItemDocumentsProbe(): PartItemDocumentsProbeSnapshot {
 /** B7: los costos de repuestos (compras, pagos, margen), por comportamiento. */
 export function partCostProbe(): PartCostProbeSnapshot {
   return loadSnapshot().partCostProbe
+}
+
+/** B8: el stock, las dos salidas, los contenedores y el borrado de un proveedor, por comportamiento. */
+export function partStockProbe(): PartStockProbeSnapshot {
+  return loadSnapshot().partStockProbe
 }
 
 /** B6: las políticas de storage del bucket vehicle-files por prefijo, por comportamiento. */

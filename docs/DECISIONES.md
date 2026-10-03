@@ -8320,3 +8320,186 @@ que se escribe a mano; **el admin no ve la sección ni la ruta** (404) **y la AP
 vacías, embebidos vacíos, el margen `42501`; con el mismo código el dueño sí los ve); y **«el cliente pagó»
 bloquea hasta registrar un pago**, con un mensaje sin montos, y el admin —que no lee pagos— mueve el repuesto
 cuando ya hay uno.
+
+## 2026-10-03 — B8 de repuestos-y-flujos: contenedores y stock (`part_projects.kind`, `mark_part_item_surplus`, `move_part_item_to_project`, `part_container_groups` y el proveedor que ya no se borra en silencio)
+
+B8 de `docs/repuestos-y-flujos.md` §12 (pantallas en §10.2, stock en §6.2 con `surplus_at`/`surplus_note`, decisión
+#6 de §14, respondida por el dueño el 2026-10-02: **las dos salidas**). Las migraciones son `20261002310000` (los dos
+verbos de `log_action`, **sola en su archivo**: un `ADD VALUE` no se puede usar en la transacción que lo agrega) y
+`20261002320000`; el README de `repuestos` («Contenedores (B8)», «Stock y ventas sueltas (B8)») describe lo que existe.
+
+**Un proyecto sin vehículo: una columna `kind`, no «vehicle opcional».** El pedido dejaba elegir la forma. `vehicle_id`
+**ya es opcional** —un vehículo externo no lo tiene—, así que «no tiene vehículo vinculado» no distingue una venta
+suelta de un externo, y `vehicle_label` es `NOT NULL` para los dos. Hacer opcional lo que ya lo es no decide nada; una
+columna con nombre lo dice sin adivinar. `part_projects.kind` es `'vehicle' | 'loose_sale'`, con `DEFAULT 'vehicle'`
+**constante** (no reescribe la tabla ni necesita `UPDATE`: las tablas de producción están vacías, y el encabezado trae la
+consulta de sólo lectura que lo confirma). Un `CHECK` fija que una venta suelta no tiene `vehicle_id`, `vin` ni
+`vehicle_arrived_on`, y un trigger (`BEFORE UPDATE OF kind`) que **el tipo no cambia después de crear**: pasar un vehículo
+a venta suelta dejaría a medias su llegada, su VIN y su vínculo.
+
+- **«Venta suelta» en todas las pantallas.** `VehicleDisplay` ganó el modo `loose_sale` y `resolveVehicleDisplay` recibe el
+  `kind`; lo muestran igual la fila separadora de `/repuestos` (con «Sin vehículo» y **sin** llegada), la cabecera del
+  proyecto (sin «Actualizar datos del vehículo» ni «Llegada del vehículo»), `/repuestos/compras`, el stock y los
+  contenedores. `vehicle_label` de una venta suelta es el texto fijo «Venta suelta»: **una pantalla que no supiera del
+  `kind` igual lo dice bien** (la de compras mostró «Venta suelta» en el e2e antes de que se le pasara el `kind`; se le
+  pasó igual, no se deja a la suerte de un texto).
+- **«Llegó el vehículo» en una venta suelta.** Una venta suelta no tiene vehículo que llegue; sin tocarlo, un repuesto
+  vendido suelto quedaría trabado para siempre en una fase que pida `project.vehicle_arrived`, sin forma de cargar una
+  llegada que no existe. Se reemplazó **`_part_item_field_is_set`** (el cuerpo de B7 con una condición más en esa rama: el
+  proyecto es `loose_sale` **o** la regla de siempre). **No se tocó `part_projects_vehicle_status`** (ya se reescribió en B5
+  y su corrección): la pantalla no la consulta para una venta suelta y el evaluador la salta.
+- **Se crea sólo al vender un sobrante.** No hay un «Nueva venta suelta» suelto en `/repuestos`: el pedido la define como
+  una de las dos salidas del stock. Si el dueño la quiere sin repuesto de por medio, es otro modal.
+
+**El stock se escribe sólo por RPC.** B3a dejó `surplus_at`/`surplus_note` con `GRANT UPDATE`; con eso la API marcaría un
+sobrante sin nota, sin historial y sin auditoría. Se cerró como `current_state_id`: **sin `GRANT UPDATE` de las dos
+columnas** (el test de B3a que lista las columnas no escribibles las nombra ahora), la política de INSERT de `part_items`
+exige `surplus_at IS NULL` (un repuesto no nace en stock) y un `CHECK` exige la nota mientras esté en stock (el
+encabezado trae la consulta de sólo lectura que tiene que dar 0 en producción). La nota obligatoria vive en **la base**,
+no sólo en el formulario.
+
+- **El rastro de «pasó a stock» y «salió del stock» va al historial de fases, no a una nota.** Una fila de
+  `part_item_state_history` con la misma fase de origen y de destino («Pasó a stock: …», «Salió del stock: reasignado al
+  proyecto «…» (cliente …). <nota>»); la línea de tiempo la dice «sin cambio de fase» (`isStockEvent`). El pedido dice
+  «deja la nota en su historial», y el historial **no se borra nunca**, a diferencia de una nota suelta, que su autor puede
+  borrar: un rastro del sistema no debería poder desaparecer. Costos que se aceptan: `delete_part_item` cuenta estas filas
+  entre los «movimientos de fase» (un repuesto que pasó por el stock no se borra: se mueve a una fase final, como cualquiera
+  con historial) y `part_flow_counts` las suma al «historial» de una fase.
+- **Los repuestos en stock se esconden de `/repuestos` por defecto** (`?stock=1` = «Incluir stock»), con una condición
+  **aparte** de las de ítem: esconder el stock no hace que un proyecto necesite repuestos para aparecer (uno con todos sus
+  repuestos en stock sigue apareciendo, con «N en stock», que sale de una lectura más acotada a los ids de la página). En el
+  proyecto el repuesto sigue en la hoja, marcado, pero **no cuenta en el estado derivado ni en «Completo»** (un sobrante en
+  una fase intermedia lo tendría incompleto para siempre).
+- **El margen de un proyecto sigue contando el precio y las compras de un repuesto en stock** hasta que se mueva o se
+  vacíe el precio: es el precedente de B7 para un repuesto «perdido» (el esquema no distingue una fase que cobra de una que
+  no), y no se cambió `part_projects_margin` para que no dependa del stock. El drawer lo dice al pasar a stock.
+
+**Las dos salidas son _una_ operación: mover el repuesto a otro proyecto** (`move_part_item_to_project`, una RPC
+`SECURITY DEFINER`, `parts.project.write`). El destino es **uno de dos**: un proyecto existente o el cliente de una venta
+suelta **nueva** (se crea en la misma transacción: si el movimiento falla no queda un proyecto vacío huérfano). Una venta
+suelta —nueva o ya existente— **exige el precio y la moneda de la venta** (sin precio no hay venta); hacia un proyecto de
+vehículo el precio es opcional y vacío conserva el que tenía. Limpia `surplus_at`/`surplus_note`, deja el historial
+(`Salió del stock: …`), audita `part_item_project_moved` (con la cuenta de compras movidas, nunca un monto) y todo corre con
+el repuesto bloqueado. `p_expected_project_id` es el bloqueo optimista: si otra persona ya lo movió, **`PT409`** (no
+`40001`, que PostgREST reintenta: CLAUDE.md). Un proyecto **cerrado** no recibe (salvo el de origen).
+
+- **«Devolver»** (sacar del stock sin moverlo, por si se pasó por error) es la misma RPC con el proyecto de origen como
+  destino: no mueve compras. No se hizo una RPC aparte; hubiera sido una segunda puerta para lo mismo.
+- **LAS COMPRAS LIGADAS AL REPUESTO SE MUEVEN CON ÉL; los pagos del cliente no.** Una compra ligada (`item_id`) es lo que
+  costó **ese** repuesto, y el margen de cada proyecto es precios menos compras: sin moverla, el proyecto de origen
+  cargaría con un costo de algo que ya no es suyo y el destino ganaría un repuesto «gratis». Un pago, en cambio, es del
+  cliente del proyecto, no del repuesto. El repuesto se mueve **antes** que sus compras porque el trigger de B7 exige que el
+  ítem de una compra sea del mismo proyecto que la compra. Una compra **sin** repuesto se queda donde está.
+- **El test de margen antes y después** (`part-stock.sql-parity.test.ts`, sobre `part-stock-probe.ts`): A tiene tres
+  repuestos (100, 50 y 10 USD) y compras de 15 USD (ligada al primero), 30 USD y 70 BOB (ligadas al segundo) y 20 USD
+  (suelta), más un pago de 25 USD; B tiene uno de 40 USD y una compra de 10. **Antes**: A = 160 − 65 = 95 USD y −70 BOB; B =
+  40 − 10 = 30 USD. **Reasignar el segundo a B** (50 USD, con sus compras): A = 110 − 35 = 75; B = 90 − 40 = 50 USD y −70
+  BOB. **Vender suelto el primero a una venta suelta C por 70 BOB** (su compra de 15 USD viaja): A = 10 − 20 = −10; C = +70
+  BOB y −15 USD. Los mismos números los comprueba el e2e por la pantalla (los dos márgenes de A y de la venta suelta, y de A
+  y B al reasignar). **Probado por mutación**: sacando el `UPDATE` de las compras de la RPC, la sonda da A = 110 − 65 = 45 y
+  B = 90 − 10 = 80 (esperados 75 y 50) y **los dos e2e de margen fallan**; con la RPC restaurada, pasan.
+- **Permisos.** Mover a stock, reasignar y vender piden `parts.project.write`; **ninguna pide `parts.item.advance`** (la
+  fase no se toca; lo prueba un asesor con sólo `project.read` + `project.write` en la sonda, y un test de texto que exige
+  que la RPC no nombre la clave). Lo que toca costos respeta `parts.cost.*`: las compras viajan **aunque quien mueve no tenga
+  `parts.cost.*`** (si no, el margen quedaría mal, y el pedido dice que la reasignación funciona igual), pero la respuesta de
+  la RPC cuenta cuántas se movieron **sólo con `parts.cost.read`** (`NULL` sin ella) y la pantalla de stock no pide ni dibuja
+  el costo ligado sin la clave. El precio al cliente es de `part_items` y lo escribe quien tiene `parts.project.write`, como
+  la celda de la hoja (no es un costo). Medido con el admin del seed (que no tiene las claves): reasigna, la compra viaja, y
+  ni la tabla ni el modal ni el proyecto muestran un solo monto.
+- **Sección nueva F17 de `pnpm verify:leaks`** (siete chequeos): `anon` sin `EXECUTE` sobre las seis funciones; sin escritura de
+  `surplus_*`/`project_id` por la API; el admin mueve un repuesto con una compra de monto centinela y la respuesta no cuenta
+  compras ni trae un monto, y la compra viajó igual; la cuenta del proveedor y el mensaje de borrado no traen un monto; el
+  dueño sí recibe la cuenta. **Probada contra dos mutaciones**: con `GRANT UPDATE (surplus_at)` a `authenticated` marca la
+  columna; con la respuesta de la RPC contando compras sin la clave marca el admin.
+
+**Contenedores: no hay una marca «el contenedor llegó».** «Llegó» es el hecho de haber movido sus repuestos (queda en el
+historial de cada uno); agregar una columna y un estado más habría sido un segundo lugar donde guardar lo mismo. La hoja
+muestra los contenedores con algún repuesto en una fase **que no es final**, y un contenedor cuyos repuestos terminaron sale
+solo; `?terminados=1` los devuelve y `?fase=` mira una fase puntual. Se agrupan **sin distinguir mayúsculas ni espacios**
+(la hoja del Excel mezcla `msku1234567` y `MSKU1234567 `) y la RPC devuelve las escrituras reales para pedir los repuestos.
+
+- **`part_container_groups` es una RPC `SECURITY INVOKER`**: paginar _por contenedor_ (uno nunca queda partido entre dos
+  páginas) no se puede con PostgREST sin traer la tabla entera, y una lista de ids de repuestos para la segunda lectura
+  repetiría el `414` de logística; así la segunda lectura va acotada a los contenedores de la página y trae el proyecto
+  **embebido** (un join). Manda la RLS de `part_items`; el gate está además en el cuerpo (`42501`, no una página vacía).
+- **El resultado de confirmar es el del lote de B4a, ítem por ítem** (`change_part_items_state`, **la misma RPC**: no hay una
+  implementación nueva de la secuencia ni de los requisitos), con `PT409` por el código. Una transición que no existe
+  rechaza **a ese repuesto** y los demás se mueven.
+- **La nota de un repuesto que no llegó es una nota de su bitácora (`part_item_notes`), no una fila de historial.** Es texto
+  de una persona sobre algo que **no** pasó (no hay cambio de fase que registrar) y es lo que esa tabla es. Pide
+  `parts.project.write`; si falta, cada nota informa su motivo y **no deshace lo movido**.
+- **El nombre del vehículo en esta pantalla es el de la foto del proyecto**, no el vivo: sólo tiene que dejar reconocer a
+  qué vehículo va cada repuesto, y resolver el vivo exigiría una lectura más por página.
+
+**De paso: borrar una empresa que es proveedor de compras.** La FK `part_purchases.supplier_company_id` era `SET NULL`
+(B7): borrar la empresa dejaba cada compra sin saber a quién se le compró, **en silencio**. Con el mensaje de impacto
+contando compras habría dejado de ser silencioso, pero seguiría siendo una pérdida: el historial de compras es plata gastada
+y «a quién» es parte de ella. Se eligió **`RESTRICT`**: la empresa no se borra mientras sea proveedor de compras. El 23503
+crudo de la FK («update or delete on table … violates foreign key constraint …») no le sirve a nadie, así que un trigger
+`BEFORE DELETE` de `contact_companies` da el mensaje legible con la cuenta (23503: «No se puede eliminar «X»: es el proveedor
+de 2 compra(s) de repuestos. Cambiá el proveedor de esas compras antes…»); la FK queda de respaldo. El mensaje de impacto de
+`/configuracion/contactos` lo dice **antes de confirmar** (no ofrece un «Eliminar» que no puede cumplir) y la ficha muestra
+«Compras de repuestos» en «Dónde aparece».
+
+- **La cuenta sale de una RPC sin montos** (`part_company_purchase_count`, `DEFINER`, devuelve un entero, gate
+  `can_access_contact_company`): quien borra empresas es admin/owner y **el admin no tiene `parts.cost.read`**, así que
+  leer `part_purchases` desde ahí daba 0 (la limitación que B7 anotó). Una cuenta no es un costo, pero entró a
+  `cost-readers.ts` con una categoría nueva, **`count-only`**, para que el test la fuerce a seguir siendo sólo una cuenta
+  (devuelve `integer`, es `DEFINER`, no nombra una columna de monto). Las otras dos funciones nuevas que nombran
+  `part_purchases` quedaron clasificadas: el trigger, `trigger`; `move_part_item_to_project`, `gated-branch`.
+- **Quien resuelve el bloqueo es quien administra costos.** Hay que cambiar el proveedor de esas compras en la hoja de
+  compras (`parts.cost.write`, hoy sólo el dueño), y el admin que intenta borrar la empresa **no puede ver esas compras**: el
+  mensaje se lo dice («lo hace quien administra los costos de repuestos»). Se acepta: la alternativa era dejar al admin
+  borrar el historial.
+- **Una consecuencia que se acepta: `contact_companies.owner_id` es `ON DELETE CASCADE` desde `profiles`**, así que
+  borrar a una persona cuyas empresas sean proveedor de compras queda frenado por el mismo trigger. Hoy las personas se
+  bloquean, no se borran; si algún día se borran, ese borrado dirá por qué.
+
+**Lo que se vio en pantalla.** El e2e de 390 px encontró que el `sr-only` de la última columna de la hoja de stock (y de la
+de «llegó» de un contenedor) es `absolute` y, sin un ancestro posicionado dentro del scroll, ensanchaba el documento 528 px:
+la misma trampa de B7, arreglada con `relative` en esas `<th>`. La primera columna de la hoja del proyecto pasó de `w-16` a
+`w-24` (caben tres indicadores: abrir, stock y documentos) y la segunda fija se corrió con ella.
+
+**Lo que B8 no hace, a propósito.**
+
+- **No hay un filtro ni un buscador en `/repuestos/stock`** (25 por página, el más reciente primero): el pedido no los pide y
+  un sobrante es poco frecuente. **No se crea una venta suelta sin un repuesto**; no hay notificación al pasar a stock (§13).
+- **No se cambia `part_projects_margin`** (un repuesto en stock sigue contando hasta que se mueva), ni se cambia la ruta de
+  los documentos de un repuesto que cambia de proyecto: `parts/{proyecto}/{ítem}/…` conserva el proyecto de origen, el `CHECK`
+  sólo exige el prefijo y el id del propio ítem, y el refcount cuenta por ruta (se documenta en el README).
+- **No hay auditoría de las notas de «no venía»** (son notas de la bitácora, con autor y fecha como todas) ni una marca de
+  «contenedor llegado». **Sigue abierto de §14:** #4 (qué pasa por encima del último tramo del cotizador) y #7 («Vencimiento
+  AP»).
+
+**Verificación.** Sobre `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal, nunca un worktree):
+`bash scripts/rbac-smoke.sh --check` con `FAIL=0 · ROLE_GATE MISMATCH=0` (120 tablas con RLS, cero residuo, 3524 líneas de
+CSV; baseline regenerada con 6 líneas nuevas y 1 política modificada, fila nueva en `docs/rbac/README.md`),
+`baseline.csv` y `baseline-policies.sql` idénticos y ninguna línea con `FAIL` ni `MISMATCH` aparte del resumen —medido
+**antes** de cualquier e2e sobre esa base, y otra vez sobre un segundo reset—; `pnpm verify:leaks` en `184 OK · 0 FAIL` (F16
+sigue en sus 21 chequeos verdes con las pantallas nuevas; F17 nueva, 7 chequeos, **probada contra dos mutaciones**);
+`gen:sql-snapshot` idéntico en dos corridas seguidas y `snapshot-freshness` verde contra la base viva; `pnpm test` 3162
+tests en verde (el único salteado es la regeneración intencional del golden de la tarjeta de cotización); `typecheck`,
+`lint` y `build` en 0 errores y 0 warnings. **La suite e2e completa** —82 tests, 13 nuevos en
+`repuestos-contenedores-stock.spec.ts`—:
+
+- **Corrida 1: 81 de 82.** Falló `repuestos-proyecto.spec.ts` «borrar un repuesto: sólo si no dejó historial»: después de
+  agregar una nota al segundo repuesto, el drawer siguió en «Cargando la línea de tiempo…» (el `?item=` no llegó a
+  renderizar con su timeline). **No se declara previo ni propio**: no se pudo probar ninguna de las dos cosas. Pasó
+  **10 de 10** repitiendo ese test solo, **8 de 8** corriendo el archivo entero (29 tests cada vez) con el árbol de B8 sobre
+  un `db reset`, y la corrida completa siguiente dio 82 de 82. Es la misma familia que la de B7 (abrir y cerrar el drawer son
+  navegaciones `shallow: false` que el servidor renderiza entera y el router encola; el test escribe la nota apenas abre el
+  drawer, después de borrar otro repuesto, sin esperar a que la navegación anterior termine), pero B8 no toca esa secuencia
+  ni su render (la hoja del proyecto ganó una marca y una sección en el drawer) y el test no se modificó. Queda a la vista
+  con su frecuencia (1 rojo en 4 suites completas); si vuelve, el siguiente paso es bisecar contra `HEAD~` con `db reset`
+  como en B7.
+- **Corridas 2, 3 y 4: 82 de 82 las tres** (7,0, 7,0 y 6,8 min), cada una con su servidor en el 3210 y contra una base
+  reseteada antes de la 2 y de la 3; las 3 y 4 son **dos seguidas** sobre el código final. Al terminar la base queda sin un
+  proyecto, un repuesto, una compra, una fase, una empresa ni un rol de prueba, ni auditoría de los verbos nuevos.
+- Los trece nuevos: **marcar un contenedor con un repuesto desmarcado** (los marcados se mueven con la nota editada en cada
+  historial, el desmarcado queda donde estaba con su nota, y la transición que no existe se informa ítem por ítem); el
+  **`PT409`** de un repuesto que otra persona movió mientras tanto; los filtros en la URL; **sin `parts.item.advance` no hay
+  «Marcar llegó»**; **pasar un ítem a stock (nota obligatoria) y verlo salir de `/repuestos`**, volver con `?stock=1` y
+  aparecer en `/repuestos/stock`; **venderlo suelto y ver los márgenes de los dos proyectos** (A: 150 − 50 = 100 → 50 − 20
+  = 30 USD; la venta suelta: 70 − 30 = 40 USD); reasignar a un proyecto existente (B: 140 − 40 = 100); devolver a su proyecto;
+  **el admin reasigna sin ver un solo costo**; sin `parts.project.write` la hoja es de sólo lectura; borrar un proveedor de
+  compras; y 390 px.

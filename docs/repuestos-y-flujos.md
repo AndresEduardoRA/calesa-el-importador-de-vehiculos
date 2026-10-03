@@ -635,6 +635,11 @@ Todas las tablas nuevas: `REVOKE ALL … FROM anon` (el default-ACL deja
 | `vehicle_arrived_on`                     | `date`, manual, sólo para externos (§8)                                                                       |
 | `notes`, `closed_at`                     | cerrar archiva; borrar sólo si no tiene ítems, cotizaciones, compras ni pagos (FK `RESTRICT` desde los hijos) |
 
+**`kind` (B8)**: `vehicle` (el de siempre) o `loose_sale` — una **venta suelta**, un
+proyecto _sin vehículo_ (`vehicle_id`, `vin` y `vehicle_arrived_on` nulos, por `CHECK`)
+adonde va un sobrante que se vende a otra persona; sus pantallas dicen «Venta suelta» en
+vez del vehículo. El tipo no cambia después de crear.
+
 Para un vehículo vinculado, la pantalla muestra siempre los datos vivos del
 vehículo mientras se pueda leer; la foto sólo se usa cuando no (papelera o
 purgado). Puede quedar desactualizada; la acción «Actualizar datos del
@@ -1203,6 +1208,14 @@ _Terminado_: sin `parts.cost.read`, ninguna llamada a la API devuelve un costo
 requisito «el cliente pagó» bloquea hasta registrar un pago.
 
 **B8 · Contenedores y stock.** `/repuestos/contenedores` y `/repuestos/stock`.
+_Estado_: **hecho** — la migración `20261002320000` (`part_projects.kind` para la venta suelta, el stock
+cerrado por RPC —`mark_part_item_surplus` y `move_part_item_to_project`, que mueve las compras ligadas con
+el repuesto—, `part_container_groups`, el proveedor de compras que ya no se borra en silencio y la rama de
+`project.vehicle_arrived` en una venta suelta; los verbos de `log_action` van en `20261002310000`), la hoja
+de llegada marítima con «Marcar llegó» por lote y el resultado ítem por ítem, la hoja de stock con sus dos
+salidas, el filtro «Incluir stock» (`?stock=1`) y «Venta suelta» en todas las pantallas; ver
+`docs/DECISIONES.md`, B8. Las dos salidas del stock que decidió el dueño (#6) son _una_ operación: mover el
+repuesto a otro proyecto.
 _Terminado_: marcar «llegó» en un contenedor mueve todos sus ítems y deja la
 nota en cada historial; un ítem pasado a stock aparece en `/repuestos/stock` y
 sale del listado principal por defecto.
@@ -1321,6 +1334,10 @@ Sólo lo que el código no deja decidir. Cada una dice qué paso de §12 bloquea
    **Respondida (dueño, 2026-10-02): las dos.** Un sobrante se **reasigna** al
    proyecto de otro vehículo **o** se **vende suelto** (con su propio cliente y
    precio). B8 modela las dos salidas del stock.
+   **Implementada en B8 (2026-10-03)**: las dos salidas son _una_ operación —mover el
+   repuesto a otro proyecto (`move_part_item_to_project`)—, con las compras ligadas al
+   repuesto viajando con él; la venta suelta es un proyecto con `kind = 'loose_sale'`, sin
+   vehículo, con su propio cliente (`docs/DECISIONES.md`, B8).
 7. **«Vencimiento AP».** ¿Qué es, y tiene que avisar antes de vencer?
    _No bloquea: la columna existe igual; define si se agrega una alerta._
 8. **Asesor y papelera.** ¿Está bien que un asesor no pueda mandar a la papelera

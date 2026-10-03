@@ -7,7 +7,14 @@ import type { ProjectStatus } from '../../lib/project-status'
  * El proyecto no tiene flujo propio: esto nunca contradice a sus repuestos.
  * Presentacional.
  */
-export function ProjectStatusPanel({ status }: { status: ProjectStatus }) {
+export function ProjectStatusPanel({
+  status,
+  stockCount = 0,
+}: {
+  status: ProjectStatus
+  /** Repuestos en stock (B8): no cuentan en el estado, pero se dicen. */
+  stockCount?: number
+}) {
   return (
     <section
       aria-label="Estado del proyecto"
@@ -33,6 +40,16 @@ export function ProjectStatusPanel({ status }: { status: ProjectStatus }) {
             </li>
           ))}
         </ul>
+      )}
+
+      {stockCount > 0 && (
+        <span
+          data-stock-count={stockCount}
+          className="text-(--color-ink-soft)"
+          title="Un repuesto en stock sale del trabajo del proyecto: no cuenta en las fases ni en «Completo»"
+        >
+          <span className="tabular font-semibold">{stockCount}</span> en stock
+        </span>
       )}
 
       {status.mostBehind && (

@@ -3169,4 +3169,136 @@ begin
 end;
 $$;
 
+-- ═══ F17 · B8: el stock se escribe sólo por RPC, y mover un repuesto con compras no revela ningún costo ═══
+-- 20261002320000 (docs/repuestos-y-flujos.md §6.2, §10.2, decisión #6 de §14): el stock de repuestos
+-- (surplus_at / surplus_note), sus dos salidas (reasignar o vender suelto) y los contenedores
+-- agregan cuatro funciones para el usuario y dos guardas. El riesgo es el de F11–F16 (una función
+-- nueva con EXECUTE de más) más uno propio: move_part_item_to_project es DEFINER y MUEVE compras
+-- (costos) con el repuesto, y la hoja del stock nace al lado de los costos. Cinco cosas:
+--   1. anon no tiene EXECUTE sobre ninguna de las seis, y authenticated no ejecuta las guardas;
+--   2. authenticated no puede escribir surplus_at ni surplus_note: la única puerta son las RPC;
+--   3. el admin (SIN parts.cost.read) mueve un repuesto con una compra de monto centinela y la
+--      respuesta NO cuenta compras ni nombra un monto; la compra viajó igual (el margen de los dos
+--      proyectos tiene que quedar bien);
+--   4. la cuenta de compras de un proveedor es un entero, y borrar al proveedor da un mensaje
+--      legible que no trae ningún monto;
+--   5. control positivo: el dueño (con la clave) sí recibe la cuenta de compras movidas.
+do $$
+declare
+  v_owner    constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin    constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_funcs    constant text[] := array[
+    'mark_part_item_surplus', 'move_part_item_to_project', 'part_container_groups',
+    'part_company_purchase_count', 'enforce_part_project_kind_immutable',
+    'enforce_contact_company_no_part_purchases'];
+  v_bad      text;
+  v_ok       boolean;
+  v_state    uuid;
+  v_pa       uuid;
+  v_pb       uuid;
+  v_item     uuid;
+  v_co       uuid;
+  v_res      jsonb;
+  v_msg      text;
+  v_where    uuid;
+begin
+  reset role;
+
+  -- 1. EXECUTE de las seis.
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname = any(v_funcs)
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F17|anon no tiene EXECUTE sobre las RPC de stock y contenedores ni sobre sus guardas';
+  else
+    raise notice 'LEAK|FAIL|F17|anon tiene EXECUTE sobre: %', v_bad;
+  end if;
+
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('enforce_part_project_kind_immutable', 'enforce_contact_company_no_part_purchases')
+     and has_function_privilege('authenticated', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F17|authenticated no puede ejecutar las guardas internas del stock';
+  else
+    raise notice 'LEAK|FAIL|F17|authenticated tiene EXECUTE sobre la guarda interna: %', v_bad;
+  end if;
+
+  -- 2. El stock no se escribe por la API.
+  select string_agg('UPDATE part_items.' || c, ', ' order by c) into v_bad
+    from unnest(array['surplus_at', 'surplus_note', 'project_id']) c
+   where has_column_privilege('authenticated', 'public.part_items', c, 'UPDATE')
+      or has_column_privilege('anon', 'public.part_items', c, 'UPDATE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F17|nadie escribe surplus_at, surplus_note ni project_id por la API (sólo las RPC)';
+  else
+    raise notice 'LEAK|FAIL|F17|columnas de stock escribibles por la API: %', v_bad;
+  end if;
+
+  -- 3. Un repuesto con una compra de monto centinela, movido por el admin.
+  insert into public.part_states (name, sort_order, is_initial)
+  values ('F17 inicial', 99990, true) returning id into v_state;
+  insert into public.part_projects (vehicle_label, client_name)
+  values ('F17 A', 'Cliente F17 A') returning id into v_pa;
+  insert into public.part_projects (vehicle_label, client_name)
+  values ('F17 B', 'Cliente F17 B') returning id into v_pb;
+  insert into public.part_items (project_id, description, current_state_id, price, price_currency)
+  values (v_pa, 'F17 repuesto', v_state, 10, 'USD') returning id into v_item;
+  insert into public.part_purchases (project_id, item_id, description, total, currency)
+  values (v_pa, v_item, 'compra F17', 77777.77, 'USD');
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_admin), true);
+  execute 'set local role authenticated';
+  perform public.mark_part_item_surplus(v_item, 'sobrante F17');
+  v_res := public.move_part_item_to_project(v_item, v_pa, v_pb);
+  reset role;
+  if v_res ->> 'purchases_moved' is null and v_res::text !~ '77777' and v_res::text !~ 'USD' then
+    raise notice 'LEAK|PASS|F17|el admin mueve un repuesto con compras y la respuesta no cuenta compras ni trae un monto';
+  else
+    raise notice 'LEAK|FAIL|F17|la respuesta de mover un repuesto reveló costos al admin: %', v_res;
+  end if;
+  select pu.project_id into v_where from public.part_purchases pu where pu.item_id = v_item;
+  if v_where = v_pb then
+    raise notice 'LEAK|PASS|F17|la compra viajó con el repuesto aunque quien lo movió no tenga parts.cost.read';
+  else
+    raise notice 'LEAK|FAIL|F17|la compra quedó en el proyecto de origen: el margen de los dos proyectos quedaría mal';
+  end if;
+
+  -- 4. La cuenta de compras de un proveedor y el mensaje de borrado: un entero, ningún monto.
+  insert into public.contact_companies (name, visibility, owner_id)
+  values ('F17 proveedor', 'shared', v_owner) returning id into v_co;
+  update public.part_purchases set supplier_company_id = v_co where item_id = v_item;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_admin), true);
+  execute 'set local role authenticated';
+  v_ok := public.part_company_purchase_count(v_co) = 1;
+  v_msg := null;
+  begin
+    delete from public.contact_companies where id = v_co;
+  exception when others then
+    v_msg := sqlerrm;
+  end;
+  reset role;
+  if v_ok and v_msg is not null and v_msg ~ '1 compra' and v_msg !~ '77777' then
+    raise notice 'LEAK|PASS|F17|el admin ve la cuenta de compras de un proveedor (1) y el borrado se frena sin revelar un monto';
+  else
+    raise notice 'LEAK|FAIL|F17|cuenta/borrado del proveedor: ok=% mensaje=%', v_ok, v_msg;
+  end if;
+
+  -- 5. Control positivo: el dueño (con la clave) recibe la cuenta de compras movidas.
+  update public.part_items set surplus_at = now(), surplus_note = 'otra vez F17' where id = v_item;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  v_res := public.move_part_item_to_project(v_item, v_pb, v_pa);
+  reset role;
+  if (v_res ->> 'purchases_moved')::integer = 1 then
+    raise notice 'LEAK|PASS|F17|control positivo: el dueño sí recibe cuántas compras viajaron con el repuesto';
+  else
+    raise notice 'LEAK|FAIL|F17|control positivo roto: el dueño recibió %', v_res;
+  end if;
+end;
+$$;
+
 reset role;

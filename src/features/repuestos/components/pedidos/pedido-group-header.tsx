@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
-import { Phone, Truck, User } from 'lucide-react'
+import { Package, Phone, Truck, User } from 'lucide-react'
 import { describeArrival } from '../../lib/vehicle-arrival'
 import type { PedidoGroup } from '../../types'
 
@@ -40,7 +40,10 @@ export function PedidoGroupHeader({
   onToggle: (checked: boolean) => void
 }) {
   const { vehicle } = group
-  const arrival = group.arrival ? describeArrival(group.arrival) : null
+  const isLooseSale = group.kind === 'loose_sale'
+  // Una venta suelta no tiene vehículo (B8): no hay llegada que decir.
+  const arrival =
+    group.arrival && !isLooseSale ? describeArrival(group.arrival) : null
   const total = group.items.length
   const all = total > 0 && selectedCount === total
   const some = selectedCount > 0 && !all
@@ -85,6 +88,14 @@ export function PedidoGroupHeader({
           {vehicle.vin && (
             <span className="font-mono text-[11.5px] text-(--color-ink-soft)">
               {vehicle.vin}
+            </span>
+          )}
+          {isLooseSale && (
+            <span
+              className="badge"
+              title="Un repuesto que salió del stock y se vendió a otra persona: no tiene vehículo"
+            >
+              Sin vehículo
             </span>
           )}
           {group.closed && (
@@ -141,9 +152,21 @@ export function PedidoGroupHeader({
             </span>
           )}
 
-          <span className="tabular ml-auto text-[11.5px] text-(--color-ink-faint)">
+          <span className="tabular ml-auto flex items-center gap-2 text-[11.5px] text-(--color-ink-faint)">
+            {group.stockCount > 0 && (
+              <span
+                data-stock-count={group.stockCount}
+                className="flex items-center gap-1"
+                title="Repuestos de este proyecto que están en stock: la hoja los esconde (filtro «Incluir stock»)"
+              >
+                <Package size={12} aria-hidden />
+                {group.stockCount} en stock
+              </span>
+            )}
             {total === 0
-              ? 'Sin repuestos todavía'
+              ? group.stockCount > 0
+                ? 'Sin repuestos a la vista'
+                : 'Sin repuestos todavía'
               : `${total} ${total === 1 ? 'repuesto' : 'repuestos'}`}
           </span>
         </div>

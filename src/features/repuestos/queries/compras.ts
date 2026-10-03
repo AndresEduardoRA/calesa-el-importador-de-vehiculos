@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
-import { resolveVehicleDisplay } from '../lib/vehicle-display'
+import { projectKindOf, resolveVehicleDisplay } from '../lib/vehicle-display'
 import type {
   CompraGroup,
   ComprasData,
@@ -19,10 +19,11 @@ const API_MAX_ROWS = 1000
 export const COMPRAS_PAGE_SIZE = 20
 
 const PROJECT_COLUMNS =
-  'id, vehicle_id, vehicle_label, vin, client_name, closed_at, created_at'
+  'id, kind, vehicle_id, vehicle_label, vin, client_name, closed_at, created_at'
 
 interface ProjectRow {
   id: string
+  kind: string
   vehicle_id: string | null
   vehicle_label: string
   vin: string | null
@@ -147,7 +148,12 @@ export async function getComprasData(page: number): Promise<ComprasData> {
     projectId: p.id,
     closed: p.closed_at != null,
     vehicle: resolveVehicleDisplay(
-      { vehicleId: p.vehicle_id, vehicleLabel: p.vehicle_label, vin: p.vin },
+      {
+        kind: projectKindOf(p.kind),
+        vehicleId: p.vehicle_id,
+        vehicleLabel: p.vehicle_label,
+        vin: p.vin,
+      },
       p.vehicle_id ? (liveVehicles.get(p.vehicle_id) ?? null) : null,
     ),
     clientName: p.client_name,

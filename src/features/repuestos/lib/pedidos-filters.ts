@@ -45,6 +45,8 @@ export const PEDIDOS_FILTER_PARAMS = {
   tallerHasta: 'taller_hasta',
   /** `1` = mostrar también los proyectos cerrados (por defecto se ocultan). */
   cerrados: 'cerrados',
+  /** `1` = mostrar también los repuestos en stock (por defecto salen de la hoja, B8). */
+  stock: 'stock',
 } as const
 
 /** Todos los params que gobierna la pantalla (para «quitar filtros»). */
@@ -80,6 +82,14 @@ export interface PedidosFilters {
    * Es un filtro del proyecto, no del repuesto: no cuenta como `hasItemFilters`.
    */
   incluirCerrados: boolean
+  /**
+   * Los repuestos **en stock** (sobrantes, `surplus_at`, B8) salen de la hoja por
+   * defecto: ya no son parte del trabajo de su proyecto. Con `?stock=1` vuelven,
+   * con su marca. Es un filtro del repuesto, pero **no** cuenta como `hasItemFilters`:
+   * un proyecto cuyos repuestos están todos en stock sigue apareciendo (con su
+   * cuenta de stock), igual que uno sin repuestos todavía.
+   */
+  incluirStock: boolean
 }
 
 const UUID_RE =
@@ -132,6 +142,7 @@ export function parsePedidosFilters(sp: FilterSearchParams): PedidosFilters {
     eta: parseRange(sp[P.etaDesde], sp[P.etaHasta]),
     llegadaTaller: parseRange(sp[P.tallerDesde], sp[P.tallerHasta]),
     incluirCerrados: sp[P.cerrados] === '1',
+    incluirStock: sp[P.stock] === '1',
   }
 }
 
@@ -148,7 +159,7 @@ export function containsPattern(text: string): string {
  */
 export interface ItemCondition {
   column: string
-  operator: 'in' | 'ilike' | 'gte' | 'lte'
+  operator: 'in' | 'ilike' | 'gte' | 'lte' | 'is'
   value: string
 }
 
@@ -193,6 +204,18 @@ export function buildItemConditions(f: PedidosFilters): ItemCondition[] {
     }
   }
   return out
+}
+
+/**
+ * La condición que esconde el stock (`surplus_at is null`), o ninguna con
+ * `?stock=1`. Va **aparte** de `buildItemConditions`: no hace que un proyecto
+ * necesite repuestos para aparecer (`hasItemFilters`), sólo decide cuáles de los
+ * repuestos que ya se están trayendo se dibujan.
+ */
+export function buildStockCondition(f: PedidosFilters): ItemCondition[] {
+  return f.incluirStock
+    ? []
+    : [{ column: 'surplus_at', operator: 'is', value: 'null' }]
 }
 
 /**
@@ -259,6 +282,18 @@ export function buildPedidosFilterGroups(
           label: 'Proyectos cerrados',
           param: P.cerrados,
           options: [{ value: '1', label: 'Incluir cerrados' }],
+        },
+      ],
+    },
+    {
+      id: 'stock',
+      label: 'Stock',
+      fields: [
+        {
+          kind: 'single',
+          label: 'Stock',
+          param: P.stock,
+          options: [{ value: '1', label: 'Incluir stock' }],
         },
       ],
     },

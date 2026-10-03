@@ -266,6 +266,7 @@ el baseline que no esté explicado en esta tabla es una regresión.**
 | 2026-10-02 | [`20261002260000`](../../supabase/migrations/20261002260000_part_item_delete_note_author.sql) (B4b de `docs/repuestos-y-flujos.md`)                                        |      1 | **1 RPC + 1 trigger, 0 tablas, 0 claves nuevas; `state_transition` y `state_catalog` idénticas.** 1 línea nueva, 0 modificadas, 0 eliminadas. Detalle abajo.                                                            |
 | 2026-10-02 | [`20261002290000`](../../supabase/migrations/20261002290000_part_item_documents.sql) (B6 de `docs/repuestos-y-flujos.md`)                                                  |     70 | **1 tabla + 1 clave + 1 RPC + 3 políticas de storage nuevas y 3 de logística acotadas a «no `parts/`»; `state_transition` y `state_catalog` idénticas.** 23 líneas nuevas, 47 modificadas, 0 eliminadas. Detalle abajo. |
 | 2026-10-02 | [`20261002300000`](../../supabase/migrations/20261002300000_part_costs.sql) (B7 de `docs/repuestos-y-flujos.md`) + sonda 91 de `rbac-smoke.sql`                            |     91 | **2 tablas + 2 claves (sólo owner) + 1 RPC; `state_transition` y `state_catalog` idénticas.** 45 líneas nuevas, 46 modificadas, 0 eliminadas. Detalle abajo.                                                            |
+| 2026-10-03 | [`20261002320000`](../../supabase/migrations/20261002320000_part_stock.sql) (B8 de `docs/repuestos-y-flujos.md`) + sondas 92–95 de `rbac-smoke.sql`                        |     95 | **4 RPC + 2 guardas; sin tablas ni claves nuevas; `state_transition` y `state_catalog` idénticas.** 6 líneas nuevas, 0 modificadas, 0 eliminadas; 1 línea modificada en `baseline-policies.sql`. Detalle abajo.         |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -3360,3 +3361,29 @@ son fijos (`00000000-…-0001` a `-0006` para los perfiles), y por eso la secci�
 `actors` va en el CSV. **Si se re-seedea con otros datos, el baseline cambia
 entero y hay que regenerarlo** — no es una regresión, es otra base. La sección
 `actors` es lo primero que hay que mirar ante un diff grande.
+
+### 2026-10-03 · `20261002320000` — el stock, la venta suelta, los contenedores y el proveedor de compras (B8 de `docs/repuestos-y-flujos.md`)
+
+**6 líneas nuevas, 0 modificadas, 0 eliminadas en `baseline.csv`** (3518 → 3524 líneas).
+`baseline-policies.sql`: **1 línea modificada** (la política de INSERT de `part_items`), ninguna nueva ni eliminada.
+**Las secciones `state_transition` y `state_catalog` no cambiaron ni una línea**: B8 no toca el flujo de
+vehículos. No hay tablas ni claves nuevas (`part_projects.kind` es una columna con `DEFAULT` constante, y
+`parts.project.write` sólo suma las dos RPC nuevas a su `enforced_at`): por eso `rls_sweep`, `coverage` y `residue`
+no se mueven.
+
+| Línea                                                                                                          | Antes → después        | Por qué                                                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `anon_rpc,anon,mark_part_item_surplus` / `move_part_item_to_project`                                           | — → 2 filas `no_grant` | Las dos RPC que escriben el stock (pasar a stock; mover a otro proyecto): `SECURITY DEFINER`, la única puerta de `surplus_at` y de `project_id`. Sondas nuevas 92 y 93 de `rbac-smoke.sql`. |
+| `anon_rpc,anon,part_container_groups` / `part_company_purchase_count`                                          | — → 2 filas `no_grant` | Los contenedores de la hoja de llegada marítima y la cuenta de compras de un proveedor. Sondas 94 y 95.                                                                                     |
+| `internal_rpc,authenticated,enforce_part_project_kind_immutable` / `enforce_contact_company_no_part_purchases` | — → 2 filas `revoked`  | Las dos guardas de trigger (el tipo de un proyecto no cambia; una empresa con compras no se borra), sin `EXECUTE` para `authenticated`: sólo las dispara el trigger.                        |
+| `baseline-policies.sql`, `public.part_items: insertar`                                                         | 1 línea modificada     | El `WITH CHECK` suma `surplus_at IS NULL`: un repuesto no puede nacer en stock; sólo `mark_part_item_surplus` lo marca.                                                                     |
+
+Lo que `rbac-smoke` **no** recorre es lo importante de B8: que mover un repuesto con compras no revele un costo a quien
+no tiene `parts.cost.read`, que la API no escriba `surplus_at`/`surplus_note`, y que el margen de los dos proyectos
+cuadre antes y después de moverlo. Eso lo miden `part-stock-probe.ts` + `part-stock.sql-parity.test.ts` (con el margen
+antes y después) y la sección **F17** de `pnpm verify:leaks`.
+
+Se regeneró sobre un `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal), **antes** de cualquier
+corrida de e2e de esa base. Stdout de `bash scripts/rbac-smoke.sh`: `FAIL=0 · ROLE_GATE MISMATCH=0`, 120 tablas con RLS,
+conteos antes/después idénticos (cero residuo), 3524 líneas de CSV. Y `bash scripts/rbac-smoke.sh --check` inmediatamente
+después: `baseline.csv` y `baseline-policies.sql` idénticos, ninguna línea con `FAIL` ni `MISMATCH` aparte del resumen.

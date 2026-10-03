@@ -1,6 +1,6 @@
 import type { PartsCatalogKey } from './lib/parts-catalogs'
 import type { MoveOutcome } from './lib/batch-move'
-import type { VehicleDisplay } from './lib/vehicle-display'
+import type { ProjectKind, VehicleDisplay } from './lib/vehicle-display'
 import type {
   ItemFieldKey,
   ItemFieldValue,
@@ -13,7 +13,12 @@ import type {
   PartDocument,
 } from './lib/item-documents'
 import type { VehicleArrival } from './lib/vehicle-arrival'
-import type { MarginRow, PartCurrency, PartsExchangeRate } from './lib/money'
+import type {
+  MarginRow,
+  MoneyByCurrency,
+  PartCurrency,
+  PartsExchangeRate,
+} from './lib/money'
 import type { PaymentFieldKey, PurchaseFieldKey } from './lib/cost-fields'
 
 /** Resultado de una server action de esta feature (mismo contrato que
@@ -90,11 +95,17 @@ export interface PedidoItemRow {
   apExpiresAt: string | null
   originOrder: string | null
   notes: string | null
+  /** El repuesto está en stock (B8): sólo llega a la hoja con «Incluir stock». */
+  surplus: boolean
 }
 
 /** El bloque de un vehículo: su fila separadora y sus repuestos. */
 export interface PedidoGroup {
   projectId: string
+  /** `loose_sale` = una venta suelta (B8): sin vehículo; la fila separadora dice «Venta suelta». */
+  kind: ProjectKind
+  /** Repuestos de este proyecto que están en stock y la hoja esconde (B8). 0 con «Incluir stock». */
+  stockCount: number
   /** El proyecto está cerrado (archivado): sólo llega a la hoja con «Incluir cerrados», y con la marca. */
   closed: boolean
   vehicle: VehicleDisplay
@@ -162,6 +173,10 @@ export type ItemOptions = Record<ItemOptionsSource, SelectOption[]>
 export interface ProjectItem {
   id: string
   stateId: string
+  /** Cuándo pasó a stock (B8), o `null` si no es un sobrante. */
+  surplusAt: string | null
+  /** Por qué es un sobrante (obligatoria mientras esté en stock). */
+  surplusNote: string | null
   values: Record<ItemFieldKey, ItemFieldValue>
   createdAt: string
   createdBy: string | null
@@ -175,6 +190,8 @@ export interface PartTransition {
 
 export interface ProjectDetail {
   id: string
+  /** `loose_sale` = una venta suelta (B8): sin vehículo, sin llegada. */
+  kind: ProjectKind
   vehicle: VehicleDisplay
   /** El vehículo vinculado, esté o no legible (para «Actualizar datos»). */
   vehicleId: string | null
@@ -280,4 +297,115 @@ export interface ComprasData {
   exchangeRate: PartsExchangeRate | null
   /** La página trajo tantas compras como el tope de filas de la API: puede faltar alguna. */
   truncated: boolean
+}
+
+// ── Stock (`/repuestos/stock`, B8) ──────────────────────────────────────────
+
+/** Un sobrante (un repuesto con `surplus_at`), con el proyecto del que sale. */
+export interface StockRow {
+  itemId: string
+  description: string
+  /** Cuándo pasó a stock. */
+  surplusAt: string
+  /** Por qué es un sobrante. */
+  surplusNote: string
+  stateName: string
+  stateColor: string
+  price: number | null
+  priceCurrency: PartCurrency
+  /** El proyecto del que sale (el que se manda como «proyecto que se veía»). */
+  projectId: string
+  projectKind: ProjectKind
+  /** «Venta suelta», o la etiqueta del vehículo del proyecto. */
+  projectLabel: string
+  clientName: string
+  projectClosed: boolean
+  /**
+   * Lo que costaron las compras ligadas a este repuesto, por moneda (viajan con él
+   * al moverlo). **`null` sin `parts.cost.read`: la pantalla no muestra costos y
+   * ni siquiera se piden.**
+   */
+  linkedCost: MoneyByCurrency | null
+}
+
+export interface StockData {
+  rows: StockRow[]
+  /** Sobrantes en total: el total de la paginación. */
+  total: number
+  page: number
+  pageSize: number
+  /** Cuántos se cargan con costo: sin la clave, ninguno. */
+  costsShown: boolean
+  /** La API devolvió tantas filas como su tope: puede faltar alguna. */
+  costsTruncated: boolean
+}
+
+/** Un proyecto elegible como destino de un sobrante. */
+export interface ProjectChoice {
+  id: string
+  kind: ProjectKind
+  /** «Venta suelta», o la etiqueta del vehículo. */
+  label: string
+  clientName: string
+}
+
+export interface MoveStockResult {
+  ok?: boolean
+  error?: string
+  /** `PT409`: otra persona lo movió antes (se reconoce por el código, no por el texto). */
+  conflict?: boolean
+  /** El proyecto al que fue el repuesto. */
+  projectId?: string
+  createdProject?: boolean
+  /** Cuántas compras viajaron con él; `null` sin `parts.cost.read` (la base no lo cuenta). */
+  purchasesMoved?: number | null
+}
+
+// ── Contenedores (`/repuestos/contenedores`, B8) ────────────────────────────
+
+/** Un repuesto de un contenedor: lo que hace falta para decidir si llegó. */
+export interface ContainerItemRow {
+  id: string
+  description: string
+  stateId: string
+  stateName: string
+  stateColor: string
+  projectId: string
+  projectKind: ProjectKind
+  projectLabel: string
+  clientName: string
+  eta: string | null
+  departedAt: string | null
+  surplus: boolean
+}
+
+/** Un contenedor de la hoja de llegada marítima, con sus repuestos. */
+export interface ContainerGroup {
+  /** El número como se muestra. */
+  container: string
+  firstDeparted: string | null
+  lastDeparted: string | null
+  firstEta: string | null
+  lastEta: string | null
+  items: ContainerItemRow[]
+}
+
+export interface ContainersData {
+  groups: ContainerGroup[]
+  /** Contenedores que cumplen los filtros: el total de la paginación. */
+  total: number
+  page: number
+  pageSize: number
+  states: PedidoState[]
+  /** La página trajo tantos repuestos como el tope de filas de la API: puede faltar alguno. */
+  itemsTruncated: boolean
+}
+
+/** Qué pasó al confirmar la llegada de un contenedor, repuesto por repuesto. */
+export interface ConfirmArrivalResult {
+  /** Falla de la llamada entera (sin permiso, datos inválidos): nada se movió. */
+  error?: string
+  outcomes?: MoveOutcome[]
+  /** Los repuestos que quedaron donde estaban y su nota: ok o el motivo. */
+  noteResults?: { itemId: string; ok: boolean; error?: string }[]
 }

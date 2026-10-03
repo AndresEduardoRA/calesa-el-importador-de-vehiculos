@@ -744,7 +744,15 @@ begin
       -- docs/repuestos-y-flujos.md §6.5): cruza precios con compras y pagos, así que
       -- es la RPC que más daño haría a anon. SECURITY INVOKER con su propio gate
       -- (parts.cost.read): sin sonda nadie notaría si naciera sin su REVOKE a anon.
-      (91,'part_projects_margin',             format('select count(*) from public.part_projects_margin(array[%L::uuid])', v_state),        'expect_no_grant')
+      (91,'part_projects_margin',             format('select count(*) from public.part_projects_margin(array[%L::uuid])', v_state),        'expect_no_grant'),
+      -- El stock de repuestos (B8, docs/repuestos-y-flujos.md §6.2, decisión #6): las
+      -- dos RPC que lo escriben (SECURITY DEFINER; la única puerta de surplus_at y de
+      -- project_id), los contenedores de la hoja de llegada y la cuenta de compras de
+      -- un proveedor. Sin sonda nadie notaría si alguna naciera sin su REVOKE a anon.
+      (92,'mark_part_item_surplus',           format('select public.mark_part_item_surplus(%L::uuid, %L)::text', v_state, 'smoke'),       'expect_no_grant'),
+      (93,'move_part_item_to_project',        format('select public.move_part_item_to_project(%L::uuid, %L::uuid, %L::uuid)::text', v_state, v_state, v_state), 'expect_no_grant'),
+      (94,'part_container_groups',            format('select count(*) from public.part_container_groups(array[%L::uuid], null, 25, 0)', v_state), 'expect_no_grant'),
+      (95,'part_company_purchase_count',      format('select public.part_company_purchase_count(%L::uuid)::text', v_state),                'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;
@@ -871,7 +879,11 @@ begin
       ('enforce_part_state_requirement_shape', 'trigger de forma de part_state_requirements; no es una RPC'),
       -- B3a (docs/repuestos-y-flujos.md §6.1): la guarda del segundo proyecto de
       -- un vehículo. Es un trigger SECURITY DEFINER; no es una RPC.
-      ('enforce_part_project_vehicle_unique', 'guarda de part_projects (un proyecto por vehículo); no es una RPC')
+      ('enforce_part_project_vehicle_unique', 'guarda de part_projects (un proyecto por vehículo); no es una RPC'),
+      -- B8 (docs/repuestos-y-flujos.md §6.1, §6.5): el tipo de un proyecto no cambia,
+      -- y una empresa que es proveedor de compras no se borra. Dos triggers.
+      ('enforce_part_project_kind_immutable', 'guarda de part_projects (el tipo no cambia); no es una RPC'),
+      ('enforce_contact_company_no_part_purchases', 'guarda de contact_companies (proveedor de compras); no es una RPC')
     ) v(fn, note) order by v.fn
   loop
     raise notice 'RBAC|internal_rpc,authenticated,%,execute_priv,%,-,-,-,%',

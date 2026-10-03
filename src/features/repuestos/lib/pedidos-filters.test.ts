@@ -4,6 +4,7 @@ import {
   PEDIDOS_MANAGED_PARAMS,
   buildItemConditions,
   buildItemSearchOr,
+  buildStockCondition,
   buildPedidosFilterGroups,
   containsPattern,
   hasItemFilters,
@@ -39,6 +40,25 @@ describe('parsePedidosFilters', () => {
     )
     // Es un filtro del proyecto: no hace que un proyecto sin repuestos desaparezca.
     expect(hasItemFilters(parsePedidosFilters({ cerrados: '1' }))).toBe(false)
+  })
+
+  it('el stock se oculta por defecto y `?stock=1` lo incluye (B8)', () => {
+    expect(parsePedidosFilters({}).incluirStock).toBe(false)
+    expect(parsePedidosFilters({ stock: '1' }).incluirStock).toBe(true)
+    expect(parsePedidosFilters({ stock: 'true' }).incluirStock).toBe(false)
+    // Esconder el stock NO es un filtro de ítem: un proyecto con todos sus repuestos
+    // en stock, o sin repuestos todavía, sigue apareciendo.
+    expect(hasItemFilters(parsePedidosFilters({}))).toBe(false)
+    expect(hasItemFilters(parsePedidosFilters({ stock: '1' }))).toBe(false)
+  })
+
+  it('la condición del stock es `surplus_at is null`, y desaparece con ?stock=1', () => {
+    expect(buildStockCondition(parsePedidosFilters({}))).toEqual([
+      { column: 'surplus_at', operator: 'is', value: 'null' },
+    ])
+    expect(buildStockCondition(parsePedidosFilters({ stock: '1' }))).toEqual([])
+    // No se mezcla con las condiciones que deciden si un proyecto entra.
+    expect(buildItemConditions(parsePedidosFilters({}))).toEqual([])
   })
 
   it('acota el largo del texto', () => {

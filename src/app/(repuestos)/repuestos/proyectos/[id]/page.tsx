@@ -54,11 +54,16 @@ export default async function ProyectoPage({
     : undefined
   const timeline = openItem ? await getItemTimeline(openItem) : null
 
+  // Un repuesto en stock (B8) sale del trabajo del proyecto: no cuenta en sus fases
+  // ni en «Completo» (si no, un sobrante en una fase intermedia lo tendría
+  // incompleto para siempre).
+  const workItems = detail.items.filter((i) => i.surplusAt == null)
   const status = deriveProjectStatus({
-    items: detail.items,
+    items: workItems,
     phases: detail.states,
     closedAt: detail.closedAt,
   })
+  const stockCount = detail.items.length - workItems.length
 
   return (
     <div className="min-w-0 space-y-6">
@@ -71,7 +76,7 @@ export default async function ProyectoPage({
 
       <ProjectHeader detail={detail} canEdit={permissions.canWriteProject} />
 
-      <ProjectStatusPanel status={status} />
+      <ProjectStatusPanel status={status} stockCount={stockCount} />
 
       {detail.arrival && (
         <VehicleArrivalCard

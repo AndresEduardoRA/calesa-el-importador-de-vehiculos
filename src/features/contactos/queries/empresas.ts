@@ -95,6 +95,13 @@ export interface ContactCompanyUsage {
   vehicleTransport: number
   /** Repuestos que la nombran como proveedor, bodega, transportista, naviera o taller. */
   partItems: number
+  /**
+   * Compras de repuestos que la tienen de proveedor (B8). **Frenan el borrado**: la
+   * FK es RESTRICT, para que el historial de compras no pierda a quién se le compró.
+   * Es sólo una CUENTA (la RPC `part_company_purchase_count`), nunca un monto: quien
+   * borra empresas (admin/owner) puede no tener `parts.cost.read`.
+   */
+  partPurchases: number
   contactPeople: number
 }
 
@@ -108,44 +115,54 @@ export async function getContactCompanyUsage(
 ): Promise<ContactCompanyUsage> {
   const supabase = await createClient()
 
-  const [vehicleExpenses, vehicleTransport, partItems, contactPeople] =
-    await Promise.all([
-      supabase
-        .from('vehicle_expenses')
-        .select('id', { count: 'exact', head: true })
-        .eq('contact_company_id', companyId)
-        .is('deleted_at', null),
-      supabase
-        .from('vehicle_transport')
-        .select('vehicle_id', { count: 'exact', head: true })
-        .eq('carrier_company_id', companyId),
-      // Las cinco FK de part_items hacia empresas son ON DELETE SET NULL. Lo
-      // cuenta la RLS de part_items: quien no tenga parts.project.read ve 0
-      // (como vehicle_transport con logistics.read.all); el borrado no se frena.
-      supabase
-        .from('part_items')
-        .select('id', { count: 'exact', head: true })
-        .or(
-          [
-            'supplier_company_id',
-            'us_warehouse_company_id',
-            'courier_company_id',
-            'carrier_company_id',
-            'workshop_company_id',
-          ]
-            .map((column) => `${column}.eq.${companyId}`)
-            .join(','),
-        ),
-      supabase
-        .from('contact_people')
-        .select('id', { count: 'exact', head: true })
-        .eq('company_id', companyId),
-    ])
+  const [
+    vehicleExpenses,
+    vehicleTransport,
+    partItems,
+    partPurchases,
+    contactPeople,
+  ] = await Promise.all([
+    supabase
+      .from('vehicle_expenses')
+      .select('id', { count: 'exact', head: true })
+      .eq('contact_company_id', companyId)
+      .is('deleted_at', null),
+    supabase
+      .from('vehicle_transport')
+      .select('vehicle_id', { count: 'exact', head: true })
+      .eq('carrier_company_id', companyId),
+    // Las cinco FK de part_items hacia empresas son ON DELETE SET NULL. Lo
+    // cuenta la RLS de part_items: quien no tenga parts.project.read ve 0
+    // (como vehicle_transport con logistics.read.all); el borrado no se frena.
+    supabase
+      .from('part_items')
+      .select('id', { count: 'exact', head: true })
+      .or(
+        [
+          'supplier_company_id',
+          'us_warehouse_company_id',
+          'courier_company_id',
+          'carrier_company_id',
+          'workshop_company_id',
+        ]
+          .map((column) => `${column}.eq.${companyId}`)
+          .join(','),
+      ),
+    // Sólo la cuenta, por una RPC DEFINER con el gate de la empresa: leer
+    // `part_purchases` pide parts.cost.read y el admin no la tiene.
+    supabase.rpc('part_company_purchase_count', { p_company_id: companyId }),
+    supabase
+      .from('contact_people')
+      .select('id', { count: 'exact', head: true })
+      .eq('company_id', companyId),
+  ])
 
   return {
     vehicleExpenses: vehicleExpenses.count ?? 0,
     vehicleTransport: vehicleTransport.count ?? 0,
     partItems: partItems.count ?? 0,
+    partPurchases:
+      typeof partPurchases.data === 'number' ? partPurchases.data : 0,
     contactPeople: contactPeople.count ?? 0,
   }
 }

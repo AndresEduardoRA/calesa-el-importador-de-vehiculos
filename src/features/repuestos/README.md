@@ -7,10 +7,10 @@ cada vehículo (hoy un Excel). Diseño completo en
 [`docs/repuestos-y-flujos.md`](../../../docs/repuestos-y-flujos.md); este
 README describe **lo que existe** y se va completando paso a paso (§12, bloque B).
 
-**Estado: B1 + B2 + B3 + B4 + B5 + B6 + B7 completos** (B4a: la hoja de pedidos y el alta de proyecto;
+**Estado: B1 + B2 + B3 + B4 + B5 + B6 + B7 + B8 completos** (B4a: la hoja de pedidos y el alta de proyecto;
 B4b: el detalle de un proyecto con su hoja editable, el drawer y la línea de tiempo;
 B5: la llegada del vehículo; B6: los documentos de un repuesto; B7: las compras, los pagos del
-cliente y el margen).
+cliente y el margen; B8: los contenedores y el stock).
 Existen la sección (`(repuestos)`, con layout, sidebar y nav móvil), los **cinco
 catálogos propios** y su pantalla (`/repuestos/catalogos`), las claves de permiso
 (`parts.project.read`, `parts.project.write`, `parts.item.advance`,
@@ -23,9 +23,10 @@ fase»), **`/repuestos`: la hoja de pedidos** con sus filtros, el movimiento por
 lote y el **alta de proyecto** (ver «Pedidos») y, desde B4b, **`/repuestos/proyectos/[id]`**
 (ver «Detalle de un proyecto») y, desde B5, **la llegada del vehículo** (ver «La llegada del
 vehículo (B5)») y, desde B6, **los documentos de un repuesto** (ver «Documentos de un repuesto
-(B6)») y, desde B7, **las compras, los pagos del cliente y el margen** (ver «Compras y pagos (B7)»).
-**Todavía no hay** contenedores y stock (B8) ni el cotizador (B9, B10): las secciones llegan
-con sus pasos, sin marcadores vacíos.
+(B6)») y, desde B7, **las compras, los pagos del cliente y el margen** (ver «Compras y pagos (B7)») y,
+desde B8, **`/repuestos/contenedores`** (la hoja de llegada marítima) y **`/repuestos/stock`** (los
+sobrantes y sus dos salidas; ver «Contenedores (B8)» y «Stock y ventas sueltas (B8)»).
+**Todavía no hay** el cotizador (B9, B10): las secciones llegan con sus pasos, sin marcadores vacíos.
 
 ## Acceso: por clave, no por rol
 
@@ -34,16 +35,16 @@ A diferencia de `(logistica)` (que exige admin/owner), **la sección entra por
 asesor que tenga esa clave entra; owner y admin entran porque la migración
 `20261002130000` se la concede (por `roles.key`), no por serlo.
 
-| Clave                  | Qué hace hoy                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `parts.project.read`   | Entrar a la sección (`notFound()` en el layout si falta), mostrar el ítem «Repuestos» de la nav principal y leer los catálogos y, desde B3a, los proyectos, ítems, historial y notas (**incluido el celular del cliente**).                                                                                                                                                                                                                                                   |
-| `parts.project.write`  | Crear y editar proyectos, repuestos y notas (RLS), borrar un proyecto sin repuestos (`delete_part_project`) y un repuesto sin historial (`delete_part_item`). **B4a:** el botón «Nuevo proyecto» de `/repuestos`. **B4b:** todo lo editable del detalle de un proyecto —las celdas, la fila de agregar, las notas, cerrar y reabrir, «Actualizar datos del vehículo»—; sin la clave, todo es de sólo lectura.                                                                 |
-| `parts.item.advance`   | Mover un repuesto de fase, solo o por lote (`change_part_item_state(s)`, 42501 sin la clave). Es la única puerta: nadie mueve por la API de otra forma. Si la fase destino restringe roles, hace falta además uno de ellos, **sin exención por dueño ni admin**. **B4a:** la selección y la barra de «Mover» de la hoja (sin la clave no hay checkboxes). **B4b:** la fase de la hoja del proyecto y el formulario de mover del drawer (sin la clave, la fase es sólo texto). |
-| `parts.document.write` | **B6:** subir, aprobar, rechazar y borrar los archivos de un repuesto (RLS de `part_item_documents` y la RPC `delete_part_item_document`) **y** escribir en `parts/` del bucket `vehicle-files` (políticas de `storage.objects` por prefijo). No toca nada fuera de `parts/`, y `logistics.document.write` no toca nada dentro. Sin ella los documentos se ven y no se tocan.                                                                                                 |
-| `parts.cost.read`      | **B7:** ver las compras, los pagos del cliente y el margen (RLS de `part_purchases` y `part_project_payments`, y la RPC `part_projects_margin`): `/repuestos/compras`, la sección «Compras y pagos» del proyecto y el ítem «Compras» de la sidebar. **Sin ella ninguna llamada a la API devuelve un costo.** Se siembra **sólo en `owner`** (decisión #2): el admin no la recibe por migración.                                                                               |
-| `parts.cost.write`     | **B7:** registrar, editar y borrar compras y pagos (RLS). Sólo `owner` por migración. Escribir sin poder leer no sirve de mucho a propósito: la RLS de lectura manda sobre el `WHERE`, así que quien sólo la tiene inserta y no ve, edita ni borra nada; las actions piden **las dos** claves.                                                                                                                                                                                |
-| `parts.catalog.write`  | Crear, renombrar, ordenar, desactivar y borrar valores de los catálogos. Sin ella, `/repuestos/catalogos` es de solo lectura.                                                                                                                                                                                                                                                                                                                                                 |
-| `flows.parts.write`    | Configurar el flujo de repuestos (módulo «Flujos» de la matriz): entrar y editar la pestaña Repuestos de `/configuracion/flujos`, y ver su enlace en la sidebar.                                                                                                                                                                                                                                                                                                              |
+| Clave                  | Qué hace hoy                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `parts.project.read`   | Entrar a la sección (`notFound()` en el layout si falta), mostrar el ítem «Repuestos» de la nav principal y leer los catálogos y, desde B3a, los proyectos, ítems, historial y notas (**incluido el celular del cliente**).                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `parts.project.write`  | Crear y editar proyectos, repuestos y notas (RLS), borrar un proyecto sin repuestos (`delete_part_project`) y un repuesto sin historial (`delete_part_item`). **B8:** pasar un repuesto a stock (`mark_part_item_surplus`) y sacarlo moviéndolo a otro proyecto —reasignar o vender suelto— (`move_part_item_to_project`); no pide `parts.item.advance` porque no toca la fase. **B4a:** el botón «Nuevo proyecto» de `/repuestos`. **B4b:** todo lo editable del detalle de un proyecto —las celdas, la fila de agregar, las notas, cerrar y reabrir, «Actualizar datos del vehículo»—; sin la clave, todo es de sólo lectura. |
+| `parts.item.advance`   | Mover un repuesto de fase, solo o por lote (`change_part_item_state(s)`, 42501 sin la clave). Es la única puerta: nadie mueve por la API de otra forma. Si la fase destino restringe roles, hace falta además uno de ellos, **sin exención por dueño ni admin**. **B4a:** la selección y la barra de «Mover» de la hoja (sin la clave no hay checkboxes). **B4b:** la fase de la hoja del proyecto y el formulario de mover del drawer (sin la clave, la fase es sólo texto).                                                                                                                                                   |
+| `parts.document.write` | **B6:** subir, aprobar, rechazar y borrar los archivos de un repuesto (RLS de `part_item_documents` y la RPC `delete_part_item_document`) **y** escribir en `parts/` del bucket `vehicle-files` (políticas de `storage.objects` por prefijo). No toca nada fuera de `parts/`, y `logistics.document.write` no toca nada dentro. Sin ella los documentos se ven y no se tocan.                                                                                                                                                                                                                                                   |
+| `parts.cost.read`      | **B7:** ver las compras, los pagos del cliente y el margen (RLS de `part_purchases` y `part_project_payments`, y la RPC `part_projects_margin`): `/repuestos/compras`, la sección «Compras y pagos» del proyecto y el ítem «Compras» de la sidebar. **Sin ella ninguna llamada a la API devuelve un costo.** Se siembra **sólo en `owner`** (decisión #2): el admin no la recibe por migración.                                                                                                                                                                                                                                 |
+| `parts.cost.write`     | **B7:** registrar, editar y borrar compras y pagos (RLS). Sólo `owner` por migración. Escribir sin poder leer no sirve de mucho a propósito: la RLS de lectura manda sobre el `WHERE`, así que quien sólo la tiene inserta y no ve, edita ni borra nada; las actions piden **las dos** claves.                                                                                                                                                                                                                                                                                                                                  |
+| `parts.catalog.write`  | Crear, renombrar, ordenar, desactivar y borrar valores de los catálogos. Sin ella, `/repuestos/catalogos` es de solo lectura.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `flows.parts.write`    | Configurar el flujo de repuestos (módulo «Flujos» de la matriz): entrar y editar la pestaña Repuestos de `/configuracion/flujos`, y ver su enlace en la sidebar.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 Sin `parts.project.read`: `notFound()` en **todas** las rutas del group (el
 layout lo hace una vez) y el ítem de la nav principal no aparece (`NAV` lo
@@ -62,7 +63,9 @@ repuestos/
 │   ├── note-actions.ts             # addPartItemNote (con fecha propia) y deletePartItemNote (borrado suave, sólo el autor) (B4b)
 │   ├── cost-actions.ts             # create/update(campos)/delete de compras y de pagos del cliente, con `denyUnlessCanWriteCosts` (B7)
 │   ├── project-actions.ts          # createPartProject: inventario o externo, cliente propio, lead opcional (B4a)
-│   └── project-detail-actions.ts   # setPartProjectClosed, refreshPartProjectVehicle (B4b) y setPartProjectArrivalDate (B5)
+│   ├── project-detail-actions.ts   # setPartProjectClosed, refreshPartProjectVehicle (B4b) y setPartProjectArrivalDate (B5)
+│   ├── stock-actions.ts            # markPartItemSurplus, moveStockItem (→ move_part_item_to_project) y searchPartProjects (B8)
+│   └── container-actions.ts        # confirmContainerArrival: el lote de «llegó» + las notas de los que no llegaron (B8)
 ├── queries/
 │   ├── parts-permissions.ts        # getPartsPermissions (botones) + los deny* de las actions
 │   ├── parts-catalogs.ts           # getPartsCatalogs: los 5 catálogos + referencias por valor (server-only)
@@ -76,9 +79,14 @@ repuestos/
 │   ├── compras.ts                  # getComprasData: una página de vehículos con sus compras, todo acotado a los ids de la página (B7)
 │   ├── supplier-options.ts         # los proveedores elegibles de una compra (parts_contact_options/names) (B7)
 │   ├── exchange-rate.ts            # getPartsExchangeRate: el tipo de cambio paralelo de app_settings, o null (B7)
+│   ├── stock.ts                    # getStockData: los sobrantes con su proyecto y, sólo con parts.cost.read, el costo ligado (B8)
+│   ├── containers.ts               # getContainersData: una página de contenedores (RPC part_container_groups) con sus repuestos (B8)
 │   ├── item-documents.ts           # getProjectDocuments (acotada por el PROYECTO, no por ids), getDocumentRequirements/Types y la URL firmada por id (B6)
 │   └── item-documents.client.ts    # desde el navegador: subir (rollback + refcount), revisar, borrar suave, pedir la URL (B6)
 ├── lib/
+│   ├── stock.ts                    # el formulario de sacar un sobrante del stock: validación y parámetros de la RPC (puro, B8)
+│   ├── containers.ts               # los filtros de la hoja de llegada, la nota «Llegó en contenedor X…» y el plan de un contenedor (puro, B8)
+│   ├── part-stock.sql-parity.test.ts  # B8: pasar a stock, las dos salidas, el MARGEN ANTES Y DESPUÉS, los contenedores y el borrado de un proveedor, por sonda
 │   ├── money.ts                    # la plata: USD | BOB, totales y margen POR MONEDA, total convertido aproximado (puro, B7)
 │   ├── cost-fields.ts              # PURCHASE_FIELDS/PAYMENT_FIELDS (las columnas editables) y el total que sigue a cantidad × costo (puro, B7)
 │   ├── part-costs.sql-parity.test.ts  # B7: sin parts.cost.read nada devuelve un costo (barrido), el margen y client_paid, por sonda
@@ -113,17 +121,20 @@ repuestos/
                                     # ProjectWorkspace (dueño del estado y de ?item=) → ItemsSheet → ItemFieldCell
                                     # (TextFieldCell · NumberFieldCell · SelectFieldCell) · StateCell · AddItemRow;
                                     # ItemDrawer → ItemMoveForm · ItemFieldsPanel · AddNoteForm · ItemTimelineList;
-                                    # B5: VehicleArrivalCard (la tarjeta «Llegada del vehículo», con la fecha manual de un externo)
+                                    # B5: VehicleArrivalCard (la tarjeta «Llegada del vehículo», con la fecha manual de un externo);
+                                # B8: ItemStockSection (el stock en el drawer) · StockIndicator (la marca de la hoja)
     └── costos/                     # B7: ProjectCostsLoader (server, async, en un <Suspense> con ProjectCostsFallback) → ProjectCostsSection → MarginPanel · PurchasesPanel (dueño del estado) → PurchasesSheet →
     │                               # AddPurchaseRow · PaymentsPanel → PaymentsSheet → AddPaymentForm · MoneyTotals
     └── compras/                    # B7: ComprasScreen (server): un bloque por vehículo con su PurchasesPanel y su total por moneda
+    └── stock/                      # B8: StockScreen (dueña del modal) → MoveStockModal (reasignar | vender suelto) → PartProjectCombobox
+    └── contenedores/               # B8: ContainersScreen (dueña del resultado) → ContainerCard (+ el panel de llegada) · ContainersFilteredEmpty
     └── proyecto/documentos/        # B6: ItemDocumentsPanel (dueño del estado de la subida) → DocumentRequirementRow ·
                                     # DocumentFileRow · DocumentUploadForm; DocumentIndicator (el clip de la hoja)
 ```
 
 Rutas (en `src/app/(repuestos)/`): `layout.tsx` (el gate), `repuestos/page.tsx`
 (la hoja de pedidos), `repuestos/proyectos/[id]/page.tsx` (el detalle de un proyecto,
-B4b), `repuestos/compras/page.tsx` (B7, sólo con `parts.cost.read`) y `repuestos/catalogos/page.tsx`. Y, fuera del group, `api/repuestos/documento-url`
+B4b), `repuestos/compras/page.tsx` (B7, sólo con `parts.cost.read`), `repuestos/contenedores/page.tsx` y `repuestos/stock/page.tsx` (B8) y `repuestos/catalogos/page.tsx`. Y, fuera del group, `api/repuestos/documento-url`
 (B6: la URL firmada de un documento, por id).
 
 ## Flujo de datos
@@ -732,10 +743,96 @@ cliente pagó` —la etiqueta del catálogo y nada más—.
   cada edición es optimista y avisa si falla. **Borrar** pide confirmar. Sin `parts.cost.write` todo es
   de sólo lectura.
 - **Lo que no hay**: auditoría por fila de las altas/ediciones/bajas (quedan `created_by`/`updated_by` y
-  las fechas; un `log_action` por verbo sería otro paso); el conteo de compras en el mensaje de impacto
-  de borrar una empresa (la FK es `SET NULL` y contarlas exigiría `parts.cost.read`); una vista
+  las fechas; un `log_action` por verbo sería otro paso); una vista
   consolidada de márgenes (§13, fuera de alcance); y los pagos en `/repuestos/compras` (viven en la
   sección del proyecto).
+
+## Contenedores (`/repuestos/contenedores`, B8)
+
+La hoja «llegada de repuestos marítima» (§10.2): los repuestos **agrupados por número de contenedor**, con su
+salida y su llegada estimada, y **«Marcar llegó»**, que mueve por lote los que llegaron. Migración
+`20261002320000`; las decisiones, en `docs/DECISIONES.md` (B8).
+
+- **Qué contenedores se ven.** Los que tienen algún repuesto en una fase que **no** es final. No hay una marca
+  «el contenedor llegó» en la base: «llegó» es el hecho de haber movido sus repuestos, y queda en el historial
+  de cada uno; un contenedor cuyos repuestos terminaron sale solo. Filtros en la URL (`FilterShell`, nuqs):
+  el buscador del número (`?q=`), la **fase** (`?fase=`, se respeta aunque sea final) y **«Incluir terminados»**
+  (`?terminados=1`). El número se agrupa **sin distinguir mayúsculas ni espacios** (`msku100` y `MSKU100` son el
+  mismo contenedor); la tarjeta muestra la primera escritura.
+- **Paginada por contenedor** (20), con `part_container_groups` (RPC `SECURITY INVOKER`: manda la RLS de
+  `part_items`; el gate `parts.project.read` está además escrito en el cuerpo). La segunda lectura trae los repuestos
+  de **esos** contenedores (con sus escrituras reales) y de esas fases, con el proyecto embebido (un join, no una
+  lista de ids). La salida y la llegada de un contenedor son la primera y la última de sus repuestos («10/11/2026
+  – 12/11/2026» si difieren). El vehículo se nombra con la **foto** del proyecto.
+- **Marcar «llegó»** (sólo con `parts.item.advance`; sin ella la hoja es de lectura). Abre un panel: todos los
+  repuestos vienen **marcados**; **se desmarcan los que no llegaron** (con su propia nota si se quiere, «no
+  venía»: queda como nota del repuesto, en su bitácora) y se elige **la fase** a la que pasan los demás. La nota de
+  cada historial se propone —«Llegó en contenedor X, 03/10/2026»— y **se edita antes de confirmar**. Confirmar llama
+  a `confirmContainerArrival`, que usa `change_part_items_state` (la misma RPC del lote de `/repuestos`): cada
+  repuesto va en su propio sub-bloque con la fase en que se lo vio (`p_expected_state_ids`), así que **los que
+  fallan no frenan a los demás**.
+- **El resultado se informa ítem por ítem** (`MoveResultPanel`, el del lote de B4a): qué se movió y por qué no los
+  demás —«Transición no permitida…», un requisito, un rol—, y el conflicto **PT409** («alguien lo movió antes que
+  vos») por el código, con «Recargar la hoja». Las notas de los que no llegaron se informan aparte y un fallo ahí no
+  deshace lo movido (esas notas piden `parts.project.write`).
+- **Los que no llegaron quedan donde están**: no se les escribe historial ni se les toca la fase.
+
+## Stock y ventas sueltas (`/repuestos/stock`, B8)
+
+Un **sobrante** es un repuesto con `surplus_at` y `surplus_note` (decisión #6 de §14, respondida por el dueño:
+**las dos salidas**). Migración `20261002320000`; la forma elegida para «un proyecto sin vehículo» y el resto, en
+`docs/DECISIONES.md` (B8).
+
+- **Pasar a stock** es una acción del **drawer** del repuesto (`ItemStockSection`): pide una **nota obligatoria**
+  (por qué sobra). `mark_part_item_surplus` (`parts.project.write`) pone `surplus_at`/`surplus_note`, deja una fila
+  en el **historial del repuesto** (`from = to` = la fase actual: «Pasó a stock: …», sin cambio de fase; el historial
+  no se borra nunca) y audita `part_item_surplus_marked`. **`surplus_at` y `surplus_note` no se escriben por la API**
+  (sin `GRANT UPDATE`; el alta no puede nacer en stock; un `CHECK` exige la nota mientras esté en stock): la única
+  puerta son las RPC.
+- **Sale de la hoja principal por defecto.** `/repuestos` esconde los repuestos en stock (`surplus_at is null`) y el
+  filtro **«Incluir stock»** (`?stock=1`) los devuelve, con su marca. Esconderlo **no decide qué proyectos
+  entran**: uno con todos sus repuestos en stock sigue apareciendo, con «N en stock» en su fila separadora. En el
+  proyecto el repuesto sigue en la hoja (con una caja y su nota en el drawer) pero **no cuenta en el estado derivado
+  ni en «Completo»**. Su precio y sus compras **siguen contando en el margen del proyecto** hasta que se mueva o se
+  vacíe el precio (como un repuesto «perdido»).
+- **`/repuestos/stock`** lista los sobrantes (el más reciente primero, 25 por página): el repuesto y su fase, **de qué
+  proyecto sale**, desde cuándo, por qué, el precio y —**sólo con `parts.cost.read`**— el **costo ligado** (lo que
+  costaron las compras que viajan con él). Sin esa clave la columna no existe ni se piden las compras.
+- **Las dos salidas son la misma operación: mover el repuesto a otro proyecto** (`move_part_item_to_project`, una RPC,
+  `parts.project.write`; **no** pide `parts.item.advance` porque no toca la fase). El modal «Sacar del stock» tiene dos
+  formas:
+  - **Reasignar a un proyecto existente** (abierto, de un vehículo): el precio es opcional, vacío conserva el que tenía.
+  - **Vender suelto**: a una **venta suelta** nueva (cliente y teléfono propios) o ya existente, con el **precio y la
+    moneda de la venta** (obligatorios).
+    Limpia `surplus_at`/`surplus_note`, deja en el historial «Salió del stock: reasignado al proyecto «…»» / «vendido suelto
+    a …» (+ la nota), audita `part_item_project_moved`, y **las compras ligadas al repuesto (`part_purchases.item_id`) se mueven
+    con él** —no los pagos del cliente, que son del proyecto— para que **el margen de los dos proyectos quede bien**
+    (lo fija un test de margen antes y después; ver «Tests»). Todo en una transacción, con el repuesto bloqueado;
+    `p_expected_project_id` viejo → **PT409**.
+- **«Devolver»** saca un sobrante del stock **sin moverlo** (se pasó por error): es la misma RPC con el proyecto de origen
+  como destino; no mueve compras.
+- **Sin `parts.cost.read` la reasignación funciona igual y no muestra costos**: las compras viajan aunque quien mueve no
+  tenga `parts.cost.*` (si no, el margen quedaría mal), pero la respuesta de la RPC cuenta cuántas se movieron **sólo con la
+  clave** (`purchases_moved` es `NULL` sin ella) y la pantalla no dibuja ningún costo.
+- **Una venta suelta** es un `part_projects` con `kind = 'loose_sale'`, **sin vehículo** (`vehicle_id`, `vin` y
+  `vehicle_arrived_on` nulos: un `CHECK`; el tipo no cambia después de crear: un trigger). Su `vehicle_label` es el texto fijo
+  «Venta suelta» y su cliente es un dato propio. Todas las pantallas dicen **«Venta suelta»** en vez del vehículo
+  (`VehicleDisplay` ganó el modo `loose_sale`): la fila separadora de `/repuestos` (con «Sin vehículo» y sin llegada), la
+  cabecera del proyecto (sin «Actualizar datos del vehículo» ni «Llegada del vehículo»), `/repuestos/compras` y las filas de
+  stock. El requisito `project.vehicle_arrived` **se cumple siempre** en una venta suelta (no hay vehículo que llegue).
+  Se compra, se cobra y se mueve de fase como cualquier proyecto.
+- **Los documentos de un repuesto viajan con él**: su ruta en el bucket (`parts/{proyecto}/{ítem}/…`) conserva el proyecto
+  de origen, pero el `CHECK` sólo exige el prefijo y el id del propio ítem, y el refcount cuenta por ruta.
+
+### Borrar una empresa que es proveedor de compras (B8)
+
+`part_purchases.supplier_company_id` era `ON DELETE SET NULL` (B7): borrar la empresa dejaba cada compra sin saber a quién se
+le compró, **en silencio**. Ahora la FK es **`RESTRICT`**, un trigger `BEFORE DELETE` de `contact_companies` da un mensaje
+legible con la cuenta —«No se puede eliminar «X»: es el proveedor de 2 compra(s) de repuestos. Cambiá el proveedor de esas
+compras antes…»— en vez del 23503 crudo, y el mensaje de impacto de `/configuracion/contactos` cuenta las compras **antes de
+confirmar** (`getContactCompanyUsage.partPurchases`, por `part_company_purchase_count`: una RPC `DEFINER` que devuelve sólo un
+entero, con el gate de la empresa, porque quien borra empresas —admin/owner— puede no tener `parts.cost.read`). Quien resuelve
+el bloqueo cambia el proveedor en la hoja de compras (`parts.cost.write`, hoy el dueño).
 
 ## Dependencias
 
@@ -757,10 +854,28 @@ cliente pagó` —la etiqueta del catálogo y nada más—.
   `lib/search-pattern`, `lib/layout/nav.ts` (el ítem «Repuestos» con
   `permission: 'parts.project.read'`).
 - `configuracion` depende de `repuestos` por la **base de datos** (`part_flow_counts`),
-  no por código.
+  no por código. Y, desde B8, `contactos` también (`part_company_purchase_count`: la cuenta de compras
+  de un proveedor para su mensaje de impacto), y por el mismo camino: una RPC, no un import.
 
 ## Tests
 
+- `lib/part-stock.sql-parity.test.ts` (B8), apoyado en la sonda `test/sql-parity/part-stock-probe.ts` (actores reales,
+  RPC reales, dentro de un `BEGIN … ROLLBACK`): pasar a stock (nota obligatoria, `42501`, ya en stock, la API no escribe el
+  stock ni el alta nace en stock); las dos salidas (reasignar por el **admin sin `parts.cost.read`** y vender suelto por el
+  dueño: compras que viajan, historial, auditoría, `PT409`, destino cerrado, precio y moneda); **el margen de los dos
+  proyectos ANTES y DESPUÉS**, moneda por moneda (A: 160 − 65 = 95 USD y −70 BOB; B: 40 − 10 = 30 → tras reasignar 110 − 35
+  = 75 y 90 − 40 = 50 USD y −70 BOB → tras vender suelto a C por 70 BOB, la compra de 15 USD viaja a C); los pagos que no
+  viajan; `part_container_groups` (agrupa sin distinguir mayúsculas ni espacios, sólo las fases pedidas, orden por llegada,
+  paginado por contenedor, `42501`); borrar un proveedor (FK `RESTRICT`, mensaje con la cuenta, la cuenta sin montos); el
+  `CHECK` y el trigger de la venta suelta. Probada por **mutación**: sin el `UPDATE` de las compras la sonda y los dos e2e
+  de margen fallan. Más `lib/containers.test.ts`, `lib/stock.test.ts` y las ampliaciones de `pedidos-filters`,
+  `vehicle-display`, `item-timeline` y `parts-nav`.
+- E2E (`e2e/repuestos-contenedores-stock.spec.ts`, B8): **marcar un contenedor con un repuesto desmarcado** (los marcados
+  se mueven con la nota editada en cada historial, el desmarcado queda con la suya, y el resultado es ítem por ítem con la
+  transición que no existe y el `PT409`); **pasar un ítem a stock y verlo salir de `/repuestos`** (nota obligatoria, vuelve
+  con `?stock=1`, aparece en `/repuestos/stock`); **venderlo suelto y ver los márgenes de los dos proyectos**; reasignar a un
+  proyecto existente; devolver a su proyecto; el admin reasigna sin ver un solo costo; la hoja de sólo lectura sin
+  `parts.project.write` y sin `parts.item.advance`; borrar una empresa proveedor de compras; 390 px.
 - `lib/part-costs.sql-parity.test.ts` (B7), apoyado en la sonda `test/sql-parity/part-cost-probe.ts`:
   **sin `parts.cost.read` ninguna llamada devuelve un costo** —un **barrido de todo el catálogo**
   (cada tabla y vista de `public` y `web`, leída como admin, un escritor y alguien sin claves, buscando
@@ -878,6 +993,11 @@ cliente pagó` —la etiqueta del catálogo y nada más—.
   `lib/cost-fields.ts`. **Una función o vista nueva que lea `part_purchases` o `part_project_payments`**
   tiene que clasificarse en `test/sql-parity/cost-readers.ts` (el test falla hasta decidir cómo se cierra
   sin `parts.cost.read`); una vista o una política ajena que las nombre no tiene categoría y falla.
+- **Un campo nuevo de la hoja de contenedores / un filtro**: un param en `CONTAINER_FILTER_PARAMS` (`lib/containers.ts`),
+  su lectura validada en `parseContainerFilters`, su campo en `buildContainerFilterGroups` y, si filtra repuestos, su
+  condición en `visibleStateIds` o en la RPC `part_container_groups`.
+- **Otra salida del stock**: es otra forma de `StockMoveMode` (`lib/stock.ts`) que arma los mismos parámetros de
+  `move_part_item_to_project`; no una RPC nueva (las dos salidas son _una_ operación).
 - **Más rutas de la sección** (B3 en adelante): una página en
   `src/app/(repuestos)/` hereda el gate del layout; el ítem de nav va en
   `PARTS_NAV` (con `permission` si lleva clave propia). El enlace a

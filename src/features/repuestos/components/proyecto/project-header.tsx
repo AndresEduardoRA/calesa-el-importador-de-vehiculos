@@ -37,12 +37,17 @@ export function ProjectHeader({
 }) {
   const { vehicle } = detail
   const closed = detail.closedAt != null
+  const isLooseSale = detail.kind === 'loose_sale'
 
   return (
     <header className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="kicker mb-2">Proyecto de repuestos</p>
+          <p className="kicker mb-2">
+            {isLooseSale
+              ? 'Venta suelta de repuestos'
+              : 'Proyecto de repuestos'}
+          </p>
           <h1 className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xl leading-tight font-bold">
             <span className="min-w-0 break-words">{vehicle.label}</span>
             {closed && <span className="badge">Cerrado</span>}
@@ -72,6 +77,12 @@ export function ProjectHeader({
             {vehicle.mode === 'external' && (
               <span className="text-(--color-ink-faint)">
                 Vehículo externo (no está en el inventario)
+              </span>
+            )}
+            {isLooseSale && (
+              <span className="text-(--color-ink-faint)">
+                Sin vehículo: repuestos que salieron del stock y se vendieron a
+                esta persona.
               </span>
             )}
           </p>

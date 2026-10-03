@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buildTimeline, dayInLaPaz } from './item-timeline'
+import {
+  buildTimeline,
+  dayInLaPaz,
+  isStockEvent,
+  type TimelineMove,
+} from './item-timeline'
 
 const STATES = new Map([
   ['s1', 'COMPRANDO'],
@@ -127,5 +132,27 @@ describe('buildTimeline', () => {
 
   it('el alta siempre está, también sin movimientos ni notas', () => {
     expect(buildTimeline({ ...base, moves: [], notes: [] })).toHaveLength(1)
+  })
+})
+
+describe('isStockEvent (B8)', () => {
+  const move = (fromName: string | null, toName: string): TimelineMove => ({
+    kind: 'move',
+    id: 'm',
+    date: '2026-10-03',
+    at: '2026-10-03T12:00:00Z',
+    fromName,
+    toName,
+    note: 'Pasó a stock: no lo quiso',
+    authorName: null,
+  })
+
+  it('«Pasó a stock» y «Salió del stock» son filas con la misma fase de origen y destino', () => {
+    expect(isStockEvent(move('RUTA AEREA', 'RUTA AEREA'))).toBe(true)
+  })
+
+  it('un cambio de fase y la primera entrada al flujo no lo son', () => {
+    expect(isStockEvent(move('COMPRANDO', 'RUTA AEREA'))).toBe(false)
+    expect(isStockEvent(move(null, 'COMPRANDO'))).toBe(false)
   })
 })

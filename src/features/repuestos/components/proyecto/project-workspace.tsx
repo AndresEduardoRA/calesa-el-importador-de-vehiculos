@@ -12,6 +12,7 @@ import {
   updatePartItemField,
 } from '../../actions/item-edit-actions'
 import { addPartItemNote, deletePartItemNote } from '../../actions/note-actions'
+import { markPartItemSurplus } from '../../actions/stock-actions'
 import {
   requirementsForNextPhases,
   summarizeItemDocuments,
@@ -225,6 +226,19 @@ export function ProjectWorkspace({
     return result
   }
 
+  async function markSurplus(
+    itemId: string,
+    note: string,
+  ): Promise<ItemActionResult> {
+    const result = await markPartItemSurplus({ itemId, note })
+    if (result.error) {
+      return result
+    }
+    toast.success('Repuesto pasado a stock.')
+    router.refresh()
+    return result
+  }
+
   async function addNote(
     itemId: string,
     body: string,
@@ -309,6 +323,7 @@ export function ProjectWorkspace({
         onInvalid={(message) => toast.error(message)}
         onMove={moveItem}
         onDelete={deleteItem}
+        onMarkSurplus={markSurplus}
         onAddNote={addNote}
         onDeleteNote={deleteNote}
       />

@@ -64,6 +64,18 @@ describe('visiblePartsNav', () => {
     )
   })
 
+  it('«Contenedores» y «Stock» (B8) los ve todo el que entra a la sección, sin clave propia', () => {
+    const items = visiblePartsNav([]).flatMap((g) => g.items)
+    expect(items.map((i) => i.href)).toEqual(
+      expect.arrayContaining(['/repuestos/contenedores', '/repuestos/stock']),
+    )
+    for (const href of ['/repuestos/contenedores', '/repuestos/stock']) {
+      expect(
+        PARTS_NAV.flatMap((g) => g.items).find((i) => i.href === href),
+      ).not.toHaveProperty('permission')
+    }
+  })
+
   it('«Compras» (B7) sólo la ve quien tiene parts.cost.read', () => {
     const hrefs = (permissions: string[]) =>
       visiblePartsNav(permissions).flatMap((g) => g.items.map((i) => i.href))

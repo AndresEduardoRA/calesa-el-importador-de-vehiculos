@@ -49,16 +49,33 @@ export function PedidoCell({
       return <span className="tabular">{String(value)}</span>
     case 'date':
       return <span className="tabular">{fmtDate(String(value))}</span>
-    case 'text':
-      return column.key === 'description' && openHref ? (
-        <Link
-          href={openHref}
-          className="font-medium text-(--color-ink) underline-offset-2 hover:text-(--color-copper) hover:underline"
-        >
-          {String(value)}
-        </Link>
+    case 'text': {
+      const text =
+        column.key === 'description' && openHref ? (
+          <Link
+            href={openHref}
+            className="font-medium text-(--color-ink) underline-offset-2 hover:text-(--color-copper) hover:underline"
+          >
+            {String(value)}
+          </Link>
+        ) : (
+          <span>{String(value)}</span>
+        )
+      // Un repuesto en stock sólo llega a la hoja con «Incluir stock» (B8): se marca.
+      return column.key === 'description' && item.surplus ? (
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          {text}
+          <span
+            data-surplus-badge
+            className="badge"
+            title="Está en stock: sale del trabajo de este proyecto hasta que se reasigne o se venda"
+          >
+            Stock
+          </span>
+        </span>
       ) : (
-        <span>{String(value)}</span>
+        text
       )
+    }
   }
 }

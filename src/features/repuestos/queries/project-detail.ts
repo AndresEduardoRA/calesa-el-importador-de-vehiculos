@@ -7,7 +7,7 @@ import {
   type ItemFieldValue,
   type ItemOptionsSource,
 } from '../lib/item-fields'
-import { resolveVehicleDisplay } from '../lib/vehicle-display'
+import { projectKindOf, resolveVehicleDisplay } from '../lib/vehicle-display'
 import {
   getDocumentRequirements,
   getDocumentTypes,
@@ -54,6 +54,8 @@ type CatalogSource = keyof typeof CATALOG_TABLE
 const ITEM_COLUMNS = [
   'id',
   'current_state_id',
+  'surplus_at',
+  'surplus_note',
   'created_at',
   'created_by',
   ...ITEM_FIELDS.map((f) => f.column),
@@ -62,6 +64,8 @@ const ITEM_COLUMNS = [
 interface ItemRow {
   id: string
   current_state_id: string
+  surplus_at: string | null
+  surplus_note: string | null
   created_at: string
   created_by: string | null
   [column: string]: string | number | null
@@ -98,7 +102,7 @@ export async function getProjectDetail(
   const { data: project, error } = await supabase
     .from('part_projects')
     .select(
-      'id, vehicle_id, vehicle_label, vin, lead_id, client_name, client_phone, notes, closed_at',
+      'id, kind, vehicle_id, vehicle_label, vin, lead_id, client_name, client_phone, notes, closed_at',
     )
     .eq('id', id)
     .maybeSingle()
@@ -108,6 +112,8 @@ export async function getProjectDetail(
   if (!project) {
     return null
   }
+
+  const kind = projectKindOf(project.kind)
 
   const [
     items,
@@ -138,7 +144,10 @@ export async function getProjectDetail(
           .eq('id', project.lead_id)
           .maybeSingle()
       : null,
-    getVehicleArrivals(supabase, [id]),
+    // Una venta suelta no tiene vehículo: no hay llegada que consultar (B8).
+    kind === 'vehicle'
+      ? getVehicleArrivals(supabase, [id])
+      : Promise.resolve(new Map()),
     getProjectDocuments(supabase, id),
     getDocumentRequirements(supabase),
     getDocumentTypes(supabase),
@@ -149,8 +158,10 @@ export async function getProjectDetail(
   const leadRow = lead?.data
   return {
     id: project.id,
+    kind,
     vehicle: resolveVehicleDisplay(
       {
+        kind,
         vehicleId: project.vehicle_id,
         vehicleLabel: project.vehicle_label,
         vin: project.vin,
@@ -228,6 +239,8 @@ function toProjectItem(row: ItemRow): ProjectItem {
   return {
     id: row.id,
     stateId: row.current_state_id,
+    surplusAt: row.surplus_at,
+    surplusNote: row.surplus_note,
     values,
     createdAt: row.created_at,
     createdBy: row.created_by,

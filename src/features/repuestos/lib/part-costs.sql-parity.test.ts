@@ -223,6 +223,11 @@ describe('sin parts.cost.read NINGUNA llamada a la API devuelve un costo', () =>
           case 'trigger':
             expect(fn.returns).toBe('trigger')
             break
+          case 'count-only':
+            expect(fn.returns).toBe('integer')
+            expect(fn.securityDefiner).toBe(true)
+            expect(fn.authenticatedExecute).toBe(true)
+            break
         }
       },
     )
@@ -299,12 +304,12 @@ describe('las dos tablas: RLS, privilegios y quién escribe qué', () => {
     )
   })
 
-  it('las FK: el proyecto RESTRICT, el repuesto y el proveedor SET NULL', () => {
+  it('las FK: el proyecto y el proveedor RESTRICT (el proveedor desde B8: era SET NULL), el repuesto SET NULL', () => {
     expect(probe.table.structure.part_purchases.foreignKeys).toEqual({
       created_by: 'n',
       item_id: 'n',
       project_id: 'r',
-      supplier_company_id: 'n',
+      supplier_company_id: 'r',
       updated_by: 'n',
     })
     expect(probe.table.structure.part_project_payments.foreignKeys).toEqual({
@@ -604,10 +609,14 @@ describe('las FK y el borrado', () => {
     })
   })
 
-  it('borrar el proveedor no borra la compra: queda con supplier_company_id NULL', () => {
+  it('borrar el proveedor de una compra se frena con un mensaje legible (B8: era SET NULL en silencio) y la compra conserva su proveedor', () => {
     expect(probe.references.supplierDeletedKept).toEqual({
-      delete: OK,
-      supplierIsNull: true,
+      delete: {
+        sqlstate: '23503',
+        message:
+          'No se puede eliminar «Sonda B7 proveedor de compra»: es el proveedor de 1 compra(s) de repuestos. Cambiá el proveedor de esas compras antes (lo hace quien administra los costos de repuestos): así el historial de compras no pierde a quién se le compró.',
+      },
+      supplierIsNull: false,
     })
   })
 

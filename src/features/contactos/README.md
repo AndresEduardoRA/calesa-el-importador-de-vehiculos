@@ -122,6 +122,21 @@ RLS de `part_items`: quien no tenga `parts.project.read` ve 0 (el borrado nunca
 se frena, sólo se avisa) — el mismo límite que `vehicle_transport` con
 `logistics.read.all`.
 
+**Una empresa que es proveedor de compras de repuestos NO se borra (B8).** A
+diferencia de todo lo anterior (`SET NULL` + aviso), la FK
+`part_purchases.supplier_company_id` es `ON DELETE RESTRICT`: el historial de
+compras es plata gastada y «a quién» es parte de ella, así que no se pierde en
+silencio. `getContactCompanyUsage` suma `partPurchases`, que sale de la RPC
+`part_company_purchase_count` (`DEFINER`, devuelve **sólo un entero**, gate
+`can_access_contact_company`): leer `part_purchases` pide `parts.cost.read` y
+quien borra empresas —admin/owner— puede no tenerla. `handleDeleteClick` lo
+dice **antes de confirmar** («No se puede eliminar «X»: es el proveedor de N
+compra(s)…») en vez de ofrecer un «Eliminar» que no puede cumplir, `Dónde aparece`
+muestra «Compras de repuestos» y la base lo vuelve a frenar con un trigger
+`BEFORE DELETE` de mensaje legible (no el 23503 crudo). Quien resuelve el bloqueo
+cambia el proveedor de esas compras en la hoja de compras de `repuestos`
+(`parts.cost.write`). Ver `docs/DECISIONES.md`, B8.
+
 ## Componentes principales
 
 - **`contactos-screen.tsx` / `contactos-tab-bar.tsx`** — shell de tabs de

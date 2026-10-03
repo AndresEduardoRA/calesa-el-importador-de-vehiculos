@@ -131,6 +131,16 @@ export function EmpresasScreen({
   async function handleDeleteClick(empresa: EmpresaWithCategories) {
     const usageRes = await onFetchUsage(empresa.id)
     const usage = usageRes.usage
+    // Una empresa que es proveedor de compras de repuestos NO se borra (B8): el
+    // historial de compras no pierde en silencio a quién se le compró. Se dice acá,
+    // antes de confirmar, con la cuenta; la base lo vuelve a frenar.
+    if (usage && usage.partPurchases > 0) {
+      setDeleteError(
+        `No se puede eliminar «${empresa.name}»: es el proveedor de ${usage.partPurchases} compra(s) de repuestos. Cambiá el proveedor de esas compras antes (lo hace quien administra los costos de repuestos): así el historial de compras no pierde a quién se le compró.`,
+      )
+      return
+    }
+    setDeleteError(null)
     const message = usage
       ? `Se eliminará «${empresa.name}» y sus ${usage.contactPeople} persona(s) asociada(s). ${usage.vehicleExpenses} gasto(s), ${usage.vehicleTransport} ficha(s) de transporte de vehículo, ${usage.partItems} repuesto(s) y cualquier otro registro operativo relacionado quedarán sin este contacto. Esta acción no se puede deshacer.`
       : `Se eliminará «${empresa.name}». Esta acción no se puede deshacer.`

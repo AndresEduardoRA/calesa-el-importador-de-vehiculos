@@ -199,7 +199,7 @@ describe('parts.item.advance no es decorativa: nadie mueve un repuesto de fase p
       expect(granted).not.toContain(column)
     }
     // Toda columna de la tabla es escribible salvo esas cinco (y updated_at, que
-    // pone el trigger): una columna nueva sin GRANT queda fuera a propósito y
+    // pone el trigger, y desde B8 las dos del stock, que escriben sólo las RPC): una columna nueva sin GRANT queda fuera a propósito y
     // este test la nombra.
     const notGranted = probe.itemColumns.filter((c) => !granted.includes(c))
     expect(notGranted.sort()).toEqual(
@@ -209,6 +209,9 @@ describe('parts.item.advance no es decorativa: nadie mueve un repuesto de fase p
         'current_state_id',
         'id',
         'project_id',
+        // B8: el stock sólo lo escriben mark_part_item_surplus y move_part_item_to_project.
+        'surplus_at',
+        'surplus_note',
         'updated_at',
       ].sort(),
     )

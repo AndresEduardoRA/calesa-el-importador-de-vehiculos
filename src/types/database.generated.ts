@@ -3300,6 +3300,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           id: string
+          kind: string
           lead_id: string | null
           notes: string | null
           updated_at: string
@@ -3316,6 +3317,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
+          kind?: string
           lead_id?: string | null
           notes?: string | null
           updated_at?: string
@@ -3332,6 +3334,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
+          kind?: string
           lead_id?: string | null
           notes?: string | null
           updated_at?: string
@@ -9046,11 +9049,28 @@ export type Database = {
         Args: { p_notification_id: string }
         Returns: undefined
       }
+      mark_part_item_surplus: {
+        Args: { p_item_id: string; p_note: string }
+        Returns: undefined
+      }
       mark_visited: {
         Args: { p_entity_id: string; p_kind: string }
         Returns: undefined
       }
       mask_phone: { Args: { p_phone: string }; Returns: string }
+      move_part_item_to_project: {
+        Args: {
+          p_expected_project_id: string
+          p_item_id: string
+          p_new_client_name?: string
+          p_new_client_phone?: string
+          p_note?: string
+          p_price?: number
+          p_price_currency?: string
+          p_target_project_id?: string
+        }
+        Returns: Json
+      }
       my_effective_permissions: {
         Args: { p_perspective_role?: string }
         Returns: string[]
@@ -9095,6 +9115,28 @@ export type Database = {
         Returns: undefined
       }
       owns_pipeline: { Args: { p_pipeline_id: string }; Returns: boolean }
+      part_company_purchase_count: {
+        Args: { p_company_id: string }
+        Returns: number
+      }
+      part_container_groups: {
+        Args: {
+          p_limit: number
+          p_offset: number
+          p_pattern: string
+          p_state_ids: string[]
+        }
+        Returns: {
+          container: string
+          first_departed: string
+          first_eta: string
+          item_count: number
+          last_departed: string
+          last_eta: string
+          numbers: string[]
+          total_count: number
+        }[]
+      }
       part_flow_counts: {
         Args: never
         Returns: {
@@ -9731,6 +9773,8 @@ export type Database = {
         | 'part_project_deleted'
         | 'part_item_state_changed'
         | 'part_item_deleted'
+        | 'part_item_surplus_marked'
+        | 'part_item_project_moved'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -9999,6 +10043,8 @@ export const Constants = {
         'part_project_deleted',
         'part_item_state_changed',
         'part_item_deleted',
+        'part_item_surplus_marked',
+        'part_item_project_moved',
       ],
       notification_type: [
         'auction_ended',

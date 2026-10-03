@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:3da7d0f5354dcd476953d2113ef86ca875a68987475c40f00c9fc765e14dfeee",
+  "migrationsDigest": "sha256:79f1010c78636275b133e8ed38d611042fbfd0413621351b806baee5e6554f27",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -101,11 +101,13 @@
     "20261002270000_part_vehicle_arrival.sql",
     "20261002280000_part_vehicle_arrival_ended.sql",
     "20261002290000_part_item_documents.sql",
-    "20261002300000_part_costs.sql"
+    "20261002300000_part_costs.sql",
+    "20261002310000_part_stock_log_actions.sql",
+    "20261002320000_part_stock.sql"
   ],
   "functions": {
     "_part_item_field_is_set": {
-      "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'item.supplier'            THEN i.supplier_company_id IS NOT NULL\n      WHEN 'item.courier'             THEN i.courier_company_id IS NOT NULL\n      WHEN 'item.carrier'             THEN i.carrier_company_id IS NOT NULL\n      WHEN 'item.workshop'            THEN i.workshop_company_id IS NOT NULL\n      WHEN 'item.us_warehouse'        THEN i.us_warehouse_company_id IS NOT NULL\n      WHEN 'item.tracking_number'     THEN NULLIF(BTRIM(i.tracking_number), '') IS NOT NULL\n      WHEN 'item.container_number'    THEN NULLIF(BTRIM(i.container_number), '') IS NOT NULL\n      WHEN 'item.transport_mode'      THEN i.transport_mode_id IS NOT NULL\n      WHEN 'item.origin_port'         THEN i.origin_port_id IS NOT NULL\n      WHEN 'item.destination_port'    THEN i.destination_port_id IS NOT NULL\n      WHEN 'item.departed_at'         THEN i.departed_at IS NOT NULL\n      WHEN 'item.eta'                 THEN i.eta IS NOT NULL\n      WHEN 'item.workshop_arrived_at' THEN i.workshop_arrived_at IS NOT NULL\n      WHEN 'item.price'               THEN i.price IS NOT NULL\n      WHEN 'project.vehicle_arrived'  THEN EXISTS (\n        SELECT 1\n          FROM public.part_projects_vehicle_status(ARRAY[i.project_id]) s\n         WHERE s.status IN ('arrived', 'passed'))\n      WHEN 'project.client_paid'      THEN EXISTS (\n        SELECT 1 FROM public.part_project_payments pp WHERE pp.project_id = i.project_id)\n      ELSE false\n    END\n    FROM public.part_items i\n    WHERE i.id = p_item_id\n  ), false)\n",
+      "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'item.supplier'            THEN i.supplier_company_id IS NOT NULL\n      WHEN 'item.courier'             THEN i.courier_company_id IS NOT NULL\n      WHEN 'item.carrier'             THEN i.carrier_company_id IS NOT NULL\n      WHEN 'item.workshop'            THEN i.workshop_company_id IS NOT NULL\n      WHEN 'item.us_warehouse'        THEN i.us_warehouse_company_id IS NOT NULL\n      WHEN 'item.tracking_number'     THEN NULLIF(BTRIM(i.tracking_number), '') IS NOT NULL\n      WHEN 'item.container_number'    THEN NULLIF(BTRIM(i.container_number), '') IS NOT NULL\n      WHEN 'item.transport_mode'      THEN i.transport_mode_id IS NOT NULL\n      WHEN 'item.origin_port'         THEN i.origin_port_id IS NOT NULL\n      WHEN 'item.destination_port'    THEN i.destination_port_id IS NOT NULL\n      WHEN 'item.departed_at'         THEN i.departed_at IS NOT NULL\n      WHEN 'item.eta'                 THEN i.eta IS NOT NULL\n      WHEN 'item.workshop_arrived_at' THEN i.workshop_arrived_at IS NOT NULL\n      WHEN 'item.price'               THEN i.price IS NOT NULL\n      WHEN 'project.vehicle_arrived'  THEN EXISTS (\n        SELECT 1\n          FROM public.part_projects pr\n         WHERE pr.id = i.project_id AND pr.kind = 'loose_sale')\n        OR EXISTS (\n        SELECT 1\n          FROM public.part_projects_vehicle_status(ARRAY[i.project_id]) s\n         WHERE s.status IN ('arrived', 'passed'))\n      WHEN 'project.client_paid'      THEN EXISTS (\n        SELECT 1 FROM public.part_project_payments pp WHERE pp.project_id = i.project_id)\n      ELSE false\n    END\n    FROM public.part_items i\n    WHERE i.id = p_item_id\n  ), false)\n",
       "args": "p_item_id uuid, p_field_key text",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -308,6 +310,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "enforce_contact_company_no_part_purchases": {
+      "src": "\ndeclare\n  v_count integer;\nbegin\n  select count(*) into v_count\n    from public.part_purchases pu\n   where pu.supplier_company_id = old.id;\n\n  if v_count > 0 then\n    raise exception\n      'No se puede eliminar «%»: es el proveedor de % compra(s) de repuestos. Cambiá el proveedor de esas compras antes (lo hace quien administra los costos de repuestos): así el historial de compras no pierde a quién se le compró.',\n      old.name, v_count\n      using errcode = '23503';\n  end if;\n  return old;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "enforce_final_quote_edit": {
       "src": "\nDECLARE\n  -- Ruido: contadores y campos legacy de moderación que escriben triggers de\n  -- otras tablas, más el `updated_at` que pisa `trg_quotes_upd`. Y las tres\n  -- columnas de la papelera (docs/papelera-vehiculos.md §5): mandar a la\n  -- papelera o restaurar una final no es editarla. La autorización de la\n  -- papelera vive entera en su RPC; sin esto, la migración de adopción del\n  -- legado (sin auth.uid()) abortaría en la primera final.\n  v_ignored text[] := ARRAY[\n    'favorites_count', 'reports_count', 'view_count', 'last_viewed_at',\n    'updated_at', 'reported_by', 'reported_at', 'report_reason',\n    'deleted_at', 'deleted_by', 'trash_batch_id'\n  ];\n  v_old jsonb := to_jsonb(OLD);\n  v_new jsonb := to_jsonb(NEW);\n  k text;\nBEGIN\n  FOREACH k IN ARRAY v_ignored LOOP\n    v_old := v_old - k;\n    v_new := v_new - k;\n  END LOOP;\n\n  -- Diff vacío = sólo cambiaron contadores/moderación. Pasa sin mirar el rol.\n  IF v_old = v_new THEN\n    RETURN NEW;\n  END IF;\n\n  IF OLD.kind = 'final'\n     AND COALESCE(public.get_my_role()::text, '') NOT IN ('admin', 'owner') THEN\n    RAISE EXCEPTION\n      'Una cotización final sólo puede editarla un administrador'\n      USING ERRCODE = '42501';\n  END IF;\n\n  RETURN NEW;\nEND;\n",
       "args": "",
@@ -316,6 +324,12 @@
     },
     "enforce_part_item_note_author": {
       "src": "\nbegin\n  if auth.uid() is not null\n     and old.created_by is distinct from auth.uid()\n     and (new.body is distinct from old.body\n          or new.happened_on is distinct from old.happened_on\n          or new.deleted_at is distinct from old.deleted_at) then\n    raise exception 'Una nota sólo la modifica o la borra quien la escribió.'\n      using errcode = '42501';\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "enforce_part_project_kind_immutable": {
+      "src": "\nbegin\n  if new.kind is distinct from old.kind then\n    raise exception 'El tipo de un proyecto de repuestos (vehículo o venta suelta) no se cambia después de crearlo.'\n      using errcode = '23514';\n  end if;\n  return new;\nend;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -426,6 +440,30 @@
       "src": "\n  with veh as (\n    select s.vehicle_id, s.vehicle_state_id\n      from public.logistics_chain_scope(p_scoped) s\n  ),\n  board as (\n    select vs.id, vs.sort_order\n      from public.vehicle_states vs\n     where vs.is_logistics_phase and vs.is_active and not vs.is_final\n  ),\n  next_phase as (\n    -- Destino del camino feliz. Es EL MISMO CTE que logistics_chain_summary(),\n    -- que a su vez espeja lib/next-phase.ts (`nextBoardPhase`): la fase de\n    -- tablero alcanzable con el menor sort_order mayor al actual, desempatada\n    -- por id. G6 comparte esta resolución con G4, no la forkea.\n    -- `to_id` NULL = fin de la cadena, que NO es lo mismo que estar bloqueado.\n    select b.id as from_id,\n           ( select t.id\n               from public.vehicle_state_transitions tr\n               join board t on t.id = tr.to_state_id\n              where tr.from_state_id = b.id\n                and t.sort_order > b.sort_order\n              order by t.sort_order, t.id\n              limit 1 ) as to_id\n      from board b\n  ),\n  tax as (\n    -- El estado de pago de cada declaración visible, TAL CUAL lo decide G8.\n    -- SECURITY INVOKER en las dos puntas, así que la RLS de\n    -- customs_declaration_vehicles y vehicle_expenses recorta sola: el asesor\n    -- ve SU denominador, con la misma definición que recorta sus filas.\n    select s.declaration_id, s.status\n      from public.logistics_customs_tax_status() s\n  ),\n  missing as (\n    -- Los requisitos BLOQUEANTES del destino que no tienen un documento\n    -- aprobado y no borrado. `r.is_blocking` es lo que garantiza que los 5\n    -- requisitos que sembró G3 —todos is_blocking = false— no puedan mandar a\n    -- nadie al grupo de bloqueados: no llegan hasta acá.\n    -- Mismo criterio y mismo orden de validación que change_vehicle_state() y\n    -- que computeTransitionBlock(), así que el conteo del encabezado y el\n    -- motivo que muestra la fila son el mismo hecho.\n    select v.vehicle_id as mv_id,\n           array_agg(dt.name order by dt.name) as docs\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id and np.to_id is not null\n      join public.vehicle_state_requirements r on r.state_id = np.to_id and r.is_blocking\n      join public.document_types dt on dt.id = r.document_type_id\n     where not exists (\n             select 1\n               from public.vehicle_documents vd\n              where vd.vehicle_id = v.vehicle_id\n                and vd.document_type_id = r.document_type_id\n                and vd.status = 'approved'\n                and vd.deleted_at is null)\n     group by v.vehicle_id\n  ),\n  -- A5b: requisitos de dato bloqueantes del destino, no satisfechos. El\n  -- `missing` de arriba ya deja afuera una fila `kind = 'field'` por su\n  -- INNER JOIN a document_types (document_type_id NULL nunca matchea) —\n  -- este CTE es el complemento que SÍ la evalúa.\n  missing_fields as (\n    select v.vehicle_id as mv_id,\n           array_agg(cat.label order by cat.label) as labels\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id and np.to_id is not null\n      join public.vehicle_state_requirements r on r.state_id = np.to_id and r.is_blocking and r.kind = 'field'\n      join public._vehicle_state_requirement_fields() cat on cat.field_key = r.field_key\n     where not public._vehicle_field_is_set(v.vehicle_id, r.field_key)\n     group by v.vehicle_id\n  )\n  select\n    lv.id,\n    lv.lot,\n    lv.name,\n    lv.current_state_id,\n    vs.name,\n    vs.color,\n    lv.state_entered_at,\n    (b.id is not null)                                      as in_chain,\n    (np.to_id is not null)                                  as has_next,\n    np.to_id,\n    nb.name,\n    coalesce(m.docs, '{}'::text[]) || coalesce(mf.labels, '{}'::text[])\n                                                             as missing_blocking_docs,\n    (cardinality(coalesce(m.docs, '{}'::text[]) || coalesce(mf.labels, '{}'::text[])) > 0)\n                                                             as is_blocked,\n    -- «Vencido en aduana»: vencido o venciendo hoy, Y TODAVÍA SIN PAGAR.\n    --\n    -- La condición de «pagada» NO se escribe acá: sale del `case` de\n    -- logistics_customs_tax_status(), que es su único lugar en el proyecto\n    -- (G8). Repetir el predicado sería la segunda definición que esa función\n    -- existe para evitar, y es exactamente lo que producía el bug: la Bandeja\n    -- metía en «Vencido en aduana» una DUI que /logistica/declaraciones pinta\n    -- «Pagado el …» y que el badge de la sidebar ya no contaba.\n    --\n    -- El `<= p_today` se CONSERVA y es a propósito distinto del `< p_today` de\n    -- logistics_customs_overdue_count(): el badge cuenta vencidas, la Bandeja\n    -- incluye además las que vencen hoy —todavía se puede hacer algo—.\n    --\n    -- coalesce(..., 'sin-pago') no es defensa cosmética: si una declaración no\n    -- llegara a la función de arriba, el vehículo tiene que seguir apareciendo.\n    -- Una DUI nunca se marca pagada por ausencia de dato.\n    (cd.tax_due_date is not null\n     and cd.tax_due_date <= p_today\n     and coalesce(t.status, 'sin-pago') <> 'pagado')        as customs_overdue,\n    cd.id,\n    cd.dui_number,\n    cd.tax_due_date,\n    -- «Embarque por cerrar»: sin arribo confirmado y con la ETA ya dentro del\n    -- plazo de aviso. Es el predicado de la rama `eta` de\n    -- getUpcomingDeadlines() (`.is('arrived_at', null)` + la ventana\n    -- logistics_eta_warn_days de app_settings), resuelto por VEHÍCULO en vez de\n    -- por embarque, y sin su ventana hacia atrás de 30 días: recortar el pasado\n    -- escondería justamente los embarques que más tarde llevan.\n    -- La ETA se lleva al calendario de Bolivia antes de comparar, igual que\n    -- boliviaDateKey() en TypeScript.\n    (sh.id is not null\n     and sh.arrived_at is null\n     and sh.eta is not null\n     and (sh.eta at time zone 'America/La_Paz')::date <= p_today + p_eta_warn_days)\n                                                            as shipment_pending,\n    sh.id,\n    sh.reference,\n    sh.eta\n  from veh v\n  join public.logistics_vehicles lv on lv.id = v.vehicle_id\n  join public.vehicle_states vs     on vs.id = lv.current_state_id\n  left join board b                 on b.id = lv.current_state_id\n  left join next_phase np           on np.from_id = lv.current_state_id\n  left join public.vehicle_states nb on nb.id = np.to_id\n  left join missing m                on m.mv_id = lv.id\n  left join missing_fields mf        on mf.mv_id = lv.id\n  left join public.customs_declarations cd on cd.id = lv.active_declaration_id\n  left join tax t                          on t.declaration_id = cd.id\n  left join public.shipments sh            on sh.id = lv.active_shipment_id;\n",
       "args": "p_scoped boolean, p_today date, p_eta_warn_days integer",
       "config": [],
+      "securityDefiner": false
+    },
+    "mark_part_item_surplus": {
+      "src": "\ndeclare\n  v_item  public.part_items;\n  v_note  text := nullif(btrim(coalesce(p_note, '')), '');\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.write') then\n    raise exception 'No tenés permiso para editar repuestos.'\n      using errcode = '42501';\n  end if;\n\n  if v_note is null then\n    raise exception 'Escribí por qué el repuesto pasa a stock: la nota es obligatoria.'\n      using errcode = '22023';\n  end if;\n  if char_length(v_note) > 1000 then\n    raise exception 'La nota es demasiado larga (máximo 1000 caracteres).'\n      using errcode = '22023';\n  end if;\n\n  select * into v_item from public.part_items where id = p_item_id for update;\n  if not found then\n    raise exception 'El repuesto % no existe: puede que ya lo hayan borrado.', p_item_id\n      using errcode = '23503';\n  end if;\n\n  if v_item.surplus_at is not null then\n    raise exception 'Ese repuesto ya está en stock.'\n      using errcode = '23514';\n  end if;\n\n  update public.part_items\n     set surplus_at = now(), surplus_note = v_note, updated_by = auth.uid()\n   where id = p_item_id;\n\n  insert into public.part_item_state_history\n    (item_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_item_id, v_item.current_state_id, v_item.current_state_id, auth.uid(),\n     'Pasó a stock: ' || v_note);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values (\n    'part_item_surplus_marked', auth.uid(), 'part_items', p_item_id,\n    jsonb_build_object('project_id', v_item.project_id,\n                       'description', v_item.description,\n                       'note', v_note)\n  );\nend;\n",
+      "args": "p_item_id uuid, p_note text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "move_part_item_to_project": {
+      "src": "\ndeclare\n  v_item      public.part_items;\n  v_target    public.part_projects;\n  v_note      text := nullif(btrim(coalesce(p_note, '')), '');\n  v_cname     text := nullif(btrim(coalesce(p_new_client_name, '')), '');\n  v_cphone    text := nullif(btrim(coalesce(p_new_client_phone, '')), '');\n  v_created   boolean := false;\n  v_is_sale   boolean;\n  v_moved     integer := 0;\n  v_dest_text text;\n  v_trace     text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.write') then\n    raise exception 'No tenés permiso para editar repuestos.'\n      using errcode = '42501';\n  end if;\n\n  if (p_target_project_id is null) = (v_cname is null) then\n    raise exception 'Elegí un proyecto existente o escribí el cliente de una venta suelta nueva (uno solo de los dos).'\n      using errcode = '22023';\n  end if;\n  if p_price is not null and p_price < 0 then\n    raise exception 'El precio no puede ser negativo.'\n      using errcode = '22023';\n  end if;\n  if p_price is null and p_price_currency is not null then\n    raise exception 'La moneda va con el precio: escribí el precio o dejá la moneda vacía.'\n      using errcode = '22023';\n  end if;\n  if p_price_currency is not null and p_price_currency not in ('USD', 'BOB') then\n    raise exception 'La moneda tiene que ser USD o BOB.'\n      using errcode = '22023';\n  end if;\n  if v_note is not null and char_length(v_note) > 1000 then\n    raise exception 'La nota es demasiado larga (máximo 1000 caracteres).'\n      using errcode = '22023';\n  end if;\n\n  select * into v_item from public.part_items where id = p_item_id for update;\n  if not found then\n    raise exception 'El repuesto % no existe: puede que ya lo hayan borrado.', p_item_id\n      using errcode = '23503';\n  end if;\n\n  -- PT409 (no 40001): un valor esperado viejo no se resuelve reintentando.\n  if p_expected_project_id is distinct from v_item.project_id then\n    raise exception\n      'El repuesto cambió de proyecto mientras lo movías: ya no está donde lo veías. Recargá para ver dónde está ahora.'\n      using errcode = 'PT409';\n  end if;\n\n  if v_item.surplus_at is null then\n    raise exception 'Sólo se mueve un repuesto que está en stock. Pasalo a stock primero.'\n      using errcode = '23514';\n  end if;\n\n  v_is_sale := true;\n  if p_target_project_id is not null then\n    select * into v_target from public.part_projects where id = p_target_project_id for update;\n    if not found then\n      raise exception 'El proyecto elegido no existe: puede que ya lo hayan borrado.'\n        using errcode = '23503';\n    end if;\n    if v_target.closed_at is not null and v_target.id <> v_item.project_id then\n      raise exception 'El proyecto «%» está cerrado: reabrilo antes de mover un repuesto ahí.', v_target.vehicle_label\n        using errcode = '23514';\n    end if;\n    v_is_sale := v_target.kind = 'loose_sale' and v_target.id <> v_item.project_id;\n  end if;\n\n  -- Una venta suelta (existente o nueva) es una venta: sin precio no hay venta.\n  if v_is_sale and p_price is null then\n    raise exception 'Una venta suelta necesita el precio de la venta.'\n      using errcode = '22023';\n  end if;\n\n  if p_target_project_id is null then\n    insert into public.part_projects\n      (kind, vehicle_label, client_name, client_phone, created_by, updated_by)\n    values\n      ('loose_sale', 'Venta suelta', v_cname, v_cphone, auth.uid(), auth.uid())\n    returning * into v_target;\n    v_created := true;\n  end if;\n\n  -- El ítem primero, sus compras después (ver el encabezado).\n  update public.part_items\n     set project_id     = v_target.id,\n         surplus_at     = null,\n         surplus_note   = null,\n         price          = case when p_price is not null then p_price else price end,\n         price_currency = case when p_price is not null then coalesce(p_price_currency, price_currency) else price_currency end,\n         updated_by     = auth.uid()\n   where id = p_item_id;\n\n  if v_target.id <> v_item.project_id then\n    update public.part_purchases set project_id = v_target.id where item_id = p_item_id;\n    get diagnostics v_moved = row_count;\n  end if;\n\n  v_dest_text := case\n    when v_target.id = v_item.project_id then 'volvió a su proyecto «' || v_target.vehicle_label || '» (cliente ' || v_target.client_name || ')'\n    when v_target.kind = 'loose_sale' then 'vendido suelto a ' || v_target.client_name\n    else 'reasignado al proyecto «' || v_target.vehicle_label || '» (cliente ' || v_target.client_name || ')'\n  end;\n  v_trace := 'Salió del stock: ' || v_dest_text || coalesce('. ' || v_note, '');\n\n  insert into public.part_item_state_history\n    (item_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_item_id, v_item.current_state_id, v_item.current_state_id, auth.uid(), v_trace);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'part_item_project_moved', auth.uid(), 'part_items', p_item_id,\n    jsonb_build_object('project_id', v_item.project_id,\n                       'surplus_note', v_item.surplus_note),\n    jsonb_build_object('project_id', v_target.id,\n                       'project_kind', v_target.kind,\n                       'created_project', v_created,\n                       'description', v_item.description,\n                       'note', v_note,\n                       'purchases_moved', v_moved)\n  );\n\n  -- Sólo con parts.cost.read se cuenta cuántas compras se movieron: la respuesta\n  -- de la RPC no devuelve nada de costos a quien no puede verlos.\n  return jsonb_build_object(\n    'project_id', v_target.id,\n    'created_project', v_created,\n    'purchases_moved', case when public.has_permission('parts.cost.read') then v_moved else null end\n  );\nend;\n",
+      "args": "p_item_id uuid, p_expected_project_id uuid, p_target_project_id uuid, p_new_client_name text, p_new_client_phone text, p_note text, p_price numeric, p_price_currency text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "part_company_purchase_count": {
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.can_access_contact_company(p_company_id) then\n    raise exception 'No tenés acceso a esa empresa.'\n      using errcode = '42501';\n  end if;\n\n  return (\n    select count(*)::integer\n      from public.part_purchases pu\n     where pu.supplier_company_id = p_company_id\n  );\nend;\n",
+      "args": "p_company_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "part_container_groups": {
+      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  return query\n  with g as (\n    select upper(btrim(i.container_number))     as grp,\n           min(btrim(i.container_number))       as disp,\n           array_agg(distinct i.container_number) as nums,\n           count(*)::integer                    as n,\n           min(i.departed_at)                   as fd,\n           max(i.departed_at)                   as ld,\n           min(i.eta)                           as fe,\n           max(i.eta)                           as le\n      from public.part_items i\n     where nullif(btrim(i.container_number), '') is not null\n       and i.current_state_id = any (coalesce(p_state_ids, array[]::uuid[]))\n       and (p_pattern is null or i.container_number ilike p_pattern)\n     group by upper(btrim(i.container_number))\n  )\n  select g.disp, g.nums, g.n, g.fd, g.ld, g.fe, g.le, count(*) over ()\n    from g\n   order by g.fe nulls last, g.disp\n   limit least(greatest(coalesce(p_limit, 25), 1), 100)\n  offset greatest(coalesce(p_offset, 0), 0);\nend;\n",
+      "args": "p_state_ids uuid[], p_pattern text, p_limit integer, p_offset integer",
+      "config": ["search_path=public"],
       "securityDefiner": false
     },
     "part_flow_counts": {
@@ -967,7 +1005,7 @@
       "table": "part_items",
       "using": null,
       "command": "INSERT",
-      "withCheck": "(( SELECT has_permission('parts.project.write'::text) AS has_permission) AND (EXISTS ( SELECT 1\n   FROM part_states s\n  WHERE ((s.id = part_items.current_state_id) AND s.is_initial AND s.is_active))))",
+      "withCheck": "(( SELECT has_permission('parts.project.write'::text) AS has_permission) AND (surplus_at IS NULL) AND (EXISTS ( SELECT 1\n   FROM part_states s\n  WHERE ((s.id = part_items.current_state_id) AND s.is_initial AND s.is_active))))",
       "permissive": "PERMISSIVE"
     },
     "part_items: leer": {
@@ -1452,8 +1490,6 @@
       "price_currency",
       "quantity",
       "supplier_company_id",
-      "surplus_at",
-      "surplus_note",
       "tracking_number",
       "transport_mode_id",
       "updated_by",
@@ -1489,6 +1525,13 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "chat_messages_require_ficha_ref"
+    },
+    "trg_contact_companies_no_part_purchases": {
+      "table": "contact_companies",
+      "events": ["DELETE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_contact_company_no_part_purchases"
     },
     "trg_leads_lock_created_by": {
       "table": "leads",
@@ -1531,6 +1574,13 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "stamp_part_cost_row"
+    },
+    "trg_part_projects_kind_immutable": {
+      "table": "part_projects",
+      "events": ["UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_part_project_kind_immutable"
     },
     "trg_part_projects_lead_visible": {
       "table": "part_projects",
@@ -1685,9 +1735,21 @@
       "table": "part_items",
       "definition": "CHECK (price_currency = ANY (ARRAY['USD'::text, 'BOB'::text]))"
     },
+    "part_items_surplus_note_chk": {
+      "table": "part_items",
+      "definition": "CHECK (surplus_at IS NULL OR btrim(COALESCE(surplus_note, ''::text)) <> ''::text)"
+    },
     "part_project_payments_currency_chk": {
       "table": "part_project_payments",
       "definition": "CHECK (currency = ANY (ARRAY['USD'::text, 'BOB'::text]))"
+    },
+    "part_projects_kind_chk": {
+      "table": "part_projects",
+      "definition": "CHECK (kind = ANY (ARRAY['vehicle'::text, 'loose_sale'::text]))"
+    },
+    "part_projects_loose_sale_no_vehicle_chk": {
+      "table": "part_projects",
+      "definition": "CHECK (kind <> 'loose_sale'::text OR vehicle_id IS NULL AND vin IS NULL AND vehicle_arrived_on IS NULL)"
     },
     "part_purchases_currency_chk": {
       "table": "part_purchases",
@@ -3597,6 +3659,27 @@
         "gatedByCostRead": false,
         "securityDefiner": false,
         "authenticatedExecute": false
+      },
+      "public.enforce_contact_company_no_part_purchases": {
+        "returns": "trigger",
+        "anonExecute": false,
+        "gatedByCostRead": false,
+        "securityDefiner": true,
+        "authenticatedExecute": false
+      },
+      "public.move_part_item_to_project": {
+        "returns": "jsonb",
+        "anonExecute": false,
+        "gatedByCostRead": true,
+        "securityDefiner": true,
+        "authenticatedExecute": true
+      },
+      "public.part_company_purchase_count": {
+        "returns": "integer",
+        "anonExecute": false,
+        "gatedByCostRead": false,
+        "securityDefiner": true,
+        "authenticatedExecute": true
       },
       "public.part_projects_margin": {
         "returns": "TABLE(project_id uuid, currency text, sales numeric, purchases numeric, payments numeric, margin numeric)",
@@ -6015,7 +6098,7 @@
       {
         "key": "parts.project.write",
         "module": "parts",
-        "enforcedAt": "rls:part_projects(insert,update), rls:part_items(insert,update), rls:part_item_notes(insert,update), fn:delete_part_project"
+        "enforcedAt": "rls:part_projects(insert,update), rls:part_items(insert,update), rls:part_item_notes(insert,update), fn:delete_part_project, fn:mark_part_item_surplus, fn:move_part_item_to_project"
       }
     ],
     "lead": {
@@ -9077,7 +9160,7 @@
             "created_by": "n",
             "project_id": "r",
             "updated_by": "n",
-            "supplier_company_id": "n"
+            "supplier_company_id": "r"
           },
           "columnInsert": [
             "currency",
@@ -9314,10 +9397,10 @@
       },
       "supplierDeletedKept": {
         "delete": {
-          "message": null,
-          "sqlstate": null
+          "message": "No se puede eliminar «Sonda B7 proveedor de compra»: es el proveedor de 1 compra(s) de repuestos. Cambiá el proveedor de esas compras antes (lo hace quien administra los costos de repuestos): así el historial de compras no pierde a quién se le compró.",
+          "sqlstate": "23503"
         },
-        "supplierIsNull": true
+        "supplierIsNull": false
       },
       "purchaseSurvivedDelete": true,
       "itemDeletedPurchaseKept": {
@@ -9332,6 +9415,445 @@
         "sqlstate": "23514"
       }
     }
+  },
+  "partStockProbe": {
+    "kind": {
+      "changeKind": {
+        "value": null,
+        "message": "El tipo de un proyecto de repuestos (vehículo o venta suelta) no se cambia después de crearlo.",
+        "sqlstate": "23514"
+      },
+      "looseSaleWithVin": {
+        "value": null,
+        "message": "new row for relation \"part_projects\" violates check constraint \"part_projects_loose_sale_no_vehicle_chk\"",
+        "sqlstate": "23514"
+      },
+      "looseSaleWithVehicle": {
+        "value": null,
+        "message": "new row for relation \"part_projects\" violates check constraint \"part_projects_loose_sale_no_vehicle_chk\"",
+        "sqlstate": "23514"
+      },
+      "vehicleArrivedInLooseSale": true,
+      "vehicleArrivedInPendingProject": false
+    },
+    "mark": {
+      "ok": {
+        "value": true,
+        "message": null,
+        "sqlstate": null
+      },
+      "twice": {
+        "value": null,
+        "message": "Ese repuesto ya está en stock.",
+        "sqlstate": "23514"
+      },
+      "noNote": {
+        "value": null,
+        "message": "Escribí por qué el repuesto pasa a stock: la nota es obligatoria.",
+        "sqlstate": "22023"
+      },
+      "missing": {
+        "value": null,
+        "message": "El repuesto 00000000-0000-0000-0000-00000000dead no existe: puede que ya lo hayan borrado.",
+        "sqlstate": "23503"
+      },
+      "longNote": {
+        "value": null,
+        "message": "La nota es demasiado larga (máximo 1000 caracteres).",
+        "sqlstate": "22023"
+      },
+      "readOnly": {
+        "value": null,
+        "message": "No tenés permiso para editar repuestos.",
+        "sqlstate": "42501"
+      },
+      "directInsert": {
+        "value": null,
+        "message": "new row violates row-level security policy for table \"part_items\"",
+        "sqlstate": "42501"
+      },
+      "directUpdate": {
+        "value": null,
+        "message": "permission denied for table part_items",
+        "sqlstate": "42501"
+      }
+    },
+    "grants": {
+      "surplusColumnsGranted": []
+    },
+    "marked": {
+      "note": "El cliente no lo quiso",
+      "audit": {
+        "note": "El cliente no lo quiso",
+        "rows": 1
+      },
+      "history": {
+        "note": "Pasó a stock: El cliente no lo quiso",
+        "rows": 1,
+        "sameState": true
+      },
+      "project": "A",
+      "surplusSet": true,
+      "phaseUnchanged": true
+    },
+    "company": {
+      "gone": true,
+      "count": {
+        "value": 2,
+        "message": null,
+        "sqlstate": null
+      },
+      "delete": {
+        "value": null,
+        "message": "No se puede eliminar «Sonda B8 proveedor»: es el proveedor de 2 compra(s) de repuestos. Cambiá el proveedor de esas compras antes (lo hace quien administra los costos de repuestos): así el historial de compras no pierde a quién se le compró.",
+        "sqlstate": "23503"
+      },
+      "stillThere": true,
+      "fkDeleteRule": "r",
+      "countByAdvisor": {
+        "value": null,
+        "message": "No tenés acceso a esa empresa.",
+        "sqlstate": "42501"
+      },
+      "countAfterClear": {
+        "value": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "deleteAfterClear": {
+        "value": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "purchaseKeptSupplier": true
+    },
+    "reassign": {
+      "call": {
+        "value": {
+          "project_id": null,
+          "created_project": false,
+          "purchases_moved": null
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "item": {
+        "price": 50,
+        "project": "B",
+        "currency": "USD",
+        "phaseUnchanged": true,
+        "surplusCleared": true
+      },
+      "audit": {
+        "rows": 1,
+        "purchasesMoved": 2
+      },
+      "history": {
+        "last": "Salió del stock: reasignado al proyecto «Sonda B8 B» (cliente Cliente B). Va al auto de B",
+        "rows": 2
+      },
+      "purchases": [
+        {
+          "project": "B",
+          "description": "compra de A2 en BOB"
+        },
+        {
+          "project": "B",
+          "description": "compra de A2 en USD"
+        }
+      ]
+    },
+    "looseSale": {
+      "call": {
+        "value": {
+          "project_id": null,
+          "created_project": true,
+          "purchases_moved": 1
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "item": {
+        "price": 70,
+        "project": "C",
+        "currency": "BOB"
+      },
+      "project": {
+        "kind": "loose_sale",
+        "label": "Venta suelta",
+        "phone": "70012345",
+        "client": "Comprador Suelto",
+        "vinNull": true,
+        "vehicleIdNull": true
+      },
+      "purchases": [
+        {
+          "project": "C",
+          "description": "compra de A1"
+        }
+      ]
+    },
+    "containers": {
+      "noKey": {
+        "value": null,
+        "message": "No tenés permiso para ver los repuestos.",
+        "sqlstate": "42501"
+      },
+      "page2": [
+        {
+          "numbers": ["TGHU200"],
+          "last_eta": null,
+          "container": "TGHU200",
+          "first_eta": null,
+          "item_count": 1,
+          "total_count": 2,
+          "last_departed": null,
+          "first_departed": null
+        }
+      ],
+      "pattern": [
+        {
+          "numbers": ["TGHU200"],
+          "last_eta": null,
+          "container": "TGHU200",
+          "first_eta": null,
+          "item_count": 1,
+          "total_count": 1,
+          "last_departed": null,
+          "first_departed": null
+        }
+      ],
+      "nonFinal": [
+        {
+          "numbers": [" MSKU100 ", "msku100"],
+          "last_eta": "2026-11-12",
+          "container": "msku100",
+          "first_eta": "2026-11-10",
+          "item_count": 2,
+          "total_count": 2,
+          "last_departed": "2026-10-03",
+          "first_departed": "2026-10-01"
+        },
+        {
+          "numbers": ["TGHU200"],
+          "last_eta": null,
+          "container": "TGHU200",
+          "first_eta": null,
+          "item_count": 1,
+          "total_count": 2,
+          "last_departed": null,
+          "first_departed": null
+        }
+      ],
+      "withFinal": [
+        {
+          "numbers": [" MSKU100 ", "msku100", "MSKU100"],
+          "last_eta": "2026-11-12",
+          "container": "msku100",
+          "first_eta": "2026-11-01",
+          "item_count": 3,
+          "total_count": 2,
+          "last_departed": "2026-10-03",
+          "first_departed": "2026-10-01"
+        },
+        {
+          "numbers": ["TGHU200"],
+          "last_eta": null,
+          "container": "TGHU200",
+          "first_eta": null,
+          "item_count": 1,
+          "total_count": 2,
+          "last_departed": null,
+          "first_departed": null
+        }
+      ],
+      "emptyStates": []
+    },
+    "marginBefore": [
+      {
+        "sales": 0,
+        "margin": -70,
+        "project": "A",
+        "currency": "BOB",
+        "payments": 0,
+        "purchases": 70
+      },
+      {
+        "sales": 160,
+        "margin": 95,
+        "project": "A",
+        "currency": "USD",
+        "payments": 25,
+        "purchases": 65
+      },
+      {
+        "sales": 40,
+        "margin": 30,
+        "project": "B",
+        "currency": "USD",
+        "payments": 0,
+        "purchases": 10
+      }
+    ],
+    "moveRejected": {
+      "both": {
+        "value": null,
+        "message": "Elegí un proyecto existente o escribí el cliente de una venta suelta nueva (uno solo de los dos).",
+        "sqlstate": "22023"
+      },
+      "stale": {
+        "value": null,
+        "message": "El repuesto cambió de proyecto mientras lo movías: ya no está donde lo veías. Recargá para ver dónde está ahora.",
+        "sqlstate": "PT409"
+      },
+      "neither": {
+        "value": null,
+        "message": "Elegí un proyecto existente o escribí el cliente de una venta suelta nueva (uno solo de los dos).",
+        "sqlstate": "22023"
+      },
+      "readOnly": {
+        "value": null,
+        "message": "No tenés permiso para editar repuestos.",
+        "sqlstate": "42501"
+      },
+      "notInStock": {
+        "value": null,
+        "message": "Sólo se mueve un repuesto que está en stock. Pasalo a stock primero.",
+        "sqlstate": "23514"
+      },
+      "badCurrency": {
+        "value": null,
+        "message": "La moneda tiene que ser USD o BOB.",
+        "sqlstate": "22023"
+      },
+      "saleNoPrice": {
+        "value": null,
+        "message": "Una venta suelta necesita el precio de la venta.",
+        "sqlstate": "22023"
+      },
+      "closedTarget": {
+        "value": null,
+        "message": "El proyecto «Sonda B8 cerrado» está cerrado: reabrilo antes de mover un repuesto ahí.",
+        "sqlstate": "23514"
+      },
+      "missingTarget": {
+        "value": null,
+        "message": "El proyecto elegido no existe: puede que ya lo hayan borrado.",
+        "sqlstate": "23503"
+      },
+      "negativePrice": {
+        "value": null,
+        "message": "El precio no puede ser negativo.",
+        "sqlstate": "22023"
+      },
+      "existingSaleNoPrice": {
+        "value": null,
+        "message": "Una venta suelta necesita el precio de la venta.",
+        "sqlstate": "22023"
+      },
+      "currencyWithoutPrice": {
+        "value": null,
+        "message": "La moneda va con el precio: escribí el precio o dejá la moneda vacía.",
+        "sqlstate": "22023"
+      }
+    },
+    "paymentsStay": {
+      "inA": 1,
+      "inOthers": 0
+    },
+    "returnToOrigin": {
+      "call": {
+        "value": {
+          "project_id": null,
+          "created_project": false,
+          "purchases_moved": null
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "surplusCleared": true,
+      "purchasesStayed": true
+    },
+    "looseSaleExisting": {
+      "call": {
+        "value": {
+          "project_id": null,
+          "created_project": false,
+          "purchases_moved": null
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "projectsOfKind": 1
+    },
+    "marginAfterReassign": [
+      {
+        "sales": 110,
+        "margin": 75,
+        "project": "A",
+        "currency": "USD",
+        "payments": 25,
+        "purchases": 35
+      },
+      {
+        "sales": 0,
+        "margin": -70,
+        "project": "B",
+        "currency": "BOB",
+        "payments": 0,
+        "purchases": 70
+      },
+      {
+        "sales": 90,
+        "margin": 50,
+        "project": "B",
+        "currency": "USD",
+        "payments": 0,
+        "purchases": 40
+      }
+    ],
+    "marginAfterLooseSale": [
+      {
+        "sales": 10,
+        "margin": -10,
+        "project": "A",
+        "currency": "USD",
+        "payments": 25,
+        "purchases": 20
+      },
+      {
+        "sales": 0,
+        "margin": -70,
+        "project": "B",
+        "currency": "BOB",
+        "payments": 0,
+        "purchases": 70
+      },
+      {
+        "sales": 90,
+        "margin": 50,
+        "project": "B",
+        "currency": "USD",
+        "payments": 0,
+        "purchases": 40
+      },
+      {
+        "sales": 70,
+        "margin": 70,
+        "project": "C",
+        "currency": "BOB",
+        "payments": 0,
+        "purchases": 0
+      },
+      {
+        "sales": 0,
+        "margin": -15,
+        "project": "C",
+        "currency": "USD",
+        "payments": 0,
+        "purchases": 15
+      }
+    ]
   },
   "storageColumns": [
     "catalog_vehicle_files.storage_path",
