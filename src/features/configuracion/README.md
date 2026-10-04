@@ -107,7 +107,8 @@ configuracion/
 │   ├── config-hub.ts               # getConfigHubData: settings para el hub
 │   ├── config-hub-metadata.ts      # getConfigHubMetadata: conteos reales de las tarjetas, sólo los que hacen falta según isOwner/canReadRoles
 │   ├── cotizacion-config.ts        # settings + historial de fórmula sólo cuando canSeeQuoteFormulas
-│   ├── flujos.ts                   # getFlujosData: estados + transiciones + requisitos + tipos de documento + conteos + duraciones
+│   ├── flujos.ts                   # getFlujosData: estados + transiciones + requisitos + tipos de documento + conteos + duraciones + el otro extremo de las esperas
+│   ├── flujos-conexiones.ts        # E3: getFlowConnectionsData — las fases del otro flujo y las esperas suyas que nombran las de éste (USA mira Repuestos y al revés)
 │   ├── flujos-repuestos.ts         # getPartFlowData (B2b): lo mismo para repuestos, con la forma de FlujosData; los roles ofrecidos son todos y trae quién tiene parts.item.advance
 │   ├── flujos-roles.ts             # getFlowRoleGrants: las dos tablas puente + los roles no-sistema con su dominancia y el motivo cuando no se dominan (A7b)
 │   ├── flow-settings.ts            # getFlowSettings(flujo): las reglas vigentes + updated_at (F1)
@@ -288,13 +289,14 @@ sin explicación. Llama `getFlujosData()` (o `getPartFlowData()`) +
 `getFlujosAudit(flujo)` y monta `FlujosScreen`, que arma el modelo con
 `lib/flow-model.ts` (puro, testeado).
 
-**«Llegada para repuestos» (B5, §8).** El inspector del flujo de **vehículos** (capacidad
-`arrivalMarker`) tiene la casilla «Cuenta como llegada del vehículo para repuestos»
-(`vehicle_states.counts_as_parts_arrival`, vía `update_vehicle_state`): a lo sumo una fase la
-tiene, y marcar otra desmarca la anterior en la misma transacción (el inspector avisa cuál deja
-de contar). De ella sale la fecha de llegada que ve cada proyecto de repuestos: la primera
-entrada del historial a **esa fase exacta**, así que reordenar fases no la mueve. En repuestos la
-sección no existe.
+**«Fase de llegada» (B5, §8; en «Conexiones» desde E3).** El flujo de **vehículos** (capacidad
+`arrivalMarker`) tiene una fase que cuenta como llegada del vehículo para repuestos
+(`vehicle_states.counts_as_parts_arrival`, vía `update_vehicle_state`): a lo sumo una, y elegir
+otra desmarca la anterior en la misma transacción. Se elige en el bloque **«Conexiones»** de los
+ajustes del flujo —un selector «Fase de llegada del vehículo» con «Ninguna»—, no ya con una
+casilla en el inspector de cada fase (E3, §3.7). De ella sale la fecha de llegada que ve cada
+proyecto de repuestos: la primera entrada del historial a **esa fase exacta**, así que
+reordenar fases no la mueve. En repuestos no existe.
 
 **Un motor, tres flujos: `FLOW_STRUCTURE` y las reglas (B2b, F1; §1.3 y §4 de
 `docs/flujos-por-origen.md`).** `FlowKind` es `'usa' | 'china' | 'parts'` (se
@@ -475,21 +477,47 @@ eso es quitar y volver a crear). `flow-model.ts` ya no filtra
 `document_type_id is not null` — `buildFlowModel` resuelve los dos `kind` por
 igual.
 
-**Una espera entre flujos (`kind = 'wait'`, E1) todavía no tiene pantalla de configuración**
-(`docs/flujos-por-origen.md` §3.2; la base ya la evalúa desde E2: ver los README de `logistica`
-y `repuestos`). Es una tercera forma de fila en las dos tablas de
+**Las esperas entre flujos (`kind = 'wait'`; E1 la base, E2 la evaluación, E3 la pantalla;
+`docs/flujos-por-origen.md` §3.2 y §3.7).** Es una tercera forma de fila en las dos tablas de
 requisitos —`vehicle_state_requirements.wait_part_state_id` y
-`part_state_requirements.wait_vehicle_state_id`, FK `RESTRICT`—, con dos RPC de alta
-(`add_vehicle_state_wait`, `add_part_state_wait`; mismo argumento `p_wait_state_id`, bloqueo en
-`false` por defecto) que E3 conectará a «Espera a otro flujo». Hasta entonces el modelo la
-**ignora**: `buildFlowModel` descarta las filas `wait` al armar los requisitos de cada fase
-(el único lugar por el que pasan los dos flujos), así que la lista de requisitos, el conteo
-de «sin requisito» y los avisos de «Revisar» dan lo mismo con ella que sin ella
-(`e2e/flujos-esperas-toleradas.spec.ts` lo mide sobre las pantallas reales).
-`partRequirementAsFlowRequirement` rellena `wait_part_state_id` con `null` (la espera de
-Repuestos hacia USA viaja en la columna del otro lado y no se mira). Borrar la fase que otro
-flujo espera lo rechaza `delete_vehicle_state` / `delete_part_state` con 23514 y el nombre de
-la fase que espera; un `DELETE` directo, la FK (23503).
+`part_state_requirements.wait_vehicle_state_id`, FK `RESTRICT`—, que la base evalúa al entrar a
+una fase (ver los README de `logistica` y `repuestos`). La pantalla la trata como el **tercer
+tipo de requisito**:
+
+- **«Qué pide para entrar» → «Espera»** (`state-requirements-section.tsx`): se elige la fase del
+  otro flujo —sólo las **activas**, y no las que esta fase ya espera— y nace en «solo avisa»; para
+  que bloquee se usa «Hacer que bloquee», con su confirmación, como un documento. Las altas son
+  `addVehicleStateWait` / `addPartStateWait` (RPC `add_*_state_wait`, gate del flujo que espera);
+  quitar y bloquear reusan `setRequirementBlocking` / `removeRequirement` (y sus gemelas), que la
+  base ya nombra en la bitácora: **«Espera a «Instalado» de Repuestos»**. La tarjeta dice qué
+  frena según quién espera —«Ningún vehículo entra … hasta que sus repuestos en curso llegaron a
+  …» / «Ningún repuesto entra … hasta que su vehículo llegó a …»— y marca una fase esperada
+  jubilada. Una espera no tiene formato ni cantidad, ni se renombra.
+- **Bloque «Conexiones»** (`flow-connections-block.tsx`, dentro de «Ajustes del flujo», debajo
+  de Transporte): la fase de llegada, «Este flujo espera a…» y «Esperan a este flujo…». Las
+  segundas **se ven y no se editan**: son configuración del otro flujo y se editan en su pestaña,
+  con su clave (`flows.parts.write`, `logistics.state_config.write`); quien no puede ver esa
+  pestaña las ve igual, sin enlace. Cada espera enlaza a su fase (`?fase=<id>`, que abre la
+  pestaña con esa fase seleccionada: `flowPhaseHref`). «Llegó el vehículo»
+  (`project.vehicle_arrived`, un **dato** de repuestos y no una espera de fase, §3.5) entra a las dos
+  listas con su fase de llegada, pero se sigue agregando como «Dato».
+- **Inspector de la fase esperada**: «La esperan otras fases» —cuántas y cuáles, con enlace— y
+  una causa más en «No se puede borrar» (`stateDeletionBlockers`, clave `awaited`); es lo que
+  la base rechaza con `23514` (la FK, con `23503`).
+- **«Revisar»** suma dos avisos, sólo cuando hay algo que decir (`buildFlowChecks`, 4.º argumento):
+  **esperas cruzadas** (una fase de vehículo A espera —bloqueando— a la fase P de repuestos y P
+  espera —bloqueando— a que ese vehículo llegue a A o más adelante: ninguna puede ocurrir
+  primero; `findCrossedWaits`, sólo el cruce directo, mirado desde cualquiera de las dos
+  pestañas) y **espera a una fase jubilada** (nadie nuevo llega).
+
+`buildFlowModel` recibe el otro extremo en `connections` (`getFlowConnectionsData`: las fases
+del otro flujo y las esperas suyas que nombran las de éste; se leen enteras, son catálogos de
+cardinalidad fija, y las dos tablas son de lectura abierta a `authenticated`) y devuelve
+`model.connections`; sin él, las esperas se muestran con el id de la fase que no se pudo
+nombrar —no se esconden—. `partRequirementAsFlowRequirement` conserva `wait_vehicle_state_id`
+(`FlowRequirementRow`). **El explicador de logística** (`CadenaTab`) abre el detalle de las
+fases de la cadena desde «El detalle de cada fase de la cadena»: es donde van casi todas las
+esperas.
 
 **`lib/flow-fields.ts` (A5b)** es el catálogo `field_key → label` del flujo de
 vehículos, en código y no en la base: espejo exacto de

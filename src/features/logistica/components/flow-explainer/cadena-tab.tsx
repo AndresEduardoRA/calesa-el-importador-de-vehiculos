@@ -14,6 +14,10 @@ import { PhaseList } from './phase-list'
  * completo, sin vehículo detrás. `deriveLogisticsSteps` con `currentState:
  * null` y sin historial deja las 12 fases en `sin_registro`: es la lectura
  * honesta cuando no se está describiendo el recorrido de nadie en particular.
+ *
+ * Como el stepper no es clicable, el detalle de cada fase de la cadena se abre desde la
+ * lista «El detalle de cada fase de la cadena» (la misma `PhaseList` que usan los otros
+ * tramos).
  */
 export function CadenaTab({
   states,
@@ -61,6 +65,28 @@ export function CadenaTab({
       >
         <BarChart rows={rows} unit="veh." />
       </PanelCard>
+
+      {/*
+        El stepper de arriba y las barras no son clicables, y el detalle de una fase
+        —quién puede moverla hasta ahí, qué documento pide y a qué otro flujo espera—
+        sólo abría desde Subasta, Venta y entrega y las jubiladas. Pero las esperas a otro
+        flujo (E3 de docs/flujos-por-origen.md) casi todas están en las fases DE la cadena:
+        sin esta lista el detalle de la mayoría de las fases no tenía por dónde abrirse.
+      */}
+      <AccordionSection
+        title="El detalle de cada fase de la cadena"
+        defaultOpen
+      >
+        <p className="mb-2 text-sm text-(--color-ink-soft)">
+          Tocá una fase para ver quién puede moverla hasta ahí, qué documentos
+          pide y si espera a otro flujo.
+        </p>
+        <PhaseList
+          states={chain}
+          onSelect={onSelect}
+          emptyLabel="No hay fases en la cadena."
+        />
+      </AccordionSection>
 
       <AccordionSection title="¿Qué hace avanzar una fase, y qué la bloquea?">
         <ol className="list-decimal space-y-1.5 pl-4 text-sm text-(--color-ink-soft)">

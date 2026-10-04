@@ -9876,3 +9876,84 @@ supabase_kong_ip` (el de este proyecto) lo arregla. Anotado en la memoria de tra
 E3 (la pantalla de configuración: «Espera a otro flujo» en «Qué pide para entrar», el bloque «Conexiones», los avisos de esperas
 cruzadas y de fase jubilada) y todo lo que sigue. Tampoco hay un preview del lado de Repuestos: mover un repuesto muestra el rechazo
 de la base al intentar, y el drawer ya muestra las esperas de la próxima fase.
+
+## 2026-10-04 — E3 de flujos-por-origen: la pantalla de las esperas
+
+`docs/flujos-por-origen.md` §3.7, §9, §12 (E3). Las esperas entre flujos (E1 la base, E2 la evaluación) ya se pueden **crear, hacer
+bloquear, pasar a «solo avisa» y quitar desde `/configuracion/flujos`, en los dos sentidos**, se ven en el bloque «Conexiones», y la
+configuración avisa de las que se frenan entre sí. **Sin migración**: las RPC de alta, la auditoría con nombre y la evaluación ya
+existían, así que no hay `gen:types` ni snapshot nuevos (salen idénticos).
+
+- **Una espera es el tercer tipo de requisito** (`FlowRequirement.wait`, `requirementName` →
+  «Espera a «Instalado» de Repuestos», la misma frase que la bitácora). `buildFlowModel` ya no la filtra: era el «único filtro que sacar»
+  de E1. Cuenta como requisito (el nodo del camino, la vista Lista, «sin requisito» y la cascada del borrado), y una espera cuya fase no
+  se pudo nombrar se muestra con su id en vez de esconderse. En «Qué pide para entrar» es la tercera opción —«Espera»—; **nace en «solo avisa»** y
+  hacerla bloquear es el segundo gesto, con su confirmación, igual que un documento. Sólo se ofrecen las fases **activas** del otro flujo
+  (a una jubilada no llega nadie nuevo) y no las que la fase ya espera.
+- **El otro extremo viaja en `FlujosData.connections`** (`queries/flujos-conexiones.ts`): las fases del otro flujo y las esperas suyas
+  que nombran las de éste. Se lee entero —catálogos de cardinalidad fija— y **sin ninguna clave de más**: las dos tablas de requisitos y
+  de fases se leen con `authenticated` (`USING (true)`), así que quien sólo configura un flujo ve las esperas del otro. Verlas no es
+  editarlas: las escrituras pasan por las RPC de cada flujo, con la clave del flujo que espera (F25).
+- **Bloque «Conexiones»** (`flow-connections-block.tsx`, debajo de Transporte): «Este flujo espera a…», «Esperan a este flujo…» y, en
+  USA, la **fase de llegada**. Las del otro sentido **se ven y no se editan**; enlazan a la pestaña del flujo que las edita con
+  `?fase=<id>` si quien mira puede abrirla, y se muestran sin enlace si no. La fase de llegada **deja la casilla del inspector**: es un
+  selector con «Ninguna» (marcar una desmarca la otra, como antes: la hace la RPC).
+- **«Llegó el vehículo» no es una opción del formulario de espera.** En el código es un dato (`project.vehicle_arrived`), no una FK a
+  una fase, y sigue agregándose como «Dato»; lo que §3.5 pide —que aparezca entre las esperas— se cumple en el bloque. Dos gestos
+  para lo mismo habrían sido peor.
+- **El inspector de la fase esperada** dice «La esperan N fases» con enlaces y suma `awaited` a «No se puede borrar» (lo que
+  `delete_*_state` rechaza con `23514`): el diálogo ofrece jubilarla en su lugar.
+- **«Revisar» suma dos avisos** y sólo cuando hay algo que decir. **Esperas cruzadas** es **sólo el cruce directo**: una fase de vehículo A
+  espera —bloqueando— a la fase P de repuestos y P espera —bloqueando— a que el vehículo llegue a B, con B igual o posterior a A (el
+  vehículo no llega a B sin pasar por A, y no entra a A hasta que los repuestos lleguen a P). **No se detecta una cadena más larga** (una
+  fase anterior de repuestos que también espera): frena igual, pero afirmarlo exige suponer que el camino pasa por ella, y las
+  transiciones pueden saltearla. Es una frase de §3.7 que admite dos lecturas («más adelante» sin ni siquiera o igual); se tomó la
+  de «igual o posterior» porque la espera a la misma fase es el caso más fácil de armar. Mismo par visto desde las dos pestañas.
+  **Espera a una fase jubilada**: rojo si bloquea, azul si sólo avisa; sólo las propias (quien mira la pestaña es quien puede quitarlas),
+  y la fase jubilada que alguien espera lo dice su inspector.
+- **El explicador de logística abre el detalle de las fases de la cadena** (el hallazgo de E2, pedido para E3). Sólo lo abrían las de fuera
+  porque el stepper no es clicable y se comparte con la ficha de un vehículo; se agregó una lista «El detalle de cada fase de la cadena»
+  (la misma `PhaseList`, abierta por defecto) en vez de tocar el stepper. Probado con una **mutación**: sin ese cambio el e2e se cuelga
+  esperando el botón de la fase; restaurado, pasa.
+- **Dos lectores que §9 no listaba**: `FlowNode` mostraba `documentTypeName` —`null` para un dato, y ahora para una espera— y pasa a
+  `requirementName`; y el tipo `VehicleStateRequirementKind` (`'document' | 'field'`, un alias a mano porque `kind` es `text` + `CHECK`)
+  suma `'wait'`.
+
+### La red
+
+- **Unitarios** (+36 sobre los 4001 de E2): `flow-model.test.ts` (la espera como requisito, las dos columnas, «Llegó el vehículo», lo que
+  la fase esperada recibe, el borrado, y los dos avisos con sus bordes: cruce con una fase posterior, con una anterior, con una espera que sólo
+  avisa, desde la otra pestaña, por la fase de llegada) y `flujos-screen-esperas.test.tsx` (25: crear, bloquear con su confirmación, quitar,
+  los dos sentidos, solo lectura, el bloque, la fase de llegada, el inspector y «Revisar»). Los tres tests de B5 del inspector pasaron a decir
+  que la sección ya no está, y el comportamiento se prueba en el bloque.
+- **`e2e/flujos-esperas-pantalla.spec.ts`** (7): crear → bloquear → «solo avisa» → quitar en USA→Repuestos y en Repuestos→USA, **con las cuatro
+  entradas de la bitácora leyéndose con el nombre de la espera**; el bloque en los dos sentidos y el enlace con la fase abierta; **un abrazo mortal
+  armado a propósito** (una punta por `psql`, la otra desde la pantalla): aparece al hacerla bloquear, se ve desde las dos pestañas y se va al
+  pasarla a «solo avisa»; la espera a una fase jubilada; el explicador; y **un rol aditivo con sólo `flows.parts.write`**, que ve las esperas de USA
+  que lo nombran sin enlace ni controles, no puede borrar la fase esperada y cae a su pestaña si pide `?flujo=usa`.
+- **Dos specs que dejaron de ser ciertos y se corrigieron**: `flujos-esperas-toleradas.spec.ts` (E1) afirmaba que las nueve pantallas no cambian con
+  28 esperas insertadas a mano; ahora las dos de configuración **tienen que cambiar** (muestran las esperas) y las otras siete siguen idénticas; y
+  `repuestos-llegada.spec.ts` (B5) marcaba la fase de llegada con la casilla del inspector y ahora usa el selector de «Conexiones».
+
+### Verificación
+
+- `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings. `pnpm test`: **4037 tests**.
+- `supabase db reset` limpio con la CLI instalada (2.109.1): `rbac-smoke --check` idéntico (`baseline.csv` y `baseline-policies.sql`;
+  `state_transition` idéntica) y `pnpm verify:leaks` **261 OK · 0 FAIL**, medidos **antes** de la suite e2e. `snapshot-freshness` verde
+  contra la base.
+- **e2e: la suite completa, una vez: 164 de 164** (15,0 min; los 157 de antes más los 7 nuevos de `flujos-esperas-pantalla.spec.ts`, con
+  `flujos-esperas-toleradas` y `repuestos-llegada` corregidos como se dijo arriba).
+
+### Lo que se vio y no se tocó
+
+- **`sin-requisito` dice «no piden ningún documento»** y desde E3 una fase que sólo tiene una espera ya no cuenta como «sin requisito» (igual que
+  una con sólo un dato, desde A6). La palabra «documento» del aviso es vieja; no se cambió.
+- **El historial de una espera se lee por el `name` de cada fila**, y el diff campo por campo de «solo avisa» ⇄ «bloquea» sale de `changedKeys`;
+  no hay una frase propia como la de la regla de roles.
+- **`set_state_requirement_shape` rechaza una espera con «pide un dato, no un documento»** (dicho en E1): la pantalla no la ofrece, y no se tocó.
+- **Los lectores que muestran un requisito sin pasar por `buildFlowModel`** (la ficha, el explicador, las tarjetas) ya leían por `kind` desde E1/E2;
+  este paso no cambió ninguno salvo el explicador de arriba.
+
+### Lo que no se hizo (a propósito)
+
+C1 y todo lo que sigue, y la pestaña China (`?flujo=china` sigue sin pestaña).

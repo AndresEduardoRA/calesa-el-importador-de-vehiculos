@@ -1,7 +1,9 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import type { FlowConnectionsInput } from '@/features/configuracion/lib/flow-model'
 import type { FlowRoleGrants } from '@/features/configuracion/lib/flow-role-rules'
 import { STALE_DAYS_FALLBACK } from '@/features/configuracion/lib/stale-policy'
+import { getFlowConnectionsData } from './flujos-conexiones'
 import { getFlowRoleGrants } from './flujos-roles'
 import type {
   DocumentType,
@@ -57,6 +59,11 @@ export interface FlujosData {
   roleGrants: FlowRoleGrants
   /** `app_settings.logistics_stale_days_default`: el umbral que todas heredan. */
   staleDefaultDays: number
+  /**
+   * El otro extremo de las esperas (E3): las fases del otro flujo y las esperas suyas
+   * que nombran las de éste. Ver `getFlowConnectionsData`.
+   */
+  connections: FlowConnectionsInput
 }
 
 /**
@@ -91,6 +98,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     { data: settings },
     { data: documentReferenceRows },
     roleGrants,
+    connections,
   ] = await Promise.all([
     supabase
       .from('vehicle_states')
@@ -126,6 +134,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     // permite borrar el tipo; la mutación reafirma la condición bajo candado.
     supabase.rpc('get_document_type_reference_counts'),
     getFlowRoleGrants(),
+    getFlowConnectionsData('usa'),
   ])
 
   const stateList = states ?? []
@@ -157,6 +166,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     documentUsageCounts,
     documentReferenceCounts,
     roleGrants,
+    connections,
     durations: (durations ?? []).map((d) => ({
       stateId: d.state_id as string,
       avgDays: d.avg_days as number | null,

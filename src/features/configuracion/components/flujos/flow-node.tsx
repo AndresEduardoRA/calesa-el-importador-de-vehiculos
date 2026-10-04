@@ -4,6 +4,7 @@ import { Car, CircleAlert, Lock, Minus, Package } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   FLOW_STRUCTURE,
+  requirementName,
   type FlowKind,
   type FlowStateVM,
 } from '@/features/configuracion/lib/flow-model'
@@ -161,7 +162,7 @@ export function FlowNode({
               ) : (
                 <Minus size={8} className="mt-1 flex-none" />
               )}
-              <span className="min-w-0 flex-1">{r.documentTypeName}</span>
+              <span className="min-w-0 flex-1">{requirementName(r)}</span>
             </li>
           ))}
         </ul>

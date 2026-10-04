@@ -11,10 +11,12 @@ import {
   MIME_GROUPS,
 } from '@/features/configuracion/lib/document-mime-groups'
 import {
+  FLOW_LABEL,
   FLOW_STRUCTURE,
   requirementName,
   type FlowKind,
   type FlowRequirement,
+  type FlowStateRef,
   type FlowStateVM,
 } from '@/features/configuracion/lib/flow-model'
 import type {
@@ -167,9 +169,21 @@ function ShapeFields({
 }
 
 /**
+ * Lo que explica una espera según quién espera, en una frase. Es el contrato de
+ * docs/flujos-por-origen.md §3.3 y §3.4: un repuesto espera a SU vehículo (una
+ * entidad) y un vehículo espera a TODOS sus repuestos en curso (muchas).
+ */
+function waitMeaning(flowKind: FlowKind, otherFlowLabel: string): string {
+  return flowKind === 'parts'
+    ? `El repuesto no entra a la fase hasta que su vehículo llegó a la fase elegida de ${otherFlowLabel}.`
+    : `El vehículo no entra a la fase hasta que todos sus repuestos en curso llegaron a la fase elegida de ${otherFlowLabel}: no cuentan los de stock ni los que terminaron sin llegar.`
+}
+
+/**
  * «Qué pide para entrar»: los requisitos de la fase seleccionada — de
- * documento (con formatos y cantidad, A6) o de dato (A6, catálogo de
- * `flow-fields.ts`).
+ * documento (con formatos y cantidad, A6), de dato (A6, catálogo de
+ * `flow-fields.ts`) o una **espera a otro flujo** (E3, §3.2): que el otro flujo
+ * llegue a una fase.
  *
  * El encuadre es **precondición para entrar**, no checklist de la fase actual,
  * y eso no es una elección de copy: es lo que evalúa `change_vehicle_state()`,
@@ -189,6 +203,8 @@ export function StateRequirementsSection({
   onEditShape,
   onRemove,
   onRenameDocumentType,
+  waitOffer = null,
+  onAddWait,
 }: {
   /**
    * El flujo. Decide qué datos se ofrecen (`requirementFields`: las claves
@@ -207,13 +223,21 @@ export function StateRequirementsSection({
   onEditShape: (requirementId: string, input: RequirementShapeInput) => void
   onRemove: (requirement: FlowRequirement) => void
   onRenameDocumentType: (documentTypeId: string, name: string) => void
+  /**
+   * Las fases del OTRO flujo a las que se puede esperar, con su flujo (`null` = este
+   * flujo no ofrece esperas: sin vínculo, o quien mira no puede escribirlas). Quien
+   * llama ya sacó las jubiladas; acá se sacan las que esta fase ya espera.
+   */
+  waitOffer?: { flow: FlowKind; states: readonly FlowStateRef[] } | null
+  onAddWait?: (waitStateId: string) => void
 }) {
   const caps = FLOW_STRUCTURE[flowKind]
   const fields = caps.requirementFields
   const [adding, setAdding] = useState(false)
-  const [kind, setKind] = useState<'document' | 'field'>('document')
+  const [kind, setKind] = useState<'document' | 'field' | 'wait'>('document')
   const [documentTypeId, setDocumentTypeId] = useState('')
   const [fieldKey, setFieldKey] = useState('')
+  const [waitStateId, setWaitStateId] = useState('')
   const [shape, setShape] = useState<ShapeDraft>(emptyShapeDraft())
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -233,8 +257,21 @@ export function StateRequirementsSection({
   )
   const fieldCandidates = fields.filter((f) => !usedFieldKeys.has(f.fieldKey))
 
+  const usedWaitIds = new Set(
+    vm.requirements.flatMap((r) => (r.wait ? [r.wait.stateId] : [])),
+  )
+  const waitCandidates =
+    waitOffer && onAddWait
+      ? waitOffer.states.filter((o) => !usedWaitIds.has(o.id))
+      : []
+  const otherFlowLabel = waitOffer ? FLOW_LABEL[waitOffer.flow] : ''
+
   const hasCandidates =
-    kind === 'document' ? docCandidates.length > 0 : fieldCandidates.length > 0
+    kind === 'document'
+      ? docCandidates.length > 0
+      : kind === 'field'
+        ? fieldCandidates.length > 0
+        : waitCandidates.length > 0
   // Sin datos en el catálogo del flujo no hay nada que elegir entre documento y
   // dato: sólo se ofrece documento. Hoy los dos flujos tienen catálogo (el de
   // repuestos se llenó en B3b); el guardia queda por si un flujo nace sin él.
@@ -244,6 +281,7 @@ export function StateRequirementsSection({
     setKind('document')
     setDocumentTypeId(docCandidates[0]?.id ?? '')
     setFieldKey(fieldCandidates[0]?.fieldKey ?? '')
+    setWaitStateId(waitCandidates[0]?.id ?? '')
     setShape(emptyShapeDraft())
     setFormError(null)
     setAdding(true)
@@ -261,6 +299,12 @@ export function StateRequirementsSection({
         return
       }
       onAdd({ kind: 'document', documentTypeId, ...shapeFromDraft(shape) })
+    } else if (kind === 'wait') {
+      if (!waitStateId) {
+        setFormError('Elegí una fase.')
+        return
+      }
+      onAddWait?.(waitStateId)
     } else {
       if (!fieldKey) {
         setFormError('Elegí un dato.')
@@ -281,7 +325,9 @@ export function StateRequirementsSection({
         <span className="flex-1" />
         {canWrite &&
           !adding &&
-          (docCandidates.length > 0 || fieldCandidates.length > 0) && (
+          (docCandidates.length > 0 ||
+            fieldCandidates.length > 0 ||
+            waitCandidates.length > 0) && (
             <button
               type="button"
               onClick={openAdding}
@@ -296,6 +342,7 @@ export function StateRequirementsSection({
         !adding &&
         docCandidates.length === 0 &&
         fieldCandidates.length === 0 &&
+        waitCandidates.length === 0 &&
         caps.documentCatalog === 'page' && (
           <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
             No hay tipos de documento activos para pedir en esta fase
@@ -315,17 +362,20 @@ export function StateRequirementsSection({
 
       {adding && (
         <div className="mb-2.5 rounded-xl border border-(--color-line) bg-(--color-paper-soft) p-2.5">
-          {offersFields && (
+          {(offersFields || waitCandidates.length > 0) && (
             <SegmentedControl
               size="sm"
               className="mb-2"
               options={[
                 { value: 'document', label: 'Documento' },
-                { value: 'field', label: 'Dato' },
+                ...(offersFields ? [{ value: 'field', label: 'Dato' }] : []),
+                ...(waitCandidates.length > 0
+                  ? [{ value: 'wait', label: 'Espera' }]
+                  : []),
               ]}
               value={kind}
               onChange={(v) => {
-                setKind(v as 'document' | 'field')
+                setKind(v as 'document' | 'field' | 'wait')
                 setFormError(null)
               }}
               ariaLabel="Tipo de requisito"
@@ -359,6 +409,27 @@ export function StateRequirementsSection({
                   />
                 </>
               )}
+            </>
+          ) : kind === 'wait' ? (
+            <>
+              <p className="m-0 mb-1.5 text-[11px] font-semibold text-(--color-ink-soft)">
+                Espera a otro flujo
+              </p>
+              <select
+                value={waitStateId}
+                onChange={(e) => setWaitStateId(e.target.value)}
+                className="select mb-2 w-full text-xs"
+                aria-label={`Fase de ${otherFlowLabel} a la que espera`}
+              >
+                {waitCandidates.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name} ({otherFlowLabel})
+                  </option>
+                ))}
+              </select>
+              <p className="m-0 mb-2 text-[11px] leading-snug text-(--color-ink-faint)">
+                {waitMeaning(flowKind, otherFlowLabel)}
+              </p>
             </>
           ) : fieldCandidates.length === 0 ? (
             <p className="m-0 mb-2 text-[11.5px] text-(--color-ink-faint)">
@@ -414,8 +485,8 @@ export function StateRequirementsSection({
       {vm.requirements.length === 0 && !adding && (
         <p className="m-0 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
           {flowKind === 'usa'
-            ? 'Esta fase no pide ningún documento ni dato. El medidor de un vehículo acá muestra «—», que significa «nadie definió qué se espera», no «está al día».'
-            : 'Esta fase no pide ningún documento ni dato: cualquier repuesto puede entrar a ella sin cargar nada.'}
+            ? 'Esta fase no pide ningún documento, dato ni espera. El medidor de un vehículo acá muestra «—», que significa «nadie definió qué se espera», no «está al día».'
+            : 'Esta fase no pide ningún documento, dato ni espera: cualquier repuesto puede entrar a ella sin cargar nada.'}
         </p>
       )}
 
@@ -438,6 +509,23 @@ export function StateRequirementsSection({
       </div>
     </section>
   )
+}
+
+/** La frase de una espera en su tarjeta: qué frena, y a quiénes, en el flujo de quien espera. */
+function describeWait(
+  wait: NonNullable<FlowRequirement['wait']>,
+  isBlocking: boolean,
+  flowKind: FlowKind,
+  stateName: string,
+  entities: number,
+): string {
+  const flow = FLOW_LABEL[wait.flow]
+  if (!isBlocking) {
+    return `Se muestra como espera pendiente, pero no frena la fase.`
+  }
+  return flowKind === 'parts'
+    ? `Ningún repuesto entra a «${stateName}» hasta que su vehículo llegó a «${wait.stateName}» de ${flow}.${entities > 0 ? ` Hoy hay ${entities} adentro.` : ''}`
+    : `Ningún vehículo entra a «${stateName}» hasta que sus repuestos en curso llegaron a «${wait.stateName}» de ${flow}.${entities > 0 ? ` Hoy hay ${entities} adentro.` : ''}`
 }
 
 function RequirementCard({
@@ -568,18 +656,28 @@ function RequirementCard({
       )}
 
       <p className="m-0 text-[11.5px] leading-relaxed text-(--color-ink-soft)">
-        {r.isBlocking
-          ? `Ningún ${caps.noun.one} entra a «${stateName}» sin ${
-              r.kind === 'document'
-                ? 'este documento aprobado'
-                : 'este dato cargado'
-            }.${vehicles > 0 ? ` Hoy hay ${vehicles} adentro.` : ''}`
-          : r.kind === 'document'
-            ? flowKind === 'usa'
-              ? 'Aparece en el checklist del vehículo y en Archivos, pero no frena la fase.'
-              : 'Aparece como documento esperado del repuesto, pero no frena la fase.'
-            : 'Aparece como dato esperado, pero no frena la fase.'}
+        {r.wait
+          ? describeWait(r.wait, r.isBlocking, flowKind, stateName, vehicles)
+          : r.isBlocking
+            ? `Ningún ${caps.noun.one} entra a «${stateName}» sin ${
+                r.kind === 'document'
+                  ? 'este documento aprobado'
+                  : 'este dato cargado'
+              }.${vehicles > 0 ? ` Hoy hay ${vehicles} adentro.` : ''}`
+            : r.kind === 'document'
+              ? flowKind === 'usa'
+                ? 'Aparece en el checklist del vehículo y en Archivos, pero no frena la fase.'
+                : 'Aparece como documento esperado del repuesto, pero no frena la fase.'
+              : 'Aparece como dato esperado, pero no frena la fase.'}
       </p>
+
+      {r.wait?.retired && (
+        <p className="m-0 mt-1 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
+          «{r.wait.stateName}» está jubilada: nadie nuevo llega a ella, así que
+          sólo cumplen los que ya pasaron
+          {r.isBlocking ? ' y el resto queda frenado' : ''}.
+        </p>
+      )}
 
       {editingShape && r.kind === 'document' && (
         <div className="mt-2 rounded-lg border border-(--color-line) bg-(--color-paper) p-2">

@@ -3610,3 +3610,116 @@ export function tryMoveEsperasVehicle(
     end $f$;
     select pg_temp.try_move_vehicle('${fx.ownerId}', '${fx.vehicleId}', '${toStateId}')`)
 }
+
+// ── E3: la pantalla de las esperas (docs/flujos-por-origen.md §3.7) ───────────
+
+export interface PantallaFixture {
+  ownerId: string
+  /** Dos fases de USA de la cadena y dos de Repuestos, todas de prueba y sin ningún vehículo. */
+  states: { vAlfa: string; vBeta: string; pAlfa: string; pBeta: string }
+  names: { vAlfa: string; vBeta: string; pAlfa: string; pBeta: string }
+}
+
+/** Todo lo que un run anterior pudo dejar con el prefijo de E3, por si se cortó. */
+export function cleanupPantallaByPrefix(): void {
+  psql(`
+    delete from vehicle_state_requirements where state_id in
+      (select id from vehicle_states where name like 'E2E Pant%')
+       or wait_part_state_id in (select id from part_states where name like 'E2E Pant%');
+    delete from part_state_requirements where state_id in
+      (select id from part_states where name like 'E2E Pant%')
+       or wait_vehicle_state_id in (select id from vehicle_states where name like 'E2E Pant%');
+    delete from audit_logs
+     where target_table in ('vehicle_state_requirements', 'part_state_requirements')
+       and (new_data->>'name' like '%E2E Pant%' or old_data->>'name' like '%E2E Pant%');
+    delete from part_states where name like 'E2E Pant%';
+    delete from vehicle_states where name like 'E2E Pant%';
+  `)
+}
+
+export function createPantallaFixture(): PantallaFixture {
+  cleanupPantallaByPrefix()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const names = {
+    vAlfa: `E2E Pant V alfa ${ts}`,
+    vBeta: `E2E Pant V beta ${ts}`,
+    pAlfa: `E2E Pant P alfa ${ts}`,
+    pBeta: `E2E Pant P beta ${ts}`,
+  }
+  const vehicleState = (name: string, sort: number, color: string) =>
+    psql(`
+      insert into vehicle_states (name, allowed_roles, created_by, sort_order, is_logistics_phase, color)
+      values ('${name}', '{owner,admin}', '${ownerId}', ${sort}, true, '${color}') returning id`)
+  const partState = (name: string, sort: number, color: string) =>
+    psql(`
+      insert into part_states (name, sort_order, color, created_by)
+      values ('${name}', ${sort}, '${color}', '${ownerId}') returning id`)
+  const states = {
+    vAlfa: vehicleState(names.vAlfa, 9860, '#2563eb'),
+    vBeta: vehicleState(names.vBeta, 9861, '#16a34a'),
+    pAlfa: partState(names.pAlfa, 9860, '#d97706'),
+    pBeta: partState(names.pBeta, 9861, '#7c3aed'),
+  }
+  return { ownerId, states, names }
+}
+
+export function cleanupPantallaFixture(): void {
+  cleanupPantallaByPrefix()
+}
+
+export interface PantallaWait {
+  /** La fase que espera y la que espera, por nombre. */
+  state: string
+  wait: string
+  blocking: boolean
+}
+
+/** Las esperas de prueba que hay hoy en la base, en cada sentido. */
+export function pantallaWaits(): {
+  usa: PantallaWait[]
+  parts: PantallaWait[]
+} {
+  const rows = (sql: string): PantallaWait[] =>
+    JSON.parse(psql(sql) || '[]') as PantallaWait[]
+  return {
+    usa: rows(`
+      select coalesce(json_agg(json_build_object('state', s.name, 'wait', p.name, 'blocking', r.is_blocking)
+                               order by s.name), '[]')
+        from vehicle_state_requirements r
+        join vehicle_states s on s.id = r.state_id
+        join part_states p on p.id = r.wait_part_state_id
+       where r.kind = 'wait' and s.name like 'E2E Pant%'`),
+    parts: rows(`
+      select coalesce(json_agg(json_build_object('state', s.name, 'wait', v.name, 'blocking', r.is_blocking)
+                               order by s.name), '[]')
+        from part_state_requirements r
+        join part_states s on s.id = r.state_id
+        join vehicle_states v on v.id = r.wait_vehicle_state_id
+       where r.kind = 'wait' and s.name like 'E2E Pant%'`),
+  }
+}
+
+/** Una espera escrita «a mano» (la que arma un abrazo mortal, o la que ve quien no puede editarla). */
+export function insertPantallaWait(
+  fx: PantallaFixture,
+  side: 'usa' | 'parts',
+  stateId: string,
+  waitStateId: string,
+  blocking: boolean,
+): void {
+  psql(
+    side === 'usa'
+      ? `insert into vehicle_state_requirements (state_id, kind, wait_part_state_id, is_blocking, created_by)
+         values ('${stateId}', 'wait', '${waitStateId}', ${blocking}, '${fx.ownerId}')`
+      : `insert into part_state_requirements (state_id, kind, wait_vehicle_state_id, is_blocking, created_by)
+         values ('${stateId}', 'wait', '${waitStateId}', ${blocking}, '${fx.ownerId}')`,
+  )
+}
+
+/** Jubila una fase de repuestos «por la espalda» (la pantalla de E3 avisa de las esperas que la nombran). */
+export function retirePartState(stateId: string): void {
+  psql(`update part_states set is_active = false where id = '${stateId}'`)
+}

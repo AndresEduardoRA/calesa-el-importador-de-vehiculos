@@ -109,6 +109,41 @@ export async function addRequirement(
   return { ok: true }
 }
 
+/**
+ * Agrega a una fase de USA una **espera** a una fase del flujo de Repuestos (E3,
+ * docs/flujos-por-origen.md §3.2): un requisito `kind = 'wait'` que se cumple cuando
+ * los repuestos del vehículo llegaron a esa fase. Es una RPC aparte y no un `kind`
+ * más de `addRequirement` (§3.2: la firma de `add_state_requirement` está en
+ * producción).
+ *
+ * **Nace en «solo avisa»**, como todo requisito: hacerla bloquear es el segundo gesto
+ * explícito (`setRequirementBlocking`, que ya sabe nombrarla en la auditoría) porque
+ * una espera bloqueante de más frena vehículos reales. El gate es el del flujo que
+ * ESPERA: `logistics.state_config.write`.
+ */
+export async function addVehicleStateWait(
+  stateId: string,
+  waitStateId: string,
+): Promise<RequirementActionResult> {
+  const denied = await denyUnlessCanConfigStates()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('add_vehicle_state_wait', {
+    p_state_id: stateId,
+    p_wait_state_id: waitStateId,
+    p_is_blocking: false,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}
+
 /** Reemplazo completo de cantidad/formato de un requisito `kind = 'document'`. */
 export interface RequirementShapeInput {
   minFiles: number

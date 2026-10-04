@@ -115,42 +115,15 @@ describe('FlowInspector — edición completa de una fase', () => {
     expect(onSetLogisticsPhase).toHaveBeenCalledWith(vm, false)
   })
 
-  it('B5: marca la fase como llegada del vehículo para repuestos con una casilla', () => {
-    const { onUpdate } = renderInspector()
-    const input = Array.from(
-      container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
-    ).find((el) =>
-      el.parentElement?.textContent?.includes(
-        'Cuenta como llegada del vehículo para repuestos',
-      ),
-    )
-
-    expect(input).toBeDefined()
-    expect(input!.checked).toBe(false)
-    act(() => input!.click())
-    expect(onUpdate).toHaveBeenCalledWith('state-1', {
-      counts_as_parts_arrival: true,
-    })
-  })
-
-  it('B5: avisa qué fase deja de contar cuando se marca otra (sólo una puede)', () => {
-    renderInspector({}, [
-      makeState({
-        id: 'state-2',
-        name: 'En patio',
-        sort_order: 20,
-        counts_as_parts_arrival: true,
-      }),
-    ])
-    expect(container.textContent).toContain(
-      'Hoy cuenta «En patio»: al marcar ésta, esa deja de contar.',
-    )
-  })
-
-  it('B5: una fase marcada explica de dónde sale la fecha y no muestra el aviso de la otra', () => {
+  it('E3: la fase de llegada del vehículo ya no es una sección del inspector (vive en «Conexiones»)', () => {
+    // B5 la tenía acá, como una casilla por fase. docs/flujos-por-origen.md §3.7 la mueve
+    // al bloque «Conexiones» de los ajustes del flujo, donde se elige entre todas las
+    // fases; su comportamiento se prueba en `flujos-screen-esperas.test.tsx`.
     renderInspector({ counts_as_parts_arrival: true })
-    expect(container.textContent).toContain('primera vez')
-    expect(container.textContent).not.toContain('deja de contar')
+    expect(container.textContent).not.toContain('Llegada para repuestos')
+    expect(container.textContent).not.toContain(
+      'Cuenta como llegada del vehículo para repuestos',
+    )
   })
 
   it('guarda null para volver a heredar el umbral de demora', () => {

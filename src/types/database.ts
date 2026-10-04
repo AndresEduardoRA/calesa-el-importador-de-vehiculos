@@ -189,8 +189,9 @@ export type VehicleDocument = Tables<'vehicle_documents'>
 export type VehicleExpense = Tables<'vehicle_expenses'>
 export type VehicleStateRequirement = Tables<'vehicle_state_requirements'>
 // `kind` es `text` + CHECK en la base (no un enum nativo), así que
-// `pnpm gen:types` no la deriva sola. A5a de docs/repuestos-y-flujos.md §2.1.
-export type VehicleStateRequirementKind = 'document' | 'field'
+// `pnpm gen:types` no la deriva sola. A5a de docs/repuestos-y-flujos.md §2.1; `wait`
+// (una espera a una fase de otro flujo) desde E1 de docs/flujos-por-origen.md §3.2.
+export type VehicleStateRequirementKind = 'document' | 'field' | 'wait'
 export type CustomsDeclaration = Tables<'customs_declarations'>
 export type CustomsDeclarationVehicle = Tables<'customs_declaration_vehicles'>
 export type VehicleTransport = Tables<'vehicle_transport'>

@@ -10,6 +10,7 @@ import {
   partTransitionAsFlowTransition,
 } from '@/features/configuracion/lib/part-flow-data'
 import type { FlujosData } from './flujos'
+import { getFlowConnectionsData } from './flujos-conexiones'
 
 /** La clave que da derecho a mover un repuesto de fase (B3b la hace cumplir). */
 const ADVANCE_KEY = 'parts.item.advance'
@@ -51,6 +52,7 @@ export async function getPartFlowData(): Promise<FlujosData> {
     { data: documentTypes },
     { data: counts },
     roleGrants,
+    connections,
   ] = await Promise.all([
     supabase
       .from('part_states')
@@ -67,6 +69,7 @@ export async function getPartFlowData(): Promise<FlujosData> {
       .order('name'),
     supabase.rpc('part_flow_counts'),
     getPartFlowRoleGrants(),
+    getFlowConnectionsData('parts'),
   ])
 
   const vehicleCounts: Record<string, number> = {}
@@ -87,6 +90,7 @@ export async function getPartFlowData(): Promise<FlujosData> {
     documentUsageCounts: {},
     documentReferenceCounts: {},
     roleGrants,
+    connections,
     durations: [],
     staleDefaultDays: 0,
   }

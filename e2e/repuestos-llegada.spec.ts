@@ -51,34 +51,23 @@ function boliviaToday(): string {
   return `${d}/${m}/${y}`
 }
 
-async function selectPhase(page: Page, name: string) {
-  await page
-    .getByRole('button', { name: new RegExp(name) })
-    .last()
-    .click()
-}
-
-test('marcar una segunda fase desmarca la primera, y el inspector lo avisa', async ({
+test('elegir una segunda fase de llegada desmarca la primera, y «Ninguna» las desmarca todas', async ({
   page,
 }) => {
+  // E3 (docs/flujos-por-origen.md §3.7): la fase de llegada ya no es una casilla del
+  // inspector de cada fase sino un selector del bloque «Conexiones» de los ajustes del
+  // flujo. La regla es la de B5: sólo una cuenta.
   await page.goto('/configuracion/flujos')
-  await page.getByRole('radio', { name: 'Lista' }).click()
-  const casilla = page.getByLabel(
-    'Cuenta como llegada del vehículo para repuestos',
-  )
+  const selector = page.getByLabel('Fase de llegada del vehículo')
+  await expect(selector).toBeVisible()
+  await expect(selector).toHaveValue('')
 
-  await selectPhase(page, fx.phaseNames.a)
-  await expect(casilla).not.toBeChecked()
-  // La casilla se confirma contra el servidor: `click`, no `check` (que exige que el
-  // estado cambie al instante).
-  await casilla.click()
+  // El selector se confirma contra el servidor: se espera a que la base lo registre.
+  await selector.selectOption({ label: fx.phaseNames.a })
   await expect.poll(() => markedArrivalPhases()).toEqual([fx.phaseNames.a])
-  await expect(casilla).toBeChecked()
 
   // La segunda: la primera deja de contar, en la misma operación.
-  await selectPhase(page, fx.phaseNames.b)
-  await expect(page.getByText(`Hoy cuenta «${fx.phaseNames.a}»`)).toBeVisible()
-  await casilla.click()
+  await selector.selectOption({ label: fx.phaseNames.b })
   await expect.poll(() => markedArrivalPhases()).toEqual([fx.phaseNames.b])
 
   // …y las dos quedaron auditadas: A se marcó y se desmarcó.
@@ -86,9 +75,18 @@ test('marcar una segunda fase desmarca la primera, y el inspector lo avisa', asy
   expect(arrivalAuditCount(fx.phases.a, false)).toBe(1)
   expect(arrivalAuditCount(fx.phases.b, true)).toBe(1)
 
-  await selectPhase(page, fx.phaseNames.a)
-  await expect(casilla).not.toBeChecked()
-  await expect(page.getByText(`Hoy cuenta «${fx.phaseNames.b}»`)).toBeVisible()
+  // Recargar muestra la que quedó.
+  await page.reload()
+  await expect(page.getByLabel('Fase de llegada del vehículo')).toHaveValue(
+    fx.phases.b,
+  )
+
+  // «Ninguna» desmarca la que contaba.
+  await page
+    .getByLabel('Fase de llegada del vehículo')
+    .selectOption({ label: 'Ninguna' })
+  await expect.poll(() => markedArrivalPhases()).toEqual([])
+  expect(arrivalAuditCount(fx.phases.b, false)).toBe(1)
 })
 
 test('mover el vehículo a la fase marcada muestra la fecha en su proyecto, y desbloquea el requisito', async ({

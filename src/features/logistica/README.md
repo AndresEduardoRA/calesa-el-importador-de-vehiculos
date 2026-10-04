@@ -321,7 +321,10 @@ desde A5b): ahora reciben `otherMissing` —los datos y las esperas que faltan, 
 ninguno pendiente. La bandeja rotula «Ver qué falta» —no «Subir …»— el botón de una fila
 bloqueada sólo por esperas (`uploadLabel`, que reconoce el prefijo de la etiqueta que redactó la
 base: `PARTS_WAIT_LABEL_PREFIX`, fijado contra la etiqueta real por la prueba de paridad). El
-explicador de flujo suma, en el detalle de cada fase, «Espera a otro flujo». `vehicle-waits.sql-parity.test.ts` mide el espejo contra lo que la base rechazó de
+explicador de flujo suma, en el detalle de cada fase, «Espera a otro flujo»; y desde E3 **ese detalle
+abre también para las fases de la cadena** (`CadenaTab`: «El detalle de cada fase de la cadena»;
+antes sólo abría para Subasta, Venta y entrega y las jubiladas, porque el stepper no es clicable, y
+casi todas las esperas están en la cadena). `vehicle-waits.sql-parity.test.ts` mide el espejo contra lo que la base rechazó de
 verdad (sonda `flow-waits-evaluation-probe.ts`): frena si y sólo si la base rechazó, y dice
 las mismas palabras. Una espera que **sólo avisa** (`is_blocking = false`) no frena a nadie.
 

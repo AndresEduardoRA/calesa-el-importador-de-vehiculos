@@ -6,8 +6,12 @@ import {
   canDeleteDocumentType,
   flowDisplayOrder,
   formatRequirements,
+  requirementName,
   stateDeletionBlockers,
   type BuildFlowModelInput,
+  type FlowRequirementRow,
+  type FlowStateRef,
+  type IncomingWaitRow,
 } from '@/features/configuracion/lib/flow-model'
 import type {
   DocumentType,
@@ -212,75 +216,496 @@ describe('buildFlowModel: requisitos', () => {
   })
 })
 
-describe('buildFlowModel: una espera entre flujos (E1) no cambia nada', () => {
-  // docs/flujos-por-origen.md §3.2: una espera es una fila `kind = 'wait'` de la
-  // tabla de requisitos. Hasta E3 la pantalla no la muestra: el modelo tiene que dar
-  // exactamente lo mismo con ella que sin ella (la cuenta de requisitos, los
-  // bloqueantes, los avisos de «Revisar»), en los dos flujos.
+describe('buildFlowModel: las esperas entre flujos (E3)', () => {
+  // docs/flujos-por-origen.md §3.2 y §3.7: una espera es el tercer tipo de requisito. La
+  // pantalla la muestra con el nombre de la fase esperada, la cuenta como requisito y
+  // arma las conexiones en los dos sentidos.
   function makeWait(
     id: string,
     stateId: string,
     isBlocking: boolean,
+    waitPartStateId = 'p-instalado',
   ): VehicleStateRequirement {
     return {
       ...makeRequirement(id, stateId, 'ignorado', isBlocking),
       kind: 'wait',
       document_type_id: null,
-      wait_part_state_id: 'fase-de-repuestos',
+      wait_part_state_id: waitPartStateId,
     }
   }
 
+  /** Una espera de Repuestos hacia una fase de USA (la columna `wait_vehicle_state_id`). */
+  function makePartWait(
+    id: string,
+    stateId: string,
+    waitVehicleStateId: string,
+    isBlocking: boolean,
+  ): FlowRequirementRow {
+    return {
+      ...makeRequirement(id, stateId, 'ignorado', isBlocking),
+      kind: 'wait',
+      document_type_id: null,
+      wait_vehicle_state_id: waitVehicleStateId,
+    }
+  }
+
+  const ref = (
+    id: string,
+    name: string,
+    sortOrder: number,
+    over: Partial<FlowStateRef> = {},
+  ): FlowStateRef => ({
+    id,
+    name,
+    isActive: true,
+    isFinal: false,
+    sortOrder,
+    countsAsArrival: false,
+    ...over,
+  })
+
   const states = [
-    makeState({ id: 'a', sort_order: 10, is_initial: true }),
-    makeState({ id: 'b', sort_order: 20 }),
-    makeState({ id: 'c', sort_order: 30 }),
+    makeState({ id: 'a', name: 'Subasta', sort_order: 10, is_initial: true }),
+    makeState({ id: 'b', name: 'En patio', sort_order: 20 }),
+    makeState({ id: 'c', name: 'Entregado', sort_order: 30 }),
   ]
   const transitions = [
     makeTransition('t1', 'a', 'b'),
     makeTransition('t2', 'b', 'c'),
   ]
-  const documentTypes = [makeDocType('d1', 'Factura')]
+  const partStates = [
+    ref('p-pedido', 'Pedido', 10),
+    ref('p-instalado', 'Instalado', 20),
+    ref('p-listo', 'Listo', 30),
+  ]
+  const connections = (
+    incomingWaits: IncomingWaitRow[] = [],
+    otherStates = partStates,
+  ) => ({ otherKind: 'parts' as const, otherStates, incomingWaits })
 
-  it.each(['usa', 'parts'] as const)(
-    'flujo %s: con una espera bloqueante el modelo es idéntico al de sin ella',
-    (kind) => {
-      const base = {
-        kind,
-        states,
-        transitions,
-        documentTypes,
-        requirements: [makeRequirement('r1', 'b', 'd1', true)],
-      }
-      const sin = build(base)
-      const con = build({
-        ...base,
-        requirements: [
-          ...base.requirements,
-          makeWait('w1', 'b', true),
-          makeWait('w2', 'c', true),
-        ],
-      })
-      expect(con).toEqual(sin)
-    },
-  )
-
-  it('una fase que sólo tiene una espera sigue contando como «sin requisito»', () => {
-    const sin = build({ states, transitions })
-    const con = build({
+  it('una espera es un requisito más: con el nombre de la fase esperada, y cuenta como bloqueante', () => {
+    const model = build({
       states,
       transitions,
       requirements: [makeWait('w1', 'c', true)],
+      connections: connections(),
     })
-    expect(con.byId.get('c')?.requirements).toEqual([])
-    expect(con.byId.get('c')?.blockingCount).toBe(0)
-    expect(con.checks).toEqual(sin.checks)
+    const c = model.byId.get('c')
+    expect(c?.requirements).toHaveLength(1)
+    expect(c?.requirements[0]).toMatchObject({
+      id: 'w1',
+      kind: 'wait',
+      isBlocking: true,
+      documentTypeId: null,
+      fieldKey: null,
+      wait: {
+        flow: 'parts',
+        stateId: 'p-instalado',
+        stateName: 'Instalado',
+        retired: false,
+      },
+    })
+    expect(requirementName(c!.requirements[0]!)).toBe(
+      'Espera a «Instalado» de Repuestos',
+    )
+    expect(c?.blockingCount).toBe(1)
+  })
+
+  it('una fase que sólo tiene una espera ya no cuenta como «sin requisito»', () => {
+    const sin = build({ states, transitions, connections: connections() })
+    const con = build({
+      states,
+      transitions,
+      requirements: [makeWait('w1', 'c', false)],
+      connections: connections(),
+    })
+    expect(sin.checks.find((c) => c.key === 'sin-requisito')?.label).toContain(
+      '3 de 3',
+    )
+    expect(con.checks.find((c) => c.key === 'sin-requisito')?.label).toContain(
+      '2 de 3',
+    )
+  })
+
+  it('una espera cuya fase no se puede nombrar se muestra con su id, no se esconde', () => {
+    const model = build({
+      states,
+      transitions,
+      requirements: [makeWait('w1', 'c', true, 'fantasma')],
+    })
+    expect(requirementName(model.byId.get('c')!.requirements[0]!)).toBe(
+      'Espera a «fantasma» de Repuestos',
+    )
+  })
+
+  it('el flujo de repuestos lee la otra columna: espera a una fase de USA', () => {
+    const model = build({
+      kind: 'parts',
+      states: [
+        makeState({
+          id: 'p1',
+          name: 'Pedido',
+          sort_order: 10,
+          is_initial: true,
+        }),
+        makeState({ id: 'p2', name: 'Listo', sort_order: 20 }),
+      ],
+      requirements: [makePartWait('w1', 'p2', 'v-patio', true)],
+      connections: {
+        otherKind: 'usa',
+        otherStates: [ref('v-patio', 'En patio', 20)],
+        incomingWaits: [],
+      },
+    })
+    expect(requirementName(model.byId.get('p2')!.requirements[0]!)).toBe(
+      'Espera a «En patio» de USA',
+    )
+    expect(model.connections.waits).toHaveLength(1)
+    expect(model.connections.waits[0]).toMatchObject({
+      stateFlow: 'parts',
+      stateName: 'Listo',
+      waitFlow: 'usa',
+      waitStateName: 'En patio',
+    })
+  })
+
+  it('«Llegó el vehículo» entra a las esperas del flujo de repuestos y apunta a la fase de llegada', () => {
+    const arrival = {
+      ...makeRequirement('f1', 'p2', 'ignorado', true),
+      kind: 'field',
+      document_type_id: null,
+      field_key: 'project.vehicle_arrived',
+    } satisfies VehicleStateRequirement
+    const model = build({
+      kind: 'parts',
+      states: [
+        makeState({ id: 'p1', sort_order: 10, is_initial: true }),
+        makeState({ id: 'p2', name: 'Listo', sort_order: 20 }),
+      ],
+      requirements: [arrival],
+      connections: {
+        otherKind: 'usa',
+        otherStates: [
+          ref('v-patio', 'En patio', 20, { countsAsArrival: true }),
+        ],
+        incomingWaits: [],
+      },
+    })
+    expect(model.connections.waits).toEqual([
+      expect.objectContaining({
+        viaArrival: true,
+        waitStateId: 'v-patio',
+        waitStateName: 'En patio',
+        isBlocking: true,
+      }),
+    ])
+    // Y sigue siendo un dato: no es una FK ni impide borrar nada.
+    expect(model.byId.get('p2')?.requirements[0]?.kind).toBe('field')
+  })
+
+  it('las esperas del otro flujo hacia una fase de éste cuelgan de ella (la esperan N fases) y la protegen del borrado', () => {
+    const model = build({
+      states,
+      transitions,
+      connections: {
+        otherKind: 'parts',
+        otherStates: partStates,
+        incomingWaits: [
+          { id: 'x1', stateId: 'p-listo', isBlocking: true, waitStateId: 'b' },
+          {
+            id: 'x2',
+            stateId: 'p-pedido',
+            isBlocking: false,
+            waitStateId: 'b',
+          },
+          { id: 'x3', stateId: 'p-listo', isBlocking: true, waitStateId: 'c' },
+        ],
+      },
+    })
+    const b = model.byId.get('b')!
+    expect(b.awaitedBy.map((w) => w.stateName)).toEqual(['Pedido', 'Listo'])
+    expect(model.byId.get('a')!.awaitedBy).toEqual([])
+    expect(model.connections.awaitedBy).toHaveLength(3)
+    expect(stateDeletionBlockers(b, 'usa').map((x) => x.key)).toContain(
+      'awaited',
+    )
+    expect(
+      stateDeletionBlockers(b, 'usa').find((x) => x.key === 'awaited')?.label,
+    ).toBe(
+      'La esperan 2 fases de Repuestos («Pedido», «Listo»): hay que quitar esas esperas en la pestaña de ese flujo.',
+    )
+    expect(
+      stateDeletionBlockers(model.byId.get('c')!, 'usa').find(
+        (x) => x.key === 'awaited',
+      )?.label,
+    ).toContain('La espera 1 fase de Repuestos («Listo»)')
+  })
+
+  it('«Llegó el vehículo» de repuestos cuelga de la fase de llegada de USA, sin impedir borrarla', () => {
+    const model = build({
+      states: [
+        makeState({ id: 'a', sort_order: 10, is_initial: true }),
+        makeState({
+          id: 'b',
+          name: 'En patio',
+          sort_order: 20,
+          counts_as_parts_arrival: true,
+        }),
+      ],
+      connections: connections([
+        { id: 'x1', stateId: 'p-listo', isBlocking: true, waitStateId: null },
+      ]),
+    })
+    expect(model.connections.arrivalState?.state.id).toBe('b')
+    expect(model.connections.awaitedBy).toEqual([
+      expect.objectContaining({ viaArrival: true, waitStateId: 'b' }),
+    ])
+    expect(model.byId.get('b')!.awaitedBy).toEqual([])
+  })
+
+  it('sin la fase de llegada marcada, «Llegó el vehículo» no tiene a qué fase colgar', () => {
+    const model = build({
+      states,
+      connections: connections([
+        { id: 'x1', stateId: 'p-listo', isBlocking: true, waitStateId: null },
+      ]),
+    })
+    expect(model.connections.arrivalState).toBeNull()
+    expect(model.connections.awaitedBy).toEqual([])
+  })
+
+  describe('«Revisar»', () => {
+    it('sin esperas la franja es la de siempre', () => {
+      const sin = build({ states, transitions })
+      const con = build({ states, transitions, connections: connections() })
+      expect(con.checks).toEqual(sin.checks)
+    })
+
+    it('esperas cruzadas: A espera a P y P espera a que el vehículo llegue a A o más adelante', () => {
+      // «Entregado» espera a «Instalado», y «Instalado» espera a «Entregado»: ninguna
+      // puede ocurrir primero.
+      const model = build({
+        states,
+        transitions,
+        requirements: [makeWait('w1', 'c', true)],
+        connections: connections([
+          {
+            id: 'x1',
+            stateId: 'p-instalado',
+            isBlocking: true,
+            waitStateId: 'c',
+          },
+        ]),
+      })
+      const check = model.checks.find((c) => c.key === 'esperas-cruzadas')
+      expect(check?.tone).toBe('rust')
+      expect(check?.label).toBe(
+        'Esperas cruzadas: «Entregado» (USA) espera a «Instalado» (Repuestos) y ésa espera a «Entregado» (USA): se frenan entre sí',
+      )
+    })
+
+    it('el cruce con una fase de USA POSTERIOR también se frena; con una anterior, no', () => {
+      const posterior = build({
+        states,
+        requirements: [makeWait('w1', 'b', true)],
+        connections: connections([
+          {
+            id: 'x1',
+            stateId: 'p-instalado',
+            isBlocking: true,
+            waitStateId: 'c',
+          },
+        ]),
+      })
+      expect(posterior.checks.some((c) => c.key === 'esperas-cruzadas')).toBe(
+        true,
+      )
+
+      const anterior = build({
+        states,
+        requirements: [makeWait('w1', 'c', true)],
+        connections: connections([
+          {
+            id: 'x1',
+            stateId: 'p-instalado',
+            isBlocking: true,
+            waitStateId: 'b',
+          },
+        ]),
+      })
+      expect(anterior.checks.some((c) => c.key === 'esperas-cruzadas')).toBe(
+        false,
+      )
+    })
+
+    it('una espera que sólo avisa no frena: no hay cruce', () => {
+      const model = build({
+        states,
+        requirements: [makeWait('w1', 'c', false)],
+        connections: connections([
+          {
+            id: 'x1',
+            stateId: 'p-instalado',
+            isBlocking: true,
+            waitStateId: 'c',
+          },
+        ]),
+      })
+      expect(model.checks.some((c) => c.key === 'esperas-cruzadas')).toBe(false)
+    })
+
+    it('se ve también desde la pestaña de Repuestos (el mismo par, mirado del otro lado)', () => {
+      const model = build({
+        kind: 'parts',
+        states: [
+          makeState({
+            id: 'p-instalado',
+            name: 'Instalado',
+            sort_order: 20,
+            is_initial: true,
+          }),
+        ],
+        requirements: [makePartWait('w1', 'p-instalado', 'c', true)],
+        connections: {
+          otherKind: 'usa',
+          otherStates: [ref('c', 'Entregado', 30)],
+          // «Entregado» espera a «Instalado».
+          incomingWaits: [
+            {
+              id: 'x1',
+              stateId: 'c',
+              isBlocking: true,
+              waitStateId: 'p-instalado',
+            },
+          ],
+        },
+      })
+      expect(model.checks.some((c) => c.key === 'esperas-cruzadas')).toBe(true)
+    })
+
+    it('«Llegó el vehículo» también arma un cruce con la fase de llegada de USA', () => {
+      const arrival = {
+        ...makeRequirement('f1', 'p-instalado', 'ignorado', true),
+        kind: 'field',
+        document_type_id: null,
+        field_key: 'project.vehicle_arrived',
+      } satisfies VehicleStateRequirement
+      // «En patio» (llegada) está por detrás de «Entregado», que espera a «Instalado»:
+      // el vehículo llega a «En patio» antes de entrar a «Entregado». No hay cruce.
+      const sinCruce = build({
+        kind: 'parts',
+        states: [
+          makeState({
+            id: 'p-instalado',
+            name: 'Instalado',
+            sort_order: 20,
+            is_initial: true,
+          }),
+        ],
+        requirements: [arrival],
+        connections: {
+          otherKind: 'usa',
+          otherStates: [
+            ref('b', 'En patio', 20, { countsAsArrival: true }),
+            ref('c', 'Entregado', 30),
+          ],
+          incomingWaits: [
+            {
+              id: 'x1',
+              stateId: 'c',
+              isBlocking: true,
+              waitStateId: 'p-instalado',
+            },
+          ],
+        },
+      })
+      expect(sinCruce.checks.some((c) => c.key === 'esperas-cruzadas')).toBe(
+        false,
+      )
+      // Con la llegada marcada en «Entregado» sí: el vehículo tendría que llegar a
+      // «Entregado» para que el repuesto entre a «Instalado», y no entra a «Entregado»
+      // hasta que el repuesto llegue a «Instalado».
+      const conCruce = build({
+        kind: 'parts',
+        states: [
+          makeState({
+            id: 'p-instalado',
+            name: 'Instalado',
+            sort_order: 20,
+            is_initial: true,
+          }),
+        ],
+        requirements: [arrival],
+        connections: {
+          otherKind: 'usa',
+          otherStates: [
+            ref('b', 'En patio', 20),
+            ref('c', 'Entregado', 30, { countsAsArrival: true }),
+          ],
+          incomingWaits: [
+            {
+              id: 'x1',
+              stateId: 'c',
+              isBlocking: true,
+              waitStateId: 'p-instalado',
+            },
+          ],
+        },
+      })
+      expect(conCruce.checks.some((c) => c.key === 'esperas-cruzadas')).toBe(
+        true,
+      )
+    })
+
+    it('espera a una fase jubilada: rojo si bloquea, azul si sólo avisa', () => {
+      const jubilada = [
+        ref('p-instalado', 'Instalado', 20, { isActive: false }),
+      ]
+      const bloquea = build({
+        states,
+        requirements: [makeWait('w1', 'c', true)],
+        connections: connections([], jubilada),
+      })
+      expect(bloquea.checks.find((c) => c.key === 'espera-jubilada')).toEqual({
+        key: 'espera-jubilada',
+        tone: 'rust',
+        label:
+          '«Entregado» espera a «Instalado» de Repuestos, que está jubilada',
+      })
+      const avisa = build({
+        states,
+        requirements: [makeWait('w1', 'c', false)],
+        connections: connections([], jubilada),
+      })
+      expect(avisa.checks.find((c) => c.key === 'espera-jubilada')?.tone).toBe(
+        'copper',
+      )
+    })
+
+    it('varias esperas a fases jubiladas se cuentan', () => {
+      const jubiladas = [
+        ref('p-instalado', 'Instalado', 20, { isActive: false }),
+        ref('p-listo', 'Listo', 30, { isActive: false }),
+      ]
+      const model = build({
+        states,
+        requirements: [
+          makeWait('w1', 'b', true),
+          makeWait('w2', 'c', true, 'p-listo'),
+        ],
+        connections: connections([], jubiladas),
+      })
+      expect(model.checks.find((c) => c.key === 'espera-jubilada')?.label).toBe(
+        '2 esperas apuntan a fases jubiladas',
+      )
+    })
   })
 
   it('el catálogo de tipos de documento no cuenta una espera (no tiene document_type_id)', () => {
     const waits = [makeWait('w1', 'b', true)]
-    expect(buildDocumentTypeCatalog(documentTypes, waits, {})).toEqual(
-      buildDocumentTypeCatalog(documentTypes, [], {}),
-    )
+    expect(
+      buildDocumentTypeCatalog([makeDocType('d1', 'Factura')], waits, {}),
+    ).toEqual(buildDocumentTypeCatalog([makeDocType('d1', 'Factura')], [], {}))
   })
 })
 
@@ -506,6 +931,7 @@ describe('formatRequirements', () => {
         {
           id: '1',
           kind: 'document',
+          wait: null,
           documentTypeId: 'd1',
           documentTypeName: 'Bill of Lading',
           fieldKey: null,
@@ -519,6 +945,7 @@ describe('formatRequirements', () => {
         {
           id: '2',
           kind: 'document',
+          wait: null,
           documentTypeId: 'd2',
           documentTypeName: 'Póliza',
           fieldKey: null,

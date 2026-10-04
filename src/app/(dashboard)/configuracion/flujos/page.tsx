@@ -18,6 +18,7 @@ import {
 } from '@/features/configuracion/actions/vehicle-state-actions'
 import {
   addPartRequirement,
+  addPartStateWait,
   addPartTransition,
   createPartState,
   deletePartState,
@@ -31,6 +32,7 @@ import {
 } from '@/features/configuracion/actions/part-state-actions'
 import {
   addRequirement,
+  addVehicleStateWait,
   createDocumentType,
   deleteDocumentType,
   removeRequirement,
@@ -64,7 +66,8 @@ export const dynamic = 'force-dynamic'
 /**
  * Un motor, una pantalla, un flujo por pestaña (docs/flujos-por-origen.md §1.3):
  * `?flujo=usa` (el de siempre; `?flujo=vehiculos` sigue funcionando como alias) o
- * `?flujo=repuestos`. `?flujo=china` espera a C1: hoy no tiene pestaña.
+ * `?flujo=repuestos`. `?flujo=china` espera a C1: hoy no tiene pestaña. `?fase=<id>` abre la
+ * pestaña con esa fase seleccionada (E3: es el enlace de las esperas entre flujos).
  *
  * **El gate es por clave** (§5.3), no sólo por rol: `flowTabAccess` decide quién
  * ve y quién edita cada pestaña —`logistics.state_config.write` la de USA,
@@ -81,7 +84,10 @@ export const dynamic = 'force-dynamic'
 export default async function FlujosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ flujo?: string | string[] }>
+  searchParams: Promise<{
+    flujo?: string | string[]
+    fase?: string | string[]
+  }>
 }) {
   const profile = await getCurrentProfile()
   if (!profile || profile.is_blocked) {
@@ -101,21 +107,36 @@ export default async function FlujosPage({
 
   const tabs = access.filter((a) => a.canView).map((a) => a.kind)
   const canWrite = access.find((a) => a.kind === kind)?.canWrite ?? false
+  // `?fase=` abre la pestaña con esa fase seleccionada: es a donde llevan los enlaces de
+  // las esperas («Esperan a este flujo…»). Un valor que no es una fase no selecciona nada.
+  const phase = Array.isArray(sp.fase) ? sp.fase[0] : sp.fase
+  const initialSelectedId =
+    phase && /^[0-9a-f-]{36}$/i.test(phase) ? phase : null
 
   return (
     <div className="section space-y-6">
       <BackLink href="/configuracion" label="Configuración" />
 
       {kind === 'parts' ? (
-        <PartsFlow tabs={tabs} canWrite={canWrite} />
+        <PartsFlow
+          tabs={tabs}
+          canWrite={canWrite}
+          initialSelectedId={initialSelectedId}
+        />
       ) : (
-        <UsaFlow tabs={tabs} />
+        <UsaFlow tabs={tabs} initialSelectedId={initialSelectedId} />
       )}
     </div>
   )
 }
 
-async function UsaFlow({ tabs }: { tabs: FlowKind[] }) {
+async function UsaFlow({
+  tabs,
+  initialSelectedId,
+}: {
+  tabs: FlowKind[]
+  initialSelectedId: string | null
+}) {
   const [
     data,
     audit,
@@ -159,6 +180,8 @@ async function UsaFlow({ tabs }: { tabs: FlowKind[] }) {
         canWrite={canConfigStates}
         canWriteCatalog={canWriteCatalog}
         showUsa={showcase.showUsa}
+        viewableFlows={tabs}
+        initialSelectedId={initialSelectedId}
         actions={{
           onCreate: createState,
           onUpdate: updateState,
@@ -169,6 +192,7 @@ async function UsaFlow({ tabs }: { tabs: FlowKind[] }) {
           onDelete: deleteState,
           onReorder: reorderStates,
           onAddRequirement: addRequirement,
+          onAddWait: addVehicleStateWait,
           onSetRequirementBlocking: setRequirementBlocking,
           onSetRequirementShape: setRequirementShape,
           onRemoveRequirement: removeRequirement,
@@ -190,9 +214,11 @@ async function UsaFlow({ tabs }: { tabs: FlowKind[] }) {
 async function PartsFlow({
   tabs,
   canWrite,
+  initialSelectedId,
 }: {
   tabs: FlowKind[]
   canWrite: boolean
+  initialSelectedId: string | null
 }) {
   const [data, audit, can, settings, transport] = await Promise.all([
     getPartFlowData(),
@@ -226,6 +252,8 @@ async function PartsFlow({
         // /repuestos/catalogos, con otra clave.
         canWriteCatalog={false}
         showUsa={false}
+        viewableFlows={tabs}
+        initialSelectedId={initialSelectedId}
         documentCatalogHref={
           can.has('parts.project.read') ? '/repuestos/catalogos' : null
         }
@@ -238,6 +266,7 @@ async function PartsFlow({
           onDelete: deletePartState,
           onReorder: reorderPartStates,
           onAddRequirement: addPartRequirement,
+          onAddWait: addPartStateWait,
           onSetRequirementBlocking: setPartRequirementBlocking,
           onSetRequirementShape: setPartRequirementShape,
           onRemoveRequirement: removePartRequirement,

@@ -2,7 +2,10 @@
 
 import { Settings2 } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
-import type { FlowKind } from '@/features/configuracion/lib/flow-model'
+import type {
+  FlowConnections,
+  FlowKind,
+} from '@/features/configuracion/lib/flow-model'
 import type { FlowTransportData } from '@/features/configuracion/queries/flow-transport'
 import {
   FLOW_RULE_META,
@@ -15,6 +18,8 @@ import {
   type FlowRules,
   type MarkedPhase,
 } from '@/features/configuracion/lib/flow-rules'
+import type { VehicleState } from '@/types/database'
+import { FlowConnectionsBlock } from './flow-connections-block'
 import { FlowTransportBlock } from './flow-transport-block'
 
 /**
@@ -32,7 +37,8 @@ import { FlowTransportBlock } from './flow-transport-block'
  *  · Sin la clave de configurar el flujo, todo se ve y nada se toca.
  *
  * Debajo de **Reglas** va **Transporte** (§5.3): la oferta de puertos y navieras
- * del flujo. Sin `transport` el panel es sólo las reglas (los tests de F1).
+ * del flujo; y después **Conexiones** (§3.7): las esperas con otros flujos. Sin
+ * `transport` ni `connections` el panel es sólo las reglas (los tests de F1).
  */
 export function FlowSettingsPanel({
   kind,
@@ -42,6 +48,7 @@ export function FlowSettingsPanel({
   busy,
   onToggle,
   transport,
+  connections,
 }: {
   kind: FlowKind
   /** Las reglas VIGENTES (soportadas y encendidas). */
@@ -55,6 +62,18 @@ export function FlowSettingsPanel({
     data: FlowTransportData
     canWrite: boolean
     onEdit: () => void
+  }
+  /**
+   * Las conexiones del flujo (E3, §3.7): esperas en los dos sentidos y fase de llegada.
+   * Sin esto el panel no muestra el bloque.
+   */
+  connections?: {
+    data: FlowConnections
+    states: readonly VehicleState[]
+    canWrite: boolean
+    viewableFlows: readonly FlowKind[]
+    onSelectState: (stateId: string) => void
+    onSetArrival: (stateId: string | null) => void
   }
 }) {
   return (
@@ -135,6 +154,19 @@ export function FlowSettingsPanel({
           canWrite={transport.canWrite}
           busy={busy}
           onEdit={transport.onEdit}
+        />
+      )}
+
+      {connections && (
+        <FlowConnectionsBlock
+          kind={kind}
+          connections={connections.data}
+          states={connections.states}
+          canWrite={connections.canWrite}
+          busy={busy}
+          viewableFlows={connections.viewableFlows}
+          onSelectState={connections.onSelectState}
+          onSetArrival={connections.onSetArrival}
         />
       )}
     </section>

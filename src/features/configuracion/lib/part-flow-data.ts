@@ -5,9 +5,9 @@ import type {
   PartStateRequirement,
   PartStateTransition,
   VehicleState,
-  VehicleStateRequirement,
   VehicleStateTransition,
 } from '@/types/database'
+import type { FlowRequirementRow } from './flow-model'
 
 /**
  * Las filas del flujo de repuestos con la forma de las de vehículos (B2b,
@@ -73,11 +73,10 @@ export function partTransitionAsFlowTransition(
 
 export function partRequirementAsFlowRequirement(
   r: PartStateRequirement,
-): VehicleStateRequirement {
+): FlowRequirementRow {
   // `wait_part_state_id` es la columna de las esperas de USA hacia Repuestos; las
   // de Repuestos hacia USA viajan en `wait_vehicle_state_id` (que el spread deja
-  // pasar). Una espera (`kind = 'wait'`, E1 de docs/flujos-por-origen.md §3.2) la
-  // ignora `buildFlowModel` hasta que E3 le dé pantalla.
+  // pasar y `FlowRequirementRow` declara). `buildFlowModel` las lee de las dos.
   return { ...r, wait_part_state_id: null }
 }
 

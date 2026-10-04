@@ -1643,6 +1643,34 @@ desde la UI, con entrada legible en el historial; las esperas del otro flujo se 
 y no se editan sin su clave; un abrazo mortal armado a propósito aparece en
 «Revisar».
 
+**Precisiones que E3 cerró (2026-10-04, `docs/DECISIONES.md`):**
+
+- **Sin migración.** E3 es sólo pantalla: las dos RPC de alta (`add_vehicle_state_wait`,
+  `add_part_state_wait`), la auditoría con nombre y la evaluación ya existían (E1, E2). El `CHECK` de
+  `kind` y las FK no se tocan; `gen:types` y el snapshot salen idénticos.
+- **«Llegó el vehículo» no es una opción más del formulario de espera.** §3.7 lo lista entre las
+  esperas que ofrece Repuestos, pero en el código es un **dato** (`project.vehicle_arrived`, un
+  `field_key` y no una FK a una fase), y sigue agregándose como «Dato»: duplicar el alta habría sido
+  dos gestos para lo mismo. Sí **aparece entre las esperas** (§3.5): en «Este flujo espera a…» de
+  Repuestos y en «Esperan a este flujo…» de USA, colgando de la fase de llegada.
+- **«Esperas cruzadas» mira sólo el cruce directo** (§3.7): la fase de repuestos que espera es **la
+  misma** que el vehículo espera, ambas bloqueando, y el vehículo tendría que llegar a la fase que espera
+  o a una posterior (`sort_order` mayor o igual). Una cadena más larga (una fase anterior de repuestos
+  que también espera) frena igual, pero decidirlo exige suponer que el camino pasa por ella y las
+  transiciones pueden saltearla: no se avisa lo que no se puede afirmar. «Llegó el vehículo» entra al
+  cálculo con la fase de llegada de USA.
+- **El explicador abre el detalle de las fases DE la cadena** (el hallazgo de E2): se agregó la lista
+  «El detalle de cada fase de la cadena» (`CadenaTab`, abierta por defecto) en vez de volver clicable el
+  stepper, que se comparte con la ficha de un vehículo. Con eso «Espera a otro flujo» se ve también donde
+  van casi todas las esperas.
+- **Dos lectores que cambian y §9 no listaba**: `FlowNode` (el camino) mostraba `documentTypeName`, que es
+  `null` para un dato o una espera, y ahora usa `requirementName`; y `getFlujosData` /
+  `getPartFlowData` traen el otro extremo (`queries/flujos-conexiones.ts`), que §9 sólo nombraba como
+  «`queries/flujos.ts`, `flujos-repuestos.ts`».
+- **`?fase=<id>`** abre la pestaña con esa fase seleccionada: es el enlace de «Esperan a este flujo…» y de
+  «la esperan N fases» hacia la pestaña del flujo que las edita. Quien no puede ver esa pestaña ve la
+  espera sin enlace.
+
 ### C — China
 
 **C1 · El flujo China.** Las cuatro tablas (con requisitos de dato y de espera

@@ -276,6 +276,35 @@ export async function addPartRequirement(
   return { ok: true }
 }
 
+/**
+ * Agrega a una fase de Repuestos una **espera** a una fase de USA (E3): el repuesto no
+ * entra a ella hasta que su vehículo llegó a esa fase. Gemela de `addVehicleStateWait`,
+ * con la misma firma; el gate es el del flujo que espera, `flows.parts.write`. Nace en
+ * «solo avisa».
+ */
+export async function addPartStateWait(
+  stateId: string,
+  waitStateId: string,
+): Promise<PartStateActionResult> {
+  const denied = await denyUnlessCanConfigPartStates()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('add_part_state_wait', {
+    p_state_id: stateId,
+    p_wait_state_id: waitStateId,
+    p_is_blocking: false,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}
+
 export async function setPartRequirementShape(
   requirementId: string,
   input: RequirementShapeInput,

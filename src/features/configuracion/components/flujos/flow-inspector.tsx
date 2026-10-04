@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -9,10 +10,10 @@ import {
   ChevronDown,
   GitBranch,
   Globe,
+  Hourglass,
   Lock,
   MousePointerClick,
   Package,
-  PackageCheck,
   Plus,
   Trash2,
   X,
@@ -24,12 +25,15 @@ import {
   PHASE_PRESET_COLORS,
 } from '@/features/configuracion/lib/flow-color'
 import {
+  FLOW_LABEL,
   FLOW_STRUCTURE,
   flowDisplayOrder,
+  flowPhaseHref,
   stateCascade,
   stateDeletionBlockers,
   type FlowKind,
   type FlowModel,
+  type FlowStateRef,
   type FlowStateVM,
   type FlowRequirement,
 } from '@/features/configuracion/lib/flow-model'
@@ -63,6 +67,9 @@ export function FlowInspector({
   showUsa,
   staleDefaultDays,
   documentCatalogHref = null,
+  waitOffer = null,
+  viewableFlows = [],
+  onAddWait,
   onClear,
   onUpdate,
   onSetActive,
@@ -107,6 +114,14 @@ export function FlowInspector({
   showUsa: boolean
   /** A dónde mandar para cargar tipos de documento cuando el catálogo no está acá (repuestos). */
   documentCatalogHref?: string | null
+  /**
+   * Las fases del otro flujo a las que una fase de éste puede esperar (E3, §3.7), ya sin
+   * las jubiladas. `null` = este flujo no ofrece esperas desde acá.
+   */
+  waitOffer?: { flow: FlowKind; states: readonly FlowStateRef[] } | null
+  /** Los flujos cuya pestaña puede ver quien mira: sólo a ésos se les ofrece el enlace. */
+  viewableFlows?: readonly FlowKind[]
+  onAddWait?: (stateId: string, waitStateId: string) => void
   onClear: () => void
   onUpdate: (id: string, patch: UpdateStatePatch) => void
   onSetActive: (vm: FlowStateVM, isActive: boolean) => void
@@ -161,12 +176,6 @@ export function FlowInspector({
   const CountIcon = kind === 'parts' ? Package : Car
   const deleteBlockers = stateDeletionBlockers(vm, kind)
   const cascade = stateCascade(vm)
-  // La otra fase que hoy cuenta como llegada (B5): al marcar ésta se desmarca.
-  const markedElsewhere = caps.arrivalMarker
-    ? ([...model.byId.values()].find(
-        (v) => v.state.counts_as_parts_arrival && v.state.id !== state.id,
-      )?.state ?? null)
-    : null
   const taken = new Set(vm.outgoing.map((o) => o.state.id))
   taken.add(state.id)
   const candidates = [...model.chain, ...model.exits].filter(
@@ -457,7 +466,67 @@ export function FlowInspector({
         onEditShape={onSetRequirementShape}
         onRemove={onRemoveRequirement}
         onRenameDocumentType={onRenameDocumentType}
+        waitOffer={waitOffer}
+        {...(onAddWait
+          ? {
+              onAddWait: (waitStateId: string) =>
+                onAddWait(state.id, waitStateId),
+            }
+          : {})}
       />
+
+      {vm.awaitedBy.length > 0 && (
+        <section className="border-t border-(--color-line) px-4 py-3.5">
+          <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+            <Hourglass size={11} /> La esperan otras fases
+          </h3>
+          <p className="m-0 mb-2 text-[11.5px] leading-relaxed text-(--color-ink-soft)">
+            {vm.awaitedBy.length === 1
+              ? 'La espera 1 fase de otro flujo'
+              : `La esperan ${vm.awaitedBy.length} fases de otros flujos`}
+            . Mientras haya esperas que la nombran no se puede borrar:{' '}
+            {state.is_active
+              ? 'quitá esas esperas en la pestaña de ese flujo, o jubilá esta fase.'
+              : 'quitá esas esperas en la pestaña de ese flujo.'}
+          </p>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            {vm.awaitedBy.map((w) => (
+              <li
+                key={w.requirementId}
+                className="flex flex-wrap items-center gap-1.5 text-[12px] text-(--color-ink)"
+              >
+                {w.isBlocking ? (
+                  <Lock
+                    size={11}
+                    className="flex-none text-(--color-rust-ink)"
+                  />
+                ) : null}
+                {viewableFlows.includes(w.stateFlow) ? (
+                  <Link
+                    href={flowPhaseHref(w.stateFlow, w.stateId)}
+                    className="underline"
+                  >
+                    «{w.stateName}» de {FLOW_LABEL[w.stateFlow]}
+                  </Link>
+                ) : (
+                  <span>
+                    «{w.stateName}» de {FLOW_LABEL[w.stateFlow]}
+                  </span>
+                )}
+                <span className="text-(--color-ink-faint)">
+                  {w.isBlocking ? 'bloquea' : 'solo avisa'}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {!state.is_active && (
+            <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
+              Esta fase está jubilada: nadie nuevo llega a ella, así que esas
+              esperas sólo las cumplen los que ya pasaron.
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="border-t border-(--color-line) px-4 py-3.5">
         <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
@@ -748,59 +817,6 @@ export function FlowInspector({
               Hay <strong>{vm.vehicles}</strong>{' '}
               {vm.vehicles === 1 ? 'vehículo' : 'vehículos'} acá ahora: los que
               estén publicados se ven en el sitio.
-            </p>
-          )}
-        </section>
-      )}
-
-      {caps.arrivalMarker && (
-        <section className="border-t border-(--color-line) px-4 py-3.5">
-          <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
-            <PackageCheck size={11} /> Llegada para repuestos
-          </h3>
-          <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-            El módulo de repuestos da por llegado el vehículo cuando entra a
-            esta fase: de ahí sale la fecha que ve cada proyecto. Sólo una fase
-            puede contar.
-          </p>
-          {canWrite ? (
-            <label className="flex items-center gap-2 text-[13px] text-(--color-ink)">
-              <input
-                type="checkbox"
-                checked={state.counts_as_parts_arrival}
-                disabled={busy}
-                onChange={(e) =>
-                  onUpdate(state.id, {
-                    counts_as_parts_arrival: e.target.checked,
-                  })
-                }
-              />
-              Cuenta como llegada del vehículo para repuestos
-            </label>
-          ) : (
-            <p className="m-0 text-[13px] text-(--color-ink)">
-              {state.counts_as_parts_arrival
-                ? 'Cuenta como llegada del vehículo para repuestos'
-                : 'No cuenta como llegada del vehículo para repuestos'}
-            </p>
-          )}
-          {!state.counts_as_parts_arrival && markedElsewhere && (
-            <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-              Hoy cuenta «{markedElsewhere.name}»: al marcar ésta, esa deja de
-              contar.
-            </p>
-          )}
-          {state.counts_as_parts_arrival && (
-            <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-              La fecha es la primera vez que un vehículo entra a <em>esta</em>{' '}
-              fase: reordenar las fases no la cambia. Un vehículo que ya la pasó
-              sin pisarla se muestra como «pasó, sin fecha registrada».
-            </p>
-          )}
-          {state.counts_as_parts_arrival && !state.is_active && (
-            <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
-              Esta fase está jubilada: ningún vehículo puede entrar a ella, así
-              que los proyectos nuevos nunca tendrán fecha de llegada.
             </p>
           )}
         </section>

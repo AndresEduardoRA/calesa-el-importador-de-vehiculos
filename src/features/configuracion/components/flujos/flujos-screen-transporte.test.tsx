@@ -67,6 +67,7 @@ function makeData(states: VehicleState[]): FlujosData {
     autoAssignCounts: {},
     documentUsageCounts: {},
     documentReferenceCounts: {},
+    connections: { otherKind: 'parts', otherStates: [], incomingWaits: [] },
     roleGrants: NO_FLOW_ROLE_GRANTS,
     durations: [],
     staleDefaultDays: 15,

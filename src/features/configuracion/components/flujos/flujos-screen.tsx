@@ -12,6 +12,7 @@ import {
   buildFlowModel,
   canDeleteDocumentType,
   countNoun,
+  FLOW_LABEL,
   FLOW_STRUCTURE,
   requirementName,
   stateCascade,
@@ -138,6 +139,12 @@ export interface FlujosActions {
     input: RequirementShapeInput,
   ) => Promise<ActionResult>
   onRemoveRequirement: (id: string) => Promise<ActionResult>
+  /**
+   * Agregar una espera a una fase del otro flujo (`add_*_state_wait`, E3): sólo existe
+   * donde el flujo tiene vínculo con otro. Nace en «solo avisa»; para que bloquee se usa
+   * `onSetRequirementBlocking`, igual que con un documento.
+   */
+  onAddWait?: (stateId: string, waitStateId: string) => Promise<ActionResult>
   /** El catálogo de tipos de documento es de vehículos: el de repuestos vive en `/repuestos/catalogos`. */
   onRenameDocumentType?: (id: string, name: string) => Promise<ActionResult>
   /**
@@ -198,6 +205,8 @@ export function FlujosScreen({
   canWriteCatalog,
   showUsa,
   documentCatalogHref = null,
+  viewableFlows = [],
+  initialSelectedId = null,
   actions,
 }: {
   /**
@@ -241,6 +250,13 @@ export function FlujosScreen({
    * sección) y el botón no se muestra.
    */
   documentCatalogHref?: string | null
+  /**
+   * Los flujos cuya pestaña puede ver quien mira. Las esperas de otro flujo se ven en
+   * todos los casos, pero sólo se enlazan a una pestaña que se puede abrir.
+   */
+  viewableFlows?: readonly FlowKind[]
+  /** La fase que abre seleccionada (`?fase=`): el enlace de una espera desde otra pestaña. */
+  initialSelectedId?: string | null
   actions: FlujosActions
 }) {
   const caps = FLOW_STRUCTURE[kind]
@@ -250,7 +266,7 @@ export function FlujosScreen({
   const [pending, startTransition] = useTransition()
 
   const [view, setView] = useState<View>('camino')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId)
   const [newStateOpen, setNewStateOpen] = useState(false)
   const [catalogOpen, setCatalogOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -301,6 +317,7 @@ export function FlujosScreen({
         autoAssignCounts: data.autoAssignCounts,
         durations: data.durations,
         staleDefaultDays: data.staleDefaultDays,
+        connections: data.connections,
       }),
     [kind, rules, data, deletingId],
   )
@@ -395,7 +412,11 @@ export function FlujosScreen({
     const ok = await confirm(
       r.isBlocking
         ? `«${name}» hoy bloquea la entrada a esta fase. Al quitarlo, los ${caps.noun.many} van a poder entrar sin ${
-            r.kind === 'document' ? 'ese documento' : 'ese dato'
+            r.kind === 'document'
+              ? 'ese documento'
+              : r.kind === 'wait'
+                ? 'esa espera'
+                : 'ese dato'
           }. ¿Lo quitás?`
         : `¿Quitar «${name}» de lo que se pide en esta fase?`,
       { title: 'Quitar requisito', confirmLabel: 'Quitar' },
@@ -409,9 +430,15 @@ export function FlujosScreen({
     if (isBlocking) {
       const req = selected?.requirements.find((r) => r.id === id)
       const ok = await confirm(
-        req?.kind === 'field'
-          ? `Al marcarlo como bloqueante, ningún ${caps.noun.one} va a poder entrar a esta fase sin ese dato cargado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien lo cargue.`
-          : `Al marcarlo como bloqueante, ningún ${caps.noun.one} va a poder entrar a esta fase sin ese documento aprobado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien cargue y apruebe el documento de cada uno.`,
+        req?.wait
+          ? `Al marcarla como bloqueante, ningún ${caps.noun.one} va a poder entrar a esta fase ${
+              kind === 'parts'
+                ? `hasta que su vehículo llegue a «${req.wait.stateName}» de ${FLOW_LABEL[req.wait.flow]}`
+                : `hasta que sus repuestos en curso lleguen a «${req.wait.stateName}» de ${FLOW_LABEL[req.wait.flow]}`
+            }. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que el otro flujo llegue.`
+          : req?.kind === 'field'
+            ? `Al marcarlo como bloqueante, ningún ${caps.noun.one} va a poder entrar a esta fase sin ese dato cargado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien lo cargue.`
+            : `Al marcarlo como bloqueante, ningún ${caps.noun.one} va a poder entrar a esta fase sin ese documento aprobado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien cargue y apruebe el documento de cada uno.`,
         { title: 'Hacer que bloquee', confirmLabel: 'Sí, que bloquee' },
       )
       if (!ok) {
@@ -761,6 +788,37 @@ export function FlujosScreen({
     )
   }
 
+  /**
+   * Elegir la fase de llegada del vehículo (B5) desde «Conexiones». Marcar una fase
+   * desmarca la que contaba hoy en la misma operación (lo hace la RPC); «Ninguna»
+   * desmarca la actual. Es la misma escritura que hacía la casilla del inspector.
+   */
+  function handleSetArrival(stateId: string | null) {
+    const target = stateId ?? model.connections.arrivalState?.state.id ?? null
+    if (!target) {
+      return
+    }
+    runMutation(() =>
+      actions.onUpdate(
+        target,
+        { counts_as_parts_arrival: stateId != null },
+        model.byId.get(target)?.state.updated_at,
+      ),
+    )
+  }
+
+  // Las fases del otro flujo a las que se puede esperar (E3): sólo las activas (a una
+  // jubilada no llega nadie nuevo) y sólo donde la pantalla sabe escribirlas.
+  const waitOffer =
+    canWrite && actions.onAddWait != null && data.connections
+      ? {
+          flow: data.connections.otherKind,
+          states: data.connections.otherStates
+            .filter((o) => o.isActive)
+            .sort((a, b) => a.sortOrder - b.sortOrder),
+        }
+      : null
+
   function handleCreate(fd: FormData) {
     setError(null)
     startTransition(async () => {
@@ -871,6 +929,14 @@ export function FlujosScreen({
                 },
               }
             : {})}
+          connections={{
+            data: model.connections,
+            states: data.states,
+            canWrite,
+            viewableFlows,
+            onSelectState: setSelectedId,
+            onSetArrival: handleSetArrival,
+          }}
         />
       )}
 
@@ -934,6 +1000,19 @@ export function FlujosScreen({
               showUsa={showUsa}
               staleDefaultDays={data.staleDefaultDays}
               documentCatalogHref={documentCatalogHref}
+              waitOffer={waitOffer}
+              viewableFlows={viewableFlows}
+              {...(actions.onAddWait
+                ? {
+                    onAddWait: (stateId: string, waitStateId: string) =>
+                      runMutation(() =>
+                        (actions.onAddWait ?? missingAction)(
+                          stateId,
+                          waitStateId,
+                        ),
+                      ),
+                  }
+                : {})}
               onClear={() => setSelectedId(null)}
               onUpdate={(id, patch) =>
                 runMutation(() =>

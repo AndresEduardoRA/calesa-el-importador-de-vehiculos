@@ -1,4 +1,4 @@
-import { Ban, CircleAlert, Clock, Info, Check } from 'lucide-react'
+import { Ban, CircleAlert, Clock, Hourglass, Info, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { FlowCheck } from '@/features/configuracion/lib/flow-model'
 
@@ -16,6 +16,8 @@ const ICON: Record<string, typeof Ban> = {
   umbral: Clock,
   'sin-requisito': Info,
   'solo-avisan': Info,
+  'esperas-cruzadas': Hourglass,
+  'espera-jubilada': Hourglass,
 }
 
 /**

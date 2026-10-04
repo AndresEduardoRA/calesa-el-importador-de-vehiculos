@@ -15,6 +15,11 @@ import {
  * repuestos. Nadie la evalúa todavía (E2) y nadie la muestra (E3): cada pantalla
  * tiene que verse EXACTAMENTE igual con ellas que sin ellas.
  *
+ * **Desde E3 las dos pestañas de `/configuracion/flujos` SÍ las muestran** («Espera a
+ * otro flujo» en cada fase, el bloque «Conexiones»): son las dos únicas pantallas que
+ * tienen que cambiar, y el spec lo exige —que no cambien sería que la pantalla no las
+ * ve—. Las otras siete siguen idénticas.
+ *
  * **Desde E2 la espera se evalúa**, y este spec sigue en pie por una razón concreta: la fixture
  * (B4b) no tiene ningún repuesto PENDIENTE en un proyecto vinculado a un vehículo —el único,
  * `capo`, está en una fase final: «terminó sin llegar»—, así que ninguna espera aplica con
@@ -126,7 +131,19 @@ test('una espera bloqueante insertada a mano no cambia ningún número ni ningun
   expect(waitCounts()).toEqual(written)
 
   const after = await captureScreens(page)
+  // Las dos pantallas de configuración muestran las esperas (E3): cambian, y dicen cuáles.
+  const SHOW_WAITS = ['flujosUsa', 'flujosRepuestos']
   for (const name of Object.keys(before)) {
+    if (SHOW_WAITS.includes(name)) {
+      expect(after[name], `${name} no mostró las esperas`).not.toBe(
+        before[name],
+      )
+      expect(after[name]).toContain('Este flujo espera a…')
+      continue
+    }
     expect(after[name], `${name} cambió por una espera`).toBe(before[name])
   }
+  expect(before['flujosUsa']).toContain(
+    'Ninguna fase de este flujo espera a una fase de Repuestos.',
+  )
 })

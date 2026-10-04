@@ -5,12 +5,12 @@ como incompleto o diferido — no son propuestas nuevas, son gaps que alguien
 ya dejó anotados y nadie cerró todavía. Cada punto tiene su archivo/línea.
 Ver [ESTADO.md](ESTADO.md) para la foto completa por feature.
 
-## `configuracion/flujos` + `china` — flujos por origen: USA, China y Repuestos ([flujos-por-origen.md](flujos-por-origen.md)) · **diseño (2026-10-03), sin empezar**
+## `configuracion/flujos` + `china` — flujos por origen: USA, China y Repuestos ([flujos-por-origen.md](flujos-por-origen.md)) · **en curso: F1, R1–R2, T1–T2 y E1–E3 hechos (2026-10-04); sigue C1**
 
 Tres flujos en `/configuracion/flujos` (USA, China —nuevo: cada unidad vendida, con tablas gemelas— y Repuestos), esperas entre
 fases de flujos vinculados que generalizan B5, reglas del flujo (vitrina, portal, logística, demora) que se encienden desde la
 pantalla, oferta de puertos y navieras por flujo con repuestos que viajan con su vehículo, y claves por flujo con un bloque
-«Flujos» en `/configuracion/roles`. Es diseño: ningún paso empezado. Va **encima de la tanda de repuestos, que todavía no está
+«Flujos» en `/configuracion/roles`. Va **encima de la tanda de repuestos, que todavía no está
 desplegada** ([despliegue-repuestos.md](despliegue-repuestos.md)), sin reescribir sus migraciones, y se despliega después. Plan en
 su §12 (F1 → R1–R2 → T1–T2 → E1–E3 → C1–C6 → D1); las nueve decisiones del dueño de su §14 están respondidas.
 Tres respuestas cambiaron el plan: la demora se construye **sólo en China (D1)** —la de Repuestos (D2) salió del plan y está

@@ -1,5 +1,6 @@
 import type {
   DocumentType,
+  PartStateRequirement,
   VehicleState,
   VehicleStateRequirement,
   VehicleStateRequirementKind,
@@ -50,6 +51,15 @@ export function flowFromQuery(
     default:
       return null
   }
+}
+
+/**
+ * El enlace a una fase de un flujo en `/configuracion/flujos`: la pestaña del flujo con la
+ * fase ya seleccionada (`?fase=`, E3). Es lo que usan «Esperan a este flujo…» y «la
+ * esperan N fases» para llevar a la pestaña donde se edita cada espera.
+ */
+export function flowPhaseHref(kind: FlowKind, stateId: string): string {
+  return `/configuracion/flujos?flujo=${FLOW_QUERY_VALUE[kind]}&fase=${encodeURIComponent(stateId)}`
 }
 
 /**
@@ -127,6 +137,12 @@ export const CHAIN_ROW_SIZE = 5
 export interface FlowRequirement {
   id: string
   kind: VehicleStateRequirementKind
+  /**
+   * Una espera (`kind = 'wait'`, E3 de docs/flujos-por-origen.md §3.2): la fase del
+   * OTRO flujo a la que ésta espera. `null` en los de documento y de dato. Una espera
+   * no trae `documentTypeId`, `fieldKey`, cantidad ni formato.
+   */
+  wait: FlowWaitTarget | null
   documentTypeId: string | null
   documentTypeName: string | null
   fieldKey: string | null
@@ -138,9 +154,31 @@ export interface FlowRequirement {
   allowedMimeTypes: string[] | null
 }
 
+/** La fase del otro flujo a la que espera un requisito `wait`. */
+export interface FlowWaitTarget {
+  /** El flujo de la fase esperada: el OTRO. */
+  flow: FlowKind
+  stateId: string
+  stateName: string
+  /** Jubilada: nadie nuevo llega a ella; sólo cumplen los que ya pasaron. */
+  retired: boolean
+}
+
+/** «Repuestos» / «USA» / «China»: cómo se nombra un flujo en una frase. */
+export const FLOW_LABEL: Record<FlowKind, string> = {
+  usa: 'USA',
+  china: 'China',
+  parts: 'Repuestos',
+}
+
+/** «Espera a «Instalado» de Repuestos»: la misma frase que la bitácora (E1). */
+export function waitName(w: FlowWaitTarget): string {
+  return `Espera a «${w.stateName}» de ${FLOW_LABEL[w.flow]}`
+}
+
 /** El nombre a mostrar, sin importar el `kind`. */
 export function requirementName(r: FlowRequirement): string {
-  return r.documentTypeName ?? r.fieldLabel ?? '—'
+  return r.wait ? waitName(r.wait) : (r.documentTypeName ?? r.fieldLabel ?? '—')
 }
 
 export interface FlowStateVM {
@@ -161,6 +199,12 @@ export interface FlowStateVM {
   requirements: FlowRequirement[]
   blockingCount: number
   /**
+   * Las esperas de fases del OTRO flujo que nombran ésta (E3): son las que impiden
+   * borrarla (la FK `wait_*` es `RESTRICT`, §3.2). Sólo esperas de fase —«Llegó el
+   * vehículo» no es una FK—.
+   */
+  awaitedBy: FlowWaitLink[]
+  /**
    * `allowedRoles` es la lista propia de la transición (`null` = usa la regla
    * de la fase destino) — A7 de docs/repuestos-y-flujos.md §4.2.
    */
@@ -177,6 +221,69 @@ export interface FlowStateVM {
   staleInherited: boolean
   /** `sort_order` empatado con otra fase: la cadena no tiene orden estable. */
   duplicateOrder: boolean
+}
+
+/** Una fase del OTRO flujo, lo que hace falta para nombrar y ordenar una espera. */
+export interface FlowStateRef {
+  id: string
+  name: string
+  isActive: boolean
+  isFinal: boolean
+  sortOrder: number
+  /** `counts_as_parts_arrival`: la fase de llegada de un flujo de vehículos. */
+  countsAsArrival: boolean
+}
+
+/**
+ * Una espera de la OTRA tabla de requisitos hacia una fase de ESTE flujo (o hacia su
+ * fase de llegada). Es lo que la pestaña de este flujo no tiene y necesita para decir
+ * «la esperan N fases».
+ */
+export interface IncomingWaitRow {
+  id: string
+  /** La fase del otro flujo que espera. */
+  stateId: string
+  isBlocking: boolean
+  /** `null`: es «Llegó el vehículo» (`project.vehicle_arrived`), la fase de llegada de este flujo. */
+  waitStateId: string | null
+}
+
+/** Lo que `buildFlowModel` necesita saber del otro flujo para armar las conexiones. */
+export interface FlowConnectionsInput {
+  /** El flujo de la otra punta (USA mira Repuestos y Repuestos mira USA, hasta C6). */
+  otherKind: FlowKind
+  otherStates: FlowStateRef[]
+  incomingWaits: IncomingWaitRow[]
+}
+
+/** Una espera entre dos flujos, con los dos extremos ya nombrados y ordenados. */
+export interface FlowWaitLink {
+  requirementId: string
+  /** La fase que espera, y su flujo. */
+  stateFlow: FlowKind
+  stateId: string
+  stateName: string
+  stateSortOrder: number
+  /** La fase esperada, y su flujo. `null` = «Llegó el vehículo» sin fase de llegada marcada. */
+  waitFlow: FlowKind
+  waitStateId: string | null
+  waitStateName: string
+  waitSortOrder: number | null
+  waitRetired: boolean
+  isBlocking: boolean
+  /** Es `project.vehicle_arrived`: la espera a la fase de llegada del flujo del vehículo (§3.5). */
+  viaArrival: boolean
+}
+
+/** El bloque «Conexiones» (§3.7): las esperas en los dos sentidos y la fase de llegada. */
+export interface FlowConnections {
+  otherKind: FlowKind
+  /** «Este flujo espera a…» (las de fase y «Llegó el vehículo»). */
+  waits: FlowWaitLink[]
+  /** «Esperan a este flujo…»: se ven acá y se editan en la pestaña del otro flujo. */
+  awaitedBy: FlowWaitLink[]
+  /** La fase marcada como llegada de este flujo (sólo flujos de vehículos), si hay una. */
+  arrivalState: FlowStateVM | null
 }
 
 export type CheckTone = 'rust' | 'copper' | 'pine'
@@ -197,6 +304,8 @@ export interface FlowModel {
   retired: FlowStateVM[]
   byId: Map<string, FlowStateVM>
   checks: FlowCheck[]
+  /** Las esperas en los dos sentidos (E3). Sin `connections` en la entrada, vacío. */
+  connections: FlowConnections
   /** Filas de `CHAIN_ROW_SIZE` nodos, como las dibuja el prototipo. */
   chainRows: FlowStateVM[][]
   totalVehiclesInChain: number
@@ -219,13 +328,46 @@ export interface BuildFlowModelInput {
    */
   states: VehicleState[]
   transitions: VehicleStateTransition[]
-  requirements: VehicleStateRequirement[]
+  requirements: FlowRequirementRow[]
   documentTypes: DocumentType[]
   vehicleCounts: Record<string, number>
   historyCounts: Record<string, number>
   autoAssignCounts: Record<string, number>
   durations: { stateId: string; avgDays: number | null }[]
   staleDefaultDays: number
+  /**
+   * El otro flujo (E3, §3.7): sus fases, para nombrar lo que una espera espera, y las
+   * esperas suyas que nombran las de éste. Sin esto no hay conexiones: las esperas se
+   * muestran con el nombre de la fase que se pueda resolver y nada más.
+   */
+  connections?: FlowConnectionsInput
+}
+
+/**
+ * Un requisito con las dos columnas de espera: `wait_part_state_id` (las de USA hacia
+ * Repuestos) y `wait_vehicle_state_id` (las de Repuestos hacia USA, que sólo trae la
+ * fila de repuestos).
+ */
+export type FlowRequirementRow = VehicleStateRequirement &
+  Partial<Pick<PartStateRequirement, 'wait_vehicle_state_id'>>
+
+/** Las claves de dato que son una espera a la fase de llegada del vehículo (B5). */
+const ARRIVAL_FIELD_KEY = 'project.vehicle_arrived'
+
+/**
+ * El flujo y la fase a los que apunta una fila `wait`, según la columna que trae.
+ * `wait_vehicle_state_id` es la de USA hasta que C6 agregue la de China.
+ */
+function waitTargetOf(
+  r: FlowRequirementRow,
+): { flow: FlowKind; stateId: string } | null {
+  if (r.wait_part_state_id != null) {
+    return { flow: 'parts', stateId: r.wait_part_state_id }
+  }
+  if (r.wait_vehicle_state_id != null) {
+    return { flow: 'usa', stateId: r.wait_vehicle_state_id }
+  }
+  return null
 }
 
 /**
@@ -252,8 +394,12 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
     autoAssignCounts,
     durations,
     staleDefaultDays,
+    connections: connectionsInput,
   } = input
 
+  const otherById = new Map(
+    (connectionsInput?.otherStates ?? []).map((o) => [o.id, o]),
+  )
   const docById = new Map(documentTypes.map((d) => [d.id, d]))
   const stateById = new Map(states.map((s) => [s.id, s]))
   const avgByState = new Map(durations.map((d) => [d.stateId, d.avgDays]))
@@ -265,29 +411,71 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
     orderSeen.set(s.sort_order, (orderSeen.get(s.sort_order) ?? 0) + 1)
   }
 
+  // Las esperas que otro flujo tiene puestas sobre las fases de éste, por fase esperada.
+  // Sólo las de fase: «Llegó el vehículo» (`waitStateId = null`) no es una FK y no impide
+  // borrar nada (se lista en las conexiones, no acá).
+  const otherKind = connectionsInput?.otherKind ?? 'parts'
+  const awaitedByState = new Map<string, FlowWaitLink[]>()
+  for (const w of connectionsInput?.incomingWaits ?? []) {
+    const waiter = otherById.get(w.stateId)
+    const target = w.waitStateId != null ? stateById.get(w.waitStateId) : null
+    if (!waiter || !target) {
+      continue
+    }
+    const link: FlowWaitLink = {
+      requirementId: w.id,
+      stateFlow: otherKind,
+      stateId: waiter.id,
+      stateName: waiter.name,
+      stateSortOrder: waiter.sortOrder,
+      waitFlow: kind,
+      waitStateId: target.id,
+      waitStateName: target.name,
+      waitSortOrder: target.sort_order,
+      waitRetired: !target.is_active,
+      isBlocking: w.isBlocking,
+      viaArrival: false,
+    }
+    awaitedByState.set(target.id, [
+      ...(awaitedByState.get(target.id) ?? []),
+      link,
+    ])
+  }
+
   const vms: FlowStateVM[] = states.map((state) => {
-    // Una espera (`kind = 'wait'`, E1 de docs/flujos-por-origen.md §3.2) todavía no
-    // tiene dónde mostrarse —la pantalla de «Espera a otro flujo» es E3—: no es un
-    // requisito de esta lista, ni cuenta en ella, ni cambia la cuenta de «sin
-    // requisito». Se la ignora acá, en el único lugar por el que pasan los dos
-    // flujos, y no en cada query.
+    // Un requisito es de documento, de dato o una espera a una fase del otro flujo
+    // (`kind = 'wait'`, §3.2). Una espera cuyo destino no se puede nombrar (la fase
+    // esperada no está en `connections.otherStates`) se muestra con su id: ocultarla
+    // sería decir «esta fase no pide nada» cuando la base sí la frena.
     const reqs = requirements
-      .filter((r) => r.state_id === state.id && r.kind !== 'wait')
-      .map((r) => ({
-        id: r.id,
-        kind: r.kind as VehicleStateRequirementKind,
-        documentTypeId: r.document_type_id,
-        documentTypeName: r.document_type_id
-          ? (docById.get(r.document_type_id)?.name ?? '—')
-          : null,
-        fieldKey: r.field_key,
-        fieldLabel: r.field_key ? flowFieldLabel(r.field_key) : null,
-        isBlocking: r.is_blocking,
-        notes: r.notes,
-        minFiles: r.min_files,
-        maxFiles: r.max_files,
-        allowedMimeTypes: r.allowed_mime_types,
-      }))
+      .filter((r) => r.state_id === state.id)
+      .map((r): FlowRequirement => {
+        const target = r.kind === 'wait' ? waitTargetOf(r) : null
+        const other = target ? otherById.get(target.stateId) : undefined
+        return {
+          id: r.id,
+          kind: r.kind as VehicleStateRequirementKind,
+          wait: target
+            ? {
+                flow: target.flow,
+                stateId: target.stateId,
+                stateName: other?.name ?? target.stateId,
+                retired: other ? !other.isActive : false,
+              }
+            : null,
+          documentTypeId: r.document_type_id,
+          documentTypeName: r.document_type_id
+            ? (docById.get(r.document_type_id)?.name ?? '—')
+            : null,
+          fieldKey: r.field_key,
+          fieldLabel: r.field_key ? flowFieldLabel(r.field_key) : null,
+          isBlocking: r.is_blocking,
+          notes: r.notes,
+          minFiles: r.min_files,
+          maxFiles: r.max_files,
+          allowedMimeTypes: r.allowed_mime_types,
+        }
+      })
       .sort(
         (a, b) =>
           Number(b.isBlocking) - Number(a.isBlocking) ||
@@ -325,6 +513,7 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
       autoAssignCount: autoAssignCounts[state.id] ?? 0,
       requirements: reqs,
       blockingCount: reqs.filter((r) => r.isBlocking).length,
+      awaitedBy: [...(awaitedByState.get(state.id) ?? [])].sort(byWaiter),
       incoming,
       outgoing,
       avgDays: avgByState.get(state.id) ?? null,
@@ -343,16 +532,178 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
     chainRows.push(chain.slice(i, i + CHAIN_ROW_SIZE))
   }
 
+  const connections = buildFlowConnections({
+    kind,
+    otherKind,
+    vms,
+    otherStates: connectionsInput?.otherStates ?? [],
+    incomingWaits: connectionsInput?.incomingWaits ?? [],
+    stateById,
+  })
+
   return {
     kind,
     chain,
     exits,
     retired,
     byId: new Map(vms.map((v) => [v.state.id, v])),
-    checks: buildFlowChecks(chain, kind, rules),
+    checks: buildFlowChecks(chain, kind, rules, connections),
+    connections,
     chainRows,
     totalVehiclesInChain: chain.reduce((acc, v) => acc + v.vehicles, 0),
   }
+}
+
+const byWaiter = (a: FlowWaitLink, b: FlowWaitLink) =>
+  a.stateSortOrder - b.stateSortOrder ||
+  a.stateName.localeCompare(b.stateName, 'es') ||
+  a.waitStateName.localeCompare(b.waitStateName, 'es')
+
+/**
+ * Las conexiones de un flujo (§3.7), **puras**, sobre los mismos `vms` que pinta la
+ * pantalla: las esperas de sus fases hacia el otro flujo, las del otro flujo hacia las
+ * suyas, y su fase de llegada. «Llegó el vehículo» (`project.vehicle_arrived`, un dato
+ * y no una espera de fase, §3.5) entra a las dos listas como una espera más, con
+ * `viaArrival`: apunta a la fase de llegada de USA, que es la que esté marcada.
+ */
+function buildFlowConnections({
+  kind,
+  otherKind,
+  vms,
+  otherStates,
+  incomingWaits,
+  stateById,
+}: {
+  kind: FlowKind
+  otherKind: FlowKind
+  vms: FlowStateVM[]
+  otherStates: FlowStateRef[]
+  incomingWaits: IncomingWaitRow[]
+  stateById: Map<string, VehicleState>
+}): FlowConnections {
+  const otherById = new Map(otherStates.map((o) => [o.id, o]))
+  const otherArrival = otherStates.find((o) => o.countsAsArrival) ?? null
+  const ownArrival = FLOW_STRUCTURE[kind].arrivalMarker
+    ? (vms.find((v) => v.state.counts_as_parts_arrival) ?? null)
+    : null
+
+  const waits: FlowWaitLink[] = []
+  for (const vm of vms) {
+    for (const r of vm.requirements) {
+      const base = {
+        requirementId: r.id,
+        stateFlow: kind,
+        stateId: vm.state.id,
+        stateName: vm.state.name,
+        stateSortOrder: vm.state.sort_order,
+        isBlocking: r.isBlocking,
+      }
+      if (r.wait) {
+        waits.push({
+          ...base,
+          waitFlow: r.wait.flow,
+          waitStateId: r.wait.stateId,
+          waitStateName: r.wait.stateName,
+          waitSortOrder: otherById.get(r.wait.stateId)?.sortOrder ?? null,
+          waitRetired: r.wait.retired,
+          viaArrival: false,
+        })
+      } else if (r.kind === 'field' && r.fieldKey === ARRIVAL_FIELD_KEY) {
+        waits.push({
+          ...base,
+          waitFlow: otherKind,
+          waitStateId: otherArrival?.id ?? null,
+          waitStateName: otherArrival?.name ?? r.fieldLabel ?? '—',
+          waitSortOrder: otherArrival?.sortOrder ?? null,
+          waitRetired: otherArrival ? !otherArrival.isActive : false,
+          viaArrival: true,
+        })
+      }
+    }
+  }
+
+  const awaitedBy: FlowWaitLink[] = []
+  for (const w of incomingWaits) {
+    const waiter = otherById.get(w.stateId)
+    const target =
+      w.waitStateId != null
+        ? (stateById.get(w.waitStateId) ?? null)
+        : (ownArrival?.state ?? null)
+    if (!waiter || !target) {
+      continue
+    }
+    awaitedBy.push({
+      requirementId: w.id,
+      stateFlow: otherKind,
+      stateId: waiter.id,
+      stateName: waiter.name,
+      stateSortOrder: waiter.sortOrder,
+      waitFlow: kind,
+      waitStateId: target.id,
+      waitStateName: target.name,
+      waitSortOrder: target.sort_order,
+      waitRetired: !target.is_active,
+      isBlocking: w.isBlocking,
+      viaArrival: w.waitStateId == null,
+    })
+  }
+
+  return {
+    otherKind,
+    waits: waits.sort(byWaiter),
+    awaitedBy: awaitedBy.sort(byWaiter),
+    arrivalState: ownArrival,
+  }
+}
+
+const VEHICLE_FLOWS: readonly FlowKind[] = ['usa', 'china']
+
+/** Un par de esperas que se frenan entre sí: una de vehículo a repuestos y otra de repuestos a ese vehículo. */
+export interface CrossedWaits {
+  vehicleSide: FlowWaitLink
+  partSide: FlowWaitLink
+}
+
+/**
+ * **Esperas cruzadas** (§3.7): la base no impide armarlas, como no impide una fase sin
+ * salida. Una fase de vehículo A espera —bloqueando— a que los repuestos lleguen a P, y
+ * P espera —bloqueando— a que ese vehículo llegue a B. Si B es A o viene después, el
+ * vehículo no puede llegar a B sin pasar por A, y no puede entrar a A hasta que los
+ * repuestos lleguen a P, que no pueden entrar a P hasta que el vehículo llegue a B.
+ *
+ * **Sólo el cruce directo**: la fase que espera del lado de repuestos ES la esperada
+ * por el vehículo. Una cadena más larga (una fase anterior de repuestos que también
+ * espera) se frena igual, pero decidirlo exige suponer que el camino pasa por ella y
+ * las transiciones pueden saltearla: no se avisa lo que no se puede afirmar. Una espera
+ * que sólo avisa no frena y no cuenta. Las dos puntas se miran desde cualquier
+ * pestaña: el mismo par aparece en la de USA y en la de Repuestos.
+ */
+export function findCrossedWaits(connections: FlowConnections): CrossedWaits[] {
+  const all = [...connections.waits, ...connections.awaitedBy]
+  const vehicleSide = all.filter(
+    (l) =>
+      l.isBlocking &&
+      VEHICLE_FLOWS.includes(l.stateFlow) &&
+      l.waitFlow === 'parts' &&
+      l.waitStateId != null,
+  )
+  const partSide = all.filter(
+    (l) =>
+      l.isBlocking &&
+      l.stateFlow === 'parts' &&
+      VEHICLE_FLOWS.includes(l.waitFlow) &&
+      l.waitSortOrder != null,
+  )
+  return vehicleSide.flatMap((v) =>
+    partSide
+      .filter(
+        (p) =>
+          p.stateId === v.waitStateId &&
+          p.waitFlow === v.stateFlow &&
+          (p.waitSortOrder as number) >= v.stateSortOrder,
+      )
+      .map((p) => ({ vehicleSide: v, partSide: p })),
+  )
 }
 
 /**
@@ -370,6 +721,7 @@ export function buildFlowChecks(
   chain: FlowStateVM[],
   kind: FlowKind = 'usa',
   rules: FlowRules = resolveFlowRules(kind),
+  connections?: FlowConnections,
 ): FlowCheck[] {
   const checks: FlowCheck[] = []
 
@@ -458,6 +810,50 @@ export function buildFlowChecks(
     })
   }
 
+  if (connections) {
+    checks.push(...buildWaitChecks(connections))
+  }
+
+  return checks
+}
+
+/**
+ * Los dos avisos de las esperas (§3.7). Nacen sólo cuando hay algo que decir —no hay un
+ * «todo bien» verde—, así que sin esperas la franja es la de siempre.
+ */
+function buildWaitChecks(connections: FlowConnections): FlowCheck[] {
+  const checks: FlowCheck[] = []
+
+  const crossed = findCrossedWaits(connections)
+  const first = crossed[0]
+  if (first) {
+    const { vehicleSide: v, partSide: p } = first
+    checks.push({
+      key: 'esperas-cruzadas',
+      tone: 'rust',
+      label:
+        crossed.length === 1
+          ? `Esperas cruzadas: «${v.stateName}» (${FLOW_LABEL[v.stateFlow]}) espera a «${p.stateName}» (${FLOW_LABEL[p.stateFlow]}) y ésa espera a «${p.waitStateName}» (${FLOW_LABEL[p.waitFlow]}): se frenan entre sí`
+          : `${crossed.length} pares de esperas cruzadas se frenan entre sí`,
+    })
+  }
+
+  // Sólo las de ESTE flujo hacia una fase jubilada del otro: la persona que mira esta
+  // pestaña es la que puede quitarlas. Que alguien espere a una fase jubilada de ÉSTE
+  // flujo lo dice el inspector de esa fase («la esperan N fases»).
+  const retired = connections.waits.filter((w) => w.waitRetired)
+  const firstRetired = retired[0]
+  if (firstRetired) {
+    checks.push({
+      key: 'espera-jubilada',
+      tone: retired.some((w) => w.isBlocking) ? 'rust' : 'copper',
+      label:
+        retired.length === 1
+          ? `«${firstRetired.stateName}» espera a «${firstRetired.waitStateName}» de ${FLOW_LABEL[firstRetired.waitFlow]}, que está jubilada`
+          : `${retired.length} esperas apuntan a fases jubiladas`,
+    })
+  }
+
   return checks
 }
 
@@ -500,7 +896,7 @@ export function applyOrderOverride(
 
 /** Una razón concreta por la que una fase no se puede borrar de verdad. */
 export interface StateDeletionBlocker {
-  key: 'initial' | 'vehicles' | 'history' | 'auto-assign'
+  key: 'initial' | 'vehicles' | 'history' | 'auto-assign' | 'awaited'
   label: string
 }
 
@@ -549,6 +945,15 @@ export function stateDeletionBlockers(
       label: `${vm.autoAssignCount} ${plural(vm.autoAssignCount)} la ${
         vm.autoAssignCount === 1 ? 'usa' : 'usan'
       } para autoclasificación de subasta.`,
+    })
+  }
+  if (vm.awaitedBy.length > 0) {
+    const n = vm.awaitedBy.length
+    const names = [...new Set(vm.awaitedBy.map((w) => `«${w.stateName}»`))]
+    const flows = [...new Set(vm.awaitedBy.map((w) => FLOW_LABEL[w.stateFlow]))]
+    blockers.push({
+      key: 'awaited',
+      label: `La ${n === 1 ? 'espera' : 'esperan'} ${n} fase${n === 1 ? '' : 's'} de ${flows.join(' y ')} (${names.join(', ')}): hay que quitar esas esperas en la pestaña de ese flujo.`,
     })
   }
 

@@ -112,6 +112,7 @@ function makeData(): FlujosData {
     autoAssignCounts: {},
     documentUsageCounts: {},
     documentReferenceCounts: {},
+    connections: { otherKind: 'usa', otherStates: [], incomingWaits: [] },
     durations: [],
     staleDefaultDays: 0,
     roleGrants: {
