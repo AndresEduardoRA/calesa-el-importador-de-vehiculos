@@ -1821,6 +1821,41 @@ _Terminado_: editar el transporte de un contenedor lo cambia en todas sus unidad
 y deja una fila de auditoría por unidad; si una cambió mientras tanto, `PT409` y no
 se escribe ninguna; «Marcar llegó» mueve las que puede y dice por qué no las otras.
 
+**Precisiones que C4 cerró (2026-10-04, `docs/DECISIONES.md`):**
+
+- **«Todas sus unidades» son las que no terminaron.** §2.3 y el «terminado» dicen «todas sus unidades» sin mirar la fase. Un
+  número de contenedor se **reusa** en cada viaje: reescribir naviera, puertos y fechas de una unidad ya entregada cambiaría en
+  silencio la historia de otro viaje. `set_china_container_transport` escribe las unidades **en curso** (fase no final) y no toca
+  una entregada con el mismo número; la hoja esconde lo terminado por defecto, así que lo que se ve y lo que se escribe
+  coinciden. Una unidad entregada se corrige desde su ficha. `china_container_groups` devuelve cuántas se escriben
+  (`editable_count`) aparte de las que muestra (`unit_count`), porque un filtro de fase puntual muestra menos de lo que se escribe.
+- **`p_expected_updated_at` es UNO para varias unidades**: la firma de §2.3 no decía de cuál. Es el **mayor** `updated_at` del
+  transporte de las unidades en curso, tal como lo leyó la hoja (`last_updated_at`). Si cambió —alguien tocó una unidad, o una
+  entró— da `PT409` sin escribir ninguna, y se compara **después** de tomar los candados de fila (`FOR UPDATE`, en orden de
+  unidad), así que dos ediciones simultáneas se serializan y la segunda ve lo que dejó la primera (la prueba con dos sesiones
+  reales es `e2e/china-contenedores.spec.ts`). Una unidad que **salió** del contenedor sin ser la última en cambiar no se
+  detecta: no se escribe en ella (ya no es del contenedor) y la auditoría nombra las que sí. Un contenedor sin unidades en
+  curso también da `PT409`.
+- **Qué se cambia por contenedor lo fija la base**: `carrier_company_id`, `origin_port_id`, `destination_port_id`,
+  `booking_reference`, `departed_at` y `eta` (§2.3 dice «naviera, puertos, booking y fechas»). **No** el número de contenedor
+  (renombrarlo fusionaría o partiría el grupo) ni las notas (son de cada unidad): otra clave da `22023` diciendo cuáles se
+  aceptan. Una clave con `null` limpia el campo; una ausente no lo toca, y cada unidad conserva lo que el cambio no menciona.
+- **Escribir exige leer.** §6.3 lista la función bajo `china.unit.write`. Es `DEFINER` y edita por **número de contenedor**:
+  con sólo esa clave se tocarían, a ciegas, unidades que la persona no puede ver (C2 ya cerró lo mismo para la ficha: «quien
+  escribe unidades sin poder leerlas no las edita»). La función pide las dos claves; `verify:leaks` F30 lo mide con roles de una
+  sola clave y se probó con una mutación.
+- **La cuenta de repuestos que viajan (§2.3) no está en C4.** `china_container_groups` «con cuántos repuestos viajan con ellas»
+  depende de `part_projects.china_unit_id` y `part_items.transport_follows` con una unidad, que son de C6; hoy ninguno puede
+  viajar y una columna que valiera 0 siempre sería un dato falso. C6 la agrega con `DROP` + `CREATE` de la función (§10.4,
+  «columnas de salida»), como hizo con `part_projects_vehicle_status`. §12 ya lo ubica ahí: «un repuesto que viaja con la unidad
+  aparece … en `/china/contenedores`».
+- **«Marcar llegó» no tiene notas de «no venía».** El de Repuestos deja una nota en la bitácora del repuesto que no llegó; una
+  unidad no tiene bitácora propia (sólo `china_units.notes`, una sola columna que es de la ficha). Las que no llegaron se
+  desmarcan y quedan donde están, sin tocarlas.
+- **Una acción de auditoría más, en su propia migración previa** (§10.4, 55P04): `china_container_transport_updated`, con
+  `target_table = china_unit_transport`. La bitácora lleva el contenedor y **sólo lo que cambió, con nombres** (naviera y puertos,
+  no ids). Una unidad que ya tenía lo pedido no se escribe ni se audita.
+
 **C5 · Documentos de la unidad.** `china_document_types` y su página,
 `china_unit_documents`, `china.document.write` y `china.catalog.write`, las
 políticas de `storage.objects` con prefijo `china/` (y las de logística

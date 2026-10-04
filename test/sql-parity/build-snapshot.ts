@@ -72,6 +72,10 @@ import {
   parseChinaScreensProbe,
 } from './china-screens-probe'
 import {
+  chinaContainersProbeSql,
+  parseChinaContainersProbe,
+} from './china-containers-probe'
+import {
   parsePartProjectsProbe,
   partProjectsProbeSql,
 } from './part-projects-probe'
@@ -609,6 +613,10 @@ export function buildSnapshot(): SchemaSnapshot {
     chinaUnitsProbe: parseChinaUnitsProbe(psql(chinaUnitsProbeSql())),
     // C3 (docs/flujos-por-origen.md §2.2, §2.4): el cliente de una venta sin lead y los conteos por fase.
     chinaScreensProbe: parseChinaScreensProbe(psql(chinaScreensProbeSql())),
+    // C4 (docs/flujos-por-origen.md §2.3): los contenedores de China, su edición por lote y «Marcar llegó».
+    chinaContainersProbe: parseChinaContainersProbe(
+      psql(chinaContainersProbeSql()),
+    ),
     // B3a (docs/repuestos-y-flujos.md §3.4, §6.7, §7): proyectos, ítems,
     // historial y notas — qué lee y qué escribe cada actor, y qué pasa con el
     // vehículo en la papelera.

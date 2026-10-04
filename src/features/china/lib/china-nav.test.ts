@@ -6,11 +6,11 @@ describe('CHINA_NAV', () => {
     expect(CHINA_NAV.map((g) => g.label)).toEqual(['Trabajo', 'Configuración'])
   })
 
-  it('«Unidades» lo ve todo el que entra a la sección', () => {
+  it('«Unidades» y «Contenedores» los ve todo el que entra a la sección', () => {
     const labels = visibleChinaNav([]).flatMap((g) =>
       g.items.map((i) => i.label),
     )
-    expect(labels).toEqual(['Unidades'])
+    expect(labels).toEqual(['Unidades', 'Contenedores'])
   })
 
   it('«Flujo de fases» lleva a la pestaña China y sólo lo ve quien tiene flows.china.write', () => {
@@ -27,6 +27,16 @@ describe('CHINA_NAV', () => {
 })
 
 describe('isChinaNavActive', () => {
+  it('«Contenedores» se enciende en su ruta, y «Unidades» no', () => {
+    expect(isChinaNavActive('/china/contenedores', '/china/contenedores')).toBe(
+      true,
+    )
+    expect(isChinaNavActive('/china/contenedores', '/china')).toBe(false)
+    expect(isChinaNavActive('/china/contenedores', '/china/unidades/abc')).toBe(
+      false,
+    )
+  })
+
   it('«Unidades» se enciende en la hoja y en la ficha, no en otra sub-ruta', () => {
     expect(isChinaNavActive('/china', '/china')).toBe(true)
     expect(isChinaNavActive('/china', '/china/unidades/abc')).toBe(true)

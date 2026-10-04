@@ -13,6 +13,7 @@ import type { PartFlowConfigProbeSnapshot } from './part-flow-config-probe'
 import type { ChinaFlowConfigProbeSnapshot } from './china-flow-config-probe'
 import type { ChinaUnitsProbeSnapshot } from './china-units-probe'
 import type { ChinaScreensProbeSnapshot } from './china-screens-probe'
+import type { ChinaContainersProbeSnapshot } from './china-containers-probe'
 import type { PartProjectsProbeSnapshot } from './part-projects-probe'
 import type { PartItemStateProbeSnapshot } from './part-item-state-probe'
 import type { PartVehicleArrivalProbeSnapshot } from './part-vehicle-arrival-probe'
@@ -239,6 +240,8 @@ export interface SchemaSnapshot {
   chinaUnitsProbe: ChinaUnitsProbeSnapshot
   /** C3: el cliente de una venta sin lead y los conteos por fase de la pestaña China. */
   chinaScreensProbe: ChinaScreensProbeSnapshot
+  /** C4: los contenedores de China (la hoja, la edición del transporte por lote y «Marcar llegó»), por comportamiento. */
+  chinaContainersProbe: ChinaContainersProbeSnapshot
   /** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */
   partProjectsProbe: PartProjectsProbeSnapshot
   /** B3b: el cambio de fase de un repuesto, por comportamiento. */
@@ -502,6 +505,11 @@ export function chinaUnitsProbe(): ChinaUnitsProbeSnapshot {
 /** La sonda de las pantallas de China (C3). */
 export function chinaScreensProbe(): ChinaScreensProbeSnapshot {
   return loadSnapshot().chinaScreensProbe
+}
+
+/** La sonda de los contenedores de China (C4). */
+export function chinaContainersProbe(): ChinaContainersProbeSnapshot {
+  return loadSnapshot().chinaContainersProbe
 }
 
 /** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */

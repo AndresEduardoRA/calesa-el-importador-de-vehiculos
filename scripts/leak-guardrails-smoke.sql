@@ -6055,4 +6055,211 @@ begin
 end;
 $$;
 
+-- ═══ F30 · C4: los contenedores de China no abren lo que sus claves no abren ═══
+-- 20261004120000 (docs/flujos-por-origen.md §2.3, §12): `china_container_groups` (la hoja) y
+-- `set_china_container_transport` (editar el transporte de un contenedor por lote). Cuatro riesgos:
+--   1. una función nueva que anon pueda ejecutar;
+--   2. la hoja leída sin china.unit.read (tampoco con sólo escribir o sólo mover);
+--   3. EDITAR a ciegas: set_china_container_transport es DEFINER y edita por NÚMERO de contenedor, así que con
+--      sólo china.unit.write (sin ver las unidades) se tocarían unidades que no se pueden ver: pide las dos claves;
+--   4. que la edición pise lo que no es suyo: una unidad entregada con el mismo número (un contenedor que se
+--      reusó) no se toca, y una clave vieja (PT409) no escribe nada.
+do $$
+declare
+  v_owner   constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_diego   constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_bad     text;
+  v_n       integer;
+  v_s_init  uuid;
+  v_s_final uuid;
+  v_u1      uuid;
+  v_u2      uuid;
+  v_u_final uuid;
+  v_old     timestamptz := now() - interval '1 hour';
+  v_tok     timestamptz;
+  v_r_read  uuid;
+  v_r_write uuid;
+  v_r_adv   uuid;
+  v_t       text;
+  v_state   text;
+  v_one     jsonb;
+  v_res     jsonb := '{}'::jsonb;
+  v_mark    bigint;
+  v_cols    text[];
+begin
+  reset role;
+
+  -- 1. EXECUTE: anon no, authenticated sí; y una sola firma de cada una.
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('china_container_groups', 'set_china_container_transport')
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F30|anon no tiene EXECUTE sobre la hoja de contenedores ni sobre editar su transporte';
+  else
+    raise notice 'LEAK|FAIL|F30|anon tiene EXECUTE sobre: %', v_bad;
+  end if;
+
+  select count(*) into v_n
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('china_container_groups', 'set_china_container_transport')
+     and has_function_privilege('authenticated', p.oid, 'EXECUTE');
+  if v_n = 2 then
+    raise notice 'LEAK|PASS|F30|authenticated ejecuta las dos (su clave se mide adentro)';
+  else
+    raise notice 'LEAK|FAIL|F30|authenticated ejecuta % de las 2 funciones', v_n;
+  end if;
+
+  select count(*) into v_n
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('china_container_groups', 'set_china_container_transport');
+  if v_n = 2 then
+    raise notice 'LEAK|PASS|F30|cada una tiene UNA sola firma';
+  else
+    raise notice 'LEAK|FAIL|F30|hay % firmas para 2 funciones', v_n;
+  end if;
+
+  -- La hoja no devuelve nada de la unidad más que fechas y conteos: ni cliente, ni VIN, ni cotización.
+  select p.proargnames into v_cols
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace and p.proname = 'china_container_groups';
+  if not exists (select 1 from unnest(v_cols) c where c ~* 'client|lead|vin|quote|model|phone') then
+    raise notice 'LEAK|PASS|F30|china_container_groups no devuelve cliente, VIN, cotización ni modelo';
+  else
+    raise notice 'LEAK|FAIL|F30|china_container_groups devuelve columnas de la unidad: %', v_cols;
+  end if;
+
+  -- Fixture como postgres: dos fases (una final) y tres unidades con el MISMO número de contenedor, dos en curso
+  -- y una entregada; tres roles aditivos con exactamente una clave.
+  update public.china_unit_states set is_initial = false;
+  insert into public.china_unit_states (name, sort_order, is_initial) values ('LEAK-PROBE F30 inicial', 9991, true) returning id into v_s_init;
+  insert into public.china_unit_states (name, sort_order, is_final) values ('LEAK-PROBE F30 entregada', 9992, true) returning id into v_s_final;
+  insert into public.china_units (model_label, client_name, current_state_id)
+  values ('LEAK-PROBE F30 u1', 'LEAK-PROBE F30 cliente', v_s_init) returning id into v_u1;
+  insert into public.china_units (model_label, client_name, current_state_id)
+  values ('LEAK-PROBE F30 u2', 'LEAK-PROBE F30 cliente', v_s_init) returning id into v_u2;
+  insert into public.china_units (model_label, client_name, current_state_id)
+  values ('LEAK-PROBE F30 u3', 'LEAK-PROBE F30 cliente', v_s_final) returning id into v_u_final;
+  insert into public.china_unit_transport (unit_id, container_number, booking_reference, updated_at) values
+    (v_u1, 'LEAKF30-100', 'BK-VIEJO', v_old),
+    (v_u2, ' leakf30-100', 'BK-VIEJO', v_old),
+    (v_u_final, 'LEAKF30-100', 'BK-ENTREGADA', v_old);
+
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f30_read', 'LEAK-PROBE F30 sólo leer', false, 1001) returning id into v_r_read;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_read, 'china.unit.read');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f30_write', 'LEAK-PROBE F30 sólo escribir', false, 1002) returning id into v_r_write;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_write, 'china.unit.write');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f30_adv', 'LEAK-PROBE F30 sólo mover', false, 1003) returning id into v_r_adv;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_adv, 'china.unit.advance');
+
+  -- La clave de la edición, tal como la lee la pantalla (el dueño ve todo).
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  select g.last_updated_at into v_tok
+    from public.china_container_groups(array[v_s_init], '%LEAKF30%', 25, 0) g limit 1;
+  reset role;
+
+  -- 2 y 3. Una clave (o dos) a la vez sobre Diego, sin las de China por rol de base (es asesor).
+  foreach v_t in array array['read', 'write', 'advance', 'read+write'] loop
+    if v_t in ('read', 'read+write') then
+      insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_r_read, false);
+    end if;
+    if v_t in ('write', 'read+write') then
+      insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_r_write, false);
+    end if;
+    if v_t = 'advance' then
+      insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_r_adv, false);
+    end if;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+    execute 'set local role authenticated';
+    v_one := '{}'::jsonb;
+
+    v_state := 'ok';
+    begin
+      select count(*) into v_n from public.china_container_groups(array[v_s_init], '%LEAKF30%', 25, 0);
+      v_one := v_one || jsonb_build_object('groupsRows', v_n);
+    exception when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('groups', v_state);
+
+    -- Editar con la clave BUENA y sin escribir nada (booking idéntico al que ya hay en u1 y u2 no: se prueba el
+    -- permiso con un valor que SÍ cambia y se deshace con RB000 para que el siguiente rol parta de lo mismo).
+    v_state := 'ok';
+    begin
+      perform public.set_china_container_transport('LEAKF30-100', '{"booking_reference":"BK-PROBE-ROL"}'::jsonb, v_tok);
+      raise exception 'sonda rollback' using errcode = 'RB000';
+    exception
+      when sqlstate 'RB000' then null;
+      when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('set', v_state);
+
+    reset role;
+    delete from public.user_roles where user_id = v_diego and role_id in (v_r_read, v_r_write, v_r_adv);
+    v_res := v_res || jsonb_build_object(v_t, v_one);
+  end loop;
+
+  -- 2a. La hoja: sólo con china.unit.read.
+  if (v_res -> 'read' ->> 'groups') = 'ok' and (v_res -> 'read+write' ->> 'groups') = 'ok'
+     and (v_res -> 'write' ->> 'groups') = '42501' and (v_res -> 'advance' ->> 'groups') = '42501'
+     and (v_res -> 'read' ->> 'groupsRows')::integer = 1 then
+    raise notice 'LEAK|PASS|F30|china_container_groups: sólo con china.unit.read; quien sólo escribe o sólo mueve recibe 42501';
+  else
+    raise notice 'LEAK|FAIL|F30|china_container_groups por clave: %', v_res;
+  end if;
+
+  -- 3. Editar: hacen falta LAS DOS claves. Con sólo escribir (sin ver las unidades) no se edita a ciegas.
+  if (v_res -> 'read+write' ->> 'set') = 'ok'
+     and (v_res -> 'write' ->> 'set') = '42501'
+     and (v_res -> 'read' ->> 'set') = '42501'
+     and (v_res -> 'advance' ->> 'set') = '42501' then
+    raise notice 'LEAK|PASS|F30|set_china_container_transport: pide china.unit.write Y china.unit.read; con una sola (o sólo mover) recibe 42501';
+  else
+    raise notice 'LEAK|FAIL|F30|set_china_container_transport por clave: %', v_res;
+  end if;
+
+  -- 4a. Una clave vieja da PT409 y no escribe nada (el dueño, con la clave de hace un minuto).
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  v_state := 'ok';
+  begin
+    perform public.set_china_container_transport('LEAKF30-100', '{"booking_reference":"BK-NO-DEBE-ESCRIBIRSE"}'::jsonb, v_tok - interval '1 minute');
+  exception when others then v_state := sqlstate;
+  end;
+  reset role;
+  select count(*) into v_n from public.china_unit_transport where booking_reference = 'BK-NO-DEBE-ESCRIBIRSE';
+  if v_state = 'PT409' and v_n = 0 then
+    raise notice 'LEAK|PASS|F30|una clave vieja da PT409 y no escribe nada';
+  else
+    raise notice 'LEAK|FAIL|F30|clave vieja: sqlstate=% filas escritas=%', v_state, v_n;
+  end if;
+
+  -- 4b. La edición buena escribe las dos unidades en curso, audita una fila por unidad y NO toca la entregada
+  --     que tiene el mismo número (un contenedor que se reusó).
+  v_mark := coalesce((select max(id) from public.audit_logs), 0);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  v_state := 'ok';
+  begin
+    select public.set_china_container_transport('  LEAKF30-100 ', '{"booking_reference":"BK-NUEVO-F30"}'::jsonb, v_tok) into v_n;
+  exception when others then v_state := sqlstate; v_n := -1;
+  end;
+  reset role;
+  if v_state = 'ok' and v_n = 2
+     and (select count(*) from public.china_unit_transport where booking_reference = 'BK-NUEVO-F30') = 2
+     and (select booking_reference from public.china_unit_transport where unit_id = v_u_final) = 'BK-ENTREGADA'
+     and (select count(*) from public.audit_logs where id > v_mark and action::text = 'china_container_transport_updated') = 2 then
+    raise notice 'LEAK|PASS|F30|editar un contenedor escribe las unidades en curso, audita una fila por unidad y no toca una entregada con el mismo número';
+  else
+    raise notice 'LEAK|FAIL|F30|edición: sqlstate=% escritas=%', v_state, v_n;
+  end if;
+end;
+$$;
+
 reset role;

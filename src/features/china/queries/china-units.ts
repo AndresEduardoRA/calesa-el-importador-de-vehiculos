@@ -177,7 +177,10 @@ async function readHasAnyUnit(
  * las ventas de la página** (`.in('quote_id', ids)`), y lo que cubre cada venta de
  * `china_quote_units` (sin fila, 1).
  */
-async function readOrdinals(supabase: Supabase, rows: UnitRow[]) {
+export async function readOrdinals(
+  supabase: Supabase,
+  rows: readonly { quote_id: string | null }[],
+) {
   const quoteIds = [
     ...new Set(rows.map((r) => r.quote_id).filter((q): q is string => !!q)),
   ]

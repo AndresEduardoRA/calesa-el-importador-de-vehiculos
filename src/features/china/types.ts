@@ -141,3 +141,65 @@ export interface QuoteChinaAccess {
   /** `china.unit.write`: anota cuántas cubre la venta y crea las unidades. */
   canWrite: boolean
 }
+
+/** Una unidad dentro de la tarjeta de un contenedor (`/china/contenedores`, C4). */
+export interface ContainerUnitRow {
+  id: string
+  modelLabel: string
+  vin: string | null
+  clientName: string
+  stateId: string
+  /** «Unidad 2 de 3»; `null` si la unidad ya no tiene cotización. */
+  ordinal: UnitOrdinal | null
+  transport: UnitTransport
+}
+
+/**
+ * Un contenedor de la hoja (`china_container_groups`): una fila por número, con las unidades que
+ * la pantalla muestra y lo que hace falta para editarlo entero.
+ */
+export interface ContainerGroup {
+  /** La primera escritura del número; todas las demás son el mismo contenedor. */
+  container: string
+  firstDeparted: string | null
+  lastDeparted: string | null
+  firstEta: string | null
+  lastEta: string | null
+  /**
+   * Las unidades **en curso** del contenedor (fase no final): las que una edición del transporte
+   * escribe. Sale de la base y no mira el filtro de fase: una hoja que muestra una sola fase igual
+   * escribe todas.
+   */
+  editableCount: number
+  /**
+   * El mayor `updated_at` del transporte de esas unidades, tal como se leyó: es el
+   * `p_expected_updated_at` de la edición (si cambió, `PT409`). `null` si no hay unidades en curso.
+   */
+  lastUpdatedAt: string | null
+  /** Sólo las unidades de las fases que la hoja mira. */
+  units: ContainerUnitRow[]
+  /**
+   * El transporte de las unidades en curso (todas, se vean o no): lo que el modal de edición
+   * muestra como valor común o «varía».
+   */
+  editableTransports: UnitTransport[]
+}
+
+/** Lo que devuelve la query de la hoja de contenedores. */
+export interface ContainersData {
+  groups: ContainerGroup[]
+  total: number
+  page: number
+  pageSize: number
+  states: ChinaState[]
+  /** La lectura de unidades topó con el máximo de filas de la API: se dice, no se disimula. */
+  unitsTruncated: boolean
+}
+
+/** El resultado de «Marcar llegó»: una fila por unidad, como el lote de `/china`. */
+export type ConfirmContainerArrivalResult =
+  { outcomes: ChinaMoveOutcome[] } | { error: string }
+
+/** El resultado de editar el transporte de un contenedor: cuántas unidades se escribieron. */
+export type SaveContainerTransportResult =
+  { ok: true; written: number } | { error: string; conflict?: boolean }

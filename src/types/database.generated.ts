@@ -9895,6 +9895,26 @@ export type Database = {
           name: string
         }[]
       }
+      china_container_groups: {
+        Args: {
+          p_limit: number
+          p_offset: number
+          p_pattern: string
+          p_state_ids: string[]
+        }
+        Returns: {
+          container: string
+          editable_count: number
+          first_departed: string
+          first_eta: string
+          last_departed: string
+          last_eta: string
+          last_updated_at: string
+          numbers: string[]
+          total_count: number
+          unit_count: number
+        }[]
+      }
       china_flow_counts: {
         Args: never
         Returns: {
@@ -10841,6 +10861,14 @@ export type Database = {
         }[]
       }
       seed_default_pipeline: { Args: { p_owner_id: string }; Returns: string }
+      set_china_container_transport: {
+        Args: {
+          p_container: string
+          p_expected_updated_at: string
+          p_patch: Json
+        }
+        Returns: number
+      }
       set_china_quote_units: {
         Args: { p_quote_id: string; p_units_count: number }
         Returns: undefined
@@ -11218,6 +11246,7 @@ export type Database = {
         | 'china_unit_deleted'
         | 'china_quote_units_set'
         | 'china_unit_state_changed'
+        | 'china_container_transport_updated'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -11495,6 +11524,7 @@ export const Constants = {
         'china_unit_deleted',
         'china_quote_units_set',
         'china_unit_state_changed',
+        'china_container_transport_updated',
       ],
       notification_type: [
         'auction_ended',

@@ -1,4 +1,4 @@
-import { ListChecks, Workflow, type LucideIcon } from 'lucide-react'
+import { Container, ListChecks, Workflow, type LucideIcon } from 'lucide-react'
 import type { PermissionKey } from '@/types/database'
 
 export interface ChinaNavItem {
@@ -18,8 +18,8 @@ export interface ChinaNavGroup {
 
 /**
  * La navegación de `(china)`: «Trabajo» y «Configuración», como `PARTS_NAV` (docs/flujos-por-origen.md
- * §2.7). Hoy «Unidades» (la hoja); «Contenedores» llega con C4 y «Tipos de documento» con C5, cada uno
- * con su ruta y su clave. «Flujo de fases» lleva a la pestaña China de `/configuracion/flujos` y sólo
+ * §2.7). Hoy «Unidades» (la hoja) y «Contenedores» (C4); «Tipos de documento» llega con C5, con su
+ * ruta y su clave. «Flujo de fases» lleva a la pestaña China de `/configuracion/flujos` y sólo
  * lo ve quien tiene `flows.china.write`: es el enlace por el que llega alguien cuyo rol aditivo no ve
  * el hub de Configuración. No es una ruta de esta sección, así que **no se enciende nunca**
  * (`isChinaNavActive` compara la ruta propia).
@@ -30,7 +30,10 @@ export interface ChinaNavGroup {
 export const CHINA_NAV: ChinaNavGroup[] = [
   {
     label: 'Trabajo',
-    items: [{ href: '/china', label: 'Unidades', icon: ListChecks }],
+    items: [
+      { href: '/china', label: 'Unidades', icon: ListChecks },
+      { href: '/china/contenedores', label: 'Contenedores', icon: Container },
+    ],
   },
   {
     label: 'Configuración',

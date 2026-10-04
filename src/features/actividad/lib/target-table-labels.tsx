@@ -34,6 +34,7 @@ const TARGET_TABLE_LABEL: Record<string, string> = {
   china_unit_state_requirements: 'Requisito de fase de China',
   china_units: 'Unidad China',
   china_quote_units: 'Unidades de una venta China',
+  china_unit_transport: 'Transporte de una unidad China',
   document_types: 'Tipo de documento',
   part_conditions: 'Condición de repuesto',
   part_transport_modes: 'Vía de transporte de repuestos',
@@ -95,6 +96,7 @@ export function TargetTableIcon({
     case 'part_items':
     case 'china_units':
     case 'china_quote_units':
+    case 'china_unit_transport':
       return <Car size={size} className={className} />
     case 'vehicle_state_requirements':
     case 'part_state_requirements':

@@ -43,6 +43,15 @@ const FIELD_LABEL: Record<string, string> = {
   carriers: 'Navieras ofrecidas',
   // Una venta China de varias unidades (`china_quote_units_set`, `china_unit_created`).
   units_count: 'Unidades de la venta',
+  // El transporte de un contenedor China (`china_container_transport_updated`): una fila por unidad,
+  // con el contenedor y sólo lo que cambió, ya con nombres.
+  container_number: 'Contenedor',
+  carrier: 'Naviera',
+  origin_port: 'Puerto de origen',
+  destination_port: 'Puerto de destino',
+  booking_reference: 'Referencia (booking / BL)',
+  departed_at: 'Fecha de salida',
+  eta: 'Llegada estimada',
   ordinal: 'Unidad número',
   is_public_listing: 'Vitrina pública',
   counts_as_parts_arrival: 'Cuenta como llegada para repuestos',

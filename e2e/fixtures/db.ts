@@ -4274,3 +4274,187 @@ export function chinaUnitCountInStates(stateIds: readonly string[]): number {
     ),
   )
 }
+
+// ── C4: los contenedores de China ────────────────────────────────────────────
+
+const C4_PREFIX = 'E2E C4'
+
+export interface ChinaContainersFixture {
+  ownerId: string
+  states: { init: string; boat: string; end: string }
+  names: { init: string; boat: string; end: string }
+  /** Una naviera compartida propia, para elegirla en el modal. */
+  carrier: { id: string; name: string }
+  /** Los contenedores del spec: dos números distintos, uno escrito de dos formas. */
+  containers: { main: string; other: string }
+  /** Las unidades por rol en la prueba. */
+  units: {
+    /** En curso, con VIN. */
+    a: string
+    /** En curso, SIN VIN: «Embarcado» la rechaza. El número está escrito en minúsculas y con espacio. */
+    b: string
+    /** ENTREGADA, con el mismo número que a y b (un contenedor que se reusó). */
+    c: string
+    /** En otro contenedor. */
+    d: string
+  }
+  labels: { a: string; b: string; c: string; d: string }
+}
+
+/** Todo lo que un spec de C4 crea, por el prefijo `E2E C4`. */
+export function cleanupChinaContainers(): void {
+  psql(`
+    delete from audit_logs
+     where action::text in ('china_container_transport_updated', 'china_unit_state_changed')
+       and target_id in (select id from china_units where client_name like '${C4_PREFIX}%');
+    delete from china_units where client_name like '${C4_PREFIX}%';
+    delete from china_unit_states where name like '${C4_PREFIX}%';
+    delete from contact_companies where name like '${C4_PREFIX}%';
+  `)
+}
+
+/**
+ * Tres fases propias («Embarcado» pide el VIN), una naviera, y cuatro unidades: a, b y c comparten el
+ * número de contenedor (c, entregada) y d tiene otro. Las filas de transporte nacen con un
+ * `updated_at` de hace una hora para que una edición lo suba de verdad.
+ */
+export function createChinaContainersFixture(): ChinaContainersFixture {
+  cleanupChinaContainers()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const names = {
+    init: `${C4_PREFIX} Pagado ${ts}`,
+    boat: `${C4_PREFIX} Embarcado ${ts}`,
+    end: `${C4_PREFIX} Entregado ${ts}`,
+  }
+  const init = psql(`
+    insert into china_unit_states (name, sort_order, is_initial, created_by)
+    values ('${names.init}', 9960, true, '${ownerId}') returning id`)
+  const boat = psql(`
+    insert into china_unit_states (name, sort_order, created_by)
+    values ('${names.boat}', 9961, '${ownerId}') returning id`)
+  const end = psql(`
+    insert into china_unit_states (name, sort_order, is_final, created_by)
+    values ('${names.end}', 9962, true, '${ownerId}') returning id`)
+  psql(`
+    insert into china_unit_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${init}', '${boat}', '${ownerId}'), ('${boat}', '${end}', '${ownerId}'), ('${init}', '${end}', '${ownerId}')`)
+  psql(`
+    insert into china_unit_state_requirements (state_id, kind, field_key, is_blocking, created_by)
+    values ('${boat}', 'field', 'unit.vin', true, '${ownerId}')`)
+
+  const carrierName = `${C4_PREFIX} Naviera ${ts}`
+  const carrierId = psql(`
+    insert into contact_companies (name, relation, city, address, phone, email, notes, visibility, owner_id)
+    values ('${carrierName}', 'company', 'Santa Cruz', 'Calle E2E', '555-0004', 'c4@e2e.invalid', 'nota', 'shared', '${ownerId}')
+    returning id`)
+
+  const containers = { main: `E2EC4-${ts}-A`, other: `E2EC4-${ts}-B` }
+  const labels = {
+    a: `${C4_PREFIX} Unidad A ${ts}`,
+    b: `${C4_PREFIX} Unidad B ${ts}`,
+    c: `${C4_PREFIX} Unidad C ${ts}`,
+    d: `${C4_PREFIX} Unidad D ${ts}`,
+  }
+  const unit = (label: string, vin: string | null, state: string) =>
+    psql(`
+      insert into china_units (model_label, vin, client_name, current_state_id, created_by)
+      values ('${label}', ${vin ? `'${vin}'` : 'null'}, '${C4_PREFIX} cliente ${ts}', '${state}', '${ownerId}')
+      returning id`)
+  const units = {
+    a: unit(labels.a, `E2EC4A${ts}`, init),
+    b: unit(labels.b, null, init),
+    c: unit(labels.c, `E2EC4C${ts}`, end),
+    d: unit(labels.d, `E2EC4D${ts}`, init),
+  }
+  psql(`
+    insert into china_unit_state_history (unit_id, from_state_id, to_state_id, changed_by)
+    select id, null, current_state_id, '${ownerId}' from china_units where client_name like '${C4_PREFIX}%';
+    insert into china_unit_transport (unit_id, container_number, booking_reference, eta, updated_at) values
+      ('${units.a}', '${containers.main}', 'BK-INICIAL', date '2031-06-10', now() - interval '1 hour'),
+      ('${units.b}', ' ${containers.main.toLowerCase()} ', 'BK-INICIAL', date '2031-06-12', now() - interval '1 hour'),
+      ('${units.c}', '${containers.main}', 'BK-ENTREGADA', date '2031-01-01', now() - interval '1 hour'),
+      ('${units.d}', '${containers.other}', 'BK-OTRO', date '2031-07-01', now() - interval '1 hour')`)
+
+  return {
+    ownerId,
+    states: { init, boat, end },
+    names,
+    carrier: { id: carrierId, name: carrierName },
+    containers,
+    units,
+    labels,
+  }
+}
+
+export interface ChinaUnitTransportFacts {
+  carrier: string | null
+  booking: string | null
+  eta: string | null
+}
+
+/** Lo que dice la base del transporte de una unidad. */
+export function chinaUnitTransportFacts(
+  unitId: string,
+): ChinaUnitTransportFacts {
+  const row = psql(`
+    select coalesce(c.name, '') || '|' || coalesce(t.booking_reference, '') || '|' || coalesce(t.eta::text, '')
+      from china_unit_transport t
+      left join contact_companies c on c.id = t.carrier_company_id
+     where t.unit_id = '${unitId}'`)
+  const [carrier, booking, eta] = row.split('|') as [string, string, string]
+  return {
+    carrier: carrier || null,
+    booking: booking || null,
+    eta: eta || null,
+  }
+}
+
+/** Cuántas filas de auditoría de «transporte de un contenedor» hay sobre esas unidades. */
+export function chinaContainerAuditCount(unitIds: readonly string[]): number {
+  const list = unitIds.map((id) => `'${id}'`).join(', ')
+  return Number(
+    psql(`
+      select count(*) from audit_logs
+       where action::text = 'china_container_transport_updated' and target_id in (${list})`),
+  )
+}
+
+/** «Otra persona» toca el transporte de una unidad, por detrás de la app (sube su `updated_at`). */
+export function touchChinaUnitTransportBehindTheApp(unitId: string): void {
+  psql(`
+    update china_unit_transport set booking_reference = 'BK-OTRA-PERSONA'
+     where unit_id = '${unitId}'`)
+}
+
+/** La clave de la edición de un contenedor, tal como la lee la hoja (`last_updated_at`), en texto. */
+export function chinaContainerToken(
+  stateIds: readonly string[],
+  container: string,
+): string {
+  const list = stateIds.map((id) => `'${id}'`).join(', ')
+  return psql(`
+    select set_config('request.jwt.claims',
+      json_build_object('sub', (select id from profiles where email = 'owner@importadora.bo'), 'role', 'authenticated')::text, false);
+    set role authenticated;
+    select g.last_updated_at::text from public.china_container_groups(array[${list}]::uuid[], '%${container}%', 25, 0) g limit 1;
+    reset role;`)
+    .split('\n')
+    .find((l) => /^\d{4}-/.test(l)) as string
+}
+
+/** La fase y las notas del historial de una unidad. */
+export function chinaUnitStateAndNotes(unitId: string): {
+  stateName: string
+  notes: string[]
+} {
+  const stateName = psql(`
+    select s.name from china_units u join china_unit_states s on s.id = u.current_state_id
+     where u.id = '${unitId}'`)
+  const notes = psql(`
+    select coalesce(note, '') from china_unit_state_history
+     where unit_id = '${unitId}' and note is not null order by changed_at`)
+  return { stateName, notes: notes ? notes.split('\n') : [] }
+}

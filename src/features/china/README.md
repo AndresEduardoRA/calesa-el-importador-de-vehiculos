@@ -8,11 +8,12 @@ final** —de la fábrica al cliente—, agrupable por contenedor. Es la entidad
 (`catalog_vehicles` es un catálogo de **modelos**, no de unidades, y `convert_quote_to_sale` no crea
 nada para un modelo). Una cotización puede cubrir **varias** unidades.
 
-**Estado: C3, las pantallas.** La sección `(china)` con la hoja `/china` y la ficha
-`/china/unidades/[id]`, el bloque «Unidades China» en el detalle de la cotización (con el panel «Esta
-venta cubre [N] unidades» y «Crear unidades China») y el ítem de nav ya están. Los contenedores llegan
-con C4; los documentos, con C5; la conexión con Repuestos, con C6; la demora, con D1. **El wizard de
-cotización no cambia.**
+**Estado: C4, los contenedores.** La sección `(china)` con la hoja `/china`, la ficha
+`/china/unidades/[id]` y la hoja de contenedores `/china/contenedores` (editar el transporte de un
+contenedor entero y «Marcar llegó»), el bloque «Unidades China» en el detalle de la cotización (con el
+panel «Esta venta cubre [N] unidades» y «Crear unidades China») y el ítem de nav ya están. Los documentos
+llegan con C5; la conexión con Repuestos, con C6; la demora, con D1. **El wizard de cotización no
+cambia.**
 
 Las fases, sus transiciones, lo que pide cada una y la clave de configurarlas son de C1 y se arman en
 `/configuracion/flujos?flujo=china` (README de `configuracion`).
@@ -106,12 +107,58 @@ Todas pasan por el layout `(china)` (`src/app/(china)/layout.tsx`): `requireProf
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/china`               | La hoja: modelo (con «Unidad 2 de 3»), cliente, VIN, fase, contenedor, naviera, salida y llegada estimada. Filtros en la URL (nuqs + `FilterShell`: fase, cliente, modelo, VIN, contenedor y el buscador). **Mover por lote** con `china.unit.advance`: unidad por unidad, y el resultado dice por qué no se movió cada una (el motivo es el de la base). |
 | `/china/unidades/[id]` | La ficha: cabecera (modelo con enlace a `/vehiculos/china/[id]`, cliente, VIN, cotización), **fase y «Avanzar»** con lo que pide la próxima, el **transporte desplegado** (editable con `china.unit.write`), los datos propios y el historial. `?returnTo=` (lo pone la hoja con sus filtros) lo respeta «Volver». Borrar sólo mientras no se movió.      |
+| `/china/contenedores`  | Las unidades agrupadas por contenedor, con su salida y su llegada estimada. **Editar el transporte** del contenedor entero (`china.unit.write` y `china.unit.read`) y **«Marcar llegó»** (`china.unit.advance`). Filtros en la URL: número, fase y «Incluir terminados». Detalle abajo.                                                                   |
 
 **«Avanzar» anticipa lo que pide la próxima fase** (`lib/unit-requirements.ts`, espejo de
 `_china_unit_field_is_set`): al elegir una fase lista sus requisitos con lo cargado (✓) y lo que falta (✗), y no deja
 mover mientras falte algo que bloquea. Se levanta cargando el dato en las tarjetas de abajo (VIN en «Datos»,
 contenedor/naviera/puertos/fechas en «Transporte»): al guardar, la página se vuelve a leer. **La autoridad es la base**:
 `change_china_unit_state` evalúa lo mismo, y si rechaza su motivo se muestra tal cual.
+
+### Los contenedores (C4, `/china/contenedores`)
+
+«Agrupable por contenedor» es una **vista**, no una entidad (§2.3): las unidades con el mismo
+`china_unit_transport.container_number` —sin distinguir mayúsculas ni espacios de los costados— forman un
+grupo. No hay tabla `china_containers`; lo que se guarda es el transporte de cada unidad. Es la gemela de
+`/repuestos/contenedores` (B8) con una función de lectura, una de escritura por lote y el mismo «Marcar llegó».
+Migraciones `20261004110000` (el valor de `log_action`, solo en su archivo por el 55P04) y `20261004120000`.
+
+| Qué                         | Cómo                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **La hoja**                 | `china_container_groups(p_state_ids, p_pattern, p_limit, p_offset)`, `SECURITY INVOKER` (manda la RLS; el gate `china.unit.read` está además en el cuerpo): una fila por contenedor, **paginada por contenedor** (20), con las unidades de las fases que se miran, su salida y su llegada estimada (primera y última). Orden: llegada más próxima primero.   |
+| **Qué contenedores se ven** | Los que tienen alguna unidad en una fase **no final**; `?terminados=1` devuelve los que ya terminaron y `?fase=` mira una fase puntual (se respeta aunque sea final). Filtros en la URL (`FilterShell`, nuqs): el buscador del número (`?q=`), la fase y «Incluir terminados». No hay una marca «el contenedor llegó»: «llegó» es haber movido sus unidades. |
+| **Editar el transporte**    | `set_china_container_transport(p_container, p_patch, p_expected_updated_at)` (abajo). Con `china.unit.write` **y** `china.unit.read`.                                                                                                                                                                                                                        |
+| **«Marcar llegó»**          | `confirmChinaContainerArrival` → `change_china_units_state` (la RPC del lote de `/china`): cada unidad en su sub-bloque con la fase en que se la vio (`PT409` sólo en ésa); la nota «Llegó en contenedor X, dd/mm/aaaa» se propone y se edita; las que no llegaron se desmarcan y **quedan donde están**. Con `china.unit.advance`.                          |
+| **El resultado**            | `MoveResultPanel` (el de la hoja): unidad por unidad, qué se movió y por qué no las demás **con el motivo de la base** («Faltan datos obligatorios para "Embarcado": VIN», «Transición no permitida…»), y el conflicto `PT409` aparte con «Recargar la hoja».                                                                                                |
+
+**Editar el transporte de un contenedor** cambia naviera, puertos, referencia (booking / BL) y fechas de **todas las unidades en
+curso** del contenedor, en una transacción:
+
+- **«En curso» = fase no final.** Un número de contenedor se reusa en cada viaje, y reescribir las fechas de una unidad ya
+  entregada cambiaría en silencio la historia de un viaje anterior. La hoja esconde lo terminado por defecto, así que lo que se
+  ve y lo que se escribe coinciden; con un filtro de fase puntual se ve menos de lo que se escribe, y la tarjeta lo dice («cambia
+  las 3 unidades en curso, también las 2 que el filtro de fase no muestra»; `editable_count` aparte de `unit_count`).
+- **El cambio lleva sólo lo que se tocó** (`lib/container-transport.ts`): una clave con `null` limpia el campo en todas, una
+  ausente no lo toca, y donde las unidades difieren el modal dice «Varía». **No se cambia por contenedor ni el número ni las notas**
+  (renombrarlo fusionaría o partiría el grupo): una clave de más da `22023` diciendo cuáles se aceptan.
+- **`PT409` sobre el mayor `updated_at` del grupo** (`last_updated_at` de la hoja, que la action manda **tal cual**, sin pasarla
+  por `Date`: se perderían los microsegundos y una edición sin conflicto daría conflicto). Se compara **después** de tomar los
+  candados de fila (`FOR UPDATE`, en orden de unidad): dos ediciones simultáneas se serializan y la segunda ve lo que dejó la
+  primera. Si alguien tocó el transporte de cualquiera de las unidades, o una entró al contenedor, la función no escribe **ninguna**
+  y la pantalla avisa, cierra el modal y vuelve a leer.
+- **Una fila de auditoría por unidad que cambió** (`china_container_transport_updated`, `target_table = china_unit_transport`,
+  `target_id` = la unidad), con el contenedor y **sólo lo que cambió, con nombres** (la bitácora es una foto: un puerto que se
+  borre después no la deja ilegible). Una unidad que ya tenía lo pedido no se escribe ni se audita; devuelve cuántas escribió.
+- **Fechas al revés** en alguna unidad (la llegada antes de la salida) rechaza todo (`23514`) y nombra la unidad; una unidad que
+  ya las tenía al revés no frena un cambio que no las toca. **La oferta de transporte no se exige** (§5.2): sí se rechaza una
+  naviera o un puerto que ya no existen (`23503`).
+- **Escribir exige leer.** La función es `DEFINER` y edita por número de contenedor; con sólo `china.unit.write` (sin ver las
+  unidades) se tocarían, a ciegas, unidades que esa persona no puede ver. Es el mismo criterio de C2 («quien escribe unidades sin
+  poder leerlas no las edita»).
+
+**Lo que no está (a propósito):** la cuenta de repuestos que viajan con las unidades de un contenedor (§2.3). Un repuesto viaja con
+una unidad por `part_projects.china_unit_id` y `part_items.transport_follows`, que son de C6; hoy ninguno puede hacerlo y una
+columna que valiera 0 siempre sería un dato falso. C6 la agrega con `DROP` + `CREATE` de `china_container_groups` (§10.4).
 
 ### El bloque «Unidades China» de la cotización
 
@@ -146,24 +193,30 @@ china/
 ├── types.ts                         # ChinaState/Transition/Requirement, ChinaUnitRow, UnitTransport, QuoteChinaAccess…
 ├── actions/
 │   ├── unit-actions.ts              # mover (lote y una), editar datos, transporte, borrar
+│   ├── container-actions.ts         # «Marcar llegó» de un contenedor · editar su transporte por lote (C4)
 │   └── quote-units-actions.ts       # setChinaQuoteUnits · createChinaUnits
 ├── queries/
 │   ├── china-flow.ts                # fases, transiciones y requisitos (cache por request)
 │   ├── china-units.ts               # la hoja: una página de unidades + hermanas (ordinal) + nombres
+│   ├── china-containers.ts          # la hoja de contenedores: china_container_groups + las unidades de esos números (C4)
 │   ├── china-unit-detail.ts         # la ficha
 │   ├── china-permissions.ts · china-quote-access.ts
 │   └── quote-china-units.client.ts  # el bloque de la cotización (browser)
 ├── lib/                             # puro: china-filters · china-nav · unit-ordinal · unit-requirements · batch-move ·
-│                                    #       quote-units · unit-model · (+ los tests de paridad con el SQL)
+│                                    #       quote-units · unit-model · containers · container-transport (C4) ·
+│                                    #       (+ los tests de paridad con el SQL)
 ├── hooks/use-quote-china-units.ts
 └── components/
     ├── nav/ · hoja/ · ficha/        # sidebar y cajón · la hoja con su selección · las tarjetas de la ficha
+    ├── contenedores/                # la hoja de contenedores: tarjeta con «Marcar llegó» y el modal de edición (C4)
     └── cotizacion/quote-china-units.tsx
 ```
 
 La sonda de comportamiento de C2 es `test/sql-parity/china-units-probe.ts`; la de C3, `china-screens-probe.ts` (el
-cliente de una venta sin lead, los conteos por fase y los nombres de naviera). La prueba con **dos sesiones** es
-`e2e/china-unidades.spec.ts`; las pantallas, `e2e/china-pantallas.spec.ts`.
+cliente de una venta sin lead, los conteos por fase y los nombres de naviera); la de C4, `china-containers-probe.ts` (la
+hoja, la edición por lote con su `PT409` y «Marcar llegó»). La prueba con **dos sesiones** de C2 es
+`e2e/china-unidades.spec.ts`; la de C4 (la segunda edición espera el candado de la primera y recibe `PT409`), y las pantallas
+de contenedores, `e2e/china-contenedores.spec.ts`; las pantallas de C3, `e2e/china-pantallas.spec.ts`.
 
 ## Dependencias
 
@@ -179,10 +232,9 @@ cliente de una venta sin lead, los conteos por fase y los nombres de naviera). L
 
 ## Puntos de extensión
 
-- **C4** — `china_container_groups`, `set_china_container_transport` y `/china/contenedores` con «Marcar llegó» (usa
-  `change_china_units_state`; el lote de la hoja ya lo usa). Agrega su ítem a `CHINA_NAV`.
 - **C5** — `china_document_types` y su página, `china_unit_documents` y el requisito de documento; `delete_china_unit`
   suma «sin documentos»; la tarjeta de documentos de la ficha.
-- **C6** — reemplazar `_china_unit_parts_wait_facts`; `delete_china_unit` y `delete_china_unit_state` suman «con proyecto» y
+- **C6** — la cuenta de repuestos que viajan con las unidades de un contenedor (`DROP` + `CREATE` de `china_container_groups` con
+  una columna más; la tarjeta de contenedor la muestra); reemplazar `_china_unit_parts_wait_facts`; `delete_china_unit` y `delete_china_unit_state` suman «con proyecto» y
   «esperada por una fase de Repuestos»; la tarjeta «Repuestos» de la ficha.
 - **D1** — `stale_after_days` y `notify_stalled_china_units()`.

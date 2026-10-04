@@ -359,6 +359,12 @@ export const MANIFEST_FUNCTIONS = [
   'china_flow_counts',
   'china_contact_names',
 
+  // china/lib/china-containers.sql-parity.test.ts: C4 de docs/flujos-por-origen.md (§2.3). La
+  // hoja de contenedores (gemela de part_container_groups) y la edición del transporte de un
+  // contenedor por lote, con su PT409. «Marcar llegó» usa change_china_units_state, que ya estaba.
+  'china_container_groups',
+  'set_china_container_transport',
+
   // logistica/lib/flow-waits-evaluation.sql-parity.test.ts: E2 de
   // docs/flujos-por-origen.md (§3.2–§3.6). Las esperas se evalúan: la regla común de
   // «llegó» (una por tipo de entidad), la cuenta de repuestos de un vehículo (con y sin

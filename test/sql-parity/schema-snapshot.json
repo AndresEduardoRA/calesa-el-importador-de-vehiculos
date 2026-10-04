@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:83975b74c4c8416df79f13a2d072e13cf624acdf87ea3a865f3c3ce7803fe756",
+  "migrationsDigest": "sha256:64d8f2908a1970d10d4b4dc9349f66721707dcd036b4c486c2b392efafcbc654",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -124,7 +124,9 @@
     "20261003210000_china_flow_config.sql",
     "20261003220000_china_units_log_actions.sql",
     "20261003230000_china_units.sql",
-    "20261004100000_china_screens.sql"
+    "20261004100000_china_screens.sql",
+    "20261004110000_china_container_log_action.sql",
+    "20261004120000_china_containers.sql"
   ],
   "functions": {
     "_china_quote_units_blocker": {
@@ -390,6 +392,12 @@
       "args": "p_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": true
+    },
+    "china_container_groups": {
+      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n\n  if not public.has_permission('china.unit.read') then\n    raise exception 'No tenés permiso para ver las unidades China.'\n      using errcode = '42501';\n  end if;\n\n  return query\n  with t as (\n    select lower(btrim(tr.container_number)) as grp,\n           tr.container_number               as raw_number,\n           tr.departed_at                    as departed_at,\n           tr.eta                            as eta,\n           tr.updated_at                     as updated_at,\n           (u.current_state_id = any (coalesce(p_state_ids, array[]::uuid[]))) as shown,\n           s.is_final                        as is_final\n      from public.china_unit_transport tr\n      join public.china_units u on u.id = tr.unit_id\n      join public.china_unit_states s on s.id = u.current_state_id\n     where nullif(btrim(tr.container_number), '') is not null\n       and (p_pattern is null or tr.container_number ilike p_pattern)\n  ),\n  g as (\n    select t.grp,\n           min(btrim(t.raw_number))                             as disp,\n           array_agg(distinct t.raw_number)                     as nums,\n           (count(*) filter (where t.shown))::integer           as n,\n           min(t.departed_at) filter (where t.shown)            as fd,\n           max(t.departed_at) filter (where t.shown)            as ld,\n           min(t.eta) filter (where t.shown)                    as fe,\n           max(t.eta) filter (where t.shown)                    as le,\n           (count(*) filter (where not t.is_final))::integer    as ed,\n           max(t.updated_at) filter (where not t.is_final)      as lu\n      from t\n     group by t.grp\n    having count(*) filter (where t.shown) > 0\n  )\n  select g.disp, g.nums, g.n, g.fd, g.ld, g.fe, g.le, g.ed, g.lu, count(*) over ()\n    from g\n   order by g.fe nulls last, g.disp\n   limit least(greatest(coalesce(p_limit, 25), 1), 100)\n  offset greatest(coalesce(p_offset, 0), 0);\nend;\n",
+      "args": "p_state_ids uuid[], p_pattern text, p_limit integer, p_offset integer",
+      "config": ["search_path=public"],
+      "securityDefiner": false
     },
     "china_flow_counts": {
       "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not (public.has_permission('flows.china.write')\n          or public.has_permission('china.unit.read')) then\n    raise exception 'No tenés permiso para ver el flujo China.'\n      using errcode = '42501';\n  end if;\n\n  return query\n    select s.id,\n           (select count(*) from public.china_units u\n             where u.current_state_id = s.id),\n           (select count(distinct h.unit_id) from public.china_unit_state_history h\n             where h.from_state_id = s.id or h.to_state_id = s.id)\n      from public.china_unit_states s;\nend;\n",
@@ -898,6 +906,12 @@
     "reorder_vehicle_states": {
       "src": "\ndeclare\n  v_count     integer;\n  v_found     integer;\n  v_missing   uuid;\n  v_max_upd   timestamptz;\n  v_old_order text;\n  v_new_order text;\n  v_changed   integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los estados de vehículo.'\n      using errcode = '42501';\n  end if;\n\n  v_count := coalesce(array_length(p_ids, 1), 0);\n\n  -- Menos de dos fases no es un reordenamiento: no hay nada que permutar.\n  if v_count < 2 then\n    return;\n  end if;\n\n  if (select count(distinct x) from unnest(p_ids) as x) <> v_count then\n    raise exception 'La lista de fases a reordenar tiene ids repetidos.'\n      using errcode = '23514';\n  end if;\n\n  -- Candado de fila ANTES de leer nada: ver CONCURRENCIA en la cabecera.\n  perform 1\n     from public.vehicle_states\n    where id = any(p_ids)\n    order by id\n      for update;\n\n  select count(*), max(updated_at)\n    into v_found, v_max_upd\n    from public.vehicle_states\n   where id = any(p_ids);\n\n  if v_found <> v_count then\n    select x into v_missing\n      from unnest(p_ids) as x\n     where not exists (\n       select 1 from public.vehicle_states vs where vs.id = x\n     )\n     limit 1;\n    raise exception 'La fase % no existe.', v_missing using errcode = '23503';\n  end if;\n\n  if p_expected_updated_at is not null\n     and v_max_upd is distinct from p_expected_updated_at then\n    raise exception\n      'El orden de las fases cambió en otra pestaña o por otra persona mientras lo reordenabas. Recargá para ver el orden actual.'\n      using errcode = 'PT409';\n  end if;\n\n  -- El orden de ANTES, por nombre: la fila de auditoría se tiene que poder leer\n  -- sin ningún join y sin que un renombre posterior la cambie (misma disciplina\n  -- que el resto de las RPC de esta pantalla, ver `flujos-audit.ts`).\n  select string_agg(name, ' · ' order by sort_order, id)\n    into v_old_order\n    from public.vehicle_states\n   where id = any(p_ids);\n\n  -- La permutación. `huecos` lee el estado previo al UPDATE (misma sentencia,\n  -- mismo snapshot), así que reparte los sort_order que el conjunto ya ocupaba.\n  with destino as (\n    select t.id, t.ord\n      from unnest(p_ids) with ordinality as t(id, ord)\n  ),\n  huecos as (\n    select sort_order,\n           row_number() over (order by sort_order, id) as ord\n      from public.vehicle_states\n     where id = any(p_ids)\n  )\n  update public.vehicle_states vs\n     set sort_order = huecos.sort_order,\n         updated_by = auth.uid()\n    from destino\n    join huecos on huecos.ord = destino.ord\n   where vs.id = destino.id\n     and vs.sort_order is distinct from huecos.sort_order;\n\n  get diagnostics v_changed = row_count;\n\n  -- Sin cambio real ⇒ sin fila de auditoría (misma regla que\n  -- `update_vehicle_state`). Arrastrar y soltar en el mismo lugar no es un\n  -- evento.\n  if v_changed = 0 then\n    return;\n  end if;\n\n  -- El orden de DESPUÉS se arma desde `p_ids`, que es el orden que se pidió, y\n  -- no releyendo por `sort_order`: con un empate preexistente entre dos fases\n  -- arrastradas, releer devolvería el desempate por id y no lo que el usuario\n  -- pidió.\n  select string_agg(vs.name, ' · ' order by t.ord)\n    into v_new_order\n    from unnest(p_ids) with ordinality as t(id, ord)\n    join public.vehicle_states vs on vs.id = t.id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, old_data, new_data)\n  values\n    ('state_order_updated', auth.uid(), 'vehicle_states',\n     jsonb_build_object('order', v_old_order),\n     jsonb_build_object('order', v_new_order));\nend;\n",
       "args": "p_ids uuid[], p_expected_updated_at timestamp with time zone",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "set_china_container_transport": {
+      "src": "\ndeclare\n  v_allowed       constant text[] := array[\n    'carrier_company_id', 'origin_port_id', 'destination_port_id',\n    'booking_reference', 'departed_at', 'eta'];\n  v_key           text;\n  v_norm          text := lower(btrim(coalesce(p_container, '')));\n  v_has_carrier   boolean;\n  v_has_origin    boolean;\n  v_has_dest      boolean;\n  v_has_booking   boolean;\n  v_has_departed  boolean;\n  v_has_eta       boolean;\n  v_carrier       uuid;\n  v_origin        uuid;\n  v_dest          uuid;\n  v_booking       text;\n  v_departed      date;\n  v_eta           date;\n  v_n             integer;\n  v_max           timestamptz;\n  v_written       integer := 0;\n  r               record;\n  n_carrier       uuid;\n  n_origin        uuid;\n  n_dest          uuid;\n  n_booking       text;\n  n_departed      date;\n  n_eta           date;\n  v_old           jsonb;\n  v_new           jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.unit.write') then\n    raise exception 'No tenés permiso para editar el transporte de las unidades China.'\n      using errcode = '42501';\n  end if;\n  if not public.has_permission('china.unit.read') then\n    raise exception 'No tenés permiso para ver las unidades China: sin verlas no se editan.'\n      using errcode = '42501';\n  end if;\n\n  if v_norm = '' then\n    raise exception 'Falta el número de contenedor.'\n      using errcode = '22023';\n  end if;\n  if p_expected_updated_at is null then\n    raise exception 'Falta la fecha de la última edición que viste del contenedor: sin ella no se puede saber si alguien lo cambió.'\n      using errcode = '22023';\n  end if;\n  if p_patch is null or jsonb_typeof(p_patch) <> 'object' or p_patch = '{}'::jsonb then\n    raise exception 'No hay nada que cambiar: el cambio viene vacío.'\n      using errcode = '22023';\n  end if;\n\n  for v_key in select jsonb_object_keys(p_patch) loop\n    if not (v_key = any (v_allowed)) then\n      raise exception 'El transporte de un contenedor no cambia «%»; se acepta: naviera, puertos, referencia y fechas (%).',\n        v_key, array_to_string(v_allowed, ', ')\n        using errcode = '22023';\n    end if;\n  end loop;\n\n  v_has_carrier  := p_patch ? 'carrier_company_id';\n  v_has_origin   := p_patch ? 'origin_port_id';\n  v_has_dest     := p_patch ? 'destination_port_id';\n  v_has_booking  := p_patch ? 'booking_reference';\n  v_has_departed := p_patch ? 'departed_at';\n  v_has_eta      := p_patch ? 'eta';\n\n  begin\n    if v_has_carrier then\n      v_carrier := nullif(btrim(p_patch ->> 'carrier_company_id'), '')::uuid;\n    end if;\n    if v_has_origin then\n      v_origin := nullif(btrim(p_patch ->> 'origin_port_id'), '')::uuid;\n    end if;\n    if v_has_dest then\n      v_dest := nullif(btrim(p_patch ->> 'destination_port_id'), '')::uuid;\n    end if;\n    if v_has_booking then\n      v_booking := nullif(btrim(p_patch ->> 'booking_reference'), '');\n    end if;\n    if v_has_departed then\n      v_departed := nullif(btrim(p_patch ->> 'departed_at'), '')::date;\n    end if;\n    if v_has_eta then\n      v_eta := nullif(btrim(p_patch ->> 'eta'), '')::date;\n    end if;\n  exception\n    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then\n      raise exception 'Un valor del cambio no es válido (un id, o una fecha con la forma AAAA-MM-DD).'\n        using errcode = '22023';\n  end;\n\n  if v_carrier is not null\n     and not exists (select 1 from public.contact_companies c where c.id = v_carrier) then\n    raise exception 'La naviera elegida ya no existe.' using errcode = '23503';\n  end if;\n  if v_origin is not null\n     and not exists (select 1 from public.ports p where p.id = v_origin) then\n    raise exception 'El puerto de origen elegido ya no existe.' using errcode = '23503';\n  end if;\n  if v_dest is not null\n     and not exists (select 1 from public.ports p where p.id = v_dest) then\n    raise exception 'El puerto de destino elegido ya no existe.' using errcode = '23503';\n  end if;\n\n  -- Los candados de fila de TODO el grupo, en orden de unidad y de una vez: dos ediciones del\n  -- mismo contenedor se serializan acá, y nada se compara antes de tenerlos.\n  perform 1\n     from public.china_unit_transport tr\n     join public.china_units u on u.id = tr.unit_id\n     join public.china_unit_states s on s.id = u.current_state_id\n    where lower(btrim(tr.container_number)) = v_norm\n      and not s.is_final\n    order by tr.unit_id\n      for update of tr;\n\n  -- Sentencia aparte: en READ COMMITTED toma una foto nueva y ve lo que otra transacción dejó\n  -- antes de soltar sus candados.\n  select count(*), max(tr.updated_at)\n    into v_n, v_max\n    from public.china_unit_transport tr\n    join public.china_units u on u.id = tr.unit_id\n    join public.china_unit_states s on s.id = u.current_state_id\n   where lower(btrim(tr.container_number)) = v_norm\n     and not s.is_final;\n\n  -- PT409 (HTTP 409), nunca 40001: PostgREST reintenta toda transacción que termina en 40001 y\n  -- un valor esperado viejo no se resuelve reintentando. Nada se escribió todavía.\n  if v_n = 0 then\n    raise exception 'El contenedor \"%\" ya no tiene unidades en curso: cambió mientras lo editabas. Recargá la hoja.', btrim(p_container)\n      using errcode = 'PT409';\n  end if;\n  if v_max is distinct from p_expected_updated_at then\n    raise exception 'El contenedor \"%\" cambió en otra pestaña o por otra persona mientras lo editabas. Recargá la hoja para ver cómo quedó.', btrim(p_container)\n      using errcode = 'PT409';\n  end if;\n\n  for r in\n    select tr.unit_id, tr.container_number, tr.carrier_company_id, tr.origin_port_id,\n           tr.destination_port_id, tr.booking_reference, tr.departed_at, tr.eta,\n           u.model_label, u.vin\n      from public.china_unit_transport tr\n      join public.china_units u on u.id = tr.unit_id\n      join public.china_unit_states s on s.id = u.current_state_id\n     where lower(btrim(tr.container_number)) = v_norm\n       and not s.is_final\n     order by tr.unit_id\n  loop\n    n_carrier  := case when v_has_carrier  then v_carrier  else r.carrier_company_id  end;\n    n_origin   := case when v_has_origin   then v_origin   else r.origin_port_id      end;\n    n_dest     := case when v_has_dest     then v_dest     else r.destination_port_id end;\n    n_booking  := case when v_has_booking  then v_booking  else r.booking_reference   end;\n    n_departed := case when v_has_departed then v_departed else r.departed_at         end;\n    n_eta      := case when v_has_eta      then v_eta      else r.eta                 end;\n\n    -- Sólo si el cambio TOCA una fecha: una unidad que ya tenía las fechas al revés no frena\n    -- un cambio de naviera.\n    if (v_has_departed or v_has_eta)\n       and n_departed is not null and n_eta is not null and n_eta < n_departed then\n      raise exception 'La llegada estimada no puede ser anterior a la salida: pasaría en «%»%. No se cambió ninguna unidad.',\n        r.model_label, case when r.vin is null then '' else ' (VIN ' || r.vin || ')' end\n        using errcode = '23514';\n    end if;\n\n    -- Una unidad que ya tiene lo pedido no se escribe ni se audita.\n    if n_carrier  is not distinct from r.carrier_company_id\n       and n_origin   is not distinct from r.origin_port_id\n       and n_dest     is not distinct from r.destination_port_id\n       and n_booking  is not distinct from r.booking_reference\n       and n_departed is not distinct from r.departed_at\n       and n_eta      is not distinct from r.eta then\n      continue;\n    end if;\n\n    -- La auditoría lleva el contenedor y SÓLO lo que cambió, con nombres (la fila de la\n    -- bitácora es una foto: un puerto que se borre después no la deja ilegible).\n    v_old := jsonb_build_object('container_number', r.container_number);\n    v_new := v_old;\n    if n_carrier is distinct from r.carrier_company_id then\n      v_old := v_old || jsonb_build_object('carrier',\n        (select c.name from public.contact_companies c where c.id = r.carrier_company_id));\n      v_new := v_new || jsonb_build_object('carrier',\n        (select c.name from public.contact_companies c where c.id = n_carrier));\n    end if;\n    if n_origin is distinct from r.origin_port_id then\n      v_old := v_old || jsonb_build_object('origin_port',\n        (select p.name from public.ports p where p.id = r.origin_port_id));\n      v_new := v_new || jsonb_build_object('origin_port',\n        (select p.name from public.ports p where p.id = n_origin));\n    end if;\n    if n_dest is distinct from r.destination_port_id then\n      v_old := v_old || jsonb_build_object('destination_port',\n        (select p.name from public.ports p where p.id = r.destination_port_id));\n      v_new := v_new || jsonb_build_object('destination_port',\n        (select p.name from public.ports p where p.id = n_dest));\n    end if;\n    if n_booking is distinct from r.booking_reference then\n      v_old := v_old || jsonb_build_object('booking_reference', r.booking_reference);\n      v_new := v_new || jsonb_build_object('booking_reference', n_booking);\n    end if;\n    if n_departed is distinct from r.departed_at then\n      v_old := v_old || jsonb_build_object('departed_at', r.departed_at);\n      v_new := v_new || jsonb_build_object('departed_at', n_departed);\n    end if;\n    if n_eta is distinct from r.eta then\n      v_old := v_old || jsonb_build_object('eta', r.eta);\n      v_new := v_new || jsonb_build_object('eta', n_eta);\n    end if;\n\n    update public.china_unit_transport\n       set carrier_company_id  = n_carrier,\n           origin_port_id      = n_origin,\n           destination_port_id = n_dest,\n           booking_reference   = n_booking,\n           departed_at         = n_departed,\n           eta                 = n_eta,\n           updated_by          = auth.uid()\n     where unit_id = r.unit_id;\n\n    insert into public.audit_logs\n      (action, actor_id, target_table, target_id, old_data, new_data)\n    values\n      ('china_container_transport_updated', auth.uid(), 'china_unit_transport', r.unit_id,\n       v_old, v_new);\n\n    v_written := v_written + 1;\n  end loop;\n\n  return v_written;\nend;\n",
+      "args": "p_container text, p_patch jsonb, p_expected_updated_at timestamp with time zone",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -9097,6 +9111,652 @@
         "units": [["Sonda C3 Cliente del lead", true, "+59170000333"]],
         "created": 1
       }
+    }
+  },
+  "chinaContainersProbe": {
+    "cases": {
+      "setAnon": {
+        "message": "permission denied for function set_china_container_transport",
+        "sqlstate": "42501"
+      },
+      "setNoKey": {
+        "message": "No tenés permiso para editar el transporte de las unidades China.",
+        "sqlstate": "42501"
+      },
+      "groupsAnon": {
+        "message": "permission denied for function china_container_groups",
+        "sqlstate": "42501"
+      },
+      "setBadDate": {
+        "message": "Un valor del cambio no es válido (un id, o una fecha con la forma AAAA-MM-DD).",
+        "sqlstate": "22023"
+      },
+      "setBadUuid": {
+        "message": "Un valor del cambio no es válido (un id, o una fecha con la forma AAAA-MM-DD).",
+        "sqlstate": "22023"
+      },
+      "setNoToken": {
+        "message": "Falta la fecha de la última edición que viste del contenedor: sin ella no se puede saber si alguien lo cambió.",
+        "sqlstate": "22023"
+      },
+      "groupsNoKey": {
+        "message": "No tenés permiso para ver las unidades China.",
+        "sqlstate": "42501"
+      },
+      "setNotesKey": {
+        "message": "El transporte de un contenedor no cambia «notes»; se acepta: naviera, puertos, referencia y fechas (carrier_company_id, origin_port_id, destination_port_id, booking_reference, departed_at, eta).",
+        "sqlstate": "22023"
+      },
+      "setNullPatch": {
+        "message": "No hay nada que cambiar: el cambio viene vacío.",
+        "sqlstate": "22023"
+      },
+      "setUnitIdKey": {
+        "message": "El transporte de un contenedor no cambia «unit_id»; se acepta: naviera, puertos, referencia y fechas (carrier_company_id, origin_port_id, destination_port_id, booking_reference, departed_at, eta).",
+        "sqlstate": "22023"
+      },
+      "setArrayPatch": {
+        "message": "No hay nada que cambiar: el cambio viene vacío.",
+        "sqlstate": "22023"
+      },
+      "setEmptyPatch": {
+        "message": "No hay nada que cambiar: el cambio viene vacío.",
+        "sqlstate": "22023"
+      },
+      "setStaleToken": {
+        "message": "El contenedor \"SONDAC4-100\" cambió en otra pestaña o por otra persona mientras lo editabas. Recargá la hoja para ver cómo quedó.",
+        "sqlstate": "PT409"
+      },
+      "setReadKeyOnly": {
+        "message": "No tenés permiso para editar el transporte de las unidades China.",
+        "sqlstate": "42501"
+      },
+      "setWriteKeyOnly": {
+        "message": "No tenés permiso para ver las unidades China: sin verlas no se editan.",
+        "sqlstate": "42501"
+      },
+      "setNumberForDate": {
+        "message": "Un valor del cambio no es válido (un id, o una fecha con la forma AAAA-MM-DD).",
+        "sqlstate": "22023"
+      },
+      "setAdvanceKeyOnly": {
+        "message": "No tenés permiso para editar el transporte de las unidades China.",
+        "sqlstate": "42501"
+      },
+      "setBlankContainer": {
+        "message": "Falta el número de contenedor.",
+        "sqlstate": "22023"
+      },
+      "setMissingCarrier": {
+        "message": "La naviera elegida ya no existe.",
+        "sqlstate": "23503"
+      },
+      "setReplayOldToken": {
+        "message": "El contenedor \"SONDAC4-100\" cambió en otra pestaña o por otra persona mientras lo editabas. Recargá la hoja para ver cómo quedó.",
+        "sqlstate": "PT409"
+      },
+      "groupsWriteKeyOnly": {
+        "message": "No tenés permiso para ver las unidades China.",
+        "sqlstate": "42501"
+      },
+      "setNoSuchContainer": {
+        "message": "El contenedor \"NO-EXISTE\" ya no tiene unidades en curso: cambió mientras lo editabas. Recargá la hoja.",
+        "sqlstate": "PT409"
+      },
+      "arrivalNoAdvanceKey": {
+        "message": "No tenés permiso para mover unidades China de fase.",
+        "sqlstate": "42501"
+      },
+      "groupsAdvanceKeyOnly": {
+        "message": "No tenés permiso para ver las unidades China.",
+        "sqlstate": "42501"
+      },
+      "setDepartureAfterEta": {
+        "message": "La llegada estimada no puede ser anterior a la salida: pasaría en «Sonda C4 U1». No se cambió ninguna unidad.",
+        "sqlstate": "23514"
+      },
+      "setMissingOriginPort": {
+        "message": "El puerto de origen elegido ya no existe.",
+        "sqlstate": "23503"
+      },
+      "setContainerNumberKey": {
+        "message": "El transporte de un contenedor no cambia «container_number»; se acepta: naviera, puertos, referencia y fechas (carrier_company_id, origin_port_id, destination_port_id, booking_reference, departed_at, eta).",
+        "sqlstate": "22023"
+      },
+      "setEtaBeforeDeparture": {
+        "message": "La llegada estimada no puede ser anterior a la salida: pasaría en «Sonda C4 U2» (VIN VINC42). No se cambió ninguna unidad.",
+        "sqlstate": "23514"
+      },
+      "setOnlyFinalContainer": {
+        "message": "El contenedor \"SONDAC4-300\" ya no tiene unidades en curso: cambió mientras lo editabas. Recargá la hoja.",
+        "sqlstate": "PT409"
+      },
+      "setAfterConcurrentChange": {
+        "message": "El contenedor \"SONDAC4-100\" cambió en otra pestaña o por otra persona mientras lo editabas. Recargá la hoja para ver cómo quedó.",
+        "sqlstate": "PT409"
+      },
+      "setMissingDestinationPort": {
+        "message": "El puerto de destino elegido ya no existe.",
+        "sqlstate": "23503"
+      },
+      "setTouchingDatesOnInverted": {
+        "message": "La llegada estimada no puede ser anterior a la salida: pasaría en «Sonda C4 U1». No se cambió ninguna unidad.",
+        "sqlstate": "23514"
+      }
+    },
+    "facts": {
+      "edit": {
+        "after": {
+          "Sonda C4 U1": [
+            "Sonda C4 Naviera B",
+            "Sonda C4 Puerto A",
+            "Sonda C4 Puerto B",
+            "BK-NUEVO",
+            "2026-10-01",
+            "2026-11-20",
+            "SONDAC4-100"
+          ],
+          "Sonda C4 U2": [
+            "Sonda C4 Naviera B",
+            "Sonda C4 Puerto A",
+            "Sonda C4 Puerto B",
+            "BK-NUEVO",
+            "2026-10-02",
+            "2026-11-20",
+            " sondac4-100 "
+          ],
+          "Sonda C4 U3": [
+            "Sonda C4 Naviera B",
+            null,
+            null,
+            "BK-NUEVO",
+            null,
+            "2026-11-20",
+            "SondaC4-100"
+          ],
+          "Sonda C4 U4": [
+            "Sonda C4 Naviera B",
+            "Sonda C4 Puerto B",
+            "Sonda C4 Puerto A",
+            "BK-OLD",
+            "2026-01-01",
+            "2026-02-01",
+            "SONDAC4-100"
+          ],
+          "Sonda C4 U5": [
+            "Sonda C4 Naviera B",
+            "Sonda C4 Puerto B",
+            "Sonda C4 Puerto A",
+            "BK-5",
+            "2026-10-05",
+            "2026-12-01",
+            "SONDAC4-200"
+          ],
+          "Sonda C4 U6": [
+            "Sonda C4 Naviera B",
+            null,
+            null,
+            null,
+            null,
+            "2026-12-05",
+            "SONDAC4-200"
+          ],
+          "Sonda C4 U7": [
+            "Sonda C4 Naviera B",
+            null,
+            null,
+            "BK-7",
+            null,
+            "2026-03-01",
+            "SONDAC4-300"
+          ],
+          "Sonda C4 U8": [null, null, null, null, null, null, "SONDAC4-400"],
+          "Sonda C4 U9": [null, null, null, null, null, null, "   "]
+        },
+        "written": 3,
+        "auditRows": 3,
+        "updatedBy": 3,
+        "auditActor": 3,
+        "tokenMoved": true,
+        "auditSample": [
+          [
+            "china_unit_transport",
+            {
+              "eta": "2026-11-10",
+              "carrier": "Sonda C4 Naviera A",
+              "container_number": "SONDAC4-100",
+              "booking_reference": "BK-1"
+            },
+            {
+              "eta": "2026-11-20",
+              "carrier": "Sonda C4 Naviera B",
+              "container_number": "SONDAC4-100",
+              "booking_reference": "BK-NUEVO"
+            }
+          ],
+          [
+            "china_unit_transport",
+            {
+              "eta": "2026-11-12",
+              "carrier": "Sonda C4 Naviera A",
+              "container_number": " sondac4-100 ",
+              "booking_reference": "BK-1"
+            },
+            {
+              "eta": "2026-11-20",
+              "carrier": "Sonda C4 Naviera B",
+              "container_number": " sondac4-100 ",
+              "booking_reference": "BK-NUEVO"
+            }
+          ],
+          [
+            "china_unit_transport",
+            {
+              "eta": null,
+              "carrier": null,
+              "container_number": "SondaC4-100",
+              "booking_reference": null
+            },
+            {
+              "eta": "2026-11-20",
+              "carrier": "Sonda C4 Naviera B",
+              "container_number": "SondaC4-100",
+              "booking_reference": "BK-NUEVO"
+            }
+          ]
+        ],
+        "auditTargets": ["Sonda C4 U1", "Sonda C4 U2", "Sonda C4 U3"]
+      },
+      "clear": {
+        "after": {
+          "Sonda C4 U1": [
+            "Sonda C4 Naviera B",
+            null,
+            "Sonda C4 Puerto B",
+            null,
+            "2026-10-01",
+            "2026-11-20",
+            "SONDAC4-100"
+          ],
+          "Sonda C4 U2": [
+            "Sonda C4 Naviera B",
+            null,
+            "Sonda C4 Puerto B",
+            null,
+            "2026-10-02",
+            "2026-11-20",
+            " sondac4-100 "
+          ],
+          "Sonda C4 U3": [
+            "Sonda C4 Naviera B",
+            null,
+            null,
+            null,
+            null,
+            "2026-11-20",
+            "SondaC4-100"
+          ],
+          "Sonda C4 U4": [
+            "Sonda C4 Naviera B",
+            "Sonda C4 Puerto B",
+            "Sonda C4 Puerto A",
+            "BK-OLD",
+            "2026-01-01",
+            "2026-02-01",
+            "SONDAC4-100"
+          ],
+          "Sonda C4 U5": [
+            "Sonda C4 Naviera B",
+            "Sonda C4 Puerto B",
+            "Sonda C4 Puerto A",
+            "BK-5",
+            "2026-10-05",
+            "2026-12-01",
+            "SONDAC4-200"
+          ],
+          "Sonda C4 U6": [
+            "Sonda C4 Naviera B",
+            null,
+            null,
+            null,
+            null,
+            "2026-12-05",
+            "SONDAC4-200"
+          ],
+          "Sonda C4 U7": [
+            "Sonda C4 Naviera B",
+            null,
+            null,
+            "BK-7",
+            null,
+            "2026-03-01",
+            "SONDAC4-300"
+          ],
+          "Sonda C4 U8": [null, null, null, null, null, null, "SONDAC4-400"],
+          "Sonda C4 U9": [null, null, null, null, null, null, "   "]
+        },
+        "written": 3,
+        "auditSample": [
+          [
+            {
+              "origin_port": "Sonda C4 Puerto A",
+              "container_number": "SONDAC4-100",
+              "booking_reference": "BK-NUEVO"
+            },
+            {
+              "origin_port": null,
+              "container_number": "SONDAC4-100",
+              "booking_reference": null
+            }
+          ],
+          [
+            {
+              "origin_port": "Sonda C4 Puerto A",
+              "container_number": " sondac4-100 ",
+              "booking_reference": "BK-NUEVO"
+            },
+            {
+              "origin_port": null,
+              "container_number": " sondac4-100 ",
+              "booking_reference": null
+            }
+          ],
+          [
+            {
+              "container_number": "SondaC4-100",
+              "booking_reference": "BK-NUEVO"
+            },
+            {
+              "container_number": "SondaC4-100",
+              "booking_reference": null
+            }
+          ]
+        ]
+      },
+      "before": {
+        "Sonda C4 U1": [
+          "Sonda C4 Naviera A",
+          "Sonda C4 Puerto A",
+          "Sonda C4 Puerto B",
+          "BK-1",
+          "2026-10-01",
+          "2026-11-10",
+          "SONDAC4-100"
+        ],
+        "Sonda C4 U2": [
+          "Sonda C4 Naviera A",
+          "Sonda C4 Puerto A",
+          "Sonda C4 Puerto B",
+          "BK-1",
+          "2026-10-02",
+          "2026-11-12",
+          " sondac4-100 "
+        ],
+        "Sonda C4 U3": [null, null, null, null, null, null, "SondaC4-100"],
+        "Sonda C4 U4": [
+          "Sonda C4 Naviera B",
+          "Sonda C4 Puerto B",
+          "Sonda C4 Puerto A",
+          "BK-OLD",
+          "2026-01-01",
+          "2026-02-01",
+          "SONDAC4-100"
+        ],
+        "Sonda C4 U5": [
+          "Sonda C4 Naviera B",
+          "Sonda C4 Puerto B",
+          "Sonda C4 Puerto A",
+          "BK-5",
+          "2026-10-05",
+          "2026-12-01",
+          "SONDAC4-200"
+        ],
+        "Sonda C4 U6": [
+          "Sonda C4 Naviera B",
+          null,
+          null,
+          null,
+          null,
+          "2026-12-05",
+          "SONDAC4-200"
+        ],
+        "Sonda C4 U7": [
+          "Sonda C4 Naviera B",
+          null,
+          null,
+          "BK-7",
+          null,
+          "2026-03-01",
+          "SONDAC4-300"
+        ],
+        "Sonda C4 U8": [null, null, null, null, null, null, "SONDAC4-400"],
+        "Sonda C4 U9": [null, null, null, null, null, null, "   "]
+      },
+      "groups": {
+        "live": [
+          ["sondac4-100", 3, 3, "2026-11-10", "2026-11-12"],
+          ["SONDAC4-200", 2, 2, "2026-12-01", "2026-12-05"],
+          ["SONDAC4-400", 1, 1, null, null]
+        ],
+        "page1": [
+          ["sondac4-100", 4, 3, "2026-02-01", "2026-11-12"],
+          ["SONDAC4-300", 1, 0, "2026-03-01", "2026-03-01"]
+        ],
+        "page2": [
+          ["SONDAC4-200", 2, 2, "2026-12-01", "2026-12-05"],
+          ["SONDAC4-400", 1, 1, null, null]
+        ],
+        "columns": [
+          "p_state_ids",
+          "p_pattern",
+          "p_limit",
+          "p_offset",
+          "container",
+          "numbers",
+          "unit_count",
+          "first_departed",
+          "last_departed",
+          "first_eta",
+          "last_eta",
+          "editable_count",
+          "last_updated_at",
+          "total_count"
+        ],
+        "invoker": true,
+        "onlyMid": [
+          ["sondac4-100", 1, 3, "2026-11-12", "2026-11-12"],
+          ["SONDAC4-200", 1, 2, "2026-12-05", "2026-12-05"]
+        ],
+        "pattern": [["SONDAC4-200", 2, 2, "2026-12-01", "2026-12-05"]],
+        "noStates": [],
+        "readOnly": [
+          ["sondac4-100", 3, 3, "2026-11-10", "2026-11-12"],
+          ["SONDAC4-200", 2, 2, "2026-12-01", "2026-12-05"],
+          ["SONDAC4-400", 1, 1, null, null]
+        ],
+        "pageTotal": 4,
+        "withFinal": [
+          ["sondac4-100", 4, 3, "2026-02-01", "2026-11-12"],
+          ["SONDAC4-300", 1, 0, "2026-03-01", "2026-03-01"],
+          ["SONDAC4-200", 2, 2, "2026-12-01", "2026-12-05"],
+          ["SONDAC4-400", 1, 1, null, null]
+        ],
+        "nullStates": 0,
+        "numbers100": [" sondac4-100 ", "SondaC4-100", "SONDAC4-100"],
+        "limitClamped": 1,
+        "negativeOffset": 4,
+        "patternNoMatch": [],
+        "tokenIsMaxOfLive": true,
+        "tokenOfOnlyFinal": null
+      },
+      "repeat": {
+        "audit": 0,
+        "written": 0,
+        "tokenSame": true
+      },
+      "arrival": {
+        "rows": [
+          [
+            "Sonda C4 U1",
+            false,
+            "P0001",
+            "Faltan datos obligatorios para \"Sonda C4 en tránsito\": VIN"
+          ],
+          [
+            "Sonda C4 U2",
+            false,
+            "P0001",
+            "Transición no permitida entre esos estados"
+          ],
+          ["Sonda C4 U3", true, null, null]
+        ],
+        "audit": 1,
+        "states": {
+          "Sonda C4 U1": "Sonda C4 inicial",
+          "Sonda C4 U2": "Sonda C4 en tránsito",
+          "Sonda C4 U3": "Sonda C4 en tránsito"
+        },
+        "historyNotes": ["Llegó en contenedor SONDAC4-100"]
+      },
+      "bothDates": {
+        "after": {
+          "Sonda C4 U1": [
+            null,
+            null,
+            "Sonda C4 Puerto B",
+            null,
+            "2026-10-01",
+            null,
+            "SONDAC4-100"
+          ],
+          "Sonda C4 U2": [
+            null,
+            null,
+            "Sonda C4 Puerto B",
+            null,
+            "2026-10-02",
+            null,
+            " sondac4-100 "
+          ],
+          "Sonda C4 U3": [null, null, null, null, null, null, "SondaC4-100"],
+          "Sonda C4 U4": [
+            "Sonda C4 Naviera B",
+            "Sonda C4 Puerto B",
+            "Sonda C4 Puerto A",
+            "BK-OLD",
+            "2026-01-01",
+            "2026-02-01",
+            "SONDAC4-100"
+          ],
+          "Sonda C4 U5": [
+            "Sonda C4 Naviera B",
+            "Sonda C4 Puerto B",
+            "Sonda C4 Puerto A",
+            "BK-5",
+            "2027-01-01",
+            "2027-02-01",
+            "SONDAC4-200"
+          ],
+          "Sonda C4 U6": [
+            "Sonda C4 Naviera B",
+            null,
+            null,
+            null,
+            "2027-01-01",
+            "2027-02-01",
+            "SONDAC4-200"
+          ],
+          "Sonda C4 U7": [
+            "Sonda C4 Naviera B",
+            null,
+            null,
+            "BK-7",
+            null,
+            "2026-03-01",
+            "SONDAC4-300"
+          ],
+          "Sonda C4 U8": [null, null, null, null, null, null, "SONDAC4-400"],
+          "Sonda C4 U9": [null, null, null, null, null, null, "   "]
+        },
+        "written": 2
+      },
+      "concurrent": {
+        "audit": 0,
+        "tokenMoved": true,
+        "bookingsAfterFailure": ["BK-1", "BK-1", "BK-OTRA-PERSONA", "BK-OLD"]
+      },
+      "blankClears": {
+        "after": {
+          "Sonda C4 U1": [
+            null,
+            null,
+            "Sonda C4 Puerto B",
+            null,
+            "2026-10-01",
+            null,
+            "SONDAC4-100"
+          ],
+          "Sonda C4 U2": [
+            null,
+            null,
+            "Sonda C4 Puerto B",
+            null,
+            "2026-10-02",
+            null,
+            " sondac4-100 "
+          ],
+          "Sonda C4 U3": [null, null, null, null, null, null, "SondaC4-100"],
+          "Sonda C4 U4": [
+            "Sonda C4 Naviera B",
+            "Sonda C4 Puerto B",
+            "Sonda C4 Puerto A",
+            "BK-OLD",
+            "2026-01-01",
+            "2026-02-01",
+            "SONDAC4-100"
+          ],
+          "Sonda C4 U5": [
+            "Sonda C4 Naviera B",
+            "Sonda C4 Puerto B",
+            "Sonda C4 Puerto A",
+            "BK-5",
+            "2026-10-05",
+            "2026-12-01",
+            "SONDAC4-200"
+          ],
+          "Sonda C4 U6": [
+            "Sonda C4 Naviera B",
+            null,
+            null,
+            null,
+            null,
+            "2026-12-05",
+            "SONDAC4-200"
+          ],
+          "Sonda C4 U7": [
+            "Sonda C4 Naviera B",
+            null,
+            null,
+            "BK-7",
+            null,
+            "2026-03-01",
+            "SONDAC4-300"
+          ],
+          "Sonda C4 U8": [null, null, null, null, null, null, "SONDAC4-400"],
+          "Sonda C4 U9": [null, null, null, null, null, null, "   "]
+        },
+        "written": 3
+      },
+      "arrivalStale": [
+        ["Sonda C4 U5", false, "PT409"],
+        ["Sonda C4 U8", true, null]
+      ],
+      "finalUntouched": ["Sonda C4 Naviera B", "BK-OLD", "2026-02-01", true],
+      "afterRejections": true,
+      "invertedAlready": {
+        "bookingOnly": 3
+      },
+      "arrivalAdvanceOnly": [[true, null]]
     }
   },
   "partProjectsProbe": {

@@ -10270,3 +10270,96 @@ tenía el bloque «Transporte» (C1 mismo lo anunciaba: «llega con C3»); ahora
 
 C4 y todo lo que sigue: ni `/china/contenedores` ni «Marcar llegó» (el lote de la hoja ya usa `change_china_units_state`), ni el ítem «Contenedores» de la nav de la sección; ni los documentos de la unidad (C5) ni sus tipos; ni la tarjeta «Repuestos»
 de la ficha ni el vínculo con los proyectos (C6); ni la demora (D1). Tampoco se abrió `china_units` de lectura a quien no tiene `china.unit.read`, ni se agregó una función que cuente las unidades de una venta para todos.
+
+## 2026-10-04 — C4 de flujos-por-origen: los contenedores de China
+
+`docs/flujos-por-origen.md` §2.3, §2.7, §12 (C4). C3 dejó las unidades a la vista; C4 las agrupa **por contenedor**: la hoja `/china/contenedores`, **editar el transporte de un contenedor entero** y **«Marcar llegó»**.
+El patrón es el de `/repuestos/contenedores` (B8) y el del contenedor efectivo de T2; **las pantallas de Repuestos y sus tests no cambian** (ni una línea de `repuestos/`, ni `part_container_groups`). **No se agregó ninguna
+tabla, política ni clave**: «agrupable por contenedor» es una **vista**, no una entidad (§2.3; sigue descartada la tabla `china_containers`). Dos migraciones, las dos **aditivas**: `20261004110000_china_container_log_action.sql`
+(el valor de `log_action`, solo en su archivo por el 55P04) y `20261004120000_china_containers.sql` (dos funciones).
+
+### Lo que decide este paso
+
+- **«Todas sus unidades» son las que no terminaron** (el documento no distingue la fase; es la única decisión que se aparta de su letra). Un número de contenedor **se reusa** en cada viaje: reescribir naviera, puertos y fechas de una unidad
+  ya entregada cambiaría en silencio la historia de otro viaje, y nadie lo vería. `set_china_container_transport` escribe las unidades **en curso** (fase no final) y no toca una entregada con el mismo número (lo miden la sonda, el e2e
+  y `verify:leaks` F30 con tres unidades que comparten número, una entregada). La hoja esconde lo terminado por defecto, así que **lo que se ve y lo que se escribe coinciden**; una unidad entregada se corrige desde su ficha. Con un filtro de
+  fase puntual se ve menos de lo que se escribe: por eso `china_container_groups` devuelve cuántas se escriben (`editable_count`) aparte de las que muestra (`unit_count`), y la tarjeta lo dice («cambia las 3 unidades en curso, también las 2 que
+  el filtro de fase no muestra»).
+- **`p_expected_updated_at` es uno para varias unidades: el mayor `updated_at` del grupo.** La firma de §2.3 trae un solo valor y no dice de cuál. Es el **mayor** `updated_at` del transporte de las unidades en curso, tal como lo leyó la hoja
+  (`last_updated_at`). Si alguien tocó una unidad —o una entró al contenedor— el máximo sube y la función da **`PT409` sin escribir ninguna**. Se compara **después** de tomar los candados de fila (`FOR UPDATE`, en orden de unidad) y en una
+  sentencia aparte (en READ COMMITTED cada sentencia toma una foto nueva): dos ediciones simultáneas se serializan y la segunda ve lo que dejó la primera. **Probado con dos sesiones reales de `psql`** (`e2e/china-contenedores.spec.ts`): A toma
+  los candados y duerme 4 s, B llega con la **misma** clave, queda esperando el candado (`pg_stat_activity`) y, al confirmar A, recibe `PT409` en vez de pisarla (la auditoría es la de A: 2 filas, no 4). Una unidad que **salió** del contenedor sin
+  ser la última en cambiar no se detecta: no se escribe en ella (ya no es del contenedor) y la auditoría nombra las que sí; es el costo de un solo valor esperado y no deja un dato inválido. Un contenedor sin unidades en curso también da `PT409`
+  (es lo que ve quien lo editaba cuando todas terminaron o se fueron).
+- **La clave viaja como texto, sin pasar por `Date`.** `timestamptz` tiene microsegundos y `Date` de JavaScript, milisegundos: reserializarla haría que una edición **sin** conflicto diera `PT409`. La action manda `last_updated_at` tal cual lo
+  devolvió la RPC y sólo comprueba que sea una fecha.
+- **Qué se cambia por contenedor lo fija la base, no la pantalla**: `carrier_company_id`, `origin_port_id`, `destination_port_id`, `booking_reference`, `departed_at` y `eta`. **No** el número de contenedor (renombrarlo fusionaría o partiría el grupo y
+  deja a cada unidad con una escritura distinta de lo que se cree que se editó) ni las notas (son de cada unidad): otra clave da `22023` diciendo cuáles se aceptan. Una clave con `null` (o cadena vacía) **limpia** el campo en todas; una ausente
+  **no lo toca**, y cada unidad conserva lo que el cambio no menciona (dos unidades del mismo contenedor pueden tener fechas distintas, y un cambio de naviera no las pisa).
+- **El modal manda sólo lo que se tocó.** Donde las unidades difieren el campo dice «Varía» y, mientras no se toque, **no viaja**: un modal que mandara todos sus campos pisaría con el valor de la primera lo que la persona no quiso cambiar.
+  Un campo tocado y vaciado limpia. «Guardar» no se ofrece hasta que algo cambie; las dos fechas del cambio se comparan en el cliente y la base compara cada unidad (una unidad que **ya** tenía las fechas al revés no frena un cambio que no las toca;
+  uno que las toca da `23514` nombrando la unidad, sin escribir ninguna).
+- **Escribir exige leer** (el documento, §6.3, la lista bajo `china.unit.write` solamente). `set_china_container_transport` es `DEFINER` (audita y escribe sin la política de cada fila) y edita por **número de contenedor**: con sólo
+  `china.unit.write`, sin ver las unidades, se tocarían a ciegas unidades que esa persona no puede ver (adivinando números de contenedor). C2 ya cerró lo mismo para la ficha («quien escribe unidades sin poder leerlas no las edita»; la RLS le pide ver la
+  fila). La función pide **las dos claves** (`42501`); la action y la pantalla igual (`denyUnlessCanEditChinaContainers`, el botón sólo con las dos). `verify:leaks` F30 lo mide con roles aditivos de **una** clave (leer, escribir, mover) y de dos
+  (leer + escribir), y se probó con una mutación.
+- **Una fila de auditoría por unidad que cambió**, `china_container_transport_updated` (en su propia migración previa, §10.4), con `target_table = china_unit_transport` y `target_id` = la unidad. Lleva el contenedor y **sólo lo que cambió, con nombres**
+  (naviera y puertos, no uuids: la bitácora es una foto y un puerto que se borre después no la deja ilegible; las claves `carrier`, `origin_port`, `destination_port`… tienen su etiqueta en `actividad`). Una unidad que ya tenía lo pedido **no se
+  escribe ni se audita**; la función devuelve cuántas escribió, y repetir el mismo cambio con la clave nueva da 0 y no mueve la clave.
+- **La oferta de transporte no se exige** (§5.2, «lo ya guardado se respeta»): la oferta filtra lo que se ofrece, no lo que se guarda, y cambiarla nunca deja un dato inválido. El modal ofrece lo que ofrece **hoy** el flujo China más lo que las unidades ya
+  tienen guardado (`withSavedOption`: sin eso, guardar sin tocar el campo lo pisaría a `null`). Sí se rechaza una naviera o un puerto que **ya no existen** (`23503`, con un mensaje y no la restricción cruda).
+- **La cuenta de repuestos que viajan con las unidades (§2.3) no está en C4.** `china_container_groups` «con … cuántos repuestos viajan con ellas» depende de `part_projects.china_unit_id` y de `part_items.transport_follows` con una unidad, que son de
+  **C6** (§12, §5.4: «un repuesto que viaja con la unidad aparece … en `/china/contenedores`»). Hoy ninguno puede viajar, y una columna que valiera 0 siempre sería un dato falso en una pantalla que se lee como verdad. C6 la agrega con `DROP` + `CREATE` de la
+  función (§10.4, «columnas de salida»), como hizo con `part_projects_vehicle_status` en la corrección de B5. A diferencia de C2 con `_china_unit_parts_wait_facts`, acá no se construyó un esqueleto: nada lo consumiría.
+- **«Marcar llegó» es `change_china_units_state` y nada más**: la RPC de C2 (unidad por unidad, cada una en su sub-bloque, `PT409` sólo en la que otra persona movió) que ya usa el lote de `/china`. **No hay notas de «no venía»**: el de Repuestos deja una nota en la
+  bitácora del repuesto que no llegó; una unidad no tiene bitácora propia (sólo `china_units.notes`, una columna sola y de la ficha). Las que no llegaron se desmarcan y **quedan donde están**, sin tocarlas. La nota de cada historial («Llegó en
+  contenedor X, dd/mm/aaaa») se propone con el número tal como lo muestra la tarjeta (la primera escritura) y se edita antes de confirmar. **El motivo de cada unidad que no se movió es el de la base**, tal cual (`MoveResultPanel`, el de la hoja).
+- **Qué contenedores se ven**: los que tienen alguna unidad en una fase no final (como B8). No hay una marca «el contenedor llegó»: «llegó» es el hecho de haber movido sus unidades, y queda en el historial de cada una. Filtros en la URL (nuqs + `FilterShell`): el
+  buscador del número, la fase (se respeta aunque sea final) y «Incluir terminados». **Paginada por contenedor** (20): uno nunca queda partido entre dos páginas.
+- **Dos lecturas, la segunda acotada a la primera** (CLAUDE.md): `china_container_groups` (la RLS manda; `INVOKER`, con el gate también en el cuerpo para dar `42501` y no una página vacía) y las unidades **de esos números** (las escrituras reales que devolvió la RPC), con su
+  transporte embebido (`!inner`), **de todas las fases**: la hoja muestra las de las fases pedidas, pero el modal necesita el transporte de **todas** las que se van a escribir, se vean o no. Los nombres de naviera salen de `china_contact_names` y los de los
+  puertos de `ports`, cada uno acotado a lo que la página usa. `readOrdinals` (el «Unidad 2 de 3») se exportó de `china-units.ts` con un tipo más chico: la misma lectura acotada a las ventas de la página.
+- **Ruta y nav.** `/china/contenedores` cuelga del layout `(china)` (gate `china.unit.read` en el layout, como el resto); el ítem «Contenedores» va en el grupo «Trabajo» de `CHINA_NAV`, para todo el que entra a la sección (`isChinaNavActive` ya lo trataba como ruta
+  propia). `/china/tipos-de-documento` sigue siendo de C5. «Editar transporte» sólo con `china.unit.write` y `china.unit.read`; «Marcar llegó» sólo con `china.unit.advance`.
+
+### Lo que el documento deja abierto y se cerró acá
+
+(1) «Todas sus unidades» sin distinguir la fase (arriba: las que no terminaron). (2) Un `p_expected_updated_at` para varias unidades (arriba: el mayor del grupo). (3) La cuenta de repuestos de §2.3 depende de C6 (arriba: no está). (4) `china.unit.write` solo no alcanza para editar por
+contenedor (arriba: pide leer). Ninguna cambia una decisión del dueño; la primera y la cuarta se apartan de la letra de §2.3 / §6.3 y por eso están escritas con su motivo en `flujos-por-origen.md`. **El documento no contradice al código**: no hubo nada que frenar.
+
+### La red
+
+- **La sonda `china-containers-probe.ts`** (dentro de un `BEGIN … ROLLBACK`, sin uuids ni marcas de tiempo): la hoja (una fila por contenedor sin distinguir mayúsculas ni espacios, las fases pedidas con y sin las finales, una fase puntual que muestra menos de lo que escribe, el buscador,
+  la paginación por contenedor con su total, el límite y el desplazamiento acotados, la clave como máximo de las unidades en curso, tres actores de una sola clave) y la edición (27 casos de rechazo —sin claves, escribir sin leer, blanco, sin clave, cambio vacío o que no es un objeto, claves que no se cambian
+  por contenedor, ids y fechas inválidos, naviera y puertos inexistentes, fechas al revés, contenedor inexistente o sólo entregado, clave vieja—, **una unidad que cambió mientras tanto** —con el disparador de `updated_at` apagado dentro de la transacción, porque `now()` no avanza— y nada
+  escrito, la edición misma con otra capitalización y espacios, lo que conserva cada unidad, la entregada intacta, la auditoría por unidad con sus nombres, repetir el cambio, limpiar con `null` y con cadena vacía, las dos fechas de una vez, unidades con las fechas ya al revés) y «Marcar llegó» (una
+  movida, una sin transición, una con el requisito de VIN sin cumplir; una con `PT409`; sin la clave; sólo mover).
+- **`features/china/lib/china-containers.sql-parity.test.ts`** (45 tests contra el catálogo y la sonda, entre ellos «C4 es aditivo: no redefine nada que ya existía», que fija que la migración sólo crea las dos funciones, sin tablas, políticas ni triggers) y **44 de libs y
+  componentes** (`containers`, `container-transport` y `china-nav` —29—; `container-card` —15—: «Marcar llegó» con su plan y el resultado por unidad, el modal que manda sólo lo tocado, limpia con `null`, y recarga ante el conflicto en vez de pisar).
+- **`verify:leaks` F30** (8 chequeos, **306 OK · 0 FAIL** en total): `anon` sin `EXECUTE` sobre las dos y una sola firma de cada una; la hoja no devuelve nada de la unidad más que fechas y conteos; la hoja sólo con `china.unit.read` (quien sólo escribe o sólo mueve, `42501`); editar pide
+  las dos claves; una clave vieja da `PT409` y no escribe nada; la edición buena escribe las dos unidades en curso, audita una fila por unidad y no toca una entregada con el mismo número. **Dos mutaciones**: sacar el gate de lectura de `set_china_container_transport` da 1 FAIL (F30, «por clave»);
+  saltar la comparación de la clave da 1 FAIL («una clave vieja… filas escritas=2»). Restauradas, 0.
+- **`rbac-smoke --check`** sobre `db reset` limpio, antes de la suite e2e: **idéntico, sin regenerar** (ninguna tabla, política ni clave nueva; `state_transition` sin una línea de diferencia).
+- **`e2e/china-contenedores.spec.ts`** (14 tests): la hoja agrupa por contenedor sin distinguir mayúsculas ni espacios y esconde la entregada (con «Incluir terminados» vuelve en la misma tarjeta); el ítem de nav, el filtro que no deja nada y 390 px sin scroll de lado; editar el transporte
+  cambia las dos unidades en curso, audita 2 filas y no toca la entregada ni el otro contenedor; **una unidad tocada por detrás de la app: avisa, cierra, vuelve a leer y no pisa nada** (y con la clave nueva el mismo cambio entra); **dos sesiones reales de `psql`** (arriba); «Marcar llegó» mueve la que
+  tiene VIN y dice «Faltan datos obligatorios para "…": VIN» de la que no, con la nota en el historial; las desmarcadas quedan; una movida por otra persona da el conflicto sólo en ésa; y quién ve qué (sólo leer; leer + escribir edita; leer + mover marca llegó; sin leer, 404).
+
+### Verificación
+
+- `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings; `prettier --check` limpio sobre lo tocado. `pnpm test`: **4584 tests** (300 archivos + 1 saltado de antes). `pnpm gen:types` y `pnpm gen:sql-snapshot` regenerados sobre
+  `db reset` limpio (CLI instalada 2.109.1, árbol principal).
+- `pnpm verify:leaks`: **306 OK · 0 FAIL**. `rbac-smoke --check`: idéntico, sin regenerar.
+- **e2e: la suite completa, una vez: 199 de 199** (18,4 min; incluye los 14 de `china-contenedores.spec.ts`).
+
+### Lo que se vio y no se tocó
+
+- **El `Modal` del proyecto no declara `role="dialog"`**: el e2e ubica el formulario por su `aria-label` (`role=form`). Es de todo el repo, no de China.
+- **Un usuario sin `china.unit.read` que pide `/china/contenedores` recibe el 404 del layout, pero el servidor registra el error de la página** («No se pudo leer la hoja de contenedores: No tenés permiso…»): el layout y la página del App Router se renderizan en paralelo y la RPC levanta `42501`. Es el mismo diseño
+  de `/repuestos/contenedores` (`part_container_groups` también levanta `42501`); el límite de seguridad no cambia. No se escondió el error para no tragarse uno de verdad.
+- **El `Field` de `@/components/ui/ui` no asocia el `<label>` con su control** (ya anotado en C3): el e2e los ubica por `name`.
+- **Un contenedor cuyas unidades están todas entregadas (con `?terminados=1`) se ve, pero sin «Editar transporte»**: no hay unidades en curso que escribir. Es lo que se quiere (la historia de un viaje no se reescribe por lote), pero la tarjeta no lo explica con un texto; si molesta, es una línea.
+
+### Lo que no se hizo (a propósito)
+
+C5 y todo lo que sigue: ni los documentos de la unidad ni `/china/tipos-de-documento`; ni la tarjeta «Repuestos» de la ficha, el vínculo con los proyectos ni la **cuenta de repuestos de un contenedor** (C6); ni la demora (D1). Tampoco una tabla `china_containers`, ni notas de «no venía» en «Marcar llegó», ni renombrar un contenedor
+desde la hoja.

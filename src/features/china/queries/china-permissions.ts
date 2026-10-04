@@ -36,3 +36,18 @@ export async function denyUnlessCanAdvanceChina(): Promise<string | null> {
     ? null
     : 'No tenés permiso para mover unidades China de fase.'
 }
+
+/**
+ * Candado de afuera de editar el transporte de un contenedor: `china.unit.write` **y**
+ * `china.unit.read`. La RPC pide las dos (`set_china_container_transport`, 42501): una unidad se
+ * edita desde su ficha sólo si se la ve, y editar por número de contenedor le permitiría a quien
+ * sólo escribe tocar, a ciegas, unidades que no puede ver.
+ */
+export async function denyUnlessCanEditChinaContainers(): Promise<
+  string | null
+> {
+  const can = await getEffectivePermissions()
+  return can.has('china.unit.write') && can.has('china.unit.read')
+    ? null
+    : 'No tenés permiso para editar el transporte de un contenedor.'
+}
