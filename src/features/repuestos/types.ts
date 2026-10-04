@@ -5,6 +5,7 @@ import type {
   ItemFieldKey,
   ItemFieldValue,
   ItemOptionsSource,
+  TransportSource,
 } from './lib/item-fields'
 import type { TimelineEntry } from './lib/item-timeline'
 import type {
@@ -183,6 +184,15 @@ export interface ProjectItem {
   /** Por qué es un sobrante (obligatoria mientras esté en stock). */
   surplusNote: string | null
   values: Record<ItemFieldKey, ItemFieldValue>
+  /**
+   * El transporte (T2, §5.4 de `docs/flujos-por-origen.md`): `follows = 'vehicle'` =
+   * viaja con el vehículo de su proyecto. En ese caso las seis columnas de
+   * `INHERITED_TRANSPORT_FIELDS` de `values` ya traen el transporte **efectivo** (el del
+   * vehículo) y la pantalla las muestra de sólo lectura; `source` dice de dónde salen
+   * (`missing` = no hay de dónde leer: vínculo purgado, vehículo en la papelera o sin
+   * transporte cargado).
+   */
+  transport: { follows: 'own' | 'vehicle'; source: TransportSource }
   createdAt: string
   createdBy: string | null
 }

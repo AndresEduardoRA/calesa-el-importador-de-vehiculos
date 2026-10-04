@@ -16,6 +16,7 @@ import { movePartItem } from '../../actions/item-actions'
 import {
   createPartItem,
   deletePartItem,
+  setPartItemTransportFollows,
   updatePartItemField,
 } from '../../actions/item-edit-actions'
 import { addPartItemNote, deletePartItemNote } from '../../actions/note-actions'
@@ -84,6 +85,7 @@ export function ProjectWorkspace({
   documentTypes,
   canEdit,
   canAdvance,
+  vehicleLinked,
   canWriteDocuments,
   timeline,
   returnHref,
@@ -99,6 +101,8 @@ export function ProjectWorkspace({
   documentTypes: DocumentTypeOption[]
   canEdit: boolean
   canAdvance: boolean
+  /** El proyecto tiene un vehículo del sistema con el que un repuesto puede viajar (T2). */
+  vehicleLinked: boolean
   canWriteDocuments: boolean
   timeline: ItemTimeline | null
   returnHref: string | null
@@ -215,6 +219,25 @@ export function ProjectWorkspace({
     startTransition(async () => {
       patchItem({ itemId, key: key as ItemFieldKey, value })
       const result = await updatePartItemField({ itemId, field: key, value })
+      if (result.error) {
+        toast.error(result.error)
+        return
+      }
+      refresh()
+    })
+  }
+
+  /**
+   * «Viaja con el vehículo» (T2): lo decide la base (`transport_follows`). Sin cambio
+   * optimista: al encender, las seis columnas pasan a ser las del vehículo, y eso sólo
+   * lo sabe quien las lee.
+   */
+  function setTravelsWithVehicle(itemId: string, travels: boolean) {
+    startTransition(async () => {
+      const result = await setPartItemTransportFollows({
+        itemId,
+        follows: travels ? 'vehicle' : 'own',
+      })
       if (result.error) {
         toast.error(result.error)
         return
@@ -390,6 +413,7 @@ export function ProjectWorkspace({
         transitions={transitions}
         canEdit={canEdit}
         canAdvance={canAdvance}
+        vehicleLinked={vehicleLinked}
         documents={openItem ? (documentsByItem.get(openItem.id) ?? []) : []}
         documentRequirements={documentRequirements}
         documentTypes={documentTypes}
@@ -397,6 +421,7 @@ export function ProjectWorkspace({
         onDocumentsChanged={() => refresh()}
         timeline={timeline}
         onSaveField={saveField}
+        onSetTravelsWithVehicle={setTravelsWithVehicle}
         onInvalid={(message) => toast.error(message)}
         onMove={moveItem}
         onDelete={deleteItem}

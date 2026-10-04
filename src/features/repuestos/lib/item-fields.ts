@@ -291,6 +291,35 @@ export const ITEM_FIELD_GROUPS: readonly {
   { title: 'Observaciones', keys: ['notes'] },
 ]
 
+/**
+ * Las seis columnas de transporte que un repuesto puede **heredar** de su vehículo
+ * (docs/flujos-por-origen.md §5.4): naviera, puerto de origen, puerto de destino,
+ * contenedor, salida y llegada estimada. Un repuesto que viaja con su vehículo no las
+ * lleva propias —la base lo impone con un CHECK— y las muestra de sólo lectura. La
+ * vía, el transportista, el tracking y la bodega siguen siendo del repuesto: el tramo
+ * hasta el puerto es suyo.
+ */
+export const INHERITED_TRANSPORT_FIELDS = [
+  'carrier',
+  'originPort',
+  'destinationPort',
+  'container',
+  'departedAt',
+  'eta',
+] as const satisfies readonly ItemFieldKey[]
+
+export type InheritedTransportField =
+  (typeof INHERITED_TRANSPORT_FIELDS)[number]
+
+export function isInheritedTransportField(
+  key: string,
+): key is InheritedTransportField {
+  return (INHERITED_TRANSPORT_FIELDS as readonly string[]).includes(key)
+}
+
+/** De dónde sale el transporte efectivo de un repuesto (`part_item_transport.source`). */
+export type TransportSource = 'own' | 'usa' | 'china' | 'missing'
+
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MAX_QUANTITY = 100_000

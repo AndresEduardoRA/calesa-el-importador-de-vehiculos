@@ -1985,7 +1985,9 @@ leer autenticado` es abierta, sin RPC; sólo para NOMBRAR lo guardado), la navie
   porque guardar sin tocar el campo lo pisaría a `null`. Sin oferta configurada se
   ofrece lo de siempre menos los puertos no disponibles. `vehicle_transport_contact_options`
   **ya no tiene llamadores** y no se borra (quitar una función de producción es un
-  paso aparte). La ficha USA abre la tarjeta **desplegada si tiene datos**
+  paso aparte). **Lo que se carga acá lo leen los repuestos que viajan con el vehículo** (T2, §5.4):
+  su naviera, puertos, contenedor, salida y llegada estimada son los de esta tarjeta, leídos y no
+  copiados; ver la feature `repuestos`. La ficha USA abre la tarjeta **desplegada si tiene datos**
   (`hasTransportData`, `lib/transport-data.ts`: una fila con todo vacío no cuenta).
   Son el cierre del hueco que dejó A2:
   `contact_categories`/`contact_companies` son RLS admin/owner y un asesor

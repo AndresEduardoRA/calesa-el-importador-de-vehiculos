@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { Database } from '@/types/database'
 import {
   coerceItemFieldValue,
+  isInheritedTransportField,
   itemField,
   type ItemFieldValue,
 } from '../lib/item-fields'
@@ -66,6 +67,75 @@ export async function updatePartItemField(input: {
   const { data, error } = await supabase
     .from('part_items')
     .update(payload)
+    .eq('id', input.itemId)
+    .select('id')
+  if (error) {
+    // T2: un repuesto que viaja con su vehículo no lleva transporte propio (un CHECK de
+    // la base: hay una sola fuente). El mensaje crudo del CHECK no le dice nada a nadie.
+    if (
+      error.code === '23514' &&
+      isInheritedTransportField(def.key) &&
+      error.message.includes('part_items_transport_follows_empty_chk')
+    ) {
+      return { error: TRAVELS_WITH_VEHICLE_MESSAGE }
+    }
+    return { error: error.message }
+  }
+  if (!data || data.length === 0) {
+    return {
+      error:
+        'No se guardó: el repuesto ya no existe o no tenés permiso para editarlo.',
+    }
+  }
+
+  refresh()
+  return { ok: true }
+}
+
+const TRAVELS_WITH_VEHICLE_MESSAGE =
+  'Este repuesto viaja con su vehículo: su transporte se carga en la ficha del vehículo. Para cargar uno propio, separalo del vehículo.'
+
+/**
+ * Hace que un repuesto **viaje con el vehículo** de su proyecto, o lo separa
+ * (docs/flujos-por-origen.md §5.4). No hay regla acá: lo hace la base.
+ *
+ *  · `vehicle`: el repuesto usa el transporte del vehículo —naviera, puertos,
+ *    contenedor, salida y llegada estimada— y **lo lee, no lo copia**: si cambia la
+ *    llegada estimada del vehículo, cambia la del repuesto. Un proyecto sin vehículo
+ *    del sistema (externo o venta suelta) no puede (`23514`, con su mensaje). Las seis
+ *    columnas propias se vacían en la misma escritura.
+ *  · `own`: lo separa y **copia el transporte vigente del vehículo** como punto de
+ *    partida, para que lo propio no empiece vacío.
+ *
+ * Sólo se toca la columna `transport_follows`: dos personas que editan cosas distintas
+ * del mismo repuesto no se pisan. Pide `parts.project.write` (la RLS de `part_items`).
+ */
+export async function setPartItemTransportFollows(input: {
+  itemId: string
+  follows: 'own' | 'vehicle'
+}): Promise<ItemActionResult> {
+  const denied = await denyUnlessCanEditParts()
+  if (denied) {
+    return { error: denied }
+  }
+  if (
+    !UUID_RE.test(input.itemId) ||
+    (input.follows !== 'own' && input.follows !== 'vehicle')
+  ) {
+    return { error: 'El cambio no es válido. Recargá la página.' }
+  }
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  const { data, error } = await supabase
+    .from('part_items')
+    .update({
+      transport_follows: input.follows,
+      ...(user ? { updated_by: user.id } : {}),
+    })
     .eq('id', input.itemId)
     .select('id')
   if (error) {

@@ -9422,3 +9422,80 @@ MISMATCH=0`, **`state_transition` y `state_catalog` idénticas** (0 líneas movi
 
 R2, T2 (viajar juntos), las esperas, China y la regla de compartir con China. Ninguna pantalla nueva lee, nombra ni enlaza lo que la política
 del 2026-09-23 deja fuera (`grep` en lo nuevo no encuentra `shipment` ni `embarque`).
+
+## 2026-10-04 — T2 de flujos-por-origen: un repuesto viaja con su vehículo
+
+T2 de `docs/flujos-por-origen.md` (§5.4, §12). Migración `20261003170000`. Un repuesto de un proyecto con vehículo USA puede **viajar
+con él**: usa el transporte del vehículo —naviera, puerto de origen, puerto de destino, contenedor, salida y llegada estimada— y **lo lee, no
+lo copia**; se separa cuando deja de viajar con él. Los repuestos que no viajan juntos no cambian.
+
+### Lo que el documento pedía y no se podía cumplir a la letra
+
+§10.2 pide que las funciones de la tanda de repuestos que este diseño cambia se redefinan «desde su cuerpo vigente» con un test donde **«las
+líneas vigentes sobreviven enteras y en orden, y lo agregado es una lista literal»**. Es posible para una de las tres. Leer el transporte
+efectivo es cambiar de **dónde** se lee, no agregar una rama: `part_container_groups` pasa de `from public.part_items i` a `from
+public.part_item_transport i` (una línea, mismo alias) y `_part_item_field_is_set` cambia siete (el `FROM` y las seis claves `item.*` de
+transporte). Se evaluó insertar `WHEN` antes de los vigentes para no tocar ninguna línea, y se descartó: el `CASE` del evaluador es de
+forma simple (`CASE p_field_key WHEN 'x' THEN …`, no admite una condición por rama) y dejaría las seis líneas viejas como código muerto e
+inalcanzable. Se hizo lo mismo que F1 con el cron: `part-item-transport-bodies.test.ts` lista **exactamente** qué sale y qué entra en cada una
+(probado con una mutación: tocar el `limit` de `part_container_groups` lo pone en rojo). `parts_contact_names` sí es sólo inserciones. No se
+edita ninguna migración de la tanda sin desplegar.
+
+### Decisiones
+
+- **La vista escribe el filtro de la papelera.** §5.4 dice que «mientras el vehículo está en la papelera su transporte no se ve (la política
+  restrictiva de `vehicle_transport` manda)». Eso vale para quien lee por la API, no para el evaluador: lo llama `change_part_item_state`
+  (`DEFINER`), corre como postgres, y una vista `security_invoker` evaluada como postgres **no pasa por la RLS**. Sin el filtro en el cuerpo,
+  un requisito `item.container_number` se habría cumplido con el contenedor de un vehículo en la papelera. Lo miden la sonda
+  (`trashedVehicle`: el evaluador da falso en las seis claves) y `verify:leaks` F23, **probado contra una mutación**: quitar el
+  `NOT EXISTS` de la vista da `FAIL|F23|la papelera filtró el transporte` (con la RLS de quien lee, la vista ya daba `missing`: lo que se
+  filtraba era el camino del evaluador).
+- **Cada vehículo tiene un solo proyecto de repuestos** (`enforce_part_project_vehicle_unique`, `23505`). El documento no lo tuvo en
+  cuenta y resuelve un caso que no existe («mover a otro proyecto del mismo vehículo») y omite el que sí: **cambiar de proyecto un repuesto
+  que viaja** es siempre pasar a otro vehículo o a ninguno (la venta suelta del stock de B8, `move_part_item_to_project`). El trigger lo
+  **separa** llevándose el transporte que tenía; sin eso quedaría un `vehicle` sin vehículo, que el propio trigger prohíbe.
+- **El trabajo de las transiciones lo hace un trigger, no la pantalla** (`enforce_part_item_transport_follows`, `DEFINER`, `BEFORE INSERT
+OR UPDATE OF transport_follows, project_id`): pasar a `vehicle` exige proyecto con vehículo (`23514`, «Este proyecto no tiene vehículo
+  con el que viajar.») y **vacía** las seis columnas en la misma escritura; separarlo **copia** el transporte vigente del vehículo, salvo que
+  quien escribe mande transporte propio (entonces no se lo pisa). Así una escritura directa por la API no puede dejar el estado
+  inconsistente. Un CHECK impone «con `vehicle`, las seis propias vacías»: hay una sola fuente. `DEFINER` para no depender de que quien
+  escribe lea el proyecto o el vehículo; no nombra `vehicles` (lee por la vista), así que no entra a `trash-readers.ts`.
+- **El interruptor, sin cambio optimista.** Al encender, las seis columnas pasan a ser las del vehículo y eso sólo lo sabe quien las lee. La
+  celda editada de un repuesto que viaja se rechaza con un mensaje propio (`23514` del CHECK → «Este repuesto viaja con su vehículo… separalo»),
+  pero la pantalla ni la ofrece: las seis son de sólo lectura en el drawer y en la hoja.
+- **Una relación computada `part_items → part_item_transport`.** PostgREST sólo sigue la vista desde `part_projects` (por `project_id`), no
+  desde `part_items`, y la hoja de pedidos tiene que filtrar, del MISMO repuesto, sus datos y su transporte efectivo (si no, un proyecto
+  entra a la página por un repuesto y el bloque muestra otro, o ninguno). La función `part_item_transport(part_items)` (`INVOKER`,
+  `STABLE ROWS 1`) lo da; se probó con datos reales que embebe, filtra anidado y se combina con los filtros del repuesto.
+- **La hoja de pedidos y sus filtros leen el efectivo de las TRES columnas de transporte** (contenedor, salida, llegada estimada), no sólo el
+  contenedor que nombra §9: una fila que dice «viaja con el vehículo» con la salida vacía sería peor que no cambiar nada. `buildItemConditions`
+  devuelve esas tres con el prefijo `part_item_transport.`; los tests de `pedidos-filters` cambiaron sólo por eso.
+- **`parts_contact_names` nombra la naviera heredada** (rama sobre `part_item_transport` con `source = 'usa'`): un repuesto que viaja tiene su
+  `carrier_company_id` nulo, y sin esa rama la pantalla mostraría un id sin nombre. No es un volcado del directorio: sólo la naviera de un
+  vehículo que algún repuesto hereda (F23 lo fija).
+- **`missing` y quién lee.** `source` es `own | usa | missing` (`china` llega con C6). `missing` junta el vínculo purgado, la papelera, el
+  vehículo sin transporte y quien no puede leerlo; el drawer lo dice en vez de mostrar seis campos vacíos sin explicación. Leer el transporte
+  del vehículo exige la política aditiva de B5: sin `parts.project.read` no se lee ni un repuesto.
+- **Sin migración de datos, sin clave nueva, sin tabla nueva**: la columna es constante (`DEFAULT 'own'`), el GRANT `UPDATE (transport_follows)`
+  se suma a los de `part_items` por columna, y `rbac-smoke --check` da **el baseline idéntico** (la vista no tiene RLS propia y no hay
+  tablas ni políticas nuevas; `state_transition` y `state_catalog` no se mueven).
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal), `pnpm gen:types`, `pnpm gen:sql-snapshot` (sonda nueva
+  `partItemTransportProbe`; **regenerado dos veces da el mismo archivo**: sus nombres de fase son fijos), `typecheck`, `lint` y `build` en 0
+  errores y 0 warnings.
+- `pnpm test`: **3750 tests** (nuevos: `part-item-transport.sql-parity` —la sonda: lo que no viaja no cambia, `part_container_groups` da lo mismo
+  que antes para repuestos propios, pasar a `vehicle`, el evaluador y la RPC de mover con el contenedor heredado, la hoja de contenedores, la
+  llegada que sigue al vehículo, separar con copia, lo que no se puede, papelera/purga/sin transporte, cambiar de proyecto, quién lee, ACL—,
+  `part-item-transport-bodies`, `item-transport`, `travels-with-vehicle`, `item-transport-actions`, y `pedidos-filters` ampliado).
+- `pnpm verify:leaks`: **238 OK · 0 FAIL** (F23 nueva, 8 chequeos; la mutación de la vista da FAIL, revertida da 0).
+- e2e: `e2e/repuestos-viaja-con-vehiculo.spec.ts` (5 tests): el interruptor trae el transporte del vehículo, de sólo lectura, y deja la base con
+  las seis propias vacías; un proyecto externo no puede marcarlo; **el repuesto aparece en el contenedor del vehículo junto al propio que lo
+  escribió con otra grafía y cambia de llegada cuando cambia la del vehículo**; **un requisito de contenedor se cumple con el heredado** (y se
+  rechaza sin él); **separarlo copia el transporte vigente y ya no sigue al vehículo**. **La suite e2e completa, una vez: 150 de 150** (13,1 min; incluye los de B8 —contenedores, stock, proyecto, movimiento, pedidos— **sin tocarlos**: de `e2e/` sólo cambió `fixtures/db.ts`, con líneas agregadas y 0 quitadas); no se repitió una segunda vez seguida.
+
+### Lo que no se hizo (a propósito)
+
+China (`source = 'china'`, `china_unit_transport`: llega con C6), las esperas (E) y R2. Ninguna pantalla nueva lee, nombra ni enlaza lo que la política
+del 2026-09-23 deja fuera.

@@ -296,6 +296,15 @@ export const MANIFEST_FUNCTIONS = [
   'flow_transport_carrier_candidates',
   'set_flow_transport_offer',
   'enforce_flow_offer_no_chain',
+
+  // repuestos/lib/part-item-transport.sql-parity.test.ts: T2 de
+  // docs/flujos-por-origen.md (§5.4). Un repuesto que viaja con su vehículo lee el
+  // transporte de éste: el trigger que lo hace cumplir y la relación computada
+  // `part_items → part_item_transport` (el evaluador, la hoja de contenedores y los
+  // nombres ya estaban arriba). Los cuerpos de esas tres los fija
+  // part-item-transport-bodies.test.ts.
+  'enforce_part_item_transport_follows',
+  'part_item_transport',
 ] as const
 
 /**
@@ -892,6 +901,9 @@ export const MANIFEST_TRIGGERS = [
   // configuracion/lib/flow-transport.sql-parity.test.ts (T1): la oferta compartida
   // es de un solo nivel.
   'trg_flow_settings_offer_no_chain',
+  // repuestos/lib/part-item-transport.sql-parity.test.ts (T2): pasar a vehicle, volver a
+  // own y cambiar de proyecto.
+  'trg_part_items_transport_follows',
 ] as const
 
 /**
@@ -960,6 +972,10 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'part_projects_kind_chk',
   'part_projects_loose_sale_no_vehicle_chk',
   'part_items_surplus_note_chk',
+  // repuestos/lib/part-item-transport.sql-parity.test.ts (T2): el valor de
+  // transport_follows, y que con `vehicle` las seis columnas propias estén vacías.
+  'part_items_transport_follows_chk',
+  'part_items_transport_follows_empty_chk',
   // configuracion/lib/part-quote-config.sql-parity.test.ts (B9): la moneda de un
   // tramo y de una caja es USD o BOB (decisión #9, §14), y un tramo tiene rango.
   'part_logistics_brackets_currency_chk',

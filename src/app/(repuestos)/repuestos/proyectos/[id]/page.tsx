@@ -138,6 +138,7 @@ export default async function ProyectoPage({
         documentTypes={detail.documentTypes}
         canEdit={permissions.canWriteProject}
         canAdvance={permissions.canAdvanceItems}
+        vehicleLinked={detail.vehicleId != null}
         canWriteDocuments={permissions.canWriteDocuments}
         timeline={timeline}
         returnHref={returnTo}

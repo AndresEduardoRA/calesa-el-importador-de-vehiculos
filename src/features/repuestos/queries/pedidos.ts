@@ -9,6 +9,7 @@ import {
   buildStockCondition,
   containsPattern,
   hasItemFilters,
+  needsEffectiveTransport,
   parsePedidosFilters,
   type PedidosFilters,
 } from '../lib/pedidos-filters'
@@ -40,9 +41,6 @@ const ITEM_COLUMNS = [
   'us_warehouse_company_id',
   'tracking_number',
   'transport_mode_id',
-  'container_number',
-  'departed_at',
-  'eta',
   'workshop_company_id',
   'workshop_arrived_at',
   'ap_expires_at',
@@ -50,6 +48,11 @@ const ITEM_COLUMNS = [
   'notes',
   'surplus_at',
   'created_at',
+  // El transporte EFECTIVO (T2, §5.4): el contenedor, la salida y la llegada estimada de
+  // un repuesto que viaja con su vehículo son los del vehículo. `!inner`: todo
+  // repuesto tiene su fila, y es lo que deja filtrar por esas tres a la vez que por el
+  // resto (la relación computada `part_items → part_item_transport`).
+  'part_item_transport!inner(container_number, departed_at, eta)',
 ].join(', ')
 
 type Supabase = Awaited<ReturnType<typeof createClient>>
@@ -151,9 +154,9 @@ export async function getPedidosData(
       usWarehouse: lookup(names.companies, raw.us_warehouse_company_id),
       supplier: lookup(names.companies, raw.supplier_company_id),
       mode: lookup(names.modes, raw.transport_mode_id),
-      container: raw.container_number,
-      departedAt: raw.departed_at,
-      eta: raw.eta,
+      container: raw.part_item_transport?.container_number ?? null,
+      departedAt: raw.part_item_transport?.departed_at ?? null,
+      eta: raw.part_item_transport?.eta ?? null,
       workshopArrivedAt: raw.workshop_arrived_at,
       apExpiresAt: raw.ap_expires_at,
       originOrder: raw.origin_order,
@@ -219,9 +222,11 @@ interface ItemRow {
   us_warehouse_company_id: string | null
   tracking_number: string | null
   transport_mode_id: string | null
-  container_number: string | null
-  departed_at: string | null
-  eta: string | null
+  part_item_transport: {
+    container_number: string | null
+    departed_at: string | null
+    eta: string | null
+  } | null
   workshop_company_id: string | null
   workshop_arrived_at: string | null
   ap_expires_at: string | null
@@ -237,14 +242,17 @@ async function readProjectsPage(
   to: number,
 ): Promise<{ projects: ProjectRow[]; total: number }> {
   const inner = hasItemFilters(f)
+  const itemConditions = buildItemConditions(f)
+  // Con un filtro de contenedor, salida o llegada, el repuesto se embebe con su transporte
+  // efectivo (T2): la condición es sobre el MISMO repuesto que las demás.
+  const itemEmbed = needsEffectiveTransport(itemConditions)
+    ? 'part_items!inner(id, part_item_transport!inner(item_id))'
+    : 'part_items!inner(id)'
   let query = supabase
     .from('part_projects')
-    .select(
-      inner ? `${PROJECT_COLUMNS}, part_items!inner(id)` : PROJECT_COLUMNS,
-      {
-        count: 'exact',
-      },
-    )
+    .select(inner ? `${PROJECT_COLUMNS}, ${itemEmbed}` : PROJECT_COLUMNS, {
+      count: 'exact',
+    })
     .order('created_at', { ascending: false })
     .order('id')
 
@@ -260,7 +268,7 @@ async function readProjectsPage(
   }
   // Las condiciones de ítem van sobre el join: un proyecto entra sólo si algún
   // repuesto las cumple todas a la vez.
-  for (const c of buildItemConditions(f)) {
+  for (const c of itemConditions) {
     query = query.filter(`part_items.${c.column}`, c.operator, c.value)
   }
   const searchOr = buildItemSearchOr(f)

@@ -20,11 +20,14 @@ interface ItemRow {
   id: string
   description: string
   current_state_id: string
-  container_number: string | null
-  departed_at: string | null
-  eta: string | null
   surplus_at: string | null
   project_id: string
+  /** El transporte EFECTIVO (T2): el propio, o el del vehículo si viaja con él. */
+  part_item_transport: {
+    container_number: string | null
+    departed_at: string | null
+    eta: string | null
+  } | null
   part_projects: {
     kind: string
     vehicle_label: string
@@ -50,7 +53,9 @@ export function containerKey(raw: string): string {
  *     que no son finales), su salida y su llegada estimada.
  *  2. Los repuestos de **esos** contenedores (`container_number in (…)`, las
  *     escrituras reales que devolvió la RPC) y de esas mismas fases, con su
- *     proyecto embebido (un join, no una lista de ids).
+ *     proyecto embebido (un join, no una lista de ids). El contenedor, la salida y
+ *     la llegada son los **efectivos** (T2, `part_item_transport`): un repuesto que
+ *     viaja con su vehículo figura en el contenedor del vehículo, con su llegada.
  *
  * El nombre del vehículo es el de la **foto** del proyecto (`vehicle_label`): esta
  * pantalla sólo tiene que dejar reconocer a qué vehículo va cada repuesto.
@@ -100,9 +105,9 @@ export async function getContainersData(
   const { data: itemRows, error: itemError } = await supabase
     .from('part_items')
     .select(
-      'id, description, current_state_id, container_number, departed_at, eta, surplus_at, project_id, part_projects(kind, vehicle_label, client_name)',
+      'id, description, current_state_id, surplus_at, project_id, part_projects(kind, vehicle_label, client_name), part_item_transport!inner(container_number, departed_at, eta)',
     )
-    .filter('container_number', 'in', inList)
+    .filter('part_item_transport.container_number', 'in', inList)
     .in('current_state_id', stateIds)
     .order('created_at')
     .order('id')
@@ -118,7 +123,8 @@ export async function getContainersData(
   const stateById = new Map(states.map((s) => [s.id, s]))
   const byKey = new Map<string, ContainerItemRow[]>()
   for (const raw of items) {
-    if (raw.container_number == null) {
+    const container = raw.part_item_transport?.container_number
+    if (container == null) {
       continue
     }
     const state = stateById.get(raw.current_state_id)
@@ -136,11 +142,11 @@ export async function getContainersData(
           ? LOOSE_SALE_LABEL
           : (raw.part_projects?.vehicle_label ?? '—'),
       clientName: raw.part_projects?.client_name ?? '—',
-      eta: raw.eta,
-      departedAt: raw.departed_at,
+      eta: raw.part_item_transport?.eta ?? null,
+      departedAt: raw.part_item_transport?.departed_at ?? null,
       surplus: raw.surplus_at != null,
     }
-    const key = containerKey(raw.container_number)
+    const key = containerKey(container)
     const list = byKey.get(key) ?? []
     list.push(row)
     byKey.set(key, list)

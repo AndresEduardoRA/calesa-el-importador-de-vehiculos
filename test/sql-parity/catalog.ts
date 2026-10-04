@@ -18,6 +18,7 @@ import type { PartQuoteConfigProbeSnapshot } from './part-quote-config-probe'
 import type { VehicleShowcaseProbeSnapshot } from './vehicle-showcase-probe'
 import type { FlowRulesProbeSnapshot } from './flow-rules-probe'
 import type { FlowTransportProbeSnapshot } from './flow-transport-probe'
+import type { PartItemTransportProbeSnapshot } from './part-item-transport-probe'
 import type { PartQuotesProbeSnapshot } from './part-quotes-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
@@ -254,6 +255,8 @@ export interface SchemaSnapshot {
   flowRulesProbe: FlowRulesProbeSnapshot
   /** T1: la oferta de transporte de un flujo — lo que ofrecen los selectores, compartida, un solo nivel, puerta de escritura y ACL. */
   flowTransportProbe: FlowTransportProbeSnapshot
+  /** T2: un repuesto que viaja con su vehículo — transporte efectivo, evaluador, contenedores, separar, cambiar de proyecto, papelera y ACL. */
+  partItemTransportProbe: PartItemTransportProbeSnapshot
   /** B11: el aviso «repuestos en curso» en la papelera — la vista previa, el asesor, el lote y lo que no cambió. */
   trashPartsProbe: TrashPartsProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
@@ -512,6 +515,11 @@ export function partQuoteConfigProbe(): PartQuoteConfigProbeSnapshot {
 /** F1: las reglas de un flujo, por comportamiento. */
 export function flowRulesProbe(): FlowRulesProbeSnapshot {
   return loadSnapshot().flowRulesProbe
+}
+
+/** T2: viajar juntos, por comportamiento. */
+export function partItemTransportProbe(): PartItemTransportProbeSnapshot {
+  return loadSnapshot().partItemTransportProbe
 }
 
 /** T1: la oferta de transporte de un flujo, por comportamiento. */

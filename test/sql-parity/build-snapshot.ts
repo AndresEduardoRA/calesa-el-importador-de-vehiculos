@@ -79,6 +79,10 @@ import {
   flowTransportProbeSql,
   parseFlowTransportProbe,
 } from './flow-transport-probe'
+import {
+  parsePartItemTransportProbe,
+  partItemTransportProbeSql,
+} from './part-item-transport-probe'
 import { parsePartQuotesProbe, partQuotesProbeSql } from './part-quotes-probe'
 import {
   parsePartLeadLinkProbe,
@@ -643,6 +647,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // ofrecen los selectores sin oferta y con ella, la oferta compartida, el límite de
     // un solo nivel, la puerta de escritura, el cascade y el ACL.
     flowTransportProbe: parseFlowTransportProbe(psql(flowTransportProbeSql())),
+    // T2 (docs/flujos-por-origen.md §5.4): un repuesto que viaja con su vehículo — el
+    // transporte efectivo, el evaluador, la hoja de contenedores, separarlo, cambiar de
+    // proyecto, la papelera y el ACL.
+    partItemTransportProbe: parsePartItemTransportProbe(
+      psql(partItemTransportProbeSql()),
+    ),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

@@ -3,7 +3,11 @@
 import { useEffect, useMemo } from 'react'
 import { PanelRightOpen } from 'lucide-react'
 import type { ItemDocumentSummary } from '../../lib/item-documents'
-import { itemField, type ItemFieldValue } from '../../lib/item-fields'
+import {
+  isInheritedTransportField,
+  itemField,
+  type ItemFieldValue,
+} from '../../lib/item-fields'
 import { PEDIDOS_COLUMNS } from '../../lib/pedidos-columns'
 import type {
   ItemOptions,
@@ -264,7 +268,13 @@ export function ItemsSheet({
                             value={item.values[def.key]}
                             options={def.source ? options[def.source] : []}
                             variant="cell"
-                            editable={canEdit}
+                            editable={
+                              canEdit &&
+                              !(
+                                item.transport.follows === 'vehicle' &&
+                                isInheritedTransportField(def.key)
+                              )
+                            }
                             nav={{ row, col: c }}
                             onSave={(value) =>
                               onSaveField(item.id, def.key, value)

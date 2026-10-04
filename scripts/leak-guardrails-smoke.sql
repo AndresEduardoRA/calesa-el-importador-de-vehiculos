@@ -4364,4 +4364,185 @@ begin
 end;
 $$;
 
+-- ═══ F23 · Un repuesto que viaja con su vehículo lee su transporte sin abrir nada que estuviera cerrado ═══
+-- 20261003170000: part_items.transport_follows, la vista part_item_transport (security_invoker, con el filtro de la
+-- papelera escrito adentro) y las funciones que la leen. El riesgo es que «leer el transporte del vehículo a través de
+-- un repuesto» sea una puerta lateral a vehicle_transport. Siete cosas:
+--   1. anon no ejecuta ninguna función nueva ni lee la vista;
+--   2. un asesor sin parts.project.read no lee ni un repuesto por la vista, aunque exista y viaje con un vehículo;
+--   3. con SÓLO parts.project.read se lee el transporte del vehículo de un repuesto que viaja con él (control positivo,
+--      la política aditiva de B5) y NO se lee el de un vehículo sin proyecto (la vista no es un oráculo);
+--   4. con SÓLO parts.project.read no se marca ni se desmarca «viaja con el vehículo» (0 filas) ni se escribe transporte;
+--   5. un vehículo en la papelera no presta su transporte, ni a quien lo lee por la vista ni al evaluador (postgres);
+--   6. un repuesto de un proyecto externo no se marca (23514), aunque quien escribe tenga parts.project.write;
+--   7. parts_contact_names no nombra la naviera de un vehículo si ningún repuesto la hereda.
+do $$
+declare
+  v_adv     constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_owner   constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_v1      constant uuid := 'd0000000-0000-0000-0000-000000000001';
+  v_v2      constant uuid := 'd0000000-0000-0000-0000-000000000002';
+  v_read    uuid;
+  v_init    uuid;
+  v_co      uuid;
+  v_hou     uuid;
+  v_pa      uuid;
+  v_pe      uuid;
+  v_item    uuid;
+  v_ext     uuid;
+  v_batch   uuid;
+  v_bad     text;
+  v_state   text;
+  v_n       integer;
+  v_src     text;
+  v_cont    text;
+  v_call    text;
+  v_names   integer;
+begin
+  reset role;
+  -- Los bloques de arriba corren en esta misma transacción y alguno le deja a Diego un rol aditivo (F22, F15…): este
+  -- bloque parte de un asesor SIN claves propias, o «sin parts.project.read» no lo sería.
+  delete from public.user_roles where user_id = v_adv and not is_primary;
+  select id into v_hou from public.ports where name = 'Port of Houston';
+
+  -- 1. anon.
+  select string_agg(f, ', ') into v_bad
+    from unnest(array[
+      'public.part_container_groups(uuid[], text, integer, integer)',
+      'public.parts_contact_names(uuid[])',
+      'public.part_item_transport(public.part_items)',
+      'public._part_item_field_is_set(uuid, text)',
+      'public.enforce_part_item_transport_follows()']) f
+   where has_function_privilege('anon', f, 'execute') or has_function_privilege('public', f, 'execute');
+  if v_bad is null and not has_table_privilege('anon', 'public.part_item_transport', 'select') then
+    raise notice 'LEAK|PASS|F23|anon no ejecuta ninguna función de viajar juntos ni lee la vista part_item_transport';
+  else
+    raise notice 'LEAK|FAIL|F23|anon: funciones=% lee la vista=%', v_bad, has_table_privilege('anon', 'public.part_item_transport', 'select');
+  end if;
+
+  -- Fixture: un proyecto con vehículo (con transporte), un repuesto que viaja con él, y un proyecto externo.
+  insert into public.part_states (name, sort_order, is_initial, created_by)
+  values ('LEAK-PROBE F23 inicial', 9970, true, v_owner) returning id into v_init;
+  insert into public.contact_companies (name, visibility, owner_id)
+  values ('LEAK-PROBE F23 naviera', 'shared', v_owner) returning id into v_co;
+  delete from public.vehicle_transport where vehicle_id in (v_v1, v_v2);
+  insert into public.vehicle_transport (vehicle_id, carrier_company_id, origin_port_id, container_number, eta, updated_by)
+  values (v_v1, v_co, v_hou, 'LEAK-F23-1', '2030-01-20', v_owner),
+         (v_v2, null, v_hou, 'LEAK-F23-SIN-PROYECTO', '2030-02-02', v_owner);
+  insert into public.part_projects (vehicle_id, vehicle_label, client_name, created_by)
+  values (v_v1, 'LEAK-PROBE F23', 'x', v_owner) returning id into v_pa;
+  insert into public.part_projects (vehicle_label, client_name, created_by)
+  values ('LEAK-PROBE F23 externo', 'x', v_owner) returning id into v_pe;
+  insert into public.part_items (project_id, description, current_state_id, created_by)
+  values (v_pa, 'LEAK-PROBE F23', v_init, v_owner) returning id into v_item;
+  insert into public.part_items (project_id, description, current_state_id, created_by)
+  values (v_pe, 'LEAK-PROBE F23 externo', v_init, v_owner) returning id into v_ext;
+  update public.part_items set transport_follows = 'vehicle' where id = v_item;
+
+  -- 2. Sin parts.project.read: ni un repuesto por la vista.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_item_transport where item_id in (v_item, v_ext);
+  reset role;
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F23|un asesor sin parts.project.read no lee ningún repuesto por part_item_transport, aunque viaje con un vehículo';
+  else
+    raise notice 'LEAK|FAIL|F23|un asesor sin parts.project.read leyó % fila(s) de part_item_transport', v_n;
+  end if;
+
+  -- 3. Con SÓLO parts.project.read: control positivo (lee el transporte del vehículo del proyecto) y la vista no es un oráculo.
+  insert into public.roles (key, name, is_system, sort_order) values ('leak_probe_f23_read', 'LEAK-PROBE F23 leer', false, 998) returning id into v_read;
+  insert into public.role_permissions (role_id, permission_key) values (v_read, 'parts.project.read');
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_adv, v_read, false);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  select source, container_number into v_src, v_cont from public.part_item_transport where item_id = v_item;
+  select count(*) into v_n from public.vehicle_transport where container_number = 'LEAK-F23-SIN-PROYECTO';
+  reset role;
+  if v_src = 'usa' and v_cont = 'LEAK-F23-1' then
+    raise notice 'LEAK|PASS|F23|control positivo: con sólo parts.project.read se lee el transporte del vehículo de un repuesto que viaja con él';
+  else
+    raise notice 'LEAK|FAIL|F23|control positivo roto: source=% contenedor=%', v_src, v_cont;
+  end if;
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F23|el transporte de un vehículo SIN proyecto de repuestos sigue sin leerse: la vista sólo presta el del vehículo del propio proyecto';
+  else
+    raise notice 'LEAK|FAIL|F23|se leyó el transporte de un vehículo sin proyecto de repuestos';
+  end if;
+
+  -- 4. Con SÓLO parts.project.read no se marca ni se escribe transporte.
+  select count(*) into v_n from public.part_items where id = v_item and transport_follows = 'vehicle';
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  with u as (update public.part_items set transport_follows = 'own' where id = v_item returning 1)
+  select count(*) into v_names from u;
+  reset role;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  with u as (update public.part_items set transport_follows = 'vehicle' where id = v_ext returning 1)
+  select count(*) into v_n from u;
+  reset role;
+  if v_names = 0 and v_n = 0
+     and (select transport_follows from public.part_items where id = v_item) = 'vehicle'
+     and (select transport_follows from public.part_items where id = v_ext) = 'own' then
+    raise notice 'LEAK|PASS|F23|con sólo parts.project.read no se marca ni se desmarca «viaja con el vehículo» (0 filas)';
+  else
+    raise notice 'LEAK|FAIL|F23|sólo leer marcó/desmarcó: desmarcar=% marcar=%', v_names, v_n;
+  end if;
+
+  -- 5. Un vehículo en la papelera no presta su transporte: ni por la vista ni al evaluador (corre como postgres).
+  insert into public.trash_batches (kind, purge_after, created_by)
+  values ('single', now() + interval '30 days', v_owner) returning id into v_batch;
+  update public.vehicles set deleted_at = now(), trash_batch_id = v_batch where id = v_v1;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  select source, container_number into v_src, v_cont from public.part_item_transport where item_id = v_item;
+  reset role;
+  if v_src = 'missing' and v_cont is null
+     and not public._part_item_field_is_set(v_item, 'item.container_number')
+     and not public._part_item_field_is_set(v_item, 'item.eta') then
+    raise notice 'LEAK|PASS|F23|un vehículo en la papelera no presta su transporte: la vista da missing y el evaluador (postgres, sin RLS) no cumple nada';
+  else
+    raise notice 'LEAK|FAIL|F23|la papelera filtró el transporte: source=% contenedor=%', v_src, v_cont;
+  end if;
+  update public.vehicles set deleted_at = null, trash_batch_id = null where id = v_v1;
+
+  -- 6. Con parts.project.write, un repuesto de un proyecto externo no se marca (23514).
+  v_state := 'sin error';
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+    execute 'set local role authenticated';
+    update public.part_items set transport_follows = 'vehicle' where id = v_ext;
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  if v_state = '23514' and (select transport_follows from public.part_items where id = v_ext) = 'own' then
+    raise notice 'LEAK|PASS|F23|un repuesto de un proyecto externo no se marca «viaja con el vehículo», ni por el dueño (23514)';
+  else
+    raise notice 'LEAK|FAIL|F23|externo: estado=%', v_state;
+  end if;
+
+  -- 7. parts_contact_names no nombra la naviera de un vehículo si ningún repuesto la hereda.
+  -- Separarlo COPIA el transporte del vehículo a sus columnas propias (el trigger): se vacía la naviera
+  -- aparte, para medir sólo la rama de lo heredado.
+  update public.part_items set transport_follows = 'own' where id = v_item;
+  update public.part_items set carrier_company_id = null where id = v_item;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.parts_contact_names(array[v_co]);
+  reset role;
+  update public.part_items set transport_follows = 'vehicle' where id = v_item;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  select count(*) into v_names from public.parts_contact_names(array[v_co]);
+  reset role;
+  if v_n = 0 and v_names = 1 then
+    raise notice 'LEAK|PASS|F23|la naviera de un vehículo se nombra sólo mientras un repuesto la hereda (control positivo incluido): no es un volcado del directorio';
+  else
+    raise notice 'LEAK|FAIL|F23|nombres: sin heredero=% con heredero=%', v_n, v_names;
+  end if;
+end;
+$$;
+
 reset role;

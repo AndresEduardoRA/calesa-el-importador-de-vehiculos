@@ -13,6 +13,10 @@ import {
   type ItemFieldValue,
   type ItemOptionsSource,
 } from '../lib/item-fields'
+import {
+  withEffectiveTransport,
+  type EffectiveTransportRow,
+} from '../lib/item-transport'
 import { portSelectOptions } from '../lib/port-options'
 import { projectKindOf, resolveVehicleDisplay } from '../lib/vehicle-display'
 import {
@@ -76,8 +80,13 @@ const ITEM_COLUMNS = [
   'surplus_note',
   'created_at',
   'created_by',
+  'transport_follows',
   ...ITEM_FIELDS.map((f) => f.column),
 ].join(', ')
+
+/** Las columnas de `part_item_transport` que el detalle lee, acotado al proyecto. */
+const TRANSPORT_COLUMNS =
+  'item_id, carrier_company_id, origin_port_id, destination_port_id, container_number, departed_at, eta, source'
 
 interface ItemRow {
   id: string
@@ -141,7 +150,8 @@ export async function getProjectDetail(
   const kind = projectKindOf(project.kind)
 
   const [
-    items,
+    rawItems,
+    transports,
     states,
     transitions,
     vehicle,
@@ -152,6 +162,7 @@ export async function getProjectDetail(
     documentTypes,
   ] = await Promise.all([
     readItems(supabase, id),
+    readEffectiveTransport(supabase, id),
     getPartStates(),
     readTransitions(supabase),
     project.vehicle_id
@@ -177,6 +188,13 @@ export async function getProjectDetail(
     getDocumentRequirements(supabase),
     getDocumentTypes(supabase),
   ])
+
+  // T2 (§5.4): lo que viaja con su vehículo trae el transporte del vehículo en vez del
+  // suyo (vacío), antes de armar las opciones: sus ids también se nombran.
+  const resolved = rawItems.map((row) =>
+    withEffectiveTransport(row, transports.get(row.id)),
+  )
+  const items = resolved.map((r) => r.row)
 
   const canEditTransport = (await getEffectivePermissions()).has(
     'parts.project.write',
@@ -214,7 +232,7 @@ export async function getProjectDetail(
         : null,
     hasLinkedLead: project.lead_id != null,
     arrival: arrivals.get(id) ?? null,
-    items: items.map(toProjectItem),
+    items: resolved.map((r) => toProjectItem(r.row, r.transport)),
     states,
     transitions,
     options,
@@ -243,6 +261,43 @@ async function readItems(
   return data ?? []
 }
 
+/**
+ * El transporte efectivo de los repuestos del proyecto (`part_item_transport`, §5.4),
+ * acotado al proyecto. La RLS de quien mira manda: sin permiso para leer el
+ * transporte del vehículo, un repuesto que viaja con él vuelve sin fila y se ve vacío.
+ */
+async function readEffectiveTransport(
+  supabase: Supabase,
+  projectId: string,
+): Promise<Map<string, EffectiveTransportRow>> {
+  const { data, error } = await supabase
+    .from('part_item_transport')
+    .select(TRANSPORT_COLUMNS)
+    .eq('project_id', projectId)
+    .limit(API_MAX_ROWS)
+  if (error) {
+    throw new Error(
+      `No se pudo leer el transporte de los repuestos: ${error.message}`,
+    )
+  }
+  const out = new Map<string, EffectiveTransportRow>()
+  for (const r of data ?? []) {
+    if (r.item_id != null) {
+      out.set(r.item_id, {
+        item_id: r.item_id,
+        carrier_company_id: r.carrier_company_id,
+        origin_port_id: r.origin_port_id,
+        destination_port_id: r.destination_port_id,
+        container_number: r.container_number,
+        departed_at: r.departed_at,
+        eta: r.eta,
+        source: r.source ?? 'missing',
+      })
+    }
+  }
+  return out
+}
+
 async function readTransitions(supabase: Supabase): Promise<PartTransition[]> {
   const { data, error } = await supabase
     .from('part_state_transitions')
@@ -256,7 +311,10 @@ async function readTransitions(supabase: Supabase): Promise<PartTransition[]> {
   }))
 }
 
-function toProjectItem(row: ItemRow): ProjectItem {
+function toProjectItem(
+  row: ItemRow,
+  transport: ProjectItem['transport'],
+): ProjectItem {
   const values = {} as Record<ItemFieldKey, ItemFieldValue>
   for (const field of ITEM_FIELDS) {
     const raw = row[field.column] ?? null
@@ -270,6 +328,7 @@ function toProjectItem(row: ItemRow): ProjectItem {
     surplusAt: row.surplus_at,
     surplusNote: row.surplus_note,
     values,
+    transport,
     createdAt: row.created_at,
     createdBy: row.created_by,
   }

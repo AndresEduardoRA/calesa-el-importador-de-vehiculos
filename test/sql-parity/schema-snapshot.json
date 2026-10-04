@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:b44584897380d3d6d13cb2f796b6cae930b0f5bd25a2dfb97c7159ec325b6f31",
+  "migrationsDigest": "sha256:94b9100954eb06b3c9eb3fd551a2556ddc91971737004855af36ea819d9fa31d",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -116,7 +116,8 @@
     "20261003130000_flow_settings_log_action.sql",
     "20261003140000_flow_rules.sql",
     "20261003150000_flow_transport_log_action.sql",
-    "20261003160000_flow_transport_offer.sql"
+    "20261003160000_flow_transport_offer.sql",
+    "20261003170000_part_item_travels_with_vehicle.sql"
   ],
   "functions": {
     "_flow_rule_default": {
@@ -132,7 +133,7 @@
       "securityDefiner": false
     },
     "_part_item_field_is_set": {
-      "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'item.supplier'            THEN i.supplier_company_id IS NOT NULL\n      WHEN 'item.courier'             THEN i.courier_company_id IS NOT NULL\n      WHEN 'item.carrier'             THEN i.carrier_company_id IS NOT NULL\n      WHEN 'item.workshop'            THEN i.workshop_company_id IS NOT NULL\n      WHEN 'item.us_warehouse'        THEN i.us_warehouse_company_id IS NOT NULL\n      WHEN 'item.tracking_number'     THEN NULLIF(BTRIM(i.tracking_number), '') IS NOT NULL\n      WHEN 'item.container_number'    THEN NULLIF(BTRIM(i.container_number), '') IS NOT NULL\n      WHEN 'item.transport_mode'      THEN i.transport_mode_id IS NOT NULL\n      WHEN 'item.origin_port'         THEN i.origin_port_id IS NOT NULL\n      WHEN 'item.destination_port'    THEN i.destination_port_id IS NOT NULL\n      WHEN 'item.departed_at'         THEN i.departed_at IS NOT NULL\n      WHEN 'item.eta'                 THEN i.eta IS NOT NULL\n      WHEN 'item.workshop_arrived_at' THEN i.workshop_arrived_at IS NOT NULL\n      WHEN 'item.price'               THEN i.price IS NOT NULL\n      WHEN 'project.vehicle_arrived'  THEN EXISTS (\n        SELECT 1\n          FROM public.part_projects pr\n         WHERE pr.id = i.project_id AND pr.kind = 'loose_sale')\n        OR EXISTS (\n        SELECT 1\n          FROM public.part_projects_vehicle_status(ARRAY[i.project_id]) s\n         WHERE s.status IN ('arrived', 'passed'))\n      WHEN 'project.client_paid'      THEN EXISTS (\n        SELECT 1 FROM public.part_project_payments pp WHERE pp.project_id = i.project_id)\n      ELSE false\n    END\n    FROM public.part_items i\n    WHERE i.id = p_item_id\n  ), false)\n",
+      "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'item.supplier'            THEN i.supplier_company_id IS NOT NULL\n      WHEN 'item.courier'             THEN i.courier_company_id IS NOT NULL\n      WHEN 'item.carrier'             THEN t.carrier_company_id IS NOT NULL\n      WHEN 'item.workshop'            THEN i.workshop_company_id IS NOT NULL\n      WHEN 'item.us_warehouse'        THEN i.us_warehouse_company_id IS NOT NULL\n      WHEN 'item.tracking_number'     THEN NULLIF(BTRIM(i.tracking_number), '') IS NOT NULL\n      WHEN 'item.container_number'    THEN NULLIF(BTRIM(t.container_number), '') IS NOT NULL\n      WHEN 'item.transport_mode'      THEN i.transport_mode_id IS NOT NULL\n      WHEN 'item.origin_port'         THEN t.origin_port_id IS NOT NULL\n      WHEN 'item.destination_port'    THEN t.destination_port_id IS NOT NULL\n      WHEN 'item.departed_at'         THEN t.departed_at IS NOT NULL\n      WHEN 'item.eta'                 THEN t.eta IS NOT NULL\n      WHEN 'item.workshop_arrived_at' THEN i.workshop_arrived_at IS NOT NULL\n      WHEN 'item.price'               THEN i.price IS NOT NULL\n      WHEN 'project.vehicle_arrived'  THEN EXISTS (\n        SELECT 1\n          FROM public.part_projects pr\n         WHERE pr.id = i.project_id AND pr.kind = 'loose_sale')\n        OR EXISTS (\n        SELECT 1\n          FROM public.part_projects_vehicle_status(ARRAY[i.project_id]) s\n         WHERE s.status IN ('arrived', 'passed'))\n      WHEN 'project.client_paid'      THEN EXISTS (\n        SELECT 1 FROM public.part_project_payments pp WHERE pp.project_id = i.project_id)\n      ELSE false\n    END\n    FROM public.part_items i LEFT JOIN public.part_item_transport t ON t.item_id = i.id\n    WHERE i.id = p_item_id\n  ), false)\n",
       "args": "p_item_id uuid, p_field_key text",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -377,6 +378,12 @@
       "config": ["search_path=public"],
       "securityDefiner": false
     },
+    "enforce_part_item_transport_follows": {
+      "src": "\ndeclare\n  v_new_vehicle uuid;\n  v_t           record;\n  v_all_empty   boolean;\nbegin\n  v_all_empty := new.carrier_company_id is null\n             and new.origin_port_id is null\n             and new.destination_port_id is null\n             and new.container_number is null\n             and new.departed_at is null\n             and new.eta is null;\n\n  -- 1. Un repuesto que viaja con el vehículo y cambia de proyecto se separa: cada\n  --    vehículo tiene UN solo proyecto de repuestos (enforce_part_project_vehicle_unique),\n  --    así que otro proyecto es de otro vehículo o de ninguno (la venta suelta del\n  --    stock), y ya no viaja con aquél. Se lleva el transporte que tenía (la vista,\n  --    todavía con el proyecto viejo).\n  if tg_op = 'UPDATE'\n     and old.transport_follows = 'vehicle'\n     and new.transport_follows = 'vehicle'\n     and new.project_id is distinct from old.project_id then\n    new.transport_follows := 'own';\n    select * into v_t from public.part_item_transport x where x.item_id = old.id and x.source = 'usa';\n    if found then\n      new.carrier_company_id   := v_t.carrier_company_id;\n      new.origin_port_id       := v_t.origin_port_id;\n      new.destination_port_id  := v_t.destination_port_id;\n      new.container_number     := v_t.container_number;\n      new.departed_at          := v_t.departed_at;\n      new.eta                  := v_t.eta;\n    end if;\n    return new;\n  end if;\n\n  -- 2. Pasar a `vehicle`: sólo con un proyecto que tenga vehículo, y vaciando las\n  --    seis columnas propias en la misma escritura.\n  if new.transport_follows = 'vehicle'\n     and (tg_op = 'INSERT' or old.transport_follows is distinct from 'vehicle') then\n    select p.vehicle_id into v_new_vehicle from public.part_projects p where p.id = new.project_id;\n    if v_new_vehicle is null then\n      raise exception 'Este proyecto no tiene vehículo con el que viajar.'\n        using errcode = '23514',\n              hint = 'Sólo un proyecto con un vehículo del sistema puede tener repuestos que viajan con él (no uno externo ni una venta suelta).';\n    end if;\n    new.carrier_company_id  := null;\n    new.origin_port_id      := null;\n    new.destination_port_id := null;\n    new.container_number    := null;\n    new.departed_at         := null;\n    new.eta                 := null;\n    return new;\n  end if;\n\n  -- 3. Volver a `own` («separarlo»): si quien escribe no mandó transporte propio,\n  --    se parte de lo que el repuesto venía usando, el del vehículo.\n  if tg_op = 'UPDATE'\n     and old.transport_follows = 'vehicle'\n     and new.transport_follows = 'own'\n     and v_all_empty then\n    select * into v_t from public.part_item_transport x where x.item_id = old.id and x.source = 'usa';\n    if found then\n      new.carrier_company_id   := v_t.carrier_company_id;\n      new.origin_port_id       := v_t.origin_port_id;\n      new.destination_port_id  := v_t.destination_port_id;\n      new.container_number     := v_t.container_number;\n      new.departed_at          := v_t.departed_at;\n      new.eta                  := v_t.eta;\n    end if;\n  end if;\n\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "enforce_part_logistics_bracket_overlap": {
       "src": "\ndeclare\n  v_other record;\nbegin\n  if not new.is_active then\n    return new;\n  end if;\n\n  select b.min_cost, b.max_cost, b.amount into v_other\n    from public.part_logistics_brackets b\n   where b.is_active\n     and b.currency = new.currency\n     and b.id <> new.id\n     and numrange(b.min_cost, b.max_cost, '(]') && numrange(new.min_cost, new.max_cost, '(]')\n   order by b.min_cost\n   limit 1;\n\n  if found then\n    raise exception 'El tramo de % a % % se solapa con el tramo activo de % a % % (logística %). Un tramo incluye su límite superior y empieza después del límite superior del anterior: ajustá un límite o desactivá uno de los dos.',\n      replace(rtrim(rtrim(to_char(new.min_cost, 'FM999999990.00'), '0'), '.'), '.', ','),\n      replace(rtrim(rtrim(to_char(new.max_cost, 'FM999999990.00'), '0'), '.'), '.', ','),\n      new.currency,\n      replace(rtrim(rtrim(to_char(v_other.min_cost, 'FM999999990.00'), '0'), '.'), '.', ','),\n      replace(rtrim(rtrim(to_char(v_other.max_cost, 'FM999999990.00'), '0'), '.'), '.', ','),\n      new.currency,\n      replace(rtrim(rtrim(to_char(v_other.amount, 'FM999999990.00'), '0'), '.'), '.', ',')\n      using errcode = '23P01', hint = 'tramo_solapado';\n  end if;\n\n  return new;\nend;\n",
       "args": "",
@@ -558,7 +565,7 @@
       "securityDefiner": true
     },
     "part_container_groups": {
-      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  return query\n  with g as (\n    select upper(btrim(i.container_number))     as grp,\n           min(btrim(i.container_number))       as disp,\n           array_agg(distinct i.container_number) as nums,\n           count(*)::integer                    as n,\n           min(i.departed_at)                   as fd,\n           max(i.departed_at)                   as ld,\n           min(i.eta)                           as fe,\n           max(i.eta)                           as le\n      from public.part_items i\n     where nullif(btrim(i.container_number), '') is not null\n       and i.current_state_id = any (coalesce(p_state_ids, array[]::uuid[]))\n       and (p_pattern is null or i.container_number ilike p_pattern)\n     group by upper(btrim(i.container_number))\n  )\n  select g.disp, g.nums, g.n, g.fd, g.ld, g.fe, g.le, count(*) over ()\n    from g\n   order by g.fe nulls last, g.disp\n   limit least(greatest(coalesce(p_limit, 25), 1), 100)\n  offset greatest(coalesce(p_offset, 0), 0);\nend;\n",
+      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  return query\n  with g as (\n    select upper(btrim(i.container_number))     as grp,\n           min(btrim(i.container_number))       as disp,\n           array_agg(distinct i.container_number) as nums,\n           count(*)::integer                    as n,\n           min(i.departed_at)                   as fd,\n           max(i.departed_at)                   as ld,\n           min(i.eta)                           as fe,\n           max(i.eta)                           as le\n      from public.part_item_transport i\n     where nullif(btrim(i.container_number), '') is not null\n       and i.current_state_id = any (coalesce(p_state_ids, array[]::uuid[]))\n       and (p_pattern is null or i.container_number ilike p_pattern)\n     group by upper(btrim(i.container_number))\n  )\n  select g.disp, g.nums, g.n, g.fd, g.ld, g.fe, g.le, count(*) over ()\n    from g\n   order by g.fe nulls last, g.disp\n   limit least(greatest(coalesce(p_limit, 25), 1), 100)\n  offset greatest(coalesce(p_offset, 0), 0);\nend;\n",
       "args": "p_state_ids uuid[], p_pattern text, p_limit integer, p_offset integer",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -568,6 +575,12 @@
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
+    },
+    "part_item_transport": {
+      "src": "\n  SELECT t.* FROM public.part_item_transport t WHERE t.item_id = $1.id\n",
+      "args": "part_items",
+      "config": ["search_path=public"],
+      "securityDefiner": false
     },
     "part_projects_margin": {
       "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n\n  if not (public.has_permission('parts.cost.read') and public.has_permission('parts.project.read')) then\n    raise exception 'No tenés permiso para ver los costos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  return query\n  with ids as (\n    select distinct unnest(coalesce(p_project_ids, array[]::uuid[])) as pid\n  ),\n  s as (\n    select i.project_id as pid, i.price_currency as cur, sum(i.price) as amt\n      from public.part_items i\n      join ids on ids.pid = i.project_id\n     where i.price is not null\n     group by i.project_id, i.price_currency\n  ),\n  c as (\n    select pu.project_id as pid, pu.currency as cur, sum(pu.total) as amt\n      from public.part_purchases pu\n      join ids on ids.pid = pu.project_id\n     where pu.total is not null\n     group by pu.project_id, pu.currency\n  ),\n  p as (\n    select pp.project_id as pid, pp.currency as cur, sum(pp.amount) as amt\n      from public.part_project_payments pp\n      join ids on ids.pid = pp.project_id\n     group by pp.project_id, pp.currency\n  ),\n  keys as (\n    select pid, cur from s\n    union\n    select pid, cur from c\n    union\n    select pid, cur from p\n  )\n  select k.pid,\n         k.cur,\n         coalesce(s.amt, 0),\n         coalesce(c.amt, 0),\n         coalesce(p.amt, 0),\n         coalesce(s.amt, 0) - coalesce(c.amt, 0)\n    from keys k\n    left join s on s.pid = k.pid and s.cur = k.cur\n    left join c on c.pid = k.pid and c.cur = k.cur\n    left join p on p.pid = k.pid and p.cur = k.cur\n   order by k.pid, k.cur;\nend;\n",
@@ -582,7 +595,7 @@
       "securityDefiner": false
     },
     "parts_contact_names": {
-      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Sólo empresas que algún repuesto referencia Y que vienen en p_ids: no es una\n  -- forma de volcar el directorio. Sigue nombrando una empresa que pasó a\n  -- privada después de usarse (§3.4). Las que sólo referencia una compra (B7) se\n  -- nombran únicamente con parts.cost.read, y las que sólo referencia una\n  -- cotización (la bodega de origen), con parts.quote.write o parts.cost.read.\n  return query\n    select c.id, c.name\n      from public.contact_companies c\n     where c.id = any (coalesce(p_ids, '{}'::uuid[]))\n       and (\n         exists (\n           select 1\n             from public.part_items i\n            where i.supplier_company_id = c.id\n               or i.us_warehouse_company_id = c.id\n               or i.courier_company_id = c.id\n               or i.carrier_company_id = c.id\n               or i.workshop_company_id = c.id\n         )\n         or (\n           public.has_permission('parts.cost.read')\n           and exists (\n             select 1\n               from public.part_purchases pu\n              where pu.supplier_company_id = c.id\n           )\n         )\n         or (\n           (public.has_permission('parts.quote.write') or public.has_permission('parts.cost.read'))\n           and exists (\n             select 1\n               from public.part_quotes q\n              where q.warehouse_company_id = c.id\n           )\n         )\n       )\n     order by c.name;\nend;\n",
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Sólo empresas que algún repuesto referencia Y que vienen en p_ids: no es una\n  -- forma de volcar el directorio. Sigue nombrando una empresa que pasó a\n  -- privada después de usarse (§3.4). Las que sólo referencia una compra (B7) se\n  -- nombran únicamente con parts.cost.read, y las que sólo referencia una\n  -- cotización (la bodega de origen), con parts.quote.write o parts.cost.read.\n  return query\n    select c.id, c.name\n      from public.contact_companies c\n     where c.id = any (coalesce(p_ids, '{}'::uuid[]))\n       and (\n         exists (\n           select 1\n             from public.part_items i\n            where i.supplier_company_id = c.id\n               or i.us_warehouse_company_id = c.id\n               or i.courier_company_id = c.id\n               or i.carrier_company_id = c.id\n               or i.workshop_company_id = c.id\n         )\n         or exists (\n           select 1\n             from public.part_item_transport t\n            where t.source = 'usa'\n              and t.carrier_company_id = c.id\n         )\n         or (\n           public.has_permission('parts.cost.read')\n           and exists (\n             select 1\n               from public.part_purchases pu\n              where pu.supplier_company_id = c.id\n           )\n         )\n         or (\n           (public.has_permission('parts.quote.write') or public.has_permission('parts.cost.read'))\n           and exists (\n             select 1\n               from public.part_quotes q\n              where q.warehouse_company_id = c.id\n           )\n         )\n       )\n     order by c.name;\nend;\n",
       "args": "p_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -1805,6 +1818,7 @@
       "quantity",
       "supplier_company_id",
       "tracking_number",
+      "transport_follows",
       "transport_mode_id",
       "updated_by",
       "us_warehouse_company_id",
@@ -1918,6 +1932,13 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "enforce_part_item_note_author"
+    },
+    "trg_part_items_transport_follows": {
+      "table": "part_items",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_part_item_transport_follows"
     },
     "trg_part_logistics_brackets_overlap": {
       "table": "part_logistics_brackets",
@@ -2142,6 +2163,14 @@
     "part_items_surplus_note_chk": {
       "table": "part_items",
       "definition": "CHECK (surplus_at IS NULL OR btrim(COALESCE(surplus_note, ''::text)) <> ''::text)"
+    },
+    "part_items_transport_follows_chk": {
+      "table": "part_items",
+      "definition": "CHECK (transport_follows = ANY (ARRAY['own'::text, 'vehicle'::text]))"
+    },
+    "part_items_transport_follows_empty_chk": {
+      "table": "part_items",
+      "definition": "CHECK (transport_follows = 'own'::text OR carrier_company_id IS NULL AND origin_port_id IS NULL AND destination_port_id IS NULL AND container_number IS NULL AND departed_at IS NULL AND eta IS NULL)"
     },
     "part_logistics_brackets_currency_chk": {
       "table": "part_logistics_brackets",
@@ -6963,6 +6992,7 @@
       "surplus_at",
       "surplus_note",
       "tracking_number",
+      "transport_follows",
       "transport_mode_id",
       "updated_at",
       "updated_by",
@@ -9597,31 +9627,31 @@
       "none": {
         "hits": [],
         "errors": [],
-        "checked": 137,
+        "checked": 138,
         "skipped": 1
       },
       "admin": {
         "hits": [],
         "errors": [],
-        "checked": 137,
+        "checked": 138,
         "skipped": 1
       },
       "owner": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 137,
+        "checked": 138,
         "skipped": 1
       },
       "reader": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 137,
+        "checked": 138,
         "skipped": 1
       },
       "writer": {
         "hits": [],
         "errors": [],
-        "checked": 137,
+        "checked": 138,
         "skipped": 1
       }
     },
@@ -13295,6 +13325,452 @@
           "Puerto de Iquique"
         ],
         "hasMarkedCategory": true
+      }
+    }
+  },
+  "partItemTransportProbe": {
+    "acl": {
+      "anonExecute": [],
+      "anonSelectView": false,
+      "authenticatedExecute": [
+        "public.part_container_groups(uuid[], text, integer, integer)",
+        "public.part_item_transport(public.part_items)",
+        "public.parts_contact_names(uuid[])"
+      ],
+      "authenticatedSelectView": true
+    },
+    "outcomes": {
+      "defaults": {
+        "raw": {
+          "eta": "2030-02-01",
+          "origin": null,
+          "carrier": null,
+          "follows": "own",
+          "departed": null,
+          "container": " t2c-1 ",
+          "destination": null
+        },
+        "keys": {
+          "item.eta": true,
+          "item.carrier": false,
+          "item.departed_at": false,
+          "item.origin_port": false,
+          "item.container_number": true,
+          "item.destination_port": false
+        },
+        "follows": "own",
+        "effective": {
+          "eta": "2030-02-01",
+          "origin": null,
+          "source": "own",
+          "carrier": null,
+          "departed": null,
+          "container": " t2c-1 ",
+          "destination": null
+        }
+      },
+      "separate": {
+        "hint": null,
+        "read": {
+          "raw": {
+            "eta": "2031-03-03",
+            "origin": "Port of Houston",
+            "carrier": "!Sonda T2 naviera",
+            "follows": "own",
+            "departed": "2030-01-05",
+            "container": "T2C-1",
+            "destination": "Port of Savannah"
+          },
+          "effective": {
+            "eta": "2031-03-03",
+            "origin": "Port of Houston",
+            "source": "own",
+            "carrier": "!Sonda T2 naviera",
+            "departed": "2030-01-05",
+            "container": "T2C-1",
+            "destination": "Port of Savannah"
+          }
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "switchOn": {
+        "hint": null,
+        "read": {
+          "raw": {
+            "eta": null,
+            "origin": null,
+            "carrier": null,
+            "follows": "vehicle",
+            "departed": null,
+            "container": null,
+            "destination": null
+          },
+          "keys": {
+            "item.eta": true,
+            "item.carrier": true,
+            "item.departed_at": true,
+            "item.origin_port": true,
+            "item.container_number": true,
+            "item.destination_port": true
+          },
+          "effective": {
+            "eta": "2030-01-20",
+            "origin": "Port of Houston",
+            "source": "usa",
+            "carrier": "!Sonda T2 naviera",
+            "departed": "2030-01-05",
+            "container": "T2C-1",
+            "destination": "Port of Savannah"
+          }
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "noKeySees": 0,
+      "etaFollows": {
+        "eta": "2031-03-03",
+        "origin": "Port of Houston",
+        "source": "usa",
+        "carrier": "!Sonda T2 naviera",
+        "departed": "2030-01-05",
+        "container": "T2C-1",
+        "destination": "Port of Savannah"
+      },
+      "purgedLink": {
+        "keys": {
+          "item.eta": false,
+          "item.carrier": false,
+          "item.departed_at": false,
+          "item.origin_port": false,
+          "item.container_number": false,
+          "item.destination_port": false
+        },
+        "effective": {
+          "eta": null,
+          "origin": null,
+          "source": "missing",
+          "carrier": null,
+          "departed": null,
+          "container": null,
+          "destination": null
+        }
+      },
+      "readerSees": {
+        "T2 viaja": "usa",
+        "T2 viaja sin transporte": "missing"
+      },
+      "moveFollower": {
+        "hint": null,
+        "read": {
+          "state": "Sonda T2 destino"
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "trashedVehicle": {
+        "keys": {
+          "item.eta": false,
+          "item.carrier": false,
+          "item.departed_at": false,
+          "item.origin_port": false,
+          "item.container_number": false,
+          "item.destination_port": false
+        },
+        "groups": [
+          {
+            "lastEta": "2030-02-01",
+            "numbers": [" t2c-1 "],
+            "firstEta": "2030-02-01",
+            "itemCount": 1,
+            "lastDeparted": null,
+            "firstDeparted": null
+          }
+        ],
+        "effective": {
+          "eta": null,
+          "origin": null,
+          "source": "missing",
+          "carrier": null,
+          "departed": null,
+          "container": null,
+          "destination": null
+        }
+      },
+      "editOtherColumn": {
+        "hint": null,
+        "read": {
+          "eta": null,
+          "origin": null,
+          "carrier": null,
+          "follows": "vehicle",
+          "departed": null,
+          "container": null,
+          "destination": null
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "movedToExternal": {
+        "raw": {
+          "eta": "2032-01-01",
+          "origin": "Port of Houston",
+          "carrier": "!Sonda T2 naviera",
+          "follows": "own",
+          "departed": "2030-01-05",
+          "container": "T2C-1",
+          "destination": "Port of Savannah"
+        },
+        "effective": {
+          "eta": "2032-01-01",
+          "origin": "Port of Houston",
+          "source": "own",
+          "carrier": "!Sonda T2 naviera",
+          "departed": "2030-01-05",
+          "container": "T2C-1",
+          "destination": "Port of Savannah"
+        }
+      },
+      "namesWithoutKey": {
+        "hint": "",
+        "read": null,
+        "message": "No tenés permiso para ver los repuestos.",
+        "sqlstate": "42501"
+      },
+      "restoredVehicle": {
+        "eta": "2031-03-03",
+        "origin": "Port of Houston",
+        "source": "usa",
+        "carrier": "!Sonda T2 naviera",
+        "departed": "2030-01-05",
+        "container": "T2C-1",
+        "destination": "Port of Savannah"
+      },
+      "movedToLooseSale": {
+        "raw": {
+          "eta": "2032-01-01",
+          "origin": "Port of Houston",
+          "carrier": "!Sonda T2 naviera",
+          "follows": "own",
+          "departed": "2030-01-05",
+          "container": "T2C-1",
+          "destination": "Port of Savannah"
+        },
+        "effective": {
+          "eta": "2032-01-01",
+          "origin": "Port of Houston",
+          "source": "own",
+          "carrier": "!Sonda T2 naviera",
+          "departed": "2030-01-05",
+          "container": "T2C-1",
+          "destination": "Port of Savannah"
+        }
+      },
+      "groupsWithFollower": [
+        {
+          "lastEta": "2030-02-01",
+          "numbers": [" t2c-1 ", "T2C-1"],
+          "firstEta": "2030-01-20",
+          "itemCount": 2,
+          "lastDeparted": "2030-01-05",
+          "firstDeparted": "2030-01-05"
+        }
+      ],
+      "ownGroupsUnchanged": {
+        "now": [
+          {
+            "lastEta": "2030-04-25",
+            "numbers": [" t2c-own", "T2C-OWN"],
+            "firstEta": "2030-04-20",
+            "itemCount": 2,
+            "lastDeparted": "2030-04-03",
+            "firstDeparted": "2030-04-01"
+          }
+        ],
+        "same": true,
+        "before": [
+          {
+            "lastEta": "2030-04-25",
+            "numbers": [" t2c-own", "T2C-OWN"],
+            "firstEta": "2030-04-20",
+            "itemCount": 2,
+            "lastDeparted": "2030-04-03",
+            "firstDeparted": "2030-04-01"
+          }
+        ]
+      },
+      "readerCannotSwitch": {
+        "hint": null,
+        "read": {
+          "eta": "2030-02-01",
+          "origin": null,
+          "carrier": null,
+          "follows": "own",
+          "departed": null,
+          "container": " t2c-1 ",
+          "destination": null
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "movedToOtherVehicle": {
+        "raw": {
+          "eta": "2032-01-01",
+          "origin": "Port of Houston",
+          "carrier": "!Sonda T2 naviera",
+          "follows": "own",
+          "departed": "2030-01-05",
+          "container": "T2C-1",
+          "destination": "Port of Savannah"
+        },
+        "effective": {
+          "eta": "2032-01-01",
+          "origin": "Port of Houston",
+          "source": "own",
+          "carrier": "!Sonda T2 naviera",
+          "departed": "2030-01-05",
+          "container": "T2C-1",
+          "destination": "Port of Savannah"
+        }
+      },
+      "separateWithOwnData": {
+        "hint": null,
+        "read": {
+          "eta": null,
+          "origin": null,
+          "carrier": null,
+          "follows": "own",
+          "departed": null,
+          "container": "MIO-1",
+          "destination": null
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "switchOnWithOwnData": {
+        "hint": null,
+        "read": {
+          "raw": {
+            "eta": null,
+            "origin": null,
+            "carrier": null,
+            "follows": "vehicle",
+            "departed": null,
+            "container": null,
+            "destination": null
+          },
+          "keys": {
+            "item.eta": false,
+            "item.carrier": false,
+            "item.departed_at": false,
+            "item.origin_port": false,
+            "item.container_number": false,
+            "item.destination_port": false
+          },
+          "effective": {
+            "eta": null,
+            "origin": null,
+            "source": "missing",
+            "carrier": null,
+            "departed": null,
+            "container": null,
+            "destination": null
+          }
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "unknownFollowsValue": {
+        "hint": "",
+        "read": null,
+        "message": "new row for relation \"part_items\" violates check constraint \"part_items_transport_follows_chk\"",
+        "sqlstate": "23514"
+      },
+      "externalCannotTravel": {
+        "hint": "Sólo un proyecto con un vehículo del sistema puede tener repuestos que viajan con él (no uno externo ni una venta suelta).",
+        "read": null,
+        "message": "Este proyecto no tiene vehículo con el que viajar.",
+        "sqlstate": "23514"
+      },
+      "groupsAfterEtaChange": [
+        {
+          "lastEta": "2031-03-03",
+          "numbers": [" t2c-1 ", "T2C-1"],
+          "firstEta": "2030-02-01",
+          "itemCount": 2,
+          "lastDeparted": "2030-01-05",
+          "firstDeparted": "2030-01-05"
+        }
+      ],
+      "namesWithoutFollower": {
+        "hint": null,
+        "read": [],
+        "message": null,
+        "sqlstate": null
+      },
+      "looseSaleCannotTravel": {
+        "hint": "Sólo un proyecto con un vehículo del sistema puede tener repuestos que viajan con él (no uno externo ni una venta suelta).",
+        "read": null,
+        "message": "Este proyecto no tiene vehículo con el que viajar.",
+        "sqlstate": "23514"
+      },
+      "namesOfInheritedCarrier": {
+        "hint": null,
+        "read": ["!Sonda T2 naviera"],
+        "message": null,
+        "sqlstate": null
+      },
+      "vehicleWithoutTransport": {
+        "keys": {
+          "item.eta": false,
+          "item.carrier": false,
+          "item.departed_at": false,
+          "item.origin_port": false,
+          "item.container_number": false,
+          "item.destination_port": false
+        },
+        "effective": {
+          "eta": null,
+          "origin": null,
+          "source": "missing",
+          "carrier": null,
+          "departed": null,
+          "container": null,
+          "destination": null
+        }
+      },
+      "insertTravellingIntoExternal": {
+        "hint": "Sólo un proyecto con un vehículo del sistema puede tener repuestos que viajan con él (no uno externo ni una venta suelta).",
+        "read": null,
+        "message": "Este proyecto no tiene vehículo con el que viajar.",
+        "sqlstate": "23514"
+      },
+      "moveExternalWithoutContainer": {
+        "hint": "",
+        "read": null,
+        "message": "Faltan datos obligatorios para \"Sonda T2 destino\": Contenedor",
+        "sqlstate": "P0001"
+      },
+      "moveFollowerWithoutTransport": {
+        "hint": "",
+        "read": null,
+        "message": "Faltan datos obligatorios para \"Sonda T2 destino\": Contenedor",
+        "sqlstate": "P0001"
+      },
+      "writeOwnColumnWhileFollowing": {
+        "hint": "",
+        "read": null,
+        "message": "new row for relation \"part_items\" violates check constraint \"part_items_transport_follows_empty_chk\"",
+        "sqlstate": "23514"
+      },
+      "afterSeparationVehicleEtaChanges": {
+        "eta": "2031-03-03",
+        "origin": "Port of Houston",
+        "source": "own",
+        "carrier": "!Sonda T2 naviera",
+        "departed": "2030-01-05",
+        "container": "T2C-1",
+        "destination": "Port of Savannah"
       }
     }
   },

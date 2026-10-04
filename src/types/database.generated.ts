@@ -2958,6 +2958,13 @@ export type Database = {
             foreignKeyName: 'part_item_documents_item_id_fkey'
             columns: ['item_id']
             isOneToOne: false
+            referencedRelation: 'part_item_transport'
+            referencedColumns: ['item_id']
+          },
+          {
+            foreignKeyName: 'part_item_documents_item_id_fkey'
+            columns: ['item_id']
+            isOneToOne: false
             referencedRelation: 'part_items'
             referencedColumns: ['id']
           },
@@ -3033,6 +3040,13 @@ export type Database = {
             foreignKeyName: 'part_item_notes_item_id_fkey'
             columns: ['item_id']
             isOneToOne: false
+            referencedRelation: 'part_item_transport'
+            referencedColumns: ['item_id']
+          },
+          {
+            foreignKeyName: 'part_item_notes_item_id_fkey'
+            columns: ['item_id']
+            isOneToOne: false
             referencedRelation: 'part_items'
             referencedColumns: ['id']
           },
@@ -3092,6 +3106,13 @@ export type Database = {
             foreignKeyName: 'part_item_state_history_item_id_fkey'
             columns: ['item_id']
             isOneToOne: false
+            referencedRelation: 'part_item_transport'
+            referencedColumns: ['item_id']
+          },
+          {
+            foreignKeyName: 'part_item_state_history_item_id_fkey'
+            columns: ['item_id']
+            isOneToOne: false
             referencedRelation: 'part_items'
             referencedColumns: ['id']
           },
@@ -3133,12 +3154,25 @@ export type Database = {
           surplus_at: string | null
           surplus_note: string | null
           tracking_number: string | null
+          transport_follows: string
           transport_mode_id: string | null
           updated_at: string
           updated_by: string | null
           us_warehouse_company_id: string | null
           workshop_arrived_at: string | null
           workshop_company_id: string | null
+          part_item_transport: {
+            carrier_company_id: string | null
+            container_number: string | null
+            current_state_id: string | null
+            departed_at: string | null
+            destination_port_id: string | null
+            eta: string | null
+            item_id: string | null
+            origin_port_id: string | null
+            project_id: string | null
+            source: string | null
+          } | null
         }
         Insert: {
           ap_expires_at?: string | null
@@ -3168,6 +3202,7 @@ export type Database = {
           surplus_at?: string | null
           surplus_note?: string | null
           tracking_number?: string | null
+          transport_follows?: string
           transport_mode_id?: string | null
           updated_at?: string
           updated_by?: string | null
@@ -3203,6 +3238,7 @@ export type Database = {
           surplus_at?: string | null
           surplus_note?: string | null
           tracking_number?: string | null
+          transport_follows?: string
           transport_mode_id?: string | null
           updated_at?: string
           updated_by?: string | null
@@ -3659,6 +3695,13 @@ export type Database = {
             foreignKeyName: 'part_purchases_item_id_fkey'
             columns: ['item_id']
             isOneToOne: false
+            referencedRelation: 'part_item_transport'
+            referencedColumns: ['item_id']
+          },
+          {
+            foreignKeyName: 'part_purchases_item_id_fkey'
+            columns: ['item_id']
+            isOneToOne: false
             referencedRelation: 'part_items'
             referencedColumns: ['id']
           },
@@ -3763,6 +3806,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_quote_lines_part_item_id_fkey'
+            columns: ['part_item_id']
+            isOneToOne: false
+            referencedRelation: 'part_item_transport'
+            referencedColumns: ['item_id']
           },
           {
             foreignKeyName: 'part_quote_lines_part_item_id_fkey'
@@ -8862,6 +8912,36 @@ export type Database = {
           },
         ]
       }
+      part_item_transport: {
+        Row: {
+          carrier_company_id: string | null
+          container_number: string | null
+          current_state_id: string | null
+          departed_at: string | null
+          destination_port_id: string | null
+          eta: string | null
+          item_id: string | null
+          origin_port_id: string | null
+          project_id: string | null
+          source: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'part_items_current_state_id_fkey'
+            columns: ['current_state_id']
+            isOneToOne: false
+            referencedRelation: 'part_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_items_project_id_fkey'
+            columns: ['project_id']
+            isOneToOne: false
+            referencedRelation: 'part_projects'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       quote_picker_vehicles: {
         Row: {
           auction_date: string | null
@@ -9660,6 +9740,27 @@ export type Database = {
           item_count: number
           state_id: string
         }[]
+      }
+      part_item_transport: {
+        Args: { '': Database['public']['Tables']['part_items']['Row'] }
+        Returns: {
+          carrier_company_id: string | null
+          container_number: string | null
+          current_state_id: string | null
+          departed_at: string | null
+          destination_port_id: string | null
+          eta: string | null
+          item_id: string | null
+          origin_port_id: string | null
+          project_id: string | null
+          source: string | null
+        }
+        SetofOptions: {
+          from: 'part_items'
+          to: 'part_item_transport'
+          isOneToOne: true
+          isSetofReturn: true
+        }
       }
       part_projects_margin: {
         Args: { p_project_ids: string[] }

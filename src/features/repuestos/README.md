@@ -95,7 +95,9 @@ repuestos/
 │   ├── part-costs.sql-parity.test.ts  # B7: sin parts.cost.read nada devuelve un costo (barrido), el margen y client_paid, por sonda
 │   ├── pedidos-filters.ts          # params de la URL, esquema del panel y condiciones de la query (puro)
 │   ├── pedidos-columns.ts          # PEDIDOS_COLUMNS: las columnas del Excel, en su orden real; `field` apunta al campo editable
-│   ├── item-fields.ts              # ITEM_FIELDS: columna, tipo y opciones de cada campo editable + coerceItemFieldValue (cliente y servidor)
+│   ├── item-fields.ts              # ITEM_FIELDS: columna, tipo y opciones de cada campo editable + coerceItemFieldValue (cliente y servidor); INHERITED_TRANSPORT_FIELDS: los seis que un repuesto hereda de su vehículo (T2)
+│   ├── item-transport.ts           # T2: el transporte EFECTIVO de un repuesto (withEffectiveTransport: lo del vehículo si viaja con él) — puro, con tests
+│   ├── port-options.ts             # T1: las opciones de un selector de puerto (la oferta del flujo + lo guardado que salió de ella) — puro
 │   ├── item-format.ts              # cómo se escribe un valor (precio, fecha, opción), igual en las tres pantallas
 │   ├── date-input.ts               # dd/mm/aaaa ↔ ISO para las celdas de fecha
 │   ├── sheet-grid.ts               # a dónde va el foco con Tab/Enter/flechas en la hoja editable (puro)
@@ -320,6 +322,38 @@ ni pantallas (B4).
   naviera, por `parts_contact_names`): guardar sin tocar la celda no la pisa. Quien sólo
   lee no tiene selectores que alimentar, y lo guardado se nombra igual. El resto de los
   propósitos (proveedor, bodega, courier, taller) siguen en `parts_contact_options`.
+- **Viajar juntos (T2, §5.4 de `docs/flujos-por-origen.md`)**: un repuesto de un proyecto con
+  vehículo USA puede **viajar con él**: usa el transporte del vehículo —naviera, puerto de
+  origen, puerto de destino, contenedor, salida y llegada estimada— y **lo lee, no lo copia**.
+  `part_items.transport_follows` (`own | vehicle`, `own` por defecto, sin backfill); un CHECK
+  exige que con `vehicle` las seis columnas propias estén **vacías** (hay una sola fuente); la vía,
+  el transportista, el tracking y la bodega siguen siendo del repuesto (el tramo hasta el puerto es
+  suyo). Un trigger (`enforce_part_item_transport_follows`) hace las transiciones, para que no
+  dependan de quién escribe: **pasar a `vehicle`** exige un proyecto con vehículo («Este proyecto
+  no tiene vehículo con el que viajar»: externo o venta suelta, `23514`) y vacía las seis columnas;
+  **separarlo** (volver a `own`) copia el transporte vigente del vehículo como punto de partida;
+  y **mover el repuesto a otro proyecto** (otro vehículo, o la venta suelta del stock: cada vehículo
+  tiene un solo proyecto) lo separa con la misma copia.
+  **El transporte efectivo** es la vista `part_item_transport` (`security_invoker`): por repuesto, las
+  seis columnas resueltas y `source` (`own | usa | missing`; `china` llega con C6). `missing` = viaja
+  con el vehículo y no hay de dónde leer: vínculo purgado, vehículo en la papelera, sin transporte
+  cargado, o quien lee no lo puede ver. **El filtro de la papelera está escrito en la vista**: el
+  evaluador de requisitos corre como postgres y una vista `security_invoker` no pasa por la RLS, así
+  que la política RESTRICTIVE de `vehicle_transport` no lo protegería. Para leer el transporte del
+  vehículo hace falta permiso: la política aditiva de B5 («leer desde repuestos»).
+  **La leen todos los lectores de transporte del repuesto**: el evaluador `_part_item_field_is_set`
+  (las seis claves `item.*`: un requisito `item.container_number` se cumple con el contenedor
+  heredado), `part_container_groups` (un repuesto que viaja aparece en el contenedor del vehículo y
+  sigue su llegada estimada), `parts_contact_names` (nombra la naviera heredada), y en TypeScript
+  `project-detail.ts` (`readEffectiveTransport` + `withEffectiveTransport`), `containers.ts` y
+  `pedidos.ts`/`lib/pedidos-filters.ts` (el contenedor, la salida y la llegada de la hoja y de sus
+  filtros). Una **relación computada** `part_items → part_item_transport` (la función
+  `part_item_transport(part_items)`) deja pedir y filtrar, del MISMO repuesto, sus datos y su
+  transporte efectivo en una sola lectura (PostgREST no sigue una vista desde `part_items`).
+  **En la pantalla**: el interruptor «Viaja con el vehículo» (`travels-with-vehicle.tsx`) abre el
+  grupo «Transporte» del drawer; encendido, esas seis celdas se ven de sólo lectura con lo del
+  vehículo (en el drawer y en la hoja), y `updatePartItemField` traduce el `23514` del CHECK a «Este
+  repuesto viaja con su vehículo… separalo». `setPartItemTransportFollows` sólo escribe la columna.
 - Lo que **no** está: `create_parts_contact`; ningún DELETE directo de ítems, notas o
   historial. Desde B4b un ítem **sin historial** se borra por `delete_part_item` (la única
   puerta); las notas se borran suavemente y el historial no se borra (el importador de B13 se descartó:

@@ -3168,3 +3168,114 @@ export function partItemTransportFacts(itemId: string): {
   const [origin = '', carrier = ''] = out.split('|')
   return { origin: origin || null, carrier: carrier || null }
 }
+
+// ── T2: un repuesto viaja con su vehículo ────────────────────────────────────
+
+export interface ViajaFixture {
+  proyecto: ProyectoFixture
+  /** El repuesto del proyecto con vehículo (el que viaja), y el del externo (que no puede). */
+  items: { guardabarros: string; faroExterno: string }
+  /** El contenedor del vehículo, y la grafía propia del repuesto externo (otra, a propósito). */
+  container: string
+  ownContainerSpelling: string
+  carrierName: string
+}
+
+export function cleanupViajaByPrefix(): void {
+  psql(`
+    delete from vehicle_transport where vehicle_id in (select id from vehicles where lot like 'E2E-B4B-%');
+    delete from contact_companies where name like 'E2E T2 %';
+  `)
+}
+
+export function createViajaFixture(): ViajaFixture {
+  cleanupViajaByPrefix()
+  const proyecto = createProyectoFixture()
+  const ts = Date.now()
+  const ownerId = proyecto.ownerId
+  const carrierName = `E2E T2 Naviera ${ts}`
+  const container = 'E2E-T2-CONT1'
+  const ownContainerSpelling = ' e2e-t2-cont1'
+  const carrierId = psql(`
+    insert into contact_companies (name, visibility, owner_id)
+    values ('${carrierName}', 'shared', '${ownerId}') returning id`)
+  const port = (name: string) =>
+    psql(`select id from ports where name = '${name}'`)
+  // El vehículo vivo del proyecto «linked» tiene su transporte cargado.
+  psql(`
+    insert into vehicle_transport
+      (vehicle_id, carrier_company_id, origin_port_id, destination_port_id, container_number, departed_at, eta, updated_by)
+    values ('${proyecto.vehicles.live}', '${carrierId}', '${port('Port of Houston')}',
+            '${port('Port of Savannah')}', '${container}', '2031-01-05', '2031-01-20', '${ownerId}')`)
+  const guardabarros = psql(`
+    insert into part_items (project_id, description, current_state_id, created_by)
+    values ('${proyecto.projects.linked}', 'E2E T2 Guardabarros', '${proyecto.states.init}', '${ownerId}')
+    returning id`)
+  // El repuesto del proyecto externo: propio, con el mismo contenedor escrito distinto.
+  psql(`
+    update part_items
+       set container_number = '${ownContainerSpelling}', eta = '2031-02-01', departed_at = '2031-01-10'
+     where id = '${proyecto.items.faro}'`)
+  // La fase «otro» pide el contenedor: es lo que mide «se cumple con el heredado».
+  psql(`
+    insert into part_state_requirements (state_id, kind, field_key, is_blocking, created_by)
+    values ('${proyecto.states.other}', 'field', 'item.container_number', true, '${ownerId}')`)
+  return {
+    proyecto,
+    items: { guardabarros, faroExterno: proyecto.items.faro },
+    container,
+    ownContainerSpelling,
+    carrierName,
+  }
+}
+
+export function cleanupViajaFixture(): void {
+  cleanupViajaByPrefix()
+  cleanupProyectoByPrefix()
+}
+
+/** `transport_follows` y las seis columnas PROPIAS de un repuesto, por nombre. */
+export function partItemOwnTransport(itemId: string): {
+  follows: string
+  carrier: string | null
+  origin: string | null
+  destination: string | null
+  container: string | null
+  departed: string | null
+  eta: string | null
+} {
+  const out = psql(`
+    select i.transport_follows || '|' || coalesce(c.name, '') || '|' || coalesce(po.name, '') || '|' ||
+           coalesce(pd.name, '') || '|' || coalesce(i.container_number, '') || '|' ||
+           coalesce(i.departed_at::text, '') || '|' || coalesce(i.eta::text, '')
+      from part_items i
+      left join contact_companies c on c.id = i.carrier_company_id
+      left join ports po on po.id = i.origin_port_id
+      left join ports pd on pd.id = i.destination_port_id
+     where i.id = '${itemId}'`)
+  const [
+    follows = '',
+    carrier = '',
+    origin = '',
+    destination = '',
+    container = '',
+    departed = '',
+    eta = '',
+  ] = out.split('|')
+  return {
+    follows,
+    carrier: carrier || null,
+    origin: origin || null,
+    destination: destination || null,
+    container: container || null,
+    departed: departed || null,
+    eta: eta || null,
+  }
+}
+
+/** Cambia la llegada estimada del transporte de un vehículo (lo que haría su ficha). */
+export function setVehicleTransportEta(vehicleId: string, eta: string): void {
+  psql(
+    `update vehicle_transport set eta = '${eta}' where vehicle_id = '${vehicleId}'`,
+  )
+}

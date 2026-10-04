@@ -8,8 +8,10 @@ import {
   buildPedidosFilterGroups,
   containsPattern,
   hasItemFilters,
+  needsEffectiveTransport,
   parseDateValue,
   parsePedidosFilters,
+  TRANSPORT_PREFIX,
 } from './pedidos-filters'
 import { allFilterParams } from '@/components/ui/filters/build-active-chips'
 
@@ -111,16 +113,24 @@ describe('buildItemConditions', () => {
     expect(byColumn('supplier_company_id')).toHaveLength(1)
     expect(byColumn('courier_company_id')).toHaveLength(1)
     expect(byColumn('transport_mode_id')).toHaveLength(1)
-    expect(byColumn('container_number')).toEqual([
-      { column: 'container_number', operator: 'ilike', value: '%MSKU%' },
+    expect(byColumn('part_item_transport.container_number')).toEqual([
+      {
+        column: 'part_item_transport.container_number',
+        operator: 'ilike',
+        value: '%MSKU%',
+      },
     ])
     expect(byColumn('ordered_at').map((c) => c.operator)).toEqual([
       'gte',
       'lte',
     ])
-    expect(byColumn('departed_at')).toHaveLength(1)
-    expect(byColumn('eta')).toEqual([
-      { column: 'eta', operator: 'lte', value: '2026-03-01' },
+    expect(byColumn('part_item_transport.departed_at')).toHaveLength(1)
+    expect(byColumn('part_item_transport.eta')).toEqual([
+      {
+        column: 'part_item_transport.eta',
+        operator: 'lte',
+        value: '2026-03-01',
+      },
     ])
     expect(byColumn('workshop_arrived_at')).toHaveLength(1)
     expect(hasItemFilters(f)).toBe(true)
@@ -198,5 +208,64 @@ describe('el esquema del panel', () => {
 
   it('no menciona embarques ni declaraciones', () => {
     expect(JSON.stringify(groups)).not.toMatch(/embarque|declaraci/i)
+  })
+})
+
+describe('el transporte efectivo en los filtros (T2)', () => {
+  it('el contenedor, la salida y la llegada estimada se filtran sobre el transporte EFECTIVO; las demás, sobre part_items', () => {
+    const f = parsePedidosFilters({
+      contenedor: 'msku',
+      salida_desde: '2026-02-01',
+      llegada_hasta: '2026-03-01',
+      pedido_desde: '2026-01-01',
+      taller_desde: '2026-04-01',
+    })
+    const columns = buildItemConditions(f).map((c) => c.column)
+    expect(columns).toEqual(
+      expect.arrayContaining([
+        `${TRANSPORT_PREFIX}container_number`,
+        `${TRANSPORT_PREFIX}departed_at`,
+        `${TRANSPORT_PREFIX}eta`,
+        'ordered_at',
+        'workshop_arrived_at',
+      ]),
+    )
+    // Las que no son de transporte NO llevan el prefijo.
+    expect(
+      columns.filter((c) => c.startsWith(TRANSPORT_PREFIX)).sort(),
+    ).toEqual([
+      `${TRANSPORT_PREFIX}container_number`,
+      `${TRANSPORT_PREFIX}departed_at`,
+      `${TRANSPORT_PREFIX}eta`,
+    ])
+  })
+
+  it('needsEffectiveTransport avisa cuando hace falta embeber el transporte, y sólo entonces', () => {
+    expect(
+      needsEffectiveTransport(buildItemConditions(parsePedidosFilters({}))),
+    ).toBe(false)
+    expect(
+      needsEffectiveTransport(
+        buildItemConditions(parsePedidosFilters({ fases: UUID_A })),
+      ),
+    ).toBe(false)
+    expect(
+      needsEffectiveTransport(
+        buildItemConditions(parsePedidosFilters({ contenedor: 'MSKU' })),
+      ),
+    ).toBe(true)
+    expect(
+      needsEffectiveTransport(
+        buildItemConditions(
+          parsePedidosFilters({ llegada_desde: '2026-01-01' }),
+        ),
+      ),
+    ).toBe(true)
+  })
+
+  it('la búsqueda de texto sigue siendo sobre part_items (descripción, tracking, orden de origen)', () => {
+    const or = buildItemSearchOr(parsePedidosFilters({ q: 'faro' }))
+    expect(or).not.toContain('container')
+    expect(or).toContain('description.ilike')
   })
 })

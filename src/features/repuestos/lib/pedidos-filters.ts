@@ -167,6 +167,19 @@ function inList(ids: string[]): string {
   return `(${ids.join(',')})`
 }
 
+/**
+ * El prefijo de las condiciones que no son de una columna de `part_items` sino de su
+ * transporte **efectivo** (T2, `part_item_transport`, la relación computada
+ * `part_items → part_item_transport`): el contenedor, la salida y la llegada estimada
+ * de un repuesto que viaja con su vehículo son los del vehículo.
+ */
+export const TRANSPORT_PREFIX = 'part_item_transport.'
+
+/** ¿Alguna condición pide el transporte efectivo? Entonces la consulta lo embebe con `!inner`. */
+export function needsEffectiveTransport(conditions: ItemCondition[]): boolean {
+  return conditions.some((c) => c.column.startsWith(TRANSPORT_PREFIX))
+}
+
 /** Las condiciones de columna de los filtros que viven en `part_items`. */
 export function buildItemConditions(f: PedidosFilters): ItemCondition[] {
   const out: ItemCondition[] = []
@@ -184,15 +197,15 @@ export function buildItemConditions(f: PedidosFilters): ItemCondition[] {
   }
   if (f.contenedor) {
     out.push({
-      column: 'container_number',
+      column: `${TRANSPORT_PREFIX}container_number`,
       operator: 'ilike',
       value: containsPattern(f.contenedor),
     })
   }
   const ranges: [string, DateRange][] = [
     ['ordered_at', f.pedido],
-    ['departed_at', f.salida],
-    ['eta', f.eta],
+    [`${TRANSPORT_PREFIX}departed_at`, f.salida],
+    [`${TRANSPORT_PREFIX}eta`, f.eta],
     ['workshop_arrived_at', f.llegadaTaller],
   ]
   for (const [column, range] of ranges) {

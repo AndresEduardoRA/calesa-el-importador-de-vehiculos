@@ -915,6 +915,30 @@ vinculados.
 Para leer el transporte del vehículo hace falta permiso: USA ya tiene la política
 aditiva de B5 («leer desde repuestos»); China, la de §3.6.
 
+**Precisiones que T2 cerró (2026-10-04, `docs/DECISIONES.md`):**
+
+- **La vista escribe el filtro de la papelera.** El evaluador corre como postgres (lo llama
+  `change_part_item_state`, `DEFINER`) y una vista `security_invoker` evaluada como postgres no
+  pasa por la RLS: «mientras el vehículo está en la papelera su transporte no se ve (la política
+  restrictiva manda)» sólo vale para quien lee por la API. Por eso la vista excluye al vehículo en
+  la papelera en su cuerpo —el mismo criterio que `part_projects_vehicle_status`—.
+- **Cada vehículo tiene un solo proyecto de repuestos** (`enforce_part_project_vehicle_unique`), así
+  que **cambiar de proyecto** un repuesto que viaja es siempre pasar a otro vehículo o a ninguno
+  (la venta suelta del stock, B8). El documento no lo decía: el trigger lo **separa** llevándose el
+  transporte que tenía; sin eso, `move_part_item_to_project` dejaría un `vehicle` sin vehículo.
+- **Una relación computada `part_items → part_item_transport`** (la función
+  `part_item_transport(part_items)`), porque PostgREST sólo sigue la vista desde `part_projects`
+  (por `project_id`) y la hoja de pedidos necesita filtrar, del MISMO repuesto, sus datos y su
+  transporte. La hoja de pedidos y sus filtros leen el **efectivo** de las tres columnas de
+  transporte que muestran —contenedor, salida y llegada estimada—, no sólo el contenedor: leer
+  una y no las otras daría una fila que dice «viaja con el vehículo» con la salida vacía.
+- **§10.2 no se cumple a la letra** («las líneas vigentes sobreviven enteras y en orden»): leer el
+  transporte efectivo es cambiar de dónde se lee, no agregar una rama. `parts_contact_names`
+  es sólo inserciones; `part_container_groups` cambia **una** línea (`from public.part_items i` →
+  `from public.part_item_transport i`, con el mismo alias) y `_part_item_field_is_set` siete (el
+  `FROM` y las seis claves). Cada una lleva su test (`part-item-transport-bodies.test.ts`), que
+  lista exactamente qué sale y qué entra, como F1 hizo con el cron.
+
 **Alternativa descartada: copiar el transporte del vehículo al repuesto** al
 marcarlo. Se desincroniza la primera vez que cambia la llegada estimada, que es lo
 que más cambia. Leerlo es la única forma de que «viajan juntos» siga siendo

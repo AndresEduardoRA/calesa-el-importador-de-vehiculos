@@ -50,6 +50,7 @@ export function ItemDrawer({
   transitions,
   canEdit,
   canAdvance,
+  vehicleLinked,
   documents,
   documentRequirements,
   documentTypes,
@@ -57,6 +58,7 @@ export function ItemDrawer({
   onDocumentsChanged,
   timeline,
   onSaveField,
+  onSetTravelsWithVehicle,
   onInvalid,
   onMove,
   onDelete,
@@ -74,6 +76,8 @@ export function ItemDrawer({
   transitions: readonly PartTransition[]
   canEdit: boolean
   canAdvance: boolean
+  /** El proyecto tiene un vehículo del sistema con el que viajar (T2). */
+  vehicleLinked: boolean
   /** Los archivos de ESTE repuesto. */
   documents: readonly PartDocument[]
   documentRequirements: readonly DocumentRequirement[]
@@ -83,6 +87,7 @@ export function ItemDrawer({
   onDocumentsChanged: () => void
   timeline: ItemTimeline | null
   onSaveField: (itemId: string, key: string, value: ItemFieldValue) => void
+  onSetTravelsWithVehicle: (itemId: string, travels: boolean) => void
   onInvalid: (message: string) => void
   onMove: (
     itemId: string,
@@ -184,7 +189,9 @@ export function ItemDrawer({
               item={item}
               options={options}
               canEdit={canEdit}
+              vehicleLinked={vehicleLinked}
               onSaveField={onSaveField}
+              onSetTravelsWithVehicle={onSetTravelsWithVehicle}
               onInvalid={onInvalid}
             />
 
