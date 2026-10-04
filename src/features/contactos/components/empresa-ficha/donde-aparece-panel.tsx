@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Loader2,
   Receipt,
+  Route,
   Ship,
   ShoppingCart,
   Wrench,
@@ -29,6 +30,7 @@ const ROWS: {
     | 'partItems'
     | 'partPurchases'
     | 'partQuotes'
+    | 'flowOffers'
   label: string
   icon: typeof Receipt
 }[] = [
@@ -37,6 +39,11 @@ const ROWS: {
   { key: 'partItems', label: 'Repuestos', icon: Wrench },
   { key: 'partPurchases', label: 'Compras de repuestos', icon: ShoppingCart },
   { key: 'partQuotes', label: 'Cotizaciones de repuestos', icon: Calculator },
+  {
+    key: 'flowOffers',
+    label: 'Flujos que la ofrecen como naviera',
+    icon: Route,
+  },
 ]
 
 export function DondeAparecePanel({

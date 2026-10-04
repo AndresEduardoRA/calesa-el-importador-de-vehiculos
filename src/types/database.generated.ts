@@ -1520,6 +1520,55 @@ export type Database = {
           },
         ]
       }
+      flow_transport_carriers: {
+        Row: {
+          company_id: string
+          flow_key: string
+        }
+        Insert: {
+          company_id: string
+          flow_key: string
+        }
+        Update: {
+          company_id?: string
+          flow_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'flow_transport_carriers_company_id_fkey'
+            columns: ['company_id']
+            isOneToOne: false
+            referencedRelation: 'contact_companies'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      flow_transport_ports: {
+        Row: {
+          flow_key: string
+          port_id: string
+          role: string
+        }
+        Insert: {
+          flow_key: string
+          port_id: string
+          role: string
+        }
+        Update: {
+          flow_key?: string
+          port_id?: string
+          role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'flow_transport_ports_port_id_fkey'
+            columns: ['port_id']
+            isOneToOne: false
+            referencedRelation: 'ports'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       follow_ups: {
         Row: {
           advisor_id: string
@@ -9245,6 +9294,11 @@ export type Database = {
         Args: { p_flow: string; p_own: number }
         Returns: number
       }
+      flow_transport_carrier_candidates: {
+        Args: { p_flow: string }
+        Returns: Json
+      }
+      flow_transport_options: { Args: { p_flow: string }; Returns: Json }
       get_analytics: { Args: { p_from?: string; p_to?: string }; Returns: Json }
       get_document_type_reference_counts: {
         Args: never
@@ -9945,6 +9999,17 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_flow_transport_offer: {
+        Args: {
+          p_carrier_ids: string[]
+          p_destination_port_ids: string[]
+          p_expected_updated_at?: string
+          p_flow: string
+          p_origin_port_ids: string[]
+          p_share_from?: string
+        }
+        Returns: undefined
+      }
       set_part_state_allowed_roles: {
         Args: { p_role_ids: string[]; p_state_id: string }
         Returns: undefined
@@ -10252,6 +10317,7 @@ export type Database = {
         | 'part_item_project_moved'
         | 'part_quote_accepted'
         | 'flow_settings_updated'
+        | 'flow_transport_offer_updated'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -10524,6 +10590,7 @@ export const Constants = {
         'part_item_project_moved',
         'part_quote_accepted',
         'flow_settings_updated',
+        'flow_transport_offer_updated',
       ],
       notification_type: [
         'auction_ended',

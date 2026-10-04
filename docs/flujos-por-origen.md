@@ -837,6 +837,27 @@ una transacción, con la clave de configurar el flujo y `PT409`. Las dos tablas 
 tienen política de escritura: la clave depende del `flow_key` de cada fila, y así
 la oferta se cambia y se audita como una sola cosa.
 
+**Tres precisiones que T1 cerró (2026-10-03, `docs/DECISIONES.md`):**
+
+- **Una tercera RPC, `flow_transport_carrier_candidates(p_flow)`.** El modal de §5.3
+  elige entre las navieras de la categoría marcada, y `flow_transport_options`
+  devuelve lo que se ofrece **hoy** —filtrado por la oferta—, no entre qué se elige;
+  además `contact_companies` es de admin y dueño por RLS y quien configura Repuestos
+  puede ser un rol aditivo que no lo es. Gate: la clave de configurar el flujo, o ser
+  dueño o admin (la misma gente que ve la pestaña). Sólo lee.
+- **El `PT409` de la oferta es sobre `flow_settings.updated_at`, la misma columna que
+  las reglas de F1**: cambiar una regla mientras alguien edita la oferta la hace
+  chocar, y viceversa. Es conservador (recargar basta) y evita una columna más.
+- **Al compartir, las listas propias quedan guardadas pero no se leen.** La RPC
+  reemplaza la oferta entera: lo que la pantalla manda es lo que queda, y la
+  pantalla manda las listas propias tal cual; dejar de compartir las recupera.
+  Con una categoría «Naviera» marcada, una lista de navieras se evalúa **además** de
+  la categoría: una empresa que salió de ella ya no se ofrece.
+
+Borrar un puerto o una empresa la saca de toda oferta (`ON DELETE CASCADE`), y **si
+era el único de una lista, esa lista queda vacía y el selector vuelve a ofrecer
+todo**: por eso el aviso de impacto lo dice.
+
 **Alternativa descartada: marcar en cada puerto si es de origen o de destino**
 (una columna en `ports`). Un puerto es de origen para un flujo y de destino para
 otro, y `ports` es de admin y dueño por rol: quien configura Repuestos no podría

@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { requireRole } from '@/features/auth/lib/auth'
+import { getOfferingFlows } from '@/features/configuracion/queries/flow-offer-impact'
 import type { Json } from '@/types/database'
 
 type PortPayload = {
@@ -66,6 +67,12 @@ export async function updatePort(id: string, payload: Partial<PortPayload>) {
  * deja huérfanos en silencio. Si hay referencias, devuelve el conteo sin
  * borrar — el llamador decide entre deshabilitar o reintentar con `force`.
  *
+ * Cuenta además en cuántos flujos se **ofrece** (la oferta de transporte de cada
+ * flujo, `flow_transport_ports`, docs/flujos-por-origen.md §5.2). Ahí la FK es
+ * `ON DELETE CASCADE`: borrarlo lo saca de esa oferta, y si era el único de una
+ * lista, ese selector vuelve a ofrecer todo. Lo cuentan los flujos que lo tienen en
+ * su lista y los que comparten la oferta con alguno de ellos.
+ *
  * `partItems` lo cuenta la RLS de `part_items`: quien no tenga
  * `parts.project.read` (un admin al que el dueño se la quitó) ve 0, como pasa
  * con `vehicle_transport` y `logistics.read.all`. No es un hueco nuevo: el
@@ -81,6 +88,7 @@ export async function deletePort(id: string, options?: { force?: boolean }) {
       { count: transportCount },
       { count: partItemsCount },
       { count: vehiclesCount },
+      offeredIn,
     ] = await Promise.all([
       supabase
         .from('shipments')
@@ -98,18 +106,26 @@ export async function deletePort(id: string, options?: { force?: boolean }) {
         .from('vehicles')
         .select('id', { count: 'exact', head: true })
         .eq('port_id', id),
+      getOfferingFlows({ port: id }),
     ])
     const operations = shipmentsCount ?? 0
     const transport = transportCount ?? 0
     const partItems = partItemsCount ?? 0
     const vehicles = vehiclesCount ?? 0
-    if (operations > 0 || transport > 0 || partItems > 0 || vehicles > 0) {
+    if (
+      operations > 0 ||
+      transport > 0 ||
+      partItems > 0 ||
+      vehicles > 0 ||
+      offeredIn.length > 0
+    ) {
       return {
         needsConfirmation: true as const,
         operations,
         transport,
         partItems,
         vehicles,
+        offeredIn: offeredIn.length,
       }
     }
   }

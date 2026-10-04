@@ -1,12 +1,19 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { getEffectivePermissions } from '@/features/auth/lib/permissions'
+import {
+  NO_TRANSPORT_OPTIONS,
+  type OfferOption,
+} from '@/features/configuracion/lib/flow-transport'
+import { getFlowTransportOptions } from '@/features/configuracion/queries/flow-transport'
 import {
   ITEM_FIELDS,
   type ItemFieldKey,
   type ItemFieldValue,
   type ItemOptionsSource,
 } from '../lib/item-fields'
+import { portSelectOptions } from '../lib/port-options'
 import { projectKindOf, resolveVehicleDisplay } from '../lib/vehicle-display'
 import {
   getDocumentRequirements,
@@ -31,16 +38,27 @@ const UUID_RE =
 
 type Supabase = Awaited<ReturnType<typeof createClient>>
 
-/** Qué propósito de categoría de contactos alimenta cada selector de empresa. */
+/**
+ * Qué propósito de categoría de contactos alimenta cada selector de empresa. La
+ * naviera no está: sale de la **oferta de transporte del flujo** (T1, §5.2), junto
+ * con los puertos, no de la categoría a secas.
+ */
 const COMPANY_PURPOSE = {
   supplier: 'proveedor_repuestos',
   usWarehouse: 'bodega_eeuu',
   courier: 'courier',
-  carrier: 'naviera',
   workshop: 'taller',
 } as const
 
-type CompanySource = keyof typeof COMPANY_PURPOSE
+type PurposeCompanySource = keyof typeof COMPANY_PURPOSE
+type CompanySource = PurposeCompanySource | 'carrier'
+const COMPANY_SOURCES: readonly CompanySource[] = [
+  'supplier',
+  'usWarehouse',
+  'courier',
+  'carrier',
+  'workshop',
+]
 
 const CATALOG_TABLE = {
   types: 'part_types',
@@ -90,6 +108,13 @@ interface ItemRow {
  *    propósito de `parts_contact_options` — sólo id y nombre (§3.4). Una empresa
  *    que un repuesto usa y ya no está en la categoría se nombra con
  *    `parts_contact_names`, acotada a esos ids.
+ *  · **Transporte** (T1): los puertos de origen y de destino y la naviera salen de
+ *    la oferta del flujo de Repuestos (`flow_transport_options('parts')`: su lista,
+ *    o la de USA si la comparte; sin los puertos no disponibles). La RPC pide
+ *    `parts.project.write`: quien sólo lee no tiene selectores que alimentar, y lo
+ *    guardado se nombra igual (los puertos por `ports`, la naviera por
+ *    `parts_contact_names`). Lo guardado que salió de la oferta se **re-agrega**:
+ *    la oferta filtra lo que se ofrece, no lo que se guardó.
  */
 export async function getProjectDetail(
   id: string,
@@ -153,7 +178,10 @@ export async function getProjectDetail(
     getDocumentTypes(supabase),
   ])
 
-  const options = await readOptions(supabase, items)
+  const canEditTransport = (await getEffectivePermissions()).has(
+    'parts.project.write',
+  )
+  const options = await readOptions(supabase, items, canEditTransport)
 
   const leadRow = lead?.data
   return {
@@ -271,11 +299,12 @@ function usedIds(items: ItemRow[], source: ItemOptionsSource): Set<string> {
 async function readOptions(
   supabase: Supabase,
   items: ItemRow[],
+  canEditTransport: boolean,
 ): Promise<ItemOptions> {
   const catalogSources = Object.keys(CATALOG_TABLE) as CatalogSource[]
-  const companySources = Object.keys(COMPANY_PURPOSE) as CompanySource[]
+  const purposeSources = Object.keys(COMPANY_PURPOSE) as PurposeCompanySource[]
 
-  const [catalogs, ports, companies] = await Promise.all([
+  const [catalogs, ports, companies, offer] = await Promise.all([
     Promise.all(
       catalogSources.map((source) =>
         supabase
@@ -285,14 +314,18 @@ async function readOptions(
           .order('name'),
       ),
     ),
+    // TODOS los puertos, sólo para nombrar lo guardado; lo que se ofrece es `offer`.
     supabase.from('ports').select('id, name').order('name'),
     Promise.all(
-      companySources.map((source) =>
+      purposeSources.map((source) =>
         supabase.rpc('parts_contact_options', {
           p_purpose: COMPANY_PURPOSE[source],
         }),
       ),
     ),
+    canEditTransport
+      ? getFlowTransportOptions('parts')
+      : Promise.resolve(NO_TRANSPORT_OPTIONS),
   ])
 
   const options = {} as ItemOptions
@@ -308,20 +341,38 @@ async function readOptions(
       }))
   })
 
-  options.ports = (ports.data ?? []).map((p: NameRow) => ({
-    value: p.id,
-    label: p.name,
-  }))
+  // Puertos: la oferta del flujo, más el puerto que un repuesto ya tiene si salió
+  // de ella (se sacó de la lista, se deshabilitó) — nombrado con `ports`.
+  const portNames = new Map(
+    (ports.data ?? []).map((p: NameRow) => [p.id, p.name] as const),
+  )
+  options.originPorts = portSelectOptions(
+    offer.originPorts,
+    usedIds(items, 'originPorts'),
+    portNames,
+  )
+  options.destinationPorts = portSelectOptions(
+    offer.destinationPorts,
+    usedIds(items, 'destinationPorts'),
+    portNames,
+  )
 
   const missing = new Set<string>()
   const companyOptions = new Map<CompanySource, SelectOption[]>()
-  companySources.forEach((source, i) => {
-    const list =
+  const companyLists = new Map<CompanySource, readonly OfferOption[]>()
+  purposeSources.forEach((source, i) => {
+    companyLists.set(
+      source,
       (
         companies[i]?.data as {
           options?: { id: string; name: string }[]
         } | null
-      )?.options ?? []
+      )?.options ?? [],
+    )
+  })
+  companyLists.set('carrier', offer.carriers)
+  COMPANY_SOURCES.forEach((source) => {
+    const list = companyLists.get(source) ?? []
     const mapped = list.map((o) => ({ value: o.id, label: o.name }))
     companyOptions.set(source, mapped)
     const listed = new Set(mapped.map((o) => o.value))
@@ -345,7 +396,7 @@ async function readOptions(
     }
   }
 
-  for (const source of companySources) {
+  for (const source of COMPANY_SOURCES) {
     const base = companyOptions.get(source) ?? []
     const listed = new Set(base.map((o) => o.value))
     const extra: SelectOption[] = []

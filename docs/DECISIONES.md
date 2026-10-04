@@ -9344,3 +9344,81 @@ R1 de `docs/flujos-por-origen.md` §12 (diseño en §6.1, §6.4 y §6.6). Sin mi
   (`getPartFlowRoleGrants`) y `equipo.ts`.
 - **El test del lector de la baseline se compartió** (`test/rbac-baseline.ts`), en vez de copiar el parser de
   CSV a un segundo test.
+
+## 2026-10-03 — T1 de flujos-por-origen: la oferta de transporte de cada flujo
+
+T1 de `docs/flujos-por-origen.md` (§5, §12). Migraciones `20261003150000` (el valor de `log_action`) y `20261003160000`.
+Cada flujo tiene una **oferta**: qué puertos de origen, qué puertos de destino y qué navieras ofrecen sus selectores, propia o
+compartida con otro flujo. Se configura en `/configuracion/flujos` → «Ajustes del flujo» → **Transporte** (USA y Repuestos; **China no
+se muestra ni se simula**: llega con C). La tarjeta «Transporte» de las dos fichas de vehículo USA (`/vehiculos/usa/[id]` y
+`/logistica/vehiculo/[id]`) y el drawer del repuesto leen la oferta. Con las tablas vacías todo es lo de hoy **menos los puertos no
+disponibles**, que hoy sí se ofrecían.
+
+### Lo que el documento no decía: una tercera RPC
+
+§5.2 define `flow_transport_options` (lo que se ofrece **hoy**, filtrado por la oferta) y §5.3 pide un modal que elija «las navieras de la
+categoría marcada». Son dos cosas distintas: las candidatas no salen de la RPC de lectura (con una oferta de una sola naviera, devolvería esa
+sola), y `contact_companies` es de admin y dueño por RLS mientras que quien configura Repuestos puede ser un rol aditivo con
+`flows.parts.write` que no lo es (el comentario de `flujos/page.tsx` lo prevé). Se agregó
+**`flow_transport_carrier_candidates(p_flow)`**: sólo lee, devuelve `{ options, hasMarkedCategory }`, `DEFINER`, y su gate es la clave de
+**configurar** el flujo **o** ser dueño o admin (la misma gente que ve la pestaña). No era una contradicción con el código sino una laguna del
+diseño; el documento (§5.2) la dice ahora. `verify:leaks` F22 fija que quien sólo **edita** el transporte no la lee.
+
+### Decisiones
+
+- **`PT409` sobre `flow_settings.updated_at`**, la misma columna que las reglas de F1: cambiar una regla mientras alguien edita la oferta
+  hace chocar a uno de los dos. Es conservador (recargar alcanza) y evita una columna más. La primera fila de un flujo nace con los valores
+  vigentes de sus reglas (`_flow_rule_default`), como en `set_flow_rule`, así que no cambia ninguna.
+- **Al compartir, las listas propias quedan guardadas y no se leen.** La RPC reemplaza la oferta entera: lo que la pantalla manda es lo que
+  queda, y manda las listas propias tal cual. Dejar de compartir las recupera. Es un solo nivel: la RPC lo rechaza con un mensaje que nombra el
+  flujo y un trigger `BEFORE INSERT OR UPDATE OF transport_offer_from` lo hace cumplir escribiendo directo (las dos mitades: compartir con un flujo
+  que ya comparte, y compartir mientras otro comparte con éste). Serializa con `LOCK TABLE flow_settings` (tres filas).
+- **Una lista de navieras se evalúa además de la categoría**: con una categoría «Naviera» marcada, una empresa de la lista que salió de ella
+  ya no se ofrece (el modal sólo manda las candidatas, así que una que dejó la categoría se descarta al guardar). Una empresa privada no se ofrece
+  nunca ni se puede guardar en la oferta (`22023`).
+- **Borrar lo único de una lista la deja vacía, y vacía no restringe.** Borrar el único puerto de una lista (o la única naviera) es `CASCADE` y ese
+  selector vuelve a ofrecer todo. No se cambió (el documento fija «vacía no restringe» y que no haya backfill); se **avisa**: `deletePort` y la
+  ficha de una empresa dicen en cuántos flujos se ofrece (los que la tienen en su lista más los que comparten con alguno), y piden confirmar
+  aunque no la use nada más (`getOfferingFlows`).
+- **La auditoría va por nombre**, no por uuid: `flow_transport_offer_updated` con `flow`, `share_from` y las tres listas como arreglos de
+  nombres, antes y después. Se lee años después y un nombre dice más.
+- **Quien sólo lee no tiene selectores que alimentar.** `flow_transport_options` pide la clave de **editar** el transporte
+  (`logistics.transport.write`, `parts.project.write`). La tarjeta de USA sólo la pide con `canWriteTransport`, y el drawer de Repuestos sólo con
+  `parts.project.write`; lo guardado se nombra igual: los puertos con `ports` (lectura abierta, **todos**, sólo para nombrar) y la naviera con
+  `vehicle_transport_contact_name` / `parts_contact_names`. **Un error de la RPC lanza**: un selector vacío porque la lectura falló se leería
+  como «el flujo no ofrece ninguno».
+- **Lo ya guardado se respeta**: `withSavedOption` (puro, `configuracion/lib/flow-transport.ts`) re-agrega al selector el puerto o la naviera
+  guardados que salieron de la oferta, y el e2e mide que guardar sin tocar nada conserva los tres valores. En Repuestos
+  `ItemOptionsSource` pasa de `'ports'` a `'originPorts'` y `'destinationPorts'` (`portSelectOptions`, `repuestos/lib/port-options.ts`).
+- **`vehicle_transport_contact_options` queda sin llamadores y no se borra** (quitar una función de producción es un paso aparte);
+  `parts_contact_options` sigue sirviendo a los demás propósitos.
+- **La tarjeta de la ficha USA abre desplegada si tiene datos** (`hasTransportData`: una fila de `vehicle_transport` con todo vacío no cuenta,
+  es lo mismo que no tener fila). La de `/logistica/vehiculo/[id]` es una `card` sin acordeón, no cambia.
+- **China** está en el dominio de las tablas (`CHECK ('usa','china','parts')`) y de las RPC, que gatean por claves que todavía no existen
+  (`china.unit.write`, `flows.china.write`: sin la clave nadie pasa, el mismo patrón que `set_flow_rule` en F1), pero no está en
+  `SHARE_CANDIDATES` ni en ninguna pantalla.
+- **`groupPortsByCountry` se hizo genérico** sobre filas chicas (`PortCountryRow`): el modal agrupa `id, name, country, is_available`, sin traer
+  el polígono del área de cada puerto. Los tests de la pantalla de puertos no cambiaron.
+- **Un hallazgo del propio test de fugas**: F22 falló al principio porque un bloque anterior de `leak-guardrails-smoke.sql` le deja a Diego un
+  rol aditivo con `parts.project.write` dentro de la misma transacción. No era una fuga (aislado da `42501`): F22 parte borrando los roles
+  aditivos de Diego, con el motivo en un comentario.
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal), `pnpm gen:types`, `pnpm gen:sql-snapshot` (sonda nueva
+  `flowTransportProbe`: lo que ofrecen los selectores sin oferta y con ella, la compartida, el límite de un solo nivel, la puerta, `PT409`,
+  idempotencia, el cascade y el ACL), `typecheck`, `lint` y `build` en 0 errores y 0 warnings.
+- `pnpm test`: **3681 tests** (nuevos: `flow-transport.sql-parity`, `flow-transport`, `flow-transport-actions`, `flujos-screen-transporte`,
+  `vehicle-transport-form-modal`, `port-options`, `transport-data`, y los de `port-actions`, `empresas` e `item-fields` ampliados).
+- `pnpm verify:leaks`: **230 OK · 0 FAIL** (F22 nueva, 10 chequeos). `rbac-smoke --check` sobre `db reset` limpio: `FAIL=0 · ROLE_GATE
+MISMATCH=0`, **`state_transition` y `state_catalog` idénticas** (0 líneas movidas); baseline regenerada (44 líneas nuevas —el barrido de las
+  dos tablas, 2 × 22—, 3 contadores, 16 líneas nuevas en `baseline-policies.sql`) y fila en el historial de `docs/rbac/README.md`.
+- e2e: `e2e/transporte-oferta.spec.ts` (6 tests): sin oferta dice «Sin restricción» y los selectores de la ficha USA ofrecen todo menos el
+  puerto no disponible; con oferta, sólo ella, y el puerto y la naviera guardados fuera de ella se ven, quedan seleccionados y guardar sin tocar
+  nada los conserva; la tarjeta abre desplegada sólo con datos; **«Repuestos usa la oferta de USA» se cumple en el drawer del repuesto y sigue a USA
+  cuando cambia**, sin tocar la de Repuestos. **La suite e2e completa, una vez: 145 de 145** (12,9 min; desde F1 sólo se habían corrido partes, y T1 toca la tarjeta de las dos fichas y el drawer del repuesto); no se repitió una segunda vez seguida.
+
+### Lo que no se hizo (a propósito)
+
+R2, T2 (viajar juntos), las esperas, China y la regla de compartir con China. Ninguna pantalla nueva lee, nombra ni enlaza lo que la política
+del 2026-09-23 deja fuera (`grep` en lo nuevo no encuentra `shipment` ni `embarque`).

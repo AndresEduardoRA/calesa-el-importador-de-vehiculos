@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:986a4d5a34816220a7015dfd24859e15ddc9ba3d53e9b20898dd905d4d4eddac",
+  "migrationsDigest": "sha256:b44584897380d3d6d13cb2f796b6cae930b0f5bd25a2dfb97c7159ec325b6f31",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -114,7 +114,9 @@
     "20261003110000_trash_preview_advisor_blockers.sql",
     "20261003120000_vehicle_showcase_permission.sql",
     "20261003130000_flow_settings_log_action.sql",
-    "20261003140000_flow_rules.sql"
+    "20261003140000_flow_rules.sql",
+    "20261003150000_flow_transport_log_action.sql",
+    "20261003160000_flow_transport_offer.sql"
   ],
   "functions": {
     "_flow_rule_default": {
@@ -363,6 +365,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "enforce_flow_offer_no_chain": {
+      "src": "\nbegin\n  if new.transport_offer_from is null then\n    return new;\n  end if;\n  if exists (\n    select 1 from public.flow_settings s\n     where s.flow_key = new.transport_offer_from\n       and s.transport_offer_from is not null\n  ) then\n    raise exception 'No se puede compartir la oferta de transporte con el flujo «%»: él ya usa la de otro.', new.transport_offer_from\n      using errcode = '23514',\n            hint = 'La oferta compartida es de un solo nivel: un flujo usa la de otro, y ése tiene la suya.';\n  end if;\n  if exists (\n    select 1 from public.flow_settings s\n     where s.transport_offer_from = new.flow_key\n       and s.flow_key <> new.flow_key\n  ) then\n    raise exception 'El flujo «%» no puede usar la oferta de otro: otro flujo ya usa la suya.', new.flow_key\n      using errcode = '23514',\n            hint = 'La oferta compartida es de un solo nivel: un flujo usa la de otro, y ése tiene la suya.';\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "enforce_part_item_note_author": {
       "src": "\nbegin\n  if auth.uid() is not null\n     and old.created_by is distinct from auth.uid()\n     and (new.body is distinct from old.body\n          or new.happened_on is distinct from old.happened_on\n          or new.deleted_at is distinct from old.deleted_at) then\n    raise exception 'Una nota sólo la modifica o la borra quien la escribió.'\n      using errcode = '42501';\n  end if;\n  return new;\nend;\n",
       "args": "",
@@ -444,6 +452,18 @@
     "flow_stale_threshold": {
       "src": "\n  -- 0 = sin alerta: la regla del flujo apagada, o el opt-out explícito de la fase\n  -- (stale_after_days = 0). Si no, el umbral propio; NULL hereda el valor por\n  -- defecto de configuración, y sin configuración, 15.\n  select case\n           when not public.flow_rule_enabled(p_flow, 'stale_alert') then 0\n           else coalesce(\n                  p_own,\n                  (select a.logistics_stale_days_default\n                     from public.app_settings a where a.id = 1),\n                  15)\n         end;\n",
       "args": "p_flow text, p_own integer",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "flow_transport_carrier_candidates": {
+      "src": "\ndeclare\n  v_key         text;\n  v_flow_label  text;\n  v_category_id uuid;\n  v_options     jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if p_flow is null or p_flow not in ('usa', 'china', 'parts') then\n    raise exception 'El flujo «%» no existe.', coalesce(p_flow, 'null')\n      using errcode = '22023';\n  end if;\n\n  v_key := case p_flow\n             when 'usa'   then 'logistics.state_config.write'\n             when 'parts' then 'flows.parts.write'\n             else 'flows.china.write'\n           end;\n  v_flow_label := case p_flow when 'usa' then 'USA' when 'parts' then 'Repuestos' else 'China' end;\n\n  -- Quien configura el flujo, o quien ve su pestaña por rol (dueño y admin).\n  if not (public.has_permission(v_key)\n          or public.get_my_role() in ('owner', 'admin')) then\n    raise exception 'No tenés permiso para ver la configuración del flujo de %.', v_flow_label\n      using errcode = '42501';\n  end if;\n\n  select cc.id into v_category_id\n    from public.contact_categories cc\n   where cc.is_active and cc.purpose_key = 'naviera'\n   limit 1;\n\n  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by c.name), '[]'::jsonb)\n    into v_options\n    from public.contact_companies c\n   where c.visibility = 'shared'\n     and (v_category_id is null\n          or exists (select 1 from public.contact_company_categories ccc\n                      where ccc.company_id = c.id and ccc.category_id = v_category_id));\n\n  return jsonb_build_object('options', v_options, 'hasMarkedCategory', v_category_id is not null);\nend;\n",
+      "args": "p_flow text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "flow_transport_options": {
+      "src": "\ndeclare\n  v_key         text;\n  v_flow_label  text;\n  v_source      text;\n  v_has_origin  boolean;\n  v_has_dest    boolean;\n  v_has_carrier boolean;\n  v_category_id uuid;\n  v_origin      jsonb;\n  v_dest        jsonb;\n  v_carriers    jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if p_flow is null or p_flow not in ('usa', 'china', 'parts') then\n    raise exception 'El flujo «%» no existe.', coalesce(p_flow, 'null')\n      using errcode = '22023';\n  end if;\n\n  v_key := case p_flow\n             when 'usa'   then 'logistics.transport.write'\n             when 'parts' then 'parts.project.write'\n             else 'china.unit.write'\n           end;\n  v_flow_label := case p_flow when 'usa' then 'USA' when 'parts' then 'Repuestos' else 'China' end;\n\n  if not public.has_permission(v_key) then\n    raise exception 'No tenés permiso para editar el transporte del flujo de %.', v_flow_label\n      using errcode = '42501';\n  end if;\n\n  -- De quién es la oferta: la propia, o la del flujo con el que se comparte (un\n  -- solo nivel, lo garantiza el trigger).\n  select s.transport_offer_from into v_source\n    from public.flow_settings s where s.flow_key = p_flow;\n  v_source := coalesce(v_source, p_flow);\n\n  v_has_origin := exists (select 1 from public.flow_transport_ports f\n                           where f.flow_key = v_source and f.role = 'origin');\n  v_has_dest := exists (select 1 from public.flow_transport_ports f\n                         where f.flow_key = v_source and f.role = 'destination');\n  v_has_carrier := exists (select 1 from public.flow_transport_carriers f\n                            where f.flow_key = v_source);\n\n  -- Puertos: los disponibles; con lista, sólo los de la lista.\n  select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by p.name), '[]'::jsonb)\n    into v_origin\n    from public.ports p\n   where p.is_available\n     and (not v_has_origin\n          or exists (select 1 from public.flow_transport_ports f\n                      where f.flow_key = v_source and f.role = 'origin' and f.port_id = p.id));\n\n  select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by p.name), '[]'::jsonb)\n    into v_dest\n    from public.ports p\n   where p.is_available\n     and (not v_has_dest\n          or exists (select 1 from public.flow_transport_ports f\n                      where f.flow_key = v_source and f.role = 'destination' and f.port_id = p.id));\n\n  -- Navieras: las compartidas de la categoría marcada «Naviera» (o todas las\n  -- compartidas si ninguna está marcada, como hoy); con lista, sólo las de la lista.\n  select cc.id into v_category_id\n    from public.contact_categories cc\n   where cc.is_active and cc.purpose_key = 'naviera'\n   limit 1;\n\n  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by c.name), '[]'::jsonb)\n    into v_carriers\n    from public.contact_companies c\n   where c.visibility = 'shared'\n     and (v_category_id is null\n          or exists (select 1 from public.contact_company_categories ccc\n                      where ccc.company_id = c.id and ccc.category_id = v_category_id))\n     and (not v_has_carrier\n          or exists (select 1 from public.flow_transport_carriers f\n                      where f.flow_key = v_source and f.company_id = c.id));\n\n  return jsonb_build_object(\n    'originPorts', v_origin,\n    'destinationPorts', v_dest,\n    'carriers', v_carriers,\n    'hasMarkedCategory', v_category_id is not null);\nend;\n",
+      "args": "p_flow text",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -663,6 +683,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "set_flow_transport_offer": {
+      "src": "\ndeclare\n  v_key         text;\n  v_flow_label  text;\n  v_share_label text;\n  v_row         public.flow_settings;\n  v_found       boolean;\n  v_origin      uuid[];\n  v_dest        uuid[];\n  v_carriers    uuid[];\n  v_old_origin  uuid[];\n  v_old_dest    uuid[];\n  v_old_carr    uuid[];\n  v_old_share   text;\n  v_old         jsonb;\n  v_new         jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if p_flow is null or p_flow not in ('usa', 'china', 'parts') then\n    raise exception 'El flujo «%» no existe.', coalesce(p_flow, 'null')\n      using errcode = '22023';\n  end if;\n\n  v_key := case p_flow\n             when 'usa'   then 'logistics.state_config.write'\n             when 'parts' then 'flows.parts.write'\n             else 'flows.china.write'\n           end;\n  v_flow_label := case p_flow when 'usa' then 'USA' when 'parts' then 'Repuestos' else 'China' end;\n\n  if not public.has_permission(v_key) then\n    raise exception 'No tenés permiso para configurar el flujo de %.', v_flow_label\n      using errcode = '42501';\n  end if;\n\n  if p_share_from is not null then\n    if p_share_from not in ('usa', 'china', 'parts') then\n      raise exception 'El flujo «%» no existe.', p_share_from using errcode = '22023';\n    end if;\n    if p_share_from = p_flow then\n      raise exception 'El flujo de % no puede usar su propia oferta.', v_flow_label\n        using errcode = '22023';\n    end if;\n    v_share_label := case p_share_from when 'usa' then 'USA' when 'parts' then 'Repuestos' else 'China' end;\n  end if;\n\n  -- Listas normalizadas: sin nulos, sin repetidos, en un orden fijo (así dos\n  -- ofertas iguales se comparan como iguales).\n  v_origin := array(select x from (select distinct u as x from unnest(coalesce(p_origin_port_ids, '{}'::uuid[])) u where u is not null) q order by x);\n  v_dest := array(select x from (select distinct u as x from unnest(coalesce(p_destination_port_ids, '{}'::uuid[])) u where u is not null) q order by x);\n  v_carriers := array(select x from (select distinct u as x from unnest(coalesce(p_carrier_ids, '{}'::uuid[])) u where u is not null) q order by x);\n\n  if exists (select 1 from unnest(v_origin || v_dest) x\n              where not exists (select 1 from public.ports p where p.id = x)) then\n    raise exception 'Uno de los puertos de la oferta ya no existe. Recargá la pantalla para ver cómo quedó.'\n      using errcode = '22023';\n  end if;\n  -- Nunca se ofrece una empresa privada: una naviera de la oferta es una empresa compartida.\n  if exists (select 1 from unnest(v_carriers) x\n              where not exists (select 1 from public.contact_companies c\n                                 where c.id = x and c.visibility = 'shared')) then\n    raise exception 'Una de las navieras de la oferta ya no existe o dejó de ser compartida. Recargá la pantalla para ver cómo quedó.'\n      using errcode = '22023';\n  end if;\n\n  -- Serializa a quien comparte con quien cambia de lado: el chequeo de «un solo\n  -- nivel» de abajo (y el del trigger) lee flow_settings entera, así que dos\n  -- escrituras a la vez podrían, cada una, no ver a la otra. La tabla tiene a lo\n  -- sumo tres filas y esto es raro.\n  lock table public.flow_settings in share row exclusive mode;\n\n  select * into v_row from public.flow_settings where flow_key = p_flow for update;\n  v_found := found;\n\n  if p_expected_updated_at is not null\n     and (not v_found or v_row.updated_at is distinct from p_expected_updated_at) then\n    raise exception 'La oferta de transporte del flujo de % cambió en otra pestaña o por otra persona mientras la mirabas. Recargá la pantalla para ver cómo quedó.', v_flow_label\n      using errcode = 'PT409';\n  end if;\n\n  if p_share_from is not null then\n    if exists (select 1 from public.flow_settings s\n                where s.flow_key = p_share_from and s.transport_offer_from is not null) then\n      raise exception 'No se puede usar la oferta del flujo de %: él ya usa la de otro.', v_share_label\n        using errcode = '23514',\n              hint = 'La oferta compartida es de un solo nivel: un flujo usa la de otro, y ése tiene la suya.';\n    end if;\n    if exists (select 1 from public.flow_settings s\n                where s.transport_offer_from = p_flow and s.flow_key <> p_flow) then\n      raise exception 'El flujo de % no puede usar la oferta de otro: otro flujo ya usa la suya.', v_flow_label\n        using errcode = '23514',\n              hint = 'La oferta compartida es de un solo nivel: un flujo usa la de otro, y ése tiene la suya.';\n    end if;\n  end if;\n\n  v_old_share := case when v_found then v_row.transport_offer_from else null end;\n  v_old_origin := array(select f.port_id from public.flow_transport_ports f\n                         where f.flow_key = p_flow and f.role = 'origin' order by f.port_id);\n  v_old_dest := array(select f.port_id from public.flow_transport_ports f\n                       where f.flow_key = p_flow and f.role = 'destination' order by f.port_id);\n  v_old_carr := array(select f.company_id from public.flow_transport_carriers f\n                       where f.flow_key = p_flow order by f.company_id);\n\n  if v_old_share is not distinct from p_share_from\n     and v_old_origin = v_origin and v_old_dest = v_dest and v_old_carr = v_carriers then\n    return;  -- idempotente: nada cambia, nada se escribe ni se audita\n  end if;\n\n  -- El antes y el después, por NOMBRE: se lee años después y un nombre dice más\n  -- que un uuid.\n  v_old := jsonb_build_object(\n    'flow', p_flow,\n    'share_from', v_old_share,\n    'origin_ports', (select coalesce(jsonb_agg(p.name order by p.name), '[]'::jsonb) from public.ports p where p.id = any (v_old_origin)),\n    'destination_ports', (select coalesce(jsonb_agg(p.name order by p.name), '[]'::jsonb) from public.ports p where p.id = any (v_old_dest)),\n    'carriers', (select coalesce(jsonb_agg(c.name order by c.name), '[]'::jsonb) from public.contact_companies c where c.id = any (v_old_carr)));\n  v_new := jsonb_build_object(\n    'flow', p_flow,\n    'share_from', p_share_from,\n    'origin_ports', (select coalesce(jsonb_agg(p.name order by p.name), '[]'::jsonb) from public.ports p where p.id = any (v_origin)),\n    'destination_ports', (select coalesce(jsonb_agg(p.name order by p.name), '[]'::jsonb) from public.ports p where p.id = any (v_dest)),\n    'carriers', (select coalesce(jsonb_agg(c.name order by c.name), '[]'::jsonb) from public.contact_companies c where c.id = any (v_carriers)));\n\n  -- La primera fila del flujo nace con los valores vigentes de sus reglas (los\n  -- de hoy): lo mismo que hace set_flow_rule. Si ya existe, sólo cambia la oferta\n  -- compartida y quién y cuándo.\n  insert into public.flow_settings\n    (flow_key, logistics, stale_alert, public_showcase, client_portal,\n     transport_offer_from, updated_by, updated_at)\n  values\n    (p_flow,\n     public._flow_rule_default(p_flow, 'logistics'),\n     public._flow_rule_default(p_flow, 'stale_alert'),\n     public._flow_rule_default(p_flow, 'public_showcase'),\n     public._flow_rule_default(p_flow, 'client_portal'),\n     p_share_from, auth.uid(), now())\n  on conflict (flow_key) do update\n     set transport_offer_from = excluded.transport_offer_from,\n         updated_by           = excluded.updated_by,\n         updated_at           = now();\n\n  delete from public.flow_transport_ports where flow_key = p_flow;\n  insert into public.flow_transport_ports (flow_key, port_id, role)\n    select p_flow, x, 'origin' from unnest(v_origin) x\n    union all\n    select p_flow, x, 'destination' from unnest(v_dest) x;\n\n  delete from public.flow_transport_carriers where flow_key = p_flow;\n  insert into public.flow_transport_carriers (flow_key, company_id)\n    select p_flow, x from unnest(v_carriers) x;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n  values ('flow_transport_offer_updated', auth.uid(), 'flow_settings', null, v_old, v_new);\nend;\n",
+      "args": "p_flow text, p_origin_port_ids uuid[], p_destination_port_ids uuid[], p_carrier_ids uuid[], p_share_from text, p_expected_updated_at timestamp with time zone",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "set_part_state_allowed_roles": {
       "src": "\ndeclare\n  v_state     public.part_states;\n  v_new       uuid[];\n  v_old       uuid[];\n  v_role      public.roles;\n  v_missing   uuid;\n  v_old_names jsonb;\n  v_new_names jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar el flujo de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_state from public.part_states where id = p_state_id for update;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  select coalesce(array_agg(distinct r order by r), array[]::uuid[])\n    into v_new\n    from unnest(coalesce(p_role_ids, array[]::uuid[])) r\n   where r is not null;\n\n  select r into v_missing\n    from unnest(v_new) r\n   where not exists (select 1 from public.roles x where x.id = r)\n   limit 1;\n  if v_missing is not null then\n    raise exception 'El rol % no existe.', v_missing using errcode = '23503';\n  end if;\n\n  select coalesce(array_agg(g.role_id order by g.role_id), array[]::uuid[])\n    into v_old\n    from public.part_state_allowed_roles g\n   where g.state_id = p_state_id;\n\n  if v_old @> v_new and v_new @> v_old then\n    return;  -- idempotente: nada cambia, nada se audita\n  end if;\n\n  -- Dominancia (§4.5 del diseño RBAC) sobre lo que cambia, ANTES de escribir.\n  for v_role in\n    select * from public.roles x\n     where x.id = any(v_new) and not x.id = any(v_old)\n     order by x.name\n  loop\n    if not public.rbac_role_is_dominated_by_me(v_role.id) then\n      raise exception 'No podés darle a «%» poder de avance en «%»: ese rol tiene permisos que vos no tenés (%).',\n        v_role.name, v_state.name,\n        array_to_string(public.rbac_permissions_i_lack(\n          (select array_agg(rp.permission_key) from public.role_permissions rp where rp.role_id = v_role.id)), ', ')\n        using errcode = '42501',\n              hint = 'Regla de dominancia (§4.5 del diseño RBAC): sólo se le da o se le quita poder de avance a un rol cuyos permisos estén contenidos en los tuyos. La base la aplica igual si se llama la RPC por fuera de la pantalla.';\n    end if;\n  end loop;\n\n  for v_role in\n    select * from public.roles x\n     where x.id = any(v_old) and not x.id = any(v_new)\n     order by x.name\n  loop\n    if not public.rbac_role_is_dominated_by_me(v_role.id) then\n      raise exception 'No podés quitarle a «%» el poder de avance en «%»: ese rol tiene permisos que vos no tenés (%).',\n        v_role.name, v_state.name,\n        array_to_string(public.rbac_permissions_i_lack(\n          (select array_agg(rp.permission_key) from public.role_permissions rp where rp.role_id = v_role.id)), ', ')\n        using errcode = '42501',\n              hint = 'Regla de dominancia (§4.5 del diseño RBAC): sólo se le da o se le quita poder de avance a un rol cuyos permisos estén contenidos en los tuyos. La base la aplica igual si se llama la RPC por fuera de la pantalla.';\n    end if;\n  end loop;\n\n  select coalesce(jsonb_agg(x.name order by x.name), '[]'::jsonb)\n    into v_old_names from public.roles x where x.id = any(v_old);\n\n  delete from public.part_state_allowed_roles g\n   where g.state_id = p_state_id and not g.role_id = any(v_new);\n\n  insert into public.part_state_allowed_roles (state_id, role_id, created_by)\n  select p_state_id, r, auth.uid()\n    from unnest(v_new) r\n   where not r = any(v_old);\n\n  select coalesce(jsonb_agg(x.name order by x.name), '[]'::jsonb)\n    into v_new_names from public.roles x where x.id = any(v_new);\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n  values ('state_updated', auth.uid(), 'part_states', p_state_id,\n          jsonb_build_object('name', v_state.name, 'extra_roles', v_old_names),\n          jsonb_build_object('name', v_state.name, 'extra_roles', v_new_names));\nend;\n",
       "args": "p_state_id uuid, p_role_ids uuid[]",
@@ -866,6 +892,22 @@
     "flow_settings: leer": {
       "roles": ["authenticated"],
       "table": "flow_settings",
+      "using": "true",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "flow_transport_carriers: leer": {
+      "roles": ["authenticated"],
+      "table": "flow_transport_carriers",
+      "using": "true",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "flow_transport_ports: leer": {
+      "roles": ["authenticated"],
+      "table": "flow_transport_ports",
       "using": "true",
       "command": "SELECT",
       "withCheck": null,
@@ -1827,6 +1869,13 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "enforce_contact_company_no_part_purchases"
+    },
+    "trg_flow_settings_offer_no_chain": {
+      "table": "flow_settings",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_flow_offer_no_chain"
     },
     "trg_leads_lock_created_by": {
       "table": "leads",
@@ -3376,6 +3425,20 @@
     "flow_settings": [
       {
         "name": "flow_settings: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "flow_transport_carriers": [
+      {
+        "name": "flow_transport_carriers: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "flow_transport_ports": [
+      {
+        "name": "flow_transport_ports: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
       }
@@ -6621,7 +6684,7 @@
       {
         "key": "parts.project.write",
         "module": "parts",
-        "enforcedAt": "rls:part_projects(insert,update), rls:part_items(insert,update), rls:part_item_notes(insert,update), fn:delete_part_project, fn:mark_part_item_surplus, fn:move_part_item_to_project"
+        "enforcedAt": "rls:part_projects(insert,update), rls:part_items(insert,update), rls:part_item_notes(insert,update), fn:delete_part_project, fn:mark_part_item_surplus, fn:move_part_item_to_project, fn:flow_transport_options"
       }
     ],
     "lead": {
@@ -9534,31 +9597,31 @@
       "none": {
         "hits": [],
         "errors": [],
-        "checked": 135,
+        "checked": 137,
         "skipped": 1
       },
       "admin": {
         "hits": [],
         "errors": [],
-        "checked": 135,
+        "checked": 137,
         "skipped": 1
       },
       "owner": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 135,
+        "checked": 137,
         "skipped": 1
       },
       "reader": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 135,
+        "checked": 137,
         "skipped": 1
       },
       "writer": {
         "hits": [],
         "errors": [],
-        "checked": 135,
+        "checked": 137,
         "skipped": 1
       }
     },
@@ -12633,6 +12696,605 @@
         "stale_alert": false,
         "client_portal": false,
         "public_showcase": false
+      }
+    }
+  },
+  "flowTransportProbe": {
+    "acl": {
+      "anonExecute": [],
+      "authenticatedExecute": [
+        "public.flow_transport_carrier_candidates(text)",
+        "public.flow_transport_options(text)",
+        "public.set_flow_transport_offer(text, uuid[], uuid[], uuid[], text, timestamp with time zone)"
+      ]
+    },
+    "outcomes": {
+      "cascade": {
+        "origin": 1,
+        "carriers": 1,
+        "portsOrphans": 0,
+        "carriersOrphans": 0
+      },
+      "conflict": {
+        "hint": "",
+        "read": null,
+        "message": "La oferta de transporte del flujo de USA cambió en otra pestaña o por otra persona mientras la mirabas. Recargá la pantalla para ver cómo quedó.",
+        "sqlstate": "PT409"
+      },
+      "offerUsa": {
+        "keys": [
+          "carriers",
+          "destinationPorts",
+          "hasMarkedCategory",
+          "originPorts"
+        ],
+        "fields": ["id", "name"],
+        "origin": ["Port of Houston"],
+        "carriers": ["!Sonda Naviera A"],
+        "destination": ["Port of Long Beach"],
+        "hasMarkedCategory": true
+      },
+      "blockedSet": {
+        "hint": "",
+        "read": null,
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "idempotent": {
+        "hint": null,
+        "read": {
+          "audits": 0,
+          "updatedAtUnchanged": true
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "noConflict": {
+        "hint": null,
+        "read": {
+          "origin": 0
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "noOfferUsa": {
+        "keys": [
+          "carriers",
+          "destinationPorts",
+          "hasMarkedCategory",
+          "originPorts"
+        ],
+        "fields": ["id", "name"],
+        "origin": [
+          "Port of Houston",
+          "Port of Long Beach",
+          "Port of Savannah",
+          "Puerto de Antofagasta",
+          "Puerto de Arica",
+          "Puerto de Iquique"
+        ],
+        "carriers": [
+          "!Sonda Naviera A",
+          "!Sonda Naviera B",
+          "!Sonda Otra",
+          "Aduanera del Sur SRL",
+          "Copart Inc.",
+          "Despachos Andinos",
+          "Grúas Pacífico",
+          "Hapag-Lloyd Chile",
+          "IAAI",
+          "Mediterranean Shipping Company",
+          "Southeast Auto Transport",
+          "Transportes Altiplano",
+          "ZOFRI Warehouse 214"
+        ],
+        "destination": [
+          "Port of Houston",
+          "Port of Long Beach",
+          "Port of Savannah",
+          "Puerto de Antofagasta",
+          "Puerto de Arica",
+          "Puerto de Iquique"
+        ],
+        "hasMarkedCategory": false
+      },
+      "setAdvisor": {
+        "hint": "",
+        "read": null,
+        "message": "No tenés permiso para configurar el flujo de USA.",
+        "sqlstate": "42501"
+      },
+      "partsShares": {
+        "hint": null,
+        "read": {
+          "row": {
+            "flow_key": "parts",
+            "logistics": false,
+            "stale_alert": false,
+            "client_portal": false,
+            "public_showcase": false,
+            "transport_offer_from": "usa"
+          },
+          "audit": {
+            "new": {
+              "flow": "parts",
+              "carriers": [],
+              "share_from": "usa",
+              "origin_ports": [],
+              "destination_ports": []
+            },
+            "old": {
+              "flow": "parts",
+              "carriers": [],
+              "share_from": null,
+              "origin_ports": [],
+              "destination_ports": []
+            }
+          }
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "setNullFlow": {
+        "hint": "",
+        "read": null,
+        "message": "El flujo «null» no existe.",
+        "sqlstate": "22023"
+      },
+      "setUsaOffer": {
+        "hint": null,
+        "read": {
+          "row": {
+            "flow_key": "usa",
+            "logistics": true,
+            "stale_alert": true,
+            "client_portal": true,
+            "public_showcase": true,
+            "transport_offer_from": null
+          },
+          "audit": {
+            "new": {
+              "flow": "usa",
+              "carriers": ["!Sonda Naviera A"],
+              "share_from": null,
+              "origin_ports": ["Port of Houston"],
+              "destination_ports": [
+                "Port of Long Beach",
+                "Puerto de San Antonio"
+              ]
+            },
+            "old": {
+              "flow": "usa",
+              "carriers": [],
+              "share_from": null,
+              "origin_ports": [],
+              "destination_ports": []
+            },
+            "action": "flow_transport_offer_updated",
+            "targetTable": "flow_settings"
+          },
+          "ports": 3,
+          "audits": 1,
+          "origin": 1,
+          "carriers": 1,
+          "destination": 2,
+          "updatedByIsActor": true
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "noOfferParts": {
+        "keys": [
+          "carriers",
+          "destinationPorts",
+          "hasMarkedCategory",
+          "originPorts"
+        ],
+        "fields": ["id", "name"],
+        "origin": [
+          "Port of Houston",
+          "Port of Long Beach",
+          "Port of Savannah",
+          "Puerto de Antofagasta",
+          "Puerto de Arica",
+          "Puerto de Iquique"
+        ],
+        "carriers": [
+          "!Sonda Naviera A",
+          "!Sonda Naviera B",
+          "!Sonda Otra",
+          "Aduanera del Sur SRL",
+          "Copart Inc.",
+          "Despachos Andinos",
+          "Grúas Pacífico",
+          "Hapag-Lloyd Chile",
+          "IAAI",
+          "Mediterranean Shipping Company",
+          "Southeast Auto Transport",
+          "Transportes Altiplano",
+          "ZOFRI Warehouse 214"
+        ],
+        "destination": [
+          "Port of Houston",
+          "Port of Long Beach",
+          "Port of Savannah",
+          "Puerto de Antofagasta",
+          "Puerto de Arica",
+          "Puerto de Iquique"
+        ],
+        "hasMarkedCategory": false
+      },
+      "setSelfShare": {
+        "hint": "",
+        "read": null,
+        "message": "El flujo de USA no puede usar su propia oferta.",
+        "sqlstate": "22023"
+      },
+      "conflictNoRow": {
+        "hint": "",
+        "read": null,
+        "message": "La oferta de transporte del flujo de Repuestos cambió en otra pestaña o por otra persona mientras la mirabas. Recargá la pantalla para ver cómo quedó.",
+        "sqlstate": "PT409"
+      },
+      "firstRowParts": {
+        "hint": null,
+        "read": {
+          "row": {
+            "flow_key": "parts",
+            "logistics": false,
+            "stale_alert": false,
+            "client_portal": false,
+            "public_showcase": false,
+            "transport_offer_from": null
+          },
+          "rulesStillOff": true
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "noOfferCounts": {
+        "rows": 0,
+        "portsTotal": 7,
+        "portsAvailable": 6,
+        "sharedCompanies": 13
+      },
+      "partsUnshares": {
+        "hint": null,
+        "read": {
+          "shareFrom": null
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "setChinaOwner": {
+        "hint": "",
+        "read": null,
+        "message": "No tenés permiso para configurar el flujo de China.",
+        "sqlstate": "42501"
+      },
+      "advisorCanRead": {
+        "ports": 3,
+        "carriers": 2,
+        "settings": 2
+      },
+      "blockedOptions": {
+        "hint": "",
+        "read": null,
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "markedCategory": {
+        "keys": [
+          "carriers",
+          "destinationPorts",
+          "hasMarkedCategory",
+          "originPorts"
+        ],
+        "fields": ["id", "name"],
+        "origin": [
+          "Port of Houston",
+          "Port of Long Beach",
+          "Port of Savannah",
+          "Puerto de Antofagasta",
+          "Puerto de Arica",
+          "Puerto de Iquique"
+        ],
+        "carriers": [
+          "!Sonda Naviera A",
+          "!Sonda Naviera B",
+          "Hapag-Lloyd Chile",
+          "Mediterranean Shipping Company"
+        ],
+        "destination": [
+          "Port of Houston",
+          "Port of Long Beach",
+          "Port of Savannah",
+          "Puerto de Antofagasta",
+          "Puerto de Arica",
+          "Puerto de Iquique"
+        ],
+        "hasMarkedCategory": true
+      },
+      "optionsAdvisor": {
+        "hint": "",
+        "read": null,
+        "message": "No tenés permiso para editar el transporte del flujo de USA.",
+        "sqlstate": "42501"
+      },
+      "ruleKeepsOffer": {
+        "hint": null,
+        "read": {
+          "origin": 2,
+          "carriers": 2,
+          "staleOff": true
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "setUnknownFlow": {
+        "hint": "",
+        "read": null,
+        "message": "El flujo «motos» no existe.",
+        "sqlstate": "22023"
+      },
+      "setUnknownPort": {
+        "hint": "",
+        "read": null,
+        "message": "Uno de los puertos de la oferta ya no existe. Recargá la pantalla para ver cómo quedó.",
+        "sqlstate": "22023"
+      },
+      "afterRejections": {
+        "rows": 0,
+        "ports": 0,
+        "carriers": 0
+      },
+      "candidatesOwner": {
+        "carriers": ["!Sonda Naviera A", "!Sonda Naviera B"],
+        "hasMarkedCategory": true
+      },
+      "chainUsaToParts": {
+        "hint": "La oferta compartida es de un solo nivel: un flujo usa la de otro, y ése tiene la suya.",
+        "read": null,
+        "message": "No se puede usar la oferta del flujo de Repuestos: él ya usa la de otro.",
+        "sqlstate": "23514"
+      },
+      "optionsNullFlow": {
+        "hint": "",
+        "read": null,
+        "message": "El flujo «null» no existe.",
+        "sqlstate": "22023"
+      },
+      "setUnknownShare": {
+        "hint": "",
+        "read": null,
+        "message": "El flujo «motos» no existe.",
+        "sqlstate": "22023"
+      },
+      "offerPartsShared": {
+        "keys": [
+          "carriers",
+          "destinationPorts",
+          "hasMarkedCategory",
+          "originPorts"
+        ],
+        "fields": ["id", "name"],
+        "origin": ["Port of Houston"],
+        "carriers": ["!Sonda Naviera A"],
+        "destination": ["Port of Long Beach"],
+        "hasMarkedCategory": true
+      },
+      "candidatesAdvisor": {
+        "hint": "",
+        "read": null,
+        "message": "No tenés permiso para ver la configuración del flujo de USA.",
+        "sqlstate": "42501"
+      },
+      "directDeletePorts": {
+        "hint": "Grant the required privileges to the current role with: GRANT DELETE ON public.flow_transport_ports TO authenticated;",
+        "read": null,
+        "message": "permission denied for table flow_transport_ports",
+        "sqlstate": "42501"
+      },
+      "directInsertPorts": {
+        "hint": "Grant the required privileges to the current role with: GRANT INSERT ON public.flow_transport_ports TO authenticated;",
+        "read": null,
+        "message": "permission denied for table flow_transport_ports",
+        "sqlstate": "42501"
+      },
+      "directUpdatePorts": {
+        "hint": "Grant the required privileges to the current role with: GRANT UPDATE ON public.flow_transport_ports TO authenticated;",
+        "read": null,
+        "message": "permission denied for table flow_transport_ports",
+        "sqlstate": "42501"
+      },
+      "optionsChinaOwner": {
+        "hint": "",
+        "read": null,
+        "message": "No tenés permiso para editar el transporte del flujo de China.",
+        "sqlstate": "42501"
+      },
+      "setPrivateCarrier": {
+        "hint": "",
+        "read": null,
+        "message": "Una de las navieras de la oferta ya no existe o dejó de ser compartida. Recargá la pantalla para ver cómo quedó.",
+        "sqlstate": "22023"
+      },
+      "setUnknownCarrier": {
+        "hint": "",
+        "read": null,
+        "message": "Una de las navieras de la oferta ya no existe o dejó de ser compartida. Recargá la pantalla para ver cómo quedó.",
+        "sqlstate": "22023"
+      },
+      "chainSourceToOther": {
+        "hint": "La oferta compartida es de un solo nivel: un flujo usa la de otro, y ése tiene la suya.",
+        "read": null,
+        "message": "El flujo de USA no puede usar la oferta de otro: otro flujo ya usa la suya.",
+        "sqlstate": "23514"
+      },
+      "offerPartsOwnAgain": {
+        "keys": [
+          "carriers",
+          "destinationPorts",
+          "hasMarkedCategory",
+          "originPorts"
+        ],
+        "fields": ["id", "name"],
+        "origin": ["Port of Long Beach"],
+        "carriers": ["!Sonda Naviera B"],
+        "destination": [
+          "Port of Houston",
+          "Port of Long Beach",
+          "Port of Savannah",
+          "Puerto de Antofagasta",
+          "Puerto de Arica",
+          "Puerto de Iquique"
+        ],
+        "hasMarkedCategory": true
+      },
+      "offerUsaOnlyOrigin": {
+        "keys": [
+          "carriers",
+          "destinationPorts",
+          "hasMarkedCategory",
+          "originPorts"
+        ],
+        "fields": ["id", "name"],
+        "origin": ["Port of Houston"],
+        "carriers": [
+          "!Sonda Naviera A",
+          "!Sonda Naviera B",
+          "Hapag-Lloyd Chile",
+          "Mediterranean Shipping Company"
+        ],
+        "destination": [
+          "Port of Houston",
+          "Port of Long Beach",
+          "Port of Savannah",
+          "Puerto de Antofagasta",
+          "Puerto de Arica",
+          "Puerto de Iquique"
+        ],
+        "hasMarkedCategory": true
+      },
+      "optionsUnknownFlow": {
+        "hint": "",
+        "read": null,
+        "message": "El flujo «motos» no existe.",
+        "sqlstate": "22023"
+      },
+      "triggerChainDirect": {
+        "message": "No se puede compartir la oferta de transporte con el flujo «parts»: él ya usa la de otro.",
+        "sqlstate": "23514"
+      },
+      "triggerChainInsert": {
+        "message": "No se puede compartir la oferta de transporte con el flujo «parts»: él ya usa la de otro.",
+        "sqlstate": "23514"
+      },
+      "offerPartsUntouched": {
+        "keys": [
+          "carriers",
+          "destinationPorts",
+          "hasMarkedCategory",
+          "originPorts"
+        ],
+        "fields": ["id", "name"],
+        "origin": [
+          "Port of Houston",
+          "Port of Long Beach",
+          "Port of Savannah",
+          "Puerto de Antofagasta",
+          "Puerto de Arica",
+          "Puerto de Iquique"
+        ],
+        "carriers": [
+          "!Sonda Naviera A",
+          "!Sonda Naviera B",
+          "Hapag-Lloyd Chile",
+          "Mediterranean Shipping Company"
+        ],
+        "destination": [
+          "Port of Houston",
+          "Port of Long Beach",
+          "Port of Savannah",
+          "Puerto de Antofagasta",
+          "Puerto de Arica",
+          "Puerto de Iquique"
+        ],
+        "hasMarkedCategory": true
+      },
+      "partsOwnListsStored": {
+        "origin": 1,
+        "carriers": 1
+      },
+      "triggerSourceDirect": {
+        "message": "El flujo «usa» no puede usar la oferta de otro: otro flujo ya usa la suya.",
+        "sqlstate": "23514"
+      },
+      "directDeleteCarriers": {
+        "hint": "Grant the required privileges to the current role with: GRANT DELETE ON public.flow_transport_carriers TO authenticated;",
+        "read": null,
+        "message": "permission denied for table flow_transport_carriers",
+        "sqlstate": "42501"
+      },
+      "directInsertCarriers": {
+        "hint": "Grant the required privileges to the current role with: GRANT INSERT ON public.flow_transport_carriers TO authenticated;",
+        "read": null,
+        "message": "permission denied for table flow_transport_carriers",
+        "sqlstate": "42501"
+      },
+      "idempotentDuplicates": {
+        "hint": null,
+        "read": {
+          "audits": 0
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "offerPartsFollowsUsa": {
+        "keys": [
+          "carriers",
+          "destinationPorts",
+          "hasMarkedCategory",
+          "originPorts"
+        ],
+        "fields": ["id", "name"],
+        "origin": ["Port of Houston", "Port of Long Beach"],
+        "carriers": ["!Sonda Naviera A", "!Sonda Naviera B"],
+        "destination": [
+          "Port of Houston",
+          "Port of Long Beach",
+          "Port of Savannah",
+          "Puerto de Antofagasta",
+          "Puerto de Arica",
+          "Puerto de Iquique"
+        ],
+        "hasMarkedCategory": true
+      },
+      "candidatesUnknownFlow": {
+        "hint": "",
+        "read": null,
+        "message": "El flujo «motos» no existe.",
+        "sqlstate": "22023"
+      },
+      "offerPartsKeepsOwnListsUnread": {
+        "keys": [
+          "carriers",
+          "destinationPorts",
+          "hasMarkedCategory",
+          "originPorts"
+        ],
+        "fields": ["id", "name"],
+        "origin": ["Port of Houston", "Port of Long Beach"],
+        "carriers": ["!Sonda Naviera A", "!Sonda Naviera B"],
+        "destination": [
+          "Port of Houston",
+          "Port of Long Beach",
+          "Port of Savannah",
+          "Puerto de Antofagasta",
+          "Puerto de Arica",
+          "Puerto de Iquique"
+        ],
+        "hasMarkedCategory": true
       }
     }
   },

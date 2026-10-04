@@ -3,16 +3,27 @@ import type { Port } from '@/types/database'
 /** Sentinel de agrupación para `ports.country === null` (§9.7 del plan). */
 export const NO_COUNTRY_LABEL = 'Sin país'
 
-export interface CountryGroup {
+/** Lo mínimo de un puerto para agruparlo: el modal de la oferta de transporte
+ * agrupa filas chicas (sin el polígono del área), la pantalla de puertos las
+ * enteras. */
+export interface PortCountryRow {
+  country: string | null
+  is_available: boolean
+}
+
+export interface CountryGroup<P extends PortCountryRow = Port> {
   country: string
-  ports: Port[]
+  ports: P[]
   availableCount: number
 }
 
 /** Orden alfabético con `NO_COUNTRY_LABEL` siempre al final — lo comparten
  * `groupPortsByCountry` y `ensureActiveGroup` (abajo) para no ordenar cada
  * uno a su manera. */
-function compareCountryGroups(a: CountryGroup, b: CountryGroup): number {
+function compareCountryGroups(
+  a: { country: string },
+  b: { country: string },
+): number {
   if (a.country === NO_COUNTRY_LABEL) {
     return 1
   }
@@ -29,8 +40,10 @@ function compareCountryGroups(a: CountryGroup, b: CountryGroup): number {
  * final: una fila invisible no se puede arreglar, así que `null` se agrupa
  * en vez de desaparecer.
  */
-export function groupPortsByCountry(ports: readonly Port[]): CountryGroup[] {
-  const byCountry = new Map<string, Port[]>()
+export function groupPortsByCountry<P extends PortCountryRow>(
+  ports: readonly P[],
+): CountryGroup<P>[] {
+  const byCountry = new Map<string, P[]>()
   for (const port of ports) {
     const key = port.country?.trim() || NO_COUNTRY_LABEL
     const bucket = byCountry.get(key)
@@ -42,7 +55,7 @@ export function groupPortsByCountry(ports: readonly Port[]): CountryGroup[] {
   }
 
   const groups = [...byCountry.entries()].map(
-    ([country, countryPorts]): CountryGroup => ({
+    ([country, countryPorts]): CountryGroup<P> => ({
       country,
       ports: countryPorts,
       availableCount: countryPorts.filter((p) => p.is_available).length,

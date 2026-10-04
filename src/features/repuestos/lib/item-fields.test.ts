@@ -52,6 +52,12 @@ describe('ITEM_FIELDS', () => {
     expect([...grouped].sort()).toEqual(ITEM_FIELDS.map((f) => f.key).sort())
   })
 
+  it('origen y destino tienen cada uno su lista: la oferta de transporte los distingue (T1)', () => {
+    expect(itemField('originPort')?.source).toBe('originPorts')
+    expect(itemField('destinationPort')?.source).toBe('destinationPorts')
+    expect(itemField('carrier')?.source).toBe('carrier')
+  })
+
   it('itemField no conoce claves inventadas', () => {
     expect(itemField('current_state_id')).toBeNull()
     expect(itemField('__proto__')).toBeNull()

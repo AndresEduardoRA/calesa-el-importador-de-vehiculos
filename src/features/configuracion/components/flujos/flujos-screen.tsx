@@ -28,6 +28,8 @@ import {
   type FlowRule,
   type FlowRules,
 } from '@/features/configuracion/lib/flow-rules'
+import type { FlowTransportOfferInput } from '@/features/configuracion/lib/flow-transport'
+import type { FlowTransportData } from '@/features/configuracion/queries/flow-transport'
 import type {
   AddRequirementInput,
   RequirementShapeInput,
@@ -56,6 +58,7 @@ import { FlowHistory } from './flow-history'
 import { FlowInspector } from './flow-inspector'
 import { FlowList } from './flow-list'
 import { FlowSettingsPanel } from './flow-settings-panel'
+import { FlowTransportModal } from './flow-transport-modal'
 import { NewStateForm } from './new-state-form'
 
 type ActionResult = { ok?: boolean; error?: string; conflict?: boolean }
@@ -165,6 +168,15 @@ export interface FlujosActions {
     enabled: boolean,
     expectedUpdatedAt: string | null,
   ) => Promise<ActionResult>
+  /**
+   * Reemplazar la oferta de transporte del flujo (`set_flow_transport_offer`,
+   * §5.2). El segundo argumento es el `updated_at` de `flow_settings` que la
+   * pantalla leyó (`null` = el flujo todavía no tiene fila).
+   */
+  onSetFlowTransportOffer?: (
+    offer: FlowTransportOfferInput,
+    expectedUpdatedAt: string | null,
+  ) => Promise<ActionResult>
 }
 
 /**
@@ -179,6 +191,7 @@ function missingAction(): Promise<ActionResult> {
 export function FlujosScreen({
   kind = 'usa',
   settings,
+  transport,
   data,
   audit,
   canWrite,
@@ -201,6 +214,11 @@ export function FlujosScreen({
    * usa las de hoy (`resolveFlowRules`) y no muestra el panel «Ajustes del flujo».
    */
   settings?: { rules: FlowRules; updatedAt: string | null }
+  /**
+   * La oferta de transporte (T1, §5): las listas, con quién comparte cada flujo y
+   * entre qué se elige. Sin esto el panel no muestra el bloque «Transporte».
+   */
+  transport?: FlowTransportData
   data: FlujosData
   audit: FlujosAuditRow[]
   canWrite: boolean
@@ -237,6 +255,7 @@ export function FlujosScreen({
   const [catalogOpen, setCatalogOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [stale, setStale] = useState(false)
+  const [transportOpen, setTransportOpen] = useState(false)
 
   /**
    * Repintado optimista de un arrastre en curso o recién soltado, para UN
@@ -843,6 +862,29 @@ export function FlujosScreen({
           onToggle={(rule, enabled) => {
             void handleToggleRule(rule, enabled)
           }}
+          {...(transport
+            ? {
+                transport: {
+                  data: transport,
+                  canWrite: canWrite && actions.onSetFlowTransportOffer != null,
+                  onEdit: () => setTransportOpen(true),
+                },
+              }
+            : {})}
+        />
+      )}
+
+      {transport && transportOpen && actions.onSetFlowTransportOffer && (
+        <FlowTransportModal
+          kind={kind}
+          data={transport}
+          onClose={() => setTransportOpen(false)}
+          onSave={(offer) =>
+            (actions.onSetFlowTransportOffer ?? missingAction)(
+              offer,
+              settings?.updatedAt ?? null,
+            )
+          }
         />
       )}
 

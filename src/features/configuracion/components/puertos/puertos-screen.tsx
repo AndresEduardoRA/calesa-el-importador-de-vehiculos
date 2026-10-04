@@ -106,6 +106,7 @@ export function PuertosScreen({
     transport: number
     partItems: number
     vehicles: number
+    offeredIn: number
   } | null>(null)
   const [forceDeleteAck, setForceDeleteAck] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -384,6 +385,7 @@ export function PuertosScreen({
         transport: res.transport,
         partItems: res.partItems,
         vehicles: res.vehicles,
+        offeredIn: res.offeredIn,
       })
       return
     }
@@ -944,6 +946,16 @@ export function PuertosScreen({
                 ? '1 vehículo'
                 : `${deleteImpact.vehicles} vehículos`}
               . Borrarlo los deja sin puerto asignado.
+              {deleteImpact.offeredIn > 0 && (
+                <p className="m-0 mt-2">
+                  Se ofrece en{' '}
+                  {deleteImpact.offeredIn === 1
+                    ? '1 flujo'
+                    : `${deleteImpact.offeredIn} flujos`}
+                  : al borrarlo sale de esa oferta, y si era el único de una
+                  lista, ese selector vuelve a ofrecer todos los puertos.
+                </p>
+              )}
             </div>
 
             {confirmDelete?.is_available && (

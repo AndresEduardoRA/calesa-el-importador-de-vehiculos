@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { getOfferingFlows } from '@/features/configuracion/queries/flow-offer-impact'
 import type { ContactCategory, ContactCompany } from '@/types/database'
 
 export interface EmpresaPersonSummary {
@@ -109,6 +110,14 @@ export interface ContactCompanyUsage {
    * parts.cost.read): quien no la tenga ve 0; el borrado no se frena.
    */
   partQuotes: number
+  /**
+   * En cuántos flujos se **ofrece** como naviera (la oferta de transporte de cada
+   * flujo, docs/flujos-por-origen.md §5.2): los que la tienen en su lista y los que
+   * comparten la oferta con alguno de ellos. La FK es CASCADE: borrar la empresa la
+   * saca de esa oferta, y si era la única de una lista, ese selector vuelve a
+   * ofrecer todas las navieras. No frena el borrado, se avisa.
+   */
+  flowOffers: number
   contactPeople: number
 }
 
@@ -128,6 +137,7 @@ export async function getContactCompanyUsage(
     partItems,
     partPurchases,
     partQuotes,
+    offeringFlows,
     contactPeople,
   ] = await Promise.all([
     supabase
@@ -163,6 +173,7 @@ export async function getContactCompanyUsage(
       .from('part_quotes')
       .select('id', { count: 'exact', head: true })
       .eq('warehouse_company_id', companyId),
+    getOfferingFlows({ company: companyId }),
     supabase
       .from('contact_people')
       .select('id', { count: 'exact', head: true })
@@ -176,6 +187,7 @@ export async function getContactCompanyUsage(
     partPurchases:
       typeof partPurchases.data === 'number' ? partPurchases.data : 0,
     partQuotes: partQuotes.count ?? 0,
+    flowOffers: offeringFlows.length,
     contactPeople: contactPeople.count ?? 0,
   }
 }

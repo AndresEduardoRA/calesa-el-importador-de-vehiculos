@@ -35,6 +35,12 @@ const FIELD_LABEL: Record<string, string> = {
   logistics: 'Participación en logística',
   public_showcase: 'Vitrina del sitio',
   client_portal: 'Portal del cliente',
+  // La oferta de transporte de un flujo (`flow_transport_offer_updated`): las tres
+  // listas van por nombre, y `share_from` es el flujo del que toma la oferta.
+  share_from: 'Oferta compartida con',
+  origin_ports: 'Puertos de origen ofrecidos',
+  destination_ports: 'Puertos de destino ofrecidos',
+  carriers: 'Navieras ofrecidas',
   is_public_listing: 'Vitrina pública',
   counts_as_parts_arrival: 'Cuenta como llegada para repuestos',
   is_client_visible: 'Visible para el cliente',

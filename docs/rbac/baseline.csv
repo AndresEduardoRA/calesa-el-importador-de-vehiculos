@@ -1,9 +1,9 @@
 section,actor,object,op,outcome,value,total,sqlstate,note
-meta,-,policies_public,count,ok,331,-,-,-
+meta,-,policies_public,count,ok,333,-,-,-
 meta,-,policies_storage,count,ok,45,-,-,-
 meta,-,policies_other_schemas,count,ok,2,-,-,-
-meta,-,rls_tables_public,count,ok,117,-,-,-
-meta,-,rls_tables_swept,count,ok,119,-,-,-
+meta,-,rls_tables_public,count,ok,119,-,-,-
+meta,-,rls_tables_swept,count,ok,121,-,-,-
 actors,owner,00000000-0000-0000-0000-000000000001,resolve,ok,00000000-0000-0000-0000-000000000001,-,-,authenticated
 actors,admin,00000000-0000-0000-0000-000000000002,resolve,ok,00000000-0000-0000-0000-000000000002,-,-,authenticated
 actors,advisor,00000000-0000-0000-0000-000000000003,resolve,ok,00000000-0000-0000-0000-000000000003,-,-,authenticated
@@ -449,6 +449,46 @@ rls_sweep,anon,public.flow_settings,select,no_grant,-,0,42501,rls=not_reached
 rls_sweep,anon,public.flow_settings,insert,no_grant,-,0,42501,rls=not_reached
 rls_sweep,anon,public.flow_settings,update,no_grant,-,0,42501,rls=not_reached
 rls_sweep,anon,public.flow_settings,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.flow_transport_carriers,select,ok,0,0,-,rls=allow
+rls_sweep,owner,public.flow_transport_carriers,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.flow_transport_carriers,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.flow_transport_carriers,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.flow_transport_carriers,select,ok,0,0,-,rls=allow
+rls_sweep,admin,public.flow_transport_carriers,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.flow_transport_carriers,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.flow_transport_carriers,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.flow_transport_carriers,select,ok,0,0,-,rls=allow
+rls_sweep,advisor,public.flow_transport_carriers,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.flow_transport_carriers,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.flow_transport_carriers,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.flow_transport_carriers,select,ok,0,0,-,rls=allow
+rls_sweep,advisor_blocked,public.flow_transport_carriers,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.flow_transport_carriers,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.flow_transport_carriers,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.flow_transport_carriers,select,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.flow_transport_carriers,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.flow_transport_carriers,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.flow_transport_carriers,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.flow_transport_ports,select,ok,0,0,-,rls=allow
+rls_sweep,owner,public.flow_transport_ports,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.flow_transport_ports,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.flow_transport_ports,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.flow_transport_ports,select,ok,0,0,-,rls=allow
+rls_sweep,admin,public.flow_transport_ports,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.flow_transport_ports,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.flow_transport_ports,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.flow_transport_ports,select,ok,0,0,-,rls=allow
+rls_sweep,advisor,public.flow_transport_ports,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.flow_transport_ports,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.flow_transport_ports,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.flow_transport_ports,select,ok,0,0,-,rls=allow
+rls_sweep,advisor_blocked,public.flow_transport_ports,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.flow_transport_ports,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.flow_transport_ports,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.flow_transport_ports,select,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.flow_transport_ports,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.flow_transport_ports,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.flow_transport_ports,delete,no_grant,-,0,42501,rls=not_reached
 rls_sweep,owner,public.follow_ups,select,ok,120,120,-,rls=allow
 rls_sweep,owner,public.follow_ups,insert,rls_deny,-,120,42501,rls=deny
 rls_sweep,owner,public.follow_ups,update,ok,20,120,-,rls=allow
@@ -3525,6 +3565,8 @@ coverage,-,storage.buckets,partial,delete_via_trigger,-,-,-,idem storage.objects
 coverage,-,public.catalog_vehicle_files,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.china_commission_rates,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.flow_settings,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
+coverage,-,public.flow_transport_carriers,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
+coverage,-,public.flow_transport_ports,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.lead_strikethroughs,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.part_box_sizes,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.part_conditions,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
@@ -3580,6 +3622,8 @@ residue,-,public.event_recipients,rowcount_after_probes,ok,34,-,-,-
 residue,-,public.events,rowcount_after_probes,ok,42,-,-,-
 residue,-,public.expense_categories,rowcount_after_probes,ok,14,-,-,-
 residue,-,public.flow_settings,rowcount_after_probes,ok,0,-,-,-
+residue,-,public.flow_transport_carriers,rowcount_after_probes,ok,0,-,-,-
+residue,-,public.flow_transport_ports,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.follow_ups,rowcount_after_probes,ok,120,-,-,-
 residue,-,public.help_link_hidden,rowcount_after_probes,ok,2,-,-,-
 residue,-,public.help_links,rowcount_after_probes,ok,7,-,-,-

@@ -104,7 +104,7 @@ export default async function VehicleLogisticsPage({
   // Las dos dependen de un flag de `permissions`, así que no pueden ir en el
   // Promise.all de arriba. `getVehicleMargin` ya corta antes de llamar al RPC
   // cuando `canReadMargin` es falso; `getVehicleTransportCard` sólo pide las
-  // opciones de naviera (su propia RPC, gateada igual) cuando `canWriteTransport`
+  // oferta de transporte (su propia RPC, gateada igual) cuando `canWriteTransport`
   // es verdad — ninguna de las dos le agrega una llamada de red a un asesor
   // de sólo lectura.
   const [margin, transportCard, partsCard] = await Promise.all([
@@ -191,7 +191,7 @@ export default async function VehicleLogisticsPage({
         transport={transportCard.transport}
         ports={transportCard.ports}
         carrier={transportCard.carrier}
-        carrierOptions={transportCard.carrierOptions}
+        offer={transportCard.offer}
         canWriteTransport={permissions.canWriteTransport}
         onSaveTransport={upsertVehicleTransport.bind(null, id)}
         partsCard={

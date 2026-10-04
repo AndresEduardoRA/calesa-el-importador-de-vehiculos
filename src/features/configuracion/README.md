@@ -70,6 +70,8 @@ configuracion/
 │   ├── part-role-rules.ts          # B2b: la regla de roles de repuestos (§4.3, sólo por fase, sin exención) y el aviso «nadie puede mover hasta acá» — puro
 │   ├── flow-role-rules.ts          # la regla de roles de cada entrada a una fase (A7b): lista propia o de la fase, asesor, roles adicionales, avisos de «sólo dueño y admin», impacto de volver a la regla de la fase y las frases del historial — puro, con tests
 │   ├── flow-rules.ts               # las cuatro reglas de un flujo (F1): FLOW_SUPPORT / FLOW_RULE_DEFAULTS (espejo de _flow_supports / _flow_rule_default), resolveFlowRules, la meta y los motivos de lo no disponible — puro
+│   ├── flow-transport.ts           # la oferta de transporte de un flujo (T1): tipos, `withSavedOption` (lo guardado que salió de la oferta se re-agrega), `shareBlockedReason` (compartir es de un solo nivel), `flowsThatOffer` — puro, con tests
+│   ├── flow-transport.sql-parity.test.ts  # T1: la oferta contra el catálogo congelado y la sonda (sin oferta, con oferta, compartida, un solo nivel, la puerta, PT409, cascade, ACL)
 │   ├── stale-policy.ts             # el umbral de demora efectivo en UN lugar (F1): effectiveStaleThreshold, espejo de flow_stale_threshold() — 0 = sin alerta; lo usan dashboard y logística
 │   ├── flow-fields.ts              # catálogos field_key → label de los dos flujos: FLOW_FIELDS (vehículos, A5a) y PART_FLOW_FIELDS (repuestos, las 14 claves item.* desde B3b, más project.vehicle_arrived de B5 y project.client_paid de B7), espejos de las funciones _*_state_requirement_fields()
 │   ├── part-quote-config.ts        # B9: el modelo de la sección «Repuestos» de /configuracion/cotizacion (versión de factores, tramo, caja, PartQuoteConfig), los CHECK de forma repetidos para avisar antes de ir a la base, isQuoteConfigured y el HINT del solape — puro, con tests
@@ -109,6 +111,8 @@ configuracion/
 │   ├── flujos-repuestos.ts         # getPartFlowData (B2b): lo mismo para repuestos, con la forma de FlujosData; los roles ofrecidos son todos y trae quién tiene parts.item.advance
 │   ├── flujos-roles.ts             # getFlowRoleGrants: las dos tablas puente + los roles no-sistema con su dominancia y el motivo cuando no se dominan (A7b)
 │   ├── flow-settings.ts            # getFlowSettings(flujo): las reglas vigentes + updated_at (F1)
+│   ├── flow-transport.ts           # T1: getFlowTransportOptions(flujo) (lo que ofrecen HOY los selectores, la RPC; la usan la tarjeta «Transporte» de USA y el drawer del repuesto) y getFlowTransportData (la oferta de cada flujo + entre qué se elige, para el bloque «Transporte»)
+│   ├── flow-offer-impact.ts        # T1: getOfferingFlows — en cuántos flujos se ofrece un puerto o una naviera, para el aviso al borrarlo
 │   ├── stale-policy.ts / stale-policy.client.ts  # la política de demora (¿encendida? + valor por defecto) para quien lee el umbral, en servidor y en navegador (F1)
 │   ├── flujos-audit.ts             # getFlujosAudit(flujo): las acciones de configuración del flujo, desde audit_logs, acotadas por target_table (B2b)
 │   ├── part-quote-config.ts        # B9: getPartQuoteConfig (versión vigente + últimas 10, tramos, cajas, tipos de pieza), canConfigPartQuote y denyUnlessCanConfigPartQuote — la clave parts.quote_config.write
@@ -126,6 +130,7 @@ configuracion/
 │   ├── role-actions.ts             # createRole/updateRole/deleteRole/setRolePermissions (4 de las 6 RPC del RBAC)
 │   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen, updateVisitedTtl, updateCompanyInfo, updatePortsDefaultCountry
 │   ├── vehicle-state-actions.ts    # CRUD completo de vehicle_states/vehicle_state_transitions + reorderStates (arrastre) + setTransitionRoles/setStateRoleRule (A7b); un patch auditado cubre todos los campos de negocio
+│   ├── flow-transport-actions.ts   # T1: setFlowTransportOffer → set_flow_transport_offer (reemplaza la oferta ENTERA; gate: la clave de configurar el flujo; PT409)
 │   ├── part-state-actions.ts       # B2b: las gemelas de las dos de arriba para repuestos (mismas firmas, once RPC *_part_state*), gate flows.parts.write — sin roles por transición ni catálogo de documentos
 │   ├── part-quote-config-actions.ts # B9: savePartQuoteSettings (AGREGA una versión, con el redondeo), create/update/deletePartBracket, create/update/deletePartBoxRate y create/update/deletePartBoxSize — escrituras directas por RLS, sin RPC; el solape lo dice la base y su mensaje llega tal cual
 │   ├── state-requirement-actions.ts # requisitos por fase (documento o dato, A6) + su forma (set_state_requirement_shape) + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
@@ -320,6 +325,36 @@ valor por defecto de `app_settings` si no. Lo usan el cron, el dashboard del adm
 panel de logística, el cuello de botella y el explicador; esta pantalla sólo muestra el
 umbral _configurado_. Un test de `sql-parity` impide que otro archivo lo calcule por
 su cuenta.
+
+**La oferta de transporte (T1; §5 de `docs/flujos-por-origen.md`).** Debajo de
+**Reglas**, «Ajustes del flujo» tiene el bloque **Transporte**: qué puertos de origen,
+qué puertos de destino y qué navieras ofrecen los selectores del flujo —o «Sin
+restricción»—, y si la oferta es de otro flujo («Compartida con USA»). Son dos tablas
+(`flow_transport_ports`, con `role` origen/destino, y `flow_transport_carriers`) más
+`flow_settings.transport_offer_from`, y **sin política de escritura**: se cambian y
+se auditan como una sola cosa por `set_flow_transport_offer` (gate: la clave de
+configurar ese flujo; `PT409`; audita `flow_transport_offer_updated` con el antes y el
+después **por nombre**). Reglas: **una lista vacía no restringe** (se ofrece todo, como
+hoy, por eso no hay backfill); cada lista se evalúa por separado; **nunca se ofrece un
+puerto no disponible ni una empresa privada**; compartir es de **un solo nivel**
+(la RPC y un trigger lo impiden: ni usar la oferta de un flujo que a su vez comparte,
+ni compartir mientras otro comparte con éste); y **lo ya guardado se respeta**: la
+oferta filtra lo que se ofrece, no lo que se guardó, así que cambiarla nunca deja un
+dato inválido. El modal «Editar la oferta» (`FlowTransportModal`) agrupa los puertos por
+país (`groupPortsByCountry`, genérico sobre filas chicas) en dos columnas y elige las
+navieras de la categoría marcada; las listas propias de un flujo que comparte quedan
+guardadas, apagadas y sin leer. **Quien lee lo que se ofrece** es otra RPC,
+`flow_transport_options(flujo)` (`DEFINER`: las empresas son de admin y dueño por RLS),
+con la clave de **editar el transporte** de ese flujo (`logistics.transport.write`,
+`parts.project.write`): la usan la tarjeta «Transporte» de USA y el drawer del repuesto
+(`getFlowTransportOptions`). **`flow_transport_carrier_candidates(flujo)`** es la
+tercera, y **el documento no la lista**: el modal elige entre las navieras de la
+categoría marcada, `flow_transport_options` devuelve lo que se ofrece hoy (no entre
+qué se elige) y quien configura Repuestos puede ser un rol aditivo que no es admin y
+no lee `contact_companies`. Gate: la clave de configurar el flujo, o ser dueño o admin
+(la misma gente que ve la pestaña); sólo lee. `deletePort` y la ficha de una empresa
+suman «se ofrece en N flujos» a su mensaje de impacto (`getOfferingFlows`): la FK es
+`CASCADE` y, si era el único de una lista, ese selector vuelve a ofrecer todo.
 
 En repuestos **no existen** «cuenta como llegada» ni, hoy, ninguna de las cuatro
 reglas; los roles son **sólo por fase y sin exención** (§4.3):
@@ -1029,6 +1064,12 @@ que da el mensaje específico de HEIC.
   `_part_state_requirement_fields()` + su rama de `_part_item_field_is_set()`, en
   la misma migración (el test de paridad compara las dos listas y exige una rama
   por clave); «Qué pide para entrar» la ofrece sin tocar la UI.
+- **Un flujo más que ofrezca transporte** (China, en C): su clave de editar el
+  transporte en `flow_transport_options` y la de configurar en las otras dos RPC (los
+  literales ya están, hoy sin clave que los cumpla), y su entrada en
+  `SHARE_CANDIDATES` (`lib/flow-transport.ts`) para que la pantalla lo ofrezca;
+  `flow-transport.sql-parity.test.ts` compara las claves de la RPC con las de
+  `FLOW_WRITE_KEY`.
 - **Nueva constante del cotizador**: la clave a `QUOTE_SETTING_TYPES`
   (`lib/quote-settings.ts`), **clasificarla** en uno de los cinco conjuntos de
   `lib/quote-formula.ts` —si no, la guarda de exhaustividad deja de compilar a

@@ -8,10 +8,8 @@ import { fmtDate } from '@/lib/dates'
 import type { ContactOption } from '@/features/contactos/lib/contact-category-purpose'
 import type { VehicleTransport } from '@/types/database'
 import type { ActionResult } from '../types'
-import type {
-  PortOption,
-  VehicleTransportCarrierOptions,
-} from '../queries/vehicle-transport'
+import type { FlowTransportOptions } from '@/features/configuracion/lib/flow-transport'
+import type { PortOption } from '../queries/vehicle-transport'
 import { VehicleTransportFormModal } from './vehicle-transport-form-modal'
 
 function Row({
@@ -33,7 +31,8 @@ export interface VehicleTransportCardProps {
   transport: VehicleTransport | null
   ports: PortOption[]
   carrier: ContactOption | null
-  carrierOptions: VehicleTransportCarrierOptions | null
+  /** La oferta del flujo USA para los selectores; `null` sin permiso de editar. */
+  offer: FlowTransportOptions | null
   canWrite: boolean
   /** Ya atada al vehículo por la página (mismo patrón que `ExpensesPanel`). */
   onSave: (fd: FormData) => Promise<ActionResult>
@@ -49,15 +48,15 @@ export interface VehicleTransportCardProps {
  *
  * `canWrite` es la ÚNICA bifurcación: sin ella no hay botón «Editar» ni
  * «Completar transporte» — de sólo lectura, como pide el criterio de A4.
- * `carrierOptions` llega `null` precisamente cuando `canWrite` es falso (la
- * página no pide esa RPC si no hace falta), así que el modal sólo se monta
- * cuando sí puede editar.
+ * `offer` llega `null` precisamente cuando `canWrite` es falso (la página no
+ * pide esa RPC si no hace falta), así que el modal sólo se monta cuando sí puede
+ * editar. `ports` son TODOS los puertos y sólo nombran lo guardado.
  */
 export function VehicleTransportCardBody({
   transport,
   ports,
   carrier,
-  carrierOptions,
+  offer,
   canWrite,
   onSave,
 }: VehicleTransportCardProps) {
@@ -142,7 +141,7 @@ export function VehicleTransportCardBody({
           transport={transport}
           ports={ports}
           carrier={carrier}
-          carrierOptions={carrierOptions}
+          offer={offer}
           action={onSave}
         />
       )}

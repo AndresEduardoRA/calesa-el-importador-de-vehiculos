@@ -284,6 +284,18 @@ export const MANIFEST_FUNCTIONS = [
   'set_flow_rule',
   'enforce_vehicle_state_rule_marks',
   'notify_stalled_logistics_vehicles',
+
+  // configuracion/lib/flow-transport.sql-parity.test.ts: T1 de
+  // docs/flujos-por-origen.md (§5). La oferta de transporte de un flujo: lo que
+  // ofrecen HOY sus selectores (`flow_transport_options`, con la clave de editar el
+  // transporte del flujo), entre quiénes se elige al configurarla
+  // (`flow_transport_carrier_candidates`) y la única puerta de escritura
+  // (`set_flow_transport_offer`, con la clave de configurar el flujo). El trigger
+  // hace cumplir que compartir la oferta es de un solo nivel.
+  'flow_transport_options',
+  'flow_transport_carrier_candidates',
+  'set_flow_transport_offer',
+  'enforce_flow_offer_no_chain',
 ] as const
 
 /**
@@ -458,6 +470,12 @@ export const MANIFEST_POLICIES = [
   // configuracion/lib/flow-rules.sql-parity.test.ts: lectura abierta a
   // authenticated y NINGUNA política de escritura — sólo se escribe por set_flow_rule.
   'flow_settings: leer',
+
+  // configuracion/lib/flow-transport.sql-parity.test.ts: lectura abierta a
+  // authenticated y NINGUNA política de escritura — sólo se escriben por
+  // set_flow_transport_offer.
+  'flow_transport_ports: leer',
+  'flow_transport_carriers: leer',
 ] as const
 
 /**
@@ -468,6 +486,8 @@ export const MANIFEST_POLICIES = [
  */
 export const MANIFEST_TABLE_POLICIES = [
   'flow_settings',
+  'flow_transport_ports',
+  'flow_transport_carriers',
   'catalog_vehicle_images',
   'office_vehicle_images',
   // A7 (vehiculos/lib/vehicle-transition-roles.sql-parity.test.ts): las dos
@@ -869,6 +889,9 @@ export const MANIFEST_TRIGGERS = [
   // configuracion/lib/flow-rules.sql-parity.test.ts (F1): no se marca una fase
   // con la regla apagada.
   'trg_vehicle_states_rule_marks',
+  // configuracion/lib/flow-transport.sql-parity.test.ts (T1): la oferta compartida
+  // es de un solo nivel.
+  'trg_flow_settings_offer_no_chain',
 ] as const
 
 /**

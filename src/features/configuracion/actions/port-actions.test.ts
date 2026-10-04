@@ -6,7 +6,12 @@ vi.mock('@/features/auth/lib/auth', () => ({
   requireRole: vi.fn(() => Promise.resolve({ id: 'admin-1' })),
 }))
 
+vi.mock('@/features/configuracion/queries/flow-offer-impact', () => ({
+  getOfferingFlows: vi.fn(() => Promise.resolve([])),
+}))
+
 import { createClient } from '@/lib/supabase/server'
+import { getOfferingFlows } from '@/features/configuracion/queries/flow-offer-impact'
 import { deletePort } from './port-actions'
 
 /**
@@ -89,7 +94,20 @@ describe('deletePort', () => {
       transport: 1,
       partItems: 3,
       vehicles: 0,
+      offeredIn: 0,
     })
+    expect(fake.deleted).toEqual([])
+  })
+
+  it('un puerto que sólo está en la oferta de algún flujo también pide confirmación, con cuántos', async () => {
+    const fake = fakeSupabase({})
+    vi.mocked(createClient).mockResolvedValue(fake.client as never)
+    vi.mocked(getOfferingFlows).mockResolvedValueOnce(['parts', 'usa'])
+
+    const res = await deletePort('p1')
+
+    expect(res).toMatchObject({ needsConfirmation: true, offeredIn: 2 })
+    expect(getOfferingFlows).toHaveBeenCalledWith({ port: 'p1' })
     expect(fake.deleted).toEqual([])
   })
 
@@ -111,8 +129,10 @@ describe('deletePort', () => {
 
     const forced = fakeSupabase({ part_items: 9 })
     vi.mocked(createClient).mockResolvedValue(forced.client as never)
+    vi.mocked(getOfferingFlows).mockClear()
     await deletePort('p1', { force: true })
     expect(forced.calls).toEqual([])
+    expect(getOfferingFlows).not.toHaveBeenCalled()
     expect(forced.deleted).toEqual(['ports'])
   })
 })

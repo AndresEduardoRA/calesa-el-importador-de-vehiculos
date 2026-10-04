@@ -75,6 +75,10 @@ import {
   vehicleShowcaseProbeSql,
 } from './vehicle-showcase-probe'
 import { flowRulesProbeSql, parseFlowRulesProbe } from './flow-rules-probe'
+import {
+  flowTransportProbeSql,
+  parseFlowTransportProbe,
+} from './flow-transport-probe'
 import { parsePartQuotesProbe, partQuotesProbeSql } from './part-quotes-probe'
 import {
   parsePartLeadLinkProbe,
@@ -635,6 +639,10 @@ export function buildSnapshot(): SchemaSnapshot {
     // cada uno, el umbral de demora efectivo, que el cron no cambió de conducta y
     // calla con la demora apagada, set_flow_rule y el trigger de vehicle_states.
     flowRulesProbe: parseFlowRulesProbe(psql(flowRulesProbeSql())),
+    // T1 (docs/flujos-por-origen.md §5): la oferta de transporte de un flujo — qué
+    // ofrecen los selectores sin oferta y con ella, la oferta compartida, el límite de
+    // un solo nivel, la puerta de escritura, el cascade y el ACL.
+    flowTransportProbe: parseFlowTransportProbe(psql(flowTransportProbeSql())),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

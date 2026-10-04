@@ -2,8 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }))
+vi.mock('@/features/configuracion/queries/flow-offer-impact', () => ({
+  getOfferingFlows: vi.fn(() => Promise.resolve([])),
+}))
 
 import { createClient } from '@/lib/supabase/server'
+import { getOfferingFlows } from '@/features/configuracion/queries/flow-offer-impact'
 import { getContactCompanyUsage } from './empresas'
 
 /**
@@ -80,7 +84,18 @@ describe('getContactCompanyUsage', () => {
     expect((await getContactCompanyUsage('c1')).partQuotes).toBe(2)
   })
 
-  it('devuelve los seis conteos, con 0 donde no hay nada', async () => {
+  it('cuenta en cuántos flujos se ofrece como naviera (la oferta de transporte), por su id', async () => {
+    vi.mocked(getOfferingFlows).mockResolvedValueOnce(['parts', 'usa'])
+    const fake = fakeSupabase({})
+    vi.mocked(createClient).mockResolvedValue(fake.client as never)
+
+    const usage = await getContactCompanyUsage('c1')
+
+    expect(usage.flowOffers).toBe(2)
+    expect(getOfferingFlows).toHaveBeenCalledWith({ company: 'c1' })
+  })
+
+  it('devuelve los siete conteos, con 0 donde no hay nada', async () => {
     const fake = fakeSupabase({
       vehicle_expenses: 2,
       vehicle_transport: 1,
@@ -94,6 +109,7 @@ describe('getContactCompanyUsage', () => {
       partItems: 0,
       partPurchases: 0,
       partQuotes: 0,
+      flowOffers: 0,
       contactPeople: 5,
     })
   })

@@ -212,6 +212,13 @@ cambia el proveedor de esas compras en la hoja de compras de `repuestos`
 - Depende de `auth` (`requireRole`) y de `configuracion` solo como host de
   ruta (vive bajo `/configuracion/contactos`, mismo patrón que `equipo`/
   `roles`) — no importa nada más de esa feature.
+- **`configuracion`, una query** (T1): `getContactCompanyUsage` suma `flowOffers`
+  —en cuántos flujos se ofrece la empresa como naviera— con
+  `configuracion/queries/flow-offer-impact#getOfferingFlows`, para el panel «Dónde
+  aparece» y el aviso de borrar (la FK de la oferta es `CASCADE`: sale de esa oferta, y
+  si era la única de una lista, ese selector vuelve a ofrecer todas). Dirección
+  `contactos → configuracion`, hacia lo que `configuracion` expone a propósito; no se
+  invierte.
 - **`@/components/ui`** — `Drawer`, `Modal`, `DataTable`, `SearchCombobox`,
   `Switch`, `TagPill`, `ListSearch`, `EmptyState`, `use-confirm`.
 - **Consumida por las rutas directas de mantenimiento de `logistica`** (sus

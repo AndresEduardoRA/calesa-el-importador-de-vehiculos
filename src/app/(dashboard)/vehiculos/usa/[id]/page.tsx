@@ -63,6 +63,7 @@ import { getVehicleTransportCard } from '@/features/logistica/queries/vehicle-tr
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import { upsertVehicleTransport } from '@/features/logistica/actions/vehicle-transport-actions'
 import { VehicleTransportCardBody } from '@/features/logistica/components'
+import { hasTransportData } from '@/features/logistica/lib/transport-data'
 import { VehiclePartsCardBody } from '@/features/repuestos/components/vehiculo/vehicle-parts-card'
 import { getVehiclePartsCard } from '@/features/repuestos/queries/vehicle-parts-card'
 import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-showcase'
@@ -126,7 +127,7 @@ export default async function VehicleDetailPage({
     getLogisticsPermissions(),
   ])
 
-  // Depende de `permissions.canWriteTransport` (la RPC de opciones de naviera
+  // Depende de `permissions.canWriteTransport` (la RPC de la oferta de transporte
   // exige esa clave), así que no puede ir en el mismo Promise.all de arriba.
   const transportCard = await getVehicleTransportCard(
     id,
@@ -334,16 +335,19 @@ export default async function VehicleDetailPage({
 
           {/* Transporte: igual que Logística, visible para todos los roles —
               can_access_vehicle_logistics() decide fila a fila, y sin fila de
-              transporte el cuerpo ya muestra su propio estado vacío. */}
+              transporte el cuerpo ya muestra su propio estado vacío. Abre
+              desplegada cuando hay datos (§5.3): es lo que se consulta, no un
+              detalle secundario. */}
           <AccordionSection
             title="Transporte"
             icon={<Ship size={16} className="text-(--color-copper)" />}
+            defaultOpen={hasTransportData(transportCard.transport)}
           >
             <VehicleTransportCardBody
               transport={transportCard.transport}
               ports={transportCard.ports}
               carrier={transportCard.carrier}
-              carrierOptions={transportCard.carrierOptions}
+              offer={transportCard.offer}
               canWrite={permissions.canWriteTransport}
               onSave={upsertVehicleTransport.bind(null, id)}
             />

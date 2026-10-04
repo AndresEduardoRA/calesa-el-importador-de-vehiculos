@@ -8,29 +8,29 @@ import { Modal } from '@/components/ui/modal'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { parseDateOnly } from '@/lib/dates'
 import type { ContactOption } from '@/features/contactos/lib/contact-category-purpose'
+import {
+  withSavedOption,
+  type FlowTransportOptions,
+  type OfferOption,
+} from '@/features/configuracion/lib/flow-transport'
 import type { VehicleTransport } from '@/types/database'
 import type { ActionResult } from '../types'
-import type {
-  PortOption,
-  VehicleTransportCarrierOptions,
-} from '../queries/vehicle-transport'
+import type { PortOption } from '../queries/vehicle-transport'
 
 /**
- * Las opciones del `<select>` de naviera son las compartidas vigentes
- * (`carrierOptions`) MÁS la actual del vehículo si ya no está en esa lista
- * (pasó a privada después de cargarse, §3.4): si no se suma a mano, guardar
- * sin tocar el campo la pisaría a `null` porque el navegador no puede
- * seleccionar un `<option>` que no existe.
+ * Las opciones de cada `<select>` son lo que ofrece HOY el flujo USA (`offer`:
+ * su oferta, sin los puertos no disponibles ni las empresas privadas) MÁS lo
+ * guardado en este vehículo si ya no está en esa oferta (se sacó de ella, el
+ * puerto se deshabilitó, la naviera pasó a privada: §5.2): si no se suma a mano,
+ * guardar sin tocar el campo lo pisaría a `null` porque el navegador no puede
+ * seleccionar un `<option>` que no existe. El valor guardado se NOMBRA con
+ * `ports` (todos) y con la naviera ya resuelta por su RPC.
  */
-function carrierSelectOptions(
-  current: ContactOption | null,
-  carrierOptions: VehicleTransportCarrierOptions | null,
-): ContactOption[] {
-  const shared = carrierOptions?.options ?? []
-  if (!current || shared.some((o) => o.id === current.id)) {
-    return shared
-  }
-  return [...shared, current].sort((a, b) => a.name.localeCompare(b.name))
+function savedPort(
+  ports: readonly PortOption[],
+  id: string | null | undefined,
+): OfferOption | null {
+  return (id ? ports.find((p) => p.id === id) : null) ?? null
 }
 
 export function VehicleTransportFormModal({
@@ -39,7 +39,7 @@ export function VehicleTransportFormModal({
   transport,
   ports,
   carrier,
-  carrierOptions,
+  offer,
   action,
 }: {
   open: boolean
@@ -47,10 +47,19 @@ export function VehicleTransportFormModal({
   transport: VehicleTransport | null
   ports: PortOption[]
   carrier: ContactOption | null
-  carrierOptions: VehicleTransportCarrierOptions | null
+  offer: FlowTransportOptions | null
   action: (fd: FormData) => Promise<ActionResult>
 }) {
   const [saving, setSaving] = useState(false)
+  const originOptions = withSavedOption(
+    offer?.originPorts ?? [],
+    savedPort(ports, transport?.origin_port_id),
+  )
+  const destinationOptions = withSavedOption(
+    offer?.destinationPorts ?? [],
+    savedPort(ports, transport?.destination_port_id),
+  )
+  const carrierOptions = withSavedOption(offer?.carriers ?? [], carrier)
 
   async function submit(fd: FormData) {
     setSaving(true)
@@ -70,7 +79,7 @@ export function VehicleTransportFormModal({
         <Field
           label="Naviera"
           hint={
-            carrierOptions && !carrierOptions.hasMarkedCategory
+            offer && !offer.hasMarkedCategory
               ? 'Marcá qué categoría son las navieras en Contactos.'
               : undefined
           }
@@ -81,7 +90,7 @@ export function VehicleTransportFormModal({
             className="select"
           >
             <option value="">Sin especificar</option>
-            {carrierSelectOptions(carrier, carrierOptions).map((c) => (
+            {carrierOptions.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -97,7 +106,7 @@ export function VehicleTransportFormModal({
               className="select"
             >
               <option value="">Sin especificar</option>
-              {ports.map((p) => (
+              {originOptions.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
@@ -111,7 +120,7 @@ export function VehicleTransportFormModal({
               className="select"
             >
               <option value="">Sin especificar</option>
-              {ports.map((p) => (
+              {destinationOptions.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>

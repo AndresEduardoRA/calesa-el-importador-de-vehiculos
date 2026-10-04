@@ -4113,4 +4113,255 @@ begin
 end;
 $$;
 
+-- ═══ F22 · La oferta de transporte de un flujo: nadie la escribe sin la clave de configurar ESE flujo ═══
+-- 20261003160000: flow_transport_ports y flow_transport_carriers (sin política de escritura), set_flow_transport_offer
+-- (la única puerta, gate por la clave de configurar el flujo), flow_transport_options (la clave de EDITAR el transporte
+-- del flujo) y flow_transport_carrier_candidates (quien configura, dueño o admin). Siete cosas:
+--   1. anon no ejecuta ninguna función nueva ni lee las dos tablas;
+--   2. authenticated ejecuta las tres RPC y no el trigger que impide encadenar;
+--   3. nadie —ni el dueño— escribe las dos tablas directo (42501);
+--   4. un asesor sin ninguna clave recibe 42501 en las tres RPC, en los dos flujos, y no se escribe ninguna fila;
+--   5. quien sólo EDITA el transporte (logistics.transport.write, parts.project.write) lee lo que ofrece el flujo pero
+--      no escribe la oferta ni lee entre quiénes se elige — es la separación que el documento pide, y la prueba de
+--      que la RPC de lectura no abre la de escritura;
+--   6. control positivo: con la clave de configurar USA se escribe la oferta de USA y la de Repuestos sigue cerrada;
+--      con la de Repuestos, la de Repuestos (sin esto 3 a 5 pasarían con la RPC rota);
+--   7. el dueño escribe, y lo ofrecido es lo escrito.
+do $$
+declare
+  v_adv      constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_owner    constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_port     uuid;
+  v_edit     uuid;
+  v_cfg_usa  uuid;
+  v_cfg_part uuid;
+  v_bad      text;
+  v_state    text;
+  v_n        integer;
+  v_stmt     text;
+  v_who      text;
+  v_calls    text[];
+  v_call     text;
+  v_offer    jsonb;
+begin
+  reset role;
+  delete from public.flow_transport_ports;
+  delete from public.flow_transport_carriers;
+  delete from public.flow_settings;
+  -- Los bloques de arriba corren en esta misma transacción y alguno le deja a Diego un rol aditivo con
+  -- parts.project.write: este bloque parte de un asesor SIN claves propias, o «sin ninguna clave» no lo sería.
+  delete from public.user_roles where user_id = v_adv and not is_primary;
+  select id into v_port from public.ports where is_available order by name limit 1;
+
+  -- 1. anon.
+  select string_agg(f, ', ') into v_bad
+    from unnest(array[
+      'public.flow_transport_options(text)',
+      'public.flow_transport_carrier_candidates(text)',
+      'public.set_flow_transport_offer(text, uuid[], uuid[], uuid[], text, timestamp with time zone)',
+      'public.enforce_flow_offer_no_chain()']) f
+   where has_function_privilege('anon', f, 'execute') or has_function_privilege('public', f, 'execute');
+  if v_bad is null
+     and not has_table_privilege('anon', 'public.flow_transport_ports', 'select')
+     and not has_table_privilege('anon', 'public.flow_transport_carriers', 'select') then
+    raise notice 'LEAK|PASS|F22|anon no ejecuta ninguna función de la oferta de transporte y no lee sus dos tablas';
+  else
+    raise notice 'LEAK|FAIL|F22|anon: funciones=%', v_bad;
+  end if;
+
+  -- 2. authenticated: las tres RPC sí, el trigger no.
+  select string_agg(f, ', ') into v_bad
+    from unnest(array[
+      'public.flow_transport_options(text)',
+      'public.flow_transport_carrier_candidates(text)',
+      'public.set_flow_transport_offer(text, uuid[], uuid[], uuid[], text, timestamp with time zone)']) f
+   where not has_function_privilege('authenticated', f, 'execute');
+  if v_bad is null and not has_function_privilege('authenticated', 'public.enforce_flow_offer_no_chain()', 'execute') then
+    raise notice 'LEAK|PASS|F22|authenticated ejecuta las tres RPC (gatean adentro) y no el trigger que impide encadenar';
+  else
+    raise notice 'LEAK|FAIL|F22|authenticated: RPC sin EXECUTE=% (o ejecuta el trigger)', v_bad;
+  end if;
+
+  -- 3. Nadie escribe las dos tablas directo.
+  v_bad := '';
+  foreach v_stmt in array array[
+    format($q$insert into public.flow_transport_ports (flow_key, port_id, role) values ('usa', %L, 'origin')$q$, v_port),
+    $q$update public.flow_transport_ports set role = 'destination'$q$,
+    $q$delete from public.flow_transport_ports$q$,
+    $q$insert into public.flow_transport_carriers (flow_key, company_id) select 'usa', id from public.contact_companies limit 1$q$,
+    $q$delete from public.flow_transport_carriers$q$]
+  loop
+    foreach v_who in array array['00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005']
+    loop
+      begin
+        perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_who), true);
+        execute 'set local role authenticated';
+        execute v_stmt;
+        v_bad := v_bad || ' ' || left(v_stmt, 28) || '(' || right(v_who, 1) || ')';
+      exception when insufficient_privilege then null;
+      end;
+      reset role;
+    end loop;
+  end loop;
+  if v_bad = '' then
+    raise notice 'LEAK|PASS|F22|ni el dueño ni un asesor escriben las dos tablas de la oferta directo: INSERT, UPDATE y DELETE dan 42501';
+  else
+    raise notice 'LEAK|FAIL|F22|se pudo escribir directo:%', v_bad;
+  end if;
+
+  -- 4. Un asesor sin ninguna clave: 42501 en las tres RPC, en los dos flujos.
+  v_calls := array[
+    $q$select public.set_flow_transport_offer('usa', '{}', '{}', '{}')$q$,
+    $q$select public.set_flow_transport_offer('parts', '{}', '{}', '{}')$q$,
+    $q$select public.flow_transport_options('usa')$q$,
+    $q$select public.flow_transport_options('parts')$q$,
+    $q$select public.flow_transport_carrier_candidates('usa')$q$,
+    $q$select public.flow_transport_carrier_candidates('parts')$q$];
+  v_bad := '';
+  foreach v_call in array v_calls loop
+    begin
+      perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+      execute 'set local role authenticated';
+      execute v_call;
+      v_bad := v_bad || ' ' || left(v_call, 50);
+    exception when others then
+      if sqlstate <> '42501' then
+        v_bad := v_bad || ' ' || left(v_call, 50) || '=' || sqlstate;
+      end if;
+    end;
+    reset role;
+  end loop;
+  select count(*) into v_n from public.flow_settings;
+  if v_bad = '' and v_n = 0 then
+    raise notice 'LEAK|PASS|F22|un asesor sin ninguna clave recibe 42501 en las tres RPC, en USA y en Repuestos, y no se escribe ninguna fila';
+  else
+    raise notice 'LEAK|FAIL|F22|asesor sin clave:% filas=%', v_bad, v_n;
+  end if;
+
+  -- 5. Con SÓLO las claves de editar el transporte: lee lo que ofrece, no escribe ni lee entre quiénes elige.
+  insert into public.roles (key, name, is_system, sort_order) values ('leak_probe_f22_edit', 'LEAK-PROBE F22 editar', false, 995) returning id into v_edit;
+  insert into public.role_permissions (role_id, permission_key) values (v_edit, 'logistics.transport.write'), (v_edit, 'parts.project.write');
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_adv, v_edit, false);
+
+  v_bad := '';
+  foreach v_call in array array[
+    $q$select public.flow_transport_options('usa')$q$,
+    $q$select public.flow_transport_options('parts')$q$] loop
+    begin
+      perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+      execute 'set local role authenticated';
+      execute v_call;
+    exception when others then
+      v_bad := v_bad || ' ' || left(v_call, 44) || '=' || sqlstate;
+    end;
+    reset role;
+  end loop;
+  if v_bad = '' then
+    raise notice 'LEAK|PASS|F22|control positivo: con sólo las claves de editar el transporte se lee lo que ofrece cada flujo';
+  else
+    raise notice 'LEAK|FAIL|F22|control positivo roto (lectura):%', v_bad;
+  end if;
+
+  v_bad := '';
+  foreach v_call in array array[
+    $q$select public.set_flow_transport_offer('usa', '{}', '{}', '{}')$q$,
+    $q$select public.set_flow_transport_offer('parts', '{}', '{}', '{}')$q$,
+    $q$select public.flow_transport_carrier_candidates('usa')$q$,
+    $q$select public.flow_transport_carrier_candidates('parts')$q$] loop
+    begin
+      perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+      execute 'set local role authenticated';
+      execute v_call;
+      v_bad := v_bad || ' ' || left(v_call, 50);
+    exception when others then
+      if sqlstate <> '42501' then
+        v_bad := v_bad || ' ' || left(v_call, 50) || '=' || sqlstate;
+      end if;
+    end;
+    reset role;
+  end loop;
+  select count(*) into v_n from public.flow_settings;
+  if v_bad = '' and v_n = 0 then
+    raise notice 'LEAK|PASS|F22|quien sólo edita el transporte no escribe la oferta ni lee entre quiénes se elige (42501): leer lo que ofrece un flujo no abre su configuración';
+  else
+    raise notice 'LEAK|FAIL|F22|sólo editar transporte:% filas=%', v_bad, v_n;
+  end if;
+
+  -- 6. Control positivo: la clave de configurar USA abre la oferta de USA y no la de Repuestos.
+  insert into public.roles (key, name, is_system, sort_order) values ('leak_probe_f22_cfg_usa', 'LEAK-PROBE F22 configurar USA', false, 996) returning id into v_cfg_usa;
+  insert into public.role_permissions (role_id, permission_key) values (v_cfg_usa, 'logistics.state_config.write');
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_adv, v_cfg_usa, false);
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+    execute 'set local role authenticated';
+    perform public.set_flow_transport_offer('usa', array[v_port], '{}', '{}');
+    v_state := 'ok';
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  select count(*) into v_n from public.flow_transport_ports where flow_key = 'usa';
+  if v_state = 'ok' and v_n = 1 then
+    raise notice 'LEAK|PASS|F22|control positivo: con la clave de configurar USA se escribe la oferta de USA';
+  else
+    raise notice 'LEAK|FAIL|F22|control positivo roto (USA): estado=% filas=%', v_state, v_n;
+  end if;
+
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+    execute 'set local role authenticated';
+    perform public.set_flow_transport_offer('parts', array[v_port], '{}', '{}');
+    v_state := 'sin error';
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  select count(*) into v_n from public.flow_transport_ports where flow_key = 'parts';
+  if v_state = '42501' and v_n = 0 then
+    raise notice 'LEAK|PASS|F22|la clave de configurar USA no abre la oferta de Repuestos (42501, ninguna fila)';
+  else
+    raise notice 'LEAK|FAIL|F22|USA abrió Repuestos: estado=% filas=%', v_state, v_n;
+  end if;
+
+  insert into public.roles (key, name, is_system, sort_order) values ('leak_probe_f22_cfg_parts', 'LEAK-PROBE F22 configurar Repuestos', false, 997) returning id into v_cfg_part;
+  insert into public.role_permissions (role_id, permission_key) values (v_cfg_part, 'flows.parts.write');
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_adv, v_cfg_part, false);
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+    execute 'set local role authenticated';
+    perform public.set_flow_transport_offer('parts', array[v_port], '{}', '{}');
+    v_state := 'ok';
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  select count(*) into v_n from public.flow_transport_ports where flow_key = 'parts';
+  if v_state = 'ok' and v_n = 1 then
+    raise notice 'LEAK|PASS|F22|control positivo: con la clave de configurar Repuestos se escribe la oferta de Repuestos';
+  else
+    raise notice 'LEAK|FAIL|F22|control positivo roto (Repuestos): estado=% filas=%', v_state, v_n;
+  end if;
+
+  -- 7. El dueño escribe y lo ofrecido es lo escrito.
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+    execute 'set local role authenticated';
+    perform public.set_flow_transport_offer('usa', array[v_port], array[v_port], '{}');
+    v_offer := public.flow_transport_options('usa');
+    v_state := 'ok';
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  if v_state = 'ok'
+     and jsonb_array_length(v_offer -> 'originPorts') = 1
+     and jsonb_array_length(v_offer -> 'destinationPorts') = 1
+     and (v_offer -> 'originPorts' -> 0 ->> 'id')::uuid = v_port then
+    raise notice 'LEAK|PASS|F22|el dueño escribe la oferta y el selector ofrece exactamente lo escrito';
+  else
+    raise notice 'LEAK|FAIL|F22|dueño: estado=% oferta=%', v_state, v_offer;
+  end if;
+end;
+$$;
+
 reset role;

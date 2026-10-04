@@ -1974,13 +1974,20 @@ requisito, pero no hay nada que abrir.
   (`logistics.transport.write`, ya en `getLogisticsPermissions()`) es la
   única bifurcación: sin ella, sólo lectura, sin botón «Editar» ni
   «Completar transporte». `getVehicleTransportCard()`
-  (`queries/vehicle-transport.ts`) junta la fila, los puertos (`ports: leer
-autenticado` es abierta, sin RPC) y las dos RPC de contacto nuevas:
-  `vehicle_transport_contact_name` (lectura, mismo gate que la policy de la
-  tabla, vacío sin acceso — no error) y `vehicle_transport_contact_options`
-  (sólo con la clave de escritura, replica en SQL la regla de
-  `resolveContactOptionsByPurpose` de `contactos/lib/contact-category-purpose.ts`,
-  ver su README). Son el cierre del hueco que dejó A2:
+  (`queries/vehicle-transport.ts`) junta la fila, **todos** los puertos (`ports:
+leer autenticado` es abierta, sin RPC; sólo para NOMBRAR lo guardado), la naviera
+  guardada (`vehicle_transport_contact_name`: lectura, mismo gate que la policy de la
+  tabla, vacío sin acceso — no error) y, sólo con la clave de escritura, **la oferta
+  del flujo USA** (`offer`, de `flow_transport_options('usa')`; **T1**, §5.2 de
+  `docs/flujos-por-origen.md`). Los selectores del modal ofrecen esa oferta —origen y
+  destino cada uno con su lista, **sin puertos no disponibles**, navieras de la
+  oferta— **más lo guardado en el vehículo si salió de ella** (`withSavedOption`),
+  porque guardar sin tocar el campo lo pisaría a `null`. Sin oferta configurada se
+  ofrece lo de siempre menos los puertos no disponibles. `vehicle_transport_contact_options`
+  **ya no tiene llamadores** y no se borra (quitar una función de producción es un
+  paso aparte). La ficha USA abre la tarjeta **desplegada si tiene datos**
+  (`hasTransportData`, `lib/transport-data.ts`: una fila con todo vacío no cuenta).
+  Son el cierre del hueco que dejó A2:
   `contact_categories`/`contact_companies` son RLS admin/owner y un asesor
   llega a `/vehiculos/usa/[id]`. `upsertVehicleTransport()`
   (`actions/vehicle-transport-actions.ts`) hace `upsert` por `vehicle_id`

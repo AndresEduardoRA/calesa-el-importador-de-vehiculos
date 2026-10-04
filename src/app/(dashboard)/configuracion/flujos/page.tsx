@@ -50,10 +50,12 @@ import {
   resolveFlowTab,
 } from '@/features/configuracion/lib/flow-access'
 import { setFlowRule } from '@/features/configuracion/actions/flow-settings-actions'
+import { setFlowTransportOffer } from '@/features/configuracion/actions/flow-transport-actions'
 import { getFlujosData } from '@/features/configuracion/queries/flujos'
 import { getFlujosAudit } from '@/features/configuracion/queries/flujos-audit'
 import { getPartFlowData } from '@/features/configuracion/queries/flujos-repuestos'
 import { getFlowSettings } from '@/features/configuracion/queries/flow-settings'
+import { getFlowTransportData } from '@/features/configuracion/queries/flow-transport'
 import { getStateConfigPermissions } from '@/features/configuracion/queries/state-config-permissions'
 import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-showcase'
 
@@ -120,12 +122,14 @@ async function UsaFlow({ tabs }: { tabs: FlowKind[] }) {
     { canConfigStates, canWriteCatalog },
     showcase,
     settings,
+    transport,
   ] = await Promise.all([
     getFlujosData(),
     getFlujosAudit('usa'),
     getStateConfigPermissions(),
     getWebShowcaseSwitches(),
     getFlowSettings('usa'),
+    getFlowTransportData('usa'),
   ])
 
   const inChain = data.states.filter((s) => s.is_active && !s.is_final).length
@@ -149,6 +153,7 @@ async function UsaFlow({ tabs }: { tabs: FlowKind[] }) {
         key="usa"
         kind="usa"
         settings={settings}
+        transport={transport}
         data={data}
         audit={audit}
         canWrite={canConfigStates}
@@ -175,6 +180,7 @@ async function UsaFlow({ tabs }: { tabs: FlowKind[] }) {
           // `bind` y no una flecha: a un Client Component sólo cruza la referencia
           // de la server action (con el flujo ya aplicado), nunca una closure.
           onSetFlowRule: setFlowRule.bind(null, 'usa'),
+          onSetFlowTransportOffer: setFlowTransportOffer.bind(null, 'usa'),
         }}
       />
     </>
@@ -188,11 +194,12 @@ async function PartsFlow({
   tabs: FlowKind[]
   canWrite: boolean
 }) {
-  const [data, audit, can, settings] = await Promise.all([
+  const [data, audit, can, settings, transport] = await Promise.all([
     getPartFlowData(),
     getFlujosAudit('parts'),
     getEffectivePermissions(),
     getFlowSettings('parts'),
+    getFlowTransportData('parts'),
   ])
 
   const inChain = data.states.filter((s) => s.is_active && !s.is_final).length
@@ -211,6 +218,7 @@ async function PartsFlow({
         key="parts"
         kind="parts"
         settings={settings}
+        transport={transport}
         data={data}
         audit={audit}
         canWrite={canWrite}
@@ -234,6 +242,7 @@ async function PartsFlow({
           onSetRequirementShape: setPartRequirementShape,
           onRemoveRequirement: removePartRequirement,
           onSetFlowRule: setFlowRule.bind(null, 'parts'),
+          onSetFlowTransportOffer: setFlowTransportOffer.bind(null, 'parts'),
         }}
       />
     </>

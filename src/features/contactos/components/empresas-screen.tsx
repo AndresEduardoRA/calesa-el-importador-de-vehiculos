@@ -142,7 +142,11 @@ export function EmpresasScreen({
     }
     setDeleteError(null)
     const message = usage
-      ? `Se eliminará «${empresa.name}» y sus ${usage.contactPeople} persona(s) asociada(s). ${usage.vehicleExpenses} gasto(s), ${usage.vehicleTransport} ficha(s) de transporte de vehículo, ${usage.partItems} repuesto(s), ${usage.partQuotes} cotización(es) de repuestos y cualquier otro registro operativo relacionado quedarán sin este contacto. Esta acción no se puede deshacer.`
+      ? `Se eliminará «${empresa.name}» y sus ${usage.contactPeople} persona(s) asociada(s). ${usage.vehicleExpenses} gasto(s), ${usage.vehicleTransport} ficha(s) de transporte de vehículo, ${usage.partItems} repuesto(s), ${usage.partQuotes} cotización(es) de repuestos y cualquier otro registro operativo relacionado quedarán sin este contacto.${
+          usage.flowOffers > 0
+            ? ` Se ofrece como naviera en ${usage.flowOffers} flujo(s): sale de esa oferta, y si era la única de una lista, ese selector vuelve a ofrecer todas las navieras.`
+            : ''
+        } Esta acción no se puede deshacer.`
       : `Se eliminará «${empresa.name}». Esta acción no se puede deshacer.`
 
     const ok = await confirm(message, {

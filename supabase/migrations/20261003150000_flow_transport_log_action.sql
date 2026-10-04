@@ -1,0 +1,29 @@
+-- =============================================================================
+-- 20261003150000 — Valor de log_action para la oferta de transporte de un flujo
+-- -----------------------------------------------------------------------------
+-- T1 de docs/flujos-por-origen.md (§5.2, §10.4). La migración 20261003160000
+-- crea set_flow_transport_offer, que audita en la misma transacción que cambia
+-- la oferta.
+--
+--   flow_transport_offer_updated   se cambió qué puertos y navieras ofrece un
+--                                  flujo, o con qué otro flujo comparte la oferta
+--
+-- Un solo verbo para los tres flujos: el flujo va en old_data/new_data (`flow`) y
+-- `target_table` es `flow_settings`, como `flow_settings_updated`. Termina en
+-- `_updated`, así que features/actividad/lib/audit-summary.ts lo lee como un diff
+-- campo a campo: old_data/new_data llevan `flow`, `share_from` y las tres listas
+-- (por NOMBRE, no por id: un registro de auditoría se lee años después, y el
+-- nombre de un puerto o de una naviera dice más que su uuid).
+--
+-- Va SOLO en su archivo: un valor agregado con ALTER TYPE … ADD VALUE no se puede
+-- USAR en la misma transacción que lo agrega (55P04), y la CLI aplica cada archivo
+-- en una (misma razón que 20261003130000, 20261002340000 y 20261002180000).
+--
+-- Comportamiento observable: ninguno. `pnpm gen:types` amplía la unión
+-- Enums<'log_action'>, y ACTION_LABEL/ACTION_TONE (Record exhaustivos) no
+-- compilan hasta que se agregue su etiqueta — a propósito.
+--
+-- Idempotente: ADD VALUE IF NOT EXISTS. Irreversible sin recrear el tipo.
+-- =============================================================================
+
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'flow_transport_offer_updated';

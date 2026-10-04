@@ -310,6 +310,16 @@ ni pantallas (B4).
   Devuelven **sólo `id` y nombre** de empresas compartidas (nunca teléfono, email
   ni notas); `names` se acota a los ids de la página y a empresas que algún
   repuesto usa, y sigue nombrando una empresa que pasó a privada.
+- **Transporte del repuesto (T1, §5.2 de `docs/flujos-por-origen.md`)**: los selectores
+  de puerto de origen, puerto de destino y naviera del drawer salen de **la oferta del
+  flujo de Repuestos** (`flow_transport_options('parts')`, con `parts.project.write`;
+  la de USA si la comparte), no de `ports` entero ni de `parts_contact_options('naviera')`.
+  `ItemOptionsSource` pasó de `'ports'` a `'originPorts'` y `'destinationPorts'`. Sin oferta
+  configurada se ofrece lo de siempre **menos los puertos no disponibles**. **Lo guardado
+  que salió de la oferta se re-agrega** (`portSelectOptions` en `lib/port-options.ts`; la
+  naviera, por `parts_contact_names`): guardar sin tocar la celda no la pisa. Quien sólo
+  lee no tiene selectores que alimentar, y lo guardado se nombra igual. El resto de los
+  propósitos (proveedor, bodega, courier, taller) siguen en `parts_contact_options`.
 - Lo que **no** está: `create_parts_contact`; ningún DELETE directo de ítems, notas o
   historial. Desde B4b un ítem **sin historial** se borra por `delete_part_item` (la única
   puerta); las notas se borran suavemente y el historial no se borra (el importador de B13 se descartó:

@@ -3,6 +3,7 @@
 import { Settings2 } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import type { FlowKind } from '@/features/configuracion/lib/flow-model'
+import type { FlowTransportData } from '@/features/configuracion/queries/flow-transport'
 import {
   FLOW_RULE_META,
   FLOW_RULE_UNSUPPORTED_REASON,
@@ -14,6 +15,7 @@ import {
   type FlowRules,
   type MarkedPhase,
 } from '@/features/configuracion/lib/flow-rules'
+import { FlowTransportBlock } from './flow-transport-block'
 
 /**
  * «Ajustes del flujo» → **Reglas** (docs/flujos-por-origen.md §4.3): las cuatro
@@ -28,6 +30,9 @@ import {
  *    se dice qué fases desmarcar. Es la vista previa de lo que la base rechaza
  *    con `23514`; la base decide.
  *  · Sin la clave de configurar el flujo, todo se ve y nada se toca.
+ *
+ * Debajo de **Reglas** va **Transporte** (§5.3): la oferta de puertos y navieras
+ * del flujo. Sin `transport` el panel es sólo las reglas (los tests de F1).
  */
 export function FlowSettingsPanel({
   kind,
@@ -36,6 +41,7 @@ export function FlowSettingsPanel({
   canWrite,
   busy,
   onToggle,
+  transport,
 }: {
   kind: FlowKind
   /** Las reglas VIGENTES (soportadas y encendidas). */
@@ -44,6 +50,12 @@ export function FlowSettingsPanel({
   canWrite: boolean
   busy: boolean
   onToggle: (rule: FlowRule, enabled: boolean) => void
+  /** La oferta de transporte del flujo (T1). Sin ella no se muestra el bloque. */
+  transport?: {
+    data: FlowTransportData
+    canWrite: boolean
+    onEdit: () => void
+  }
 }) {
   return (
     <section
@@ -115,6 +127,16 @@ export function FlowSettingsPanel({
           </p>
         )}
       </div>
+
+      {transport && (
+        <FlowTransportBlock
+          kind={kind}
+          data={transport.data}
+          canWrite={transport.canWrite}
+          busy={busy}
+          onEdit={transport.onEdit}
+        />
+      )}
     </section>
   )
 }

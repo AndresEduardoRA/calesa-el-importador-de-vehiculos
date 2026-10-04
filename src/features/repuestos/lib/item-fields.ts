@@ -27,7 +27,8 @@ export type ItemOptionsSource =
   | 'conditions'
   | 'modes'
   | 'countries'
-  | 'ports'
+  | 'originPorts'
+  | 'destinationPorts'
   | 'supplier'
   | 'usWarehouse'
   | 'courier'
@@ -179,14 +180,14 @@ export const ITEM_FIELDS: readonly ItemFieldDef[] = [
     column: 'origin_port_id',
     label: 'Puerto origen',
     kind: 'select',
-    source: 'ports',
+    source: 'originPorts',
   },
   {
     key: 'destinationPort',
     column: 'destination_port_id',
     label: 'Puerto destino',
     kind: 'select',
-    source: 'ports',
+    source: 'destinationPorts',
   },
   {
     key: 'container',

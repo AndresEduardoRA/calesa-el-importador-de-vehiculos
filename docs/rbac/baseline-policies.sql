@@ -25,6 +25,8 @@ ALTER TABLE public.event_recipients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.expense_categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.flow_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.flow_transport_carriers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.flow_transport_ports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.follow_ups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.help_link_hidden ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.help_links ENABLE ROW LEVEL SECURITY;
@@ -571,6 +573,20 @@ CREATE POLICY "expense_categories: leer"
 
 CREATE POLICY "flow_settings: leer"
   ON public.flow_settings
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "flow_transport_carriers: leer"
+  ON public.flow_transport_carriers
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "flow_transport_ports: leer"
+  ON public.flow_transport_ports
   AS PERMISSIVE
   FOR SELECT
   TO authenticated

@@ -36,10 +36,8 @@ import {
 } from '@/features/logistica/lib/vehicle-journey'
 import { LogisticsStepper } from '@/features/logistica/components/stepper'
 import { VehicleTransportCard } from '@/features/logistica/components'
-import type {
-  PortOption,
-  VehicleTransportCarrierOptions,
-} from '@/features/logistica/queries/vehicle-transport'
+import type { PortOption } from '@/features/logistica/queries/vehicle-transport'
+import type { FlowTransportOptions } from '@/features/configuracion/lib/flow-transport'
 import type { ContactOption } from '@/features/contactos/lib/contact-category-purpose'
 import {
   DecisionCard,
@@ -155,7 +153,7 @@ export function VehicleLogisticsDetail({
   transport,
   ports,
   carrier,
-  carrierOptions,
+  offer,
   canWriteTransport,
   onSaveTransport,
   partsCard,
@@ -207,7 +205,7 @@ export function VehicleLogisticsDetail({
   transport: VehicleTransport | null
   ports: PortOption[]
   carrier: ContactOption | null
-  carrierOptions: VehicleTransportCarrierOptions | null
+  offer: FlowTransportOptions | null
   canWriteTransport: boolean
   onSaveTransport: (fd: FormData) => Promise<ActionResult>
   /** La tarjeta «Repuestos» (B12), ya montada por la página; `null` sin `parts.project.read`. */
@@ -369,7 +367,7 @@ export function VehicleLogisticsDetail({
         transport={transport}
         ports={ports}
         carrier={carrier}
-        carrierOptions={carrierOptions}
+        offer={offer}
         canWrite={canWriteTransport}
         onSave={onSaveTransport}
       />

@@ -3013,3 +3013,158 @@ export function restoreAdminKey(permissionKey: string, had: boolean): void {
     on conflict do nothing
   `)
 }
+
+// ── T1: la oferta de transporte de un flujo ──────────────────────────────────
+
+export interface TransporteFixture {
+  proyecto: ProyectoFixture
+  /** Un vehículo USA con transporte guardado FUERA de toda oferta, y otro sin transporte. */
+  vehicles: { withData: string; empty: string }
+  /** Puertos de la semilla (no se crean): dos disponibles y uno que no lo está. */
+  ports: { houston: string; savannah: string; sanAntonio: string }
+  /** Dos navieras compartidas propias de la prueba. */
+  carriers: { a: string; old: string }
+}
+
+const T1_PORTS = {
+  houston: 'Port of Houston',
+  savannah: 'Port of Savannah',
+  sanAntonio: 'Puerto de San Antonio',
+}
+
+/** Lo que un run anterior de T1 pudo dejar: la oferta, sus auditorías, vehículos y empresas. */
+export function cleanupTransporteByPrefix(): void {
+  psql(`
+    delete from flow_transport_ports;
+    delete from flow_transport_carriers;
+    delete from flow_settings where flow_key in ('usa', 'parts', 'china');
+    delete from audit_logs where action = 'flow_transport_offer_updated';
+    delete from vehicle_transport where vehicle_id in (select id from vehicles where lot like 'E2E-T1-%');
+    delete from vehicles where lot like 'E2E-T1-%';
+    delete from contact_companies where name like 'E2E T1 %';
+  `)
+}
+
+export function createTransporteFixture(): TransporteFixture {
+  cleanupTransporteByPrefix()
+  const proyecto = createProyectoFixture()
+  const ts = Date.now()
+  const ownerId = proyecto.ownerId
+  const portId = (name: string) =>
+    psql(`select id from ports where name = '${name}'`)
+  const ports = T1_PORTS
+  const carriers = {
+    a: `E2E T1 Naviera A ${ts}`,
+    old: `E2E T1 Naviera vieja ${ts}`,
+  }
+  const carrierA = psql(`
+    insert into contact_companies (name, visibility, owner_id)
+    values ('${carriers.a}', 'shared', '${ownerId}') returning id`)
+  const carrierOld = psql(`
+    insert into contact_companies (name, visibility, owner_id)
+    values ('${carriers.old}', 'shared', '${ownerId}') returning id`)
+  void carrierA
+
+  const stateForVehicle = psql(
+    `select id from vehicle_states where is_initial limit 1`,
+  )
+  const withData = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('E2E-T1-D-${ts}', 'E2E T1 Vehículo con transporte ${ts}', '${stateForVehicle}', '${ownerId}')
+    returning id`)
+  const empty = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('E2E-T1-E-${ts}', 'E2E T1 Vehículo sin transporte ${ts}', '${stateForVehicle}', '${ownerId}')
+    returning id`)
+  // Transporte guardado con un puerto de origen NO DISPONIBLE y la naviera «vieja»: lo
+  // que la oferta, cuando exista, no va a incluir.
+  psql(`
+    insert into vehicle_transport (vehicle_id, carrier_company_id, origin_port_id, destination_port_id, updated_by)
+    values ('${withData}', '${carrierOld}', '${portId(ports.sanAntonio)}', '${portId(ports.savannah)}', '${ownerId}')`)
+  // El repuesto «Faro» del proyecto, con el mismo origen no disponible y la misma naviera.
+  psql(`
+    update part_items
+       set origin_port_id = '${portId(ports.sanAntonio)}', carrier_company_id = '${carrierOld}'
+     where id = '${proyecto.items.faro}'`)
+
+  return { proyecto, vehicles: { withData, empty }, ports, carriers }
+}
+
+export function cleanupTransporteFixture(): void {
+  cleanupTransporteByPrefix()
+  cleanupProyectoByPrefix()
+}
+
+export interface FlowOfferFacts {
+  origin: string[]
+  destination: string[]
+  carriers: string[]
+  shareFrom: string | null
+}
+
+/** La oferta de un flujo tal como está en la base (por nombre, ordenada). */
+export function flowOfferFacts(flow: 'usa' | 'parts'): FlowOfferFacts {
+  const names = (sql: string) => {
+    const out = psql(sql)
+    return out ? out.split('\n') : []
+  }
+  const ports = (role: string) =>
+    names(`
+      select p.name from flow_transport_ports f join ports p on p.id = f.port_id
+       where f.flow_key = '${flow}' and f.role = '${role}' order by p.name`)
+  return {
+    origin: ports('origin'),
+    destination: ports('destination'),
+    carriers: names(`
+      select c.name from flow_transport_carriers f join contact_companies c on c.id = f.company_id
+       where f.flow_key = '${flow}' order by c.name`),
+    shareFrom:
+      psql(
+        `select coalesce(transport_offer_from, '') from flow_settings where flow_key = '${flow}'`,
+      ) || null,
+  }
+}
+
+export function flowOfferAuditCount(): number {
+  return Number(
+    psql(
+      `select count(*) from audit_logs where action = 'flow_transport_offer_updated'`,
+    ),
+  )
+}
+
+/** El transporte de un vehículo, por nombre. */
+export function vehicleTransportFacts(vehicleId: string): {
+  origin: string | null
+  destination: string | null
+  carrier: string | null
+} {
+  const out = psql(`
+    select coalesce(po.name, '') || '|' || coalesce(pd.name, '') || '|' || coalesce(c.name, '')
+      from vehicle_transport t
+      left join ports po on po.id = t.origin_port_id
+      left join ports pd on pd.id = t.destination_port_id
+      left join contact_companies c on c.id = t.carrier_company_id
+     where t.vehicle_id = '${vehicleId}'`)
+  const [origin = '', destination = '', carrier = ''] = out.split('|')
+  return {
+    origin: origin || null,
+    destination: destination || null,
+    carrier: carrier || null,
+  }
+}
+
+/** El puerto de origen y la naviera de un repuesto, por nombre. */
+export function partItemTransportFacts(itemId: string): {
+  origin: string | null
+  carrier: string | null
+} {
+  const out = psql(`
+    select coalesce(po.name, '') || '|' || coalesce(c.name, '')
+      from part_items i
+      left join ports po on po.id = i.origin_port_id
+      left join contact_companies c on c.id = i.carrier_company_id
+     where i.id = '${itemId}'`)
+  const [origin = '', carrier = ''] = out.split('|')
+  return { origin: origin || null, carrier: carrier || null }
+}
