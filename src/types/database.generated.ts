@@ -9888,6 +9888,21 @@ export type Database = {
       }
       chat_unread_total: { Args: never; Returns: number }
       check_lead_phone: { Args: { p_phone: string }; Returns: Json }
+      china_contact_names: {
+        Args: { p_ids: string[] }
+        Returns: {
+          id: string
+          name: string
+        }[]
+      }
+      china_flow_counts: {
+        Args: never
+        Returns: {
+          history_count: number
+          state_id: string
+          unit_count: number
+        }[]
+      }
       china_unit_waits: {
         Args: { p_unit_ids: string[] }
         Returns: {
@@ -9957,7 +9972,12 @@ export type Database = {
         Returns: string
       }
       create_china_units_from_quote: {
-        Args: { p_count: number; p_quote_id: string; p_state_id?: string }
+        Args: {
+          p_client_name?: string
+          p_count: number
+          p_quote_id: string
+          p_state_id?: string
+        }
         Returns: string[]
       }
       create_document_type: {

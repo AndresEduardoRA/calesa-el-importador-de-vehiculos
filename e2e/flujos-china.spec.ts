@@ -143,11 +143,15 @@ test.describe('owner', () => {
       'Alerta por demora',
       'Vitrina del sitio público',
       'Portal del cliente',
-      'Transporte',
     ]) {
       await expect(page.getByRole('heading', { name: absent })).toHaveCount(0)
     }
     await expect(page.getByText('No disponible en este flujo')).toHaveCount(4)
+    // El bloque «Transporte» de la pestaña llega con C3 (la unidad ya tiene transporte que
+    // ofrecerle): C1 afirmaba que no estaba. Lo que muestra lo mide `china-pantallas.spec.ts`.
+    await expect(
+      page.getByRole('heading', { name: 'Transporte' }),
+    ).toBeVisible()
 
     // ── Un requisito de documento se rechaza diciendo por qué ──────────────
     const stateId = chinaStateIdByName('E2E C1 EN FABRICA')

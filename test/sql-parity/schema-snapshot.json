@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:c81cc3f7899e38e9c08c114bcf096bde38f5ff81fbf21e090cd0ccb52ad43bee",
+  "migrationsDigest": "sha256:83975b74c4c8416df79f13a2d072e13cf624acdf87ea3a865f3c3ce7803fe756",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -123,7 +123,8 @@
     "20261003200000_flow_waits_evaluation.sql",
     "20261003210000_china_flow_config.sql",
     "20261003220000_china_units_log_actions.sql",
-    "20261003230000_china_units.sql"
+    "20261003230000_china_units.sql",
+    "20261004100000_china_screens.sql"
   ],
   "functions": {
     "_china_quote_units_blocker": {
@@ -384,6 +385,18 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "china_contact_names": {
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.unit.read') then\n    raise exception 'No tenés permiso para ver las unidades China.'\n      using errcode = '42501';\n  end if;\n\n  -- Sólo empresas que alguna unidad referencia como naviera Y que vienen en p_ids.\n  return query\n    select c.id, c.name\n      from public.contact_companies c\n     where c.id = any (coalesce(p_ids, '{}'::uuid[]))\n       and exists (\n         select 1\n           from public.china_unit_transport t\n          where t.carrier_company_id = c.id\n       )\n     order by c.name;\nend;\n",
+      "args": "p_ids uuid[]",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "china_flow_counts": {
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not (public.has_permission('flows.china.write')\n          or public.has_permission('china.unit.read')) then\n    raise exception 'No tenés permiso para ver el flujo China.'\n      using errcode = '42501';\n  end if;\n\n  return query\n    select s.id,\n           (select count(*) from public.china_units u\n             where u.current_state_id = s.id),\n           (select count(distinct h.unit_id) from public.china_unit_state_history h\n             where h.from_state_id = s.id or h.to_state_id = s.id)\n      from public.china_unit_states s;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "china_unit_waits": {
       "src": "\n  SELECT u.id,\n         r.id,\n         r.state_id,\n         r.wait_part_state_id,\n         ps.name,\n         r.is_blocking,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending,\n         public._parts_wait_label(ps.name, f.total, f.arrived, f.ended)\n    FROM public.china_units u\n    JOIN public.china_unit_state_requirements r ON r.kind = 'wait'\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._china_unit_parts_wait_facts(u.id, r.wait_part_state_id) f\n   WHERE u.id = ANY (COALESCE(p_unit_ids, ARRAY[]::uuid[]))\n     AND f.applies\n     AND public.has_permission('china.unit.read')\n   -- El orden de las esperas de una misma fase es el de la base (el de `string_agg … order by\n   -- ps.name` de change_china_unit_state): los lectores de TypeScript lo conservan.\n   ORDER BY u.id, r.state_id, ps.name, r.id\n",
       "args": "p_unit_ids uuid[]",
@@ -409,8 +422,8 @@
       "securityDefiner": true
     },
     "create_china_units_from_quote": {
-      "src": "\ndeclare\n  v_quote     record;\n  v_blocker   text;\n  v_catalog   record;\n  v_lead      record;\n  v_state     public.china_unit_states;\n  v_initials  integer;\n  v_label     text;\n  v_phone     text;\n  v_n         integer;\n  v_have      integer;\n  v_left      integer;\n  v_id        uuid;\n  v_ids       uuid[] := ARRAY[]::uuid[];\n  v_i         integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.unit.write') then\n    raise exception 'No tenés permiso para crear unidades China.'\n      using errcode = '42501';\n  end if;\n\n  if p_count is null or p_count < 1 then\n    raise exception 'La cantidad de unidades a crear tiene que ser al menos 1.'\n      using errcode = '23514';\n  end if;\n\n  -- La venta, con candado: el mismo que toman set_china_quote_units y la cota del INSERT.\n  select q.import_source, q.kind, q.status, q.catalog_vehicle_id, q.office_vehicle_id,\n         q.lead_id, q.deleted_at\n    into v_quote\n    from public.quotes q\n   where q.id = p_quote_id\n     for update;\n  if not found then\n    raise exception 'La cotización % no existe.', p_quote_id\n      using errcode = '23503';\n  end if;\n\n  if v_quote.deleted_at is not null then\n    raise exception 'La cotización está en la papelera: restaurala antes de crear unidades.'\n      using errcode = '23514';\n  end if;\n\n  v_blocker := public._china_quote_units_blocker(\n    v_quote.import_source, v_quote.kind, v_quote.status, v_quote.office_vehicle_id);\n  if v_blocker is not null then\n    raise exception 'No se pueden crear unidades China: la cotización %.', v_blocker\n      using errcode = '23514';\n  end if;\n\n  select cv.brand, cv.model, cv.year, cv.description, cv.deleted_at\n    into v_catalog\n    from public.catalog_vehicles cv\n   where cv.id = v_quote.catalog_vehicle_id;\n  if not found then\n    raise exception 'La cotización no tiene un modelo del catálogo China: no hay qué crear.'\n      using errcode = '23514';\n  end if;\n  if v_catalog.deleted_at is not null then\n    raise exception 'El modelo de esta venta está en la papelera: restauralo antes de crear unidades.'\n      using errcode = '23514';\n  end if;\n\n  -- El cliente: dato propio con vínculo al lead de la cotización (§2.4, decisión #4).\n  if v_quote.lead_id is null then\n    raise exception 'La cotización no tiene un cliente (lead) vinculado: vinculalo antes de crear unidades, porque cada unidad lleva el nombre de su cliente.'\n      using errcode = '23514';\n  end if;\n  select l.full_name, l.primary_phone into v_lead\n    from public.leads l\n   where l.id = v_quote.lead_id;\n  if not found then\n    raise exception 'El cliente (lead) de la cotización ya no existe: vinculá otro antes de crear unidades.'\n      using errcode = '23514';\n  end if;\n\n  -- El celular sólo viaja si quien crea lo puede ver: get_lead_phone lo devuelve entero a quien\n  -- tiene acceso activo al lead y enmascarado a los demás (también dueño y admin). Una RPC\n  -- DEFINER que lo copiara sin mirar eso se lo mostraría a todo el que ve unidades.\n  v_phone := public.get_lead_phone(v_quote.lead_id);\n  if v_phone is distinct from v_lead.primary_phone then\n    v_phone := null;\n  end if;\n\n  -- Cuántas cubre la venta, cuántas tiene y cuántas se pueden crear.\n  v_n := coalesce(\n    (select cq.units_count from public.china_quote_units cq where cq.quote_id = p_quote_id),\n    1);\n  select count(*) into v_have from public.china_units u where u.quote_id = p_quote_id;\n  v_left := v_n - v_have;\n\n  if v_left <= 0 then\n    raise exception 'Esta venta ya tiene %',\n      case when v_n = 1 then 'su unidad' else 'sus ' || v_n || ' unidades' end\n      using errcode = '23514';\n  end if;\n  if p_count > v_left then\n    raise exception 'Esta venta cubre % % y ya tiene %: se puede crear % más',\n      v_n, case when v_n = 1 then 'unidad' else 'unidades' end, v_have, v_left\n      using errcode = '23514';\n  end if;\n\n  -- La fase: inicial y activa; si hay más de una inicial, p_state_id es obligatorio.\n  if p_state_id is null then\n    select count(*) into v_initials\n      from public.china_unit_states s\n     where s.is_initial and s.is_active;\n    if v_initials = 0 then\n      raise exception 'El flujo China no tiene una fase inicial activa: configurala en Configuración → Flujos antes de crear unidades.'\n        using errcode = '23514';\n    elsif v_initials > 1 then\n      raise exception 'Hay más de una fase inicial activa: elegí en cuál entran las unidades.'\n        using errcode = '23502';\n    end if;\n    select * into v_state\n      from public.china_unit_states s\n     where s.is_initial and s.is_active;\n  else\n    select * into v_state from public.china_unit_states s where s.id = p_state_id;\n    if not found then\n      raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n    end if;\n    if not (v_state.is_initial and v_state.is_active) then\n      raise exception 'La fase «%» no es una fase inicial activa: las unidades nuevas sólo entran por una.', v_state.name\n        using errcode = '23514';\n    end if;\n  end if;\n\n  v_label := nullif(btrim(concat_ws(' ', nullif(btrim(v_catalog.brand), ''), nullif(btrim(v_catalog.model), ''))), '');\n  if v_label is null then\n    v_label := btrim(v_catalog.description);\n  end if;\n  if v_catalog.year is not null then\n    v_label := v_label || ' ' || v_catalog.year;\n  end if;\n\n  for v_i in 1 .. p_count loop\n    insert into public.china_units\n      (quote_id, catalog_vehicle_id, model_label, lead_id, client_name, client_phone,\n       current_state_id, created_by, updated_by)\n    values\n      (p_quote_id, v_quote.catalog_vehicle_id, v_label, v_quote.lead_id, v_lead.full_name,\n       v_phone, v_state.id, auth.uid(), auth.uid())\n    returning id into v_id;\n\n    insert into public.china_unit_state_history\n      (unit_id, from_state_id, to_state_id, changed_by, note)\n    values\n      (v_id, null, v_state.id, auth.uid(), null);\n\n    insert into public.audit_logs\n      (action, actor_id, target_table, target_id, new_data)\n    values\n      ('china_unit_created', auth.uid(), 'china_units', v_id,\n       jsonb_build_object(\n         'name', v_label,\n         'quote_id', p_quote_id,\n         'state_id', v_state.id,\n         'state_name', v_state.name,\n         'ordinal', v_have + v_i,\n         'units_count', v_n));\n\n    v_ids := v_ids || v_id;\n  end loop;\n\n  return v_ids;\nend;\n",
-      "args": "p_quote_id uuid, p_count integer, p_state_id uuid",
+      "src": "\ndeclare\n  v_quote     record;\n  v_blocker   text;\n  v_catalog   record;\n  v_lead      record;\n  v_state     public.china_unit_states;\n  v_initials  integer;\n  v_label     text;\n  v_name      text;\n  v_phone     text;\n  v_n         integer;\n  v_have      integer;\n  v_left      integer;\n  v_id        uuid;\n  v_ids       uuid[] := ARRAY[]::uuid[];\n  v_i         integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.unit.write') then\n    raise exception 'No tenés permiso para crear unidades China.'\n      using errcode = '42501';\n  end if;\n\n  if p_count is null or p_count < 1 then\n    raise exception 'La cantidad de unidades a crear tiene que ser al menos 1.'\n      using errcode = '23514';\n  end if;\n\n  -- La venta, con candado: el mismo que toman set_china_quote_units y la cota del INSERT.\n  select q.import_source, q.kind, q.status, q.catalog_vehicle_id, q.office_vehicle_id,\n         q.lead_id, q.deleted_at\n    into v_quote\n    from public.quotes q\n   where q.id = p_quote_id\n     for update;\n  if not found then\n    raise exception 'La cotización % no existe.', p_quote_id\n      using errcode = '23503';\n  end if;\n\n  if v_quote.deleted_at is not null then\n    raise exception 'La cotización está en la papelera: restaurala antes de crear unidades.'\n      using errcode = '23514';\n  end if;\n\n  v_blocker := public._china_quote_units_blocker(\n    v_quote.import_source, v_quote.kind, v_quote.status, v_quote.office_vehicle_id);\n  if v_blocker is not null then\n    raise exception 'No se pueden crear unidades China: la cotización %.', v_blocker\n      using errcode = '23514';\n  end if;\n\n  select cv.brand, cv.model, cv.year, cv.description, cv.deleted_at\n    into v_catalog\n    from public.catalog_vehicles cv\n   where cv.id = v_quote.catalog_vehicle_id;\n  if not found then\n    raise exception 'La cotización no tiene un modelo del catálogo China: no hay qué crear.'\n      using errcode = '23514';\n  end if;\n  if v_catalog.deleted_at is not null then\n    raise exception 'El modelo de esta venta está en la papelera: restauralo antes de crear unidades.'\n      using errcode = '23514';\n  end if;\n\n  -- El cliente: dato propio (§2.4, decisión #4). CON LEAD, el de siempre —nombre del lead,\n  -- celular de get_lead_phone— y p_client_name se ignora. SIN LEAD, el nombre que tecleó\n  -- quien crea las unidades (C3); sin nombre, el mismo rechazo de C2.\n  if v_quote.lead_id is null then\n    v_name := nullif(btrim(coalesce(p_client_name, ''), E' \\t\\r\\n'), '');\n    if v_name is null then\n      raise exception 'La cotización no tiene un cliente (lead) vinculado: vinculalo antes de crear unidades, porque cada unidad lleva el nombre de su cliente.'\n        using errcode = '23514';\n    end if;\n    if char_length(v_name) > 200 then\n      raise exception 'El nombre del cliente es demasiado largo (máximo 200 caracteres).'\n        using errcode = '23514';\n    end if;\n    -- No hay lead de dónde sacar el celular ni a quién preguntarle si lo puede ver.\n    v_phone := null;\n  else\n    select l.full_name, l.primary_phone into v_lead\n      from public.leads l\n     where l.id = v_quote.lead_id;\n    if not found then\n      raise exception 'El cliente (lead) de la cotización ya no existe: vinculá otro antes de crear unidades.'\n        using errcode = '23514';\n    end if;\n    v_name := v_lead.full_name;\n\n    -- El celular sólo viaja si quien crea lo puede ver: get_lead_phone lo devuelve entero a quien\n    -- tiene acceso activo al lead y enmascarado a los demás (también dueño y admin). Una RPC\n    -- DEFINER que lo copiara sin mirar eso se lo mostraría a todo el que ve unidades.\n    v_phone := public.get_lead_phone(v_quote.lead_id);\n    if v_phone is distinct from v_lead.primary_phone then\n      v_phone := null;\n    end if;\n  end if;\n\n  -- Cuántas cubre la venta, cuántas tiene y cuántas se pueden crear.\n  v_n := coalesce(\n    (select cq.units_count from public.china_quote_units cq where cq.quote_id = p_quote_id),\n    1);\n  select count(*) into v_have from public.china_units u where u.quote_id = p_quote_id;\n  v_left := v_n - v_have;\n\n  if v_left <= 0 then\n    raise exception 'Esta venta ya tiene %',\n      case when v_n = 1 then 'su unidad' else 'sus ' || v_n || ' unidades' end\n      using errcode = '23514';\n  end if;\n  if p_count > v_left then\n    raise exception 'Esta venta cubre % % y ya tiene %: se puede crear % más',\n      v_n, case when v_n = 1 then 'unidad' else 'unidades' end, v_have, v_left\n      using errcode = '23514';\n  end if;\n\n  -- La fase: inicial y activa; si hay más de una inicial, p_state_id es obligatorio.\n  if p_state_id is null then\n    select count(*) into v_initials\n      from public.china_unit_states s\n     where s.is_initial and s.is_active;\n    if v_initials = 0 then\n      raise exception 'El flujo China no tiene una fase inicial activa: configurala en Configuración → Flujos antes de crear unidades.'\n        using errcode = '23514';\n    elsif v_initials > 1 then\n      raise exception 'Hay más de una fase inicial activa: elegí en cuál entran las unidades.'\n        using errcode = '23502';\n    end if;\n    select * into v_state\n      from public.china_unit_states s\n     where s.is_initial and s.is_active;\n  else\n    select * into v_state from public.china_unit_states s where s.id = p_state_id;\n    if not found then\n      raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n    end if;\n    if not (v_state.is_initial and v_state.is_active) then\n      raise exception 'La fase «%» no es una fase inicial activa: las unidades nuevas sólo entran por una.', v_state.name\n        using errcode = '23514';\n    end if;\n  end if;\n\n  v_label := nullif(btrim(concat_ws(' ', nullif(btrim(v_catalog.brand), ''), nullif(btrim(v_catalog.model), ''))), '');\n  if v_label is null then\n    v_label := btrim(v_catalog.description);\n  end if;\n  if v_catalog.year is not null then\n    v_label := v_label || ' ' || v_catalog.year;\n  end if;\n\n  for v_i in 1 .. p_count loop\n    insert into public.china_units\n      (quote_id, catalog_vehicle_id, model_label, lead_id, client_name, client_phone,\n       current_state_id, created_by, updated_by)\n    values\n      (p_quote_id, v_quote.catalog_vehicle_id, v_label, v_quote.lead_id, v_name,\n       v_phone, v_state.id, auth.uid(), auth.uid())\n    returning id into v_id;\n\n    insert into public.china_unit_state_history\n      (unit_id, from_state_id, to_state_id, changed_by, note)\n    values\n      (v_id, null, v_state.id, auth.uid(), null);\n\n    insert into public.audit_logs\n      (action, actor_id, target_table, target_id, new_data)\n    values\n      ('china_unit_created', auth.uid(), 'china_units', v_id,\n       jsonb_build_object(\n         'name', v_label,\n         'quote_id', p_quote_id,\n         'state_id', v_state.id,\n         'state_name', v_state.name,\n         'ordinal', v_have + v_i,\n         'units_count', v_n));\n\n    v_ids := v_ids || v_id;\n  end loop;\n\n  return v_ids;\nend;\n",
+      "args": "p_quote_id uuid, p_count integer, p_state_id uuid, p_client_name text",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -8962,6 +8975,127 @@
       "quoteReaderSeesCountNotUnits": {
         "unitsRows": 0,
         "quoteUnitsRows": 1
+      }
+    }
+  },
+  "chinaScreensProbe": {
+    "cases": {
+      "countsAnon": {
+        "message": "permission denied for function china_flow_counts",
+        "sqlstate": "42501"
+      },
+      "countsNoKey": {
+        "message": "No tenés permiso para ver el flujo China.",
+        "sqlstate": "42501"
+      },
+      "noLeadNoName": {
+        "message": "La cotización no tiene un cliente (lead) vinculado: vinculalo antes de crear unidades, porque cada unidad lleva el nombre de su cliente.",
+        "sqlstate": "23514"
+      },
+      "noLeadName200": {
+        "message": null,
+        "sqlstate": null
+      },
+      "noLeadLongName": {
+        "message": "El nombre del cliente es demasiado largo (máximo 200 caracteres).",
+        "sqlstate": "23514"
+      },
+      "namedSecondCall": {
+        "message": "Esta venta ya tiene su unidad",
+        "sqlstate": "23514"
+      },
+      "noLeadBlankName": {
+        "message": "La cotización no tiene un cliente (lead) vinculado: vinculalo antes de crear unidades, porque cada unidad lleva el nombre de su cliente.",
+        "sqlstate": "23514"
+      },
+      "noLeadEmptyName": {
+        "message": "La cotización no tiene un cliente (lead) vinculado: vinculalo antes de crear unidades, porque cada unidad lleva el nombre de su cliente.",
+        "sqlstate": "23514"
+      },
+      "contactNamesAnon": {
+        "message": "permission denied for function china_contact_names",
+        "sqlstate": "42501"
+      },
+      "contactNamesNoKey": {
+        "message": "No tenés permiso para ver las unidades China.",
+        "sqlstate": "42501"
+      },
+      "countsWriteKeyOnly": {
+        "message": "No tenés permiso para ver el flujo China.",
+        "sqlstate": "42501"
+      },
+      "noLeadNameNoKeyNone": {
+        "message": "No tenés permiso para crear unidades China.",
+        "sqlstate": "42501"
+      },
+      "deleteStateWithUnits": {
+        "message": "No se puede borrar «Sonda C3 inicial»: 3 unidad(es) están en esta fase ahora mismo.",
+        "sqlstate": "23514"
+      },
+      "noLeadNameNoKeyReadOnly": {
+        "message": "No tenés permiso para crear unidades China.",
+        "sqlstate": "42501"
+      },
+      "contactNamesWriteKeyOnly": {
+        "message": "No tenés permiso para ver las unidades China.",
+        "sqlstate": "42501"
+      }
+    },
+    "facts": {
+      "named": {
+        "state": "Sonda C3 inicial",
+        "units": [["Cliente Tecleado", false, null]],
+        "created": 1,
+        "modelLabel": "Sonda C3 Modelo 2025",
+        "historyRows": 1,
+        "quoteLinked": true,
+        "auditCreated": 1
+      },
+      "counts": {
+        "rows": true,
+        "owner": {
+          "Sonda C3 vacía": [1, 1],
+          "Sonda C3 destino": [1, 2],
+          "Sonda C3 inicial": [3, 5]
+        },
+        "columns": ["state_id", "unit_count", "history_count"],
+        "flowKeyOnly": {
+          "Sonda C3 vacía": [1, 1],
+          "Sonda C3 destino": [1, 2],
+          "Sonda C3 inicial": [3, 5]
+        },
+        "readKeyOnly": {
+          "Sonda C3 vacía": [1, 1],
+          "Sonda C3 destino": [1, 2],
+          "Sonda C3 inicial": [3, 5]
+        },
+        "flowKeyOnlyReadsUnits": 0
+      },
+      "twoUnits": {
+        "units": [
+          ["Cliente de dos", false, null],
+          ["Cliente de dos", false, null]
+        ],
+        "created": 2
+      },
+      "signatures": [
+        "p_quote_id uuid, p_count integer, p_state_id uuid, p_client_name text"
+      ],
+      "contactNames": {
+        "noIds": 0,
+        "columns": ["p_ids", "id", "name"],
+        "readerNames": ["Sonda C3 Naviera usada"],
+        "afterPrivate": ["Sonda C3 Naviera usada"],
+        "readerSeesCompaniesDirectly": 0
+      },
+      "afterRejections": 0,
+      "withLeadIgnoresName": {
+        "units": [["Sonda C3 Cliente del lead", true, null]],
+        "created": 1
+      },
+      "withLeadWriterSeesPhone": {
+        "units": [["Sonda C3 Cliente del lead", true, "+59170000333"]],
+        "created": 1
       }
     }
   },

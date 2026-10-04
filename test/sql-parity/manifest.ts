@@ -353,6 +353,12 @@ export const MANIFEST_FUNCTIONS = [
   'set_china_unit_state_allowed_roles',
   'add_china_unit_state_wait',
 
+  // china/lib/china-screens.sql-parity.test.ts: C3 de docs/flujos-por-origen.md (§2.2, §2.4).
+  // Los conteos por fase de la pestaña China (gemela de part_flow_counts). El cliente de una
+  // venta sin lead es el cuarto argumento de create_china_units_from_quote, que ya estaba arriba.
+  'china_flow_counts',
+  'china_contact_names',
+
   // logistica/lib/flow-waits-evaluation.sql-parity.test.ts: E2 de
   // docs/flujos-por-origen.md (§3.2–§3.6). Las esperas se evalúan: la regla común de
   // «llegó» (una por tipo de entidad), la cuenta de repuestos de un vehículo (con y sin

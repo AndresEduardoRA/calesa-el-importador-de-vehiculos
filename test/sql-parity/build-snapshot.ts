@@ -68,6 +68,10 @@ import {
 } from './china-flow-config-probe'
 import { chinaUnitsProbeSql, parseChinaUnitsProbe } from './china-units-probe'
 import {
+  chinaScreensProbeSql,
+  parseChinaScreensProbe,
+} from './china-screens-probe'
+import {
   parsePartProjectsProbe,
   partProjectsProbeSql,
 } from './part-projects-probe'
@@ -603,6 +607,8 @@ export function buildSnapshot(): SchemaSnapshot {
     ),
     // C2 (docs/flujos-por-origen.md §2, §3.4, §6.3): las unidades China, por comportamiento.
     chinaUnitsProbe: parseChinaUnitsProbe(psql(chinaUnitsProbeSql())),
+    // C3 (docs/flujos-por-origen.md §2.2, §2.4): el cliente de una venta sin lead y los conteos por fase.
+    chinaScreensProbe: parseChinaScreensProbe(psql(chinaScreensProbeSql())),
     // B3a (docs/repuestos-y-flujos.md §3.4, §6.7, §7): proyectos, ítems,
     // historial y notas — qué lee y qué escribe cada actor, y qué pasa con el
     // vehículo en la papelera.

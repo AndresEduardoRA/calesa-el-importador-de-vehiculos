@@ -111,7 +111,7 @@ configuracion/
 │   ├── flujos.ts                   # getFlujosData: estados + transiciones + requisitos + tipos de documento + conteos + duraciones + el otro extremo de las esperas
 │   ├── flujos-conexiones.ts        # E3: getFlowConnectionsData — las fases del otro flujo y las esperas suyas que nombran las de éste (USA mira Repuestos y al revés)
 │   ├── flujos-repuestos.ts         # getPartFlowData (B2b): lo mismo para repuestos, con la forma de FlujosData; los roles ofrecidos son todos y trae quién tiene parts.item.advance
-│   ├── flujos-china.ts             # getChinaFlowData (C1): lo mismo para China, con la forma de FlujosData; sin conteos de unidades por fase (se piden con C3) ni documentos (C5)
+│   ├── flujos-china.ts             # getChinaFlowData (C1, C3): lo mismo para China, con la forma de FlujosData; con los conteos de unidades por fase (`china_flow_counts`, C3); sin documentos (C5)
 │   ├── flujos-phase-roles.ts       # getPhaseFlowRoleGrants(parts | china): los roles concedibles en una fase de los flujos «por fase» y quién tiene la clave de mover (`parts.item.advance`, `china.unit.advance`: de ahí sale `advanceHolders`)
 │   ├── flujos-roles.ts             # getFlowRoleGrants: las dos tablas puente + los roles no-sistema con su dominancia y el motivo cuando no se dominan (A7b)
 │   ├── flow-settings.ts            # getFlowSettings(flujo): las reglas vigentes + updated_at (F1)
@@ -354,8 +354,8 @@ navieras de la categoría marcada; las listas propias de un flujo que comparte q
 guardadas, apagadas y sin leer. **Quien lee lo que se ofrece** es otra RPC,
 `flow_transport_options(flujo)` (`DEFINER`: las empresas son de admin y dueño por RLS),
 con la clave de **editar el transporte** de ese flujo (`logistics.transport.write`,
-`parts.project.write`): la usan la tarjeta «Transporte» de USA y el drawer del repuesto
-(`getFlowTransportOptions`). **`flow_transport_carrier_candidates(flujo)`** es la
+`parts.project.write`, `china.unit.write`): la usan la tarjeta «Transporte» de USA, el drawer del
+repuesto y la tarjeta «Transporte» de la ficha de la unidad China (`getFlowTransportOptions`). **`flow_transport_carrier_candidates(flujo)`** es la
 tercera, y **el documento no la lista**: el modal elige entre las navieras de la
 categoría marcada, `flow_transport_options` devuelve lo que se ofrece hoy (no entre
 qué se elige) y quien configura Repuestos puede ser un rol aditivo que no es admin y
@@ -575,11 +575,20 @@ en vez de esconder:
   `advanceHolders` también para China (antes la clave no existía y el aviso «nadie puede mover hasta
   acá» no se inventaba), así que restringir una fase a un rol que ninguna persona con la clave tiene
   avisa igual que en Repuestos.
-- **Unidades en la fase**: la pestaña no cuenta unidades por fase (se pide con C3). Borrar una fase con
-  unidades, o que alguna tuvo en su historial, la rechaza la base con un mensaje legible
-  (`delete_china_unit_state`, C2); el diálogo todavía no lo anticipa como lo hace en Repuestos.
-- **Transporte** (bloque «Transporte» de la pestaña, C3), **demora** (D1) y **fase de llegada** (C6): ninguno
-  de los tres aparece.
+- **Unidades en la fase** (C3): la pestaña **cuenta las unidades por fase** —`vehicleCounts` (paradas) e
+  `historyCounts` (con la fase en su historial), los nombres del contrato compartido— con
+  `china_flow_counts()`, una RPC de **agregados** (gate `flows.china.write` o `china.unit.read`, sin ids de
+  unidad ni cliente): no es un `count` por la RLS de `china_units`, porque quien abre la pestaña con sólo
+  `flows.china.write` no lee unidades y le daría ceros falsos. Una sola llamada (`readWithRetry`: un error
+  lanza, no se disfraza de «cero»). El encabezado dice «Cada cambio de acá afecta a las N unidades que están en
+  el camino», y el diálogo de borrar una fase con unidades lo anticipa («4 unidades están acá ahora», «1 unidad
+  la tiene en su historial») y ofrece jubilarla en su lugar, con los mismos números con los que
+  `delete_china_unit_state` la rechaza.
+- **Transporte** (C3): el bloque «Transporte» de «Ajustes del flujo» está en la pestaña China, con la oferta
+  propia del flujo (China no comparte con otro: `SHARE_CANDIDATES.china` sigue vacío, el documento no lo pide);
+  la RPC de configurarla (`set_flow_transport_offer`) pide `flows.china.write`. La oferta alimenta los
+  selectores de la tarjeta «Transporte» de la unidad (`features/china`).
+- **Demora** (D1) y **fase de llegada** (C6): no aparecen.
 
 El género importa: lo que recorre China es **una unidad** (femenino) y los textos genéricos de la pantalla
 ya decían «un/el/ningún {sustantivo}». `nounForms(kind)` (`lib/flow-model.ts`) da los determinantes y
@@ -1156,9 +1165,9 @@ que da el mensaje específico de HEIC.
   `_part_state_requirement_fields()` + su rama de `_part_item_field_is_set()`, en
   la misma migración (el test de paridad compara las dos listas y exige una rama
   por clave); «Qué pide para entrar» la ofrece sin tocar la UI.
-- **Un flujo más que ofrezca transporte** (China, en C): su clave de editar el
-  transporte en `flow_transport_options` y la de configurar en las otras dos RPC (los
-  literales ya están, hoy sin clave que los cumpla), y su entrada en
+- **Un flujo más que ofrezca transporte**: su clave de editar el transporte en
+  `flow_transport_options` y la de configurar en las otras dos RPC (China ya las tiene
+  desde C2: `china.unit.write` y `flows.china.write`), y su entrada en
   `SHARE_CANDIDATES` (`lib/flow-transport.ts`) para que la pantalla lo ofrezca;
   `flow-transport.sql-parity.test.ts` compara las claves de la RPC con las de
   `FLOW_WRITE_KEY`.

@@ -32,6 +32,8 @@ export function ResumenTab({
   live,
   vehicleId,
   canOpenLogistics,
+  perUnitLabel = null,
+  chinaUnits = null,
 }: {
   appraisal: QuoteAppraisalData
   status: string
@@ -47,12 +49,22 @@ export function ResumenTab({
   /** Solo admin/dueño pueden abrir `/logistica/vehiculo/[id]`; para el resto la
    *  fase se muestra igual, sin enlace. */
   canOpenLogistics: boolean
+  /**
+   * «por unidad × 3»: una venta China de varias unidades. **El monto es por unidad** (decisión #9 de
+   * docs/flujos-por-origen.md §14): la cotización calcula el precio de UN modelo y la cantidad no
+   * multiplica nada, así que se rotula en vez de mostrar un total que nadie calculó. `null` = nada
+   * que rotular (una sola unidad, u otro origen).
+   */
+  perUnitLabel?: string | null
+  /** El bloque «Unidades China» (ranura: este tab no sabe de China). */
+  chinaUnits?: React.ReactNode
 }) {
   // El drawer vive en la URL (`?quote=`, `?qtab=`), así que volver acá lo
   // reabre tal cual — con los filtros y la página del listado intactos.
   const returnTo = useCurrentReturnTo()
   const phases = useVehiclePhases([vehicleId])
   const phase = vehicleId ? phases.get(vehicleId) : undefined
+  const suffix = perUnitLabel ? ` · ${perUnitLabel}` : ''
 
   return (
     <div className="space-y-4">
@@ -132,14 +144,14 @@ export function ResumenTab({
       <div className="grid gap-3 sm:grid-cols-2">
         {showBlue && (
           <Stat
-            label={`Total (${exchangeLabels.blue.toLowerCase()})`}
+            label={`Total (${exchangeLabels.blue.toLowerCase()})${suffix}`}
             value={fmtUsd(appraisal.totalUsdBlue, live)}
             accent
           />
         )}
         {showOfficial && (
           <Stat
-            label={`Total (${exchangeLabels.official.toLowerCase()})`}
+            label={`Total (${exchangeLabels.official.toLowerCase()})${suffix}`}
             value={fmtUsd(
               appraisal.totalUsdOfficial ?? appraisal.totalUsdBlue,
               live,
@@ -150,12 +162,14 @@ export function ResumenTab({
         {appraisal.showBob && (
           <div className="col-span-2">
             <Stat
-              label="Total en bolivianos"
+              label={`Total en bolivianos${suffix}`}
               value={fmtBob(appraisal.totalBob, live)}
             />
           </div>
         )}
       </div>
+
+      {chinaUnits}
 
       {/* ── Secundario: tipos de cambio y garantía ──
           En modo unificado no hay distinción oficial/paralelo: un solo

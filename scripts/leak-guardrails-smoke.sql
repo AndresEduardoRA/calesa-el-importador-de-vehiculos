@@ -5849,3 +5849,210 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F29 · C3: los conteos por fase, las navieras y el cliente de una venta sin lead no abren lo que sus claves no abren ═══
+-- 20261004100000 (docs/flujos-por-origen.md §2.2, §2.4, §12): `china_flow_counts()` (agregados por fase),
+-- `china_contact_names(uuid[])` (id y nombre de la naviera de una unidad) y el cuarto argumento de
+-- `create_china_units_from_quote` (el nombre del cliente de una venta sin lead). Tres riesgos:
+--   1. una función nueva que anon pueda ejecutar, o una sobrecarga que dejara la firma vieja viva;
+--   2. un lector DEFINER que diera de más: los conteos son para quien configura el flujo o lee unidades (no para
+--      quien sólo escribe o sólo mueve) y los nombres de empresas, sólo para quien lee unidades y sólo de las que
+--      alguna unidad usa;
+--   3. que el nombre tecleado abra una puerta: sin china.unit.write no se crea ni con nombre, y una unidad sin
+--      lead nace sin celular.
+do $$
+declare
+  v_owner   constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_diego   constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_bad     text;
+  v_n       integer;
+  v_cat     uuid;
+  v_cv      uuid;
+  v_lead    uuid;
+  v_quote   uuid;
+  v_quote2  uuid;
+  v_s1      uuid;
+  v_co_used uuid;
+  v_co_free uuid;
+  v_ids     uuid[];
+  v_role    uuid;
+  v_r_read  uuid;
+  v_r_write uuid;
+  v_r_flow  uuid;
+  v_r_adv   uuid;
+  v_t       text;
+  v_state   text;
+  v_one     jsonb;
+  v_res     jsonb := '{}'::jsonb;
+  v_name    text;
+  v_phone   text;
+  v_leadid  uuid;
+begin
+  reset role;
+
+  -- 1. EXECUTE: anon no, authenticated sí; y una sola firma de create_china_units_from_quote.
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('china_flow_counts', 'china_contact_names', 'create_china_units_from_quote')
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F29|anon no tiene EXECUTE sobre los conteos por fase, los nombres de naviera ni el alta de unidades';
+  else
+    raise notice 'LEAK|FAIL|F29|anon tiene EXECUTE sobre: %', v_bad;
+  end if;
+
+  select count(*) into v_n
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('china_flow_counts', 'china_contact_names', 'create_china_units_from_quote')
+     and has_function_privilege('authenticated', p.oid, 'EXECUTE');
+  if v_n = 3 then
+    raise notice 'LEAK|PASS|F29|authenticated ejecuta las tres (su clave se mide adentro)';
+  else
+    raise notice 'LEAK|FAIL|F29|authenticated ejecuta % de las 3 funciones', v_n;
+  end if;
+
+  select count(*) into v_n
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace and p.proname = 'create_china_units_from_quote';
+  if v_n = 1 then
+    raise notice 'LEAK|PASS|F29|create_china_units_from_quote tiene UNA sola firma (el DROP de la de tres argumentos no dejó dos candidatas)';
+  else
+    raise notice 'LEAK|FAIL|F29|create_china_units_from_quote tiene % firmas', v_n;
+  end if;
+
+  -- Fixture como postgres: un cliente que NO es del dueño, una cotización con lead y una SIN lead, una fase
+  -- inicial, dos empresas (una la usa una unidad, otra no) y cuatro roles aditivos con exactamente las claves.
+  insert into public.catalog_categories (name, created_by, is_active)
+  values ('LEAK-PROBE F29 categoría', v_owner, true) returning id into v_cat;
+  insert into public.catalog_vehicles (category_id, description, brand, model, year, created_by)
+  values (v_cat, 'LEAK-PROBE F29 modelo', 'Leak', 'F29', 2025, v_owner) returning id into v_cv;
+  insert into public.leads (full_name, primary_phone, created_by)
+  values ('LEAK-PROBE F29 cliente', '+59170008888', v_diego) returning id into v_lead;
+  insert into public.quotes (created_by, import_source, kind, status, catalog_vehicle_id, lead_id, title)
+  values (v_diego, 'china', 'final', 'active', v_cv, v_lead, 'LEAK-PROBE F29 con lead') returning id into v_quote;
+  insert into public.quotes (created_by, import_source, kind, status, catalog_vehicle_id, title)
+  values (v_diego, 'china', 'final', 'active', v_cv, 'LEAK-PROBE F29 sin lead') returning id into v_quote2;
+  update public.china_unit_states set is_initial = false;
+  insert into public.china_unit_states (name, sort_order, is_initial) values ('LEAK-PROBE F29 inicial', 9990, true) returning id into v_s1;
+  insert into public.contact_companies (name, relation, city, address, phone, email, notes, visibility, owner_id)
+  values ('LEAK-PROBE F29 naviera usada', 'company', 'x', 'x', '555-0001', 'a@leak.invalid', 'secreto', 'shared', v_owner) returning id into v_co_used;
+  insert into public.contact_companies (name, relation, city, address, phone, email, notes, visibility, owner_id)
+  values ('LEAK-PROBE F29 empresa libre', 'company', 'x', 'x', '555-0002', 'b@leak.invalid', 'secreto', 'shared', v_owner) returning id into v_co_free;
+
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f29_read', 'LEAK-PROBE F29 sólo leer', false, 997) returning id into v_r_read;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_read, 'china.unit.read');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f29_write', 'LEAK-PROBE F29 sólo escribir', false, 998) returning id into v_r_write;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_write, 'china.unit.write');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f29_flow', 'LEAK-PROBE F29 sólo configurar', false, 999) returning id into v_r_flow;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_flow, 'flows.china.write');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f29_adv', 'LEAK-PROBE F29 sólo mover', false, 1000) returning id into v_r_adv;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_adv, 'china.unit.advance');
+
+  -- El dueño crea una unidad de la venta con lead y se le carga naviera: es lo que los demás NO tienen que poder leer.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  v_ids := public.create_china_units_from_quote(v_quote, 1, v_s1);
+  reset role;
+  insert into public.china_unit_transport (unit_id, carrier_company_id) values (v_ids[1], v_co_used);
+
+  -- 2 y 3. Un rol aditivo a la vez sobre Diego (creó el lead y las dos cotizaciones: ve el teléfono).
+  foreach v_t in array array['read', 'flow', 'advance', 'write'] loop
+    v_role := case v_t when 'read' then v_r_read when 'flow' then v_r_flow
+                       when 'advance' then v_r_adv else v_r_write end;
+    insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_role, false);
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+    execute 'set local role authenticated';
+    v_one := '{}'::jsonb;
+
+    v_state := 'ok';
+    begin
+      select count(*) into v_n from public.china_flow_counts();
+      v_one := v_one || jsonb_build_object('countsRows', v_n);
+    exception when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('counts', v_state);
+
+    v_state := 'ok';
+    begin
+      select count(*) into v_n from public.china_contact_names(array[v_co_used, v_co_free]);
+      v_one := v_one || jsonb_build_object('namesRows', v_n);
+    exception when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('names', v_state);
+
+    -- Crear SIN lead y CON nombre: sólo con china.unit.write.
+    v_state := 'ok';
+    begin
+      perform public.create_china_units_from_quote(v_quote2, 1, v_s1, 'Cliente tecleado F29');
+    exception when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('createNamed', v_state);
+
+    reset role;
+    delete from public.user_roles where user_id = v_diego and role_id = v_role;
+    v_res := v_res || jsonb_build_object(v_t, v_one);
+  end loop;
+
+  -- 2a. Los conteos: los ve quien configura el flujo o lee unidades, con la fila de la fase; no quien sólo
+  --     escribe ni quien sólo mueve.
+  if (v_res -> 'read' ->> 'counts') = 'ok' and (v_res -> 'flow' ->> 'counts') = 'ok'
+     and (v_res -> 'advance' ->> 'counts') = '42501' and (v_res -> 'write' ->> 'counts') = '42501'
+     and (v_res -> 'read' ->> 'countsRows')::integer >= 1 and (v_res -> 'flow' ->> 'countsRows')::integer >= 1 then
+    raise notice 'LEAK|PASS|F29|china_flow_counts: lo ve quien lee unidades o configura el flujo; quien sólo mueve o sólo escribe recibe 42501';
+  else
+    raise notice 'LEAK|FAIL|F29|china_flow_counts por clave: %', v_res;
+  end if;
+
+  -- 2b. Los nombres: sólo con china.unit.read, y sólo de la empresa que una unidad usa (no del directorio).
+  if (v_res -> 'read' ->> 'names') = 'ok' and (v_res -> 'read' ->> 'namesRows')::integer = 1
+     and (v_res -> 'flow' ->> 'names') = '42501' and (v_res -> 'advance' ->> 'names') = '42501'
+     and (v_res -> 'write' ->> 'names') = '42501' then
+    raise notice 'LEAK|PASS|F29|china_contact_names: sólo con china.unit.read, y devuelve UNA empresa de dos (la que una unidad usa, no el directorio)';
+  else
+    raise notice 'LEAK|FAIL|F29|china_contact_names por clave: %', v_res;
+  end if;
+
+  -- 3a. Crear con nombre: sólo con china.unit.write.
+  if (v_res -> 'write' ->> 'createNamed') = 'ok'
+     and (v_res -> 'read' ->> 'createNamed') = '42501' and (v_res -> 'flow' ->> 'createNamed') = '42501'
+     and (v_res -> 'advance' ->> 'createNamed') = '42501' then
+    raise notice 'LEAK|PASS|F29|sólo china.unit.write crea unidades, también con el nombre de una venta sin lead: quien lee, configura o mueve recibe 42501';
+  else
+    raise notice 'LEAK|FAIL|F29|crear con nombre por clave: %', v_res;
+  end if;
+
+  -- 3b. La unidad sin lead nace con el nombre tecleado, sin lead y sin celular.
+  select client_name, client_phone, lead_id into v_name, v_phone, v_leadid
+    from public.china_units where quote_id = v_quote2;
+  if v_name = 'Cliente tecleado F29' and v_phone is null and v_leadid is null then
+    raise notice 'LEAK|PASS|F29|la unidad de una venta sin lead nace con el nombre tecleado, sin lead y sin celular';
+  else
+    raise notice 'LEAK|FAIL|F29|unidad sin lead: nombre=«%» celular=«%» lead=«%»', v_name, v_phone, v_leadid;
+  end if;
+
+  -- 3c. Sin nombre y sin lead, el mismo rechazo de C2 (23514): el cuarto argumento no es una puerta nueva.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  insert into public.quotes (created_by, import_source, kind, status, catalog_vehicle_id, title)
+  values (v_owner, 'china', 'final', 'active', v_cv, 'LEAK-PROBE F29 sin lead ni nombre') returning id into v_quote2;
+  v_state := 'ok';
+  begin
+    perform public.create_china_units_from_quote(v_quote2, 1, v_s1);
+  exception when others then v_state := sqlstate;
+  end;
+  reset role;
+  if v_state = '23514' then
+    raise notice 'LEAK|PASS|F29|una venta sin lead y sin nombre se rechaza (23514), como en C2';
+  else
+    raise notice 'LEAK|FAIL|F29|sin lead ni nombre devolvió %', v_state;
+  end if;
+end;
+$$;
+
+reset role;

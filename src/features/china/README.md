@@ -8,12 +8,11 @@ final** —de la fábrica al cliente—, agrupable por contenedor. Es la entidad
 (`catalog_vehicles` es un catálogo de **modelos**, no de unidades, y `convert_quote_to_sale` no crea
 nada para un modelo). Una cotización puede cubrir **varias** unidades.
 
-**Estado: C2, los datos. Todavía no hay pantallas ni ruta.** La sección `(china)`, la hoja `/china`,
-la ficha de la unidad y el panel «Crear unidades» en la cotización llegan con C3; los contenedores, con
-C4; los documentos, con C5; la conexión con Repuestos, con C6; la demora, con D1. Hoy esta feature es
-la base de datos más su red de tests (`lib/*.sql-parity.test.ts`); no hay `actions/`, `queries/` ni
-`components/` porque nada los llamaría. Hasta C3, **la cantidad de una venta se anota llamando a la RPC
-a mano** (`set_china_quote_units`).
+**Estado: C3, las pantallas.** La sección `(china)` con la hoja `/china` y la ficha
+`/china/unidades/[id]`, el bloque «Unidades China» en el detalle de la cotización (con el panel «Esta
+venta cubre [N] unidades» y «Crear unidades China») y el ítem de nav ya están. Los contenedores llegan
+con C4; los documentos, con C5; la conexión con Repuestos, con C6; la demora, con D1. **El wizard de
+cotización no cambia.**
 
 Las fases, sus transiciones, lo que pide cada una y la clave de configurarlas son de C1 y se arman en
 `/configuracion/flujos?flujo=china` (README de `configuracion`).
@@ -36,12 +35,14 @@ bajar N por debajo de las creadas, no declararlo de más (queda la bitácora, `c
 `create_china_units_from_quote(p_quote_id, p_count, p_state_id)` crea `p_count` unidades **en una
 transacción** (todo o nada) y devuelve sus ids. La cotización tiene que ser China, `final`, `active`, fuera
 de la papelera, sin `office_vehicle_id` (una «China con unidad física» ya es una unidad de Oficina), con
-modelo del catálogo (fuera de la papelera) y **con lead** (`client_name` es obligatorio y sale del lead:
-una venta sin lead no crea unidades y lo dice; §2.4 no cubre el caso). Pedir más de lo que falta
+modelo del catálogo (fuera de la papelera). **El cliente** es un dato propio de la unidad (`client_name`
+obligatorio): con lead sale de él; **sin lead** la RPC (`p_client_name`, el cuarto argumento, C3) toma el
+**nombre que tecleó quien crea las unidades** —sin lead y sin nombre, rechaza con `23514` como en C2—. Con
+lead `p_client_name` se ignora, y la unidad nace con ese lead vinculado. Pedir más de lo que falta
 rechaza con los números: «Esta venta cubre 3 unidades y ya tiene 2: se puede crear 1 más»; una venta
 completa responde «Esta venta ya tiene sus 3 unidades», así que un doble clic no duplica nada. El celular
-del cliente se copia **sólo si quien crea puede verlo** (`get_lead_phone`); si no, la unidad queda sin
-celular. Las unidades de una misma venta nacen iguales y se distinguen por lo que se les carga después.
+del cliente se copia **sólo si quien crea puede verlo** (`get_lead_phone`); si no —y siempre en una venta
+sin lead— la unidad queda sin celular. Las unidades de una misma venta nacen iguales y se distinguen por lo que se les carga después.
 
 **La cota vive en la base, no en la RPC:** `enforce_china_unit_quote_cap` (BEFORE INSERT de `china_units`)
 toma la cotización con `FOR UPDATE`, cuenta y rechaza (`23514`); `enforce_quote_units_floor` (BEFORE UPDATE
@@ -94,37 +95,94 @@ mandar el modelo (con su cotización) a la papelera no las esconde, y purgar la 
 que leen `quotes` están clasificadas en `trash-readers.ts`: tres la filtran y `enforce_quote_units_floor`
 la **tiene que ver** (distingue «alguien baja N» de «la cotización ya no existe»).
 
+## Las pantallas (C3)
+
+Todas pasan por el layout `(china)` (`src/app/(china)/layout.tsx`): `requireProfile()` y
+`getEffectivePermissions().has('china.unit.read')` o `notFound()`; chrome reducido como `(repuestos)`
+(sidebar con `lib/china-nav.ts`, cajón de móvil). El ítem «China» de la nav principal va por **clave**
+(`permission: 'china.unit.read'`), así que un asesor sin la clave —o un dueño simulando asesor— no lo ve.
+
+| Ruta                   | Qué es                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/china`               | La hoja: modelo (con «Unidad 2 de 3»), cliente, VIN, fase, contenedor, naviera, salida y llegada estimada. Filtros en la URL (nuqs + `FilterShell`: fase, cliente, modelo, VIN, contenedor y el buscador). **Mover por lote** con `china.unit.advance`: unidad por unidad, y el resultado dice por qué no se movió cada una (el motivo es el de la base). |
+| `/china/unidades/[id]` | La ficha: cabecera (modelo con enlace a `/vehiculos/china/[id]`, cliente, VIN, cotización), **fase y «Avanzar»** con lo que pide la próxima, el **transporte desplegado** (editable con `china.unit.write`), los datos propios y el historial. `?returnTo=` (lo pone la hoja con sus filtros) lo respeta «Volver». Borrar sólo mientras no se movió.      |
+
+**«Avanzar» anticipa lo que pide la próxima fase** (`lib/unit-requirements.ts`, espejo de
+`_china_unit_field_is_set`): al elegir una fase lista sus requisitos con lo cargado (✓) y lo que falta (✗), y no deja
+mover mientras falte algo que bloquea. Se levanta cargando el dato en las tarjetas de abajo (VIN en «Datos»,
+contenedor/naviera/puertos/fechas en «Transporte»): al guardar, la página se vuelve a leer. **La autoridad es la base**:
+`change_china_unit_state` evalúa lo mismo, y si rechaza su motivo se muestra tal cual.
+
+### El bloque «Unidades China» de la cotización
+
+Vive en el detalle (el drawer de `/cotizaciones`, tab Resumen), sólo en una cotización **China final**, y lo monta
+`cotizaciones` por una ranura (`QuoteChinaUnits`; la página le baja `chinaAccess` desde el servidor porque el
+navegador no conoce la perspectiva simulada). Lo que ve cada uno:
+
+- **`china.unit.read`**: «Unidades China: 2 de 3» y un enlace por unidad («Unidad 1 de 3»), que vuelve a la
+  cotización por `returnTo`.
+- **Sin esa clave** (el asesor): sólo «Esta venta cubre 3 unidades» —la cantidad es de la cotización y la lee su
+  asesor—; contar las creadas es de quien lee unidades. En los dos casos el total dice **«por unidad × 3»**: el monto es por
+  unidad (decisión #9), ningún total se multiplica.
+- **`china.unit.write`** (y la venta activa, sin unidad de Oficina): el panel «Esta venta cubre [N] unidades»
+  (`set_china_quote_units`) y, si faltan, **«Crear unidades China»** con la cantidad puesta en lo que falta y editable
+  hacia abajo (2 hoy, 1 cuando llegue el otro embarque). **Sin lead pide el nombre del cliente**; con más de una fase
+  inicial activa pide en cuál entran. Quien sólo escribe (sin leer) no ve cuántas hay creadas: el panel propone todo
+  lo que cubre la venta y la base rechaza, con los números, lo que se pase de largo.
+
+### La pestaña China de `/configuracion/flujos`
+
+Cuenta las unidades por fase (`china_flow_counts()`, una RPC de **agregados** con gate `flows.china.write` o
+`china.unit.read`: quien sólo configura el flujo no lee unidades y la RLS le daría ceros falsos) y el diálogo de borrar
+una fase con unidades lo anticipa («4 unidades están acá ahora», «1 unidad la tiene en su historial»), igual que
+USA y Repuestos. Además trae el bloque **«Transporte»** (la oferta de puertos y navieras de China; el flujo no comparte
+oferta con otro). Detalle en el README de `configuracion`.
+
 ## Estructura de carpetas
 
 ```
 china/
 ├── README.md
-└── lib/
-    ├── china-units.sql-parity.test.ts   # el criterio de «terminado» de C2, contra la sonda y el catálogo
-    └── china-units-bodies.test.ts       # `quotes` no se toca; delete_china_unit_state, sólo inserciones
+├── types.ts                         # ChinaState/Transition/Requirement, ChinaUnitRow, UnitTransport, QuoteChinaAccess…
+├── actions/
+│   ├── unit-actions.ts              # mover (lote y una), editar datos, transporte, borrar
+│   └── quote-units-actions.ts       # setChinaQuoteUnits · createChinaUnits
+├── queries/
+│   ├── china-flow.ts                # fases, transiciones y requisitos (cache por request)
+│   ├── china-units.ts               # la hoja: una página de unidades + hermanas (ordinal) + nombres
+│   ├── china-unit-detail.ts         # la ficha
+│   ├── china-permissions.ts · china-quote-access.ts
+│   └── quote-china-units.client.ts  # el bloque de la cotización (browser)
+├── lib/                             # puro: china-filters · china-nav · unit-ordinal · unit-requirements · batch-move ·
+│                                    #       quote-units · unit-model · (+ los tests de paridad con el SQL)
+├── hooks/use-quote-china-units.ts
+└── components/
+    ├── nav/ · hoja/ · ficha/        # sidebar y cajón · la hoja con su selección · las tarjetas de la ficha
+    └── cotizacion/quote-china-units.tsx
 ```
 
-La sonda de comportamiento es `test/sql-parity/china-units-probe.ts`; la prueba con **dos sesiones**
-(que una sonda de una transacción no puede hacer) es `e2e/china-unidades.spec.ts`.
+La sonda de comportamiento de C2 es `test/sql-parity/china-units-probe.ts`; la de C3, `china-screens-probe.ts` (el
+cliente de una venta sin lead, los conteos por fase y los nombres de naviera). La prueba con **dos sesiones** es
+`e2e/china-unidades.spec.ts`; las pantallas, `e2e/china-pantallas.spec.ts`.
 
 ## Dependencias
 
 - **`configuracion`**: las fases y sus reglas (C1), el espejo `CHINA_FLOW_FIELDS` y la fila China del bloque
-  «Flujos» de `/configuracion/roles` (`describeRoleInFlows`).
-- **`cotizaciones`** (sólo datos, C3 la compone en pantalla): `quotes` de origen China. **No la toca**: ni el
-  wizard, ni `saveChinaQuote`, ni `enforce_final_quote_edit`.
-- **`leads`**: el cliente de la unidad sale de su lead y el celular respeta `get_lead_phone`.
+  «Flujos» de `/configuracion/roles`; las **opciones de transporte** (`getFlowTransportOptions('china')`,
+  `withSavedOption`) de la tarjeta «Transporte». Importa `lib/` y una query puntual, nunca el barrel.
+- **`cotizaciones`**: la ranura del bloque «Unidades China» en `quote-quick-drawer` (composición de UI: el drawer
+  importa `QuoteChinaUnits` de acá). **No la toca**: ni el wizard, ni `saveChinaQuote`, ni `enforce_final_quote_edit`.
+- **`leads`**: el cliente de la unidad sale de su lead (y el celular respeta `get_lead_phone`); sin lead, el nombre
+  que se teclea.
+- **`vehiculos`**: la ficha enlaza al modelo del catálogo (`/vehiculos/china/[id]`). Sólo un enlace.
 - **`repuestos`** (C6): el vínculo `part_projects.china_unit_id`, la fase de llegada y viajar juntos.
 
 ## Puntos de extensión
 
-- **C3** — la sección `(china)`, `/china`, `/china/unidades/[id]`, el bloque «Unidades China» de la cotización
-  (con el panel «Esta venta cubre [N] unidades») y el bloque «Transporte» de la pestaña China. Va con
-  `actions/`, `queries/` y el rótulo «Unidad 2 de 3» (un cálculo por `created_at, id`, no una columna).
-- **C4** — `china_container_groups`, `set_china_container_transport` y «Marcar llegó» (usa
-  `change_china_units_state`).
-- **C5** — `china_document_types`, `china_unit_documents` y el requisito de documento; `delete_china_unit`
-  suma «sin documentos».
-- **C6** — reemplazar `_china_unit_parts_wait_facts`; `delete_china_unit` y `delete_china_unit_state` suman
-  «con proyecto» y «esperada por una fase de Repuestos».
+- **C4** — `china_container_groups`, `set_china_container_transport` y `/china/contenedores` con «Marcar llegó» (usa
+  `change_china_units_state`; el lote de la hoja ya lo usa). Agrega su ítem a `CHINA_NAV`.
+- **C5** — `china_document_types` y su página, `china_unit_documents` y el requisito de documento; `delete_china_unit`
+  suma «sin documentos»; la tarjeta de documentos de la ficha.
+- **C6** — reemplazar `_china_unit_parts_wait_facts`; `delete_china_unit` y `delete_china_unit_state` suman «con proyecto» y
+  «esperada por una fase de Repuestos»; la tarjeta «Repuestos» de la ficha.
 - **D1** — `stale_after_days` y `notify_stalled_china_units()`.

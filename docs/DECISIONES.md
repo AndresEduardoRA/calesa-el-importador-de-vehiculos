@@ -10173,3 +10173,100 @@ El encargo era que las pestañas USA y Repuestos y sus tests no cambiaran. **No 
 C3 y todo lo que sigue: ninguna pantalla, ninguna ruta `(china)`, ni el ítem de nav, ni `actions/` o `queries/` de la feature (nada los llamaría), ni el rótulo «Unidad 2 de 3», ni el panel
 «Esta venta cubre [N] unidades» (hasta C3 la cantidad se anota con la RPC a mano). Tampoco `_china_unit_reached_state` (la regla de «llegó» de §3.3 la consume C6), `china_container_groups` (C4), los
 documentos (C5), el vínculo con los proyectos de repuestos ni la fase de llegada (C6), la demora (D1) ni el aviso de las unidades en `_trash_preview` (§13).
+
+## 2026-10-04 — C3 de flujos-por-origen: las pantallas de China
+
+`docs/flujos-por-origen.md` §1.3, §2.2, §2.4, §2.7, §12 (C3). C2 dejó las unidades en la base y nadie las veía; C3 les pone **la sección `(china)`** (la hoja `/china` y la ficha
+`/china/unidades/[id]`), **el bloque «Unidades China» en el detalle de la cotización** (con «Esta venta cubre [N] unidades» y «Crear unidades China»), **el ítem de la nav principal** y,
+en `/configuracion/flujos`, **los conteos de unidades por fase** y **el bloque «Transporte»** de la pestaña China. **El wizard, `saveChinaQuote`, `quotes` y
+`enforce_final_quote_edit` no cambian.** Una migración, `20261004100000_china_screens.sql`, con tres piezas **aditivas**.
+
+### Lo que decide este paso
+
+- **Una venta sin lead pide el nombre del cliente** (encargo del dueño; C2 le había pasado a C3 «ofrecer vincular un lead», y el dueño lo resolvió al revés: el cliente es un dato propio con
+  vínculo opcional, decisión #4). `create_china_units_from_quote` suma `p_client_name`. **Con lead se comporta exactamente igual que antes**: el nombre se ignora, sale del lead, el celular sale de
+  `get_lead_phone`, el vínculo es el lead; **ni una línea de esa rama cambia** (`china-screens.sql-parity.test.ts` compara el cuerpo con el de C2 línea por línea: las agregadas son once, y la
+  única reemplazada es la que lee el nombre de `v_name` y no de `v_lead`). Sin lead y sin nombre —nulo, vacío o en blanco— el rechazo es **el mismo `23514` con el mismo texto** de C2, así que una
+  llamada de tres argumentos responde igual y **los tests de C2 no cambiaron**. Con nombre: sin espacios sobrantes (también tabulaciones y saltos de línea: `btrim` a secas sólo recorta espacios y un nombre de
+  puro tab pasaría la `CHECK` de la tabla, que usa `btrim` a secas — lo atrapó la sonda), hasta 200 caracteres (`23514`), `lead_id` y `client_phone` en `NULL` (no hay lead de dónde sacar el celular).
+- **Un cuarto argumento es otra firma, y por eso se borra la vieja.** `CREATE OR REPLACE` con un parámetro más crea una **segunda** función, y PostgREST resuelve por nombre y argumentos: dos candidatas con
+  los mismos parámetros nombrados dan «could not choose the best candidate». Se hace `DROP` de la de tres argumentos; la nueva los acepta igual (`p_client_name` tiene `DEFAULT NULL`). `verify:leaks` F29 y la
+  sonda miden que queda **una sola** firma.
+- **La pestaña China cuenta las unidades por fase con `china_flow_counts()`**, gemela de `part_flow_counts` (B4a): una RPC `DEFINER` de **agregados** (`state_id`, `unit_count`, `history_count`; ningún id de unidad,
+  cliente ni cotización) con gate `flows.china.write` **o** `china.unit.read`. No es un `count` por la RLS de `china_units` porque quien abre la pestaña con sólo `flows.china.write` no lee unidades y le daría **ceros
+  falsos** («no hay ninguna unidad acá») sobre fases que sí tienen; la sonda y el e2e miden ese caso con un rol aditivo de una sola clave. Mismos números con los que `delete_china_unit_state` rechaza. El «diálogo de
+  borrar una fase con unidades» **es el panel «No se puede borrar» del inspector**, igual que en USA y Repuestos (el motor ya lo hacía con `vehicleCounts`/`historyCounts`): «4 unidades están acá ahora», «1 unidad la tiene
+  en su historial» y, en lugar de «Borrar fase», «Jubilar en su lugar». La lectura va por `readWithRetry`: un error **lanza**, no cae a «cero» (que se leería como «puedo borrar esta fase»).
+- **Una función más que el encargo no nombraba: `china_contact_names(uuid[])`.** La hoja y la ficha muestran la **naviera** de la unidad, y `contact_companies` es de dueño y admin por RLS: un rol aditivo con sólo
+  `china.unit.read` habría visto un uuid. Es la gemela de `parts_contact_names`: `DEFINER`, gate `china.unit.read`, sólo `id` y `name`, **sólo de empresas que alguna unidad usa y que vienen en `p_ids`** (no vuelca el
+  directorio), y sigue nombrando a una empresa que pasó a privada después de usarse. Se midió con un asesor sin acceso al directorio (0 empresas legibles directo, el nombre por la RPC).
+- **El «2 de 3» es de quien lee unidades** (decisión del dueño, preguntada). §12 dice «quien lee la cotización sin esa clave ve «2 de 3» y el «× 3»», pero contar las creadas es leer `china_units`, y por C2 sin `china.unit.read` la RLS no
+  devuelve ninguna fila (el asesor no tiene ninguna clave de China, decisión #5). Con `china.unit.read` el bloque dice «Unidades China: 2 de 3» y un enlace por unidad; sin ella, «Esta venta cubre 3 unidades» y el
+  total dice **«por unidad × 3»** (la cantidad es de la cotización y la lee su asesor). No se agregó una función de agregados para abrirlo.
+- **El monto es por unidad, y se rotula.** Los totales del Resumen dicen «Total (oficial) · por unidad × 3» cuando la venta cubre más de una; con una sola, la cotización dice lo que siempre dijo. Nada se multiplica ni se divide:
+  se verificó que la fila de la cotización (totales, estado, lead, modelo y hasta `updated_at`) tiene el mismo hash antes y después de fijar N y de crear las unidades. La tarjeta del listado no lleva el rótulo (no carga la cantidad
+  de cada venta).
+- **El bloque de la cotización lo recibe el drawer por una ranura y `chinaAccess` por props.** El navegador no conoce la perspectiva simulada (un dueño mirando como asesor no tiene que ver el panel), así que la página
+  servidora calcula `china.unit.read` / `china.unit.write` con `getEffectivePermissions()` y los baja hasta el drawer. Las superficies que no los pasan (la ficha de un lead, el chat) se ven exactamente como siempre.
+  Los datos del bloque se leen en el navegador (`*.client.ts`, como los comprobantes) y las dos mutaciones son server actions.
+- **Quien sólo tiene `china.unit.write` (sin leer unidades) crea, pero no ve cuántas hay**: el panel propone todo lo que cubre la venta y es la base la que rechaza, con los números, lo que se pase de largo (la cota de C2). No se
+  le abrió ninguna lectura para evitarlo.
+- **«Avanzar» anticipa lo que pide la próxima fase, y la base manda.** `lib/unit-requirements.ts` es el espejo de `_china_unit_field_is_set` (el mismo criterio: no nulo y, si es texto, no en blanco; una clave que no existe da `false`; un
+  test recorre las ocho claves de `CHINA_FLOW_FIELDS` y exige que cada una tenga su rama, así que agregar una clave sin su rama rompe). La ficha lista los requisitos con ✓/✗ y no ofrece «Mover» mientras falte algo que bloquea, pero **el
+  motivo de la base se muestra tal cual** si rechaza (y `PT409` ofrece recargar). Cargar el VIN o el transporte levanta el requisito sin recargar a mano.
+- **El transporte de la unidad no se escribe con `upsert`.** `ON CONFLICT … DO UPDATE` pediría `UPDATE` sobre la PK (`unit_id`), que el grant por columna no da; la action hace `UPDATE` y, si no tocó ninguna fila, `INSERT`.
+  La RLS (`china.unit.write`) es el candado.
+- **La hoja pagina por unidad (50) y agrega los «Unidad 2 de 3» con lecturas acotadas a las ventas de la página** (`.in('quote_id', ids)`, y `china_quote_units` también): el rótulo es un cálculo por `(created_at, id)` y no una
+  columna, porque las unidades de una misma llamada comparten `created_at` y desempata el id; una unidad borrada le devuelve su lugar a la venta y las siguientes suben un lugar.
+- **El bloque «Transporte» de la pestaña China edita la oferta propia**: `SHARE_CANDIDATES.china` sigue vacío (el documento no pide que China comparta oferta). El texto del bloque dejó de decir «cada vehículo o repuesto»
+  y dice el sustantivo del flujo («cada unidad»).
+- **Ruta y nav.** `(china)` copia la forma de `(repuestos)` (gate por clave en el layout, chrome reducido, cajón de móvil); el ítem «China» de la nav principal va por `permission: 'china.unit.read'`, así que con la perspectiva de asesor
+  desaparece solo (medido con un asesor real y con `visibleNav`). `?returnTo=` lo pone la hoja (con sus filtros) y la ficha lo respeta; no se usa `router.back()`.
+
+### Lo que el documento dice distinto del código (se resolvió y quedó escrito en `flujos-por-origen.md`)
+
+(1) El «2 de 3» para quien lee la cotización sin la clave de escribir no se puede dar sin leer unidades (arriba; preguntado al dueño antes de elegir). (2) §2.4 y C2 mandaban a C3 a «vincular un lead»; el dueño decidió pedir el nombre.
+(3) «El diálogo de borrar una fase» no es un diálogo de confirmación sino el panel del inspector (arriba). (4) La naviera de una unidad no se puede nombrar sin una lectura que el documento no lista (`china_contact_names`).
+Ninguna cambió una decisión del dueño.
+
+### Los tests que C3 vuelve falsos (cambió uno)
+
+El encargo era que los tests de C2 no cambiaran: **no cambió ninguno**; todos pasan contra la firma nueva. Cambió una afirmación de C1 que describía el estado anterior a C3: `e2e/flujos-china.spec.ts` afirmaba que la pestaña China **no**
+tenía el bloque «Transporte» (C1 mismo lo anunciaba: «llega con C3»); ahora afirma que está. Las pestañas USA y Repuestos y sus tests no se tocaron.
+
+### La red
+
+- **La sonda `china-screens-probe.ts`** (hermana de la de C2, que no se tocó; dentro de un `BEGIN … ROLLBACK`, sin uuids ni marcas de tiempo): el cliente de una venta sin lead (sin nombre, vacío, en blanco con tabulaciones, 201 y 200 caracteres,
+  sin la clave, con nombre, de a dos, el segundo llamado que no duplica), el caso con lead que ignora el nombre y el celular que sigue viajando sólo para quien ve el lead, la firma única, los conteos por fase con tres actores y el caso de
+  los ceros falsos, y los nombres de naviera (quien no ve el directorio, la empresa que ninguna unidad usa, la que pasó a privada).
+- **`features/china/lib/china-screens.sql-parity.test.ts`** (27 tests contra el catálogo y la sonda, entre ellos «el cuerpo de C3 es el de C2 con inserciones») y los **51 tests de las libs puras y 29 de componentes** de la feature
+  (`unit-ordinal`, `unit-requirements`, `china-filters`, `china-nav`, `quote-units`, `batch-move`, `unit-model`; `unit-move-card`, `quote-china-units`, `units-sheet`) más `nav-china` (el ítem va por clave) y
+  `china-flow-counts` (el diálogo de borrar con unidades, en plural y singular).
+- **`verify:leaks` F29** (8 chequeos, **298 OK · 0 FAIL** en total): `anon` sin `EXECUTE` sobre las tres funciones y una sola firma de `create_china_units_from_quote`; los conteos los ve quien lee unidades o configura el flujo y no quien sólo mueve
+  o sólo escribe (`42501`); los nombres sólo con `china.unit.read` y de una empresa de dos; crear con nombre sólo con `china.unit.write`; la unidad sin lead nace sin celular; sin lead ni nombre, `23514`. **Mutación**: sacar el gate de `china_flow_counts`
+  da 1 FAIL; restaurada, 0.
+- **`rbac-smoke --check`** sobre `db reset` limpio, antes de la suite e2e: **idéntico, sin regenerar** (las tres funciones son ejecutables por `authenticated`, que es lo que el barrido no lista; `state_transition` y `state_catalog` sin una línea de diferencia).
+- **`e2e/china-pantallas.spec.ts`** (10 tests): el dueño fija «cubre 3», crea de a 2 y de a 1, intenta mover por lote (la base dice «Faltan datos obligatorios… Contenedor, VIN» por cada una), abre la ficha, ve lo que falta, carga el VIN y el contenedor,
+  el requisito se levanta y mueve (con su nota en el historial); borra una que no se movió y la venta recupera su lugar; la venta sin lead pide el nombre; un rol con sólo `china.unit.read` ve «3 de 3» y el «× 3» sin panel, sin checkboxes y sin editar; un asesor
+  sin claves no ve el ítem, recibe 404 y ve «Esta venta cubre 3 unidades»; los filtros sobreviven a recargar y volver respeta `returnTo`; 390 px sin scroll de lado; la pestaña cuenta las unidades (también con un rol de sólo `flows.china.write`).
+
+### Verificación
+
+- `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings; `prettier --check .` limpio. `pnpm test`: **4498 tests** (297 archivos, 1 saltado de antes). `pnpm gen:types` y `pnpm gen:sql-snapshot` regenerados sobre
+  `db reset` limpio (CLI instalada 2.109.1, árbol principal).
+- `pnpm verify:leaks`: **298 OK · 0 FAIL**. `rbac-smoke --check`: idéntico, sin regenerar.
+- **e2e: la suite completa, una vez: 186 de 186** (18,2 min: los 176 de antes más los 10 de `china-pantallas.spec.ts`; `flujos-china` cambió como se dijo arriba). La pantalla se miró además con capturas (escritorio y 390 px) de la hoja, la ficha y el
+  bloque de la cotización, y se ajustó lo que se veía mal: el rótulo «Unidad 2 de 3» partido en la hoja, y el título del bloque que repetía «Unidades China».
+
+### Lo que se vio y no se tocó
+
+- **`Field` (`@/components/ui/ui`) no asocia el `<label>` con su control** (sin `htmlFor`); los formularios nuevos lo usan igual que los existentes y el e2e los ubica por `name`. Es de todo el repo.
+- **La tarjeta de la cotización en el listado no lleva «por unidad × N»**: no carga la cantidad de cada venta y hacerlo pediría una lectura por página. El Resumen del detalle sí.
+- **La hoja no esconde las unidades entregadas** (no hay un «cerrada» para una unidad como `closed_at` en un proyecto de repuestos); el filtro por fase lo resuelve. Si molesta, es un filtro más.
+- **La ficha no enlaza al lead** (sólo muestra el nombre): el lead puede no ser visible para quien mira la unidad, y un enlace a un 404 es peor que ninguno.
+- **Los avisos de consola del 404** («script tag while rendering», «Image … modified») salen de `not-found.tsx`, no de China.
+
+### Lo que no se hizo (a propósito)
+
+C4 y todo lo que sigue: ni `/china/contenedores` ni «Marcar llegó» (el lote de la hoja ya usa `change_china_units_state`), ni el ítem «Contenedores» de la nav de la sección; ni los documentos de la unidad (C5) ni sus tipos; ni la tarjeta «Repuestos»
+de la ficha ni el vínculo con los proyectos (C6); ni la demora (D1). Tampoco se abrió `china_units` de lectura a quien no tiene `china.unit.read`, ni se agregó una función que cuente las unidades de una venta para todos.

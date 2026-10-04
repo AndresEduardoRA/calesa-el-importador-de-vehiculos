@@ -12,6 +12,7 @@ import {
   parseQuoteFilters,
 } from '@/features/cotizaciones/lib/quotes-filters'
 import { getQuoteFilterOptions } from '@/features/cotizaciones/queries/quote-filter-options'
+import { getChinaQuoteAccess } from '@/features/china/queries/china-quote-access'
 import { getSoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import {
   getQuoteDisplaySettings,
@@ -45,6 +46,7 @@ export default async function CotizacionesPage({
   }
 
   const userFavSet = await getUserFavoriteQuoteIds()
+  const chinaAccess = await getChinaQuoteAccess()
   const displayDefaults = await getQuoteDisplaySettings()
   const filters = parseQuoteFilters(sp)
   const collapseByVehicle = !filters.showAllQuotes
@@ -168,6 +170,7 @@ export default async function CotizacionesPage({
               displayDefaults={displayDefaults}
               favIds={[...userFavSet]}
               advisor={advisor}
+              chinaAccess={chinaAccess}
             />
             {(!lq || vehicleIdFilter) && (
               <PaginationBar

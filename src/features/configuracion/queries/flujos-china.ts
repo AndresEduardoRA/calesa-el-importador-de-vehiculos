@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { readWithRetry } from '@/lib/supabase/read-retry'
 import {
   chinaRequirementAsFlowRequirement,
   chinaStateAsFlowState,
@@ -15,12 +16,19 @@ import { getPhaseFlowRoleGrants } from './flujos-phase-roles'
  * forma que `getFlujosData()` y `getPartFlowData()` para que la pantalla no sepa de qué flujo
  * viene: las filas de China se adaptan con `lib/china-flow-data.ts`.
  *
+ * **Conteos por fase (C3)**: `vehicleCounts` (unidades paradas en la fase) e `historyCounts`
+ * (unidades que la tienen en su historial, de cualquiera de los dos lados) salen de
+ * `china_flow_counts()`, una RPC de **agregados** con gate `flows.china.write` o
+ * `china.unit.read`. No son un `count` por la RLS de `china_units`: quien abre esta pestaña con
+ * sólo `flows.china.write` no lee unidades y la RLS le daría ceros falsos («no hay ninguna
+ * unidad acá») sobre fases que sí tienen. Una sola llamada, no una por fase. Los nombres
+ * `vehicleCounts`/`historyCounts` son los del contrato compartido con los otros dos flujos, y
+ * con ellos el diálogo de borrar una fase anticipa lo que `delete_china_unit_state` rechazaría.
+ * **Un error lanza**, no cae a «cero»: un cero porque la lectura falló se leería como «puedo
+ * borrar esta fase».
+ *
  * Lo que China todavía **no** tiene, y por lo tanto va vacío (no es un `null` que esconda un
  * error):
- *  · **Conteos por fase** (`vehicleCounts`, `historyCounts`): no hay unidades (`china_units`
- *    nace en C2). Cuando existan saldrán de una RPC de agregados, no de un `count` por RLS,
- *    como `part_flow_counts` (B4a): quien abre esta pestaña con sólo `flows.china.write` no
- *    leería unidades y la RLS le daría ceros falsos.
  *  · `autoAssignCounts`, duraciones y umbral de demora: la demora de China es D1.
  *  · Tipos de documento: llegan con C5.
  *
@@ -34,6 +42,7 @@ export async function getChinaFlowData(): Promise<FlujosData> {
     { data: states },
     { data: transitions },
     { data: requirements },
+    counts,
     roleGrants,
     connections,
   ] = await Promise.all([
@@ -45,17 +54,25 @@ export async function getChinaFlowData(): Promise<FlujosData> {
       .order('id'),
     supabase.from('china_unit_state_transitions').select('*'),
     supabase.from('china_unit_state_requirements').select('*'),
+    readWithRetry('china_flow_counts', () => supabase.rpc('china_flow_counts')),
     getPhaseFlowRoleGrants('china'),
     getFlowConnectionsData('china'),
   ])
+
+  const vehicleCounts: Record<string, number> = {}
+  const historyCounts: Record<string, number> = {}
+  for (const c of counts ?? []) {
+    vehicleCounts[c.state_id] = Number(c.unit_count)
+    historyCounts[c.state_id] = Number(c.history_count)
+  }
 
   return {
     states: (states ?? []).map(chinaStateAsFlowState),
     transitions: (transitions ?? []).map(chinaTransitionAsFlowTransition),
     requirements: (requirements ?? []).map(chinaRequirementAsFlowRequirement),
     documentTypes: NO_CHINA_DOCUMENT_TYPES,
-    vehicleCounts: {},
-    historyCounts: {},
+    vehicleCounts,
+    historyCounts,
     autoAssignCounts: {},
     documentUsageCounts: {},
     documentReferenceCounts: {},

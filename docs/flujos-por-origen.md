@@ -511,6 +511,12 @@ lead**. Al crear, `lead_id` viene de la cotización y `client_name` del lead;
 copiara sin mirar eso se lo mostraría a todo el que ve unidades China. Después se
 editan como datos de la unidad.
 
+**Una cotización sin lead** (`quotes.lead_id` es opcional): «Crear unidades China» **pide el nombre del cliente**
+en vez de exigir vincular un lead (C3). `create_china_units_from_quote` recibe un cuarto argumento,
+`p_client_name`: **con lead se comporta exactamente igual** (el nombre se ignora y sale del lead); sin lead usa el
+nombre tecleado (sin espacios sobrantes, hasta 200 caracteres), la unidad nace con `lead_id` y `client_phone` en
+`NULL`, y sin nombre rechaza con el mismo `23514` de siempre. Después se corrige en la ficha como cualquier dato.
+
 ### 2.5 Borrar, la papelera y la cotización
 
 - **Borrar**: sólo con `delete_china_unit(p_id)` (`china.unit.write`), y sólo si la
@@ -1757,7 +1763,8 @@ esconde las unidades, y purgar la cotización borra su fila de `china_quote_unit
 - **§2.3 y §9 nombran el catálogo `unit.*` sin enumerarlo.** Son ocho claves: `unit.vin` y las siete columnas de `china_unit_transport`,
   con las etiquetas de `transport.*` de USA. No hay `unit.client_*` (el cliente es obligatorio desde el alta y su celular es sensible).
 - **§2.4 saca `client_name` del lead y no dice qué pasa si la cotización no tiene lead** (`quotes.lead_id` es opcional). La RPC rechaza
-  con un mensaje que lo dice, en vez de inventar un nombre. C3 tiene que ofrecer vincular uno.
+  con un mensaje que lo dice, en vez de inventar un nombre. C2 le pasaba a C3 «ofrecer vincular uno»; **C3 lo resolvió al revés, por
+  decisión del dueño** (el cliente es un dato propio): pide el nombre. Ver «Precisiones que C3 cerró».
 - **La condición de §2.2 no nombra el estado de la cotización en `set_china_quote_units`, pero la lista de «terminado» pide rechazar
   una invalidada.** Las dos RPC usan la misma función (`_china_quote_units_blocker`: China, `final`, `status = 'active'`, sin
   `office_vehicle_id`); una cotización «reportada» tampoco crea ni cubre más de una unidad. Escribir 1 siempre se puede.
@@ -1785,6 +1792,28 @@ tarjeta; el total de la cotización no cambia y dice «por unidad × 3»; quien 
 cotización sin esa clave ve «2 de 3» y el «× 3», sin panel; los
 filtros sobreviven a recargar; volver desde la ficha respeta `returnTo`; la
 perspectiva de asesor no ve el ítem de nav.
+
+**Precisiones que C3 cerró (2026-10-04, `docs/DECISIONES.md`):**
+
+- **Una venta sin lead pide el nombre del cliente** (§2.4): `create_china_units_from_quote` suma `p_client_name` de forma aditiva (se borra la
+  firma de tres argumentos y la nueva los acepta igual; con lead, nada cambia y los tests de C2 siguen idénticos). El panel «Crear unidades
+  China» muestra el campo sólo si la cotización no tiene lead.
+- **La pestaña China cuenta las unidades por fase** con `china_flow_counts()` (gemela de `part_flow_counts`; gate `flows.china.write` o
+  `china.unit.read`, sólo agregados), y el «diálogo de borrar» es el panel «No se puede borrar» del inspector —como en USA y Repuestos—, que
+  anticipa «4 unidades están acá ahora» y «1 unidad la tiene en su historial» y ofrece jubilar la fase en su lugar.
+- **Una función más que el encargo no nombraba, `china_contact_names(uuid[])`** (gemela de `parts_contact_names`): la ficha y la hoja muestran
+  la naviera, y la RLS de `contact_companies` es de dueño y admin por rol, así que un rol aditivo con sólo `china.unit.read` vería un uuid. Gate
+  `china.unit.read`, sólo id y nombre, sólo de empresas que alguna unidad usa.
+- **«Quien lee la cotización sin esa clave ve «2 de 3» y el «× 3»» se cumple para quien lee unidades** (`china.unit.read`). Quien lee la
+  cotización pero no tiene ninguna clave de China (el asesor, decisión #5) ve «Esta venta cubre 3 unidades» y el total «por unidad × 3»: contar las
+  creadas es leer `china_units`, y C2 cerró esa lectura. **Decisión del dueño** (el documento no distinguía los dos casos).
+- **El bloque de la cotización vive en el drawer de `/cotizaciones`**, no en el wizard, y lo recibe por una ranura; las superficies que no le pasan
+  `chinaAccess` (la ficha de un lead, el chat) se ven como siempre. El rótulo «por unidad × N» está en los totales del Resumen; la tarjeta del listado
+  no lo lleva (no carga la cantidad de cada venta).
+- **`SHARE_CANDIDATES.china` sigue vacío**: el documento no pide que China comparta oferta de transporte con otro flujo, así que el bloque «Transporte» de la
+  pestaña edita la oferta propia.
+- **El test de C1 que afirmaba «sin bloque Transporte en la pestaña China»** (`e2e/flujos-china.spec.ts`) cambia a afirmar lo contrario: era el estado de
+  antes de C3, y C1 mismo lo anunciaba.
 
 **C4 · Contenedores.** `china_container_groups`, `set_china_container_transport`
 y `/china/contenedores` con «Marcar llegó».

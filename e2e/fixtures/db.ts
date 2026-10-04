@@ -4030,3 +4030,247 @@ export function createChinaUnitViaRpc(
     .split('\n')
     .at(-1) as string
 }
+
+// ── C3: las pantallas de China ───────────────────────────────────────────────
+
+const C3_PREFIX = 'E2E C3'
+
+export interface ChinaScreensFixture {
+  ownerId: string
+  /** Tres fases propias: la inicial, «Embarcado» (pide VIN y contenedor) y la final. */
+  states: { init: string; boat: string; end: string }
+  names: { init: string; boat: string; end: string }
+  /** El cliente de las ventas con lead. */
+  leadName: string
+  /** Cotizaciones China finales activas, clonadas de las del seed (con su `china_snapshot`). */
+  quotes: {
+    /** Con lead, sin cantidad anotada: la venta de 3 unidades que arma la verificación. */
+    main: string
+    /** Sin lead: pide el nombre del cliente. */
+    noLead: string
+    /** Con lead y 3 unidades ya creadas a mano: la que se mira de sólo lectura. */
+    readOnly: string
+  }
+  quoteTitles: { main: string; noLead: string; readOnly: string }
+}
+
+/** Todo lo que un spec de C3 crea, por el prefijo `E2E C3`. */
+export function cleanupChinaScreens(): void {
+  psql(`
+    delete from audit_logs
+     where action::text in ('china_unit_created', 'china_unit_deleted', 'china_quote_units_set', 'china_unit_state_changed')
+       and (new_data ->> 'name' like '${C3_PREFIX}%'
+            or old_data ->> 'name' like '${C3_PREFIX}%'
+            or new_data ->> 'state_name' like '${C3_PREFIX}%'
+            or target_id in (select id from quotes where title like '${C3_PREFIX}%')
+            or target_id in (select id from china_units where client_name like '${C3_PREFIX}%' or model_label like '%${C3_PREFIX}%'));
+    delete from china_units
+     where client_name like '${C3_PREFIX}%'
+        or quote_id in (select id from quotes where title like '${C3_PREFIX}%');
+    delete from china_unit_states where name like '${C3_PREFIX}%';
+    delete from quotes where title like '${C3_PREFIX}%';
+  `)
+  deleteLeadsByPrefix(C3_PREFIX)
+  psql(`
+    delete from catalog_vehicles where description like '${C3_PREFIX}%';
+    delete from catalog_categories where name like '${C3_PREFIX}%';
+  `)
+}
+
+/**
+ * Las fases, el cliente, el modelo y tres cotizaciones China finales. Las cotizaciones se CLONAN de la
+ * primera que trae el seed (para heredar su `china_snapshot` y que el drawer dibuje un total de
+ * verdad), con otro id, otro título, su propio modelo y el lead que corresponda.
+ */
+export function createChinaScreensFixture(): ChinaScreensFixture {
+  cleanupChinaScreens()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const names = {
+    init: `${C3_PREFIX} Pagado ${ts}`,
+    boat: `${C3_PREFIX} Embarcado ${ts}`,
+    end: `${C3_PREFIX} Entregado ${ts}`,
+  }
+  const init = psql(`
+    insert into china_unit_states (name, sort_order, is_initial, created_by)
+    values ('${names.init}', 9970, true, '${ownerId}') returning id`)
+  const boat = psql(`
+    insert into china_unit_states (name, sort_order, created_by)
+    values ('${names.boat}', 9971, '${ownerId}') returning id`)
+  const end = psql(`
+    insert into china_unit_states (name, sort_order, is_final, created_by)
+    values ('${names.end}', 9972, true, '${ownerId}') returning id`)
+  psql(`
+    insert into china_unit_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${init}', '${boat}', '${ownerId}'), ('${boat}', '${end}', '${ownerId}'), ('${init}', '${end}', '${ownerId}')`)
+  // «Embarcado» pide el VIN y el contenedor (los dos bloquean).
+  psql(`
+    insert into china_unit_state_requirements (state_id, kind, field_key, is_blocking, created_by)
+    values ('${boat}', 'field', 'unit.vin', true, '${ownerId}'),
+           ('${boat}', 'field', 'unit.container_number', true, '${ownerId}')`)
+
+  const leadName = `${C3_PREFIX} cliente ${ts}`
+  const leadId = createLeadFor(
+    ownerId,
+    leadName,
+    `+5917${String(ts).slice(-7)}`,
+  )
+  const categoryId = psql(`
+    insert into catalog_categories (name, created_by, is_active)
+    values ('${C3_PREFIX} categoría ${ts}', '${ownerId}', true) returning id`)
+  const catalogId = psql(`
+    insert into catalog_vehicles (category_id, description, brand, model, year, created_by)
+    values ('${categoryId}', '${C3_PREFIX} descripción ${ts}', 'E2E', 'C3 Modelo', 2032, '${ownerId}')
+    returning id`)
+
+  const quoteTitles = {
+    main: `${C3_PREFIX} venta de tres ${ts}`,
+    noLead: `${C3_PREFIX} sin cliente ${ts}`,
+    readOnly: `${C3_PREFIX} sólo lectura ${ts}`,
+  }
+  const clone = (title: string, lead: string | null) =>
+    psql(`
+      begin;
+      create temp table _c3_quote on commit drop as
+        select * from quotes
+         where import_source = 'china' and kind = 'final' and status = 'active'
+         order by created_at, id limit 1;
+      update _c3_quote
+         set id = gen_random_uuid(), title = '${title}', catalog_vehicle_id = '${catalogId}',
+             lead_id = ${lead ? `'${lead}'` : 'null'}, office_vehicle_id = null,
+             created_by = '${ownerId}', created_at = now();
+      insert into quotes select * from _c3_quote returning id;
+      commit;`)
+      .split('\n')
+      .find((l) => /^[0-9a-f-]{36}$/.test(l)) as string
+  const quotes = {
+    main: clone(quoteTitles.main, leadId),
+    noLead: clone(quoteTitles.noLead, null),
+    readOnly: clone(quoteTitles.readOnly, leadId),
+  }
+  // La de sólo lectura ya tiene sus tres unidades.
+  psql(`
+    insert into china_quote_units (quote_id, units_count) values ('${quotes.readOnly}', 3);
+    insert into china_units (quote_id, catalog_vehicle_id, model_label, lead_id, client_name, current_state_id, created_by)
+    select '${quotes.readOnly}', '${catalogId}', 'E2E C3 Sólo lectura 2032', '${leadId}', '${leadName}', '${init}', '${ownerId}'
+      from generate_series(1, 3);
+    insert into china_unit_state_history (unit_id, from_state_id, to_state_id, changed_by)
+    select id, null, '${init}', '${ownerId}' from china_units where quote_id = '${quotes.readOnly}'`)
+
+  return {
+    ownerId,
+    states: { init, boat, end },
+    names,
+    leadName,
+    quotes,
+    quoteTitles,
+  }
+}
+
+export interface ChinaUnitRowFacts {
+  id: string
+  clientName: string
+  leadLinked: boolean
+  clientPhone: string | null
+  stateName: string
+  vin: string | null
+  container: string | null
+}
+
+/** Las unidades de una venta, en orden de alta, tal como las dejó la base. */
+export function chinaUnitsOfQuote(quoteId: string): ChinaUnitRowFacts[] {
+  const rows = psql(`
+    select u.id || '|' || u.client_name || '|' || (u.lead_id is not null) || '|' || coalesce(u.client_phone, '')
+           || '|' || s.name || '|' || coalesce(u.vin, '') || '|' || coalesce(t.container_number, '')
+      from china_units u
+      join china_unit_states s on s.id = u.current_state_id
+      left join china_unit_transport t on t.unit_id = u.id
+     where u.quote_id = '${quoteId}'
+     order by u.created_at, u.id`)
+  return rows
+    ? rows.split('\n').map((r) => {
+        const [id, clientName, lead, phone, stateName, vin, container] =
+          r.split('|') as [
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+          ]
+        return {
+          id,
+          clientName,
+          leadLinked: lead === 'true',
+          clientPhone: phone || null,
+          stateName,
+          vin: vin || null,
+          container: container || null,
+        }
+      })
+    : []
+}
+
+/** Lo que dice la base de la cantidad anotada de una venta (`null` = sin fila, vale 1). */
+export function chinaDeclaredUnits(quoteId: string): number | null {
+  const n = psql(
+    `select units_count from china_quote_units where quote_id = '${quoteId}'`,
+  )
+  return n ? Number(n) : null
+}
+
+/** Los totales guardados de una cotización, para probar que crear unidades no los toca. */
+export function quoteTotalsDigest(quoteId: string): string {
+  return psql(`
+    select md5(row(computed_total_usd, computed_total_bob, computed_total_usd_blue, computed_total_unified,
+                   computed_cif, computed_fees, status, kind, lead_id, catalog_vehicle_id, updated_at)::text)
+      from quotes where id = '${quoteId}'`)
+}
+
+/** Un rol aditivo —no de sistema— con EXACTAMENTE esas claves de China, asignado a un asesor del seed. */
+export function createChinaKeysRoleFixture(
+  advisorEmail: string,
+  keys: readonly string[],
+  tag: string,
+): PartsKeysRoleFixture {
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const advisorId = psql(
+    `select id from profiles where email = '${advisorEmail}'`,
+  )
+  const roleName = `E2E C3 ${tag} ${ts}`
+  const roleId = psql(`
+    insert into roles (key, name, is_system, sort_order)
+    values ('e2e_c3_${tag}_${ts}', '${roleName}', false, 954)
+    returning id
+  `)
+  const list = keys.map((k) => `'${k}'`).join(', ')
+  psql(`
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${ownerId}', 'role', 'authenticated')::text, false);
+    set role authenticated;
+    select public.rbac_set_role_permissions(
+      '${roleId}'::uuid, array[${list}]::text[]);
+    reset role;
+  `)
+  psql(`
+    insert into user_roles (user_id, role_id, is_primary)
+    values ('${advisorId}', '${roleId}', false)
+  `)
+  return { roleId, roleName, advisorEmail, advisorId }
+}
+
+/** Cuántas unidades hay paradas en esas fases (lo que la pestaña China de flujos tiene que contar). */
+export function chinaUnitCountInStates(stateIds: readonly string[]): number {
+  const list = stateIds.map((id) => `'${id}'`).join(', ')
+  return Number(
+    psql(
+      `select count(*) from china_units where current_state_id in (${list})`,
+    ),
+  )
+}

@@ -15,6 +15,7 @@ import {
 } from '@/features/configuracion/lib/quote-settings'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
 import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
+import type { QuoteChinaAccess } from '@/features/china/types'
 import { QuoteCard } from './quote-card'
 import { QuoteQuickDrawer } from './quote-quick-drawer'
 
@@ -39,6 +40,7 @@ export function QuotesListClient({
   displayDefaults,
   favIds,
   advisor,
+  chinaAccess,
 }: {
   quotes: QuoteDetail[]
   /** Cotizaciones totales por vehículo (el listado colapsa a la más reciente). */
@@ -57,6 +59,8 @@ export function QuotesListClient({
   displayDefaults: QuotePresentationSettings
   favIds: string[]
   advisor: { name: string | null; phone: string | null }
+  /** Qué ve y qué hace quien mira, en cuanto a las unidades China de una venta (bloque del drawer). */
+  chinaAccess?: QuoteChinaAccess | undefined
 }) {
   const [selectedId, setSelectedId] = useUrlState('quote', { history: 'push' })
   const live = useLive()
@@ -148,6 +152,7 @@ export function QuotesListClient({
         exchangeLabels={labels}
         initialIsFav={selected ? favSet.has(selected.id) : false}
         soldElsewhere={selected ? soldInfoFor(selected) : null}
+        chinaAccess={chinaAccess}
       />
     </>
   )

@@ -306,12 +306,11 @@ async function ChinaFlow({
   canWrite: boolean
   initialSelectedId: string | null
 }) {
-  // Sin la oferta de transporte: el bloque «Transporte» de la pestaña China llega con C3,
-  // cuando la unidad tiene transporte (C2) que ofrecerle.
-  const [data, audit, settings] = await Promise.all([
+  const [data, audit, settings, transport] = await Promise.all([
     getChinaFlowData(),
     getFlujosAudit('china'),
     getFlowSettings('china'),
+    getFlowTransportData('china'),
   ])
 
   const inChain = data.states.filter((s) => s.is_active && !s.is_final).length
@@ -321,7 +320,13 @@ async function ChinaFlow({
     <>
       <PageHeader
         title="El camino de la unidad China"
-        subtitle={`De la venta a la entrega, en ${inChain} fases. Cada ${noun.one} recorre este camino por su cuenta, no la cotización entera.`}
+        subtitle={`De la venta a la entrega, en ${inChain} fases. Cada ${noun.one} recorre este camino por su cuenta, no la cotización entera. Cada cambio de acá afecta a las ${data.states.reduce(
+          (acc, s) =>
+            s.is_active && !s.is_final
+              ? acc + (data.vehicleCounts[s.id] ?? 0)
+              : acc,
+          0,
+        )} unidades que están en el camino ahora mismo.`}
       />
 
       <FlowTabs tabs={tabs} active="china" />
@@ -330,6 +335,7 @@ async function ChinaFlow({
         key="china"
         kind="china"
         settings={settings}
+        transport={transport}
         data={data}
         audit={audit}
         canWrite={canWrite}
@@ -351,6 +357,7 @@ async function ChinaFlow({
           onSetRequirementShape: setChinaRequirementShape,
           onRemoveRequirement: removeChinaRequirement,
           onSetFlowRule: setFlowRule.bind(null, 'china'),
+          onSetFlowTransportOffer: setFlowTransportOffer.bind(null, 'china'),
         }}
       />
     </>

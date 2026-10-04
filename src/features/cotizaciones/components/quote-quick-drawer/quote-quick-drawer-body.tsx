@@ -47,6 +47,11 @@ import { ReportQuoteModal } from '@/features/cotizaciones/list/components/quote-
 import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
+import { QuoteChinaUnits } from '@/features/china/components/cotizacion/quote-china-units'
+import { useQuoteChinaUnits } from '@/features/china/hooks/use-quote-china-units'
+import { perUnitLabel } from '@/features/china/lib/quote-units'
+import type { QuoteChinaAccess } from '@/features/china/types'
+import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import { ResumenTab } from './resumen-tab'
 import { HistorialTab } from './historial-tab'
 import { AdjuntosTab } from './adjuntos-tab'
@@ -54,6 +59,8 @@ import { CambiosTab } from './cambios-tab'
 import { ComprobantesTab } from './comprobantes-tab'
 import { ModeracionTab } from './moderacion-tab'
 import { QuoteQuickDrawerFooter } from './quote-quick-drawer-footer'
+
+const NO_CHINA_ACCESS: QuoteChinaAccess = { canRead: false, canWrite: false }
 
 export interface QuoteQuickDrawerBodyProps {
   quote: QuoteDetail
@@ -84,6 +91,13 @@ export interface QuoteQuickDrawerBodyProps {
   tabParam?: string | undefined
   /** Ídem para la cotización seleccionada dentro de la tab "Historial". */
   historyParam?: string | undefined
+  /**
+   * Qué ve y qué hace quien mira en cuanto a las unidades China de una venta (docs/flujos-por-origen.md
+   * §2.7). Lo calcula la página servidora (conoce la perspectiva) y baja por props; sin él, el drawer
+   * no muestra el bloque «Unidades China» ni rotula el monto «por unidad × N» — las superficies que
+   * no lo pasan se ven exactamente como siempre.
+   */
+  chinaAccess?: QuoteChinaAccess | undefined
 }
 
 /**
@@ -110,6 +124,7 @@ export function QuoteQuickDrawerBody({
   onDeleted,
   tabParam,
   historyParam,
+  chinaAccess,
 }: QuoteQuickDrawerBodyProps) {
   const live = useLive()
   // Escribe el mismo param que gobierna `DetailTabs`, para poder saltar de
@@ -150,6 +165,21 @@ export function QuoteQuickDrawerBody({
     onDelete: deleteQuote,
     onToggleFavorite: toggleQuoteFavorite,
   })
+
+  // Las unidades China de una venta China final (docs/flujos-por-origen.md §2.7). Sólo si la
+  // página pasó `chinaAccess` y fuera del modo presentación (no se edita nada ahí). El hook se
+  // llama siempre (reglas de los hooks) y apagado no pide nada.
+  const returnTo = useCurrentReturnTo()
+  const chinaOn =
+    chinaAccess != null &&
+    !live &&
+    quote.import_source === 'china' &&
+    quote.kind === 'final'
+  const chinaUnits = useQuoteChinaUnits(
+    quote.id,
+    chinaOn,
+    chinaAccess ?? NO_CHINA_ACCESS,
+  )
 
   // Un solo fetch de comprobantes para las DOS superficies que los usan (la tab
   // Comprobantes y la línea de Adjuntos). Si cada una pidiera lo suyo, abrir el
@@ -283,6 +313,22 @@ export function QuoteQuickDrawerBody({
           live={live}
           vehicleId={quote.vehicle?.id ?? null}
           canOpenLogistics={isAdminOrOwner}
+          perUnitLabel={
+            chinaOn ? perUnitLabel(chinaUnits.data?.declared ?? 1) : null
+          }
+          chinaUnits={
+            chinaOn && chinaAccess ? (
+              <QuoteChinaUnits
+                quoteId={quote.id}
+                hasLead={quote.lead != null}
+                // Activa y sin unidad de Oficina: lo que la base exige para crear (§2.2).
+                canCreate={localStatus === 'active' && !quote.office_vehicle_id}
+                access={chinaAccess}
+                state={chinaUnits}
+                returnTo={returnTo}
+              />
+            ) : null
+          }
         />
       ),
     },

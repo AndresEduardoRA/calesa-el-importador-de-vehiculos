@@ -319,6 +319,12 @@ no muestra aviso); cambiar de vehículo rápido no mezcla resultados (guard
 - **`@/features/vehiculos`** (solo lectura): `actions/vehicle-crud`,
   `actions/search`, `actions/actions-copart` (`CopartScrapedData`) y el shim
   `subs/vehicle-form-cards` — para vincular/crear el vehículo de la cotización.
+- **`@/features/china`** (composición de UI, C3): el bloque **«Unidades China»** del Resumen del
+  `quote-quick-drawer` (`QuoteChinaUnits` + el hook `useQuoteChinaUnits`, que lee en el navegador) y el rótulo
+  **«por unidad × N»** de los totales. Es una cotización **China final** y la página (`/cotizaciones`) le baja al drawer
+  `chinaAccess` (`china.unit.read` / `china.unit.write`, de `getChinaQuoteAccess()`): sin esa prop —las demás
+  superficies del drawer: la ficha de un lead, el chat— el drawer se ve exactamente como siempre. **El wizard, `saveChinaQuote` y
+  `enforce_final_quote_edit` no cambian** (la cantidad de una venta vive en `china_quote_units`, no en `quotes`; decisión #9).
 - **`@/features/live`** (solo lectura, `useLive`): modo presentación que oculta
   cifras sensibles.
 - **`@/features/leads`** (`LeadCombobox`) y **`@/features/auth`**

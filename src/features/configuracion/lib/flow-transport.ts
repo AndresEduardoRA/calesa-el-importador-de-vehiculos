@@ -70,8 +70,9 @@ export const FLOW_NAME: Record<FlowKind, string> = {
 }
 
 /**
- * Con qué flujos puede compartir su oferta cada uno **hoy**. China no está: no
- * existe todavía (llega con C) y no se muestra ni se simula.
+ * Con qué flujos puede compartir su oferta cada uno **hoy**. China ni comparte ni se comparte con
+ * ella: el documento no lo pide (§5.2 nombra «Repuestos usa la oferta de USA»), así que no se
+ * muestra ni se simula; su bloque «Transporte» (C3) edita la oferta propia.
  */
 export const SHARE_CANDIDATES: Record<FlowKind, readonly FlowKind[]> = {
   usa: ['parts'],

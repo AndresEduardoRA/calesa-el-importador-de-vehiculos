@@ -2,7 +2,10 @@
 
 import { Pencil } from 'lucide-react'
 import { FLOW_WRITE_KEY } from '@/features/configuracion/lib/flow-access'
-import type { FlowKind } from '@/features/configuracion/lib/flow-model'
+import {
+  FLOW_STRUCTURE,
+  type FlowKind,
+} from '@/features/configuracion/lib/flow-model'
 import {
   FLOW_NAME,
   effectiveLists,
@@ -104,8 +107,8 @@ export function FlowTransportBlock({
       </div>
       <p className="m-0 text-[12px] leading-relaxed text-(--color-ink-faint)">
         Qué puertos y navieras ofrecen los selectores de transporte de este
-        flujo. Lo ya guardado en cada vehículo o repuesto se respeta aunque
-        salga de la oferta.
+        flujo. Lo ya guardado en cada {FLOW_STRUCTURE[kind].noun.one} se respeta
+        aunque salga de la oferta.
       </p>
 
       {shareFrom && (
