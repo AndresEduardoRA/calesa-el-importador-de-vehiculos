@@ -3964,6 +3964,11 @@ begin
   else
     raise notice 'LEAK|FAIL|F20|la papelera no frenó:%', v_bad;
   end if;
+  -- El vehículo vuelve de la papelera: esta transacción la comparten los bloques de abajo. `v_usa` sale de
+  -- `order by id limit 1` entre uuid aleatorios (los vehículos que los bloques de arriba insertan) y del seed
+  -- (`d0000000-…-0001`): con probabilidad ≈ 4 % ningún aleatorio ordena antes y F20 elige el vehículo del seed, que F23
+  -- usa para su control positivo. Sin esta línea F23 daba «source=missing» una de cada ~25 corridas.
+  update public.vehicles set deleted_at = null, deleted_by = null, trash_batch_id = null where id = v_usa;
 end;
 $$;
 
@@ -4715,6 +4720,220 @@ begin
     raise notice 'LEAK|PASS|F24|un asesor no puede modificar los permisos de un rol para darse la clave (42501, sin escribir)';
   else
     raise notice 'LEAK|FAIL|F24|el asesor tocó permisos de un rol: estado=%', v_state;
+  end if;
+end;
+$$;
+
+-- ═══ F25 · E1: una espera entre flujos la escribe quien configura el flujo QUE ESPERA, y no deja borrar la fase esperada ═══
+-- 20261003190000: add_vehicle_state_wait / add_part_state_wait y el chequeo de delete_*_state. El riesgo es que la espera
+-- sea una puerta lateral a la configuración de OTRO flujo: que alguien sin la clave de un flujo le agregue (o le quite) una
+-- condición, o que borrar una fase de un flujo deshaga en silencio lo que otro flujo configuró. Seis cosas:
+--   1. anon no ejecuta ninguna de las dos RPC; authenticated sí (gatean adentro);
+--   2. un asesor sin ninguna clave recibe 42501 en las dos, no puede insertar ni borrar una espera por la API directa
+--      (RLS), y no se escribe ninguna fila;
+--   3. la clave es la del flujo QUE ESPERA: quien sólo configura USA agrega una espera de USA y no una de Repuestos, y al
+--      revés — tener la clave de un flujo no abre la configuración del otro;
+--   4. control positivo: con la clave de cada flujo la espera se escribe (sin esto 2 y 3 pasarían con la RPC rota);
+--   5. borrar una fase que otro flujo espera da 23514 aun a quien tiene la clave de SU flujo, y no se borra nada (la espera
+--      es configuración del otro flujo: no se le deshace por cascada);
+--   6. un DELETE directo de esa fase por la API también falla (23503, la FK es RESTRICT).
+do $$
+declare
+  v_adv      constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_owner    constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_vs_a     uuid;
+  v_vs_b     uuid;
+  v_ps_a     uuid;
+  v_ps_b     uuid;
+  v_role_usa uuid;
+  v_role_par uuid;
+  v_bad      text;
+  v_state    text;
+  v_n        integer;
+  v_stmt     text;
+begin
+  reset role;
+  -- Parte de un asesor SIN claves propias: alguno de los bloques de arriba le deja roles aditivos.
+  delete from public.user_roles where user_id = v_adv and not is_primary;
+  update public.profiles set is_blocked = false where id = v_adv;
+
+  -- Fixture: dos fases de cada flujo.
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order)
+  values ('LEAK-PROBE F25 USA A', '{owner,admin}', v_owner, 9990) returning id into v_vs_a;
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order)
+  values ('LEAK-PROBE F25 USA B', '{owner,admin}', v_owner, 9991) returning id into v_vs_b;
+  insert into public.part_states (name, created_by, sort_order)
+  values ('LEAK-PROBE F25 Rep A', v_owner, 9990) returning id into v_ps_a;
+  insert into public.part_states (name, created_by, sort_order)
+  values ('LEAK-PROBE F25 Rep B', v_owner, 9991) returning id into v_ps_b;
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f25_usa', 'LEAK-PROBE F25 sólo USA', false, 996) returning id into v_role_usa;
+  insert into public.role_permissions (role_id, permission_key) values (v_role_usa, 'logistics.state_config.write');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f25_par', 'LEAK-PROBE F25 sólo Repuestos', false, 997) returning id into v_role_par;
+  insert into public.role_permissions (role_id, permission_key) values (v_role_par, 'flows.parts.write');
+
+  -- 1. anon / authenticated.
+  select string_agg(f, ', ') into v_bad
+    from unnest(array[
+      'public.add_vehicle_state_wait(uuid, uuid, boolean, text)',
+      'public.add_part_state_wait(uuid, uuid, boolean, text)']) f
+   where has_function_privilege('anon', f, 'execute') or has_function_privilege('public', f, 'execute')
+      or not has_function_privilege('authenticated', f, 'execute');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F25|anon no ejecuta add_vehicle_state_wait ni add_part_state_wait; authenticated sí (gatean adentro)';
+  else
+    raise notice 'LEAK|FAIL|F25|ACL de las RPC de espera: %', v_bad;
+  end if;
+
+  -- 2. Un asesor sin claves: 42501 en las dos RPC y por la API directa; no se escribe nada.
+  v_bad := '';
+  foreach v_stmt in array array[
+    format($q$select public.add_vehicle_state_wait(%L, %L)$q$, v_vs_a, v_ps_a),
+    format($q$select public.add_part_state_wait(%L, %L)$q$, v_ps_a, v_vs_a),
+    format($q$insert into public.vehicle_state_requirements (state_id, kind, wait_part_state_id) values (%L, 'wait', %L)$q$, v_vs_a, v_ps_a),
+    format($q$insert into public.part_state_requirements (state_id, kind, wait_vehicle_state_id) values (%L, 'wait', %L)$q$, v_ps_a, v_vs_a)]
+  loop
+    begin
+      perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+      execute 'set local role authenticated';
+      execute v_stmt;
+      v_bad := v_bad || ' ' || left(v_stmt, 40);
+    exception when others then
+      if sqlstate <> '42501' then
+        v_bad := v_bad || ' ' || left(v_stmt, 40) || '=' || sqlstate;
+      end if;
+    end;
+    reset role;
+  end loop;
+  select (select count(*) from public.vehicle_state_requirements where kind = 'wait')
+       + (select count(*) from public.part_state_requirements where kind = 'wait') into v_n;
+  if v_bad = '' and v_n = 0 then
+    raise notice 'LEAK|PASS|F25|un asesor sin claves recibe 42501 en las dos RPC y en el INSERT directo, y no se escribe ninguna espera';
+  else
+    raise notice 'LEAK|FAIL|F25|asesor sin claves:% esperas=%', v_bad, v_n;
+  end if;
+
+  -- 3 y 4. La clave es la del flujo que espera. Con la de USA: una espera de USA sí, una de Repuestos no.
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_adv, v_role_usa, false);
+  v_bad := '';
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+    execute 'set local role authenticated';
+    perform public.add_vehicle_state_wait(v_vs_a, v_ps_a);
+  exception when others then
+    v_bad := v_bad || ' usa→usa=' || sqlstate;
+  end;
+  reset role;
+  v_state := 'sin error';
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+    execute 'set local role authenticated';
+    perform public.add_part_state_wait(v_ps_a, v_vs_a);
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  if v_state <> '42501' then
+    v_bad := v_bad || ' usa→repuestos=' || v_state;
+  end if;
+  if v_bad = ''
+     and (select count(*) from public.vehicle_state_requirements where kind = 'wait' and state_id = v_vs_a) = 1
+     and (select count(*) from public.part_state_requirements where kind = 'wait') = 0 then
+    raise notice 'LEAK|PASS|F25|control positivo: quien sólo configura USA agrega una espera de USA, y no una de Repuestos (42501)';
+  else
+    raise notice 'LEAK|FAIL|F25|con la clave de USA:%', v_bad;
+  end if;
+
+  -- Y al revés: con la de Repuestos, una espera de Repuestos sí y una de USA no.
+  delete from public.user_roles where user_id = v_adv and role_id = v_role_usa;
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_adv, v_role_par, false);
+  v_bad := '';
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+    execute 'set local role authenticated';
+    perform public.add_part_state_wait(v_ps_a, v_vs_a);
+  exception when others then
+    v_bad := v_bad || ' repuestos→repuestos=' || sqlstate;
+  end;
+  reset role;
+  v_state := 'sin error';
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+    execute 'set local role authenticated';
+    perform public.add_vehicle_state_wait(v_vs_b, v_ps_b);
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  if v_state <> '42501' then
+    v_bad := v_bad || ' repuestos→usa=' || v_state;
+  end if;
+  if v_bad = ''
+     and (select count(*) from public.part_state_requirements where kind = 'wait' and state_id = v_ps_a) = 1
+     and (select count(*) from public.vehicle_state_requirements where kind = 'wait' and state_id = v_vs_b) = 0 then
+    raise notice 'LEAK|PASS|F25|control positivo: quien sólo configura Repuestos agrega una espera de Repuestos, y no una de USA (42501)';
+  else
+    raise notice 'LEAK|FAIL|F25|con la clave de Repuestos:%', v_bad;
+  end if;
+
+  -- 5. Borrar la fase esperada: 23514 aun con la clave de su propio flujo. Hay dos esperas:
+  --    USA A espera a Rep A, y Rep A espera a USA A.
+  delete from public.user_roles where user_id = v_adv and role_id = v_role_par;
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_adv, v_role_usa, false), (v_adv, v_role_par, false);
+  v_bad := '';
+  foreach v_stmt in array array[
+    format($q$select public.delete_part_state(%L)$q$, v_ps_a),
+    format($q$select public.delete_vehicle_state(%L)$q$, v_vs_a)]
+  loop
+    v_state := 'sin error';
+    begin
+      perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+      execute 'set local role authenticated';
+      execute v_stmt;
+    exception when others then
+      v_state := sqlstate;
+    end;
+    reset role;
+    if v_state <> '23514' then
+      v_bad := v_bad || ' ' || left(v_stmt, 34) || '=' || v_state;
+    end if;
+  end loop;
+  if v_bad = ''
+     and exists (select 1 from public.part_states where id = v_ps_a)
+     and exists (select 1 from public.vehicle_states where id = v_vs_a)
+     and (select count(*) from public.vehicle_state_requirements where kind = 'wait' and state_id = v_vs_a) = 1
+     and (select count(*) from public.part_state_requirements where kind = 'wait' and state_id = v_ps_a) = 1 then
+    raise notice 'LEAK|PASS|F25|borrar una fase que otro flujo espera da 23514 aun con la clave de su flujo: no se borra ni se deshace la espera';
+  else
+    raise notice 'LEAK|FAIL|F25|borrar una fase esperada:% ', v_bad;
+  end if;
+
+  -- 6. Un DELETE directo (por la API, con la clave) de la fase esperada falla por la FK.
+  v_bad := '';
+  foreach v_stmt in array array[
+    format($q$delete from public.part_states where id = %L$q$, v_ps_a),
+    format($q$delete from public.vehicle_states where id = %L$q$, v_vs_a)]
+  loop
+    v_state := 'sin error';
+    begin
+      perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+      execute 'set local role authenticated';
+      execute v_stmt;
+    exception when others then
+      v_state := sqlstate;
+    end;
+    reset role;
+    if v_state not in ('23503', '42501') then
+      v_bad := v_bad || ' ' || left(v_stmt, 34) || '=' || v_state;
+    end if;
+  end loop;
+  if v_bad = ''
+     and exists (select 1 from public.part_states where id = v_ps_a)
+     and exists (select 1 from public.vehicle_states where id = v_vs_a) then
+    raise notice 'LEAK|PASS|F25|un DELETE directo de la fase esperada falla (FK RESTRICT o RLS) y la fase sigue';
+  else
+    raise notice 'LEAK|FAIL|F25|DELETE directo de una fase esperada:%', v_bad;
   end if;
 end;
 $$;

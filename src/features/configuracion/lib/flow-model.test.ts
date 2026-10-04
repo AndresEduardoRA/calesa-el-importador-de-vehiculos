@@ -96,6 +96,7 @@ function makeRequirement(
     min_files: 1,
     max_files: null,
     allowed_mime_types: null,
+    wait_part_state_id: null,
   }
 }
 
@@ -208,6 +209,78 @@ describe('buildFlowModel: requisitos', () => {
       requirements: [makeRequirement('r1', 'a', 'fantasma', true)],
     })
     expect(model.byId.get('a')?.requirements[0]?.documentTypeName).toBe('—')
+  })
+})
+
+describe('buildFlowModel: una espera entre flujos (E1) no cambia nada', () => {
+  // docs/flujos-por-origen.md §3.2: una espera es una fila `kind = 'wait'` de la
+  // tabla de requisitos. Hasta E3 la pantalla no la muestra: el modelo tiene que dar
+  // exactamente lo mismo con ella que sin ella (la cuenta de requisitos, los
+  // bloqueantes, los avisos de «Revisar»), en los dos flujos.
+  function makeWait(
+    id: string,
+    stateId: string,
+    isBlocking: boolean,
+  ): VehicleStateRequirement {
+    return {
+      ...makeRequirement(id, stateId, 'ignorado', isBlocking),
+      kind: 'wait',
+      document_type_id: null,
+      wait_part_state_id: 'fase-de-repuestos',
+    }
+  }
+
+  const states = [
+    makeState({ id: 'a', sort_order: 10, is_initial: true }),
+    makeState({ id: 'b', sort_order: 20 }),
+    makeState({ id: 'c', sort_order: 30 }),
+  ]
+  const transitions = [
+    makeTransition('t1', 'a', 'b'),
+    makeTransition('t2', 'b', 'c'),
+  ]
+  const documentTypes = [makeDocType('d1', 'Factura')]
+
+  it.each(['usa', 'parts'] as const)(
+    'flujo %s: con una espera bloqueante el modelo es idéntico al de sin ella',
+    (kind) => {
+      const base = {
+        kind,
+        states,
+        transitions,
+        documentTypes,
+        requirements: [makeRequirement('r1', 'b', 'd1', true)],
+      }
+      const sin = build(base)
+      const con = build({
+        ...base,
+        requirements: [
+          ...base.requirements,
+          makeWait('w1', 'b', true),
+          makeWait('w2', 'c', true),
+        ],
+      })
+      expect(con).toEqual(sin)
+    },
+  )
+
+  it('una fase que sólo tiene una espera sigue contando como «sin requisito»', () => {
+    const sin = build({ states, transitions })
+    const con = build({
+      states,
+      transitions,
+      requirements: [makeWait('w1', 'c', true)],
+    })
+    expect(con.byId.get('c')?.requirements).toEqual([])
+    expect(con.byId.get('c')?.blockingCount).toBe(0)
+    expect(con.checks).toEqual(sin.checks)
+  })
+
+  it('el catálogo de tipos de documento no cuenta una espera (no tiene document_type_id)', () => {
+    const waits = [makeWait('w1', 'b', true)]
+    expect(buildDocumentTypeCatalog(documentTypes, waits, {})).toEqual(
+      buildDocumentTypeCatalog(documentTypes, [], {}),
+    )
   })
 })
 

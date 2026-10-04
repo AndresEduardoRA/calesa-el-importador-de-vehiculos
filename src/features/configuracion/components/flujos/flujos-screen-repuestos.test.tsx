@@ -80,6 +80,7 @@ function makeData(): FlujosData {
         notes: null,
         created_by: null,
         created_at: NOW,
+        wait_vehicle_state_id: null,
       }),
     ],
     documentTypes: [

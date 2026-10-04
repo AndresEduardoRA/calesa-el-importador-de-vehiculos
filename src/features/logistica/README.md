@@ -291,6 +291,19 @@ construcción. `logistics_chain_summary()` y `logistics_document_coverage()` sí
 ganaron el filtro explícito, porque su `reqs`/`blocked` no pasaban por ese
 join.
 
+**Una espera entre flujos (`kind = 'wait'`, E1) la ignora todo lector de esta feature**
+(`docs/flujos-por-origen.md` §3.2): `wait_part_state_id` es la fase de Repuestos que la fase
+de USA espera, y hasta E2 nadie la evalúa. No hizo falta tocar ningún lector: los de SQL
+filtran `kind = 'document'`/`'field'` o hacen `join` al catálogo de tipos
+(`logistics_chain_summary`, `logistics_document_coverage`, `logistics_inbox_facts`,
+`logistics_document_task_facts`, `change_vehicle_state`), y los de TypeScript
+(`transition-context.ts`, `bulk-transition.ts`, `logistics-vehicles-list.ts`,
+`flow-explainer.client.ts`) hacen `.eq('kind', …)`. Una fila `wait` no cuenta como documento
+esperado, no frena una transición y no cambia «trabados». La sonda
+`test/sql-parity/flow-waits-probe.ts` mide las cuatro funciones con la RPC real, antes y
+después de insertar una a mano. **Cuando E2 las evalúe, cada uno de esos lectores pasa de
+«la ignora» a «la cuenta»**: la lista de §9 es la de los que hay que tocar.
+
 **Desde A5b, `change_vehicle_state()` evalúa cantidad, formato y dato de
 verdad** (`docs/repuestos-y-flujos.md` §2.2, §2.3). Un documento aprobado
 cuenta si matchea `allowed_mime_types` del requisito — `mime_type IS NULL`

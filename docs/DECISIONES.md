@@ -9575,3 +9575,134 @@ respondida por el dueño el 2026-10-03 (sólo dueño y admin; a qué rol aditivo
 
 Dar la clave a un rol aditivo (lo decide el dueño desde la pantalla), E1 y todo lo que sigue, y ajustar C2 por las ventas
 China de varias unidades (paso aparte).
+
+## 2026-10-04 — E1 de flujos-por-origen: las esperas existen y los lectores las toleran
+
+`docs/flujos-por-origen.md` §3.2, §9, §12 (E1). Una **espera** es un requisito más para entrar a una fase
+(`kind = 'wait'`) que nombra una fase del **otro** flujo. E1 sólo la hace **existir**; nadie la evalúa (E2) ni la muestra
+(E3). Una espera insertada a mano no cambia ningún número ni frena a nadie. Migración `20261003190000_flow_waits.sql`.
+
+- **La forma.** `vehicle_state_requirements.wait_part_state_id` y `part_state_requirements.wait_vehicle_state_id`
+  (nacen `NULL`, sin `DEFAULT`; FK **`RESTRICT`**: la espera es configuración del otro flujo, y quien borra la fase
+  esperada puede no tener la clave para tocarla). `kind` amplía su `CHECK` a `document | field | wait` —la única
+  relajación del diseño— y un `CHECK` nuevo ata `wait` a su columna (`(kind = 'wait') = (col IS NOT NULL)`; una columna
+  por tabla hasta que C6 agregue `wait_china_state_id`). Una fase no espera dos veces a la misma: **índice único
+  parcial**, no `UNIQUE`. Las dos equivalencias de A5a (`document` ⇔ `document_type_id`, `field` ⇔ `field_key`) aceptan una
+  fila `wait` sin tocarlas.
+- **Sólo inserciones, en las ocho funciones.** `set_state_requirement_blocking`, `remove_state_requirement` y
+  `delete_vehicle_state` ya corren en producción; las otras cinco son de la tanda sin desplegar. Todas se redefinen
+  desde su cuerpo vigente en `main` con **líneas agregadas y ninguna cambiada ni movida** (§10.3):
+  `flow-waits-bodies.test.ts` lo fija con la lista literal de lo agregado por función y comprueba que nada entre el
+  archivo de partida y E1 las redefine. Cada una repite su `REVOKE … FROM PUBLIC` y `FROM "anon"` estático con firma
+  completa. Los dos triggers de forma suman una regla: una espera no trae cantidad ni formato (`23514`); la fase
+  apuntada la valida la FK. La auditoría gana la tercera rama del `coalesce` de A5a: una espera se llama «Espera a «fase»
+  de Repuestos» (o «de USA»), nunca «?»; en `remove_*_requirement` ese nombre cae en `document_type_name`, como ya caía
+  la etiqueta de un dato.
+- **Borrar una fase que otro flujo espera.** `delete_vehicle_state` y `delete_part_state` cuentan las esperas que la
+  nombran **después** de los chequeos de siempre (vehículos/repuestos en la fase, historial, fase inicial) y antes de
+  contar lo que se va en cascada: con un vehículo en la fase el mensaje sigue siendo el de hoy, haya o no una espera.
+  `23514`, con la fase que espera por nombre («la fase «X» del flujo Repuestos espera a ésta. Quitá esa espera o jubilá
+  esta fase») o la cuenta y los nombres si son varias. No cascadea. Un `DELETE` directo por la API lo frena la FK (`23503`).
+  Una fase que **espera** (no la esperada) se borra y su espera se va con ella (la FK de `state_id` es `CASCADE`).
+- **Las dos RPC de alta** (`add_vehicle_state_wait`, `add_part_state_wait`) son RPC aparte y no una firma nueva de
+  `add_state_requirement` (está en producción: otra firma es `DROP` + `CREATE` con dos sobrecargas posibles). Comparten el
+  nombre del argumento de la fase esperada, **`p_wait_state_id`**, para que `add_china_unit_state_wait` (C1) tenga la
+  misma firma y la pantalla las reciba por props; nacen con `p_is_blocking = false`, como `add_state_requirement` (una
+  regla nueva no frena a nadie hasta que alguien la marca). Gate: la clave del flujo **que espera**
+  (`logistics.state_config.write` / `flows.parts.write`): quien sólo configura USA agrega una espera de USA y no una de
+  Repuestos, y al revés (F25).
+- **Los lectores, uno por uno.** En SQL ninguno hizo falta tocarlo: `logistics_chain_summary`,
+  `logistics_document_coverage`, `logistics_inbox_facts`, `logistics_document_task_facts`, `change_vehicle_state`,
+  `change_part_item_state(s)`, el evaluador de documentos de ítem y `delete_document_type`/`rename_document_type`
+  filtran `kind` o hacen `join` al catálogo de tipos (una fila `wait` tiene `document_type_id` y `field_key` nulos).
+  En TypeScript los de `logistica`, `dashboard`, `vehiculos` y `repuestos` ya hacían `.eq('kind', …)`. **Los únicos dos
+  que no** eran `configuracion/queries/flujos.ts` y `flujos-repuestos.ts` (`select('*')`), y la lista de lectores
+  que filtran de §0.1 no los contaba: sin remedio una espera aparecía como un requisito «—» en el inspector y en el
+  conteo de fases. Los dos pasan por `buildFlowModel`, así que la espera se **ignora ahí, en un solo lugar**
+  (`kind !== 'wait'` al armar los requisitos de cada fase), y no en cada query: cuando E3 le dé pantalla es un solo
+  filtro que sacar. `partRequirementAsFlowRequirement` rellena `wait_part_state_id: null` (la columna del otro lado).
+- **`set_state_requirement_shape` y su gemela siguen rechazando lo que no es un documento con `22023`**, y para una espera
+  el texto dice «pide un dato, no un documento», que no es exacto. No se tocó: nadie la llama con una espera (la
+  pantalla de E3 no ofrece editar la forma de una espera) y cambiar una RPC más habría sido una redefinición que E1 no
+  necesita. Está medido (`shapeRpc` de la sonda) para que, si alguien la toca, lo vea.
+- **Lo que el documento dice distinto del código** (nada cambió una decisión; las tres se dicen en `flujos-por-origen.md`
+  §12): (1) §9 daba como cuerpo vigente de `delete_part_state` el de B2b; el vigente es el de B3a
+  (`20261002190000`, que le sumó los chequeos de repuestos en la fase y en el historial). E1 parte del real, que es lo
+  que §10.2 pide, y la celda quedó corregida. (2) §0.1 no contaba los dos lectores de `configuracion` de arriba.
+  (3) §3.2 dice que las tres RPC de alta entran a `flow-config-twins`; en E1 son dos, y llevan su propio par de
+  paridad (`flow-waits.sql-parity.test.ts`: firma idéntica, mismos SQLSTATE por comportamiento); C1 completa el trío.
+
+### La red
+
+- **La sonda `flow-waits-probe.ts`** (con la RPC real, dentro de un `BEGIN … ROLLBACK`, sin uuids ni marcas de tiempo):
+  la salida **entera** de la cadena, la cobertura documental, la bandeja y las tareas de documento, corrida como dueño
+  antes y después de insertar a mano una espera bloqueante, es idéntica; **control positivo**: con un documento
+  bloqueante en el mismo destino la cadena sí cuenta 1 «trabado» (sin eso «idéntico» no probaría nada). Un vehículo y un
+  repuesto entran a una fase que lleva una espera bloqueante, y un documento bloqueante junto a ella sigue frenando con su
+  mensaje de siempre. Más lo que rechazan el trigger y los `CHECK`, las dos RPC (éxito, auditoría, duplicado, sin
+  permiso, bloqueado, fases inexistentes), el nombre en la bitácora y el borrado. Dos corridas seguidas dan la misma salida
+  byte a byte.
+- **`e2e/flujos-esperas-toleradas.spec.ts`**: el texto entero de nueve pantallas (dashboard, bandeja, cadena, Medición,
+  `/configuracion/flujos` en USA y en Repuestos, la ficha de un vehículo y dos hojas de repuestos) más el explicador de
+  flujo, antes y después de escribir a mano 28 esperas bloqueantes en las dos tablas (las 24 fases de USA de la semilla y las 4 de
+  la fixture de repuestos). **Probado con una mutación**: sin el filtro de `buildFlowModel`, el spec falla en
+  `flujosUsa cambió por una espera`; restaurado, pasa. (Quitar el filtro `kind` de `logistics-vehicles-list.ts` no se ve en
+  pantalla —una fila `wait` no entra a ese cálculo por otra vía—; ese lector está fijado por la sonda y por lectura.)
+- **`verify:leaks` F25** (seis chequeos): ACL de las dos RPC; un asesor sin claves recibe `42501` en las dos y en el
+  `INSERT` directo y no se escribe ninguna espera; la clave es la del flujo que espera (control positivo en las dos
+  direcciones: con sólo la de USA se agrega una de USA y no una de Repuestos, y al revés); borrar una fase esperada da
+  `23514` aun con la clave de su propio flujo y no se deshace la espera; y un `DELETE` directo falla (FK o RLS). **Probada
+  contra una mutación** (el gate de `add_vehicle_state_wait` quitado): tres FAIL —el asesor sin claves llegó a escribir
+  una espera—; restaurada, 0.
+- **`rbac-smoke --check`** idéntico sobre `db reset` limpio (`baseline.csv` y `baseline-policies.sql`; **`state_transition`
+  idéntica**): E1 no agrega tablas, claves ni políticas. Sin fila nueva en `docs/rbac/README.md`.
+
+### El FAIL intermitente de F23, ya con causa
+
+La entrada de R2 anotó «una corrida de `verify:leaks` dio un FAIL en F23 … `source=missing` … Queda anotado por si
+reaparece». **Reapareció durante E1** y esta vez se siguió hasta el final. La salida exacta:
+
+```
+psql:<stdin>:4547: NOTICE:  LEAK|FAIL|F23|control positivo roto: source=missing contenedor=<NULL>
+250 OK · 1 FAIL
+```
+
+**Reproducible, de 1 en ~25 corridas** (1 de 25; 6 de 120 con un diagnóstico agregado; 0 de 150 corriendo F23 **solo**) y
+**sin actividad ajena** (se midió: 0 filas de auditoría en los 30 s anteriores). No era E1 ni R2: F23 no lee nada que
+ellos toquen. **La causa es de F20, que corre antes en la misma transacción.** F20 elige su vehículo con
+`select id … where created_by <> v_adv and deleted_at is null order by id limit 1` y, en su último chequeo, lo manda a la
+papelera **sin restaurarlo**. Los vehículos que los bloques de arriba insertan tienen `uuid` aleatorio; cuando ninguno
+ordena antes que `d0000000-…-0001` (en ese punto hay **dos** candidatos aleatorios y 66 del seed; cada uno queda por encima con
+probabilidad 3/16, así que ≈ 3,5 % — lo medido), F20 elige
+**el vehículo del seed**, y F23 usa justamente ese para su control positivo: `part_item_transport` no presta el
+transporte de un vehículo en la papelera y da `source = 'missing'`. El diagnóstico lo mostró directo (`veh_deleted=t` al
+empezar F23, `v_usa = d0000000-…-0001` en las corridas que fallaron y un uuid aleatorio en las demás). **Arreglo:** F20
+restaura el vehículo al terminar (la misma línea que F23 ya tiene para el suyo). Con el arreglo, **0 FAIL en 200
+corridas seguidas**. Es un defecto del script de verificación, no del producto.
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal), `pnpm gen:types` y `pnpm gen:sql-snapshot`
+  (sonda nueva `flowWaitsProbe`; regenerados sobre la base limpia dan **idéntico** a lo commiteado), `typecheck`, `lint` y
+  `build` en 0 errores y 0 warnings.
+- `pnpm test`: **3843 tests** (67 más que antes: `flow-waits-bodies` —ocho funciones, sólo inserciones—,
+  `flow-waits.sql-parity` —la forma y la conducta de la sonda— y cuatro de `buildFlowModel` con una espera).
+- `pnpm verify:leaks`: **251 OK · 0 FAIL** (F25 nueva, seis chequeos; 200 corridas seguidas sin un FAIL tras el arreglo de
+  F20).
+- `rbac-smoke --check`: idéntico, medido sobre el `db reset` limpio (también la segunda vez, tras la suite e2e y otro reset).
+- e2e: `e2e/flujos-esperas-toleradas.spec.ts` (1 test) y **la suite completa, una vez: 154 de 154** (16,1 min; los 153 de
+  antes más el nuevo, sin tocar ninguno).
+
+### Lo que se vio y no se tocó
+
+- **La base local la usan otras personas o sesiones a la vez.** Una primera medición de `rbac-smoke --check` falló con
+  «la corrida dejó residuo» (filas nuevas en `audit_logs`, `notifications` y `vehicle_state_history`, del tipo «alguien
+  movió un vehículo desde la app») y las siguientes diferían sólo en conteos de `residue`/`rls_sweep`: no era E1. Se midió
+  de nuevo sobre un `db reset` limpio y sin nada en medio, como pide la regla de ese baseline.
+- **`snapshot-freshness` («es exactamente lo que dice la base local») falla si se corre con una base en plena corrida e2e**
+  (compara el snapshot contra la base viva). Se corre sobre una base limpia.
+
+### Lo que no se hizo (a propósito)
+
+E2 (evaluar las esperas: `_vehicle_reached_state`, `vehicle_waits`, la rama de `change_vehicle_state` y de
+`change_part_item_state(s)`), E3 (la pantalla) y todo lo que sigue.

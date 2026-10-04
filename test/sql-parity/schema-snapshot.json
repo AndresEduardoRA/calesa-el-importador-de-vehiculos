@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:d783674b50ecacdbca55e774c00f0a954e170898afa80ed3fe97b8eaaeaa3495",
+  "migrationsDigest": "sha256:ee13b8a675c22ea1b0142ff312e7869acbaae986b0d79e20c755bc0129bf2149",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -118,7 +118,8 @@
     "20261003150000_flow_transport_log_action.sql",
     "20261003160000_flow_transport_offer.sql",
     "20261003170000_part_item_travels_with_vehicle.sql",
-    "20261003180000_vehicle_state_transition_any.sql"
+    "20261003180000_vehicle_state_transition_any.sql",
+    "20261003190000_flow_waits.sql"
   ],
   "functions": {
     "_flow_rule_default": {
@@ -193,6 +194,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "add_part_state_wait": {
+      "src": "\ndeclare\n  v_state_name text;\n  v_wait_name  text;\n  v_label      text;\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select name into v_state_name from public.part_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  select name into v_wait_name from public.vehicle_states where id = p_wait_state_id;\n  if not found then\n    raise exception 'La fase % del flujo USA no existe.', p_wait_state_id\n      using errcode = '23503';\n  end if;\n\n  v_label := 'Espera a «' || v_wait_name || '» de USA';\n\n  if exists (select 1 from public.part_state_requirements\n              where state_id = p_state_id and wait_vehicle_state_id = p_wait_state_id) then\n    raise exception '«%» de USA ya es una espera de «%».', v_wait_name, v_state_name\n      using errcode = '23505';\n  end if;\n\n  insert into public.part_state_requirements\n    (state_id, kind, wait_vehicle_state_id, is_blocking, notes, created_by)\n  values\n    (p_state_id, 'wait', p_wait_state_id, coalesce(p_is_blocking, false), v_notes, auth.uid())\n  returning id into v_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'part_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_label || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', 'wait',\n       'wait_state_id', p_wait_state_id,\n       'wait_state_name', v_wait_name,\n       'wait_flow', 'USA',\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes));\n\n  return v_id;\nend;\n",
+      "args": "p_state_id uuid, p_wait_state_id uuid, p_is_blocking boolean, p_notes text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "add_state_requirement": {
       "src": "\ndeclare\n  v_state_name text;\n  v_doc_name   text;  -- nombre de documento O etiqueta de dato, según kind\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_doc_id     uuid;\n  v_field_key  text;\n  v_min_files  integer := coalesce(p_min_files, 1);\n  v_max_files  integer := p_max_files;\n  v_mimes      text[]  := p_allowed_mime_types;\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase.'\n      using errcode = '42501';\n  end if;\n\n  if p_kind not in ('document', 'field') then\n    raise exception 'El tipo de requisito tiene que ser \"document\" o \"field\".'\n      using errcode = '22023';\n  end if;\n\n  select name into v_state_name from public.vehicle_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  if p_kind = 'document' then\n    v_doc_id    := p_document_type_id;\n    v_field_key := null;\n\n    if v_doc_id is null then\n      raise exception 'Elegí qué documento pide este requisito.'\n        using errcode = '23502';\n    end if;\n\n    select name into v_doc_name from public.document_types where id = v_doc_id;\n    if not found then\n      raise exception 'El tipo de documento % no existe.', v_doc_id\n        using errcode = '23503';\n    end if;\n\n    if v_min_files < 1 then\n      raise exception 'El mínimo tiene que ser 1 o más.' using errcode = '23514';\n    end if;\n    if v_max_files is not null and v_max_files < v_min_files then\n      raise exception 'El máximo no puede ser menor que el mínimo.'\n        using errcode = '23514';\n    end if;\n    if v_mimes is not null and cardinality(v_mimes) = 0 then\n      raise exception 'Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.'\n        using errcode = '23514';\n    end if;\n\n    -- Un mismo tipo dos veces en la misma fase rompe el medidor\n    -- aprobados/esperados (§C.3 regla 2, comentario original de esta RPC).\n    if exists (select 1 from public.vehicle_state_requirements\n                where state_id = p_state_id and document_type_id = v_doc_id) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n  else\n    v_doc_id    := null;\n    v_field_key := p_field_key;\n\n    if v_field_key is null then\n      raise exception 'Elegí qué dato pide este requisito.' using errcode = '23502';\n    end if;\n\n    select label into v_doc_name from public._vehicle_state_requirement_fields()\n     where field_key = v_field_key;\n    if not found then\n      raise exception 'El campo \"%\" no existe en el catálogo de requisitos del flujo de vehículos.', v_field_key\n        using errcode = '23514';\n    end if;\n\n    if exists (select 1 from public.vehicle_state_requirements\n                where state_id = p_state_id and field_key = v_field_key) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n\n    -- Un dato no tiene cantidad ni formato: siempre la forma de siempre.\n    v_min_files := 1;\n    v_max_files := null;\n    v_mimes     := null;\n  end if;\n\n  insert into public.vehicle_state_requirements\n    (state_id, kind, document_type_id, field_key, is_blocking, notes,\n     min_files, max_files, allowed_mime_types, created_by)\n  values\n    (p_state_id, p_kind, v_doc_id, v_field_key, coalesce(p_is_blocking, false), v_notes,\n     v_min_files, v_max_files, v_mimes, auth.uid())\n  returning id into v_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'vehicle_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_doc_name || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', p_kind,\n       'document_type_id', v_doc_id,\n       'document_type_name', case when p_kind = 'document' then v_doc_name end,\n       'field_key', v_field_key,\n       'field_label', case when p_kind = 'field' then v_doc_name end,\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes,\n       'min_files', v_min_files, 'max_files', v_max_files,\n       'allowed_mime_types', v_mimes));\n\n  return v_id;\nend;\n",
       "args": "p_state_id uuid, p_kind text, p_document_type_id uuid, p_field_key text, p_is_blocking boolean, p_notes text, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
@@ -202,6 +209,12 @@
     "add_vehicle_state_transition": {
       "src": "\ndeclare\n  v_from_name text;\n  v_to_name   text;\n  v_id        uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los estados de vehículo.'\n      using errcode = '42501';\n  end if;\n\n  select name into v_from_name from public.vehicle_states where id = p_from_state_id;\n  if not found then\n    raise exception 'El estado de origen % no existe.', p_from_state_id\n      using errcode = '23503';\n  end if;\n\n  select name into v_to_name from public.vehicle_states where id = p_to_state_id;\n  if not found then\n    raise exception 'El estado de destino % no existe.', p_to_state_id\n      using errcode = '23503';\n  end if;\n\n  insert into public.vehicle_state_transitions (from_state_id, to_state_id, created_by)\n  values (p_from_state_id, p_to_state_id, auth.uid())\n  returning id into v_id;\n\n  -- from_name/to_name van en el jsonb porque /actividad no hace joins: sin\n  -- ellos la fila serian dos uuids ilegibles. `name` ademas es la clave que\n  -- summarize() busca para resumir la fila en el listado.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('transition_created', auth.uid(), 'vehicle_state_transitions', v_id,\n     jsonb_build_object(\n       'name', v_from_name || ' → ' || v_to_name,\n       'from_state_id', p_from_state_id,\n       'to_state_id', p_to_state_id,\n       'from_name', v_from_name,\n       'to_name', v_to_name));\n\n  return v_id;\nend;\n",
       "args": "p_from_state_id uuid, p_to_state_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "add_vehicle_state_wait": {
+      "src": "\ndeclare\n  v_state_name text;\n  v_wait_name  text;\n  v_label      text;\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase.'\n      using errcode = '42501';\n  end if;\n\n  select name into v_state_name from public.vehicle_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  select name into v_wait_name from public.part_states where id = p_wait_state_id;\n  if not found then\n    raise exception 'La fase % del flujo Repuestos no existe.', p_wait_state_id\n      using errcode = '23503';\n  end if;\n\n  v_label := 'Espera a «' || v_wait_name || '» de Repuestos';\n\n  if exists (select 1 from public.vehicle_state_requirements\n              where state_id = p_state_id and wait_part_state_id = p_wait_state_id) then\n    raise exception '«%» de Repuestos ya es una espera de «%».', v_wait_name, v_state_name\n      using errcode = '23505';\n  end if;\n\n  insert into public.vehicle_state_requirements\n    (state_id, kind, wait_part_state_id, is_blocking, notes, created_by)\n  values\n    (p_state_id, 'wait', p_wait_state_id, coalesce(p_is_blocking, false), v_notes, auth.uid())\n  returning id into v_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'vehicle_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_label || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', 'wait',\n       'wait_state_id', p_wait_state_id,\n       'wait_state_name', v_wait_name,\n       'wait_flow', 'Repuestos',\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes));\n\n  return v_id;\nend;\n",
+      "args": "p_state_id uuid, p_wait_state_id uuid, p_is_blocking boolean, p_notes text",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -338,7 +351,7 @@
       "securityDefiner": true
     },
     "delete_part_state": {
-      "src": "\ndeclare\n  v_old                record;\n  v_item_count         integer;\n  v_history_count      integer;\n  v_transition_count   integer;\n  v_requirement_count  integer;\n  v_extra_roles        jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar el flujo de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de leer nada: dos borrados simultáneos de la misma\n  -- fase se serializan en vez de que el segundo borre 0 filas en silencio.\n  select * into v_old from public.part_states where id = p_id for update;\n  if not found then\n    raise exception 'La fase % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  select count(*) into v_item_count\n    from public.part_items where current_state_id = p_id;\n  if v_item_count > 0 then\n    raise exception 'No se puede borrar «%»: % repuesto(s) están en esta fase ahora mismo.',\n      v_old.name, v_item_count using errcode = '23514';\n  end if;\n\n  select count(distinct item_id) into v_history_count\n    from public.part_item_state_history\n   where from_state_id = p_id or to_state_id = p_id;\n  if v_history_count > 0 then\n    raise exception 'No se puede borrar «%»: % repuesto(s) la tienen en su historial.',\n      v_old.name, v_history_count using errcode = '23514';\n  end if;\n\n  if v_old.is_initial then\n    raise exception 'No se puede borrar «%»: es la fase inicial, todo repuesto nuevo entra por acá.',\n      v_old.name using errcode = '23514';\n  end if;\n\n  select count(*) into v_transition_count\n    from public.part_state_transitions\n   where from_state_id = p_id or to_state_id = p_id;\n\n  select count(*) into v_requirement_count\n    from public.part_state_requirements\n   where state_id = p_id;\n\n  select coalesce(jsonb_agg(r.name order by r.name), '[]'::jsonb)\n    into v_extra_roles\n    from public.part_state_allowed_roles g\n    join public.roles r on r.id = g.role_id\n   where g.state_id = p_id;\n\n  -- La auditoría va ANTES del delete: después la fila ya no se puede leer, y los\n  -- conteos de lo que se va en cascada tampoco (mismo orden y mismas claves que\n  -- delete_vehicle_state). Los roles concedidos quedan por nombre.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_deleted', auth.uid(), 'part_states', p_id,\n     jsonb_build_object(\n       'name', v_old.name,\n       'color', v_old.color,\n       'is_initial', v_old.is_initial,\n       'is_final', v_old.is_final,\n       'sort_order', v_old.sort_order,\n       'transitions_removed', v_transition_count,\n       'requirements_removed', v_requirement_count,\n       'extra_roles', v_extra_roles));\n\n  delete from public.part_states where id = p_id;\nend;\n",
+      "src": "\ndeclare\n  v_old                record;\n  v_item_count         integer;\n  v_history_count      integer;\n  v_transition_count   integer;\n  v_requirement_count  integer;\n  v_wait_count         integer;\n  v_wait_names         text;\n  v_extra_roles        jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar el flujo de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de leer nada: dos borrados simultáneos de la misma\n  -- fase se serializan en vez de que el segundo borre 0 filas en silencio.\n  select * into v_old from public.part_states where id = p_id for update;\n  if not found then\n    raise exception 'La fase % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  select count(*) into v_item_count\n    from public.part_items where current_state_id = p_id;\n  if v_item_count > 0 then\n    raise exception 'No se puede borrar «%»: % repuesto(s) están en esta fase ahora mismo.',\n      v_old.name, v_item_count using errcode = '23514';\n  end if;\n\n  select count(distinct item_id) into v_history_count\n    from public.part_item_state_history\n   where from_state_id = p_id or to_state_id = p_id;\n  if v_history_count > 0 then\n    raise exception 'No se puede borrar «%»: % repuesto(s) la tienen en su historial.',\n      v_old.name, v_history_count using errcode = '23514';\n  end if;\n\n  if v_old.is_initial then\n    raise exception 'No se puede borrar «%»: es la fase inicial, todo repuesto nuevo entra por acá.',\n      v_old.name using errcode = '23514';\n  end if;\n\n  -- E1 (docs/flujos-por-origen.md §3.2): una fase que otro flujo ESPERA no se borra.\n  -- La FK de vehicle_state_requirements.wait_part_state_id es RESTRICT y daría un 23503 crudo; acá se\n  -- cuenta y se dice cuál es. No cascadea: la espera es configuración del otro\n  -- flujo y quien borra esta fase puede no tener la clave para tocarla.\n  select count(*), string_agg('«' || ow.name || '»', ', ' order by ow.name)\n    into v_wait_count, v_wait_names\n    from public.vehicle_state_requirements wr\n    join public.vehicle_states ow on ow.id = wr.state_id\n   where wr.wait_part_state_id = p_id;\n  if v_wait_count = 1 then\n    raise exception 'No se puede borrar «%»: la fase % del flujo USA espera a ésta. Quitá esa espera o jubilá esta fase.',\n      v_old.name, v_wait_names using errcode = '23514';\n  elsif v_wait_count > 1 then\n    raise exception 'No se puede borrar «%»: % fases del flujo USA esperan a ésta (%). Quitá esas esperas o jubilá esta fase.',\n      v_old.name, v_wait_count, v_wait_names using errcode = '23514';\n  end if;\n\n  select count(*) into v_transition_count\n    from public.part_state_transitions\n   where from_state_id = p_id or to_state_id = p_id;\n\n  select count(*) into v_requirement_count\n    from public.part_state_requirements\n   where state_id = p_id;\n\n  select coalesce(jsonb_agg(r.name order by r.name), '[]'::jsonb)\n    into v_extra_roles\n    from public.part_state_allowed_roles g\n    join public.roles r on r.id = g.role_id\n   where g.state_id = p_id;\n\n  -- La auditoría va ANTES del delete: después la fila ya no se puede leer, y los\n  -- conteos de lo que se va en cascada tampoco (mismo orden y mismas claves que\n  -- delete_vehicle_state). Los roles concedidos quedan por nombre.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_deleted', auth.uid(), 'part_states', p_id,\n     jsonb_build_object(\n       'name', v_old.name,\n       'color', v_old.color,\n       'is_initial', v_old.is_initial,\n       'is_final', v_old.is_final,\n       'sort_order', v_old.sort_order,\n       'transitions_removed', v_transition_count,\n       'requirements_removed', v_requirement_count,\n       'extra_roles', v_extra_roles));\n\n  delete from public.part_states where id = p_id;\nend;\n",
       "args": "p_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -350,7 +363,7 @@
       "securityDefiner": true
     },
     "delete_vehicle_state": {
-      "src": "\ndeclare\n  v_old                record;\n  v_vehicle_count      integer;\n  v_auto_assign_count  integer;\n  v_history_count      integer;\n  v_transition_count   integer;\n  v_requirement_count  integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los estados de vehículo.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de leer nada: dos borrados simultáneos de la misma\n  -- fase se serializan en vez de que el segundo borre 0 filas en silencio.\n  select * into v_old from public.vehicle_states where id = p_id for update;\n  if not found then\n    raise exception 'La fase % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  select count(*) into v_vehicle_count\n    from public.vehicles where current_state_id = p_id;\n  if v_vehicle_count > 0 then\n    raise exception 'No se puede borrar «%»: % vehículo(s) están en esta fase ahora mismo.',\n      v_old.name, v_vehicle_count using errcode = '23514';\n  end if;\n\n  select count(*) into v_auto_assign_count\n    from public.vehicles where auction_auto_state_id = p_id;\n  if v_auto_assign_count > 0 then\n    raise exception 'No se puede borrar «%»: % vehículo(s) la usan como fase de autoclasificación de subasta.',\n      v_old.name, v_auto_assign_count using errcode = '23514';\n  end if;\n\n  select count(*) into v_history_count\n    from public.vehicle_state_history\n   where from_state_id = p_id or to_state_id = p_id;\n  if v_history_count > 0 then\n    raise exception 'No se puede borrar «%»: % vehículo(s) la tienen en su historial.',\n      v_old.name, v_history_count using errcode = '23514';\n  end if;\n\n  if v_old.is_initial then\n    raise exception 'No se puede borrar «%»: es la fase inicial, todo vehículo nuevo entra por acá.',\n      v_old.name using errcode = '23514';\n  end if;\n\n  select count(*) into v_transition_count\n    from public.vehicle_state_transitions\n   where from_state_id = p_id or to_state_id = p_id;\n\n  select count(*) into v_requirement_count\n    from public.vehicle_state_requirements\n   where state_id = p_id;\n\n  -- La auditoría va ANTES del delete: después la fila ya no se puede leer\n  -- (mismo orden que remove_vehicle_state_transition). Los conteos de lo que\n  -- se va en cascada quedan en el jsonb porque después de esta transacción\n  -- ya no hay ninguna fila de vehicle_state_transitions/_requirements que\n  -- los cuente.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_deleted', auth.uid(), 'vehicle_states', p_id,\n     jsonb_build_object(\n       'name', v_old.name,\n       'color', v_old.color,\n       'is_initial', v_old.is_initial,\n       'is_final', v_old.is_final,\n       'sort_order', v_old.sort_order,\n       'transitions_removed', v_transition_count,\n       'requirements_removed', v_requirement_count));\n\n  delete from public.vehicle_states where id = p_id;\nend;\n",
+      "src": "\ndeclare\n  v_old                record;\n  v_vehicle_count      integer;\n  v_auto_assign_count  integer;\n  v_history_count      integer;\n  v_transition_count   integer;\n  v_requirement_count  integer;\n  v_wait_count         integer;\n  v_wait_names         text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los estados de vehículo.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de leer nada: dos borrados simultáneos de la misma\n  -- fase se serializan en vez de que el segundo borre 0 filas en silencio.\n  select * into v_old from public.vehicle_states where id = p_id for update;\n  if not found then\n    raise exception 'La fase % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  select count(*) into v_vehicle_count\n    from public.vehicles where current_state_id = p_id;\n  if v_vehicle_count > 0 then\n    raise exception 'No se puede borrar «%»: % vehículo(s) están en esta fase ahora mismo.',\n      v_old.name, v_vehicle_count using errcode = '23514';\n  end if;\n\n  select count(*) into v_auto_assign_count\n    from public.vehicles where auction_auto_state_id = p_id;\n  if v_auto_assign_count > 0 then\n    raise exception 'No se puede borrar «%»: % vehículo(s) la usan como fase de autoclasificación de subasta.',\n      v_old.name, v_auto_assign_count using errcode = '23514';\n  end if;\n\n  select count(*) into v_history_count\n    from public.vehicle_state_history\n   where from_state_id = p_id or to_state_id = p_id;\n  if v_history_count > 0 then\n    raise exception 'No se puede borrar «%»: % vehículo(s) la tienen en su historial.',\n      v_old.name, v_history_count using errcode = '23514';\n  end if;\n\n  if v_old.is_initial then\n    raise exception 'No se puede borrar «%»: es la fase inicial, todo vehículo nuevo entra por acá.',\n      v_old.name using errcode = '23514';\n  end if;\n\n  -- E1 (docs/flujos-por-origen.md §3.2): una fase que otro flujo ESPERA no se borra.\n  -- La FK de part_state_requirements.wait_vehicle_state_id es RESTRICT y daría un 23503 crudo; acá se\n  -- cuenta y se dice cuál es. No cascadea: la espera es configuración del otro\n  -- flujo y quien borra esta fase puede no tener la clave para tocarla.\n  select count(*), string_agg('«' || ow.name || '»', ', ' order by ow.name)\n    into v_wait_count, v_wait_names\n    from public.part_state_requirements wr\n    join public.part_states ow on ow.id = wr.state_id\n   where wr.wait_vehicle_state_id = p_id;\n  if v_wait_count = 1 then\n    raise exception 'No se puede borrar «%»: la fase % del flujo Repuestos espera a ésta. Quitá esa espera o jubilá esta fase.',\n      v_old.name, v_wait_names using errcode = '23514';\n  elsif v_wait_count > 1 then\n    raise exception 'No se puede borrar «%»: % fases del flujo Repuestos esperan a ésta (%). Quitá esas esperas o jubilá esta fase.',\n      v_old.name, v_wait_count, v_wait_names using errcode = '23514';\n  end if;\n\n  select count(*) into v_transition_count\n    from public.vehicle_state_transitions\n   where from_state_id = p_id or to_state_id = p_id;\n\n  select count(*) into v_requirement_count\n    from public.vehicle_state_requirements\n   where state_id = p_id;\n\n  -- La auditoría va ANTES del delete: después la fila ya no se puede leer\n  -- (mismo orden que remove_vehicle_state_transition). Los conteos de lo que\n  -- se va en cascada quedan en el jsonb porque después de esta transacción\n  -- ya no hay ninguna fila de vehicle_state_transitions/_requirements que\n  -- los cuente.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_deleted', auth.uid(), 'vehicle_states', p_id,\n     jsonb_build_object(\n       'name', v_old.name,\n       'color', v_old.color,\n       'is_initial', v_old.is_initial,\n       'is_final', v_old.is_final,\n       'sort_order', v_old.sort_order,\n       'transitions_removed', v_transition_count,\n       'requirements_removed', v_requirement_count));\n\n  delete from public.vehicle_states where id = p_id;\nend;\n",
       "args": "p_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -422,7 +435,7 @@
       "securityDefiner": true
     },
     "enforce_part_state_requirement_shape": {
-      "src": "\nDECLARE\n  v_bucket_mimes text[];\nBEGIN\n  IF NEW.kind = 'field' AND NOT EXISTS (\n    SELECT 1 FROM public._part_state_requirement_fields() f\n     WHERE f.field_key = NEW.field_key\n  ) THEN\n    RAISE EXCEPTION 'El campo \"%\" no existe en el catálogo de requisitos del flujo de repuestos.', NEW.field_key\n      USING ERRCODE = '23514';\n  END IF;\n\n  IF NEW.allowed_mime_types IS NOT NULL THEN\n    SELECT b.allowed_mime_types INTO v_bucket_mimes\n      FROM storage.buckets b WHERE b.id = 'vehicle-files';\n\n    -- Bucket sin lista (o fila no encontrada) = acepta cualquier formato: no\n    -- hay contra qué comparar, no se rechaza.\n    IF v_bucket_mimes IS NOT NULL AND NOT (NEW.allowed_mime_types <@ v_bucket_mimes) THEN\n      RAISE EXCEPTION 'Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.'\n        USING ERRCODE = '23514';\n    END IF;\n  END IF;\n\n  RETURN NEW;\nEND;\n",
+      "src": "\nDECLARE\n  v_bucket_mimes text[];\nBEGIN\n  IF NEW.kind = 'field' AND NOT EXISTS (\n    SELECT 1 FROM public._part_state_requirement_fields() f\n     WHERE f.field_key = NEW.field_key\n  ) THEN\n    RAISE EXCEPTION 'El campo \"%\" no existe en el catálogo de requisitos del flujo de repuestos.', NEW.field_key\n      USING ERRCODE = '23514';\n  END IF;\n\n  -- E1 (docs/flujos-por-origen.md §3.2): una espera no tiene cantidad ni formato.\n  -- Los defaults ya lo cumplen; esto es para quien inserta directo (la política\n  -- «gestionar» es FOR ALL, y este trigger es la única puerta que no se saltea).\n  -- Que la fase esperada exista lo hace la FK; que `kind = 'wait'` y la columna\n  -- wait_* vayan juntas, el CHECK.\n  IF NEW.kind = 'wait' AND (\n       NEW.min_files <> 1 OR NEW.max_files IS NOT NULL OR NEW.allowed_mime_types IS NOT NULL\n     ) THEN\n    RAISE EXCEPTION 'Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.'\n      USING ERRCODE = '23514';\n  END IF;\n\n  IF NEW.allowed_mime_types IS NOT NULL THEN\n    SELECT b.allowed_mime_types INTO v_bucket_mimes\n      FROM storage.buckets b WHERE b.id = 'vehicle-files';\n\n    -- Bucket sin lista (o fila no encontrada) = acepta cualquier formato: no\n    -- hay contra qué comparar, no se rechaza.\n    IF v_bucket_mimes IS NOT NULL AND NOT (NEW.allowed_mime_types <@ v_bucket_mimes) THEN\n      RAISE EXCEPTION 'Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.'\n        USING ERRCODE = '23514';\n    END IF;\n  END IF;\n\n  RETURN NEW;\nEND;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -434,7 +447,7 @@
       "securityDefiner": false
     },
     "enforce_vehicle_state_requirement_shape": {
-      "src": "\nDECLARE\n  v_bucket_mimes text[];\nBEGIN\n  IF NEW.kind = 'field' AND NOT EXISTS (\n    SELECT 1 FROM public._vehicle_state_requirement_fields() f\n     WHERE f.field_key = NEW.field_key\n  ) THEN\n    RAISE EXCEPTION 'El campo \"%\" no existe en el catálogo de requisitos del flujo de vehículos.', NEW.field_key\n      USING ERRCODE = '23514';\n  END IF;\n\n  IF NEW.allowed_mime_types IS NOT NULL THEN\n    SELECT b.allowed_mime_types INTO v_bucket_mimes\n      FROM storage.buckets b WHERE b.id = 'vehicle-files';\n\n    -- v_bucket_mimes NULL (bucket sin lista, o fila no encontrada) = acepta\n    -- cualquier formato: no hay nada contra qué comparar, no se rechaza.\n    IF v_bucket_mimes IS NOT NULL AND NOT (NEW.allowed_mime_types <@ v_bucket_mimes) THEN\n      RAISE EXCEPTION 'Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.'\n        USING ERRCODE = '23514';\n    END IF;\n  END IF;\n\n  RETURN NEW;\nEND;\n",
+      "src": "\nDECLARE\n  v_bucket_mimes text[];\nBEGIN\n  IF NEW.kind = 'field' AND NOT EXISTS (\n    SELECT 1 FROM public._vehicle_state_requirement_fields() f\n     WHERE f.field_key = NEW.field_key\n  ) THEN\n    RAISE EXCEPTION 'El campo \"%\" no existe en el catálogo de requisitos del flujo de vehículos.', NEW.field_key\n      USING ERRCODE = '23514';\n  END IF;\n\n  -- E1 (docs/flujos-por-origen.md §3.2): una espera no tiene cantidad ni formato.\n  -- Los defaults ya lo cumplen; esto es para quien inserta directo (la política\n  -- «gestionar» es FOR ALL, y este trigger es la única puerta que no se saltea).\n  -- Que la fase esperada exista lo hace la FK; que `kind = 'wait'` y la columna\n  -- wait_* vayan juntas, el CHECK.\n  IF NEW.kind = 'wait' AND (\n       NEW.min_files <> 1 OR NEW.max_files IS NOT NULL OR NEW.allowed_mime_types IS NOT NULL\n     ) THEN\n    RAISE EXCEPTION 'Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.'\n      USING ERRCODE = '23514';\n  END IF;\n\n  IF NEW.allowed_mime_types IS NOT NULL THEN\n    SELECT b.allowed_mime_types INTO v_bucket_mimes\n      FROM storage.buckets b WHERE b.id = 'vehicle-files';\n\n    -- v_bucket_mimes NULL (bucket sin lista, o fila no encontrada) = acepta\n    -- cualquier formato: no hay nada contra qué comparar, no se rechaza.\n    IF v_bucket_mimes IS NOT NULL AND NOT (NEW.allowed_mime_types <@ v_bucket_mimes) THEN\n      RAISE EXCEPTION 'Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.'\n        USING ERRCODE = '23514';\n    END IF;\n  END IF;\n\n  RETURN NEW;\nEND;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -656,7 +669,7 @@
       "securityDefiner": true
     },
     "remove_part_state_requirement": {
-      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.part_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  select name into v_state_name from public.part_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._part_state_requirement_fields()\n     where field_key = v_old.field_key;\n  else\n    select name into v_doc_name from public.part_document_types where id = v_old.document_type_id;\n  end if;\n\n  -- Antes del delete: después la fila ya no se puede leer.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_requirement_deleted', auth.uid(), 'part_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'state_id', v_old.state_id, 'state_name', v_state_name,\n       'document_type_id', v_old.document_type_id, 'document_type_name', v_doc_name,\n       'is_blocking', v_old.is_blocking,\n       'notes', v_old.notes));\n\n  delete from public.part_state_requirements where id = p_id;\nend;\n",
+      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.part_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  select name into v_state_name from public.part_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._part_state_requirement_fields()\n     where field_key = v_old.field_key;\n  elsif v_old.kind = 'wait' then\n    -- E1: una espera se nombra por la fase del otro flujo que espera.\n    select 'Espera a «' || ox.name || '» de USA' into v_doc_name\n      from public.vehicle_states ox where ox.id = v_old.wait_vehicle_state_id;\n  else\n    select name into v_doc_name from public.part_document_types where id = v_old.document_type_id;\n  end if;\n\n  -- Antes del delete: después la fila ya no se puede leer.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_requirement_deleted', auth.uid(), 'part_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'state_id', v_old.state_id, 'state_name', v_state_name,\n       'document_type_id', v_old.document_type_id, 'document_type_name', v_doc_name,\n       'is_blocking', v_old.is_blocking,\n       'notes', v_old.notes));\n\n  delete from public.part_state_requirements where id = p_id;\nend;\n",
       "args": "p_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -668,7 +681,7 @@
       "securityDefiner": true
     },
     "remove_state_requirement": {
-      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.vehicle_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  select name into v_state_name from public.vehicle_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._vehicle_state_requirement_fields()\n     where field_key = v_old.field_key;\n  else\n    select name into v_doc_name from public.document_types where id = v_old.document_type_id;\n  end if;\n\n  -- Antes del delete: después la fila ya no se puede leer.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_requirement_deleted', auth.uid(), 'vehicle_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'state_id', v_old.state_id, 'state_name', v_state_name,\n       'document_type_id', v_old.document_type_id, 'document_type_name', v_doc_name,\n       'is_blocking', v_old.is_blocking,\n       'notes', v_old.notes));\n\n  delete from public.vehicle_state_requirements where id = p_id;\nend;\n",
+      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.vehicle_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  select name into v_state_name from public.vehicle_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._vehicle_state_requirement_fields()\n     where field_key = v_old.field_key;\n  elsif v_old.kind = 'wait' then\n    -- E1: una espera se nombra por la fase del otro flujo que espera.\n    select 'Espera a «' || ox.name || '» de Repuestos' into v_doc_name\n      from public.part_states ox where ox.id = v_old.wait_part_state_id;\n  else\n    select name into v_doc_name from public.document_types where id = v_old.document_type_id;\n  end if;\n\n  -- Antes del delete: después la fila ya no se puede leer.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_requirement_deleted', auth.uid(), 'vehicle_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'state_id', v_old.state_id, 'state_name', v_state_name,\n       'document_type_id', v_old.document_type_id, 'document_type_name', v_doc_name,\n       'is_blocking', v_old.is_blocking,\n       'notes', v_old.notes));\n\n  delete from public.vehicle_state_requirements where id = p_id;\nend;\n",
       "args": "p_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -710,7 +723,7 @@
       "securityDefiner": true
     },
     "set_part_state_requirement_blocking": {
-      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.part_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.is_blocking = p_is_blocking then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.part_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._part_state_requirement_fields()\n     where field_key = v_old.field_key;\n  else\n    select name into v_doc_name from public.part_document_types where id = v_old.document_type_id;\n  end if;\n\n  update public.part_state_requirements\n     set is_blocking = p_is_blocking\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'part_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', v_old.is_blocking),\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', p_is_blocking));\nend;\n",
+      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.part_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.is_blocking = p_is_blocking then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.part_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._part_state_requirement_fields()\n     where field_key = v_old.field_key;\n  elsif v_old.kind = 'wait' then\n    -- E1: una espera se nombra por la fase del otro flujo que espera.\n    select 'Espera a «' || ox.name || '» de USA' into v_doc_name\n      from public.vehicle_states ox where ox.id = v_old.wait_vehicle_state_id;\n  else\n    select name into v_doc_name from public.part_document_types where id = v_old.document_type_id;\n  end if;\n\n  update public.part_state_requirements\n     set is_blocking = p_is_blocking\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'part_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', v_old.is_blocking),\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', p_is_blocking));\nend;\n",
       "args": "p_id uuid, p_is_blocking boolean",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -728,7 +741,7 @@
       "securityDefiner": true
     },
     "set_state_requirement_blocking": {
-      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.vehicle_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.is_blocking = p_is_blocking then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.vehicle_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._vehicle_state_requirement_fields()\n     where field_key = v_old.field_key;\n  else\n    select name into v_doc_name from public.document_types where id = v_old.document_type_id;\n  end if;\n\n  update public.vehicle_state_requirements\n     set is_blocking = p_is_blocking\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'vehicle_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', v_old.is_blocking),\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', p_is_blocking));\nend;\n",
+      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.vehicle_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.is_blocking = p_is_blocking then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.vehicle_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._vehicle_state_requirement_fields()\n     where field_key = v_old.field_key;\n  elsif v_old.kind = 'wait' then\n    -- E1: una espera se nombra por la fase del otro flujo que espera.\n    select 'Espera a «' || ox.name || '» de Repuestos' into v_doc_name\n      from public.part_states ox where ox.id = v_old.wait_part_state_id;\n  else\n    select name into v_doc_name from public.document_types where id = v_old.document_type_id;\n  end if;\n\n  update public.vehicle_state_requirements\n     set is_blocking = p_is_blocking\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'vehicle_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', v_old.is_blocking),\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', p_is_blocking));\nend;\n",
       "args": "p_id uuid, p_is_blocking boolean",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -2231,7 +2244,7 @@
     },
     "part_state_requirements_kind_check": {
       "table": "part_state_requirements",
-      "definition": "CHECK (kind = ANY (ARRAY['document'::text, 'field'::text]))"
+      "definition": "CHECK (kind = ANY (ARRAY['document'::text, 'field'::text, 'wait'::text]))"
     },
     "part_state_requirements_max_files_check": {
       "table": "part_state_requirements",
@@ -2240,6 +2253,10 @@
     "part_state_requirements_min_files_check": {
       "table": "part_state_requirements",
       "definition": "CHECK (min_files >= 1)"
+    },
+    "part_state_requirements_wait_check": {
+      "table": "part_state_requirements",
+      "definition": "CHECK ((kind = 'wait'::text) = (wait_vehicle_state_id IS NOT NULL))"
     },
     "part_state_transitions_no_self_loop": {
       "table": "part_state_transitions",
@@ -2267,7 +2284,11 @@
     },
     "vehicle_state_requirements_kind_check": {
       "table": "vehicle_state_requirements",
-      "definition": "CHECK (kind = ANY (ARRAY['document'::text, 'field'::text]))"
+      "definition": "CHECK (kind = ANY (ARRAY['document'::text, 'field'::text, 'wait'::text]))"
+    },
+    "vehicle_state_requirements_wait_check": {
+      "table": "vehicle_state_requirements",
+      "definition": "CHECK ((kind = 'wait'::text) = (wait_part_state_id IS NOT NULL))"
     }
   },
   "probes": {
@@ -12800,6 +12821,332 @@
         "stale_alert": false,
         "client_portal": false,
         "public_showcase": false
+      }
+    }
+  },
+  "flowWaitsProbe": {
+    "add": {
+      "partOk": {
+        "row": {
+          "kind": "wait",
+          "notes": "una nota",
+          "isBlocking": false
+        },
+        "audit": {
+          "action": "state_requirement_created",
+          "newData": {
+            "kind": "wait",
+            "name": "Espera a «Sonda E1 V esperada» de USA → Sonda E1 P destino",
+            "notes": "una nota",
+            "wait_flow": "USA",
+            "state_name": "Sonda E1 P destino",
+            "is_blocking": false,
+            "wait_state_name": "Sonda E1 V esperada"
+          },
+          "targetTable": "part_state_requirements"
+        },
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "vehicleOk": {
+        "row": {
+          "kind": "wait",
+          "notes": "una nota",
+          "isBlocking": false
+        },
+        "audit": {
+          "action": "state_requirement_created",
+          "newData": {
+            "kind": "wait",
+            "name": "Espera a «Sonda E1 P esperada» de Repuestos → Sonda E1 destino",
+            "notes": "una nota",
+            "wait_flow": "Repuestos",
+            "state_name": "Sonda E1 destino",
+            "is_blocking": false,
+            "wait_state_name": "Sonda E1 P esperada"
+          },
+          "targetTable": "vehicle_state_requirements"
+        },
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "partBlocking": {
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        },
+        "isBlocking": true
+      },
+      "partDuplicate": {
+        "message": "«Sonda E1 V esperada» de USA ya es una espera de «Sonda E1 P destino».",
+        "sqlstate": "23505"
+      },
+      "vehicleBlocking": {
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        },
+        "isBlocking": true
+      },
+      "partNoPermission": {
+        "message": "No tenés permiso para configurar los requisitos de una fase de repuestos.",
+        "sqlstate": "42501"
+      },
+      "vehicleDuplicate": {
+        "message": "«Sonda E1 P esperada» de Repuestos ya es una espera de «Sonda E1 destino».",
+        "sqlstate": "23505"
+      },
+      "vehicleBlockedUser": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "partMissingOwnState": {
+        "message": "La fase 00000000-0000-0000-0000-00000000e101 no existe.",
+        "sqlstate": "23503"
+      },
+      "vehicleNoPermission": {
+        "message": "No tenés permiso para configurar los requisitos de una fase.",
+        "sqlstate": "42501"
+      },
+      "partMissingWaitState": {
+        "message": "La fase 00000000-0000-0000-0000-00000000e101 del flujo USA no existe.",
+        "sqlstate": "23503"
+      },
+      "vehicleMissingOwnState": {
+        "message": "La fase 00000000-0000-0000-0000-00000000e101 no existe.",
+        "sqlstate": "23503"
+      },
+      "vehicleMissingWaitState": {
+        "message": "La fase 00000000-0000-0000-0000-00000000e101 del flujo Repuestos no existe.",
+        "sqlstate": "23503"
+      }
+    },
+    "audit": {
+      "partRemove": {
+        "name": "Espera a «Sonda E1 V esperada» de USA → Sonda E1 P destino",
+        "notes": "una nota",
+        "state_name": "Sonda E1 P destino",
+        "is_blocking": true,
+        "document_type_name": "Espera a «Sonda E1 V esperada» de USA"
+      },
+      "vehicleRemove": {
+        "name": "Espera a «Sonda E1 P esperada» de Repuestos → Sonda E1 destino",
+        "notes": "una nota",
+        "state_name": "Sonda E1 destino",
+        "is_blocking": true,
+        "document_type_name": "Espera a «Sonda E1 P esperada» de Repuestos"
+      },
+      "partSetBlocking": {
+        "new": {
+          "name": "Espera a «Sonda E1 V esperada» de USA → Sonda E1 P destino",
+          "is_blocking": true
+        },
+        "old": {
+          "name": "Espera a «Sonda E1 V esperada» de USA → Sonda E1 P destino",
+          "is_blocking": false
+        }
+      },
+      "vehicleSetBlocking": {
+        "new": {
+          "name": "Espera a «Sonda E1 P esperada» de Repuestos → Sonda E1 destino",
+          "is_blocking": true
+        },
+        "old": {
+          "name": "Espera a «Sonda E1 P esperada» de Repuestos → Sonda E1 destino",
+          "is_blocking": false
+        }
+      },
+      "vehicleSetBlockingNoChange": {
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        },
+        "auditRows": 0
+      }
+    },
+    "moves": {
+      "partStateAfter": "Sonda E1 P destino",
+      "vehicleStateAfter": "Sonda E1 destino",
+      "partWaitAndDocument": {
+        "message": "Faltan documentos obligatorios para \"Sonda E1 P destino con documento\": Sonda E1 documento de repuesto",
+        "sqlstate": "P0001"
+      },
+      "partIntoBlockingWait": {
+        "message": null,
+        "sqlstate": null
+      },
+      "vehicleWaitAndDocument": {
+        "message": "Faltan documentos obligatorios para \"Sonda E1 destino con documento\": Sonda E1 documento",
+        "sqlstate": "P0001"
+      },
+      "vehicleIntoBlockingWait": {
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "shape": {
+      "partMaxFiles": {
+        "message": "Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.",
+        "sqlstate": "23514"
+      },
+      "partMinFiles": {
+        "message": "Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.",
+        "sqlstate": "23514"
+      },
+      "partWaitBorn": {
+        "kind": "wait",
+        "minFiles": 1,
+        "isBlocking": false
+      },
+      "partDuplicate": {
+        "message": "duplicate key value violates unique constraint \"part_state_requirements_state_wait_key\"",
+        "sqlstate": "23505"
+      },
+      "partMimeTypes": {
+        "message": "Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.",
+        "sqlstate": "23514"
+      },
+      "vehicleCoexists": {
+        "message": null,
+        "sqlstate": null
+      },
+      "vehicleMaxFiles": {
+        "message": "Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.",
+        "sqlstate": "23514"
+      },
+      "vehicleMinFiles": {
+        "message": "Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.",
+        "sqlstate": "23514"
+      },
+      "vehicleWaitBorn": {
+        "kind": "wait",
+        "minFiles": 1,
+        "isBlocking": false
+      },
+      "vehicleDuplicate": {
+        "message": "duplicate key value violates unique constraint \"vehicle_state_requirements_state_wait_key\"",
+        "sqlstate": "23505"
+      },
+      "vehicleMimeTypes": {
+        "message": "Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.",
+        "sqlstate": "23514"
+      },
+      "partWaitWithoutPhase": {
+        "message": "new row for relation \"part_state_requirements\" violates check constraint \"part_state_requirements_wait_check\"",
+        "sqlstate": "23514"
+      },
+      "partDocumentWithPhase": {
+        "message": "new row for relation \"part_state_requirements\" violates check constraint \"part_state_requirements_wait_check\"",
+        "sqlstate": "23514"
+      },
+      "vehicleWaitWithoutPhase": {
+        "message": "new row for relation \"vehicle_state_requirements\" violates check constraint \"vehicle_state_requirements_wait_check\"",
+        "sqlstate": "23514"
+      },
+      "vehicleDocumentWithPhase": {
+        "message": "new row for relation \"vehicle_state_requirements\" violates check constraint \"vehicle_state_requirements_wait_check\"",
+        "sqlstate": "23514"
+      }
+    },
+    "delete": {
+      "partPlain": {
+        "message": null,
+        "sqlstate": null
+      },
+      "vehiclePlain": {
+        "message": null,
+        "sqlstate": null
+      },
+      "partOneWaiter": {
+        "message": "No se puede borrar «Sonda E1 P esperada»: la fase «Sonda E1 destino» del flujo USA espera a ésta. Quitá esa espera o jubilá esta fase.",
+        "sqlstate": "23514"
+      },
+      "rawPartDelete": {
+        "message": "update or delete on table \"part_states\" violates foreign key constraint \"vehicle_state_requirements_wait_part_state_id_fkey\" on table \"vehicle_state_requirements\"",
+        "sqlstate": "23503"
+      },
+      "partAfterRemoval": {
+        "message": null,
+        "sqlstate": null
+      },
+      "partWithItemOnly": {
+        "message": "No se puede borrar «Sonda E1 P inicial»: 1 repuesto(s) están en esta fase ahora mismo.",
+        "sqlstate": "23514"
+      },
+      "rawVehicleDelete": {
+        "message": "update or delete on table \"vehicle_states\" violates foreign key constraint \"part_state_requirements_wait_vehicle_state_id_fkey\" on table \"part_state_requirements\"",
+        "sqlstate": "23503"
+      },
+      "vehicleOneWaiter": {
+        "message": "No se puede borrar «Sonda E1 V esperada»: la fase «Sonda E1 P destino» del flujo Repuestos espera a ésta. Quitá esa espera o jubilá esta fase.",
+        "sqlstate": "23514"
+      },
+      "partSeveralWaiters": {
+        "message": "No se puede borrar «Sonda E1 P esperada también»: 2 fases del flujo USA esperan a ésta («Sonda E1 destino», «Sonda E1 destino con documento»). Quitá esas esperas o jubilá esta fase.",
+        "sqlstate": "23514"
+      },
+      "vehicleAfterRemoval": {
+        "message": null,
+        "sqlstate": null
+      },
+      "waitingPhaseCascades": {
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        },
+        "remainingWaits": 0
+      },
+      "partWithItemAndWaiter": {
+        "message": "No se puede borrar «Sonda E1 P con repuesto»: 1 repuesto(s) están en esta fase ahora mismo.",
+        "sqlstate": "23514"
+      },
+      "vehicleSeveralWaiters": {
+        "message": "No se puede borrar «Sonda E1 V esperada también»: 2 fases del flujo Repuestos esperan a ésta («Sonda E1 P destino», «Sonda E1 P destino con documento»). Quitá esas esperas o jubilá esta fase.",
+        "sqlstate": "23514"
+      },
+      "vehicleWithVehicleOnly": {
+        "message": "No se puede borrar «Sonda E1 origen»: 1 vehículo(s) están en esta fase ahora mismo.",
+        "sqlstate": "23514"
+      },
+      "vehicleWithVehicleAndWaiter": {
+        "message": "No se puede borrar «Sonda E1 V con vehículo»: 1 vehículo(s) están en esta fase ahora mismo.",
+        "sqlstate": "23514"
+      }
+    },
+    "readers": {
+      "nonEmpty": {
+        "inboxFacts": true,
+        "chainSummary": true,
+        "documentCoverage": true
+      },
+      "inboxFacts": {
+        "same": true
+      },
+      "chainSummary": {
+        "same": true,
+        "blockedAfter": 0,
+        "blockedBefore": 0,
+        "blockedWithDocument": 1
+      },
+      "documentCoverage": {
+        "same": true
+      },
+      "documentTaskFacts": {
+        "same": true
+      }
+    },
+    "shapeRpc": {
+      "part": {
+        "message": "Este requisito pide un dato, no un documento: no tiene cantidad ni formato para editar.",
+        "sqlstate": "22023"
+      },
+      "vehicle": {
+        "message": "Este requisito pide un dato, no un documento: no tiene cantidad ni formato para editar.",
+        "sqlstate": "22023"
       }
     }
   },

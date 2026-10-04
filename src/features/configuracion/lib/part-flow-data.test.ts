@@ -63,7 +63,7 @@ describe('adaptadores del flujo de repuestos', () => {
     expect(partTransitionAsFlowTransition(t).allowed_roles).toBeNull()
   })
 
-  it('los requisitos pasan tal cual: las dos tablas tienen las mismas columnas', () => {
+  it('los requisitos pasan tal cual (más la columna de espera del otro flujo, en null): las dos tablas tienen las mismas columnas', () => {
     const r: PartStateRequirement = {
       id: 'r1',
       state_id: 'a',
@@ -77,8 +77,12 @@ describe('adaptadores del flujo de repuestos', () => {
       notes: null,
       created_by: null,
       created_at: '2026-10-02T00:00:00Z',
+      wait_vehicle_state_id: null,
     }
-    expect(partRequirementAsFlowRequirement(r)).toEqual(r)
+    expect(partRequirementAsFlowRequirement(r)).toEqual({
+      ...r,
+      wait_part_state_id: null,
+    })
   })
 
   it('un tipo de documento de repuestos no es visible para el portal del cliente', () => {

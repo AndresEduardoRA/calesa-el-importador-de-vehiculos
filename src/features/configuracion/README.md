@@ -475,6 +475,21 @@ eso es quitar y volver a crear). `flow-model.ts` ya no filtra
 `document_type_id is not null` — `buildFlowModel` resuelve los dos `kind` por
 igual.
 
+**Una espera entre flujos (`kind = 'wait'`, E1) todavía no tiene pantalla**
+(`docs/flujos-por-origen.md` §3.2). Es una tercera forma de fila en las dos tablas de
+requisitos —`vehicle_state_requirements.wait_part_state_id` y
+`part_state_requirements.wait_vehicle_state_id`, FK `RESTRICT`—, con dos RPC de alta
+(`add_vehicle_state_wait`, `add_part_state_wait`; mismo argumento `p_wait_state_id`, bloqueo en
+`false` por defecto) que E3 conectará a «Espera a otro flujo». Hasta entonces el modelo la
+**ignora**: `buildFlowModel` descarta las filas `wait` al armar los requisitos de cada fase
+(el único lugar por el que pasan los dos flujos), así que la lista de requisitos, el conteo
+de «sin requisito» y los avisos de «Revisar» dan lo mismo con ella que sin ella
+(`e2e/flujos-esperas-toleradas.spec.ts` lo mide sobre las pantallas reales).
+`partRequirementAsFlowRequirement` rellena `wait_part_state_id` con `null` (la espera de
+Repuestos hacia USA viaja en la columna del otro lado y no se mira). Borrar la fase que otro
+flujo espera lo rechaza `delete_vehicle_state` / `delete_part_state` con 23514 y el nombre de
+la fase que espera; un `DELETE` directo, la FK (23503).
+
 **`lib/flow-fields.ts` (A5b)** es el catálogo `field_key → label` del flujo de
 vehículos, en código y no en la base: espejo exacto de
 `_vehicle_state_requirement_fields()` (SQL), con un test de sql-parity que

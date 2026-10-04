@@ -79,6 +79,7 @@ import {
   vehicleTransitionAnyProbeSql,
 } from './vehicle-transition-any-probe'
 import { flowRulesProbeSql, parseFlowRulesProbe } from './flow-rules-probe'
+import { flowWaitsProbeSql, parseFlowWaitsProbe } from './flow-waits-probe'
 import {
   flowTransportProbeSql,
   parseFlowTransportProbe,
@@ -653,6 +654,10 @@ export function buildSnapshot(): SchemaSnapshot {
     // cada uno, el umbral de demora efectivo, que el cron no cambió de conducta y
     // calla con la demora apagada, set_flow_rule y el trigger de vehicle_states.
     flowRulesProbe: parseFlowRulesProbe(psql(flowRulesProbeSql())),
+    // E1 (docs/flujos-por-origen.md §3.2): las esperas entre flujos — que ningún lector
+    // de requisitos las cuente, qué rechazan el trigger y los CHECK, las dos RPC de alta,
+    // la auditoría con nombre y el borrado de una fase que otro flujo espera.
+    flowWaitsProbe: parseFlowWaitsProbe(psql(flowWaitsProbeSql())),
     // T1 (docs/flujos-por-origen.md §5): la oferta de transporte de un flujo — qué
     // ofrecen los selectores sin oferta y con ella, la oferta compartida, el límite de
     // un solo nivel, la puerta de escritura, el cascade y el ACL.

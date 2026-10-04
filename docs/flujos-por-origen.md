@@ -1244,7 +1244,7 @@ existe en la base desplegada, y entonces se toca sólo agregando (§10.3).
 | `set_state_requirement_blocking`, `remove_state_requirement`                | nombran una espera en la auditoría                                | E1     | A5a                   | sí            |
 | sus gemelas de Repuestos, y `enforce_*_requirement_shape` de los dos flujos | validan y nombran una espera                                      | E1     | A5a, B2a              | no            |
 | `change_part_item_state`, `change_part_items_state`                         | rama de espera                                                    | E2     | B6                    | no            |
-| `delete_part_state`                                                         | cuenta las esperas que la nombran                                 | E1     | B2b                   | no            |
+| `delete_part_state`                                                         | cuenta las esperas que la nombran                                 | E1     | `20261002190000`      | no            |
 | `part_projects_vehicle_status`                                              | sobre la regla común; USA o China (`DROP` + `CREATE`)             | E2, C6 | B5 (corrección)       | no            |
 | `_part_item_field_is_set`                                                   | transporte efectivo; `project.vehicle_arrived` también para China | T2, C6 | B8                    | no            |
 | `part_container_groups`                                                     | contenedor efectivo                                               | T2     | B8                    | no            |
@@ -1506,6 +1506,26 @@ _Terminado_: una espera insertada a mano en local no rompe ninguna pantalla ni
 cambia ningún número (cadena, bandeja, explicador, dashboard, flujos, hoja de
 repuestos); borrar una fase esperada da el mensaje legible; `state_transition`
 idéntica.
+
+**Precisiones que E1 cerró (2026-10-04, `docs/DECISIONES.md`):**
+
+- **El cuerpo vigente de `delete_part_state` es el de B3a, no el de B2b** (la tabla de §9
+  decía B2b): B3a (`20261002190000`) le sumó los chequeos de repuestos en la fase y en el
+  historial. E1 parte de ése; la celda de §9 queda corregida.
+- **Los dos lectores de `configuracion` que leen los requisitos sin filtrar** (`flujos.ts` y
+  `flujos-repuestos.ts`, `select('*')`) no estaban en la lista de lectores que filtran el tipo
+  de §0.1. Los dos pasan por `buildFlowModel`, y es **ahí, en un solo lugar,** donde una fila
+  `wait` se ignora hasta que E3 le dé pantalla (no en cada query). `buildDocumentTypeCatalog`
+  ya la saltaba por no tener `document_type_id`.
+- **Las dos RPC de alta comparten el nombre del argumento de la fase esperada**
+  (`p_wait_state_id`), no `p_wait_part_state_id` / `p_wait_vehicle_state_id`: así la firma es
+  idéntica y `add_china_unit_state_wait` (C1) entra al trío sin adaptar la pantalla. Nacen con
+  `p_is_blocking = false`, como `add_state_requirement`. §3.2 dice que las tres entran a
+  `flow-config-twins`; en E1 son dos, y C1 completa el trío.
+- **Una espera se llama «Espera a «fase» de Repuestos» (o «de USA»)** en la bitácora: es la
+  tercera rama del `coalesce` de A5a. La unicidad es un índice único **parcial** (no
+  `UNIQUE`), y el `CHECK` que ata `wait` a su columna es de una columna por tabla hasta que C6
+  agregue `wait_china_state_id`.
 
 **E2 · La base evalúa y los lectores muestran.** `_vehicle_reached_state` y
 `_part_item_reached_state` sobre la regla común, `part_projects_vehicle_status`

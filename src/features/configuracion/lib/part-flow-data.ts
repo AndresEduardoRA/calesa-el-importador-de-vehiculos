@@ -74,7 +74,11 @@ export function partTransitionAsFlowTransition(
 export function partRequirementAsFlowRequirement(
   r: PartStateRequirement,
 ): VehicleStateRequirement {
-  return { ...r }
+  // `wait_part_state_id` es la columna de las esperas de USA hacia Repuestos; las
+  // de Repuestos hacia USA viajan en `wait_vehicle_state_id` (que el spread deja
+  // pasar). Una espera (`kind = 'wait'`, E1 de docs/flujos-por-origen.md §3.2) la
+  // ignora `buildFlowModel` hasta que E3 le dé pantalla.
+  return { ...r, wait_part_state_id: null }
 }
 
 /** Un tipo de documento de repuestos con la forma de `document_types`. */

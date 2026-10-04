@@ -305,6 +305,13 @@ export const MANIFEST_FUNCTIONS = [
   // part-item-transport-bodies.test.ts.
   'enforce_part_item_transport_follows',
   'part_item_transport',
+
+  // configuracion/lib/flow-waits.sql-parity.test.ts: E1 de
+  // docs/flujos-por-origen.md (§3.2). Las dos RPC de alta de una espera. Las que
+  // E1 redefine (set/remove_*_requirement, delete_*_state, los dos triggers de
+  // forma) ya estaban arriba; sus cuerpos los fija flow-waits-bodies.test.ts.
+  'add_vehicle_state_wait',
+  'add_part_state_wait',
 ] as const
 
 /**
@@ -943,6 +950,10 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'vehicle_state_requirements_kind_check',
   'vehicle_state_requirements_document_type_id_check',
   'vehicle_state_requirements_field_key_check',
+  // configuracion/lib/flow-waits.sql-parity.test.ts (E1, docs/flujos-por-origen.md
+  // §3.2): `kind = 'wait'` ⇔ la columna wait_* no es nula, en las dos tablas.
+  'vehicle_state_requirements_wait_check',
+  'part_state_requirements_wait_check',
   // configuracion/lib/vehicle-state-requirement-evaluation.sql-parity.test.ts
   // (A5b): una lista vacía se rechaza, no se normaliza a NULL en silencio —
   // docs/DECISIONES.md.

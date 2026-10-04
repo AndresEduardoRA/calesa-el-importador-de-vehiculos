@@ -266,8 +266,13 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
   }
 
   const vms: FlowStateVM[] = states.map((state) => {
+    // Una espera (`kind = 'wait'`, E1 de docs/flujos-por-origen.md §3.2) todavía no
+    // tiene dónde mostrarse —la pantalla de «Espera a otro flujo» es E3—: no es un
+    // requisito de esta lista, ni cuenta en ella, ni cambia la cuenta de «sin
+    // requisito». Se la ignora acá, en el único lugar por el que pasan los dos
+    // flujos, y no en cada query.
     const reqs = requirements
-      .filter((r) => r.state_id === state.id)
+      .filter((r) => r.state_id === state.id && r.kind !== 'wait')
       .map((r) => ({
         id: r.id,
         kind: r.kind as VehicleStateRequirementKind,

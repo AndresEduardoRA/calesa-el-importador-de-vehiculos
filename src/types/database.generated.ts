@@ -4020,6 +4020,7 @@ export type Database = {
           min_files: number
           notes: string | null
           state_id: string
+          wait_vehicle_state_id: string | null
         }
         Insert: {
           allowed_mime_types?: string[] | null
@@ -4034,6 +4035,7 @@ export type Database = {
           min_files?: number
           notes?: string | null
           state_id: string
+          wait_vehicle_state_id?: string | null
         }
         Update: {
           allowed_mime_types?: string[] | null
@@ -4048,6 +4050,7 @@ export type Database = {
           min_files?: number
           notes?: string | null
           state_id?: string
+          wait_vehicle_state_id?: string | null
         }
         Relationships: [
           {
@@ -4069,6 +4072,20 @@ export type Database = {
             columns: ['state_id']
             isOneToOne: false
             referencedRelation: 'part_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_state_requirements_wait_vehicle_state_id_fkey'
+            columns: ['wait_vehicle_state_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_state_durations'
+            referencedColumns: ['state_id']
+          },
+          {
+            foreignKeyName: 'part_state_requirements_wait_vehicle_state_id_fkey'
+            columns: ['wait_vehicle_state_id']
+            isOneToOne: false
+            referencedRelation: 'vehicle_states'
             referencedColumns: ['id']
           },
         ]
@@ -7303,6 +7320,7 @@ export type Database = {
           min_files: number
           notes: string | null
           state_id: string
+          wait_part_state_id: string | null
         }
         Insert: {
           allowed_mime_types?: string[] | null
@@ -7317,6 +7335,7 @@ export type Database = {
           min_files?: number
           notes?: string | null
           state_id: string
+          wait_part_state_id?: string | null
         }
         Update: {
           allowed_mime_types?: string[] | null
@@ -7331,6 +7350,7 @@ export type Database = {
           min_files?: number
           notes?: string | null
           state_id?: string
+          wait_part_state_id?: string | null
         }
         Relationships: [
           {
@@ -7359,6 +7379,13 @@ export type Database = {
             columns: ['state_id']
             isOneToOne: false
             referencedRelation: 'vehicle_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_requirements_wait_part_state_id_fkey'
+            columns: ['wait_part_state_id']
+            isOneToOne: false
+            referencedRelation: 'part_states'
             referencedColumns: ['id']
           },
         ]
@@ -9119,6 +9146,15 @@ export type Database = {
         Args: { p_from_state_id: string; p_to_state_id: string }
         Returns: string
       }
+      add_part_state_wait: {
+        Args: {
+          p_is_blocking?: boolean
+          p_notes?: string
+          p_state_id: string
+          p_wait_state_id: string
+        }
+        Returns: string
+      }
       add_state_requirement: {
         Args: {
           p_allowed_mime_types?: string[]
@@ -9135,6 +9171,15 @@ export type Database = {
       }
       add_vehicle_state_transition: {
         Args: { p_from_state_id: string; p_to_state_id: string }
+        Returns: string
+      }
+      add_vehicle_state_wait: {
+        Args: {
+          p_is_blocking?: boolean
+          p_notes?: string
+          p_state_id: string
+          p_wait_state_id: string
+        }
         Returns: string
       }
       apply_vehicle_public_price: {

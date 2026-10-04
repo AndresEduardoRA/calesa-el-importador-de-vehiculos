@@ -80,6 +80,7 @@ function makeDocRequirement(
     allowed_mime_types: null,
     created_at: '2026-01-01T00:00:00Z',
     created_by: null,
+    wait_part_state_id: null,
     ...overrides,
   }
 }

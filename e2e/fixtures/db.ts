@@ -1014,6 +1014,8 @@ export interface ProyectoFixture {
 /** Todo lo que un run anterior pudo dejar con el prefijo de B4b, por si se cortó. */
 export function cleanupProyectoByPrefix(): void {
   psql(`
+    delete from vehicle_state_requirements where kind = 'wait'
+      and wait_part_state_id in (select id from part_states where name like 'E2E B4b%');
     delete from audit_logs where action in ('part_item_state_changed', 'part_item_deleted')
       and (target_id in
         (select i.id from part_items i join part_projects p on p.id = i.project_id
@@ -3305,4 +3307,52 @@ export function setVehicleTransportEta(vehicleId: string, eta: string): void {
   psql(
     `update vehicle_transport set eta = '${eta}' where vehicle_id = '${vehicleId}'`,
   )
+}
+
+/**
+ * E1 de `docs/flujos-por-origen.md` (§3.2): una espera insertada A MANO —sin la RPC—
+ * en todas las fases que se ven en pantalla, bloqueante, para que ningún lector
+ * pueda ignorarla por no estar cargada:
+ *
+ *  · cada fase de USA de la semilla espera a la fase de destino de la fixture de
+ *    repuestos (`createProyectoFixture`);
+ *  · cada fase de la fixture de repuestos espera a la fase de USA de menor orden.
+ *
+ * Devuelve cuántas filas escribió de cada lado. Las fases `E2E …` de otros specs
+ * quedan afuera: una fase con una espera que la nombra no se borra (es el punto de E1).
+ */
+export function insertWaitsByHand(fx: ProyectoFixture): {
+  vehicleSide: number
+  partSide: number
+} {
+  const out = psql(`
+    with v as (
+      insert into vehicle_state_requirements (state_id, kind, wait_part_state_id, is_blocking, created_by)
+      select id, 'wait', '${fx.states.dest}', true, '${fx.ownerId}'
+        from vehicle_states where name not like 'E2E%'
+      returning 1),
+    p as (
+      insert into part_state_requirements (state_id, kind, wait_vehicle_state_id, is_blocking, created_by)
+      select s, 'wait', (select id from vehicle_states where name not like 'E2E%' order by sort_order, id limit 1),
+             true, '${fx.ownerId}'
+        from unnest(array['${fx.states.init}', '${fx.states.dest}', '${fx.states.other}', '${fx.states.final}']::uuid[]) s
+      returning 1)
+    select (select count(*) from v) || ',' || (select count(*) from p)`)
+  const [vehicleSide, partSide] = out.split(',').map(Number)
+  return { vehicleSide: vehicleSide ?? 0, partSide: partSide ?? 0 }
+}
+
+/** Quita todas las esperas (antes de borrar las fases de la fixture: la FK es RESTRICT). */
+export function deleteWaitsByHand(): void {
+  psql(`
+    delete from vehicle_state_requirements where kind = 'wait';
+    delete from part_state_requirements where kind = 'wait';`)
+}
+
+export function waitCounts(): { vehicleSide: number; partSide: number } {
+  const out = psql(`
+    select (select count(*) from vehicle_state_requirements where kind = 'wait')
+        || ',' || (select count(*) from part_state_requirements where kind = 'wait')`)
+  const [vehicleSide, partSide] = out.split(',').map(Number)
+  return { vehicleSide: vehicleSide ?? 0, partSide: partSide ?? 0 }
 }

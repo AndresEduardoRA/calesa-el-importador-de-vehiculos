@@ -256,6 +256,13 @@ Lo que existe hoy:
   enlace «Flujo de fases» de la sidebar sólo aparece con esa clave. Los tipos de
   documento que piden las fases se siguen cargando acá, en `/repuestos/catalogos`.
 
+**Una espera a una fase de USA (`kind = 'wait'`, E1)** puede vivir en
+`part_state_requirements.wait_vehicle_state_id` (`docs/flujos-por-origen.md` §3.2), pero
+**ningún lector de repuestos la mira todavía**: `change_part_item_state(s)`, el evaluador de
+documentos de ítem y `getDocumentRequirements` filtran `kind = 'document'`/`'field'`, así que
+una espera insertada a mano no frena a ningún repuesto ni cambia lo que pide la próxima fase.
+La evalúa E2. `delete_part_state` rechaza (23514) borrar una fase que una fase de USA espera.
+
 ## Proyectos e ítems (B3a: la base)
 
 Un **proyecto** es un vehículo para el que se compran repuestos; un **ítem** es
