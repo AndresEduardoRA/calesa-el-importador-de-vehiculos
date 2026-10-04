@@ -162,6 +162,8 @@ export async function getChinaContainersData(
       lastEta: g.last_eta,
       editableCount: g.editable_count,
       lastUpdatedAt: g.last_updated_at,
+      // NULL (no `0`) cuando quien mira no lee repuestos: la base lo distingue a propósito.
+      partCount: g.part_count as number | null,
       units: bucket?.shown ?? [],
       editableTransports: bucket?.editable ?? [],
     }

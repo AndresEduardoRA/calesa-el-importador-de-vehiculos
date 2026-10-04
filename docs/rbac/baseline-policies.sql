@@ -442,6 +442,15 @@ CREATE POLICY "china_unit_state_history: leer"
   TO authenticated
   USING (( SELECT has_permission('china.unit.read'::text) AS has_permission));
 
+CREATE POLICY "china_unit_state_history: leer desde repuestos"
+  ON public.china_unit_state_history
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((( SELECT has_permission('parts.project.read'::text) AS has_permission) AND (EXISTS ( SELECT 1
+   FROM part_projects p
+  WHERE (p.china_unit_id = china_unit_state_history.unit_id)))));
+
 CREATE POLICY "china_unit_state_requirements: editar"
   ON public.china_unit_state_requirements
   AS PERMISSIVE
@@ -543,6 +552,15 @@ CREATE POLICY "china_unit_transport: leer"
   TO authenticated
   USING (( SELECT has_permission('china.unit.read'::text) AS has_permission));
 
+CREATE POLICY "china_unit_transport: leer desde repuestos"
+  ON public.china_unit_transport
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((( SELECT has_permission('parts.project.read'::text) AS has_permission) AND (EXISTS ( SELECT 1
+   FROM part_projects p
+  WHERE (p.china_unit_id = china_unit_transport.unit_id)))));
+
 CREATE POLICY "china_units: editar"
   ON public.china_units
   AS PERMISSIVE
@@ -557,6 +575,15 @@ CREATE POLICY "china_units: leer"
   FOR SELECT
   TO authenticated
   USING (( SELECT has_permission('china.unit.read'::text) AS has_permission));
+
+CREATE POLICY "china_units: leer desde repuestos"
+  ON public.china_units
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((( SELECT has_permission('parts.project.read'::text) AS has_permission) AND (EXISTS ( SELECT 1
+   FROM part_projects p
+  WHERE (p.china_unit_id = china_units.id)))));
 
 CREATE POLICY "contact_categories: admin/owner"
   ON public.contact_categories

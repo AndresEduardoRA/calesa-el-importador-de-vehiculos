@@ -208,14 +208,19 @@ describe('change_part_item_state: la rama de documentos es el ÚNICO cambio', ()
     expect(after.block.join('\n')).toContain('part_item_documents')
   })
 
-  it('el cuerpo vigente de la base es el de la última migración que la define: E2, que parte de ésta con sólo inserciones', () => {
+  it('el cuerpo vigente de la base es el de la última migración que la define: C6, que parte de E2, que parte de ésta, las dos con sólo inserciones', () => {
     const definers = migrationFiles().filter((f) =>
       migrationText(f).includes(HEAD),
     )
     // E2 (docs/flujos-por-origen.md §3.2) la redefine desde este cuerpo y con sólo
-    // inserciones: flow-waits-evaluation-bodies.test.ts lo fija línea por línea. Ninguna otra.
-    expect(definers.at(-2)).toBe(MIGRATION)
-    expect(definers.at(-1)).toBe('20261003200000_flow_waits_evaluation.sql')
+    // inserciones (flow-waits-evaluation-bodies.test.ts lo fija línea por línea), y C6 desde el de
+    // E2, también con sólo inserciones (la espera a una fase de China: china-parts-bodies.test.ts).
+    // Ninguna otra.
+    expect(definers.slice(-3)).toEqual([
+      MIGRATION,
+      '20261003200000_flow_waits_evaluation.sql',
+      '20261004140000_china_parts.sql',
+    ])
     const sql = migrationText(definers.at(-1)!)
     const start = sql.indexOf(HEAD)
     const bodyStart = sql.indexOf('AS $$', start) + 'AS $$'.length

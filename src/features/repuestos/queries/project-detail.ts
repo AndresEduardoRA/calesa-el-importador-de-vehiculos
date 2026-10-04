@@ -2,6 +2,7 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
+import { getUnitForProject } from '@/features/china/queries/unit-for-project'
 import {
   NO_TRANSPORT_OPTIONS,
   type OfferOption,
@@ -137,7 +138,7 @@ export async function getProjectDetail(
   const { data: project, error } = await supabase
     .from('part_projects')
     .select(
-      'id, kind, vehicle_id, vehicle_label, vin, lead_id, client_name, client_phone, notes, closed_at',
+      'id, kind, vehicle_id, china_unit_id, vehicle_label, vin, lead_id, client_name, client_phone, notes, closed_at',
     )
     .eq('id', id)
     .maybeSingle()
@@ -162,6 +163,7 @@ export async function getProjectDetail(
     documentRequirements,
     documentTypes,
     waits,
+    unit,
   ] = await Promise.all([
     readItems(supabase, id),
     readEffectiveTransport(supabase, id),
@@ -192,6 +194,11 @@ export async function getProjectDetail(
     // E2: lo que espera cada fase de este proyecto a su vehículo. Una venta suelta no tiene
     // vehículo: nada que esperar (y la base tampoco devolvería filas).
     kind === 'vehicle' ? getProjectWaits(supabase, id) : Promise.resolve([]),
+    // C6: la unidad China vinculada, con sus datos de hoy (el VIN se carga después de crear el
+    // proyecto). Por la RLS de quien mira: la aditiva le deja leer la unidad que su proyecto vincula.
+    project.china_unit_id
+      ? getUnitForProject(supabase, project.china_unit_id)
+      : Promise.resolve(null),
   ])
 
   // T2 (§5.4): lo que viaja con su vehículo trae el transporte del vehículo en vez del
@@ -201,9 +208,8 @@ export async function getProjectDetail(
   )
   const items = resolved.map((r) => r.row)
 
-  const canEditTransport = (await getEffectivePermissions()).has(
-    'parts.project.write',
-  )
+  const can = await getEffectivePermissions()
+  const canEditTransport = can.has('parts.project.write')
   const options = await readOptions(supabase, items, canEditTransport)
 
   const leadRow = lead?.data
@@ -214,6 +220,7 @@ export async function getProjectDetail(
       {
         kind,
         vehicleId: project.vehicle_id,
+        chinaUnitId: project.china_unit_id,
         vehicleLabel: project.vehicle_label,
         vin: project.vin,
       },
@@ -224,8 +231,11 @@ export async function getProjectDetail(
             vin: vehicle.data.vin,
           }
         : null,
+      unit ? { vin: unit.vin } : null,
     ),
     vehicleId: project.vehicle_id,
+    chinaUnitId: project.china_unit_id,
+    canOpenChinaUnit: can.has('china.unit.read'),
     snapshot: { label: project.vehicle_label, vin: project.vin },
     clientName: project.client_name,
     clientPhone: project.client_phone,

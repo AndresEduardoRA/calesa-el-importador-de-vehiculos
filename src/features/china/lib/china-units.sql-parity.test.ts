@@ -118,6 +118,12 @@ describe('qué se escribe y cómo', () => {
         command: 'SELECT',
         permissive: 'PERMISSIVE',
       },
+      // C6 (§3.6): la aditiva de lectura para quien tiene parts.project.read y un proyecto que la vincula.
+      {
+        name: 'china_units: leer desde repuestos',
+        command: 'SELECT',
+        permissive: 'PERMISSIVE',
+      },
     ])
     const edit = sqlPolicy('china_units: editar')
     expect(edit.roles).toEqual(['authenticated'])
@@ -131,6 +137,8 @@ describe('qué se escribe y cómo', () => {
       'china_unit_transport: editar',
       'china_unit_transport: insertar',
       'china_unit_transport: leer',
+      // C6 (§3.6): la aditiva de lectura desde repuestos.
+      'china_unit_transport: leer desde repuestos',
     ])
     for (const name of [
       'china_unit_transport: insertar',
@@ -148,6 +156,12 @@ describe('qué se escribe y cómo', () => {
     expect(tablePolicies('china_unit_state_history')).toEqual([
       {
         name: 'china_unit_state_history: leer',
+        command: 'SELECT',
+        permissive: 'PERMISSIVE',
+      },
+      // C6 (§3.6): la aditiva de lectura desde repuestos. Sigue sin haber ninguna de escritura.
+      {
+        name: 'china_unit_state_history: leer desde repuestos',
         command: 'SELECT',
         permissive: 'PERMISSIVE',
       },

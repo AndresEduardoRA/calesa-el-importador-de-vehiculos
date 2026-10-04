@@ -9,11 +9,34 @@ import { formatDateInput, parseDateInput } from '../../lib/date-input'
 import { describeArrival, type VehicleArrival } from '../../lib/vehicle-arrival'
 import type { VehicleDisplayMode } from '../../lib/vehicle-display'
 
+/**
+ * De dónde sale la fecha de una unidad China (C6, §3.5): la primera entrada de la unidad a la fase
+ * marcada como llegada en la pestaña China. Los mismos cinco estados que los de un vehículo.
+ */
+function explainChina(arrival: VehicleArrival): string {
+  const phase = arrival.phaseName ? `«${arrival.phaseName}»` : null
+  switch (arrival.status) {
+    case 'arrived':
+      return `Es la primera vez que la unidad entró a ${phase ?? 'la fase de llegada'} en el flujo China.`
+    case 'passed':
+      return `La unidad ya está en ${phase ?? 'la fase de llegada'} o más adelante, pero nunca pasó por ella: no hay fecha registrada.`
+    case 'ended':
+      return `La unidad terminó en una fase final sin haber pasado nunca por ${phase ?? 'la fase de llegada'}: se toma como que no llegó y no cumple el requisito «Llegó el vehículo».`
+    case 'pending':
+      return `Se registra cuando la unidad entra a ${phase ?? 'la fase de llegada'} en el flujo China.`
+    case 'unconfigured':
+      return 'Ninguna fase del flujo China está marcada como llegada para repuestos: se marca en Configuración → Flujos, pestaña China.'
+  }
+}
+
 /** De dónde sale la fecha, dicho para quien mira (§8). */
 function explain(
   arrival: VehicleArrival,
   vehicleMode: VehicleDisplayMode,
 ): string {
+  if (arrival.flow === 'china') {
+    return explainChina(arrival)
+  }
   const phase = arrival.phaseName ? `«${arrival.phaseName}»` : null
   if (arrival.basis === 'manual') {
     return vehicleMode === 'unavailable'
@@ -59,6 +82,9 @@ export function VehicleArrivalCard({
   const [text, setText] = useState(formatDateInput(arrival.arrivedOn))
   const description = describeArrival(arrival)
   const manual = arrival.basis === 'manual'
+  // C6: el proyecto de una unidad China dice «unidad» (la regla y los cinco estados son los mismos).
+  const title =
+    arrival.flow === 'china' ? 'Llegada de la unidad' : 'Llegada del vehículo'
 
   function save(arrivedOn: string | null) {
     startTransition(async () => {
@@ -86,12 +112,12 @@ export function VehicleArrivalCard({
 
   return (
     <section
-      aria-label="Llegada del vehículo"
+      aria-label={title}
       data-arrival={arrival.status}
       className="card space-y-2 px-4 py-3 text-[13px]"
     >
       <h2 className="m-0 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
-        <Truck size={12} aria-hidden /> Llegada del vehículo
+        <Truck size={12} aria-hidden /> {title}
       </h2>
 
       <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1">

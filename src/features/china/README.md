@@ -8,12 +8,12 @@ final** —de la fábrica al cliente—, agrupable por contenedor. Es la entidad
 (`catalog_vehicles` es un catálogo de **modelos**, no de unidades, y `convert_quote_to_sale` no crea
 nada para un modelo). Una cotización puede cubrir **varias** unidades.
 
-**Estado: C5, los documentos de la unidad.** La sección `(china)` con la hoja `/china`, la ficha
-`/china/unidades/[id]` (con su tarjeta de **Documentos**), la hoja de contenedores `/china/contenedores` (editar el
+**Estado: C6, China y Repuestos.** La sección `(china)` con la hoja `/china`, la ficha
+`/china/unidades/[id]` (con sus tarjetas de **Documentos** y de **Repuestos**), la hoja de contenedores `/china/contenedores` (editar el
 transporte de un contenedor entero y «Marcar llegó»), la página `/china/tipos-de-documento` (el catálogo propio de tipos de
 documento), el bloque «Unidades China» en el detalle de la cotización (con el panel «Esta venta cubre [N] unidades» y «Crear
-unidades China») y el ítem de nav ya están. La conexión con Repuestos llega con C6; la demora, con D1. **El wizard de
-cotización no cambia.**
+unidades China») y el ítem de nav ya están, y la conexión con Repuestos (C6, sección «Repuestos de la unidad»); la demora llega con D1.
+**El wizard de cotización no cambia.**
 
 Las fases, sus transiciones, lo que pide cada una y la clave de configurarlas son de C1 y se arman en
 `/configuracion/flujos?flujo=china` (README de `configuracion`).
@@ -69,11 +69,10 @@ no tiene `UPDATE` sobre `current_state_id`: es la única puerta.
 
 Los requisitos de una fase son **documentos** (C5, sección siguiente), **datos** (el catálogo `unit.*`: `unit.vin` y las siete columnas del
 transporte, `_china_unit_state_requirement_fields()`, espejo TS en `CHINA_FLOW_FIELDS`) y **esperas** a una
-fase de Repuestos. Una espera se evalúa con `_china_unit_parts_wait_facts`, que **hoy responde «no aplica»**:
-el vínculo proyecto ↔ unidad (`part_projects.china_unit_id`) es de C6 y ninguna unidad puede tener proyecto
-todavía. La rama de espera, el texto del motivo (`Repuestos en «X» (llegaron 1 de 3; 1 terminó sin llegar)`,
-sólo números) y el lector `china_unit_waits` están completos y probados; C6 reemplaza esa única función por
-la cuenta real. Los documentos llegaron con C5 (sección siguiente).
+fase de Repuestos. Una espera se evalúa con `_china_unit_parts_wait_facts`, que desde C6 cuenta **de verdad** los repuestos
+en curso del proyecto de la unidad (`part_projects.china_unit_id`); una unidad sin proyecto sigue respondiendo «no aplica».
+La rama de espera, el texto del motivo (`Repuestos en «X» (llegaron 1 de 3; 1 terminó sin llegar)`, sólo números) y el lector
+`china_unit_waits` son los de C2, sin tocar. Los documentos llegaron con C5 (sección siguiente).
 
 ## Documentos de la unidad (C5, migración `20261004130000_china_documents.sql`)
 
@@ -128,6 +127,27 @@ Son independientes: quien sólo escribe **no lee** (la RLS le pide ver la fila p
 mueve tampoco. `china_quote_units` la lee además quien lee la cotización (es una cantidad). Las políticas
 de `china_units` no tienen `INSERT` ni `DELETE`; el historial y la cantidad no se escriben por ninguna.
 `verify:leaks` (F28) mide todo esto con roles aditivos de una sola clave.
+
+## Repuestos de la unidad (C6, migración `20261004140000_china_parts.sql`)
+
+Una unidad tiene a lo sumo **un proyecto de repuestos** (`part_projects.china_unit_id`, único, `RESTRICT`, excluyente con
+el vehículo USA). El detalle de las decisiones está en `docs/flujos-por-origen.md` («Precisiones que C6 cerró») y en
+`docs/DECISIONES.md`; lo que importa acá:
+
+- **La tarjeta «Repuestos» de la ficha** (`UnitPartsCard`, de la feature `repuestos`, sólo con `parts.project.read`): sin proyecto,
+  «Crear proyecto de repuestos» (con `parts.project.write` **y** `china.unit.read`) abre el alta con la unidad ya elegida; con proyecto, su estado
+  **derivado**, la llegada de la unidad y un enlace con `returnTo`. Sin costos.
+- **La llegada** de un proyecto sale de la **fase de llegada** de China (`china_unit_states.counts_as_parts_arrival`, una sola;
+  se marca en «Conexiones» de la pestaña China): la primera entrada del historial a esa fase exacta. `project.vehicle_arrived` se
+  cumple con ella.
+- **Un repuesto puede viajar con la unidad** y usa su transporte (`china_unit_transport`): aparece en su contenedor en esta hoja (la
+  cuenta) y en `/repuestos/contenedores`.
+- **Quién lee la unidad vinculada.** Quien tiene `parts.project.read` lee la unidad, su transporte y su historial **sólo si un proyecto
+  la vincula** (tres políticas aditivas «leer desde repuestos»); no entra a `/china` sin `china.unit.read` (el layout hace 404). Para
+  vincular hay que poder verla.
+- **Una unidad con proyecto no se borra** (la base dice el motivo, `23514`; la ficha no ofrece «Borrar la unidad»).
+- **El selector** que usa el alta (`ChinaUnitCombobox`, `searchChinaUnits`) lista las unidades que la persona ve; el rótulo de la
+  foto del proyecto («Unidad k de n») lo arma `lib/unit-label`.
 
 ## La papelera (§2.5)
 
@@ -198,9 +218,10 @@ curso** del contenedor, en una transacción:
   unidades) se tocarían, a ciegas, unidades que esa persona no puede ver. Es el mismo criterio de C2 («quien escribe unidades sin
   poder leerlas no las edita»).
 
-**Lo que no está (a propósito):** la cuenta de repuestos que viajan con las unidades de un contenedor (§2.3). Un repuesto viaja con
-una unidad por `part_projects.china_unit_id` y `part_items.transport_follows`, que son de C6; hoy ninguno puede hacerlo y una
-columna que valiera 0 siempre sería un dato falso. C6 la agrega con `DROP` + `CREATE` de `china_container_groups` (§10.4).
+**La cuenta de repuestos (C6, §2.3).** Cada tarjeta dice «N repuestos viajan» cuando hay repuestos **en curso** (no pasados a
+stock) que viajan con las unidades del contenedor. Sale de `china_container_groups().part_count`, que es **`NULL` para quien no
+lee repuestos** (`parts.project.read`): la función es `INVOKER` con la RLS de `part_items`, y un `0` para quien no ve nada sería
+una verdad falsa. La tarjeta no muestra nada si es `NULL` o 0 (`data-part-count`).
 
 ### El bloque «Unidades China» de la cotización
 
@@ -237,6 +258,7 @@ china/
 │   ├── unit-actions.ts              # mover (lote y una), editar datos, transporte, borrar
 │   ├── container-actions.ts         # «Marcar llegó» de un contenedor · editar su transporte por lote (C4)
 │   ├── quote-units-actions.ts       # setChinaQuoteUnits · createChinaUnits
+│   ├── unit-search.ts               # searchChinaUnits: el selector de unidades del alta de un proyecto de repuestos (C6)
 │   └── document-type-actions.ts     # alta, edición, orden, activo y borrado de un tipo de documento (C5)
 ├── queries/
 │   ├── china-flow.ts                # fases, transiciones y requisitos (cache por request)
@@ -246,15 +268,17 @@ china/
 │   ├── unit-documents.ts            # los archivos de una unidad, los tipos activos y la URL firmada de uno (C5)
 │   ├── unit-documents.client.ts     # subir (con las cuatro capas), revisar, borrar suave y pedir la URL (browser, C5)
 │   ├── document-types.ts            # el catálogo de tipos con sus referencias (C5)
+│   ├── unit-for-project.ts          # la unidad que el alta de un proyecto recibe elegida (C6)
 │   ├── china-permissions.ts · china-quote-access.ts
 │   └── quote-china-units.client.ts  # el bloque de la cotización (browser)
 ├── lib/                             # puro: china-filters · china-nav · unit-ordinal · unit-requirements · batch-move ·
-│                                    #       quote-units · unit-model · containers · container-transport (C4) · unit-documents (C5) ·
+│                                    #       quote-units · unit-model · containers · container-transport (C4) · unit-documents (C5) · unit-label (C6) ·
 │                                    #       (+ los tests de paridad con el SQL)
 ├── hooks/use-quote-china-units.ts
 └── components/
     ├── nav/ · hoja/ · ficha/        # sidebar y cajón · la hoja con su selección · las tarjetas de la ficha (y ficha/documentos/: la tarjeta de Documentos, C5)
     ├── tipos-de-documento/          # la pantalla del catálogo de tipos de documento (C5)
+    ├── pick/                        # ChinaUnitCombobox: el selector de unidades (C6; lo usa el alta de repuestos)
     ├── contenedores/                # la hoja de contenedores: tarjeta con «Marcar llegó» y el modal de edición (C4)
     └── cotizacion/quote-china-units.tsx
 ```
@@ -263,7 +287,9 @@ La sonda de comportamiento de C2 es `test/sql-parity/china-units-probe.ts`; la d
 cliente de una venta sin lead, los conteos por fase y los nombres de naviera); la de C4, `china-containers-probe.ts` (la
 hoja, la edición por lote con su `PT409` y «Marcar llegó»). La prueba con **dos sesiones** de C2 es
 `e2e/china-unidades.spec.ts`; la de C4 (la segunda edición espera el candado de la primera y recibe `PT409`), y las pantallas
-de contenedores, `e2e/china-contenedores.spec.ts`; las pantallas de C3, `e2e/china-pantallas.spec.ts`.
+de contenedores, `e2e/china-contenedores.spec.ts`; las pantallas de C3, `e2e/china-pantallas.spec.ts`; la de C6 (China y Repuestos:
+la cuenta del contenedor, el borrado, la tarjeta de la ficha, la llegada y quien sólo lee repuestos), `e2e/china-repuestos.spec.ts`.
+La sonda de C6 es `test/sql-parity/china-parts-probe.ts`.
 
 ## Dependencias
 
@@ -277,12 +303,11 @@ de contenedores, `e2e/china-contenedores.spec.ts`; las pantallas de C3, `e2e/chi
 - **`vehiculos`**: la ficha enlaza al modelo del catálogo (`/vehiculos/china/[id]`). Sólo un enlace.
 - **`repuestos`**: (C5) lo presentacional de documentos (`document-file-row`, `document-requirement-row`, `document-upload-form`), las filas y el
   formulario de su catálogo, y `lib/item-documents` + `lib/catalog-entries` —sólo submódulos concretos—; **no se invierte**: Repuestos no importa nada de
-  China para esto. (C6) el vínculo `part_projects.china_unit_id`, la fase de llegada y viajar juntos.
+  China para esto. (C6) la tarjeta «Repuestos» de la ficha (`UnitPartsCard` y su query `unit-parts-card`, composición de UI como la del vehículo) y,
+  del otro lado, Repuestos importa de acá sólo submódulos concretos (`queries/unit-for-project`, `actions/unit-search`, `components/pick`); nunca el barrel.
+  El vínculo `part_projects.china_unit_id`, la fase de llegada y viajar juntos viven en la base.
 - **`actividad`**: la etiqueta de `china_document_types` en la bitácora.
 
 ## Puntos de extensión
 
-- **C6** — la cuenta de repuestos que viajan con las unidades de un contenedor (`DROP` + `CREATE` de `china_container_groups` con
-  una columna más; la tarjeta de contenedor la muestra); reemplazar `_china_unit_parts_wait_facts`; `delete_china_unit` y `delete_china_unit_state` suman «con proyecto» y
-  «esperada por una fase de Repuestos»; la tarjeta «Repuestos» de la ficha. (`delete_china_unit` ya cuenta los documentos desde C5.)
 - **D1** — `stale_after_days` y `notify_stalled_china_units()`.

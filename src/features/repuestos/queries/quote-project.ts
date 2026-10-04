@@ -23,7 +23,9 @@ export async function getQuoteProjectContext(
   const supabase = await createClient()
   const { data: project, error } = await supabase
     .from('part_projects')
-    .select('id, kind, vehicle_id, vehicle_label, vin, client_name, closed_at')
+    .select(
+      'id, kind, vehicle_id, china_unit_id, vehicle_label, vin, client_name, closed_at',
+    )
     .eq('id', projectId)
     .maybeSingle()
   if (error) {
@@ -49,6 +51,7 @@ export async function getQuoteProjectContext(
     {
       kind,
       vehicleId: project.vehicle_id,
+      chinaUnitId: project.china_unit_id,
       vehicleLabel: project.vehicle_label,
       vin: project.vin,
     },

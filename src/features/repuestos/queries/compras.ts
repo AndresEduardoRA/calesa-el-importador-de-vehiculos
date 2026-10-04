@@ -19,12 +19,14 @@ const API_MAX_ROWS = 1000
 export const COMPRAS_PAGE_SIZE = 20
 
 const PROJECT_COLUMNS =
-  'id, kind, vehicle_id, vehicle_label, vin, client_name, closed_at, created_at'
+  'id, kind, vehicle_id, china_unit_id, vehicle_label, vin, client_name, closed_at, created_at'
 
 interface ProjectRow {
   id: string
   kind: string
   vehicle_id: string | null
+  /** C6: la unidad China vinculada. La hoja usa la foto del proyecto (con su «Unidad 2 de 3»). */
+  china_unit_id: string | null
   vehicle_label: string
   vin: string | null
   client_name: string
@@ -151,6 +153,7 @@ export async function getComprasData(page: number): Promise<ComprasData> {
       {
         kind: projectKindOf(p.kind),
         vehicleId: p.vehicle_id,
+        chinaUnitId: p.china_unit_id,
         vehicleLabel: p.vehicle_label,
         vin: p.vin,
       },

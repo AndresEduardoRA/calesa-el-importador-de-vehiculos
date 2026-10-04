@@ -146,6 +146,12 @@ interface Case {
   previous: string
   /** Lo ÚNICO que E1 agrega, en el orden en que aparece. */
   added: string[]
+  /**
+   * La migración POSTERIOR que vuelve a redefinir la función, si la hay. E1 deja de ser la última
+   * definición, pero sigue siendo el cuerpo de partida de esa redefinición: lo que ella conserva y
+   * agrega lo fija su propio test (`china-parts-bodies.test.ts`).
+   */
+  redefinedBy?: string
 }
 
 const CASES: Case[] = [
@@ -178,12 +184,16 @@ const CASES: Case[] = [
     head: 'CREATE OR REPLACE FUNCTION "public"."set_part_state_requirement_blocking"(',
     previous: '20261002140000_part_flow_config.sql',
     added: nameBranch('USA', 'vehicle_states', 'wait_vehicle_state_id'),
+    // C6 les suma la rama que nombra una espera a China en la bitácora (china-parts-bodies.test.ts).
+    redefinedBy: '20261004140000_china_parts.sql',
   },
   {
     fn: 'remove_part_state_requirement',
     head: 'CREATE OR REPLACE FUNCTION "public"."remove_part_state_requirement"(',
     previous: '20261002140000_part_flow_config.sql',
     added: nameBranch('USA', 'vehicle_states', 'wait_vehicle_state_id'),
+    // C6 les suma la rama que nombra una espera a China en la bitácora (china-parts-bodies.test.ts).
+    redefinedBy: '20261004140000_china_parts.sql',
   },
   {
     fn: 'delete_vehicle_state',
@@ -216,8 +226,8 @@ describe.each(CASES)('$fn en E1: sólo inserciones', (c) => {
 
   it('el cuerpo de partida es el vigente: nada entre el archivo que lo define y E1 lo redefine', () => {
     const definers = migrationFiles().filter((f) => read(f).includes(c.head))
-    expect(definers.at(-1)).toBe(CURRENT)
-    expect(definers.at(-2)).toBe(c.previous)
+    const tail = c.redefinedBy ? [CURRENT, c.redefinedBy] : [CURRENT]
+    expect(definers.slice(-(tail.length + 1))).toEqual([c.previous, ...tail])
   })
 
   it('no se quitó ni se cambió NINGUNA línea del cuerpo vigente (firma, gate, orden de los chequeos, mensajes, auditoría)', () => {

@@ -185,15 +185,19 @@ const ADDED: string[] = [
 ]
 
 describe('delete_china_unit_state: sólo inserciones sobre el cuerpo de C1', () => {
-  it('nada entre C1 y C2 la vuelve a definir, y C2 es la última definición', () => {
+  it('nada entre C1 y C2 la vuelve a definir; después sólo C6 (las fases de Repuestos que la esperan)', () => {
     const files = migrationFiles()
     const definers = files.filter(
       (f) =>
         read(f).includes(HEAD) ||
         read(f).includes('public.delete_china_unit_state('),
     )
-    expect(definers.at(-1)).toBe(CURRENT)
-    expect(definers).toEqual([PREVIOUS, CURRENT])
+    // C6 la redefine desde el cuerpo de C2 con sólo inserciones: china-parts-bodies.test.ts lo fija.
+    expect(definers).toEqual([
+      PREVIOUS,
+      CURRENT,
+      '20261004140000_china_parts.sql',
+    ])
   })
 
   it('cada línea de código vigente sobrevive entera y en orden, y las agregadas son exactamente éstas', () => {

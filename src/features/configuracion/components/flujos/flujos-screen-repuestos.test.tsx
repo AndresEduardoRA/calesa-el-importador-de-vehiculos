@@ -81,6 +81,7 @@ function makeData(): FlujosData {
         created_by: null,
         created_at: NOW,
         wait_vehicle_state_id: null,
+        wait_china_state_id: null,
       }),
     ],
     documentTypes: [

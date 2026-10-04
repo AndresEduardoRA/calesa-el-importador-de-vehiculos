@@ -109,7 +109,7 @@ configuracion/
 │   ├── config-hub-metadata.ts      # getConfigHubMetadata: conteos reales de las tarjetas, sólo los que hacen falta según isOwner/canReadRoles
 │   ├── cotizacion-config.ts        # settings + historial de fórmula sólo cuando canSeeQuoteFormulas
 │   ├── flujos.ts                   # getFlujosData: estados + transiciones + requisitos + tipos de documento + conteos + duraciones + el otro extremo de las esperas
-│   ├── flujos-conexiones.ts        # E3: getFlowConnectionsData — las fases del otro flujo y las esperas suyas que nombran las de éste (USA mira Repuestos y al revés)
+│   ├── flujos-conexiones.ts        # E3/C6: getFlowConnectionsData — las fases del otro flujo y las esperas suyas que nombran las de éste (USA y China miran Repuestos; Repuestos mira USA y China)
 │   ├── flujos-repuestos.ts         # getPartFlowData (B2b): lo mismo para repuestos, con la forma de FlujosData; los roles ofrecidos son todos y trae quién tiene parts.item.advance
 │   ├── flujos-china.ts             # getChinaFlowData (C1, C3): lo mismo para China, con la forma de FlujosData; con los conteos de unidades por fase (`china_flow_counts`, C3) y los tipos de documento de su catálogo propio (`china_document_types`, C5)
 │   ├── flujos-phase-roles.ts       # getPhaseFlowRoleGrants(parts | china): los roles concedibles en una fase de los flujos «por fase» y quién tiene la clave de mover (`parts.item.advance`, `china.unit.advance`: de ahí sale `advanceHolders`)
@@ -135,7 +135,7 @@ configuracion/
 │   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen, updateVisitedTtl, updateCompanyInfo, updatePortsDefaultCountry
 │   ├── vehicle-state-actions.ts    # CRUD completo de vehicle_states/vehicle_state_transitions + reorderStates (arrastre) + setTransitionRoles/setStateRoleRule (A7b); un patch auditado cubre todos los campos de negocio
 │   ├── flow-transport-actions.ts   # T1: setFlowTransportOffer → set_flow_transport_offer (reemplaza la oferta ENTERA; gate: la clave de configurar el flujo; PT409)
-│   ├── china-unit-state-actions.ts  # C1: la gemela de part-state-actions para China (once RPC *_china_unit_state*), gate flows.china.write — sin esperas (la pantalla no las ofrece hasta C6)
+│   ├── china-unit-state-actions.ts  # C1: la gemela de part-state-actions para China (once RPC *_china_unit_state*), gate flows.china.write — con `addChinaUnitStateWait` (C6: la pantalla ofrece las esperas a una fase de Repuestos)
 │   ├── part-state-actions.ts       # B2b: las gemelas de las dos de arriba para repuestos (mismas firmas, once RPC *_part_state*), gate flows.parts.write — sin roles por transición ni catálogo de documentos
 │   ├── part-quote-config-actions.ts # B9: savePartQuoteSettings (AGREGA una versión, con el redondeo), create/update/deletePartBracket, create/update/deletePartBoxRate y create/update/deletePartBoxSize — escrituras directas por RLS, sin RPC; el solape lo dice la base y su mensaje llega tal cual
 │   ├── state-requirement-actions.ts # requisitos por fase (documento o dato, A6) + su forma (set_state_requirement_shape) + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
@@ -295,14 +295,17 @@ sin explicación. Llama `getFlujosData()` (o `getPartFlowData()`) +
 `getFlujosAudit(flujo)` y monta `FlujosScreen`, que arma el modelo con
 `lib/flow-model.ts` (puro, testeado).
 
-**«Fase de llegada» (B5, §8; en «Conexiones» desde E3).** El flujo de **vehículos** (capacidad
-`arrivalMarker`) tiene una fase que cuenta como llegada del vehículo para repuestos
-(`vehicle_states.counts_as_parts_arrival`, vía `update_vehicle_state`): a lo sumo una, y elegir
-otra desmarca la anterior en la misma transacción. Se elige en el bloque **«Conexiones»** de los
-ajustes del flujo —un selector «Fase de llegada del vehículo» con «Ninguna»—, no ya con una
-casilla en el inspector de cada fase (E3, §3.7). De ella sale la fecha de llegada que ve cada
-proyecto de repuestos: la primera entrada del historial a **esa fase exacta**, así que
-reordenar fases no la mueve. En repuestos no existe.
+**«Fase de llegada» (B5, §8; en «Conexiones» desde E3; también China desde C6).** Los flujos de
+**vehículos** (capacidad `arrivalMarker`: USA y China) tienen una fase que cuenta como llegada para
+repuestos (`vehicle_states.counts_as_parts_arrival`, vía `update_vehicle_state`; y
+`china_unit_states.counts_as_parts_arrival`, vía `update_china_unit_state`, C6): a lo sumo una por
+flujo, y elegir otra desmarca la anterior en la misma transacción. Se elige en el bloque
+**«Conexiones»** de los ajustes del flujo —un selector «Fase de llegada del vehículo» (en China,
+«… de la unidad») con «Ninguna»—, no ya con una casilla en el inspector de cada fase (E3, §3.7).
+De ella sale la fecha de llegada que ve cada proyecto de repuestos (de un vehículo USA o de una
+unidad China): la primera entrada del historial a **esa fase exacta**, así que reordenar fases no la
+mueve. Los textos del selector nombran lo que recorre el flujo (`nounForms`). En repuestos no
+existe: es el flujo que la mira.
 
 **Un motor, tres flujos: `FLOW_STRUCTURE` y las reglas (B2b, F1; §1.3 y §4 de
 `docs/flujos-por-origen.md`).** `FlowKind` es `'usa' | 'china' | 'parts'` (se
@@ -486,21 +489,31 @@ igual.
 **Las esperas entre flujos (`kind = 'wait'`; E1 la base, E2 la evaluación, E3 la pantalla;
 `docs/flujos-por-origen.md` §3.2 y §3.7).** Es una tercera forma de fila en las dos tablas de
 requisitos —`vehicle_state_requirements.wait_part_state_id` y
-`part_state_requirements.wait_vehicle_state_id`, FK `RESTRICT`—, que la base evalúa al entrar a
+`china_unit_state_requirements.wait_part_state_id` (de USA y de China hacia Repuestos), y
+`part_state_requirements.wait_vehicle_state_id` / `wait_china_state_id` (de Repuestos hacia USA o
+hacia China, C6; exactamente una), todas FK `RESTRICT`—, que la base evalúa al entrar a
 una fase (ver los README de `logistica` y `repuestos`). La pantalla la trata como el **tercer
 tipo de requisito**:
 
 - **«Qué pide para entrar» → «Espera»** (`state-requirements-section.tsx`): se elige la fase del
   otro flujo —sólo las **activas**, y no las que esta fase ya espera— y nace en «solo avisa»; para
   que bloquee se usa «Hacer que bloquee», con su confirmación, como un documento. Las altas son
-  `addVehicleStateWait` / `addPartStateWait` (RPC `add_*_state_wait`, gate del flujo que espera);
+  `addVehicleStateWait` / `addPartStateWait` / `addChinaUnitStateWait` (RPC `add_*_state_wait`, gate del
+  flujo que espera; `onAddWait` recibe sólo el id de la fase: la RPC de Repuestos resuelve si es de
+  USA o de China). Con **varios flujos al otro lado** (Repuestos: USA y China, C6) el selector dice
+  «Fase de otro flujo a la que espera» y cada opción lleva el suyo («Embarcada (China)»); con uno solo
+  es el de siempre («Fase de USA a la que espera»);
   quitar y bloquear reusan `setRequirementBlocking` / `removeRequirement` (y sus gemelas), que la
   base ya nombra en la bitácora: **«Espera a «Instalado» de Repuestos»**. La tarjeta dice qué
   frena según quién espera —«Ningún vehículo entra … hasta que sus repuestos en curso llegaron a
   …» / «Ningún repuesto entra … hasta que su vehículo llegó a …»— y marca una fase esperada
   jubilada. Una espera no tiene formato ni cantidad, ni se renombra.
 - **Bloque «Conexiones»** (`flow-connections-block.tsx`, dentro de «Ajustes del flujo», debajo
-  de Transporte): la fase de llegada, «Este flujo espera a…» y «Esperan a este flujo…». Las
+  de Transporte): la fase de llegada, «Este flujo espera a…» y «Esperan a este flujo…». Repuestos
+  mira **dos** flujos (C6): los textos que nombran «el otro flujo» los listan («Ninguna fase de USA
+  ni de China…», «se editan en la pestaña de USA y China, con logistics.state_config.write y
+  flows.china.write») y «Llegó el vehículo» es **un enlace por flujo de vehículos**, cada uno con la
+  fase de llegada marcada del suyo o «China no tiene fase de llegada marcada». Las
   segundas **se ven y no se editan**: son configuración del otro flujo y se editan en su pestaña,
   con su clave (`flows.parts.write`, `logistics.state_config.write`); quien no puede ver esa
   pestaña las ve igual, sin enlace. Cada espera enlaza a su fase (`?fase=<id>`, que abre la
@@ -517,7 +530,9 @@ tipo de requisito**:
   pestañas) y **espera a una fase jubilada** (nadie nuevo llega).
 
 `buildFlowModel` recibe el otro extremo en `connections` (`getFlowConnectionsData`: las fases
-del otro flujo y las esperas suyas que nombran las de éste; se leen enteras, son catálogos de
+del otro flujo y las esperas suyas que nombran las de éste; con dos flujos al otro lado, cada fase
+(`FlowStateRef.flow`) y cada espera entrante (`IncomingWaitRow.flow`) declara el suyo y, sin él, es
+`otherKind` —así el caso de un solo flujo no cambia—; se leen enteras, son catálogos de
 cardinalidad fija, y las dos tablas son de lectura abierta a `authenticated`) y devuelve
 `model.connections`; sin él, las esperas se muestran con el id de la fase que no se pudo
 nombrar —no se esconden—. `partRequirementAsFlowRequirement` conserva `wait_vehicle_state_id`
@@ -570,11 +585,14 @@ en vez de esconder:
   vacío en C1 a propósito (con el catálogo vacío el trigger de forma rechazaba todo requisito de dato).
   Fijado por `china-flow-config.sql-parity.test.ts`; el evaluador y lo que hace
   `change_china_unit_state` con ellos, por `features/china`.
-- **Esperas** (`add_china_unit_state_wait`, a una fase de Repuestos): la RPC existe y se prueba, pero
-  **la pantalla no las ofrece todavía**: `change_china_unit_state` las evalúa desde C2, pero **ninguna
-  aplica hasta C6** (una unidad no puede tener proyecto de repuestos sin `part_projects.china_unit_id`) y
-  la pestaña Repuestos no ve las de China hasta entonces (E1 antes de E3, mismo criterio). Borrar una fase
-  de Repuestos que una de China espera da un mensaje legible (`delete_part_state` la cuenta).
+- **Esperas** (`add_china_unit_state_wait`, a una fase de Repuestos; C6): la pantalla las ofrece
+  («Espera» en «Qué pide para entrar», `addChinaUnitStateWait`) y la pestaña Repuestos ve y arma las
+  suyas hacia China (`part_state_requirements.wait_china_state_id`). `change_china_unit_state` las evalúa
+  desde C2 y aplican desde C6 (`part_projects.china_unit_id`). «Esperan a este flujo…» de China lista las
+  de Repuestos hacia sus fases —más «Llegó el vehículo», que cuelga de la fase de llegada de China— y
+  una fase de China esperada no se borra (`La esperan N fases de Repuestos…`; la base lo rechaza con
+  `delete_china_unit_state`). Borrar una fase de Repuestos que una de China espera da un mensaje
+  legible (`delete_part_state` la cuenta).
 - **Clave de mover** (`china.unit.advance`, desde C2): `queries/flujos-phase-roles.ts` ya trae
   `advanceHolders` también para China (antes la clave no existía y el aviso «nadie puede mover hasta
   acá» no se inventaba), así que restringir una fase a un rol que ninguna persona con la clave tiene
@@ -592,7 +610,10 @@ en vez de esconder:
   propia del flujo (China no comparte con otro: `SHARE_CANDIDATES.china` sigue vacío, el documento no lo pide);
   la RPC de configurarla (`set_flow_transport_offer`) pide `flows.china.write`. La oferta alimenta los
   selectores de la tarjeta «Transporte» de la unidad (`features/china`).
-- **Demora** (D1) y **fase de llegada** (C6): no aparecen.
+- **Fase de llegada** (C6, `arrivalMarker`): «Conexiones» ofrece «Fase de llegada de la unidad»;
+  `chinaStateAsFlowState` pasa `counts_as_parts_arrival` tal cual. Marcar una desmarca la anterior (la RPC)
+  y la pantalla lo refleja al recargar (`revalidatePath`).
+- **Demora** (D1): no aparece.
 
 El género importa: lo que recorre China es **una unidad** (femenino) y los textos genéricos de la pantalla
 ya decían «un/el/ningún {sustantivo}». `nounForms(kind)` (`lib/flow-model.ts`) da los determinantes y

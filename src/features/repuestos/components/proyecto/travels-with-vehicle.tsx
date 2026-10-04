@@ -67,6 +67,13 @@ export function TravelsWithVehicle({
               de transporte y el transportista siguen siendo de este repuesto.
             </p>
           )}
+          {travels && transport.source === 'china' && (
+            <p className="m-0 mt-1.5 text-[12px] leading-relaxed text-(--color-ink-soft)">
+              Lo carga la ficha de la unidad China: si cambia ahí, cambia acá.
+              La vía de transporte y el transportista siguen siendo de este
+              repuesto.
+            </p>
+          )}
           {travels && transport.source === 'missing' && (
             <p className="m-0 mt-1.5 text-[12px] leading-relaxed text-(--color-ink-soft)">
               No hay transporte del vehículo para mostrar: todavía no se cargó,

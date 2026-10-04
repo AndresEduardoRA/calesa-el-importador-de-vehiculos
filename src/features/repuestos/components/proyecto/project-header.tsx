@@ -74,6 +74,19 @@ export function ProjectHeader({
                 Ver el vehículo <ExternalLink size={12} aria-hidden />
               </Link>
             )}
+            {vehicle.mode === 'china' && (
+              <>
+                <span className="text-(--color-ink-faint)">Unidad China</span>
+                {detail.chinaUnitId && detail.canOpenChinaUnit && (
+                  <Link
+                    href={`/china/unidades/${detail.chinaUnitId}`}
+                    className="inline-flex items-center gap-1 hover:text-(--color-copper)"
+                  >
+                    Ver la unidad <ExternalLink size={12} aria-hidden />
+                  </Link>
+                )}
+              </>
+            )}
             {vehicle.mode === 'external' && (
               <span className="text-(--color-ink-faint)">
                 Vehículo externo (no está en el inventario)

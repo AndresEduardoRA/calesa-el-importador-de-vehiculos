@@ -13,6 +13,9 @@ import {
 } from '@/features/china/components/ficha'
 import { getChinaPermissions } from '@/features/china/queries/china-permissions'
 import { getChinaUnitDetail } from '@/features/china/queries/china-unit-detail'
+import { UnitPartsCard } from '@/features/repuestos/components/vehiculo/unit-parts-card'
+import { getUnitPartsCard } from '@/features/repuestos/queries/unit-parts-card'
+import { unitLabel } from '@/features/china/lib/unit-label'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,8 +25,9 @@ function first(value: string | string[] | undefined): string | null {
 
 /**
  * La ficha de una unidad China (docs/flujos-por-origen.md §2.7): la cabecera (modelo, cliente, VIN,
- * cotización), la fase con «Avanzar» y lo que pide la próxima, los **documentos** (C5), **el
- * transporte desplegado**, los datos propios y el historial. El gate de entrada es el del layout (`china.unit.read`); acá no se
+ * cotización), la fase con «Avanzar» y lo que pide la próxima, la tarjeta **«Repuestos»** (C6, sólo
+ * con `parts.project.read`), los **documentos** (C5), **el transporte desplegado**, los datos propios
+ * y el historial. El gate de entrada es el del layout (`china.unit.read`); acá no se
  * repite, y una unidad que no existe o que no se ve es un 404.
  *
  * **`?returnTo=`** (`@/lib/return-to`): de dónde se llegó, con sus filtros. «Volver» lleva ahí, y sin
@@ -44,15 +48,19 @@ export default async function UnidadPage({
   if (!detail) {
     notFound()
   }
+  // La tarjeta «Repuestos» (C6, §3.1): el proyecto de esta unidad. `null` sin `parts.project.read`.
+  const partsCard = await getUnitPartsCard(detail.id)
 
   const returnTo = sanitizeReturnTo(first(sp[RETURN_TO_PARAM]))
   const current = detail.states.find((s) => s.id === detail.stateId)
-  // Borrar sólo se ofrece mientras el historial es el de su alta y la unidad no tiene documentos
-  // (la base lo vuelve a exigir, también por los borrados suave, que esta lista no ve).
+  // Borrar sólo se ofrece mientras el historial es el de su alta, la unidad no tiene documentos y
+  // no tiene proyecto de repuestos (la base lo vuelve a exigir, también por los borrados suave de los
+  // documentos, que esta lista no ve, y por un proyecto que quien mira no lea).
   const canDelete =
     permissions.canWrite &&
     detail.history.length <= 1 &&
-    detail.documents.length === 0
+    detail.documents.length === 0 &&
+    partsCard?.project == null
 
   return (
     <div className="min-w-0 space-y-6">
@@ -87,6 +95,17 @@ export default async function UnidadPage({
         documents={detail.documents}
         canAdvance={permissions.canAdvance}
       />
+
+      {partsCard && (
+        <UnitPartsCard
+          data={partsCard}
+          unit={{
+            id: detail.id,
+            label: unitLabel(detail.modelLabel, detail.ordinal),
+            clientName: detail.clientName,
+          }}
+        />
+      )}
 
       <UnitDocumentsCard
         unitId={detail.id}

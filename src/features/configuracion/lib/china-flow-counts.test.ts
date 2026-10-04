@@ -24,6 +24,7 @@ function state(over: Partial<ChinaUnitState> & { id: string }): ChinaUnitState {
     is_final: false,
     sort_order: 0,
     is_active: true,
+    counts_as_parts_arrival: false,
     created_by: null,
     updated_by: null,
     created_at: NOW,

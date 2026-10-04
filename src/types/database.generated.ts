@@ -1297,6 +1297,7 @@ export type Database = {
       china_unit_states: {
         Row: {
           color: string
+          counts_as_parts_arrival: boolean
           created_at: string
           created_by: string | null
           description: string | null
@@ -1312,6 +1313,7 @@ export type Database = {
         }
         Insert: {
           color?: string
+          counts_as_parts_arrival?: boolean
           created_at?: string
           created_by?: string | null
           description?: string | null
@@ -1327,6 +1329,7 @@ export type Database = {
         }
         Update: {
           color?: string
+          counts_as_parts_arrival?: boolean
           created_at?: string
           created_by?: string | null
           description?: string | null
@@ -4172,6 +4175,7 @@ export type Database = {
       }
       part_projects: {
         Row: {
+          china_unit_id: string | null
           client_name: string
           client_phone: string | null
           closed_at: string | null
@@ -4189,6 +4193,7 @@ export type Database = {
           vin: string | null
         }
         Insert: {
+          china_unit_id?: string | null
           client_name: string
           client_phone?: string | null
           closed_at?: string | null
@@ -4206,6 +4211,7 @@ export type Database = {
           vin?: string | null
         }
         Update: {
+          china_unit_id?: string | null
           client_name?: string
           client_phone?: string | null
           closed_at?: string | null
@@ -4223,6 +4229,13 @@ export type Database = {
           vin?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: 'part_projects_china_unit_id_fkey'
+            columns: ['china_unit_id']
+            isOneToOne: false
+            referencedRelation: 'china_units'
+            referencedColumns: ['id']
+          },
           {
             foreignKeyName: 'part_projects_created_by_fkey'
             columns: ['created_by']
@@ -4670,6 +4683,7 @@ export type Database = {
           min_files: number
           notes: string | null
           state_id: string
+          wait_china_state_id: string | null
           wait_vehicle_state_id: string | null
         }
         Insert: {
@@ -4685,6 +4699,7 @@ export type Database = {
           min_files?: number
           notes?: string | null
           state_id: string
+          wait_china_state_id?: string | null
           wait_vehicle_state_id?: string | null
         }
         Update: {
@@ -4700,6 +4715,7 @@ export type Database = {
           min_files?: number
           notes?: string | null
           state_id?: string
+          wait_china_state_id?: string | null
           wait_vehicle_state_id?: string | null
         }
         Relationships: [
@@ -4722,6 +4738,13 @@ export type Database = {
             columns: ['state_id']
             isOneToOne: false
             referencedRelation: 'part_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'part_state_requirements_wait_china_state_id_fkey'
+            columns: ['wait_china_state_id']
+            isOneToOne: false
+            referencedRelation: 'china_unit_states'
             referencedColumns: ['id']
           },
           {
@@ -9750,6 +9773,14 @@ export type Database = {
           total: number
         }[]
       }
+      _china_unit_reached_state: {
+        Args: { p_state_id: string; p_unit_id: string }
+        Returns: {
+          ended_in: string
+          reached_on: string
+          status: string
+        }[]
+      }
       _china_unit_state_requirement_fields: {
         Args: never
         Returns: {
@@ -9797,6 +9828,13 @@ export type Database = {
           p_total: number
         }
         Returns: string
+      }
+      _project_china_wait: {
+        Args: { p_china_state_id: string; p_project_id: string }
+        Returns: {
+          ended_in: string
+          status: string
+        }[]
       }
       _project_vehicle_wait: {
         Args: { p_project_id: string; p_vehicle_state_id: string }
@@ -10074,6 +10112,7 @@ export type Database = {
           last_eta: string
           last_updated_at: string
           numbers: string[]
+          part_count: number
           total_count: number
           unit_count: number
         }[]
@@ -10714,6 +10753,7 @@ export type Database = {
           basis: string
           ended_in: string
           eta: string
+          flow: string
           phase_name: string
           project_id: string
           status: string

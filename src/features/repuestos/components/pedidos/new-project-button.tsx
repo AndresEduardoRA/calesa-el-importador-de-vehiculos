@@ -9,9 +9,14 @@ import { NewProjectModal } from './new-project-modal'
  * (la página decide): sin la clave no hay botón, no un botón deshabilitado.
  *
  * El modal vive montado sólo mientras está abierto, así que el formulario nace
- * en blanco cada vez.
+ * en blanco cada vez. `canLinkChinaUnit` (C6) suma «Unidad China» al alta: la página lo decide
+ * con `parts.project.write` y `china.unit.read`.
  */
-export function NewProjectButton() {
+export function NewProjectButton({
+  canLinkChinaUnit = false,
+}: {
+  canLinkChinaUnit?: boolean
+}) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -22,7 +27,11 @@ export function NewProjectButton() {
       >
         <Plus size={14} /> Nuevo proyecto
       </button>
-      <NewProjectModal open={open} onClose={() => setOpen(false)} />
+      <NewProjectModal
+        open={open}
+        onClose={() => setOpen(false)}
+        canLinkChinaUnit={canLinkChinaUnit}
+      />
     </>
   )
 }

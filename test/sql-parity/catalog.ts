@@ -14,6 +14,7 @@ import type { ChinaFlowConfigProbeSnapshot } from './china-flow-config-probe'
 import type { ChinaUnitsProbeSnapshot } from './china-units-probe'
 import type { ChinaScreensProbeSnapshot } from './china-screens-probe'
 import type { ChinaContainersProbeSnapshot } from './china-containers-probe'
+import type { ChinaPartsProbeSnapshot } from './china-parts-probe'
 import type { PartProjectsProbeSnapshot } from './part-projects-probe'
 import type { PartItemStateProbeSnapshot } from './part-item-state-probe'
 import type { PartVehicleArrivalProbeSnapshot } from './part-vehicle-arrival-probe'
@@ -244,6 +245,8 @@ export interface SchemaSnapshot {
   chinaScreensProbe: ChinaScreensProbeSnapshot
   /** C4: los contenedores de China (la hoja, la edición del transporte por lote y «Marcar llegó»), por comportamiento. */
   chinaContainersProbe: ChinaContainersProbeSnapshot
+  /** C6: China y Repuestos (el vínculo, la llegada, las esperas y viajar juntos), por comportamiento. */
+  chinaPartsProbe: ChinaPartsProbeSnapshot
   /** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */
   partProjectsProbe: PartProjectsProbeSnapshot
   /** B3b: el cambio de fase de un repuesto, por comportamiento. */
@@ -516,6 +519,11 @@ export function chinaScreensProbe(): ChinaScreensProbeSnapshot {
 /** La sonda de los contenedores de China (C4). */
 export function chinaContainersProbe(): ChinaContainersProbeSnapshot {
   return loadSnapshot().chinaContainersProbe
+}
+
+/** La sonda de China y Repuestos (C6). */
+export function chinaPartsProbe(): ChinaPartsProbeSnapshot {
+  return loadSnapshot().chinaPartsProbe
 }
 
 /** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */

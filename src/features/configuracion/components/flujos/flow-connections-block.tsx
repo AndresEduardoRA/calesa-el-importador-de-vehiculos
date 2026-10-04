@@ -4,9 +4,12 @@ import Link from 'next/link'
 import { Lock } from 'lucide-react'
 import { FLOW_WRITE_KEY } from '@/features/configuracion/lib/flow-access'
 import {
+  distinctFlows,
   FLOW_LABEL,
   FLOW_STRUCTURE,
   flowPhaseHref,
+  flowsLabel,
+  nounForms,
   type FlowConnections,
   type FlowKind,
   type FlowWaitLink,
@@ -16,8 +19,13 @@ import type { VehicleState } from '@/types/database'
 /**
  * «Ajustes del flujo» → **Conexiones** (docs/flujos-por-origen.md §3.7): a qué fases de
  * otros flujos espera este flujo, qué fases de otros flujos lo esperan, y —en los flujos
- * de vehículos— cuál es su **fase de llegada** (la que «Llegó el vehículo» de repuestos
- * mira, §3.5). Siempre a la vista. Presentacional: el padre guarda la fase de llegada.
+ * de vehículos, USA y China— cuál es su **fase de llegada** (la que «Llegó el vehículo» de
+ * repuestos mira, §3.5; los textos nombran lo que recorre el flujo: «el vehículo», «la
+ * unidad»). Siempre a la vista. Presentacional: el padre guarda la fase de llegada.
+ *
+ * Repuestos mira a **dos** flujos (USA y China, C6): los textos que nombran «el otro flujo» los
+ * listan («USA y China», cada uno con su clave) y «Llegó el vehículo» es un enlace por flujo. Con
+ * uno solo son los de siempre.
  *
  *  · «Este flujo espera a…» se edita en el inspector de la fase que espera («Qué pide
  *    para entrar»); acá cada espera lleva a su fase.
@@ -49,7 +57,18 @@ export function FlowConnectionsBlock({
 }) {
   const hasArrival = FLOW_STRUCTURE[kind].arrivalMarker
   const arrival = connections.arrivalState
-  const otherLabel = FLOW_LABEL[connections.otherKind]
+  const noun = FLOW_STRUCTURE[kind].noun.one
+  const f = nounForms(kind)
+  // Los flujos de la otra punta: uno solo salvo Repuestos, que mira a USA y a China (C6).
+  const otherFlows = connections.otherKinds
+  // Los que tienen esperas hacia éste, para decir dónde se editan (y con qué clave).
+  const awaitingFlows = distinctFlows(
+    connections.awaitedBy.map((w) => w.stateFlow),
+  )
+  const editKeys = awaitingFlows
+    .map((flow) => FLOW_WRITE_KEY[flow])
+    .filter((key) => key != null)
+    .join(' y ')
 
   // Activas, o la marcada aunque esté jubilada (para que el selector no mienta).
   const arrivalOptions = [...states]
@@ -79,12 +98,10 @@ export function FlowConnectionsBlock({
             htmlFor="flow-arrival-phase"
             className="block text-[13px] font-semibold text-(--color-ink)"
           >
-            Fase de llegada del vehículo
+            {`Fase de llegada ${f.del} ${noun}`}
           </label>
           <p className="m-0 mt-0.5 mb-1.5 text-[12px] leading-relaxed text-(--color-ink-faint)">
-            El módulo de repuestos da por llegado el vehículo cuando entra a
-            esta fase: de ahí sale la fecha que ve cada proyecto. Sólo una fase
-            puede contar.
+            {`El módulo de repuestos da por ${f.llegado} ${f.el} ${noun} cuando entra a esta fase: de ahí sale la fecha que ve cada proyecto. Sólo una fase puede contar.`}
           </p>
           {canWrite ? (
             <select
@@ -112,15 +129,14 @@ export function FlowConnectionsBlock({
           )}
           {arrival && (
             <p className="m-0 mt-1.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-              La fecha es la primera vez que un vehículo entra a <em>esta</em>{' '}
-              fase: reordenar las fases no la cambia. Un vehículo que ya la pasó
-              sin pisarla se muestra como «pasó, sin fecha registrada».
+              {`La fecha es la primera vez que ${f.un} ${noun} entra a `}
+              <em>esta</em>
+              {` fase: reordenar las fases no la cambia. ${f.Un} ${noun} que ya la pasó sin pisarla se muestra como «pasó, sin fecha registrada».`}
             </p>
           )}
           {arrival && !arrival.state.is_active && (
             <p className="m-0 mt-1.5 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
-              Esta fase está jubilada: ningún vehículo puede entrar a ella, así
-              que los proyectos nuevos nunca tendrán fecha de llegada.
+              {`Esta fase está jubilada: ${f.ningun} ${noun} puede entrar a ella, así que los proyectos nuevos nunca tendrán fecha de llegada.`}
             </p>
           )}
         </div>
@@ -128,7 +144,7 @@ export function FlowConnectionsBlock({
 
       <WaitList
         title={`Este flujo espera a… (${connections.waits.length})`}
-        empty={`Ninguna fase de este flujo espera a una fase de ${otherLabel}.`}
+        empty={`Ninguna fase de este flujo espera a una fase de ${noneOf(otherFlows)}.`}
         waits={connections.waits}
         row={(w) => (
           <>
@@ -156,7 +172,7 @@ export function FlowConnectionsBlock({
 
       <WaitList
         title={`Esperan a este flujo… (${connections.awaitedBy.length})`}
-        empty={`Ninguna fase de ${otherLabel} espera a una fase de este flujo.`}
+        empty={`Ninguna fase de ${noneOf(otherFlows)} espera a una fase de este flujo.`}
         waits={connections.awaitedBy}
         row={(w) => (
           <>
@@ -176,12 +192,22 @@ export function FlowConnectionsBlock({
         )}
         footer={
           connections.awaitedBy.length > 0
-            ? `Se ven acá y se editan en la pestaña de ${otherLabel}, con ${FLOW_WRITE_KEY[connections.otherKind]}.`
+            ? `Se ven acá y se editan en la pestaña de ${flowsLabel(awaitingFlows)}, con ${editKeys}.`
             : null
         }
       />
     </div>
   )
+}
+
+/**
+ * «Repuestos» / «USA ni de China»: el complemento de «Ninguna fase de …» (la lista de flujos
+ * de la otra punta, que es uno solo salvo en Repuestos).
+ */
+function noneOf(flows: readonly FlowKind[]): string {
+  return distinctFlows(flows)
+    .map((flow) => FLOW_LABEL[flow])
+    .join(' ni de ')
 }
 
 function PhaseButton({
@@ -255,7 +281,7 @@ function WaitList({
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {waits.map((w) => (
             <li
-              key={w.requirementId}
+              key={`${w.requirementId}:${w.waitFlow}`}
               className="flex flex-wrap items-baseline gap-x-1.5 text-[12.5px] leading-relaxed text-(--color-ink-soft)"
             >
               {w.isBlocking ? (

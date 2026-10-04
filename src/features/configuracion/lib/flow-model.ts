@@ -71,9 +71,9 @@ export function flowPhaseHref(kind: FlowKind, stateId: string): string {
  */
 export interface FlowStructure {
   /**
-   * «Cuenta como llegada para repuestos» (§8, B5): sólo existe en el flujo de
-   * vehículos de USA. Deja de ser una capacidad cuando llegue el bloque
-   * «Conexiones» (E).
+   * «Cuenta como llegada para repuestos» (§8, B5; §3.5): existe en los flujos de
+   * **vehículos** —USA y, desde C6, China— y se elige en el bloque «Conexiones». Repuestos
+   * no la tiene: es el flujo que la mira.
    */
   arrivalMarker: boolean
   /**
@@ -108,10 +108,10 @@ export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
     noun: { one: 'vehículo', many: 'vehículos', feminine: false },
   },
   // China (C1): sus fases se arman desde la pantalla como las de repuestos. Sus datos
-  // evaluables llegaron con C2, sus documentos —con catálogo propio, decisión #6— con C5, y la
-  // fase de llegada llega con C6.
+  // evaluables llegaron con C2, sus documentos —con catálogo propio, decisión #6— con C5, y su
+  // fase de llegada (`china_unit_states.counts_as_parts_arrival`) con C6.
   china: {
-    arrivalMarker: false,
+    arrivalMarker: true,
     roleRule: 'phase',
     requirementFields: CHINA_FLOW_FIELDS,
     documentCatalog: 'page',
@@ -137,7 +137,10 @@ export function nounForms(kind: FlowKind) {
   return FLOW_STRUCTURE[kind].noun.feminine
     ? {
         un: 'una',
+        Un: 'Una',
         el: 'la',
+        del: 'de la',
+        llegado: 'llegada',
         El: 'La',
         ningun: 'ninguna',
         Ningun: 'Ninguna',
@@ -149,7 +152,10 @@ export function nounForms(kind: FlowKind) {
       }
     : {
         un: 'un',
+        Un: 'Un',
         el: 'el',
+        del: 'del',
+        llegado: 'llegado',
         El: 'El',
         ningun: 'ningún',
         Ningun: 'Ningún',
@@ -274,6 +280,17 @@ export interface FlowStateRef {
   sortOrder: number
   /** `counts_as_parts_arrival`: la fase de llegada de un flujo de vehículos. */
   countsAsArrival: boolean
+  /**
+   * A qué flujo pertenece la fase. Sin él es `connections.otherKind`: hasta C6 cada flujo
+   * miraba a **uno** solo (USA↔Repuestos, China→Repuestos), y los que siguen así no lo
+   * declaran. Repuestos mira a **dos** (USA y China) y marca cada fase con el suyo.
+   */
+  flow?: FlowKind
+}
+
+/** El flujo de una fase del otro extremo: el suyo, o el `otherKind` de las conexiones. */
+export function stateRefFlow(ref: FlowStateRef, otherKind: FlowKind): FlowKind {
+  return ref.flow ?? otherKind
 }
 
 /**
@@ -288,11 +305,21 @@ export interface IncomingWaitRow {
   isBlocking: boolean
   /** `null`: es «Llegó el vehículo» (`project.vehicle_arrived`), la fase de llegada de este flujo. */
   waitStateId: string | null
+  /**
+   * El flujo de la fase que espera. Sin él es `connections.otherKind`. Repuestos recibe las
+   * esperas de dos flujos (las de USA y las de China) y las marca.
+   */
+  flow?: FlowKind
 }
 
 /** Lo que `buildFlowModel` necesita saber del otro flujo para armar las conexiones. */
 export interface FlowConnectionsInput {
-  /** El flujo de la otra punta (USA mira Repuestos y Repuestos mira USA, hasta C6). */
+  /**
+   * El flujo de la otra punta, y el que se da por bueno cuando una fase o una espera no
+   * declara el suyo (`flow`). USA mira a Repuestos, China mira a Repuestos y Repuestos mira
+   * a USA **y a China** (C6): para éste `otherKind` es `'usa'` y las fases de China traen
+   * `flow: 'china'`.
+   */
   otherKind: FlowKind
   otherStates: FlowStateRef[]
   incomingWaits: IncomingWaitRow[]
@@ -320,6 +347,11 @@ export interface FlowWaitLink {
 /** El bloque «Conexiones» (§3.7): las esperas en los dos sentidos y la fase de llegada. */
 export interface FlowConnections {
   otherKind: FlowKind
+  /**
+   * Los flujos de la otra punta, en el orden de las pestañas (USA, China, Repuestos): uno solo
+   * salvo en Repuestos, que mira a USA y a China. Lo usan los textos que nombran «el otro flujo».
+   */
+  otherKinds: FlowKind[]
   /** «Este flujo espera a…» (las de fase y «Llegó el vehículo»). */
   waits: FlowWaitLink[]
   /** «Esperan a este flujo…»: se ven acá y se editan en la pestaña del otro flujo. */
@@ -386,19 +418,22 @@ export interface BuildFlowModelInput {
 }
 
 /**
- * Un requisito con las dos columnas de espera: `wait_part_state_id` (las de USA hacia
- * Repuestos) y `wait_vehicle_state_id` (las de Repuestos hacia USA, que sólo trae la
- * fila de repuestos).
+ * Un requisito con las columnas de espera: `wait_part_state_id` (las de USA y de China hacia
+ * Repuestos) y, sólo en la fila de repuestos, `wait_vehicle_state_id` (hacia USA) y
+ * `wait_china_state_id` (hacia China, C6): exactamente una de las tres en una espera.
  */
 export type FlowRequirementRow = VehicleStateRequirement &
-  Partial<Pick<PartStateRequirement, 'wait_vehicle_state_id'>>
+  Partial<
+    Pick<PartStateRequirement, 'wait_vehicle_state_id' | 'wait_china_state_id'>
+  >
 
 /** Las claves de dato que son una espera a la fase de llegada del vehículo (B5). */
 const ARRIVAL_FIELD_KEY = 'project.vehicle_arrived'
 
 /**
- * El flujo y la fase a los que apunta una fila `wait`, según la columna que trae.
- * `wait_vehicle_state_id` es la de USA hasta que C6 agregue la de China.
+ * El flujo y la fase a los que apunta una fila `wait`, según la columna que trae
+ * (`wait_part_state_id` → Repuestos, `wait_vehicle_state_id` → USA, `wait_china_state_id` →
+ * China, C6). La base garantiza que hay exactamente una.
  */
 function waitTargetOf(
   r: FlowRequirementRow,
@@ -408,6 +443,9 @@ function waitTargetOf(
   }
   if (r.wait_vehicle_state_id != null) {
     return { flow: 'usa', stateId: r.wait_vehicle_state_id }
+  }
+  if (r.wait_china_state_id != null) {
+    return { flow: 'china', stateId: r.wait_china_state_id }
   }
   return null
 }
@@ -466,7 +504,7 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
     }
     const link: FlowWaitLink = {
       requirementId: w.id,
-      stateFlow: otherKind,
+      stateFlow: w.flow ?? stateRefFlow(waiter, otherKind),
       stateId: waiter.id,
       stateName: waiter.name,
       stateSortOrder: waiter.sortOrder,
@@ -596,17 +634,47 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
   }
 }
 
+/**
+ * Las esperas por la fase que espera (su orden y su nombre) y, a igualdad, por el flujo al que
+ * esperan en el orden de las pestañas (Repuestos espera a USA y a China, C6) y por su nombre.
+ */
 const byWaiter = (a: FlowWaitLink, b: FlowWaitLink) =>
   a.stateSortOrder - b.stateSortOrder ||
   a.stateName.localeCompare(b.stateName, 'es') ||
+  FLOW_ORDER.indexOf(a.waitFlow) - FLOW_ORDER.indexOf(b.waitFlow) ||
   a.waitStateName.localeCompare(b.waitStateName, 'es')
+
+/** El orden en que se nombran y se agrupan los flujos: el de las pestañas (`FLOW_TABS`). */
+export const FLOW_ORDER: readonly FlowKind[] = ['usa', 'china', 'parts']
+
+/** Los flujos de vehículos: los que tienen una fase de llegada que «Llegó el vehículo» mira. */
+const VEHICLE_FLOWS: readonly FlowKind[] = ['usa', 'china']
+
+/**
+ * Los flujos distintos de una lista, en el orden de las pestañas (USA, China, Repuestos).
+ * Es la lista que nombran los textos del bloque «Conexiones» cuando la otra punta es más de
+ * un flujo.
+ */
+export function distinctFlows(flows: readonly FlowKind[]): FlowKind[] {
+  return FLOW_ORDER.filter((f) => flows.includes(f))
+}
+
+/** «USA», «USA y China»: los flujos de una frase, con el nombre con el que se los llama. */
+export function flowsLabel(flows: readonly FlowKind[]): string {
+  return distinctFlows(flows)
+    .map((f) => FLOW_LABEL[f])
+    .join(' y ')
+}
 
 /**
  * Las conexiones de un flujo (§3.7), **puras**, sobre los mismos `vms` que pinta la
  * pantalla: las esperas de sus fases hacia el otro flujo, las del otro flujo hacia las
  * suyas, y su fase de llegada. «Llegó el vehículo» (`project.vehicle_arrived`, un dato
  * y no una espera de fase, §3.5) entra a las dos listas como una espera más, con
- * `viaArrival`: apunta a la fase de llegada de USA, que es la que esté marcada.
+ * `viaArrival`: apunta a la fase de llegada de **cada** flujo de vehículos que el otro
+ * extremo trae —Repuestos mira a USA y a China, así que son dos enlaces, cada uno con la
+ * fase de llegada marcada de su flujo o sin ella— y, desde el lado de un flujo de vehículos,
+ * a la suya.
  */
 function buildFlowConnections({
   kind,
@@ -624,7 +692,20 @@ function buildFlowConnections({
   stateById: Map<string, VehicleState>
 }): FlowConnections {
   const otherById = new Map(otherStates.map((o) => [o.id, o]))
-  const otherArrival = otherStates.find((o) => o.countsAsArrival) ?? null
+  // Los flujos de la otra punta: los de sus fases, o —sin fases que los declaren— `otherKind`.
+  const otherKinds = distinctFlows(
+    otherStates.length > 0
+      ? otherStates.map((o) => stateRefFlow(o, otherKind))
+      : [otherKind],
+  )
+  // «Llegó el vehículo» espera a la llegada de cada flujo de vehículos presente; si no hay
+  // ninguno (o es el caso de siempre, un solo `otherKind`), a la de `otherKind`.
+  const arrivalFlows = otherKinds.filter((f) => VEHICLE_FLOWS.includes(f))
+  const arrivalTargets = arrivalFlows.length > 0 ? arrivalFlows : [otherKind]
+  const arrivalOf = (flow: FlowKind) =>
+    otherStates.find(
+      (o) => o.countsAsArrival && stateRefFlow(o, otherKind) === flow,
+    ) ?? null
   const ownArrival = FLOW_STRUCTURE[kind].arrivalMarker
     ? (vms.find((v) => v.state.counts_as_parts_arrival) ?? null)
     : null
@@ -651,15 +732,18 @@ function buildFlowConnections({
           viaArrival: false,
         })
       } else if (r.kind === 'field' && r.fieldKey === ARRIVAL_FIELD_KEY) {
-        waits.push({
-          ...base,
-          waitFlow: otherKind,
-          waitStateId: otherArrival?.id ?? null,
-          waitStateName: otherArrival?.name ?? r.fieldLabel ?? '—',
-          waitSortOrder: otherArrival?.sortOrder ?? null,
-          waitRetired: otherArrival ? !otherArrival.isActive : false,
-          viaArrival: true,
-        })
+        for (const flow of arrivalTargets) {
+          const arrival = arrivalOf(flow)
+          waits.push({
+            ...base,
+            waitFlow: flow,
+            waitStateId: arrival?.id ?? null,
+            waitStateName: arrival?.name ?? r.fieldLabel ?? '—',
+            waitSortOrder: arrival?.sortOrder ?? null,
+            waitRetired: arrival ? !arrival.isActive : false,
+            viaArrival: true,
+          })
+        }
       }
     }
   }
@@ -676,7 +760,7 @@ function buildFlowConnections({
     }
     awaitedBy.push({
       requirementId: w.id,
-      stateFlow: otherKind,
+      stateFlow: w.flow ?? stateRefFlow(waiter, otherKind),
       stateId: waiter.id,
       stateName: waiter.name,
       stateSortOrder: waiter.sortOrder,
@@ -692,13 +776,12 @@ function buildFlowConnections({
 
   return {
     otherKind,
+    otherKinds,
     waits: waits.sort(byWaiter),
     awaitedBy: awaitedBy.sort(byWaiter),
     arrivalState: ownArrival,
   }
 }
-
-const VEHICLE_FLOWS: readonly FlowKind[] = ['usa', 'china']
 
 /** Un par de esperas que se frenan entre sí: una de vehículo a repuestos y otra de repuestos a ese vehículo. */
 export interface CrossedWaits {
@@ -993,10 +1076,11 @@ export function stateDeletionBlockers(
   if (vm.awaitedBy.length > 0) {
     const n = vm.awaitedBy.length
     const names = [...new Set(vm.awaitedBy.map((w) => `«${w.stateName}»`))]
-    const flows = [...new Set(vm.awaitedBy.map((w) => FLOW_LABEL[w.stateFlow]))]
+    // En el orden de las pestañas, no en el de quien espera primero: «USA y China».
+    const flows = flowsLabel(vm.awaitedBy.map((w) => w.stateFlow))
     blockers.push({
       key: 'awaited',
-      label: `La ${n === 1 ? 'espera' : 'esperan'} ${n} fase${n === 1 ? '' : 's'} de ${flows.join(' y ')} (${names.join(', ')}): hay que quitar esas esperas en la pestaña de ese flujo.`,
+      label: `La ${n === 1 ? 'espera' : 'esperan'} ${n} fase${n === 1 ? '' : 's'} de ${flows} (${names.join(', ')}): hay que quitar esas esperas en la pestaña de ese flujo.`,
     })
   }
 

@@ -13,15 +13,19 @@ import {
   canDeleteDocumentType,
   countNoun,
   FLOW_LABEL,
+  FLOW_ORDER,
   FLOW_STRUCTURE,
   nounForms,
   requirementName,
   stateCascade,
   stateDeletionBlockers,
+  stateRefFlow,
   type DocumentTypeUsage,
+  type FlowConnectionsInput,
   type FlowGroup,
   type FlowKind,
   type FlowRequirement,
+  type FlowStateRef,
   type FlowStateVM,
 } from '@/features/configuracion/lib/flow-model'
 import {
@@ -194,6 +198,18 @@ export interface FlujosActions {
  */
 function missingAction(): Promise<ActionResult> {
   return Promise.resolve({ error: 'Esta acción no existe en este flujo.' })
+}
+
+/** Las fases activas del otro extremo, agrupadas por flujo (pestañas) y ordenadas por fase. */
+function offerOf(connections: FlowConnectionsInput) {
+  const rank = (o: FlowStateRef) =>
+    FLOW_ORDER.indexOf(stateRefFlow(o, connections.otherKind))
+  return {
+    flow: connections.otherKind,
+    states: connections.otherStates
+      .filter((o) => o.isActive)
+      .sort((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder),
+  }
 }
 
 export function FlujosScreen({
@@ -435,7 +451,7 @@ export function FlujosScreen({
         req?.wait
           ? `Al marcarla como bloqueante, ${f.ningun} ${caps.noun.one} va a poder entrar a esta fase ${
               kind === 'parts'
-                ? `hasta que su vehículo llegue a «${req.wait.stateName}» de ${FLOW_LABEL[req.wait.flow]}`
+                ? `hasta que su ${FLOW_STRUCTURE[req.wait.flow].noun.one} llegue a «${req.wait.stateName}» de ${FLOW_LABEL[req.wait.flow]}`
                 : `hasta que sus repuestos en curso lleguen a «${req.wait.stateName}» de ${FLOW_LABEL[req.wait.flow]}`
             }. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que el otro flujo llegue.`
           : req?.kind === 'field'
@@ -811,15 +827,12 @@ export function FlujosScreen({
   }
 
   // Las fases del otro flujo a las que se puede esperar (E3): sólo las activas (a una
-  // jubilada no llega nadie nuevo) y sólo donde la pantalla sabe escribirlas.
+  // jubilada no llega nadie nuevo) y sólo donde la pantalla sabe escribirlas. Repuestos mira a
+  // dos flujos (USA y China, C6): se agrupan por flujo, en el orden de las pestañas, y dentro de
+  // cada uno por orden de fase; con uno solo es el orden de siempre.
   const waitOffer =
     canWrite && actions.onAddWait != null && data.connections
-      ? {
-          flow: data.connections.otherKind,
-          states: data.connections.otherStates
-            .filter((o) => o.isActive)
-            .sort((a, b) => a.sortOrder - b.sortOrder),
-        }
+      ? offerOf(data.connections)
       : null
 
   function handleCreate(fd: FormData) {

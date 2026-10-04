@@ -11,10 +11,13 @@ import {
   MIME_GROUPS,
 } from '@/features/configuracion/lib/document-mime-groups'
 import {
+  distinctFlows,
   FLOW_LABEL,
   FLOW_STRUCTURE,
+  flowsLabel,
   nounForms,
   requirementName,
+  stateRefFlow,
   type FlowKind,
   type FlowRequirement,
   type FlowStateRef,
@@ -171,13 +174,25 @@ function ShapeFields({
 
 /**
  * Lo que explica una espera según quién espera, en una frase. Es el contrato de
- * docs/flujos-por-origen.md §3.3 y §3.4: un repuesto espera a SU vehículo (una
- * entidad) y un vehículo espera a TODOS sus repuestos en curso (muchas).
+ * docs/flujos-por-origen.md §3.3 y §3.4: un repuesto espera a SU vehículo o a SU unidad (una
+ * entidad) y un vehículo o una unidad espera a TODOS sus repuestos en curso (muchas).
+ *
+ * `otherFlows` son los flujos que se ofrecen. Uno solo es el caso de siempre («su vehículo
+ * llegó a la fase elegida de USA»); Repuestos con USA **y** China dice de cuál de los dos, porque
+ * un proyecto está vinculado a uno solo.
  */
-function waitMeaning(flowKind: FlowKind, otherFlowLabel: string): string {
-  return flowKind === 'parts'
-    ? `El repuesto no entra a la fase hasta que su vehículo llegó a la fase elegida de ${otherFlowLabel}.`
-    : `${flowKind === 'china' ? 'La unidad' : 'El vehículo'} no entra a la fase hasta que todos sus repuestos en curso llegaron a la fase elegida de ${otherFlowLabel}: no cuentan los de stock ni los que terminaron sin llegar.`
+function waitMeaning(
+  flowKind: FlowKind,
+  otherFlows: readonly FlowKind[],
+): string {
+  if (flowKind !== 'parts') {
+    return `${nounForms(flowKind).El} ${FLOW_STRUCTURE[flowKind].noun.one} no entra a la fase hasta que todos sus repuestos en curso llegaron a la fase elegida de ${flowsLabel(otherFlows)}: no cuentan los de stock ni los que terminaron sin llegar.`
+  }
+  const [only, ...rest] = distinctFlows(otherFlows)
+  if (only && rest.length === 0) {
+    return `El repuesto no entra a la fase hasta que su ${FLOW_STRUCTURE[only].noun.one} llegó a la fase elegida de ${FLOW_LABEL[only]}.`
+  }
+  return 'El repuesto no entra a la fase hasta que su vehículo de USA o su unidad de China (según a cuál esté vinculado su proyecto) llegó a la fase elegida.'
 }
 
 /**
@@ -227,7 +242,9 @@ export function StateRequirementsSection({
   /**
    * Las fases del OTRO flujo a las que se puede esperar, con su flujo (`null` = este
    * flujo no ofrece esperas: sin vínculo, o quien mira no puede escribirlas). Quien
-   * llama ya sacó las jubiladas; acá se sacan las que esta fase ya espera.
+   * llama ya sacó las jubiladas; acá se sacan las que esta fase ya espera. `flow` es el
+   * de las fases que no declaran el suyo (`FlowStateRef.flow`); Repuestos ofrece las de USA
+   * **y** las de China, cada una con el suyo.
    */
   waitOffer?: { flow: FlowKind; states: readonly FlowStateRef[] } | null
   onAddWait?: (waitStateId: string) => void
@@ -265,7 +282,18 @@ export function StateRequirementsSection({
     waitOffer && onAddWait
       ? waitOffer.states.filter((o) => !usedWaitIds.has(o.id))
       : []
-  const otherFlowLabel = waitOffer ? FLOW_LABEL[waitOffer.flow] : ''
+  const offerFlow = waitOffer?.flow ?? flowKind
+  // Los flujos que se ofrecen (de todas las fases ofrecidas, no sólo las que quedan por elegir:
+  // el texto no cambia mientras se agregan esperas). Uno solo = «Fase de USA a la que espera».
+  const offeredFlows = distinctFlows(
+    waitOffer && waitOffer.states.length > 0
+      ? waitOffer.states.map((o) => stateRefFlow(o, offerFlow))
+      : [offerFlow],
+  )
+  const waitPickerLabel =
+    offeredFlows.length > 1
+      ? 'Fase de otro flujo a la que espera'
+      : `Fase de ${flowsLabel(offeredFlows)} a la que espera`
 
   const hasCandidates =
     kind === 'document'
@@ -440,16 +468,16 @@ export function StateRequirementsSection({
                 value={waitStateId}
                 onChange={(e) => setWaitStateId(e.target.value)}
                 className="select mb-2 w-full text-xs"
-                aria-label={`Fase de ${otherFlowLabel} a la que espera`}
+                aria-label={waitPickerLabel}
               >
                 {waitCandidates.map((o) => (
                   <option key={o.id} value={o.id}>
-                    {o.name} ({otherFlowLabel})
+                    {`${o.name} (${FLOW_LABEL[stateRefFlow(o, offerFlow)]})`}
                   </option>
                 ))}
               </select>
               <p className="m-0 mb-2 text-[11px] leading-snug text-(--color-ink-faint)">
-                {waitMeaning(flowKind, otherFlowLabel)}
+                {waitMeaning(flowKind, offeredFlows)}
               </p>
             </>
           ) : fieldCandidates.length === 0 ? (
@@ -545,7 +573,7 @@ function describeWait(
     return `Se muestra como espera pendiente, pero no frena la fase.`
   }
   return flowKind === 'parts'
-    ? `Ningún repuesto entra a «${stateName}» hasta que su vehículo llegó a «${wait.stateName}» de ${flow}.${entities > 0 ? ` Hoy hay ${entities} adentro.` : ''}`
+    ? `Ningún repuesto entra a «${stateName}» hasta que su ${FLOW_STRUCTURE[wait.flow].noun.one} llegó a «${wait.stateName}» de ${flow}.${entities > 0 ? ` Hoy hay ${entities} adentro.` : ''}`
     : `${nounForms(flowKind).Ningun} ${FLOW_STRUCTURE[flowKind].noun.one} entra a «${stateName}» hasta que sus repuestos en curso llegaron a «${wait.stateName}» de ${flow}.${entities > 0 ? ` Hoy hay ${entities} adentro.` : ''}`
 }
 

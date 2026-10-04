@@ -191,6 +191,12 @@ export interface ContainerGroup {
    * `p_expected_updated_at` de la edición (si cambió, `PT409`). `null` si no hay unidades en curso.
    */
   lastUpdatedAt: string | null
+  /**
+   * Cuántos repuestos EN CURSO viajan con las unidades que la hoja muestra de este contenedor (C6,
+   * §2.3, §5.4). `null` = quien mira no lee repuestos (`parts.project.read`): no se sabe, y la
+   * hoja no dice «0». Ausente = una fuente que no lo trae.
+   */
+  partCount?: number | null
   /** Sólo las unidades de las fases que la hoja mira. */
   units: ContainerUnitRow[]
   /**
@@ -240,4 +246,43 @@ export interface DocumentTypeCatalog {
 export interface CatalogActionResult {
   ok?: boolean
   error?: string
+}
+
+// ── Vincular una unidad a un proyecto de repuestos (C6) ──────────────────────────────────────────
+
+/**
+ * Una unidad como la ofrece el selector del alta de un proyecto de repuestos
+ * (`searchChinaUnits`): su rótulo con el lugar en la venta, el VIN y el cliente para reconocerla, y
+ * si ya tiene proyecto (una unidad tiene uno solo: se ofrece igual, deshabilitada, para que se vea
+ * por qué no se puede elegir).
+ */
+export interface ChinaUnitSearchItem {
+  id: string
+  label: string
+  vin: string | null
+  clientName: string
+  stateName: string | null
+  stateColor: string | null
+  hasProject: boolean
+}
+
+export interface ChinaUnitSearchPage {
+  items: ChinaUnitSearchItem[]
+  hasMore: boolean
+}
+
+/** Lo que el alta de un proyecto guarda de la unidad elegida. */
+export type ChinaUnitPick = {
+  id: string
+  label: string
+  clientName: string
+} | null
+
+/** La unidad que un proyecto vincula, tal como se lee hoy (para la foto y para la cabecera). */
+export interface UnitForProject {
+  id: string
+  label: string
+  vin: string | null
+  clientName: string
+  clientPhone: string | null
 }

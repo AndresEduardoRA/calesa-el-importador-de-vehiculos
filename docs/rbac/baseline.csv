@@ -1,5 +1,5 @@
 section,actor,object,op,outcome,value,total,sqlstate,note
-meta,-,policies_public,count,ok,359,-,-,-
+meta,-,policies_public,count,ok,362,-,-,-
 meta,-,policies_storage,count,ok,48,-,-,-
 meta,-,policies_other_schemas,count,ok,2,-,-,-
 meta,-,rls_tables_public,count,ok,129,-,-,-

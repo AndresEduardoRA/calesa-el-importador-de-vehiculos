@@ -12,7 +12,10 @@ import {
   parsePedidosFilters,
 } from '@/features/repuestos/lib/pedidos-filters'
 import { getPartsCatalogs } from '@/features/repuestos/queries/parts-catalogs'
-import { getPartsPermissions } from '@/features/repuestos/queries/parts-permissions'
+import {
+  canLinkChinaUnits,
+  getPartsPermissions,
+} from '@/features/repuestos/queries/parts-permissions'
 import { getPedidosData } from '@/features/repuestos/queries/pedidos'
 import { getPedidosFilterOptions } from '@/features/repuestos/queries/pedidos-filter-options'
 import type { FilterSearchParams } from '@/lib/filter-params'
@@ -47,9 +50,10 @@ export default async function RepuestosPage({
   const sp = await searchParams
   const page = parsePage(sp['page'])
 
-  const [permissions, data] = await Promise.all([
+  const [permissions, data, canLinkChinaUnit] = await Promise.all([
     getPartsPermissions(),
     getPedidosData(sp, page),
+    canLinkChinaUnits(),
   ])
 
   // Una página más allá del final (un enlace viejo, un filtro que ahora deja
@@ -70,7 +74,11 @@ export default async function RepuestosPage({
       kicker="Repuestos"
       title="Pedidos"
       subtitle="Los repuestos de cada vehículo, fase por fase."
-      action={permissions.canWriteProject ? <NewProjectButton /> : undefined}
+      action={
+        permissions.canWriteProject ? (
+          <NewProjectButton canLinkChinaUnit={canLinkChinaUnit} />
+        ) : undefined
+      }
     />
   )
 

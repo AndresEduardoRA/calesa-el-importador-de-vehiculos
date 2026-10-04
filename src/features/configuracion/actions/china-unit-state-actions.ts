@@ -25,9 +25,10 @@ import { num, s } from './form-helpers'
  * Qué NO hay, a propósito:
  *  · Roles por transición: las transiciones de China no tienen lista propia (§6.3).
  *  · Catálogo de tipos de documento: los documentos de las unidades China llegan con C5.
- *  · Esperas a otro flujo (`add_china_unit_state_wait`): la RPC existe desde C1 pero la pantalla
- *    no las ofrece hasta que algo las evalúe (C2) y el otro flujo las vea (C6), como E1 antes de
- *    E3.
+ *
+ * Esperas a otro flujo (`add_china_unit_state_wait`): la RPC existe desde C1, algo las evalúa
+ * desde C2 y desde C6 el otro flujo las ve (y Repuestos puede esperar a una fase de China), así
+ * que la pantalla las ofrece: `addChinaUnitStateWait`, gemela de `addPartStateWait`.
  *
  * Todas revalidan `('/', 'layout')` además de su ruta, como las de los otros flujos.
  */
@@ -265,6 +266,37 @@ export async function addChinaRequirement(
     ...(input.allowedMimeTypes
       ? { p_allowed_mime_types: input.allowedMimeTypes }
       : {}),
+  })
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}
+
+/**
+ * Agrega a una fase de China una **espera** a una fase de Repuestos (C6): la unidad no entra
+ * a ella hasta que todos sus repuestos en curso llegaron a esa fase. Gemela de
+ * `addPartStateWait` y de `addVehicleStateWait`, con la misma firma; el gate es el del flujo
+ * que espera, `flows.china.write`. Nace en «solo avisa»: bloquear es un paso aparte, a
+ * propósito (`setChinaRequirementBlocking`). Los rechazos de la RPC (la fase no existe, ya la
+ * espera, falta la clave) llegan tal cual, con su mensaje legible.
+ */
+export async function addChinaUnitStateWait(
+  stateId: string,
+  waitStateId: string,
+): Promise<ChinaStateActionResult> {
+  const denied = await denyUnlessCanConfigChinaStates()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('add_china_unit_state_wait', {
+    p_state_id: stateId,
+    p_wait_state_id: waitStateId,
+    p_is_blocking: false,
   })
   if (error) {
     return { error: error.message }

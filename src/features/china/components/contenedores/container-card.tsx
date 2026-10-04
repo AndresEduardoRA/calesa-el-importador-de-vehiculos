@@ -151,6 +151,17 @@ export function ContainerCard({
             ? '1 unidad'
             : `${group.units.length} unidades`}
         </span>
+        {group.partCount != null && group.partCount > 0 && (
+          <span
+            data-part-count={group.partCount}
+            className="tabular text-[12px] text-(--color-ink-soft)"
+            title="Repuestos en curso que viajan con las unidades de este contenedor (usan su transporte)"
+          >
+            {group.partCount === 1
+              ? '1 repuesto viaja'
+              : `${group.partCount} repuestos viajan`}
+          </span>
+        )}
         <span className="tabular text-[12px] text-(--color-ink-soft)">
           Salida:{' '}
           {departed ?? <span className="text-(--color-ink-faint)">—</span>}

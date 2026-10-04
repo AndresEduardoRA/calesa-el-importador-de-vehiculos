@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:2b1c89a74148835eb7ee7118a5bdd261e01a3174b0cbda0431ef2b840c1fceef",
+  "migrationsDigest": "sha256:c4b4f4a9cfc2a60edcddff1f3d3a33a21c02de34e5dc3807cb1aeba6d8bfa3a4",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -127,7 +127,8 @@
     "20261004100000_china_screens.sql",
     "20261004110000_china_container_log_action.sql",
     "20261004120000_china_containers.sql",
-    "20261004130000_china_documents.sql"
+    "20261004130000_china_documents.sql",
+    "20261004140000_china_parts.sql"
   ],
   "functions": {
     "_china_quote_units_blocker": {
@@ -143,10 +144,16 @@
       "securityDefiner": false
     },
     "_china_unit_parts_wait_facts": {
-      "src": "\n  SELECT false, 0, 0, 0, 0\n",
+      "src": "\n  WITH s AS (\n    SELECT r.status\n      FROM public.part_projects p\n      JOIN public.part_items i ON i.project_id = p.id AND i.surplus_at IS NULL\n      CROSS JOIN LATERAL public._part_item_reached_state(i.id, p_part_state_id) r\n     WHERE p.china_unit_id = p_unit_id\n       AND p.closed_at IS NULL\n  )\n  SELECT count(*) > 0,\n         count(*)::integer,\n         (count(*) FILTER (WHERE s.status IN ('arrived', 'passed')))::integer,\n         (count(*) FILTER (WHERE s.status = 'ended'))::integer,\n         (count(*) FILTER (WHERE s.status = 'pending'))::integer\n    FROM s\n",
       "args": "p_unit_id uuid, p_part_state_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
+    },
+    "_china_unit_reached_state": {
+      "src": "\n  SELECT x.status,\n         x.reached_on,\n         CASE WHEN x.status = 'ended' THEN x.current_name END\n    FROM (\n      SELECT CASE\n               WHEN h.first_at IS NOT NULL THEN 'arrived'\n               WHEN u.current_state_id = q.id THEN 'passed'\n               -- Terminó en una fase final sin haber pisado Q: no llegó. Va ANTES del orden, que\n               -- sólo decide el «pasó» de las no finales.\n               WHEN COALESCE(cs.is_final, false) THEN 'ended'\n               WHEN cs.sort_order > q.sort_order THEN 'passed'\n               ELSE 'pending'\n             END AS status,\n             (h.first_at AT TIME ZONE 'America/La_Paz')::date AS reached_on,\n             cs.name AS current_name\n        FROM public.china_units u\n        JOIN public.china_unit_states q ON q.id = p_state_id\n        LEFT JOIN public.china_unit_states cs ON cs.id = u.current_state_id\n        LEFT JOIN LATERAL (\n          SELECT min(hh.changed_at) AS first_at\n            FROM public.china_unit_state_history hh\n           WHERE hh.unit_id = u.id AND hh.to_state_id = q.id\n        ) h ON true\n       WHERE u.id = p_unit_id\n    ) x\n",
+      "args": "p_unit_id uuid, p_state_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": false
     },
     "_china_unit_state_requirement_fields": {
       "src": "\n  VALUES\n    ('unit.vin',               'VIN'),\n    ('unit.carrier',           'Naviera'),\n    ('unit.origin_port',       'Puerto de origen'),\n    ('unit.destination_port',  'Puerto de destino'),\n    ('unit.container_number',  'Contenedor'),\n    ('unit.booking_reference', 'Booking / BL'),\n    ('unit.departed_at',       'Fecha de salida'),\n    ('unit.eta',               'Llegada estimada')\n",
@@ -199,6 +206,12 @@
     "_parts_wait_label": {
       "src": "\n  SELECT 'Repuestos en «' || p_state_name || '» (llegaron ' || p_arrived || ' de ' || p_total\n      || CASE WHEN p_ended > 0\n              THEN '; ' || p_ended\n                   || CASE WHEN p_ended = 1 THEN ' terminó' ELSE ' terminaron' END\n                   || ' sin llegar'\n              ELSE '' END\n      || ')'\n",
       "args": "p_state_name text, p_total integer, p_arrived integer, p_ended integer",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_project_china_wait": {
+      "src": "\n  SELECT r.status, r.ended_in\n    FROM public.part_projects p\n   CROSS JOIN LATERAL public._china_unit_reached_state(p.china_unit_id, p_china_state_id) r\n   WHERE p.id = p_project_id\n     AND p.china_unit_id IS NOT NULL\n",
+      "args": "p_project_id uuid, p_china_state_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
@@ -287,7 +300,7 @@
       "securityDefiner": true
     },
     "add_part_state_wait": {
-      "src": "\ndeclare\n  v_state_name text;\n  v_wait_name  text;\n  v_label      text;\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select name into v_state_name from public.part_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  select name into v_wait_name from public.vehicle_states where id = p_wait_state_id;\n  if not found then\n    raise exception 'La fase % del flujo USA no existe.', p_wait_state_id\n      using errcode = '23503';\n  end if;\n\n  v_label := 'Espera a «' || v_wait_name || '» de USA';\n\n  if exists (select 1 from public.part_state_requirements\n              where state_id = p_state_id and wait_vehicle_state_id = p_wait_state_id) then\n    raise exception '«%» de USA ya es una espera de «%».', v_wait_name, v_state_name\n      using errcode = '23505';\n  end if;\n\n  insert into public.part_state_requirements\n    (state_id, kind, wait_vehicle_state_id, is_blocking, notes, created_by)\n  values\n    (p_state_id, 'wait', p_wait_state_id, coalesce(p_is_blocking, false), v_notes, auth.uid())\n  returning id into v_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'part_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_label || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', 'wait',\n       'wait_state_id', p_wait_state_id,\n       'wait_state_name', v_wait_name,\n       'wait_flow', 'USA',\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes));\n\n  return v_id;\nend;\n",
+      "src": "\ndeclare\n  v_state_name text;\n  v_wait_name  text;\n  v_is_china   boolean := false;\n  v_label      text;\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select name into v_state_name from public.part_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  select name into v_wait_name from public.vehicle_states where id = p_wait_state_id;\n  if not found then\n    -- C6: la fase esperada puede ser de CHINA. p_wait_state_id es un uuid (no está en las dos tablas):\n    -- se resuelve a qué flujo pertenece mirando china_unit_states cuando no es de USA. Si no existe en\n    -- ninguna, el rechazo de abajo es el de siempre. FOUND queda en lo que dio la última búsqueda.\n    select name into v_wait_name from public.china_unit_states where id = p_wait_state_id;\n    v_is_china := found;\n  end if;\n  if not found then\n    raise exception 'La fase % del flujo USA no existe.', p_wait_state_id\n      using errcode = '23503';\n  end if;\n\n  v_label := 'Espera a «' || v_wait_name || '» de ' || case when v_is_china then 'China' else 'USA' end;\n\n  if exists (select 1 from public.part_state_requirements\n              where state_id = p_state_id\n                and (wait_vehicle_state_id = p_wait_state_id or wait_china_state_id = p_wait_state_id)) then\n    raise exception '«%» de % ya es una espera de «%».', v_wait_name,\n      case when v_is_china then 'China' else 'USA' end, v_state_name\n      using errcode = '23505';\n  end if;\n\n  if v_is_china then\n    insert into public.part_state_requirements\n      (state_id, kind, wait_china_state_id, is_blocking, notes, created_by)\n    values\n      (p_state_id, 'wait', p_wait_state_id, coalesce(p_is_blocking, false), v_notes, auth.uid())\n    returning id into v_id;\n  else\n    insert into public.part_state_requirements\n      (state_id, kind, wait_vehicle_state_id, is_blocking, notes, created_by)\n    values\n      (p_state_id, 'wait', p_wait_state_id, coalesce(p_is_blocking, false), v_notes, auth.uid())\n    returning id into v_id;\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'part_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_label || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', 'wait',\n       'wait_state_id', p_wait_state_id,\n       'wait_state_name', v_wait_name,\n       'wait_flow', case when v_is_china then 'China' else 'USA' end,\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes));\n\n  return v_id;\nend;\n",
       "args": "p_state_id uuid, p_wait_state_id uuid, p_is_blocking boolean, p_notes text",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -359,7 +372,7 @@
       "securityDefiner": true
     },
     "change_part_item_state": {
-      "src": "\ndeclare\n  v_item           public.part_items;\n  v_dest           public.part_states;\n  v_from_name      text;\n  v_note           text := nullif(btrim(coalesce(p_note, '')), '');\n  v_missing_docs   text;\n  v_missing_fields text;\n  v_missing_waits  text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.item.advance') then\n    raise exception 'No tenés permiso para mover repuestos de fase.'\n      using errcode = '42501';\n  end if;\n\n  -- El candado de fila va ANTES de mirar la fase: dos movimientos del mismo ítem\n  -- se serializan acá, y el segundo relee el ítem ya movido.\n  select * into v_item from public.part_items where id = p_item_id for update;\n  if not found then\n    raise exception 'Repuesto no encontrado';\n  end if;\n\n  -- PT409 (HTTP 409): otro movimiento (u otra pestaña) ganó. NO es 40001:\n  -- PostgREST reintenta toda transacción que termina en 40001 y un\n  -- p_expected_state_id viejo no se resuelve solo (la petición quedaba colgada\n  -- 60 s). Ver la cabecera de esta migración.\n  if p_expected_state_id is not null\n     and v_item.current_state_id is distinct from p_expected_state_id then\n    raise exception\n      'El repuesto cambió en otra pestaña o por otra persona mientras lo movías: ya no está en la fase que veías. Recargá para ver su fase actual.'\n      using errcode = 'PT409';\n  end if;\n\n  select * into v_dest from public.part_states where id = p_to_state_id;\n  if not found then\n    raise exception 'Estado destino no encontrado';\n  end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if not exists (\n    select 1\n      from public.part_state_transitions t\n     where t.from_state_id = v_item.current_state_id\n       and t.to_state_id = p_to_state_id\n  ) then\n    raise exception 'Transición no permitida entre esos estados';\n  end if;\n\n  -- Roles de la fase destino (§4.3). Sin filas = cualquiera con la clave; con\n  -- filas = además uno de esos roles, SIN exención por dueño ni admin.\n  if exists (select 1 from public.part_state_allowed_roles g where g.state_id = p_to_state_id)\n     and not exists (\n       select 1\n         from public.part_state_allowed_roles g\n         join public.user_roles ur on ur.role_id = g.role_id\n        where g.state_id = p_to_state_id\n          and ur.user_id = auth.uid()\n     ) then\n    raise exception 'Tu rol no tiene permiso para mover repuestos hasta \"%\"', v_dest.name\n      using errcode = '42501';\n  end if;\n\n  -- Requisitos bloqueantes del destino (§2.2): sólo al ENTRAR a la fase.\n  --\n  -- DOCUMENTOS (B6) — la cuenta real, con las MISMAS reglas que\n  -- change_vehicle_state (A5b): un requisito se cumple si la cantidad de\n  -- archivos APROBADOS, VIVOS, del tipo pedido y de un formato admitido está entre\n  -- min_files y max_files. Subido-sin-aprobar no cuenta; pasarse del tope también\n  -- deja el requisito sin cumplir. Un archivo con mime_type NULL cuenta para\n  -- CUALQUIER lista de formatos: no se lo excluye por falta de dato, sólo si su\n  -- mime_type está presente Y no está en la lista.\n  with doc_reqs as (\n    select req.id, req.min_files, req.max_files, req.allowed_mime_types,\n           dt.name as doc_name,\n           count(pd.id) filter (\n             where pd.status = 'approved' and pd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or pd.mime_type is null\n                    or pd.mime_type = any(req.allowed_mime_types))\n           ) as n_matching\n      from public.part_state_requirements req\n      join public.part_document_types dt on dt.id = req.document_type_id\n      left join public.part_item_documents pd\n             on pd.item_id = p_item_id\n            and pd.document_type_id = req.document_type_id\n     where req.state_id = p_to_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n  )\n  select string_agg(\n           doc_name || case\n             -- Misma prioridad que en vehículos cuando varias faltas aplican a la\n             -- vez: tope excedido, después formato, después cantidad.\n             when max_files is not null and n_matching > max_files\n               then format(' (hay %s, máx. %s)', n_matching, max_files)\n             when allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(allowed_mime_types, '/'))\n             when min_files > 1\n               then format(' (%s de %s)', n_matching, min_files)\n             else ''\n           end,\n           ', ' order by doc_name\n         )\n    into v_missing_docs\n    from doc_reqs\n   where n_matching < min_files or (max_files is not null and n_matching > max_files);\n\n  -- DATOS — el catálogo pone la etiqueta; una clave que ya no está en él no\n  -- bloquea (no hay etiqueta ni rama que la evalúe).\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.part_state_requirements req\n    join public._part_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._part_item_field_is_set(p_item_id, req.field_key);\n\n  -- ESPERAS (E2, docs/flujos-por-origen.md §3.2, §3.3): el destino puede esperar a una fase\n  -- de USA. Se cumple cuando el vehículo del proyecto de este repuesto LLEGÓ a ella (la\n  -- regla común de _vehicle_reached_state: entró alguna vez, está en ella o más adelante\n  -- en una fase no final; terminar en una final sin pasar por ella NO es llegar). No aplica\n  -- —se cumple sin mirar nada— si el proyecto es externo, es una venta suelta o su\n  -- vehículo ya no se puede leer (papelera o purgado). Corre como DEFINER y ve todo.\n  -- Va ANTES de los tres mensajes de siempre, que no cambian.\n  select string_agg(\n           public._vehicle_wait_label(vs.name, w.status, w.ended_in),\n           ', ' order by vs.name\n         )\n    into v_missing_waits\n    from public.part_state_requirements req\n    join public.vehicle_states vs on vs.id = req.wait_vehicle_state_id\n   cross join lateral public._project_vehicle_wait(v_item.project_id, req.wait_vehicle_state_id) w\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'wait'\n     and w.status in ('pending', 'ended');\n\n  if v_missing_waits is not null then\n    if v_missing_docs is not null and v_missing_fields is not null then\n      raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %. Faltan esperas obligatorias: %', v_dest.name, v_missing_docs, v_missing_fields, v_missing_waits;\n    elsif v_missing_docs is not null then\n      raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_docs, v_missing_waits;\n    elsif v_missing_fields is not null then\n      raise exception 'Faltan datos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_fields, v_missing_waits;\n    else\n      raise exception 'Faltan esperas obligatorias para \"%\": %', v_dest.name, v_missing_waits;\n    end if;\n  end if;\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  select name into v_from_name from public.part_states where id = v_item.current_state_id;\n\n  update public.part_items\n     set current_state_id = p_to_state_id, updated_by = auth.uid()\n   where id = p_item_id;\n\n  insert into public.part_item_state_history\n    (item_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_item_id, v_item.current_state_id, p_to_state_id, auth.uid(), v_note);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'part_item_state_changed', auth.uid(), 'part_items', p_item_id,\n    jsonb_build_object('state_id', v_item.current_state_id, 'state_name', v_from_name),\n    jsonb_build_object('state_id', p_to_state_id, 'state_name', v_dest.name,\n                       'note', v_note, 'project_id', v_item.project_id)\n  );\nend;\n",
+      "src": "\ndeclare\n  v_item           public.part_items;\n  v_dest           public.part_states;\n  v_from_name      text;\n  v_note           text := nullif(btrim(coalesce(p_note, '')), '');\n  v_missing_docs   text;\n  v_missing_fields text;\n  v_missing_waits  text;\n  v_missing_china_waits text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.item.advance') then\n    raise exception 'No tenés permiso para mover repuestos de fase.'\n      using errcode = '42501';\n  end if;\n\n  -- El candado de fila va ANTES de mirar la fase: dos movimientos del mismo ítem\n  -- se serializan acá, y el segundo relee el ítem ya movido.\n  select * into v_item from public.part_items where id = p_item_id for update;\n  if not found then\n    raise exception 'Repuesto no encontrado';\n  end if;\n\n  -- PT409 (HTTP 409): otro movimiento (u otra pestaña) ganó. NO es 40001:\n  -- PostgREST reintenta toda transacción que termina en 40001 y un\n  -- p_expected_state_id viejo no se resuelve solo (la petición quedaba colgada\n  -- 60 s). Ver la cabecera de esta migración.\n  if p_expected_state_id is not null\n     and v_item.current_state_id is distinct from p_expected_state_id then\n    raise exception\n      'El repuesto cambió en otra pestaña o por otra persona mientras lo movías: ya no está en la fase que veías. Recargá para ver su fase actual.'\n      using errcode = 'PT409';\n  end if;\n\n  select * into v_dest from public.part_states where id = p_to_state_id;\n  if not found then\n    raise exception 'Estado destino no encontrado';\n  end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if not exists (\n    select 1\n      from public.part_state_transitions t\n     where t.from_state_id = v_item.current_state_id\n       and t.to_state_id = p_to_state_id\n  ) then\n    raise exception 'Transición no permitida entre esos estados';\n  end if;\n\n  -- Roles de la fase destino (§4.3). Sin filas = cualquiera con la clave; con\n  -- filas = además uno de esos roles, SIN exención por dueño ni admin.\n  if exists (select 1 from public.part_state_allowed_roles g where g.state_id = p_to_state_id)\n     and not exists (\n       select 1\n         from public.part_state_allowed_roles g\n         join public.user_roles ur on ur.role_id = g.role_id\n        where g.state_id = p_to_state_id\n          and ur.user_id = auth.uid()\n     ) then\n    raise exception 'Tu rol no tiene permiso para mover repuestos hasta \"%\"', v_dest.name\n      using errcode = '42501';\n  end if;\n\n  -- Requisitos bloqueantes del destino (§2.2): sólo al ENTRAR a la fase.\n  --\n  -- DOCUMENTOS (B6) — la cuenta real, con las MISMAS reglas que\n  -- change_vehicle_state (A5b): un requisito se cumple si la cantidad de\n  -- archivos APROBADOS, VIVOS, del tipo pedido y de un formato admitido está entre\n  -- min_files y max_files. Subido-sin-aprobar no cuenta; pasarse del tope también\n  -- deja el requisito sin cumplir. Un archivo con mime_type NULL cuenta para\n  -- CUALQUIER lista de formatos: no se lo excluye por falta de dato, sólo si su\n  -- mime_type está presente Y no está en la lista.\n  with doc_reqs as (\n    select req.id, req.min_files, req.max_files, req.allowed_mime_types,\n           dt.name as doc_name,\n           count(pd.id) filter (\n             where pd.status = 'approved' and pd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or pd.mime_type is null\n                    or pd.mime_type = any(req.allowed_mime_types))\n           ) as n_matching\n      from public.part_state_requirements req\n      join public.part_document_types dt on dt.id = req.document_type_id\n      left join public.part_item_documents pd\n             on pd.item_id = p_item_id\n            and pd.document_type_id = req.document_type_id\n     where req.state_id = p_to_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n  )\n  select string_agg(\n           doc_name || case\n             -- Misma prioridad que en vehículos cuando varias faltas aplican a la\n             -- vez: tope excedido, después formato, después cantidad.\n             when max_files is not null and n_matching > max_files\n               then format(' (hay %s, máx. %s)', n_matching, max_files)\n             when allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(allowed_mime_types, '/'))\n             when min_files > 1\n               then format(' (%s de %s)', n_matching, min_files)\n             else ''\n           end,\n           ', ' order by doc_name\n         )\n    into v_missing_docs\n    from doc_reqs\n   where n_matching < min_files or (max_files is not null and n_matching > max_files);\n\n  -- DATOS — el catálogo pone la etiqueta; una clave que ya no está en él no\n  -- bloquea (no hay etiqueta ni rama que la evalúe).\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.part_state_requirements req\n    join public._part_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._part_item_field_is_set(p_item_id, req.field_key);\n\n  -- ESPERAS (E2, docs/flujos-por-origen.md §3.2, §3.3): el destino puede esperar a una fase\n  -- de USA. Se cumple cuando el vehículo del proyecto de este repuesto LLEGÓ a ella (la\n  -- regla común de _vehicle_reached_state: entró alguna vez, está en ella o más adelante\n  -- en una fase no final; terminar en una final sin pasar por ella NO es llegar). No aplica\n  -- —se cumple sin mirar nada— si el proyecto es externo, es una venta suelta o su\n  -- vehículo ya no se puede leer (papelera o purgado). Corre como DEFINER y ve todo.\n  -- Va ANTES de los tres mensajes de siempre, que no cambian.\n  select string_agg(\n           public._vehicle_wait_label(vs.name, w.status, w.ended_in),\n           ', ' order by vs.name\n         )\n    into v_missing_waits\n    from public.part_state_requirements req\n    join public.vehicle_states vs on vs.id = req.wait_vehicle_state_id\n   cross join lateral public._project_vehicle_wait(v_item.project_id, req.wait_vehicle_state_id) w\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'wait'\n     and w.status in ('pending', 'ended');\n\n  -- C6 (docs/flujos-por-origen.md §3.2, §3.3): el destino también puede esperar a una fase de CHINA. Se\n  -- cumple cuando la unidad del proyecto de este repuesto LLEGÓ a ella (la regla común de\n  -- _china_unit_reached_state). No aplica —se cumple sin mirar nada— si el proyecto no está vinculado\n  -- a una unidad (es de un vehículo USA, externo o una venta suelta). Un proyecto tiene UN vínculo,\n  -- así que a lo sumo aplica una de las dos esperas (a USA o a China) y las dos listas no se mezclan.\n  select string_agg(\n           public._vehicle_wait_label(cs.name, w.status, w.ended_in),\n           ', ' order by cs.name\n         )\n    into v_missing_china_waits\n    from public.part_state_requirements req\n    join public.china_unit_states cs on cs.id = req.wait_china_state_id\n   cross join lateral public._project_china_wait(v_item.project_id, req.wait_china_state_id) w\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'wait'\n     and w.status in ('pending', 'ended');\n\n  if v_missing_china_waits is not null then\n    v_missing_waits := coalesce(v_missing_waits || ', ', '') || v_missing_china_waits;\n  end if;\n\n  if v_missing_waits is not null then\n    if v_missing_docs is not null and v_missing_fields is not null then\n      raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %. Faltan esperas obligatorias: %', v_dest.name, v_missing_docs, v_missing_fields, v_missing_waits;\n    elsif v_missing_docs is not null then\n      raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_docs, v_missing_waits;\n    elsif v_missing_fields is not null then\n      raise exception 'Faltan datos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_fields, v_missing_waits;\n    else\n      raise exception 'Faltan esperas obligatorias para \"%\": %', v_dest.name, v_missing_waits;\n    end if;\n  end if;\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  select name into v_from_name from public.part_states where id = v_item.current_state_id;\n\n  update public.part_items\n     set current_state_id = p_to_state_id, updated_by = auth.uid()\n   where id = p_item_id;\n\n  insert into public.part_item_state_history\n    (item_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_item_id, v_item.current_state_id, p_to_state_id, auth.uid(), v_note);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'part_item_state_changed', auth.uid(), 'part_items', p_item_id,\n    jsonb_build_object('state_id', v_item.current_state_id, 'state_name', v_from_name),\n    jsonb_build_object('state_id', p_to_state_id, 'state_name', v_dest.name,\n                       'note', v_note, 'project_id', v_item.project_id)\n  );\nend;\n",
       "args": "p_item_id uuid, p_to_state_id uuid, p_note text, p_expected_state_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -395,7 +408,7 @@
       "securityDefiner": true
     },
     "china_container_groups": {
-      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n\n  if not public.has_permission('china.unit.read') then\n    raise exception 'No tenés permiso para ver las unidades China.'\n      using errcode = '42501';\n  end if;\n\n  return query\n  with t as (\n    select lower(btrim(tr.container_number)) as grp,\n           tr.container_number               as raw_number,\n           tr.departed_at                    as departed_at,\n           tr.eta                            as eta,\n           tr.updated_at                     as updated_at,\n           (u.current_state_id = any (coalesce(p_state_ids, array[]::uuid[]))) as shown,\n           s.is_final                        as is_final\n      from public.china_unit_transport tr\n      join public.china_units u on u.id = tr.unit_id\n      join public.china_unit_states s on s.id = u.current_state_id\n     where nullif(btrim(tr.container_number), '') is not null\n       and (p_pattern is null or tr.container_number ilike p_pattern)\n  ),\n  g as (\n    select t.grp,\n           min(btrim(t.raw_number))                             as disp,\n           array_agg(distinct t.raw_number)                     as nums,\n           (count(*) filter (where t.shown))::integer           as n,\n           min(t.departed_at) filter (where t.shown)            as fd,\n           max(t.departed_at) filter (where t.shown)            as ld,\n           min(t.eta) filter (where t.shown)                    as fe,\n           max(t.eta) filter (where t.shown)                    as le,\n           (count(*) filter (where not t.is_final))::integer    as ed,\n           max(t.updated_at) filter (where not t.is_final)      as lu\n      from t\n     group by t.grp\n    having count(*) filter (where t.shown) > 0\n  )\n  select g.disp, g.nums, g.n, g.fd, g.ld, g.fe, g.le, g.ed, g.lu, count(*) over ()\n    from g\n   order by g.fe nulls last, g.disp\n   limit least(greatest(coalesce(p_limit, 25), 1), 100)\n  offset greatest(coalesce(p_offset, 0), 0);\nend;\n",
+      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n\n  if not public.has_permission('china.unit.read') then\n    raise exception 'No tenés permiso para ver las unidades China.'\n      using errcode = '42501';\n  end if;\n\n  return query\n  with t as (\n    select lower(btrim(tr.container_number)) as grp,\n           tr.container_number               as raw_number,\n           tr.unit_id                        as unit_id,\n           tr.departed_at                    as departed_at,\n           tr.eta                            as eta,\n           tr.updated_at                     as updated_at,\n           (u.current_state_id = any (coalesce(p_state_ids, array[]::uuid[]))) as shown,\n           s.is_final                        as is_final\n      from public.china_unit_transport tr\n      join public.china_units u on u.id = tr.unit_id\n      join public.china_unit_states s on s.id = u.current_state_id\n     where nullif(btrim(tr.container_number), '') is not null\n       and (p_pattern is null or tr.container_number ilike p_pattern)\n  ),\n  g as (\n    select t.grp,\n           min(btrim(t.raw_number))                             as disp,\n           array_agg(distinct t.raw_number)                     as nums,\n           (count(*) filter (where t.shown))::integer           as n,\n           min(t.departed_at) filter (where t.shown)            as fd,\n           max(t.departed_at) filter (where t.shown)            as ld,\n           min(t.eta) filter (where t.shown)                    as fe,\n           max(t.eta) filter (where t.shown)                    as le,\n           (count(*) filter (where not t.is_final))::integer    as ed,\n           max(t.updated_at) filter (where not t.is_final)      as lu\n      from t\n     group by t.grp\n    having count(*) filter (where t.shown) > 0\n  ),\n  pg as (\n    select g.*, count(*) over () as total\n      from g\n     order by g.fe nulls last, g.disp\n     limit least(greatest(coalesce(p_limit, 25), 1), 100)\n    offset greatest(coalesce(p_offset, 0), 0)\n  ),\n  pc as (\n    select t.grp, count(i.id)::integer as parts\n      from t\n      join pg on pg.grp = t.grp\n      join public.part_projects pp on pp.china_unit_id = t.unit_id\n      join public.part_items i\n        on i.project_id = pp.id\n       and i.surplus_at is null\n       and i.transport_follows = 'vehicle'\n     where t.shown\n     group by t.grp\n  )\n  select pg.disp, pg.nums, pg.n, pg.fd, pg.ld, pg.fe, pg.le, pg.ed, pg.lu,\n         case when public.has_permission('parts.project.read') then coalesce(pc.parts, 0) end,\n         pg.total\n    from pg\n    left join pc on pc.grp = pg.grp\n   order by pg.fe nulls last, pg.disp;\nend;\n",
       "args": "p_state_ids uuid[], p_pattern text, p_limit integer, p_offset integer",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -479,7 +492,7 @@
       "securityDefiner": true
     },
     "delete_china_unit": {
-      "src": "\ndeclare\n  v_old       record;\n  v_history   integer;\n  v_documents integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.unit.write') then\n    raise exception 'No tenés permiso para borrar unidades China.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de contar: dos borrados simultáneos se serializan y un movimiento\n  -- que entra mientras tanto no se cuela entre el conteo y el delete.\n  select u.id, u.model_label, u.client_name, u.vin, u.quote_id, u.current_state_id\n    into v_old\n    from public.china_units u\n   where u.id = p_id\n     for update;\n  if not found then\n    raise exception 'La unidad % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  -- Sólo se borra una unidad que no se movió: su historial es el de su alta (una entrada).\n  select count(*) into v_history\n    from public.china_unit_state_history h\n   where h.unit_id = p_id;\n  if v_history > 1 then\n    raise exception 'No se puede borrar la unidad «%»: ya se movió de fase (% %). Seguí su flujo hasta una fase final.',\n      v_old.model_label, v_history - 1,\n      case when v_history - 1 = 1 then 'movimiento' else 'movimientos' end\n      using errcode = '23514';\n  end if;\n\n  -- Ni se borra una unidad con documentos (C5, §2.5): son evidencia, y los de borrado suave\n  -- también cuentan (la fila y el archivo se conservan).\n  select count(*) into v_documents\n    from public.china_unit_documents d\n   where d.unit_id = p_id;\n  if v_documents > 0 then\n    raise exception 'No se puede borrar la unidad «%»: tiene % %. Los documentos son respaldo y se conservan; seguí su flujo hasta una fase final.',\n      v_old.model_label, v_documents,\n      case when v_documents = 1 then 'documento' else 'documentos' end\n      using errcode = '23514';\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('china_unit_deleted', auth.uid(), 'china_units', p_id,\n     jsonb_build_object(\n       'name', v_old.model_label,\n       'client_name', v_old.client_name,\n       'vin', v_old.vin,\n       'quote_id', v_old.quote_id,\n       'state_id', v_old.current_state_id));\n\n  begin\n    delete from public.china_units where id = p_id;\n  exception when foreign_key_violation then\n    -- Un proyecto de repuestos (C6): su FK RESTRICT lo frena sin que esta función lo conozca\n    -- todavía.\n    raise exception 'No se puede borrar la unidad «%»: todavía tiene datos que dependen de ella.',\n      v_old.model_label using errcode = '23514';\n  end;\nend;\n",
+      "src": "\ndeclare\n  v_old       record;\n  v_history   integer;\n  v_documents integer;\n  v_projects  integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.unit.write') then\n    raise exception 'No tenés permiso para borrar unidades China.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de contar: dos borrados simultáneos se serializan y un movimiento\n  -- que entra mientras tanto no se cuela entre el conteo y el delete.\n  select u.id, u.model_label, u.client_name, u.vin, u.quote_id, u.current_state_id\n    into v_old\n    from public.china_units u\n   where u.id = p_id\n     for update;\n  if not found then\n    raise exception 'La unidad % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  -- Sólo se borra una unidad que no se movió: su historial es el de su alta (una entrada).\n  select count(*) into v_history\n    from public.china_unit_state_history h\n   where h.unit_id = p_id;\n  if v_history > 1 then\n    raise exception 'No se puede borrar la unidad «%»: ya se movió de fase (% %). Seguí su flujo hasta una fase final.',\n      v_old.model_label, v_history - 1,\n      case when v_history - 1 = 1 then 'movimiento' else 'movimientos' end\n      using errcode = '23514';\n  end if;\n\n  -- Ni se borra una unidad con documentos (C5, §2.5): son evidencia, y los de borrado suave\n  -- también cuentan (la fila y el archivo se conservan).\n  select count(*) into v_documents\n    from public.china_unit_documents d\n   where d.unit_id = p_id;\n  if v_documents > 0 then\n    raise exception 'No se puede borrar la unidad «%»: tiene % %. Los documentos son respaldo y se conservan; seguí su flujo hasta una fase final.',\n      v_old.model_label, v_documents,\n      case when v_documents = 1 then 'documento' else 'documentos' end\n      using errcode = '23514';\n  end if;\n\n  -- Ni se borra una unidad con un proyecto de repuestos (C6, §2.5): tiene piezas en camino y plata\n  -- pagada. La FK RESTRICT de part_projects.china_unit_id es la red; acá se dice el motivo.\n  select count(*) into v_projects\n    from public.part_projects pp\n   where pp.china_unit_id = p_id;\n  if v_projects > 0 then\n    raise exception 'No se puede borrar la unidad «%»: tiene un proyecto de repuestos. Las piezas y los pagos del proyecto dependen de ella; seguí su flujo hasta una fase final.',\n      v_old.model_label using errcode = '23514';\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('china_unit_deleted', auth.uid(), 'china_units', p_id,\n     jsonb_build_object(\n       'name', v_old.model_label,\n       'client_name', v_old.client_name,\n       'vin', v_old.vin,\n       'quote_id', v_old.quote_id,\n       'state_id', v_old.current_state_id));\n\n  begin\n    delete from public.china_units where id = p_id;\n  exception when foreign_key_violation then\n    -- Cualquier otro dato que dependa de la unidad y que esta función no conozca: la FK lo frena.\n    raise exception 'No se puede borrar la unidad «%»: todavía tiene datos que dependen de ella.',\n      v_old.model_label using errcode = '23514';\n  end;\nend;\n",
       "args": "p_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -491,7 +504,7 @@
       "securityDefiner": true
     },
     "delete_china_unit_state": {
-      "src": "\ndeclare\n  v_old                record;\n  v_unit_count         integer;\n  v_history_count      integer;\n  v_transition_count   integer;\n  v_requirement_count  integer;\n  v_extra_roles        jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar el flujo China.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de leer nada: dos borrados simultáneos de la misma\n  -- fase se serializan en vez de que el segundo borre 0 filas en silencio.\n  select * into v_old from public.china_unit_states where id = p_id for update;\n  if not found then\n    raise exception 'La fase % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  select count(*) into v_unit_count\n    from public.china_units where current_state_id = p_id;\n  if v_unit_count > 0 then\n    raise exception 'No se puede borrar «%»: % unidad(es) están en esta fase ahora mismo.',\n      v_old.name, v_unit_count using errcode = '23514';\n  end if;\n\n  select count(distinct unit_id) into v_history_count\n    from public.china_unit_state_history\n   where from_state_id = p_id or to_state_id = p_id;\n  if v_history_count > 0 then\n    raise exception 'No se puede borrar «%»: % unidad(es) la tienen en su historial.',\n      v_old.name, v_history_count using errcode = '23514';\n  end if;\n\n  -- C6 suma acá las fases de Repuestos que esperan a ésta.\n  if v_old.is_initial then\n    raise exception 'No se puede borrar «%»: es la fase inicial, toda unidad nueva entra por acá.',\n      v_old.name using errcode = '23514';\n  end if;\n\n  select count(*) into v_transition_count\n    from public.china_unit_state_transitions\n   where from_state_id = p_id or to_state_id = p_id;\n\n  select count(*) into v_requirement_count\n    from public.china_unit_state_requirements\n   where state_id = p_id;\n\n  select coalesce(jsonb_agg(r.name order by r.name), '[]'::jsonb)\n    into v_extra_roles\n    from public.china_unit_state_allowed_roles g\n    join public.roles r on r.id = g.role_id\n   where g.state_id = p_id;\n\n  -- La auditoría va ANTES del delete: después la fila ya no se puede leer, y los\n  -- conteos de lo que se va en cascada tampoco (mismo orden y mismas claves que\n  -- delete_part_state). Los roles concedidos quedan por nombre.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_deleted', auth.uid(), 'china_unit_states', p_id,\n     jsonb_build_object(\n       'name', v_old.name,\n       'color', v_old.color,\n       'is_initial', v_old.is_initial,\n       'is_final', v_old.is_final,\n       'sort_order', v_old.sort_order,\n       'transitions_removed', v_transition_count,\n       'requirements_removed', v_requirement_count,\n       'extra_roles', v_extra_roles));\n\n  delete from public.china_unit_states where id = p_id;\nend;\n",
+      "src": "\ndeclare\n  v_old                record;\n  v_unit_count         integer;\n  v_history_count      integer;\n  v_transition_count   integer;\n  v_requirement_count  integer;\n  v_wait_count         integer;\n  v_wait_names         text;\n  v_extra_roles        jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar el flujo China.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de leer nada: dos borrados simultáneos de la misma\n  -- fase se serializan en vez de que el segundo borre 0 filas en silencio.\n  select * into v_old from public.china_unit_states where id = p_id for update;\n  if not found then\n    raise exception 'La fase % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  select count(*) into v_unit_count\n    from public.china_units where current_state_id = p_id;\n  if v_unit_count > 0 then\n    raise exception 'No se puede borrar «%»: % unidad(es) están en esta fase ahora mismo.',\n      v_old.name, v_unit_count using errcode = '23514';\n  end if;\n\n  select count(distinct unit_id) into v_history_count\n    from public.china_unit_state_history\n   where from_state_id = p_id or to_state_id = p_id;\n  if v_history_count > 0 then\n    raise exception 'No se puede borrar «%»: % unidad(es) la tienen en su historial.',\n      v_old.name, v_history_count using errcode = '23514';\n  end if;\n\n  -- C6 (docs/flujos-por-origen.md §3.2): una fase que otro flujo ESPERA no se borra. La FK de\n  -- part_state_requirements.wait_china_state_id es RESTRICT y daría un 23503 crudo; acá se cuenta y se\n  -- dice cuál es. No cascadea: la espera es configuración del otro flujo y quien borra esta fase\n  -- puede no tener la clave para tocarla.\n  select count(*), string_agg('«' || ow.name || '»', ', ' order by ow.name)\n    into v_wait_count, v_wait_names\n    from public.part_state_requirements wr\n    join public.part_states ow on ow.id = wr.state_id\n   where wr.wait_china_state_id = p_id;\n  if v_wait_count = 1 then\n    raise exception 'No se puede borrar «%»: la fase % del flujo Repuestos espera a ésta. Quitá esa espera o jubilá esta fase.',\n      v_old.name, v_wait_names using errcode = '23514';\n  elsif v_wait_count > 1 then\n    raise exception 'No se puede borrar «%»: % fases del flujo Repuestos esperan a ésta (%). Quitá esas esperas o jubilá esta fase.',\n      v_old.name, v_wait_count, v_wait_names using errcode = '23514';\n  end if;\n\n  if v_old.is_initial then\n    raise exception 'No se puede borrar «%»: es la fase inicial, toda unidad nueva entra por acá.',\n      v_old.name using errcode = '23514';\n  end if;\n\n  select count(*) into v_transition_count\n    from public.china_unit_state_transitions\n   where from_state_id = p_id or to_state_id = p_id;\n\n  select count(*) into v_requirement_count\n    from public.china_unit_state_requirements\n   where state_id = p_id;\n\n  select coalesce(jsonb_agg(r.name order by r.name), '[]'::jsonb)\n    into v_extra_roles\n    from public.china_unit_state_allowed_roles g\n    join public.roles r on r.id = g.role_id\n   where g.state_id = p_id;\n\n  -- La auditoría va ANTES del delete: después la fila ya no se puede leer, y los\n  -- conteos de lo que se va en cascada tampoco (mismo orden y mismas claves que\n  -- delete_part_state). Los roles concedidos quedan por nombre.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_deleted', auth.uid(), 'china_unit_states', p_id,\n     jsonb_build_object(\n       'name', v_old.name,\n       'color', v_old.color,\n       'is_initial', v_old.is_initial,\n       'is_final', v_old.is_final,\n       'sort_order', v_old.sort_order,\n       'transitions_removed', v_transition_count,\n       'requirements_removed', v_requirement_count,\n       'extra_roles', v_extra_roles));\n\n  delete from public.china_unit_states where id = p_id;\nend;\n",
       "args": "p_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -581,13 +594,19 @@
       "securityDefiner": false
     },
     "enforce_part_item_transport_follows": {
-      "src": "\ndeclare\n  v_new_vehicle uuid;\n  v_t           record;\n  v_all_empty   boolean;\nbegin\n  v_all_empty := new.carrier_company_id is null\n             and new.origin_port_id is null\n             and new.destination_port_id is null\n             and new.container_number is null\n             and new.departed_at is null\n             and new.eta is null;\n\n  -- 1. Un repuesto que viaja con el vehículo y cambia de proyecto se separa: cada\n  --    vehículo tiene UN solo proyecto de repuestos (enforce_part_project_vehicle_unique),\n  --    así que otro proyecto es de otro vehículo o de ninguno (la venta suelta del\n  --    stock), y ya no viaja con aquél. Se lleva el transporte que tenía (la vista,\n  --    todavía con el proyecto viejo).\n  if tg_op = 'UPDATE'\n     and old.transport_follows = 'vehicle'\n     and new.transport_follows = 'vehicle'\n     and new.project_id is distinct from old.project_id then\n    new.transport_follows := 'own';\n    select * into v_t from public.part_item_transport x where x.item_id = old.id and x.source = 'usa';\n    if found then\n      new.carrier_company_id   := v_t.carrier_company_id;\n      new.origin_port_id       := v_t.origin_port_id;\n      new.destination_port_id  := v_t.destination_port_id;\n      new.container_number     := v_t.container_number;\n      new.departed_at          := v_t.departed_at;\n      new.eta                  := v_t.eta;\n    end if;\n    return new;\n  end if;\n\n  -- 2. Pasar a `vehicle`: sólo con un proyecto que tenga vehículo, y vaciando las\n  --    seis columnas propias en la misma escritura.\n  if new.transport_follows = 'vehicle'\n     and (tg_op = 'INSERT' or old.transport_follows is distinct from 'vehicle') then\n    select p.vehicle_id into v_new_vehicle from public.part_projects p where p.id = new.project_id;\n    if v_new_vehicle is null then\n      raise exception 'Este proyecto no tiene vehículo con el que viajar.'\n        using errcode = '23514',\n              hint = 'Sólo un proyecto con un vehículo del sistema puede tener repuestos que viajan con él (no uno externo ni una venta suelta).';\n    end if;\n    new.carrier_company_id  := null;\n    new.origin_port_id      := null;\n    new.destination_port_id := null;\n    new.container_number    := null;\n    new.departed_at         := null;\n    new.eta                 := null;\n    return new;\n  end if;\n\n  -- 3. Volver a `own` («separarlo»): si quien escribe no mandó transporte propio,\n  --    se parte de lo que el repuesto venía usando, el del vehículo.\n  if tg_op = 'UPDATE'\n     and old.transport_follows = 'vehicle'\n     and new.transport_follows = 'own'\n     and v_all_empty then\n    select * into v_t from public.part_item_transport x where x.item_id = old.id and x.source = 'usa';\n    if found then\n      new.carrier_company_id   := v_t.carrier_company_id;\n      new.origin_port_id       := v_t.origin_port_id;\n      new.destination_port_id  := v_t.destination_port_id;\n      new.container_number     := v_t.container_number;\n      new.departed_at          := v_t.departed_at;\n      new.eta                  := v_t.eta;\n    end if;\n  end if;\n\n  return new;\nend;\n",
+      "src": "\ndeclare\n  v_new_vehicle uuid;\n  v_t           record;\n  v_all_empty   boolean;\nbegin\n  v_all_empty := new.carrier_company_id is null\n             and new.origin_port_id is null\n             and new.destination_port_id is null\n             and new.container_number is null\n             and new.departed_at is null\n             and new.eta is null;\n\n  -- 1. Un repuesto que viaja con el vehículo y cambia de proyecto se separa: cada\n  --    vehículo tiene UN solo proyecto de repuestos (enforce_part_project_vehicle_unique),\n  --    así que otro proyecto es de otro vehículo o de ninguno (la venta suelta del\n  --    stock), y ya no viaja con aquél. Se lleva el transporte que tenía (la vista,\n  --    todavía con el proyecto viejo).\n  if tg_op = 'UPDATE'\n     and old.transport_follows = 'vehicle'\n     and new.transport_follows = 'vehicle'\n     and new.project_id is distinct from old.project_id then\n    new.transport_follows := 'own';\n    select * into v_t from public.part_item_transport x where x.item_id = old.id and x.source in ('usa', 'china');\n    if found then\n      new.carrier_company_id   := v_t.carrier_company_id;\n      new.origin_port_id       := v_t.origin_port_id;\n      new.destination_port_id  := v_t.destination_port_id;\n      new.container_number     := v_t.container_number;\n      new.departed_at          := v_t.departed_at;\n      new.eta                  := v_t.eta;\n    end if;\n    return new;\n  end if;\n\n  -- 2. Pasar a `vehicle`: sólo con un proyecto que tenga vehículo, y vaciando las\n  --    seis columnas propias en la misma escritura.\n  if new.transport_follows = 'vehicle'\n     and (tg_op = 'INSERT' or old.transport_follows is distinct from 'vehicle') then\n    select coalesce(p.vehicle_id, p.china_unit_id) into v_new_vehicle from public.part_projects p where p.id = new.project_id;\n    if v_new_vehicle is null then\n      raise exception 'Este proyecto no tiene vehículo con el que viajar.'\n        using errcode = '23514',\n              hint = 'Sólo un proyecto con un vehículo del sistema puede tener repuestos que viajan con él (no uno externo ni una venta suelta).';\n    end if;\n    new.carrier_company_id  := null;\n    new.origin_port_id      := null;\n    new.destination_port_id := null;\n    new.container_number    := null;\n    new.departed_at         := null;\n    new.eta                 := null;\n    return new;\n  end if;\n\n  -- 3. Volver a `own` («separarlo»): si quien escribe no mandó transporte propio,\n  --    se parte de lo que el repuesto venía usando, el del vehículo.\n  if tg_op = 'UPDATE'\n     and old.transport_follows = 'vehicle'\n     and new.transport_follows = 'own'\n     and v_all_empty then\n    select * into v_t from public.part_item_transport x where x.item_id = old.id and x.source in ('usa', 'china');\n    if found then\n      new.carrier_company_id   := v_t.carrier_company_id;\n      new.origin_port_id       := v_t.origin_port_id;\n      new.destination_port_id  := v_t.destination_port_id;\n      new.container_number     := v_t.container_number;\n      new.departed_at          := v_t.departed_at;\n      new.eta                  := v_t.eta;\n    end if;\n  end if;\n\n  return new;\nend;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
     "enforce_part_logistics_bracket_overlap": {
       "src": "\ndeclare\n  v_other record;\nbegin\n  if not new.is_active then\n    return new;\n  end if;\n\n  select b.min_cost, b.max_cost, b.amount into v_other\n    from public.part_logistics_brackets b\n   where b.is_active\n     and b.currency = new.currency\n     and b.id <> new.id\n     and numrange(b.min_cost, b.max_cost, '(]') && numrange(new.min_cost, new.max_cost, '(]')\n   order by b.min_cost\n   limit 1;\n\n  if found then\n    raise exception 'El tramo de % a % % se solapa con el tramo activo de % a % % (logística %). Un tramo incluye su límite superior y empieza después del límite superior del anterior: ajustá un límite o desactivá uno de los dos.',\n      replace(rtrim(rtrim(to_char(new.min_cost, 'FM999999990.00'), '0'), '.'), '.', ','),\n      replace(rtrim(rtrim(to_char(new.max_cost, 'FM999999990.00'), '0'), '.'), '.', ','),\n      new.currency,\n      replace(rtrim(rtrim(to_char(v_other.min_cost, 'FM999999990.00'), '0'), '.'), '.', ','),\n      replace(rtrim(rtrim(to_char(v_other.max_cost, 'FM999999990.00'), '0'), '.'), '.', ','),\n      new.currency,\n      replace(rtrim(rtrim(to_char(v_other.amount, 'FM999999990.00'), '0'), '.'), '.', ',')\n      using errcode = '23P01', hint = 'tramo_solapado';\n  end if;\n\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "enforce_part_project_china_unit": {
+      "src": "\nbegin\n  if new.china_unit_id is null then\n    return new;\n  end if;\n\n  if tg_op = 'UPDATE' and new.china_unit_id is not distinct from old.china_unit_id then\n    return new;\n  end if;\n\n  if not exists (select 1 from public.china_units u where u.id = new.china_unit_id) then\n    raise exception 'No podés vincular esa unidad: no existe o no tenés acceso a ella.'\n      using errcode = '42501';\n  end if;\n\n  if exists (\n    select 1 from public.part_projects p\n     where p.china_unit_id = new.china_unit_id and p.id <> new.id\n  ) then\n    raise exception 'Esa unidad ya tiene un proyecto de repuestos. Cada unidad tiene uno solo: abrí el que existe en vez de crear otro.'\n      using errcode = '23505';\n  end if;\n\n  return new;\nend;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -797,7 +816,7 @@
       "securityDefiner": false
     },
     "part_project_waits": {
-      "src": "\n  SELECT p.id,\n         r.id,\n         r.state_id,\n         r.wait_vehicle_state_id,\n         vs.name,\n         r.is_blocking,\n         w.status,\n         w.ended_in,\n         public._vehicle_wait_label(vs.name, w.status, w.ended_in)\n    FROM public.part_projects p\n    JOIN public.part_state_requirements r ON r.kind = 'wait'\n    JOIN public.vehicle_states vs ON vs.id = r.wait_vehicle_state_id\n   CROSS JOIN LATERAL public._project_vehicle_wait(p.id, r.wait_vehicle_state_id) w\n   WHERE p.id = ANY (COALESCE(p_project_ids, ARRAY[]::uuid[]))\n",
+      "src": "\n  SELECT p.id,\n         r.id,\n         r.state_id,\n         r.wait_vehicle_state_id,\n         vs.name,\n         r.is_blocking,\n         w.status,\n         w.ended_in,\n         public._vehicle_wait_label(vs.name, w.status, w.ended_in)\n    FROM public.part_projects p\n    JOIN public.part_state_requirements r ON r.kind = 'wait'\n    JOIN public.vehicle_states vs ON vs.id = r.wait_vehicle_state_id\n   CROSS JOIN LATERAL public._project_vehicle_wait(p.id, r.wait_vehicle_state_id) w\n   WHERE p.id = ANY (COALESCE(p_project_ids, ARRAY[]::uuid[]))\n  -- C6 (docs/flujos-por-origen.md §3.2, §3.3): las esperas a una fase de CHINA. Un proyecto está\n  -- vinculado a un vehículo USA o a una unidad, nunca a las dos, así que a cada proyecto le aplica a\n  -- lo sumo una de las dos mitades. `wait_state_id` es la fase esperada del flujo que corresponda; el\n  -- texto del motivo es el mismo de siempre («Vehículo en «X»»).\n  UNION ALL\n  SELECT p.id,\n         r.id,\n         r.state_id,\n         r.wait_china_state_id,\n         cs.name,\n         r.is_blocking,\n         w.status,\n         w.ended_in,\n         public._vehicle_wait_label(cs.name, w.status, w.ended_in)\n    FROM public.part_projects p\n    JOIN public.part_state_requirements r ON r.kind = 'wait'\n    JOIN public.china_unit_states cs ON cs.id = r.wait_china_state_id\n   CROSS JOIN LATERAL public._project_china_wait(p.id, r.wait_china_state_id) w\n   WHERE p.id = ANY (COALESCE(p_project_ids, ARRAY[]::uuid[]))\n",
       "args": "p_project_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -809,13 +828,13 @@
       "securityDefiner": false
     },
     "part_projects_vehicle_status": {
-      "src": "\n  WITH mark AS (\n    SELECT s.id, s.name\n      FROM public.vehicle_states s\n     WHERE s.counts_as_parts_arrival\n  ),\n  base AS (\n    SELECT p.id AS project_id,\n           p.vehicle_arrived_on,\n           v.id AS vehicle_id\n      FROM public.part_projects p\n      LEFT JOIN public.vehicles v\n             ON v.id = p.vehicle_id AND v.deleted_at IS NULL\n     WHERE p.id = ANY (COALESCE(p_project_ids, ARRAY[]::uuid[]))\n  ),\n  calc AS (\n    SELECT b.project_id,\n           b.vehicle_id,\n           b.vehicle_arrived_on,\n           m.name AS phase_name,\n           r.reached_on,\n           r.ended_in,\n           CASE\n             WHEN b.vehicle_id IS NULL THEN\n               CASE WHEN b.vehicle_arrived_on IS NOT NULL THEN 'arrived' ELSE 'pending' END\n             WHEN m.id IS NULL THEN 'unconfigured'\n             -- La regla común de §3.3 contra la fase de llegada.\n             ELSE r.status\n           END AS status\n      FROM base b\n      LEFT JOIN mark m ON true\n      LEFT JOIN LATERAL public._vehicle_reached_state(b.vehicle_id, m.id) r ON true\n  )\n  SELECT c.project_id,\n         c.status,\n         CASE WHEN c.vehicle_id IS NULL THEN 'manual' ELSE 'history' END,\n         CASE\n           WHEN c.vehicle_id IS NULL THEN c.vehicle_arrived_on\n           ELSE c.reached_on\n         END,\n         t.eta,\n         c.phase_name,\n         CASE WHEN c.status = 'ended' THEN c.ended_in END\n    FROM calc c\n    LEFT JOIN public.vehicle_transport t ON t.vehicle_id = c.vehicle_id\n",
+      "src": "\n  WITH mark AS (\n    SELECT s.id, s.name\n      FROM public.vehicle_states s\n     WHERE s.counts_as_parts_arrival\n  ),\n  cmark AS (\n    SELECT cs.id, cs.name\n      FROM public.china_unit_states cs\n     WHERE cs.counts_as_parts_arrival\n  ),\n  base AS (\n    SELECT p.id AS project_id,\n           p.vehicle_arrived_on,\n           v.id AS vehicle_id,\n           u.id AS unit_id\n      FROM public.part_projects p\n      LEFT JOIN public.vehicles v\n             ON v.id = p.vehicle_id AND v.deleted_at IS NULL\n      LEFT JOIN public.china_units u\n             ON u.id = p.china_unit_id\n     WHERE p.id = ANY (COALESCE(p_project_ids, ARRAY[]::uuid[]))\n  ),\n  calc AS (\n    SELECT b.project_id,\n           b.vehicle_id,\n           b.unit_id,\n           b.vehicle_arrived_on,\n           CASE WHEN b.unit_id IS NOT NULL THEN cm.name ELSE m.name END AS phase_name,\n           CASE WHEN b.unit_id IS NOT NULL THEN cr.reached_on ELSE r.reached_on END AS reached_on,\n           CASE WHEN b.unit_id IS NOT NULL THEN cr.ended_in ELSE r.ended_in END AS ended_in,\n           CASE\n             WHEN b.unit_id IS NOT NULL THEN\n               CASE WHEN cm.id IS NULL THEN 'unconfigured' ELSE cr.status END\n             WHEN b.vehicle_id IS NULL THEN\n               CASE WHEN b.vehicle_arrived_on IS NOT NULL THEN 'arrived' ELSE 'pending' END\n             WHEN m.id IS NULL THEN 'unconfigured'\n             -- La regla común de §3.3 contra la fase de llegada.\n             ELSE r.status\n           END AS status\n      FROM base b\n      LEFT JOIN mark m ON true\n      LEFT JOIN cmark cm ON true\n      LEFT JOIN LATERAL public._vehicle_reached_state(b.vehicle_id, m.id) r ON true\n      LEFT JOIN LATERAL public._china_unit_reached_state(b.unit_id, cm.id) cr ON true\n  )\n  SELECT c.project_id,\n         c.status,\n         CASE WHEN c.vehicle_id IS NULL AND c.unit_id IS NULL THEN 'manual' ELSE 'history' END,\n         CASE\n           WHEN c.vehicle_id IS NULL AND c.unit_id IS NULL THEN c.vehicle_arrived_on\n           ELSE c.reached_on\n         END,\n         COALESCE(t.eta, ct.eta),\n         c.phase_name,\n         CASE WHEN c.status = 'ended' THEN c.ended_in END,\n         CASE WHEN c.unit_id IS NOT NULL THEN 'china' WHEN c.vehicle_id IS NOT NULL THEN 'usa' END\n    FROM calc c\n    LEFT JOIN public.vehicle_transport t ON t.vehicle_id = c.vehicle_id\n    LEFT JOIN public.china_unit_transport ct ON ct.unit_id = c.unit_id\n",
       "args": "p_project_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
     "parts_contact_names": {
-      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Sólo empresas que algún repuesto referencia Y que vienen en p_ids: no es una\n  -- forma de volcar el directorio. Sigue nombrando una empresa que pasó a\n  -- privada después de usarse (§3.4). Las que sólo referencia una compra (B7) se\n  -- nombran únicamente con parts.cost.read, y las que sólo referencia una\n  -- cotización (la bodega de origen), con parts.quote.write o parts.cost.read.\n  return query\n    select c.id, c.name\n      from public.contact_companies c\n     where c.id = any (coalesce(p_ids, '{}'::uuid[]))\n       and (\n         exists (\n           select 1\n             from public.part_items i\n            where i.supplier_company_id = c.id\n               or i.us_warehouse_company_id = c.id\n               or i.courier_company_id = c.id\n               or i.carrier_company_id = c.id\n               or i.workshop_company_id = c.id\n         )\n         or exists (\n           select 1\n             from public.part_item_transport t\n            where t.source = 'usa'\n              and t.carrier_company_id = c.id\n         )\n         or (\n           public.has_permission('parts.cost.read')\n           and exists (\n             select 1\n               from public.part_purchases pu\n              where pu.supplier_company_id = c.id\n           )\n         )\n         or (\n           (public.has_permission('parts.quote.write') or public.has_permission('parts.cost.read'))\n           and exists (\n             select 1\n               from public.part_quotes q\n              where q.warehouse_company_id = c.id\n           )\n         )\n       )\n     order by c.name;\nend;\n",
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Sólo empresas que algún repuesto referencia Y que vienen en p_ids: no es una\n  -- forma de volcar el directorio. Sigue nombrando una empresa que pasó a\n  -- privada después de usarse (§3.4). Las que sólo referencia una compra (B7) se\n  -- nombran únicamente con parts.cost.read, y las que sólo referencia una\n  -- cotización (la bodega de origen), con parts.quote.write o parts.cost.read.\n  return query\n    select c.id, c.name\n      from public.contact_companies c\n     where c.id = any (coalesce(p_ids, '{}'::uuid[]))\n       and (\n         exists (\n           select 1\n             from public.part_items i\n            where i.supplier_company_id = c.id\n               or i.us_warehouse_company_id = c.id\n               or i.courier_company_id = c.id\n               or i.carrier_company_id = c.id\n               or i.workshop_company_id = c.id\n         )\n         or exists (\n           select 1\n             from public.part_item_transport t\n            where t.source in ('usa', 'china')\n              and t.carrier_company_id = c.id\n         )\n         or (\n           public.has_permission('parts.cost.read')\n           and exists (\n             select 1\n               from public.part_purchases pu\n              where pu.supplier_company_id = c.id\n           )\n         )\n         or (\n           (public.has_permission('parts.quote.write') or public.has_permission('parts.cost.read'))\n           and exists (\n             select 1\n               from public.part_quotes q\n              where q.warehouse_company_id = c.id\n           )\n         )\n       )\n     order by c.name;\nend;\n",
       "args": "p_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -893,7 +912,7 @@
       "securityDefiner": true
     },
     "remove_part_state_requirement": {
-      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.part_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  select name into v_state_name from public.part_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._part_state_requirement_fields()\n     where field_key = v_old.field_key;\n  elsif v_old.kind = 'wait' then\n    -- E1: una espera se nombra por la fase del otro flujo que espera.\n    select 'Espera a «' || ox.name || '» de USA' into v_doc_name\n      from public.vehicle_states ox where ox.id = v_old.wait_vehicle_state_id;\n  else\n    select name into v_doc_name from public.part_document_types where id = v_old.document_type_id;\n  end if;\n\n  -- Antes del delete: después la fila ya no se puede leer.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_requirement_deleted', auth.uid(), 'part_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'state_id', v_old.state_id, 'state_name', v_state_name,\n       'document_type_id', v_old.document_type_id, 'document_type_name', v_doc_name,\n       'is_blocking', v_old.is_blocking,\n       'notes', v_old.notes));\n\n  delete from public.part_state_requirements where id = p_id;\nend;\n",
+      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.part_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  select name into v_state_name from public.part_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._part_state_requirement_fields()\n     where field_key = v_old.field_key;\n  elsif v_old.kind = 'wait' then\n    -- E1: una espera se nombra por la fase del otro flujo que espera.\n    select 'Espera a «' || ox.name || '» de USA' into v_doc_name\n      from public.vehicle_states ox where ox.id = v_old.wait_vehicle_state_id;\n    if v_old.wait_china_state_id is not null then\n      select 'Espera a «' || ox.name || '» de China' into v_doc_name\n        from public.china_unit_states ox where ox.id = v_old.wait_china_state_id;\n    end if;\n  else\n    select name into v_doc_name from public.part_document_types where id = v_old.document_type_id;\n  end if;\n\n  -- Antes del delete: después la fila ya no se puede leer.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_requirement_deleted', auth.uid(), 'part_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'state_id', v_old.state_id, 'state_name', v_state_name,\n       'document_type_id', v_old.document_type_id, 'document_type_name', v_doc_name,\n       'is_blocking', v_old.is_blocking,\n       'notes', v_old.notes));\n\n  delete from public.part_state_requirements where id = p_id;\nend;\n",
       "args": "p_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -989,7 +1008,7 @@
       "securityDefiner": true
     },
     "set_part_state_requirement_blocking": {
-      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.part_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.is_blocking = p_is_blocking then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.part_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._part_state_requirement_fields()\n     where field_key = v_old.field_key;\n  elsif v_old.kind = 'wait' then\n    -- E1: una espera se nombra por la fase del otro flujo que espera.\n    select 'Espera a «' || ox.name || '» de USA' into v_doc_name\n      from public.vehicle_states ox where ox.id = v_old.wait_vehicle_state_id;\n  else\n    select name into v_doc_name from public.part_document_types where id = v_old.document_type_id;\n  end if;\n\n  update public.part_state_requirements\n     set is_blocking = p_is_blocking\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'part_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', v_old.is_blocking),\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', p_is_blocking));\nend;\n",
+      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.part_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.is_blocking = p_is_blocking then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.part_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._part_state_requirement_fields()\n     where field_key = v_old.field_key;\n  elsif v_old.kind = 'wait' then\n    -- E1: una espera se nombra por la fase del otro flujo que espera.\n    select 'Espera a «' || ox.name || '» de USA' into v_doc_name\n      from public.vehicle_states ox where ox.id = v_old.wait_vehicle_state_id;\n    if v_old.wait_china_state_id is not null then\n      select 'Espera a «' || ox.name || '» de China' into v_doc_name\n        from public.china_unit_states ox where ox.id = v_old.wait_china_state_id;\n    end if;\n  else\n    select name into v_doc_name from public.part_document_types where id = v_old.document_type_id;\n  end if;\n\n  update public.part_state_requirements\n     set is_blocking = p_is_blocking\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'part_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', v_old.is_blocking),\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', p_is_blocking));\nend;\n",
       "args": "p_id uuid, p_is_blocking boolean",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -1127,7 +1146,7 @@
       "securityDefiner": true
     },
     "update_china_unit_state": {
-      "src": "\ndeclare\n  v_old                record;\n  v_unknown            text[];\n  v_name               text;\n  v_description        text;\n  v_color              text;\n  v_icon               text;\n  v_is_initial         boolean;\n  v_is_final           boolean;\n  v_sort_order         integer;\n  v_is_active          boolean;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar el flujo China.'\n      using errcode = '42501';\n  end if;\n\n  if p_patch is null or jsonb_typeof(p_patch) <> 'object' then\n    raise exception 'Los cambios de la fase deben ser un objeto.'\n      using errcode = '22023';\n  end if;\n\n  select array_agg(k order by k) into v_unknown\n    from jsonb_object_keys(p_patch) as k\n   where k <> all(array[\n     'name', 'description', 'color', 'icon', 'is_initial', 'is_final',\n     'sort_order', 'is_active'\n   ]::text[]);\n\n  if v_unknown is not null then\n    raise exception 'Campos no editables en la fase: %.', array_to_string(v_unknown, ', ')\n      using errcode = '22023';\n  end if;\n\n  -- El candado hace atómico el chequeo optimista: nadie puede cambiar la fila\n  -- entre comparar updated_at y escribir el patch.\n  select * into v_old\n    from public.china_unit_states\n   where id = p_id\n     for update;\n  if not found then\n    raise exception 'La fase % no existe.', p_id using errcode = '23503';\n  end if;\n\n  -- PT409 (HTTP 409): dos escrituras concurrentes sobre la misma fila y la\n  -- segunda perdió. NO es 40001: PostgREST reintenta toda transacción que\n  -- termina en 40001 y, como un p_expected_* viejo no se resuelve solo, la\n  -- petición quedaba colgada 60 s sin que el mensaje llegara.\n  if p_expected_updated_at is not null\n     and v_old.updated_at is distinct from p_expected_updated_at then\n    raise exception\n      'La fase «%» cambió en otra pestaña o por otra persona mientras la editabas. Recargá para ver el valor actual.',\n      v_old.name using errcode = 'PT409';\n  end if;\n\n  v_name := case when p_patch ? 'name'\n    then nullif(btrim(coalesce(p_patch ->> 'name', '')), '')\n    else v_old.name end;\n  if v_name is null then\n    raise exception 'El nombre de la fase no puede estar vacío.'\n      using errcode = '23514';\n  end if;\n\n  v_description := case when p_patch ? 'description'\n    then nullif(btrim(coalesce(p_patch ->> 'description', '')), '')\n    else v_old.description end;\n  v_color := case when p_patch ? 'color'\n    then nullif(btrim(coalesce(p_patch ->> 'color', '')), '')\n    else v_old.color end;\n  if v_color is null then\n    raise exception 'El color de la fase no puede estar vacío.'\n      using errcode = '23514';\n  end if;\n  v_icon := case when p_patch ? 'icon'\n    then nullif(btrim(coalesce(p_patch ->> 'icon', '')), '')\n    else v_old.icon end;\n\n  v_is_initial := case when p_patch ? 'is_initial'\n    then (p_patch ->> 'is_initial')::boolean else v_old.is_initial end;\n  v_is_final := case when p_patch ? 'is_final'\n    then (p_patch ->> 'is_final')::boolean else v_old.is_final end;\n  v_sort_order := case when p_patch ? 'sort_order'\n    then (p_patch ->> 'sort_order')::integer else v_old.sort_order end;\n  v_is_active := case when p_patch ? 'is_active'\n    then (p_patch ->> 'is_active')::boolean else v_old.is_active end;\n\n  -- Sin cambio real ⇒ sin fila de auditoría.\n  if v_name = v_old.name\n     and v_description is not distinct from v_old.description\n     and v_color = v_old.color\n     and v_icon is not distinct from v_old.icon\n     and v_is_initial = v_old.is_initial\n     and v_is_final = v_old.is_final\n     and v_sort_order = v_old.sort_order\n     and v_is_active = v_old.is_active then\n    return;\n  end if;\n\n  begin\n    update public.china_unit_states\n       set name        = v_name,\n           description = v_description,\n           color       = v_color,\n           icon        = v_icon,\n           is_initial  = v_is_initial,\n           is_final    = v_is_final,\n           sort_order  = v_sort_order,\n           is_active   = v_is_active,\n           updated_by  = auth.uid()\n     where id = p_id;\n  exception when unique_violation then\n    raise exception 'Ya existe una fase de China llamada «%».', v_name\n      using errcode = '23505';\n  end;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_updated', auth.uid(), 'china_unit_states', p_id,\n     jsonb_build_object(\n       'name', v_old.name, 'description', v_old.description,\n       'color', v_old.color, 'icon', v_old.icon,\n       'is_initial', v_old.is_initial, 'is_final', v_old.is_final,\n       'sort_order', v_old.sort_order, 'is_active', v_old.is_active),\n     jsonb_build_object(\n       'name', v_name, 'description', v_description,\n       'color', v_color, 'icon', v_icon,\n       'is_initial', v_is_initial, 'is_final', v_is_final,\n       'sort_order', v_sort_order, 'is_active', v_is_active));\nend;\n",
+      "src": "\ndeclare\n  v_old                record;\n  v_unknown            text[];\n  v_name               text;\n  v_description        text;\n  v_color              text;\n  v_icon               text;\n  v_is_initial         boolean;\n  v_is_final           boolean;\n  v_sort_order         integer;\n  v_is_active          boolean;\n  v_counts_as_parts_arrival boolean;\n  v_prev               record;\n  v_prev_set           jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar el flujo China.'\n      using errcode = '42501';\n  end if;\n\n  if p_patch is null or jsonb_typeof(p_patch) <> 'object' then\n    raise exception 'Los cambios de la fase deben ser un objeto.'\n      using errcode = '22023';\n  end if;\n\n  select array_agg(k order by k) into v_unknown\n    from jsonb_object_keys(p_patch) as k\n   where k <> all(array[\n     'counts_as_parts_arrival',\n     'name', 'description', 'color', 'icon', 'is_initial', 'is_final',\n     'sort_order', 'is_active'\n   ]::text[]);\n\n  if v_unknown is not null then\n    raise exception 'Campos no editables en la fase: %.', array_to_string(v_unknown, ', ')\n      using errcode = '22023';\n  end if;\n\n  -- El candado hace atómico el chequeo optimista: nadie puede cambiar la fila\n  -- entre comparar updated_at y escribir el patch.\n  select * into v_old\n    from public.china_unit_states\n   where id = p_id\n     for update;\n  if not found then\n    raise exception 'La fase % no existe.', p_id using errcode = '23503';\n  end if;\n\n  -- PT409 (HTTP 409): dos escrituras concurrentes sobre la misma fila y la\n  -- segunda perdió. NO es 40001: PostgREST reintenta toda transacción que\n  -- termina en 40001 y, como un p_expected_* viejo no se resuelve solo, la\n  -- petición quedaba colgada 60 s sin que el mensaje llegara.\n  if p_expected_updated_at is not null\n     and v_old.updated_at is distinct from p_expected_updated_at then\n    raise exception\n      'La fase «%» cambió en otra pestaña o por otra persona mientras la editabas. Recargá para ver el valor actual.',\n      v_old.name using errcode = 'PT409';\n  end if;\n\n  v_name := case when p_patch ? 'name'\n    then nullif(btrim(coalesce(p_patch ->> 'name', '')), '')\n    else v_old.name end;\n  if v_name is null then\n    raise exception 'El nombre de la fase no puede estar vacío.'\n      using errcode = '23514';\n  end if;\n\n  v_description := case when p_patch ? 'description'\n    then nullif(btrim(coalesce(p_patch ->> 'description', '')), '')\n    else v_old.description end;\n  v_color := case when p_patch ? 'color'\n    then nullif(btrim(coalesce(p_patch ->> 'color', '')), '')\n    else v_old.color end;\n  if v_color is null then\n    raise exception 'El color de la fase no puede estar vacío.'\n      using errcode = '23514';\n  end if;\n  v_icon := case when p_patch ? 'icon'\n    then nullif(btrim(coalesce(p_patch ->> 'icon', '')), '')\n    else v_old.icon end;\n\n  v_is_initial := case when p_patch ? 'is_initial'\n    then (p_patch ->> 'is_initial')::boolean else v_old.is_initial end;\n  v_is_final := case when p_patch ? 'is_final'\n    then (p_patch ->> 'is_final')::boolean else v_old.is_final end;\n  v_sort_order := case when p_patch ? 'sort_order'\n    then (p_patch ->> 'sort_order')::integer else v_old.sort_order end;\n  v_is_active := case when p_patch ? 'is_active'\n    then (p_patch ->> 'is_active')::boolean else v_old.is_active end;\n  v_counts_as_parts_arrival := case when p_patch ? 'counts_as_parts_arrival'\n    then (p_patch ->> 'counts_as_parts_arrival')::boolean\n    else v_old.counts_as_parts_arrival end;\n\n  -- Sin cambio real ⇒ sin fila de auditoría.\n  if v_name = v_old.name\n     and v_counts_as_parts_arrival = v_old.counts_as_parts_arrival\n     and v_description is not distinct from v_old.description\n     and v_color = v_old.color\n     and v_icon is not distinct from v_old.icon\n     and v_is_initial = v_old.is_initial\n     and v_is_final = v_old.is_final\n     and v_sort_order = v_old.sort_order\n     and v_is_active = v_old.is_active then\n    return;\n  end if;\n\n  -- C6: a lo sumo una fase cuenta como llegada, y el índice único parcial no se puede diferir:\n  -- la que lo estaba se desmarca ANTES de marcar ésta, en la misma transacción, y se audita (su\n  -- updated_at también cambia). Gemela de update_vehicle_state (B5).\n  if v_counts_as_parts_arrival and not v_old.counts_as_parts_arrival then\n    for v_prev in\n      update public.china_unit_states\n         set counts_as_parts_arrival = false,\n             updated_by              = auth.uid()\n       where counts_as_parts_arrival and id <> p_id\n      returning *\n    loop\n      v_prev_set := jsonb_build_object(\n        'name', v_prev.name, 'description', v_prev.description,\n        'color', v_prev.color, 'icon', v_prev.icon,\n        'is_initial', v_prev.is_initial, 'is_final', v_prev.is_final,\n        'sort_order', v_prev.sort_order, 'is_active', v_prev.is_active,\n        'counts_as_parts_arrival', v_prev.counts_as_parts_arrival);\n      insert into public.audit_logs\n        (action, actor_id, target_table, target_id, old_data, new_data)\n      values\n        ('state_updated', auth.uid(), 'china_unit_states', v_prev.id,\n         v_prev_set || jsonb_build_object('counts_as_parts_arrival', true),\n         v_prev_set);\n    end loop;\n  end if;\n\n  begin\n    update public.china_unit_states\n       set name        = v_name,\n           description = v_description,\n           color       = v_color,\n           icon        = v_icon,\n           is_initial  = v_is_initial,\n           is_final    = v_is_final,\n           sort_order  = v_sort_order,\n           is_active   = v_is_active,\n           counts_as_parts_arrival = v_counts_as_parts_arrival,\n           updated_by  = auth.uid()\n     where id = p_id;\n  exception when unique_violation then\n    raise exception 'Ya existe una fase de China llamada «%».', v_name\n      using errcode = '23505';\n  end;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_updated', auth.uid(), 'china_unit_states', p_id,\n     jsonb_build_object(\n       'counts_as_parts_arrival', v_old.counts_as_parts_arrival,\n       'name', v_old.name, 'description', v_old.description,\n       'color', v_old.color, 'icon', v_old.icon,\n       'is_initial', v_old.is_initial, 'is_final', v_old.is_final,\n       'sort_order', v_old.sort_order, 'is_active', v_old.is_active),\n     jsonb_build_object(\n       'counts_as_parts_arrival', v_counts_as_parts_arrival,\n       'name', v_name, 'description', v_description,\n       'color', v_color, 'icon', v_icon,\n       'is_initial', v_is_initial, 'is_final', v_is_final,\n       'sort_order', v_sort_order, 'is_active', v_is_active));\nend;\n",
       "args": "p_id uuid, p_patch jsonb, p_expected_updated_at timestamp with time zone",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -1284,6 +1303,14 @@
       "withCheck": null,
       "permissive": "PERMISSIVE"
     },
+    "china_unit_state_history: leer desde repuestos": {
+      "roles": ["authenticated"],
+      "table": "china_unit_state_history",
+      "using": "(( SELECT has_permission('parts.project.read'::text) AS has_permission) AND (EXISTS ( SELECT 1\n   FROM part_projects p\n  WHERE (p.china_unit_id = china_unit_state_history.unit_id))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
     "china_unit_state_requirements: editar": {
       "roles": ["authenticated"],
       "table": "china_unit_state_requirements",
@@ -1396,6 +1423,14 @@
       "withCheck": null,
       "permissive": "PERMISSIVE"
     },
+    "china_unit_transport: leer desde repuestos": {
+      "roles": ["authenticated"],
+      "table": "china_unit_transport",
+      "using": "(( SELECT has_permission('parts.project.read'::text) AS has_permission) AND (EXISTS ( SELECT 1\n   FROM part_projects p\n  WHERE (p.china_unit_id = china_unit_transport.unit_id))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
     "china_units: editar": {
       "roles": ["authenticated"],
       "table": "china_units",
@@ -1408,6 +1443,14 @@
       "roles": ["authenticated"],
       "table": "china_units",
       "using": "( SELECT has_permission('china.unit.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "china_units: leer desde repuestos": {
+      "roles": ["authenticated"],
+      "table": "china_units",
+      "using": "(( SELECT has_permission('parts.project.read'::text) AS has_permission) AND (EXISTS ( SELECT 1\n   FROM part_projects p\n  WHERE (p.china_unit_id = china_units.id))))",
       "command": "SELECT",
       "withCheck": null,
       "permissive": "PERMISSIVE"
@@ -2534,6 +2577,13 @@
       "enabled": true,
       "execFunction": "stamp_part_cost_row"
     },
+    "trg_part_projects_china_unit": {
+      "table": "part_projects",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_part_project_china_unit"
+    },
     "trg_part_projects_kind_immutable": {
       "table": "part_projects",
       "events": ["UPDATE"],
@@ -2805,6 +2855,10 @@
       "table": "part_project_payments",
       "definition": "CHECK (currency = ANY (ARRAY['USD'::text, 'BOB'::text]))"
     },
+    "part_projects_china_unit_kind_chk": {
+      "table": "part_projects",
+      "definition": "CHECK (kind = 'vehicle'::text OR china_unit_id IS NULL)"
+    },
     "part_projects_kind_chk": {
       "table": "part_projects",
       "definition": "CHECK (kind = ANY (ARRAY['vehicle'::text, 'loose_sale'::text]))"
@@ -2812,6 +2866,10 @@
     "part_projects_loose_sale_no_vehicle_chk": {
       "table": "part_projects",
       "definition": "CHECK (kind <> 'loose_sale'::text OR vehicle_id IS NULL AND vin IS NULL AND vehicle_arrived_on IS NULL)"
+    },
+    "part_projects_vehicle_or_china_unit_chk": {
+      "table": "part_projects",
+      "definition": "CHECK (vehicle_id IS NULL OR china_unit_id IS NULL)"
     },
     "part_purchases_currency_chk": {
       "table": "part_purchases",
@@ -2863,7 +2921,7 @@
     },
     "part_state_requirements_wait_check": {
       "table": "part_state_requirements",
-      "definition": "CHECK ((kind = 'wait'::text) = (wait_vehicle_state_id IS NOT NULL))"
+      "definition": "CHECK ((kind = 'wait'::text) = (num_nonnulls(wait_vehicle_state_id, wait_china_state_id) = 1) AND num_nonnulls(wait_vehicle_state_id, wait_china_state_id) <= 1)"
     },
     "part_state_transitions_no_self_loop": {
       "table": "part_state_transitions",
@@ -4138,6 +4196,11 @@
         "name": "china_unit_state_history: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_unit_state_history: leer desde repuestos",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
       }
     ],
     "china_unit_state_transitions": [
@@ -4172,6 +4235,11 @@
         "name": "china_unit_transport: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_unit_transport: leer desde repuestos",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
       }
     ],
     "china_units": [
@@ -4182,6 +4250,11 @@
       },
       {
         "name": "china_units: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_units: leer desde repuestos",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
       }
@@ -9878,6 +9951,7 @@
           "last_eta",
           "editable_count",
           "last_updated_at",
+          "part_count",
           "total_count"
         ],
         "invoker": true,
@@ -10077,6 +10151,1120 @@
       "arrivalAdvanceOnly": [[true, null]]
     }
   },
+  "chinaPartsProbe": {
+    "cases": {
+      "unlink": {
+        "message": null,
+        "sqlstate": null
+      },
+      "linkBoth": {
+        "message": null,
+        "sqlstate": null
+      },
+      "separate": {
+        "message": null,
+        "sqlstate": null
+      },
+      "travelOn": {
+        "message": null,
+        "sqlstate": null
+      },
+      "checkBoth": {
+        "message": "new row for relation \"part_state_requirements\" violates check constraint \"part_state_requirements_wait_check\"",
+        "sqlstate": "23514"
+      },
+      "checkNone": {
+        "message": "new row for relation \"part_state_requirements\" violates check constraint \"part_state_requirements_wait_check\"",
+        "sqlstate": "23514"
+      },
+      "linkOwner": {
+        "message": null,
+        "sqlstate": null
+      },
+      "linkTwice": {
+        "message": "Esa unidad ya tiene un proyecto de repuestos. Cada unidad tiene uno solo: abrí el que existe en vez de crear otro.",
+        "sqlstate": "23505"
+      },
+      "markFirst": {
+        "message": null,
+        "sqlstate": null
+      },
+      "markStale": {
+        "message": "La fase «Sonda C6 Llegada» cambió en otra pestaña o por otra persona mientras la editabas. Recargá para ver el valor actual.",
+        "sqlstate": "PT409"
+      },
+      "travelUsa": {
+        "message": null,
+        "sqlstate": null
+      },
+      "addUsaWait": {
+        "message": null,
+        "sqlstate": null
+      },
+      "markRepeat": {
+        "message": null,
+        "sqlstate": null
+      },
+      "markSecond": {
+        "message": null,
+        "sqlstate": null
+      },
+      "otherColor": {
+        "message": null,
+        "sqlstate": null
+      },
+      "addChinaWait": {
+        "message": null,
+        "sqlstate": null
+      },
+      "linkCannotSee": {
+        "message": "No podés vincular esa unidad: no existe o no tenés acceso a ella.",
+        "sqlstate": "42501"
+      },
+      "linkLooseSale": {
+        "message": "new row for relation \"part_projects\" violates check constraint \"part_projects_china_unit_kind_chk\"",
+        "sqlstate": "23514"
+      },
+      "addUnknownWait": {
+        "message": "La fase 00000000-0000-0000-0000-00000000c6fd del flujo USA no existe.",
+        "sqlstate": "23503"
+      },
+      "editOtherField": {
+        "message": null,
+        "sqlstate": null
+      },
+      "linkTwiceIndex": {
+        "message": "duplicate key value violates unique constraint \"part_projects_china_unit_id_key\"",
+        "sqlstate": "23505"
+      },
+      "otherBlankName": {
+        "message": "El nombre de la fase no puede estar vacío.",
+        "sqlstate": "23514"
+      },
+      "travelExternal": {
+        "message": "Este proyecto no tiene vehículo con el que viajar.",
+        "sqlstate": "23514"
+      },
+      "addUsaWaitTwice": {
+        "message": "«Sonda C6 V llegada» de USA ya es una espera de «Sonda C6 Nueva».",
+        "sqlstate": "23505"
+      },
+      "deleteAwaitedFk": {
+        "message": "update or delete on table \"china_unit_states\" violates foreign key constraint \"part_state_requirements_wait_china_state_id_fkey\" on table \"part_state_requirements\"",
+        "sqlstate": "23503"
+      },
+      "linkNonexistent": {
+        "message": "No podés vincular esa unidad: no existe o no tenés acceso a ella.",
+        "sqlstate": "42501"
+      },
+      "linkWithVehicle": {
+        "message": "new row for relation \"part_projects\" violates check constraint \"part_projects_vehicle_or_china_unit_chk\"",
+        "sqlstate": "23514"
+      },
+      "otherUnknownKey": {
+        "message": "Campos no editables en la fase: bogus.",
+        "sqlstate": "22023"
+      },
+      "relinkCannotSee": {
+        "message": "No podés vincular esa unidad: no existe o no tenés acceso a ella.",
+        "sqlstate": "42501"
+      },
+      "uniqueChinaWait": {
+        "message": "duplicate key value violates unique constraint \"part_state_requirements_state_wait_china_key\"",
+        "sqlstate": "23505"
+      },
+      "markNoPermission": {
+        "message": "No tenés permiso para configurar el flujo China.",
+        "sqlstate": "42501"
+      },
+      "partAfterArrival": {
+        "message": null,
+        "sqlstate": null
+      },
+      "addChinaWaitTwice": {
+        "message": "«Sonda C6 Llegada» de China ya es una espera de «Sonda C6 Nueva».",
+        "sqlstate": "23505"
+      },
+      "deleteWithProject": {
+        "message": "No se puede borrar la unidad «Sonda C6 L1»: tiene un proyecto de repuestos. Las piezas y los pagos del proyecto dependen de ella; seguí su flujo hasta una fase final.",
+        "sqlstate": "23514"
+      },
+      "linkAlreadyLinked": {
+        "message": "Esa unidad ya tiene un proyecto de repuestos. Cada unidad tiene uno solo: abrí el que existe en vez de crear otro.",
+        "sqlstate": "23505"
+      },
+      "markIndexBackstop": {
+        "message": "duplicate key value violates unique constraint \"china_unit_states_parts_arrival_uq\"",
+        "sqlstate": "23505"
+      },
+      "deleteAwaitedByOne": {
+        "message": "No se puede borrar «Sonda C6 C esperada»: la fase «Sonda C6 P después» del flujo Repuestos espera a ésta. Quitá esa espera o jubilá esta fase.",
+        "sqlstate": "23514"
+      },
+      "deleteAwaitedByTwo": {
+        "message": "No se puede borrar «Sonda C6 C esperada»: 2 fases del flujo Repuestos esperan a ésta («Sonda C6 P después», «Sonda C6 PERDIDO»). Quitá esas esperas o jubilá esta fase.",
+        "sqlstate": "23514"
+      },
+      "addWaitNoPermission": {
+        "message": "No tenés permiso para configurar los requisitos de una fase de repuestos.",
+        "sqlstate": "42501"
+      },
+      "checkFieldWithChina": {
+        "message": "new row for relation \"part_state_requirements\" violates check constraint \"part_state_requirements_wait_check\"",
+        "sqlstate": "23514"
+      },
+      "partWaitNonBlocking": {
+        "message": null,
+        "sqlstate": null
+      },
+      "deleteFreeChinaState": {
+        "message": null,
+        "sqlstate": null
+      },
+      "deleteStateWithUnits": {
+        "message": "No se puede borrar «Sonda C6 Llegada»: 3 unidad(es) están en esta fase ahora mismo.",
+        "sqlstate": "23514"
+      },
+      "deleteWithoutProject": {
+        "message": null,
+        "sqlstate": null
+      },
+      "checkWaitWithQuantity": {
+        "message": "Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.",
+        "sqlstate": "23514"
+      },
+      "deleteWithProjectDirect": {
+        "message": "update or delete on table \"china_units\" violates foreign key constraint \"part_projects_china_unit_id_fkey\" on table \"part_projects\"",
+        "sqlstate": "23503"
+      }
+    },
+    "facts": {
+      "mark": {
+        "seedMarked": 0
+      },
+      "writes": {
+        "deleteUnit": {
+          "message": "permission denied for table china_units",
+          "sqlstate": "42501"
+        },
+        "updateUnit": 0,
+        "insertHistory": {
+          "message": "permission denied for table china_unit_state_history",
+          "sqlstate": "42501"
+        },
+        "insertTransport": {
+          "message": "new row violates row-level security policy for table \"china_unit_transport\"",
+          "sqlstate": "42501"
+        },
+        "updateTransport": 0
+      },
+      "arrival": {
+        "pendiente": {
+          "eta": null,
+          "flow": "china",
+          "basis": "history",
+          "phase": "Sonda C6 Llegada",
+          "status": "pending",
+          "endedIn": null,
+          "arrivedOn": null
+        },
+        "Venta suelta": {
+          "eta": null,
+          "flow": null,
+          "basis": "manual",
+          "phase": "Sonda C6 V llegada",
+          "status": "pending",
+          "endedIn": null,
+          "arrivedOn": null
+        },
+        "USA vinculado": {
+          "eta": "2026-12-09",
+          "flow": "usa",
+          "basis": "history",
+          "phase": "Sonda C6 V llegada",
+          "status": "arrived",
+          "endedIn": null,
+          "arrivedOn": "2026-03-09"
+        },
+        "externo con fecha": {
+          "eta": null,
+          "flow": null,
+          "basis": "manual",
+          "phase": "Sonda C6 V llegada",
+          "status": "arrived",
+          "endedIn": null,
+          "arrivedOn": "2026-04-02"
+        },
+        "externo sin fecha": {
+          "eta": null,
+          "flow": null,
+          "basis": "manual",
+          "phase": "Sonda C6 V llegada",
+          "status": "pending",
+          "endedIn": null,
+          "arrivedOn": null
+        },
+        "llegó y después terminó": {
+          "eta": null,
+          "flow": "china",
+          "basis": "history",
+          "phase": "Sonda C6 Llegada",
+          "status": "arrived",
+          "endedIn": null,
+          "arrivedOn": "2026-03-09"
+        },
+        "pasó (más adelante, no final)": {
+          "eta": null,
+          "flow": "china",
+          "basis": "history",
+          "phase": "Sonda C6 Llegada",
+          "status": "passed",
+          "endedIn": null,
+          "arrivedOn": null
+        },
+        "pasó (en la fase, sin historial)": {
+          "eta": null,
+          "flow": "china",
+          "basis": "history",
+          "phase": "Sonda C6 Llegada",
+          "status": "passed",
+          "endedIn": null,
+          "arrivedOn": null
+        },
+        "terminó sin llegar (final antes)": {
+          "eta": null,
+          "flow": "china",
+          "basis": "history",
+          "phase": "Sonda C6 Llegada",
+          "status": "ended",
+          "endedIn": "Sonda C6 C final antes",
+          "arrivedOn": null
+        },
+        "llegó (en la fase, con historial)": {
+          "eta": "2026-12-01",
+          "flow": "china",
+          "basis": "history",
+          "phase": "Sonda C6 Llegada",
+          "status": "arrived",
+          "endedIn": null,
+          "arrivedOn": "2026-03-09"
+        },
+        "llegó (la primera entrada de dos)": {
+          "eta": null,
+          "flow": "china",
+          "basis": "history",
+          "phase": "Sonda C6 Llegada",
+          "status": "arrived",
+          "endedIn": null,
+          "arrivedOn": "2026-03-09"
+        },
+        "terminó sin llegar (final después)": {
+          "eta": null,
+          "flow": "china",
+          "basis": "history",
+          "phase": "Sonda C6 Llegada",
+          "status": "ended",
+          "endedIn": "Sonda C6 C final después",
+          "arrivedOn": null
+        }
+      },
+      "reached": {
+        "no existe": null,
+        "pendiente": {
+          "status": "pending",
+          "endedIn": null,
+          "reachedOn": null
+        },
+        "la fase no existe": null,
+        "sin unidad (null)": null,
+        "llegó y después terminó": {
+          "status": "arrived",
+          "endedIn": null,
+          "reachedOn": "2026-03-09"
+        },
+        "pasó (más adelante, no final)": {
+          "status": "passed",
+          "endedIn": null,
+          "reachedOn": null
+        },
+        "pasó (en la fase, sin historial)": {
+          "status": "passed",
+          "endedIn": null,
+          "reachedOn": null
+        },
+        "terminó sin llegar (final antes)": {
+          "status": "ended",
+          "endedIn": "Sonda C6 C final antes",
+          "reachedOn": null
+        },
+        "llegó (en la fase, con historial)": {
+          "status": "arrived",
+          "endedIn": null,
+          "reachedOn": "2026-03-09"
+        },
+        "llegó (la primera entrada de dos)": {
+          "status": "arrived",
+          "endedIn": null,
+          "reachedOn": "2026-03-09"
+        },
+        "terminó sin llegar (final después)": {
+          "status": "ended",
+          "endedIn": "Sonda C6 C final después",
+          "reachedOn": null
+        }
+      },
+      "viewAcl": {
+        "anon": false,
+        "authenticated": true
+      },
+      "partBulk": [
+        ["C6 externo", true, null, null],
+        ["C6 pasó (en la fase, sin historial)", true, null, null],
+        [
+          "C6 pendiente",
+          false,
+          "P0001",
+          "Faltan esperas obligatorias para \"Sonda C6 Listo\": Vehículo en «Sonda C6 Llegada»"
+        ]
+      ],
+      "policies": [
+        {
+          "cmd": "SELECT",
+          "name": "china_unit_state_history: leer desde repuestos",
+          "roles": ["authenticated"],
+          "table": "china_unit_state_history",
+          "hasKey": true,
+          "hasLink": true,
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        {
+          "cmd": "SELECT",
+          "name": "china_unit_transport: leer desde repuestos",
+          "roles": ["authenticated"],
+          "table": "china_unit_transport",
+          "hasKey": true,
+          "hasLink": true,
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        {
+          "cmd": "SELECT",
+          "name": "china_units: leer desde repuestos",
+          "roles": ["authenticated"],
+          "table": "china_units",
+          "hasKey": true,
+          "hasLink": true,
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        }
+      ],
+      "unitBulk": [
+        [
+          "C6 w1",
+          false,
+          "P0001",
+          "Faltan esperas obligatorias para \"Sonda C6 Entregada\": Repuestos en «Sonda C6 Instalado» (llegaron 0 de 3)"
+        ],
+        [
+          "C6 w2",
+          false,
+          "P0001",
+          "Faltan esperas obligatorias para \"Sonda C6 Entregada\": Repuestos en «Sonda C6 Instalado» (llegaron 2 de 3)"
+        ],
+        ["C6 w3", true, null, null],
+        ["C6 w4", true, null, null],
+        ["C6 w5", true, null, null],
+        ["C6 w6", true, null, null],
+        ["C6 w7", true, null, null]
+      ],
+      "waitRows": [
+        {
+          "usa": false,
+          "kind": "wait",
+          "china": true,
+          "blocking": true
+        },
+        {
+          "usa": true,
+          "kind": "wait",
+          "china": false,
+          "blocking": false
+        }
+      ],
+      "afterMove": {
+        "eta": "2027-01-31",
+        "carrier": "Sonda C6 Naviera",
+        "follows": "own",
+        "container": "SONDAC6-777"
+      },
+      "anonReads": {
+        "units": {
+          "message": "permission denied for table china_units",
+          "sqlstate": "42501"
+        },
+        "history": {
+          "message": "permission denied for table china_unit_state_history",
+          "sqlstate": "42501"
+        },
+        "transport": {
+          "message": "permission denied for table china_unit_transport",
+          "sqlstate": "42501"
+        }
+      },
+      "effective": {
+        "C6 propio": {
+          "eta": "2026-11-30",
+          "origin": null,
+          "source": "own",
+          "carrier": null,
+          "departed": null,
+          "container": "SONDAC6-777",
+          "destination": null
+        },
+        "C6 viaja 1": {
+          "eta": "2026-11-20",
+          "origin": "Sonda C6 Puerto O",
+          "source": "china",
+          "carrier": "Sonda C6 Naviera",
+          "departed": "2026-10-01",
+          "container": "SONDAC6-777",
+          "destination": "Sonda C6 Puerto D"
+        },
+        "C6 del externo": {
+          "eta": null,
+          "origin": null,
+          "source": "own",
+          "carrier": null,
+          "departed": null,
+          "container": null,
+          "destination": null
+        },
+        "C6 viaja con el USA": {
+          "eta": "2026-12-09",
+          "origin": null,
+          "source": "usa",
+          "carrier": null,
+          "departed": null,
+          "container": null,
+          "destination": null
+        }
+      },
+      "evaluator": {
+        "travelEta": true,
+        "travelContainer": true,
+        "externalContainer": false
+      },
+      "functions": {
+        "china_unit_waits": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": true,
+          "authenticatedExecute": true
+        },
+        "delete_china_unit": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": true,
+          "authenticatedExecute": true
+        },
+        "part_project_waits": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": false,
+          "authenticatedExecute": true
+        },
+        "_project_china_wait": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": false,
+          "authenticatedExecute": true
+        },
+        "add_part_state_wait": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": true,
+          "authenticatedExecute": true
+        },
+        "parts_contact_names": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": true,
+          "authenticatedExecute": true
+        },
+        "change_part_item_state": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": true,
+          "authenticatedExecute": true
+        },
+        "china_container_groups": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": false,
+          "authenticatedExecute": true
+        },
+        "delete_china_unit_state": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": true,
+          "authenticatedExecute": true
+        },
+        "update_china_unit_state": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": true,
+          "authenticatedExecute": true
+        },
+        "_china_unit_reached_state": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": false,
+          "authenticatedExecute": true
+        },
+        "_china_unit_parts_wait_facts": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": true,
+          "authenticatedExecute": false
+        },
+        "part_projects_vehicle_status": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": false,
+          "authenticatedExecute": true
+        },
+        "enforce_part_project_china_unit": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": false,
+          "authenticatedExecute": false
+        },
+        "enforce_part_item_transport_follows": {
+          "searchPath": "public",
+          "anonExecute": false,
+          "securityDefiner": true,
+          "authenticatedExecute": false
+        }
+      },
+      "markAudit": {
+        "keys": [
+          "color",
+          "counts_as_parts_arrival",
+          "description",
+          "icon",
+          "is_active",
+          "is_final",
+          "is_initial",
+          "name",
+          "sort_order"
+        ],
+        "first": [
+          {
+            "new": true,
+            "old": false,
+            "actor": true,
+            "sameKeys": true
+          },
+          {
+            "new": false,
+            "old": true,
+            "actor": true,
+            "sameKeys": true
+          }
+        ],
+        "second": [
+          {
+            "new": true,
+            "old": false,
+            "actor": true,
+            "sameKeys": true
+          }
+        ]
+      },
+      "markFinal": ["Sonda C6 Llegada"],
+      "partMoves": {
+        "externo": {
+          "message": null,
+          "sqlstate": null
+        },
+        "pendiente": {
+          "message": "Faltan esperas obligatorias para \"Sonda C6 Listo\": Vehículo en «Sonda C6 Llegada»",
+          "sqlstate": "P0001"
+        },
+        "venta suelta": {
+          "message": null,
+          "sqlstate": null
+        },
+        "vehículo USA": {
+          "message": null,
+          "sqlstate": null
+        },
+        "pasó (en la fase, sin historial)": {
+          "message": null,
+          "sqlstate": null
+        },
+        "llegó (en la fase, con historial)": {
+          "message": null,
+          "sqlstate": null
+        },
+        "terminó sin llegar (final después)": {
+          "message": "Faltan esperas obligatorias para \"Sonda C6 Listo\": Vehículo en «Sonda C6 Llegada» (terminó en «Sonda C6 C final después» sin llegar)",
+          "sqlstate": "P0001"
+        }
+      },
+      "readChina": [
+        {
+          "model_label": "Sonda C6 L1"
+        },
+        {
+          "model_label": "Sonda C6 L2"
+        },
+        {
+          "model_label": "Sonda C6 L3"
+        },
+        {
+          "model_label": "Sonda C6 L4 nunca vinculada"
+        }
+      ],
+      "readOwner": [
+        {
+          "model_label": "Sonda C6 L1"
+        },
+        {
+          "model_label": "Sonda C6 L2"
+        },
+        {
+          "model_label": "Sonda C6 L3"
+        },
+        {
+          "model_label": "Sonda C6 L4 nunca vinculada"
+        }
+      ],
+      "structure": {
+        "checks": {
+          "part_projects_china_unit_kind_chk": "CHECK (((kind = 'vehicle'::text) OR (china_unit_id IS NULL)))",
+          "part_projects_vehicle_or_china_unit_chk": "CHECK (((vehicle_id IS NULL) OR (china_unit_id IS NULL)))"
+        },
+        "trigger": {
+          "def": "CREATE TRIGGER trg_part_projects_china_unit BEFORE INSERT OR UPDATE OF china_unit_id ON public.part_projects FOR EACH ROW EXECUTE FUNCTION enforce_part_project_china_unit()",
+          "name": "trg_part_projects_china_unit"
+        },
+        "waitIndex": "CREATE UNIQUE INDEX part_state_requirements_state_wait_china_key ON public.part_state_requirements USING btree (state_id, wait_china_state_id) WHERE (wait_china_state_id IS NOT NULL)",
+        "waitColumn": {
+          "type": "uuid",
+          "default": null,
+          "nullable": true
+        },
+        "foreignKeys": {
+          "part_projects_china_unit_id_fkey": "RESTRICT",
+          "part_state_requirements_wait_china_state_id_fkey": "RESTRICT"
+        },
+        "arrivalIndex": "CREATE UNIQUE INDEX china_unit_states_parts_arrival_uq ON public.china_unit_states USING btree ((true)) WHERE counts_as_parts_arrival",
+        "projectIndex": "CREATE UNIQUE INDEX part_projects_china_unit_id_key ON public.part_projects USING btree (china_unit_id) WHERE (china_unit_id IS NOT NULL)",
+        "arrivalColumn": {
+          "type": "boolean",
+          "default": "false",
+          "nullable": false
+        },
+        "projectColumn": {
+          "type": "uuid",
+          "default": null,
+          "nullable": true
+        }
+      },
+      "unitMoves": {
+        "un PERDIDO": {
+          "message": null,
+          "sqlstate": null
+        },
+        "dos de tres": {
+          "message": "Faltan esperas obligatorias para \"Sonda C6 Entregada\": Repuestos en «Sonda C6 Instalado» (llegaron 2 de 3)",
+          "sqlstate": "P0001"
+        },
+        "sin proyecto": {
+          "message": null,
+          "sqlstate": null
+        },
+        "todos llegaron": {
+          "message": null,
+          "sqlstate": null
+        },
+        "sólo sobrantes": {
+          "message": null,
+          "sqlstate": null
+        },
+        "proyecto cerrado": {
+          "message": null,
+          "sqlstate": null
+        },
+        "sin repuestos llegados": {
+          "message": "Faltan esperas obligatorias para \"Sonda C6 Entregada\": Repuestos en «Sonda C6 Instalado» (llegaron 0 de 3)",
+          "sqlstate": "P0001"
+        }
+      },
+      "unitWaits": {
+        "keys": [
+          "arrived",
+          "ended",
+          "is_blocking",
+          "label",
+          "pending",
+          "requirement_id",
+          "state_id",
+          "total",
+          "unit_id",
+          "wait_state_id",
+          "wait_state_name"
+        ],
+        "owner": [
+          {
+            "ended": 0,
+            "label": "Repuestos en «Sonda C6 Instalado» (llegaron 0 de 3)",
+            "total": 3,
+            "arrived": 0,
+            "pending": 3,
+            "is_blocking": true,
+            "model_label": "C6 w1",
+            "wait_state_name": "Sonda C6 Instalado"
+          },
+          {
+            "ended": 0,
+            "label": "Repuestos en «Sonda C6 Instalado» (llegaron 2 de 2)",
+            "total": 2,
+            "arrived": 2,
+            "pending": 0,
+            "is_blocking": true,
+            "model_label": "C6 w7",
+            "wait_state_name": "Sonda C6 Instalado"
+          },
+          {
+            "ended": 0,
+            "label": "Repuestos en «Sonda C6 Instalado» (llegaron 2 de 3)",
+            "total": 3,
+            "arrived": 2,
+            "pending": 1,
+            "is_blocking": true,
+            "model_label": "C6 w2",
+            "wait_state_name": "Sonda C6 Instalado"
+          },
+          {
+            "ended": 1,
+            "label": "Repuestos en «Sonda C6 Instalado» (llegaron 2 de 3; 1 terminó sin llegar)",
+            "total": 3,
+            "arrived": 2,
+            "pending": 0,
+            "is_blocking": true,
+            "model_label": "C6 w3",
+            "wait_state_name": "Sonda C6 Instalado"
+          }
+        ],
+        "readsChina": 4,
+        "readsPartsOnly": 0
+      },
+      "waitAudit": [
+        [
+          "state_requirement_created",
+          "Espera a «Sonda C6 Llegada» de China → Sonda C6 Nueva",
+          "China"
+        ],
+        [
+          "state_requirement_created",
+          "Espera a «Sonda C6 V llegada» de USA → Sonda C6 Nueva",
+          "USA"
+        ],
+        [
+          "state_requirement_updated",
+          "Espera a «Sonda C6 Llegada» de China → Sonda C6 Nueva",
+          null
+        ],
+        [
+          "state_requirement_deleted",
+          "Espera a «Sonda C6 Llegada» de China → Sonda C6 Nueva",
+          null
+        ],
+        [
+          "state_requirement_updated",
+          "Espera a «Sonda C6 V llegada» de USA → Sonda C6 Nueva",
+          null
+        ]
+      ],
+      "etaFollows": "2026-12-24",
+      "readBefore": {
+        "units": [],
+        "history": 0,
+        "transport": []
+      },
+      "readLinked": {
+        "units": [
+          {
+            "vin": "VINC6L1",
+            "client_name": "Cliente C6",
+            "model_label": "Sonda C6 L1"
+          },
+          {
+            "vin": null,
+            "client_name": "Cliente C6",
+            "model_label": "Sonda C6 L2"
+          }
+        ],
+        "history": 2,
+        "transport": [
+          {
+            "container_number": "SONDAC6-L1"
+          },
+          {
+            "container_number": "SONDAC6-L2"
+          }
+        ]
+      },
+      "signatures": {
+        "part_project_waits": 1,
+        "add_part_state_wait": 1,
+        "china_container_groups": 1,
+        "part_projects_vehicle_status": 1
+      },
+      "carrierName": [
+        {
+          "name": "Sonda C6 Naviera",
+          "has_id": true
+        }
+      ],
+      "viewColumns": [
+        "item_id",
+        "project_id",
+        "current_state_id",
+        "carrier_company_id",
+        "origin_port_id",
+        "destination_port_id",
+        "container_number",
+        "departed_at",
+        "eta",
+        "source"
+      ],
+      "arrivalEdges": {
+        "null": 0,
+        "empty": 0,
+        "subset": 1
+      },
+      "arrivedField": {
+        "externo": {
+          "message": "Faltan datos obligatorios para \"Sonda C6 Pide llegada\": Llegó el vehículo",
+          "sqlstate": "P0001"
+        },
+        "pendiente": {
+          "message": "Faltan datos obligatorios para \"Sonda C6 Pide llegada\": Llegó el vehículo",
+          "sqlstate": "P0001"
+        },
+        "venta suelta": {
+          "message": null,
+          "sqlstate": null
+        },
+        "vehículo USA": {
+          "message": null,
+          "sqlstate": null
+        },
+        "pasó (en la fase, sin historial)": {
+          "message": null,
+          "sqlstate": null
+        },
+        "llegó (en la fase, con historial)": {
+          "message": null,
+          "sqlstate": null
+        },
+        "terminó sin llegar (final después)": {
+          "message": "Faltan datos obligatorios para \"Sonda C6 Pide llegada\": Llegó el vehículo",
+          "sqlstate": "P0001"
+        }
+      },
+      "afterSeparate": {
+        "eta": "2026-12-24",
+        "origin": "Sonda C6 Puerto O",
+        "carrier": "Sonda C6 Naviera",
+        "follows": "own",
+        "container": "SONDAC6-777"
+      },
+      "statusColumns": [
+        "p_project_ids",
+        "project_id",
+        "status",
+        "basis",
+        "arrived_on",
+        "eta",
+        "phase_name",
+        "ended_in",
+        "flow"
+      ],
+      "markAfterFirst": ["Sonda C6 Llegada"],
+      "partBulkStates": {
+        "C6 externo": "Sonda C6 Listo",
+        "C6 pendiente": "Sonda C6 P antes",
+        "C6 pasó (en la fase, sin historial)": "Sonda C6 Listo"
+      },
+      "partContainers": [
+        {
+          "last_eta": "2026-12-24",
+          "container": "SONDAC6-777",
+          "first_eta": "2026-11-30",
+          "item_count": 4
+        }
+      ],
+      "readLinkedMore": {
+        "units": [
+          {
+            "model_label": "Sonda C6 L1"
+          },
+          {
+            "model_label": "Sonda C6 L2"
+          },
+          {
+            "model_label": "Sonda C6 L3"
+          }
+        ],
+        "transport": [
+          {
+            "container_number": "SONDAC6-L1"
+          },
+          {
+            "container_number": "SONDAC6-L2"
+          },
+          {
+            "container_number": "SONDAC6-L3"
+          }
+        ]
+      },
+      "chinaContainers": {
+        "zero": [
+          {
+            "container": "SONDAC6-L1",
+            "part_count": 0,
+            "unit_count": 1
+          },
+          {
+            "container": "SONDAC6-L2",
+            "part_count": 0,
+            "unit_count": 1
+          },
+          {
+            "container": "SONDAC6-L3",
+            "part_count": 0,
+            "unit_count": 1
+          },
+          {
+            "container": "SONDAC6-L4",
+            "part_count": 0,
+            "unit_count": 1
+          }
+        ],
+        "owner": [
+          {
+            "container": "sondac6-777",
+            "part_count": 2,
+            "unit_count": 2
+          }
+        ],
+        "chinaOnly": [
+          {
+            "container": "sondac6-777",
+            "part_count": null,
+            "unit_count": 2
+          }
+        ],
+        "partsOnly": {
+          "message": "No tenés permiso para ver las unidades China.",
+          "sqlstate": "42501"
+        }
+      },
+      "markAfterSecond": ["Sonda C6 C después"],
+      "otherColorAudit": {
+        "new": false,
+        "old": false
+      },
+      "ownColumnsEmpty": {
+        "C6 propio": false,
+        "C6 viaja 1": true
+      },
+      "arrivalAsReadOnly": [
+        {
+          "eta": "2026-12-01",
+          "flow": "china",
+          "status": "arrived",
+          "arrived_on": "2026-03-09",
+          "vehicle_label": "llegó (en la fase, con historial)"
+        },
+        {
+          "eta": null,
+          "flow": "china",
+          "status": "passed",
+          "arrived_on": null,
+          "vehicle_label": "pasó (en la fase, sin historial)"
+        },
+        {
+          "eta": null,
+          "flow": "china",
+          "status": "pending",
+          "arrived_on": null,
+          "vehicle_label": "pendiente"
+        }
+      ],
+      "chinaAndPartsKeys": [
+        "china.catalog.write",
+        "china.document.write",
+        "china.unit.advance",
+        "china.unit.read",
+        "china.unit.write",
+        "flows.china.write",
+        "flows.parts.write",
+        "parts.catalog.write",
+        "parts.cost.read",
+        "parts.cost.write",
+        "parts.document.write",
+        "parts.item.advance",
+        "parts.project.read",
+        "parts.project.write",
+        "parts.quote_config.write",
+        "parts.quote.write"
+      ],
+      "markAfterRejected": ["Sonda C6 C después"],
+      "deleteL1StillThere": true,
+      "arrivalUnconfigured": {
+        "pendiente": {
+          "flow": "china",
+          "basis": "history",
+          "phase": null,
+          "status": "unconfigured",
+          "arrivedOn": null
+        },
+        "USA vinculado": {
+          "flow": "usa",
+          "basis": "history",
+          "phase": "Sonda C6 V llegada",
+          "status": "arrived",
+          "arrivedOn": "2026-03-09"
+        },
+        "externo con fecha": {
+          "flow": null,
+          "basis": "manual",
+          "phase": "Sonda C6 V llegada",
+          "status": "arrived",
+          "arrivedOn": "2026-04-02"
+        },
+        "llegó (en la fase, con historial)": {
+          "flow": "china",
+          "basis": "history",
+          "phase": null,
+          "status": "unconfigured",
+          "arrivedOn": null
+        }
+      },
+      "markRepeatAuditRows": 1,
+      "partsReadEnforcedAt": "rls:part_conditions(select), rls:part_transport_modes(select), rls:part_types(select), rls:part_origin_countries(select), rls:part_document_types(select), rls:part_projects(select), rls:part_items(select), rls:part_item_state_history(select), rls:part_item_notes(select), rls:part_item_documents(select), fn:parts_contact_options, fn:parts_contact_names, rls:china_units(select, sólo la unidad que un proyecto vincula), rls:china_unit_transport(select, ídem), rls:china_unit_state_history(select, ídem)",
+      "carrierNameUnrelated": [],
+      "unitStateAfterBlocked": "Sonda C6 C antes",
+      "afterSeparateUnitChanges": "2026-12-24",
+      "partMoveStateAfterBlocked": "Sonda C6 P antes"
+    }
+  },
   "partProjectsProbe": {
     "keys": [
       {
@@ -10087,7 +11275,7 @@
       {
         "key": "parts.project.read",
         "module": "parts",
-        "enforcedAt": "rls:part_conditions(select), rls:part_transport_modes(select), rls:part_types(select), rls:part_origin_countries(select), rls:part_document_types(select), rls:part_projects(select), rls:part_items(select), rls:part_item_state_history(select), rls:part_item_notes(select), rls:part_item_documents(select), fn:parts_contact_options, fn:parts_contact_names"
+        "enforcedAt": "rls:part_conditions(select), rls:part_transport_modes(select), rls:part_types(select), rls:part_origin_countries(select), rls:part_document_types(select), rls:part_projects(select), rls:part_items(select), rls:part_item_state_history(select), rls:part_item_notes(select), rls:part_item_documents(select), fn:parts_contact_options, fn:parts_contact_names, rls:china_units(select, sólo la unidad que un proyecto vincula), rls:china_unit_transport(select, ídem), rls:china_unit_state_history(select, ídem)"
       },
       {
         "key": "parts.project.write",
@@ -10331,6 +11519,7 @@
       "part_projects_vehicle_id_fkey": "SET NULL",
       "part_items_origin_port_id_fkey": "SET NULL",
       "part_items_current_state_id_fkey": "RESTRICT",
+      "part_projects_china_unit_id_fkey": "RESTRICT",
       "part_items_origin_country_id_fkey": "RESTRICT",
       "part_items_transport_mode_id_fkey": "RESTRICT",
       "part_items_carrier_company_id_fkey": "SET NULL",
@@ -15867,6 +17056,7 @@
           "basis",
           "ended_in",
           "eta",
+          "flow",
           "phase_name",
           "project_id",
           "status"

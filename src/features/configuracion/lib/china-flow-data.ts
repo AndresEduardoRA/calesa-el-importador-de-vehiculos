@@ -17,8 +17,10 @@ import type { FlowRequirementRow } from './flow-model'
  *
  *  · Las columnas que sólo tienen sentido para vehículos USA (logística, demora, vitrina,
  *    portal del cliente, `allowed_roles`) van con su valor neutro; ninguna sección que las
- *    muestre se renderiza en China (`FLOW_SUPPORT`). `counts_as_parts_arrival` (C6) y
- *    `stale_after_days` (D1) llegarán como columnas de `china_unit_states` y se leerán acá.
+ *    muestre se renderiza en China (`FLOW_SUPPORT`). `stale_after_days` (D1) llegará como
+ *    columna de `china_unit_states` y se leerá acá. **`counts_as_parts_arrival` pasa tal cual**
+ *    (C6): es la fase de llegada de China, la que «Conexiones» deja elegir y la que mira
+ *    «Llegó el vehículo» de los proyectos de repuestos vinculados a una unidad.
  *  · `allowed_roles` de una transición va `null`: «sin lista propia, manda la fase» (§6.3).
  *  · Un requisito de China trae las columnas de documento desde C5 (`document_type_id`, cantidad
  *    y formatos): se pasan tal cual. Las filas de dato y de espera las traen en su valor neutro.
@@ -49,7 +51,7 @@ export function chinaStateAsFlowState(c: ChinaUnitState): VehicleState {
     is_client_visible: false,
     client_label: null,
     client_description: null,
-    counts_as_parts_arrival: false,
+    counts_as_parts_arrival: c.counts_as_parts_arrival,
   }
 }
 

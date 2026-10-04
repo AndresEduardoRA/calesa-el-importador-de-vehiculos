@@ -94,6 +94,12 @@ interface BodyChange {
   removed: string[]
   /** Las líneas de código que C5 agrega. */
   added: string[]
+  /**
+   * La migración POSTERIOR que vuelve a redefinir el objeto, si la hay (C6 con `delete_china_unit`):
+   * C5 deja de ser la última definición pero sigue siendo el cuerpo de partida de esa redefinición,
+   * cuyo cambio fija `china-parts-bodies.test.ts`.
+   */
+  redefinedBy?: string
 }
 
 const CHANGES: Record<string, BodyChange> = {
@@ -153,6 +159,7 @@ const CHANGES: Record<string, BodyChange> = {
   },
   delete_china_unit: {
     previous: '20261003230000_china_units.sql',
+    redefinedBy: '20261004140000_china_parts.sql',
     removed: [],
     added: [
       'v_documents integer;',
@@ -333,8 +340,13 @@ describe.each(Object.entries(CHANGES))(
       const definers = migrationFiles().filter((f) =>
         read(f).includes(`CREATE OR REPLACE FUNCTION "public"."${name}"`),
       )
-      expect(definers.at(-1)).toBe(CURRENT)
-      expect(definers.at(-2)).toBe(change.previous)
+      const tail = change.redefinedBy
+        ? [CURRENT, change.redefinedBy]
+        : [CURRENT]
+      expect(definers.slice(-(tail.length + 1))).toEqual([
+        change.previous,
+        ...tail,
+      ])
     })
 
     it('cada línea de código vigente sobrevive entera y en orden, salvo las quitadas; las agregadas son una lista literal', () => {
@@ -346,9 +358,9 @@ describe.each(Object.entries(CHANGES))(
       expect(added).toEqual(change.added)
     })
 
-    it('el cuerpo vigente de la base es el de C5', () => {
+    it('el cuerpo vigente de la base es el de C5 (o el de la migración que lo redefine después)', () => {
       expect(codeLines(sqlFunction(name).src)).toEqual(
-        codeLines(bodyOf(CURRENT, name)),
+        codeLines(bodyOf(change.redefinedBy ?? CURRENT, name)),
       )
     })
   },

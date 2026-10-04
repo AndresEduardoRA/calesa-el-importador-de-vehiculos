@@ -7,6 +7,8 @@ import { toast } from 'sonner'
 import { Modal } from '@/components/ui/modal'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Field } from '@/components/ui/ui'
+import { ChinaUnitCombobox } from '@/features/china/components/pick'
+import type { ChinaUnitPick } from '@/features/china/types'
 import { LeadCombobox } from '@/features/leads/components/lead-combobox'
 import {
   VehicleCombobox,
@@ -14,17 +16,16 @@ import {
 } from '@/features/vehiculos/components/subs/vehicle-combobox'
 import { createPartProject } from '../../actions/project-actions'
 
-type VehicleSource = 'inventory' | 'external'
+type VehicleSource = 'inventory' | 'china' | 'external'
 
 interface LeadPick {
   id: string
   name: string
 }
 
-const SOURCE_OPTIONS = [
-  { value: 'inventory', label: 'Del inventario' },
-  { value: 'external', label: 'Vehículo externo' },
-] as const
+const INVENTORY_OPTION = { value: 'inventory', label: 'Del inventario' }
+const CHINA_OPTION = { value: 'china', label: 'Unidad China' }
+const EXTERNAL_OPTION = { value: 'external', label: 'Vehículo externo' }
 
 /**
  * El alta de un proyecto de repuestos: el vehículo (del inventario, o externo con
@@ -40,6 +41,11 @@ const SOURCE_OPTIONS = [
  * que ya se escribió. El teléfono del lead no se copia: la protección de teléfono
  * de leads manda y el celular del proyecto es un dato propio que se escribe a mano.
  *
+ * **Unidad China** (C6, docs/flujos-por-origen.md §3.1): una tercera forma de vincular el
+ * proyecto, sólo si quien lo crea también ve las unidades (`canLinkChinaUnit`, que la página
+ * decide con `parts.project.write` y `china.unit.read`; la base lo vuelve a exigir). Elegir
+ * una unidad rellena el nombre del cliente si todavía está vacío, igual que un lead.
+ *
  * El formulario se remonta (vía `key` en el padre) cada vez que se abre, así que
  * nunca arrastra lo de la vez anterior.
  */
@@ -48,11 +54,17 @@ export function NewProjectModal({
   onClose,
   onCreated,
   initialVehicle = null,
+  initialChinaUnit = null,
+  canLinkChinaUnit = false,
 }: {
   open: boolean
   onClose: () => void
   /** Un vehículo del inventario ya elegido (la tarjeta de la ficha lo pasa). */
   initialVehicle?: VehiclePick
+  /** Una unidad China ya elegida (la tarjeta de la ficha de la unidad la pasa). */
+  initialChinaUnit?: ChinaUnitPick
+  /** Ofrece «Unidad China» (con `initialChinaUnit` se ofrece siempre). */
+  canLinkChinaUnit?: boolean
   /**
    * Con esto, quien abrió el modal decide adónde sigue (el cotizador sigue con el proyecto
    * recién creado). Sin esto, la hoja de pedidos se refresca, como siempre.
@@ -65,6 +77,8 @@ export function NewProjectModal({
         onClose={onClose}
         onCreated={onCreated}
         initialVehicle={initialVehicle}
+        initialChinaUnit={initialChinaUnit}
+        offerChina={canLinkChinaUnit || initialChinaUnit != null}
       />
     </Modal>
   )
@@ -74,25 +88,48 @@ function NewProjectForm({
   onClose,
   onCreated,
   initialVehicle,
+  initialChinaUnit,
+  offerChina,
 }: {
   onClose: () => void
   onCreated: ((projectId: string) => void) | undefined
   initialVehicle: VehiclePick
+  initialChinaUnit: ChinaUnitPick
+  offerChina: boolean
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
-  const [source, setSource] = useState<VehicleSource>('inventory')
+  const [source, setSource] = useState<VehicleSource>(
+    initialChinaUnit ? 'china' : 'inventory',
+  )
   const [vehicle, setVehicle] = useState<VehiclePick>(initialVehicle)
+  const [chinaUnit, setChinaUnit] = useState<ChinaUnitPick>(initialChinaUnit)
   const [externalLabel, setExternalLabel] = useState('')
   const [externalVin, setExternalVin] = useState('')
-  const [clientName, setClientName] = useState('')
+  const [clientName, setClientName] = useState(
+    initialChinaUnit?.clientName ?? '',
+  )
   const [clientPhone, setClientPhone] = useState('')
   const [lead, setLead] = useState<LeadPick | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const sourceOptions = offerChina
+    ? [INVENTORY_OPTION, CHINA_OPTION, EXTERNAL_OPTION]
+    : [INVENTORY_OPTION, EXTERNAL_OPTION]
   const vehicleReady =
-    source === 'inventory' ? vehicle != null : externalLabel.trim() !== ''
+    source === 'inventory'
+      ? vehicle != null
+      : source === 'china'
+        ? chinaUnit != null
+        : externalLabel.trim() !== ''
   const canSubmit = vehicleReady && clientName.trim() !== '' && !pending
+
+  function handleUnitChange(next: ChinaUnitPick) {
+    setChinaUnit(next)
+    if (next && !clientName.trim()) {
+      setClientName(next.clientName)
+    }
+  }
 
   function handleLeadChange(next: LeadPick | null) {
     setLead(next)
@@ -110,6 +147,7 @@ function NewProjectForm({
     startTransition(async () => {
       const res = await createPartProject({
         vehicleId: source === 'inventory' ? (vehicle?.id ?? null) : null,
+        chinaUnitId: source === 'china' ? (chinaUnit?.id ?? null) : null,
         externalLabel: source === 'external' ? externalLabel : '',
         externalVin: source === 'external' ? externalVin : '',
         clientName,
@@ -134,7 +172,7 @@ function NewProjectForm({
     <form onSubmit={handleSubmit} className="space-y-4">
       <Field label="Vehículo">
         <SegmentedControl
-          options={SOURCE_OPTIONS}
+          options={sourceOptions}
           value={source}
           onChange={(v) => setSource(v as VehicleSource)}
           ariaLabel="Origen del vehículo"
@@ -152,6 +190,13 @@ function NewProjectForm({
             onChange={setVehicle}
             placeholder="Elegir vehículo…"
           />
+        </Field>
+      ) : source === 'china' ? (
+        <Field
+          label="Unidad China *"
+          hint="Se copian su modelo y su VIN al proyecto. La llegada y lo que viaja con la unidad se leen de la unidad, no se copian."
+        >
+          <ChinaUnitCombobox value={chinaUnit} onChange={handleUnitChange} />
         </Field>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">

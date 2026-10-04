@@ -396,6 +396,16 @@ export const MANIFEST_FUNCTIONS = [
   '_parts_wait_label',
   '_vehicle_wait_label',
   'preview_vehicle_state_changes',
+
+  // china/lib/china-parts.sql-parity.test.ts: C6 de docs/flujos-por-origen.md §3.1–§3.6, §5.4, §12.
+  // La tercera función de «llegó» (INVOKER), la espera de un proyecto a su unidad (INVOKER) y el
+  // trigger que exige poder VER la unidad que se vincula a un proyecto (INVOKER a propósito).
+  // part_projects_vehicle_status, part_project_waits, change_part_item_state, add_part_state_wait,
+  // delete_china_unit, delete_china_unit_state, update_china_unit_state, china_container_groups,
+  // _china_unit_parts_wait_facts, enforce_part_item_transport_follows y parts_contact_names ya están arriba.
+  '_china_unit_reached_state',
+  '_project_china_wait',
+  'enforce_part_project_china_unit',
 ] as const
 
 /**
@@ -616,6 +626,12 @@ export const MANIFEST_POLICIES = [
   // set_flow_transport_offer.
   'flow_transport_ports: leer',
   'flow_transport_carriers: leer',
+
+  // china/lib/china-parts.sql-parity.test.ts (C6, §3.6): las tres políticas ADITIVAS de lectura sobre la
+  // unidad, su transporte y su historial para quien tiene parts.project.read Y un proyecto que la vincula.
+  'china_units: leer desde repuestos',
+  'china_unit_transport: leer desde repuestos',
+  'china_unit_state_history: leer desde repuestos',
 ] as const
 
 /**
@@ -1085,6 +1101,9 @@ export const MANIFEST_TRIGGERS = [
   // repuestos/lib/part-item-transport.sql-parity.test.ts (T2): pasar a vehicle, volver a
   // own y cambiar de proyecto.
   'trg_part_items_transport_follows',
+  // china/lib/china-parts.sql-parity.test.ts (C6, §3.1, §3.6): vincular una unidad a un proyecto
+  // exige poder VERLA y una unidad tiene un solo proyecto.
+  'trg_part_projects_china_unit',
 ] as const
 
 /**
@@ -1194,6 +1213,10 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'part_quotes_status_chk',
   'part_quotes_accepted_chk',
   'part_quote_lines_block_chk',
+  // china/lib/china-parts.sql-parity.test.ts (C6, §3.1): un proyecto se vincula a un vehículo USA o a
+  // una unidad China, no a las dos, y una venta suelta no tiene unidad.
+  'part_projects_vehicle_or_china_unit_chk',
+  'part_projects_china_unit_kind_chk',
 ] as const
 
 /**

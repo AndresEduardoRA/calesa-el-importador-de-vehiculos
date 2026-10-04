@@ -25,6 +25,11 @@ import { formatDateInput } from './date-input'
 export type ArrivalStatus =
   'arrived' | 'passed' | 'ended' | 'pending' | 'unconfigured'
 export type ArrivalBasis = 'history' | 'manual'
+/**
+ * De qué flujo es el vínculo del proyecto (C6): `usa` (un vehículo legible), `china` (una unidad) o
+ * ninguno (externo, purgado, ilegible o una venta suelta: la fecha es la manual).
+ */
+export type ArrivalFlow = 'usa' | 'china'
 
 export interface VehicleArrival {
   status: ArrivalStatus
@@ -37,6 +42,8 @@ export interface VehicleArrival {
   phaseName: string | null
   /** La fase final donde terminó, sólo con `status: 'ended'`. */
   endedIn: string | null
+  /** El flujo del vínculo (C6). Ausente cuando la fila no lo trae o el proyecto no tiene vínculo. */
+  flow?: ArrivalFlow
 }
 
 /** Una fila de `part_projects_vehicle_status`, tal como la devuelve la API. */
@@ -48,6 +55,8 @@ export interface VehicleArrivalRow {
   eta: string | null
   phase_name: string | null
   ended_in: string | null
+  /** C6: `usa`, `china` o `null`. Una fila vieja (sin la columna) es lo mismo que `null`. */
+  flow?: string | null
 }
 
 const STATUSES: readonly ArrivalStatus[] = [
@@ -68,6 +77,7 @@ export function toVehicleArrival(row: VehicleArrivalRow): VehicleArrival {
     eta: row.eta,
     phaseName: row.phase_name,
     endedIn: row.status === 'ended' ? row.ended_in : null,
+    ...(row.flow === 'usa' || row.flow === 'china' ? { flow: row.flow } : {}),
   }
 }
 

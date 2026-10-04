@@ -134,7 +134,7 @@ test.describe('owner', () => {
       page.getByText('Quién puede mover una unidad hasta acá'),
     ).toBeVisible()
     // Desde C2 hay datos para pedir (las ocho claves unit.*): ya no dice «nada que pedir» y
-    // «Agregar» está. El documento llegó con C5 y la espera llega con C6.
+    // «Agregar» está. El documento llegó con C5 y la espera con C6 (la mide `flujos-china-conexiones.spec.ts`).
     await expect(
       page.getByText(/Todavía no hay nada que pedir en una fase de este flujo/),
     ).toHaveCount(0)

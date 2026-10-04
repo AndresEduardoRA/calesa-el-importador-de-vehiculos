@@ -75,6 +75,8 @@ describe('china_container_groups (la hoja de contenedores)', () => {
       'last_eta',
       'editable_count',
       'last_updated_at',
+      // C6 (§2.3): cuántos repuestos viajan con las unidades del contenedor (NULL sin parts.project.read).
+      'part_count',
       'total_count',
     ])
     const { src } = sqlFunction('china_container_groups')

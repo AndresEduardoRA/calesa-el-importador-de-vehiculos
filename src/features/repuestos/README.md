@@ -1033,6 +1033,35 @@ que el par de «Transporte»).
   la grilla de una sola columna, así que la tarjeta (y «Transporte») se cortaban a la derecha; se le agregó.
   El desborde de página a 390 px de esa ficha sigue siendo previo (la tira de pestañas), ajeno a la tarjeta.
 
+## China y Repuestos (C6)
+
+`docs/flujos-por-origen.md` §3 y §5.4; las decisiones, en «Precisiones que C6 cerró» y en `docs/DECISIONES.md`. Un proyecto se vincula a un
+vehículo USA **o a una unidad China** (`part_projects.china_unit_id`, única, `RESTRICT`, excluyente con `vehicle_id`). **Para un proyecto con
+vehículo USA nada cambia**: el golden de B5 da las mismas fechas, y los cuerpos de la base que se tocaron reciben una rama para China y nada más
+(`china-parts-bodies.test.ts` fija, línea por línea, qué conserva cada uno).
+
+- **Alta** (`NewProjectModal`): una tercera forma, «Unidad China», sólo si quien crea tiene `parts.project.write` **y** `china.unit.read`
+  (`canLinkChinaUnits()` de `queries/parts-permissions.ts`, que la página pasa como `canLinkChinaUnit`; con `initialChinaUnit` —la tarjeta de la ficha de la
+  unidad— se ofrece siempre). Elegir una unidad rellena el cliente si está vacío. `createPartProject` recibe `chinaUnitId` (excluyente con
+  `vehicleId`); la base exige poder **ver** la unidad al vincularla (`42501`, el mismo mensaje exista o no) y que no tenga ya un proyecto (`23505`
+  en castellano). El selector es `ChinaUnitCombobox` de `china`.
+- **Cómo se muestra** (`lib/vehicle-display.ts`): modo `china`. Una unidad no va a la papelera ni se purga, así que no hay «no disponible»: el
+  rótulo es la **foto** copiada al vincular («Unidad k de n», que quien sólo lee repuestos no podría recalcular) y el VIN de hoy cuando el detalle
+  lo trae. El encabezado dice «Unidad China» y ofrece «Ver la unidad» sólo con `china.unit.read` (`canOpenChinaUnit`).
+- **La llegada** (`VehicleArrivalCard`, título «Llegada de la unidad»): `part_projects_vehicle_status` gana la columna `flow` (`'usa'` | `'china'`)
+  y `lib/vehicle-arrival.ts` la lleva como `flow` opcional. Los cinco estados son los mismos; la explicación nombra el flujo China y la fase
+  marcada (`china_unit_states.counts_as_parts_arrival`). Una unidad no tiene fecha manual: no hay `external`.
+- **Viaja con el vehículo**: `transport_follows = 'vehicle'` también significa la unidad (`source = 'china'` en `part_item_transport`); la
+  tarjeta `TravelsWithVehicle` dice «Lo carga la ficha de la unidad China». Un repuesto así aparece en el contenedor de la unidad en
+  `/repuestos/contenedores` **sin tocar esa pantalla** (lee la vista).
+- **Esperas**: una fase de Repuestos puede esperar a una de China (`part_state_requirements.wait_china_state_id`; el `CHECK` exige exactamente una
+  columna `wait_*`) y la RPC `add_part_state_wait` conserva su firma. Se arma en `/configuracion/flujos` (README de `configuracion`).
+- **La tarjeta «Repuestos» de la ficha de la unidad**: `queries/unit-parts-card.ts` + `components/vehiculo/unit-parts-card.tsx`, gemela de la
+  del vehículo (B12) y con el mismo resumen del proyecto (`PartsProjectSummary`, extraído de `VehiclePartsCardBody` sin cambiar su salida).
+  La monta la página de `china` (`/china/unidades/[id]`), con `parts.project.read`.
+- **Acceso**: quien tiene `parts.project.read` lee la unidad, su transporte y su historial **sólo si un proyecto la vincula** (tres políticas
+  aditivas); `verify:leaks` F32 lo mide con roles de una clave. No entra a `/china`.
+
 ## Dependencias
 
 - **De otras features**: `auth` (`requireProfile`, `getEffectivePermissions`,
@@ -1047,13 +1076,16 @@ que el par de «Transporte»).
   (`components/subs/vehicle-combobox`, que llama a `searchVehicles`). Ninguna
   importación contra el barrel de otra feature. Desde B12 las fichas del vehículo (`app/`) componen la
   tarjeta de `components/vehiculo/`; `vehiculos` sólo recibe un `ReactNode` y no importa de acá.
+  Desde C6 el alta compone el selector de unidades de `china` (`components/pick`) y lee `china/queries/unit-for-project`
+  (la unidad elegida de la tarjeta de su ficha); la ficha de `china` compone `UnitPartsCard` de acá: composición de UI en los
+  dos sentidos, siempre por submódulo concreto y sin el barrel de la otra feature.
 - **Lo que esta feature expone a propósito para otras** (`china`, desde C5): `lib/item-documents` (la
   cuenta de un requisito de documento, los textos y la validación de un archivo) y `lib/catalog-entries`,
   y lo presentacional de documentos (`DocumentFileRow` —genérica sobre `DocumentFileData`—,
   `DocumentRequirementRow`, `DocumentUploadForm`) y de catálogos (`CatalogEntryRow`, `CatalogEntryForm`).
   Se importan por **submódulo concreto**, nunca por el barrel; esta feature **no importa nada de `china`**
-  para eso. Cambiar una de estas piezas cambia también la ficha de una unidad China y la página de sus
-  tipos de documento.
+  para eso (lo de C6, arriba, es el selector de unidades y su lectura, no estas piezas). Cambiar una de estas
+  piezas cambia también la ficha de una unidad China y la página de sus tipos de documento.
 - **Compartido** (`src/components`, `src/lib`): `XCell` (el núcleo de `ui/x-cell.tsx`, B4b),
   `StatePill`, `hooks/use-return-to` y `lib/return-to` (B4b), `Drawer`, `Modal`/`useConfirm`,
   `Field`/`PageHeader`/`EmptyState`, `FilterShell` (con el tipo de campo `text`),
@@ -1206,6 +1238,9 @@ elegido) y volver con el `returnTo`; un proyecto cerrado se ve cerrado, con sus 
   es un selector, su `source`) y su lectura en `queries/project-detail.ts` (`readOptions` si
   trae opciones nuevas); si va en la hoja, una fila en `PEDIDOS_COLUMNS` con su `field`; si
   no, entra sola al drawer (`ITEM_FIELD_GROUPS` tiene que listarlo: el test avisa).
+- **Un origen nuevo de vehículo** (como China en C6): una columna `*_id` en `part_projects` con su `CHECK` de exclusión, una rama en
+  `part_projects_vehicle_status`/`part_item_transport`/`enforce_part_item_transport_follows`, un modo en `lib/vehicle-display.ts`, y su
+  política aditiva de lectura si quien lee repuestos tiene que ver la entidad.
 - **Una sección nueva del detalle de un proyecto** (las cotizaciones, B10b; la llegada del vehículo, B5,
   los documentos, B6, y las compras y pagos, B7, ya están): un componente en `components/proyecto/` compuesto en
   `proyectos/[id]/page.tsx`, con su gate por clave; no se agregan marcadores hasta que existan.

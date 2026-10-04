@@ -109,3 +109,14 @@ export async function canReadPartQuotes(): Promise<boolean> {
   const can = await getEffectivePermissions()
   return can.has('parts.quote.write') || can.has('parts.cost.read')
 }
+
+/**
+ * ¿Puede vincular una unidad China a un proyecto de repuestos? Hace falta escribir proyectos Y
+ * poder VER la unidad (C6, docs/flujos-por-origen.md §3.1): la base lo exige igual
+ * (`trg_part_projects_china_unit`, 42501 con el mismo mensaje para «no existe» y «no la ves»).
+ * Sin las dos claves el alta no ofrece «Unidad China».
+ */
+export async function canLinkChinaUnits(): Promise<boolean> {
+  const can = await getEffectivePermissions()
+  return can.has('parts.project.write') && can.has('china.unit.read')
+}

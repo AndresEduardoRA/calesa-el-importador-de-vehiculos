@@ -49,14 +49,17 @@ describe('E1 — la forma', () => {
     }
   })
 
-  it('`wait` ⇔ la columna wait_* no es nula (una por tabla, hasta que C6 agregue la de China)', () => {
+  it('`wait` ⇔ la columna wait_* no es nula: una en USA, y desde C6 EXACTAMENTE UNA de las dos (USA o China) en Repuestos', () => {
     expect(
       sqlCheckConstraint('vehicle_state_requirements_wait_check').definition,
     ).toBe("CHECK ((kind = 'wait'::text) = (wait_part_state_id IS NOT NULL))")
+    // E1 dejó una sola columna (wait_vehicle_state_id) y anunció que con C6 el CHECK pasa a
+    // «exactamente una» (§3.2): una espera a una fase de China tiene wait_china_state_id y no
+    // la otra. Mismo nombre: un rechazo sigue diciendo «part_state_requirements_wait_check».
     expect(
       sqlCheckConstraint('part_state_requirements_wait_check').definition,
     ).toBe(
-      "CHECK ((kind = 'wait'::text) = (wait_vehicle_state_id IS NOT NULL))",
+      "CHECK ((kind = 'wait'::text) = (num_nonnulls(wait_vehicle_state_id, wait_china_state_id) = 1) AND num_nonnulls(wait_vehicle_state_id, wait_china_state_id) <= 1)",
     )
   })
 

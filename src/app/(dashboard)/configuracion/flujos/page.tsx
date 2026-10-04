@@ -19,6 +19,7 @@ import {
 import {
   addChinaRequirement,
   addChinaTransition,
+  addChinaUnitStateWait,
   createChinaUnitState,
   deleteChinaUnitState,
   removeChinaRequirement,
@@ -358,6 +359,7 @@ async function ChinaFlow({
           onDelete: deleteChinaUnitState,
           onReorder: reorderChinaUnitStates,
           onAddRequirement: addChinaRequirement,
+          onAddWait: addChinaUnitStateWait,
           onSetRequirementBlocking: setChinaRequirementBlocking,
           onSetRequirementShape: setChinaRequirementShape,
           onRemoveRequirement: removeChinaRequirement,

@@ -6532,4 +6532,313 @@ begin
 end;
 $$;
 
+-- ═══ F32 · C6: quien sólo tiene parts.project.read lee la unidad que un proyecto vincula y NINGUNA otra ═══
+-- 20261004140000 (docs/flujos-por-origen.md §3.1, §3.6, §12). Tres políticas ADITIVAS le abren a quien tiene
+-- parts.project.read la unidad China, su transporte y su historial SI un proyecto la vincula. Cinco riesgos:
+--   1. una función nueva (o rehecha) que anon pueda ejecutar, o la cuenta SIN gate que authenticated pueda llamar;
+--   2. que esas políticas abran más que la unidad vinculada: otra unidad, todas con sólo tener la clave, una
+--      con un proyecto pero SIN la clave, o que escriban;
+--   3. VINCULAR A CIEGAS: sin el guardia, quien escribe proyectos (y no ve China) vincularía un uuid cualquiera y
+--      la política le abriría esa unidad —cliente y teléfono incluidos—;
+--   4. que la hoja de contenedores de China cuente repuestos a quien no los lee (un 0 sería un dato falso), o que
+--      china_unit_waits devuelva números a quien no lee unidades;
+--   5. que una unidad con proyecto se borre.
+do $$
+declare
+  v_owner   constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_diego   constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_bad     text;
+  v_n       bigint;
+  v_s       uuid;
+  v_ps      uuid;
+  v_u1      uuid;
+  v_u2      uuid;
+  v_u3      uuid;
+  v_p1      uuid;
+  v_r_read  uuid;
+  v_r_wr    uuid;
+  v_r_both  uuid;
+  v_r_china uuid;
+  v_state   text;
+  v_seen    text;
+  v_cnt     bigint;
+  v_part    bigint;
+  v_hist    bigint;
+  v_pc      integer;
+begin
+  reset role;
+
+  -- 1. EXECUTE: anon no ejecuta ninguna; authenticated no ejecuta la cuenta sin gate ni los disparadores.
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('_china_unit_reached_state', '_project_china_wait', '_china_unit_parts_wait_facts',
+                       'part_projects_vehicle_status', 'part_project_waits', 'china_container_groups',
+                       'enforce_part_project_china_unit', 'update_china_unit_state', 'add_part_state_wait',
+                       'change_part_item_state', 'delete_china_unit', 'delete_china_unit_state',
+                       'enforce_part_item_transport_follows', 'parts_contact_names')
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F32|anon no tiene EXECUTE sobre ninguna función que C6 crea o rehace';
+  else
+    raise notice 'LEAK|FAIL|F32|anon tiene EXECUTE sobre: %', v_bad;
+  end if;
+
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('_china_unit_parts_wait_facts', 'enforce_part_project_china_unit', 'enforce_part_item_transport_follows')
+     and has_function_privilege('authenticated', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F32|authenticated no ejecuta la cuenta de repuestos sin gate ni los disparadores';
+  else
+    raise notice 'LEAK|FAIL|F32|authenticated ejecuta: %', v_bad;
+  end if;
+
+  select count(*) into v_n
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('part_projects_vehicle_status', 'china_container_groups', 'part_project_waits', 'add_part_state_wait');
+  if v_n = 4 then
+    raise notice 'LEAK|PASS|F32|cada función que cambió de columnas o de forma tiene UNA sola firma';
+  else
+    raise notice 'LEAK|FAIL|F32|hay % firmas para 4 funciones', v_n;
+  end if;
+
+  select count(*) into v_n
+    from (values ('china_units'), ('china_unit_transport'), ('china_unit_state_history'), ('part_item_transport')) t(tbl)
+   where has_table_privilege('anon', format('public.%I', t.tbl), 'SELECT');
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F32|anon no lee la unidad, su transporte, su historial ni el transporte efectivo de un repuesto';
+  else
+    raise notice 'LEAK|FAIL|F32|anon lee % de las 4 tablas', v_n;
+  end if;
+
+  -- Fixture como postgres: una fase de China, tres unidades con transporte e historial, una fase de Repuestos y
+  -- cuatro roles ADITIVOS con exactamente las claves del caso.
+  insert into public.china_unit_states (name, sort_order, is_initial) values ('LEAK-PROBE F32 inicial', 9993, true) returning id into v_s;
+  insert into public.china_units (model_label, vin, client_name, client_phone, current_state_id)
+  values ('LEAK-PROBE F32 u1', 'VINF32U1', 'LEAK-PROBE F32 cliente', '+59170009991', v_s) returning id into v_u1;
+  insert into public.china_units (model_label, vin, client_name, client_phone, current_state_id)
+  values ('LEAK-PROBE F32 u2', 'VINF32U2', 'LEAK-PROBE F32 cliente', '+59170009992', v_s) returning id into v_u2;
+  insert into public.china_units (model_label, vin, client_name, client_phone, current_state_id)
+  values ('LEAK-PROBE F32 u3', 'VINF32U3', 'LEAK-PROBE F32 cliente', '+59170009993', v_s) returning id into v_u3;
+  insert into public.china_unit_transport (unit_id, container_number, booking_reference) values
+    (v_u1, 'LEAKF32-1', 'BK-F32-1'), (v_u2, 'LEAKF32-2', 'BK-F32-2'), (v_u3, 'LEAKF32-3', 'BK-F32-3');
+  insert into public.china_unit_state_history (unit_id, to_state_id) values (v_u1, v_s), (v_u2, v_s), (v_u3, v_s);
+  insert into public.part_states (name, sort_order, is_initial) values ('LEAK-PROBE F32 P', 9994, true) returning id into v_ps;
+
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f32_read', 'LEAK-PROBE F32 sólo leer repuestos', false, 1010) returning id into v_r_read;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_read, 'parts.project.read');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f32_wr', 'LEAK-PROBE F32 leer y escribir repuestos', false, 1011) returning id into v_r_wr;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_wr, 'parts.project.read'), (v_r_wr, 'parts.project.write');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f32_both', 'LEAK-PROBE F32 repuestos y China', false, 1012) returning id into v_r_both;
+  insert into public.role_permissions (role_id, permission_key)
+  values (v_r_both, 'parts.project.read'), (v_r_both, 'parts.project.write'), (v_r_both, 'china.unit.read');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f32_china', 'LEAK-PROBE F32 sólo China', false, 1013) returning id into v_r_china;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_china, 'china.unit.read');
+
+  -- 2a. SIN proyecto que la vincule, quien sólo tiene parts.project.read NO lee ninguna de las tres tablas.
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_r_read, false);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select count(*) into v_cnt from public.china_units where model_label like 'LEAK-PROBE F32 u%';
+  select count(*) into v_part from public.china_unit_transport where container_number like 'LEAKF32-%';
+  select count(*) into v_hist from public.china_unit_state_history where unit_id in (v_u1, v_u2, v_u3);
+  reset role;
+  if v_cnt = 0 and v_part = 0 and v_hist = 0 then
+    raise notice 'LEAK|PASS|F32|sin proyecto que la vincule, parts.project.read no lee ninguna unidad, transporte ni historial (0, 0, 0)';
+  else
+    raise notice 'LEAK|FAIL|F32|parts.project.read lee sin proyecto: unidades=%, transporte=%, historial=%', v_cnt, v_part, v_hist;
+  end if;
+
+  -- 2b. CON un proyecto que vincula u1: lee u1 (la unidad, su transporte y su historial) y NINGUNA otra.
+  insert into public.part_projects (vehicle_label, client_name, china_unit_id)
+  values ('LEAK-PROBE F32 proyecto de u1', 'LEAK-PROBE F32 cliente', v_u1) returning id into v_p1;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select string_agg(model_label, ', ' order by model_label) into v_seen from public.china_units where model_label like 'LEAK-PROBE F32 u%';
+  select count(*) into v_part from public.china_unit_transport where container_number like 'LEAKF32-%';
+  select count(*) into v_hist from public.china_unit_state_history where unit_id in (v_u1, v_u2, v_u3);
+  reset role;
+  if v_seen = 'LEAK-PROBE F32 u1' and v_part = 1 and v_hist = 1 then
+    raise notice 'LEAK|PASS|F32|con un proyecto que vincula u1, parts.project.read lee u1 —unidad, transporte e historial— y ninguna otra (u2 y u3 no)';
+  else
+    raise notice 'LEAK|FAIL|F32|parts.project.read lee de más o de menos: unidades=[%], transporte=%, historial=%', v_seen, v_part, v_hist;
+  end if;
+
+  -- 2c. Con el proyecto pero SIN la clave no se lee nada: la política pide las DOS cosas.
+  delete from public.user_roles where user_id = v_diego and role_id = v_r_read;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select count(*) into v_cnt from public.china_units where model_label like 'LEAK-PROBE F32 u%';
+  reset role;
+  if v_cnt = 0 then
+    raise notice 'LEAK|PASS|F32|con el proyecto pero SIN parts.project.read no se lee ninguna unidad';
+  else
+    raise notice 'LEAK|FAIL|F32|sin parts.project.read se leen % unidades', v_cnt;
+  end if;
+
+  -- 2d. Las políticas aditivas no escriben: ni UPDATE (0 filas), ni INSERT, ni DELETE.
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_r_read, false);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  v_state := 'ok';
+  begin
+    with u as (update public.china_units set notes = 'x' where id = v_u1 returning 1) select count(*) into v_n from u;
+    if v_n <> 0 then v_state := 'update unidad: ' || v_n; end if;
+    with u as (update public.china_unit_transport set eta = date '2030-01-01' where unit_id = v_u1 returning 1) select count(*) into v_n from u;
+    if v_n <> 0 then v_state := 'update transporte: ' || v_n; end if;
+  exception when others then v_state := 'error ' || sqlstate;
+  end;
+  begin
+    insert into public.china_unit_transport (unit_id) values (v_u3);
+    v_state := 'insert transporte pasó';
+  exception when others then null;
+  end;
+  begin
+    insert into public.china_unit_state_history (unit_id, to_state_id) values (v_u1, v_s);
+    v_state := 'insert historial pasó';
+  exception when others then null;
+  end;
+  begin
+    delete from public.china_units where id = v_u1;
+    get diagnostics v_n = row_count;
+    if v_n <> 0 then v_state := 'delete unidad: ' || v_n; end if;
+  exception when others then null;
+  end;
+  reset role;
+  if v_state = 'ok' then
+    raise notice 'LEAK|PASS|F32|las tres políticas aditivas son de sólo lectura: ni update, ni insert, ni delete';
+  else
+    raise notice 'LEAK|FAIL|F32|una política aditiva escribe: %', v_state;
+  end if;
+
+  -- 3. Vincular a ciegas. Quien escribe proyectos y NO ve China no vincula u3 (ni un uuid cualquiera), con el MISMO
+  --    SQLSTATE y mensaje para «no existe» y «no la ves»; con china.unit.read sí.
+  delete from public.user_roles where user_id = v_diego and role_id = v_r_read;
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_r_wr, false);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  v_state := 'ok';
+  begin
+    insert into public.part_projects (vehicle_label, client_name, china_unit_id) values ('LEAK-PROBE F32 a ciegas', 'x', v_u3);
+    v_state := 'vinculó una unidad que no ve';
+  exception when others then v_state := sqlstate || ' ' || sqlerrm;
+  end;
+  v_seen := v_state;
+  v_state := 'ok';
+  begin
+    insert into public.part_projects (vehicle_label, client_name, china_unit_id)
+    values ('LEAK-PROBE F32 inexistente', 'x', '00000000-0000-0000-0000-00000000f32f');
+    v_state := 'vinculó una unidad inexistente';
+  exception when others then v_state := sqlstate || ' ' || sqlerrm;
+  end;
+  reset role;
+  if v_seen = v_state and v_seen like '42501%' then
+    raise notice 'LEAK|PASS|F32|quien escribe proyectos y no ve China no vincula una unidad: «no existe» y «no la ves» dan lo mismo (42501)';
+  else
+    raise notice 'LEAK|FAIL|F32|vincular a ciegas: no-la-ve=[%] inexistente=[%]', v_seen, v_state;
+  end if;
+
+  delete from public.user_roles where user_id = v_diego and role_id = v_r_wr;
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_r_both, false);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  v_state := 'ok';
+  begin
+    insert into public.part_projects (vehicle_label, client_name, china_unit_id) values ('LEAK-PROBE F32 vinculado', 'x', v_u3);
+  exception when others then v_state := sqlstate || ' ' || sqlerrm;
+  end;
+  reset role;
+  if v_state = 'ok' then
+    raise notice 'LEAK|PASS|F32|control positivo: con parts.project.write y china.unit.read sí se vincula una unidad';
+  else
+    raise notice 'LEAK|FAIL|F32|control positivo roto: %', v_state;
+  end if;
+
+  -- 4a. La hoja de contenedores de China: part_count es NULL —no 0— para quien tiene china.unit.read y no lee
+  --     repuestos; con parts.project.read cuenta. (u1 tiene un repuesto que viaja con ella.)
+  insert into public.part_items (project_id, description, current_state_id, transport_follows)
+  values (v_p1, 'LEAK-PROBE F32 viaja', v_ps, 'vehicle');
+  delete from public.user_roles where user_id = v_diego and role_id = v_r_both;
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_r_china, false);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select g.part_count into v_pc from public.china_container_groups(array[v_s], '%LEAKF32-1%', 25, 0) g limit 1;
+  reset role;
+  if v_pc is null then
+    raise notice 'LEAK|PASS|F32|china.unit.read sin parts.project.read ve part_count NULL en la hoja de contenedores, no un 0 falso';
+  else
+    raise notice 'LEAK|FAIL|F32|part_count para quien no lee repuestos: %', v_pc;
+  end if;
+
+  -- 4b. china_unit_waits devuelve números sólo con china.unit.read (aunque haya proyecto y repuestos que cuenten).
+  insert into public.china_unit_state_requirements (state_id, kind, wait_part_state_id, is_blocking)
+  values (v_s, 'wait', v_ps, true);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select count(*) into v_cnt from public.china_unit_waits(array[v_u1]);
+  reset role;
+  delete from public.user_roles where user_id = v_diego and role_id = v_r_china;
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_r_read, false);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select count(*) into v_part from public.china_unit_waits(array[v_u1]);
+  begin
+    select g.part_count into v_pc from public.china_container_groups(array[v_s], '%LEAKF32-1%', 25, 0) g limit 1;
+    v_state := 'ok ' || coalesce(v_pc::text, 'NULL');
+  exception when others then v_state := sqlstate;
+  end;
+  reset role;
+  if v_cnt = 1 and v_part = 0 then
+    raise notice 'LEAK|PASS|F32|china_unit_waits da su fila sólo con china.unit.read: con parts.project.read solo, 0 filas';
+  else
+    raise notice 'LEAK|FAIL|F32|china_unit_waits: con china.unit.read=% filas, con parts.project.read solo=%', v_cnt, v_part;
+  end if;
+  if v_state = '42501' then
+    raise notice 'LEAK|PASS|F32|quien sólo lee repuestos no entra a la hoja de contenedores de China (42501)';
+  else
+    raise notice 'LEAK|FAIL|F32|la hoja de China para parts.project.read solo: %', v_state;
+  end if;
+
+  -- 4c. Con las dos claves la hoja cuenta (control positivo de part_count).
+  delete from public.user_roles where user_id = v_diego and role_id = v_r_read;
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_r_both, false);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select g.part_count into v_pc from public.china_container_groups(array[v_s], '%LEAKF32-1%', 25, 0) g limit 1;
+  reset role;
+  if v_pc = 1 then
+    raise notice 'LEAK|PASS|F32|control positivo: con parts.project.read y china.unit.read la hoja cuenta el repuesto que viaja (1)';
+  else
+    raise notice 'LEAK|FAIL|F32|part_count con las dos claves: %', v_pc;
+  end if;
+
+  -- 5. Una unidad con proyecto no se borra: ni por la RPC (mensaje legible) ni por SQL directo (FK RESTRICT).
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  v_state := 'ok';
+  begin
+    perform public.delete_china_unit(v_u1);
+  exception when others then v_state := sqlstate;
+  end;
+  reset role;
+  v_seen := 'ok';
+  begin
+    delete from public.china_units where id = v_u1;
+  exception when others then v_seen := sqlstate;
+  end;
+  if v_state = '23514' and v_seen = '23503' then
+    raise notice 'LEAK|PASS|F32|una unidad con proyecto no se borra: delete_china_unit da 23514 y el DELETE directo, 23503';
+  else
+    raise notice 'LEAK|FAIL|F32|borrar una unidad con proyecto: rpc=% directo=%', v_state, v_seen;
+  end if;
+end;
+$$;
+
 reset role;

@@ -78,6 +78,7 @@ describe('adaptadores del flujo de repuestos', () => {
       created_by: null,
       created_at: '2026-10-02T00:00:00Z',
       wait_vehicle_state_id: null,
+      wait_china_state_id: null,
     }
     expect(partRequirementAsFlowRequirement(r)).toEqual({
       ...r,

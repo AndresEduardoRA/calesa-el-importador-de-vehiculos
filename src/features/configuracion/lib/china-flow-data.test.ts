@@ -42,6 +42,7 @@ function state(over: Partial<ChinaUnitState> & { id: string }): ChinaUnitState {
     is_final: false,
     sort_order: 0,
     is_active: true,
+    counts_as_parts_arrival: false,
     created_by: null,
     updated_by: null,
     created_at: NOW,
@@ -250,10 +251,10 @@ describe('el modelo de la pantalla con fases de China', () => {
 })
 
 describe('lo que el código sabe hacer en China (FLOW_STRUCTURE, FLOW_SUPPORT, pestañas y auditoría)', () => {
-  it('se arma como Repuestos —regla de roles por fase, sin enum—, con sus datos unit.* (C2), su catálogo de documentos en una página aparte (C5) y sin fase de llegada (C6)', () => {
+  it('se arma como Repuestos —regla de roles por fase, sin enum—, con sus datos unit.* (C2), su catálogo de documentos en una página aparte (C5) y su fase de llegada (C6)', () => {
     expect(FLOW_STRUCTURE.china).toMatchObject({
       roleRule: 'phase',
-      arrivalMarker: false,
+      arrivalMarker: true,
       documentCatalog: 'page',
       documentCatalogLabel: 'Tipos de documento de China',
       noun: { one: 'unidad', many: 'unidades' },

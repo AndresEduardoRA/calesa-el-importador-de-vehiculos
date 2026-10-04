@@ -211,6 +211,10 @@ export interface ProjectDetail {
   vehicle: VehicleDisplay
   /** El vehículo vinculado, esté o no legible (para «Actualizar datos»). */
   vehicleId: string | null
+  /** La unidad China vinculada (C6): excluyente con `vehicleId`. Siempre legible para quien lee el proyecto. */
+  chinaUnitId: string | null
+  /** Quien mira puede abrir la ficha de esa unidad (`china.unit.read`): sin la clave la cabecera no enlaza. */
+  canOpenChinaUnit: boolean
   /** La foto copiada al proyecto (puede estar vieja), para avisar cuando difiere del vehículo vivo. */
   snapshot: { label: string; vin: string | null }
   clientName: string

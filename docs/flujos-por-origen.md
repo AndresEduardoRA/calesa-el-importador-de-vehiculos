@@ -1290,24 +1290,24 @@ existe en la base desplegada, y entonces se toca sólo agregando (§10.3).
 
 **SQL**
 
-| Objeto                                                                      | Cambio                                                                                         | Paso   | Cuerpo vigente        | En producción |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------ | --------------------- | ------------- |
-| `change_vehicle_state`                                                      | rama de espera; exención por `logistics.state.transition.any`                                  | E2, R2 | R2 (`20261003180000`) | sí            |
-| `delete_vehicle_state`                                                      | cuenta las esperas que nombran la fase                                                         | E1     | `20260917100000`      | sí            |
-| `notify_stalled_logistics_vehicles`                                         | toma el umbral de `flow_stale_threshold` (0 = demora apagada)                                  | F1     | `remote_schema`       | sí            |
-| trigger nuevo en `vehicle_states`                                           | rechaza marcar una regla apagada                                                               | F1     | —                     | la tabla, sí  |
-| `logistics_chain_summary`, `logistics_inbox_facts`                          | la espera cuenta como bloqueo                                                                  | E2     | A5b                   | sí            |
-| `set_state_requirement_blocking`, `remove_state_requirement`                | nombran una espera en la auditoría                                                             | E1     | A5a                   | sí            |
-| sus gemelas de Repuestos, y `enforce_*_requirement_shape` de los dos flujos | validan y nombran una espera                                                                   | E1     | A5a, B2a              | no            |
-| `change_part_item_state`, `change_part_items_state`                         | rama de espera                                                                                 | E2     | B6                    | no            |
-| `delete_part_state`                                                         | cuenta las esperas que la nombran                                                              | E1     | `20261002190000`      | no            |
-| `part_projects_vehicle_status`                                              | sobre la regla común; USA o China (E2: `CREATE OR REPLACE`, sin `flow`; C6: `DROP` + `CREATE`) | E2, C6 | B5 (corrección)       | no            |
-| `_part_item_field_is_set`                                                   | transporte efectivo; `project.vehicle_arrived` también para China                              | T2, C6 | B8                    | no            |
-| `part_container_groups`                                                     | contenedor efectivo                                                                            | T2     | B8                    | no            |
-| `parts_contact_names`                                                       | navieras heredadas                                                                             | T2     | `20261003100000`      | no            |
-| `rbac_delete_role`                                                          | cuenta las concesiones de China                                                                | C1     | B2a                   | sí            |
-| `rbac_guard_permission_admin_exists`, `rbac_set_role_permissions`           | `flows.china.write` en el arreglo                                                              | C1     | B2a                   | sí            |
-| `storage_object_refcount` y las políticas de logística en `storage.objects` | rama `china/`; «ni `parts/` ni `china/`»                                                       | C5     | B6                    | sí            |
+| Objeto                                                                      | Cambio                                                                                                                            | Paso   | Cuerpo vigente        | En producción |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------- | ------------- |
+| `change_vehicle_state`                                                      | rama de espera; exención por `logistics.state.transition.any`                                                                     | E2, R2 | R2 (`20261003180000`) | sí            |
+| `delete_vehicle_state`                                                      | cuenta las esperas que nombran la fase                                                                                            | E1     | `20260917100000`      | sí            |
+| `notify_stalled_logistics_vehicles`                                         | toma el umbral de `flow_stale_threshold` (0 = demora apagada)                                                                     | F1     | `remote_schema`       | sí            |
+| trigger nuevo en `vehicle_states`                                           | rechaza marcar una regla apagada                                                                                                  | F1     | —                     | la tabla, sí  |
+| `logistics_chain_summary`, `logistics_inbox_facts`                          | la espera cuenta como bloqueo                                                                                                     | E2     | A5b                   | sí            |
+| `set_state_requirement_blocking`, `remove_state_requirement`                | nombran una espera en la auditoría                                                                                                | E1     | A5a                   | sí            |
+| sus gemelas de Repuestos, y `enforce_*_requirement_shape` de los dos flujos | validan y nombran una espera                                                                                                      | E1     | A5a, B2a              | no            |
+| `change_part_item_state`, `change_part_items_state`                         | rama de espera                                                                                                                    | E2     | B6                    | no            |
+| `delete_part_state`                                                         | cuenta las esperas que la nombran                                                                                                 | E1     | `20261002190000`      | no            |
+| `part_projects_vehicle_status`                                              | sobre la regla común; USA o China (E2: `CREATE OR REPLACE`, sin `flow`; C6: `DROP` + `CREATE`)                                    | E2, C6 | B5 (corrección)       | no            |
+| `_part_item_field_is_set`                                                   | transporte efectivo (T2). **C6 no la toca**: `project.vehicle_arrived` ya llama a `part_projects_vehicle_status`, que cubre China | T2     | B8                    | no            |
+| `part_container_groups`                                                     | contenedor efectivo                                                                                                               | T2     | B8                    | no            |
+| `parts_contact_names`                                                       | navieras heredadas                                                                                                                | T2     | `20261003100000`      | no            |
+| `rbac_delete_role`                                                          | cuenta las concesiones de China                                                                                                   | C1     | B2a                   | sí            |
+| `rbac_guard_permission_admin_exists`, `rbac_set_role_permissions`           | `flows.china.write` en el arreglo                                                                                                 | C1     | B2a                   | sí            |
+| `storage_object_refcount` y las políticas de logística en `storage.objects` | rama `china/`; «ni `parts/` ni `china/`»                                                                                          | C5     | B6                    | sí            |
 
 **TypeScript**
 
@@ -1913,6 +1913,51 @@ China, y `project.vehicle_arrived` se cumple con ella; un repuesto que viaja con
 unidad aparece en su contenedor, en `/china/contenedores` y en
 `/repuestos/contenedores`; quien sólo tiene `parts.project.read` lee la unidad
 vinculada y ninguna otra (`verify:leaks`); una unidad con proyecto no se borra.
+
+**Precisiones que C6 cerró (2026-10-04, `docs/DECISIONES.md`):**
+
+- **Una discrepancia entre el documento y el código, resuelta hacia el lado conservador: `_part_item_field_is_set` NO cambia.** §9 la lista como «`project.vehicle_arrived` también para China»,
+  pero su rama ya llama a `part_projects_vehicle_status()` y se cumple con `arrived` o `passed`: al cubrir China esa función, el requisito se cumple con la fase de llegada de China sin tocar el evaluador;
+  el transporte lo lee de la vista `part_item_transport` (T2), que ahora suma la unidad. Un objeto de producción de menos que redefinir; la sonda mide el requisito con una unidad que llegó y con una que no.
+- **Lo que no cambia, medido y no leído.** Los proyectos de un vehículo USA dan las mismas fechas: el **golden de B5 (`part-vehicle-arrival`) es idéntico byte a byte**, también las sondas de esperas, de transporte
+  efectivo y de contenedores de Repuestos, y la sección `state_transition` de `rbac-smoke`. Para un proyecto con vehículo, la unidad es `NULL` y toda rama nueva da «no aplica». **Ningún test de Repuestos ni de USA
+  se tocó salvo cuatro que fijaban a propósito el estado anterior a C6 y dos fixtures**, con el visto bueno del dueño (ver DECISIONES): el texto del `CHECK` de las esperas (`flow-waits.sql-parity`), «la última
+  definición de» tres funciones que C6 vuelve a redefinir (`flow-waits-bodies` ×2 y `part-item-documents.sql-parity`), y el campo nuevo `wait_china_state_id: null` en dos fixtures.
+- **Para vincular una unidad hay que poder verla** (§3.6 no lo dice y es el borde delicado del paso). La política aditiva le da a quien tiene `parts.project.read` la unidad que un proyecto vincula; si
+  cualquiera con `parts.project.write` pudiera vincular un uuid cualquiera, la política le abriría esa unidad —cliente y teléfono— a quien nunca tuvo `china.unit.read`. Como con el lead (B4a), un trigger
+  `SECURITY INVOKER` consulta la unidad con la RLS de quien escribe y «no existe» y «existe pero no la ves» dan el **mismo** mensaje y el mismo SQLSTATE (`42501`). **Consecuencia dicha:** crear el proyecto de
+  una unidad pide `parts.project.write` **y** `china.unit.read` (dueño y admin tienen las dos; un rol de repuestos sin la de China no ve la opción «Unidad China»). El trigger después exige que la unidad no
+  tenga ya otro proyecto (`23505` en castellano: «abrí el que existe en vez de crear otro»).
+- **Una unidad, un proyecto; y la unidad no va a la papelera.** `part_projects.china_unit_id` es `UNIQUE` si no es nulo, `RESTRICT` y excluyente con `vehicle_id` (`CHECK`); una venta suelta no lleva unidad (`CHECK`). Como una
+  unidad no se purga, no existe el «no disponible» del vehículo: el proyecto muestra la **foto** copiada al vincular (el rótulo con su lugar en la venta, «Unidad k de n», que un lector de sólo repuestos no
+  podría recalcular) y el VIN de hoy cuando la consulta lo trae.
+- **Tres políticas aditivas de lectura, nada más** (`china_units`, `china_unit_transport`, `china_unit_state_history`: «leer desde repuestos»), gemelas de la de `vehicle_transport` (B5): `parts.project.read`
+  **y** un proyecto que la vincula. Sin proyecto, sin la clave o sin ver el proyecto, cero filas; son de sólo lectura. `verify:leaks` F32 las mide con roles de una sola clave y **se probó rompiéndolas
+  a propósito** (seis mutaciones, las seis detectadas). El texto de `enforced_at` de `parts.project.read` lo dice.
+- **La fase de llegada de China es una sola** (`china_unit_states.counts_as_parts_arrival`, índice único parcial) y se marca desde «Conexiones» de la pestaña China con `update_china_unit_state`, que desmarca la
+  anterior en la misma transacción y audita las dos (igual que `update_vehicle_state`, B5). La **fecha** de llegada de un proyecto es la primera entrada del historial de la unidad a **esa fase exacta**, nunca
+  «ésa o una posterior»; la **estimada**, `china_unit_transport.eta`. Los cinco estados (`arrived`, `passed`, `ended`, `pending`, `unconfigured`) y la regla de «llegó» son los de USA: `_china_unit_reached_state()` es su
+  tercera gemela y `part_projects_vehicle_status` gana la columna **`flow`** (`DROP` + `CREATE`, §10.4; la sonda de costos que lista sus columnas ahora ve ocho, y las filas de USA son las mismas).
+- **`add_part_state_wait` conserva su firma** (§3.2: el trío `add_*_wait` tiene la misma): la RPC resuelve a qué flujo pertenece `p_wait_state_id` mirando `vehicle_states` y, si no está, `china_unit_states`.
+  El motivo de una espera hacia China reutiliza `_vehicle_wait_label()` («Vehículo en «X»»): un proyecto está vinculado a un vehículo **o** a una unidad, nunca a las dos, así que a un repuesto sólo le aplican las
+  esperas de **un** flujo y el texto no se confunde. El `CHECK` de las esperas pasa a «**exactamente una** columna `wait_*` no nula» (`num_nonnulls`), con su índice único parcial.
+- **Las esperas en los dos sentidos ya funcionan**: una fase de Repuestos espera a una de China (`change_part_item_state`, la bitácora «Espera a «X» de China») y una de China espera a una de Repuestos
+  (`_china_unit_parts_wait_facts` pasa de «no aplica» a la cuenta real: los repuestos en curso del proyecto de la unidad). Borrar una fase de China que una de Repuestos espera no se puede, y la base dice cuáles
+  (`delete_china_unit_state`).
+- **Viajar juntos con una unidad (§5.4)**: `transport_follows = 'vehicle'` significa ahora «el vehículo **o la unidad** del proyecto». La vista `part_item_transport` suma `china_unit_transport` (`source = 'china'`),
+  el trigger exige un proyecto con vehículo **o** unidad (`coalesce(vehicle_id, china_unit_id)`; como en USA, no pide que el transporte ya esté cargado: la pantalla dice «todavía no se cargó» con `source = 'missing'`) y `parts_contact_names()` ve la naviera heredada. Un repuesto que viaja con la unidad **aparece en su contenedor** en
+  `/repuestos/contenedores` sin tocar esa pantalla (lee la vista) y se cuenta en la de China.
+- **La cuenta de repuestos por contenedor (§2.3, lo que C4 dejó pendiente)** es `china_container_groups().part_count`, **`NULL` para quien no lee repuestos** (la función sigue siendo `INVOKER` con la RLS de
+  `part_items`: un `0` para quien no ve nada sería una verdad falsa que la tarjeta ocultaría como «sin repuestos»). Con `parts.project.read` cuenta los repuestos **en curso** (no los pasados a stock) que viajan con
+  las unidades que la fila muestra; la tarjeta dice «N repuestos viajan» y no muestra nada si es 0 o `NULL`.
+- **Una unidad con proyecto no se borra** (§2.5, ahora con la rama que C5 anunció): `delete_china_unit` cuenta los proyectos —todos, vean o no— y dice el motivo (`23514`); la ficha no ofrece «Borrar» y la FK
+  `RESTRICT` (`23503`) queda como segunda red.
+- **UI.** El alta de proyecto (`/repuestos` y la tarjeta de la ficha) ofrece «Unidad China» como tercera forma de vincular, con el cliente rellenado desde la unidad si todavía está vacío; la ficha de la unidad
+  tiene la tarjeta «Repuestos» (gemela de la del vehículo, con el estado **derivado** del proyecto y sin costos); el proyecto muestra «Llegada de la unidad» y «Ver la unidad» (sólo con `china.unit.read`); y
+  la pestaña China de `/configuracion/flujos` marca la fase de llegada y arma las esperas con Repuestos. Cuando China tiene fases, el selector de espera de Repuestos pasa de «Fase de USA…» a «Fase de otro flujo…»,
+  con las opciones rotuladas por flujo.
+- **Dirección de dependencia.** Repuestos importa de China sólo submódulos (`queries/unit-for-project`, `actions/unit-search`, `components/pick`); la ficha de China compone la tarjeta «Repuestos» (como la del
+  vehículo): composición de UI, sin barrels.
 
 ### D — La demora en China
 
