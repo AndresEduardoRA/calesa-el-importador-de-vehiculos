@@ -6,7 +6,7 @@ import { Modal } from '@/components/ui/modal'
 import { Field } from '@/components/ui/ui'
 import { ColorPicker, TAG_PRESET_COLORS } from '@/components/ui/color-picker'
 import { Switch } from '@/components/ui/switch'
-import { PermissionMatrix } from './permission-matrix'
+import { PermissionMatrix, type PermissionFilter } from './permission-matrix'
 import {
   permissionDisabledReason,
   ROLE_KEY_IMMUTABLE_REASON,
@@ -63,6 +63,7 @@ export function RoleFormModal({
 }) {
   const editing = role != null
 
+  const [filter, setFilter] = useState<PermissionFilter>('all')
   const [name, setName] = useState(role?.name ?? '')
   const [key, setKey] = useState(role?.key ?? '')
   const [keyTouched, setKeyTouched] = useState(editing)
@@ -246,6 +247,8 @@ export function RoleFormModal({
             <div>
               <p className="kicker mb-2">Permisos del rol nuevo</p>
               <PermissionMatrix
+                filter={filter}
+                onFilterChange={setFilter}
                 permissions={permissions}
                 checked={checked}
                 changed={new Set()}

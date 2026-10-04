@@ -1,8 +1,11 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { readWithRetry } from '@/lib/supabase/read-retry'
 import { getRoleContext } from '@/features/auth/lib/roles'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
+import type { RoleFlowsData } from '@/features/configuracion/lib/role-flows'
 import type { RbacPermission, RbacRole } from '@/types/database'
+import { getRoleFlowsData } from './role-flows'
 
 /** Un rol del catálogo con todo lo que la pantalla necesita para dibujarlo. */
 export interface RoleAdminRow {
@@ -66,6 +69,11 @@ export interface RolesAdminData {
    * de §9.3.
    */
   permissionAdminCount: number
+  /**
+   * Las fases y concesiones de USA y Repuestos, para el bloque «Flujos»
+   * (`describeRoleInFlows`, docs/flujos-por-origen.md §6.4).
+   */
+  flows: RoleFlowsData
 }
 
 /**
@@ -79,36 +87,51 @@ export interface RolesAdminData {
 export async function getRolesAdminData(): Promise<RolesAdminData> {
   const supabase = await createClient()
 
+  // Cada lectura va por `readWithRetry`: un 502 no se pinta como «sin roles»,
+  // «sin permisos» ni «nadie puede administrar permisos» (deuda 3b/3c de
+  // `docs/PLAN.md`); se reintenta una vez y, si sigue, lanza.
   const [
-    { data: roles },
-    { data: rolePermissions },
-    { data: userRoles },
-    { data: permissions },
-    { data: adminCount },
+    roles,
+    rolePermissions,
+    userRoles,
+    permissions,
+    adminCount,
+    flows,
     context,
     mine,
   ] = await Promise.all([
-    supabase
-      .from('roles')
-      .select('*')
-      .order('sort_order', { ascending: false })
-      .order('key')
-      .returns<RbacRole[]>(),
-    supabase
-      .from('role_permissions')
-      .select('role_id, permission_key')
-      .returns<{ role_id: string; permission_key: string }[]>(),
-    supabase
-      .from('user_roles')
-      .select('role_id')
-      .returns<{ role_id: string }[]>(),
-    supabase
-      .from('permissions')
-      .select('*')
-      .order('module')
-      .order('sort_order')
-      .returns<RbacPermission[]>(),
-    supabase.rpc('rbac_permission_admin_count'),
+    readWithRetry('roles', () =>
+      supabase
+        .from('roles')
+        .select('*')
+        .order('sort_order', { ascending: false })
+        .order('key')
+        .returns<RbacRole[]>(),
+    ),
+    readWithRetry('role_permissions', () =>
+      supabase
+        .from('role_permissions')
+        .select('role_id, permission_key')
+        .returns<{ role_id: string; permission_key: string }[]>(),
+    ),
+    readWithRetry('user_roles', () =>
+      supabase
+        .from('user_roles')
+        .select('role_id')
+        .returns<{ role_id: string }[]>(),
+    ),
+    readWithRetry('permissions', () =>
+      supabase
+        .from('permissions')
+        .select('*')
+        .order('module')
+        .order('sort_order')
+        .returns<RbacPermission[]>(),
+    ),
+    readWithRetry('rbac_permission_admin_count', () =>
+      supabase.rpc('rbac_permission_admin_count'),
+    ),
+    getRoleFlowsData(),
     getRoleContext(),
     getEffectivePermissions(),
   ])
@@ -156,5 +179,6 @@ export async function getRolesAdminData(): Promise<RolesAdminData> {
     })),
     myPermissionKeys: [...mine],
     permissionAdminCount: adminCount ?? 0,
+    flows,
   }
 }

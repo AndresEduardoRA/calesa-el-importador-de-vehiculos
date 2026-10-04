@@ -38,6 +38,45 @@ export const OWNER_LOCKED_KEYS: readonly string[] = [
   'rbac.user_role.write',
 ]
 
+/**
+ * Las claves que ningún rol puede dejar de tener: si el último rol que las
+ * otorga las pierde, nadie podría volver a darlas, porque la dominancia de §4.5
+ * exige tener una clave para otorgarla. Es el arreglo `v_protected_keys` del
+ * guardián (`rbac_guard_permission_admin_exists` y `rbac_set_role_permissions`);
+ * `role-guards.sql-parity.test.ts` lo fija contra el catálogo. Una clave nueva
+ * entra en los dos lugares de la base y acá (docs/flujos-por-origen.md §6.6).
+ */
+export const PROTECTED_PERMISSION_KEYS: readonly string[] = [
+  'logistics.state_config.write',
+  'flows.parts.write',
+]
+
+/**
+ * Las claves protegidas de las que `role` es el único portador: el guardián
+ * rechazaría quitárselas (`23514`). `name` es el del catálogo de permisos.
+ */
+export function lastHolderKeys({
+  role,
+  roles,
+  permissionNames,
+}: {
+  role: { id: string; permissionKeys: readonly string[] }
+  roles: readonly { id: string; permissionKeys: readonly string[] }[]
+  permissionNames: Readonly<Record<string, string>>
+}): ReadonlyMap<string, string> {
+  const out = new Map<string, string>()
+  for (const key of PROTECTED_PERMISSION_KEYS) {
+    const holds = role.permissionKeys.includes(key)
+    const otherHolder = roles.some(
+      (r) => r.id !== role.id && r.permissionKeys.includes(key),
+    )
+    if (holds && !otherHolder) {
+      out.set(key, permissionNames[key] ?? key)
+    }
+  }
+  return out
+}
+
 /** El permiso que gobierna toda la escritura de roles y de la matriz. */
 export const ROLE_WRITE_KEY = 'rbac.role.write'
 
@@ -53,6 +92,7 @@ export function permissionDisabledReason({
   role,
   canWrite,
   myPermissionKeys,
+  lastHolderOf,
 }: {
   permissionKey: string
   /** El rol que se está editando, o `null` si es uno que todavía no existe. */
@@ -60,6 +100,11 @@ export function permissionDisabledReason({
   canWrite: boolean
   /** Las claves que el usuario posee (`getEffectivePermissions()`). */
   myPermissionKeys: ReadonlySet<string>
+  /**
+   * Las claves protegidas de las que `role` es el último portador, con su
+   * nombre (`lastHolderKeys`). Ausente = no se anticipa el guardián.
+   */
+  lastHolderOf?: ReadonlyMap<string, string>
 }): string | null {
   if (!canWrite) {
     return NO_WRITE
@@ -83,6 +128,14 @@ export function permissionDisabledReason({
     OWNER_LOCKED_KEYS.includes(permissionKey)
   ) {
     return 'El rol Dueño no puede quedarse sin esta clave: es lo que garantiza que siempre exista alguien capaz de reparar el sistema de permisos.'
+  }
+
+  // El guardián de claves protegidas: anticipado, en vez del `23514` después de
+  // guardar. Va antes de la dominancia «después» porque es la razón que
+  // realmente frena al toggle.
+  const lastHolderName = lastHolderOf?.get(permissionKey)
+  if (lastHolderName != null) {
+    return `Es el último rol con «${lastHolderName}»: nadie podría volver a otorgarla. Dásela primero a otro rol y después quitásela a este.`
   }
 
   // Dominancia "después" (§4.5): no se otorga lo que no se tiene.

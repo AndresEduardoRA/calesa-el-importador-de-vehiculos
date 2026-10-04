@@ -7,8 +7,11 @@ import { Card, EmptyState, RoleBadge } from '@/components/ui/ui'
 import { useConfirm } from '@/components/ui/use-confirm'
 import { RoleList } from './role-list'
 import { RoleFormModal, type RoleFormSubmit } from './role-form-modal'
-import { PermissionMatrix } from './permission-matrix'
+import { PermissionMatrix, type PermissionFilter } from './permission-matrix'
+import { RoleFlowsBlock } from './role-flows-block'
+import { describeRoleInFlows } from '@/features/configuracion/lib/role-flows'
 import {
+  lastHolderKeys,
   lockoutWarning,
   permissionDisabledReason,
   ROLE_WRITE_KEY,
@@ -58,8 +61,13 @@ export function RolesAdmin({
   const router = useRouter()
   const { confirm, dialog: confirmDialog } = useConfirm()
 
-  const { roles, permissions, myPermissionKeys, permissionAdminCount } = data
+  const { roles, permissions, myPermissionKeys, permissionAdminCount, flows } =
+    data
   const mine = new Set(myPermissionKeys)
+  const permissionNames = Object.fromEntries(
+    permissions.map((p) => [p.key, p.name]),
+  )
+  const roleNames = Object.fromEntries(roles.map((r) => [r.id, r.name]))
 
   const [selectedId, setSelectedId] = useState<string | null>(
     roles[0]?.id ?? null,
@@ -69,6 +77,7 @@ export function RolesAdmin({
   >(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [filter, setFilter] = useState<PermissionFilter>('all')
 
   const selected = roles.find((r) => r.id === selectedId) ?? null
 
@@ -89,10 +98,32 @@ export function RolesAdmin({
   const added = [...checked].filter((k) => !saved.has(k)).sort()
   const removed = [...saved].filter((k) => !checked.has(k)).sort()
   const changed = new Set([...added, ...removed])
+  // El guardián, espejado: la clave protegida que sólo tiene este rol no se puede apagar.
+  const lastHolderOf = selected
+    ? lastHolderKeys({ role: selected, roles, permissionNames })
+    : new Map<string, string>()
   const warning = lockoutWarning({
     removedKeys: removed,
     permissionAdminCount,
   })
+
+  // Saltar desde una celda del bloque «Flujos» a la fila de la clave: se vuelve
+  // a «Todas» (la fila podría estar filtrada), se abre su módulo y se la resalta.
+  function jumpToPermission(permissionKey: string) {
+    setFilter('all')
+    setTimeout(() => {
+      const row = document.getElementById(`perm-${permissionKey}`)
+      row?.closest('details')?.setAttribute('open', '')
+      row?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      row?.animate(
+        [
+          { outline: '2px solid var(--color-copper)' },
+          { outline: '2px solid transparent' },
+        ],
+        { duration: 1600 },
+      )
+    }, 0)
+  }
 
   function toggle(permissionKey: string, next: boolean) {
     setChecked((prev) => {
@@ -250,7 +281,27 @@ export function RolesAdmin({
                 </span>
               </div>
 
+              <RoleFlowsBlock
+                description={describeRoleInFlows({
+                  role: {
+                    id: selected.id,
+                    key: selected.key,
+                    name: selected.name,
+                    isSystem: selected.isSystem,
+                    permissionKeys: selected.permissionKeys,
+                  },
+                  data: flows,
+                  roleNames,
+                  permissionNames,
+                })}
+                roleName={selected.name}
+                hasUnsavedChanges={changed.size > 0}
+                onJumpToPermission={jumpToPermission}
+              />
+
               <PermissionMatrix
+                filter={filter}
+                onFilterChange={setFilter}
                 permissions={permissions}
                 checked={checked}
                 changed={changed}
@@ -261,6 +312,7 @@ export function RolesAdmin({
                     role: selected,
                     canWrite,
                     myPermissionKeys: mine,
+                    lastHolderOf,
                   })
                 }
               />

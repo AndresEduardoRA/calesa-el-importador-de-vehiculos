@@ -42,7 +42,7 @@ export const NO_STATE_ROLE_GRANTS: StateRoleGrants = {
  */
 export function passesRoleGate(
   subject: RoleSubject,
-  dest: VehicleState,
+  dest: Pick<VehicleState, 'id' | 'allowed_roles'>,
   transition: StateTargetTransition | null,
   grants: StateRoleGrants,
 ): boolean {

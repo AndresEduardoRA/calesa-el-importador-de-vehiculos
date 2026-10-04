@@ -1,10 +1,20 @@
 'use client'
 
 import { Info, Lock } from 'lucide-react'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { moduleLabel } from '@/features/configuracion/lib/roles-ui'
 import type { PermissionCatalogEntry } from '@/features/configuracion/queries/roles'
+
+/** Qué claves se listan: todas, las que el rol tiene o las que no tiene. */
+export type PermissionFilter = 'all' | 'on' | 'off'
+
+const FILTER_OPTIONS = [
+  { value: 'all', label: 'Todas' },
+  { value: 'on', label: 'Las que tiene' },
+  { value: 'off', label: 'Las que no tiene' },
+] as const satisfies readonly { value: PermissionFilter; label: string }[]
 
 /**
  * El catálogo de permisos agrupado por módulo, con un interruptor por clave.
@@ -34,6 +44,8 @@ export function PermissionMatrix({
   changed,
   disabledReasonFor,
   onToggle,
+  filter,
+  onFilterChange,
 }: {
   permissions: PermissionCatalogEntry[]
   /** Claves marcadas ahora mismo (incluye los cambios sin guardar). */
@@ -43,8 +55,13 @@ export function PermissionMatrix({
   /** `null` ⇒ se puede tocar. Texto ⇒ el motivo por el que no. */
   disabledReasonFor: (permissionKey: string) => string | null
   onToggle: (permissionKey: string, next: boolean) => void
+  filter: PermissionFilter
+  onFilterChange: (filter: PermissionFilter) => void
 }) {
   const modules = [...new Set(permissions.map((p) => p.module))]
+  const visible = (p: PermissionCatalogEntry) =>
+    filter === 'all' || checked.has(p.key) === (filter === 'on')
+  const shown = permissions.filter(visible).length
 
   return (
     <div className="space-y-3">
@@ -59,9 +76,35 @@ export function PermissionMatrix({
         </span>
       </p>
 
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* El conteo es sobre el catálogo que existe hoy, no sobre uno futuro. */}
+        <p className="text-sm font-medium">
+          {checked.size} de {permissions.length} permisos
+        </p>
+        <SegmentedControl
+          size="sm"
+          ariaLabel="Qué permisos listar"
+          options={FILTER_OPTIONS}
+          value={filter}
+          onChange={(value) => onFilterChange(value as PermissionFilter)}
+        />
+      </div>
+
+      {shown === 0 && (
+        <p className="rounded border border-(--color-line) px-3 py-4 text-center text-sm text-(--color-ink-soft)">
+          {filter === 'on'
+            ? 'Este rol no tiene ningún permiso.'
+            : 'Este rol ya tiene todos los permisos.'}
+        </p>
+      )}
+
       {modules.map((module) => {
-        const rows = permissions.filter((p) => p.module === module)
-        const on = rows.filter((p) => checked.has(p.key)).length
+        const all = permissions.filter((p) => p.module === module)
+        const rows = all.filter(visible)
+        if (rows.length === 0) {
+          return null
+        }
+        const on = all.filter((p) => checked.has(p.key)).length
 
         return (
           <details
@@ -72,7 +115,7 @@ export function PermissionMatrix({
             <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold select-none">
               {moduleLabel(module)}
               <span className="ml-auto text-xs font-normal text-(--color-ink-faint)">
-                {on} de {rows.length}
+                {on} de {all.length}
               </span>
             </summary>
 
@@ -84,6 +127,7 @@ export function PermissionMatrix({
                 return (
                   <li
                     key={p.key}
+                    id={`perm-${p.key}`}
                     className={cn(
                       'flex items-start gap-3 px-4 py-3',
                       changed.has(p.key) && 'bg-(--color-copper)/5',

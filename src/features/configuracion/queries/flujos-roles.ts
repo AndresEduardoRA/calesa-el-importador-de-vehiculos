@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { readWithRetry } from '@/lib/supabase/read-retry'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import { getRoleContext } from '@/features/auth/lib/roles'
 import type {
@@ -13,7 +14,9 @@ import type {
  * puede ofrecer, con su dominancia respecto de quien mira.
  *
  * Se leen enteros, como el resto de `getFlujosData`: son configuración (a lo
- * sumo fases × roles), no filas por vehículo. Las tablas puente, `roles`,
+ * sumo fases × roles), no filas por vehículo. Cada lectura va por
+ * `readWithRetry`: un error no se pinta como «sin roles» ni «sin concesiones»
+ * (deuda 3c de `docs/PLAN.md`). Las tablas puente, `roles`,
  * `role_permissions` y `permissions` las abre la RLS a cualquier autenticado.
  *
  * **Sólo los roles no-sistema**: los de sistema no se ofrecen como adicionales
@@ -34,26 +37,36 @@ export async function getFlowRoleGrants(): Promise<FlowRoleGrants> {
   const supabase = await createClient()
 
   const [
-    { data: roles },
-    { data: rolePermissions },
-    { data: permissions },
-    { data: stateRows },
-    { data: transitionRows },
+    roles,
+    rolePermissions,
+    permissions,
+    stateRows,
+    transitionRows,
     context,
     mine,
   ] = await Promise.all([
-    supabase
-      .from('roles')
-      .select('id, key, name, is_system, sort_order')
-      .eq('is_system', false)
-      .order('sort_order', { ascending: false })
-      .order('name'),
-    supabase.from('role_permissions').select('role_id, permission_key'),
-    supabase.from('permissions').select('key, name'),
-    supabase.from('vehicle_state_allowed_roles').select('state_id, role_id'),
-    supabase
-      .from('vehicle_state_transition_allowed_roles')
-      .select('transition_id, role_id'),
+    readWithRetry('roles', () =>
+      supabase
+        .from('roles')
+        .select('id, key, name, is_system, sort_order')
+        .eq('is_system', false)
+        .order('sort_order', { ascending: false })
+        .order('name'),
+    ),
+    readWithRetry('role_permissions', () =>
+      supabase.from('role_permissions').select('role_id, permission_key'),
+    ),
+    readWithRetry('permissions', () =>
+      supabase.from('permissions').select('key, name'),
+    ),
+    readWithRetry('vehicle_state_allowed_roles', () =>
+      supabase.from('vehicle_state_allowed_roles').select('state_id, role_id'),
+    ),
+    readWithRetry('vehicle_state_transition_allowed_roles', () =>
+      supabase
+        .from('vehicle_state_transition_allowed_roles')
+        .select('transition_id, role_id'),
+    ),
     getRoleContext(),
     getEffectivePermissions(),
   ])
@@ -96,7 +109,7 @@ export async function getFlowRoleGrants(): Promise<FlowRoleGrants> {
   }
 }
 
-function groupIds<K extends string>(
+export function groupIds<K extends string>(
   rows: ({ role_id: string } & Record<K, string>)[],
   by: K,
 ): Record<string, string[]> {

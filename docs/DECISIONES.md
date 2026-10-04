@@ -9314,3 +9314,33 @@ notificaciones»). Se pidió elegir antes de escribir; la decisión del dueño f
 
 La pestaña China, las claves por flujo (R), el transporte por flujo (T), las esperas (E) y el bloque «Conexiones» son de pasos posteriores. No se
 tocó ninguna de las 41 migraciones de la tanda de repuestos sin desplegar: todo va en migraciones nuevas.
+
+## 2026-10-03 — R1 de flujos-por-origen: el bloque «Flujos» en `/configuracion/roles` describe, no decide
+
+R1 de `docs/flujos-por-origen.md` §12 (diseño en §6.1, §6.4 y §6.6). Sin migración. El README de
+`configuracion` («El bloque «Flujos» (R1)») describe lo que existe.
+
+- **Sólo lo que existe.** No hay fila China (sus claves llegan con C1), «Siempre» de USA sale únicamente de
+  ser dueño o admin (la clave `logistics.state.transition.any` es R2) y el conteo de la matriz es sobre las
+  claves de hoy (`permissions.length`), no sobre las 30 del final. Ni se muestra ni se simula lo que todavía
+  no tiene punto de enforcement.
+- **Reúsa `passesRoleGate`, no lo copia.** El gate de rol de USA ya tiene un espejo probado contra la baseline;
+  el bloque lo llama entrada por entrada (con las concesiones indexadas por **id de rol**: la función sólo
+  compara cadenas) y sólo se le ensanchó el tipo de `dest` a `Pick<VehicleState, 'id' | 'allowed_roles'>`. Un
+  rol aditivo se evalúa **sin rol de sistema** (`baseRole = ''`): el bloque dice sólo lo que ese rol aporta.
+- **«Fase alcanzable» = alguna entrada que pasa el gate.** El denominador son las fases activas; una fase a la
+  que ninguna transición llega se dice («Ninguna transición llega a esta fase») también para el dueño:
+  «Siempre» es de la regla de rol, no del grafo. Repuestos mira sólo la regla de rol (clave + lista de la fase,
+  sin exención); su grafo no es de este bloque.
+- **El bloque refleja lo guardado**, no los interruptores sin guardar (lo avisa cuando hay cambios pendientes).
+- **El guardián, espejado con una constante fijada al catálogo.** `PROTECTED_PERMISSION_KEYS` repite el
+  arreglo `v_protected_keys`; `role-guards.sql-parity.test.ts` lo compara con el cuerpo de las dos funciones
+  del guardián en el snapshot. **Al sumar una clave protegida (C1: `flows.china.write`) se cambia en los dos
+  lugares de la base y en esa constante, o ese test falla.**
+- **Deuda 3c (y la parte de `roles.ts` de la 3b).** Roles, permisos, `role_permissions`, `user_roles`, las
+  tablas puente, las fases y `rbac_permission_admin_count` se leen con `readWithRetry` en `queries/roles.ts`,
+  `queries/flujos-roles.ts` y `queries/role-flows.ts`: un fallo lanza (error boundary) en vez de pintarse como
+  «sin roles» o «nadie puede administrar permisos». Quedan los `?? []` de `flujos-repuestos.ts`
+  (`getPartFlowRoleGrants`) y `equipo.ts`.
+- **El test del lector de la baseline se compartió** (`test/rbac-baseline.ts`), en vez de copiar el parser de
+  CSV a un segundo test.

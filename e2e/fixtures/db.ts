@@ -2982,3 +2982,34 @@ export function usaStaleAlertInDb(): boolean | null {
   const v = psql(`select stale_alert from flow_settings where flow_key = 'usa'`)
   return v === '' ? null : v === 't'
 }
+
+/**
+ * R1 de `docs/flujos-por-origen.md`: deja al rol `owner` como único portador de
+ * una clave protegida (se la quita a `admin`), para ver que la pantalla de roles
+ * deshabilita ese interruptor. Devuelve si `admin` la tenía, para restituirla
+ * exacta: `rbac-smoke` se mide sobre una base sin residuo.
+ */
+export function removeAdminKey(permissionKey: string): boolean {
+  const had =
+    psql(`
+      select count(*) from role_permissions rp join roles r on r.id = rp.role_id
+       where r.key = 'admin' and rp.permission_key = '${permissionKey}'
+    `) === '1'
+  psql(`
+    delete from role_permissions rp using roles r
+     where r.id = rp.role_id and r.key = 'admin'
+       and rp.permission_key = '${permissionKey}'
+  `)
+  return had
+}
+
+export function restoreAdminKey(permissionKey: string, had: boolean): void {
+  if (!had) {
+    return
+  }
+  psql(`
+    insert into role_permissions (role_id, permission_key)
+    select id, '${permissionKey}' from roles where key = 'admin'
+    on conflict do nothing
+  `)
+}

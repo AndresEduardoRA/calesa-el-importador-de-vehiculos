@@ -79,6 +79,7 @@ configuracion/
 │   ├── document-mime-groups.ts     # MIME_GROUPS («PDF»/«Imágenes», A6) que ofrece el requisito documental, fijado por sql-parity contra storage.buckets('vehicle-files')
 │   ├── state-reorder.ts            # el arrastre de fases en puro: permuta los sort_order ya ocupados + el «esperado» de la lista — con tests y sql-parity contra la RPC
 │   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
+│   ├── role-flows.ts               # R1: describeRoleInFlows — qué puede un rol en USA y Repuestos (ver, configurar, mover fase por fase y por qué) — puro; test contra la baseline de state_transition
 │   ├── roles-ui.ts                 # moduleLabel + roleKeyFromName
 │   ├── equipo-can-copy.ts          # ROLE_CAN_COPY: resumen fijo de "Puede" por rol de sistema, para la columna homónima
 │   ├── equipo-filters.ts           # búsqueda/filtro/conteo de /configuracion/equipo — puro, con tests
@@ -114,7 +115,8 @@ configuracion/
 │   ├── state-config-permissions.ts # canConfigStates + el gate de las server actions (vehículos: logistics.state_config.write; repuestos: flows.parts.write)
 │   ├── exchange-rates.ts           # getExchangeRates (cache): el tipo de cambio para el topbar
 │   ├── web-showcase.ts             # getWebShowcaseSwitches: show_usa/show_china/show_office — los leen /vehiculos y las 3 fichas
-│   ├── roles.ts                    # getRolesAdminData: roles + catálogo de permisos + dominancia
+│   ├── roles.ts                    # getRolesAdminData: roles + catálogo de permisos + dominancia + flows (todo con readWithRetry)
+│   ├── role-flows.ts               # getRoleFlowsData (R1): fases, transiciones y las tres tablas puente de concesiones, con readWithRetry
 │   ├── equipo.ts                   # getEquipoData: profiles + roles/asignaciones + importer + cartera de leads por persona
 │   ├── ports.ts                    # getPortsData: todos los puertos, ordenados por nombre; getPortsDefaultCountry: la capa global del predeterminado
 │   ├── web-articles.ts             # getWebArticlesData (listado + opciones), getWebArticleById, getWebArticleFormOptions (autor stale incluido)
@@ -190,7 +192,8 @@ configuracion/
     │   ├── roles-admin.tsx          #   RolesAdmin: dueño del estado (selección + cambios pendientes)
     │   ├── role-list.tsx            #   RoleList: filas con RoleBadge, contadores y acciones
     │   ├── role-form-modal.tsx      #   RoleFormModal: alta (plantilla + matriz) y edición de metadatos
-    │   └── permission-matrix.tsx    #   PermissionMatrix: catálogo por módulo, un Switch por clave
+    │   ├── role-flows-block.tsx     #   RoleFlowsBlock (R1): por flujo, Ver · Configurar · Mover del rol y de dónde sale; presentacional
+    │   └── permission-matrix.tsx    #   PermissionMatrix: catálogo por módulo, un Switch por clave, filtro «Todas · Las que tiene · Las que no tiene» y conteo
     ├── equipo/                      # pantalla de equipo (ruta propia /configuracion/equipo)
     │   ├── index.ts                 #   barrel
     │   ├── equipo-screen.tsx        #   EquipoScreen: dueño del estado (búsqueda, filtro, drawer, importer modal)
@@ -799,15 +802,38 @@ en la base. `lib/role-guards.ts` no repite esas reglas para decidir: las
 repite para **explicarlas antes**, con el control deshabilitado y el motivo
 visible (patrón `disabledReason` de `XCell`).
 
-| Regla                                                                                                                     | Dónde decide                                                                      | Cómo se anticipa                                                         |
-| ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Dominancia: no se administra un rol con permisos que no se tienen (§4.5)                                                  | las 6 RPC, contra `my_permissions()`                                              | fila "Solo lectura" + toggles y botones deshabilitados                   |
-| No se otorga un permiso que no se tiene                                                                                   | ídem, antes **y** después del cambio                                              | toggle deshabilitado con el motivo                                       |
-| Los roles de sistema no se borran ni cambian su `key` (§4.3)                                                              | `rbac_roles_guard()` + las RPC                                                    | botón deshabilitado + `key` de solo lectura                              |
-| El rol `owner` no pierde las 3 claves `rbac.*` (§9.1)                                                                     | CONSTRAINT TRIGGER diferido                                                       | esos 3 toggles quedan fijos con el motivo                                |
-| Nadie puede dejar al sistema sin administrador de permisos (§9.1)                                                         | ídem, al COMMIT                                                                   | aviso permanente si solo queda 1, y aviso al guardar                     |
-| Ningún rol se queda sin al menos uno de un arreglo de "claves protegidas" (§9.1, hoy solo `logistics.state_config.write`) | `rbac_set_role_permissions()` (amigable) + el mismo CONSTRAINT TRIGGER (absoluto) | mensaje de error con el nombre de cada clave que quedaría sin ningún rol |
-| El catálogo de permisos es fijo por código (§4.6)                                                                         | no hay RPC de alta                                                                | nota en la matriz explicando por qué no hay botón                        |
+| Regla                                                                                                                                  | Dónde decide                                                                      | Cómo se anticipa                                                                                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Dominancia: no se administra un rol con permisos que no se tienen (§4.5)                                                               | las 6 RPC, contra `my_permissions()`                                              | fila "Solo lectura" + toggles y botones deshabilitados                                                                                                                                                                               |
+| No se otorga un permiso que no se tiene                                                                                                | ídem, antes **y** después del cambio                                              | toggle deshabilitado con el motivo                                                                                                                                                                                                   |
+| Los roles de sistema no se borran ni cambian su `key` (§4.3)                                                                           | `rbac_roles_guard()` + las RPC                                                    | botón deshabilitado + `key` de solo lectura                                                                                                                                                                                          |
+| El rol `owner` no pierde las 3 claves `rbac.*` (§9.1)                                                                                  | CONSTRAINT TRIGGER diferido                                                       | esos 3 toggles quedan fijos con el motivo                                                                                                                                                                                            |
+| Nadie puede dejar al sistema sin administrador de permisos (§9.1)                                                                      | ídem, al COMMIT                                                                   | aviso permanente si solo queda 1, y aviso al guardar                                                                                                                                                                                 |
+| Ningún rol se queda sin al menos uno de un arreglo de "claves protegidas" (§9.1: `logistics.state_config.write` y `flows.parts.write`) | `rbac_set_role_permissions()` (amigable) + el mismo CONSTRAINT TRIGGER (absoluto) | el toggle de la clave que sólo tiene este rol queda deshabilitado: «Es el último rol con «…»» (`lastHolderKeys`); el arreglo espejado es `PROTECTED_PERMISSION_KEYS`, fijado contra el catálogo por `role-guards.sql-parity.test.ts` |
+| El catálogo de permisos es fijo por código (§4.6)                                                                                      | no hay RPC de alta                                                                | nota en la matriz explicando por qué no hay botón                                                                                                                                                                                    |
+
+### El bloque «Flujos» (R1)
+
+Arriba de la matriz, en el detalle de cada rol: por flujo (USA, Repuestos; China
+llega con C1), **Ver · Configurar · Mover** y de dónde sale cada respuesta (la
+clave, con salto a su fila; el rol de sistema; las concesiones de la fase).
+`describeRoleInFlows` (`lib/role-flows.ts`) calcula **sin I/O** lo que ya espejan
+`passesRoleGate` (USA, entrada por entrada: la transición con lista propia o la
+fase, más las concesiones) y la regla de repuestos (clave + lista de la fase,
+sin exención). Describe lo guardado, no los interruptores sin guardar.
+
+- **«Siempre» (USA) sale hoy sólo de ser dueño o admin**; «Siempre (por la clave)»
+  llega con R2. «Mover» USA de un rol aditivo dice sólo lo que ese rol suma.
+- Un rol aditivo suma a lo que la persona tenga por su rol de sistema: el bloque
+  lo avisa; «Falta la clave» de Repuestos puede cubrirla otro rol de la persona.
+- La sección Logística sigue siendo por rol (dueño y admin): se nombra aparte.
+- **Los tests**: `role-flows.baseline.test.ts` contrasta el detalle de «Mover»
+  de USA, entrada por entrada, con la matriz de `state_transition` de
+  `docs/rbac/baseline.csv` para los tres roles de sistema (comparte el lector
+  `test/rbac-baseline.ts` con `state-targets.baseline.test.ts`).
+- **Lecturas**: roles, permisos, `role_permissions`, las tres tablas puente, las
+  fases y `rbac_permission_admin_count` van por `readWithRetry`: un error es un
+  error, no «sin roles» ni «este rol no puede nada» (deuda 3c).
 
 **Crear a partir de una plantilla copia, no hereda.** Elegir "basado en X"
 precarga la matriz con los permisos de X en ese momento; el rol resultante es
@@ -945,6 +971,10 @@ que da el mensaje específico de HEIC.
   escritura sigue siendo la documentada arriba (`cotizaciones → configuracion`,
   `updateQuoteSetting` y el resto); ésta es la dirección de
   lectura/composición para una sola pantalla.
+- **Importa de `vehiculos`** (`configuracion → vehiculos`, sólo
+  `vehiculos/lib/state-targets#passesRoleGate`, un helper puro): el bloque «Flujos»
+  de roles usa la misma función que espeja `change_vehicle_state()` en vez de
+  reimplementarla. No toca el barrel de `vehiculos`.
 - **Importa de `perfil`** (dirección nueva, `configuracion → perfil`, sólo
   para `hub/clear-visited-card.tsx`): `actions/visited-actions#clearMyVisited`
   y `@/lib/visited-store#clearVisited`. Es composición de una acción
