@@ -1458,7 +1458,8 @@ pestañas USA y Repuestos no cambian (sus tests siguen verdes); un rol aditivo c
 sólo `flows.china.write` ve sólo la pestaña China; quitarle la clave al último rol
 falla; un requisito de documento en China se rechaza diciendo por qué.
 
-**C2 · Las unidades (datos).** `china_units`, `china_unit_transport` y
+**C2 · Las unidades (datos).** _Pendiente de ajuste de diseño: una cotización
+China puede crear N unidades (decisión #3, §14)._ `china_units`, `china_unit_transport` y
 `china_unit_state_history`; las claves `china.unit.read`, `china.unit.write` y
 `china.unit.advance`; RLS y grants por columna; `create_china_unit_from_quote`,
 `delete_china_unit` y `change_china_unit_state(s)` con datos y esperas; el catálogo
@@ -1578,6 +1579,35 @@ _Terminado_: ídem, con los repuestos en stock afuera.
 ## 14. Decisiones abiertas para el dueño
 
 Sólo lo que el código no deja decidir. Cada una dice qué paso bloquea.
+
+**Respondidas por el dueño el 2026-10-03.** Aceptó la recomendación en las ocho;
+la única respuesta que además trae un dato nuevo es la #3. Lo que cada una fija:
+
+1. **Los tres supuestos**: confirmados tal como están escritos (China = sólo
+   unidades vendidas; conectar = esperar y viajar juntos, sin mover en cascada;
+   RBAC sólo aditivo). Desbloquea C2, E1 y R2.
+2. **«PERDIDO» no frena a su vehículo**: se muestra («1 terminó sin llegar») y no
+   frena. Desbloquea E2.
+3. **Una venta China, una unidad**: **no se cumple**. Sí hay ventas China de varias
+   unidades con una sola cotización, y `quotes` no tiene cantidad: una cotización
+   tiene que poder crear N unidades. Que la unidad la cree una persona desde la
+   cotización y no la conversión a venta, se acepta. **C2 queda pendiente de un
+   ajuste de su diseño por esto** (§2.2, la regla «ya tiene unidad» de su
+   _Terminado_ y `create_china_unit_from_quote`); el ajuste va en un paso aparte y
+   hasta entonces C2 no se implementa. El supuesto menor de la cabecera («una
+   cotización China = una unidad») queda desactualizado por lo mismo.
+4. **El cliente de la unidad China**: dato propio con vínculo opcional al lead,
+   como el proyecto de repuestos. Desbloquea C2.
+5. **La siembra**: las claves de China a dueño y admin, el asesor ninguna;
+   `logistics.state.transition.any` sólo a dueño y admin, y a qué rol aditivo
+   dársela lo decide el dueño después, desde la pantalla. Desbloquea C1, C2 y R2.
+6. **Tipos de documento de China**: catálogo propio (§2.6). Desbloquea C5.
+7. **La sección Logística no se abre** a quien tenga `logistics.read.all`: queda
+   por rol, como hoy. No se agrega ningún paso.
+8. **La demora**: se construyen D1 y D2, que nacen apagadas, y avisan a quien puede
+   mover (`china.unit.advance`, `parts.item.advance`). Desbloquea D1 y D2.
+
+_Las preguntas originales, sin cambios:_
 
 1. **Los tres supuestos del inicio.** ¿China son sólo unidades vendidas, sin stock
    sin cliente? ¿Conectar es esperar y viajar juntos, sin mover en cascada? ¿El
