@@ -8,10 +8,21 @@ import type {
   VehicleStateTransition,
 } from '@/types/database'
 
+/** Una espera de una fase de USA a una fase de Repuestos (E2, docs/flujos-por-origen.md §3.2). */
+export interface FlowExplainerWaitRow {
+  id: string
+  stateId: string
+  /** El nombre de la fase de Repuestos que hay que esperar. */
+  waitStateName: string
+  isBlocking: boolean
+}
+
 export interface FlowExplainerData {
   states: VehicleState[]
   transitions: VehicleStateTransition[]
   requirements: VehicleStateRequirement[]
+  /** Las esperas a otro flujo, aparte de los documentos. */
+  waits: FlowExplainerWaitRow[]
   documentTypes: DocumentType[]
   /** Vehículos vivos por fase, hoy. `null` si el agregado falló. */
   vehicleCounts: Record<string, number> | null
@@ -27,6 +38,7 @@ export const EMPTY_FLOW_EXPLAINER_DATA: FlowExplainerData = {
   states: [],
   transitions: [],
   requirements: [],
+  waits: [],
   documentTypes: [],
   vehicleCounts: null,
   staleDaysDefault: null,
@@ -61,6 +73,7 @@ export async function fetchFlowExplainerData(): Promise<FlowExplainerData> {
     statesRes,
     transitionsRes,
     requirementsRes,
+    waitsRes,
     documentTypesRes,
     summaryRes,
     stalePolicy,
@@ -79,6 +92,13 @@ export async function fetchFlowExplainerData(): Promise<FlowExplainerData> {
       .select('*')
       .eq('kind', 'document')
       .returns<VehicleStateRequirement[]>(),
+    // E2: las esperas a otro flujo (un requisito `kind = 'wait'`). Configuración del flujo,
+    // de lectura abierta a `authenticated`: se lee entera, como los requisitos de arriba. El
+    // nombre de la fase de Repuestos viene del embed; `part_states` también es de lectura abierta.
+    supabase
+      .from('vehicle_state_requirements')
+      .select('id, state_id, is_blocking, part_states(name)')
+      .eq('kind', 'wait'),
     supabase.from('document_types').select('*').returns<DocumentType[]>(),
     supabase.rpc('logistics_chain_summary', { p_scoped: false }),
     fetchStalePolicy(),
@@ -103,6 +123,12 @@ export async function fetchFlowExplainerData(): Promise<FlowExplainerData> {
     states: statesRes.data ?? [],
     transitions: transitionsRes.data ?? [],
     requirements: requirementsRes.data ?? [],
+    waits: (waitsRes.data ?? []).map((w) => ({
+      id: w.id,
+      stateId: w.state_id,
+      waitStateName: w.part_states?.name ?? '—',
+      isBlocking: w.is_blocking,
+    })),
     documentTypes: documentTypesRes.data ?? [],
     vehicleCounts,
     staleDaysDefault:

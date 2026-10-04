@@ -18,6 +18,7 @@ import type { PartQuoteConfigProbeSnapshot } from './part-quote-config-probe'
 import type { VehicleShowcaseProbeSnapshot } from './vehicle-showcase-probe'
 import type { VehicleTransitionAnyProbeSnapshot } from './vehicle-transition-any-probe'
 import type { FlowWaitsProbeSnapshot } from './flow-waits-probe'
+import type { FlowWaitsEvaluationProbeSnapshot } from './flow-waits-evaluation-probe'
 import type { FlowRulesProbeSnapshot } from './flow-rules-probe'
 import type { FlowTransportProbeSnapshot } from './flow-transport-probe'
 import type { PartItemTransportProbeSnapshot } from './part-item-transport-probe'
@@ -256,6 +257,8 @@ export interface SchemaSnapshot {
   vehicleTransitionAnyProbe: VehicleTransitionAnyProbeSnapshot
   /** E1: las esperas entre flujos — lectores que las ignoran, formas que se rechazan, RPC de alta, auditoría y borrado de una fase esperada. */
   flowWaitsProbe: FlowWaitsProbeSnapshot
+  /** E2: las esperas se evalúan — «llegó», los dos cambios de fase, la cadena, la bandeja y los lectores con números. */
+  flowWaitsEvaluationProbe: FlowWaitsEvaluationProbeSnapshot
   partQuotesProbe: PartQuotesProbeSnapshot
   /** F1: las reglas de un flujo — soporte, valores por defecto, umbral de demora, cron, set_flow_rule y el trigger. */
   flowRulesProbe: FlowRulesProbeSnapshot
@@ -545,6 +548,11 @@ export function vehicleTransitionAnyProbe(): VehicleTransitionAnyProbeSnapshot {
 /** E1: las esperas entre flujos (`kind = 'wait'`), por comportamiento. */
 export function flowWaitsProbe(): FlowWaitsProbeSnapshot {
   return loadSnapshot().flowWaitsProbe
+}
+
+/** E2: la evaluación de las esperas (`kind = 'wait'`) y la regla común de «llegó», por comportamiento. */
+export function flowWaitsEvaluationProbe(): FlowWaitsEvaluationProbeSnapshot {
+  return loadSnapshot().flowWaitsEvaluationProbe
 }
 
 /** B11: los repuestos en curso en la papelera (vista previa, asesor, lote, candidatos), por comportamiento. */

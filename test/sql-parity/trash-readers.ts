@@ -93,6 +93,11 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['vehicle_transport', 'vehicles'],
     why: 'No resuelve el nombre de la naviera de un vehículo en la papelera: la tarjeta de transporte no se muestra para un vehículo escondido.',
   },
+  'public.vehicle_waits': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'Las esperas de un vehículo a sus repuestos (E2, docs/flujos-por-origen.md §3.6): sólo devuelve filas de vehículos fuera de la papelera, que es lo que la cadena y la ficha pueden mostrar; la DEFINER no confía en que la RLS esconda uno borrado.',
+  },
   'public.notify_expense_over_budget': {
     kind: 'filtra',
     tables: ['quotes', 'vehicle_expenses', 'vehicles'],

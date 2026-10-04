@@ -6,6 +6,7 @@ import type {
   DocumentRequirement,
   DocumentTypeOption,
   PartDocument,
+  ProjectWait,
 } from '../../../lib/item-documents'
 import type { PartTransition, PedidoState, ProjectItem } from '../../../types'
 import { ItemDocumentsPanel } from './item-documents-panel'
@@ -122,7 +123,11 @@ describe('ItemDocumentsPanel', () => {
 
   function render(
     documents: PartDocument[],
-    opts: { canWrite?: boolean; reqs?: DocumentRequirement[] } = {},
+    opts: {
+      canWrite?: boolean
+      reqs?: DocumentRequirement[]
+      waits?: ProjectWait[]
+    } = {},
   ) {
     act(() => {
       root.render(
@@ -132,6 +137,7 @@ describe('ItemDocumentsPanel', () => {
           states={states}
           transitions={transitions}
           requirements={opts.reqs ?? requirements}
+          {...(opts.waits ? { waits: opts.waits } : {})}
           documentTypes={types}
           documents={documents}
           canWrite={opts.canWrite ?? true}
@@ -167,6 +173,50 @@ describe('ItemDocumentsPanel', () => {
       input.dispatchEvent(new Event('change', { bubbles: true }))
     })
   }
+
+  it('muestra lo que ESPERA la próxima fase a su vehículo: «Frena» si falta, «Cumplida» si llegó, «Solo avisa» si no bloquea (E2)', () => {
+    render([], {
+      reqs: [],
+      waits: [
+        {
+          stateId: 's2',
+          isBlocking: true,
+          met: false,
+          label: 'Vehículo en «En patio»',
+        },
+        {
+          stateId: 's2',
+          isBlocking: true,
+          met: true,
+          label: 'Vehículo en «Cargado»',
+        },
+        {
+          stateId: 's2',
+          isBlocking: false,
+          met: false,
+          label: 'Vehículo en «Aviso»',
+        },
+        // De una fase a la que este repuesto no puede ir desde donde está: no se muestra.
+        {
+          stateId: 'otra',
+          isBlocking: true,
+          met: false,
+          label: 'Vehículo en «Ajeno»',
+        },
+      ],
+    })
+    expect(text()).toContain('Espera para pasar a «En ruta»')
+    expect(text()).toContain('Vehículo en «En patio»')
+    expect(text()).toContain('Frena')
+    expect(text()).toContain('Cumplida')
+    expect(text()).toContain('Solo avisa')
+    expect(text()).not.toContain('Ajeno')
+  })
+
+  it('sin esperas el panel no dice nada de esperas', () => {
+    render([doc()])
+    expect(text()).not.toContain('Espera para pasar')
+  })
 
   it('muestra lo que pide la próxima fase: «PDF · 2 a 4», cuánto hay aprobado y cuánto espera revisión', () => {
     render([

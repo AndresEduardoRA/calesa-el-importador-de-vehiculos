@@ -81,6 +81,10 @@ import {
 import { flowRulesProbeSql, parseFlowRulesProbe } from './flow-rules-probe'
 import { flowWaitsProbeSql, parseFlowWaitsProbe } from './flow-waits-probe'
 import {
+  flowWaitsEvaluationProbeSql,
+  parseFlowWaitsEvaluationProbe,
+} from './flow-waits-evaluation-probe'
+import {
   flowTransportProbeSql,
   parseFlowTransportProbe,
 } from './flow-transport-probe'
@@ -658,6 +662,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // de requisitos las cuente, qué rechazan el trigger y los CHECK, las dos RPC de alta,
     // la auditoría con nombre y el borrado de una fase que otro flujo espera.
     flowWaitsProbe: parseFlowWaitsProbe(psql(flowWaitsProbeSql())),
+    // E2 (docs/flujos-por-origen.md §3.2–§3.6): las esperas se EVALÚAN — la regla común de
+    // «llegó» en USA y Repuestos, el cambio de fase de cada flujo, el mensaje con y sin
+    // esperas, la cadena y la bandeja, y los lectores que muestran sólo números.
+    flowWaitsEvaluationProbe: parseFlowWaitsEvaluationProbe(
+      psql(flowWaitsEvaluationProbeSql()),
+    ),
     // T1 (docs/flujos-por-origen.md §5): la oferta de transporte de un flujo — qué
     // ofrecen los selectores sin oferta y con ella, la oferta compartida, el límite de
     // un solo nivel, la puerta de escritura, el cascade y el ACL.

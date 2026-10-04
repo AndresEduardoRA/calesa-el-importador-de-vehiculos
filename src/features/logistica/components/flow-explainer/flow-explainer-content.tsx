@@ -39,8 +39,15 @@ export function FlowExplainerContent({
         transitions: data.transitions,
         requirements: data.requirements,
         documentTypes: data.documentTypes,
+        waits: data.waits,
       }),
-    [data.states, data.transitions, data.requirements, data.documentTypes],
+    [
+      data.states,
+      data.transitions,
+      data.requirements,
+      data.documentTypes,
+      data.waits,
+    ],
   )
 
   if (data.states.length === 0) {

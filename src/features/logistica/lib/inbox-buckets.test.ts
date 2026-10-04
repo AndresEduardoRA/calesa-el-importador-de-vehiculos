@@ -146,6 +146,17 @@ describe('el copy de las filas', () => {
     expect(uploadLabel(['MIC/DTA', 'DUI'])).toBe('Subir documentos')
   })
 
+  it('una espera a repuestos no se resuelve subiendo un archivo: «Ver qué falta» (E2); mezclada con un documento, «Subir documentos»', () => {
+    const wait = 'Repuestos en «Instalado» (llegaron 2 de 3)'
+    expect(uploadLabel([wait])).toBe('Ver qué falta')
+    expect(
+      uploadLabel([wait, 'Repuestos en «Cargado» (llegaron 0 de 1)']),
+    ).toBe('Ver qué falta')
+    expect(uploadLabel(['DUI', wait])).toBe('Subir documentos')
+    // Un dato o un documento solo sigue como siempre.
+    expect(uploadLabel(['Naviera'])).toBe('Subir Naviera')
+  })
+
   it('cada grupo visible redacta su acción', () => {
     const counts = emptyInboxCounts()
     const rows = [

@@ -9,7 +9,10 @@ import {
   type DocumentRequirementCheck,
   type FieldRequirementsByState,
 } from '../lib/state-transition'
-import { getVehicleFieldFacts } from './vehicle-field-facts'
+import {
+  getVehicleFieldFacts,
+  getVehicleWaitFacts,
+} from './vehicle-field-facts'
 import type {
   BulkTransitionPreviewRow,
   BulkTransitionVehicleInput,
@@ -145,6 +148,7 @@ export async function buildBulkTransitionPreview(
     { data: fieldRequirements },
     { data: approvedDocs },
     fieldFactsByVehicle,
+    waitFactsByVehicle,
   ] = await Promise.all([
     fromStateIds.length > 0
       ? supabase
@@ -176,6 +180,8 @@ export async function buildBulkTransitionPreview(
       .eq('status', 'approved')
       .is('deleted_at', null),
     getVehicleFieldFacts(supabase, vehicleIds),
+    // E2: las esperas a repuestos de los vehículos del lote (el mismo gate que la base).
+    getVehicleWaitFacts(supabase, vehicleIds),
   ])
 
   const transitionsFrom = new Map<string, Set<string>>()
@@ -251,6 +257,9 @@ export async function buildBulkTransitionPreview(
       approvedDocs: approvedByVehicle.get(v.id) ?? [],
       fieldRequirementsByState,
       isFieldSet: fieldFactsByVehicle.get(v.id) ?? (() => false),
+      ...(waitFactsByVehicle.has(v.id)
+        ? { waits: waitFactsByVehicle.get(v.id)! }
+        : {}),
     })
     return {
       vehicleId: v.id,

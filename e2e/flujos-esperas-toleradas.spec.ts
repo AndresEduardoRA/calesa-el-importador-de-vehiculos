@@ -15,6 +15,13 @@ import {
  * repuestos. Nadie la evalúa todavía (E2) y nadie la muestra (E3): cada pantalla
  * tiene que verse EXACTAMENTE igual con ellas que sin ellas.
  *
+ * **Desde E2 la espera se evalúa**, y este spec sigue en pie por una razón concreta: la fixture
+ * (B4b) no tiene ningún repuesto PENDIENTE en un proyecto vinculado a un vehículo —el único,
+ * `capo`, está en una fase final: «terminó sin llegar»—, así que ninguna espera aplica con
+ * efecto y las nueve pantallas siguen iguales. Es una prueba de que **una espera que no aplica
+ * no cambia nada**; la que sí aplica (con sus números, en los dos sentidos) es
+ * `flujos-esperas-evaluadas.spec.ts`.
+ *
  * Se mide por el texto entero de cada pantalla (no por un número elegido): si un
  * lector contara una espera como requisito, como documento o como bloqueo, algo
  * del texto cambiaría. Como OWNER (el `storageState` por defecto), por la

@@ -133,7 +133,11 @@ Lo que comparte con owner vive en `OperationsPanel`, no en línea en la vista.
   `getBoardPhaseStates()` de `logistica`) con tres dimensiones visibles:
   **objeto** (vehículo + estado), **antigüedad** (`daysInState`) y
   **depende-de** (`blockedReasons`), más las `signals` que se encendieron.
-  Solo devuelve vehículos con al menos una señal.
+  Solo devuelve vehículos con al menos una señal. Desde E2 `blockedReasons` también
+  trae las **esperas a repuestos** sin cumplir (`getVehicleWaitFacts` de `logistica`,
+  acotado a los ids del barrido, sólo números): un vehículo frenado sólo por una espera
+  cae en «esperando a un tercero» —la pelota está del otro flujo—, no en la cola de
+  revisión.
 
   **No llama a `getOperationsBoardData`** a propósito: esa query no tiene
   ningún `.limit()` (trae todos los vehículos de todas las fases más todo su

@@ -70,7 +70,8 @@ import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-sho
 import { usaWebVisibility } from '@/features/vehiculos/lib/web-visibility'
 import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
 import { deriveLogisticsSteps } from '@/features/logistica/lib/stepper-status'
-import { joinWithY } from '@/features/logistica/lib/decision-card'
+import { buildStateTargetBlockedReasons } from '@/features/vehiculos/lib/blocked-reasons'
+import { getVehicleStateChangePreview } from '@/features/vehiculos/queries/vehicle-state-preview'
 
 export const dynamic = 'force-dynamic'
 
@@ -153,20 +154,22 @@ export default async function VehicleDetailPage({
     showcaseOn: showcase.showUsa,
   })
 
-  const blockedReasons: Record<string, string> = {}
-  // Mismas palabras que `buildDecisionCard`, pero solo para `StateChanger`:
-  // el mini-stepper ya nombra la fase destino con `step.state.name` en su
-  // propio título (`{fase} — Bloqueado: …`), así que sumarlo acá también
-  // repetiría el nombre dos veces en la misma línea.
-  const stateChangerBlockedReasons: Record<string, string> = {}
-  for (const t of targets) {
-    const missing = logistics.missingRequirementsByState[t.id]
-    if (missing?.length) {
-      blockedReasons[t.id] = `Falta: ${missing.join(', ')}`
-      stateChangerBlockedReasons[t.id] =
-        `Falta ${joinWithY(missing)} para entrar a ${t.name}`
-    }
-  }
+  // Por qué un destino no se puede elegir TODAVÍA, antes de confirmar. Dos fuentes: lo que esta
+  // pantalla puede leer (documentos, datos y esperas de `logistics`) y, para lo que no ve, lo que
+  // la base DIRÍA — `preview_vehicle_state_changes` ejecuta `change_vehicle_state` en sólo lectura
+  // (mismo cálculo, no un espejo). Quien mueve el vehículo pero no puede leer lo que lo frena (un
+  // asesor con un rol adicional que no lo registró) recibía «sin acceso» y el destino aparecía
+  // habilitado; la base lo rechazaba recién al confirmar.
+  const preview = await getVehicleStateChangePreview(
+    id,
+    targets.map((t) => t.id),
+  )
+  const { stepper: blockedReasons, changer: stateChangerBlockedReasons } =
+    buildStateTargetBlockedReasons({
+      targets,
+      missingRequirementsByState: logistics.missingRequirementsByState,
+      preview,
+    })
 
   // Mismo flujo que el detalle logístico, derivado con la misma función pura:
   // la ficha ya tenía las cuatro entradas en el scope, así que el mini-stepper

@@ -9,7 +9,10 @@ import {
   type FieldRequirementsByState,
 } from '@/features/logistica/lib/state-transition'
 import { getBoardPhaseStates } from '@/features/logistica/queries/board-states'
-import { getVehicleFieldFacts } from '@/features/logistica/queries/vehicle-field-facts'
+import {
+  getVehicleFieldFacts,
+  getVehicleWaitFacts,
+} from '@/features/logistica/queries/vehicle-field-facts'
 import { flowFieldLabel } from '@/features/configuracion/lib/flow-fields'
 import { effectiveStaleThreshold } from '@/features/configuracion/lib/stale-policy'
 import { getStalePolicy } from '@/features/configuracion/queries/stale-policy'
@@ -177,10 +180,13 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
     return { ...empty, scanTruncated }
   }
 
-  const fieldFactsByVehicle = await getVehicleFieldFacts(
-    supabase,
-    facts.map((f) => f.vehicle_id),
-  )
+  const factVehicleIds = facts.map((f) => f.vehicle_id)
+  const [fieldFactsByVehicle, waitFactsByVehicle] = await Promise.all([
+    getVehicleFieldFacts(supabase, factVehicleIds),
+    // E2: las esperas a repuestos como bloqueo (el admin las ve aunque no lea repuestos:
+    // sólo números). Acotado a los ≤ VEHICLE_SCAN_LIMIT ids de arriba, por POST.
+    getVehicleWaitFacts(supabase, factVehicleIds),
+  ])
 
   const fieldRequirementsByState: FieldRequirementsByState = new Map()
   for (const req of fieldRequirements ?? []) {
@@ -258,6 +264,9 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
         approvedDocs,
         fieldRequirementsByState,
         isFieldSet: fieldFactsByVehicle.get(f.vehicle_id) ?? (() => false),
+        ...(waitFactsByVehicle.has(f.vehicle_id)
+          ? { waits: waitFactsByVehicle.get(f.vehicle_id)! }
+          : {}),
       })
       if (reason) {
         blockedReasons[toStateId] = reason

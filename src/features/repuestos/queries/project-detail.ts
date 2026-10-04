@@ -23,6 +23,7 @@ import {
   getDocumentRequirements,
   getDocumentTypes,
   getProjectDocuments,
+  getProjectWaits,
 } from './item-documents'
 import { getPartStates } from './part-states'
 import { getVehicleArrivals } from './vehicle-arrival'
@@ -160,6 +161,7 @@ export async function getProjectDetail(
     documents,
     documentRequirements,
     documentTypes,
+    waits,
   ] = await Promise.all([
     readItems(supabase, id),
     readEffectiveTransport(supabase, id),
@@ -187,6 +189,9 @@ export async function getProjectDetail(
     getProjectDocuments(supabase, id),
     getDocumentRequirements(supabase),
     getDocumentTypes(supabase),
+    // E2: lo que espera cada fase de este proyecto a su vehículo. Una venta suelta no tiene
+    // vehículo: nada que esperar (y la base tampoco devolvería filas).
+    kind === 'vehicle' ? getProjectWaits(supabase, id) : Promise.resolve([]),
   ])
 
   // T2 (§5.4): lo que viaja con su vehículo trae el transporte del vehículo en vez del
@@ -238,6 +243,7 @@ export async function getProjectDetail(
     options,
     documents,
     documentRequirements,
+    waits,
     documentTypes,
     itemsTruncated: items.length >= API_MAX_ROWS,
   }

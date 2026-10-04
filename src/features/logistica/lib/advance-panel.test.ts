@@ -123,6 +123,40 @@ describe('buildAdvancePlan', () => {
   })
 })
 
+describe('buildAdvancePlan — datos y esperas que faltan (otherMissing)', () => {
+  it('sin ningún documento que frene pero con un dato o una espera, NO deja confirmar', () => {
+    const plan = buildAdvancePlan({
+      rows: [],
+      latestByType: new Map<string, AdvanceDocument>(),
+      otherMissing: ['Naviera'],
+    })
+    expect(plan.canConfirm).toBe(false)
+    expect(plan.blockingCount).toBe(1)
+    expect(plan.otherMissing).toEqual(['Naviera'])
+    expect(plan.steps).toEqual([])
+  })
+
+  it('suma los documentos que frenan y lo que no es un documento', () => {
+    const plan = buildAdvancePlan({
+      rows: [row('mic', 'MIC/DTA', true), row('dui', 'DUI', false)],
+      latestByType: new Map<string, AdvanceDocument>(),
+      otherMissing: ['Naviera', 'Repuestos en «Instalado» (llegaron 2 de 3)'],
+    })
+    expect(plan.blockingCount).toBe(3)
+    expect(plan.canConfirm).toBe(false)
+  })
+
+  it('sin otherMissing es exactamente lo de siempre', () => {
+    const plan = buildAdvancePlan({
+      rows: [row('mic', 'MIC/DTA', false)],
+      latestByType: new Map<string, AdvanceDocument>(),
+    })
+    expect(plan.canConfirm).toBe(true)
+    expect(plan.blockingCount).toBe(0)
+    expect(plan.otherMissing).toEqual([])
+  })
+})
+
 describe('isAdvanceTargetReachable', () => {
   const nacionalizacion = state('nacionalizacion')
 

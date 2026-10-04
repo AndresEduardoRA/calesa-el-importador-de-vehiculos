@@ -8,7 +8,10 @@ import {
 } from '../lib/state-transition'
 import { nextBoardPhase } from '../lib/next-phase'
 import { getBoardTransitionContext } from './transition-context'
-import { getVehicleFieldFacts } from './vehicle-field-facts'
+import {
+  getVehicleFieldFacts,
+  getVehicleWaitFacts,
+} from './vehicle-field-facts'
 import type { VehicleState } from '@/types/database'
 
 /** Lo que la fila de la tabla necesita más allá de `EntityVehicleRow`. */
@@ -61,20 +64,26 @@ export async function getEntityVehiclesReadiness(
   const supabase = await createClient()
   const vehicleIds = vehicles.map((v) => v.vehicleId)
 
-  const [transitionContext, { data: approvedDocs }, fieldFactsByVehicle] =
-    await Promise.all([
-      getBoardTransitionContext(
-        supabase,
-        boardStates.map((s) => s.id),
-      ),
-      supabase
-        .from('vehicle_documents')
-        .select('vehicle_id, document_type_id, mime_type')
-        .in('vehicle_id', vehicleIds)
-        .eq('status', 'approved')
-        .is('deleted_at', null),
-      getVehicleFieldFacts(supabase, vehicleIds),
-    ])
+  const [
+    transitionContext,
+    { data: approvedDocs },
+    fieldFactsByVehicle,
+    waitFactsByVehicle,
+  ] = await Promise.all([
+    getBoardTransitionContext(
+      supabase,
+      boardStates.map((s) => s.id),
+    ),
+    supabase
+      .from('vehicle_documents')
+      .select('vehicle_id, document_type_id, mime_type')
+      .in('vehicle_id', vehicleIds)
+      .eq('status', 'approved')
+      .is('deleted_at', null),
+    getVehicleFieldFacts(supabase, vehicleIds),
+    // E2: las esperas a repuestos de los vehículos de ESTA entidad.
+    getVehicleWaitFacts(supabase, vehicleIds),
+  ])
 
   const approvedByVehicle = new Map<string, ApprovedDocumentFacts[]>()
   for (const d of approvedDocs ?? []) {
@@ -117,6 +126,9 @@ export async function getEntityVehiclesReadiness(
       approvedDocs: approvedByVehicle.get(v.vehicleId) ?? [],
       fieldRequirementsByState: transitionContext.fieldRequirementsByState,
       isFieldSet: fieldFactsByVehicle.get(v.vehicleId) ?? (() => false),
+      ...(waitFactsByVehicle.has(v.vehicleId)
+        ? { waits: waitFactsByVehicle.get(v.vehicleId)! }
+        : {}),
     })
     // Nombra la fase destino en las mismas palabras que `DecisionCard`: lo
     // que frena es lo que pide `target`, no la fase actual.

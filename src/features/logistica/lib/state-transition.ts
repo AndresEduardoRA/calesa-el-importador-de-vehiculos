@@ -1,12 +1,14 @@
 import { joinWithY } from './decision-card'
+import { unmetWaitLabels, type VehicleWaitFact } from './vehicle-waits'
 
 /**
  * Motivo por el que un vehículo NO puede pasar de `fromStateId` a `toStateId`,
  * o `null` si el movimiento es válido. Espeja (sin llamarlo) el orden de
  * validación de `change_vehicle_state()` que importa para dar feedback previo:
- * transición configurada → requisitos documentales bloqueantes. No repite la
- * validación de rol: quien usa este helper ya decidió, con un booleano de
- * permiso, si el caller puede intentar transicionar en absoluto.
+ * transición configurada → requisitos bloqueantes (documentos, datos y, desde E2,
+ * esperas a repuestos). No repite la validación de rol: quien usa este helper ya
+ * decidió, con un booleano de permiso, si el caller puede intentar transicionar
+ * en absoluto.
  *
  * Compartido por La cadena, la Bandeja del día y el cambio de estado en lote de
  * embarques y declaraciones. Nació duplicado dentro del tablero de operaciones,
@@ -67,6 +69,7 @@ export function computeTransitionBlock({
   approvedDocs,
   fieldRequirementsByState,
   isFieldSet,
+  waits,
 }: {
   fromStateId: string
   toStateId: string
@@ -84,6 +87,13 @@ export function computeTransitionBlock({
   fieldRequirementsByState?: FieldRequirementsByState
   /** Si ESTE vehículo tiene cargado el dato de `field_key` (A5b). */
   isFieldSet?: (fieldKey: string) => boolean
+  /**
+   * Las esperas de ESTE vehículo a sus repuestos (E2, docs/flujos-por-origen.md §3.4):
+   * lo que devuelve `vehicle_waits()`, con los números y el motivo que ya redactó la
+   * base. Opcional: un llamante que todavía no las trae sigue viendo documentos y datos,
+   * nunca un bloqueo fantasma. Una espera que no aplica no trae fila y no frena.
+   */
+  waits?: readonly VehicleWaitFact[]
 }): string | null {
   if (fromStateId === toStateId) {
     return null
@@ -110,7 +120,9 @@ export function computeTransitionBlock({
   const missingFields = (fieldRequirementsByState?.get(toStateId) ?? [])
     .filter((r) => !(isFieldSet?.(r.field_key) ?? false))
     .map((r) => r.label)
-  const missing = [...missingDocs, ...missingFields]
+  // E2: las esperas van al final, como en el mensaje de la base (documentos, datos, esperas).
+  const missingWaits = unmetWaitLabels(waits, toStateId)
+  const missing = [...missingDocs, ...missingFields, ...missingWaits]
   if (missing.length > 0) {
     return `Falta: ${missing.join(', ')}`
   }

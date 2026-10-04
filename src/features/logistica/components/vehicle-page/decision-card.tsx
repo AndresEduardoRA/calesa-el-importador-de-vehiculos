@@ -73,6 +73,7 @@ export function DecisionCard({
                 vehicleId={vehicleId}
                 target={data.target}
                 rows={data.rows}
+                otherMissing={data.otherMissing}
                 documents={documents}
                 canWriteDocuments={canWriteDocuments}
                 onConfirm={onChangeState}
@@ -95,7 +96,7 @@ export function DecisionCard({
         </div>
       </div>
 
-      {data.rows.length > 0 && (
+      {(data.rows.length > 0 || data.otherMissing.length > 0) && (
         <div className="flex flex-col gap-1">
           {data.rows.map((row) => {
             // Mismo criterio que el paso guiado: el vigente solo matiza el
@@ -151,13 +152,35 @@ export function DecisionCard({
               </div>
             )
           })}
+          {data.otherMissing.map((label) => (
+            <div
+              key={label}
+              className="flex items-center gap-3 rounded-lg border border-(--color-rust-ink)/35 bg-(--color-rust-soft) px-3.5 py-1.5"
+            >
+              <span className="shrink-0 text-(--color-rust-ink)">
+                <Lock size={15} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13.5px] font-semibold text-(--color-ink)">
+                  {label}
+                </p>
+                <p className="mt-0.5 text-[11.5px] text-(--color-rust-ink)">
+                  {`Falta. No se resuelve subiendo un documento: sin esto, el servidor rechaza el paso a ${data.target?.name ?? 'esta fase'}.`}
+                </p>
+              </div>
+              <span className="shrink-0 text-[10.5px] font-semibold tracking-[0.09em] text-(--color-rust-ink) uppercase">
+                Frena
+              </span>
+            </div>
+          ))}
         </div>
       )}
 
       <div className="flex items-center gap-2.5 border-t border-(--color-line) pt-2.5">
         <Info size={14} className="shrink-0 text-(--color-ink-faint)" />
         <p className="text-xs text-(--color-ink-faint)">
-          Lo que frena la salida son los documentos que pide la fase{' '}
+          Lo que frena la salida son los documentos, datos y esperas que pide la
+          fase{' '}
           <strong className="font-semibold text-(--color-ink-soft)">
             destino
           </strong>

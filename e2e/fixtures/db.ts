@@ -3356,3 +3356,257 @@ export function waitCounts(): { vehicleSide: number; partSide: number } {
   const [vehicleSide, partSide] = out.split(',').map(Number)
   return { vehicleSide: vehicleSide ?? 0, partSide: partSide ?? 0 }
 }
+
+// ── E2: las esperas se evalúan (docs/flujos-por-origen.md §3.2–§3.6) ──────────
+
+export interface EsperasFixture {
+  ownerId: string
+  adminId: string
+  projectId: string
+  vehicleId: string
+  vehicleName: string
+  lot: string
+  carrierId: string
+  states: {
+    vOrigin: string
+    vDest: string
+    vEntrega: string
+    pInit: string
+    pInstalado: string
+    pListo: string
+  }
+  names: {
+    vOrigin: string
+    vDest: string
+    vEntrega: string
+    pInstalado: string
+    pListo: string
+  }
+  items: { arrived1: string; arrived2: string; pending: string }
+  /** Descripción de un repuesto: NO tiene que verla quien no lee repuestos. */
+  secretDescription: string
+}
+
+/** Todo lo que un run anterior pudo dejar con el prefijo de E2, por si se cortó. */
+export function cleanupEsperasByPrefix(): void {
+  psql(`
+    delete from vehicle_state_requirements where state_id in
+      (select id from vehicle_states where name like 'E2E Esp%');
+    delete from part_state_requirements where state_id in
+      (select id from part_states where name like 'E2E Esp%');
+    delete from audit_logs where action in ('part_item_state_changed', 'vehicle_state_changed')
+      and (new_data->>'state_name' like 'E2E Esp%' or old_data->>'state_name' like 'E2E Esp%'
+        or target_id in (select id from vehicles where lot like 'E2E-ESP-%'));
+    delete from part_items where project_id in
+      (select id from part_projects where client_name like 'E2E Esp%');
+    delete from part_projects where client_name like 'E2E Esp%';
+    delete from vehicle_transport where vehicle_id in (select id from vehicles where lot like 'E2E-ESP-%');
+    delete from vehicle_state_history where vehicle_id in (select id from vehicles where lot like 'E2E-ESP-%');
+    delete from vehicles where lot like 'E2E-ESP-%';
+    delete from part_states where name like 'E2E Esp%';
+    delete from vehicle_states where name like 'E2E Esp%';
+    delete from contact_companies where name like 'E2E Esp%';
+  `)
+}
+
+/**
+ * Una historia con las dos esperas, una en cada sentido:
+ *
+ *  · un vehículo en «origen» (fase de la cadena) y un proyecto de repuestos vinculado, con
+ *    tres repuestos: dos YA en «Instalado» (con historial) y uno todavía en la fase inicial;
+ *  · «destino» (USA) espera —bloqueante— a que los repuestos lleguen a «Instalado», y además
+ *    pide la naviera (un DATO): el selector tiene que mostrar las dos cosas antes de confirmar;
+ *  · «Listo» (Repuestos) espera —bloqueante— a que el vehículo llegue a «destino».
+ *
+ * No hay deadlock: el repuesto pendiente llega a «Instalado» (sin esperas) y recién después, con
+ * el vehículo ya en «destino», pasa a «Listo».
+ */
+export function createEsperasFixture(): EsperasFixture {
+  cleanupEsperasByPrefix()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const adminId = adminUserId()
+  const names = {
+    vOrigin: `E2E Esp V origen ${ts}`,
+    vDest: `E2E Esp V destino ${ts}`,
+    vEntrega: `E2E Esp V entrega ${ts}`,
+    pInstalado: `E2E Esp Instalado ${ts}`,
+    pListo: `E2E Esp Listo ${ts}`,
+  }
+  const vOrigin = psql(`
+    insert into vehicle_states (name, allowed_roles, created_by, sort_order, is_logistics_phase, color)
+    values ('${names.vOrigin}', '{owner,admin}', '${ownerId}', 9880, true, '#2563eb') returning id`)
+  const vDest = psql(`
+    insert into vehicle_states (name, allowed_roles, created_by, sort_order, is_logistics_phase, color)
+    values ('${names.vDest}', '{owner,admin}', '${ownerId}', 9881, true, '#16a34a') returning id`)
+  psql(`
+    insert into vehicle_state_transitions (from_state_id, to_state_id, allowed_roles, created_by)
+    values ('${vOrigin}', '${vDest}', null, '${ownerId}')`)
+  // Una fase FUERA de la cadena (el explicador sólo deja abrir el detalle de las de fuera) que
+  // sólo avisa: espera a «Instalado» sin bloquear.
+  const vEntrega = psql(`
+    insert into vehicle_states (name, allowed_roles, created_by, sort_order, color)
+    values ('${names.vEntrega}', '{owner,admin}', '${ownerId}', 9890, '#7c3aed') returning id`)
+
+  const pInit = psql(`
+    insert into part_states (name, sort_order, is_initial, color, created_by)
+    values ('E2E Esp P inicial ${ts}', 9880, true, '#2563eb', '${ownerId}') returning id`)
+  const pInstalado = psql(`
+    insert into part_states (name, sort_order, color, created_by)
+    values ('${names.pInstalado}', 9881, '#d97706', '${ownerId}') returning id`)
+  const pListo = psql(`
+    insert into part_states (name, sort_order, color, created_by)
+    values ('${names.pListo}', 9882, '#16a34a', '${ownerId}') returning id`)
+  psql(`
+    insert into part_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${pInit}', '${pInstalado}', '${ownerId}'), ('${pInstalado}', '${pListo}', '${ownerId}')`)
+
+  // Las dos esperas (bloqueantes) y el dato que pide «destino».
+  psql(`
+    insert into vehicle_state_requirements (state_id, kind, wait_part_state_id, is_blocking, created_by)
+    values ('${vDest}', 'wait', '${pInstalado}', true, '${ownerId}');
+    insert into vehicle_state_requirements (state_id, kind, field_key, is_blocking, created_by)
+    values ('${vDest}', 'field', 'transport.carrier', true, '${ownerId}');
+    insert into part_state_requirements (state_id, kind, wait_vehicle_state_id, is_blocking, created_by)
+    values ('${pListo}', 'wait', '${vDest}', true, '${ownerId}');
+    insert into vehicle_state_requirements (state_id, kind, wait_part_state_id, is_blocking, created_by)
+    values ('${vEntrega}', 'wait', '${pInstalado}', false, '${ownerId}')`)
+
+  const carrierId = psql(`
+    insert into contact_companies (name, visibility, owner_id)
+    values ('E2E Esp Naviera ${ts}', 'shared', '${ownerId}') returning id`)
+
+  const lot = `E2E-ESP-${ts}`
+  const vehicleName = `E2E Esp Vehículo ${ts}`
+  const vehicleId = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('${lot}', '${vehicleName}', '${vOrigin}', '${ownerId}') returning id`)
+  // La entrada a «origen» es de hace tres años: la bandeja ordena por antigüedad y muestra sólo
+  // las primeras filas de cada grupo; así la del vehículo de la fixture es la primera.
+  psql(`
+    insert into vehicle_state_history (vehicle_id, from_state_id, to_state_id, changed_by, changed_at)
+    values ('${vehicleId}', null, '${vOrigin}', '${ownerId}', now() - interval '3 years')`)
+  const projectId = psql(`
+    insert into part_projects (vehicle_id, vehicle_label, client_name, created_by)
+    values ('${vehicleId}', '${vehicleName}', 'E2E Esp Cliente', '${ownerId}') returning id`)
+
+  const secretDescription = `E2E Esp descripción secreta ${ts}`
+  const item = (description: string, state: string) =>
+    psql(`
+      insert into part_items (project_id, description, current_state_id, created_by)
+      values ('${projectId}', '${description}', '${state}', '${ownerId}') returning id`)
+  const arrived1 = item(`${secretDescription} A`, pInstalado)
+  const arrived2 = item(`${secretDescription} B`, pInstalado)
+  const pending = item(`${secretDescription} C`, pInit)
+  psql(`
+    insert into part_item_state_history (item_id, from_state_id, to_state_id, changed_by)
+    values ('${arrived1}', '${pInit}', '${pInstalado}', '${ownerId}'),
+           ('${arrived2}', '${pInit}', '${pInstalado}', '${ownerId}')`)
+
+  return {
+    ownerId,
+    adminId,
+    projectId,
+    vehicleId,
+    vehicleName,
+    lot,
+    carrierId,
+    states: { vOrigin, vDest, vEntrega, pInit, pInstalado, pListo },
+    names,
+    items: { arrived1, arrived2, pending },
+    secretDescription,
+  }
+}
+
+export function cleanupEsperasFixture(): void {
+  cleanupEsperasByPrefix()
+}
+
+/** La naviera del vehículo cargada «a mano»: cumple el dato que pide «destino». */
+export function setEsperasCarrier(fx: EsperasFixture): void {
+  psql(`
+    insert into vehicle_transport (vehicle_id, carrier_company_id, updated_by)
+    values ('${fx.vehicleId}', '${fx.carrierId}', '${fx.ownerId}')
+    on conflict (vehicle_id) do update set carrier_company_id = excluded.carrier_company_id`)
+}
+
+/** El repuesto pendiente llega a «Instalado», por la RPC real (como el dueño). */
+export function arrivePendingItem(fx: EsperasFixture): void {
+  psql(`
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${fx.ownerId}', 'role', 'authenticated')::text, false);
+    set role authenticated;
+    select public.change_part_item_state('${fx.items.pending}', '${fx.states.pInstalado}', 'e2e');
+    reset role;`)
+}
+
+/** Un repuesto intenta pasar a una fase, por la RPC real (como el dueño): `ok` o el mensaje. */
+export function tryMovePartItem(
+  fx: EsperasFixture,
+  itemId: string,
+  toStateId: string,
+): string {
+  return psql(`
+    create function pg_temp.try_move(p_uid uuid, p_item uuid, p_to uuid) returns text
+    language plpgsql as $f$
+    declare v text;
+    begin
+      perform set_config('request.jwt.claims',
+        json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      begin
+        perform public.change_part_item_state(p_item, p_to, 'e2e');
+        v := 'ok';
+      exception when others then
+        v := sqlerrm;
+      end;
+      execute 'reset role';
+      return v;
+    end $f$;
+    select pg_temp.try_move('${fx.ownerId}', '${itemId}', '${toStateId}')`)
+}
+
+/**
+ * Quita `parts.project.read` al rol de sistema admin (y lo devuelve con `restore`): un admin
+ * que no lee repuestos. Dentro del test, no en una transacción: hay que volver a ponerlo.
+ */
+export function removeAdminPartsRead(): void {
+  psql(`
+    delete from role_permissions
+     where permission_key = 'parts.project.read'
+       and role_id = (select id from roles where key = 'admin')`)
+}
+
+export function restoreAdminPartsRead(): void {
+  psql(`
+    insert into role_permissions (role_id, permission_key)
+    select id, 'parts.project.read' from roles where key = 'admin'
+    on conflict do nothing`)
+}
+
+/** El vehículo de la fixture pasa a «destino» por la RPC real (como el dueño): `ok` o el mensaje. */
+export function tryMoveEsperasVehicle(
+  fx: EsperasFixture,
+  toStateId: string,
+): string {
+  return psql(`
+    create function pg_temp.try_move_vehicle(p_uid uuid, p_vehicle uuid, p_to uuid) returns text
+    language plpgsql as $f$
+    declare v text;
+    begin
+      perform set_config('request.jwt.claims',
+        json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      begin
+        perform public.change_vehicle_state(p_vehicle, p_to, 'e2e');
+        v := 'ok';
+      exception when others then
+        v := sqlerrm;
+      end;
+      execute 'reset role';
+      return v;
+    end $f$;
+    select pg_temp.try_move_vehicle('${fx.ownerId}', '${fx.vehicleId}', '${toStateId}')`)
+}

@@ -9706,3 +9706,173 @@ corridas seguidas**. Es un defecto del script de verificación, no del producto.
 
 E2 (evaluar las esperas: `_vehicle_reached_state`, `vehicle_waits`, la rama de `change_vehicle_state` y de
 `change_part_item_state(s)`), E3 (la pantalla) y todo lo que sigue.
+
+## 2026-10-04 — E2 de flujos-por-origen: la base evalúa las esperas y los lectores las muestran
+
+`docs/flujos-por-origen.md` §3.2–§3.6, §9, §12 (E2). E1 hizo **existir** una espera (`kind = 'wait'`); E2 la **evalúa**:
+un vehículo no entra a una fase mientras a sus repuestos en curso les falte llegar a la fase que espera, y un repuesto no
+entra a una fase hasta que su vehículo llegó a la que espera. Migración `20261003200000_flow_waits_evaluation.sql`.
+
+- **«Llegó», una sola regla** (§3.3), una vez por tipo de entidad: `_vehicle_reached_state` y `_part_item_reached_state`
+  (INVOKER, `EXECUTE` para `authenticated`, como `_vehicle_field_is_set` desde A5b-fix). Es la tabla de B5 sacada de la fase
+  marcada y aplicada a cualquier fase —`arrived` (entró alguna vez: la fecha es la primera, en el día de Bolivia), `passed`
+  (está en ella o más adelante en una fase no final), `ended` (terminó en una final sin pasar por ella) y `pending`—, y la
+  sonda corre los **mismos ocho casos de «llegó» y los dos de «no aplica»** sobre las dos funciones. `part_projects_vehicle_status` se reescribió sobre ella
+  con las mismas columnas: **el golden de B5 (`partVehicleArrivalProbe`) quedó idéntico byte a byte** (se comparó el JSON
+  del snapshot contra `HEAD` sección por sección: sólo cambian `functions`, `trashReaders`, el digest y la sonda nueva).
+- **La cuenta de repuestos de un vehículo** (§3.4): los repuestos EN CURSO (`surplus_at IS NULL`) de su proyecto abierto; un
+  «PERDIDO» no frena; sin proyecto, con el proyecto cerrado o sin repuestos en curso, la espera no aplica y se cumple.
+  **Son dos funciones, no una** (el documento nombra una sola, «que reafirma el gate adentro»):
+  `change_vehicle_state` tiene que frenar aunque quien mueve el vehículo no pase `can_access_vehicle_logistics` (sólo mira las
+  listas de rol), así que `_vehicle_parts_wait_facts` cuenta **sin gate** y **no tiene `EXECUTE` para `authenticated`** (sólo la
+  llaman otras DEFINER; F26 lo mide: 42501 hasta para el dueño), y `_vehicle_parts_wait` la expone **con el gate de quien mira**
+  para los lectores INVOKER de la cadena y la bandeja. Con una sola, o el gate dejaba pasar un vehículo que la base rechaza, o la
+  cadena le habría mostrado repuestos ajenos a quien no los ve.
+- **El texto del motivo lo redacta la base** (`_parts_wait_label`, `_vehicle_wait_label`) y lo muestran los lectores tal cual:
+  «Repuestos en «Instalado» (llegaron 2 de 3)» y, con un «PERDIDO», «(llegaron 1 de 3; 1 terminó sin llegar)»; del otro lado,
+  «Vehículo en «En patio»» y, si terminó sin llegar, «(terminó en «Cancelado» sin llegar)». **Sólo números**: nunca una
+  descripción, un precio ni un proveedor. No hay copia en TypeScript que pueda divergir.
+- **El rechazo suma una rama ANTES de los tres mensajes de siempre, que no cambian**: «Faltan esperas obligatorias para «X»:
+  …»; junto a documentos y datos, «Faltan documentos obligatorios para «X»: A. Faltan datos obligatorios: B. Faltan esperas
+  obligatorias: C» (la espera, al final; cuatro ramas explícitas, paralelas a las tres de siempre). **Sin esperas, el mensaje de
+  hoy es el mismo byte a byte**: la sonda corre los seis casos (documento, dato y ambos, en USA y en Repuestos) y la prueba
+  los compara contra **literales escritos en el test**, no contra lo que la sonda devolvió. Mismo SQLSTATE (`P0001`), como los
+  demás; la clave `logistics.state.transition.any` no salta una espera (dueño y admin la traen y frenan igual).
+- **Sólo inserciones, en cuatro funciones** (§10.3): `change_vehicle_state`, `logistics_chain_summary` y
+  `logistics_inbox_facts` ya corren en producción; `change_part_item_state` es de la tanda sin desplegar (el lote
+  `change_part_items_state` la llama por ítem, así que no se toca). Cada una parte de su cuerpo vigente y recibe **líneas
+  agregadas y ninguna cambiada ni movida**: `flow-waits-evaluation-bodies.test.ts` lo fija con la lista literal de lo agregado y
+  comprueba que nada entre el archivo de partida y E2 las redefine. Para la bandeja hizo falta ingenio: la columna
+  `missing_blocking_docs` y `is_blocked` se arman con una expresión de una línea, así que la espera entra con una línea
+  `|| coalesce(mw.labels, …)` entre la expresión y su `as …`, y un `or cardinality(…) > 0` entre el paréntesis y su alias, más un
+  CTE y un `left join` nuevos: SQL no distingue saltos de línea. Los tests de R2 y de B6, que afirmaban «esta migración es la
+  última que define la función», pasan a afirmar «la última es E2, que parte de ésta con sólo inserciones».
+- **Los lectores con números.** `vehicle_waits(p_vehicle_ids)` (DEFINER, con el gate de quien mira, acotada a los ids de la
+  página, por POST; clasificada en `trash-readers.ts` como `filtra`) devuelve, por vehículo y por espera que aplica, la fase que
+  la lleva, la esperada, si bloquea, los números y el texto; una espera que no aplica no trae fila. Del lado de los repuestos,
+  `part_project_waits` (INVOKER: «para USA no hace falta nada nuevo») da, por proyecto, el estado de «llegó» de cada espera hacia
+  su vehículo. **No está en la lista de §9**: el drawer la necesita y el documento no la nombraba.
+- **`part_projects_vehicle_status`: `CREATE OR REPLACE`, sin la columna `flow`** (§3.5 dice `DROP` + `CREATE`). Sin China no hay
+  qué poner en ella y sumarla obliga a `DROP`; la suma C6.
+- **`queries/transition-context.ts` (§9) no cambió.** La espera no entra como un requisito más (con `kind` y `field_key`) sino
+  por su propio lector, que además trae los números y es el único que respeta el gate de quien mira. Los cuatro lectores de
+  TypeScript que calculaban «Falta: …» (`logistics-vehicles-list`, `entity-vehicle-readiness`, `bulk-transition`, y
+  `admin-operations` del dashboard) piden `getVehicleWaitFacts` y se lo pasan a `computeTransitionBlock({ waits })`, que las
+  suma al final del «Falta: …» —documentos, datos, esperas—. `getVehicleWaitFacts` usa `readWithRetry`: un fallo no es
+  «sin esperas», porque mostrar «Listo para avanzar» por una lectura caída sería el error que la lista existe para evitar.
+
+### El lector que §9 no listaba: el selector de fase de la ficha USA
+
+El pedido dijo que el selector «ofrece habilitado un destino con un requisito de dato bloqueante, y la base lo rechaza recién al
+confirmar». **Es verdad, pero no para todos, y el motivo no era el que parecía.** Para dueño y admin el `StateChanger` ya
+atenuaba el destino con un dato faltante desde A5b (el e2e `flujos-requisitos` lo mide con `title` y `toBeDisabled`). El caso roto
+es **quien mueve el vehículo pero no puede leer lo que lo frena**: un asesor con un rol adicional (R2: la clave
+`logistics.state.transition.any`) que no registró el vehículo ni tiene un lead suyo. `getVehicleLogisticsReference` le devuelve
+«sin acceso» (`can_access_vehicle_logistics`) y no hay nada que mostrar: el destino aparece **habilitado**, y el e2e de R2
+reproducía exactamente eso (hacía clic y esperaba el «Faltan datos obligatorios… Naviera» de la base). Aparte, esa lectura nunca midió
+la **cantidad ni el formato** de un documento (A5b los evalúa en la base; la pantalla sólo mira «hay uno aprobado»).
+
+- **No se resuelve copiando.** Una función DEFINER que arme la lista tendría que decidir a quién se la da —el gate de rol de A7 y
+  R2, por tercera vez— y repetir los documentos (con su cantidad, su formato y su prioridad de mensajes) y los datos y las esperas.
+  `preview_vehicle_state_changes(p_vehicle_id, p_to_state_ids)` **ejecuta `change_vehicle_state` con la transacción en sólo
+  lectura** y devuelve el mensaje que levanta, o `NULL` si habría pasado: todas las validaciones corren antes de la primera
+  escritura, así que si alguna falla sale SU mensaje y, si todas pasan, el `UPDATE` da `25006` y se atrapa. **Es el mismo cálculo y
+  el mismo gate por construcción**, sin copia, y sin escribir nada (a diferencia de un sub-bloque revertido, que sí deja versiones
+  muertas de filas: cada vista de la ficha ensuciaría `vehicles`, el historial y la bitácora). INVOKER: con la sesión de quien
+  llama, así que quien no puede moverlo recibe «Tu rol no tiene permiso…» y nada de lo que frena; F26 lo mide.
+- **Su fragilidad, dicha.** Depende de que `change_vehicle_state` no escriba ni tome un candado de fila antes de terminar de
+  validar. Hoy no; la deuda 12 de `docs/PLAN.md` es justamente tomar la fila con `FOR UPDATE`, y el día que se pague ese `SELECT …
+FOR UPDATE` daría `25006` antes de validar y el preview diría «pasa» para todo. **Lo detecta la sonda**: quince casos comparan el
+  preview con el mensaje real (iguales todos, y un movimiento que pasa da `NULL`), y un **canario** exige que todo destino
+  bloqueado devuelva SU mensaje. Se probó con una mutación: con una escritura al principio de `change_vehicle_state`, **17
+  pruebas se ponen rojas**; restaurada, el snapshot vuelve idéntico.
+- **En la pantalla** (`vehiculos/lib/blocked-reasons.ts`): manda lo que la pantalla ya leía («Falta A y B para entrar a X», con las
+  esperas y sus números) y el preview llena el resto con el mensaje de la base. El motivo, antes sólo un tooltip, **sale a la
+  vista** bajo el nombre del destino. La tarjeta de decisión y el paso guiado de `/logistica/vehiculo/[id]` miraban sólo
+  documentos —también para un dato—: reciben ahora los datos y las esperas que faltan (`otherMissing`) y «Confirmar» no se
+  habilita con ninguno pendiente. El e2e de R2 («con la clave, un requisito bloqueante frena igual») cambió de forma: ya no hace
+  clic para ver el rechazo, comprueba que el destino sale **deshabilitado y con el motivo a la vista**.
+
+### Lo que el documento dice distinto del código (no cambió ninguna decisión)
+
+(1) §3.6 nombra una sola `_vehicle_parts_wait` con gate; son dos (arriba). (2) §3.5 dice `DROP` + `CREATE` para
+`part_projects_vehicle_status`; es `CREATE OR REPLACE` sin `flow`. (3) §9 no listaba `part_project_waits`, `preview_vehicle_state_changes`
+ni la tarjeta de decisión y el paso guiado, y listaba `transition-context.ts`, que no necesitó cambio. (4) §3.3 no dice qué pasa con
+un repuesto marcado como sobrante (`surplus_at`): **sigue esperando a su proyecto**, igual que `project.vehicle_arrived`, que
+tampoco lo mira; §3.4 sí lo excluye del lado del vehículo (el stock ya no es de este vehículo). Las cuatro, en `flujos-por-origen.md` §12.
+
+### La red
+
+- **La sonda `flow-waits-evaluation-probe.ts`** (con las RPC reales, dentro de un `BEGIN … ROLLBACK`, sin uuids ni marcas de tiempo
+  del momento): la tabla de «llegó» sobre las dos funciones; un repuesto con una espera a una fase de USA (llegó con historial,
+  pasó en la fase o más adelante, pendiente, terminó sin llegar antes y después en el orden, externo, venta suelta, vehículo en la
+  papelera; el lote; una espera que sólo avisa; el combinado con un documento y un dato); un vehículo con una espera a «Instalado»
+  (sin proyecto, proyecto cerrado, sólo sobrantes, con un pendiente, con un «PERDIDO», todos llegados; dueño y admin); la cadena y la
+  bandeja; `vehicle_waits` y `part_project_waits` para el dueño, para **un admin SIN `parts.project.read`** (lee 0 repuestos y
+  recibe los mismos números) y para quien no tiene acceso (nada); y el preview. **Dos corridas seguidas dan la misma salida.**
+- **`flow-waits-evaluation.sql-parity.test.ts`**, **`vehicle-waits.sql-parity.test.ts`** (el espejo de TypeScript frena **si y sólo
+  si** la base rechazó, con las mismas palabras, para cada vehículo de la sonda, y la bandeja trae el mismo texto),
+  **`item-waits.sql-parity.test.ts`** (lo mismo del lado de Repuestos), y los unitarios de `vehicle-waits`, la tarjeta de decisión, el
+  paso guiado, el explicador, el panel del drawer y la cola de trabajo del admin.
+- **`verify:leaks` F26** (ocho chequeos, 261 OK en total): ACL de las nueve funciones; la cuenta sin gate da 42501 hasta al dueño;
+  un asesor sin acceso al vehículo no recibe ninguna fila; control positivo del dueño; **un admin sin `parts.project.read` lee 0
+  filas de `part_items` y recibe sólo el número**; `part_project_waits` sin la clave no devuelve nada y con ella sí; ninguna columna de
+  descripción, precio, proveedor ni cliente en ninguna firma; y el preview (anon no lo ejecuta, quien no puede mover no se entera de lo
+  que frena, y el dueño recibe el mensaje real sin mover ni escribir nada).
+- **Mutaciones.** (a) `_vehicle_reached_state` con `ended` después del orden: **7 pruebas rojas** (las de B5 y las de E2). (b) Una
+  escritura temprana en `change_vehicle_state`: **17** (el preview). (c) `unmetWaitLabels` que nunca devuelve nada: **2 de 3** del e2e de
+  E2 (la espera desaparece de la tarjeta y de la cadena). Restauradas, todo vuelve a verde y el snapshot, idéntico.
+- **`e2e/flujos-esperas-evaluadas.spec.ts`**: una historia con una espera en cada sentido (la fixture `createEsperasFixture`):
+  como dueño, el selector de la ficha USA, la tarjeta de decisión, el paso guiado y la cadena nombran **el dato y la espera con los
+  números** sin dejar confirmar; la naviera sola no alcanza; al llegar el repuesto que faltaba el destino se habilita y el vehículo se mueve; un admin sin
+  `parts.project.read` ve «Falta Repuestos en «Instalado» (llegaron 2 de 3)…» y la página **no contiene** la descripción de ningún
+  repuesto, y `/repuestos/proyectos/[id]` le da 404; y el drawer de un repuesto muestra «Espera para pasar a «Listo»» → «Frena», la base
+  lo rechaza con las mismas palabras mientras el vehículo no llegó, y lo deja pasar cuando llegó («Cumplida»).
+  `flujos-esperas-toleradas.spec.ts` (E1) sigue en pie con su fixture, que no tiene ningún repuesto pendiente en un proyecto
+  vinculado: es la prueba de que **una espera que no aplica no cambia nada**.
+- **`rbac-smoke --check`** idéntico sobre `db reset` limpio (`baseline.csv` y `baseline-policies.sql`; **`state_transition`
+  idéntica**): las funciones nuevas no entran al baseline y no hay tablas, claves ni políticas nuevas. Sin fila en `docs/rbac/README.md`.
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal); `pnpm gen:types` y `pnpm gen:sql-snapshot`
+  regenerados sobre la base limpia dan **idéntico** a lo commiteado (se comparó con `cmp`, también tras cada mutación
+  restaurada); `typecheck`, `lint` y `build` en 0 errores y 0 warnings.
+- `pnpm test`: **4001 tests** (158 más que antes: `flow-waits-evaluation-bodies` —cuatro funciones, sólo inserciones—,
+  `flow-waits-evaluation.sql-parity` —la conducta de la sonda, con el preview—, `vehicle-waits` y su paridad, `item-waits`,
+  la tarjeta de decisión, el paso guiado, el explicador, el panel del drawer, la bandeja, `blocked-reasons` y la cola de
+  trabajo del admin).
+- `pnpm verify:leaks`: **261 OK · 0 FAIL**, tres corridas seguidas (F26 nueva, ocho chequeos). Probada contra una mutación
+  (se quitó el gate de `vehicle_waits` y se le dio `EXECUTE` a la cuenta sin gate): **2 FAIL** —«un asesor sin acceso recibió 2
+  filas» y «la cuenta sin gate es ejecutable»—; restaurada, 0.
+- `rbac-smoke --check`: idéntico (`baseline.csv` y `baseline-policies.sql`; `state_transition` idéntica), medido sobre el `db
+reset` limpio y **antes** de la suite e2e (que deja residuo).
+- **e2e**: `e2e/flujos-esperas-evaluadas.spec.ts` (3 tests) y **la suite completa: 157 de 157** (15,7 min; los 154 de antes más
+  los 3 nuevos; el de R2 cambió de forma, ver arriba).
+
+### Lo que se vio y no se tocó
+
+- **Después de un `supabase db reset`, Kong puede quedar apuntando a la IP vieja del contenedor de auth** (`auth/v1/health`
+  da 502 y `auth.setup.ts` se cuelga 60 s). El reset reinicia auth con otra IP y Kong no se reinicia. `docker restart
+supabase_kong_ip` (el de este proyecto) lo arregla. Anotado en la memoria de trampas del Supabase local.
+- **El explicador de flujo sólo abre el detalle de las fases de FUERA de la cadena** (Subasta, Venta y entrega, jubiladas): las
+  de la cadena se dibujan en el stepper, que no es clicable. Es de antes de E2, y por eso el «Espera a otro flujo» que ahora lleva el
+  detalle no se ve para las fases de la cadena, donde van casi todas las esperas. Lo resuelve E3 (la pantalla de configuración
+  muestra las esperas de cada fase) o un cambio del explicador, que no se pidió.
+- **La bandeja muestra sólo las cinco filas más antiguas de cada grupo** (`INBOX_ROWS_SHOWN`): el e2e necesitó que la entrada del
+  vehículo de la fixture fuera de hace tres años para que su fila apareciera.
+- **`getVehicleLogisticsReference` y `getVehicleLogisticsData` siguen midiendo un documento por «existe uno aprobado»**, sin la
+  cantidad ni el formato que la base sí evalúa. El preview cubre esa diferencia en el selector de la ficha USA; la tarjeta de decisión
+  de la ficha logística (que sólo ven dueño y admin) y el espejo de TypeScript de `computeTransitionBlock` no la cubren.
+- **`nameTransitionBlock` parte el motivo por `', '`**: el texto de una espera no lleva comas (usa `;`), pero el nombre de una fase
+  de Repuestos con una coma adentro se partiría. Pasa igual con el nombre de un documento; no se tocó.
+- **`_vehicle_parts_wait` acepta cualquier fase de Repuestos como argumento**, no sólo las configuradas como espera: quien pasa el
+  gate del vehículo (`can_access_vehicle_logistics`: `logistics.read.all`, un lead suyo o haberlo registrado) puede preguntar cuántos
+  repuestos de ese vehículo llegaron a cualquier fase. Son sólo números y §3.6 acepta ese diseño; `vehicle_waits` sí devuelve
+  únicamente las esperas configuradas, y es lo que usa la pantalla.
+
+### Lo que no se hizo (a propósito)
+
+E3 (la pantalla de configuración: «Espera a otro flujo» en «Qué pide para entrar», el bloque «Conexiones», los avisos de esperas
+cruzadas y de fase jubilada) y todo lo que sigue. Tampoco hay un preview del lado de Repuestos: mover un repuesto muestra el rechazo
+de la base al intentar, y el drawer ya muestra las esperas de la próxima fase.

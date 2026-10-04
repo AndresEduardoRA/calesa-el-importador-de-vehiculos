@@ -27,6 +27,7 @@ import {
   type DocumentRequirement,
   type DocumentTypeOption,
   type PartDocument,
+  type ProjectWait,
 } from '../../lib/item-documents'
 import type { ItemFieldKey, ItemFieldValue } from '../../lib/item-fields'
 import type {
@@ -82,6 +83,7 @@ export function ProjectWorkspace({
   options,
   documents,
   documentRequirements,
+  waits,
   documentTypes,
   canEdit,
   canAdvance,
@@ -98,6 +100,8 @@ export function ProjectWorkspace({
   options: ItemOptions
   documents: PartDocument[]
   documentRequirements: DocumentRequirement[]
+  /** Las esperas de las fases al vehículo de este proyecto (E2): vacío si no aplican. */
+  waits: ProjectWait[]
   documentTypes: DocumentTypeOption[]
   canEdit: boolean
   canAdvance: boolean
@@ -416,6 +420,7 @@ export function ProjectWorkspace({
         vehicleLinked={vehicleLinked}
         documents={openItem ? (documentsByItem.get(openItem.id) ?? []) : []}
         documentRequirements={documentRequirements}
+        waits={waits}
         documentTypes={documentTypes}
         canWriteDocuments={canWriteDocuments}
         onDocumentsChanged={() => refresh()}

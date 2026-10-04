@@ -8,6 +8,7 @@ import type {
   DocumentRequirement,
   DocumentTypeOption,
   PartDocument,
+  ProjectWait,
 } from '../../lib/item-documents'
 import type { ItemFieldValue } from '../../lib/item-fields'
 import type {
@@ -53,6 +54,7 @@ export function ItemDrawer({
   vehicleLinked,
   documents,
   documentRequirements,
+  waits,
   documentTypes,
   canWriteDocuments,
   onDocumentsChanged,
@@ -81,6 +83,8 @@ export function ItemDrawer({
   /** Los archivos de ESTE repuesto. */
   documents: readonly PartDocument[]
   documentRequirements: readonly DocumentRequirement[]
+  /** Las esperas de las fases al vehículo del proyecto (E2). */
+  waits: readonly ProjectWait[]
   documentTypes: readonly DocumentTypeOption[]
   /** `parts.document.write`: subir, aprobar, rechazar y borrar. */
   canWriteDocuments: boolean
@@ -178,6 +182,7 @@ export function ItemDrawer({
               states={states}
               transitions={transitions}
               requirements={documentRequirements}
+              waits={waits}
               documentTypes={documentTypes}
               documents={documents}
               canWrite={canWriteDocuments}

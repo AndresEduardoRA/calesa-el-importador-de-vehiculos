@@ -168,6 +168,88 @@ export function requirementsForNextPhases(
   return out
 }
 
+// ── Lo que espera la próxima fase (E2) ──────────────────────────────────────
+
+/**
+ * Una ESPERA de una fase de Repuestos a una fase de USA, tal como la devuelve
+ * `part_project_waits()` (E2, docs/flujos-por-origen.md §3.3): el vehículo del proyecto tiene
+ * que haber llegado a esa fase. **La regla es de la base** (`change_part_item_state` la evalúa
+ * con `_vehicle_reached_state`); esto sólo la dibuja. Una espera que no aplica (proyecto
+ * externo, venta suelta, vehículo ilegible) no trae fila.
+ */
+export interface ProjectWait {
+  /** La fase de Repuestos que lleva la espera: a la que el repuesto quiere entrar. */
+  stateId: string
+  /** `false`: sólo avisa y no frena. */
+  isBlocking: boolean
+  /** El vehículo llegó (`arrived` o `passed`). `ended` y `pending` no cumplen. */
+  met: boolean
+  /** El motivo, redactado por la base: «Vehículo en «En patio»». */
+  label: string
+}
+
+/** La forma de una fila de `part_project_waits()`. */
+export interface ProjectWaitRow {
+  state_id: string
+  is_blocking: boolean
+  /** `arrived` | `passed` cumplen; `pending` | `ended` no. */
+  status: string
+  label: string
+}
+
+/** La fila del RPC, traducida: cumple con `arrived` o `passed` (la regla de la base, §3.3). */
+export function toProjectWait(row: ProjectWaitRow): ProjectWait {
+  return {
+    stateId: row.state_id,
+    isBlocking: row.is_blocking,
+    met: row.status === 'arrived' || row.status === 'passed',
+    label: row.label,
+  }
+}
+
+/** Una fase destino y las esperas que lleva. */
+export interface DestinationWaits {
+  state: PedidoState
+  waits: ProjectWait[]
+}
+
+/**
+ * Las esperas de **cada fase a la que el repuesto puede ir desde donde está** (las mismas
+ * transiciones salientes hacia fases activas de `requirementsForNextPhases`), agrupadas por
+ * destino y sin los destinos que no esperan nada. Las que frenan primero.
+ */
+export function waitsForNextPhases(
+  currentStateId: string,
+  states: readonly PedidoState[],
+  transitions: readonly PartTransition[],
+  waits: readonly ProjectWait[],
+): DestinationWaits[] {
+  const byId = new Map(states.map((s) => [s.id, s]))
+  const out: DestinationWaits[] = []
+  const seen = new Set<string>()
+  for (const t of transitions) {
+    if (t.fromStateId !== currentStateId || seen.has(t.toStateId)) {
+      continue
+    }
+    const state = byId.get(t.toStateId)
+    if (!state || !state.isActive) {
+      continue
+    }
+    seen.add(t.toStateId)
+    const mine = waits
+      .filter((w) => w.stateId === t.toStateId)
+      .sort(
+        (a, b) =>
+          Number(b.isBlocking && !b.met) - Number(a.isBlocking && !a.met) ||
+          a.label.localeCompare(b.label, 'es'),
+      )
+    if (mine.length > 0) {
+      out.push({ state, waits: mine })
+    }
+  }
+  return out
+}
+
 export interface ItemDocumentSummary {
   /** Archivos vivos del repuesto (de cualquier tipo). */
   total: number

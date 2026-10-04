@@ -9089,6 +9089,14 @@ export type Database = {
         Args: { p_field_key: string; p_item_id: string }
         Returns: boolean
       }
+      _part_item_reached_state: {
+        Args: { p_item_id: string; p_state_id: string }
+        Returns: {
+          ended_in: string
+          reached_on: string
+          status: string
+        }[]
+      }
       _part_state_requirement_fields: {
         Args: never
         Returns: {
@@ -9101,6 +9109,22 @@ export type Database = {
         Returns: Record<string, unknown>
       }
       _parts_catalog_reference_sql: { Args: { p_tbl: string }; Returns: string }
+      _parts_wait_label: {
+        Args: {
+          p_arrived: number
+          p_ended: number
+          p_state_name: string
+          p_total: number
+        }
+        Returns: string
+      }
+      _project_vehicle_wait: {
+        Args: { p_project_id: string; p_vehicle_state_id: string }
+        Returns: {
+          ended_in: string
+          status: string
+        }[]
+      }
       _trash_preview: { Args: { p_roots: Json }; Returns: Json }
       _trash_purge_one: {
         Args: { p_actor?: string; p_batch_id: string }
@@ -9116,12 +9140,44 @@ export type Database = {
         Args: { p_field_key: string; p_vehicle_id: string }
         Returns: boolean
       }
+      _vehicle_parts_wait: {
+        Args: { p_part_state_id: string; p_vehicle_id: string }
+        Returns: {
+          applies: boolean
+          arrived: number
+          ended: number
+          pending: number
+          total: number
+        }[]
+      }
+      _vehicle_parts_wait_facts: {
+        Args: { p_part_state_id: string; p_vehicle_id: string }
+        Returns: {
+          applies: boolean
+          arrived: number
+          ended: number
+          pending: number
+          total: number
+        }[]
+      }
+      _vehicle_reached_state: {
+        Args: { p_state_id: string; p_vehicle_id: string }
+        Returns: {
+          ended_in: string
+          reached_on: string
+          status: string
+        }[]
+      }
       _vehicle_state_requirement_fields: {
         Args: never
         Returns: {
           field_key: string
           label: string
         }[]
+      }
+      _vehicle_wait_label: {
+        Args: { p_ended_in: string; p_state_name: string; p_status: string }
+        Returns: string
       }
       accept_part_quote: {
         Args: { p_quote_id: string; p_state_id?: string }
@@ -9807,6 +9863,20 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      part_project_waits: {
+        Args: { p_project_ids: string[] }
+        Returns: {
+          ended_in: string
+          is_blocking: boolean
+          label: string
+          project_id: string
+          requirement_id: string
+          state_id: string
+          status: string
+          wait_state_id: string
+          wait_state_name: string
+        }[]
+      }
       part_projects_margin: {
         Args: { p_project_ids: string[] }
         Returns: {
@@ -9838,6 +9908,13 @@ export type Database = {
         }[]
       }
       parts_contact_options: { Args: { p_purpose: string }; Returns: Json }
+      preview_vehicle_state_changes: {
+        Args: { p_to_state_ids: string[]; p_vehicle_id: string }
+        Returns: {
+          message: string
+          to_state_id: string
+        }[]
+      }
       process_ended_auctions: { Args: never; Returns: undefined }
       quote_card_template_discard_draft: {
         Args: { p_draft_id: string; p_expected_published_id: string }
@@ -10334,6 +10411,22 @@ export type Database = {
       vehicle_transport_contact_options: {
         Args: { p_purpose: string }
         Returns: Json
+      }
+      vehicle_waits: {
+        Args: { p_vehicle_ids: string[] }
+        Returns: {
+          arrived: number
+          ended: number
+          is_blocking: boolean
+          label: string
+          pending: number
+          requirement_id: string
+          state_id: string
+          total: number
+          vehicle_id: string
+          wait_state_id: string
+          wait_state_name: string
+        }[]
       }
       web_anonymize_stale_contact_requests: { Args: never; Returns: number }
       web_expire_stale_requests: { Args: { p_limit?: number }; Returns: number }

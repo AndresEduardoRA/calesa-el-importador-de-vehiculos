@@ -312,6 +312,25 @@ export const MANIFEST_FUNCTIONS = [
   // forma) ya estaban arriba; sus cuerpos los fija flow-waits-bodies.test.ts.
   'add_vehicle_state_wait',
   'add_part_state_wait',
+
+  // logistica/lib/flow-waits-evaluation.sql-parity.test.ts: E2 de
+  // docs/flujos-por-origen.md (§3.2–§3.6). Las esperas se evalúan: la regla común de
+  // «llegó» (una por tipo de entidad), la cuenta de repuestos de un vehículo (con y sin
+  // gate), los dos lectores con números, y el texto del motivo. Las cuatro que E2
+  // redefine con sólo inserciones (change_vehicle_state, change_part_item_state,
+  // logistics_chain_summary, logistics_inbox_facts) y part_projects_vehicle_status
+  // (reescrita sobre la regla común) ya estaban arriba; los cuerpos de las cuatro los fija
+  // flow-waits-evaluation-bodies.test.ts.
+  '_vehicle_reached_state',
+  '_part_item_reached_state',
+  '_project_vehicle_wait',
+  '_vehicle_parts_wait_facts',
+  '_vehicle_parts_wait',
+  'vehicle_waits',
+  'part_project_waits',
+  '_parts_wait_label',
+  '_vehicle_wait_label',
+  'preview_vehicle_state_changes',
 ] as const
 
 /**

@@ -12,6 +12,7 @@ import type {
   DocumentRequirement,
   DocumentTypeOption,
   PartDocument,
+  ProjectWait,
 } from './lib/item-documents'
 import type { VehicleArrival } from './lib/vehicle-arrival'
 import type {
@@ -230,6 +231,8 @@ export interface ProjectDetail {
   documents: PartDocument[]
   /** Los requisitos de documento de todas las fases (la configuración es chica y abierta). */
   documentRequirements: DocumentRequirement[]
+  /** Las esperas de las fases al vehículo de ESTE proyecto (E2): vacío si no aplican. */
+  waits: ProjectWait[]
   /** Los tipos de documento activos, para elegir al subir. */
   documentTypes: DocumentTypeOption[]
   /** La API devolvió tantos repuestos como su tope: puede faltar alguno. */

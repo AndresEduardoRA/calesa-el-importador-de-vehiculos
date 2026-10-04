@@ -92,6 +92,41 @@ export function PhaseDetailModal({
               </ul>
             )}
           </div>
+
+          {phase.waits.length > 0 && (
+            <div>
+              <p className="kicker mb-1.5">Espera a otro flujo</p>
+              <ul className="space-y-1.5">
+                {phase.waits.map((w) => (
+                  <li
+                    key={w.id}
+                    className="flex items-center gap-2 text-sm text-(--color-ink-soft)"
+                  >
+                    {w.isBlocking ? (
+                      <Lock
+                        size={13}
+                        className="shrink-0 text-(--color-rust-ink)"
+                      />
+                    ) : (
+                      <span className="size-[13px] shrink-0" />
+                    )}
+                    <span>
+                      Repuestos en «{w.waitStateName}»
+                      {w.isBlocking ? (
+                        <span className="ml-1.5 text-xs text-(--color-rust-ink)">
+                          bloquea el avance mientras falte algún repuesto
+                        </span>
+                      ) : (
+                        <span className="ml-1.5 text-xs text-(--color-ink-faint)">
+                          solo avisa
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
     </Modal>

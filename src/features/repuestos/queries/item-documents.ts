@@ -1,11 +1,15 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
-import type {
-  DocumentRequirement,
-  DocumentStatus,
-  DocumentTypeOption,
-  PartDocument,
+import { readWithRetry } from '@/lib/supabase/read-retry'
+import {
+  toProjectWait,
+  type DocumentRequirement,
+  type DocumentStatus,
+  type DocumentTypeOption,
+  type PartDocument,
+  type ProjectWait,
+  type ProjectWaitRow,
 } from '../lib/item-documents'
 
 type Supabase = Awaited<ReturnType<typeof createClient>>
@@ -97,6 +101,25 @@ export async function getDocumentRequirements(
     })
   }
   return out
+}
+
+/**
+ * Las ESPERAS del proyecto a su vehículo (E2, docs/flujos-por-origen.md §3.3): por
+ * `part_project_waits`, una consulta acotada al proyecto, con la RLS de quien mira. La regla
+ * («llegó» a una fase de USA) es de la base: acá no se recalcula. Un proyecto externo, de
+ * venta suelta o con el vehículo ilegible no devuelve fila (la espera no aplica). Un fallo no
+ * es «sin esperas»: se registra, se reintenta una vez y, si sigue, lanza.
+ */
+export async function getProjectWaits(
+  supabase: Supabase,
+  projectId: string,
+): Promise<ProjectWait[]> {
+  const rows = await readWithRetry('part_project_waits', () =>
+    supabase
+      .rpc('part_project_waits', { p_project_ids: [projectId] })
+      .returns<ProjectWaitRow[]>(),
+  )
+  return (rows ?? []).map(toProjectWait)
 }
 
 /** Los tipos de documento activos, en el orden del catálogo (para elegir al subir). */

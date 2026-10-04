@@ -12,7 +12,7 @@ import {
 /**
  * E1 de `docs/flujos-por-origen.md` (§3.2, §9, §12): las esperas existen y los
  * lectores las toleran. Una espera es una fila más de la tabla de requisitos
- * (`kind = 'wait'`) que nombra una fase del OTRO flujo; hasta E2 nadie la evalúa.
+ * (`kind = 'wait'`) que nombra una fase del OTRO flujo; hasta E2 nadie la evalúa (E2 la evalúa: logistica/lib/flow-waits-evaluation.sql-parity.test.ts).
  *
  * Lo que este archivo fija, contra el catálogo congelado (no necesita la base):
  *

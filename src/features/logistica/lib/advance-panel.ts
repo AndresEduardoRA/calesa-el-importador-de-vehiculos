@@ -41,7 +41,10 @@ export interface AdvancePlan<
   D extends AdvanceDocument,
 > {
   steps: AdvanceStep<T, D>[]
-  /** Cuántas filas siguen frenando. */
+  /** Lo que frena y no es un documento (datos y esperas, ya redactados): se muestra, no
+   *  tiene subida ni aprobación. */
+  otherMissing: string[]
+  /** Cuántas filas siguen frenando: las de documento sin aprobar más `otherMissing`. */
   blockingCount: number
   /** `false` deshabilita «Confirmar». Es una guarda de pantalla, **no** la
    *  validación: la de verdad la hace `change_vehicle_state()` y su rechazo se
@@ -81,7 +84,9 @@ function stepState(
  *
  * `canConfirm` espeja el predicado del servidor (`status = 'approved'` y no
  * borrado, para todo requisito `is_blocking` del destino) por transitividad:
- * `blocking` viene de `approvedTypeIds`, que es ese mismo predicado.
+ * `blocking` viene de `approvedTypeIds`, que es ese mismo predicado. Los datos y las
+ * esperas que faltan (`otherMissing`, de A5b y E2) también lo deshabilitan: sin ellos el
+ * botón quedaba habilitado y la base rechazaba recién al confirmar.
  */
 export function buildAdvancePlan<
   T extends PhaseRequirement,
@@ -89,10 +94,13 @@ export function buildAdvancePlan<
 >({
   rows,
   latestByType,
+  otherMissing = [],
 }: {
   rows: DecisionRequirementRow<T>[]
   /** Documento vigente por `document_type_id` (`latestDocumentByType`). */
   latestByType: Map<string, D>
+  /** `DecisionCardData.otherMissing`: datos y esperas que frenan y no son un documento. */
+  otherMissing?: readonly string[]
 }): AdvancePlan<T, D> {
   const steps = rows.map((row) => {
     const document = latestByType.get(row.requirement.documentTypeId)
@@ -103,8 +111,14 @@ export function buildAdvancePlan<
       document,
     }
   })
-  const blockingCount = steps.filter((s) => s.blocking).length
-  return { steps, blockingCount, canConfirm: blockingCount === 0 }
+  const blockingCount =
+    steps.filter((s) => s.blocking).length + otherMissing.length
+  return {
+    steps,
+    otherMissing: [...otherMissing],
+    blockingCount,
+    canConfirm: blockingCount === 0,
+  }
 }
 
 /**

@@ -172,6 +172,7 @@ export default async function VehicleLogisticsPage({
         documents={logistics.documents}
         documentTypes={logistics.documentTypes}
         requirementsByState={logistics.requirementsByState}
+        missingNonDocumentByState={logistics.missingNonDocumentByState}
         expenses={logistics.expenses}
         expenseCategories={logistics.expenseCategories}
         contactCompanies={logistics.contactCompanies}

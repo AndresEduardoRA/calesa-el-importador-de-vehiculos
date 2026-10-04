@@ -84,7 +84,7 @@ repuestos/
 │   ├── exchange-rate.ts            # getPartsExchangeRate: el tipo de cambio paralelo de app_settings, o null (B7)
 │   ├── stock.ts                    # getStockData: los sobrantes con su proyecto y, sólo con parts.cost.read, el costo ligado (B8)
 │   ├── containers.ts               # getContainersData: una página de contenedores (RPC part_container_groups) con sus repuestos (B8)
-│   ├── item-documents.ts           # getProjectDocuments (acotada por el PROYECTO, no por ids), getDocumentRequirements/Types y la URL firmada por id (B6)
+│   ├── item-documents.ts           # getProjectDocuments (acotada por el PROYECTO, no por ids), getDocumentRequirements/Types y la URL firmada por id (B6); getProjectWaits (E2)
 │   └── item-documents.client.ts    # desde el navegador: subir (rollback + refcount), revisar, borrar suave, pedir la URL (B6)
 ├── lib/
 │   ├── stock.ts                    # el formulario de sacar un sobrante del stock: validación y parámetros de la RPC (puro, B8)
@@ -106,7 +106,8 @@ repuestos/
 │   ├── vehicle-display.ts          # vivo vs. foto vs. externo (puro)
 │   ├── vehicle-arrival.ts          # la fila de part_projects_vehicle_status → VehicleArrival, y cómo se dice (puro, B5)
 │   ├── part-vehicle-arrival.sql-parity.test.ts  # B5: marca, regla de la fecha, requisito y política de transporte, por sonda
-│   ├── item-documents.ts           # B6: la regla de documentos (espejo de la base), «PDF · 2 a 4», validar un archivo, el nombre del objeto (puro)
+│   ├── item-documents.ts           # B6: la regla de documentos (espejo de la base), «PDF · 2 a 4», validar un archivo, el nombre del objeto (puro); E2: ProjectWait y waitsForNextPhases
+│   ├── item-waits.sql-parity.test.ts # E2: el espejo de la espera a su vehículo contra lo que la base dejó mover
 │   ├── part-item-documents.sql-parity.test.ts  # B6: la paridad con vehículos, la tabla, el refcount y la clave, por sonda
 │   ├── part-storage.sql-parity.test.ts         # B6: la matriz de storage por prefijo, por sonda
 │   ├── batch-move.ts               # el resultado del lote ítem por ítem y el PT409 (puro)
@@ -256,12 +257,23 @@ Lo que existe hoy:
   enlace «Flujo de fases» de la sidebar sólo aparece con esa clave. Los tipos de
   documento que piden las fases se siguen cargando acá, en `/repuestos/catalogos`.
 
-**Una espera a una fase de USA (`kind = 'wait'`, E1)** puede vivir en
-`part_state_requirements.wait_vehicle_state_id` (`docs/flujos-por-origen.md` §3.2), pero
-**ningún lector de repuestos la mira todavía**: `change_part_item_state(s)`, el evaluador de
-documentos de ítem y `getDocumentRequirements` filtran `kind = 'document'`/`'field'`, así que
-una espera insertada a mano no frena a ningún repuesto ni cambia lo que pide la próxima fase.
-La evalúa E2. `delete_part_state` rechaza (23514) borrar una fase que una fase de USA espera.
+**Una espera a una fase de USA (`kind = 'wait'`) se evalúa desde E2**
+(`docs/flujos-por-origen.md` §3.2, §3.3): `part_state_requirements.wait_vehicle_state_id` es
+la fase de USA a la que el vehículo del proyecto tiene que haber **llegado** para que el
+repuesto entre a esa fase. `change_part_item_state` la evalúa (y el lote
+`change_part_items_state`, que la llama por ítem) con la regla común de «llegó»
+(`_vehicle_reached_state`: entró alguna vez, está en ella, o está más adelante en una fase no
+final; terminar en una final sin pasar por ella **no** es llegar) y rechaza con «Faltan esperas
+obligatorias para «X»: Vehículo en «En patio»» —y, si terminó sin llegar, dónde terminó—. **No
+aplica** —se cumple sin mirar nada— si el proyecto es externo, de venta suelta, o su vehículo
+no se puede leer (papelera o purgado). `part_projects_vehicle_status` (B5) se reescribió sobre
+esa misma regla con las mismas columnas y las mismas fechas (el golden de B5 no cambió). La
+pantalla pide `part_project_waits` (INVOKER: un lector de repuestos ya lee vehículos) con
+`getProjectWaits` (`queries/item-documents.ts`), y el drawer del repuesto
+(`ItemDocumentsPanel`) muestra, bajo «Documentos», «Espera para pasar a «X»» con cada una
+«Cumplida», «Frena» o «Solo avisa» (`waitsForNextPhases` en `lib/item-documents.ts`; la regla es
+de la base, esto sólo la dibuja). `delete_part_state` rechaza (23514) borrar una fase que una
+fase de USA espera.
 
 ## Proyectos e ítems (B3a: la base)
 

@@ -393,20 +393,38 @@ describe('la función de la regla', () => {
   })
 
   it('«ended» se decide por is_final y ANTES del orden; el orden sólo decide el «pasó» de las no finales', () => {
-    const { src } = sqlFunction('part_projects_vehicle_status')
+    // Desde E2 la regla vive en _vehicle_reached_state (docs/flujos-por-origen.md §3.3);
+    // part_projects_vehicle_status la llama con la fase marcada.
+    const { src } = sqlFunction('_vehicle_reached_state')
     const ended = src.indexOf("THEN 'ended'")
-    const later = src.indexOf('cs.sort_order > m.sort_order')
+    const later = src.indexOf('cs.sort_order > q.sort_order')
     expect(ended).toBeGreaterThan(-1)
     expect(src).toMatch(/COALESCE\(cs\.is_final, false\) THEN 'ended'/)
     expect(later).toBeGreaterThan(ended)
   })
 
-  it('el filtro de la papelera está ESCRITO en el cuerpo (no se delega en la RLS), y la fecha sale de la fase exacta', () => {
+  it('part_projects_vehicle_status le pide la regla a _vehicle_reached_state con la fase marcada', () => {
     const { src } = sqlFunction('part_projects_vehicle_status')
-    expect(src).toMatch(/v\.deleted_at IS NULL/)
+    expect(src).toMatch(
+      /LEFT JOIN LATERAL public\._vehicle_reached_state\(b\.vehicle_id, m\.id\)/,
+    )
+    expect(src).toMatch(/WHERE s\.counts_as_parts_arrival/)
+    // Y no la repite: ni el orden ni el historial se leen acá.
+    expect(src).not.toMatch(/sort_order/)
+    expect(src).not.toMatch(/vehicle_state_history/)
+  })
+
+  it('el filtro de la papelera está ESCRITO en el cuerpo (no se delega en la RLS), y la fecha sale de la fase exacta', () => {
+    for (const name of [
+      'part_projects_vehicle_status',
+      '_vehicle_reached_state',
+    ]) {
+      expect(sqlFunction(name).src, name).toMatch(/v\.deleted_at IS NULL/)
+    }
+    const { src } = sqlFunction('_vehicle_reached_state')
     expect(src).toContain("AT TIME ZONE 'America/La_Paz'")
-    // La fecha es el min() de las entradas a LA fase marcada: ni «o posterior».
-    expect(src).toMatch(/hh\.to_state_id = m\.id/)
+    // La fecha es el min() de las entradas a LA fase pedida: ni «o posterior».
+    expect(src).toMatch(/hh\.to_state_id = q\.id/)
     const lateral = src.slice(src.indexOf('LEFT JOIN LATERAL'))
     const dateBlock = lateral.slice(0, lateral.indexOf(') h ON true'))
     expect(dateBlock).not.toMatch(/sort_order/)

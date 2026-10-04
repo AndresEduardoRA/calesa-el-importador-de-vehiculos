@@ -139,6 +139,7 @@ export function VehicleLogisticsDetail({
   documents,
   documentTypes,
   requirementsByState,
+  missingNonDocumentByState,
   expenses,
   expenseCategories,
   contactCompanies,
@@ -188,6 +189,11 @@ export function VehicleLogisticsDetail({
   documents: VehicleDocumentRow[]
   documentTypes: DocumentType[]
   requirementsByState: Record<string, VehicleDocumentRequirement[]>
+  /** stateId -> lo que frena la entrada y NO es un documento: los datos que faltan y las
+   *  esperas a repuestos sin cumplir (A5b y E2), ya redactados. La tarjeta de decisión y el
+   *  paso guiado los muestran junto a los documentos: antes sólo miraban documentos y
+   *  dejaban confirmar un movimiento que la base rechazaba. */
+  missingNonDocumentByState: Record<string, string[]>
   expenses: VehicleExpenseRow[]
   expenseCategories: ExpenseCategory[]
   contactCompanies: { id: string; name: string }[]
@@ -245,6 +251,9 @@ export function VehicleLogisticsDetail({
       ? (requirementsByState[nextState.id] ?? [])
       : [],
     approvedTypeIds,
+    otherMissing: nextState
+      ? (missingNonDocumentByState[nextState.id] ?? [])
+      : [],
   })
 
   // Una sola lectura de «alcanzable ≠ desbloqueado»: decide si la tarjeta
@@ -268,7 +277,9 @@ export function VehicleLogisticsDetail({
     avgDaysInCurrentPhase,
     // Mismo número que ya partió `buildDecisionCard` arriba: ninguna regla
     // nueva, ni un segundo cálculo.
-    missingBlockingCount: decision.rows.filter((r) => r.blocking).length,
+    missingBlockingCount:
+      decision.rows.filter((r) => r.blocking).length +
+      decision.otherMissing.length,
   })
 
   const expensesTotalUsd = expenses.reduce(

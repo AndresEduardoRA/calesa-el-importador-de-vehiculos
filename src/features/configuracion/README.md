@@ -475,8 +475,9 @@ eso es quitar y volver a crear). `flow-model.ts` ya no filtra
 `document_type_id is not null` — `buildFlowModel` resuelve los dos `kind` por
 igual.
 
-**Una espera entre flujos (`kind = 'wait'`, E1) todavía no tiene pantalla**
-(`docs/flujos-por-origen.md` §3.2). Es una tercera forma de fila en las dos tablas de
+**Una espera entre flujos (`kind = 'wait'`, E1) todavía no tiene pantalla de configuración**
+(`docs/flujos-por-origen.md` §3.2; la base ya la evalúa desde E2: ver los README de `logistica`
+y `repuestos`). Es una tercera forma de fila en las dos tablas de
 requisitos —`vehicle_state_requirements.wait_part_state_id` y
 `part_state_requirements.wait_vehicle_state_id`, FK `RESTRICT`—, con dos RPC de alta
 (`add_vehicle_state_wait`, `add_part_state_wait`; mismo argumento `p_wait_state_id`, bloqueo en

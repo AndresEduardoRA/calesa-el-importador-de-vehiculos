@@ -4939,3 +4939,239 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F26 · E2: una espera se lee con números y con el gate de quien mira; repuestos ajenos no se filtran ═══
+-- 20261003200000: vehicle_waits, part_project_waits, _vehicle_parts_wait y su cuenta sin gate. El riesgo es que contar
+-- «cuántos repuestos le faltan a este vehículo» —que cruza permisos: quien mueve un vehículo puede no leer repuestos— sea
+-- un oráculo de repuestos ajenos o de vehículos que quien mira no puede ver. Ocho cosas:
+--   1. anon no ejecuta ninguna función de las esperas; authenticated ejecuta todas menos la cuenta SIN gate;
+--   2. la cuenta sin gate (_vehicle_parts_wait_facts) no se puede llamar desde la API (42501): es el cálculo de las RPC
+--      DEFINER de cambio de fase, que tienen que frenar aunque quien mueve no lea repuestos;
+--   3. un asesor sin acceso al vehículo no recibe ninguna fila de vehicle_waits ni de _vehicle_parts_wait: el gate es el del
+--      VEHÍCULO, no el de repuestos;
+--   4. control positivo: el dueño recibe el número (llegaron 0 de 1) — sin esto 3 pasaría con la función rota;
+--   5. un admin SIN parts.project.read no lee ningún repuesto (0 filas de part_items) y aun así recibe el número: la espera
+--      muestra cuántos, nunca cuáles;
+--   6. part_project_waits es INVOKER: sin parts.project.read ninguna fila, con ella sí (control positivo);
+--   7. ninguna función de las esperas devuelve una columna de descripción, precio o proveedor, y ninguna es volátil
+--      (salvo el preview, que no escribe: ver 8);
+--   8. preview_vehicle_state_changes (el selector de la ficha USA): anon no la ejecuta; quien no puede mover el vehículo
+--      recibe el mensaje del gate de rol y NADA de lo que frena (no es un oráculo de requisitos); el dueño recibe el
+--      mensaje real de la espera (control positivo); y no mueve ni escribe nada.
+do $$
+declare
+  v_adv      constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_owner    constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin    uuid;
+  v_admin_role uuid;
+  v_role_read uuid;
+  v_vs_a     uuid;
+  v_vs_dest  uuid;
+  v_ps_a     uuid;
+  v_ps_q     uuid;
+  v_ps_vq    uuid;
+  v_vehicle  uuid;
+  v_project  uuid;
+  v_item     uuid;
+  v_ps_dest  uuid;
+  v_bad      text;
+  v_state    text;
+  v_n        integer;
+  v_label    text;
+  v_stmt     text;
+begin
+  reset role;
+  delete from public.user_roles where user_id = v_adv and not is_primary;
+  update public.profiles set is_blocked = false where id = v_adv;
+  select id into v_admin from public.profiles
+   where role = 'admin' and is_active and not is_blocked order by email limit 1;
+
+  -- Fixture: un vehículo del dueño (el asesor NO lo creó ni tiene un lead suyo), con un proyecto y un repuesto
+  -- pendiente; una espera bloqueante de la fase destino a «Instalado».
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order)
+  values ('LEAK-PROBE F26 USA A', '{owner,admin}', v_owner, 9980) returning id into v_vs_a;
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order)
+  values ('LEAK-PROBE F26 USA destino', '{owner,admin}', v_owner, 9981) returning id into v_vs_dest;
+  insert into public.part_states (name, created_by, sort_order, is_initial)
+  values ('LEAK-PROBE F26 Rep inicial', v_owner, 9980, true) returning id into v_ps_a;
+  insert into public.part_states (name, created_by, sort_order)
+  values ('LEAK-PROBE F26 Rep Instalado', v_owner, 9981) returning id into v_ps_q;
+  insert into public.part_states (name, created_by, sort_order)
+  values ('LEAK-PROBE F26 Rep destino', v_owner, 9982) returning id into v_ps_dest;
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order)
+  values ('LEAK-PROBE F26 USA esperada', '{owner,admin}', v_owner, 9982) returning id into v_ps_vq;
+  insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+  values ('LEAKF26' || substr(md5(clock_timestamp()::text), 1, 8), 'LEAK-PROBE F26 vehículo', 'X', 'Y', v_owner, v_owner, v_vs_a)
+  returning id into v_vehicle;
+  insert into public.part_projects (vehicle_id, vehicle_label, client_name, created_by)
+  values (v_vehicle, 'LEAK-PROBE F26 proyecto', 'Cliente F26', v_owner) returning id into v_project;
+  insert into public.part_items (project_id, description, current_state_id, created_by)
+  values (v_project, 'LEAK-PROBE F26 descripción secreta del repuesto', v_ps_a, v_owner) returning id into v_item;
+  insert into public.vehicle_state_requirements (state_id, kind, wait_part_state_id, is_blocking, created_by)
+  values (v_vs_dest, 'wait', v_ps_q, true, v_owner);
+  insert into public.part_state_requirements (state_id, kind, wait_vehicle_state_id, is_blocking, created_by)
+  values (v_ps_dest, 'wait', v_ps_vq, true, v_owner);
+
+  -- 1. anon / authenticated.
+  select string_agg(f, ', ') into v_bad
+    from unnest(array[
+      'public._vehicle_reached_state(uuid, uuid)', 'public._part_item_reached_state(uuid, uuid)',
+      'public._project_vehicle_wait(uuid, uuid)', 'public._vehicle_parts_wait_facts(uuid, uuid)',
+      'public._vehicle_parts_wait(uuid, uuid)', 'public.vehicle_waits(uuid[])', 'public.part_project_waits(uuid[])',
+      'public._parts_wait_label(text, integer, integer, integer)', 'public._vehicle_wait_label(text, text, text)']) f
+   where has_function_privilege('anon', f, 'execute') or has_function_privilege('public', f, 'execute');
+  select string_agg(f, ', ') into v_label
+    from unnest(array[
+      'public._vehicle_reached_state(uuid, uuid)', 'public._part_item_reached_state(uuid, uuid)',
+      'public._project_vehicle_wait(uuid, uuid)', 'public._vehicle_parts_wait(uuid, uuid)',
+      'public.vehicle_waits(uuid[])', 'public.part_project_waits(uuid[])',
+      'public._parts_wait_label(text, integer, integer, integer)', 'public._vehicle_wait_label(text, text, text)']) f
+   where not has_function_privilege('authenticated', f, 'execute');
+  if v_bad is null and v_label is null then
+    raise notice 'LEAK|PASS|F26|anon no ejecuta ninguna función de las esperas; authenticated ejecuta las que llaman los lectores INVOKER';
+  else
+    raise notice 'LEAK|FAIL|F26|ACL de las esperas: anon/public=% sin authenticated=%', v_bad, v_label;
+  end if;
+
+  -- 2. La cuenta sin gate no se llama desde la API: ni el asesor ni el dueño.
+  v_bad := '';
+  foreach v_stmt in array array[
+    format($q$select * from public._vehicle_parts_wait_facts(%L, %L)$q$, v_vehicle, v_ps_q)]
+  loop
+    foreach v_label in array array[v_adv::text, v_owner::text]
+    loop
+      v_state := 'sin error';
+      begin
+        perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_label), true);
+        execute 'set local role authenticated';
+        execute v_stmt;
+      exception when others then
+        v_state := sqlstate;
+      end;
+      reset role;
+      if v_state <> '42501' then
+        v_bad := v_bad || ' ' || left(v_label, 8) || '=' || v_state;
+      end if;
+    end loop;
+  end loop;
+  if v_bad = '' then
+    raise notice 'LEAK|PASS|F26|_vehicle_parts_wait_facts (la cuenta sin gate) da 42501 por la API, también al dueño';
+  else
+    raise notice 'LEAK|FAIL|F26|la cuenta sin gate es ejecutable:%', v_bad;
+  end if;
+
+  -- 3. Un asesor sin acceso al vehículo: ninguna fila, ni de la lista ni de la cuenta.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  select (select count(*) from public.vehicle_waits(array[v_vehicle]))
+       + (select count(*) from public._vehicle_parts_wait(v_vehicle, v_ps_q)) into v_n;
+  reset role;
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F26|un asesor sin acceso al vehículo no recibe ninguna fila de vehicle_waits ni de _vehicle_parts_wait';
+  else
+    raise notice 'LEAK|FAIL|F26|un asesor sin acceso recibió % filas', v_n;
+  end if;
+
+  -- 4. Control positivo: el dueño recibe el número.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  select format('%s de %s (pendientes %s)', w.arrived, w.total, w.pending) into v_label
+    from public.vehicle_waits(array[v_vehicle]) w where w.state_id = v_vs_dest;
+  reset role;
+  if v_label = '0 de 1 (pendientes 1)' then
+    raise notice 'LEAK|PASS|F26|control positivo: el dueño recibe el número de la espera (llegaron 0 de 1, 1 pendiente)';
+  else
+    raise notice 'LEAK|FAIL|F26|control positivo roto: dueño recibió «%»', v_label;
+  end if;
+
+  -- 5. Un admin SIN parts.project.read: no lee repuestos y aun así recibe el número.
+  select r.id into v_admin_role from public.roles r where r.key = 'admin';
+  delete from public.role_permissions where role_id = v_admin_role and permission_key = 'parts.project.read';
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_admin), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_items;
+  select format('%s de %s (pendientes %s)', w.arrived, w.total, w.pending) into v_label
+    from public.vehicle_waits(array[v_vehicle]) w where w.state_id = v_vs_dest;
+  reset role;
+  insert into public.role_permissions (role_id, permission_key) values (v_admin_role, 'parts.project.read');
+  if v_n = 0 and v_label = '0 de 1 (pendientes 1)' then
+    raise notice 'LEAK|PASS|F26|un admin sin parts.project.read no lee ningún repuesto (0 filas) y recibe sólo el número de la espera';
+  else
+    raise notice 'LEAK|FAIL|F26|admin sin parts.project.read: part_items=% número=«%»', v_n, v_label;
+  end if;
+
+  -- 6. part_project_waits es INVOKER: sin la clave de leer repuestos, nada; con ella, sí.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.part_project_waits(array[v_project]) w where w.state_id = v_ps_dest;
+  reset role;
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f26_read', 'LEAK-PROBE F26 leer repuestos', false, 998) returning id into v_role_read;
+  insert into public.role_permissions (role_id, permission_key) values (v_role_read, 'parts.project.read');
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_adv, v_role_read, false);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  select format('%s', count(*)) into v_label from public.part_project_waits(array[v_project]) w where w.state_id = v_ps_dest;
+  reset role;
+  if v_n = 0 and v_label = '1' then
+    raise notice 'LEAK|PASS|F26|part_project_waits: sin parts.project.read ninguna fila; con ella, la espera del proyecto (control positivo)';
+  else
+    raise notice 'LEAK|FAIL|F26|part_project_waits: sin la clave=% con la clave=%', v_n, v_label;
+  end if;
+
+  -- 7. Ninguna columna de descripción, precio ni proveedor; ninguna función de las esperas escribe.
+  select string_agg(p.proname, ', ') into v_bad
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and p.proname in ('_vehicle_reached_state', '_part_item_reached_state', '_project_vehicle_wait',
+                       '_vehicle_parts_wait_facts', '_vehicle_parts_wait', 'vehicle_waits', 'part_project_waits',
+                       '_parts_wait_label', '_vehicle_wait_label')
+     and (pg_get_function_result(p.oid) ~* '(description|descripcion|price|precio|supplier|proveedor|client|cliente|phone|notes)'
+          or p.provolatile = 'v');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F26|ninguna función de las esperas devuelve descripción, precio, proveedor ni cliente, y ninguna es volátil';
+  else
+    raise notice 'LEAK|FAIL|F26|columnas o volatilidad de:%', v_bad;
+  end if;
+
+  -- 8. preview_vehicle_state_changes.
+  insert into public.vehicle_state_transitions (from_state_id, to_state_id, allowed_roles, created_by)
+  values (v_vs_a, v_vs_dest, null, v_owner);
+  if has_function_privilege('anon', 'public.preview_vehicle_state_changes(uuid, uuid[])', 'execute')
+     or has_function_privilege('public', 'public.preview_vehicle_state_changes(uuid, uuid[])', 'execute')
+     or not has_function_privilege('authenticated', 'public.preview_vehicle_state_changes(uuid, uuid[])', 'execute') then
+    raise notice 'LEAK|FAIL|F26|ACL del preview: anon o public lo ejecutan, o authenticated no';
+  else
+    raise notice 'LEAK|PASS|F26|anon no ejecuta preview_vehicle_state_changes; authenticated sí (gatea la base, no ella)';
+  end if;
+
+  -- El asesor sin acceso ni rol para esa fase: el gate de rol, y nada de lo que frena.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  select message into v_label from public.preview_vehicle_state_changes(v_vehicle, array[v_vs_dest]);
+  reset role;
+  if v_label = 'Tu rol no tiene permiso para esta transición' then
+    raise notice 'LEAK|PASS|F26|el preview no es un oráculo de requisitos: quien no puede mover el vehículo recibe el mensaje del gate de rol y nada de lo que frena';
+  else
+    raise notice 'LEAK|FAIL|F26|un asesor sin permiso recibió «%»', v_label;
+  end if;
+
+  -- Control positivo: el dueño recibe el mensaje real (con los números), y nada se movió ni se escribió.
+  select count(*) into v_n from public.audit_logs;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  select message into v_label from public.preview_vehicle_state_changes(v_vehicle, array[v_vs_dest]);
+  reset role;
+  if v_label = 'Faltan esperas obligatorias para "LEAK-PROBE F26 USA destino": Repuestos en «LEAK-PROBE F26 Rep Instalado» (llegaron 0 de 1)'
+     and (select current_state_id from public.vehicles where id = v_vehicle) = v_vs_a
+     and (select count(*) from public.audit_logs) = v_n
+     and current_setting('transaction_read_only') = 'off' then
+    raise notice 'LEAK|PASS|F26|control positivo: el dueño recibe el mensaje de la espera con sus números; el vehículo no se movió, no se escribió ninguna auditoría y la transacción volvió a su modo';
+  else
+    raise notice 'LEAK|FAIL|F26|preview del dueño: «%» estado=% modo=%', v_label,
+      (select current_state_id from public.vehicles where id = v_vehicle), current_setting('transaction_read_only');
+  end if;
+end;
+$$;
+
+reset role;

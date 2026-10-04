@@ -111,8 +111,14 @@ describe('change_vehicle_state en R2: una rama nueva y nada más', () => {
 
   it('el cuerpo de partida es el vigente: nada entre A7 y R2 redefine la función', () => {
     const definers = migrationFiles().filter((f) => read(f).includes(HEAD))
-    expect(definers.at(-1)).toBe(CURRENT)
-    expect(definers.at(-2)).toBe(PREVIOUS)
+    const at = definers.indexOf(CURRENT)
+    expect(at).toBeGreaterThan(0)
+    expect(definers[at - 1]).toBe(PREVIOUS)
+    // E2 (docs/flujos-por-origen.md §3.2) la redefine después, desde ESTE cuerpo y con sólo
+    // inserciones: flow-waits-evaluation-bodies.test.ts lo fija línea por línea. Ninguna otra.
+    expect(definers.slice(at + 1)).toEqual([
+      '20261003200000_flow_waits_evaluation.sql',
+    ])
   })
 
   it('no se quitó ni se cambió NINGUNA línea del cuerpo vigente (firma, auth, grafo, gate de A7, requisitos, historial, auditoría, notificación)', () => {
@@ -167,8 +173,8 @@ describe('change_vehicle_state en R2: una rama nueva y nada más', () => {
     expect(sql).toContain(`GRANT ALL ON FUNCTION ${sig} TO "authenticated";`)
   })
 
-  it('el catálogo (la base de verdad) trae el cuerpo de este archivo, no otro', () => {
-    const sql = read(CURRENT)
+  it('el catálogo (la base de verdad) trae el cuerpo de la última migración que la define (E2, sólo inserciones sobre ésta)', () => {
+    const sql = read('20261003200000_flow_waits_evaluation.sql')
     const start = sql.indexOf(HEAD)
     const bodyStart = sql.indexOf('AS $$', start) + 'AS $$'.length
     const bodyEnd = sql.indexOf('\n$$;', start)

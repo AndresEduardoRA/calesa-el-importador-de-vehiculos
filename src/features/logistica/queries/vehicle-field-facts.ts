@@ -1,7 +1,13 @@
 import 'server-only'
 
 import type { createClient } from '@/lib/supabase/server'
+import { readWithRetry } from '@/lib/supabase/read-retry'
 import { isVehicleFieldSet } from '../lib/vehicle-field-status'
+import {
+  groupWaitsByVehicle,
+  type VehicleWaitFact,
+  type VehicleWaitRow,
+} from '../lib/vehicle-waits'
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
@@ -47,4 +53,35 @@ export async function getVehicleFieldFacts(
   }
 
   return out
+}
+
+/**
+ * Para cada vehículo de `vehicleIds`, sus ESPERAS a repuestos (E2,
+ * docs/flujos-por-origen.md §3.4, §3.6): lo que devuelve `vehicle_waits()`, acotada a los
+ * ids pedidos (una sola llamada por POST: ninguna URL larga). Un vehículo sin ninguna
+ * espera que aplique no está en el mapa, y un lector lo lee como «sin esperas» — que es lo
+ * que hace la base (no aplica = se cumple sin mirar nada).
+ *
+ * La función es SECURITY DEFINER y devuelve **sólo números y el motivo ya redactado**: lee
+ * los repuestos que quien mira puede no leer (un admin sin `parts.project.read` ve «llegaron
+ * 2 de 3» y nada más). Su gate es el del vehículo (`can_access_vehicle_logistics`); sin
+ * acceso, ninguna fila.
+ *
+ * Un fallo NO es «sin esperas»: se registra, se reintenta una vez y, si sigue, lanza (como
+ * `getVehicleArrivals`). Mostrar «Listo para avanzar» porque la lectura falló sería exactamente
+ * el error que esta lista existe para evitar.
+ */
+export async function getVehicleWaitFacts(
+  supabase: SupabaseServerClient,
+  vehicleIds: string[],
+): Promise<Map<string, VehicleWaitFact[]>> {
+  if (vehicleIds.length === 0) {
+    return new Map()
+  }
+  const rows = await readWithRetry('vehicle_waits', () =>
+    supabase
+      .rpc('vehicle_waits', { p_vehicle_ids: vehicleIds })
+      .returns<VehicleWaitRow[]>(),
+  )
+  return groupWaitsByVehicle(rows ?? [])
 }

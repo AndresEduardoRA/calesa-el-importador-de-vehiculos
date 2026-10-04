@@ -107,4 +107,84 @@ describe('buildDecisionCard', () => {
       false,
     )
   })
+
+  describe('datos y esperas que faltan (otherMissing)', () => {
+    const WAIT = 'Repuestos en «Instalado» (llegaron 2 de 3)'
+
+    it('con un documento aprobado y una espera sin cumplir NO dice «nada frena»', () => {
+      const card = buildDecisionCard({
+        target: nacionalizacion,
+        requirementsByDestination: REQS,
+        approvedTypeIds: new Set(['mic', 'dui']),
+        otherMissing: [WAIT],
+      })
+      expect(card.title).toBe(
+        `Falta ${WAIT} para entrar a En nacionalización (aduana Bolivia)`,
+      )
+      expect(card.otherMissing).toEqual([WAIT])
+      expect(card.rows.every((r) => !r.blocking)).toBe(true)
+    })
+
+    it('documentos primero, después datos y esperas: el orden del mensaje de la base', () => {
+      const card = buildDecisionCard({
+        target: nacionalizacion,
+        requirementsByDestination: REQS,
+        approvedTypeIds: new Set(['dui']),
+        otherMissing: ['Naviera', WAIT],
+      })
+      expect(card.title).toBe(
+        `Falta MIC/DTA, Naviera y ${WAIT} para entrar a En nacionalización (aduana Bolivia)`,
+      )
+    })
+
+    it('el subtítulo dice que un dato o una espera no se resuelve subiendo un documento', () => {
+      const only = buildDecisionCard({
+        target: nacionalizacion,
+        requirementsByDestination: REQS,
+        approvedTypeIds: new Set(['mic', 'dui']),
+        otherMissing: ['Naviera'],
+      })
+      expect(only.subtitle).toMatch(/no se resuelve subiendo un documento/)
+      const both = buildDecisionCard({
+        target: nacionalizacion,
+        requirementsByDestination: REQS,
+        approvedTypeIds: new Set(),
+        otherMissing: ['Naviera'],
+      })
+      expect(both.subtitle).toMatch(/documentos, datos y esperas/)
+    })
+
+    it('sin otherMissing la tarjeta es exactamente la de siempre, palabra por palabra', () => {
+      const card = buildDecisionCard({
+        target: nacionalizacion,
+        requirementsByDestination: REQS,
+        approvedTypeIds: new Set(),
+      })
+      expect(card.title).toBe(
+        'Falta DUI y MIC/DTA para entrar a En nacionalización (aduana Bolivia)',
+      )
+      expect(card.subtitle).toBe(
+        'Son los documentos que pide En nacionalización (aduana Bolivia) — la fase destino, no la actual. Sin ellos, el servidor rechaza el movimiento.',
+      )
+      expect(card.otherMissing).toEqual([])
+      const done = buildDecisionCard({
+        target: nacionalizacion,
+        requirementsByDestination: REQS,
+        approvedTypeIds: new Set(['mic', 'dui']),
+      })
+      expect(done.title).toBe(
+        'Nada frena el paso a En nacionalización (aduana Bolivia)',
+      )
+    })
+
+    it('sin destino no hay nada que listar', () => {
+      const card = buildDecisionCard({
+        target: null,
+        requirementsByDestination: REQS,
+        approvedTypeIds: new Set(),
+        otherMissing: [WAIT],
+      })
+      expect(card.otherMissing).toEqual([])
+    })
+  })
 })

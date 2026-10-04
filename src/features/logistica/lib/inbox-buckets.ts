@@ -1,4 +1,5 @@
 import { boliviaDateKey } from '@/lib/dates'
+import { isPartsWaitLabel } from './vehicle-waits'
 
 /**
  * La regla de partición de la Bandeja del día (fase G6 del rediseño).
@@ -236,6 +237,11 @@ export function missingDocsLabel(names: string[]): string {
  * real y la columna lo trunca. Con más de uno, no se elige cuál.
  */
 export function uploadLabel(names: string[]): string {
+  // Una espera a repuestos (E2) no se resuelve subiendo un archivo: la única fila que frena es de
+  // esas, y el botón lleva a la ficha para verla. Con documentos o datos mezclados sigue igual.
+  if (names.length > 0 && names.every(isPartsWaitLabel)) {
+    return 'Ver qué falta'
+  }
   return names.length === 1 ? `Subir ${names[0]}` : 'Subir documentos'
 }
 

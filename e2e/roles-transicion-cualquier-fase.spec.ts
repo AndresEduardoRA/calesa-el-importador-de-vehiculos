@@ -65,7 +65,7 @@ test.describe('como asesor', () => {
       .toBe(fixture.toStateId)
   })
 
-  test('con la clave, un requisito bloqueante frena igual: la base rechaza el movimiento diciendo qué falta y el vehículo no se mueve', async ({
+  test('con la clave, un requisito bloqueante frena igual: el selector lo muestra ANTES de confirmar (aunque el asesor no pueda leer el vehículo) y el vehículo no se mueve', async ({
     page,
   }) => {
     addBlockingCarrierRequirement(fixture.toStateId)
@@ -78,12 +78,13 @@ test.describe('como asesor', () => {
     const target = page.getByRole('button', {
       name: new RegExp(fixture.toStateName),
     })
-    await expect(target).toBeEnabled()
-    await target.click()
-    await page.getByRole('button', { name: 'Confirmar' }).click()
-    await expect(
-      page.getByText(/Faltan datos obligatorios.*Naviera/).first(),
-    ).toBeVisible()
+    // E2 (docs/flujos-por-origen.md §12): el asesor trae la clave pero NO registró este vehículo
+    // ni tiene un lead suyo, así que la pantalla no puede leer su transporte. Antes el destino
+    // aparecía HABILITADO y la base lo rechazaba recién al confirmar («Faltan datos
+    // obligatorios… Naviera»). Ahora el selector dice lo que la base diría, sin mover nada.
+    await expect(target).toBeDisabled()
+    await expect(target).toContainText(/Faltan datos obligatorios.*Naviera/)
+    await expect(target).toHaveAttribute('title', /Naviera/)
     expect(vehicleStateOf(fixture.vehicleId)).toBe(fixture.fromStateId)
   })
 })

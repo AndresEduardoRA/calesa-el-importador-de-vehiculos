@@ -110,6 +110,8 @@ logistica/
 │   ├── state-transition.ts      #   computeTransitionBlock — compartido por cadena, bandeja y lote
 │   │                             #   + nameTransitionBlock — le suma el nombre de la fase destino,
 │   │                             #   para los puntos de render que no son la Bandeja (ver abajo)
+│   ├── vehicle-waits.ts         #   las esperas de un vehículo a sus repuestos (E2): VehicleWaitFact,
+│   │                             #   unmetWaitLabels; el motivo lo redacta la base
 │   └── vehicle-scope.ts         #   logisticsRelationFor/getAdvisorVehicleScope — elige entre
 │                                 #   `logistics_vehicles` y `logistics_vehicles_scoped` según el rol real
 └── components/
@@ -291,18 +293,37 @@ construcción. `logistics_chain_summary()` y `logistics_document_coverage()` sí
 ganaron el filtro explícito, porque su `reqs`/`blocked` no pasaban por ese
 join.
 
-**Una espera entre flujos (`kind = 'wait'`, E1) la ignora todo lector de esta feature**
-(`docs/flujos-por-origen.md` §3.2): `wait_part_state_id` es la fase de Repuestos que la fase
-de USA espera, y hasta E2 nadie la evalúa. No hizo falta tocar ningún lector: los de SQL
-filtran `kind = 'document'`/`'field'` o hacen `join` al catálogo de tipos
-(`logistics_chain_summary`, `logistics_document_coverage`, `logistics_inbox_facts`,
-`logistics_document_task_facts`, `change_vehicle_state`), y los de TypeScript
-(`transition-context.ts`, `bulk-transition.ts`, `logistics-vehicles-list.ts`,
-`flow-explainer.client.ts`) hacen `.eq('kind', …)`. Una fila `wait` no cuenta como documento
-esperado, no frena una transición y no cambia «trabados». La sonda
-`test/sql-parity/flow-waits-probe.ts` mide las cuatro funciones con la RPC real, antes y
-después de insertar una a mano. **Cuando E2 las evalúe, cada uno de esos lectores pasa de
-«la ignora» a «la cuenta»**: la lista de §9 es la de los que hay que tocar.
+**Una espera entre flujos (`kind = 'wait'`) se evalúa y se cuenta desde E2**
+(`docs/flujos-por-origen.md` §3.2–§3.6). `wait_part_state_id` es la fase de Repuestos que una fase
+de USA espera: no se entra mientras algún repuesto **en curso** (`surplus_at IS NULL`) del
+proyecto —abierto— del vehículo siga pendiente de llegar a ella; un «PERDIDO» (terminó en una
+final sin pasar por ella) se muestra y no frena, y sin proyecto, con el proyecto cerrado o sin
+repuestos en curso la espera **no aplica** y se cumple sola. La cuenta es de la base:
+`change_vehicle_state` la evalúa con `_vehicle_parts_wait_facts` (SIN gate: tiene que frenar
+aunque quien mueve no lea repuestos), y la cadena y la bandeja
+(`logistics_chain_summary`, `logistics_inbox_facts`, las dos con sólo inserciones) con
+`_vehicle_parts_wait` (CON el gate de quien mira, `can_access_vehicle_logistics`). **Lo único
+que cruza permisos son números**: «Repuestos en «Instalado» (llegaron 2 de 3; 1 terminó sin
+llegar)», redactado por la base (`_parts_wait_label`), nunca una descripción, un precio ni un
+proveedor — un admin sin `parts.project.read` ve eso y nada más.
+
+Los lectores de TypeScript no recalculan: piden `vehicle_waits(p_vehicle_ids)` (DEFINER, acotada
+a los ids de la página y por POST) con `getVehicleWaitFacts` (`queries/vehicle-field-facts.ts`,
+con `readWithRetry`: un fallo no es «sin esperas») y se lo pasan a `computeTransitionBlock({
+waits })`, que las suma al final de «Falta: …» —documentos, datos, esperas, el orden del
+mensaje de la base—. Lo hacen `logistics-vehicles-list` (La cadena), `entity-vehicle-readiness`
+(embarques y declaraciones), `bulk-transition` (el avance en lote) y, en `dashboard`,
+`admin-operations`. `transition-context.ts` **no cambió**: la espera no entra como un requisito
+más sino por su propio lector, que trae también los números. La tarjeta de decisión y el paso
+guiado de `/logistica/vehiculo/[id]` miraban sólo documentos (también para un dato bloqueante,
+desde A5b): ahora reciben `otherMissing` —los datos y las esperas que faltan, sacados de
+`missingNonDocumentByState` de `getVehicleLogisticsData`— y «Confirmar» no se habilita con
+ninguno pendiente. La bandeja rotula «Ver qué falta» —no «Subir …»— el botón de una fila
+bloqueada sólo por esperas (`uploadLabel`, que reconoce el prefijo de la etiqueta que redactó la
+base: `PARTS_WAIT_LABEL_PREFIX`, fijado contra la etiqueta real por la prueba de paridad). El
+explicador de flujo suma, en el detalle de cada fase, «Espera a otro flujo». `vehicle-waits.sql-parity.test.ts` mide el espejo contra lo que la base rechazó de
+verdad (sonda `flow-waits-evaluation-probe.ts`): frena si y sólo si la base rechazó, y dice
+las mismas palabras. Una espera que **sólo avisa** (`is_blocking = false`) no frena a nadie.
 
 **Desde A5b, `change_vehicle_state()` evalúa cantidad, formato y dato de
 verdad** (`docs/repuestos-y-flujos.md` §2.2, §2.3). Un documento aprobado

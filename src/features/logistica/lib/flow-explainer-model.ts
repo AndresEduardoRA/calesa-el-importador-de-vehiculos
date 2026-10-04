@@ -13,9 +13,20 @@ export interface FlowExplainerRequirement {
   isBlocking: boolean
 }
 
+/** Una espera de una fase a una fase de Repuestos (E2). */
+export interface FlowExplainerWait {
+  id: string
+  /** La fase de Repuestos que hay que esperar. */
+  waitStateName: string
+  isBlocking: boolean
+}
+
 export interface FlowExplainerPhase {
   state: VehicleState
   requirements: FlowExplainerRequirement[]
+  /** Las esperas a otro flujo que lleva la fase, las que bloquean primero. */
+  waits: FlowExplainerWait[]
+  /** Los documentos y las esperas que bloquean el avance. */
   blockingCount: number
 }
 
@@ -90,11 +101,14 @@ export function buildFlowExplainerModel({
   transitions,
   requirements,
   documentTypes,
+  waits = [],
 }: {
   states: VehicleState[]
   transitions: VehicleStateTransition[]
   requirements: VehicleStateRequirement[]
   documentTypes: DocumentType[]
+  /** Las esperas a otro flujo (E2), `{ stateId }` más lo que se muestra. Opcional. */
+  waits?: (FlowExplainerWait & { stateId: string })[]
 }): FlowExplainerModel {
   const docNameById = new Map(documentTypes.map((d) => [d.id, d.name]))
 
@@ -147,8 +161,28 @@ export function buildFlowExplainerModel({
           Number(b.isBlocking) - Number(a.isBlocking) ||
           a.documentTypeName.localeCompare(b.documentTypeName, 'es'),
       )
+    const stateWaits = waits
+      .filter((w) => w.stateId === state.id)
+      .map(({ id, waitStateName, isBlocking }) => ({
+        id,
+        waitStateName,
+        isBlocking,
+      }))
+      .sort(
+        (a, b) =>
+          Number(b.isBlocking) - Number(a.isBlocking) ||
+          a.waitStateName.localeCompare(b.waitStateName, 'es'),
+      )
+    // El ejemplo de «falta un documento» y el conteo de documentos siguen siendo de
+    // documentos; las esperas se suman sólo al total de lo que bloquea la fase.
     const blockingCount = reqs.filter((r) => r.isBlocking).length
-    phaseById.set(state.id, { state, requirements: reqs, blockingCount })
+    phaseById.set(state.id, {
+      state,
+      requirements: reqs,
+      waits: stateWaits,
+      blockingCount:
+        blockingCount + stateWaits.filter((w) => w.isBlocking).length,
+    })
 
     if (!blockingExample && blockingCount > 0) {
       const doc = reqs.find((r) => r.isBlocking)

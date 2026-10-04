@@ -7,13 +7,17 @@ import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import { getAdvisorVehicleScope } from '../lib/vehicle-scope'
 import { isBoardPhaseState } from '../lib/board-phases'
 import { nextBoardPhase } from '../lib/next-phase'
+import type { VehicleWaitFact } from '../lib/vehicle-waits'
 import {
   computeTransitionBlock,
   nameTransitionBlock,
   type ApprovedDocumentFacts,
 } from '../lib/state-transition'
 import { getBoardTransitionContext } from './transition-context'
-import { getVehicleFieldFacts } from './vehicle-field-facts'
+import {
+  getVehicleFieldFacts,
+  getVehicleWaitFacts,
+} from './vehicle-field-facts'
 import { getBoardPhaseStates, getChainStates } from './board-states'
 import {
   computeDocumentProgress,
@@ -287,6 +291,7 @@ export async function getLogisticsVehiclesList(
     { data: requirementsRaw },
     { data: approvedDocs },
     fieldFactsByVehicle,
+    waitFactsByVehicle,
   ] = await Promise.all([
     supabase
       .from('vehicle_state_requirements')
@@ -299,6 +304,8 @@ export async function getLogisticsVehiclesList(
       .eq('status', 'approved')
       .is('deleted_at', null),
     getVehicleFieldFacts(supabase, vehicleIds),
+    // E2: las esperas a repuestos de ESTA página (los mismos ids), con el gate de quien mira.
+    getVehicleWaitFacts(supabase, vehicleIds),
   ])
 
   // Destino siguiente + motivo de bloqueo: dos queries acotadas a los ≤24 ids
@@ -332,6 +339,7 @@ export async function getLogisticsVehiclesList(
     stateId: string,
     approvedDocsForVehicle: ApprovedDocumentFacts[],
     isFieldSet: ((fieldKey: string) => boolean) | undefined,
+    waits: VehicleWaitFact[] | undefined,
   ): Pick<LogisticsVehicleRow, 'nextState' | 'nextBlockedReason'> => {
     if (!transitionContext) {
       return {}
@@ -354,6 +362,7 @@ export async function getLogisticsVehiclesList(
       approvedDocs: approvedDocsForVehicle,
       fieldRequirementsByState: transitionContext.fieldRequirementsByState,
       isFieldSet: isFieldSet ?? (() => false),
+      ...(waits ? { waits } : {}),
     })
     return {
       nextState: { id: target.id, name: target.name },
@@ -396,6 +405,7 @@ export async function getLogisticsVehiclesList(
       r.current_state_id,
       approvedFactsByVehicle.get(r.id) ?? [],
       fieldFactsByVehicle.get(r.id),
+      waitFactsByVehicle.get(r.id),
     ),
   }))
 

@@ -142,6 +142,7 @@ describe('AdvancePanel — nada se mueve hasta confirmar', () => {
     rows: DecisionRequirementRow<VehicleDocumentRequirement>[],
     documents: VehicleDocumentRow[],
     onConfirm: ReturnType<typeof vi.fn>,
+    otherMissing: string[] = [],
   ) {
     act(() => {
       root.render(
@@ -149,6 +150,7 @@ describe('AdvancePanel — nada se mueve hasta confirmar', () => {
           vehicleId="v1"
           target={nacionalizacion}
           rows={rows}
+          otherMissing={otherMissing}
           documents={documents}
           canWriteDocuments
           onConfirm={onConfirm as never}
@@ -173,6 +175,43 @@ describe('AdvancePanel — nada se mueve hasta confirmar', () => {
     expect(onConfirm).not.toHaveBeenCalled()
     // Y la fila que frena está rotulada como tal.
     expect(document.body.textContent).toContain('Frena')
+  })
+
+  it('un dato o una espera sin cumplir también deshabilitan confirmar, aunque no haya ningún documento que frene (la base lo rechazaba recién al confirmar)', async () => {
+    const onConfirm = vi.fn(async () => ({ ok: true }))
+    render([], [], onConfirm, [
+      'Naviera',
+      'Repuestos en «Instalado» (llegaron 2 de 3)',
+    ])
+
+    act(() => buttonByText('Destrabar y avanzar').click())
+
+    const confirm = buttonByText('Confirmar y mover a')
+    expect(confirm.disabled).toBe(true)
+    await act(async () => confirm.click())
+    expect(onConfirm).not.toHaveBeenCalled()
+    const text = document.body.textContent ?? ''
+    // Cada uno se muestra con su motivo, sin subida ni aprobación, y la cuenta lo dice.
+    expect(text).toContain('Naviera')
+    expect(text).toContain('Repuestos en «Instalado» (llegaron 2 de 3)')
+    expect(text).toContain('No se resuelve subiendo un documento')
+    expect(text).toContain('2 requisitos sin cumplir todavía.')
+    expect(document.body.querySelector('input[type="file"]')).toBeNull()
+    expect(confirm.title).toBe(
+      'Falta cumplir un dato o una espera que pide la fase destino',
+    )
+  })
+
+  it('sin datos ni esperas que falten el panel es el de siempre: el texto del pie no cambió', () => {
+    const onConfirm = vi.fn(async () => ({ ok: true }))
+    render([row('mic', 'MIC/DTA', true)], [], onConfirm)
+    act(() => buttonByText('Destrabar y avanzar').click())
+    expect(document.body.textContent).toContain(
+      '1 requisito sin aprobar todavía.',
+    )
+    expect(buttonByText('Confirmar y mover a').title).toBe(
+      'Falta al menos un documento aprobado que pide la fase destino',
+    )
   })
 
   it('subir un documento no mueve la fase, y la fila se actualiza sin cerrar el panel', async () => {

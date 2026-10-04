@@ -9,10 +9,12 @@ import {
   requirementProgress,
   requirementsForNextPhases,
   validateDocumentFile,
+  waitsForNextPhases,
   warnIfOverCap,
   type DocumentRequirement,
   type DocumentTypeOption,
   type PartDocument,
+  type ProjectWait,
 } from '../../../lib/item-documents'
 import {
   deletePartDocument,
@@ -55,6 +57,7 @@ export function ItemDocumentsPanel({
   states,
   transitions,
   requirements,
+  waits = [],
   documentTypes,
   documents,
   canWrite,
@@ -65,6 +68,8 @@ export function ItemDocumentsPanel({
   states: readonly PedidoState[]
   transitions: readonly PartTransition[]
   requirements: readonly DocumentRequirement[]
+  /** Las esperas de las fases al vehículo del proyecto (E2): lo que la base evalúa al entrar. */
+  waits?: readonly ProjectWait[]
   documentTypes: readonly DocumentTypeOption[]
   /** Los archivos de ESTE repuesto. */
   documents: readonly PartDocument[]
@@ -89,6 +94,10 @@ export function ItemDocumentsPanel({
         requirements,
       ),
     [item.stateId, states, transitions, requirements],
+  )
+  const waitGroups = useMemo(
+    () => waitsForNextPhases(item.stateId, states, transitions, waits),
+    [item.stateId, states, transitions, waits],
   )
   const requiredTypeIds = useMemo(
     () =>
@@ -281,6 +290,39 @@ export function ItemDocumentsPanel({
           Este repuesto no tiene documentos.
         </p>
       )}
+
+      {waitGroups.map((g) => (
+        <div key={`espera-${g.state.id}`} className="space-y-2">
+          <p className="m-0 text-[12.5px] text-(--color-ink-soft)">
+            Espera para pasar a <strong>«{g.state.name}»</strong>
+          </p>
+          <ul className="m-0 list-none space-y-1.5 p-0">
+            {g.waits.map((w) => (
+              <li
+                key={w.label}
+                className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-1.5 text-[13px] ${
+                  w.met || !w.isBlocking
+                    ? 'border-(--color-line) bg-(--color-surface)'
+                    : 'border-(--color-rust-ink)/35 bg-(--color-rust-soft)'
+                }`}
+              >
+                <span className="text-(--color-ink)">{w.label}</span>
+                <span
+                  className={`shrink-0 text-[10.5px] font-semibold tracking-[0.09em] uppercase ${
+                    w.met
+                      ? 'text-(--color-pine-ink)'
+                      : w.isBlocking
+                        ? 'text-(--color-rust-ink)'
+                        : 'text-(--color-ink-faint)'
+                  }`}
+                >
+                  {w.met ? 'Cumplida' : w.isBlocking ? 'Frena' : 'Solo avisa'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
 
       {groups.length === 0 && (documents.length > 0 || canWrite) && (
         <p className="m-0 text-[12.5px] text-(--color-ink-faint)">

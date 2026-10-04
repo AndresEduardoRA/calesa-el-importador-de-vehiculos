@@ -2,14 +2,19 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { flowFieldLabel } from '@/features/configuracion/lib/flow-fields'
-import { getVehicleFieldFacts } from '@/features/logistica/queries/vehicle-field-facts'
+import {
+  getVehicleFieldFacts,
+  getVehicleWaitFacts,
+} from '@/features/logistica/queries/vehicle-field-facts'
+import { unmetWaitLabels } from '@/features/logistica/lib/vehicle-waits'
 
 export interface VehicleLogisticsReferenceData {
   /** false = RLS no dejó ver nada de este vehículo (no es "de este asesor"). */
   hasAccess: boolean
   /** Documentos con status = 'uploaded', esperando aprobar o rechazar. */
   pendingReviewCount: number
-  /** stateId -> nombres de document_type que faltan (solo requisitos bloqueantes). */
+  /** stateId -> lo que falta para entrar (solo requisitos bloqueantes): documentos, datos y,
+   *  desde E2, esperas a repuestos. */
   missingRequirementsByState: Record<string, string[]>
 }
 
@@ -54,6 +59,7 @@ export async function getVehicleLogisticsReference(
     { data: requirements },
     { data: fieldRequirements },
     fieldFactsByVehicle,
+    waitFactsByVehicle,
   ] = await Promise.all([
     supabase
       .from('vehicle_documents')
@@ -71,6 +77,7 @@ export async function getVehicleLogisticsReference(
       .eq('is_blocking', true)
       .eq('kind', 'field'),
     getVehicleFieldFacts(supabase, [vehicleId]),
+    getVehicleWaitFacts(supabase, [vehicleId]),
   ])
 
   const docs = documents ?? []
@@ -108,6 +115,20 @@ export async function getVehicleLogisticsReference(
     const list = missingRequirementsByState[req.state_id] ?? []
     list.push(flowFieldLabel(req.field_key))
     missingRequirementsByState[req.state_id] = list
+  }
+
+  // E2: las esperas a repuestos bloqueantes sin cumplir, después de los datos (el orden del
+  // mensaje de la base). Acá llega el `StateChanger` de la ficha USA: sin esto un destino con
+  // una espera aparecería habilitado y la base lo rechazaría recién al confirmar.
+  const waitFacts = waitFactsByVehicle.get(vehicleId)
+  for (const stateId of new Set((waitFacts ?? []).map((w) => w.stateId))) {
+    const labels = unmetWaitLabels(waitFacts, stateId)
+    if (labels.length > 0) {
+      missingRequirementsByState[stateId] = [
+        ...(missingRequirementsByState[stateId] ?? []),
+        ...labels,
+      ]
+    }
   }
 
   return {

@@ -102,6 +102,7 @@ export function AdvancePanel({
   vehicleId,
   target,
   rows,
+  otherMissing,
   documents,
   canWriteDocuments,
   onConfirm,
@@ -112,6 +113,10 @@ export function AdvancePanel({
   /** `DecisionCardData.rows`: los requisitos BLOQUEANTES del destino, ya
    *  resueltos en frena/no frena por `buildDecisionCard`. */
   rows: DecisionRequirementRow<VehicleDocumentRequirement>[]
+  /** `DecisionCardData.otherMissing`: los datos y las esperas que frenan el destino y no se
+   *  resuelven subiendo un documento. Se muestran y deshabilitan «Confirmar»; la base los
+   *  rechazaba recién al confirmar. */
+  otherMissing: string[]
   /** Documentos del vehículo, `created_at desc`. */
   documents: VehicleDocumentRow[]
   canWriteDocuments: boolean
@@ -134,6 +139,7 @@ export function AdvancePanel({
   const plan = buildAdvancePlan({
     rows,
     latestByType: latestDocumentByType(documents),
+    otherMissing,
   })
   const triggerLabel = plan.canConfirm
     ? `Avanzar a ${target.name}`
@@ -207,7 +213,9 @@ export function AdvancePanel({
               title={
                 plan.canConfirm
                   ? undefined
-                  : 'Falta al menos un documento aprobado que pide la fase destino'
+                  : plan.steps.some((step) => step.blocking)
+                    ? 'Falta al menos un documento aprobado que pide la fase destino'
+                    : 'Falta cumplir un dato o una espera que pide la fase destino'
               }
               // `.btn` trae `white-space: nowrap`: en 390 px el nombre de una
               // fase larga se recortaba dentro del botón. Envuelve en
@@ -221,7 +229,9 @@ export function AdvancePanel({
             <p className="text-center text-[11.5px] text-(--color-ink-faint)">
               {plan.canConfirm
                 ? 'Recién acá se mueve la fase.'
-                : `${plan.blockingCount} requisito${plan.blockingCount === 1 ? '' : 's'} sin aprobar todavía.`}
+                : plan.otherMissing.length === 0
+                  ? `${plan.blockingCount} requisito${plan.blockingCount === 1 ? '' : 's'} sin aprobar todavía.`
+                  : `${plan.blockingCount} requisito${plan.blockingCount === 1 ? '' : 's'} sin cumplir todavía.`}
             </p>
           </div>
         }
@@ -237,14 +247,14 @@ export function AdvancePanel({
               {target.name}
             </h3>
             <p className="mt-1 text-[12.5px] leading-relaxed text-(--color-ink-soft)">
-              Estos son los documentos que pide{' '}
+              Esto es lo que pide{' '}
               <strong className="font-semibold">{target.name}</strong> — la fase
-              destino, no la actual. Son los mismos que valida el servidor al
+              destino, no la actual. Es lo mismo que valida el servidor al
               confirmar.
             </p>
           </div>
 
-          {plan.steps.length === 0 ? (
+          {plan.steps.length === 0 && plan.otherMissing.length === 0 ? (
             <p className="rounded-lg border border-(--color-line) bg-(--color-surface-2) px-3.5 py-3 text-[12.5px] text-(--color-ink-soft)">
               {target.name} no pide ningún documento obligatorio. Confirmá para
               mover el vehículo.
@@ -264,6 +274,28 @@ export function AdvancePanel({
                   onUpload={handleUpload}
                   onApprove={(id) => handleReview(id, 'approved')}
                 />
+              ))}
+              {plan.otherMissing.map((label) => (
+                <div
+                  key={label}
+                  className="flex items-start gap-3 rounded-lg border border-(--color-rust-ink)/35 bg-(--color-rust-soft) px-3.5 py-2.5"
+                >
+                  <Lock
+                    size={15}
+                    className="mt-0.5 shrink-0 text-(--color-rust-ink)"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13.5px] font-semibold text-(--color-ink)">
+                      {label}
+                    </p>
+                    <p className="mt-0.5 text-[11.5px] text-(--color-rust-ink)">
+                      {`Falta. No se resuelve subiendo un documento: sin esto, el servidor rechaza el paso a ${target.name}.`}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-[10.5px] font-semibold tracking-[0.09em] text-(--color-rust-ink) uppercase">
+                    Frena
+                  </span>
+                </div>
               ))}
             </div>
           )}

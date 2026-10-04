@@ -24,6 +24,10 @@ export interface DecisionCardData<T extends PhaseRequirement> {
    *  no frenan nada y mezclarlos volvería a leerse como la confusión que
    *  este rediseño corrige. */
   rows: DecisionRequirementRow<T>[]
+  /** Lo que frena y NO es un documento: los datos del vehículo que faltan (con su etiqueta)
+   *  y las esperas a repuestos sin cumplir (con su motivo, sólo números). No se resuelven
+   *  subiendo un archivo, así que no son una fila de documento. Vacío = nada de esto frena. */
+  otherMissing: string[]
 }
 
 /**
@@ -60,6 +64,7 @@ export function buildDecisionCard<T extends PhaseRequirement>({
   target,
   requirementsByDestination,
   approvedTypeIds,
+  otherMissing = [],
 }: {
   target: VehicleState | null
   /** Requisitos (bloqueantes y no) del estado destino, tal como vienen de
@@ -67,6 +72,13 @@ export function buildDecisionCard<T extends PhaseRequirement>({
   requirementsByDestination: T[]
   /** `document_type_id` ya aprobados para este vehículo. */
   approvedTypeIds: Set<string>
+  /**
+   * Lo que falta para entrar al destino y no es un documento: datos y esperas, ya redactados
+   * (`missingNonDocumentByState[destino]` de `getVehicleLogisticsData`). Hasta A5b esta tarjeta
+   * sólo miraba documentos y decía «Nada frena el paso a X» con un dato faltante; la base lo
+   * rechazaba recién al confirmar. Opcional: sin esto la tarjeta es la de siempre.
+   */
+  otherMissing?: readonly string[]
 }): DecisionCardData<T> {
   if (!target) {
     return {
@@ -75,6 +87,7 @@ export function buildDecisionCard<T extends PhaseRequirement>({
       subtitle:
         'El camino sembrado termina acá, o falta una transición hacia adelante configurada. «Cambiar estado» sigue disponible para un destino que no sea el siguiente.',
       rows: [],
+      otherMissing: [],
     }
   }
 
@@ -94,9 +107,12 @@ export function buildDecisionCard<T extends PhaseRequirement>({
     ),
   )
 
-  const missingNames = rows
+  const missingDocs = rows
     .filter((r) => r.blocking)
     .map((r) => r.requirement.documentTypeName)
+  const others = [...otherMissing]
+  // Documentos primero, después datos y esperas: el orden del mensaje de la base.
+  const missingNames = [...missingDocs, ...others]
   const title =
     missingNames.length === 0
       ? `Nada frena el paso a ${target.name}`
@@ -104,7 +120,11 @@ export function buildDecisionCard<T extends PhaseRequirement>({
   const subtitle =
     missingNames.length === 0
       ? `Los requisitos bloqueantes de ${target.name} ya están aprobados.`
-      : `Son los documentos que pide ${target.name} — la fase destino, no la actual. Sin ellos, el servidor rechaza el movimiento.`
+      : others.length === 0
+        ? `Son los documentos que pide ${target.name} — la fase destino, no la actual. Sin ellos, el servidor rechaza el movimiento.`
+        : missingDocs.length === 0
+          ? `Es lo que pide ${target.name} — la fase destino, no la actual — y no se resuelve subiendo un documento: un dato se carga en la ficha y una espera se cumple cuando el otro flujo avanza. Sin eso, el servidor rechaza el movimiento.`
+          : `Son los documentos, datos y esperas que pide ${target.name} — la fase destino, no la actual. Sin ellos, el servidor rechaza el movimiento.`
 
-  return { target, title, subtitle, rows }
+  return { target, title, subtitle, rows, otherMissing: others }
 }

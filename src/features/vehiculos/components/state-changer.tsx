@@ -19,12 +19,13 @@ export function StateChanger({
   targets: VehicleState[]
   /**
    * stateId -> motivo por el que esa transición se rechazaría en el servidor
-   * (documentos obligatorios faltantes). Con esto presente, el estado se
-   * muestra atenuado con candado y tooltip en vez de dejar que el usuario lo
-   * descubra recién al hacer clic — mismo patrón `disabledReason` de `XCell`
-   * en el cotizador. El rechazo del servidor sigue siendo la fuente de verdad:
-   * si de todos modos se intenta (o el motivo quedó desactualizado), el error
-   * de `change_vehicle_state()` se muestra igual.
+   * (documentos, datos o esperas obligatorios que faltan). Con esto presente, el
+   * estado se muestra atenuado con candado, con el motivo a la vista y en el
+   * tooltip, en vez de dejar que el usuario lo descubra recién al hacer clic —
+   * mismo patrón `disabledReason` de `XCell` en el cotizador. El rechazo del
+   * servidor sigue siendo la fuente de verdad: si de todos modos se intenta (o
+   * el motivo quedó desactualizado), el error de `change_vehicle_state()` se
+   * muestra igual.
    */
   blockedReasons?: Record<string, string>
   onChange: (
@@ -90,27 +91,40 @@ export function StateChanger({
                 title={blocked ? reason : undefined}
                 className={`flex w-full items-center justify-between rounded px-2 py-2 text-left text-sm ${
                   blocked
-                    ? 'cursor-not-allowed opacity-45 grayscale-[0.4]'
+                    ? 'cursor-not-allowed'
                     : 'hover:bg-(--color-surface-2)'
                 }`}
               >
-                <span className="flex items-center gap-2">
+                <span className="flex min-w-0 flex-col gap-1">
                   <span
-                    className="badge border-transparent"
-                    style={{
-                      background: t.color,
-                      color: contrastText(t.color),
-                    }}
+                    className={`flex items-center gap-2 ${
+                      blocked ? 'opacity-45 grayscale-[0.4]' : ''
+                    }`}
                   >
-                    {t.name}
-                  </span>
-                  {t.is_final && (
-                    <span className="text-xs text-(--color-ink-faint)">
-                      final
+                    <span
+                      className="badge border-transparent"
+                      style={{
+                        background: t.color,
+                        color: contrastText(t.color),
+                      }}
+                    >
+                      {t.name}
                     </span>
-                  )}
+                    {t.is_final && (
+                      <span className="text-xs text-(--color-ink-faint)">
+                        final
+                      </span>
+                    )}
+                    {blocked && (
+                      <Lock size={11} className="text-(--color-ink-faint)" />
+                    )}
+                  </span>
+                  {/* El motivo, a la vista: antes sólo estaba en el tooltip, que no existe
+                      en un teléfono. Es lo que la base va a decir si se intenta igual. */}
                   {blocked && (
-                    <Lock size={11} className="text-(--color-ink-faint)" />
+                    <span className="text-xs leading-snug text-(--color-ink-soft)">
+                      {reason}
+                    </span>
                   )}
                 </span>
                 {pending === t.id && (

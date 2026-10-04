@@ -2,7 +2,11 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { flowFieldLabel } from '@/features/configuracion/lib/flow-fields'
-import { getVehicleFieldFacts } from '@/features/logistica/queries/vehicle-field-facts'
+import {
+  getVehicleFieldFacts,
+  getVehicleWaitFacts,
+} from '@/features/logistica/queries/vehicle-field-facts'
+import { unmetWaitLabels } from '@/features/logistica/lib/vehicle-waits'
 import type { DocumentType, ExpenseCategory } from '@/types/database'
 
 const BUCKET = 'vehicle-files'
@@ -62,8 +66,13 @@ export interface VehicleLogisticsData {
   documentTypes: DocumentType[]
   expenseCategories: ExpenseCategory[]
   contactCompanies: { id: string; name: string }[]
-  /** stateId -> nombres de documento_type que faltan (solo requisitos bloqueantes). */
+  /** stateId -> lo que falta para entrar (solo requisitos bloqueantes): documentos, después
+   *  datos y, desde E2, esperas a repuestos —el mismo orden que el mensaje de la base—. */
   missingRequirementsByState: Record<string, string[]>
+  /** stateId -> lo mismo SIN los documentos: los datos (con su etiqueta) y las esperas, que
+   *  no se resuelven subiendo un archivo. La tarjeta de decisión y el paso guiado los
+   *  muestran aparte de las filas de documento (E2). */
+  missingNonDocumentByState: Record<string, string[]>
   /** stateId -> tipos esperados en esa etapa (bloqueantes y no bloqueantes),
    *  aprobados o no. Alimenta el checklist (`DocumentChecklistPanel`); a
    *  diferencia de `missingRequirementsByState` no filtra por `is_blocking`. */
@@ -80,6 +89,7 @@ const EMPTY: VehicleLogisticsData = {
   expenseCategories: [],
   contactCompanies: [],
   missingRequirementsByState: {},
+  missingNonDocumentByState: {},
   requirementsByState: {},
   pendingReviewCount: 0,
 }
@@ -118,6 +128,7 @@ export async function getVehicleLogisticsData(
     { data: requirements },
     { data: fieldRequirements },
     fieldFactsByVehicle,
+    waitFactsByVehicle,
   ] = await Promise.all([
     supabase
       .from('vehicle_documents')
@@ -160,6 +171,8 @@ export async function getVehicleLogisticsData(
       .eq('kind', 'field')
       .eq('is_blocking', true),
     getVehicleFieldFacts(supabase, [vehicleId]),
+    // E2: las esperas de ESTE vehículo a sus repuestos (sólo números, con el gate de la ficha).
+    getVehicleWaitFacts(supabase, [vehicleId]),
   ])
 
   const docsRaw = documents ?? []
@@ -230,14 +243,39 @@ export async function getVehicleLogisticsData(
   // A5b: un requisito de dato bloqueante no satisfecho frena igual que uno
   // documental — mismo lugar (missingRequirementsByState alimenta los mismos
   // blockedReasons), docs/repuestos-y-flujos.md §2.2.
+  const missingNonDocumentByState: Record<string, string[]> = {}
   const isFieldSet = fieldFactsByVehicle.get(vehicleId)
   for (const req of fieldRequirements ?? []) {
     if (req.field_key == null || (isFieldSet?.(req.field_key) ?? false)) {
       continue
     }
+    const label = flowFieldLabel(req.field_key)
     const list = missingRequirementsByState[req.state_id] ?? []
-    list.push(flowFieldLabel(req.field_key))
+    list.push(label)
     missingRequirementsByState[req.state_id] = list
+    missingNonDocumentByState[req.state_id] = [
+      ...(missingNonDocumentByState[req.state_id] ?? []),
+      label,
+    ]
+  }
+
+  // E2: una espera bloqueante a repuestos con algún repuesto en curso pendiente frena igual
+  // que un documento o un dato. La lista trae sólo las que aplican a ESTE vehículo; el motivo
+  // lo redactó la base. Después de los datos: el mismo orden que el mensaje del servidor.
+  const waitFacts = waitFactsByVehicle.get(vehicleId)
+  for (const stateId of new Set((waitFacts ?? []).map((w) => w.stateId))) {
+    const labels = unmetWaitLabels(waitFacts, stateId)
+    if (labels.length === 0) {
+      continue
+    }
+    missingRequirementsByState[stateId] = [
+      ...(missingRequirementsByState[stateId] ?? []),
+      ...labels,
+    ]
+    missingNonDocumentByState[stateId] = [
+      ...(missingNonDocumentByState[stateId] ?? []),
+      ...labels,
+    ]
   }
 
   // `requirementsByState`: todos los requisitos (bloqueantes y no), aprobados
@@ -296,6 +334,7 @@ export async function getVehicleLogisticsData(
     expenseCategories: expenseCategories ?? [],
     contactCompanies: contactCompanies ?? [],
     missingRequirementsByState,
+    missingNonDocumentByState,
     requirementsByState,
     pendingReviewCount: docsRaw.filter((d) => d.status === 'uploaded').length,
   }

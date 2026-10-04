@@ -35,6 +35,7 @@ vehiculos/
 │   ├── vehicle-margin.ts            #   getVehicleMargin (get_vehicle_margin(), gateado por canReadMargin) — bloque "Margen real"
 │   ├── state-role-grants.ts         #   getStateRoleGrants (las dos tablas puente de A7, con roles.key) — para resolveStateTargets
 │   ├── vehicle-documents.client.ts  #   upload/setStatus/deleteVehicleDocument (Storage bucket vehicle-files, vía browser)
+│   ├── vehicle-state-preview.ts     #   getVehicleStateChangePreview: lo que change_vehicle_state DIRÍA (preview_vehicle_state_changes, sólo lectura) — E2
 │   └── vehicle-logistics-summary.client.ts  # fetchVehicleLogisticsSummary (timeline + conteo) — tab "Logística" del drawer
 ├── hooks/
 │   └── use-vehicle-documents.ts     #   subir/revisar/borrar con toast + refresh, envuelve vehicle-documents.client.ts
@@ -47,6 +48,7 @@ vehiculos/
 │   ├── vehicles-filters.ts          #   esquema del panel de filtros del listado + parseVehicleFilters
 │   ├── vehicle-form-defaults.ts     #   vehicleToFormDefaults (Vehicle → VehicleFormDefaults, para el editDefaults del modal de edición)
 │   ├── state-targets.ts             #   resolveStateTargets/passesRoleGate: espejo del gate de rol de change_vehicle_state (A7)
+│   ├── blocked-reasons.ts           #   buildStateTargetBlockedReasons: por qué un destino no se elige todavía (lo leído + el preview de la base) — E2
 └── components/
     ├── vehicle-form/                # image-gallery, form-field, auction-card, advanced-section, inline-error, inline-warning, types — subcomponentes sueltos consumidos directamente por el ScrapedVehicleModal de cotizaciones, no por un formulario propio de vehiculos
     ├── vehicle-detail/              # 12 componentes + index.ts (add-payment, lead-linker, payments-panel, reservations, interests, add/edit follow-up, delete, documents-panel, expenses-panel, expense-form-modal, margin-card)
@@ -239,11 +241,28 @@ vez de propagarlo — la página nunca se rompe por esto, simplemente no
 muestra el bloque.
 
 **Transiciones bloqueadas, mostradas antes del clic**: `StateChanger` recibe
-`blockedReasons` (`stateId -> "Falta: <documentos>"`, calculado en la página a
-partir de `missingRequirementsByState` de `getVehicleLogisticsData`) y atenúa
-esos destinos con candado + tooltip — mismo patrón `disabledReason` de `XCell`
-en `cotizaciones`. El rechazo de `change_vehicle_state()` sigue siendo la
-fuente de verdad si de todos modos se intenta.
+`blockedReasons` (`stateId -> "Falta A y B para entrar a X"`) y atenúa esos
+destinos con candado, **el motivo a la vista** debajo del nombre (antes sólo
+había un tooltip, que no existe en un teléfono) y el tooltip — mismo patrón
+`disabledReason` de `XCell` en `cotizaciones`. El rechazo de
+`change_vehicle_state()` sigue siendo la fuente de verdad si de todos modos se
+intenta.
+
+Los motivos salen de dos fuentes (`lib/blocked-reasons.ts`,
+`buildStateTargetBlockedReasons`, desde E2). **1)** Lo que la pantalla puede leer:
+`missingRequirementsByState` de `getVehicleLogisticsReference` —documentos, datos y,
+desde E2, **esperas a repuestos**, con los números que redactó la base—. **2)** Lo que
+la base DIRÍA: `getVehicleStateChangePreview` (`queries/vehicle-state-preview.ts`)
+llama a `preview_vehicle_state_changes`, que ejecuta `change_vehicle_state()` con la
+transacción en **sólo lectura** —todas las validaciones corren antes de la primera
+escritura— y devuelve el mensaje exacto del rechazo, o `NULL` si habría pasado, sin
+escribir nada. Es el mismo cálculo y el mismo gate de rol, no un espejo. Cubre lo que (1)
+no ve: quien mueve el vehículo pero no puede LEER lo que lo frena —un asesor con el rol
+adicional que no lo registró ni tiene un lead suyo: `getVehicleLogisticsReference`
+devuelve «sin acceso» y el destino aparecía **habilitado**, con la base rechazándolo
+recién al confirmar (el caso que `e2e/roles-transicion-cualquier-fase.spec.ts`
+reproducía)— y los requisitos que la pantalla no mide, como la cantidad o el formato de un
+documento. Lo de (1) manda cuando existe; (2) llena el resto.
 
 **Qué destinos se ofrecen** (`lib/state-targets.ts`, `resolveStateTargets`):
 desde A7 (`docs/repuestos-y-flujos.md` §4.2) es el gate de rol REAL de
