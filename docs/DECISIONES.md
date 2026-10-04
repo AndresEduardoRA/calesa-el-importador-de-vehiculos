@@ -10519,3 +10519,83 @@ Suma lo que C4 dejó pendiente: la **cuenta de repuestos por contenedor** (§2.3
 - **Un e2e existente depende de que China no tenga fases:** `e2e/flujos-esperas-pantalla.spec.ts` (Repuestos → USA) usa `getByLabel('Fase de USA a la que espera')` en la pestaña Repuestos. Con fases de China el rótulo pasa a «Fase de otro flujo a la que espera» **por diseño** (decisión de arriba). Hoy no choca: la base local no tiene fases de China y los specs de China limpian las suyas. Si alguna vez corre con una base que sí las tiene, el rótulo es lo primero que hay que mirar.
 - **El comentario de cabecera de `china-unit-state-actions.ts`** todavía dice «los documentos llegan con C5» (desactualizado desde C5; no es de C6).
 - **Lo que C6 no hace**, a propósito: la demora de China (D1).
+
+## 2026-10-04 — D1 de flujos-por-origen: la demora en China
+
+D1 (`docs/flujos-por-origen.md` §12) cierra el plan: la regla «alerta por demora», soportada hasta hoy sólo por USA, tiene su lector en China.
+Migraciones `20261004150000` (el valor `china_unit_stalled` de `notification_type`, solo en su archivo por el `55P04`) y `20261004160000`.
+
+### Una corrección al documento, antes de escribir código
+
+El texto original de D1 decía que el aviso va a «las cuentas con `china.unit.advance` que además pasan **la lista de roles de esa fase**» (la fase _actual_
+de la unidad). Eso contradecía al código: `china_unit_state_allowed_roles` es la lista de roles que pueden mover una unidad **hasta** esa fase
+(`change_china_unit_state` la lee sobre la fase **destino**, sin exención por dueño ni admin; la pantalla dice «Quién puede mover una unidad hasta acá»).
+La lista de la fase actual dice quién puede _llegar_ a ella, no quién puede _sacar_ la unidad. Se paró y se preguntó; el dueño eligió **«según el código»**:
+
+> Recibe el aviso la cuenta **activa y no bloqueada** con `china.unit.advance` que tiene **al menos una transición saliente hacia una fase activa** cuya lista
+> de roles está vacía o contiene uno de sus roles. Sin exención por dueño o admin.
+
+§12 quedó corregido con el porqué. **Se excluyen las cuentas inactivas** (como la de USA; el documento sólo decía «no bloqueadas»). Los requisitos de la fase destino
+(documentos, datos, esperas) **no** entran: frenan una unidad concreta, no el permiso. Consecuencia que se acepta: el dueño y el admin **no** reciben el aviso de una
+unidad cuya única salida está restringida a un rol que no tienen (la sonda lo mide), y una unidad en una fase no final **sin salida activa no le avisa a nadie**.
+
+### Qué entra
+
+- **`china_unit_states.stale_after_days`** (nula, con `CHECK ≥ 0`): `NULL` hereda `app_settings.logistics_stale_days_default`, `0` es el opt-out de la fase. `update_china_unit_state` la acepta en el parche
+  (sólo inserciones sobre el cuerpo de C6, como `update_vehicle_state`; la auditoría lleva el antes y el después).
+- **`_flow_supports('china', 'stale_alert')` = verdadero** (y `FLOW_SUPPORT.china.stale_alert`): la regla se puede encender. **Nace apagada** (`_flow_rule_default` no cambia), así que
+  `flow_stale_threshold('china', …)` da 0 para toda fase y el cron no toma nada hasta que el dueño la encienda. **El umbral sale de `flow_stale_threshold`**, el mismo lugar que el de USA: no hay otra copia.
+- **`notify_stalled_china_units()`**, la gemela del cron de USA con tres diferencias que son el diseño: mira toda fase **activa y no final** (China no tiene «fase de logística»), el destinatario es el de arriba,
+  y el aviso apunta a `china_units` y **nombra el modelo, no al cliente** (lo ve quien lee unidades; el destinatario puede no leerlas). Ventana de 72 h por unidad y destinatario, los días contados desde la última
+  entrada al historial (o desde que nació la unidad).
+- **El job `china-stalled-units`** (08:25 hora Bolivia, cinco minutos después del de USA): activo desde el deploy y sin efecto hasta que se encienda la regla. A diferencia de los de la papelera no se crea inactivo:
+  no hay backlog que pueda dispararse, la regla apagada lo vuelve un no-op.
+- **No se exige `china.unit.read`** al destinatario: `change_china_unit_state` tampoco la exige. Quien mueve sin leer es una configuración de roles que no es de este paso.
+- **El destino del aviso**, `/china/unidades/[id]`, en la lista de notificaciones (`notificaciones/lib/notification-href.ts`, extraído de `notification-list.tsx` para poder probarlo) y en **los dos service workers**:
+  `public/sw.js` (desarrollo) y `src/app/api/sw/route.ts` (producción, por el rewrite). `service-workers.test.ts` **ejecuta** los dos scripts con un `self` falso y dispara `notificationclick`.
+- **La pantalla** (pestaña China de `/configuracion/flujos`): el interruptor «Alerta por demora» ya no dice «no disponible»; su descripción y su confirmación son las de China (`flowRuleDescription`; no hay «trabados» del dashboard que vuelvan);
+  el inspector muestra la sección con el umbral propio y el heredado **sólo con la regla encendida**; `getChinaFlowData` lee el valor por defecto de `app_settings` sólo para mostrarlo (el parche de `stale-threshold.sql-parity.test.ts`
+  que lista quién lo lee ganó `flujos-china.ts`).
+- **«Revisar»**: **no marcaba** la fase no final sin salida _activa_ (contaba una salida a una fase jubilada como salida). Se sumó **sólo en China**: una salida hacia una fase jubilada no cuenta, y el texto dice
+  «sólo sale a fases jubiladas». USA y Repuestos cuentan cualquier salida, como siempre. Sin migración.
+
+### La red
+
+- **Sonda `china-stale-probe.ts`** (dentro de un `BEGIN … ROLLBACK`; el dueño, los dos admins del seed y roles aditivos temporales: sólo leer, mover, mover y estar en la lista, estar en la lista sin la clave; más la cuenta bloqueada y la inactiva del seed):
+  catorce unidades en trece fases (salida libre, restringida a un rol, dos salidas, sólo a una fase jubilada, sin salida, final, inactiva, opt-out, umbral propio y alto, 15 y 16 días justos, sin historial).
+  Fija **a quién avisa por unidad**, la ventana de 72 h (71 h no repite, 73 h sí), la herencia del valor por defecto (con 30 sólo avisa la de umbral propio 3), la regla apagada (calla aunque haya 8 candidatas), el texto y el destino, que el cron
+  de China no crea avisos de USA, el parche de la fase, `set_flow_rule('china', …)`, el job y la ACL.
+  Tests: **`china-stale.sql-parity.test.ts` (33)** y **`china-stale-bodies.test.ts`** (el cuerpo de `update_china_unit_state` de C6 sólo gana inserciones; `_flow_supports` cambia su única expresión; el cron no calcula el umbral ni mira «fase de logística» ni nombra al cliente).
+- **La alerta de USA no cambia**: ni `flow-rules-probe.ts` en lo que mide de USA, ni `stale-threshold.sql-parity.test.ts` (el cron de USA línea por línea), ni `e2e/demora-lectores.spec.ts`. Lo único que se movió en la sonda de F1 son las dos líneas de **China** de `set_flow_rule`
+  (el dueño y el admin pasaron de chocar con «ese flujo no tiene dónde leerla» a encenderla): es la consecuencia directa de que China ahora la soporte.
+- **`verify:leaks` F33** (6 chequeos), **335 OK · 0 FAIL**: ni `anon` ni `authenticated` ejecutan el cron; sin `flows.china.write` el umbral no se escribe (RPC 42501 y UPDATE directo sin efecto); con la regla apagada el cron calla; control positivo (el dueño recibe el aviso, con el modelo y sin el cliente);
+  una cuenta sin `china.unit.advance` no lo recibe y nadie lee el aviso de otro.
+- **`rbac-smoke --check`** sobre `db reset` limpio, antes de cualquier e2e: `baseline.csv` y `baseline-policies.sql` **idénticos** (no hay claves ni políticas nuevas; `state_transition` sin una línea de diferencia).
+- **e2e nuevo:** `e2e/demora-china.spec.ts` (3 tests): la regla nace apagada, se enciende con la confirmación que cuenta a quién avisa, el inspector muestra el umbral (y lo guarda) y se apaga sin perderlo; encendida, el cron avisa de la unidad vencida al dueño y de la que no tiene salida activa a nadie,
+  no repite dentro de 72 h y el aviso de `/notificaciones` (sin el cliente) abre `/china/unidades/[id]`; y «Revisar» marca la fase sin salida activa. Fases y unidades propias (`E2E D1`), limpiadas siempre.
+
+### El e2e que dependía de la base (`flujos-esperas-pantalla.spec.ts`)
+
+C6 lo dejó anotado («lo primero que hay que mirar es el rótulo»). **Causa, verificada en las dos direcciones:** en la pestaña Repuestos el selector de espera se rotula «Fase de USA a la que espera» mientras China no tiene ninguna fase _activa_ y «Fase de otro flujo a la que espera»
+en cuanto tiene una (`state-requirements-section.tsx`, `offeredFlows`: se calcula sobre toda la oferta, **por diseño**), y `addWait` lo buscaba con `getByLabel('Fase de USA …')`. Sólo fallaba el test 2; los otros seis no dependen de China.
+Con una fase de China cargada, el spec original da `waiting for getByLabel('Fase de USA a la que espera')` hasta el timeout; con la corregida pasan los siete. **El arreglo es sólo del spec** (no se tocó la aplicación): `addWait` encuentra el selector por la **opción** que contiene,
+`<fase de prueba> (<flujo>)`, de nombre único y que no cambia con China. Se descartó crear fases de China de prueba: `flujos-china.spec.ts` exige que China no tenga fases de más y una limpieza fallida a medias la rompería.
+Los otros dos specs que dependen del estado de China (`flujos-china.spec.ts`, que exige China vacía, y las líneas 245/260 de `flujos-china-conexiones.spec.ts`, que suponen que no hay otra fase de llegada) no fallan hoy y **no se tocaron**.
+
+### Tests que cambian porque afirmaban el estado de antes de D1
+
+`flow-rules.sql-parity.test.ts` (el dueño y el admin encienden la demora de China), `china-parts-bodies.test.ts` (D1 es ahora la última definición de `update_china_unit_state`: la de C6 pasó a ser su cuerpo de partida, con `redefinedBy`),
+`china-parts.sql-parity.test.ts` (la auditoría de la fase trae `stale_after_days`), `china-flow-data.test.ts` y `china-flow-counts.test.ts` (la fila de fase trae el umbral y China soporta la demora), `stale-policy.test.ts` (sólo Repuestos no la soporta) y `stale-threshold.sql-parity.test.ts` (la lista de lectores del valor por defecto).
+
+### Lo que se vio y no se tocó
+
+- **Los dos service workers no coinciden en `vehicles`**: `public/sw.js` abre `/vehiculos/{id}` (una ruta que no existe: en desarrollo da 404) y el de producción `/vehiculos/usa/{id}`. La alerta de USA no cambia en D1: **anotado como deuda en `docs/PLAN.md`**, con lo que falta (S) y la salida mejor (M: una sola función de destinos).
+- La demora de Repuestos sigue **sin construirse** (§13, decisión del dueño): `_flow_supports('parts', 'stale_alert')` es falso y `set_flow_rule` lo rechaza con 22023.
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal); `pnpm gen:types`, `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings; `prettier --check` limpio sobre lo tocado. `pnpm test`: **5138 tests** (328 archivos + 1 saltado de antes; C6 cerró en 5071).
+- `pnpm verify:leaks`: **335 OK · 0 FAIL** (C6: 329; los seis nuevos son los de F33). `rbac-smoke --check` sobre `db reset` limpio: `baseline.csv` y `baseline-policies.sql` **idénticos**.
+- **e2e: la suite completa, 217 de 217** (19,1 min; los 214 de C6 más los 3 de `demora-china.spec.ts`), sobre un `db reset` limpio. La primera corrida completa dio 216 de 217: el único fallo fue `flujos-china.spec.ts`, que afirmaba «No disponible en este flujo» ×4 en la pestaña China y con la demora soportada son
+  ×3 (consecuencia directa de D1, no una regresión); se actualizó esa expectativa —y ahora también afirma que el interruptor «Alerta por demora» está— y la suite se corrió entera otra vez. `demora-lectores.spec.ts` (USA) y `repuestos-flujo.spec.ts` pasaron sin tocarse.
+- Tras la suite: `supabase db reset` limpio, `pnpm gen:types` y `pnpm gen:sql-snapshot` **no cambian ni un byte** (md5 de `database.generated.ts` y de `schema-snapshot.json` iguales a los de antes de la suite), `rbac-smoke --check` idéntico y `verify:leaks` 335 OK · 0 FAIL.

@@ -97,12 +97,11 @@ describe('set_flow_rule', () => {
     })
   })
 
-  it('desde C1 el dueño y el admin cruzan la puerta de China (flows.china.write): ya no es 42501', () => {
+  it('el dueño y el admin cruzan la puerta de China (flows.china.write, C1) y, desde D1, encienden su demora sin error', () => {
     for (const who of ['chinaOwnerCrosses', 'chinaAdminCrosses']) {
       expect(probe.setRule[who], who).toMatchObject({
-        sqlstate: '22023',
-        message:
-          'Todavía no se puede configurar la alerta por demora en el flujo de China: ese flujo no tiene dónde leerla.',
+        sqlstate: null,
+        message: null,
       })
     }
   })

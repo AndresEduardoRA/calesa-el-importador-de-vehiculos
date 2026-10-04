@@ -8,11 +8,12 @@ final** —de la fábrica al cliente—, agrupable por contenedor. Es la entidad
 (`catalog_vehicles` es un catálogo de **modelos**, no de unidades, y `convert_quote_to_sale` no crea
 nada para un modelo). Una cotización puede cubrir **varias** unidades.
 
-**Estado: C6, China y Repuestos.** La sección `(china)` con la hoja `/china`, la ficha
+**Estado: D1, la demora en China.** La sección `(china)` con la hoja `/china`, la ficha
 `/china/unidades/[id]` (con sus tarjetas de **Documentos** y de **Repuestos**), la hoja de contenedores `/china/contenedores` (editar el
 transporte de un contenedor entero y «Marcar llegó»), la página `/china/tipos-de-documento` (el catálogo propio de tipos de
 documento), el bloque «Unidades China» en el detalle de la cotización (con el panel «Esta venta cubre [N] unidades» y «Crear
-unidades China») y el ítem de nav ya están, y la conexión con Repuestos (C6, sección «Repuestos de la unidad»); la demora llega con D1.
+unidades China») y el ítem de nav ya están, la conexión con Repuestos (C6, sección «Repuestos de la unidad») y la demora (D1, sección
+«La demora de una unidad»).
 **El wizard de cotización no cambia.**
 
 Las fases, sus transiciones, lo que pide cada una y la clave de configurarlas son de C1 y se arman en
@@ -291,6 +292,31 @@ de contenedores, `e2e/china-contenedores.spec.ts`; las pantallas de C3, `e2e/chi
 la cuenta del contenedor, el borrado, la tarjeta de la ficha, la llegada y quien sólo lee repuestos), `e2e/china-repuestos.spec.ts`.
 La sonda de C6 es `test/sql-parity/china-parts-probe.ts`.
 
+## La demora de una unidad (D1)
+
+La regla **«Alerta por demora»** de la pestaña China de `/configuracion/flujos` (nace **apagada**) hace que el cron
+`notify_stalled_china_units()` avise de una unidad que lleva más días de los esperados en su fase. El umbral sale de
+`flow_stale_threshold('china', china_unit_states.stale_after_days)` —el mismo lugar que el de USA, con el valor por
+defecto de `app_settings`; `NULL` hereda, `0` es el opt-out de la fase— y sólo se miran las fases **activas y no finales**
+(China no tiene «fase de logística»). El job de pg_cron `china-stalled-units` corre todos los días a las 08:25 (hora de
+Bolivia) desde el deploy y no hace nada hasta que se encienda la regla.
+
+- **A quién avisa: a quien puede mover la unidad desde su fase actual**, no a dueño y admin por rol como la de USA. Es la cuenta
+  activa y no bloqueada con `china.unit.advance` que tiene **al menos una transición saliente hacia una fase activa cuya lista de
+  roles está vacía o contiene uno de sus roles**, sin exención por dueño ni admin: lo mismo que acepta `change_china_unit_state`.
+  La lista de roles de una fase gobierna entrar **hasta** esa fase, no salir de ella (por eso no se mira la de la fase actual). Los
+  requisitos de la fase destino no entran. Una unidad en una fase no final **sin salida activa** no avisa a nadie: es un error de
+  configuración, y la franja «Revisar» de la pestaña China lo marca.
+- **El aviso** es `china_unit_stalled` («Unidad China trabada»), una vez cada 72 h por unidad y destinatario, apunta a
+  `china_units` y **nombra el modelo, no al cliente** (lo ve quien lee unidades). Abre `/china/unidades/[id]` desde la lista de
+  notificaciones y desde el aviso del navegador, en los dos service workers.
+- **Dónde se ve y se edita:** el umbral propio de cada fase y la regla, en `/configuracion/flujos?flujo=china` (el inspector muestra
+  «Alerta por demora» sólo con la regla encendida). `update_china_unit_state` acepta `stale_after_days` (como `update_vehicle_state`).
+- **Qué no hace:** no cuenta «trabados» en el dashboard ni en Medición (son de USA) y no avisa la demora de Repuestos (§13).
+
+Sonda: `test/sql-parity/china-stale-probe.ts` (a quién avisa, ventana de 72 h, umbral, parche y ACL); tests en
+`configuracion/lib/china-stale.sql-parity.test.ts` y `china-stale-bodies.test.ts`; `verify:leaks` F33; e2e `e2e/demora-china.spec.ts`.
+
 ## Dependencias
 
 - **`configuracion`**: las fases y sus reglas (C1), el espejo `CHINA_FLOW_FIELDS` y la fila China del bloque
@@ -310,4 +336,5 @@ La sonda de C6 es `test/sql-parity/china-parts-probe.ts`.
 
 ## Puntos de extensión
 
-- **D1** — `stale_after_days` y `notify_stalled_china_units()`.
+- **Otro destinatario de la demora** — la regla vive en el `for v_profile` de `notify_stalled_china_units()`; cambiarla es una
+  migración que redefine esa función y su test de cuerpos (`china-stale-bodies.test.ts`).

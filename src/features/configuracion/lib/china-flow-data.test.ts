@@ -43,6 +43,7 @@ function state(over: Partial<ChinaUnitState> & { id: string }): ChinaUnitState {
     sort_order: 0,
     is_active: true,
     counts_as_parts_arrival: false,
+    stale_after_days: null,
     created_by: null,
     updated_by: null,
     created_at: NOW,
@@ -89,9 +90,15 @@ function wait(
 }
 
 describe('los adaptadores de China al motor de la pantalla', () => {
-  it('una fase conserva su aspecto y su orden, y las columnas de USA van neutras (ninguna sección que las muestre se renderiza en China)', () => {
+  it('una fase conserva su aspecto, su orden y su umbral de demora (D1), y las columnas de USA van neutras (ninguna sección que las muestre se renderiza en China)', () => {
     const vm = chinaStateAsFlowState(
-      state({ id: 'c1', name: 'En fábrica', color: '#123456', sort_order: 5 }),
+      state({
+        id: 'c1',
+        name: 'En fábrica',
+        color: '#123456',
+        sort_order: 5,
+        stale_after_days: null,
+      }),
     )
     expect(vm).toMatchObject({
       id: 'c1',
@@ -106,6 +113,15 @@ describe('los adaptadores de China al motor de la pantalla', () => {
       is_client_visible: false,
       counts_as_parts_arrival: false,
     })
+  })
+
+  it('el umbral propio de la fase pasa tal cual: un valor, 0 (opt-out) o null (hereda)', () => {
+    for (const own of [7, 0, null]) {
+      expect(
+        chinaStateAsFlowState(state({ id: 'c', stale_after_days: own }))
+          .stale_after_days,
+      ).toBe(own)
+    }
   })
 
   it('una transición va sin lista propia: manda la fase (§6.3)', () => {
@@ -272,13 +288,13 @@ describe('lo que el código sabe hacer en China (FLOW_STRUCTURE, FLOW_SUPPORT, p
     ])
   })
 
-  it('no soporta ninguna de las cuatro reglas todavía (la demora es D1) y vale lo de hoy', () => {
-    expect(Object.values(FLOW_SUPPORT.china)).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ])
+  it('soporta sólo la demora (D1) y nace apagada: lo de hoy sigue siendo ninguna regla encendida', () => {
+    expect(FLOW_SUPPORT.china).toEqual({
+      logistics: false,
+      stale_alert: true,
+      public_showcase: false,
+      client_portal: false,
+    })
     expect(Object.values(resolveFlowRules('china'))).toEqual([
       false,
       false,

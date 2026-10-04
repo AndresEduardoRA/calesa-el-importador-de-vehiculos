@@ -159,6 +159,7 @@ export const notificationTypeLabel: Record<NotificationType, string> = {
   expense_over_budget: 'Gasto sobre lo previsto',
   customs_tax_due: 'Tributos por vencer',
   vehicle_stalled: 'Vehículo trabado',
+  china_unit_stalled: 'Unidad China trabada',
   shipment_eta_due: 'Embarque por llegar',
   general: 'General',
   // Contactos de la web pública (20260901005000_web_enums.sql).

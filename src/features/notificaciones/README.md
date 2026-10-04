@@ -13,7 +13,8 @@ notificaciones/
 ├── types.ts                          # ActionResult
 ├── actions.ts                        # markRead, markAllRead, confirmWebContact, linkWebContactToLead (RPC + revalidatePath)
 ├── lib/
-│   └── notification-visibility.ts    # política común: oculta avisos de embarques/declaraciones
+│   ├── notification-visibility.ts    # política común: oculta avisos de embarques/declaraciones
+│   └── notification-href.ts          # refHref(): a dónde lleva una notificación del listado, según su ref_table
 ├── queries/
 │   ├── notifications-list.ts         # getNotificationsList (server-only, paginado)
 │   ├── notifications.client.ts       # fetchRecentNotifications + subscribeToNewNotifications (cliente)
@@ -169,7 +170,10 @@ hay confusión posible entre ambos.
   hay que asegurarse de que `notificationTypeLabel` (en `@/lib/utils`,
   compartido) tenga la entrada correspondiente. Si proyecta una agrupación
   oculta, también debe agregarse a `notification-visibility.ts`.
-- **Nuevo destino de `ref_table`**: `refHref()` en `notification-list.tsx`.
+- **Nuevo destino de `ref_table`**: `refHref()` en `lib/notification-href.ts` **y** la rama de `notificationclick` en **los dos**
+  service workers (`public/sw.js` y `src/app/api/sw/route.ts`); `src/app/api/sw/service-workers.test.ts` ejecuta los dos y fija el
+  destino de cada `ref_table` (hoy `china_units` → `/china/unidades/[id]`, `leads`, `events`). La diferencia que ya tienen para
+  `vehicles` es una deuda anotada en `docs/PLAN.md`.
 - **Cambiar el límite de la campanita**: `BELL_LIMIT` en
   `queries/notifications.client.ts` (usado tanto por el fetch inicial como
   por el recorte al recibir un insert en tiempo real).

@@ -6841,4 +6841,114 @@ begin
 end;
 $$;
 
+-- ═══ F33 · D1: la demora en China no se llama desde la API, no se edita sin la clave y su aviso no llega a quien no lo recibe ═══
+-- 20261004160000 (docs/flujos-por-origen.md §12): `notify_stalled_china_units()` (el cron), `stale_after_days` en
+-- `update_china_unit_state` y el aviso `china_unit_stalled`. Cuatro riesgos:
+--   1. que anon o authenticated ejecuten el cron (hace fan-out sobre toda la base y escribe avisos de otros);
+--   2. que una cuenta sin flows.china.write fije el umbral de una fase (por la RPC o por SQL directo);
+--   3. que el aviso llegue a quien no puede mover la unidad, o que una cuenta lea el aviso de otra;
+--   4. que apagar la regla no calle el cron (control: con la regla apagada no avisa a nadie).
+-- Control positivo: con la regla encendida el dueño recibe el aviso de su unidad, con el modelo y SIN el cliente.
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_diego  constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_bad    text;
+  v_state  text;
+  v_n      bigint;
+  v_s1     uuid;
+  v_s2     uuid;
+  v_u      uuid;
+  v_body   text;
+  v_stale  integer;
+begin
+  reset role;
+  delete from public.flow_settings where flow_key = 'china';
+  delete from public.notifications where type = 'china_unit_stalled';
+
+  -- 1. EXECUTE del cron: ni anon ni authenticated.
+  select string_agg(r, ', ') into v_bad
+    from unnest(array['anon', 'authenticated']) r
+   where has_function_privilege(r, 'public.notify_stalled_china_units()', 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F33|ni anon ni authenticated ejecutan notify_stalled_china_units (sólo pg_cron)';
+  else
+    raise notice 'LEAK|FAIL|F33|ejecutan el cron: %', v_bad;
+  end if;
+
+  insert into public.china_unit_states (name, sort_order, is_initial, stale_after_days)
+  values ('LEAK-PROBE F33 abierta', 9930, true, 1) returning id into v_s1;
+  insert into public.china_unit_states (name, sort_order) values ('LEAK-PROBE F33 destino', 9931) returning id into v_s2;
+  insert into public.china_unit_state_transitions (from_state_id, to_state_id) values (v_s1, v_s2);
+  insert into public.china_units (model_label, client_name, current_state_id, created_at)
+  values ('LEAK-PROBE F33 modelo', 'LEAK-PROBE F33 cliente secreto', v_s1, now() - interval '10 days') returning id into v_u;
+  insert into public.china_unit_state_history (unit_id, from_state_id, to_state_id, changed_at)
+  values (v_u, null, v_s1, now() - interval '10 days');
+
+  -- 2. Sin flows.china.write no se fija el umbral: ni por la RPC (42501) ni por SQL directo (queda como estaba).
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  v_state := 'ok';
+  begin
+    perform public.update_china_unit_state(v_s2, '{"stale_after_days": 5}'::jsonb);
+  exception when others then v_state := sqlstate;
+  end;
+  begin
+    update public.china_unit_states set stale_after_days = 5 where id = v_s2;
+  exception when others then null;
+  end;
+  reset role;
+  select stale_after_days into v_stale from public.china_unit_states where id = v_s2;
+  if v_state = '42501' and v_stale is null then
+    raise notice 'LEAK|PASS|F33|sin flows.china.write el umbral de una fase no se escribe: la RPC da 42501 y el UPDATE directo no cambia nada';
+  else
+    raise notice 'LEAK|FAIL|F33|umbral sin la clave: rpc=% valor=%', v_state, v_stale;
+  end if;
+
+  -- 4. Con la regla apagada (como nace) el cron no avisa a nadie, aunque la unidad esté vencida.
+  perform public.notify_stalled_china_units();
+  select count(*) into v_n from public.notifications where type = 'china_unit_stalled' and ref_id = v_u;
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F33|con la regla apagada el cron no avisa de una unidad vencida';
+  else
+    raise notice 'LEAK|FAIL|F33|con la regla apagada el cron avisó % veces', v_n;
+  end if;
+
+  -- Control positivo: el dueño enciende la regla y recibe el aviso de la unidad (con el modelo, sin el cliente).
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  perform public.set_flow_rule('china', 'stale_alert', true);
+  reset role;
+  perform public.notify_stalled_china_units();
+  select body into v_body from public.notifications
+   where type = 'china_unit_stalled' and ref_id = v_u and recipient_id = v_owner;
+  if v_body is not null and position('LEAK-PROBE F33 modelo' in v_body) > 0
+     and position('cliente' in v_body) = 0 then
+    raise notice 'LEAK|PASS|F33|control positivo: con la regla encendida el dueño recibe el aviso de la unidad, con el modelo y sin el cliente';
+  else
+    raise notice 'LEAK|FAIL|F33|control positivo roto: aviso del dueño=%', v_body;
+  end if;
+
+  -- 3. Quien no puede mover la unidad no recibe el aviso, y no lee el de otro: el asesor del seed (sin ninguna clave de China).
+  select count(*) into v_n from public.notifications
+   where type = 'china_unit_stalled' and ref_id = v_u and recipient_id = v_diego;
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F33|una cuenta sin china.unit.advance no recibe el aviso de la unidad';
+  else
+    raise notice 'LEAK|FAIL|F33|el asesor sin la clave recibió el aviso (% filas)', v_n;
+  end if;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.notifications where type = 'china_unit_stalled' and ref_id = v_u;
+  reset role;
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F33|el aviso del dueño no lo lee otra cuenta (sólo su destinatario)';
+  else
+    raise notice 'LEAK|FAIL|F33|otra cuenta lee % avisos de la unidad', v_n;
+  end if;
+
+  delete from public.flow_settings where flow_key = 'china';
+end;
+$$;
+
 reset role;

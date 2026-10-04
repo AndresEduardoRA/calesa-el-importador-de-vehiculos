@@ -1962,18 +1962,37 @@ vinculada y ninguna otra (`verify:leaks`); una unidad con proyecto no se borra.
 ### D — La demora en China
 
 **D1 · China.** `china_unit_states.stale_after_days`, `notify_stalled_china_units()`
-y su cron (mira las fases activas y no finales: China no tiene «fase de
-logística»), el tipo de notificación con su destino (`/china/unidades/[id]`,
-también en el service worker y en la lista de notificaciones), y el soporte en
-`_flow_supports`. **Avisa a quien puede mover la unidad** desde su fase actual: las
-cuentas no bloqueadas con `china.unit.advance` que además pasan la lista de roles
-de esa fase (sin lista, cualquiera con la clave), no a dueño y admin por rol como
-la de USA.
+y su cron (mira las unidades en fases activas y no finales: China no tiene «fase de
+logística»), el tipo de notificación `china_unit_stalled` con su destino
+(`/china/unidades/[id]`, también en los dos service workers —`public/sw.js` y
+`/api/sw`— y en la lista de notificaciones), y el soporte en `_flow_supports` con su
+espejo `FLOW_SUPPORT`. El umbral sale de `flow_stale_threshold('china', …)`, el mismo
+lugar que el de USA (§4.3), no de una copia. **Avisa a quien puede mover la unidad
+desde su fase actual**, no a dueño y admin por rol como la de USA: la cuenta **activa
+y no bloqueada** con `china.unit.advance` que además tiene **al menos una transición
+saliente hacia una fase activa cuya lista de roles está vacía o contiene uno de sus
+roles** (sin exención por dueño ni admin). Los requisitos de la fase destino
+—documentos, datos, esperas— no entran: frenan una unidad concreta, no el permiso.
+
+_Por qué así y no «la lista de roles de la fase actual»_ (lo que decía la primera
+versión de este párrafo, corregida el 2026-10-04): `china_unit_state_allowed_roles` es la
+lista de roles que pueden mover una unidad **hasta** esa fase (§6.3), y
+`change_china_unit_state` la lee sobre la fase **destino**, sin exención. La lista de la
+fase en que está la unidad dice quién puede _llegar_ a ella, no quién puede _sacarla_:
+con ella el aviso iría a quien no puede mover la unidad y faltaría a quien sí. Lo que
+acepta el RPC es la regla de arriba, y es la que mide la sonda de D1.
+
+_Consecuencia, dicha_: una unidad en una fase no final **sin transición saliente activa**
+(sin ninguna, o sólo hacia fases jubiladas) no le avisa a nadie, porque nadie puede
+moverla. Es un error de configuración y no queda invisible: la franja «Revisar» de la
+pestaña China marca esa fase (sin migración; una salida hacia una fase jubilada no cuenta
+como salida, sólo en China).
 _Terminado_: con la regla apagada (como nace) no notifica; encendida, una unidad con
-más días que el umbral notifica una vez cada 72 h, como la de USA, y sólo a quien
-puede moverla (una cuenta sin `china.unit.advance`, o fuera de la lista de la fase,
-no recibe nada); el inspector de China muestra la sección sólo con la regla
-encendida.
+más días que el umbral notifica una vez cada 72 h, como la de USA, y sólo a quien puede
+moverla (una cuenta sin `china.unit.advance`, o fuera de la lista de roles de las fases
+a las que puede pasar la unidad, no recibe nada); el aviso abre `/china/unidades/[id]`
+también desde el service worker; el inspector de China muestra la sección sólo con la
+regla encendida. La alerta de USA no cambia: su sonda y `demora-lectores` siguen iguales.
 
 La demora de Repuestos (la «D2» de la primera versión) **no se construye**: ver §13.
 

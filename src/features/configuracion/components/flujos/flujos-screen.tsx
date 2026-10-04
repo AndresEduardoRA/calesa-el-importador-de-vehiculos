@@ -782,13 +782,21 @@ export function FlujosScreen({
    * «trabados» en el dashboard y en Medición—, así que se dice antes de
    * confirmar. Las otras tres muestran u ocultan una sección del inspector y se
    * aplican directo (apagarlas con fases marcadas lo rechaza la base).
+   *
+   * La de China (D1) no es la de USA: no hay cifras de «trabados» que vuelvan ni que se vayan (el
+   * dashboard y Medición son de USA) y no avisa a dueño y admin por rol sino a quien puede mover
+   * la unidad desde su fase.
    */
   async function handleToggleRule(rule: FlowRule, enabled: boolean) {
     if (rule === 'stale_alert') {
       const ok = await confirm(
-        enabled
-          ? 'Desde mañana el sistema avisa a dueño y admin de los vehículos que pasen más días de los esperados en una fase de logística —el umbral de cada fase o, si no tiene, el de configuración— y vuelven las cifras de «trabados» al dashboard y a Medición.'
-          : 'El sistema deja de avisar cuando un vehículo se atrasa, y desaparecen las cifras de «trabados» del dashboard y de Medición. No se pierde nada: los umbrales de cada fase quedan guardados.',
+        kind === 'china'
+          ? enabled
+            ? 'Desde mañana el sistema avisa de las unidades China que pasen más días de los esperados en una fase que no sea final —el umbral de cada fase o, si no tiene, el de configuración—. El aviso le llega a quien puede mover la unidad desde esa fase: quien tiene «Mover unidades China de fase» y un rol de alguna fase a la que puede pasar. Una fase sin salida no avisa a nadie.'
+            : 'El sistema deja de avisar cuando una unidad China se atrasa. No se pierde nada: los umbrales de cada fase quedan guardados.'
+          : enabled
+            ? 'Desde mañana el sistema avisa a dueño y admin de los vehículos que pasen más días de los esperados en una fase de logística —el umbral de cada fase o, si no tiene, el de configuración— y vuelven las cifras de «trabados» al dashboard y a Medición.'
+            : 'El sistema deja de avisar cuando un vehículo se atrasa, y desaparecen las cifras de «trabados» del dashboard y de Medición. No se pierde nada: los umbrales de cada fase quedan guardados.',
         {
           title: `${enabled ? 'Encender' : 'Apagar'} ${FLOW_RULE_META[rule].noun}`,
           confirmLabel: enabled ? 'Encender' : 'Apagar',

@@ -5,7 +5,7 @@ como incompleto o diferido — no son propuestas nuevas, son gaps que alguien
 ya dejó anotados y nadie cerró todavía. Cada punto tiene su archivo/línea.
 Ver [ESTADO.md](ESTADO.md) para la foto completa por feature.
 
-## `configuracion/flujos` + `china` — flujos por origen: USA, China y Repuestos ([flujos-por-origen.md](flujos-por-origen.md)) · **en curso: F1, R1–R2, T1–T2 y E1–E3 hechos (2026-10-04); sigue C1**
+## `configuracion/flujos` + `china` — flujos por origen: USA, China y Repuestos ([flujos-por-origen.md](flujos-por-origen.md)) · **en curso: F1, R1–R2, T1–T2, E1–E3, C1–C6 y D1 hechos (2026-10-04)**
 
 Tres flujos en `/configuracion/flujos` (USA, China —nuevo: cada unidad vendida, con tablas gemelas— y Repuestos), esperas entre
 fases de flujos vinculados que generalizan B5, reglas del flujo (vitrina, portal, logística, demora) que se encienden desde la
@@ -796,6 +796,19 @@ CHECK` es solo `created_by = auth.uid()` + no bloqueado, así que por
   `suppressHydrationWarning` al `<body>` de `app/layout.tsx` a propósito: si
   la causa es la extensión, sería tapar en todas las pantallas un canario que
   hoy no miente. _(sin verificar)_
+
+## `notificaciones` — los dos service workers no coinciden en el destino de `vehicles` · **abierta (2026-10-04)**
+
+El service worker existe en dos fuentes: `public/sw.js` (desarrollo) y `src/app/api/sw/route.ts` (producción, por el rewrite de
+`next.config.ts`). Al hacer clic en el aviso del navegador de un vehículo, el de producción abre `/vehiculos/usa/{id}` (que existe) y
+el de desarrollo abre `/vehiculos/{id}`, una ruta que **no existe** (`src/app/(dashboard)/vehiculos/` sólo tiene `usa/[id]`, `china`,
+`oficina` y `papelera`): en desarrollo ese clic da 404. La lista de notificaciones (`notificaciones/lib/notification-href.ts`) usa
+`/vehiculos/usa/{id}`, como producción.
+
+**Por qué quedó sin tocar.** Lo vio D1 al agregar el destino de la unidad China (`/china/unidades/[id]`) a las dos fuentes, y D1 prometió
+que la alerta de USA no cambia. **Qué falta (S):** alinear la rama `vehicles` de `public/sw.js` con la de `route.ts` y ampliar
+`src/app/api/sw/service-workers.test.ts` —que ya ejecuta las dos fuentes con un `self` falso y fija el destino de China, leads y agenda—
+con el caso `vehicles`. Mejor aún (M): que las dos salgan de una sola función de destinos en vez de dos copias a mano.
 
 ## Fuera de esta lista
 

@@ -7,6 +7,7 @@ import {
   chinaStateAsFlowState,
   chinaTransitionAsFlowTransition,
 } from '@/features/configuracion/lib/china-flow-data'
+import { STALE_DAYS_FALLBACK } from '@/features/configuracion/lib/stale-policy'
 import type { FlujosData } from './flujos'
 import { getFlowConnectionsData } from './flujos-conexiones'
 import { getPhaseFlowRoleGrants } from './flujos-phase-roles'
@@ -29,7 +30,7 @@ import { getPhaseFlowRoleGrants } from './flujos-phase-roles'
  *
  * Lo que China todavía **no** tiene, y por lo tanto va vacío (no es un `null` que esconda un
  * error):
- *  · `autoAssignCounts`, duraciones y umbral de demora: la demora de China es D1.
+ *  · `autoAssignCounts` y duraciones (el promedio real por fase): China no los calcula.
  *  · Documentos cargados por tipo: el catálogo de tipos de documento de China es una página aparte
  *    (`/china/tipos-de-documento`, `documentCatalog: 'page'`), que cuenta las referencias por valor
  *    (`get_china_document_type_reference_counts`): esta pestaña no los necesita.
@@ -45,6 +46,7 @@ export async function getChinaFlowData(): Promise<FlujosData> {
     { data: transitions },
     { data: requirements },
     { data: documentTypes },
+    { data: appSettings },
     counts,
     roleGrants,
     connections,
@@ -62,6 +64,13 @@ export async function getChinaFlowData(): Promise<FlujosData> {
       .select('*')
       .order('sort_order')
       .order('name'),
+    // El umbral que heredan las fases sin uno propio (D1): el mismo `app_settings` que USA, porque
+    // `flow_stale_threshold('china', …)` lo toma de ahí. Acá sólo se MUESTRA el configurado.
+    supabase
+      .from('app_settings')
+      .select('logistics_stale_days_default')
+      .eq('id', 1)
+      .maybeSingle(),
     readWithRetry('china_flow_counts', () => supabase.rpc('china_flow_counts')),
     getPhaseFlowRoleGrants('china'),
     getFlowConnectionsData('china'),
@@ -87,6 +96,7 @@ export async function getChinaFlowData(): Promise<FlujosData> {
     roleGrants,
     connections,
     durations: [],
-    staleDefaultDays: 0,
+    staleDefaultDays:
+      appSettings?.logistics_stale_days_default ?? STALE_DAYS_FALLBACK,
   }
 }

@@ -285,6 +285,12 @@ export const MANIFEST_FUNCTIONS = [
   'enforce_vehicle_state_rule_marks',
   'notify_stalled_logistics_vehicles',
 
+  // configuracion/lib/china-stale.sql-parity.test.ts: D1 de docs/flujos-por-origen.md (§12).
+  // La demora de China: el cron que avisa a quien puede mover la unidad desde su fase
+  // (`china.unit.advance` y una salida activa que sus roles pasen). Su umbral sale de
+  // `flow_stale_threshold`, que ya está arriba.
+  'notify_stalled_china_units',
+
   // configuracion/lib/flow-transport.sql-parity.test.ts: T1 de
   // docs/flujos-por-origen.md (§5). La oferta de transporte de un flujo: lo que
   // ofrecen HOY sus selectores (`flow_transport_options`, con la clave de editar el

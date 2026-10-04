@@ -315,14 +315,14 @@ sustantivo—; ni el inspector ni la pantalla comparan `kind === 'parts'`, pregu
 ahí. Lo que el dueño enciende y apaga son **cuatro reglas** (`lib/flow-rules.ts`):
 participación en logística, alerta por demora, vitrina del sitio y portal del
 cliente. Cada una está **soportada** (cableado: el flujo tiene las columnas por fase
-y quien la lea; hoy sólo USA, `FLOW_SUPPORT` espejo de `_flow_supports`) y
+y quien la lea; USA las cuatro y China la demora desde D1, `FLOW_SUPPORT` espejo de `_flow_supports`) y
 **encendida** (dato, `flow_settings`; sin fila vale el valor de hoy: USA con las
 cuatro, los demás con ninguna). La página las lee con `getFlowSettings(flujo)` y se
 las pasa a `FlujosScreen` (`settings`), que decide qué secciones del inspector y qué
 columna de la vista Lista existen; el chequeo de «umbral» de «Revisar» sólo corre con
 la alerta encendida. El panel **«Ajustes del flujo» → Reglas** (`FlowSettingsPanel`,
 a la vista y no plegado) las muestra: una regla no soportada se ve apagada, sin
-interruptor y con su motivo (Repuestos: las cuatro); una regla de marca
+interruptor y con su motivo (Repuestos: las cuatro; China: las otras tres); una regla de marca
 **encendida con fases marcadas no se apaga desde acá** —dice cuáles desmarcar (la
 base lo rechaza igual con `23514`)—; la demora pide confirmar y cuenta qué cambia
 mañana. Escribe `setFlowRule` → `set_flow_rule` (gate: la clave de configurar ese
@@ -613,7 +613,12 @@ en vez de esconder:
 - **Fase de llegada** (C6, `arrivalMarker`): «Conexiones» ofrece «Fase de llegada de la unidad»;
   `chinaStateAsFlowState` pasa `counts_as_parts_arrival` tal cual. Marcar una desmarca la anterior (la RPC)
   y la pantalla lo refleja al recargar (`revalidatePath`).
-- **Demora** (D1): no aparece.
+- **Demora** (D1): la regla «Alerta por demora» está **soportada** en China (`FLOW_SUPPORT.china.stale_alert`) y nace apagada.
+  Encendida, el inspector muestra la sección «Alerta por demora» con el umbral propio de la fase (`china_unit_states.stale_after_days`,
+  que `chinaStateAsFlowState` ya pasa tal cual) y el heredado (`app_settings`, que `getChinaFlowData` lee para mostrarlo). Su descripción
+  y su confirmación son las de China (`flowRuleDescription(kind, rule)`; no hay «trabados» del dashboard que vuelvan): avisa a quien puede
+  mover la unidad desde su fase. **«Revisar»** cuenta como «sin salida» a una fase no final que sólo sale a fases jubiladas (sólo en
+  China; USA y Repuestos cuentan cualquier salida): con la demora encendida esa fase no avisaría a nadie. Detalle en el README de `china`.
 
 El género importa: lo que recorre China es **una unidad** (femenino) y los textos genéricos de la pantalla
 ya decían «un/el/ningún {sustantivo}». `nounForms(kind)` (`lib/flow-model.ts`) da los determinantes y

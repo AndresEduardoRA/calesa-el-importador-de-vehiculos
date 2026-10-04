@@ -21,8 +21,8 @@
  *     reescrito acá), con el valor por defecto de la semilla, uno muy bajo y
  *     umbrales propios (uno en 0, uno alto). Con la demora apagada no notifica a
  *     nadie.
- *   · `set_flow_rule`: sin la clave 42501 (también China, cuya clave todavía no
- *     existe), regla o flujo inexistente 22023, regla no soportada 22023,
+ *   · `set_flow_rule`: sin la clave 42501 (también China: un asesor sin
+ *     flows.china.write), regla o flujo inexistente 22023, regla no soportada 22023,
  *     idempotente (no escribe ni audita), apagar con marcas 23514 nombrándolas,
  *     PT409 con un `updated_at` viejo, y lo que se escribe y se audita.
  *   · EL TRIGGER. Con la vitrina apagada, marcar una fase por la API directa da
@@ -309,8 +309,9 @@ begin
   v_set := jsonb_build_object(
     'advisorNoKey', pg_temp.run_as(v_adv, $q$select public.set_flow_rule('usa', 'stale_alert', false)$q$),
     'chinaNoKey',   pg_temp.run_as(v_adv, $q$select public.set_flow_rule('china', 'stale_alert', true)$q$),
-    -- C1 (#5 de §14): el dueño y el admin ya tienen flows.china.write; cruzan la puerta y chocan
-    -- con el 22023 de «ese flujo no tiene dónde leer la demora» (la demora de China es D1, no C1).
+    -- C1 (#5 de §14): el dueño y el admin ya tienen flows.china.write y cruzan la puerta. Desde D1 la
+    -- demora de China es una regla soportada y la encienden sin error (antes chocaban con el 22023 de
+    -- «ese flujo no tiene dónde leerla»); lo que D1 hace con ella lo mide china-stale-probe.ts.
     'chinaOwnerCrosses', pg_temp.run_as(v_owner, $q$select public.set_flow_rule('china', 'stale_alert', true)$q$),
     'chinaAdminCrosses', pg_temp.run_as(v_admin, $q$select public.set_flow_rule('china', 'stale_alert', true)$q$),
     'partsUnsupported', pg_temp.run_as(v_owner, $q$select public.set_flow_rule('parts', 'logistics', true)$q$),

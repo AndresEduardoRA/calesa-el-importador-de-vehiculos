@@ -850,14 +850,23 @@ export function buildFlowChecks(
 ): FlowCheck[] {
   const checks: FlowCheck[] = []
 
-  const sinSalida = chain.filter((v) => v.outgoing.length === 0)
+  // China (D1): una salida hacia una fase jubilada no es una salida —`change_china_unit_state` no
+  // deja mover a una fase inactiva— y la demora de China avisa a quien puede mover la unidad desde
+  // su fase, así que una fase sin salida ACTIVA no le avisa a nadie: un error de configuración que,
+  // con la demora encendida, quedaría invisible. USA y Repuestos cuentan cualquier salida, como siempre.
+  const tieneSalida = (v: FlowStateVM) =>
+    kind === 'china'
+      ? v.outgoing.some((o) => o.state.is_active)
+      : v.outgoing.length > 0
+  const sinSalida = chain.filter((v) => !tieneSalida(v))
   if (sinSalida.length > 0) {
+    const soloJubiladas = (sinSalida[0]?.outgoing.length ?? 0) > 0
     checks.push({
       key: 'sin-salida',
       tone: 'rust',
       label:
         sinSalida.length === 1
-          ? `«${sinSalida[0]?.state.name}» no tiene salida`
+          ? `«${sinSalida[0]?.state.name}» no tiene salida${soloJubiladas ? ' activa: sólo sale a fases jubiladas' : ''}`
           : `${sinSalida.length} fases sin salida`,
     })
   } else {

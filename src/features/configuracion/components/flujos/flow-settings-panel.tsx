@@ -9,6 +9,7 @@ import type {
 import type { FlowTransportData } from '@/features/configuracion/queries/flow-transport'
 import {
   FLOW_RULE_META,
+  flowRuleDescription,
   FLOW_RULE_UNSUPPORTED_REASON,
   FLOW_RULES,
   FLOW_SUPPORT,
@@ -113,7 +114,7 @@ export function FlowSettingsPanel({
                     {meta.label}
                   </p>
                   <p className="m-0 mt-0.5 text-[12px] leading-relaxed text-(--color-ink-faint)">
-                    {meta.description}
+                    {flowRuleDescription(kind, rule)}
                   </p>
                   {!supported && (
                     <p className="m-0 mt-1 text-[12px] leading-relaxed text-(--color-ink-soft)">

@@ -1308,6 +1308,7 @@ export type Database = {
           is_initial: boolean
           name: string
           sort_order: number
+          stale_after_days: number | null
           updated_at: string
           updated_by: string | null
         }
@@ -1324,6 +1325,7 @@ export type Database = {
           is_initial?: boolean
           name: string
           sort_order?: number
+          stale_after_days?: number | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -1340,6 +1342,7 @@ export type Database = {
           is_initial?: boolean
           name?: string
           sort_order?: number
+          stale_after_days?: number | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -10660,6 +10663,7 @@ export type Database = {
         Returns: undefined
       }
       notify_shipment_eta_due: { Args: never; Returns: undefined }
+      notify_stalled_china_units: { Args: never; Returns: undefined }
       notify_stalled_logistics_vehicles: { Args: never; Returns: undefined }
       notify_vehicle_state_change: {
         Args: {
@@ -11495,6 +11499,7 @@ export type Database = {
         | 'web_contact_assigned'
         | 'web_contact_expiring'
         | 'web_contact_lost'
+        | 'china_unit_stalled'
       payment_method: 'cash' | 'transfer' | 'card' | 'check' | 'other'
       sale_status:
         | 'FUTURE'
@@ -11774,6 +11779,7 @@ export const Constants = {
         'web_contact_assigned',
         'web_contact_expiring',
         'web_contact_lost',
+        'china_unit_stalled',
       ],
       payment_method: ['cash', 'transfer', 'card', 'check', 'other'],
       sale_status: [

@@ -866,3 +866,95 @@ describe('«Revisar» con China', () => {
     expect(crossed(model)).toBeUndefined()
   })
 })
+
+// ── «Revisar»: una fase de China sin salida ACTIVA (D1) ──────────────────────
+
+describe('«Revisar» en China: una salida a una fase jubilada no es una salida (D1)', () => {
+  const t = (id: string, from: string, to: string) => ({
+    id,
+    from_state_id: from,
+    to_state_id: to,
+    created_at: '2026-01-01T00:00:00Z',
+    created_by: 'user-1',
+    allowed_roles: null,
+  })
+  const sinSalida = (model: ReturnType<typeof build>) =>
+    model.checks.find((c) => c.key === 'sin-salida')
+
+  const jubilada = makeState({
+    id: 'c-vieja',
+    name: 'Vieja',
+    sort_order: 50,
+    is_active: false,
+  })
+
+  it('una fase no final que sólo sale a una fase jubilada se denuncia y dice por qué: con la demora encendida no avisaría a nadie', () => {
+    const model = build({
+      kind: 'china',
+      states: [CHINA[0]!, CHINA[1]!, jubilada],
+      transitions: [
+        t('t1', 'c-pagado', 'c-fabrica'),
+        t('t2', 'c-fabrica', 'c-vieja'),
+      ],
+    })
+    expect(sinSalida(model)).toMatchObject({
+      tone: 'rust',
+      label: '«En fábrica» no tiene salida activa: sólo sale a fases jubiladas',
+    })
+  })
+
+  it('una fase sin ninguna salida se denuncia como siempre', () => {
+    const model = build({
+      kind: 'china',
+      states: [CHINA[0]!, CHINA[1]!],
+      transitions: [t('t1', 'c-pagado', 'c-fabrica')],
+    })
+    expect(sinSalida(model)).toMatchObject({
+      tone: 'rust',
+      label: '«En fábrica» no tiene salida',
+    })
+  })
+
+  it('con salida activa (aunque tenga además una a una jubilada) queda en verde', () => {
+    const model = build({
+      kind: 'china',
+      states: [CHINA[0]!, CHINA[1]!, CHINA[2]!, jubilada],
+      transitions: [
+        t('t1', 'c-pagado', 'c-fabrica'),
+        t('t2', 'c-fabrica', 'c-vieja'),
+        t('t3', 'c-fabrica', 'c-embarcada'),
+        t('t4', 'c-embarcada', 'c-fabrica'),
+      ],
+    })
+    expect(sinSalida(model)).toMatchObject({
+      tone: 'pine',
+      label: 'Ninguna fase quedó sin salida',
+    })
+  })
+
+  it('una fase final no cuenta: nadie la mueve y no avisa', () => {
+    const model = build({
+      kind: 'china',
+      states: [
+        CHINA[0]!,
+        makeState({ id: 'c-fin', name: 'Fin', sort_order: 60, is_final: true }),
+      ],
+      transitions: [t('t1', 'c-pagado', 'c-fin')],
+    })
+    expect(sinSalida(model)?.tone).toBe('pine')
+  })
+
+  it('USA y Repuestos no cambian: cualquier salida cuenta, también a una fase jubilada', () => {
+    for (const kind of ['usa', 'parts'] as const) {
+      const model = build({
+        kind,
+        states: [CHINA[0]!, CHINA[1]!, jubilada],
+        transitions: [
+          t('t1', 'c-pagado', 'c-fabrica'),
+          t('t2', 'c-fabrica', 'c-vieja'),
+        ],
+      })
+      expect(sinSalida(model)?.tone, kind).toBe('pine')
+    }
+  })
+})

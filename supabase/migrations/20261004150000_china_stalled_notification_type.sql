@@ -1,0 +1,22 @@
+-- =============================================================================
+-- 20261004150000 — Valor de notification_type para la demora de una unidad China
+-- -----------------------------------------------------------------------------
+-- D1 de docs/flujos-por-origen.md (§12). La migración 20261004160000 crea
+-- notify_stalled_china_units(), que inserta notificaciones de este tipo.
+--
+--   china_unit_stalled   una unidad China lleva más días de los esperados en su
+--                        fase; la gemela de vehicle_stalled (la de USA). Apunta a
+--                        china_units (ref_table) y a la unidad (ref_id).
+--
+-- Va SOLO en su archivo: un valor agregado con ALTER TYPE … ADD VALUE no se puede
+-- USAR en la misma transacción que lo agrega (55P04), y la CLI aplica cada archivo
+-- en una (misma razón que 20261003150000, 20261003130000 y 20261002340000).
+--
+-- Comportamiento observable: ninguno. `pnpm gen:types` amplía la unión
+-- Enums<'notification_type'>, y notificationTypeLabel (Record exhaustivo de
+-- src/lib/utils.ts) no compila hasta que se agregue su etiqueta — a propósito.
+--
+-- Idempotente: ADD VALUE IF NOT EXISTS. Irreversible sin recrear el tipo.
+-- =============================================================================
+
+ALTER TYPE "public"."notification_type" ADD VALUE IF NOT EXISTS 'china_unit_stalled';

@@ -27,16 +27,35 @@ describe('resolveStalePolicy', () => {
     ).toBe(STALE_DAYS_FALLBACK)
   })
 
-  it('los flujos que todavía no soportan la demora nunca la tienen encendida', () => {
-    for (const flow of ['china', 'parts'] as const) {
-      expect(
-        resolveStalePolicy({
-          flow,
-          stored: { stale_alert: true },
-          appDefaultDays: 10,
-        }).enabled,
-      ).toBe(false)
-    }
+  it('Repuestos no soporta la demora (el dueño decidió no avisarla): nunca la tiene encendida, diga lo que diga flow_settings', () => {
+    expect(
+      resolveStalePolicy({
+        flow: 'parts',
+        stored: { stale_alert: true },
+        appDefaultDays: 10,
+      }).enabled,
+    ).toBe(false)
+  })
+
+  it('China la soporta desde D1: nace apagada y se enciende con su fila de flow_settings', () => {
+    expect(
+      resolveStalePolicy({ flow: 'china', stored: null, appDefaultDays: 10 })
+        .enabled,
+    ).toBe(false)
+    expect(
+      resolveStalePolicy({
+        flow: 'china',
+        stored: { stale_alert: true },
+        appDefaultDays: 10,
+      }).enabled,
+    ).toBe(true)
+    expect(
+      resolveStalePolicy({
+        flow: 'china',
+        stored: { stale_alert: false },
+        appDefaultDays: 10,
+      }).enabled,
+    ).toBe(false)
   })
 })
 

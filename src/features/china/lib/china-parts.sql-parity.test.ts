@@ -164,7 +164,7 @@ describe('marcar la fase de llegada de China: una sola, y marcar otra desmarca l
     ])
   })
 
-  it('la auditoría trae las ocho claves de siempre más la nueva', () => {
+  it('la auditoría trae las ocho claves de siempre, la de C6 y, desde D1, el umbral de demora', () => {
     expect(facts['markAudit'].keys).toEqual([
       'color',
       'counts_as_parts_arrival',
@@ -175,6 +175,7 @@ describe('marcar la fase de llegada de China: una sola, y marcar otra desmarca l
       'is_initial',
       'name',
       'sort_order',
+      'stale_after_days',
     ])
   })
 

@@ -50,6 +50,7 @@ self.addEventListener("notificationclick", (e) => {
   if (ref_table === "vehicles" && ref_id) url = "/vehiculos/usa/" + ref_id;
   else if (ref_table === "leads"    && ref_id) url = "/leads/"    + ref_id;
   else if (ref_table === "events")             url = "/agenda";
+  else if (ref_table === "china_units" && ref_id) url = "/china/unidades/" + ref_id;
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       const existing = list.find((c) => c.url.includes(self.registration.scope));

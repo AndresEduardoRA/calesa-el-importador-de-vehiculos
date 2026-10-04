@@ -6,25 +6,10 @@ import Link from 'next/link'
 import { Check, CheckCheck, Bell } from 'lucide-react'
 import { relativeTime, notificationTypeLabel } from '@/lib/utils'
 import type { NotificationRow } from '@/types/database'
+import { refHref } from '../lib/notification-href'
 import { useNotificationsContext } from './notifications-provider'
 import { useWebContactRequests } from '../hooks/use-web-contact-requests'
 import { WebContactActions } from './web-contact-actions'
-
-function refHref(n: NotificationRow): string | null {
-  if (!n.ref_table || !n.ref_id) {
-    return null
-  }
-  if (n.ref_table === 'vehicles') {
-    return `/vehiculos/usa/${n.ref_id}`
-  }
-  if (n.ref_table === 'leads') {
-    return `/leads/${n.ref_id}`
-  }
-  if (n.ref_table === 'events') {
-    return `/agenda`
-  }
-  return null
-}
 
 export function NotificationList({
   notifications,

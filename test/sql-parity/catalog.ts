@@ -15,6 +15,7 @@ import type { ChinaUnitsProbeSnapshot } from './china-units-probe'
 import type { ChinaScreensProbeSnapshot } from './china-screens-probe'
 import type { ChinaContainersProbeSnapshot } from './china-containers-probe'
 import type { ChinaPartsProbeSnapshot } from './china-parts-probe'
+import type { ChinaStaleProbeSnapshot } from './china-stale-probe'
 import type { PartProjectsProbeSnapshot } from './part-projects-probe'
 import type { PartItemStateProbeSnapshot } from './part-item-state-probe'
 import type { PartVehicleArrivalProbeSnapshot } from './part-vehicle-arrival-probe'
@@ -247,6 +248,8 @@ export interface SchemaSnapshot {
   chinaContainersProbe: ChinaContainersProbeSnapshot
   /** C6: China y Repuestos (el vínculo, la llegada, las esperas y viajar juntos), por comportamiento. */
   chinaPartsProbe: ChinaPartsProbeSnapshot
+  /** D1: la demora en China (a quién avisa el cron, la ventana de 72 h, el umbral, el parche de la fase), por comportamiento. */
+  chinaStaleProbe: ChinaStaleProbeSnapshot
   /** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */
   partProjectsProbe: PartProjectsProbeSnapshot
   /** B3b: el cambio de fase de un repuesto, por comportamiento. */
@@ -524,6 +527,11 @@ export function chinaContainersProbe(): ChinaContainersProbeSnapshot {
 /** La sonda de China y Repuestos (C6). */
 export function chinaPartsProbe(): ChinaPartsProbeSnapshot {
   return loadSnapshot().chinaPartsProbe
+}
+
+/** La sonda de la demora en China (D1). */
+export function chinaStaleProbe(): ChinaStaleProbeSnapshot {
+  return loadSnapshot().chinaStaleProbe
 }
 
 /** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */

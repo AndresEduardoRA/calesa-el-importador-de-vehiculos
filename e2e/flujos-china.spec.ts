@@ -147,7 +147,12 @@ test.describe('owner', () => {
     ]) {
       await expect(page.getByRole('heading', { name: absent })).toHaveCount(0)
     }
-    await expect(page.getByText('No disponible en este flujo')).toHaveCount(4)
+    // Desde D1 la demora SÍ está disponible en China (nace apagada: el interruptor está y la
+    // sección del inspector no); las otras tres siguen sin lector. `demora-china.spec.ts` la mide.
+    await expect(page.getByText('No disponible en este flujo')).toHaveCount(3)
+    await expect(
+      page.getByRole('switch', { name: 'Alerta por demora: apagada' }),
+    ).toBeVisible()
     // El bloque «Transporte» de la pestaña llega con C3 (la unidad ya tiene transporte que
     // ofrecerle): C1 afirmaba que no estaba. Lo que muestra lo mide `china-pantallas.spec.ts`.
     await expect(

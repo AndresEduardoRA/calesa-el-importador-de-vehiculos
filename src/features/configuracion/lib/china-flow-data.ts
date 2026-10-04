@@ -15,10 +15,11 @@ import type { FlowRequirementRow } from './flow-model'
  * `part-flow-data.ts`: `buildFlowModel`, el camino, la lista y el inspector consumen
  * `VehicleState` y compañía, y las filas de China se **adaptan** acá, una sola vez.
  *
- *  · Las columnas que sólo tienen sentido para vehículos USA (logística, demora, vitrina,
- *    portal del cliente, `allowed_roles`) van con su valor neutro; ninguna sección que las
- *    muestre se renderiza en China (`FLOW_SUPPORT`). `stale_after_days` (D1) llegará como
- *    columna de `china_unit_states` y se leerá acá. **`counts_as_parts_arrival` pasa tal cual**
+ *  · Las columnas que sólo tienen sentido para vehículos USA (logística, vitrina, portal del
+ *    cliente, `allowed_roles`) van con su valor neutro; ninguna sección que las muestre se
+ *    renderiza en China (`FLOW_SUPPORT`). **`stale_after_days` pasa tal cual** (D1): es el umbral
+ *    propio de la fase, y la sección «Alerta por demora» del inspector sólo existe con la regla de
+ *    China encendida. **`counts_as_parts_arrival` pasa tal cual**
  *    (C6): es la fase de llegada de China, la que «Conexiones» deja elegir y la que mira
  *    «Llegó el vehículo» de los proyectos de repuestos vinculados a una unidad.
  *  · `allowed_roles` de una transición va `null`: «sin lista propia, manda la fase» (§6.3).
@@ -46,7 +47,7 @@ export function chinaStateAsFlowState(c: ChinaUnitState): VehicleState {
     updated_by: c.updated_by,
     allowed_roles: [],
     is_logistics_phase: false,
-    stale_after_days: null,
+    stale_after_days: c.stale_after_days,
     is_public_listing: false,
     is_client_visible: false,
     client_label: null,

@@ -100,6 +100,12 @@ interface BodyChange {
   removed: string[]
   /** Las líneas de código que C6 agrega. */
   added: string[]
+  /**
+   * La migración POSTERIOR que vuelve a redefinir el objeto, si la hay (D1 con `update_china_unit_state`):
+   * C6 deja de ser la última definición pero sigue siendo el cuerpo de partida de esa redefinición,
+   * cuyo cambio fija `configuracion/lib/china-stale-bodies.test.ts`.
+   */
+  redefinedBy?: string
 }
 
 const CHANGES: Record<string, BodyChange> = {
@@ -108,6 +114,7 @@ const CHANGES: Record<string, BodyChange> = {
     previousHead: 'CREATE OR REPLACE FUNCTION public.update_china_unit_state(',
     head: 'CREATE OR REPLACE FUNCTION public.update_china_unit_state(',
     why: 'C1: la clave counts_as_parts_arrival (marcar una desmarca la anterior, con su auditoría).',
+    redefinedBy: '20261004160000_china_stalled_units.sql',
     removed: [],
     added: [
       'v_counts_as_parts_arrival boolean;',
@@ -440,11 +447,14 @@ const INSERT_ONLY = [
 ]
 
 describe.each(Object.entries(CHANGES))('%s en C6', (name, change) => {
-  it('C6 es su última definición: ninguna migración posterior la vuelve a redefinir', () => {
+  it('C6 es su última definición: ninguna migración posterior la vuelve a redefinir (salvo la que se dice)', () => {
     const definers = migrationFiles().filter((f) =>
       read(f).includes(change.head),
     )
-    expect(definers.at(-1)).toBe(CURRENT)
+    expect(definers.at(change.redefinedBy ? -2 : -1)).toBe(CURRENT)
+    if (change.redefinedBy) {
+      expect(definers.at(-1)).toBe(change.redefinedBy)
+    }
   })
 
   it('el cuerpo de partida es el vigente: el de la migración anterior que la define', () => {
@@ -460,9 +470,9 @@ describe.each(Object.entries(CHANGES))('%s en C6', (name, change) => {
     expect(added).toEqual(change.added)
   })
 
-  it('el cuerpo vigente de la base es el de C6', () => {
+  it('el cuerpo vigente de la base es el de C6 (o el de la migración que lo redefine después)', () => {
     expect(codeLines(sqlFunction(name).src)).toEqual(
-      codeLines(bodyOf(CURRENT, change.head)),
+      codeLines(bodyOf(change.redefinedBy ?? CURRENT, change.head)),
     )
   })
 })

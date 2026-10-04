@@ -735,11 +735,20 @@ export function FlowInspector({
               ? `El promedio real acá es ${vm.avgDays} días.`
               : 'Todavía no hay estadías cerradas para calcular el promedio real.'}
           </p>
-          {!state.is_logistics_phase && (
+          {kind === 'china' ? (
             <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-              Este umbral sólo tiene efecto cuando «Es fase de logística» está
-              marcado y la fase está activa y no es final.
+              Este umbral sólo tiene efecto con la fase activa y no final, y el
+              aviso le llega a quien puede mover la unidad desde acá: quien
+              tiene «Mover unidades China de fase» y un rol de alguna fase a la
+              que puede pasar.
             </p>
+          ) : (
+            !state.is_logistics_phase && (
+              <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+                Este umbral sólo tiene efecto cuando «Es fase de logística» está
+                marcado y la fase está activa y no es final.
+              </p>
+            )
           )}
         </section>
       )}

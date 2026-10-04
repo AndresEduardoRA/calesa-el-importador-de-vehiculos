@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:c4b4f4a9cfc2a60edcddff1f3d3a33a21c02de34e5dc3807cb1aeba6d8bfa3a4",
+  "migrationsDigest": "sha256:e97c080c89fcabd4f2cb382b1ef2845c69715cc6dde5c26b5ba28bfdc910a9fd",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -128,7 +128,9 @@
     "20261004110000_china_container_log_action.sql",
     "20261004120000_china_containers.sql",
     "20261004130000_china_documents.sql",
-    "20261004140000_china_parts.sql"
+    "20261004140000_china_parts.sql",
+    "20261004150000_china_stalled_notification_type.sql",
+    "20261004160000_china_stalled_units.sql"
   ],
   "functions": {
     "_china_quote_units_blocker": {
@@ -168,7 +170,7 @@
       "securityDefiner": false
     },
     "_flow_supports": {
-      "src": "\n  -- Sólo USA tiene las cuatro columnas por fase y un lector de cada una. China\n  -- (la demora, desde D1) y Repuestos (la demora, desde D2) suman su fila con su\n  -- lector; una regla que nadie lee no se puede encender.\n  select p_flow = 'usa'\n     and p_rule in ('logistics', 'stale_alert', 'public_showcase', 'client_portal');\n",
+      "src": "\n  -- Sólo USA tiene las cuatro columnas por fase y un lector de cada una. China suma la demora\n  -- (D1: `china_unit_states.stale_after_days` y el cron notify_stalled_china_units) y Repuestos\n  -- no la tiene (el dueño decidió no avisarla, §13); una regla que nadie lee no se puede encender.\n  select (p_flow = 'usa'\n          and p_rule in ('logistics', 'stale_alert', 'public_showcase', 'client_portal'))\n      or (p_flow = 'china' and p_rule = 'stale_alert');\n",
       "args": "p_flow text, p_rule text",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -785,6 +787,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "notify_stalled_china_units": {
+      "src": "\ndeclare\n  v_row          record;\n  v_profile      record;\nbegin\n  for v_row in\n    select u.id,\n           u.model_label,\n           u.current_state_id as state_id,\n           cs.name as state_name,\n           public.flow_stale_threshold('china', cs.stale_after_days) as threshold,\n           extract(day from now() - coalesce(\n             (select max(h.changed_at)\n                from public.china_unit_state_history h\n               where h.unit_id = u.id\n                 and h.to_state_id = u.current_state_id),\n             u.created_at\n           ))::int as days_in_state\n      from public.china_units u\n      join public.china_unit_states cs on cs.id = u.current_state_id\n     where cs.is_active\n       and not cs.is_final\n       -- 0 = opt-out explícito de esta fase (ver COMMENT de la columna) o la\n       -- alerta por demora apagada en el flujo China (flow_stale_threshold).\n       and public.flow_stale_threshold('china', cs.stale_after_days) > 0\n  loop\n    continue when v_row.days_in_state <= v_row.threshold;\n\n    -- Quien puede mover la unidad desde su fase actual: china.unit.advance y al menos una\n    -- transición saliente hacia una fase ACTIVA cuya lista de roles esté vacía o contenga uno\n    -- de sus roles (lo que change_china_unit_state acepta, sin exención por dueño ni admin).\n    for v_profile in\n      select p.id\n        from public.profiles p\n       where p.is_active\n         and not p.is_blocked\n         and exists (\n           select 1\n             from public.user_roles ur\n             join public.role_permissions rp on rp.role_id = ur.role_id\n            where ur.user_id = p.id\n              and rp.permission_key = 'china.unit.advance'\n         )\n         and exists (\n           select 1\n             from public.china_unit_state_transitions t\n             join public.china_unit_states d on d.id = t.to_state_id and d.is_active\n            where t.from_state_id = v_row.state_id\n              and (\n                not exists (\n                  select 1 from public.china_unit_state_allowed_roles g\n                   where g.state_id = d.id\n                )\n                or exists (\n                  select 1\n                    from public.china_unit_state_allowed_roles g\n                    join public.user_roles ur2 on ur2.role_id = g.role_id\n                   where g.state_id = d.id\n                     and ur2.user_id = p.id\n                )\n              )\n         )\n    loop\n      -- Ventana de 72 h, como la de USA: una unidad trabada está, por definición, sin\n      -- cambios, y recordarlo todos los días es la alerta que la gente aprende a ignorar.\n      if not exists (\n        select 1 from public.notifications\n        where recipient_id = v_profile.id\n          and type         = 'china_unit_stalled'\n          and ref_id       = v_row.id\n          and created_at   > now() - interval '72 hours'\n      ) then\n        insert into public.notifications\n          (recipient_id, type, title, body, ref_table, ref_id)\n        values (\n          v_profile.id,\n          'china_unit_stalled',\n          'Unidad China trabada',\n          'La unidad \"' || v_row.model_label || '\" lleva ' || v_row.days_in_state ||\n            ' días en \"' || v_row.state_name || '\" (límite: ' ||\n            v_row.threshold || ').',\n          'china_units',\n          v_row.id\n        );\n      end if;\n    end loop;\n  end loop;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "notify_stalled_logistics_vehicles": {
       "src": "\ndeclare\n  v_row          record;\n  v_profile      record;\nbegin\n  for v_row in\n    select v.id,\n           v.name,\n           vs.name as state_name,\n           public.flow_stale_threshold('usa', vs.stale_after_days) as threshold,\n           extract(day from now() - coalesce(\n             (select max(h.changed_at)\n                from public.vehicle_state_history h\n               where h.vehicle_id = v.id\n                 and h.to_state_id = v.current_state_id),\n             v.created_at\n           ))::int as days_in_state\n      from public.vehicles v\n      join public.vehicle_states vs on vs.id = v.current_state_id\n     where v.deleted_at is null\n       and vs.is_logistics_phase\n       and vs.is_active\n       and not vs.is_final\n       -- 0 = opt-out explícito de este estado (ver COMMENT de la columna) o la\n       -- alerta por demora apagada en el flujo USA (flow_stale_threshold).\n       and public.flow_stale_threshold('usa', vs.stale_after_days) > 0\n  loop\n    continue when v_row.days_in_state <= v_row.threshold;\n\n    -- Ventana de 72 h, la más larga de las cuatro y a propósito: un vehículo\n    -- trabado está, por definición, sin cambios. Recordarlo todos los días es\n    -- el caso de manual de la alerta que la gente aprende a ignorar — y de\n    -- paso enterraría a las otras tres. Cada 3 días sigue siendo visible sin\n    -- volverse ruido.\n    for v_profile in\n      select id from public.profiles\n      where role in ('admin','owner') and is_active and not is_blocked\n    loop\n      if not exists (\n        select 1 from public.notifications\n        where recipient_id = v_profile.id\n          and type         = 'vehicle_stalled'\n          and ref_id       = v_row.id\n          and created_at   > now() - interval '72 hours'\n      ) then\n        insert into public.notifications\n          (recipient_id, type, title, body, ref_table, ref_id)\n        values (\n          v_profile.id,\n          'vehicle_stalled',\n          'Vehículo trabado',\n          'El vehículo \"' || v_row.name || '\" lleva ' || v_row.days_in_state ||\n            ' días en \"' || v_row.state_name || '\" (límite: ' ||\n            v_row.threshold || ').',\n          'vehicles',\n          v_row.id\n        );\n      end if;\n    end loop;\n  end loop;\nend;\n",
       "args": "",
@@ -1146,7 +1154,7 @@
       "securityDefiner": true
     },
     "update_china_unit_state": {
-      "src": "\ndeclare\n  v_old                record;\n  v_unknown            text[];\n  v_name               text;\n  v_description        text;\n  v_color              text;\n  v_icon               text;\n  v_is_initial         boolean;\n  v_is_final           boolean;\n  v_sort_order         integer;\n  v_is_active          boolean;\n  v_counts_as_parts_arrival boolean;\n  v_prev               record;\n  v_prev_set           jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar el flujo China.'\n      using errcode = '42501';\n  end if;\n\n  if p_patch is null or jsonb_typeof(p_patch) <> 'object' then\n    raise exception 'Los cambios de la fase deben ser un objeto.'\n      using errcode = '22023';\n  end if;\n\n  select array_agg(k order by k) into v_unknown\n    from jsonb_object_keys(p_patch) as k\n   where k <> all(array[\n     'counts_as_parts_arrival',\n     'name', 'description', 'color', 'icon', 'is_initial', 'is_final',\n     'sort_order', 'is_active'\n   ]::text[]);\n\n  if v_unknown is not null then\n    raise exception 'Campos no editables en la fase: %.', array_to_string(v_unknown, ', ')\n      using errcode = '22023';\n  end if;\n\n  -- El candado hace atómico el chequeo optimista: nadie puede cambiar la fila\n  -- entre comparar updated_at y escribir el patch.\n  select * into v_old\n    from public.china_unit_states\n   where id = p_id\n     for update;\n  if not found then\n    raise exception 'La fase % no existe.', p_id using errcode = '23503';\n  end if;\n\n  -- PT409 (HTTP 409): dos escrituras concurrentes sobre la misma fila y la\n  -- segunda perdió. NO es 40001: PostgREST reintenta toda transacción que\n  -- termina en 40001 y, como un p_expected_* viejo no se resuelve solo, la\n  -- petición quedaba colgada 60 s sin que el mensaje llegara.\n  if p_expected_updated_at is not null\n     and v_old.updated_at is distinct from p_expected_updated_at then\n    raise exception\n      'La fase «%» cambió en otra pestaña o por otra persona mientras la editabas. Recargá para ver el valor actual.',\n      v_old.name using errcode = 'PT409';\n  end if;\n\n  v_name := case when p_patch ? 'name'\n    then nullif(btrim(coalesce(p_patch ->> 'name', '')), '')\n    else v_old.name end;\n  if v_name is null then\n    raise exception 'El nombre de la fase no puede estar vacío.'\n      using errcode = '23514';\n  end if;\n\n  v_description := case when p_patch ? 'description'\n    then nullif(btrim(coalesce(p_patch ->> 'description', '')), '')\n    else v_old.description end;\n  v_color := case when p_patch ? 'color'\n    then nullif(btrim(coalesce(p_patch ->> 'color', '')), '')\n    else v_old.color end;\n  if v_color is null then\n    raise exception 'El color de la fase no puede estar vacío.'\n      using errcode = '23514';\n  end if;\n  v_icon := case when p_patch ? 'icon'\n    then nullif(btrim(coalesce(p_patch ->> 'icon', '')), '')\n    else v_old.icon end;\n\n  v_is_initial := case when p_patch ? 'is_initial'\n    then (p_patch ->> 'is_initial')::boolean else v_old.is_initial end;\n  v_is_final := case when p_patch ? 'is_final'\n    then (p_patch ->> 'is_final')::boolean else v_old.is_final end;\n  v_sort_order := case when p_patch ? 'sort_order'\n    then (p_patch ->> 'sort_order')::integer else v_old.sort_order end;\n  v_is_active := case when p_patch ? 'is_active'\n    then (p_patch ->> 'is_active')::boolean else v_old.is_active end;\n  v_counts_as_parts_arrival := case when p_patch ? 'counts_as_parts_arrival'\n    then (p_patch ->> 'counts_as_parts_arrival')::boolean\n    else v_old.counts_as_parts_arrival end;\n\n  -- Sin cambio real ⇒ sin fila de auditoría.\n  if v_name = v_old.name\n     and v_counts_as_parts_arrival = v_old.counts_as_parts_arrival\n     and v_description is not distinct from v_old.description\n     and v_color = v_old.color\n     and v_icon is not distinct from v_old.icon\n     and v_is_initial = v_old.is_initial\n     and v_is_final = v_old.is_final\n     and v_sort_order = v_old.sort_order\n     and v_is_active = v_old.is_active then\n    return;\n  end if;\n\n  -- C6: a lo sumo una fase cuenta como llegada, y el índice único parcial no se puede diferir:\n  -- la que lo estaba se desmarca ANTES de marcar ésta, en la misma transacción, y se audita (su\n  -- updated_at también cambia). Gemela de update_vehicle_state (B5).\n  if v_counts_as_parts_arrival and not v_old.counts_as_parts_arrival then\n    for v_prev in\n      update public.china_unit_states\n         set counts_as_parts_arrival = false,\n             updated_by              = auth.uid()\n       where counts_as_parts_arrival and id <> p_id\n      returning *\n    loop\n      v_prev_set := jsonb_build_object(\n        'name', v_prev.name, 'description', v_prev.description,\n        'color', v_prev.color, 'icon', v_prev.icon,\n        'is_initial', v_prev.is_initial, 'is_final', v_prev.is_final,\n        'sort_order', v_prev.sort_order, 'is_active', v_prev.is_active,\n        'counts_as_parts_arrival', v_prev.counts_as_parts_arrival);\n      insert into public.audit_logs\n        (action, actor_id, target_table, target_id, old_data, new_data)\n      values\n        ('state_updated', auth.uid(), 'china_unit_states', v_prev.id,\n         v_prev_set || jsonb_build_object('counts_as_parts_arrival', true),\n         v_prev_set);\n    end loop;\n  end if;\n\n  begin\n    update public.china_unit_states\n       set name        = v_name,\n           description = v_description,\n           color       = v_color,\n           icon        = v_icon,\n           is_initial  = v_is_initial,\n           is_final    = v_is_final,\n           sort_order  = v_sort_order,\n           is_active   = v_is_active,\n           counts_as_parts_arrival = v_counts_as_parts_arrival,\n           updated_by  = auth.uid()\n     where id = p_id;\n  exception when unique_violation then\n    raise exception 'Ya existe una fase de China llamada «%».', v_name\n      using errcode = '23505';\n  end;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_updated', auth.uid(), 'china_unit_states', p_id,\n     jsonb_build_object(\n       'counts_as_parts_arrival', v_old.counts_as_parts_arrival,\n       'name', v_old.name, 'description', v_old.description,\n       'color', v_old.color, 'icon', v_old.icon,\n       'is_initial', v_old.is_initial, 'is_final', v_old.is_final,\n       'sort_order', v_old.sort_order, 'is_active', v_old.is_active),\n     jsonb_build_object(\n       'counts_as_parts_arrival', v_counts_as_parts_arrival,\n       'name', v_name, 'description', v_description,\n       'color', v_color, 'icon', v_icon,\n       'is_initial', v_is_initial, 'is_final', v_is_final,\n       'sort_order', v_sort_order, 'is_active', v_is_active));\nend;\n",
+      "src": "\ndeclare\n  v_old                record;\n  v_unknown            text[];\n  v_name               text;\n  v_description        text;\n  v_color              text;\n  v_icon               text;\n  v_is_initial         boolean;\n  v_is_final           boolean;\n  v_sort_order         integer;\n  v_is_active          boolean;\n  v_counts_as_parts_arrival boolean;\n  v_stale_after_days   integer;\n  v_prev               record;\n  v_prev_set           jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar el flujo China.'\n      using errcode = '42501';\n  end if;\n\n  if p_patch is null or jsonb_typeof(p_patch) <> 'object' then\n    raise exception 'Los cambios de la fase deben ser un objeto.'\n      using errcode = '22023';\n  end if;\n\n  select array_agg(k order by k) into v_unknown\n    from jsonb_object_keys(p_patch) as k\n   where k <> all(array[\n     'counts_as_parts_arrival',\n     'stale_after_days',\n     'name', 'description', 'color', 'icon', 'is_initial', 'is_final',\n     'sort_order', 'is_active'\n   ]::text[]);\n\n  if v_unknown is not null then\n    raise exception 'Campos no editables en la fase: %.', array_to_string(v_unknown, ', ')\n      using errcode = '22023';\n  end if;\n\n  -- El candado hace atómico el chequeo optimista: nadie puede cambiar la fila\n  -- entre comparar updated_at y escribir el patch.\n  select * into v_old\n    from public.china_unit_states\n   where id = p_id\n     for update;\n  if not found then\n    raise exception 'La fase % no existe.', p_id using errcode = '23503';\n  end if;\n\n  -- PT409 (HTTP 409): dos escrituras concurrentes sobre la misma fila y la\n  -- segunda perdió. NO es 40001: PostgREST reintenta toda transacción que\n  -- termina en 40001 y, como un p_expected_* viejo no se resuelve solo, la\n  -- petición quedaba colgada 60 s sin que el mensaje llegara.\n  if p_expected_updated_at is not null\n     and v_old.updated_at is distinct from p_expected_updated_at then\n    raise exception\n      'La fase «%» cambió en otra pestaña o por otra persona mientras la editabas. Recargá para ver el valor actual.',\n      v_old.name using errcode = 'PT409';\n  end if;\n\n  v_name := case when p_patch ? 'name'\n    then nullif(btrim(coalesce(p_patch ->> 'name', '')), '')\n    else v_old.name end;\n  if v_name is null then\n    raise exception 'El nombre de la fase no puede estar vacío.'\n      using errcode = '23514';\n  end if;\n\n  v_description := case when p_patch ? 'description'\n    then nullif(btrim(coalesce(p_patch ->> 'description', '')), '')\n    else v_old.description end;\n  v_color := case when p_patch ? 'color'\n    then nullif(btrim(coalesce(p_patch ->> 'color', '')), '')\n    else v_old.color end;\n  if v_color is null then\n    raise exception 'El color de la fase no puede estar vacío.'\n      using errcode = '23514';\n  end if;\n  v_icon := case when p_patch ? 'icon'\n    then nullif(btrim(coalesce(p_patch ->> 'icon', '')), '')\n    else v_old.icon end;\n\n  v_is_initial := case when p_patch ? 'is_initial'\n    then (p_patch ->> 'is_initial')::boolean else v_old.is_initial end;\n  v_is_final := case when p_patch ? 'is_final'\n    then (p_patch ->> 'is_final')::boolean else v_old.is_final end;\n  v_sort_order := case when p_patch ? 'sort_order'\n    then (p_patch ->> 'sort_order')::integer else v_old.sort_order end;\n  v_is_active := case when p_patch ? 'is_active'\n    then (p_patch ->> 'is_active')::boolean else v_old.is_active end;\n  v_counts_as_parts_arrival := case when p_patch ? 'counts_as_parts_arrival'\n    then (p_patch ->> 'counts_as_parts_arrival')::boolean\n    else v_old.counts_as_parts_arrival end;\n  v_stale_after_days := case when p_patch ? 'stale_after_days'\n    then (p_patch ->> 'stale_after_days')::integer\n    else v_old.stale_after_days end;\n\n  -- Sin cambio real ⇒ sin fila de auditoría.\n  if v_name = v_old.name\n     and v_counts_as_parts_arrival = v_old.counts_as_parts_arrival\n     and v_stale_after_days is not distinct from v_old.stale_after_days\n     and v_description is not distinct from v_old.description\n     and v_color = v_old.color\n     and v_icon is not distinct from v_old.icon\n     and v_is_initial = v_old.is_initial\n     and v_is_final = v_old.is_final\n     and v_sort_order = v_old.sort_order\n     and v_is_active = v_old.is_active then\n    return;\n  end if;\n\n  -- C6: a lo sumo una fase cuenta como llegada, y el índice único parcial no se puede diferir:\n  -- la que lo estaba se desmarca ANTES de marcar ésta, en la misma transacción, y se audita (su\n  -- updated_at también cambia). Gemela de update_vehicle_state (B5).\n  if v_counts_as_parts_arrival and not v_old.counts_as_parts_arrival then\n    for v_prev in\n      update public.china_unit_states\n         set counts_as_parts_arrival = false,\n             updated_by              = auth.uid()\n       where counts_as_parts_arrival and id <> p_id\n      returning *\n    loop\n      v_prev_set := jsonb_build_object(\n        'name', v_prev.name, 'description', v_prev.description,\n        'color', v_prev.color, 'icon', v_prev.icon,\n        'is_initial', v_prev.is_initial, 'is_final', v_prev.is_final,\n        'sort_order', v_prev.sort_order, 'is_active', v_prev.is_active,\n        'stale_after_days', v_prev.stale_after_days,\n        'counts_as_parts_arrival', v_prev.counts_as_parts_arrival);\n      insert into public.audit_logs\n        (action, actor_id, target_table, target_id, old_data, new_data)\n      values\n        ('state_updated', auth.uid(), 'china_unit_states', v_prev.id,\n         v_prev_set || jsonb_build_object('counts_as_parts_arrival', true),\n         v_prev_set);\n    end loop;\n  end if;\n\n  begin\n    update public.china_unit_states\n       set name        = v_name,\n           description = v_description,\n           color       = v_color,\n           icon        = v_icon,\n           is_initial  = v_is_initial,\n           is_final    = v_is_final,\n           sort_order  = v_sort_order,\n           is_active   = v_is_active,\n           counts_as_parts_arrival = v_counts_as_parts_arrival,\n           stale_after_days = v_stale_after_days,\n           updated_by  = auth.uid()\n     where id = p_id;\n  exception when unique_violation then\n    raise exception 'Ya existe una fase de China llamada «%».', v_name\n      using errcode = '23505';\n  end;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_updated', auth.uid(), 'china_unit_states', p_id,\n     jsonb_build_object(\n       'counts_as_parts_arrival', v_old.counts_as_parts_arrival,\n       'name', v_old.name, 'description', v_old.description,\n       'color', v_old.color, 'icon', v_old.icon,\n       'is_initial', v_old.is_initial, 'is_final', v_old.is_final,\n       'stale_after_days', v_old.stale_after_days,\n       'sort_order', v_old.sort_order, 'is_active', v_old.is_active),\n     jsonb_build_object(\n       'counts_as_parts_arrival', v_counts_as_parts_arrival,\n       'name', v_name, 'description', v_description,\n       'color', v_color, 'icon', v_icon,\n       'is_initial', v_is_initial, 'is_final', v_is_final,\n       'stale_after_days', v_stale_after_days,\n       'sort_order', v_sort_order, 'is_active', v_is_active));\nend;\n",
       "args": "p_id uuid, p_patch jsonb, p_expected_updated_at timestamp with time zone",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -10757,7 +10765,8 @@
           "is_final",
           "is_initial",
           "name",
-          "sort_order"
+          "sort_order",
+          "stale_after_days"
         ],
         "first": [
           {
@@ -11264,6 +11273,246 @@
       "afterSeparateUnitChanges": "2026-12-24",
       "partMoveStateAfterBlocked": "Sonda C6 P antes"
     }
+  },
+  "chinaStaleProbe": {
+    "acl": {
+      "anonExecute": [],
+      "authenticatedExecute": []
+    },
+    "patch": {
+      "set": {
+        "read": {
+          "audit": {
+            "new": 7,
+            "old": null
+          },
+          "stale": 7
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "zero": {
+        "read": {
+          "stale": 0
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "clear": {
+        "read": {
+          "stale": null
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "noKey": {
+        "read": null,
+        "message": "No tenés permiso para configurar el flujo China.",
+        "sqlstate": "42501"
+      },
+      "negative": {
+        "read": null,
+        "message": "new row for relation \"china_unit_states\" violates check constraint \"china_unit_states_stale_after_days_chk\"",
+        "sqlstate": "23514"
+      },
+      "unchanged": {
+        "read": {
+          "audits": 0
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "vehicleKey": {
+        "read": null,
+        "message": "Campos no editables en la fase: is_logistics_phase.",
+        "sqlstate": "22023"
+      }
+    },
+    "actors": {
+      "a_x": "asesor con china.unit.advance y el rol de la lista",
+      "a_adv": "asesor con china.unit.advance",
+      "admin": "admin (ídem)",
+      "owner": "dueño (por rol de sistema: tiene la clave, pero no el rol de la lista)",
+      "a_list": "asesor con el rol de la lista pero sin china.unit.advance",
+      "a_read": "asesor con sólo china.unit.read",
+      "a_blocked": "asesor bloqueado con china.unit.advance",
+      "a_inactive": "asesor inactivo con china.unit.advance"
+    },
+    "sample": {
+      "body": "La unidad \"Sonda D1 abierta 20 días\" lleva 20 días en \"Sonda D1 abierta\" (límite: 15).",
+      "type": "china_unit_stalled",
+      "title": "Unidad China trabada",
+      "refTable": "china_units",
+      "refIsTheUnit": true
+    },
+    "window": {
+      "first": 26,
+      "rerun": 0,
+      "after71h": 0,
+      "after73h": 26
+    },
+    "cronJob": {
+      "active": true,
+      "jobname": "china-stalled-units",
+      "schedule": "25 12 * * *"
+    },
+    "ruleOff": {
+      "notified": 0,
+      "candidatesIfOn": 8
+    },
+    "setRule": {
+      "adminEnables": {
+        "read": {
+          "enabled": true
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorNoKey": {
+        "read": null,
+        "message": "No tenés permiso para configurar el flujo de China.",
+        "sqlstate": "42501"
+      },
+      "ownerEnables": {
+        "read": {
+          "audit": {
+            "new": {
+              "flow": "china",
+              "logistics": false,
+              "stale_alert": true,
+              "client_portal": false,
+              "public_showcase": false
+            },
+            "old": {
+              "flow": "china",
+              "logistics": false,
+              "stale_alert": false,
+              "client_portal": false,
+              "public_showcase": false
+            },
+            "action": "flow_settings_updated",
+            "targetTable": "flow_settings"
+          },
+          "enabled": true,
+          "threshold": 15
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "portalUnsupported": {
+        "read": null,
+        "message": "Todavía no se puede configurar el portal del cliente en el flujo de China: ese flujo no tiene dónde leerla.",
+        "sqlstate": "22023"
+      },
+      "showcaseUnsupported": {
+        "read": null,
+        "message": "Todavía no se puede configurar la vitrina del sitio en el flujo de China: ese flujo no tiene dónde leerla.",
+        "sqlstate": "22023"
+      },
+      "logisticsUnsupported": {
+        "read": null,
+        "message": "Todavía no se puede configurar la participación en logística en el flujo de China: ese flujo no tiene dónde leerla.",
+        "sqlstate": "22023"
+      },
+      "partsStillUnsupported": {
+        "read": null,
+        "message": "Todavía no se puede configurar la alerta por demora en el flujo de Repuestos: ese flujo no tiene dónde leerla.",
+        "sqlstate": "22023"
+      }
+    },
+    "recipients": {
+      "abierta 16 días": ["a_adv", "a_x", "admin", "otro_admin", "owner"],
+      "abierta 20 días": ["a_adv", "a_x", "admin", "otro_admin", "owner"],
+      "dos salidas 20 días": ["a_adv", "a_x", "admin", "otro_admin", "owner"],
+      "restringida 20 días": ["a_x"],
+      "umbral propio 5 días": ["a_adv", "a_x", "admin", "otro_admin", "owner"],
+      "abierta sin historial 20 días": [
+        "a_adv",
+        "a_x",
+        "admin",
+        "otro_admin",
+        "owner"
+      ]
+    },
+    "thresholds": [
+      {
+        "own": null,
+        "enabled": true,
+        "threshold": 15,
+        "appDefault": 15
+      },
+      {
+        "own": 0,
+        "enabled": true,
+        "threshold": 0,
+        "appDefault": 15
+      },
+      {
+        "own": 7,
+        "enabled": true,
+        "threshold": 7,
+        "appDefault": 15
+      },
+      {
+        "own": null,
+        "enabled": true,
+        "threshold": 30,
+        "appDefault": 30
+      },
+      {
+        "own": 0,
+        "enabled": true,
+        "threshold": 0,
+        "appDefault": 30
+      },
+      {
+        "own": 7,
+        "enabled": true,
+        "threshold": 7,
+        "appDefault": 30
+      },
+      {
+        "own": null,
+        "enabled": false,
+        "threshold": 0,
+        "appDefault": 15
+      },
+      {
+        "own": 0,
+        "enabled": false,
+        "threshold": 0,
+        "appDefault": 15
+      },
+      {
+        "own": 7,
+        "enabled": false,
+        "threshold": 0,
+        "appDefault": 15
+      },
+      {
+        "own": null,
+        "enabled": false,
+        "threshold": 0,
+        "appDefault": 30
+      },
+      {
+        "own": 0,
+        "enabled": false,
+        "threshold": 0,
+        "appDefault": 30
+      },
+      {
+        "own": 7,
+        "enabled": false,
+        "threshold": 0,
+        "appDefault": 30
+      }
+    ],
+    "usaTouched": 0,
+    "appDefault30": {
+      "umbral propio 5 días": ["a_adv", "a_x", "admin", "otro_admin", "owner"]
+    },
+    "ruleOffAgain": 0
   },
   "partProjectsProbe": {
     "keys": [
@@ -19705,16 +19954,16 @@
         "sqlstate": "22023"
       },
       "chinaAdminCrosses": {
-        "hint": "",
+        "hint": null,
         "read": null,
-        "message": "Todavía no se puede configurar la alerta por demora en el flujo de China: ese flujo no tiene dónde leerla.",
-        "sqlstate": "22023"
+        "message": null,
+        "sqlstate": null
       },
       "chinaOwnerCrosses": {
-        "hint": "",
+        "hint": null,
         "read": null,
-        "message": "Todavía no se puede configurar la alerta por demora en el flujo de China: ese flujo no tiene dónde leerla.",
-        "sqlstate": "22023"
+        "message": null,
+        "sqlstate": null
       },
       "insertMarkedWhileOff": {
         "hint": "Encendé la regla en Configuración → Flujos → USA → Ajustes del flujo.",
@@ -19746,7 +19995,7 @@
       },
       "china": {
         "logistics": false,
-        "stale_alert": false,
+        "stale_alert": true,
         "client_portal": false,
         "public_showcase": false
       },

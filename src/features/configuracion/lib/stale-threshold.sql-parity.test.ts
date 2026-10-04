@@ -204,11 +204,15 @@ describe('nadie más calcula el umbral de demora', () => {
     text: fs.readFileSync(f, 'utf8'),
   }))
 
-  /** Quién lee `app_settings.logistics_stale_days_default`: la política y la pantalla de configuración. */
+  /**
+   * Quién lee `app_settings.logistics_stale_days_default`: la política y la pantalla de configuración
+   * (la pestaña USA y, desde D1, la de China, que muestra el mismo umbral heredado).
+   */
   const READ_THE_DEFAULT = [
     'features/configuracion/queries/stale-policy.ts',
     'features/configuracion/queries/stale-policy.client.ts',
     'features/configuracion/queries/flujos.ts',
+    'features/configuracion/queries/flujos-china.ts',
   ]
 
   it('sólo la política de demora lee el valor por defecto de app_settings (y la pantalla de configuración, que lo muestra)', () => {

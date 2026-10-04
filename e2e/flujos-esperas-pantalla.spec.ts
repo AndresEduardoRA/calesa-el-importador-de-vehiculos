@@ -48,17 +48,26 @@ function partsPhase(id: string) {
   return `/configuracion/flujos?flujo=repuestos&fase=${id}`
 }
 
-/** «Qué pide para entrar» → Agregar → Espera → elegir la fase → confirmar. */
+/**
+ * «Qué pide para entrar» → Agregar → Espera → elegir la fase → confirmar.
+ *
+ * El selector se encuentra por la OPCIÓN que contiene (la fase de prueba, de nombre único), no por
+ * su rótulo: en la pestaña Repuestos el rótulo es «Fase de USA a la que espera» mientras China no
+ * tiene ninguna fase activa y «Fase de otro flujo a la que espera» en cuanto tiene una (son las
+ * que se cargan desde la pantalla, así que la base local puede traerlas). La opción siempre dice
+ * «<fase> (<flujo>)».
+ */
 async function addWait(
   page: Page,
   otherFlow: 'Repuestos' | 'USA',
   phase: string,
 ) {
+  const option = `${phase} (${otherFlow})`
   await page.getByRole('button', { name: 'Agregar', exact: true }).click()
   await page.getByRole('radio', { name: 'Espera', exact: true }).click()
   await page
-    .getByLabel(`Fase de ${otherFlow} a la que espera`)
-    .selectOption({ label: `${phase} (${otherFlow})` })
+    .locator('select', { has: page.locator('option', { hasText: option }) })
+    .selectOption({ label: option })
   await page.getByRole('button', { name: 'Agregar', exact: true }).click()
 }
 

@@ -28,7 +28,11 @@ export type FlowRule = (typeof FLOW_RULES)[number]
 
 export type FlowRules = Record<FlowRule, boolean>
 
-/** Qué reglas sabe hacer el código en cada flujo. Hoy sólo USA las tiene todas. */
+/**
+ * Qué reglas sabe hacer el código en cada flujo. Sólo USA las tiene todas; China suma la demora
+ * (D1: `china_unit_states.stale_after_days` y el cron `notify_stalled_china_units`) y Repuestos no
+ * tiene ninguna.
+ */
 export const FLOW_SUPPORT: Record<FlowKind, FlowRules> = {
   usa: {
     logistics: true,
@@ -36,14 +40,14 @@ export const FLOW_SUPPORT: Record<FlowKind, FlowRules> = {
     public_showcase: true,
     client_portal: true,
   },
-  // La demora de China llega con su lector (D1); el resto, no (§4.2).
+  // La demora de China tiene su lector desde D1; el resto, no (§4.2).
   china: {
     logistics: false,
-    stale_alert: false,
+    stale_alert: true,
     public_showcase: false,
     client_portal: false,
   },
-  // La demora de Repuestos llega con su lector (D2); el resto, no (§4.2).
+  // Repuestos no tiene ninguna: el dueño decidió no avisar su demora (§13) y el resto no aplica (§4.2).
   parts: {
     logistics: false,
     stale_alert: false,
@@ -137,6 +141,18 @@ export const FLOW_RULE_META: Record<FlowRule, FlowRuleMeta> = {
   },
 }
 
+/**
+ * Qué hace una regla encendida en ESE flujo: la de `FLOW_RULE_META`, salvo donde el flujo la
+ * lee distinto. La demora de China (D1) no es la de USA: no mira «fases de logística» ni avisa a
+ * dueño y admin por rol, sino a quien puede mover la unidad desde su fase.
+ */
+export function flowRuleDescription(kind: FlowKind, rule: FlowRule): string {
+  if (kind === 'china' && rule === 'stale_alert') {
+    return 'Avisa cuando una unidad pasa más días de los esperados en una fase: a quien puede moverla desde esa fase, por la campanita y como aviso del navegador.'
+  }
+  return FLOW_RULE_META[rule].description
+}
+
 /** Por qué una regla no está disponible en un flujo (§4.2). */
 export const FLOW_RULE_UNSUPPORTED_REASON: Record<
   FlowKind,
@@ -151,7 +167,7 @@ export const FLOW_RULE_UNSUPPORTED_REASON: Record<
   china: {
     logistics:
       'La sección de logística lee vehículos de USA; China tiene su propia hoja.',
-    stale_alert: 'Todavía no hay quien la lea en China.',
+    stale_alert: '',
     public_showcase:
       'La unidad ya está vendida: la vitrina de China es el catálogo de modelos, que no mira fases.',
     client_portal:
