@@ -35,6 +35,7 @@ const TARGET_TABLE_LABEL: Record<string, string> = {
   china_units: 'Unidad China',
   china_quote_units: 'Unidades de una venta China',
   china_unit_transport: 'Transporte de una unidad China',
+  china_document_types: 'Tipo de documento de China',
   document_types: 'Tipo de documento',
   part_conditions: 'Condición de repuesto',
   part_transport_modes: 'Vía de transporte de repuestos',
@@ -103,6 +104,7 @@ export function TargetTableIcon({
     case 'china_unit_state_requirements':
     case 'document_types':
     case 'part_document_types':
+    case 'china_document_types':
       return <FileText size={size} className={className} />
     case 'quotes':
     case 'quote_formula_versions':

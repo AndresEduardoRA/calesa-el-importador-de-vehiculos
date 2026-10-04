@@ -13,7 +13,9 @@ ALTER TABLE public.chat_conversation_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.chat_conversations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.chat_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.china_commission_rates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.china_document_types ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.china_quote_units ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.china_unit_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.china_unit_state_allowed_roles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.china_unit_state_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.china_unit_state_requirements ENABLE ROW LEVEL SECURITY;
@@ -366,6 +368,35 @@ CREATE POLICY "china_commission_rates: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "china_document_types: editar"
+  ON public.china_document_types
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('china.catalog.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('china.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "china_document_types: eliminar"
+  ON public.china_document_types
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('china.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "china_document_types: insertar"
+  ON public.china_document_types
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('china.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "china_document_types: leer"
+  ON public.china_document_types
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('china.unit.read'::text) AS has_permission));
+
 CREATE POLICY "china_quote_units: leer"
   ON public.china_quote_units
   AS PERMISSIVE
@@ -374,6 +405,28 @@ CREATE POLICY "china_quote_units: leer"
   USING ((( SELECT has_permission('china.unit.read'::text) AS has_permission) OR (EXISTS ( SELECT 1
    FROM quotes q
   WHERE (q.id = china_quote_units.quote_id)))));
+
+CREATE POLICY "china_unit_documents: editar"
+  ON public.china_unit_documents
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('china.document.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('china.document.write'::text) AS has_permission));
+
+CREATE POLICY "china_unit_documents: insertar"
+  ON public.china_unit_documents
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('china.document.write'::text) AS has_permission));
+
+CREATE POLICY "china_unit_documents: leer"
+  ON public.china_unit_documents
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((deleted_at IS NULL) AND ( SELECT has_permission('china.unit.read'::text) AS has_permission)));
 
 CREATE POLICY "china_unit_state_allowed_roles: leer"
   ON public.china_unit_state_allowed_roles
@@ -3029,12 +3082,19 @@ CREATE POLICY quote_files_update_admin_owner
   USING (((bucket_id = 'quote-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))))
   WITH CHECK (((bucket_id = 'quote-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
 
+CREATE POLICY vehicle_files_delete_china
+  ON storage.objects
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'china/'::text) AND ( SELECT has_permission('china.document.write'::text) AS has_permission)));
+
 CREATE POLICY vehicle_files_delete_logistics
   ON storage.objects
   AS PERMISSIVE
   FOR DELETE
   TO authenticated
-  USING (((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
+  USING (((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND (NOT COALESCE(starts_with(name, 'china/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
 
 CREATE POLICY vehicle_files_delete_parts
   ON storage.objects
@@ -3043,12 +3103,19 @@ CREATE POLICY vehicle_files_delete_parts
   TO authenticated
   USING (((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'parts/'::text) AND ( SELECT has_permission('parts.document.write'::text) AS has_permission)));
 
+CREATE POLICY vehicle_files_insert_china
+  ON storage.objects
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'china/'::text) AND ( SELECT has_permission('china.document.write'::text) AS has_permission)));
+
 CREATE POLICY vehicle_files_insert_logistics
   ON storage.objects
   AS PERMISSIVE
   FOR INSERT
   TO authenticated
-  WITH CHECK (((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
+  WITH CHECK (((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND (NOT COALESCE(starts_with(name, 'china/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
 
 CREATE POLICY vehicle_files_insert_parts
   ON storage.objects
@@ -3064,13 +3131,21 @@ CREATE POLICY vehicle_files_select_auth
   TO authenticated
   USING ((bucket_id = 'vehicle-files'::text));
 
+CREATE POLICY vehicle_files_update_china
+  ON storage.objects
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'china/'::text) AND ( SELECT has_permission('china.document.write'::text) AS has_permission)))
+  WITH CHECK (((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'china/'::text) AND ( SELECT has_permission('china.document.write'::text) AS has_permission)));
+
 CREATE POLICY vehicle_files_update_logistics
   ON storage.objects
   AS PERMISSIVE
   FOR UPDATE
   TO authenticated
-  USING (((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)))
-  WITH CHECK (((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
+  USING (((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND (NOT COALESCE(starts_with(name, 'china/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)))
+  WITH CHECK (((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND (NOT COALESCE(starts_with(name, 'china/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
 
 CREATE POLICY vehicle_files_update_parts
   ON storage.objects

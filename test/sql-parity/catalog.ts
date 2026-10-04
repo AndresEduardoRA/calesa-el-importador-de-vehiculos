@@ -32,6 +32,8 @@ import type { PartCostProbeSnapshot } from './part-cost-probe'
 import type { PartStockProbeSnapshot } from './part-stock-probe'
 import type { PartItemDocumentsProbeSnapshot } from './part-item-documents-probe'
 import type { PartStorageProbeSnapshot } from './part-storage-probe'
+import type { ChinaStorageProbeSnapshot } from './china-storage-probe'
+import type { ChinaDocumentsProbeSnapshot } from './china-documents-probe'
 import type { TrashPartsProbeSnapshot } from './trash-parts-probe'
 
 /**
@@ -256,6 +258,10 @@ export interface SchemaSnapshot {
   partItemDocumentsProbe: PartItemDocumentsProbeSnapshot
   /** B6: políticas de storage.objects de vehicle-files por prefijo. */
   partStorageProbe: PartStorageProbeSnapshot
+  /** C5: políticas de storage.objects de vehicle-files con los tres prefijos (logística, parts/, china/). */
+  chinaStorageProbe: ChinaStorageProbeSnapshot
+  /** C5: documentos de la unidad China — tabla, borrado suave, refcount, catálogo propio y evaluador. */
+  chinaDocumentsProbe: ChinaDocumentsProbeSnapshot
   /** B7: costos de repuestos — sin parts.cost.read nada devuelve un costo, margen por moneda. */
   partCostProbe: PartCostProbeSnapshot
   /** B8: el stock y los contenedores de repuestos — pasar a stock, las dos salidas, el margen antes y después. */
@@ -597,6 +603,16 @@ export function partQuotesProbe(): PartQuotesProbeSnapshot {
 
 export function partStorageProbe(): PartStorageProbeSnapshot {
   return loadSnapshot().partStorageProbe
+}
+
+/** C5: las políticas de storage del bucket vehicle-files con los tres prefijos, por comportamiento. */
+export function chinaStorageProbe(): ChinaStorageProbeSnapshot {
+  return loadSnapshot().chinaStorageProbe
+}
+
+/** C5: los documentos de la unidad China, por comportamiento. */
+export function chinaDocumentsProbe(): ChinaDocumentsProbeSnapshot {
+  return loadSnapshot().chinaDocumentsProbe
 }
 
 /** B4b: borrar un repuesto y la autoría de las notas, por comportamiento. */

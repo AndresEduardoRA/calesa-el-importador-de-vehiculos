@@ -39,6 +39,16 @@ export interface PartDocument {
   reviewedAt: string | null
 }
 
+/**
+ * Lo mínimo de un archivo para dibujar su fila. Lo comparten los documentos de repuestos y los de las
+ * unidades China (C5): `DocumentFileRow` es genérico sobre esto, y cada feature trae su propia forma
+ * completa (`PartDocument`, `ChinaDocument`).
+ */
+export type DocumentFileData = Pick<
+  PartDocument,
+  'id' | 'status' | 'hasFile' | 'filename' | 'sizeBytes'
+>
+
 /** Un tipo de documento que se puede elegir al subir. */
 export interface DocumentTypeOption {
   id: string

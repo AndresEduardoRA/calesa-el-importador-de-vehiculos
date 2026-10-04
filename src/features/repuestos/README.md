@@ -1047,6 +1047,13 @@ que el par de «Transporte»).
   (`components/subs/vehicle-combobox`, que llama a `searchVehicles`). Ninguna
   importación contra el barrel de otra feature. Desde B12 las fichas del vehículo (`app/`) componen la
   tarjeta de `components/vehiculo/`; `vehiculos` sólo recibe un `ReactNode` y no importa de acá.
+- **Lo que esta feature expone a propósito para otras** (`china`, desde C5): `lib/item-documents` (la
+  cuenta de un requisito de documento, los textos y la validación de un archivo) y `lib/catalog-entries`,
+  y lo presentacional de documentos (`DocumentFileRow` —genérica sobre `DocumentFileData`—,
+  `DocumentRequirementRow`, `DocumentUploadForm`) y de catálogos (`CatalogEntryRow`, `CatalogEntryForm`).
+  Se importan por **submódulo concreto**, nunca por el barrel; esta feature **no importa nada de `china`**
+  para eso. Cambiar una de estas piezas cambia también la ficha de una unidad China y la página de sus
+  tipos de documento.
 - **Compartido** (`src/components`, `src/lib`): `XCell` (el núcleo de `ui/x-cell.tsx`, B4b),
   `StatePill`, `hooks/use-return-to` y `lib/return-to` (B4b), `Drawer`, `Modal`/`useConfirm`,
   `Field`/`PageHeader`/`EmptyState`, `FilterShell` (con el tipo de campo `text`),

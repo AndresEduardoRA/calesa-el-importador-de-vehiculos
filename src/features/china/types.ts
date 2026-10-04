@@ -22,15 +22,26 @@ export interface ChinaTransition {
 
 /**
  * Lo que una fase pide para ENTRAR (`china_unit_state_requirements`): un dato de la unidad
- * (`kind = 'field'`, `fieldKey` del catálogo `unit.*`) o una espera a una fase de Repuestos
- * (`kind = 'wait'`). Los documentos llegan con C5.
+ * (`kind = 'field'`, `fieldKey` del catálogo `unit.*`), una espera a una fase de Repuestos
+ * (`kind = 'wait'`) o un documento aprobado (`kind = 'document'`, C5: su tipo, la cantidad y los
+ * formatos). Las columnas de documento van en su valor neutro en los otros dos.
  */
 export interface ChinaRequirement {
   id: string
   stateId: string
-  kind: 'field' | 'wait'
+  kind: 'field' | 'wait' | 'document'
   fieldKey: string | null
   waitPartStateId: string | null
+  /** Sólo un documento: el tipo del catálogo propio de China. */
+  documentTypeId: string | null
+  /** Su nombre, para mostrarlo (`«BL»`); `null` salvo en un documento. */
+  documentTypeName: string | null
+  /** Sólo un documento: cuántos aprobados hacen falta (1 en los demás). */
+  minFiles: number
+  /** Sólo un documento: el tope de aprobados; `null` = sin tope. */
+  maxFiles: number | null
+  /** Sólo un documento: los formatos que cuentan; `null` = los del bucket. */
+  allowedMimeTypes: string[] | null
   isBlocking: boolean
 }
 
@@ -88,6 +99,10 @@ export interface ChinaPermissions {
   canWrite: boolean
   canAdvance: boolean
   canConfigureFlow: boolean
+  /** `china.document.write` (C5): subir, aprobar, rechazar y borrar los documentos de una unidad. */
+  canWriteDocuments: boolean
+  /** `china.catalog.write` (C5): editar los tipos de documento de China. */
+  canWriteCatalog: boolean
 }
 
 /** El resultado de una action que no devuelve datos. */
@@ -203,3 +218,26 @@ export type ConfirmContainerArrivalResult =
 /** El resultado de editar el transporte de un contenedor: cuántas unidades se escribieron. */
 export type SaveContainerTransportResult =
   { ok: true; written: number } | { error: string; conflict?: boolean }
+
+// ── El catálogo de tipos de documento (C5, `/china/tipos-de-documento`) ──────
+
+/** Un tipo de documento de China (`china_document_types`), con la forma de una entrada de catálogo. */
+export interface DocumentTypeEntry {
+  id: string
+  name: string
+  description: string | null
+  sortOrder: number
+  isActive: boolean
+}
+
+/** El catálogo ya leído: sus valores y, sólo para quien puede editarlo, cuántas filas usa cada uno. */
+export interface DocumentTypeCatalog {
+  entries: DocumentTypeEntry[]
+  referenceCounts: Record<string, number>
+}
+
+/** El resultado de una action del catálogo: `error` legible (el de la base, en castellano) o `ok`. */
+export interface CatalogActionResult {
+  ok?: boolean
+  error?: string
+}

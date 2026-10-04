@@ -199,13 +199,16 @@ describe('el criterio de B6: cada clave toca lo suyo y nada más', () => {
 describe('las políticas, tal como las deparsea Postgres', () => {
   const p = probe.policies
 
-  it('son siete: la de lectura de siempre, las tres de logística y las tres de repuestos', () => {
+  it('son diez: la de lectura de siempre, las tres de logística, las tres de repuestos y —desde C5— las tres de China', () => {
     expect(Object.keys(p).sort()).toEqual([
+      'vehicle_files_delete_china',
       'vehicle_files_delete_logistics',
       'vehicle_files_delete_parts',
+      'vehicle_files_insert_china',
       'vehicle_files_insert_logistics',
       'vehicle_files_insert_parts',
       'vehicle_files_select_auth',
+      'vehicle_files_update_china',
       'vehicle_files_update_logistics',
       'vehicle_files_update_parts',
     ])

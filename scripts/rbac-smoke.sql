@@ -752,7 +752,14 @@ begin
       (92,'mark_part_item_surplus',           format('select public.mark_part_item_surplus(%L::uuid, %L)::text', v_state, 'smoke'),       'expect_no_grant'),
       (93,'move_part_item_to_project',        format('select public.move_part_item_to_project(%L::uuid, %L::uuid, %L::uuid)::text', v_state, v_state, v_state), 'expect_no_grant'),
       (94,'part_container_groups',            format('select count(*) from public.part_container_groups(array[%L::uuid], null, 25, 0)', v_state), 'expect_no_grant'),
-      (95,'part_company_purchase_count',      format('select public.part_company_purchase_count(%L::uuid)::text', v_state),                'expect_no_grant')
+      (95,'part_company_purchase_count',      format('select public.part_company_purchase_count(%L::uuid)::text', v_state),                'expect_no_grant'),
+      -- Los documentos de una unidad China (C5, docs/flujos-por-origen.md §2.6, §6.3): la única
+      -- puerta del borrado suave de un archivo y las dos RPC del catálogo de tipos que más
+      -- daño harían a anon (alta y baja). SECURITY DEFINER: sin sonda nadie notaría si alguna
+      -- naciera sin su REVOKE a anon.
+      (96,'delete_china_unit_document',       format('select public.delete_china_unit_document(%L::uuid)::text', v_state),                    'expect_no_grant'),
+      (97,'create_china_document_type',       format('select public.create_china_document_type(%L)::text', 'smoke'),                          'expect_no_grant'),
+      (98,'delete_china_document_type',       format('select public.delete_china_document_type(%L::uuid)::text', v_state),                    'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;
@@ -892,6 +899,9 @@ begin
       ('enforce_china_unit_quote_cap', 'trigger de china_units (una venta no tiene más unidades que las que cubre); no es una RPC'),
       ('enforce_quote_units_floor', 'trigger de china_quote_units (N no baja de las unidades creadas); no es una RPC'),
       ('enforce_china_unit_lead_visible', 'trigger de china_units (el lead vinculado tiene que ser visible para quien escribe); no es una RPC'),
+      -- C5 (docs/flujos-por-origen.md §2.6): quién subió y quién revisó un documento de una unidad
+      -- lo sella un trigger INVOKER con auth.uid(); no es una RPC.
+      ('stamp_china_unit_document', 'trigger de china_unit_documents (uploaded_by y reviewed_by con auth.uid()); no es una RPC'),
       -- B3a (docs/repuestos-y-flujos.md §6.1): la guarda del segundo proyecto de
       -- un vehículo. Es un trigger SECURITY DEFINER; no es una RPC.
       ('enforce_part_project_vehicle_unique', 'guarda de part_projects (un proyecto por vehículo); no es una RPC'),

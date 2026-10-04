@@ -8,7 +8,7 @@ import {
   chinaRequirementAsFlowRequirement,
   chinaStateAsFlowState,
   chinaTransitionAsFlowTransition,
-  NO_CHINA_DOCUMENT_TYPES,
+  chinaDocumentTypeAsDocumentType,
 } from './china-flow-data'
 import {
   buildFlowModel,
@@ -76,6 +76,10 @@ function wait(
     kind: 'wait',
     field_key: null,
     wait_part_state_id: partStateId,
+    document_type_id: null,
+    min_files: 1,
+    max_files: null,
+    allowed_mime_types: null,
     is_blocking: isBlocking,
     notes: null,
     created_by: null,
@@ -114,7 +118,7 @@ describe('los adaptadores de China al motor de la pantalla', () => {
     })
   })
 
-  it('una espera conserva la fase de Repuestos que espera y no trae columnas de documento', () => {
+  it('una espera conserva la fase de Repuestos que espera y trae las columnas de documento en su valor neutro', () => {
     const row = chinaRequirementAsFlowRequirement(wait('w', 'c1', 'p1', true))
     expect(row).toMatchObject({
       id: 'w',
@@ -128,8 +132,49 @@ describe('los adaptadores de China al motor de la pantalla', () => {
     })
   })
 
-  it('no hay tipos de documento de China todavía (C5)', () => {
-    expect(NO_CHINA_DOCUMENT_TYPES).toEqual([])
+  it('un requisito de documento (C5) conserva el tipo, la cantidad y los formatos tal cual', () => {
+    const row = chinaRequirementAsFlowRequirement({
+      ...wait('d', 'c1', 'p1', true),
+      kind: 'document',
+      wait_part_state_id: null,
+      document_type_id: 'tipo-bl',
+      min_files: 2,
+      max_files: 3,
+      allowed_mime_types: ['application/pdf'],
+    })
+    expect(row).toMatchObject({
+      id: 'd',
+      kind: 'document',
+      document_type_id: 'tipo-bl',
+      wait_part_state_id: null,
+      min_files: 2,
+      max_files: 3,
+      allowed_mime_types: ['application/pdf'],
+      is_blocking: true,
+    })
+  })
+
+  it('un tipo de documento de China se ve como uno de USA para el motor, sin el portal del cliente (C5)', () => {
+    expect(
+      chinaDocumentTypeAsDocumentType({
+        id: 'tipo-bl',
+        name: 'BL',
+        description: 'Conocimiento de embarque',
+        sort_order: 10,
+        is_active: true,
+        created_by: null,
+        updated_by: null,
+        created_at: NOW,
+        updated_at: NOW,
+      }),
+    ).toMatchObject({
+      id: 'tipo-bl',
+      name: 'BL',
+      description: 'Conocimiento de embarque',
+      sort_order: 10,
+      is_active: true,
+      is_client_visible_allowed: false,
+    })
   })
 })
 
@@ -148,7 +193,7 @@ describe('el modelo de la pantalla con fases de China', () => {
         chinaTransitionAsFlowTransition(transition('t2', 'b', 'c')),
       ],
       requirements: requirements.map(chinaRequirementAsFlowRequirement),
-      documentTypes: NO_CHINA_DOCUMENT_TYPES,
+      documentTypes: [],
       vehicleCounts: {},
       historyCounts: {},
       autoAssignCounts: {},
@@ -205,11 +250,12 @@ describe('el modelo de la pantalla con fases de China', () => {
 })
 
 describe('lo que el código sabe hacer en China (FLOW_STRUCTURE, FLOW_SUPPORT, pestañas y auditoría)', () => {
-  it('se arma como Repuestos —regla de roles por fase, sin enum—, con sus datos unit.* (C2), sin documentos (C5) y sin fase de llegada (C6)', () => {
+  it('se arma como Repuestos —regla de roles por fase, sin enum—, con sus datos unit.* (C2), su catálogo de documentos en una página aparte (C5) y sin fase de llegada (C6)', () => {
     expect(FLOW_STRUCTURE.china).toMatchObject({
       roleRule: 'phase',
       arrivalMarker: false,
-      documentCatalog: 'none',
+      documentCatalog: 'page',
+      documentCatalogLabel: 'Tipos de documento de China',
       noun: { one: 'unidad', many: 'unidades' },
     })
     expect(FLOW_STRUCTURE.china.requirementFields).toBe(CHINA_FLOW_FIELDS)

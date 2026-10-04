@@ -86,12 +86,14 @@ export interface FlowStructure {
   requirementFields: readonly FlowField[]
   /**
    * Dónde se administra el catálogo de tipos de documento. `'modal'`: el de
-   * USA, acá mismo. `'page'`: el de repuestos vive en `/repuestos/catalogos`
-   * (otra clave, `parts.catalog.write`), y renombrar un tipo desde un requisito
-   * no se ofrece. `'none'`: el flujo todavía no tiene documentos (China hasta C5, §12):
-   * «Qué pide para entrar» no ofrece «Documento» y dice por qué.
+   * USA, acá mismo. `'page'`: el de repuestos vive en `/repuestos/catalogos` y el
+   * de China en `/china/tipos-de-documento` (otra clave cada uno), y renombrar un tipo
+   * desde un requisito no se ofrece. `'none'`: un flujo sin documentos (ninguno hoy desde
+   * C5): «Qué pide para entrar» no ofrece «Documento» y dice por qué.
    */
   documentCatalog: 'modal' | 'page' | 'none'
+  /** Cómo se llama la página del catálogo (`'page'`), para el enlace de «dónde se cargan». */
+  documentCatalogLabel: string
   /** El sustantivo de lo que recorre el flujo, con su género (`unidad` es femenino). */
   noun: { one: string; many: string; feminine: boolean }
 }
@@ -102,15 +104,18 @@ export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
     roleRule: 'vehicle',
     requirementFields: FLOW_FIELDS,
     documentCatalog: 'modal',
+    documentCatalogLabel: 'Catálogo de documentos',
     noun: { one: 'vehículo', many: 'vehículos', feminine: false },
   },
-  // China (C1): sus fases se arman desde la pantalla como las de repuestos, pero sin
-  // datos evaluables (llegan con C2), sin documentos (C5) y sin fase de llegada (C6).
+  // China (C1): sus fases se arman desde la pantalla como las de repuestos. Sus datos
+  // evaluables llegaron con C2, sus documentos —con catálogo propio, decisión #6— con C5, y la
+  // fase de llegada llega con C6.
   china: {
     arrivalMarker: false,
     roleRule: 'phase',
     requirementFields: CHINA_FLOW_FIELDS,
-    documentCatalog: 'none',
+    documentCatalog: 'page',
+    documentCatalogLabel: 'Tipos de documento de China',
     noun: { one: 'unidad', many: 'unidades', feminine: true },
   },
   parts: {
@@ -118,6 +123,7 @@ export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
     roleRule: 'phase',
     requirementFields: PART_FLOW_FIELDS,
     documentCatalog: 'page',
+    documentCatalogLabel: 'Catálogos de repuestos',
     noun: { one: 'repuesto', many: 'repuestos', feminine: false },
   },
 }

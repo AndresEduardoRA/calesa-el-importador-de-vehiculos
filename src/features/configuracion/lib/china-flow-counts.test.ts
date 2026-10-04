@@ -3,7 +3,6 @@ import type { ChinaUnitState, ChinaUnitStateTransition } from '@/types/database'
 import {
   chinaStateAsFlowState,
   chinaTransitionAsFlowTransition,
-  NO_CHINA_DOCUMENT_TYPES,
 } from './china-flow-data'
 import { buildFlowModel, stateDeletionBlockers } from './flow-model'
 
@@ -63,7 +62,7 @@ function build(
       chinaTransitionAsFlowTransition(transition('t2', 'b', 'c')),
     ],
     requirements: [],
-    documentTypes: NO_CHINA_DOCUMENT_TYPES,
+    documentTypes: [],
     vehicleCounts,
     historyCounts,
     autoAssignCounts: {},

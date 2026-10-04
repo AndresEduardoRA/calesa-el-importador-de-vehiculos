@@ -4458,3 +4458,202 @@ export function chinaUnitStateAndNotes(unitId: string): {
      where unit_id = '${unitId}' and note is not null order by changed_at`)
   return { stateName, notes: notes ? notes.split('\n') : [] }
 }
+
+// ── C5: los documentos de la unidad China ───────────────────────────────────
+
+const C5_PREFIX = 'E2E C5'
+
+export interface ChinaDocumentosFixture {
+  ownerId: string
+  /** Tres fases propias: la inicial, «Embarcado» (la que puede pedir el BL) y la final. */
+  states: { init: string; boat: string; end: string }
+  names: {
+    init: string
+    boat: string
+    end: string
+    /** El tipo «BL» (con el sufijo del run, para no chocar con el UNIQUE). */
+    typeBl: string
+    /** Otro tipo, que ninguna fase pide. */
+    typeOther: string
+    unit: string
+  }
+  typeBlId: string
+  typeOtherId: string
+  unitId: string
+}
+
+/**
+ * Todo lo que un spec de C5 crea, por el prefijo `E2E C5`. En orden de FK: los documentos (RESTRICT sobre
+ * la unidad y el tipo), la auditoría y el historial, la unidad, las fases (transiciones y requisitos
+ * cascadean) y DESPUÉS los tipos (el requisito los referencia con RESTRICT). Los OBJETOS de Storage los
+ * borra el spec por la API (así se va también el archivo del disco): acá, por si quedó alguno, sólo se
+ * sacan los que ya ninguna fila referencia.
+ */
+export function cleanupChinaDocumentos(): void {
+  psql(`
+    delete from china_unit_documents where unit_id in (select id from china_units where model_label like '${C5_PREFIX}%');
+    delete from audit_logs
+     where target_table in ('china_document_types', 'china_unit_state_requirements', 'china_units')
+       and (new_data ->> 'name' like '${C5_PREFIX}%'
+            or old_data ->> 'name' like '${C5_PREFIX}%'
+            or new_data ->> 'state_name' like '${C5_PREFIX}%'
+            or new_data ->> 'document_type_name' like '${C5_PREFIX}%'
+            or old_data ->> 'document_type_name' like '${C5_PREFIX}%'
+            or target_id in (select id from china_units where model_label like '${C5_PREFIX}%'));
+    delete from china_units where model_label like '${C5_PREFIX}%';
+    delete from china_unit_states where name like '${C5_PREFIX}%';
+    delete from china_document_types where name like '${C5_PREFIX}%';
+    begin;
+    select set_config('storage.allow_delete_query', 'true', true);
+    delete from storage.objects where bucket_id = 'vehicle-files' and name like 'china/%'
+      and not exists (select 1 from china_unit_documents d where d.storage_path = storage.objects.name);
+    commit;
+  `)
+}
+
+/**
+ * Tres fases (inicial → «Embarcado» → final, y una salida directa), dos tipos de documento propios y una
+ * unidad parada en la inicial, con su entrada de historial (así «Borrar» se ofrece). Nadie pide el BL
+ * todavía: cada test lo pide como quiere (por la pantalla de configuración o por SQL).
+ */
+export function createChinaDocumentosFixture(): ChinaDocumentosFixture {
+  cleanupChinaDocumentos()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const names = {
+    init: `${C5_PREFIX} Pagado ${ts}`,
+    boat: `${C5_PREFIX} Embarcado ${ts}`,
+    end: `${C5_PREFIX} Entregado ${ts}`,
+    typeBl: `${C5_PREFIX} BL ${ts}`,
+    typeOther: `${C5_PREFIX} Factura ${ts}`,
+    unit: `${C5_PREFIX} unidad ${ts}`,
+  }
+  const init = psql(`
+    insert into china_unit_states (name, sort_order, is_initial, created_by)
+    values ('${names.init}', 9960, true, '${ownerId}') returning id`)
+  const boat = psql(`
+    insert into china_unit_states (name, sort_order, created_by)
+    values ('${names.boat}', 9961, '${ownerId}') returning id`)
+  const end = psql(`
+    insert into china_unit_states (name, sort_order, is_final, created_by)
+    values ('${names.end}', 9962, true, '${ownerId}') returning id`)
+  psql(`
+    insert into china_unit_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${init}', '${boat}', '${ownerId}'), ('${boat}', '${end}', '${ownerId}')`)
+  const typeBlId = psql(`
+    insert into china_document_types (name, sort_order, created_by)
+    values ('${names.typeBl}', 9960, '${ownerId}') returning id`)
+  const typeOtherId = psql(`
+    insert into china_document_types (name, sort_order, created_by)
+    values ('${names.typeOther}', 9961, '${ownerId}') returning id`)
+  const unitId = psql(`
+    insert into china_units (model_label, client_name, current_state_id, created_by)
+    values ('${names.unit}', '${C5_PREFIX} cliente ${ts}', '${init}', '${ownerId}') returning id`)
+  psql(`
+    insert into china_unit_state_history (unit_id, from_state_id, to_state_id, changed_by)
+    values ('${unitId}', null, '${init}', '${ownerId}')`)
+  return {
+    ownerId,
+    states: { init, boat, end },
+    names,
+    typeBlId,
+    typeOtherId,
+    unitId,
+  }
+}
+
+/** Que «Embarcado» pida el BL: un PDF, mínimo 1, bloqueante (lo que la pantalla de configuración arma). */
+export function requireChinaBlPdf(fixture: ChinaDocumentosFixture): void {
+  psql(`
+    insert into china_unit_state_requirements
+      (state_id, kind, document_type_id, is_blocking, min_files, allowed_mime_types, created_by)
+    values ('${fixture.states.boat}', 'document', '${fixture.typeBlId}', true, 1,
+            array['application/pdf'], '${fixture.ownerId}')`)
+}
+
+export interface ChinaDocumentFacts {
+  filename: string | null
+  status: string
+  mimeType: string | null
+  storagePath: string
+  /** El email de quien lo subió / revisó (lo sella la base). */
+  uploadedBy: string | null
+  reviewedBy: string | null
+  deleted: boolean
+  /** Hay un objeto en Storage con ese nombre. */
+  objectExists: boolean
+}
+
+export function chinaDocumentsOf(unitId: string): ChinaDocumentFacts[] {
+  const out = psql(`
+    select coalesce(json_agg(json_build_object(
+      'filename', d.filename, 'status', d.status, 'mimeType', d.mime_type,
+      'storagePath', d.storage_path,
+      'uploadedBy', (select email from profiles where id = d.uploaded_by),
+      'reviewedBy', (select email from profiles where id = d.reviewed_by),
+      'deleted', d.deleted_at is not null,
+      'objectExists', exists (select 1 from storage.objects o where o.bucket_id = 'vehicle-files' and o.name = d.storage_path)
+    ) order by d.created_at), '[]'::json)
+    from china_unit_documents d where d.unit_id = '${unitId}'`)
+  return JSON.parse(out) as ChinaDocumentFacts[]
+}
+
+/** Un documento ya cargado (sin objeto en Storage: sólo la fila), para armar el estado de la ficha. */
+export function seedChinaDocument(
+  fixture: ChinaDocumentosFixture,
+  status: 'uploaded' | 'approved' | 'rejected',
+  filename = 'sembrado.pdf',
+): string {
+  return psql(`
+    insert into china_unit_documents
+      (unit_id, document_type_id, status, storage_path, filename, mime_type, size_bytes)
+    values ('${fixture.unitId}', '${fixture.typeBlId}', '${status}',
+            'china/${fixture.unitId}/sembrado-${Date.now()}-${Math.floor(Math.random() * 1e6)}.pdf',
+            '${filename}', 'application/pdf', 1234)
+    returning id`)
+}
+
+/** Los objetos de Storage bajo `china/{unidad}/` (para borrarlos por la API, que limpia el archivo). */
+export function chinaObjectPaths(): string[] {
+  const out = psql(`
+    select coalesce(json_agg(name order by name), '[]'::json)
+      from storage.objects
+     where bucket_id = 'vehicle-files' and name like 'china/%'
+       and name in (select storage_path from china_unit_documents
+                     where unit_id in (select id from china_units where model_label like '${C5_PREFIX}%'))`)
+  return JSON.parse(out) as string[]
+}
+
+/** El nombre de la fase en que está una unidad. */
+export function chinaUnitStateName(unitId: string): string {
+  return psql(`
+    select s.name from china_units u join china_unit_states s on s.id = u.current_state_id
+     where u.id = '${unitId}'`)
+}
+
+/** Cuántas filas de `china_document_types` tienen ese nombre (para el catálogo). */
+export function chinaDocumentTypeNames(): string[] {
+  const out = psql(`
+    select coalesce(json_agg(name order by sort_order, name), '[]'::json)
+      from china_document_types where name like '${C5_PREFIX}%'`)
+  return JSON.parse(out) as string[]
+}
+
+/** Lo que dice la base de cuántos objetos referencia `storage_object_refcount` (la capa 3 de CLAUDE.md). */
+export function chinaObjectRefcount(path: string): number {
+  return Number(
+    psql(
+      `select public.storage_object_refcount('vehicle-files', '${path.replace(/'/g, "''")}')`,
+    ),
+  )
+}
+
+/** El id del primer documento VIVO de una unidad (el que la URL firmada y la ficha muestran). */
+export function chinaFirstDocumentId(unitId: string): string | null {
+  const out = psql(`
+    select id from china_unit_documents
+     where unit_id = '${unitId}' and deleted_at is null order by created_at limit 1`)
+  return out || null
+}

@@ -2,10 +2,10 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { readWithRetry } from '@/lib/supabase/read-retry'
 import {
+  chinaDocumentTypeAsDocumentType,
   chinaRequirementAsFlowRequirement,
   chinaStateAsFlowState,
   chinaTransitionAsFlowTransition,
-  NO_CHINA_DOCUMENT_TYPES,
 } from '@/features/configuracion/lib/china-flow-data'
 import type { FlujosData } from './flujos'
 import { getFlowConnectionsData } from './flujos-conexiones'
@@ -30,7 +30,9 @@ import { getPhaseFlowRoleGrants } from './flujos-phase-roles'
  * Lo que China todavía **no** tiene, y por lo tanto va vacío (no es un `null` que esconda un
  * error):
  *  · `autoAssignCounts`, duraciones y umbral de demora: la demora de China es D1.
- *  · Tipos de documento: llegan con C5.
+ *  · Documentos cargados por tipo: el catálogo de tipos de documento de China es una página aparte
+ *    (`/china/tipos-de-documento`, `documentCatalog: 'page'`), que cuenta las referencias por valor
+ *    (`get_china_document_type_reference_counts`): esta pestaña no los necesita.
  *
  * Se lee todo entero: son catálogos de cardinalidad fija (una decena de fases), como en los
  * otros dos flujos.
@@ -42,6 +44,7 @@ export async function getChinaFlowData(): Promise<FlujosData> {
     { data: states },
     { data: transitions },
     { data: requirements },
+    { data: documentTypes },
     counts,
     roleGrants,
     connections,
@@ -54,6 +57,11 @@ export async function getChinaFlowData(): Promise<FlujosData> {
       .order('id'),
     supabase.from('china_unit_state_transitions').select('*'),
     supabase.from('china_unit_state_requirements').select('*'),
+    supabase
+      .from('china_document_types')
+      .select('*')
+      .order('sort_order')
+      .order('name'),
     readWithRetry('china_flow_counts', () => supabase.rpc('china_flow_counts')),
     getPhaseFlowRoleGrants('china'),
     getFlowConnectionsData('china'),
@@ -70,7 +78,7 @@ export async function getChinaFlowData(): Promise<FlujosData> {
     states: (states ?? []).map(chinaStateAsFlowState),
     transitions: (transitions ?? []).map(chinaTransitionAsFlowTransition),
     requirements: (requirements ?? []).map(chinaRequirementAsFlowRequirement),
-    documentTypes: NO_CHINA_DOCUMENT_TYPES,
+    documentTypes: (documentTypes ?? []).map(chinaDocumentTypeAsDocumentType),
     vehicleCounts,
     historyCounts,
     autoAssignCounts: {},

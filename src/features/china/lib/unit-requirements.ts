@@ -9,7 +9,13 @@
  */
 
 import { flowFieldLabel } from '@/features/configuracion/lib/flow-fields'
+import {
+  formatProgress,
+  formatRequirementCaption,
+  requirementProgress,
+} from '@/features/repuestos/lib/item-documents'
 import type { ChinaRequirement, UnitTransport, ChinaUnitWait } from '../types'
+import type { ChinaDocument } from './unit-documents'
 
 /** Lo que de una unidad decide si un dato está cargado. */
 export interface UnitFacts {
@@ -54,19 +60,21 @@ export function isUnitFieldSet(fieldKey: string, facts: UnitFacts): boolean {
 /** Un renglón de «Qué pide para entrar». */
 export interface RequirementCheck {
   id: string
-  kind: 'field' | 'wait'
+  kind: 'field' | 'wait' | 'document'
   label: string
   /** Si falta, ¿impide entrar? Un requisito «sólo avisa» no bloquea. */
   blocking: boolean
   met: boolean
-  /** Para una espera pendiente: el texto con los números. */
+  /** Una espera pendiente: el texto con los números. Un documento: lo que pide y cuánto hay aprobado. */
   detail: string | null
 }
 
 /**
  * Los renglones de lo que pide `stateId` para entrar, en un orden estable (los que bloquean
  * primero, luego por etiqueta). Un dato que ya no está en el catálogo no bloquea (la base
- * tampoco lo evalúa) y no se lista.
+ * tampoco lo evalúa) y no se lista. Un documento se cumple con la MISMA cuenta que usa la base
+ * (`requirementProgress`: aprobados, vivos, del tipo y de un formato admitido, entre el mínimo y
+ * el tope); `documents` son los archivos vivos de la unidad (la RLS no devuelve los borrados).
  */
 export function checkEntering(
   stateId: string,
@@ -74,13 +82,33 @@ export function checkEntering(
   facts: UnitFacts,
   waits: readonly ChinaUnitWait[],
   knownFieldKeys: ReadonlySet<string>,
+  documents: readonly ChinaDocument[] = [],
 ): RequirementCheck[] {
   const out: RequirementCheck[] = []
   for (const req of requirements) {
     if (req.stateId !== stateId) {
       continue
     }
-    if (req.kind === 'field' && req.fieldKey != null) {
+    if (req.kind === 'document' && req.documentTypeId != null) {
+      const requirement = {
+        stateId: req.stateId,
+        documentTypeId: req.documentTypeId,
+        documentTypeName: req.documentTypeName ?? '—',
+        minFiles: req.minFiles,
+        maxFiles: req.maxFiles,
+        allowedMimeTypes: req.allowedMimeTypes,
+        isBlocking: req.isBlocking,
+      }
+      const progress = requirementProgress(requirement, documents)
+      out.push({
+        id: req.id,
+        kind: 'document',
+        label: requirement.documentTypeName,
+        blocking: req.isBlocking,
+        met: progress.met,
+        detail: `${formatRequirementCaption(requirement)} · ${formatProgress(requirement, progress)}`,
+      })
+    } else if (req.kind === 'field' && req.fieldKey != null) {
       if (!knownFieldKeys.has(req.fieldKey)) {
         continue
       }

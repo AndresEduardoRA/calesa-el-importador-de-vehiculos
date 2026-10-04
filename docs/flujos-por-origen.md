@@ -1866,6 +1866,43 @@ _Terminado_: con sólo `logistics.document.write` no se sube ni se borra en
 `storage_object_refcount` cuenta los objetos de `china/`; un requisito «BL (sólo
 PDF)» bloquea hasta que se aprueba un PDF.
 
+**Precisiones que C5 cerró (2026-10-04, `docs/DECISIONES.md`):**
+
+- **El documento y el código no se contradicen; lo que sigue es lo que el documento deja abierto o dice de pasada.** Ninguna de estas decisiones cambia una del dueño.
+- **Las políticas de logística de `storage.objects` ya corren en producción y C5 las toca sólo con una inserción** (§10.3): a la expresión vigente (la de B6, «no `parts/`») se le
+  agrega «ni `china/`», con `ALTER POLICY` (sin un instante sin política) y sin reescribir nada de lo que decía. **«Subir, bajar y borrar un documento de USA da lo mismo que antes, con
+  cada rol» se midió contra la base y no leyendo la política**: una sonda sobre `storage.objects` (`china-storage-probe.ts`: 7 actores × 12 nombres × las operaciones, **342 celdas antes de
+  C5 y 330 idénticas después**; las 12 que cambian son las de «sólo logística» con `china/` de origen o de destino) y el mismo recorrido por la **API real de Storage** con el JWT de cada rol
+  (dueño, admin, asesor sin claves y uno con sólo `logistics.document.write`: subir, bajar con URL firmada, mover y borrar), **idéntico byte a byte** antes y después. La nota de despliegue
+  está en `despliegue-repuestos.md` (§2.8: la consulta previa que tiene que dar 0; §3.8: la tabla de las seis políticas y la reversión de una sentencia por política).
+- **El prefijo es exacto y manda el primer segmento**: `china/` con la barra y en minúsculas; `china-x/…`, `chinax.pdf` y `China/…` siguen siendo de logística; `parts/china/…` es de repuestos y
+  `china/parts/…` es de China. Sacar un objeto de `china/` (moverlo afuera) exige además poder escribir el nombre nuevo: con sólo `china.document.write` no se escapa de la carpeta.
+- **El nombre de un objeto es `china/{unidad}/{uuid}-{archivo}`** (§2.6 decía `china/{unidad}/…`): el CHECK de la tabla exige el prefijo y que el **segundo** segmento sea la unidad (en
+  Repuestos es el tercero, `parts/{proyecto}/{ítem}/…`); un documento no puede apuntar al archivo de otra unidad ni a uno de logística o de repuestos.
+- **Las seis RPC del catálogo (§2.6 sólo dice «catálogo propio» y §6.3 «escritura de `china_document_types`»)**: alta, renombrar, desactivar, reordenar, contar referencias y borrar, con la forma de las
+  de `/repuestos/catalogos` y el gate `china.catalog.write`; las políticas de escritura quedan como defensa en profundidad y la pantalla usa siempre las RPC (mensaje en castellano, auditoría, borrado
+  seguro). **Borrar cuenta las referencias desde `pg_constraint`** (documentos y requisitos, también los de borrado suave), así que la que nazca después se cuenta sola; desactivar es la baja que no rompe nada.
+  La auditoría usa los verbos de siempre (`document_type_created` / `_updated` / `_deleted`) y se distingue por `target_table = china_document_types`, como la configuración del flujo (§10.4): **no hay
+  valores nuevos de `log_action`**.
+- **Un requisito de documento se cuenta con la regla de siempre**: `change_china_unit_state` evalúa los archivos **aprobados, vivos, del tipo y de un formato admitido** entre el mínimo y el tope, con el
+  mismo texto de la falta que `change_part_item_state` y `change_vehicle_state` («BL (sólo application/pdf)», «(hay 3, máx. 2)», «(1 de 2)») y las mismas ocho combinaciones con datos y esperas. La
+  sonda corre los **21 casos de B6** por las dos funciones y exige el mensaje **idéntico byte a byte**; el espejo de la pantalla es el de Repuestos (`requirementProgress`), no una copia.
+- **`china_unit_state_requirements` gana `document_type_id`, `min_files`, `max_files` y `allowed_mime_types`** (§10.4: columnas aditivas, `DEFAULT` constante) y su `CHECK` de `kind` admite `document`; el
+  trigger de forma valida los formatos contra el bucket `vehicle-files` y **una espera no puede traer cantidad ni formato** (la regla de Repuestos desde E1). La pantalla ofrece «Documento» en la pestaña
+  China (`FLOW_STRUCTURE.china.documentCatalog = 'page'`), con enlace a `/china/tipos-de-documento`.
+- **La clave de leer decide quién ve el catálogo y los archivos** (§6.3): `china_document_types` y `china_unit_documents` se leen con `china.unit.read`. Consecuencia, la misma que en Repuestos: quien sólo tiene
+  `flows.china.write` configura las fases pero **no ve los tipos** para elegirlos; la pantalla no inventa una lectura aparte. Y quien sólo tiene `china.document.write` puede registrar un archivo a una unidad que
+  conoce por su id, pero **no la lee ni aprueba nada** (el UPDATE necesita ver la fila): es el criterio de B6, y `verify:leaks` F31 lo mide.
+- **`delete_china_unit` suma «sin documentos» (§2.5)** contando **todas** las filas, también las de borrado suave: la FK `RESTRICT` las ve igual y un archivo borrado es respaldo. La ficha no ofrece «Borrar»
+  con documentos visibles y la base dice el motivo con la cantidad; sin la rama, la FK era la red. El borrado de un tipo o de una unidad nunca toca Storage.
+- **Borrar un documento es suave y no toca Storage** (como `vehicle_documents` y `part_item_documents`): la fila queda con `deleted_at`, el objeto queda y `storage_object_refcount` lo cuenta. La
+  columna entra en `STORAGE_REFERENCE_COLUMNS` y el refcount gana **una línea** (`china_unit_documents`), con la prueba carácter por carácter de que el cuerpo de B6 sobrevive.
+- **La ficha y la página de tipos reutilizan lo presentacional de Repuestos**: la fila de archivo (hecha genérica sobre `DocumentFileData`), el renglón de requisito, el formulario de subida y las filas
+  y el formulario del catálogo, más la lib pura de documentos. Se importan por **submódulo concreto** (nunca el barrel de la feature), como pide `CLAUDE.md`; el dato (`unit-documents.ts`,
+  `unit-documents.client.ts`, las RPC) y las pantallas (`UnitDocumentsCard`, `DocumentTypesScreen`) son de China.
+- **Qué no hace C5**: la tarjeta «Repuestos» de la ficha y el vínculo con los proyectos (C6) —por eso `delete_china_unit` todavía atrapa el `23503` de un proyecto sin conocerlo—, la demora (D1), ni un
+  «documento esperado» que una fase cree solo (`pending` existe en la tabla pero nada lo crea, como en Repuestos).
+
 **C6 · China y Repuestos.** `part_projects.china_unit_id` con sus `CHECK`, la fase
 de llegada de China, `part_projects_vehicle_status` con `flow`, las políticas
 aditivas sobre la unidad, su historial y su transporte, `wait_china_state_id` y la

@@ -4,10 +4,11 @@ import { Check, ExternalLink, Loader2, Trash2, X } from 'lucide-react'
 import {
   STATUS_LABEL,
   formatFileSize,
-  type PartDocument,
+  type DocumentFileData,
+  type DocumentStatus,
 } from '../../../lib/item-documents'
 
-const STATUS_BADGE: Record<PartDocument['status'], string> = {
+const STATUS_BADGE: Record<DocumentStatus, string> = {
   pending: 'badge',
   uploaded: 'badge badge-copper',
   approved: 'badge badge-pine',
@@ -17,9 +18,10 @@ const STATUS_BADGE: Record<PartDocument['status'], string> = {
 /**
  * Un archivo de un repuesto: su nombre (que lo abre), tamaño, estado y —con
  * `parts.document.write`— aprobar, rechazar y borrar. Presentacional: lo que pasa
- * al apretar es del panel.
+ * al apretar es del panel. Genérico sobre la forma del archivo: lo usa también la
+ * ficha de una unidad China (C5), con su `china.document.write`.
  */
-export function DocumentFileRow({
+export function DocumentFileRow<T extends DocumentFileData>({
   doc,
   canWrite,
   busy,
@@ -27,13 +29,13 @@ export function DocumentFileRow({
   onReview,
   onDelete,
 }: {
-  doc: PartDocument
+  doc: T
   canWrite: boolean
   /** Una acción sobre este archivo está en vuelo. */
   busy: boolean
-  onOpen: (doc: PartDocument) => void
-  onReview: (doc: PartDocument, status: 'approved' | 'rejected') => void
-  onDelete: (doc: PartDocument) => void
+  onOpen: (doc: T) => void
+  onReview: (doc: T, status: 'approved' | 'rejected') => void
+  onDelete: (doc: T) => void
 }) {
   const name = doc.filename ?? 'Archivo sin nombre'
   return (

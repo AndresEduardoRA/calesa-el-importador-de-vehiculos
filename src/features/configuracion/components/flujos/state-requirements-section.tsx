@@ -278,7 +278,7 @@ export function StateRequirementsSection({
   // repuestos se llenó en B3b); el guardia queda por si un flujo nace sin él.
   const offersFields = fields.length > 0
 
-  // Un flujo sin documentos todavía (China hasta C5) no ofrece «Documento»: arranca en lo que sí.
+  // Un flujo sin documentos (ninguno hoy: China los trajo con C5) no ofrece «Documento»: arranca en lo que sí.
   const hasDocuments = caps.documentCatalog !== 'none'
 
   function openAdding() {
@@ -371,7 +371,7 @@ export function StateRequirementsSection({
                 {' '}
                 Se cargan en{' '}
                 <Link href={catalogHref} className="underline">
-                  Catálogos de repuestos
+                  {caps.documentCatalogLabel}
                 </Link>
                 .
               </>

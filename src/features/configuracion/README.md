@@ -111,7 +111,7 @@ configuracion/
 │   ├── flujos.ts                   # getFlujosData: estados + transiciones + requisitos + tipos de documento + conteos + duraciones + el otro extremo de las esperas
 │   ├── flujos-conexiones.ts        # E3: getFlowConnectionsData — las fases del otro flujo y las esperas suyas que nombran las de éste (USA mira Repuestos y al revés)
 │   ├── flujos-repuestos.ts         # getPartFlowData (B2b): lo mismo para repuestos, con la forma de FlujosData; los roles ofrecidos son todos y trae quién tiene parts.item.advance
-│   ├── flujos-china.ts             # getChinaFlowData (C1, C3): lo mismo para China, con la forma de FlujosData; con los conteos de unidades por fase (`china_flow_counts`, C3); sin documentos (C5)
+│   ├── flujos-china.ts             # getChinaFlowData (C1, C3): lo mismo para China, con la forma de FlujosData; con los conteos de unidades por fase (`china_flow_counts`, C3) y los tipos de documento de su catálogo propio (`china_document_types`, C5)
 │   ├── flujos-phase-roles.ts       # getPhaseFlowRoleGrants(parts | china): los roles concedibles en una fase de los flujos «por fase» y quién tiene la clave de mover (`parts.item.advance`, `china.unit.advance`: de ahí sale `advanceHolders`)
 │   ├── flujos-roles.ts             # getFlowRoleGrants: las dos tablas puente + los roles no-sistema con su dominancia y el motivo cuando no se dominan (A7b)
 │   ├── flow-settings.ts            # getFlowSettings(flujo): las reglas vigentes + updated_at (F1)
@@ -554,12 +554,16 @@ flujo, y con el mismo mecanismo: sus fases se arman desde la pestaña **China** 
 Repuestos) y se leen con `queries/flujos-china.ts`, que adapta las filas con
 `lib/china-flow-data.ts` (`chinaStateAsFlowState`, …) a la forma de las de vehículos. Lo que ya
 corre en la pantalla —el camino, la lista, el inspector, «Revisar», el historial acotado por
-`target_table`— no sabe de qué flujo viene. Lo que China **todavía no tiene**, y la pantalla dice
+`target_table`— no sabe de qué flujo viene. Lo que China **todavía no tiene** (los documentos llegaron con C5), y la pantalla dice
 en vez de esconder:
 
-- **Documentos** (llegan con C5): `FLOW_STRUCTURE.china.documentCatalog = 'none'`. «Qué pide para
-  entrar» no ofrece «Documento» y explica por qué; si alguien lo pide por la API,
-  `add_china_unit_state_requirement` lo rechaza con 22023 y un mensaje que dice qué se puede pedir.
+- **Documentos** (desde C5, con **catálogo propio**: decisión #6 de §14): `FLOW_STRUCTURE.china.documentCatalog = 'page'`.
+  «Qué pide para entrar» ofrece «Documento» con los tipos activos de `china_document_types`, cantidad y formatos, y el
+  encabezado enlaza a `/china/tipos-de-documento` (`documentCatalogLabel`) cuando hay `china.catalog.write`; ese catálogo se
+  edita **allá**, no acá (`canWriteCatalog = false`), con otra clave. Los tipos se leen con `china.unit.read`: quien sólo
+  tiene `flows.china.write` configura las fases pero no los ve para elegirlos (lo mismo que en Repuestos). El adaptador es
+  `chinaDocumentTypeAsDocumentType`; las columnas de cantidad y formatos de un requisito pasan tal cual
+  (`chinaRequirementAsFlowRequirement`). Detalle de la base y de la pantalla de tipos en el README de `china`.
 - **Datos** (C2, junto con su evaluador y con `china_units`): `CHINA_FLOW_FIELDS` son las ocho claves
   `unit.*` —el VIN y las siete columnas del transporte de la unidad—, espejo exacto del catálogo de la
   base (`_china_unit_state_requirement_fields`), y «Qué pide para entrar» las ofrece como «Dato». Nació

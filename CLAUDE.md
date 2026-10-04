@@ -315,10 +315,15 @@ Todo upload va **desde el browser** (`bodySizeLimit` de server actions es 2 MB).
 Hay cinco buckets (`supabase/migrations/20260824040744_storage_buckets.sql`):
 `avatars`, `catalog` y `office` son **públicos**; `quote-files` y
 `vehicle-files` son **privados** y se sirven con `createSignedUrl()`.
-`vehicle-files` lo comparten logística y repuestos: los objetos de repuestos viven
-bajo `parts/` y las políticas de `storage.objects` separan los dos por prefijo
-(`logistics.document.write` no toca `parts/`, `parts.document.write` no toca el resto;
-`repuestos` README, «Documentos de un repuesto (B6)»).
+`vehicle-files` lo comparten logística, repuestos y China: los objetos de repuestos
+viven bajo `parts/` y los de las unidades China bajo `china/`, y las políticas de
+`storage.objects` separan los tres por prefijo (`logistics.document.write` no toca
+`parts/` ni `china/`; `parts.document.write` y `china.document.write` no tocan nada
+fuera del suyo; `repuestos` README, «Documentos de un repuesto (B6)», y `china`
+README, «Documentos de la unidad (C5)»). **Las políticas de logística están en
+producción**: un prefijo nuevo se les agrega con `ALTER POLICY` y sólo insertando la
+condición, y que un documento de USA siga dando lo mismo con cada rol se **mide**
+contra la base (`test/sql-parity/china-storage-probe.ts`), no se lee en la política.
 
 Las **políticas** de `storage.objects` viajan en el dump del schema, pero las
 **filas** de `storage.buckets` no (el dump es solo del schema `public`): por eso

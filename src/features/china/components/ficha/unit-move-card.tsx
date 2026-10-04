@@ -12,6 +12,7 @@ import {
   checkEntering,
   type UnitFacts,
 } from '../../lib/unit-requirements'
+import type { ChinaDocument } from '../../lib/unit-documents'
 import type {
   ChinaRequirement,
   ChinaState,
@@ -27,8 +28,8 @@ const KNOWN_FIELD_KEYS: ReadonlySet<string> = new Set(
  * La fase de la unidad y cómo moverla, **con lo que pide la próxima** a la vista (docs/flujos-por-origen.md
  * §2.7): al elegir una fase se listan sus requisitos con lo que ya está cargado (✓) y lo que falta
  * (✗), y el botón «Mover» no se ofrece mientras falte algo que bloquea. Se levanta cargando el dato
- * en las tarjetas de abajo (VIN, transporte): al guardar, la página se vuelve a leer y el requisito
- * pasa a ✓.
+ * en las tarjetas de abajo (VIN, transporte) o subiendo y aprobando el documento en «Documentos»: al
+ * guardar, la página se vuelve a leer y el requisito pasa a ✓.
  *
  * **La autoridad es la base.** `lib/unit-requirements` es un espejo para anticipar; el movimiento
  * lo evalúa `change_china_unit_state` (transición, roles de la fase sin exención, requisitos) y, si
@@ -44,6 +45,7 @@ export function UnitMoveCard({
   requirements,
   waits,
   facts,
+  documents = [],
   canAdvance,
 }: {
   unitId: string
@@ -53,6 +55,8 @@ export function UnitMoveCard({
   requirements: readonly ChinaRequirement[]
   waits: readonly ChinaUnitWait[]
   facts: UnitFacts
+  /** Los archivos vivos de la unidad (C5): lo que cuenta un requisito de documento. */
+  documents?: readonly ChinaDocument[]
   canAdvance: boolean
 }) {
   const router = useRouter()
@@ -79,8 +83,17 @@ export function UnitMoveCard({
 
   const checks = useMemo(
     () =>
-      to ? checkEntering(to, requirements, facts, waits, KNOWN_FIELD_KEYS) : [],
-    [to, requirements, facts, waits],
+      to
+        ? checkEntering(
+            to,
+            requirements,
+            facts,
+            waits,
+            KNOWN_FIELD_KEYS,
+            documents,
+          )
+        : [],
+    [to, requirements, facts, waits, documents],
   )
   const missing = blockingMissing(checks)
 
@@ -214,7 +227,9 @@ export function UnitMoveCard({
                         {c.detail ? ` — ${c.detail}` : ''}
                         {!c.met &&
                           (c.blocking
-                            ? ': falta, cargalo más abajo'
+                            ? c.kind === 'document'
+                              ? ': falta, subilo y aprobalo en Documentos'
+                              : ': falta, cargalo más abajo'
                             : ': falta (sólo avisa)')}
                       </span>
                     </li>

@@ -306,9 +306,10 @@ async function ChinaFlow({
   canWrite: boolean
   initialSelectedId: string | null
 }) {
-  const [data, audit, settings, transport] = await Promise.all([
+  const [data, audit, can, settings, transport] = await Promise.all([
     getChinaFlowData(),
     getFlujosAudit('china'),
+    getEffectivePermissions(),
     getFlowSettings('china'),
     getFlowTransportData('china'),
   ])
@@ -339,11 +340,15 @@ async function ChinaFlow({
         data={data}
         audit={audit}
         canWrite={canWrite}
-        // Los documentos de las unidades China llegan con C5.
+        // El catálogo de tipos de documento de China no se edita acá: vive en
+        // /china/tipos-de-documento, con otra clave (`china.catalog.write`).
         canWriteCatalog={false}
         showUsa={false}
         viewableFlows={tabs}
         initialSelectedId={initialSelectedId}
+        documentCatalogHref={
+          can.has('china.catalog.write') ? '/china/tipos-de-documento' : null
+        }
         actions={{
           onCreate: createChinaUnitState,
           onUpdate: updateChinaUnitState,

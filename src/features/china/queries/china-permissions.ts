@@ -17,6 +17,8 @@ export async function getChinaPermissions(): Promise<ChinaPermissions> {
     canWrite: can.has('china.unit.write'),
     canAdvance: can.has('china.unit.advance'),
     canConfigureFlow: can.has('flows.china.write'),
+    canWriteDocuments: can.has('china.document.write'),
+    canWriteCatalog: can.has('china.catalog.write'),
   }
 }
 
@@ -35,6 +37,14 @@ export async function denyUnlessCanAdvanceChina(): Promise<string | null> {
   return can.has('china.unit.advance')
     ? null
     : 'No tenés permiso para mover unidades China de fase.'
+}
+
+/** Candado de afuera de editar el catálogo de tipos de documento: el de adentro son las RPC (`china.catalog.write`, 42501). */
+export async function denyUnlessCanWriteChinaCatalog(): Promise<string | null> {
+  const can = await getEffectivePermissions()
+  return can.has('china.catalog.write')
+    ? null
+    : 'No tenés permiso para editar los tipos de documento de China.'
 }
 
 /**

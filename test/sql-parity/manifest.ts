@@ -340,6 +340,19 @@ export const MANIFEST_FUNCTIONS = [
   'delete_china_unit',
   'change_china_unit_state',
   'change_china_units_state',
+  // china/lib/china-documents.sql-parity.test.ts: C5 de docs/flujos-por-origen.md (§2.6, §6.3) —
+  // los documentos de la unidad. La única puerta del borrado suave, el trigger que sella quién
+  // subió y quién revisó, y las seis RPC del catálogo propio de tipos de documento (decisión #6).
+  // change_china_unit_state, delete_china_unit, las RPC de requisitos y el trigger de forma
+  // ya están arriba (C5 les suma la rama de documento); storage_object_refcount, más abajo.
+  'delete_china_unit_document',
+  'stamp_china_unit_document',
+  'create_china_document_type',
+  'update_china_document_type',
+  'set_china_document_type_active',
+  'swap_china_document_type_sort_order',
+  'get_china_document_type_reference_counts',
+  'delete_china_document_type',
   'create_china_unit_state',
   'update_china_unit_state',
   'reorder_china_unit_states',
@@ -500,6 +513,18 @@ export const MANIFEST_POLICIES = [
   'china_unit_state_requirements: eliminar',
   'china_unit_state_allowed_roles: leer',
 
+  // china/lib/china-documents.sql-parity.test.ts (C5, §6.3, §7.3): los tipos de documento se
+  // leen con china.unit.read y se escriben con china.catalog.write; los archivos de una unidad
+  // se leen con china.unit.read (las borradas no) y se escriben con china.document.write, sin
+  // política de DELETE (borrar es suave y por la RPC).
+  'china_document_types: leer',
+  'china_document_types: insertar',
+  'china_document_types: editar',
+  'china_document_types: eliminar',
+  'china_unit_documents: leer',
+  'china_unit_documents: insertar',
+  'china_unit_documents: editar',
+
   // china/lib/china-units.sql-parity.test.ts (C2): las unidades se leen con china.unit.read
   // y se editan con china.unit.write, sin política de INSERT ni de DELETE (alta y baja sólo
   // por RPC); el transporte se escribe con china.unit.write; el historial y la cantidad de
@@ -625,6 +650,14 @@ export const MANIFEST_TABLE_POLICIES = [
   'china_unit_transport',
   'china_unit_state_history',
   'china_quote_units',
+  // C5 (china/lib/china-documents.sql-parity.test.ts): los archivos de una unidad no tienen
+  // política de DELETE — borrar es la RPC suave y no toca Storage —. Una `FOR ALL` nueva con
+  // otro nombre la saltearía.
+  'china_unit_documents',
+  // C5: el catálogo propio de tipos de documento tiene las cuatro políticas (leer con
+  // china.unit.read; insertar, editar y eliminar con china.catalog.write): una `FOR ALL` nueva con
+  // otro nombre, o una de lectura abierta, las saltearía.
+  'china_document_types',
   // B3a (repuestos/lib/part-projects.sql-parity.test.ts): ninguna de las cuatro
   // tiene política de DELETE, y el historial no tiene NINGUNA de escritura —
   // sólo lo escribirá la RPC de cambio de fase (B3b). Una `FOR ALL` nueva con
@@ -947,6 +980,9 @@ export const MANIFEST_COLUMN_UPDATE_GRANTS = [
   // transporte no se escribe la PK ni las marcas de tiempo.
   'china_units',
   'china_unit_transport',
+  // C5: el cliente no escribe uploaded_by, reviewed_*, deleted_* ni el id; sólo estado y notas
+  // (más el alta de los campos del archivo), como part_item_documents.
+  'china_unit_documents',
   // B6: el cliente no escribe uploaded_by, reviewed_*, deleted_* ni el id; sólo
   // estado y notas (más el alta de los campos del archivo).
   'part_item_documents',
@@ -1003,6 +1039,9 @@ export const MANIFEST_TRIGGERS = [
   'trg_china_units_quote_cap',
   'trg_china_quote_units_floor',
   'trg_china_units_lead_visible',
+  // china/lib/china-documents.sql-parity.test.ts (C5): quién subió y quién revisó un documento
+  // de una unidad lo pone la base, no el cliente.
+  'trg_china_unit_documents_stamp',
   // repuestos/lib/part-projects.sql-parity.test.ts (B3a): el mensaje legible
   // del segundo proyecto de un vehículo.
   'trg_part_projects_vehicle_unique',
@@ -1102,14 +1141,25 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'part_state_requirements_max_files_check',
   'part_state_requirements_allowed_mime_types_check',
   'part_state_transitions_no_self_loop',
-  // configuracion/lib/china-flow-config.sql-parity.test.ts (C1): los requisitos de China
-  // son de dato o de espera —el documento llega con C5—, y `kind = 'wait'` ⇔ wait_part_state_id.
+  // configuracion/lib/china-flow-config.sql-parity.test.ts (C1, C5): los requisitos de China
+  // son de documento (C5), de dato o de espera, `kind = 'wait'` ⇔ wait_part_state_id, y
+  // `kind = 'document'` ⇔ document_type_id, con la cantidad y los formatos de los de Repuestos.
   'china_unit_state_requirements_kind_check',
   'china_unit_state_requirements_field_key_check',
   'china_unit_state_requirements_wait_check',
+  'china_unit_state_requirements_document_type_id_check',
+  'china_unit_state_requirements_min_files_check',
+  'china_unit_state_requirements_max_files_check',
+  'china_unit_state_requirements_allowed_mime_types_check',
   'china_unit_state_transitions_no_self_loop',
   // china/lib/china-units.sql-parity.test.ts (C2): una venta cubre al menos una unidad.
   'china_quote_units_units_count_check',
+  // china/lib/china-documents.sql-parity.test.ts (C5): la ruta de un documento está bajo china/
+  // y en la carpeta de su propia unidad; un archivo aprobado/subido tiene archivo; los estados
+  // son los de vehicle_documents.
+  'china_unit_documents_storage_path_chk',
+  'china_unit_documents_file_chk',
+  'china_unit_documents_status_chk',
   // repuestos/lib/part-item-documents.sql-parity.test.ts (B6): la ruta de un
   // documento está bajo parts/ y en la carpeta de su propio ítem; un archivo
   // aprobado/subido tiene archivo; los estados son los de vehicle_documents.
@@ -1237,6 +1287,11 @@ export const STORAGE_REFERENCE_COLUMNS: Record<string, StorageColumnDecision> =
     },
     // B6: los archivos de un repuesto viven en vehicle-files bajo parts/.
     'part_item_documents.storage_path': {
+      kind: 'en-el-mapa',
+      bucket: 'vehicle-files',
+    },
+    // C5: los archivos de una unidad China viven en vehicle-files bajo china/.
+    'china_unit_documents.storage_path': {
       kind: 'en-el-mapa',
       bucket: 'vehicle-files',
     },

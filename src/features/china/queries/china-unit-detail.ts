@@ -4,14 +4,17 @@ import { createClient } from '@/lib/supabase/server'
 import { readWithRetry } from '@/lib/supabase/read-retry'
 import { getFlowTransportOptions } from '@/features/configuracion/queries/flow-transport'
 import type { FlowTransportOptions } from '@/features/configuracion/lib/flow-transport'
+import type { DocumentTypeOption } from '@/features/repuestos/lib/item-documents'
 import { buildTransport, oneRow, type TransportRow } from '../lib/unit-model'
 import { declaredUnits, unitOrdinals } from '../lib/unit-ordinal'
+import type { ChinaDocument } from '../lib/unit-documents'
 import {
   getChinaRequirements,
   getChinaStates,
   getChinaTransitions,
 } from './china-flow'
 import { readNames } from './china-units'
+import { getDocumentTypes, getUnitDocuments } from './unit-documents'
 import type {
   ChinaHistoryEntry,
   ChinaRequirement,
@@ -45,6 +48,10 @@ export interface ChinaUnitDetail {
   states: ChinaState[]
   transitions: ChinaTransition[]
   requirements: ChinaRequirement[]
+  /** Los archivos vivos de la unidad (C5; la RLS no devuelve los borrados). */
+  documents: ChinaDocument[]
+  /** Los tipos de documento ACTIVOS del catálogo de China, para elegir al subir. */
+  documentTypes: DocumentTypeOption[]
   /** Lo que ofrece HOY el flujo China en los selectores de transporte; `null` sin `china.unit.write`. */
   transportOffer: FlowTransportOptions | null
 }
@@ -98,21 +105,32 @@ export async function getChinaUnitDetail(
     return null
   }
 
-  const [states, transitions, requirements, history, waits, siblings, offer] =
-    await Promise.all([
-      getChinaStates(),
-      getChinaTransitions(),
-      getChinaRequirements(),
-      supabase
-        .from('china_unit_state_history')
-        .select('id, from_state_id, to_state_id, note, changed_at, changed_by')
-        .eq('unit_id', id)
-        .order('changed_at', { ascending: false })
-        .limit(MAX_HISTORY),
-      supabase.rpc('china_unit_waits', { p_unit_ids: [id] }),
-      readSiblings(supabase, unit.quote_id),
-      canWrite ? getFlowTransportOptions('china') : Promise.resolve(null),
-    ])
+  const [
+    states,
+    transitions,
+    requirements,
+    documents,
+    documentTypes,
+    history,
+    waits,
+    siblings,
+    offer,
+  ] = await Promise.all([
+    getChinaStates(),
+    getChinaTransitions(),
+    getChinaRequirements(),
+    getUnitDocuments(supabase, id),
+    getDocumentTypes(supabase),
+    supabase
+      .from('china_unit_state_history')
+      .select('id, from_state_id, to_state_id, note, changed_at, changed_by')
+      .eq('unit_id', id)
+      .order('changed_at', { ascending: false })
+      .limit(MAX_HISTORY),
+    supabase.rpc('china_unit_waits', { p_unit_ids: [id] }),
+    readSiblings(supabase, unit.quote_id),
+    canWrite ? getFlowTransportOptions('china') : Promise.resolve(null),
+  ])
   if (history.error) {
     throw new Error(
       `No se pudo leer el historial de la unidad: ${history.error.message}`,
@@ -175,6 +193,8 @@ export async function getChinaUnitDetail(
     states,
     transitions,
     requirements,
+    documents,
+    documentTypes,
     transportOffer: offer,
   }
 }

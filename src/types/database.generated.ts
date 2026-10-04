@@ -889,6 +889,57 @@ export type Database = {
           },
         ]
       }
+      china_document_types: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          is_active: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'china_document_types_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_document_types_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       china_quote_units: {
         Row: {
           quote_id: string
@@ -919,6 +970,99 @@ export type Database = {
           {
             foreignKeyName: 'china_quote_units_updated_by_fkey'
             columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      china_unit_documents: {
+        Row: {
+          created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
+          document_type_id: string
+          filename: string | null
+          id: string
+          mime_type: string | null
+          notes: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          size_bytes: number | null
+          status: string
+          storage_path: string | null
+          unit_id: string
+          updated_at: string
+          uploaded_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          document_type_id: string
+          filename?: string | null
+          id?: string
+          mime_type?: string | null
+          notes?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          size_bytes?: number | null
+          status?: string
+          storage_path?: string | null
+          unit_id: string
+          updated_at?: string
+          uploaded_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          document_type_id?: string
+          filename?: string | null
+          id?: string
+          mime_type?: string | null
+          notes?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          size_bytes?: number | null
+          status?: string
+          storage_path?: string | null
+          unit_id?: string
+          updated_at?: string
+          uploaded_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'china_unit_documents_deleted_by_fkey'
+            columns: ['deleted_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_documents_document_type_id_fkey'
+            columns: ['document_type_id']
+            isOneToOne: false
+            referencedRelation: 'china_document_types'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_documents_reviewed_by_fkey'
+            columns: ['reviewed_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_documents_unit_id_fkey'
+            columns: ['unit_id']
+            isOneToOne: false
+            referencedRelation: 'china_units'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_documents_uploaded_by_fkey'
+            columns: ['uploaded_by']
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']
@@ -1029,34 +1173,46 @@ export type Database = {
       }
       china_unit_state_requirements: {
         Row: {
+          allowed_mime_types: string[] | null
           created_at: string
           created_by: string | null
+          document_type_id: string | null
           field_key: string | null
           id: string
           is_blocking: boolean
           kind: string
+          max_files: number | null
+          min_files: number
           notes: string | null
           state_id: string
           wait_part_state_id: string | null
         }
         Insert: {
+          allowed_mime_types?: string[] | null
           created_at?: string
           created_by?: string | null
+          document_type_id?: string | null
           field_key?: string | null
           id?: string
           is_blocking?: boolean
           kind?: string
+          max_files?: number | null
+          min_files?: number
           notes?: string | null
           state_id: string
           wait_part_state_id?: string | null
         }
         Update: {
+          allowed_mime_types?: string[] | null
           created_at?: string
           created_by?: string | null
+          document_type_id?: string | null
           field_key?: string | null
           id?: string
           is_blocking?: boolean
           kind?: string
+          max_files?: number | null
+          min_files?: number
           notes?: string | null
           state_id?: string
           wait_part_state_id?: string | null
@@ -1067,6 +1223,13 @@ export type Database = {
             columns: ['created_by']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_state_requirements_document_type_id_fkey'
+            columns: ['document_type_id']
+            isOneToOne: false
+            referencedRelation: 'china_document_types'
             referencedColumns: ['id']
           },
           {
@@ -9980,6 +10143,10 @@ export type Database = {
         }
         Returns: string
       }
+      create_china_document_type: {
+        Args: { p_description?: string; p_name: string }
+        Returns: string
+      }
       create_china_unit_state: {
         Args: {
           p_color?: string
@@ -10075,7 +10242,12 @@ export type Database = {
         Args: { p_message_id: string }
         Returns: undefined
       }
+      delete_china_document_type: { Args: { p_id: string }; Returns: undefined }
       delete_china_unit: { Args: { p_id: string }; Returns: undefined }
+      delete_china_unit_document: {
+        Args: { p_document_id: string }
+        Returns: undefined
+      }
       delete_china_unit_state: { Args: { p_id: string }; Returns: undefined }
       delete_document_type: { Args: { p_id: string }; Returns: undefined }
       delete_event: { Args: { p_event_id: string }; Returns: undefined }
@@ -10121,6 +10293,13 @@ export type Database = {
       }
       flow_transport_options: { Args: { p_flow: string }; Returns: Json }
       get_analytics: { Args: { p_from?: string; p_to?: string }; Returns: Json }
+      get_china_document_type_reference_counts: {
+        Args: never
+        Returns: {
+          entry_id: string
+          reference_count: number
+        }[]
+      }
       get_document_type_reference_counts: {
         Args: never
         Returns: {
@@ -10869,6 +11048,10 @@ export type Database = {
         }
         Returns: number
       }
+      set_china_document_type_active: {
+        Args: { p_id: string; p_is_active: boolean }
+        Returns: undefined
+      }
       set_china_quote_units: {
         Args: { p_quote_id: string; p_units_count: number }
         Returns: undefined
@@ -10996,6 +11179,10 @@ export type Database = {
         Args: { p_bucket: string; p_url: string }
         Returns: string
       }
+      swap_china_document_type_sort_order: {
+        Args: { p_id_a: string; p_id_b: string }
+        Returns: undefined
+      }
       swap_document_type_sort_order: {
         Args: { p_id_a: string; p_id_b: string }
         Returns: undefined
@@ -11042,6 +11229,10 @@ export type Database = {
       }
       unshare_lead: {
         Args: { p_advisor_id: string; p_lead_id: string }
+        Returns: undefined
+      }
+      update_china_document_type: {
+        Args: { p_description?: string; p_id: string; p_name: string }
         Returns: undefined
       }
       update_china_unit_state: {

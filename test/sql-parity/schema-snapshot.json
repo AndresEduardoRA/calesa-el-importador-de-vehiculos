@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:64d8f2908a1970d10d4b4dc9349f66721707dcd036b4c486c2b392efafcbc654",
+  "migrationsDigest": "sha256:2b1c89a74148835eb7ee7118a5bdd261e01a3174b0cbda0431ef2b840c1fceef",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -126,7 +126,8 @@
     "20261003230000_china_units.sql",
     "20261004100000_china_screens.sql",
     "20261004110000_china_container_log_action.sql",
-    "20261004120000_china_containers.sql"
+    "20261004120000_china_containers.sql",
+    "20261004130000_china_documents.sql"
   ],
   "functions": {
     "_china_quote_units_blocker": {
@@ -256,7 +257,7 @@
       "securityDefiner": true
     },
     "add_china_unit_state_requirement": {
-      "src": "\ndeclare\n  v_state_name text;\n  v_label      text;\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_field_key  text;\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de China.'\n      using errcode = '42501';\n  end if;\n\n  if p_kind not in ('document', 'field') then\n    raise exception 'El tipo de requisito tiene que ser \"document\" o \"field\".'\n      using errcode = '22023';\n  end if;\n\n  select name into v_state_name from public.china_unit_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  -- Los documentos de una unidad China llegan con C5: sin el catálogo de tipos ni los\n  -- documentos de la unidad no hay qué pedir. 22023 (el tipo de requisito no es válido\n  -- todavía), con lo que sí se puede pedir en su lugar. p_document_type_id y los tres\n  -- argumentos de cantidad y formato existen por la firma gemela y no se miran.\n  if p_kind = 'document' then\n    raise exception 'Una fase de China todavía no puede pedir un documento: los documentos de las unidades China no existen aún. Pedí un dato o una espera a una fase de otro flujo.'\n      using errcode = '22023';\n  end if;\n\n  v_field_key := p_field_key;\n\n  if v_field_key is null then\n    raise exception 'Elegí qué dato pide este requisito.' using errcode = '23502';\n  end if;\n\n  select label into v_label from public._china_unit_state_requirement_fields()\n   where field_key = v_field_key;\n  if not found then\n    raise exception 'El campo \"%\" no existe en el catálogo de requisitos del flujo China.', v_field_key\n      using errcode = '23514';\n  end if;\n\n  if exists (select 1 from public.china_unit_state_requirements\n              where state_id = p_state_id and field_key = v_field_key) then\n    raise exception '«%» ya es requisito de «%».', v_label, v_state_name\n      using errcode = '23505';\n  end if;\n\n  insert into public.china_unit_state_requirements\n    (state_id, kind, field_key, is_blocking, notes, created_by)\n  values\n    (p_state_id, p_kind, v_field_key, coalesce(p_is_blocking, false), v_notes, auth.uid())\n  returning id into v_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'china_unit_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_label || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', p_kind,\n       'field_key', v_field_key,\n       'field_label', v_label,\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes));\n\n  return v_id;\nend;\n",
+      "src": "\ndeclare\n  v_state_name text;\n  v_doc_name   text;  -- nombre de documento O etiqueta de dato, según kind\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_doc_id     uuid;\n  v_field_key  text;\n  v_min_files  integer := coalesce(p_min_files, 1);\n  v_max_files  integer := p_max_files;\n  v_mimes      text[]  := p_allowed_mime_types;\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de China.'\n      using errcode = '42501';\n  end if;\n\n  if p_kind not in ('document', 'field') then\n    raise exception 'El tipo de requisito tiene que ser \"document\" o \"field\".'\n      using errcode = '22023';\n  end if;\n\n  select name into v_state_name from public.china_unit_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  if p_kind = 'document' then\n    v_doc_id    := p_document_type_id;\n    v_field_key := null;\n\n    if v_doc_id is null then\n      raise exception 'Elegí qué documento pide este requisito.'\n        using errcode = '23502';\n    end if;\n\n    select name into v_doc_name from public.china_document_types where id = v_doc_id;\n    if not found then\n      raise exception 'El tipo de documento % no existe.', v_doc_id\n        using errcode = '23503';\n    end if;\n\n    if v_min_files < 1 then\n      raise exception 'El mínimo tiene que ser 1 o más.' using errcode = '23514';\n    end if;\n    if v_max_files is not null and v_max_files < v_min_files then\n      raise exception 'El máximo no puede ser menor que el mínimo.'\n        using errcode = '23514';\n    end if;\n    if v_mimes is not null and cardinality(v_mimes) = 0 then\n      raise exception 'Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.'\n        using errcode = '23514';\n    end if;\n\n    -- Un mismo tipo dos veces en la misma fase rompería el medidor aprobados/esperados.\n    if exists (select 1 from public.china_unit_state_requirements\n                where state_id = p_state_id and document_type_id = v_doc_id) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n  else\n    v_doc_id    := null;\n    v_field_key := p_field_key;\n\n    if v_field_key is null then\n      raise exception 'Elegí qué dato pide este requisito.' using errcode = '23502';\n    end if;\n\n    select label into v_doc_name from public._china_unit_state_requirement_fields()\n     where field_key = v_field_key;\n    if not found then\n      raise exception 'El campo \"%\" no existe en el catálogo de requisitos del flujo China.', v_field_key\n        using errcode = '23514';\n    end if;\n\n    if exists (select 1 from public.china_unit_state_requirements\n                where state_id = p_state_id and field_key = v_field_key) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n\n    -- Un dato no tiene cantidad ni formato: siempre la forma de siempre.\n    v_min_files := 1;\n    v_max_files := null;\n    v_mimes     := null;\n  end if;\n\n  insert into public.china_unit_state_requirements\n    (state_id, kind, document_type_id, field_key, is_blocking, notes,\n     min_files, max_files, allowed_mime_types, created_by)\n  values\n    (p_state_id, p_kind, v_doc_id, v_field_key, coalesce(p_is_blocking, false), v_notes,\n     v_min_files, v_max_files, v_mimes, auth.uid())\n  returning id into v_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'china_unit_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_doc_name || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', p_kind,\n       'document_type_id', v_doc_id,\n       'document_type_name', case when p_kind = 'document' then v_doc_name end,\n       'field_key', v_field_key,\n       'field_label', case when p_kind = 'field' then v_doc_name end,\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes,\n       'min_files', v_min_files, 'max_files', v_max_files,\n       'allowed_mime_types', v_mimes));\n\n  return v_id;\nend;\n",
       "args": "p_state_id uuid, p_kind text, p_document_type_id uuid, p_field_key text, p_is_blocking boolean, p_notes text, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -346,7 +347,7 @@
       "securityDefiner": false
     },
     "change_china_unit_state": {
-      "src": "\ndeclare\n  v_unit           public.china_units;\n  v_dest           public.china_unit_states;\n  v_from_name      text;\n  v_note           text := nullif(btrim(coalesce(p_note, '')), '');\n  v_missing_fields text;\n  v_missing_waits  text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.unit.advance') then\n    raise exception 'No tenés permiso para mover unidades China de fase.'\n      using errcode = '42501';\n  end if;\n\n  -- El candado de fila va ANTES de mirar la fase: dos movimientos de la misma unidad se\n  -- serializan acá, y el segundo relee la unidad ya movida.\n  select * into v_unit from public.china_units where id = p_unit_id for update;\n  if not found then\n    raise exception 'Unidad no encontrada';\n  end if;\n\n  -- PT409 (HTTP 409): otro movimiento (u otra pestaña) ganó. NO es 40001: PostgREST reintenta\n  -- toda transacción que termina en 40001 y un p_expected_state_id viejo no se resuelve solo\n  -- (la petición quedaba colgada 60 s). La redacción importa: la pantalla levanta «Recargar»\n  -- con /cambió en otra pestaña/i.\n  if p_expected_state_id is not null\n     and v_unit.current_state_id is distinct from p_expected_state_id then\n    raise exception\n      'La unidad cambió en otra pestaña o por otra persona mientras la movías: ya no está en la fase que veías. Recargá para ver su fase actual.'\n      using errcode = 'PT409';\n  end if;\n\n  select * into v_dest from public.china_unit_states where id = p_to_state_id;\n  if not found then\n    raise exception 'Estado destino no encontrado';\n  end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if not exists (\n    select 1\n      from public.china_unit_state_transitions t\n     where t.from_state_id = v_unit.current_state_id\n       and t.to_state_id = p_to_state_id\n  ) then\n    raise exception 'Transición no permitida entre esos estados';\n  end if;\n\n  -- Roles de la fase destino (§6.3). Sin filas = cualquiera con la clave; con filas = además\n  -- uno de esos roles, SIN exención por dueño ni admin.\n  if exists (select 1 from public.china_unit_state_allowed_roles g where g.state_id = p_to_state_id)\n     and not exists (\n       select 1\n         from public.china_unit_state_allowed_roles g\n         join public.user_roles ur on ur.role_id = g.role_id\n        where g.state_id = p_to_state_id\n          and ur.user_id = auth.uid()\n     ) then\n    raise exception 'Tu rol no tiene permiso para mover unidades hasta \"%\"', v_dest.name\n      using errcode = '42501';\n  end if;\n\n  -- Requisitos bloqueantes del destino (§2.2): sólo al ENTRAR a la fase.\n  --\n  -- DATOS — el catálogo pone la etiqueta; una clave que ya no está en él no bloquea (no hay\n  -- etiqueta ni rama que la evalúe).\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.china_unit_state_requirements req\n    join public._china_unit_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._china_unit_field_is_set(p_unit_id, req.field_key);\n\n  -- ESPERAS (docs/flujos-por-origen.md §3.2, §3.4): el destino puede esperar a una fase de\n  -- Repuestos. Se cumple cuando NINGUNO de los repuestos en curso del proyecto de la unidad\n  -- sigue pendiente de llegar a ella (un «PERDIDO» no frena); sin proyecto, cerrado o sin\n  -- repuestos en curso no aplica y se cumple. Hoy ninguna unidad tiene proyecto (C6), así que\n  -- ninguna espera aplica. Corre como DEFINER y cuenta TODO: el motivo trae sólo números.\n  select string_agg(\n           public._parts_wait_label(ps.name, w.total, w.arrived, w.ended),\n           ', ' order by ps.name\n         )\n    into v_missing_waits\n    from public.china_unit_state_requirements req\n    join public.part_states ps on ps.id = req.wait_part_state_id\n   cross join lateral public._china_unit_parts_wait_facts(p_unit_id, req.wait_part_state_id) w\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'wait'\n     and w.applies\n     and w.pending > 0;\n\n  if v_missing_waits is not null then\n    if v_missing_fields is not null then\n      raise exception 'Faltan datos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_fields, v_missing_waits;\n    else\n      raise exception 'Faltan esperas obligatorias para \"%\": %', v_dest.name, v_missing_waits;\n    end if;\n  end if;\n\n  if v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  select name into v_from_name from public.china_unit_states where id = v_unit.current_state_id;\n\n  update public.china_units\n     set current_state_id = p_to_state_id, updated_by = auth.uid()\n   where id = p_unit_id;\n\n  insert into public.china_unit_state_history\n    (unit_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_unit_id, v_unit.current_state_id, p_to_state_id, auth.uid(), v_note);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'china_unit_state_changed', auth.uid(), 'china_units', p_unit_id,\n    jsonb_build_object('state_id', v_unit.current_state_id, 'state_name', v_from_name),\n    jsonb_build_object('state_id', p_to_state_id, 'state_name', v_dest.name,\n                       'note', v_note, 'quote_id', v_unit.quote_id)\n  );\nend;\n",
+      "src": "\ndeclare\n  v_unit           public.china_units;\n  v_dest           public.china_unit_states;\n  v_from_name      text;\n  v_note           text := nullif(btrim(coalesce(p_note, '')), '');\n  v_missing_docs   text;\n  v_missing_fields text;\n  v_missing_waits  text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.unit.advance') then\n    raise exception 'No tenés permiso para mover unidades China de fase.'\n      using errcode = '42501';\n  end if;\n\n  -- El candado de fila va ANTES de mirar la fase: dos movimientos de la misma unidad se\n  -- serializan acá, y el segundo relee la unidad ya movida.\n  select * into v_unit from public.china_units where id = p_unit_id for update;\n  if not found then\n    raise exception 'Unidad no encontrada';\n  end if;\n\n  -- PT409 (HTTP 409): otro movimiento (u otra pestaña) ganó. NO es 40001: PostgREST reintenta\n  -- toda transacción que termina en 40001 y un p_expected_state_id viejo no se resuelve solo\n  -- (la petición quedaba colgada 60 s). La redacción importa: la pantalla levanta «Recargar»\n  -- con /cambió en otra pestaña/i.\n  if p_expected_state_id is not null\n     and v_unit.current_state_id is distinct from p_expected_state_id then\n    raise exception\n      'La unidad cambió en otra pestaña o por otra persona mientras la movías: ya no está en la fase que veías. Recargá para ver su fase actual.'\n      using errcode = 'PT409';\n  end if;\n\n  select * into v_dest from public.china_unit_states where id = p_to_state_id;\n  if not found then\n    raise exception 'Estado destino no encontrado';\n  end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if not exists (\n    select 1\n      from public.china_unit_state_transitions t\n     where t.from_state_id = v_unit.current_state_id\n       and t.to_state_id = p_to_state_id\n  ) then\n    raise exception 'Transición no permitida entre esos estados';\n  end if;\n\n  -- Roles de la fase destino (§6.3). Sin filas = cualquiera con la clave; con filas = además\n  -- uno de esos roles, SIN exención por dueño ni admin.\n  if exists (select 1 from public.china_unit_state_allowed_roles g where g.state_id = p_to_state_id)\n     and not exists (\n       select 1\n         from public.china_unit_state_allowed_roles g\n         join public.user_roles ur on ur.role_id = g.role_id\n        where g.state_id = p_to_state_id\n          and ur.user_id = auth.uid()\n     ) then\n    raise exception 'Tu rol no tiene permiso para mover unidades hasta \"%\"', v_dest.name\n      using errcode = '42501';\n  end if;\n\n  -- Requisitos bloqueantes del destino (§2.2): sólo al ENTRAR a la fase.\n  --\n  -- DOCUMENTOS (C5) — la cuenta real, con las MISMAS reglas que change_vehicle_state\n  -- (A5b) y change_part_item_state (B6): un requisito se cumple si la cantidad de\n  -- archivos APROBADOS, VIVOS, del tipo pedido y de un formato admitido está entre\n  -- min_files y max_files. Subido-sin-aprobar no cuenta; pasarse del tope también\n  -- deja el requisito sin cumplir. Un archivo con mime_type NULL cuenta para\n  -- CUALQUIER lista de formatos: no se lo excluye por falta de dato, sólo si su\n  -- mime_type está presente Y no está en la lista.\n  with doc_reqs as (\n    select req.id, req.min_files, req.max_files, req.allowed_mime_types,\n           dt.name as doc_name,\n           count(pd.id) filter (\n             where pd.status = 'approved' and pd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or pd.mime_type is null\n                    or pd.mime_type = any(req.allowed_mime_types))\n           ) as n_matching\n      from public.china_unit_state_requirements req\n      join public.china_document_types dt on dt.id = req.document_type_id\n      left join public.china_unit_documents pd\n             on pd.unit_id = p_unit_id\n            and pd.document_type_id = req.document_type_id\n     where req.state_id = p_to_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n  )\n  select string_agg(\n           doc_name || case\n             -- Misma prioridad que en vehículos cuando varias faltas aplican a la\n             -- vez: tope excedido, después formato, después cantidad.\n             when max_files is not null and n_matching > max_files\n               then format(' (hay %s, máx. %s)', n_matching, max_files)\n             when allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(allowed_mime_types, '/'))\n             when min_files > 1\n               then format(' (%s de %s)', n_matching, min_files)\n             else ''\n           end,\n           ', ' order by doc_name\n         )\n    into v_missing_docs\n    from doc_reqs\n   where n_matching < min_files or (max_files is not null and n_matching > max_files);\n\n  -- DATOS — el catálogo pone la etiqueta; una clave que ya no está en él no bloquea (no hay\n  -- etiqueta ni rama que la evalúe).\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.china_unit_state_requirements req\n    join public._china_unit_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._china_unit_field_is_set(p_unit_id, req.field_key);\n\n  -- ESPERAS (docs/flujos-por-origen.md §3.2, §3.4): el destino puede esperar a una fase de\n  -- Repuestos. Se cumple cuando NINGUNO de los repuestos en curso del proyecto de la unidad\n  -- sigue pendiente de llegar a ella (un «PERDIDO» no frena); sin proyecto, cerrado o sin\n  -- repuestos en curso no aplica y se cumple. Hoy ninguna unidad tiene proyecto (C6), así que\n  -- ninguna espera aplica. Corre como DEFINER y cuenta TODO: el motivo trae sólo números.\n  select string_agg(\n           public._parts_wait_label(ps.name, w.total, w.arrived, w.ended),\n           ', ' order by ps.name\n         )\n    into v_missing_waits\n    from public.china_unit_state_requirements req\n    join public.part_states ps on ps.id = req.wait_part_state_id\n   cross join lateral public._china_unit_parts_wait_facts(p_unit_id, req.wait_part_state_id) w\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'wait'\n     and w.applies\n     and w.pending > 0;\n\n  if v_missing_waits is not null then\n    if v_missing_docs is not null and v_missing_fields is not null then\n      raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %. Faltan esperas obligatorias: %', v_dest.name, v_missing_docs, v_missing_fields, v_missing_waits;\n    elsif v_missing_docs is not null then\n      raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_docs, v_missing_waits;\n    elsif v_missing_fields is not null then\n      raise exception 'Faltan datos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_fields, v_missing_waits;\n    else\n      raise exception 'Faltan esperas obligatorias para \"%\": %', v_dest.name, v_missing_waits;\n    end if;\n  end if;\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  select name into v_from_name from public.china_unit_states where id = v_unit.current_state_id;\n\n  update public.china_units\n     set current_state_id = p_to_state_id, updated_by = auth.uid()\n   where id = p_unit_id;\n\n  insert into public.china_unit_state_history\n    (unit_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_unit_id, v_unit.current_state_id, p_to_state_id, auth.uid(), v_note);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'china_unit_state_changed', auth.uid(), 'china_units', p_unit_id,\n    jsonb_build_object('state_id', v_unit.current_state_id, 'state_name', v_from_name),\n    jsonb_build_object('state_id', p_to_state_id, 'state_name', v_dest.name,\n                       'note', v_note, 'quote_id', v_unit.quote_id)\n  );\nend;\n",
       "args": "p_unit_id uuid, p_to_state_id uuid, p_note text, p_expected_state_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -423,6 +424,12 @@
       "config": ["search_path=public"],
       "securityDefiner": false
     },
+    "create_china_document_type": {
+      "src": "\ndeclare\n  v_name        text := nullif(btrim(coalesce(p_name, '')), '');\n  v_description text := nullif(btrim(coalesce(p_description, '')), '');\n  v_sort_order  integer;\n  v_id          uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.catalog.write') then\n    raise exception 'No tenés permiso para editar los tipos de documento de China.'\n      using errcode = '42501';\n  end if;\n\n  if v_name is null then\n    raise exception 'El nombre no puede estar vacío.' using errcode = '23514';\n  end if;\n\n  begin\n    select coalesce(max(sort_order), 0) + 10 into v_sort_order from public.china_document_types;\n\n    insert into public.china_document_types (name, description, sort_order, is_active, created_by)\n    values (v_name, v_description, v_sort_order, true, auth.uid())\n    returning id into v_id;\n  exception when unique_violation then\n    raise exception 'Ya existe «%» en los tipos de documento de China.', v_name\n      using errcode = '23505';\n  end;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('document_type_created', auth.uid(), 'china_document_types', v_id,\n     jsonb_build_object(\n       'name', v_name, 'description', v_description, 'sort_order', v_sort_order));\n\n  return v_id;\nend;\n",
+      "args": "p_name text, p_description text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "create_china_unit_state": {
       "src": "\ndeclare\n  v_name  text := nullif(btrim(coalesce(p_name, '')), '');\n  v_color text := coalesce(nullif(btrim(coalesce(p_color, '')), ''), '#6b7280');\n  v_desc  text := nullif(btrim(coalesce(p_description, '')), '');\n  v_id    uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar el flujo China.'\n      using errcode = '42501';\n  end if;\n\n  if v_name is null then\n    raise exception 'El nombre de la fase no puede estar vacío.'\n      using errcode = '23514';\n  end if;\n\n  begin\n    insert into public.china_unit_states\n      (name, color, description, is_initial, is_final, sort_order, created_by)\n    values\n      (v_name, v_color, v_desc, coalesce(p_is_initial, false),\n       coalesce(p_is_final, false), coalesce(p_sort_order, 0), auth.uid())\n    returning id into v_id;\n  exception when unique_violation then\n    raise exception 'Ya existe una fase de China llamada «%».', v_name\n      using errcode = '23505';\n  end;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_created', auth.uid(), 'china_unit_states', v_id,\n     jsonb_build_object(\n       'name', v_name,\n       'color', v_color,\n       'description', v_desc,\n       'is_initial', coalesce(p_is_initial, false),\n       'is_final', coalesce(p_is_final, false),\n       'sort_order', coalesce(p_sort_order, 0)));\n\n  return v_id;\nend;\n",
       "args": "p_name text, p_color text, p_description text, p_is_initial boolean, p_is_final boolean, p_sort_order integer",
@@ -465,9 +472,21 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
-    "delete_china_unit": {
-      "src": "\ndeclare\n  v_old     record;\n  v_history integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.unit.write') then\n    raise exception 'No tenés permiso para borrar unidades China.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de contar: dos borrados simultáneos se serializan y un movimiento\n  -- que entra mientras tanto no se cuela entre el conteo y el delete.\n  select u.id, u.model_label, u.client_name, u.vin, u.quote_id, u.current_state_id\n    into v_old\n    from public.china_units u\n   where u.id = p_id\n     for update;\n  if not found then\n    raise exception 'La unidad % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  -- Sólo se borra una unidad que no se movió: su historial es el de su alta (una entrada).\n  select count(*) into v_history\n    from public.china_unit_state_history h\n   where h.unit_id = p_id;\n  if v_history > 1 then\n    raise exception 'No se puede borrar la unidad «%»: ya se movió de fase (% %). Seguí su flujo hasta una fase final.',\n      v_old.model_label, v_history - 1,\n      case when v_history - 1 = 1 then 'movimiento' else 'movimientos' end\n      using errcode = '23514';\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('china_unit_deleted', auth.uid(), 'china_units', p_id,\n     jsonb_build_object(\n       'name', v_old.model_label,\n       'client_name', v_old.client_name,\n       'vin', v_old.vin,\n       'quote_id', v_old.quote_id,\n       'state_id', v_old.current_state_id));\n\n  begin\n    delete from public.china_units where id = p_id;\n  exception when foreign_key_violation then\n    -- Documentos (C5) o un proyecto de repuestos (C6): sus FK RESTRICT lo frenan sin que esta\n    -- función los conozca todavía.\n    raise exception 'No se puede borrar la unidad «%»: todavía tiene datos que dependen de ella.',\n      v_old.model_label using errcode = '23514';\n  end;\nend;\n",
+    "delete_china_document_type": {
+      "src": "\ndeclare\n  v_old   public.china_document_types;\n  v_sql   text;\n  v_count bigint := 0;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.catalog.write') then\n    raise exception 'No tenés permiso para editar los tipos de documento de China.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.china_document_types where id = p_id for update;\n  if not found then\n    raise exception 'El tipo de documento % no existe: puede que ya lo hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  v_sql := public._parts_catalog_reference_sql('china_document_types');\n  if v_sql is not null then\n    execute 'select coalesce(sum(r.reference_count), 0)::bigint from (' || v_sql || ') r where r.entry_id = $1'\n      into v_count using p_id;\n  end if;\n  if v_count > 0 then\n    raise exception 'No se puede borrar «%»: está en uso (% referencia(s)). Podés desactivarlo en su lugar: deja de ofrecerse y no toca lo que ya lo usa.',\n      v_old.name, v_count using errcode = '23514';\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('document_type_deleted', auth.uid(), 'china_document_types', p_id,\n     jsonb_build_object(\n       'name', v_old.name,\n       'description', v_old.description,\n       'sort_order', v_old.sort_order,\n       'is_active', v_old.is_active));\n\n  delete from public.china_document_types where id = p_id;\nend;\n",
       "args": "p_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "delete_china_unit": {
+      "src": "\ndeclare\n  v_old       record;\n  v_history   integer;\n  v_documents integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.unit.write') then\n    raise exception 'No tenés permiso para borrar unidades China.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de contar: dos borrados simultáneos se serializan y un movimiento\n  -- que entra mientras tanto no se cuela entre el conteo y el delete.\n  select u.id, u.model_label, u.client_name, u.vin, u.quote_id, u.current_state_id\n    into v_old\n    from public.china_units u\n   where u.id = p_id\n     for update;\n  if not found then\n    raise exception 'La unidad % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  -- Sólo se borra una unidad que no se movió: su historial es el de su alta (una entrada).\n  select count(*) into v_history\n    from public.china_unit_state_history h\n   where h.unit_id = p_id;\n  if v_history > 1 then\n    raise exception 'No se puede borrar la unidad «%»: ya se movió de fase (% %). Seguí su flujo hasta una fase final.',\n      v_old.model_label, v_history - 1,\n      case when v_history - 1 = 1 then 'movimiento' else 'movimientos' end\n      using errcode = '23514';\n  end if;\n\n  -- Ni se borra una unidad con documentos (C5, §2.5): son evidencia, y los de borrado suave\n  -- también cuentan (la fila y el archivo se conservan).\n  select count(*) into v_documents\n    from public.china_unit_documents d\n   where d.unit_id = p_id;\n  if v_documents > 0 then\n    raise exception 'No se puede borrar la unidad «%»: tiene % %. Los documentos son respaldo y se conservan; seguí su flujo hasta una fase final.',\n      v_old.model_label, v_documents,\n      case when v_documents = 1 then 'documento' else 'documentos' end\n      using errcode = '23514';\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('china_unit_deleted', auth.uid(), 'china_units', p_id,\n     jsonb_build_object(\n       'name', v_old.model_label,\n       'client_name', v_old.client_name,\n       'vin', v_old.vin,\n       'quote_id', v_old.quote_id,\n       'state_id', v_old.current_state_id));\n\n  begin\n    delete from public.china_units where id = p_id;\n  exception when foreign_key_violation then\n    -- Un proyecto de repuestos (C6): su FK RESTRICT lo frena sin que esta función lo conozca\n    -- todavía.\n    raise exception 'No se puede borrar la unidad «%»: todavía tiene datos que dependen de ella.',\n      v_old.model_label using errcode = '23514';\n  end;\nend;\n",
+      "args": "p_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "delete_china_unit_document": {
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.document.write') then\n    raise exception 'No tenés permiso para gestionar documentos de unidades China.'\n      using errcode = '42501';\n  end if;\n\n  update public.china_unit_documents\n     set deleted_at = now(), deleted_by = auth.uid()\n   where id = p_document_id and deleted_at is null;\n\n  if not found then\n    raise exception 'El documento % no existe: puede que ya lo hayan borrado.', p_document_id\n      using errcode = '23503';\n  end if;\nend;\n",
+      "args": "p_document_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -532,7 +551,7 @@
       "securityDefiner": true
     },
     "enforce_china_unit_state_requirement_shape": {
-      "src": "\nBEGIN\n  IF NEW.kind = 'field' AND NOT EXISTS (\n    SELECT 1 FROM public._china_unit_state_requirement_fields() f\n     WHERE f.field_key = NEW.field_key\n  ) THEN\n    RAISE EXCEPTION 'El campo \"%\" no existe en el catálogo de requisitos del flujo China.', NEW.field_key\n      USING ERRCODE = '23514';\n  END IF;\n\n  RETURN NEW;\nEND;\n",
+      "src": "\nDECLARE\n  v_bucket_mimes text[];\nBEGIN\n  IF NEW.kind = 'field' AND NOT EXISTS (\n    SELECT 1 FROM public._china_unit_state_requirement_fields() f\n     WHERE f.field_key = NEW.field_key\n  ) THEN\n    RAISE EXCEPTION 'El campo \"%\" no existe en el catálogo de requisitos del flujo China.', NEW.field_key\n      USING ERRCODE = '23514';\n  END IF;\n\n  -- Una espera no tiene cantidad ni formato (docs/flujos-por-origen.md §3.2). Los\n  -- defaults ya lo cumplen; esto es para quien inserta directo (la política de\n  -- escritura deja insertar, y este trigger es la única puerta que no se saltea).\n  IF NEW.kind = 'wait' AND (\n       NEW.min_files <> 1 OR NEW.max_files IS NOT NULL OR NEW.allowed_mime_types IS NOT NULL\n     ) THEN\n    RAISE EXCEPTION 'Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.'\n      USING ERRCODE = '23514';\n  END IF;\n\n  IF NEW.allowed_mime_types IS NOT NULL THEN\n    SELECT b.allowed_mime_types INTO v_bucket_mimes\n      FROM storage.buckets b WHERE b.id = 'vehicle-files';\n\n    -- Bucket sin lista (o fila no encontrada) = acepta cualquier formato: no\n    -- hay contra qué comparar, no se rechaza.\n    IF v_bucket_mimes IS NOT NULL AND NOT (NEW.allowed_mime_types <@ v_bucket_mimes) THEN\n      RAISE EXCEPTION 'Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.'\n        USING ERRCODE = '23514';\n    END IF;\n  END IF;\n\n  RETURN NEW;\nEND;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -660,6 +679,12 @@
     "flow_transport_options": {
       "src": "\ndeclare\n  v_key         text;\n  v_flow_label  text;\n  v_source      text;\n  v_has_origin  boolean;\n  v_has_dest    boolean;\n  v_has_carrier boolean;\n  v_category_id uuid;\n  v_origin      jsonb;\n  v_dest        jsonb;\n  v_carriers    jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if p_flow is null or p_flow not in ('usa', 'china', 'parts') then\n    raise exception 'El flujo «%» no existe.', coalesce(p_flow, 'null')\n      using errcode = '22023';\n  end if;\n\n  v_key := case p_flow\n             when 'usa'   then 'logistics.transport.write'\n             when 'parts' then 'parts.project.write'\n             else 'china.unit.write'\n           end;\n  v_flow_label := case p_flow when 'usa' then 'USA' when 'parts' then 'Repuestos' else 'China' end;\n\n  if not public.has_permission(v_key) then\n    raise exception 'No tenés permiso para editar el transporte del flujo de %.', v_flow_label\n      using errcode = '42501';\n  end if;\n\n  -- De quién es la oferta: la propia, o la del flujo con el que se comparte (un\n  -- solo nivel, lo garantiza el trigger).\n  select s.transport_offer_from into v_source\n    from public.flow_settings s where s.flow_key = p_flow;\n  v_source := coalesce(v_source, p_flow);\n\n  v_has_origin := exists (select 1 from public.flow_transport_ports f\n                           where f.flow_key = v_source and f.role = 'origin');\n  v_has_dest := exists (select 1 from public.flow_transport_ports f\n                         where f.flow_key = v_source and f.role = 'destination');\n  v_has_carrier := exists (select 1 from public.flow_transport_carriers f\n                            where f.flow_key = v_source);\n\n  -- Puertos: los disponibles; con lista, sólo los de la lista.\n  select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by p.name), '[]'::jsonb)\n    into v_origin\n    from public.ports p\n   where p.is_available\n     and (not v_has_origin\n          or exists (select 1 from public.flow_transport_ports f\n                      where f.flow_key = v_source and f.role = 'origin' and f.port_id = p.id));\n\n  select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by p.name), '[]'::jsonb)\n    into v_dest\n    from public.ports p\n   where p.is_available\n     and (not v_has_dest\n          or exists (select 1 from public.flow_transport_ports f\n                      where f.flow_key = v_source and f.role = 'destination' and f.port_id = p.id));\n\n  -- Navieras: las compartidas de la categoría marcada «Naviera» (o todas las\n  -- compartidas si ninguna está marcada, como hoy); con lista, sólo las de la lista.\n  select cc.id into v_category_id\n    from public.contact_categories cc\n   where cc.is_active and cc.purpose_key = 'naviera'\n   limit 1;\n\n  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by c.name), '[]'::jsonb)\n    into v_carriers\n    from public.contact_companies c\n   where c.visibility = 'shared'\n     and (v_category_id is null\n          or exists (select 1 from public.contact_company_categories ccc\n                      where ccc.company_id = c.id and ccc.category_id = v_category_id))\n     and (not v_has_carrier\n          or exists (select 1 from public.flow_transport_carriers f\n                      where f.flow_key = v_source and f.company_id = c.id));\n\n  return jsonb_build_object(\n    'originPorts', v_origin,\n    'destinationPorts', v_dest,\n    'carriers', v_carriers,\n    'hasMarkedCategory', v_category_id is not null);\nend;\n",
       "args": "p_flow text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "get_china_document_type_reference_counts": {
+      "src": "\ndeclare\n  v_sql text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.catalog.write') then\n    raise exception 'No tenés permiso para editar los tipos de documento de China.'\n      using errcode = '42501';\n  end if;\n\n  v_sql := public._parts_catalog_reference_sql('china_document_types');\n  if v_sql is null then\n    return;\n  end if;\n\n  return query execute\n    'select r.entry_id, sum(r.reference_count)::bigint from (' || v_sql || ') r group by r.entry_id';\nend;\n",
+      "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -856,7 +881,7 @@
       "securityDefiner": true
     },
     "remove_china_unit_state_requirement": {
-      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de China.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.china_unit_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  select name into v_state_name from public.china_unit_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._china_unit_state_requirement_fields()\n     where field_key = v_old.field_key;\n  elsif v_old.kind = 'wait' then\n    -- Una espera se nombra por la fase del otro flujo que espera.\n    select 'Espera a «' || ox.name || '» de Repuestos' into v_doc_name\n      from public.part_states ox where ox.id = v_old.wait_part_state_id;\n  end if;\n\n  -- Antes del delete: después la fila ya no se puede leer.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_requirement_deleted', auth.uid(), 'china_unit_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'state_id', v_old.state_id, 'state_name', v_state_name,\n       'document_type_id', null, 'document_type_name', v_doc_name,\n       'is_blocking', v_old.is_blocking,\n       'notes', v_old.notes));\n\n  delete from public.china_unit_state_requirements where id = p_id;\nend;\n",
+      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de China.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.china_unit_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  select name into v_state_name from public.china_unit_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._china_unit_state_requirement_fields()\n     where field_key = v_old.field_key;\n  elsif v_old.kind = 'wait' then\n    -- Una espera se nombra por la fase del otro flujo que espera.\n    select 'Espera a «' || ox.name || '» de Repuestos' into v_doc_name\n      from public.part_states ox where ox.id = v_old.wait_part_state_id;\n  elsif v_old.kind = 'document' then\n    select name into v_doc_name from public.china_document_types where id = v_old.document_type_id;\n  end if;\n\n  -- Antes del delete: después la fila ya no se puede leer.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_requirement_deleted', auth.uid(), 'china_unit_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'state_id', v_old.state_id, 'state_name', v_state_name,\n       'document_type_id', v_old.document_type_id, 'document_type_name', v_doc_name,\n       'is_blocking', v_old.is_blocking,\n       'notes', v_old.notes));\n\n  delete from public.china_unit_state_requirements where id = p_id;\nend;\n",
       "args": "p_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -915,6 +940,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "set_china_document_type_active": {
+      "src": "\ndeclare\n  v_old public.china_document_types;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.catalog.write') then\n    raise exception 'No tenés permiso para editar los tipos de documento de China.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.china_document_types where id = p_id for update;\n  if not found then\n    raise exception 'El tipo de documento % no existe: puede que ya lo hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  if v_old.is_active = p_is_active then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  update public.china_document_types\n     set is_active = p_is_active, updated_by = auth.uid()\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('document_type_updated', auth.uid(), 'china_document_types', p_id,\n     jsonb_build_object('name', v_old.name, 'is_active', v_old.is_active),\n     jsonb_build_object('name', v_old.name, 'is_active', p_is_active));\nend;\n",
+      "args": "p_id uuid, p_is_active boolean",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "set_china_quote_units": {
       "src": "\ndeclare\n  v_quote   record;\n  v_old     integer;\n  v_blocker text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.unit.write') then\n    raise exception 'No tenés permiso para anotar cuántas unidades cubre una venta China.'\n      using errcode = '42501';\n  end if;\n\n  if p_units_count is null or p_units_count < 1 then\n    raise exception 'Una venta cubre al menos 1 unidad.'\n      using errcode = '23514';\n  end if;\n\n  select q.import_source, q.kind, q.status, q.office_vehicle_id, q.deleted_at\n    into v_quote\n    from public.quotes q\n   where q.id = p_quote_id\n     for update;\n  if not found then\n    raise exception 'La cotización % no existe.', p_quote_id\n      using errcode = '23503';\n  end if;\n\n  if v_quote.deleted_at is not null then\n    raise exception 'La cotización está en la papelera: restaurala antes de tocar sus unidades.'\n      using errcode = '23514';\n  end if;\n\n  if p_units_count > 1 then\n    v_blocker := public._china_quote_units_blocker(\n      v_quote.import_source, v_quote.kind, v_quote.status, v_quote.office_vehicle_id);\n    if v_blocker is not null then\n      raise exception 'No se puede cubrir más de una unidad: la cotización %.', v_blocker\n        using errcode = '23514';\n    end if;\n  end if;\n\n  select cq.units_count into v_old\n    from public.china_quote_units cq\n   where cq.quote_id = p_quote_id;\n\n  if v_old is null then\n    -- Sin fila ya vale 1: escribirlo no cambia nada.\n    if p_units_count = 1 then\n      return;\n    end if;\n    insert into public.china_quote_units (quote_id, units_count, updated_by)\n    values (p_quote_id, p_units_count, auth.uid());\n  else\n    if v_old = p_units_count then\n      return;\n    end if;\n    -- El piso (enforce_quote_units_floor) rechaza bajar por debajo de las unidades creadas.\n    update public.china_quote_units\n       set units_count = p_units_count, updated_by = auth.uid()\n     where quote_id = p_quote_id;\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('china_quote_units_set', auth.uid(), 'china_quote_units', p_quote_id,\n     jsonb_build_object('units_count', coalesce(v_old, 1)),\n     jsonb_build_object('units_count', p_units_count));\nend;\n",
       "args": "p_quote_id uuid, p_units_count integer",
@@ -928,13 +959,13 @@
       "securityDefiner": true
     },
     "set_china_unit_state_requirement_blocking": {
-      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de China.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.china_unit_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.is_blocking = p_is_blocking then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.china_unit_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._china_unit_state_requirement_fields()\n     where field_key = v_old.field_key;\n  elsif v_old.kind = 'wait' then\n    -- Una espera se nombra por la fase del otro flujo que espera.\n    select 'Espera a «' || ox.name || '» de Repuestos' into v_doc_name\n      from public.part_states ox where ox.id = v_old.wait_part_state_id;\n  end if;\n\n  update public.china_unit_state_requirements\n     set is_blocking = p_is_blocking\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'china_unit_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', v_old.is_blocking),\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', p_is_blocking));\nend;\n",
+      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de China.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.china_unit_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.is_blocking = p_is_blocking then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.china_unit_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._china_unit_state_requirement_fields()\n     where field_key = v_old.field_key;\n  elsif v_old.kind = 'wait' then\n    -- Una espera se nombra por la fase del otro flujo que espera.\n    select 'Espera a «' || ox.name || '» de Repuestos' into v_doc_name\n      from public.part_states ox where ox.id = v_old.wait_part_state_id;\n  elsif v_old.kind = 'document' then\n    select name into v_doc_name from public.china_document_types where id = v_old.document_type_id;\n  end if;\n\n  update public.china_unit_state_requirements\n     set is_blocking = p_is_blocking\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'china_unit_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', v_old.is_blocking),\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', p_is_blocking));\nend;\n",
       "args": "p_id uuid, p_is_blocking boolean",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
     "set_china_unit_state_requirement_shape": {
-      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de China.'\n      using errcode = '42501';\n  end if;\n\n  if not exists (select 1 from public.china_unit_state_requirements where id = p_id) then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  -- La cantidad y los formatos son de los requisitos de documento, que llegan con C5:\n  -- hasta entonces ningún requisito de China los tiene. Un dato o una espera no tienen\n  -- qué editar (la misma 22023 que dan sus gemelas).\n  raise exception 'Este requisito no pide un documento: no tiene cantidad ni formato para editar.'\n    using errcode = '22023';\nend;\n",
+      "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\n  v_min_files  integer := coalesce(p_min_files, 1);\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de China.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.china_unit_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.kind <> 'document' then\n    raise exception 'Este requisito no pide un documento: no tiene cantidad ni formato para editar.'\n      using errcode = '22023';\n  end if;\n\n  if v_min_files < 1 then\n    raise exception 'El mínimo tiene que ser 1 o más.' using errcode = '23514';\n  end if;\n  if p_max_files is not null and p_max_files < v_min_files then\n    raise exception 'El máximo no puede ser menor que el mínimo.' using errcode = '23514';\n  end if;\n  if p_allowed_mime_types is not null and cardinality(p_allowed_mime_types) = 0 then\n    raise exception 'Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.'\n      using errcode = '23514';\n  end if;\n\n  if v_old.min_files = v_min_files\n     and v_old.max_files is not distinct from p_max_files\n     and v_old.allowed_mime_types is not distinct from p_allowed_mime_types then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.china_unit_states where id = v_old.state_id;\n  select name into v_doc_name   from public.china_document_types where id = v_old.document_type_id;\n\n  update public.china_unit_state_requirements\n     set min_files = v_min_files,\n         max_files = p_max_files,\n         allowed_mime_types = p_allowed_mime_types\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'china_unit_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'min_files', v_old.min_files, 'max_files', v_old.max_files,\n       'allowed_mime_types', v_old.allowed_mime_types),\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'min_files', v_min_files, 'max_files', p_max_files,\n       'allowed_mime_types', p_allowed_mime_types));\nend;\n",
       "args": "p_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -1011,6 +1042,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "stamp_china_unit_document": {
+      "src": "\nbegin\n  if tg_op = 'INSERT' then\n    new.uploaded_by := auth.uid();\n    if new.status in ('approved', 'rejected') then\n      new.reviewed_by := auth.uid();\n      new.reviewed_at := now();\n    end if;\n    return new;\n  end if;\n\n  if new.status is distinct from old.status then\n    if new.status in ('approved', 'rejected') then\n      new.reviewed_by := auth.uid();\n      new.reviewed_at := now();\n    else\n      new.reviewed_by := null;\n      new.reviewed_at := null;\n    end if;\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "stamp_part_cost_row": {
       "src": "\nbegin\n  if tg_op = 'INSERT' then\n    new.created_by := coalesce(auth.uid(), new.created_by);\n    new.updated_by := coalesce(auth.uid(), new.updated_by);\n    return new;\n  end if;\n\n  new.created_by := old.created_by;\n  new.updated_by := coalesce(auth.uid(), new.updated_by);\n  return new;\nend;\n",
       "args": "",
@@ -1030,7 +1067,7 @@
       "securityDefiner": false
     },
     "storage_object_refcount": {
-      "src": "\ndeclare\n  v_n integer;\nbegin\n  if p_path is null or p_path = '' then\n    raise exception 'storage_object_refcount: hace falta un path.';\n  end if;\n\n  case p_bucket\n    when 'catalog' then\n      select count(*) into v_n from public.catalog_vehicle_images\n       where public.storage_path_from_public_url('catalog', url) = p_path;\n    when 'office' then\n      select count(*) into v_n from public.office_vehicle_images\n       where public.storage_path_from_public_url('office', url) = p_path;\n    when 'catalog-files' then\n      select count(*) into v_n from public.catalog_vehicle_files\n       where storage_path = p_path;\n    when 'vehicle-files' then\n      select (select count(*) from public.vehicle_documents where storage_path = p_path)\n           + (select count(*) from public.vehicle_expenses  where receipt_storage_path = p_path)\n           + (select count(*) from public.part_item_documents where storage_path = p_path)\n        into v_n;\n    when 'quote-files' then\n      select (select count(*) from public.quote_attachments where storage_path = p_path)\n           + (select count(*) from public.quote_invoices   where storage_path = p_path)\n        into v_n;\n    else\n      raise exception 'storage_object_refcount: el bucket % no está en el mapa de referencias (docs/papelera-vehiculos.md §4.2). Decidí quién lo referencia antes de barrerlo.', p_bucket;\n  end case;\n\n  return v_n;\nend;\n",
+      "src": "\ndeclare\n  v_n integer;\nbegin\n  if p_path is null or p_path = '' then\n    raise exception 'storage_object_refcount: hace falta un path.';\n  end if;\n\n  case p_bucket\n    when 'catalog' then\n      select count(*) into v_n from public.catalog_vehicle_images\n       where public.storage_path_from_public_url('catalog', url) = p_path;\n    when 'office' then\n      select count(*) into v_n from public.office_vehicle_images\n       where public.storage_path_from_public_url('office', url) = p_path;\n    when 'catalog-files' then\n      select count(*) into v_n from public.catalog_vehicle_files\n       where storage_path = p_path;\n    when 'vehicle-files' then\n      select (select count(*) from public.vehicle_documents where storage_path = p_path)\n           + (select count(*) from public.vehicle_expenses  where receipt_storage_path = p_path)\n           + (select count(*) from public.part_item_documents where storage_path = p_path)\n           + (select count(*) from public.china_unit_documents where storage_path = p_path)\n        into v_n;\n    when 'quote-files' then\n      select (select count(*) from public.quote_attachments where storage_path = p_path)\n           + (select count(*) from public.quote_invoices   where storage_path = p_path)\n        into v_n;\n    else\n      raise exception 'storage_object_refcount: el bucket % no está en el mapa de referencias (docs/papelera-vehiculos.md §4.2). Decidí quién lo referencia antes de barrerlo.', p_bucket;\n  end case;\n\n  return v_n;\nend;\n",
       "args": "p_bucket text, p_path text",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -1040,6 +1077,12 @@
       "args": "p_bucket text, p_url text",
       "config": ["search_path=public"],
       "securityDefiner": false
+    },
+    "swap_china_document_type_sort_order": {
+      "src": "\ndeclare\n  v_a public.china_document_types;\n  v_b public.china_document_types;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.catalog.write') then\n    raise exception 'No tenés permiso para editar los tipos de documento de China.'\n      using errcode = '42501';\n  end if;\n\n  if p_id_a = p_id_b then\n    return;\n  end if;\n\n  -- Un solo candado, en orden de id: dos swaps cruzados no se esperan el uno al otro.\n  perform 1 from public.china_document_types where id in (p_id_a, p_id_b) order by id for update;\n  select * into v_a from public.china_document_types where id = p_id_a;\n  select * into v_b from public.china_document_types where id = p_id_b;\n\n  if v_a.id is null or v_b.id is null then\n    raise exception 'El tipo de documento no existe: puede que ya lo hayan borrado.'\n      using errcode = '23503';\n  end if;\n\n  update public.china_document_types set sort_order = v_b.sort_order, updated_by = auth.uid() where id = p_id_a;\n  update public.china_document_types set sort_order = v_a.sort_order, updated_by = auth.uid() where id = p_id_b;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('document_type_updated', auth.uid(), 'china_document_types', p_id_a,\n     jsonb_build_object('name', v_a.name, 'sort_order', v_a.sort_order),\n     jsonb_build_object('name', v_a.name, 'sort_order', v_b.sort_order)),\n    ('document_type_updated', auth.uid(), 'china_document_types', p_id_b,\n     jsonb_build_object('name', v_b.name, 'sort_order', v_b.sort_order),\n     jsonb_build_object('name', v_b.name, 'sort_order', v_a.sort_order));\nend;\n",
+      "args": "p_id_a uuid, p_id_b uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     },
     "swap_parts_catalog_sort_order": {
       "src": "\ndeclare\n  v_meta record;\n  v_a    jsonb;\n  v_b    jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.catalog.write') then\n    raise exception 'No tenés permiso para editar los catálogos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_meta from public._parts_catalog_meta(p_catalog);\n\n  if p_id_a = p_id_b then\n    return;\n  end if;\n\n  -- Un solo candado, en orden de id: dos swaps cruzados no se esperan el uno\n  -- al otro (mismo criterio que cualquier lock multi-fila).\n  execute format('select 1 from public.%I where id in ($1, $2) order by id for update', v_meta.tbl)\n    using p_id_a, p_id_b;\n  execute format('select to_jsonb(t) from public.%I t where id = $1', v_meta.tbl)\n    into v_a using p_id_a;\n  execute format('select to_jsonb(t) from public.%I t where id = $1', v_meta.tbl)\n    into v_b using p_id_b;\n\n  if v_a is null or v_b is null then\n    raise exception 'El valor no existe: puede que ya lo hayan borrado.'\n      using errcode = '23503';\n  end if;\n\n  execute format('update public.%I set sort_order = $2, updated_by = auth.uid() where id = $1', v_meta.tbl)\n    using p_id_a, (v_b ->> 'sort_order')::integer;\n  execute format('update public.%I set sort_order = $2, updated_by = auth.uid() where id = $1', v_meta.tbl)\n    using p_id_b, (v_a ->> 'sort_order')::integer;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('parts_catalog_updated', auth.uid(), v_meta.tbl, p_id_a,\n     jsonb_build_object('name', v_a ->> 'name', 'sort_order', (v_a ->> 'sort_order')::integer),\n     jsonb_build_object('name', v_a ->> 'name', 'sort_order', (v_b ->> 'sort_order')::integer)),\n    ('parts_catalog_updated', auth.uid(), v_meta.tbl, p_id_b,\n     jsonb_build_object('name', v_b ->> 'name', 'sort_order', (v_b ->> 'sort_order')::integer),\n     jsonb_build_object('name', v_b ->> 'name', 'sort_order', (v_a ->> 'sort_order')::integer));\nend;\n",
@@ -1074,6 +1117,12 @@
     "unshare_lead": {
       "src": "\ndeclare\n  v_caller      uuid      := auth.uid();\n  v_access_type text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  select access_type into v_access_type\n  from public.lead_advisors\n  where lead_id = p_lead_id and advisor_id = p_advisor_id and revoked_at is null;\n\n  if not found then raise exception 'El asesor no tiene acceso activo a este lead'; end if;\n\n  if v_access_type = 'inactivity' then\n    raise exception 'No se puede revocar un acceso obtenido por inactividad';\n  end if;\n\n  -- Mismo criterio que share_lead(): solo el dueño real del lead.\n  if not public.is_lead_owner(p_lead_id) then\n    raise exception 'Sin permiso para revocar acceso a este lead';\n  end if;\n\n  update public.lead_advisors\n  set revoked_at = now(), revoked_by = v_caller\n  where lead_id = p_lead_id and advisor_id = p_advisor_id;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n  values ('lead_unshared', v_caller, 'leads', p_lead_id,\n          jsonb_build_object('unshared_from', p_advisor_id));\nend;\n",
       "args": "p_lead_id uuid, p_advisor_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "update_china_document_type": {
+      "src": "\ndeclare\n  v_old         public.china_document_types;\n  v_name        text := nullif(btrim(coalesce(p_name, '')), '');\n  v_description text := nullif(btrim(coalesce(p_description, '')), '');\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.catalog.write') then\n    raise exception 'No tenés permiso para editar los tipos de documento de China.'\n      using errcode = '42501';\n  end if;\n\n  if v_name is null then\n    raise exception 'El nombre no puede estar vacío.' using errcode = '23514';\n  end if;\n\n  select * into v_old from public.china_document_types where id = p_id for update;\n  if not found then\n    raise exception 'El tipo de documento % no existe: puede que ya lo hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  if v_old.name = v_name and v_old.description is not distinct from v_description then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  begin\n    update public.china_document_types\n       set name = v_name, description = v_description, updated_by = auth.uid()\n     where id = p_id;\n  exception when unique_violation then\n    raise exception 'Ya existe «%» en los tipos de documento de China.', v_name\n      using errcode = '23505';\n  end;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('document_type_updated', auth.uid(), 'china_document_types', p_id,\n     jsonb_build_object('name', v_old.name, 'description', v_old.description),\n     jsonb_build_object('name', v_name, 'description', v_description));\nend;\n",
+      "args": "p_id uuid, p_name text, p_description text",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -1155,10 +1204,66 @@
       "withCheck": null,
       "permissive": "RESTRICTIVE"
     },
+    "china_document_types: editar": {
+      "roles": ["authenticated"],
+      "table": "china_document_types",
+      "using": "( SELECT has_permission('china.catalog.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('china.catalog.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "china_document_types: eliminar": {
+      "roles": ["authenticated"],
+      "table": "china_document_types",
+      "using": "( SELECT has_permission('china.catalog.write'::text) AS has_permission)",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "china_document_types: insertar": {
+      "roles": ["authenticated"],
+      "table": "china_document_types",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('china.catalog.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "china_document_types: leer": {
+      "roles": ["authenticated"],
+      "table": "china_document_types",
+      "using": "( SELECT has_permission('china.unit.read'::text) AS has_permission)",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
     "china_quote_units: leer": {
       "roles": ["authenticated"],
       "table": "china_quote_units",
       "using": "(( SELECT has_permission('china.unit.read'::text) AS has_permission) OR (EXISTS ( SELECT 1\n   FROM quotes q\n  WHERE (q.id = china_quote_units.quote_id))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "china_unit_documents: editar": {
+      "roles": ["authenticated"],
+      "table": "china_unit_documents",
+      "using": "( SELECT has_permission('china.document.write'::text) AS has_permission)",
+      "command": "UPDATE",
+      "withCheck": "( SELECT has_permission('china.document.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "china_unit_documents: insertar": {
+      "roles": ["authenticated"],
+      "table": "china_unit_documents",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "( SELECT has_permission('china.document.write'::text) AS has_permission)",
+      "permissive": "PERMISSIVE"
+    },
+    "china_unit_documents: leer": {
+      "roles": ["authenticated"],
+      "table": "china_unit_documents",
+      "using": "((deleted_at IS NULL) AND ( SELECT has_permission('china.unit.read'::text) AS has_permission))",
       "command": "SELECT",
       "withCheck": null,
       "permissive": "PERMISSIVE"
@@ -2208,6 +2313,7 @@
     "chat_conversation_members": ["last_read_at"],
     "chat_conversations": ["is_everyone", "name"],
     "chat_messages": ["body"],
+    "china_unit_documents": ["notes", "status"],
     "china_unit_transport": [
       "booking_reference",
       "carrier_company_id",
@@ -2315,6 +2421,13 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "enforce_quote_units_floor"
+    },
+    "trg_china_unit_documents_stamp": {
+      "table": "china_unit_documents",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "stamp_china_unit_document"
     },
     "trg_china_unit_state_requirements_shape_guard": {
       "table": "china_unit_state_requirements",
@@ -2600,13 +2713,41 @@
       "table": "china_quote_units",
       "definition": "CHECK (units_count >= 1)"
     },
+    "china_unit_documents_file_chk": {
+      "table": "china_unit_documents",
+      "definition": "CHECK (status = 'pending'::text OR storage_path IS NOT NULL)"
+    },
+    "china_unit_documents_status_chk": {
+      "table": "china_unit_documents",
+      "definition": "CHECK (status = ANY (ARRAY['pending'::text, 'uploaded'::text, 'approved'::text, 'rejected'::text]))"
+    },
+    "china_unit_documents_storage_path_chk": {
+      "table": "china_unit_documents",
+      "definition": "CHECK (storage_path IS NULL OR starts_with(storage_path, 'china/'::text) AND split_part(storage_path, '/'::text, 2) = unit_id::text)"
+    },
+    "china_unit_state_requirements_allowed_mime_types_check": {
+      "table": "china_unit_state_requirements",
+      "definition": "CHECK (allowed_mime_types IS NULL OR cardinality(allowed_mime_types) > 0)"
+    },
+    "china_unit_state_requirements_document_type_id_check": {
+      "table": "china_unit_state_requirements",
+      "definition": "CHECK ((kind = 'document'::text) = (document_type_id IS NOT NULL))"
+    },
     "china_unit_state_requirements_field_key_check": {
       "table": "china_unit_state_requirements",
       "definition": "CHECK ((kind = 'field'::text) = (field_key IS NOT NULL))"
     },
     "china_unit_state_requirements_kind_check": {
       "table": "china_unit_state_requirements",
-      "definition": "CHECK (kind = ANY (ARRAY['field'::text, 'wait'::text]))"
+      "definition": "CHECK (kind = ANY (ARRAY['field'::text, 'wait'::text, 'document'::text]))"
+    },
+    "china_unit_state_requirements_max_files_check": {
+      "table": "china_unit_state_requirements",
+      "definition": "CHECK (max_files IS NULL OR max_files >= min_files)"
+    },
+    "china_unit_state_requirements_min_files_check": {
+      "table": "china_unit_state_requirements",
+      "definition": "CHECK (min_files >= 1)"
     },
     "china_unit_state_requirements_wait_check": {
       "table": "china_unit_state_requirements",
@@ -3939,9 +4080,48 @@
         "permissive": "PERMISSIVE"
       }
     ],
+    "china_document_types": [
+      {
+        "name": "china_document_types: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_document_types: eliminar",
+        "command": "DELETE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_document_types: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_document_types: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
     "china_quote_units": [
       {
         "name": "china_quote_units: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "china_unit_documents": [
+      {
+        "name": "china_unit_documents: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_unit_documents: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_unit_documents: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
       }
@@ -7332,6 +7512,16 @@
           "sqlstate": null
         }
       },
+      "setShape/ok": {
+        "china": {
+          "message": null,
+          "sqlstate": null
+        },
+        "parts": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
       "reorder/stale": {
         "china": {
           "message": "El orden de las fases cambió en otra pestaña o por otra persona mientras lo reordenabas. Recargá para ver el orden actual.",
@@ -7392,6 +7582,16 @@
           "sqlstate": null
         }
       },
+      "setShape/onWait": {
+        "china": {
+          "message": "Este requisito no pide un documento: no tiene cantidad ni formato para editar.",
+          "sqlstate": "22023"
+        },
+        "parts": {
+          "message": "Este requisito pide un dato, no un documento: no tiene cantidad ni formato para editar.",
+          "sqlstate": "22023"
+        }
+      },
       "addTransition/ok": {
         "china": {
           "message": null,
@@ -7400,6 +7600,16 @@
         "parts": {
           "message": null,
           "sqlstate": null
+        }
+      },
+      "setShape/minZero": {
+        "china": {
+          "message": "El mínimo tiene que ser 1 o más.",
+          "sqlstate": "23514"
+        },
+        "parts": {
+          "message": "El mínimo tiene que ser 1 o más.",
+          "sqlstate": "23514"
         }
       },
       "addWait/duplicate": {
@@ -7442,6 +7652,16 @@
           "sqlstate": "PT409"
         }
       },
+      "setShape/unchanged": {
+        "china": {
+          "message": null,
+          "sqlstate": null
+        },
+        "parts": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
       "deleteState/initial": {
         "china": {
           "message": "No se puede borrar «Sonda C1 C inicial»: es la fase inicial, toda unidad nueva entra por acá.",
@@ -7460,6 +7680,16 @@
         "parts": {
           "message": null,
           "sqlstate": null
+        }
+      },
+      "setShape/emptyMimes": {
+        "china": {
+          "message": "Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.",
+          "sqlstate": "23514"
+        },
+        "parts": {
+          "message": "Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.",
+          "sqlstate": "23514"
         }
       },
       "addWait/missingState": {
@@ -7530,6 +7760,16 @@
         "parts": {
           "message": "El requisito 00000000-0000-0000-0000-00000000ffff no existe.",
           "sqlstate": "23503"
+        }
+      },
+      "setShape/maxBelowMin": {
+        "china": {
+          "message": "El máximo no puede ser menor que el mínimo.",
+          "sqlstate": "23514"
+        },
+        "parts": {
+          "message": "El máximo no puede ser menor que el mínimo.",
+          "sqlstate": "23514"
         }
       },
       "updateState/notFound": {
@@ -7623,6 +7863,16 @@
         }
       },
       "deleteState/withConfig": {
+        "china": {
+          "message": null,
+          "sqlstate": null
+        },
+        "parts": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "addRequirement/document": {
         "china": {
           "message": null,
           "sqlstate": null
@@ -7812,6 +8062,16 @@
           "sqlstate": "23503"
         }
       },
+      "setShape/mimeOutsideBucket": {
+        "china": {
+          "message": "Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.",
+          "sqlstate": "23514"
+        },
+        "parts": {
+          "message": "Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.",
+          "sqlstate": "23514"
+        }
+      },
       "addRequirement/missingState": {
         "china": {
           "message": "La fase 00000000-0000-0000-0000-00000000ffff no existe.",
@@ -7852,6 +8112,16 @@
           "sqlstate": "42501"
         }
       },
+      "addRequirement/documentMinZero": {
+        "china": {
+          "message": "El mínimo tiene que ser 1 o más.",
+          "sqlstate": "23514"
+        },
+        "parts": {
+          "message": "El mínimo tiene que ser 1 o más.",
+          "sqlstate": "23514"
+        }
+      },
       "addRequirement/fieldWithoutKey": {
         "china": {
           "message": "Elegí qué dato pide este requisito.",
@@ -7880,6 +8150,76 @@
         "parts": {
           "message": "Campos no editables en la fase: allowed_roles.",
           "sqlstate": "22023"
+        }
+      },
+      "addRequirement/documentDuplicate": {
+        "china": {
+          "message": "«Sonda C1 C doc» ya es requisito de «Sonda C1 C A».",
+          "sqlstate": "23505"
+        },
+        "parts": {
+          "message": "«Sonda C1 P doc» ya es requisito de «Sonda C1 P A».",
+          "sqlstate": "23505"
+        }
+      },
+      "addRequirement/documentWithShape": {
+        "china": {
+          "message": null,
+          "sqlstate": null
+        },
+        "parts": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "addRequirement/documentEmptyMimes": {
+        "china": {
+          "message": "Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.",
+          "sqlstate": "23514"
+        },
+        "parts": {
+          "message": "Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.",
+          "sqlstate": "23514"
+        }
+      },
+      "addRequirement/documentMaxBelowMin": {
+        "china": {
+          "message": "El máximo no puede ser menor que el mínimo.",
+          "sqlstate": "23514"
+        },
+        "parts": {
+          "message": "El máximo no puede ser menor que el mínimo.",
+          "sqlstate": "23514"
+        }
+      },
+      "addRequirement/documentMissingType": {
+        "china": {
+          "message": "El tipo de documento 00000000-0000-0000-0000-00000000ffff no existe.",
+          "sqlstate": "23503"
+        },
+        "parts": {
+          "message": "El tipo de documento 00000000-0000-0000-0000-00000000ffff no existe.",
+          "sqlstate": "23503"
+        }
+      },
+      "addRequirement/documentWithoutType": {
+        "china": {
+          "message": "Elegí qué documento pide este requisito.",
+          "sqlstate": "23502"
+        },
+        "parts": {
+          "message": "Elegí qué documento pide este requisito.",
+          "sqlstate": "23502"
+        }
+      },
+      "addRequirement/documentMimeOutsideBucket": {
+        "china": {
+          "message": "Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.",
+          "sqlstate": "23514"
+        },
+        "parts": {
+          "message": "Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.",
+          "sqlstate": "23514"
         }
       }
     },
@@ -7946,6 +8286,12 @@
         ["transition_deleted", "china_unit_state_transitions"],
         ["state_deleted", "china_unit_states"]
       ],
+      "documentAudit": [
+        ["state_requirement_created", "Sonda C1 C doc 2 → Sonda C1 C B"],
+        ["state_requirement_updated", "Sonda C1 C doc 2 → Sonda C1 C B"],
+        ["state_requirement_updated", "Sonda C1 C doc 2 → Sonda C1 C B"],
+        ["state_requirement_deleted", "Sonda C1 C doc 2 → Sonda C1 C B"]
+      ],
       "deleteRoleRawFk": {
         "message": "update or delete on table \"roles\" violates foreign key constraint \"china_unit_state_allowed_roles_role_id_fkey\" on table \"china_unit_state_allowed_roles\"",
         "sqlstate": "23503"
@@ -7976,6 +8322,18 @@
         "message": "permission denied for table china_unit_state_allowed_roles",
         "sqlstate": "42501"
       },
+      "ownerInsertWaitWithShape": {
+        "message": "Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.",
+        "sqlstate": "23514"
+      },
+      "ownerInsertDocumentBadMime": {
+        "message": "Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.",
+        "sqlstate": "23514"
+      },
+      "ownerInsertDocumentWithType": {
+        "message": null,
+        "sqlstate": null
+      },
       "ownerInsertFieldRequirement": {
         "message": "El campo \"item.supplier\" no existe en el catálogo de requisitos del flujo China.",
         "sqlstate": "23514"
@@ -7997,7 +8355,7 @@
         "sqlstate": "23505"
       },
       "ownerInsertDocumentRequirement": {
-        "message": "new row for relation \"china_unit_state_requirements\" violates check constraint \"china_unit_state_requirements_kind_check\"",
+        "message": "new row for relation \"china_unit_state_requirements\" violates check constraint \"china_unit_state_requirements_document_type_id_check\"",
         "sqlstate": "23514"
       },
       "deletePartStateAfterRemovingWait": {
@@ -8010,26 +8368,6 @@
       }
     },
     "divergences": {
-      "shapeOk": {
-        "china": {
-          "message": "Este requisito no pide un documento: no tiene cantidad ni formato para editar.",
-          "sqlstate": "22023"
-        },
-        "parts": {
-          "message": null,
-          "sqlstate": null
-        }
-      },
-      "shapeOnWait": {
-        "china": {
-          "message": "Este requisito no pide un documento: no tiene cantidad ni formato para editar.",
-          "sqlstate": "22023"
-        },
-        "parts": {
-          "message": "Este requisito pide un dato, no un documento: no tiene cantidad ni formato para editar.",
-          "sqlstate": "22023"
-        }
-      },
       "fieldRequirement": {
         "china": {
           "message": "El campo \"item.supplier\" no existe en el catálogo de requisitos del flujo China.",
@@ -8038,26 +8376,6 @@
         "parts": {
           "message": null,
           "sqlstate": null
-        }
-      },
-      "documentRequirement": {
-        "china": {
-          "message": "Una fase de China todavía no puede pedir un documento: los documentos de las unidades China no existen aún. Pedí un dato o una espera a una fase de otro flujo.",
-          "sqlstate": "22023"
-        },
-        "parts": {
-          "message": null,
-          "sqlstate": null
-        }
-      },
-      "documentWithoutType": {
-        "china": {
-          "message": "Una fase de China todavía no puede pedir un documento: los documentos de las unidades China no existen aún. Pedí un dato o una espera a una fase de otro flujo.",
-          "sqlstate": "22023"
-        },
-        "parts": {
-          "message": "Elegí qué documento pide este requisito.",
-          "sqlstate": "23502"
         }
       }
     }
@@ -8590,7 +8908,7 @@
         {
           "key": "china.unit.read",
           "module": "china",
-          "enforcedAt": "rls:china_units(select), rls:china_unit_transport(select), rls:china_unit_state_history(select), rls:china_quote_units(select), fn:china_unit_waits"
+          "enforcedAt": "rls:china_units(select), rls:china_unit_transport(select), rls:china_unit_state_history(select), rls:china_quote_units(select), rls:china_unit_documents(select), rls:china_document_types(select), fn:china_unit_waits"
         },
         {
           "key": "china.unit.write",
@@ -12580,6 +12898,13 @@
         "withCheck": null,
         "permissive": true
       },
+      "vehicle_files_delete_china": {
+        "cmd": "DELETE",
+        "roles": ["authenticated"],
+        "using": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'china/'::text) AND ( SELECT has_permission('china.document.write'::text) AS has_permission))",
+        "withCheck": null,
+        "permissive": true
+      },
       "vehicle_files_delete_parts": {
         "cmd": "DELETE",
         "roles": ["authenticated"],
@@ -12587,11 +12912,25 @@
         "withCheck": null,
         "permissive": true
       },
+      "vehicle_files_insert_china": {
+        "cmd": "INSERT",
+        "roles": ["authenticated"],
+        "using": null,
+        "withCheck": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'china/'::text) AND ( SELECT has_permission('china.document.write'::text) AS has_permission))",
+        "permissive": true
+      },
       "vehicle_files_insert_parts": {
         "cmd": "INSERT",
         "roles": ["authenticated"],
         "using": null,
         "withCheck": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'parts/'::text) AND ( SELECT has_permission('parts.document.write'::text) AS has_permission))",
+        "permissive": true
+      },
+      "vehicle_files_update_china": {
+        "cmd": "UPDATE",
+        "roles": ["authenticated"],
+        "using": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'china/'::text) AND ( SELECT has_permission('china.document.write'::text) AS has_permission))",
+        "withCheck": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'china/'::text) AND ( SELECT has_permission('china.document.write'::text) AS has_permission))",
         "permissive": true
       },
       "vehicle_files_update_parts": {
@@ -12604,7 +12943,7 @@
       "vehicle_files_delete_logistics": {
         "cmd": "DELETE",
         "roles": ["authenticated"],
-        "using": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
+        "using": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND (NOT COALESCE(starts_with(name, 'china/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
         "withCheck": null,
         "permissive": true
       },
@@ -12612,15 +12951,2483 @@
         "cmd": "INSERT",
         "roles": ["authenticated"],
         "using": null,
-        "withCheck": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
+        "withCheck": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND (NOT COALESCE(starts_with(name, 'china/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
         "permissive": true
       },
       "vehicle_files_update_logistics": {
         "cmd": "UPDATE",
         "roles": ["authenticated"],
-        "using": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
-        "withCheck": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
+        "using": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND (NOT COALESCE(starts_with(name, 'china/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
+        "withCheck": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND (NOT COALESCE(starts_with(name, 'china/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
         "permissive": true
+      }
+    }
+  },
+  "chinaStorageProbe": {
+    "matrix": {
+      "7 anon": {
+        "usa": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "nulo": {
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "China": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "china": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "chinax": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "partsx": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "anidado": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "china-guion": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "china-parts": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts-china": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts-guion": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        }
+      },
+      "1 owner": {
+        "usa": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "nulo": {
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "China": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "china": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "chinax": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "partsx": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "anidado": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "china-guion": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "china-parts": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts-china": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts-guion": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        }
+      },
+      "2 admin": {
+        "usa": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "nulo": {
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "China": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "china": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "chinax": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "partsx": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "anidado": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "china-guion": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "china-parts": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts-china": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts-guion": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        }
+      },
+      "3 sin claves": {
+        "usa": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "nulo": {
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "China": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "china": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "chinax": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "partsx": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "anidado": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "china-guion": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "china-parts": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts-china": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts-guion": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        }
+      },
+      "6 sólo China": {
+        "usa": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "nulo": {
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "China": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "china": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "parts": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "chinax": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "partsx": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "anidado": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "china-guion": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "china-parts": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts-china": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts-guion": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        }
+      },
+      "5 sólo repuestos": {
+        "usa": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "nulo": {
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "China": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "china": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "chinax": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "partsx": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "anidado": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "china-guion": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "china-parts": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts-china": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "parts-guion": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        }
+      },
+      "4 sólo logística": {
+        "usa": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "nulo": {
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "China": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          }
+        },
+        "china": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-out": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "chinax": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "partsx": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "anidado": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "china-guion": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-parts": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        },
+        "china-parts": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts-china": {
+          "delete": {
+            "verdict": "deny",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "deny",
+            "sqlstate": null
+          }
+        },
+        "parts-guion": {
+          "delete": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "insert": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "select": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "update": {
+            "verdict": "allow",
+            "sqlstate": null
+          },
+          "move-to-china": {
+            "verdict": "deny",
+            "sqlstate": "42501"
+          }
+        }
+      }
+    },
+    "policies": {
+      "vehicle_files_select_auth": {
+        "cmd": "SELECT",
+        "roles": ["authenticated"],
+        "using": "(bucket_id = 'vehicle-files'::text)",
+        "withCheck": null,
+        "permissive": true
+      },
+      "vehicle_files_delete_china": {
+        "cmd": "DELETE",
+        "roles": ["authenticated"],
+        "using": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'china/'::text) AND ( SELECT has_permission('china.document.write'::text) AS has_permission))",
+        "withCheck": null,
+        "permissive": true
+      },
+      "vehicle_files_delete_parts": {
+        "cmd": "DELETE",
+        "roles": ["authenticated"],
+        "using": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'parts/'::text) AND ( SELECT has_permission('parts.document.write'::text) AS has_permission))",
+        "withCheck": null,
+        "permissive": true
+      },
+      "vehicle_files_insert_china": {
+        "cmd": "INSERT",
+        "roles": ["authenticated"],
+        "using": null,
+        "withCheck": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'china/'::text) AND ( SELECT has_permission('china.document.write'::text) AS has_permission))",
+        "permissive": true
+      },
+      "vehicle_files_insert_parts": {
+        "cmd": "INSERT",
+        "roles": ["authenticated"],
+        "using": null,
+        "withCheck": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'parts/'::text) AND ( SELECT has_permission('parts.document.write'::text) AS has_permission))",
+        "permissive": true
+      },
+      "vehicle_files_update_china": {
+        "cmd": "UPDATE",
+        "roles": ["authenticated"],
+        "using": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'china/'::text) AND ( SELECT has_permission('china.document.write'::text) AS has_permission))",
+        "withCheck": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'china/'::text) AND ( SELECT has_permission('china.document.write'::text) AS has_permission))",
+        "permissive": true
+      },
+      "vehicle_files_update_parts": {
+        "cmd": "UPDATE",
+        "roles": ["authenticated"],
+        "using": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'parts/'::text) AND ( SELECT has_permission('parts.document.write'::text) AS has_permission))",
+        "withCheck": "((bucket_id = 'vehicle-files'::text) AND starts_with(name, 'parts/'::text) AND ( SELECT has_permission('parts.document.write'::text) AS has_permission))",
+        "permissive": true
+      },
+      "vehicle_files_delete_logistics": {
+        "cmd": "DELETE",
+        "roles": ["authenticated"],
+        "using": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND (NOT COALESCE(starts_with(name, 'china/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
+        "withCheck": null,
+        "permissive": true
+      },
+      "vehicle_files_insert_logistics": {
+        "cmd": "INSERT",
+        "roles": ["authenticated"],
+        "using": null,
+        "withCheck": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND (NOT COALESCE(starts_with(name, 'china/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
+        "permissive": true
+      },
+      "vehicle_files_update_logistics": {
+        "cmd": "UPDATE",
+        "roles": ["authenticated"],
+        "using": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND (NOT COALESCE(starts_with(name, 'china/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
+        "withCheck": "((bucket_id = 'vehicle-files'::text) AND (NOT COALESCE(starts_with(name, 'parts/'::text), false)) AND (NOT COALESCE(starts_with(name, 'china/'::text), false)) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission))",
+        "permissive": true
+      }
+    }
+  },
+  "chinaDocumentsProbe": {
+    "bl": {
+      "overCap": {
+        "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": BL (hay 2, máx. 1)",
+        "sqlstate": "P0001"
+      },
+      "noDocument": {
+        "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": BL (sólo application/pdf)",
+        "sqlstate": "P0001"
+      },
+      "approvedPdf": {
+        "message": null,
+        "sqlstate": null
+      },
+      "uploadedPdf": {
+        "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": BL (sólo application/pdf)",
+        "sqlstate": "P0001"
+      },
+      "approvedImage": {
+        "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": BL (sólo application/pdf)",
+        "sqlstate": "P0001"
+      },
+      "stateAfterEach": [
+        "Sonda C5 inicial",
+        "Sonda C5 inicial",
+        "Sonda C5 inicial",
+        "Sonda C5 destino"
+      ]
+    },
+    "keys": {
+      "rows": {
+        "china.catalog.write": {
+          "action": "write",
+          "module": "china",
+          "resource": "catalog"
+        },
+        "china.document.write": {
+          "action": "write",
+          "module": "china",
+          "resource": "document"
+        }
+      },
+      "holders": {
+        "china.catalog.write": ["admin", "owner"],
+        "china.document.write": ["admin", "owner"]
+      },
+      "enforcedAt": {
+        "china.catalog.write": "rls:china_document_types(insert,update,delete), fn:create_china_document_type, fn:update_china_document_type, fn:set_china_document_type_active, fn:swap_china_document_type_sort_order, fn:get_china_document_type_reference_counts, fn:delete_china_document_type",
+        "china.document.write": "rls:china_unit_documents(insert,update), fn:delete_china_unit_document, storage:vehicle-files(china/: insert,update,delete)"
+      },
+      "unitReadEnforcedAt": "rls:china_units(select), rls:china_unit_transport(select), rls:china_unit_state_history(select), rls:china_quote_units(select), rls:china_unit_documents(select), rls:china_document_types(select), fn:china_unit_waits"
+    },
+    "table": {
+      "read": {
+        "docs": 1,
+        "none": 0,
+        "read": 1
+      },
+      "delete": {
+        "docs": {
+          "message": null,
+          "sqlstate": null
+        },
+        "twice": {
+          "message": "El documento <uuid> no existe: puede que ya lo hayan borrado.",
+          "sqlstate": "23503"
+        },
+        "direct": {
+          "message": "permission denied for table china_unit_documents",
+          "sqlstate": "42501"
+        },
+        "readOnly": {
+          "message": "No tenés permiso para gestionar documentos de unidades China.",
+          "sqlstate": "42501"
+        },
+        "visibleAfter": 0,
+        "rowsAfterAsOwner": 1
+      },
+      "insert": {
+        "docs": {
+          "message": null,
+          "sqlstate": null
+        },
+        "none": {
+          "message": "new row violates row-level security policy for table \"china_unit_documents\"",
+          "sqlstate": "42501"
+        },
+        "read": {
+          "message": "new row violates row-level security policy for table \"china_unit_documents\"",
+          "sqlstate": "42501"
+        },
+        "stamped": {
+          "status": "uploaded",
+          "uploadedByIsActor": true
+        },
+        "partsPrefix": {
+          "message": "new row for relation \"china_unit_documents\" violates check constraint \"china_unit_documents_storage_path_chk\"",
+          "sqlstate": "23514"
+        },
+        "outsideChina": {
+          "message": "new row for relation \"china_unit_documents\" violates check constraint \"china_unit_documents_storage_path_chk\"",
+          "sqlstate": "23514"
+        },
+        "otherUnitFolder": {
+          "message": "new row for relation \"china_unit_documents\" violates check constraint \"china_unit_documents_storage_path_chk\"",
+          "sqlstate": "23514"
+        },
+        "spoofUploadedBy": {
+          "message": "permission denied for table china_unit_documents",
+          "sqlstate": "42501"
+        },
+        "pendingWithoutFile": {
+          "message": null,
+          "sqlstate": null
+        },
+        "approvedWithoutFile": {
+          "message": "new row for relation \"china_unit_documents\" violates check constraint \"china_unit_documents_file_chk\"",
+          "sqlstate": "23514"
+        }
+      },
+      "review": {
+        "revert": {
+          "message": null,
+          "sqlstate": null
+        },
+        "approve": {
+          "message": null,
+          "sqlstate": null
+        },
+        "approved": {
+          "reviewedAtSet": true,
+          "reviewedByIsActor": true
+        },
+        "reverted": {
+          "reviewedAt": false,
+          "reviewedBy": false
+        },
+        "readOnlyRows": 0,
+        "spoofDeletedAt": {
+          "message": "permission denied for table china_unit_documents",
+          "sqlstate": "42501"
+        },
+        "spoofReviewedBy": {
+          "message": "permission denied for table china_unit_documents",
+          "sqlstate": "42501"
+        }
+      },
+      "structure": {
+        "rls": true,
+        "anon": {
+          "delete": false,
+          "insert": false,
+          "select": false,
+          "update": false
+        },
+        "indexes": [
+          "china_unit_documents_approved_idx",
+          "china_unit_documents_pkey",
+          "china_unit_documents_type_idx",
+          "china_unit_documents_unit_alive_idx",
+          "china_unit_documents_unit_idx"
+        ],
+        "triggers": [
+          "trg_china_unit_documents_stamp",
+          "trg_china_unit_documents_upd"
+        ],
+        "foreignKeys": {
+          "unit_id": "r",
+          "deleted_by": "n",
+          "reviewed_by": "n",
+          "uploaded_by": "n",
+          "document_type_id": "r"
+        },
+        "columnInsert": [
+          "document_type_id",
+          "filename",
+          "mime_type",
+          "notes",
+          "size_bytes",
+          "status",
+          "storage_path",
+          "unit_id"
+        ],
+        "columnUpdate": ["notes", "status"],
+        "authenticatedTable": {
+          "delete": false,
+          "insert": false,
+          "select": true,
+          "update": false
+        }
+      }
+    },
+    "catalog": {
+      "read": {
+        "docs": 3,
+        "none": 0,
+        "read": 3,
+        "owner": 3
+      },
+      "swap": {
+        "ok": {
+          "message": null,
+          "sqlstate": null
+        },
+        "docs": {
+          "message": "No tenés permiso para editar los tipos de documento de China.",
+          "sqlstate": "42501"
+        },
+        "sameId": {
+          "message": null,
+          "sqlstate": null
+        },
+        "notFound": {
+          "message": "El tipo de documento no existe: puede que ya lo hayan borrado.",
+          "sqlstate": "23503"
+        },
+        "sortOrderAfter": [9820, 9810]
+      },
+      "audit": [
+        ["document_type_created", "china_document_types", "Sonda C5 nuevo"],
+        [
+          "document_type_updated",
+          "china_document_types",
+          "Sonda C5 renombrado"
+        ],
+        [
+          "document_type_updated",
+          "china_document_types",
+          "Sonda C5 renombrado"
+        ],
+        ["document_type_updated", "china_document_types", "Sonda C5 tipo uno"],
+        ["document_type_updated", "china_document_types", "Sonda C5 tipo dos"],
+        ["document_type_deleted", "china_document_types", "Sonda C5 renombrado"]
+      ],
+      "create": {
+        "docs": {
+          "message": "No tenés permiso para editar los tipos de documento de China.",
+          "sqlstate": "42501"
+        },
+        "none": {
+          "message": "No tenés permiso para editar los tipos de documento de China.",
+          "sqlstate": "42501"
+        },
+        "empty": {
+          "message": "El nombre no puede estar vacío.",
+          "sqlstate": "23514"
+        },
+        "owner": {
+          "message": null,
+          "sqlstate": null
+        },
+        "duplicate": {
+          "message": "Ya existe «Sonda C5 nuevo» en los tipos de documento de China.",
+          "sqlstate": "23505"
+        },
+        "directDocs": {
+          "message": "new row violates row-level security policy for table \"china_document_types\"",
+          "sqlstate": "42501"
+        },
+        "directOwner": {
+          "message": null,
+          "sqlstate": null
+        },
+        "duplicateCaseAndSpaces": {
+          "message": "Ya existe «sonda c5 NUEVO» en los tipos de documento de China.",
+          "sqlstate": "23505"
+        }
+      },
+      "delete": {
+        "docs": {
+          "message": "No tenés permiso para editar los tipos de documento de China.",
+          "sqlstate": "42501"
+        },
+        "free": {
+          "message": null,
+          "sqlstate": null
+        },
+        "notFound": {
+          "message": "El tipo de documento <uuid> no existe: puede que ya lo hayan borrado.",
+          "sqlstate": "23503"
+        },
+        "inUseByDocument": {
+          "message": "No se puede borrar «Sonda C5 tipo uno»: está en uso (2 referencia(s)). Podés desactivarlo en su lugar: deja de ofrecerse y no toca lo que ya lo usa.",
+          "sqlstate": "23514"
+        },
+        "inUseByRequirement": {
+          "message": "No se puede borrar «Sonda C5 pedido»: está en uso (1 referencia(s)). Podés desactivarlo en su lugar: deja de ofrecerse y no toca lo que ya lo usa.",
+          "sqlstate": "23514"
+        }
+      },
+      "update": {
+        "ok": {
+          "message": null,
+          "sqlstate": null
+        },
+        "docs": {
+          "message": "No tenés permiso para editar los tipos de documento de China.",
+          "sqlstate": "42501"
+        },
+        "empty": {
+          "message": "El nombre no puede estar vacío.",
+          "sqlstate": "23514"
+        },
+        "notFound": {
+          "message": "El tipo de documento <uuid> no existe: puede que ya lo hayan borrado.",
+          "sqlstate": "23503"
+        },
+        "duplicate": {
+          "message": "Ya existe «Sonda C5 tipo uno» en los tipos de documento de China.",
+          "sqlstate": "23505"
+        },
+        "unchanged": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "setActive": {
+        "off": {
+          "message": null,
+          "sqlstate": null
+        },
+        "docs": {
+          "message": "No tenés permiso para editar los tipos de documento de China.",
+          "sqlstate": "42501"
+        },
+        "notFound": {
+          "message": "El tipo de documento <uuid> no existe: puede que ya lo hayan borrado.",
+          "sqlstate": "23503"
+        },
+        "sameValue": {
+          "message": null,
+          "sqlstate": null
+        },
+        "isActiveAfter": false
+      },
+      "referenceCounts": {
+        "docs": {
+          "message": "No tenés permiso para editar los tipos de documento de China.",
+          "sqlstate": "42501"
+        },
+        "owner": [
+          {
+            "name": "Sonda C5 pedido",
+            "count": 1
+          },
+          {
+            "name": "Sonda C5 tipo dos",
+            "count": 2
+          },
+          {
+            "name": "Sonda C5 tipo uno",
+            "count": 2
+          }
+        ]
+      }
+    },
+    "refcount": {
+      "one": 1,
+      "shared": 2,
+      "unknown": 0,
+      "otherPrefix": 1,
+      "softDeleted": 1,
+      "unknownBucket": {
+        "message": "storage_object_refcount: el bucket bucket-que-no-existe no está en el mapa de referencias (docs/papelera-vehiculos.md §4.2). Decidí quién lo referencia antes de barrerlo.",
+        "sqlstate": "P0001"
+      }
+    },
+    "evaluator": {
+      "batch": [
+        {
+          "ok": true,
+          "code": null,
+          "unit": "Sonda C5 U1",
+          "reason": null
+        },
+        {
+          "ok": false,
+          "code": "P0001",
+          "unit": "Sonda C5 U2",
+          "reason": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno"
+        }
+      ],
+      "cases": {
+        "tope justo": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "china": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "uno aprobado": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "china": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "tope excedido": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno (hay 3, máx. 2)",
+            "sqlstate": "P0001"
+          },
+          "china": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno (hay 3, máx. 2)",
+            "sqlstate": "P0001"
+          }
+        },
+        "sin documentos": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "china": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno",
+            "sqlstate": "P0001"
+          }
+        },
+        "mínimo 2 con 1": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno (1 de 2)",
+            "sqlstate": "P0001"
+          },
+          "china": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno (1 de 2)",
+            "sqlstate": "P0001"
+          }
+        },
+        "mínimo 2 con 2": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "china": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "rechazado no cuenta": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "china": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno",
+            "sqlstate": "P0001"
+          }
+        },
+        "sólo PDF con un PDF": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "china": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "dos tipos y falta uno": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo dos",
+            "sqlstate": "P0001"
+          },
+          "china": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo dos",
+            "sqlstate": "P0001"
+          }
+        },
+        "no bloqueante no frena": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "china": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "sólo PDF con una imagen": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno (sólo application/pdf)",
+            "sqlstate": "P0001"
+          },
+          "china": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno (sólo application/pdf)",
+            "sqlstate": "P0001"
+          }
+        },
+        "dos tipos y faltan los dos": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo dos (sólo application/pdf), Sonda C5 tipo uno (1 de 2)",
+            "sqlstate": "P0001"
+          },
+          "china": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo dos (sólo application/pdf), Sonda C5 tipo uno (1 de 2)",
+            "sqlstate": "P0001"
+          }
+        },
+        "subido sin aprobar no cuenta": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "china": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno",
+            "sqlstate": "P0001"
+          }
+        },
+        "aprobado pero borrado no cuenta": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "china": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno",
+            "sqlstate": "P0001"
+          }
+        },
+        "pendiente sin archivo no cuenta": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "china": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno",
+            "sqlstate": "P0001"
+          }
+        },
+        "un documento de otro tipo no cuenta": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "china": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno",
+            "sqlstate": "P0001"
+          }
+        },
+        "un documento de otro sujeto no cuenta": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "china": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno",
+            "sqlstate": "P0001"
+          }
+        },
+        "dos imágenes de una lista de imágenes": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "china": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "los sin aprobar no cuentan para el tope": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "china": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "una imagen y un nulo con mínimo 2 en PDF": {
+          "part": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno (sólo application/pdf)",
+            "sqlstate": "P0001"
+          },
+          "china": {
+            "message": "Faltan documentos obligatorios para \"Sonda C5 destino\": Sonda C5 tipo uno (sólo application/pdf)",
+            "sqlstate": "P0001"
+          }
+        },
+        "un mime_type nulo cuenta para cualquier lista": {
+          "part": {
+            "message": null,
+            "sqlstate": null
+          },
+          "china": {
+            "message": null,
+            "sqlstate": null
+          }
+        }
+      }
+    },
+    "references": {
+      "deleteUnit": {
+        "message": "No se puede borrar la unidad «Sonda C5 U3»: tiene 1 documento. Los documentos son respaldo y se conservan; seguí su flujo hasta una fase final.",
+        "sqlstate": "23514"
+      },
+      "deleteUnitRawFk": {
+        "message": "update or delete on table \"china_units\" violates foreign key constraint \"china_unit_documents_unit_id_fkey\" on table \"china_unit_documents\"",
+        "sqlstate": "23503"
+      },
+      "deleteUnitSoftDeleted": {
+        "message": "No se puede borrar la unidad «Sonda C5 U3»: tiene 1 documento. Los documentos son respaldo y se conservan; seguí su flujo hasta una fase final.",
+        "sqlstate": "23514"
+      },
+      "deleteUnitWithoutDocs": {
+        "message": null,
+        "sqlstate": null
       }
     }
   },
@@ -12688,31 +15495,31 @@
       "none": {
         "hits": [],
         "errors": [],
-        "checked": 146,
+        "checked": 148,
         "skipped": 1
       },
       "admin": {
         "hits": [],
         "errors": [],
-        "checked": 146,
+        "checked": 148,
         "skipped": 1
       },
       "owner": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 146,
+        "checked": 148,
         "skipped": 1
       },
       "reader": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 146,
+        "checked": 148,
         "skipped": 1
       },
       "writer": {
         "hits": [],
         "errors": [],
-        "checked": 146,
+        "checked": 148,
         "skipped": 1
       }
     },
@@ -18077,6 +20884,7 @@
   "storageColumns": [
     "catalog_vehicle_files.storage_path",
     "catalog_vehicle_images.url",
+    "china_unit_documents.storage_path",
     "help_links.url",
     "office_vehicle_images.url",
     "part_item_documents.storage_path",

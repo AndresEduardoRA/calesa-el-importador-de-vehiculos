@@ -49,7 +49,7 @@ export const getChinaTransitions = cache(
   },
 )
 
-/** Lo que pide cada fase para entrar (datos y esperas). */
+/** Lo que pide cada fase para entrar (documentos, datos y esperas). */
 export const getChinaRequirements = cache(
   async (): Promise<ChinaRequirement[]> => {
     const supabase = await createClient()
@@ -57,11 +57,11 @@ export const getChinaRequirements = cache(
       supabase
         .from('china_unit_state_requirements')
         .select(
-          'id, state_id, kind, field_key, wait_part_state_id, is_blocking',
+          'id, state_id, kind, field_key, wait_part_state_id, document_type_id, min_files, max_files, allowed_mime_types, is_blocking, china_document_types(name)',
         ),
     )
     return (data ?? []).flatMap((r) =>
-      r.kind === 'field' || r.kind === 'wait'
+      r.kind === 'field' || r.kind === 'wait' || r.kind === 'document'
         ? [
             {
               id: r.id,
@@ -69,6 +69,11 @@ export const getChinaRequirements = cache(
               kind: r.kind,
               fieldKey: r.field_key,
               waitPartStateId: r.wait_part_state_id,
+              documentTypeId: r.document_type_id,
+              documentTypeName: r.china_document_types?.name ?? null,
+              minFiles: r.min_files,
+              maxFiles: r.max_files,
+              allowedMimeTypes: r.allowed_mime_types,
               isBlocking: r.is_blocking,
             },
           ]

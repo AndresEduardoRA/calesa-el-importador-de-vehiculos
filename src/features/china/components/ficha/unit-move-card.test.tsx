@@ -57,6 +57,15 @@ const TRANSITIONS: ChinaTransition[] = [
   { fromStateId: 's-pagado', toStateId: 's-vieja' },
 ]
 
+/** Las columnas de documento (C5) en su valor neutro: un dato o una espera no las usa. */
+const NO_DOCUMENT = {
+  documentTypeId: null,
+  documentTypeName: null,
+  minFiles: 1,
+  maxFiles: null,
+  allowedMimeTypes: null,
+} as const
+
 const REQUIREMENTS: ChinaRequirement[] = [
   {
     id: 'r1',
@@ -64,6 +73,7 @@ const REQUIREMENTS: ChinaRequirement[] = [
     kind: 'field',
     fieldKey: 'unit.vin',
     waitPartStateId: null,
+    ...NO_DOCUMENT,
     isBlocking: true,
   },
   {
@@ -72,6 +82,7 @@ const REQUIREMENTS: ChinaRequirement[] = [
     kind: 'field',
     fieldKey: 'unit.container_number',
     waitPartStateId: null,
+    ...NO_DOCUMENT,
     isBlocking: true,
   },
   {
@@ -80,6 +91,7 @@ const REQUIREMENTS: ChinaRequirement[] = [
     kind: 'field',
     fieldKey: 'unit.eta',
     waitPartStateId: null,
+    ...NO_DOCUMENT,
     isBlocking: false,
   },
 ]

@@ -23,7 +23,8 @@ import { loginAs } from './fixtures/login'
  *  - OWNER (el `storageState` por defecto): ve la pestaña China entre USA y Repuestos, arma
  *    fases con sus transiciones, ve lo que cada una pide (nada todavía) y borra una contando lo
  *    que se va. USA y Repuestos no se mueven.
- *  - Un documento no se puede pedir en China, y la base lo dice (22023) en vez de callarlo.
+ *  - Un documento sí se puede pedir en China desde C5 (con su catálogo propio): la base pide el tipo
+ *    (23502) en vez de rechazar el documento entero (22023), que era lo de C1.
  *  - UN ROL ADITIVO con SOLO `flows.china.write`: ve sólo la pestaña China y puede editarla.
  *  - QUITARLE LA CLAVE AL ÚLTIMO ROL no se puede, y el interruptor lo dice antes.
  *  - Un asesor sin ninguna clave de flujo: 404.
@@ -133,7 +134,7 @@ test.describe('owner', () => {
       page.getByText('Quién puede mover una unidad hasta acá'),
     ).toBeVisible()
     // Desde C2 hay datos para pedir (las ocho claves unit.*): ya no dice «nada que pedir» y
-    // «Agregar» está. El documento llega con C5 y la espera, con C6.
+    // «Agregar» está. El documento llegó con C5 y la espera llega con C6.
     await expect(
       page.getByText(/Todavía no hay nada que pedir en una fase de este flujo/),
     ).toHaveCount(0)
@@ -153,16 +154,16 @@ test.describe('owner', () => {
       page.getByRole('heading', { name: 'Transporte' }),
     ).toBeVisible()
 
-    // ── Un requisito de documento se rechaza diciendo por qué ──────────────
+    // ── Un requisito de documento se acepta (C5): sin tipo, la base lo pide ────────────────────────
+    // En C1 se rechazaba el documento entero (22023: «no existen aún»); desde C5 se valida como en
+    // Repuestos —tipo exigido, 23502—. El flujo completo lo mide `china-documentos.spec.ts`.
     const stateId = chinaStateIdByName('E2E C1 EN FABRICA')
     expect(
       chinaRpcError(
         'owner@importadora.bo',
         `select public.add_china_unit_state_requirement(p_state_id => '${stateId}'::uuid, p_kind => 'document')`,
       ),
-    ).toBe(
-      'Una fase de China todavía no puede pedir un documento: los documentos de las unidades China no existen aún. Pedí un dato o una espera a una fase de otro flujo.',
-    )
+    ).toBe('Elegí qué documento pide este requisito.')
 
     // ── Borrar una fase: cuenta lo que se va ANTES de confirmar ────────────
     // EN PUERTO CHINA llega desde EN FABRICA y sale a ENTREGADO y a PERDIDO

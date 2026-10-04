@@ -133,6 +133,14 @@ import {
   parsePartStorageProbe,
   partStorageProbeSql,
 } from './part-storage-probe'
+import {
+  chinaStorageProbeSql,
+  parseChinaStorageProbe,
+} from './china-storage-probe'
+import {
+  chinaDocumentsProbeSql,
+  parseChinaDocumentsProbe,
+} from './china-documents-probe'
 
 const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
 
@@ -644,6 +652,16 @@ export function buildSnapshot(): SchemaSnapshot {
       psql(partItemDocumentsProbeSql()),
     ),
     partStorageProbe: parsePartStorageProbe(psql(partStorageProbeSql())),
+    // C5 (docs/flujos-por-origen.md §2.6, §6.3): las políticas de storage con los TRES prefijos
+    // — logística, repuestos y China —, medidas con cada actor real. Es la red de «subir, bajar
+    // y borrar un documento de USA da lo mismo que antes de C5».
+    chinaStorageProbe: parseChinaStorageProbe(psql(chinaStorageProbeSql())),
+    // C5 (docs/flujos-por-origen.md §2.6, §6.3, §7.3): los documentos de la unidad China — la
+    // tabla, el borrado suave, el refcount, el catálogo propio de tipos y el evaluador de documentos
+    // con los mismos casos que el de Repuestos.
+    chinaDocumentsProbe: parseChinaDocumentsProbe(
+      psql(chinaDocumentsProbeSql()),
+    ),
     // B7 (docs/repuestos-y-flujos.md §6.5, §6.7): los costos de repuestos — sin
     // parts.cost.read ninguna lectura devuelve un costo (barrido del catálogo,
     // funciones, joins), el margen por moneda y el requisito project.client_paid.

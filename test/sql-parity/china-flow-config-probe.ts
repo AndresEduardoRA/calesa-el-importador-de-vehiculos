@@ -13,15 +13,11 @@
  * cada par; con el de la sonda de B2a (`parts` ↔ `vehicles`) el trío queda cerrado.
  *
  * `divergences` son los pares donde las dos DEBEN diferir, nombrados y con las dos salidas a la
- * vista. En C1 todas vienen de lo mismo: **China no tiene documentos hasta C5 ni datos hasta C2**.
+ * vista. Desde C5 queda una sola: los documentos de China (tipo, cantidad y formatos) se comportan
+ * como los de Repuestos —son gemelos y están en `twins`—, y lo único distinto es el catálogo de datos.
  *
- *   documentRequirement       un requisito de documento: repuestos lo crea; China lo rechaza
- *                             diciendo por qué (22023).
- *   documentWithoutType       el documento sin tipo: repuestos pide el tipo (23502); China no
- *                             tiene documentos que pedir (22023).
- *   shape*                    cantidad y formatos son de un documento: China no tiene ninguno.
  *   fieldRequirement          un dato de ambos catálogos: repuestos acepta uno suyo (item.*);
- *                             China, que tiene el catálogo vacío hasta C2, rechaza cualquiera.
+ *                             China, con su catálogo unit.*, rechaza el de repuestos.
  *
  * `deleteState/inUse` no está: una fase con una unidad parada en ella necesita `china_units`
  * (C2). Lo que no tiene gemelo (las escrituras directas por la API, el borrado de una fase de
@@ -30,8 +26,8 @@
  *
  * FIXTURES (como `postgres`, para que no dependan de las RPC bajo prueba): por flujo, una fase
  * inicial, dos fases A y B con la transición A → B, una fase libre (borrable) y una de cascada
- * (dos transiciones, un requisito y un rol concedido); un requisito en A (de documento en
- * Repuestos, una espera en China) y tres roles aditivos: «concedido» (sin permisos), «no
+ * (dos transiciones, un requisito y un rol concedido); en A, un requisito de documento en cada
+ * flujo (C5: su tipo es del catálogo propio de cada uno) y, en China, además una espera; y tres roles aditivos: «concedido» (sin permisos), «no
  * dominado» (con `rbac.role.read`, que el admin del seed no tiene) y «borrable».
  */
 
@@ -62,6 +58,11 @@ export interface ChinaFlowConfigProbeSnapshot {
     deleteOnlyRequirements: ProbeOutcome
     /** Una espera es un requisito más: se agrega y se nombra en la auditoría. */
     waitAudit: { action: string; targetTable: string; name: string } | null
+    /**
+     * C5: un requisito de DOCUMENTO se audita con su tipo por nombre —alta, edición de cantidad y
+     * formatos, cambio de bloqueo y baja—: `[action, name]` en orden, nunca un nombre nulo.
+     */
+    documentAudit: [string, string][]
     /** Borrar una fase de Repuestos que una fase de China espera: mensaje legible, no el 23503. */
     deletePartStateWaitedByChina: ProbeOutcome
     deletePartStateWaitedByChinaRawFk: ProbeOutcome
@@ -72,7 +73,14 @@ export interface ChinaFlowConfigProbeSnapshot {
     advisorInsertState: ProbeOutcome
     ownerInsertAllowedRoles: ProbeOutcome
     ownerUpdateTransition: ProbeOutcome
+    /** C5: un requisito de documento SIN tipo por la API cruda: lo frena el CHECK document_type_id. */
     ownerInsertDocumentRequirement: ProbeOutcome
+    /** C5: con tipo, con cantidad y formatos válidos, entra. */
+    ownerInsertDocumentWithType: ProbeOutcome
+    /** C5: formatos fuera de los del bucket: lo frena el trigger de forma (23514). */
+    ownerInsertDocumentBadMime: ProbeOutcome
+    /** C5: una espera con cantidad: lo frena el trigger de forma (23514). */
+    ownerInsertWaitWithShape: ProbeOutcome
     ownerInsertFieldRequirement: ProbeOutcome
     ownerInsertWaitWithoutTarget: ProbeOutcome
     /** `[action, target_table]` de cada fila de audit_logs, en orden. */
@@ -214,6 +222,9 @@ declare
   v_cs_tr      uuid;
   v_ct         uuid;
   v_cr         uuid;
+  v_cdt        uuid;
+  v_cdt2       uuid;
+  v_cdr        uuid;
   v_cw         uuid;
   v_cs_audit   uuid;
   v_ct_audit   uuid;
@@ -309,7 +320,13 @@ begin
   values (v_cs_a, v_cs_free, v_owner);
   insert into public.china_unit_state_transitions (from_state_id, to_state_id, created_by)
   values (v_cs_init, v_cs_tr, v_owner);
-  -- El requisito de A: una espera a una fase de Repuestos (el gemelo del documento de arriba).
+  -- C5: el catálogo propio de tipos de documento de China y el requisito de documento de A (el
+  -- gemelo del de Repuestos).
+  insert into public.china_document_types (name, created_by) values ('Sonda C1 C doc', v_owner) returning id into v_cdt;
+  insert into public.china_document_types (name, created_by) values ('Sonda C1 C doc 2', v_owner) returning id into v_cdt2;
+  insert into public.china_unit_state_requirements (state_id, kind, document_type_id, is_blocking, created_by)
+  values (v_cs_a, 'document', v_cdt, false, v_owner) returning id into v_cdr;
+  -- Y una espera a una fase de Repuestos (el gemelo de la de Repuestos hacia USA).
   insert into public.china_unit_state_requirements (state_id, kind, wait_part_state_id, is_blocking, created_by)
   values (v_cs_a, 'wait', v_ps_c, false, v_owner) returning id into v_cr;
   insert into public.china_unit_state_requirements (state_id, kind, wait_part_state_id, is_blocking, created_by)
@@ -447,40 +464,90 @@ begin
     format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_kind => %L)', v_cs_b, 'field'));
   perform pg_temp.pair('addRequirement/missingState', v_owner,
     format('select public.add_part_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid)', v_nil, v_pdt2),
-    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid)', v_nil, v_pdt2));
+    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid)', v_nil, v_cdt2));
   perform pg_temp.pair('addRequirement/noPermission', v_advisor,
     format('select public.add_part_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid)', v_ps_b, v_pdt2),
-    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid)', v_cs_b, v_pdt2));
+    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid)', v_cs_b, v_cdt2));
+  -- C5: el documento, que antes era una divergencia (China no tenía), ahora es gemelo.
+  perform pg_temp.pair('addRequirement/document', v_owner,
+    format('select public.add_part_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_is_blocking => true)', v_ps_b, v_pdt2),
+    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_is_blocking => true)', v_cs_b, v_cdt2));
+  perform pg_temp.pair('addRequirement/documentWithShape', v_owner,
+    format('select public.add_part_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_min_files => 2, p_max_files => 4, p_allowed_mime_types => array[%L])', v_ps_b, v_pdt2, 'application/pdf'),
+    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_min_files => 2, p_max_files => 4, p_allowed_mime_types => array[%L])', v_cs_b, v_cdt2, 'application/pdf'));
+  perform pg_temp.pair('addRequirement/documentWithoutType', v_owner,
+    format('select public.add_part_state_requirement(p_state_id => %L::uuid)', v_ps_b),
+    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid)', v_cs_b));
+  perform pg_temp.pair('addRequirement/documentMissingType', v_owner,
+    format('select public.add_part_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid)', v_ps_b, v_nil),
+    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid)', v_cs_b, v_nil));
+  perform pg_temp.pair('addRequirement/documentDuplicate', v_owner,
+    format('select public.add_part_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid)', v_ps_a, v_pdt),
+    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid)', v_cs_a, v_cdt));
+  perform pg_temp.pair('addRequirement/documentMinZero', v_owner,
+    format('select public.add_part_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_min_files => 0)', v_ps_b, v_pdt2),
+    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_min_files => 0)', v_cs_b, v_cdt2));
+  perform pg_temp.pair('addRequirement/documentMaxBelowMin', v_owner,
+    format('select public.add_part_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_min_files => 3, p_max_files => 2)', v_ps_b, v_pdt2),
+    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_min_files => 3, p_max_files => 2)', v_cs_b, v_cdt2));
+  perform pg_temp.pair('addRequirement/documentEmptyMimes', v_owner,
+    format('select public.add_part_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_allowed_mime_types => array[]::text[])', v_ps_b, v_pdt2),
+    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_allowed_mime_types => array[]::text[])', v_cs_b, v_cdt2));
+  perform pg_temp.pair('addRequirement/documentMimeOutsideBucket', v_owner,
+    format('select public.add_part_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_allowed_mime_types => array[%L])', v_ps_b, v_pdt2, 'application/x-sonda'),
+    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_allowed_mime_types => array[%L])', v_cs_b, v_cdt2, 'application/x-sonda'));
 
   perform pg_temp.pair('setBlocking/ok', v_owner,
     format('select public.set_part_state_requirement_blocking(%L::uuid, true)', v_pr),
-    format('select public.set_china_unit_state_requirement_blocking(%L::uuid, true)', v_cr));
+    format('select public.set_china_unit_state_requirement_blocking(%L::uuid, true)', v_cdr));
   perform pg_temp.pair('setBlocking/unchanged', v_owner,
     format('select public.set_part_state_requirement_blocking(%L::uuid, false)', v_pr),
-    format('select public.set_china_unit_state_requirement_blocking(%L::uuid, false)', v_cr));
+    format('select public.set_china_unit_state_requirement_blocking(%L::uuid, false)', v_cdr));
   perform pg_temp.pair('setBlocking/notFound', v_owner,
     format('select public.set_part_state_requirement_blocking(%L::uuid, true)', v_nil),
     format('select public.set_china_unit_state_requirement_blocking(%L::uuid, true)', v_nil));
   perform pg_temp.pair('setBlocking/noPermission', v_advisor,
     format('select public.set_part_state_requirement_blocking(%L::uuid, true)', v_pr),
-    format('select public.set_china_unit_state_requirement_blocking(%L::uuid, true)', v_cr));
+    format('select public.set_china_unit_state_requirement_blocking(%L::uuid, true)', v_cdr));
 
   perform pg_temp.pair('setShape/notFound', v_owner,
     format('select public.set_part_state_requirement_shape(%L::uuid, 2)', v_nil),
     format('select public.set_china_unit_state_requirement_shape(%L::uuid, 2)', v_nil));
   perform pg_temp.pair('setShape/noPermission', v_advisor,
     format('select public.set_part_state_requirement_shape(%L::uuid, 2)', v_pr),
+    format('select public.set_china_unit_state_requirement_shape(%L::uuid, 2)', v_cdr));
+  -- C5: la cantidad y los formatos de un requisito de DOCUMENTO, que antes era una divergencia.
+  perform pg_temp.pair('setShape/ok', v_owner,
+    format('select public.set_part_state_requirement_shape(%L::uuid, 2, 4, array[%L])', v_pr, 'application/pdf'),
+    format('select public.set_china_unit_state_requirement_shape(%L::uuid, 2, 4, array[%L])', v_cdr, 'application/pdf'));
+  perform pg_temp.pair('setShape/unchanged', v_owner,
+    format('select public.set_part_state_requirement_shape(%L::uuid, 1)', v_pr),
+    format('select public.set_china_unit_state_requirement_shape(%L::uuid, 1)', v_cdr));
+  perform pg_temp.pair('setShape/minZero', v_owner,
+    format('select public.set_part_state_requirement_shape(%L::uuid, 0)', v_pr),
+    format('select public.set_china_unit_state_requirement_shape(%L::uuid, 0)', v_cdr));
+  perform pg_temp.pair('setShape/maxBelowMin', v_owner,
+    format('select public.set_part_state_requirement_shape(%L::uuid, 3, 2)', v_pr),
+    format('select public.set_china_unit_state_requirement_shape(%L::uuid, 3, 2)', v_cdr));
+  perform pg_temp.pair('setShape/emptyMimes', v_owner,
+    format('select public.set_part_state_requirement_shape(%L::uuid, 1, null, array[]::text[])', v_pr),
+    format('select public.set_china_unit_state_requirement_shape(%L::uuid, 1, null, array[]::text[])', v_cdr));
+  perform pg_temp.pair('setShape/mimeOutsideBucket', v_owner,
+    format('select public.set_part_state_requirement_shape(%L::uuid, 1, null, array[%L])', v_pr, 'application/x-sonda'),
+    format('select public.set_china_unit_state_requirement_shape(%L::uuid, 1, null, array[%L])', v_cdr, 'application/x-sonda'));
+  perform pg_temp.pair('setShape/onWait', v_owner,
+    format('select public.set_part_state_requirement_shape(%L::uuid, 2)', v_pw),
     format('select public.set_china_unit_state_requirement_shape(%L::uuid, 2)', v_cr));
 
   perform pg_temp.pair('removeRequirement/ok', v_owner,
     format('select public.remove_part_state_requirement(%L::uuid)', v_pr),
-    format('select public.remove_china_unit_state_requirement(%L::uuid)', v_cr));
+    format('select public.remove_china_unit_state_requirement(%L::uuid)', v_cdr));
   perform pg_temp.pair('removeRequirement/notFound', v_owner,
     format('select public.remove_part_state_requirement(%L::uuid)', v_nil),
     format('select public.remove_china_unit_state_requirement(%L::uuid)', v_nil));
   perform pg_temp.pair('removeRequirement/noPermission', v_advisor,
     format('select public.remove_part_state_requirement(%L::uuid)', v_pr),
-    format('select public.remove_china_unit_state_requirement(%L::uuid)', v_cr));
+    format('select public.remove_china_unit_state_requirement(%L::uuid)', v_cdr));
 
   -- ── La espera (add_part_state_wait ↔ add_china_unit_state_wait) ──────
   perform pg_temp.pair('addWait/ok', v_owner,
@@ -519,19 +586,7 @@ begin
     format('select public.set_part_state_allowed_roles(%L::uuid, array[%L::uuid])', v_ps_a, v_r_ok),
     format('select public.set_china_unit_state_allowed_roles(%L::uuid, array[%L::uuid])', v_cs_a, v_r_ok));
 
-  -- ══ DIVERGENCIAS: donde difieren A PROPÓSITO (China no tiene documentos ni datos todavía) ═
-  perform pg_temp.pair('div/documentRequirement', v_owner,
-    format('select public.add_part_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_is_blocking => true)', v_ps_b, v_pdt2),
-    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_is_blocking => true)', v_cs_b, v_pdt2));
-  perform pg_temp.pair('div/documentWithoutType', v_owner,
-    format('select public.add_part_state_requirement(p_state_id => %L::uuid)', v_ps_b),
-    format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid)', v_cs_b));
-  perform pg_temp.pair('div/shapeOk', v_owner,
-    format('select public.set_part_state_requirement_shape(%L::uuid, 2, 4, array[%L])', v_pr, 'application/pdf'),
-    format('select public.set_china_unit_state_requirement_shape(%L::uuid, 2, 4, array[%L])', v_cr, 'application/pdf'));
-  perform pg_temp.pair('div/shapeOnWait', v_owner,
-    format('select public.set_part_state_requirement_shape(%L::uuid, 2)', v_pw),
-    format('select public.set_china_unit_state_requirement_shape(%L::uuid, 2)', v_cr));
+  -- ══ DIVERGENCIAS: donde difieren A PROPÓSITO (el catálogo de datos de cada flujo) ═════
   perform pg_temp.pair('div/fieldRequirement', v_owner,
     format('select public.add_part_state_requirement(p_state_id => %L::uuid, p_kind => %L, p_field_key => %L)', v_ps_b, 'field', 'item.supplier'),
     format('select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_kind => %L, p_field_key => %L)', v_cs_b, 'field', 'item.supplier'));
@@ -574,6 +629,12 @@ begin
       'update public.china_unit_state_transitions set to_state_id = %L::uuid where id = %L::uuid', v_cs_free, v_ct), false),
     'ownerInsertDocumentRequirement', pg_temp.as_user(v_owner, format(
       'insert into public.china_unit_state_requirements (state_id, kind) values (%L::uuid, ''document'')', v_cs_b), false),
+    'ownerInsertDocumentWithType', pg_temp.as_user(v_owner, format(
+      'insert into public.china_unit_state_requirements (state_id, kind, document_type_id, min_files, max_files, allowed_mime_types) values (%L::uuid, ''document'', %L::uuid, 2, 4, array[''application/pdf''])', v_cs_b, v_cdt2), false),
+    'ownerInsertDocumentBadMime', pg_temp.as_user(v_owner, format(
+      'insert into public.china_unit_state_requirements (state_id, kind, document_type_id, allowed_mime_types) values (%L::uuid, ''document'', %L::uuid, array[''application/x-sonda''])', v_cs_b, v_cdt2), false),
+    'ownerInsertWaitWithShape', pg_temp.as_user(v_owner, format(
+      'insert into public.china_unit_state_requirements (state_id, kind, wait_part_state_id, min_files) values (%L::uuid, ''wait'', %L::uuid, 2)', v_cs_b, v_ps_b), false),
     'ownerInsertFieldRequirement', pg_temp.as_user(v_owner, format(
       'insert into public.china_unit_state_requirements (state_id, kind, field_key) values (%L::uuid, ''field'', ''item.supplier'')', v_cs_b), false),
     'ownerInsertWaitWithoutTarget', pg_temp.as_user(v_owner, format(
@@ -682,6 +743,24 @@ begin
   v_co := v_co || jsonb_build_object(
     'auditSequence', v_audit,
     'auditDeletedExtraRoles', coalesce(v_extra, '[]'::jsonb));
+
+  -- ── C5: un requisito de documento se audita con su tipo por nombre ───
+  select coalesce(max(id), 0) into v_mark from public.audit_logs;
+  perform pg_temp.must(v_owner, format(
+    'select public.add_china_unit_state_requirement(p_state_id => %L::uuid, p_document_type_id => %L::uuid, p_is_blocking => false)', v_cs_b, v_cdt2));
+  select id into v_cr_audit from public.china_unit_state_requirements
+   where state_id = v_cs_b and document_type_id = v_cdt2;
+  perform pg_temp.must(v_owner, format(
+    'select public.set_china_unit_state_requirement_shape(%L::uuid, 2, 4, array[''application/pdf''])', v_cr_audit));
+  perform pg_temp.must(v_owner, format(
+    'select public.set_china_unit_state_requirement_blocking(%L::uuid, true)', v_cr_audit));
+  perform pg_temp.must(v_owner, format(
+    'select public.remove_china_unit_state_requirement(%L::uuid)', v_cr_audit));
+  select coalesce(jsonb_agg(jsonb_build_array(a.action::text, coalesce(a.new_data ->> 'name', a.old_data ->> 'name', '?')) order by a.id), '[]'::jsonb)
+    into v_audit
+    from public.audit_logs a
+   where a.id > v_mark and a.target_table = 'china_unit_state_requirements';
+  v_co := v_co || jsonb_build_object('documentAudit', v_audit);
 
   -- ── El guardián de la clave ──────────────────────────────────────────
   v_guard := jsonb_build_object('holdersAtStart', (

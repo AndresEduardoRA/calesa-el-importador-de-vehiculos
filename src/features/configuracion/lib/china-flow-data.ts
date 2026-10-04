@@ -1,4 +1,5 @@
 import type {
+  ChinaDocumentType,
   ChinaUnitState,
   ChinaUnitStateRequirement,
   ChinaUnitStateTransition,
@@ -19,8 +20,8 @@ import type { FlowRequirementRow } from './flow-model'
  *    muestre se renderiza en China (`FLOW_SUPPORT`). `counts_as_parts_arrival` (C6) y
  *    `stale_after_days` (D1) llegarán como columnas de `china_unit_states` y se leerán acá.
  *  · `allowed_roles` de una transición va `null`: «sin lista propia, manda la fase» (§6.3).
- *  · Un requisito de China no tiene columnas de documento (llegan con C5): se completan
- *    con su valor neutro y ninguna fila las usa (`kind` es `field` o `wait`).
+ *  · Un requisito de China trae las columnas de documento desde C5 (`document_type_id`, cantidad
+ *    y formatos): se pasan tal cual. Las filas de dato y de espera las traen en su valor neutro.
  *
  * Puro: sin I/O ni React.
  */
@@ -72,12 +73,12 @@ export function chinaRequirementAsFlowRequirement(
     id: r.id,
     state_id: r.state_id,
     kind: r.kind,
-    document_type_id: null,
+    document_type_id: r.document_type_id,
     field_key: r.field_key,
     wait_part_state_id: r.wait_part_state_id,
-    min_files: 1,
-    max_files: null,
-    allowed_mime_types: null,
+    min_files: r.min_files,
+    max_files: r.max_files,
+    allowed_mime_types: r.allowed_mime_types,
     is_blocking: r.is_blocking,
     notes: r.notes,
     created_by: r.created_by ?? '',
@@ -85,5 +86,21 @@ export function chinaRequirementAsFlowRequirement(
   }
 }
 
-/** China todavía no tiene tipos de documento (C5): el catálogo que el motor recibe va vacío. */
-export const NO_CHINA_DOCUMENT_TYPES: DocumentType[] = []
+/** Un tipo de documento de China con la forma de `document_types` (C5, decisión #6 de §14). */
+export function chinaDocumentTypeAsDocumentType(
+  d: ChinaDocumentType,
+): DocumentType {
+  return {
+    id: d.id,
+    name: d.name,
+    description: d.description,
+    is_active: d.is_active,
+    sort_order: d.sort_order,
+    created_at: d.created_at,
+    created_by: d.created_by,
+    updated_at: d.updated_at,
+    updated_by: d.updated_by,
+    // Sólo gobierna el portal del cliente de vehículos.
+    is_client_visible_allowed: false,
+  }
+}

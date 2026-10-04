@@ -78,6 +78,8 @@ export type PermissionKey =
   | 'china.unit.read'
   | 'china.unit.write'
   | 'china.unit.advance'
+  | 'china.document.write'
+  | 'china.catalog.write'
   | 'vehicles.showcase.write'
 
 // ── Tablas ────────────────────────────────────────────────────────────────────
@@ -211,7 +213,7 @@ export type PartDocumentType = Tables<'part_document_types'>
 
 // ── China: el flujo (C1) y sus unidades (C2) de docs/flujos-por-origen.md ────
 // Cuatro tablas propias del flujo, gemelas de las de Repuestos. `kind` es `text` +
-// CHECK (`field | wait`; el documento llega con C5).
+// CHECK (`document | field | wait`; el documento llegó con C5).
 export type ChinaUnitState = Tables<'china_unit_states'>
 export type ChinaUnitStateTransition = Tables<'china_unit_state_transitions'>
 export type ChinaUnitStateRequirement = Tables<'china_unit_state_requirements'>
@@ -223,6 +225,10 @@ export type ChinaUnit = Tables<'china_units'>
 export type ChinaUnitTransport = Tables<'china_unit_transport'>
 export type ChinaUnitStateHistory = Tables<'china_unit_state_history'>
 export type ChinaQuoteUnits = Tables<'china_quote_units'>
+// Documentos de la unidad (C5): su catálogo propio de tipos (decisión #6 de §14) y los archivos,
+// gemelos de `part_document_types` y `part_item_documents`.
+export type ChinaDocumentType = Tables<'china_document_types'>
+export type ChinaUnitDocument = Tables<'china_unit_documents'>
 export type PartProject = Tables<'part_projects'>
 export type PartItem = Tables<'part_items'>
 export type PartItemDocument = Tables<'part_item_documents'>

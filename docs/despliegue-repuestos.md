@@ -10,13 +10,20 @@
 > Lo que **no** se comprobó al escribirla: producción. Todo lo que dice del código viejo se comprobó contra el código de
 > `origin/main` (con `git grep origin/main -- src`, cada afirmación cita archivo y línea); lo que dice del esquema de producción
 > parte de que tiene exactamente las migraciones de `origin/main` — el paso 1.3 lo verifica.
+>
+> **⚠ La tanda siguiente —los flujos por origen ([`flujos-por-origen.md`](flujos-por-origen.md))— vuelve a cambiar políticas de `storage.objects`
+> que ya corren en producción**: su paso C5 (`20261004130000_china_documents.sql`) acota otra vez las tres de logística del bucket
+> `vehicle-files` (ahora a «ni `parts/` ni `china/`»). Esta tanda ya las altera una vez (`20261002290000`); lo que C5 suma, su consulta previa de
+> sólo lectura (**2.8**, tiene que dar `0`) y cómo se comprobó que un documento de USA sigue dando lo mismo (**3.8**) están acá porque es el documento
+> de despliegue que existe; cuando la tanda de flujos tenga su propia guía en este formato (`flujos-por-origen.md` §10.2), pasan a ella.
 
 ## Índice
 
 1. [Antes de tocar nada](#1-antes-de-tocar-nada) — traer lo último y ver el diff real.
 2. [Consultas de sólo lectura en producción](#2-consultas-de-sólo-lectura-en-producción) — en orden, con su resultado esperado.
+   - [2.8 C5 — objetos con prefijo `china/`](#28-c5--objetos-de-vehicle-files-con-prefijo-china-tiene-que-dar-0-tanda-de-flujos) (tanda de flujos).
    - [2A. Ensayo con datos reales](#2a-ensayo-con-datos-reales-en-tu-máquina-antes-de-tocar-producción) — un volcado de producción, restaurado en una base local aparte, con las 40 migraciones encima.
-3. [Las ventanas que rompen](#3-las-ventanas-que-rompen-y-el-orden) — qué falla, cuánto dura y el orden que sale de ahí.
+3. [Las ventanas que rompen](#3-las-ventanas-que-rompen-y-el-orden) — qué falla, cuánto dura y el orden que sale de ahí (y [3.8](#38-la-tanda-siguiente-c5-vuelve-a-tocar-las-políticas-de-storage-que-ya-corren-en-producción): lo que C5 le hace a `storage`).
 4. [Aplicar](#4-aplicar)
 5. [Después: lo que se carga desde la pantalla](#5-después-lo-que-se-carga-desde-la-pantalla)
 6. [Prueba de humo](#6-prueba-de-humo-15-minutos)
@@ -280,6 +287,25 @@ aplicar nada, da `relation "public.part_items" does not exist`. No hay nada que 
 `0` por construcción. Sólo tienen sentido si el despliegue se hiciera **por tandas** (la sección 3 explica por qué no se propone):
 en ese caso se correrían después de aplicar `20261002190000` y antes de `20261002300000` y `20261002320000`, y darían `0` mientras nadie cargue
 repuestos entre una tanda y otra.
+
+### 2.8 C5 — objetos de `vehicle-files` con prefijo `china/` (tiene que dar 0) — tanda de flujos
+
+**No es de esta tanda: es de la que viene después** ([`flujos-por-origen.md`](flujos-por-origen.md), paso C5, migración
+`20261004130000_china_documents.sql`). Se deja acá porque cambia políticas de `storage.objects` **que ya corren en producción**, y es de sólo
+lectura: se puede correr hoy y de nuevo justo antes de aplicar esa migración. La cabecera de la migración la pide igual que la de B6 (2.6).
+
+C5 le quita a `logistics.document.write` el prefijo `china/` del bucket `vehicle-files` (se lo da a `china.document.write`); si hoy hubiera un objeto
+con ese prefijo, logística dejaría de poder modificarlo o borrarlo.
+
+```sql
+select count(*) as objetos_con_prefijo_china
+  from storage.objects
+ where bucket_id = 'vehicle-files'
+   and starts_with(name, 'china/');
+```
+
+- **Esperado: `0`.** Los nombres de `vehicle-files` salen de `${vehicleId}/${Date.now()}-${archivo}` y empiezan con un uuid.
+- **Si da más de 0:** **NO se aplica C5.** Hay que mirar qué son esos objetos antes de decidir nada.
 
 ---
 
@@ -664,6 +690,58 @@ desde `20261002320000`, con un trigger que da un mensaje legible). Comprobado co
    magnitud, **local y sin carga**: `supabase db reset` completo (70 migraciones previas, las 40 nuevas y el seed, más reiniciar los contenedores) tarda
    30 s; en producción no se midió.
 4. **Se separa en dos tandas sólo si una consulta previa da otra cosa** (2.3 o 2.6 distinto de 0): en ese caso no se aplica nada hasta entenderlo.
+
+### 3.8 La tanda siguiente: C5 vuelve a tocar las políticas de `storage` que ya corren en producción
+
+**Lo que dice esta sección no es de las 40 migraciones de esta tanda: es de la que viene después** (`20261004130000_china_documents.sql`, paso C5 de
+[`flujos-por-origen.md`](flujos-por-origen.md)). Está acá porque **es el único cambio de esa tanda sobre algo que ya corre en producción y que la gente usa
+todos los días** (subir, bajar y borrar documentos de un vehículo), y porque ya hubo uno igual en esta (`20261002290000`, B6).
+
+**Qué le hace a `storage.objects` (bucket `vehicle-files`).** Tres `ALTER POLICY` de logística y tres `CREATE POLICY` nuevas. Las seis, a lo largo de las
+dos tandas:
+
+| Política (`TO authenticated`)                    | Hoy en producción                                          | Después de esta tanda (B6)                              | Después de la tanda de flujos (C5)                                                                          |
+| ------------------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `vehicle_files_{insert,update,delete}_logistics` | `bucket_id = 'vehicle-files'` y `logistics.document.write` | `… AND NOT COALESCE(starts_with(name,'parts/'), false)` | `… AND NOT COALESCE(starts_with(name,'parts/'), false) AND NOT COALESCE(starts_with(name,'china/'), false)` |
+| `vehicle_files_{insert,update,delete}_parts`     | no existen                                                 | `starts_with(name,'parts/')` y `parts.document.write`   | igual                                                                                                       |
+| `vehicle_files_{insert,update,delete}_china`     | no existen                                                 | no existen                                              | `starts_with(name,'china/')` y `china.document.write`                                                       |
+| `vehicle_files_select_auth` (leer)               | por bucket                                                 | igual                                                   | igual: **no se toca**                                                                                       |
+
+**Es un `ALTER POLICY` y no `DROP` + `CREATE`**: una sola sentencia, sin un instante sin política ni un nombre que cambie. A cada expresión **se le inserta una
+condición**; nada de lo que decía se reescribe (`china-documents-bodies.test.ts` lo fija carácter por carácter: quitando la condición queda la expresión de B6).
+
+**Lo que se prometió y cómo se comprobó.** «Subir, bajar y borrar un documento de USA da exactamente lo mismo que antes, con cada rol» — el dueño, un admin,
+un asesor sin claves y un rol adicional con sólo `logistics.document.write`. **Se midió contra la base, no leyendo la política**, dos veces:
+
+1. **Una sonda contra `storage.objects`** (`test/sql-parity/china-storage-probe.ts`): cada operación (leer, subir, modificar, borrar y mover hacia y desde cada prefijo)
+   con cada actor real, sobre 12 formas de nombre (incluido el de USA con su forma real, uno nulo y los que se parecen a un prefijo sin serlo). **342 celdas medidas antes
+   de C5 (estado C4) y 330 idénticas después**; las únicas 12 que cambian son las del actor «sólo logística» con `china/` de origen o de destino, que es lo que se quiere.
+2. **La API real de Storage**, con el JWT de cada rol: subir, bajar (URL firmada + descarga), mover y borrar un objeto `{vehicleId}/{ts}-{archivo}`. La salida es
+   **idéntica byte a byte** antes y después. `e2e/china-documentos.spec.ts` la deja como prueba permanente.
+
+**Qué hacer en producción** (cuando se despliegue esa tanda):
+
+1. Correr la consulta **2.8** (tiene que dar `0`).
+2. Aplicar la migración (con el resto de la tanda, en el orden de su nombre).
+3. **Prueba de humo de 2 minutos**, con un asesor que tenga `logistics.document.write` y no sea dueño ni admin: subir un documento a un vehículo, abrirlo (URL firmada), y
+   borrarlo. Tiene que salir como siempre. Si no sale, la reversión es **sólo las políticas**, en una sentencia por política:
+
+```sql
+-- Vuelve las tres de logística a la expresión de B6 y saca las de China. No toca datos ni objetos.
+ALTER POLICY "vehicle_files_insert_logistics" ON "storage"."objects"
+  WITH CHECK ((("bucket_id" = 'vehicle-files'::"text") AND (NOT COALESCE("starts_with"("name", 'parts/'::"text"), false)) AND ( SELECT "public"."has_permission"('logistics.document.write'::"text") AS "has_permission")));
+ALTER POLICY "vehicle_files_update_logistics" ON "storage"."objects"
+  USING ((("bucket_id" = 'vehicle-files'::"text") AND (NOT COALESCE("starts_with"("name", 'parts/'::"text"), false)) AND ( SELECT "public"."has_permission"('logistics.document.write'::"text") AS "has_permission")))
+  WITH CHECK ((("bucket_id" = 'vehicle-files'::"text") AND (NOT COALESCE("starts_with"("name", 'parts/'::"text"), false)) AND ( SELECT "public"."has_permission"('logistics.document.write'::"text") AS "has_permission")));
+ALTER POLICY "vehicle_files_delete_logistics" ON "storage"."objects"
+  USING ((("bucket_id" = 'vehicle-files'::"text") AND (NOT COALESCE("starts_with"("name", 'parts/'::"text"), false)) AND ( SELECT "public"."has_permission"('logistics.document.write'::"text") AS "has_permission")));
+DROP POLICY "vehicle_files_insert_china" ON "storage"."objects";
+DROP POLICY "vehicle_files_update_china" ON "storage"."objects";
+DROP POLICY "vehicle_files_delete_china" ON "storage"."objects";
+```
+
+**Lo que no se comprobó**, igual que en B6: los permisos con que se aplican las migraciones a mano sobre `storage.objects` (ver «Lo que no se comprobó», más abajo) y el
+`ALTER POLICY` en el proyecto alojado. Si la migración se aplica con otro rol y falla, **no deja nada a medias** (corre en una transacción); no se sigue hasta entender por qué.
 
 ### Lo que no se comprobó
 

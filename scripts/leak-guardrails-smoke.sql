@@ -6262,4 +6262,274 @@ begin
 end;
 $$;
 
+-- ═══ F31 · C5: los documentos de una unidad China no abren lo que sus claves no abren, y el prefijo china/ es de China ═══
+-- 20261004130000 (docs/flujos-por-origen.md §2.6, §6.3, §12): `china_unit_documents`, `china_document_types`, sus RPC y las
+-- tres políticas de `storage.objects` por prefijo, más las de logística ACOTADAS (están en producción). Cinco riesgos:
+--   1. una función o tabla nueva que anon pueda ejecutar o leer;
+--   2. un documento leído sin china.unit.read, o revisado (aprobado) por quien no lo ve;
+--   3. el prefijo china/ de Storage escrito con la clave de logística, o lo de USA escrito con la de China;
+--   4. el catálogo de tipos de documento escrito con la clave de subir documentos (o al revés);
+--   5. el borrado suave de un documento sin china.document.write.
+-- Cada rol aditivo tiene exactamente UNA clave (o dos), y se mide con la misma tabla de operaciones.
+do $$
+declare
+  v_owner   constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_diego   constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_usa     constant text := 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a99/1700000000000-leakf31.pdf';
+  v_bad     text;
+  v_n       integer;
+  v_s       uuid;
+  v_u       uuid;
+  v_dt      uuid;
+  v_doc     uuid;
+  v_o_china uuid;
+  v_o_usa   uuid;
+  v_r_read  uuid;
+  v_r_docs  uuid;
+  v_r_dr    uuid;
+  v_r_log   uuid;
+  v_r_cat   uuid;
+  v_t       text;
+  v_state   text;
+  v_one     jsonb;
+  v_res     jsonb := '{}'::jsonb;
+  v_china   text;
+  v_expect  jsonb;
+begin
+  reset role;
+
+  -- 1. anon: ninguna función nueva ni ningún privilegio sobre las dos tablas; authenticated ejecuta las RPC (se
+  --    miden adentro) y no el trigger que sella quién subió.
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('create_china_document_type', 'update_china_document_type', 'set_china_document_type_active',
+                       'swap_china_document_type_sort_order', 'get_china_document_type_reference_counts',
+                       'delete_china_document_type', 'delete_china_unit_document', 'stamp_china_unit_document')
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null
+     and not has_table_privilege('anon', 'public.china_unit_documents', 'select')
+     and not has_any_column_privilege('anon', 'public.china_unit_documents', 'select')
+     and not has_any_column_privilege('anon', 'public.china_unit_documents', 'insert')
+     and not has_any_column_privilege('anon', 'public.china_unit_documents', 'update')
+     and not has_table_privilege('anon', 'public.china_unit_documents', 'delete')
+     and not has_table_privilege('anon', 'public.china_document_types', 'select')
+     and not has_any_column_privilege('anon', 'public.china_document_types', 'insert')
+     and not has_any_column_privilege('anon', 'public.china_document_types', 'update')
+     and not has_table_privilege('anon', 'public.china_document_types', 'delete') then
+    raise notice 'LEAK|PASS|F31|anon no ejecuta ninguna función de los documentos de China ni lee ni escribe sus dos tablas';
+  else
+    raise notice 'LEAK|FAIL|F31|anon: funciones=% (o toca una de las tablas)', v_bad;
+  end if;
+
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and ((p.proname in ('create_china_document_type', 'update_china_document_type', 'set_china_document_type_active',
+                         'swap_china_document_type_sort_order', 'get_china_document_type_reference_counts',
+                         'delete_china_document_type', 'delete_china_unit_document')
+           and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+          or (p.proname = 'stamp_china_unit_document' and has_function_privilege('authenticated', p.oid, 'EXECUTE')));
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F31|authenticated ejecuta las siete RPC (gatean adentro) y no el trigger que sella quién subió';
+  else
+    raise notice 'LEAK|FAIL|F31|authenticated: ejecuta de menos o de más:%', v_bad;
+  end if;
+
+  -- Fixture como postgres: una fase, una unidad, un tipo, un documento vivo y dos objetos de storage (uno en china/ y
+  -- uno con la forma de USA); cinco roles aditivos con exactamente las claves de su nombre.
+  insert into public.china_unit_states (name, sort_order) values ('LEAK-PROBE F31 fase', 9993) returning id into v_s;
+  insert into public.china_units (model_label, client_name, current_state_id)
+  values ('LEAK-PROBE F31 u', 'LEAK-PROBE F31 cliente', v_s) returning id into v_u;
+  insert into public.china_document_types (name) values ('LEAK-PROBE F31 tipo') returning id into v_dt;
+  v_china := format('china/%s/leakf31.pdf', v_u);
+  insert into public.china_unit_documents (unit_id, document_type_id, status, storage_path, filename, mime_type)
+  values (v_u, v_dt, 'uploaded', v_china, 'leakf31.pdf', 'application/pdf') returning id into v_doc;
+  insert into storage.objects (bucket_id, name, owner_id) values ('vehicle-files', v_china, 'leak-f31') returning id into v_o_china;
+  insert into storage.objects (bucket_id, name, owner_id) values ('vehicle-files', v_usa, 'leak-f31') returning id into v_o_usa;
+
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f31_read', 'LEAK-PROBE F31 sólo leer', false, 1011) returning id into v_r_read;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_read, 'china.unit.read');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f31_docs', 'LEAK-PROBE F31 sólo subir', false, 1012) returning id into v_r_docs;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_docs, 'china.document.write');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f31_dr', 'LEAK-PROBE F31 leer y subir', false, 1013) returning id into v_r_dr;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_dr, 'china.unit.read'), (v_r_dr, 'china.document.write');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f31_log', 'LEAK-PROBE F31 sólo logística', false, 1014) returning id into v_r_log;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_log, 'logistics.document.write');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f31_cat', 'LEAK-PROBE F31 sólo catálogo', false, 1015) returning id into v_r_cat;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_cat, 'china.catalog.write');
+
+  -- 2 a 5. Un rol a la vez sobre Diego (un asesor, sin ninguna clave de China por rol de base).
+  foreach v_t in array array['read', 'docs', 'docread', 'log', 'cat'] loop
+    insert into public.user_roles (user_id, role_id, is_primary) values (v_diego,
+      case v_t when 'read' then v_r_read when 'docs' then v_r_docs when 'docread' then v_r_dr
+               when 'log' then v_r_log else v_r_cat end, false);
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+    perform set_config('storage.allow_delete_query', 'true', true);
+    execute 'set local role authenticated';
+    v_one := '{}'::jsonb;
+
+    select count(*) into v_n from public.china_unit_documents where unit_id = v_u;
+    v_one := v_one || jsonb_build_object('leer', v_n);
+    select count(*) into v_n from public.china_document_types where name like 'LEAK-PROBE F31%';
+    v_one := v_one || jsonb_build_object('leerTipos', v_n);
+
+    v_state := 'ok';
+    begin
+      insert into public.china_unit_documents (unit_id, document_type_id, status, storage_path)
+      values (v_u, v_dt, 'uploaded', format('china/%s/nuevo.pdf', v_u));
+      raise exception 'sonda rollback' using errcode = 'RB000';
+    exception when sqlstate 'RB000' then null; when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('subirFila', v_state);
+
+    begin
+      update public.china_unit_documents set status = 'approved' where id = v_doc;
+      get diagnostics v_n = row_count;
+      raise exception 'sonda rollback' using errcode = 'RB000';
+    exception when sqlstate 'RB000' then null; when others then v_n := -1;
+    end;
+    v_one := v_one || jsonb_build_object('aprobarFilas', v_n);
+
+    v_state := 'ok';
+    begin
+      perform public.delete_china_unit_document(v_doc);
+      raise exception 'sonda rollback' using errcode = 'RB000';
+    exception when sqlstate 'RB000' then null; when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('borrarSuave', v_state);
+
+    v_state := 'ok';
+    begin
+      insert into storage.objects (bucket_id, name, owner_id) values ('vehicle-files', format('china/%s/otro.pdf', v_u), 'leak-f31');
+      raise exception 'sonda rollback' using errcode = 'RB000';
+    exception when sqlstate 'RB000' then null; when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('storageSubirChina', v_state);
+
+    begin
+      delete from storage.objects where id = v_o_china;
+      get diagnostics v_n = row_count;
+      raise exception 'sonda rollback' using errcode = 'RB000';
+    exception when sqlstate 'RB000' then null; when others then v_n := -1;
+    end;
+    v_one := v_one || jsonb_build_object('storageBorrarChina', v_n);
+
+    v_state := 'ok';
+    begin
+      insert into storage.objects (bucket_id, name, owner_id)
+      values ('vehicle-files', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a99/1700000000001-otro.pdf', 'leak-f31');
+      raise exception 'sonda rollback' using errcode = 'RB000';
+    exception when sqlstate 'RB000' then null; when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('storageSubirUsa', v_state);
+
+    begin
+      delete from storage.objects where id = v_o_usa;
+      get diagnostics v_n = row_count;
+      raise exception 'sonda rollback' using errcode = 'RB000';
+    exception when sqlstate 'RB000' then null; when others then v_n := -1;
+    end;
+    v_one := v_one || jsonb_build_object('storageBorrarUsa', v_n);
+
+    v_state := 'ok';
+    begin
+      perform public.create_china_document_type('LEAK-PROBE F31 nuevo');
+      raise exception 'sonda rollback' using errcode = 'RB000';
+    exception when sqlstate 'RB000' then null; when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('catalogoCrear', v_state);
+
+    v_state := 'ok';
+    begin
+      perform * from public.get_china_document_type_reference_counts();
+    exception when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('catalogoConteos', v_state);
+
+    reset role;
+    delete from public.user_roles where user_id = v_diego;
+    v_res := v_res || jsonb_build_object(v_t, v_one);
+  end loop;
+
+  -- 2. Leer y revisar: sólo con china.unit.read se ve el documento; quien sólo sube no lo ve y por eso no lo aprueba
+  --    (el UPDATE necesita ver la fila); quien sólo lee no sube ni borra.
+  if (v_res -> 'read' ->> 'leer')::int = 1 and (v_res -> 'docread' ->> 'leer')::int = 1
+     and (v_res -> 'docs' ->> 'leer')::int = 0 and (v_res -> 'log' ->> 'leer')::int = 0 and (v_res -> 'cat' ->> 'leer')::int = 0
+     and (v_res -> 'read' ->> 'subirFila') = '42501'
+     and (v_res -> 'read' ->> 'aprobarFilas')::int = 0 and (v_res -> 'docs' ->> 'aprobarFilas')::int = 0
+     and (v_res -> 'docread' ->> 'subirFila') = 'ok' and (v_res -> 'docread' ->> 'aprobarFilas')::int = 1 then
+    raise notice 'LEAK|PASS|F31|un documento se lee sólo con china.unit.read; quien sólo lee no sube, y quien sólo sube no lo ve ni lo aprueba (0 filas)';
+  else
+    raise notice 'LEAK|FAIL|F31|leer/revisar por clave: %', v_res;
+  end if;
+
+  -- 5. El borrado suave: sólo con china.document.write.
+  if (v_res -> 'docs' ->> 'borrarSuave') = 'ok' and (v_res -> 'docread' ->> 'borrarSuave') = 'ok'
+     and (v_res -> 'read' ->> 'borrarSuave') = '42501' and (v_res -> 'log' ->> 'borrarSuave') = '42501'
+     and (v_res -> 'cat' ->> 'borrarSuave') = '42501' then
+    raise notice 'LEAK|PASS|F31|delete_china_unit_document: sólo con china.document.write; leer, logística o el catálogo reciben 42501';
+  else
+    raise notice 'LEAK|FAIL|F31|borrado suave por clave: %', v_res;
+  end if;
+
+  -- 3. Storage: china/ es de china.document.write y nada más; lo de USA, de logistics.document.write y nada más.
+  if (v_res -> 'docs' ->> 'storageSubirChina') = 'ok' and (v_res -> 'docs' ->> 'storageBorrarChina')::int = 1
+     and (v_res -> 'docread' ->> 'storageSubirChina') = 'ok' and (v_res -> 'docread' ->> 'storageBorrarChina')::int = 1
+     and (v_res -> 'log' ->> 'storageSubirChina') = '42501' and (v_res -> 'log' ->> 'storageBorrarChina')::int = 0
+     and (v_res -> 'read' ->> 'storageSubirChina') = '42501' and (v_res -> 'read' ->> 'storageBorrarChina')::int = 0
+     and (v_res -> 'cat' ->> 'storageSubirChina') = '42501' and (v_res -> 'cat' ->> 'storageBorrarChina')::int = 0 then
+    raise notice 'LEAK|PASS|F31|china/ en storage: se sube y se borra con china.document.write; con sólo logística, sólo leer o sólo el catálogo, 42501 y 0 filas';
+  else
+    raise notice 'LEAK|FAIL|F31|china/ por clave: %', v_res;
+  end if;
+
+  if (v_res -> 'log' ->> 'storageSubirUsa') = 'ok' and (v_res -> 'log' ->> 'storageBorrarUsa')::int = 1
+     and (v_res -> 'docs' ->> 'storageSubirUsa') = '42501' and (v_res -> 'docs' ->> 'storageBorrarUsa')::int = 0
+     and (v_res -> 'docread' ->> 'storageSubirUsa') = '42501' and (v_res -> 'docread' ->> 'storageBorrarUsa')::int = 0
+     and (v_res -> 'read' ->> 'storageSubirUsa') = '42501' and (v_res -> 'cat' ->> 'storageSubirUsa') = '42501' then
+    raise notice 'LEAK|PASS|F31|control positivo y su espejo: logística sigue subiendo y borrando un documento de USA, y con china.document.write no se toca nada de USA (42501, 0 filas)';
+  else
+    raise notice 'LEAK|FAIL|F31|USA en storage por clave: %', v_res;
+  end if;
+
+  -- 4. El catálogo: sólo con china.catalog.write se crea y se leen las referencias; subir documentos no lo abre; y sin
+  --    china.unit.read no se lee ni el catálogo (aunque se lo pueda escribir por la RPC).
+  if (v_res -> 'cat' ->> 'catalogoCrear') = 'ok' and (v_res -> 'cat' ->> 'catalogoConteos') = 'ok'
+     and (v_res -> 'docs' ->> 'catalogoCrear') = '42501' and (v_res -> 'docread' ->> 'catalogoCrear') = '42501'
+     and (v_res -> 'read' ->> 'catalogoCrear') = '42501' and (v_res -> 'log' ->> 'catalogoCrear') = '42501'
+     and (v_res -> 'docs' ->> 'catalogoConteos') = '42501' and (v_res -> 'read' ->> 'catalogoConteos') = '42501'
+     and (v_res -> 'read' ->> 'leerTipos')::int = 1 and (v_res -> 'docread' ->> 'leerTipos')::int = 1
+     and (v_res -> 'docs' ->> 'leerTipos')::int = 0 and (v_res -> 'cat' ->> 'leerTipos')::int = 0 then
+    raise notice 'LEAK|PASS|F31|el catálogo de tipos: sólo china.catalog.write lo escribe y ve sus referencias; subir documentos o leer no lo abren, y los tipos se leen sólo con china.unit.read';
+  else
+    raise notice 'LEAK|FAIL|F31|catálogo por clave: %', v_res;
+  end if;
+
+  -- El dueño (todas las claves) con la misma tabla: control positivo de punta a punta.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  v_state := 'ok';
+  begin
+    insert into storage.objects (bucket_id, name, owner_id) values ('vehicle-files', format('china/%s/dueno.pdf', v_u), 'leak-f31');
+    insert into public.china_unit_documents (unit_id, document_type_id, status, storage_path)
+    values (v_u, v_dt, 'uploaded', format('china/%s/dueno.pdf', v_u));
+    perform public.create_china_document_type('LEAK-PROBE F31 del dueño');
+    raise exception 'sonda rollback' using errcode = 'RB000';
+  exception when sqlstate 'RB000' then null; when others then v_state := sqlstate;
+  end;
+  reset role;
+  if v_state = 'ok' then
+    raise notice 'LEAK|PASS|F31|control positivo: el dueño sube el objeto a china/, registra el documento y crea un tipo (todo en una pasada)';
+  else
+    raise notice 'LEAK|FAIL|F31|control positivo roto: %', v_state;
+  end if;
+end;
+$$;
+
 reset role;

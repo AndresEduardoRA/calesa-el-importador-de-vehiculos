@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
+import { UnitDocumentsCard } from '@/features/china/components/ficha/documentos'
+import { documentRequirementsOf } from '@/features/china/lib/unit-documents'
 import {
   UnitDataCard,
   UnitDeleteButton,
@@ -20,8 +22,8 @@ function first(value: string | string[] | undefined): string | null {
 
 /**
  * La ficha de una unidad China (docs/flujos-por-origen.md §2.7): la cabecera (modelo, cliente, VIN,
- * cotización), la fase con «Avanzar» y lo que pide la próxima, **el transporte desplegado**, los
- * datos propios y el historial. El gate de entrada es el del layout (`china.unit.read`); acá no se
+ * cotización), la fase con «Avanzar» y lo que pide la próxima, los **documentos** (C5), **el
+ * transporte desplegado**, los datos propios y el historial. El gate de entrada es el del layout (`china.unit.read`); acá no se
  * repite, y una unidad que no existe o que no se ve es un 404.
  *
  * **`?returnTo=`** (`@/lib/return-to`): de dónde se llegó, con sus filtros. «Volver» lleva ahí, y sin
@@ -45,8 +47,12 @@ export default async function UnidadPage({
 
   const returnTo = sanitizeReturnTo(first(sp[RETURN_TO_PARAM]))
   const current = detail.states.find((s) => s.id === detail.stateId)
-  // Borrar sólo se ofrece mientras el historial es el de su alta (la base lo vuelve a exigir).
-  const canDelete = permissions.canWrite && detail.history.length <= 1
+  // Borrar sólo se ofrece mientras el historial es el de su alta y la unidad no tiene documentos
+  // (la base lo vuelve a exigir, también por los borrados suave, que esta lista no ve).
+  const canDelete =
+    permissions.canWrite &&
+    detail.history.length <= 1 &&
+    detail.documents.length === 0
 
   return (
     <div className="min-w-0 space-y-6">
@@ -78,7 +84,19 @@ export default async function UnidadPage({
         requirements={detail.requirements}
         waits={detail.waits}
         facts={{ vin: detail.vin, transport: detail.transport }}
+        documents={detail.documents}
         canAdvance={permissions.canAdvance}
+      />
+
+      <UnitDocumentsCard
+        unitId={detail.id}
+        currentStateId={detail.stateId}
+        states={detail.states}
+        transitions={detail.transitions}
+        requirements={documentRequirementsOf(detail.requirements)}
+        documentTypes={detail.documentTypes}
+        documents={detail.documents}
+        canWrite={permissions.canWriteDocuments}
       />
 
       <div className="grid gap-6 lg:grid-cols-2">

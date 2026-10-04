@@ -210,35 +210,77 @@ describe('mismos códigos para los mismos casos (por comportamiento, con las RPC
   })
 })
 
-describe('las divergencias deliberadas: China no tiene documentos todavía y sus datos son los suyos (unit.*)', () => {
-  const { divergences } = chinaFlowConfigProbe()
+describe('los documentos de China (C5) se comportan como los de Repuestos: ya no son una divergencia', () => {
+  const { twins, divergences } = chinaFlowConfigProbe()
 
-  it('un requisito de DOCUMENTO se rechaza diciendo por qué y qué se puede pedir (22023); repuestos lo acepta', () => {
-    expect(divergences.documentRequirement?.parts.sqlstate).toBeNull()
-    expect(divergences.documentRequirement?.china).toEqual({
-      sqlstate: '22023',
+  it('un requisito de documento se crea, también con cantidad y formatos (donde C1 lo rechazaba con 22023)', () => {
+    for (const key of [
+      'addRequirement/document',
+      'addRequirement/documentWithShape',
+    ]) {
+      expect(twins[key]?.parts, key).toEqual({ sqlstate: null, message: null })
+      expect(twins[key]?.china, key).toEqual({ sqlstate: null, message: null })
+    }
+  })
+
+  it('sin tipo pide el tipo (23502, como repuestos); con un tipo que no existe, 23503; repetido en la misma fase, 23505', () => {
+    expect(twins['addRequirement/documentWithoutType']?.china).toEqual({
+      sqlstate: '23502',
+      message: 'Elegí qué documento pide este requisito.',
+    })
+    expect(twins['addRequirement/documentMissingType']?.china).toEqual({
+      sqlstate: '23503',
       message:
-        'Una fase de China todavía no puede pedir un documento: los documentos de las unidades China no existen aún. Pedí un dato o una espera a una fase de otro flujo.',
+        'El tipo de documento 00000000-0000-0000-0000-00000000ffff no existe.',
+    })
+    expect(twins['addRequirement/documentDuplicate']?.china).toEqual({
+      sqlstate: '23505',
+      message: '«Sonda C1 C doc» ya es requisito de «Sonda C1 C A».',
     })
   })
 
-  it('un documento sin tipo también: China no pide «elegí qué documento», dice que no hay documentos (repuestos: 23502)', () => {
-    expect(divergences.documentWithoutType?.parts.sqlstate).toBe('23502')
-    expect(divergences.documentWithoutType?.china.sqlstate).toBe('22023')
-  })
-
-  it('cantidad y formatos son de un documento: sobre cualquier requisito de China dan 22023', () => {
-    for (const key of ['shapeOk', 'shapeOnWait']) {
-      expect(divergences[key]?.china).toEqual({
-        sqlstate: '22023',
+  it('el mínimo, el tope y los formatos se validan igual (23514), y los formatos tienen que ser del bucket', () => {
+    expect(twins['addRequirement/documentMinZero']?.china).toEqual({
+      sqlstate: '23514',
+      message: 'El mínimo tiene que ser 1 o más.',
+    })
+    expect(twins['addRequirement/documentMaxBelowMin']?.china).toEqual({
+      sqlstate: '23514',
+      message: 'El máximo no puede ser menor que el mínimo.',
+    })
+    expect(twins['addRequirement/documentEmptyMimes']?.china.sqlstate).toBe(
+      '23514',
+    )
+    for (const key of [
+      'addRequirement/documentMimeOutsideBucket',
+      'setShape/mimeOutsideBucket',
+    ]) {
+      expect(twins[key]?.china, key).toEqual({
+        sqlstate: '23514',
         message:
-          'Este requisito no pide un documento: no tiene cantidad ni formato para editar.',
+          'Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.',
       })
     }
-    expect(divergences.shapeOk?.parts.sqlstate).toBeNull()
   })
 
-  it('el catálogo de datos es el suyo (unit.*): una clave de repuestos válida (item.supplier) se rechaza con 23514', () => {
+  it('cantidad y formatos de un requisito de documento se editan (donde C1 daba 22023), con las mismas validaciones; sin cambio real no pasa nada', () => {
+    for (const key of ['setShape/ok', 'setShape/unchanged']) {
+      expect(twins[key]?.china, key).toEqual({ sqlstate: null, message: null })
+    }
+    expect(twins['setShape/minZero']?.china.sqlstate).toBe('23514')
+    expect(twins['setShape/maxBelowMin']?.china.sqlstate).toBe('23514')
+    expect(twins['setShape/emptyMimes']?.china.sqlstate).toBe('23514')
+  })
+
+  it('cantidad y formatos de una ESPERA siguen siendo 22023: no pide un documento', () => {
+    expect(twins['setShape/onWait']?.china).toEqual({
+      sqlstate: '22023',
+      message:
+        'Este requisito no pide un documento: no tiene cantidad ni formato para editar.',
+    })
+  })
+
+  it('el catálogo de datos es lo único que difiere (unit.*): una clave de repuestos válida (item.supplier) se rechaza con 23514', () => {
     expect(divergences.fieldRequirement?.parts.sqlstate).toBeNull()
     expect(divergences.fieldRequirement?.china).toEqual({
       sqlstate: '23514',
@@ -247,14 +289,8 @@ describe('las divergencias deliberadas: China no tiene documentos todavía y sus
     })
   })
 
-  it('son exactamente éstas: una divergencia nueva tiene que decidirse acá', () => {
-    expect(Object.keys(divergences).sort()).toEqual([
-      'documentRequirement',
-      'documentWithoutType',
-      'fieldRequirement',
-      'shapeOk',
-      'shapeOnWait',
-    ])
+  it('las divergencias son exactamente ésa: una nueva tiene que decidirse acá', () => {
+    expect(Object.keys(divergences).sort()).toEqual(['fieldRequirement'])
   })
 })
 
@@ -476,10 +512,29 @@ describe('el trigger de forma y los CHECK de los requisitos de China', () => {
     expect(fn.src).toMatch(/errcode = '23514'/i)
   })
 
-  it('el tipo es de dato o de espera —el documento llega con C5— y cada uno va con su columna', () => {
+  it('el tipo es de documento, de dato o de espera (el documento llegó con C5) y cada uno va con su columna', () => {
     expect(
       sqlCheckConstraint('china_unit_state_requirements_kind_check').definition,
-    ).toMatch(/kind = ANY \(ARRAY\['field'::text, 'wait'::text\]\)/)
+    ).toMatch(
+      /kind = ANY \(ARRAY\['field'::text, 'wait'::text, 'document'::text\]\)/,
+    )
+    expect(
+      sqlCheckConstraint('china_unit_state_requirements_document_type_id_check')
+        .definition,
+    ).toMatch(/kind = 'document'::text\) = \(document_type_id IS NOT NULL/)
+    expect(
+      sqlCheckConstraint('china_unit_state_requirements_min_files_check')
+        .definition,
+    ).toMatch(/min_files >= 1/)
+    expect(
+      sqlCheckConstraint('china_unit_state_requirements_max_files_check')
+        .definition,
+    ).toMatch(/max_files IS NULL OR max_files >= min_files/)
+    expect(
+      sqlCheckConstraint(
+        'china_unit_state_requirements_allowed_mime_types_check',
+      ).definition,
+    ).toMatch(/cardinality\(allowed_mime_types\) > 0/)
     expect(
       sqlCheckConstraint('china_unit_state_requirements_field_key_check')
         .definition,
@@ -493,10 +548,26 @@ describe('el trigger de forma y los CHECK de los requisitos de China', () => {
     ).toMatch(/from_state_id <> to_state_id/)
   })
 
-  it('por comportamiento: un documento, un dato fuera de catálogo y una espera sin fase se rechazan por la API, cada uno por lo suyo', () => {
+  it('por comportamiento: un documento sin tipo, un dato fuera de catálogo, una espera sin fase y una espera con cantidad se rechazan por la API, cada uno por lo suyo; uno con tipo entra', () => {
     const p = chinaFlowConfigProbe().chinaOnly
     expect(p.ownerInsertDocumentRequirement.sqlstate).toBe('23514')
-    expect(p.ownerInsertDocumentRequirement.message).toMatch(/kind_check/)
+    expect(p.ownerInsertDocumentRequirement.message).toMatch(
+      /document_type_id_check/,
+    )
+    expect(p.ownerInsertDocumentWithType).toEqual({
+      sqlstate: null,
+      message: null,
+    })
+    expect(p.ownerInsertDocumentBadMime).toEqual({
+      sqlstate: '23514',
+      message:
+        'Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.',
+    })
+    expect(p.ownerInsertWaitWithShape).toEqual({
+      sqlstate: '23514',
+      message:
+        'Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.',
+    })
     expect(p.ownerInsertFieldRequirement).toEqual({
       sqlstate: '23514',
       message:
@@ -504,6 +575,17 @@ describe('el trigger de forma y los CHECK de los requisitos de China', () => {
     })
     expect(p.ownerInsertWaitWithoutTarget.sqlstate).toBe('23514')
     expect(p.ownerInsertWaitWithoutTarget.message).toMatch(/wait_check/)
+  })
+})
+
+describe('un requisito de documento se audita con su tipo por nombre (C5)', () => {
+  it('alta, edición de cantidad y formatos, cambio de bloqueo y baja: cada fila con un nombre legible, nunca un «?»', () => {
+    expect(chinaFlowConfigProbe().chinaOnly.documentAudit).toEqual([
+      ['state_requirement_created', 'Sonda C1 C doc 2 → Sonda C1 C B'],
+      ['state_requirement_updated', 'Sonda C1 C doc 2 → Sonda C1 C B'],
+      ['state_requirement_updated', 'Sonda C1 C doc 2 → Sonda C1 C B'],
+      ['state_requirement_deleted', 'Sonda C1 C doc 2 → Sonda C1 C B'],
+    ])
   })
 })
 
